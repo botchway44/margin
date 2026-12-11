@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -55,7 +55,8 @@ TAIL_BYTES = MAX_OUTPUT_CHARS * 3 // 5 * 4
 class _Keeper:
     """Reads a pipe in chunks and keeps only the start and the end of what came, so memory stays flat however much a command prints."""
 
-    def __init__(self) -> None:
+    def __init__(self, on_chunk: Callable[[bytes], None] | None = None) -> None:
+        self._on_chunk = on_chunk  # streaming: each piece is also handed on as it is read (nothing is kept for it here)
         self._lock = threading.Lock()
         self._head = bytearray()
         self._tail = bytearray()
@@ -64,6 +65,8 @@ class _Keeper:
     def read(self, pipe: io.RawIOBase) -> None:
         try:
             while chunk := pipe.read(65536):
+                if self._on_chunk is not None:
+                    self._on_chunk(chunk)
                 with self._lock:
                     self._total += len(chunk)
                     room = HEAD_BYTES - len(self._head)
@@ -96,8 +99,10 @@ def _kill_group(proc: subprocess.Popen[bytes]) -> None:
         pass
 
 
-def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapping[str, str] | None = None, sandbox_exec: str | None = None) -> ShellResult:
-    """Run `command` in zsh under sandbox-exec, starting in `scope.cwd`. `env` replaces the base environment (tests pass a fake home); by default the store's own."""
+def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapping[str, str] | None = None, sandbox_exec: str | None = None,
+               on_chunk: Callable[[bytes], None] | None = None, stop: threading.Event | None = None) -> ShellResult:
+    """Run `command` in zsh under sandbox-exec, starting in `scope.cwd`. `env` replaces the base environment (tests pass a fake home); by default the store's own.
+    `on_chunk` sees each piece of output as it is read (S9, see fence_stream.py); `stop`, once set, kills the process group like a timeout does (but `timed_out` stays False)."""
     started = time.monotonic()
     sandbox_exec = SANDBOX_EXEC if sandbox_exec is None else sandbox_exec  # looked up per call so tests can repoint the constant
     if not os.access(sandbox_exec, os.X_OK):
@@ -125,12 +130,15 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
         if proc.stdout is None:
             _kill_group(proc)
             return _refusal("the sandbox gave no output pipe.", started)
-        keeper = _Keeper()
+        keeper = _Keeper(on_chunk)
         reader = threading.Thread(target=keeper.read, args=(proc.stdout,), daemon=True)
         reader.start()
-        reader.join(timeout)
-        timed_out = reader.is_alive()
-        if timed_out:
+        deadline = time.monotonic() + timeout
+        while reader.is_alive() and time.monotonic() < deadline and not (stop and stop.is_set()):
+            reader.join(0.1)
+        stopped = bool(stop and stop.is_set()) and reader.is_alive()
+        timed_out = reader.is_alive() and not stopped
+        if timed_out or stopped:
             _kill_group(proc)
             reader.join(GRACE)  # a setsid'd descendant may still hold the pipe: take what was read and stop waiting (the daemon thread ends when it lets go)
         try:
@@ -138,7 +146,7 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
         except subprocess.TimeoutExpired:
             _kill_group(proc)
         _kill_group(proc)  # a command that backgrounded work and exited leaves a group behind
-        code = None if timed_out else proc.returncode
+        code = None if timed_out or stopped else proc.returncode
         out = keeper.text()
         refused = code is not None and code != 0 and REFUSED in out.lower()
         return ShellResult(code, out, timed_out, refused, time.monotonic() - started)

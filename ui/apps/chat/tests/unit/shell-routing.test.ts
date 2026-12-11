@@ -118,6 +118,7 @@ describe('shell routing', () => {
 		expect(shell.mock.calls[0][0]).toEqual({ command: 'echo hi', timeout: 20 });
 		expect(shell.mock.calls[0][1]).toBe(CONV);
 		expect(Array.isArray(shell.mock.calls[0][2])).toBe(true);
+		expect(typeof shell.mock.calls[0][4]).toBe('function'); // the output streams into the call's row
 		expect(executeTool).not.toHaveBeenCalled();
 		expect(requests[1].at(-1)).toMatchObject({
 			content: expect.stringContaining('hi'),
