@@ -57,7 +57,7 @@ Where in the code: `stores/agentic/index.svelte.ts` (`blockedPrivate`, loop guar
 
 [![Memory and compaction](images/arch-04-memory-compaction.png)](images/arch-04-memory-compaction.svg)
 
-A long chat is folded into three things (a summary, episode files and a ledger) before it fills the window. This is the short version. The full table with code lines is [ARCHITECTURE-MEMORY](ARCHITECTURE-MEMORY.md), and the planned folder layout is the memory-v2 picture there.
+A long chat is folded into three things (a summary, episode files and a ledger) before it fills the window. This is the short version. The full table with code names is [ARCHITECTURE-MEMORY](ARCHITECTURE-MEMORY.md), with the folder layout.
 
 Where in the code: `utils/compaction.ts`, `constants/compaction.constants.ts`, `store/src/chatstore/{summarize,providers,episodes,ledger,notebook}.py`.
 
