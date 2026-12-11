@@ -1,6 +1,6 @@
 """HTTP API for the UI. Listens on 127.0.0.1 only. Standard library only.
 
-    POST /api/episodes {convId, index, messages, summary, title}   save the text a compaction summarized as files
+    POST /api/episodes {convId, index, messages, summary, title}   save the text a compaction summarized as files (episode_routes.py, with GET /api/episodes and /api/episodes/consolidate)
     POST /api/browser/run {action, ...}   the headless browser (browser.py)
     GET  /api/search/config | POST /api/search/config {ownUrl?, braveKey?, clearBrave?}   which search engine is used; the POST needs x-margin-ui, the Brave key goes to the Keychain and is never returned
     POST /api/web/fetch {url, maxChars} | /api/web/search {query, count}   read a page / search the web as text (webtools.py)
