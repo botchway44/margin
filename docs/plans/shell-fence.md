@@ -280,6 +280,8 @@ Makes a fresh scratch folder under the system temp (not under `~/.margin`), writ
 
 **S5 `STORE/fence_probe.py`**
 
+**S5 as built** (`STORE/fence_probe.py`, 48 lines; tests `store/tests/test_fence_probe.py`). `fence_available(sandbox_exec=SANDBOX_EXEC)` builds a scope in a fresh temp dir (one allowed folder, one refused), runs one write into each through `run_fenced`, and is True only when the allowed file exists with exit 0 and the refused write exited non-zero with `fence_refused` and no file. Any exception, a missing or non-default `sandbox_exec`, a timeout or an odd result is False; it never raises. The answer is cached per `sandbox_exec` in a module dict for the process life; `reset_cache()` clears it (tests). `run_fenced` always uses the default `SANDBOX_EXEC`, so a non-default path is answered False without running.
+
 ```python
 def fence_available(sandbox_exec: str = SANDBOX_EXEC) -> bool: ...  # runs a canary: a write into a refused temp folder must FAIL and one into the allowed one must work; cached for the store's life
 ```

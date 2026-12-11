@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 
 import pytest
 
@@ -29,6 +30,7 @@ def test_false_when_sandbox_exec_path_is_wrong() -> None:
 
 def test_false_when_the_fence_does_not_refuse(monkeypatch: pytest.MonkeyPatch) -> None:
     def allow_all(command: str, scope: object, **kw: object) -> ShellResult:
+        subprocess.run(["/bin/sh", "-c", command], check=False)  # an unfenced run: both writes really happen
         return ShellResult(0, "", False, False, 0.0)
 
     monkeypatch.setattr(fence_probe, "run_fenced", allow_all)
@@ -49,7 +51,7 @@ def test_cached_until_reset(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def counting(command: str, scope: FenceScope, **kw: object) -> ShellResult:
         calls.append(command)
-        return real(command, scope, **kw)  # type: ignore[arg-type]
+        return run_fenced(command, scope, timeout=20)
 
     monkeypatch.setattr(fence_probe, "run_fenced", counting)
     assert fence_probe.fence_available() is True
