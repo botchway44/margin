@@ -4,12 +4,11 @@
 // Headless Chromium counts requestAnimationFrame calls over 3 s on the Systems page, then with the dialog open, at 1440 and 390:
 //   - covered chart: while the dialog is open the page behind it has no live canvas (state), and the frame rate is at most one chart's loop (the library draws a visible chart every frame, constant data or not; the dialog's own chart keeps that);
 //   - the scrim has no backdrop filter; after closing, the chart behind is back (a canvas again).
-// Run: cd ui/apps/chat && npm run build, then  node desktop/test/model-activity-frames.mjs   (needs playwright-core from ui/apps/chat/node_modules)
+// Run: cd ui/apps/chat && npm run build, then  node desktop/test/model-activity-frames.mjs   (needs the Playwright Chromium; helpers/launch.mjs launchChromium)
 import { pageFor } from './helpers/page.mjs';
-import { chromium } from '../../ui/apps/chat/node_modules/playwright-core/index.mjs';
+import { launchChromium } from './helpers/launch.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
 
 const PORT = 8199;
@@ -41,10 +40,7 @@ const server = http.createServer((req, res) => {
 });
 await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
 
-// the browser Playwright installed (a newer Playwright than this folder's may have fetched a different build): the newest headless shell
-const shells = path.join(os.homedir(), 'Library/Caches/ms-playwright');
-const found = fs.existsSync(shells) ? fs.readdirSync(shells).filter((d) => d.startsWith('chromium_headless_shell-')).sort().reverse().map((d) => path.join(shells, d, 'chrome-headless-shell-mac-arm64/chrome-headless-shell')).find((p) => fs.existsSync(p)) : undefined;
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || found });
+const browser = await launchChromium();
 
 try {
 	for (const width of [1440, 390]) {
