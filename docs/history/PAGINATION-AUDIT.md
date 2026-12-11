@@ -35,7 +35,7 @@ A list the code itself caps at a small fixed number may stay whole, and the cap 
 | Scheduled jobs list | `ScheduledList.svelte` | `GET /api/schedule` | 20 (`MAX_JOBS`) | all | already fine: 20 is a hard cap |
 | Tasks | `tasks.py` (`MAX_TASKS` 100), `tasks.service.ts` | `GET /api/tasks` returns all 100 | 100 | all | already fine at a fixed cap of 100; board line to page if the cap is lifted |
 | Messages inside a long chat | `chat_path.py` (store), `chat-paging.svelte.ts` (UI), `ChatMessagesEarlier.svelte` | `GET /api/conversations/<id>/messages?limit=&cursor=&through=` | unbounded (20k tested) | loaded and rendered the whole chat | **Paged along the current branch** (C-106): the newest 50 when a chat opens, older pages when the person scrolls up (skeleton rows, scroll place held by an anchor row), `through=` for a jump to a message. Plan and the list of what still reads the whole chat: `docs/plans/chat-paging.md` |
-| Export picker | `SettingsChatImportExportTab.svelte`, `ConversationSelection.svelte` | `getAllConversations` | unbounded | lists every chat with a checkbox, counts messages of each | **Not fixed here, board line**: kept whole on purpose (it is "choose from everything") so export is not silently cut to the loaded pages; it needs its own paging and server-side counts |
+| Export picker | `SettingsChatImportExportTab.svelte`, `ConversationSelection.svelte`, `hooks/export-picker.svelte.ts`, `message-counts.service.ts` | `GET /api/conversations?limit=50&scope=name` (+ `q=`); `POST /api/messages/count-messages` for a page | unbounded | listed every chat, read every chat's messages to count them (one request each) | **Paged** (C-107): 50 chats a page with Load more, found by name in the store, and the message counts of a page come from ONE store call (the route from `store/tests/test_bulk_count.py`). "Everything selected" still means every chat: unloaded chats stay chosen (`utils/page-selection.ts`) and Export reads the rest once, minus what was unticked, so an export is never cut to the loaded pages |
 | Models (local) | `routes/models`, `models.service.ts` | the model server's own `/models` | tens | all | already fine: a person's installed models |
 | Models (Discover, Hugging Face) | `huggingface.service.ts` | Hub `limit` param | Hub pages | already limited | already fine |
 | Logs views | `server.py` `api/logs/tail`, `SystemsPage.svelte` | `lines` clamped 10 to 2000 | 2,000 lines | last N lines | already fine: a bounded tail. Since the all-logs change it is also paged (`before` cursor, "Show earlier lines") and followed from a byte cursor (`after`), one 256 KB block per request |
@@ -59,7 +59,6 @@ With 2,000 chats in the real Electron app the sidebar's first row painted 123 to
 ## Not fixed in this PR (each is a board line)
 
 - Long chat: the cumulative token stats read the loaded window only, until older pages are loaded (the Context tab and "can compact" see the whole branch since C-243) (see `docs/plans/chat-paging.md`, follow-ups).
-- Export picker (own paging, server-side counts).
 - A pinned or grouped chat beyond the first 200 of each is not in its section until its page loads.
 - Fork families: archive, move to a group or pin works on the forks that are loaded; a fork not loaded is left as it was.
 - Tasks on Home (fixed cap 100).

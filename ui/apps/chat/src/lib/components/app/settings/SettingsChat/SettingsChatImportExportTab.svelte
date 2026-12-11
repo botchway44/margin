@@ -11,11 +11,11 @@
 	import { DialogConfirmation, DialogConversationSelection } from '#lib/components/app/index.ts';
 	import SettingsGroup from '#lib/components/app/settings/SettingsGroup.svelte';
 	import { ICON_CLASS_DEFAULT } from '#lib/constants/index.ts';
+	import { createExportPicker } from '#lib/hooks/export-picker.svelte.ts';
 	import { ConversationSelectionMode, DataExportScope } from '#lib/enums/index.ts';
 	import { DatabaseService } from '#lib/services/database.service.ts';
 	import { ConversationTransferService } from '#lib/services/index.ts';
 	import { conversationsStore, settingsStore } from '#lib/stores/index.ts';
-	import { createMessageCountMap } from '#lib/utils/index.ts';
 	import { fade } from 'svelte/transition';
 	import { toast } from 'svelte-sonner';
 
@@ -69,8 +69,7 @@
 	let exportsSettings = $derived(exportScope !== DataExportScope.CONVERSATIONS);
 
 	let showExportDialog = $state(false);
-	let availableConversations = $state<DatabaseConversation[]>([]);
-	let messageCountMap = $state<Map<string, number>>(new Map());
+	const picker = createExportPicker();
 
 	let showDeleteDialog = $state(false);
 
@@ -104,24 +103,21 @@
 	}
 
 	async function openConversationPicker() {
-		// the picker lists every chat to choose from, not only the pages the sidebar has loaded
-		const allConversations = await DatabaseService.getAllConversations();
+		// the picker lists the chats a page at a time; "everything selected" still means every chat (ConversationSelection reads the rest on Export)
+		await picker.open();
 
-		if (allConversations.length === 0) {
+		if (picker.list.error) {
+			toast.error(`Could not list your conversations: ${picker.list.error}`);
+
+			return;
+		}
+
+		if (picker.list.items.length === 0) {
 			toast.info('No conversations to export');
 
 			return;
 		}
 
-		const conversationsWithMessages = await Promise.all(
-			allConversations.map(async (conv: DatabaseConversation) => ({
-				conv,
-				messages: await conversationsStore.getConversationMessages(conv.id)
-			}))
-		);
-
-		messageCountMap = createMessageCountMap(conversationsWithMessages);
-		availableConversations = allConversations;
 		showExportDialog = true;
 	}
 
@@ -321,11 +317,14 @@
 
 <DialogConversationSelection
 	bind:open={showExportDialog}
-	conversations={availableConversations}
-	{messageCountMap}
+	conversations={picker.list.items}
+	list={picker.list}
+	loadRest={() => DatabaseService.getAllConversations()}
+	messageCountMap={picker.counts}
 	mode={ConversationSelectionMode.EXPORT}
 	onCancel={() => (showExportDialog = false)}
 	onConfirm={handleExportConfirm}
+	onSearch={(text) => picker.find(text)}
 />
 
 <DialogConfirmation
