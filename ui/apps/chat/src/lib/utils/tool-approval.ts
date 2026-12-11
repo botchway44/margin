@@ -10,7 +10,7 @@
  */
 export type ToolApproval = 'ask' | 'folder' | 'all';
 
-export const DEFAULT_TOOL_APPROVAL: ToolApproval = 'all';
+export const DEFAULT_TOOL_APPROVAL: ToolApproval = 'folder';
 
 export function normalizeApproval(value: unknown): ToolApproval {
 	return value === 'ask' || value === 'folder' || value === 'all' ? value : DEFAULT_TOOL_APPROVAL;
@@ -23,10 +23,34 @@ export function normalizeApproval(value: unknown): ToolApproval {
  */
 export type ApprovalPlan = 'auto' | 'normal' | 'outside-card';
 
-export function approvalPlan(mode: ToolApproval, leavesFolder: boolean): ApprovalPlan {
+/**
+ * `unfencedShell`: the shell call cannot run inside the fence on this Mac, so it asks every time at every level
+ * (the usual prompt, no "always allow"); a fence that is there decides the rest.
+ */
+export function approvalPlan(
+	mode: ToolApproval,
+	leavesFolder: boolean,
+	unfencedShell: boolean
+): ApprovalPlan {
+	if (unfencedShell) return 'normal';
+
 	if (mode === 'all') return 'auto';
 
 	if (leavesFolder) return 'outside-card';
 
 	return mode === 'folder' ? 'auto' : 'normal';
+}
+
+/**
+ * Before this setting had a "folder" default, an install that never touched it ran on "all". Such an install keeps
+ * that behaviour: the level is stored explicitly (once) and the person gets a one-time note. A new install stores
+ * nothing and reads the new default; an install that stored a level keeps it.
+ */
+export function migrateApproval(
+	saved: Record<string, unknown>,
+	isFirstVisit: boolean
+): { note: boolean; store: ToolApproval | null } {
+	if (isFirstVisit || 'toolApproval' in saved) return { note: false, store: null };
+
+	return { note: true, store: 'all' };
 }

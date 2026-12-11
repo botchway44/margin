@@ -6,7 +6,7 @@ import { DatabaseService } from '#lib/services/database.service.ts';
 import { SearchChatsService } from '#lib/services/search-chats.service.ts';
 import type { ExportedConversation } from '#lib/types/database.js';
 import { formatLocalIso } from '#lib/utils/formatters.ts';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 function makeConversation(
 	id: string,
@@ -159,6 +159,52 @@ describe('search_chats service', () => {
 		await expect(
 			DatabaseService.readOnly(({ messages }) => messages.delete('paris-m0'))
 		).rejects.toThrow(/ReadOnlyError/);
+		expect(await DatabaseService.getConversationMessages('paris')).toHaveLength(4);
+	});
+
+	it('sends every store request of a search on the read channel, and none of them writes (C-184)', async () => {
+		const real = globalThis.fetch;
+		const seen: { method: string; mark: string | null; path: string }[] = [];
+
+		vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+			const url = new URL(input instanceof Request ? input.url : input.toString());
+
+			seen.push({ mark: new Headers(init?.headers).get('x-margin-access'), method: init?.method ?? 'GET', path: url.pathname });
+
+			return real(input, init);
+		});
+
+		try {
+			await SearchChatsService.executeTool({ by_matches: ['%paris%'] }, 'paris');
+			await SearchChatsService.executeTool({ by_conv_ids: ['paris'], limit_messages: 2 }, 'paris');
+		} finally {
+			vi.restoreAllMocks();
+		}
+
+		// the page's own health polling (/health) is not part of the tool
+		const store = seen.filter((call) => call.path.startsWith('/api/'));
+
+		expect(store.length).toBeGreaterThan(2);
+		expect(store.filter((call) => call.mark !== 'read')).toEqual([]);
+		expect(store.filter((call) => call.method !== 'GET' && !/\/(get|query)$/.test(call.path))).toEqual([]);
+	});
+
+	it('the store refuses a write that a read-only view is made to send, and the chat is unchanged (C-184)', async () => {
+		const failures = await DatabaseService.readOnly(async ({ messages }) => {
+			vi.spyOn(messages, 'assertWritable').mockImplementation(() => undefined); // past the page-side fence: only the store can refuse now
+
+			const refused = (attempt: Promise<unknown>) => attempt.then(() => null, (error: unknown) => error);
+
+			return [
+				await refused(messages.put({ content: 'changed', convId: 'paris', id: 'paris-m0', parent: null, role: MessageRole.USER, timestamp: 1, type: MessageType.TEXT })),
+				await refused(messages.delete('paris-m0'))
+			];
+		});
+
+		vi.restoreAllMocks();
+
+		expect(failures).toMatchObject([{ status: 403 }, { status: 403 }]);
+		expect((await DatabaseService.getConversationMessages('paris')).map((m) => m.content)).toContain('plan a weekend in Paris');
 		expect(await DatabaseService.getConversationMessages('paris')).toHaveLength(4);
 	});
 });

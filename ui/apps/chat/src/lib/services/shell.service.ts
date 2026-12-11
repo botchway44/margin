@@ -7,6 +7,7 @@
  */
 import { STORE_URL } from './remote-db';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
+import { fenceModelText, firstRefusedPath } from '#lib/utils/fence-words.ts';
 import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
 
 const uiToken = createUiToken(STORE_URL);
@@ -15,6 +16,13 @@ export const SHELL_UNAVAILABLE =
 	'The shell is not available on this machine: the fence that keeps commands inside the chat folder cannot run here. The command was not run.';
 const NOT_RUN = 'The command was not run.';
 const MAYBE_RAN = 'It may have run, in part: look at what it was meant to change before running it again.';
+
+let fenceUnavailable = false;
+
+/** True after the store answered 503 (the fence cannot run here) and until a command runs again: the shell then asks every time. */
+export function shellFenceUnavailable(): boolean {
+	return fenceUnavailable;
+}
 
 interface ShellAnswer {
 	background?: boolean;
@@ -62,9 +70,7 @@ function readable(answer: ShellAnswer): ToolExecutionResult {
 	if (answer.timed_out) lines.push('[The command timed out and was stopped.]');
 
 	if (answer.fence_refused) {
-		lines.push(
-			'[The fence refused a write outside the chat folder and the folders the person approved. Nothing was changed there.]'
-		);
+		lines.push(fenceModelText(firstRefusedPath(answer.output ?? '')));
 	}
 
 	lines.push(`[exit code ${answer.exit_code ?? 'unknown'}]`);
@@ -193,6 +199,8 @@ export class ShellService {
 
 		const answer: ShellAnswer = await response.json().catch(() => ({}));
 		const reason = typeof answer.error === 'string' ? answer.error : '';
+
+		fenceUnavailable = response.status === 503;
 
 		if (response.status === 503) return failure(SHELL_UNAVAILABLE);
 

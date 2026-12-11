@@ -73,7 +73,7 @@ import { SandboxService } from '#lib/services/sandbox.service.ts';
 import { executeSandboxMachineTool } from '#lib/services/sandbox-machine.service.ts';
 import { executeScheduleTool } from '#lib/services/schedule.service.ts';
 import { SearchChatsService } from '#lib/services/search-chats.service.ts';
-import { ShellService } from '#lib/services/shell.service.ts';
+import { shellFenceUnavailable, ShellService } from '#lib/services/shell.service.ts';
 import { describeError } from '#lib/services/store-error.ts';
 import { summarizeViaStore } from '#lib/services/summary.ts';
 import { summaryInputLimit } from '#lib/services/summary-limit.ts';
@@ -1124,6 +1124,11 @@ class AgenticStore {
 		// How much to ask is a setting (see tool-approval.ts). Server and browser tools are covered; a connector's tool follows its own setting above.
 		const outside = guard.outside;
 		const covered = toolsStore.getToolSource(toolName) !== ToolSource.MCP;
+		// the fence answered 503 on this Mac: the shell asks every time, at every level, with no "always allow"
+		const unfencedShell =
+			toolName === BuiltInTool.SERVER_EXEC_SHELL_COMMAND &&
+			fencedShellActive() &&
+			shellFenceUnavailable();
 		const plan = connectorCall
 			? outside
 				? 'outside-card'
@@ -1131,7 +1136,11 @@ class AgenticStore {
 					? 'auto'
 					: 'normal'
 			: covered
-				? approvalPlan(normalizeApproval(settingsStore.config.toolApproval), Boolean(outside))
+				? approvalPlan(
+						normalizeApproval(settingsStore.config.toolApproval),
+						Boolean(outside),
+						unfencedShell
+					)
 				: 'normal';
 
 		let permission: ToolPermissionDecision;
@@ -1156,7 +1165,7 @@ class AgenticStore {
 				toolCall.id,
 				context.signal,
 				plan === 'outside-card' ? (outside ?? undefined) : undefined,
-				connectorCall?.action === 'ask',
+				connectorCall?.action === 'ask' || unfencedShell,
 				signedIn && connectorCall?.action === 'ask' ? signedIn : undefined
 			);
 
