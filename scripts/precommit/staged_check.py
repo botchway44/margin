@@ -31,7 +31,8 @@ def added_lines(diff: str) -> list[tuple[str, int, str]]:
             in_hunk = False
         elif (hunk := HUNK.match(raw)) is not None:
             line, in_hunk = int(hunk.group(1)), True
-        elif in_hunk and raw.startswith("+"):  # inside a hunk every "+" line is added text, even one that reads "+++ ..."
+        # inside a hunk every "+" line is added text, even one that reads "+++ ..."
+        elif in_hunk and raw.startswith("+"):
             found.append((path, line, raw[1:]))
             line += 1
         elif not in_hunk and raw.startswith("+++ "):
@@ -45,17 +46,29 @@ def home_hits(diff: str, home: str) -> list[str]:
     if len(folder) < 4:
         return []
     pattern = re.compile(re.escape(folder) + r"(?![A-Za-z0-9_.-])")
-    return [f"{path}:{number}" for path, number, text in added_lines(diff) if pattern.search(text)]
+    return [
+        f"{path}:{number}"
+        for path, number, text in added_lines(diff)
+        if pattern.search(text)
+    ]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--home", default=str(Path.home()))
     args = parser.parse_args()
-    diff = subprocess.run(["git", "diff", "--cached", "-U0", "--no-color", "--no-ext-diff"], capture_output=True, text=True, check=True).stdout
+    diff = subprocess.run(
+        ["git", "diff", "--cached", "-U0", "--no-color", "--no-ext-diff"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
     hits = home_hits(diff, args.home)
     for hit in hits:
-        print(f"{hit}: your own home folder is written here; use a relative path or a placeholder", file=sys.stderr)
+        print(
+            f"{hit}: your own home folder is written here; use a relative path or a placeholder",
+            file=sys.stderr,
+        )
     return 1 if hits else 0
 
 

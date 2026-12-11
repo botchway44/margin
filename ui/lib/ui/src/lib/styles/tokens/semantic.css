@@ -25,6 +25,8 @@
 	/* the same colour with no transparency: for a surface that sits over text (the composer, a card) */
 	--surface-glass-solid: var(--neutral-0);
 	--surface-code: var(--neutral-100);
+	/* a band of a page (Home's For you) a step off the page: on the light page it takes the whole muted grey to read as a step */
+	--surface-band: var(--surface-muted);
 	--surface-overlay: var(--black-a40);
 
 	/* foreground: text and icons */
@@ -147,6 +149,7 @@
 	--surface-glass: color-mix(in oklch, var(--neutral-800) 75%, transparent);
 	--surface-glass-solid: var(--neutral-800);
 	--surface-code: var(--neutral-900);
+	--surface-band: color-mix(in oklab, var(--surface-muted) 30%, var(--surface-page));
 
 	--fg-default: var(--neutral-50);
 	--fg-muted: var(--neutral-400);

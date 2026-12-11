@@ -1,6 +1,6 @@
 # Plan: zero-setup first run (C-90) and the release gate (C-91)
 
-Status: plan. The runtime bundle, the downloader and the pure chooser are merged; **step 1 (one JSON catalog, the probe, the chooser with the summary model) is built and merged (PR #538); step 2 (the store downloads both models, `run.sh` finds them) is built and merged (PR #570); step 3 (the desktop state machine and bridge, no visuals) is built, PR #595**; **step 4 (screens 0, A and B, plus the no-space, unsupported, unreadable and too-small screens) is built, draft PR `feat/firstrun-step4`**; screens C and the failures are not built (until step 5 the page shows one calm line and no button for them). Section 9 splits what is left into builder-sized PRs.
+Status: plan. The runtime bundle, the downloader and the pure chooser are merged; **step 1 (one JSON catalog, the probe, the chooser with the summary model) is built and merged (PR #538); step 2 (the store downloads both models, `run.sh` finds them) is built and merged (PR #570); step 3 (the desktop state machine and bridge, no visuals) is built and merged (PR #595)**; **step 4 (screens 0, A and B, plus the no-space, unsupported, unreadable and too-small screens) is built, PR `feat/firstrun-step4`**; screens C and the failures are not built (until step 5 the page shows one calm line and no button for them). Section 9 splits what is left into builder-sized PRs.
 
 ## Owner decisions
 

@@ -91,3 +91,25 @@ export function weekdayNames(weekStart: 0 | 1 = 1, locale?: string): string[] {
 
 	return names;
 }
+
+const FOCUS_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'];
+
+/** Where the keyboard focus goes from a day in the grid (arrows: day and week, page keys: month, Home and End: the week's ends), kept inside min..max. Null for any other key. */
+export function moveFocus(day: Date, key: string, min: Date, max: Date, weekStart: 0 | 1 = 1): Date | null {
+	if (!FOCUS_KEYS.includes(key)) return null;
+
+	const offset = (day.getDay() - weekStart + 7) % 7;
+	const month = shiftMonth(day.getFullYear(), day.getMonth(), key === 'PageUp' ? -1 : 1);
+	// a month later or earlier on the same date, or its last day when that month is shorter
+	const monthly = new Date(month.year, month.month, Math.min(day.getDate(), new Date(month.year, month.month + 1, 0).getDate()));
+	const wanted =
+		key === 'ArrowLeft' ? shiftDay(day, -1)
+		: key === 'ArrowRight' ? shiftDay(day, 1)
+		: key === 'ArrowUp' ? shiftDay(day, -7)
+		: key === 'ArrowDown' ? shiftDay(day, 7)
+		: key === 'Home' ? shiftDay(day, -offset)
+		: key === 'End' ? shiftDay(day, 6 - offset)
+		: monthly;
+
+	return wanted < min ? min : wanted > max ? max : wanted;
+}

@@ -134,3 +134,82 @@ def test_the_run_context_carries_the_jobs_folder(tmp_path: Path) -> None:
     plain = Scheduler(JobBook(tmp_path / "schedule"), lambda job, stop: RunResult("ok"), Updates(tmp_path / "u2.json", clock=clock), clock=clock)
     plain.create("check job applications", "check every morning", "every 1h", access=[{"connector": "memory"}])
     assert plain._context(plain.book.list()[0]["id"])["jobDir"] == ""  # a book with no job folders says nothing
+
+
+# ---- C-261: the connector reads notes with the same checks as the run's block --------------------------------
+
+def test_a_notes_md_with_only_a_nul_byte_in_valid_utf8_reads_as_nothing(tmp_path: Path) -> None:
+    home, job_dir = tmp_path / "schedule", tmp_path / "data" / "me" / "jobs" / JOB_ID
+    own = job_notes_file(str(job_dir))
+    assert own is not None
+    own.parent.mkdir(parents=True)
+    own.write_bytes(b"valid text NUL-ONLY-5519 \x00 more")
+    assert read_notes(home, JOB_ID, str(job_dir)) == ""
+
+
+def test_a_notes_md_with_bad_bytes_or_a_second_hard_link_reads_as_nothing(tmp_path: Path) -> None:
+    home, job_dir = tmp_path / "schedule", tmp_path / "data" / "me" / "jobs" / JOB_ID
+    own = job_notes_file(str(job_dir))
+    assert own is not None
+    own.parent.mkdir(parents=True)
+    own.write_bytes(b"start \xff\xfe damaged DAMAGED-6613")
+    assert read_notes(home, JOB_ID, str(job_dir)) == ""
+    own.unlink()
+    elsewhere = tmp_path / "elsewhere.txt"
+    elsewhere.write_text("LINKED-4471", encoding="utf-8")
+    os.link(elsewhere, own)
+    assert read_notes(home, JOB_ID, str(job_dir)) == ""
+
+
+def test_a_damaged_old_notes_file_reads_as_nothing_and_does_not_raise(tmp_path: Path) -> None:
+    home = tmp_path / "schedule"
+    legacy = notes_path(home, JOB_ID)
+    assert legacy is not None
+    legacy.parent.mkdir(parents=True)
+    legacy.write_bytes(b"old \xff\xfe damaged DAMAGED-2210")
+    assert read_notes(home, JOB_ID) == ""
+    legacy.write_bytes(b"old \x00 text")
+    assert read_notes(home, JOB_ID) == ""
+
+
+# ---- C-263: the notes reach the run once ------------------------------------------------------------------------
+
+def _run_text(sched: Scheduler, job_id: str) -> str:
+    """Everything a run is told about the job: the folder block (task message) and the connector's own prompt (system message)."""
+    context = sched._context(job_id)
+    return context["folder"] + "\n" + Memory().prompt({"connector": "memory"}, {"id": job_id, "context": context})
+
+
+def test_a_job_with_a_folder_is_shown_its_notes_once(tmp_path: Path) -> None:
+    dirs = ChatDirs.at(tmp_path / "data")
+    clock = Clock()
+    sched = Scheduler(JobBook(tmp_path / "schedule", folders=JobFolders(dirs)), lambda job, stop: RunResult("ok"), Updates(tmp_path / "u.json", clock=clock), clock=clock)
+    sched.approver.register(ed25519.public_key(SECRET).hex())
+    job = sched.create("check job applications", "check every morning", "every 1h", access=[{"connector": "memory"}])
+    own = job_notes_file(str(dirs.me / "jobs" / job["id"]))
+    assert own is not None
+    own.write_text("reported: ACME-DEV-7781", encoding="utf-8")
+    text = _run_text(sched, job["id"])
+    assert text.count("ACME-DEV-7781") == 1
+    assert "update_notes" in text and "Your notes are empty." not in text
+
+
+def test_a_job_without_a_folder_still_gets_its_old_notes_from_the_connector(tmp_path: Path) -> None:
+    clock = Clock()
+    sched = Scheduler(JobBook(tmp_path / "schedule"), lambda job, stop: RunResult("ok"), Updates(tmp_path / "u.json", clock=clock), clock=clock)
+    sched.approver.register(ed25519.public_key(SECRET).hex())
+    job = sched.create("check job applications", "check every morning", "every 1h", access=[{"connector": "memory"}])
+    legacy = notes_path(tmp_path / "schedule", job["id"])
+    assert legacy is not None
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text("reported: OLD-ACME-3302", encoding="utf-8")
+    assert _run_text(sched, job["id"]).count("OLD-ACME-3302") == 1
+
+
+def test_an_empty_notes_file_says_so(tmp_path: Path) -> None:
+    dirs = ChatDirs.at(tmp_path / "data")
+    clock = Clock()
+    sched = Scheduler(JobBook(tmp_path / "schedule", folders=JobFolders(dirs)), lambda job, stop: RunResult("ok"), Updates(tmp_path / "u.json", clock=clock), clock=clock)
+    sched.approver.register(ed25519.public_key(SECRET).hex())
+    job = sched.create("check job applications", "check every morning", "every 1h", access=[{"connector": "memory"}])
+    assert "Your notes are empty." in _run_text(sched, job["id"])

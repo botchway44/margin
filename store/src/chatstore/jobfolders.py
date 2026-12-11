@@ -259,6 +259,10 @@ class JobFolders:
                 out.append(f"- {when}, {str(entry.get('status', ''))[:20]}: {str(entry.get('report', ''))[:RESUME_CHARS]}")
         return out
 
+    def has_notes(self, job: dict) -> bool:
+        """True when `prompt_block` shows this job's own notes.md (so nothing else needs to repeat them)."""
+        return bool(self.read_note(self.where(job) / "notes.md", own=True))
+
     def prompt_block(self, job: dict) -> str:
         """What a run is told besides its instructions: the workspace's rules.md and progress.md (the project the chat that made this job
         is in), then the parent chat's rules.md and progress.md (a snapshot, read now), then the job's own rules.md and progress.md (they win where they differ) and its notes.md (quoted),
