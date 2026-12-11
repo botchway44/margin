@@ -102,14 +102,6 @@
         ],
         "./src/chatstore/server.py": [
             {
-                "code": "reportAssignmentType",
-                "range": {
-                    "startColumn": 28,
-                    "endColumn": 47,
-                    "lineCount": 1
-                }
-            },
-            {
                 "code": "reportOptionalMemberAccess",
                 "range": {
                     "startColumn": 29,

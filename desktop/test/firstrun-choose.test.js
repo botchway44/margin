@@ -8,7 +8,7 @@ const mac = (ramGb, freeGb, extra = {}) => ({ ramBytes: ramGb * GB, freeDiskByte
 const ids = (r) => [r.pick && r.pick.id, r.summary && r.summary.id];
 
 test('the plan example: 12B 7.2 GB + helper 3.9 GB + 2.0 GB margin = 13.1 GB needed, 3.1 GB free, free up 10.0 GB', () => {
-	const r = choose({ ramBytes: 16 * GB, freeDiskBytes: 3.1e9, arch: 'arm64' });
+	const r = choose({ ramBytes: 24 * GB, freeDiskBytes: 3.1e9, arch: 'arm64' });
 	assert.equal(r.reason, 'no-room');
 	assert.equal((r.needMore / 1e9).toFixed(1), '10.0');
 	assert.equal(((r.needMore + 3.1e9) / 1e9).toFixed(1), '13.1');
@@ -22,10 +22,12 @@ test('the catalog is read from the one shared file', () => {
 	assert.equal(entryById('xl').bytes, 32897838496);
 });
 
-test('plenty of disk: the ladder by memory, with the summary model from 16 GB', () => {
+test('plenty of disk: the ladder by memory; the summary model from 20 GB (a 16 GB Mac keeps the chat model alone)', () => {
 	const table = [
 		[8, ['small', null]],
-		[16, ['medium', 'summary']],
+		[16, ['medium', null]],
+		[19, ['medium', null]],
+		[20, ['medium', 'summary']],
 		[24, ['medium', 'summary']],
 		[32, ['large', 'summary']],
 		[36, ['large', 'summary']],
@@ -44,19 +46,24 @@ test('8 GB never gets the summary model, and says nothing is skipped', () => {
 	const r = choose(mac(8, 500));
 	assert.equal(r.summary, null);
 	assert.equal(r.summarySkipped, false);
-	assert.equal(wantsSummary(8 * GB, entryById('small')), false);
-	assert.equal(wantsSummary(16 * GB, entryById('small')), false); // the small chat model leaves no room for two
-	assert.equal(wantsSummary(16 * GB, entryById('medium')), true);
-	assert.equal(wantsSummary(15 * GB, entryById('medium')), false);
+	const helper = entryById('summary');
+	assert.equal(wantsSummary(8 * GB, entryById('small'), helper), false);
+	assert.equal(wantsSummary(24 * GB, entryById('small'), helper), false); // the small chat model leaves no room for two
+	assert.equal(wantsSummary(24 * GB, entryById('medium'), helper), true);
+	assert.equal(wantsSummary(15 * GB, entryById('medium'), helper), false);
+	// a tight Mac (under 20 GB): chat weights + summary weights + 2 GB for the context caches must fit under 55% of memory
+	const medium = entryById('medium');
+	assert.equal(wantsSummary(16 * GB, medium, helper), false);
+	assert.equal(wantsSummary(20 * GB, medium, helper), true); // from 20 GB the GPU memory limit leaves room, as the plan says
 });
 
 test('the summary model counts in the disk check', () => {
 	// 12B 7.22 GB + summary 3.86 GB + 2 GB margin is 13.08 GB; 12 GiB is 12.9 GB: chat fits, both do not
-	const r = choose(mac(16, 12));
+	const r = choose(mac(24, 12));
 	assert.deepEqual(ids(r), ['medium', null]);
 	assert.equal(r.summarySkipped, true);
 	assert.equal(r.reason, 'ok');
-	const both = choose(mac(16, 13));
+	const both = choose(mac(24, 13));
 	assert.deepEqual(ids(both), ['medium', 'summary']);
 });
 
@@ -78,11 +85,13 @@ test('chat-only disk: the pick is kept and the summary is skipped', () => {
 });
 
 test('no room: nothing picked, how much to free counts the suggested model plus the helper plus the margin', () => {
-	const r = choose(mac(16, 3));
+	const r = choose(mac(24, 3));
 	assert.equal(r.pick, null);
 	assert.equal(r.reason, 'no-room');
 	// what the person would actually download: the suggested 12B plus the helper plus the 2 GB margin
 	assert.equal(r.needMore, entryById('medium').bytes + entryById('summary').bytes + 2e9 - 3 * GB);
+	// a 16 GB Mac is not offered the helper, so it is not counted
+	assert.equal(choose(mac(16, 3)).needMore, entryById('medium').bytes + 2e9 - 3 * GB);
 	assert.equal(MARGIN, 2e9);
 });
 
@@ -134,9 +143,10 @@ test('hasRoom accounts for alreadyHaveBytes', () => {
 	assert.ok(hasRoom(entry, 3 * GB, entry.bytes));
 });
 
-test('15.9 GB is under the summary threshold, 16 GB is not; 12 GB and 0 GB', () => {
+test('15.9 GB gets neither the 12B nor the helper; 16 GB gets the 12B alone; 12 GB and 0 GB', () => {
 	assert.deepEqual(ids(choose(mac(15.9, 500))), ['medium', null]);
-	assert.deepEqual(ids(choose(mac(16, 500))), ['medium', 'summary']);
+	assert.deepEqual(ids(choose(mac(16, 500))), ['medium', null]);
+	assert.equal(choose(mac(16, 500)).summarySkipped, false); // left out for memory, not for disk: no "skipped for now" line
 	assert.deepEqual(ids(choose(mac(12, 500))), ['small', null]);
 	assert.equal(choose(mac(0, 500)).reason, 'unreadable');
 });

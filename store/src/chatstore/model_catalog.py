@@ -15,6 +15,10 @@ GB = 1024**3
 LADDER = ("small", "medium", "large", "xl")  # tiers that can be the default chat model, smallest first
 MARGIN = 2_000_000_000  # decimal 2 GB of room kept free on top of what is downloaded, so the numbers equal the plan's examples
 SUMMARY_MIN_RAM = 16 * GB
+# Under this much memory the chat weights, the summary weights and the two context caches must all fit in the 55% the chat model is held to
+# (macOS lets the GPU wire only about two thirds of a small Mac's memory). From here up the GPU limit leaves room, so the plain rule applies.
+SUMMARY_TIGHT_RAM = 20 * GB
+CACHE_ALLOWANCE = 2_000_000_000  # decimal bytes for the two context caches; file sizes are decimal bytes, memory is GiB bytes, both compared as plain bytes
 UNREADABLE_WORDS = "Margin could not read this Mac's memory, disk or chip, so it cannot suggest a model."
 UNSUPPORTED_WORDS = "Margin needs a Mac with Apple silicon (M1 or newer). Intel Macs are not supported."
 
@@ -92,12 +96,12 @@ def url(entry: CatalogEntry, name: str | None = None) -> str:
     return f"https://huggingface.co/{entry.repo}/resolve/main/{name or entry.file}"
 
 
-def fits(e: CatalogEntry, ram_bytes: int) -> bool:
+def fits(e: CatalogEntry, ram_bytes: float) -> bool:
     """True when the model fits in 55% of the memory."""
     return e.bytes <= 0.55 * ram_bytes
 
 
-def has_room(e: CatalogEntry, free_disk_bytes: int, already_have: int = 0) -> bool:
+def has_room(e: CatalogEntry, free_disk_bytes: float, already_have: int = 0) -> bool:
     """True when there is room for what is still to download plus the 2 GB margin."""
     return free_disk_bytes >= (e.bytes - already_have) + MARGIN
 
@@ -120,9 +124,15 @@ class Choice:
     message: str
 
 
-def wants_summary(ram_bytes: int, pick: CatalogEntry) -> bool:
-    """The helper is offered from 16 GB, and not when the chat model is the small one (two models would not fit)."""
-    return ram_bytes >= SUMMARY_MIN_RAM and pick.tier != "small"
+def wants_summary(ram_bytes: float, pick: CatalogEntry, helper: CatalogEntry | None) -> bool:
+    """The helper is offered from 16 GB, and not when the chat model is the small one (two models would not fit).
+
+    Under 20 GB it is offered only when chat weights + summary weights + a 2 GB cache allowance fit in 55% of memory: a 16 GB Mac keeps the chat model alone."""
+    if ram_bytes < SUMMARY_MIN_RAM or pick.tier == "small":
+        return False
+    if ram_bytes >= SUMMARY_TIGHT_RAM:
+        return True
+    return helper is not None and pick.bytes + helper.bytes + CACHE_ALLOWANCE <= 0.55 * ram_bytes
 
 
 def _reading(value: object, allow_zero: bool) -> bool:
@@ -156,10 +166,10 @@ def choose(ram_bytes: float | None, free_disk_bytes: float | None, have_bytes: d
     if not roomy:
         # what the person would download if they had the room: the suggested model plus the helper, plus the margin
         want = candidates[-1]
-        total = remaining(want) + (remaining(helper) if helper is not None and wants_summary(ram_bytes, want) else 0) + MARGIN
+        total = remaining(want) + (remaining(helper) if helper is not None and wants_summary(ram_bytes, want, helper) else 0) + MARGIN
         return Choice(None, None, "no-room", max(0, round(total - free_disk_bytes)), False, "")
     pick = roomy[-1]
-    offered = helper is not None and wants_summary(ram_bytes, pick)
+    offered = helper is not None and wants_summary(ram_bytes, pick, helper)
     both = offered and helper is not None and free_disk_bytes >= remaining(pick) + remaining(helper) + MARGIN
     return Choice(pick, helper if both else None, "ok" if pick is candidates[-1] else "disk", 0, offered and not both, "")
 
