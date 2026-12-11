@@ -130,7 +130,7 @@ def test_a_command_the_guard_blocks_is_not_run(world: World, dirs: ChatDirs, rec
 
 
 def test_cwd_in_the_body_is_ignored(world: World, dirs: ChatDirs, rec: Recorder) -> None:
-    body = {"command": "ls", "cwd": str(world.elsewhere), "folder": str(world.elsewhere), "opened": str(world.elsewhere), "dir": str(world.elsewhere)}
+    body: dict[str, object] = {"command": "ls", "cwd": str(world.elsewhere), "folder": str(world.elsewhere), "opened": str(world.elsewhere), "dir": str(world.elsewhere)}
     assert call(world, dirs, body)[0] == 200
     scope = rec.calls[0][1]
     assert scope.cwd == world.work.resolve() and world.elsewhere.resolve() not in scope.writable
@@ -141,9 +141,10 @@ def test_the_opened_folder_comes_from_the_store_not_the_page(world: World, dirs:
     assert rec.calls[0][1].cwd == world.elsewhere.resolve()
 
 
-def test_profile_error_is_said_in_plain_words(world: World, dirs: ChatDirs, rec: Recorder) -> None:
-    status, answer = call(world, dirs, {"command": "ls"}, opened=world.home)  # the home folder is never writable: the scope falls back, but a bad scope must not crash
-    assert status in (200, 400) and "Traceback" not in json.dumps(answer)
+def test_an_unsafe_opened_folder_is_never_the_start_or_writable(world: World, dirs: ChatDirs, rec: Recorder) -> None:
+    assert call(world, dirs, {"command": "ls"}, opened=world.home)[0] == 200
+    scope = rec.calls[0][1]
+    assert scope.cwd == world.work.resolve() and world.home.resolve() not in scope.writable
 
 
 def test_profile_error_from_the_scope_is_caught(world: World, dirs: ChatDirs, rec: Recorder, monkeypatch: pytest.MonkeyPatch) -> None:
