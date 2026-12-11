@@ -25,7 +25,7 @@ Use **File > Open a Folder as a Project…** (Cmd+O). You pick the folder, then 
 - **Every new chat starts in that folder** as its working directory. This is the UI's own `/cwd`. The file tools look for paths there, and the model is told.
 - **The model gets a short map of the folder.** It is two levels deep, and it skips `node_modules`, `.git` and build folders. The model also gets the git branch and state, and the first part of `AGENTS.md`, `CLAUDE.md` and `README.md`. All of this goes in the system message (`store/src/chatstore/workspace.py`). It has a size limit. Files that look secret, such as `.env`, are listed as "(not read)" and are never read. The text is the same on every request, so the cache stays valid.
 - **Working notes are the project's, not the folder's.** A project (a workspace the person made, or one with a folder attached) keeps `notes.md` and `notes/<folder>.md` in its own workspace folder in `~/.margin`, never in the folder you opened and never shared with another project that uses the same folder. They are loaded into the chats of that project only. The old per-folder `NOTES.md` is only ever read, for a chat stored before projects that has no project yet ([UI changes](UI-CHANGES.md)).
-- **The tools** are the ones from llama-server: `read_file`, `file_glob_search`, `grep_search`, `edit_file`, `write_file`, `exec_shell_command` and more. The UI asks "Allow once / always" before the first use of each one.
+- **The tools** are the ones from llama-server: `read_file`, `file_glob_search`, `grep_search`, `edit_file`, `write_file` and more, plus `exec_shell_command`, which the app runs through the chat store's fence. The UI asks "Allow once / always" before the first use of each one.
 - The Electron app has its own browser profile, so the allow-list starts empty (it is separate from Chrome). Chats are shared, because they live in the store.
 
 ## The picture: opening a folder
@@ -42,7 +42,7 @@ Scheduled runs need the store running. Turn on the **Background watcher** on the
 
 ## Honest limits
 
-- The file tools are checked against the folder by the chat store and ask before leaving it ([Security](SECURITY.md)). `exec_shell_command` is only scanned for obvious paths and can still reach anywhere your user can.
+- The file tools are checked against the folder by the chat store and ask before leaving it ([Security](SECURITY.md)). `exec_shell_command` runs in the store's fence: it can write only in the chat folder and the folders you approved for that command (reads are wider; see [Security](SECURITY.md)).
 - If the folder you opened is deleted or moved, Margin says so in one message at start (and at the top of a chat that used it) and offers "Choose another folder" or "Open without a folder". Chats are never lost.
 - Opening another folder reloads the page. Old chats keep the folder they were made in.
 - Only macOS was tried.

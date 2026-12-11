@@ -7,7 +7,7 @@ Back to the [README](../README.md) or the [docs index](README.md).
 ## Run it
 
     cd ui/apps/chat && npm ci && npm run build      # once, Node 24
-    ./run.sh                                         # all 8 tools (the default)
+    ./run.sh                                         # all tools (the default): six from llama-server, plus the fenced shell
     TOOLS=readonly ./run.sh                          # only read_file, file_glob_search, grep_search, get_info
     TOOLS=none ./run.sh                              # no tools
     TOOLS_RUNTIME=docker:ubuntu ./run.sh             # run the tools in a container, not on this Mac
@@ -18,7 +18,7 @@ Your chats are saved in `~/.margin/chats.db`. They survive browser changes and r
 
 ## Tools and approval
 
-- By default the model can write files and run shell commands on this machine (`write_file`, `edit_file`, `exec_shell_command`, `background_task`).
+- By default the model can write files and run shell commands on this machine (`write_file`, `edit_file` from llama-server; `exec_shell_command` through the chat store's fence, which can write in the chat folder, the opened folder, the folders you set to always allow and the folders you approved for that one command). llama-server no longer serves `exec_shell_command` or `background_task`, except when `TOOLS_RUNTIME` is set (then it serves its own shell, which runs inside the container).
 - How much the chat UI asks is the setting "Approve tool calls": Ask, Inside the opened folder, or Everything (the default). At Ask it asks before each tool until you choose "always allow". See [UI changes](UI-CHANGES.md) and the tool approval picture in [Architecture](ARCHITECTURE.md).
 - The settings, including the allow-list, are kept by the store in `~/.margin/prefs.json`, not in the browser.
 
