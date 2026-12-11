@@ -136,9 +136,10 @@ try {
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await page.locator('[data-testid="row-large"]').click({ force: true });
 		await sleep(1500);
-		check('clicking a disabled row (forced) leaves screen B as it was', (await page.evaluate(() => document.body.getAttribute('data-screen'))) === 'choose');
+		check('clicking a disabled row (forced) does nothing: still screen B, no error shown', (await page.evaluate(() => document.body.getAttribute('data-screen'))) === 'choose' && (await page.locator('#error').isHidden()));
 		for (const scheme of ['light', 'dark']) {
 			await page.emulateMedia({ colorScheme: scheme });
+			await sleep(500); // the colours fade over 120 ms
 			const ratio = await page.evaluate(() => {
 				const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => { const x = Number(v) / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 				const row = document.querySelector('[data-testid="row-large"]');
