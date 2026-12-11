@@ -382,12 +382,12 @@ class RecordingOutsideWriter:
 def test_no_pin_text_ever_reaches_an_outside_writer(rig: Rig, tmp_path: Path, line: str):
     """C-202, owner decision 2026-12-10: when the chosen writer is claude or codex, the pin observer does not run at all (even with allowExternal ticked)."""
     outside = RecordingOutsideWriter()
+    script, marker = fake_cli(tmp_path, "claude", GOOD)  # the real command path too: the settings choose claude, the command must never run
+    rig.providers.binaries = {"claude": str(script)}
     rig.providers.choose("claude", "", True)
     rig.auto.observer = PinObserver(rig.gate.is_free, outside.writer, wait_seconds=0.0)
     out = watch(rig, line)
     assert outside.calls == [] and out["made"] == [] and out["external"] is None
-    script, marker = fake_cli(tmp_path, "claude", GOOD)  # the real command path too: the settings choose claude, the command must never run
-    rig.providers.binaries = {"claude": str(script)}
     rig.auto.observer = rig.make()
     watch(rig, line, mid="m-user-2", rid="m-asst-2")
     assert not marker.exists() and len(rig.small.requests) == 0  # and the local model is not used as a fallback either
