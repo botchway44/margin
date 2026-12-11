@@ -105,7 +105,7 @@ from .connectors.health import HealthChecker
 from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, downloads_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, shell_jobs_routes, shell_routes, tree_routes, updates_routes, workspace_routes
+from . import catchup_routes, downloads_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, shell_jobs_routes, shell_routes, tree_routes, updates_routes, watcher_routes, workspace_routes
 from .memory_tree import record_episode
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
@@ -141,7 +141,7 @@ from . import read_channel
 from .buildid import source_build_id
 from .instance import AlreadyRunning, Instance, acquire_lock, boot_time
 from .workspaces_migrate import migration_half_done
-from .launchagent import Launchd, WatcherError
+from .launchagent import Launchd
 from .summarize import SummaryTruncated, SummaryUnavailable, note_fallback, summarize
 
 
@@ -987,32 +987,21 @@ def make_server(
 
         def _watcher_info(self) -> None:
             if watcher is None:
-                return self._send(404, {"error": "the background watcher is not offered by this store"})
-            status = watcher.status()
-            summary = instance.summary() if instance is not None else {"lastStart": None, "restartCount": 0, "events": []}
-            self._send(200, {"supported": status.supported, "installed": status.installed, "running": status.running, "label": status.label, "plist": status.plist,
-                             "logs": str(watcher.log_dir), **summary})
+                return self._send(404, watcher_routes.NOT_OFFERED)
+            self._send(*watcher_routes.info(watcher, instance))
 
         def _watcher_post(self, action: str) -> None:
             """Turn the login item on or off. It changes what starts at login, so it needs the app page's own token."""
             if watcher is None:
-                return self._send(404, {"error": "the background watcher is not offered by this store"})
+                return self._send(404, watcher_routes.NOT_OFFERED)
             if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
                 return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
             if self._json_body() is None:
                 return
-            try:
-                if action == "install":
-                    watcher.install()
-                    return self._send(200, {"installed": True})
-                finish = watcher.remove()
-            except WatcherError as error:
-                return self._send(409, {"error": str(error)})
-            if not watcher.is_own_job():
-                finish()
-                return self._send(200, {"installed": False})
-            self._send(200, {"installed": False, "storeStops": True})  # launchd started this store: stopping its job ends it, so answer first
-            finish()
+            status, body, after = watcher_routes.change(watcher, action)
+            self._send(status, body)  # launchd started this store: stopping its job ends it, so the answer goes first
+            if after is not None:
+                after()
 
         def _search_config_post(self) -> None:
             if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
