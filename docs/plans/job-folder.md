@@ -1,6 +1,6 @@
 # Job folder: JOB.md, notes.md, work/ (C-258, issue #404)
 
-Goal: every scheduled job's folder holds what `docs/plans/memory-v2.md` draws (section "job folder"): `JOB.md`, `notes.md`, `work/`, beside `job.json`, `rules.md`, `progress.md`, `notebook/`, `runs/`. Three slices, one PR each. Slice 1 (JOB.md, #468), slice 2 (notes.md, #470) and slice 3 (work/) are built. This file is the plan for slices 2 and 3, written before them because a job's files are written without anyone watching (HIGH risk).
+Goal: every scheduled job's folder holds what `docs/plans/memory-v2.md` draws (section 3.1 and 3.2): `JOB.md`, `notes.md`, `work/`, beside `job.json`, `rules.md`, `progress.md`, `notebook/`, `runs/`. Three slices, one PR each. Slice 1 (JOB.md, #468), slice 2 (notes.md, #470) and slice 3 (work/) are built. This file is the plan for slices 2 and 3, written before them because a job's files are written without anyone watching (HIGH risk).
 
 ## What I found before planning (differs from the issue text)
 - A job's `notes.md` already exists. The Memory connector (`connectors/memory.py`, tool `update_notes`) writes `<job folder>/notes.md` (4,000 characters, 0600) and shows it to the run. What was missing: the run's prompt block does not carry it (only runs with that connector saw it), the chat's file tools cannot write it, and the connector writes through a plain `.tmp` name (a link planted there would be followed).
