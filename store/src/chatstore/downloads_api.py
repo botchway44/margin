@@ -1,8 +1,15 @@
-"""One model download at a time, in a background thread (docs/plans/zero-setup-first-run.md section 3, C-90).
+"""The first-run download queue, in one background thread (docs/plans/zero-setup-first-run.md sections 3 and 9, C-90).
 
-DownloadManager runs the pinned catalog's files through downloads.fetch and reports a JSON-ready status the first-run page and
-Settings poll. States: idle, downloading, paused, checking, done, failed, cancelled. Pause keeps the .part file; cancel can delete it.
-The fetch function and the clock are injected so tests need no network and no sleeping.
+DownloadManager downloads up to two catalog items, the chat model and then the summary helper, each of one or more files (the Qwen4 shards),
+through downloads.fetch, and reports a JSON-ready status the first-run page and Settings poll. The chat model goes to `models/`, the summary helper to
+`models-summary/` (so run.sh can never pick it as the chat model). Every file is checked against its sha256 BEFORE it gets its final name.
+Item states (downloads_items.py): queued, downloading, paused, checking, done, failed, cancelled, skipped.
+- The summary starts only after the chat model is `done`; a summary that fails, is skipped or is cancelled leaves the chat model `done` and chatting working.
+- Pause, resume and cancel work per item (`role`), skip is for the summary. Pause keeps the .part; cancel can delete it.
+- `firstrun.json` (firstrun_state.py) is saved at every change, so a store that was killed comes back "paused" with the bytes it had and `resume` continues, shard by shard.
+- MODEL_FILE / SUMMARY_FILE are written to server.env when each item is `done`.
+- Before each item starts the store checks the room again (what is left plus 2 GB); low disk anywhere pauses and keeps the part.
+The fetch function, the clock and the free-space reading are injected so tests need no network and no sleeping.
 """
 
 from __future__ import annotations
@@ -14,19 +21,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
-from . import downloads, model_catalog
+from . import downloads, model_catalog, sourcelog
 from .downloads import DownloadError, LowDisk, Paused
-
-STATES = ("idle", "downloading", "paused", "checking", "done", "failed", "cancelled")
-ACTIVE = ("downloading", "paused", "checking")
-_WORDS = {
-    "idle": "",
-    "downloading": "Downloading the model.",
-    "paused": "Paused. What is already downloaded is kept.",
-    "checking": "Checking the file.",
-    "done": "The model is ready.",
-    "cancelled": "Cancelled.",
-}
+from .downloads_items import HOLDING, MARGIN, ROLES, RUNNING, TERMINAL, WORDS, Item
+from .firstrun_state import ENV_KEYS, FirstRun, safe_name
 
 
 class FetchFn(Protocol):
@@ -45,81 +43,206 @@ class FetchFn(Protocol):
 
 
 class DownloadBusy(Exception):
-    """A download is already running or paused; the message is plain words."""
+    """A download is already running or paused, or there is nothing to act on; the message is plain words."""
+
+
+def _free_space(folder: Path) -> int:
+    probe = folder
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    return shutil.disk_usage(probe).free
 
 
 class DownloadManager:
-    """Runs one catalog download at a time and reports its state."""
+    """Runs the chat model, then the summary helper, and reports their state."""
 
-    def __init__(self, models_dir: Path, fetch: FetchFn = downloads.fetch, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, models_dir: Path, fetch: FetchFn = downloads.fetch, clock: Callable[[], float] = time.monotonic,
+                 free_bytes: Callable[[], int] | None = None, state: FirstRun | None = None, summary_dir: Path | None = None) -> None:
         self.models_dir = models_dir
-        self._fetch = fetch
-        self._clock = clock
+        self.summary_dir = summary_dir or models_dir.parent / "models-summary"
+        self._fetch, self._clock = fetch, clock
+        self._free = free_bytes or (lambda: _free_space(self.models_dir))
+        self._state = state or FirstRun(models_dir.parent)
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
-        self._stop = threading.Event()
-        self._state = "idle"
-        self._id = ""
-        self._done = 0
-        self._total = 0
-        self._base = 0
-        self._began = 0.0
-        self._message = ""
+        self._running = False
+        self._current: Item | None = None
+        self._items: dict[str, Item] = {}
+        self._own_file = ""  # the chat model is a file the person already had (a link in models/), not a download
+        self._restore()
 
-    def _entry(self, model_id: str) -> model_catalog.CatalogEntry:
-        found = model_catalog.entry(model_id)
-        if found is None:
+    # ---- state on disk -------------------------------------------------------------------------------------------------------------
+
+    def _restore(self) -> None:
+        """Pick up where a store that was closed or killed left off: finished items stay done, an interrupted one comes back paused with the bytes it has."""
+        saved = self._state.load()
+        for role in ROLES:
+            part = saved.get(role)
+            if not isinstance(part, dict):
+                continue
+            if part["source"] == "file":
+                self._own_file = str(part["file"])
+                continue
+            found = model_catalog.entry(str(part["id"]))
+            if found is None or found.role != role or found.files[0].name != part["file"]:
+                continue
+            item = Item(role, found, self._folder(role), verified={str(v) for v in part["verified"]})
+            was = str(part["state"])
+            chat = self._items.get("chat")
+            queued_behind_chat = was == "queued" and role == "summary" and (chat is None or chat.state != "done")
+            item.state = was if was in TERMINAL or queued_behind_chat else "paused"
+            if item.state == "paused":
+                item.message = WORDS["restart"]
+            elif item.state == "failed":
+                item.message = WORDS["incomplete"]
+            item.done = item.total if item.state == "done" else item.have()
+            self._items[role] = item
+
+    def _folder(self, role: str) -> Path:
+        return self.models_dir if role == "chat" else self.summary_dir
+
+    def _persist(self) -> None:
+        """Save firstrun.json. Caller holds the lock. A failed save is logged, never fatal: the download itself goes on."""
+        chat, summary = self._items.get("chat"), self._items.get("summary")
+        if chat is None or chat.state == "cancelled":
+            overall = "choosing"
+        elif chat.state == "done" and (summary is None or summary.state in TERMINAL):
+            overall = "done"
+        else:
+            overall = "downloading"
+        body = {"state": overall, "chat": chat.saved() if overall != "choosing" and chat else None, "summary": summary.saved() if overall != "choosing" and summary else None}
+        try:
+            self._state.save(body)
+        except OSError:
+            sourcelog.write("downloads", "state.failed")
+
+    def _name_the_file(self, item: Item) -> None:
+        """A finished item is named in server.env, where run.sh finds it. If that cannot be written run.sh still finds a chat model by its search of models/."""
+        key = ENV_KEYS[0] if item.role == "chat" else ENV_KEYS[1]
+        name = item.entry.files[0].name
+        try:
+            if safe_name(name):
+                self._state.set_server_env(key, name)
+        except (OSError, ValueError):
+            sourcelog.write("downloads", "env.failed", role=item.role)
+
+    # ---- starting ------------------------------------------------------------------------------------------------------------------
+
+    def start(self, chat_id: str, summary_id: str | None = None) -> None:
+        """Queue the chat model and, if asked, the summary helper (an earlier .part is continued). ValueError for a bad id, DownloadBusy if a queue is active."""
+        chat = model_catalog.entry(chat_id)
+        if chat is None:
             raise ValueError("That model is not one of the choices.")
-        if len(found.files) != 1 or found.role != "chat":
-            # Step 2 of docs/plans/zero-setup-first-run.md adds shards and the summary folder; until then a model that needs them is refused, never half-saved.
-            raise ValueError("That model comes in several files or is not a chat model, so it cannot be downloaded this way yet.")
-        return found
-
-    def _part(self, found: model_catalog.CatalogEntry) -> Path:
-        return self.models_dir / (found.file + ".part")
-
-    def start(self, model_id: str) -> None:
-        """Begin downloading a catalog model (an earlier .part is continued). Raises ValueError for an unknown id, DownloadBusy if one is active."""
-        found = self._entry(model_id)
+        if chat.role != "chat":
+            raise ValueError("That is the summary helper, not a chat model.")
+        helper = None
+        if summary_id:
+            helper = model_catalog.entry(summary_id)
+            if helper is None:
+                raise ValueError("That summary helper is not one of the choices.")
+            if helper.role != "summary":
+                raise ValueError("That is a chat model, not the summary helper.")
         with self._lock:
-            if self._state in ACTIVE:
+            if self._busy() and not self._same_and_paused(chat_id):
                 raise DownloadBusy("A download is already in progress. Pause or cancel it first.")
-            self._launch(found)
+            self._own_file = ""
+            self._items = {"chat": Item("chat", chat, self._folder("chat"))}
+            if helper is not None:
+                self._items["summary"] = Item("summary", helper, self._folder("summary"))
+            for item in self._items.values():
+                item.done = item.have()
+            self._persist()
+            first = self._items["chat"]
+            if not self._running and self._begin(first):  # the answer to this request already says "downloading"
+                self._launch(first)
 
-    def _launch(self, found: model_catalog.CatalogEntry) -> None:
-        """Start the worker thread. Caller holds the lock and has checked nothing is active."""
-        part = self._part(found)
-        self._id, self._total = found.id, found.bytes
-        self._done = part.stat().st_size if part.exists() else 0
-        self._base, self._began, self._message = self._done, self._clock(), ""
-        self._state = "downloading"
-        self._stop = threading.Event()
-        stop = self._stop
-        self._thread = threading.Thread(target=self._run, args=(found, stop), daemon=True)
+    def _busy(self) -> bool:
+        """An item still owns the queue. A summary waiting behind a chat model that failed or was cancelled does not: it can never start."""
+        chat = self._items.get("chat")
+        if chat is not None and chat.state in ("failed", "cancelled"):
+            return False
+        return any(i.state in HOLDING for i in self._items.values())
+
+    def _same_and_paused(self, chat_id: str) -> bool:
+        """Asking again for the model whose download is only paused (after a restart, say) carries on with it instead of being refused."""
+        chat = self._items.get("chat")
+        return chat is not None and chat.entry.id == chat_id and not any(i.state in ("queued", *RUNNING) for i in self._items.values()) and chat.state == "paused"
+
+    def _launch(self, first: Item | None = None) -> None:
+        """Start the worker thread (on `first`, already begun, when given). Caller holds the lock and has seen that none is running."""
+        self._running = True
+        self._thread = threading.Thread(target=self._work, args=(first,), daemon=True)
         self._thread.start()
 
-    def _progress(self, stop: threading.Event, done: int, total: int) -> None:
-        with self._lock:
-            if stop is not self._stop or stop.is_set():
-                return
-            self._done, self._total = done, total
-            if done >= total:
-                self._state = "checking"
+    def _next(self) -> Item | None:
+        """The next queued item: the chat model first; the summary only once the chat model is done."""
+        chat = self._items.get("chat")
+        for role in ROLES:
+            item = self._items.get(role)
+            if item is not None and item.state == "queued":
+                return None if role == "summary" and chat is not None and chat.state != "done" else item
+        return None
 
-    def _run(self, found: model_catalog.CatalogEntry, stop: threading.Event) -> None:
-        dest = self.models_dir / found.file
-        self.models_dir.mkdir(parents=True, exist_ok=True)
+    def _work(self, first: Item | None) -> None:
+        while True:
+            with self._lock:
+                if first is not None:
+                    item, first = first, None
+                else:
+                    item = self._next()
+                    if item is None:
+                        self._running, self._current = False, None
+                        return
+                    if not self._begin(item):
+                        continue
+                stop = item.stop
+            self._run(item, stop)
+
+    def _begin(self, item: Item) -> bool:
+        """Mark the item as downloading, unless there is no longer room for it (then it pauses before anything is asked for). Caller holds the lock."""
+        item.done = item.have()
+        if self._free() < (item.total - item.done) + MARGIN:
+            item.state, item.message = "paused", WORDS["low-disk"]
+            sourcelog.write("downloads", "item.low-disk", role=item.role, id=item.entry.id, at="start")
+            self._persist()
+            return False
+        item.folder.mkdir(parents=True, exist_ok=True)
+        item.base, item.began, item.message, item.state = item.done, self._clock(), "", "downloading"
+        item.stop = threading.Event()
+        self._current = item
+        sourcelog.write("downloads", "item.start", role=item.role, id=item.entry.id, bytes=item.total, files=len(item.entry.files), have=item.done)
+        self._persist()
+        return True
+
+    def _progress(self, item: Item, stop: threading.Event, done: int, file_total: int, offset: int) -> None:
+        with self._lock:
+            if stop is not item.stop or stop.is_set():
+                return
+            item.done = offset + done
+            item.state = "checking" if done >= file_total else "downloading"
+
+    def _run(self, item: Item, stop: threading.Event) -> None:
+        began = self._clock()
         try:
-            self._fetch(
-                model_catalog.url(found), dest, found.bytes, found.sha256,
-                progress=lambda done, total: self._progress(stop, done, total),
-                stop=stop, free_bytes=lambda: shutil.disk_usage(self.models_dir).free,
-            )
-            outcome, words = "done", _WORDS["done"]
+            offset = 0
+            for f in item.entry.files:
+                dest = item.folder / f.name
+                if not (f.name in item.verified and dest.is_file() and dest.stat().st_size == f.bytes):
+                    self._fetch(
+                        model_catalog.url(item.entry, f.name), dest, f.bytes, f.sha256,
+                        progress=lambda d, t, off=offset: self._progress(item, stop, d, t, off),
+                        stop=stop, free_bytes=self._free,
+                    )
+                    with self._lock:
+                        if stop is item.stop and not stop.is_set():
+                            item.verified.add(f.name)
+                            self._persist()
+                offset += f.bytes
+            outcome, words = "done", WORDS["done"]
         except LowDisk as error:
             outcome, words = "paused", str(error)
         except Paused:
-            return  # pause() or cancel() already set the state
+            return  # pause(), cancel() or skip() already set the state
         except DownloadError as error:
             outcome, words = "failed", str(error)
         except OSError:
@@ -127,46 +250,103 @@ class DownloadManager:
         except Exception:  # a worker thread must never die silently with the page still showing "downloading"
             outcome, words = "failed", "Something went wrong with the download. Please try again."
         with self._lock:
-            if stop is self._stop and not stop.is_set():
-                self._state, self._message = outcome, words
-                if outcome == "done":
-                    self._done = self._total
+            if stop is not item.stop or stop.is_set():
+                return
+            item.state, item.message = outcome, words
+            if outcome == "done":
+                item.done = item.total
+                self._name_the_file(item)
+            sourcelog.write("downloads", f"item.{outcome}", role=item.role, id=item.entry.id, seconds=self._clock() - began)
+            self._persist()
 
-    def pause(self) -> None:
-        """Stop fetching and keep the .part file. Raises DownloadBusy when nothing is downloading."""
+    # ---- the person's controls -----------------------------------------------------------------------------------------------------
+
+    def _pick(self, role: str | None, states: tuple[str, ...], active_first: bool = True) -> Item | None:
+        if role is not None:
+            if role not in ROLES:
+                raise ValueError("Say whether it is the chat model or the summary helper.")
+            item = self._items.get(role)
+            return item if item is not None and item.state in states else None
+        found = [self._items[r] for r in ROLES if r in self._items and self._items[r].state in states]
+        running = [i for i in found if i.state in RUNNING]
+        return (running or found or [None])[0] if active_first else (found or [None])[0]
+
+    def pause(self, role: str | None = None) -> None:
+        """Stop fetching and keep the .part file. Raises DownloadBusy when there is nothing to pause."""
         with self._lock:
-            if self._state not in ("downloading", "checking"):
+            item = self._pick(role, ("downloading", "checking", "queued") if role else ("downloading", "checking"))
+            if item is None:
                 raise DownloadBusy("There is no download to pause.")
-            self._stop.set()
-            self._state, self._message = "paused", _WORDS["paused"]
+            item.stop.set()
+            item.state, item.message = "paused", WORDS["paused"]
+            sourcelog.write("downloads", "item.paused", role=item.role, id=item.entry.id, why="person")
+            self._persist()
 
-    def resume(self) -> None:
-        """Continue a paused download from the saved part. Raises DownloadBusy when nothing is paused."""
+    def resume(self, role: str | None = None) -> None:
+        """Continue a paused item from the saved parts (a skipped or failed summary can be tried again). Raises DownloadBusy when nothing can resume."""
         with self._lock:
-            if self._state != "paused":
+            item = self._pick(role, ("paused", "skipped", "failed") if role == "summary" else ("paused",), active_first=False)
+            if item is None:
                 raise DownloadBusy("There is no paused download to continue.")
-            old = self._thread
-        if old is not None:
-            old.join()
-        with self._lock:
-            if self._state != "paused":
-                raise DownloadBusy("There is no paused download to continue.")
-            self._launch(self._entry(self._id))
+            item.state, item.message = "queued", ""
+            sourcelog.write("downloads", "item.resume", role=item.role, id=item.entry.id)
+            self._persist()
+            if not self._running and self._next() is item and self._begin(item):
+                self._launch(item)
+        self._wait_for_the_worker(item)
 
-    def cancel(self, delete_part: bool) -> None:
-        """Stop for good. With delete_part the saved .part file is removed too. Raises DownloadBusy when nothing is active."""
-        with self._lock:
-            if self._state not in ACTIVE:
-                raise DownloadBusy("There is no download to cancel.")
-            self._stop.set()
-            self._state, self._message = "cancelled", _WORDS["cancelled"]
-            old, model_id = self._thread, self._id
-        if old is not None:
-            old.join()
-        if delete_part:
-            self._part(self._entry(model_id)).unlink(missing_ok=True)
+    def _wait_for_the_worker(self, item: Item) -> None:
+        """After resume: a worker that is still winding down on the item that was just paused takes this one up next; give it a moment, so the answer is current."""
+        end = time.monotonic() + 2
+        while time.monotonic() < end:
             with self._lock:
-                self._done = 0
+                winding_down = self._running and self._current is not None and self._current.stop.is_set()
+                if item.state != "queued" or not winding_down:
+                    return
+            time.sleep(0.005)
+
+    def cancel(self, delete_part: bool, role: str | None = None) -> None:
+        """Stop for good. With delete_part the saved parts go too. Cancelling the chat model cancels the waiting summary as well."""
+        with self._lock:
+            item = self._pick(role, HOLDING, active_first=False)
+            if item is None:
+                raise DownloadBusy("There is no download to cancel.")
+            gone = [item]
+            if item.role == "chat" and "summary" in self._items and self._items["summary"].state in HOLDING:
+                gone.append(self._items["summary"])
+            running = item is self._current and item.state in RUNNING
+            for each in gone:
+                each.stop.set()
+                each.state, each.message = "cancelled", WORDS["cancelled"]
+                sourcelog.write("downloads", "item.cancelled", role=each.role, id=each.entry.id, deleted=delete_part)
+            thread = self._thread if running else None
+            self._persist()
+        if thread is not None:
+            thread.join()  # the fetch has stopped touching the part before it is deleted
+        if delete_part:
+            for each in gone:
+                each.remove_files()
+
+    def skip(self) -> None:
+        """Do without the summary helper for now. Its parts are kept (resume(\"summary\") picks it up later). Raises DownloadBusy if there is none to skip."""
+        with self._lock:
+            item = self._items.get("summary")
+            if item is None or item.state not in HOLDING:
+                raise DownloadBusy("There is no summary download to skip.")
+            item.stop.set()
+            item.state, item.message = "skipped", WORDS["skipped"]
+            sourcelog.write("downloads", "item.skipped", role="summary", id=item.entry.id)
+            self._persist()
+
+    def use_existing_file(self, source: Path) -> str:
+        """The person's own .gguf, linked in models/ (firstrun_state.py). Refused while a download is active. Returns the name."""
+        with self._lock:
+            if self._busy():
+                raise DownloadBusy("A download is already in progress. Pause or cancel it first.")
+            name = self._state.use_existing_file(source)
+            self._items, self._own_file = {}, name
+            sourcelog.write("downloads", "file.use", name=name)
+            return name
 
     def wait(self, timeout: float | None = None) -> None:
         """Block until the worker thread ends (for tests and shutdown)."""
@@ -175,14 +355,17 @@ class DownloadManager:
             thread.join(timeout)
 
     def status(self) -> dict[str, object]:
-        """The JSON-ready state the page polls."""
+        """The JSON-ready state the page polls: the chat model's fields at the top (as before), the summary helper under `summary`."""
         with self._lock:
-            elapsed = self._clock() - self._began
-            speed = int((self._done - self._base) / elapsed) if self._state == "downloading" and elapsed > 0 else 0
-            left = int((self._total - self._done) / speed) if speed > 0 else None
-            found = model_catalog.entry(self._id)
-            path = str(self.models_dir / found.file) if self._state == "done" and found is not None else None
-            return {
-                "state": self._state, "id": self._id, "doneBytes": self._done, "totalBytes": self._total,
-                "bytesPerSecond": speed, "secondsLeft": left, "message": self._message or _WORDS.get(self._state, ""), "path": path,
-            }
+            now = self._clock()
+            chat, summary = self._items.get("chat"), self._items.get("summary")
+            if chat is not None:
+                body = chat.status(now)
+            elif self._own_file:
+                body = {"state": "done", "id": "", "doneBytes": 0, "totalBytes": 0, "bytesPerSecond": 0, "secondsLeft": None, "message": WORDS["done"], "path": str(self.models_dir / self._own_file)}
+            else:
+                body = {"state": "idle", "id": "", "doneBytes": 0, "totalBytes": 0, "bytesPerSecond": 0, "secondsLeft": None, "message": "", "path": None}
+            body["summary"] = summary.status(now) if summary is not None else None
+            running = next((i.role for i in self._items.values() if i.state in RUNNING), "")
+            body["active"] = running
+            return body

@@ -104,6 +104,156 @@ function readConfig(file) {
 	return out;
 }
 
+// The two names the chat store writes after a download (store/src/chatstore/firstrun_state.py). The dialog never sets them, but saving it must not lose them.
+const FILE_KEYS = ['MODEL_FILE', 'SUMMARY_FILE'];
+const fileNameOk = (v) => typeof v === 'string' && v.length <= 200 && /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.gguf$/.test(v) && !v.includes('..');
+
+function keptFileNames(file) {
+	const kept = {};
+	try {
+		for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+			const at = line.indexOf('=');
+			const key = line.slice(0, at);
+			const value = line.slice(at + 1);
+			if (at > 0 && FILE_KEYS.includes(key) && !(key in kept) && fileNameOk(value)) kept[key] = value; // run.sh reads the first line of a key
+		}
+	} catch {
+		/* no file yet */
+	}
+	return kept;
+}
+
+// The ONE lock on server.env, shared with the chat store (store/src/chatstore/firstrun_state.py env_lock takes the same file the same way):
+// `server.env.lock` beside it, made with an exclusive create and holding our process id. Read, merge and write happen inside it.
+// Another process's lock older than 10 s, or whose process is gone, is broken, so a crash never blocks saving.
+const LOCK_STALE_MS = 10_000;
+const LOCK_WAIT_MS = 20_000;
+
+// Tests only: widen the gap between "this lock is stale" and "move it away" so a race can be forced. Never active unless MARGIN_TEST=1.
+function testGap() {
+	const ms = Number.parseInt(process.env.MARGIN_TEST_LOCK_GAP_MS ?? '', 10);
+
+	if (process.env.MARGIN_TEST === '1' && ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/** True only when no process has this id. A number no process can have (out of range for the system) is gone; zero or negative is not an id at all, so unknown (false). */
+function pidIsGone(pid) {
+	if (!Number.isInteger(pid) || pid <= 0) return false;
+	try {
+		process.kill(pid, 0);
+	} catch (error) {
+		// a positive whole number that node refuses (ERR_INVALID_ARG_TYPE or ERR_OUT_OF_RANGE, depending on the version) is bigger than any process id
+		return error.code === 'ESRCH' || error.code === 'ERR_INVALID_ARG_TYPE' || error.code === 'ERR_OUT_OF_RANGE';
+	}
+
+	return false;
+}
+
+/** Remove `<file>.<pid>.<time>.tmp` files a killed writer left behind: only those of a process that is gone and older than the stale age. */
+function sweepTempFiles(file) {
+	const dir = path.dirname(file);
+	const prefix = `${path.basename(file)}.`;
+	let names = [];
+
+	try {
+		names = fs.readdirSync(dir);
+	} catch {
+		return;
+	}
+	for (const name of names) {
+		const match = name.startsWith(prefix) ? /^(\d+)\.\d+\.tmp$/.exec(name.slice(prefix.length)) : null;
+
+		if (!match || !pidIsGone(Number.parseInt(match[1], 10))) continue;
+		try {
+			if (Date.now() - fs.statSync(path.join(dir, name)).mtimeMs > LOCK_STALE_MS) fs.rmSync(path.join(dir, name), { force: true });
+		} catch {
+			/* already gone */
+		}
+	}
+}
+
+/** The inode of the lock file when it is stale (older than the limit, or held by a process that is gone), else null. */
+function staleInode(lock) {
+	try {
+		const info = fs.statSync(lock);
+
+		if (Date.now() - info.mtimeMs > LOCK_STALE_MS) return info.ino;
+
+		return pidIsGone(Number.parseInt(fs.readFileSync(lock, 'utf8'), 10)) ? info.ino : null;
+	} catch {
+		return null;
+	}
+}
+
+function withEnvLock(file, work) {
+	const lock = `${file}.lock`;
+	const deadline = Date.now() + LOCK_WAIT_MS;
+	let mine;
+
+	fs.mkdirSync(path.dirname(file), { recursive: true });
+	for (;;) {
+		try {
+			const fd = fs.openSync(lock, 'wx', 0o600);
+
+			try {
+				mine = fs.fstatSync(fd).ino;
+				fs.writeSync(fd, `${process.pid}\n`);
+			} finally {
+				fs.closeSync(fd);
+			}
+			break;
+		} catch (error) {
+			if (error.code !== 'EEXIST') throw error;
+			const stale = staleInode(lock);
+
+			if (stale !== null) {
+				testGap();
+				const broken = `${lock}.broken.${process.pid}`;
+
+				try {
+					fs.renameSync(lock, broken); // atomic: of two breakers only one succeeds
+					// a fresh lock took the stale one's place before we moved it: put it back. Known limits (the algorithm is kept on purpose):
+					// between the rename-away and the hard link the lock path is EMPTY. A third writer can take it in that moment; the put-back then
+					// fails and the original holder loses its lock while it is still working. That needs a stale lock plus three writers within
+					// microseconds. Also, on Linux a freed inode number can be reused, so the inode check can be fooled (release builds are macOS).
+					// A `server.env.lock.broken.<pid>` file left by a breaker killed mid-break is not swept.
+					if (fs.statSync(broken).ino !== stale) fs.linkSync(broken, lock);
+				} catch {
+					/* someone else broke it first, or a newer lock already exists */
+				}
+				fs.rmSync(broken, { force: true });
+				continue;
+			}
+			if (Date.now() > deadline) throw new Error('server.env is busy: another save is holding its lock');
+			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+		}
+	}
+	try {
+		sweepTempFiles(file);
+
+		return work();
+	} finally {
+		// only the lock this writer made: after being broken as stale, the file at this path may be the next writer's
+		try {
+			if (fs.statSync(lock).ino === mine) fs.rmSync(lock, { force: true });
+		} catch {
+			/* already gone */
+		}
+	}
+}
+
+function writeConfigAtomic(file, entries) {
+	const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+
+	try {
+		fs.writeFileSync(tmp, Object.entries(entries).map(([k, v]) => `${k}=${v}`).join('\n') + '\n', { mode: 0o600, flag: 'wx' });
+		fs.renameSync(tmp, file);
+	} catch (error) {
+		fs.rmSync(tmp, { force: true });
+		throw error;
+	}
+}
+
 function valid(key, value) {
 	const rule = CONFIG[key];
 	return Boolean(rule) && typeof value === 'string' && (rule.values ? rule.values.includes(value) : rule.test(value));
@@ -376,13 +526,19 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 				if (action === 'build') return { ok: true, state: await buildState() };
 				if (action === 'config-get') return { ok: true, config: readConfig(configFile), choices: Object.fromEntries(Object.entries(CONFIG).map(([k, c]) => [k, c.values ?? null])) };
 				if (action === 'config-set') {
-					const next = readConfig(configFile);
+					const changes = {};
 					for (const [key, value] of Object.entries(args.config ?? {})) {
 						if (!valid(key, String(value))) throw new Error(`${key} cannot be "${value}"`);
-						next[key] = String(value);
+						changes[key] = String(value);
 					}
-					fs.mkdirSync(path.dirname(configFile), { recursive: true });
-					fs.writeFileSync(configFile, Object.entries(next).map(([k, v]) => `${k}=${v}`).join('\n') + '\n', { mode: 0o600 });
+					// Read, merge and write inside the shared lock, so a name the chat store saved a moment ago is kept; the file is replaced whole (temp file, then rename).
+					const next = withEnvLock(configFile, () => {
+						const merged = { ...readConfig(configFile), ...changes };
+
+						writeConfigAtomic(configFile, { ...merged, ...keptFileNames(configFile) });
+
+						return merged;
+					});
 					log(`saved server settings: ${JSON.stringify(next)}`);
 					return { ok: true, config: next };
 				}
@@ -415,4 +571,4 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 	};
 }
 
-module.exports = { elapsedSeconds, createServicesController, readConfig, valid, phoenixRunArgs, searxngRunArgs, writeSearxngSettings, findDocker, PHOENIX, SEARXNG };
+module.exports = { withEnvLock, elapsedSeconds, createServicesController, readConfig, valid, phoenixRunArgs, searxngRunArgs, writeSearxngSettings, findDocker, PHOENIX, SEARXNG };

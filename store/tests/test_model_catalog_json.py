@@ -77,13 +77,6 @@ def test_ladder_sizes_ascend() -> None:
     assert [e.bytes for e in ladder] == sorted(e.bytes for e in ladder)
 
 
-def test_a_sharded_entry_cannot_be_started_as_one_file(tmp_path: Path) -> None:
-    from chatstore.downloads_api import DownloadManager
-
-    with pytest.raises(ValueError, match="several files"):
-        DownloadManager(tmp_path).start("xl")
-
-
 # --- the two choosers agree -------------------------------------------------------------------------------------------
 
 RAMS = (4, 8, 11.9, 12, 12.1, 14, 15.9, 16, 20, 22, 24, 32, 36, 48, 64, 128)
@@ -110,7 +103,7 @@ def run_js(machines: list) -> list[dict]:
         "const m=JSON.parse(process.argv[2]);"
         "console.log(JSON.stringify(m.map(([r,f,a])=>{const c=choose({ramBytes:r,freeDiskBytes:f,arch:a});"
         "return {pick:c.pick&&c.pick.id,summary:c.summary&&c.summary.id,reason:c.reason,needMore:c.needMore,skipped:c.summarySkipped,"
-        "context:contextFor(r),wants:wantsSummary(r,entryById('medium'))};})));"
+        "context:contextFor(r),wants:wantsSummary(r,entryById('medium'),entryById('summary'))};})));"
     )
     out = subprocess.run([exe, "-e", script, str(ROOT / "desktop/firstrun/choose.js"), json.dumps(machines)], capture_output=True, text=True, check=True, timeout=60)
     return json.loads(out.stdout)
@@ -119,9 +112,10 @@ def run_js(machines: list) -> list[dict]:
 def py_view(ram: int, free: int, arch: str) -> dict:
     c = model_catalog.choose(ram, free, arch=arch)
     medium = model_catalog.entry("medium")
-    assert medium is not None
+    helper = model_catalog.entry("summary")
+    assert medium is not None and helper is not None
     return {"pick": c.pick.id if c.pick else None, "summary": c.summary.id if c.summary else None, "reason": c.reason, "needMore": c.need_more,
-            "skipped": c.summary_skipped, "context": model_catalog.context_for(ram), "wants": model_catalog.wants_summary(ram, medium)}
+            "skipped": c.summary_skipped, "context": model_catalog.context_for(ram), "wants": model_catalog.wants_summary(ram, medium, helper)}
 
 
 def test_python_and_js_pick_the_same_entry_for_every_machine() -> None:
@@ -132,7 +126,7 @@ def test_python_and_js_pick_the_same_entry_for_every_machine() -> None:
 
 
 def test_python_ladder_for_plenty_of_disk() -> None:
-    expected = {8: ("small", None), 12: ("small", None), 15.9: ("medium", None), 16: ("medium", "summary"), 24: ("medium", "summary"), 32: ("large", "summary"),
+    expected = {8: ("small", None), 12: ("small", None), 15.9: ("medium", None), 16: ("medium", None), 19: ("medium", None), 20: ("medium", "summary"), 24: ("medium", "summary"), 32: ("large", "summary"),
                 36: ("large", "summary"), 48: ("large", "summary"), 64: ("xl", "summary")}
     for ram, (pick, summary) in expected.items():
         c = model_catalog.choose(int(ram * GB), 500 * GB, arch="arm64")
@@ -140,18 +134,24 @@ def test_python_ladder_for_plenty_of_disk() -> None:
 
 
 def test_the_limits_sit_exactly_where_the_plan_says() -> None:
-    medium = model_catalog.entry("medium")
-    assert medium is not None
+    medium, small = model_catalog.entry("medium"), model_catalog.entry("small")
+    assert medium is not None and small is not None
     assert model_catalog.fits(medium, -(-medium.bytes * 100 // 55)) and not model_catalog.fits(medium, medium.bytes * 100 // 55 - 1)
     assert model_catalog.choose(int(13.0e9), 500 * GB, arch="arm64").pick.id == "small"  # 0.55 x 13.0 GB is 7.15 GB: the 7.2 GB model does not fit
     assert (model_catalog.context_for(19 * GB), model_catalog.context_for(20 * GB), model_catalog.context_for(23 * GB)) == (16384, 32768, 32768)
-    assert not model_catalog.wants_summary(15 * GB, medium) and model_catalog.wants_summary(16 * GB, medium)
+    helper = model_catalog.entry("summary")
+    assert helper is not None
+    # a tight Mac (under 20 GB) needs chat + summary + the 2 GB cache allowance to fit under 55% of memory; 16 GB does not, 20 GB is past the rule
+    assert not model_catalog.wants_summary(15 * GB, medium, helper) and not model_catalog.wants_summary(16 * GB, medium, helper)
+    assert model_catalog.wants_summary(20 * GB, medium, helper) and not model_catalog.wants_summary(24 * GB, small, helper)
     assert model_catalog.MARGIN == 2_000_000_000
 
 
 def test_the_plan_example_for_not_enough_space() -> None:
-    c = model_catalog.choose(16 * GB, int(3.1e9), arch="arm64")
+    c = model_catalog.choose(24 * GB, int(3.1e9), arch="arm64")
     assert c.reason == "no-room" and round(c.need_more / 1e9, 1) == 10.0 and round((c.need_more + 3.1e9) / 1e9, 1) == 13.1
+    tight = model_catalog.choose(16 * GB, int(3.1e9), arch="arm64")  # a 16 GB Mac is not offered the helper, so it is not counted
+    assert tight.reason == "no-room" and round((tight.need_more + 3.1e9) / 1e9, 1) == 9.2
 
 
 def test_python_intel_is_refused() -> None:

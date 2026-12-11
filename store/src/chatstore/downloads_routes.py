@@ -1,27 +1,31 @@
-"""GET /api/downloads/status, POST /api/downloads/start {id} | pause | resume | cancel {deleteFile} (downloads_api.py).
+"""GET /api/downloads/status, POST /api/downloads/{start,pause,resume,cancel,skip,use-file} (downloads_api.py, firstrun_state.py).
 
-Each function returns (status, body). The POSTs need the page token (server.py checks it). A refusal is 400 or 409 with plain words.
+start {id, summary?}: the chat model, then the summary helper. pause, resume, cancel {role?, deleteFile?}: `role` is "chat" or "summary" (default: the one running).
+skip: do without the summary helper for now. use-file {path}: link a .gguf the person already has.
+Each function returns (status, body). The POSTs need the page token (server.py checks it) and are refused on the read channel. A refusal is 400 or 409 with plain words.
 """
 
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from .downloads_api import DownloadBusy, DownloadManager
+from .firstrun_state import RefusedFile
 
-ACTIONS = ("start", "pause", "resume", "cancel")
-MAX_BODY = 2_000
+ACTIONS = ("start", "pause", "resume", "cancel", "skip", "use-file")
+MAX_BODY = 4_000
 
 
 def get(manager: DownloadManager | None, parts: list[str]) -> tuple[int, dict]:
-    """The status of the one download."""
+    """The status of the queue."""
     if manager is None or parts != ["api", "downloads", "status"]:
         return 404, {"error": "no such page"}
     return 200, manager.status()
 
 
 def post(manager: DownloadManager | None, action: str, raw: bytes) -> tuple[int, dict]:
-    """Start, pause, resume or cancel. The body is checked here, at the edge."""
+    """Start, pause, resume, cancel, skip or use a file. The body is checked here, at the edge."""
     if manager is None or action not in ACTIONS:
         return 404, {"error": "no such page"}
     try:
@@ -30,22 +34,34 @@ def post(manager: DownloadManager | None, action: str, raw: bytes) -> tuple[int,
         return 400, {"error": "Send the request as JSON."}
     if not isinstance(body, dict):
         return 400, {"error": "Send the request as a JSON object."}
+    role = body.get("role")
+    if role is not None and not isinstance(role, str):
+        return 400, {"error": "role must be chat or summary."}
     try:
         if action == "start":
-            model_id = body.get("id")
+            model_id, summary = body.get("id"), body.get("summary")
             if not isinstance(model_id, str) or not model_id:
                 return 400, {"error": "Say which model to download."}
-            manager.start(model_id)
+            if summary is not None and not isinstance(summary, str):
+                return 400, {"error": "summary must be the id of the summary helper."}
+            manager.start(model_id, summary or None)
         elif action == "pause":
-            manager.pause()
+            manager.pause(role)
         elif action == "resume":
-            manager.resume()
+            manager.resume(role)
+        elif action == "skip":
+            manager.skip()
+        elif action == "use-file":
+            path = body.get("path")
+            if not isinstance(path, str) or not path:
+                return 400, {"error": "Say which file to use."}
+            manager.use_existing_file(Path(path))
         else:
             delete = body.get("deleteFile", False)
             if not isinstance(delete, bool):
                 return 400, {"error": "deleteFile must be true or false."}
-            manager.cancel(delete)
-    except ValueError as error:
+            manager.cancel(delete, role)
+    except (ValueError, RefusedFile) as error:
         return 400, {"error": str(error)}
     except DownloadBusy as error:
         return 409, {"error": str(error)}

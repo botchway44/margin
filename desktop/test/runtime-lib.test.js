@@ -12,6 +12,15 @@ function fakeFs(files) {
 
 	return {
 		existsSync: (p) => files.has(p) || dirs.has(p),
+		// every file here is a regular file that starts with the GGUF magic, like a real model
+		statSync: (p) => {
+			if (files.has(p)) return { isFile: () => true, isDirectory: () => false };
+			if (dirs.has(p)) return { isFile: () => false, isDirectory: () => true };
+			throw new Error('ENOENT');
+		},
+		openSync: (p) => p,
+		readSync: (fd, buf) => buf.write('GGUF', 0, 'latin1'),
+		closeSync: () => {},
 		readdirSync: (d) => {
 			if (!dirs.has(d)) throw new Error('ENOENT');
 			const names = new Set();

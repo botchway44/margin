@@ -59,6 +59,29 @@ function isPackagedApp(app, proc = process) {
 
 const GGUF_EXTRA = /^(mmproj|mtp)|-draft/i;
 
+/** True for a regular file (links followed) whose first four bytes are "GGUF": the same test run.sh makes before it hands a file to llama-server. */
+function isGgufFile(file, fsApi) {
+	let fd;
+
+	try {
+		if (!fsApi.statSync(file).isFile()) return false;
+		fd = fsApi.openSync(file, 'r');
+		const buf = Buffer.alloc(4);
+
+		return fsApi.readSync(fd, buf, 0, 4, 0) === 4 && buf.toString('latin1') === 'GGUF';
+	} catch {
+		return false;
+	} finally {
+		if (fd !== undefined) {
+			try {
+				fsApi.closeSync(fd);
+			} catch {
+				/* nothing to close */
+			}
+		}
+	}
+}
+
 /** The first-shard or single-file chat models under dir (depth-limited), skipping vision and drafter files. */
 function findModels(dir, fsApi, depth = 4) {
 	const found = [];
@@ -86,7 +109,7 @@ function findModels(dir, fsApi, depth = 4) {
 			}
 			if (isDir) {
 				if (left > 0) walk(full, left - 1);
-			} else if (/\.gguf$/i.test(e.name) && !GGUF_EXTRA.test(e.name) && !/-0*([2-9]|[1-9]\d+)-of-\d+\.gguf$/i.test(e.name)) {
+			} else if (/\.gguf$/i.test(e.name) && !GGUF_EXTRA.test(e.name) && !/-0*([2-9]|[1-9]\d+)-of-\d+\.gguf$/i.test(e.name) /* same rule as run.sh and store firstrun_state.py _SHARD */ && isGgufFile(full, fsApi)) {
 				found.push(full);
 			}
 		}
@@ -96,24 +119,72 @@ function findModels(dir, fsApi, depth = 4) {
 	return found.sort();
 }
 
-/** Folders searched for a chat model, in order. run.sh searches the same list. */
-function modelDirs(env) {
+/** The data folder run.sh uses (store/src/chatstore/datadir.py; desktop/datadir.js holds the same rule on the real file system, this one takes an injected fs so tests can fake it, and checks existsSync where datadir.js checks isDirectory): MARGIN_DATA_DIR, else ~/.margin, else the old ~/.llama-ui-lab while that is the only one. */
+function dataFolder(env, fsApi) {
+	if (env.MARGIN_DATA_DIR) return env.MARGIN_DATA_DIR;
 	const home = env.HOME || '';
+	const current = path.join(home, '.margin');
+	const old = path.join(home, '.llama-ui-lab');
 
-	return [env.MODELS, path.join(home, '.margin/models'), path.join(home, '.llama-ui-lab/models'), path.join(home, '.lmstudio/models'), path.join(home, '.cache/llama.cpp'), path.join(home, 'Library/Caches/llama.cpp')].filter(Boolean);
+	return fsApi && !fsApi.existsSync(current) && fsApi.existsSync(old) ? old : current;
 }
 
-/** The chat model run.sh would use: MODEL if it exists, else the first usable .gguf in modelDirs, else null. */
+/** Folders searched for a chat model, in order. run.sh searches the same list in the same order: MODELS, the data folder's models/, then the other apps' folders. */
+function modelDirs(env, fsApi) {
+	const home = env.HOME || '';
+
+	return [env.MODELS, path.join(dataFolder(env, fsApi), 'models'), path.join(home, '.lmstudio/models'), path.join(home, '.cache/llama.cpp'), path.join(home, 'Library/Caches/llama.cpp')].filter(Boolean);
+}
+
+const MODEL_FILE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.gguf$/i; // the .gguf ending in any letter case, like run.sh and the store
+
+/** The MODEL_FILE of server.env the way run.sh reads it: the first line whose name passes the name check wins; `refused` is the first line that did not (kept so the search skips it). */
+function modelFileName(env, fsApi) {
+	const data = dataFolder(env, fsApi);
+	let text;
+
+	try {
+		text = fsApi.readFileSync(env.SERVER_ENV || path.join(data, 'server.env'), 'utf8');
+	} catch {
+		return { data, name: null, refused: null };
+	}
+	let refused = null;
+
+	for (const line of String(text).split('\n')) {
+		if (!line.startsWith('MODEL_FILE=')) continue;
+		const value = line.slice('MODEL_FILE='.length);
+
+		if (MODEL_FILE_NAME.test(value) && !value.includes('..') && value.length <= 200) return { data, name: value, refused };
+		refused ??= value;
+	}
+
+	return { data, name: null, refused };
+}
+
+/** The chat model run.sh would use: MODEL if it exists, else MODEL_FILE inside the data folder's models/, else the first real .gguf in modelDirs, else null. */
 function findChatModel(env, fsApi) {
 	if (env.MODEL) return fsApi.existsSync(env.MODEL) ? env.MODEL : null;
+
+	// MODEL_FILE (the first-run download or "a file I already have"): a plain name inside models/, ending at a real model file. A refused one is not found again by the search.
+	const { data, name, refused: refusedName } = modelFileName(env, fsApi);
+	const shown = name ?? refusedName;
+	const refused = shown ? path.join(data, 'models', shown) : null;
+
+	if (name) {
+		try {
+			if (/\.gguf$/i.test(fsApi.realpathSync(refused)) && isGgufFile(refused, fsApi)) return refused;
+		} catch {
+			/* a dangling link: refused */
+		}
+	}
 
 	// run.sh keeps preferring the model that was already set up under LM Studio's folder with its old default name
 	const legacy = path.join(env.HOME || '', '.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf');
 
 	if (!env.MODELS && fsApi.existsSync(legacy)) return legacy;
 
-	for (const dir of modelDirs(env)) {
-		const [first] = findModels(dir, fsApi);
+	for (const dir of modelDirs(env, fsApi)) {
+		const first = findModels(dir, fsApi).find((f) => f !== refused);
 
 		if (first) return first;
 	}

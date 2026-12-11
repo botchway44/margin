@@ -10,6 +10,10 @@ const GB = 1024 ** 3;
 const MARGIN = 2e9; // decimal 2 GB kept free on top of what is downloaded, so the numbers equal the plan's examples
 const LADDER = ['small', 'medium', 'large', 'xl']; // tiers that can be the default chat model, smallest first
 const SUMMARY_MIN_RAM = 16 * GB;
+// Under this much memory the chat weights, the summary weights and the two context caches must all fit in the 55% the chat model is held to
+// (macOS lets the GPU wire only about two thirds of a small Mac's memory). From here up the GPU limit leaves room, so the plain rule applies.
+const SUMMARY_TIGHT_RAM = 20 * GB;
+const CACHE_ALLOWANCE = 2e9; // decimal bytes for the two context caches; file sizes are decimal bytes, memory is GiB bytes, both compared as plain bytes
 const UNREADABLE = "Margin could not read this Mac's memory, disk or chip, so it cannot suggest a model.";
 const UNSUPPORTED = 'Margin needs a Mac with Apple silicon (M1 or newer). Intel Macs are not supported.';
 
@@ -51,9 +55,14 @@ function contextFor(ramBytes) {
 	return 32768;
 }
 
-/** The summary helper is offered from 16 GB, and not when the chat model is the small one (two models would not fit). */
-function wantsSummary(ramBytes, pick) {
-	return ramBytes >= SUMMARY_MIN_RAM && pick.tier !== 'small';
+/**
+ * The summary helper is offered from 16 GB, and not when the chat model is the small one (two models would not fit).
+ * Under 20 GB it is offered only when chat weights + summary weights + a 2 GB cache allowance fit in 55% of memory: a 16 GB Mac keeps the chat model alone.
+ */
+function wantsSummary(ramBytes, pick, helper) {
+	if (ramBytes < SUMMARY_MIN_RAM || pick.tier === 'small') return false;
+	if (ramBytes >= SUMMARY_TIGHT_RAM) return true;
+	return Boolean(helper) && pick.bytes + helper.bytes + CACHE_ALLOWANCE <= 0.55 * ramBytes;
 }
 
 /** A usable measurement: a finite number, above zero for memory, zero or more for free disk. Never guessed. */
@@ -85,12 +94,12 @@ function choose({ ramBytes, freeDiskBytes, haveBytes = {}, arch } = {}) {
 	const roomy = candidates.filter((e) => hasRoom(e, freeDiskBytes, haveBytes[e.id] || 0));
 	if (!roomy.length) {
 		const want = candidates[candidates.length - 1];
-		const total = remaining(want) + (helper && wantsSummary(ramBytes, want) ? remaining(helper) : 0) + MARGIN;
+		const total = remaining(want) + (helper && wantsSummary(ramBytes, want, helper) ? remaining(helper) : 0) + MARGIN;
 		return { ...none, reason: 'no-room', needMore: Math.max(0, Math.round(total - freeDiskBytes)) };
 	}
 
 	const pick = roomy[roomy.length - 1];
-	const offered = helper !== null && wantsSummary(ramBytes, pick);
+	const offered = helper !== null && wantsSummary(ramBytes, pick, helper);
 	const both = offered && freeDiskBytes >= remaining(pick) + remaining(helper) + MARGIN;
 	return {
 		pick,

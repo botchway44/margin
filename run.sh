@@ -33,15 +33,33 @@ if [ "${STORE_PORT:-8124}" = "8124" ] && [ "${ONLY:-}" != "model" ] && [ -z "${M
 fi
 DATA_DIR="$("$PY" -s "$DATADIR_PY" --print)"
 
+# A model file NAME (MODEL_FILE, SUMMARY_FILE): letters, digits, _ . - only, no slash, no "..", not starting with a dot or dash, ending in .gguf (any letter case, like the store and the desktop app).
+file_name_ok() { [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*\.[gG][gG][uU][fF]$ ]] && [[ "$1" != *..* ]] && [ "${#1}" -le 200 ]; }
+# The file a chain of links ends at, "" if it does not end at a regular file (a dangling link, a folder).
+link_end() {
+  local f="$1" t n=0
+  while [ -L "$f" ]; do
+    n=$((n + 1)); [ "$n" -le 10 ] || return 0
+    t="$(readlink "$f")"; case "$t" in /*) f="$t" ;; *) f="$(dirname "$f")/$t" ;; esac
+  done
+  [ -f "$f" ] && printf '%s' "$f"
+  return 0
+}
+
 # Settings saved from the desktop app's control panel (Home > Systems > Chat model > Configure):
 # ~/.margin/server.env, one KEY=value per line. Read as data, never run: only these keys and plain values.
 # A variable set in the environment wins over the file.
 SERVER_ENV="${SERVER_ENV:-$DATA_DIR/server.env}"
+REFUSED_NAME=""  # a MODEL_FILE value the name check refused (kept so the model search below can skip it too)
 if [ -f "$SERVER_ENV" ]; then
-  while IFS='=' read -r key value; do
+  while IFS='=' read -r key value || [ -n "$key" ]; do  # `|| [ -n "$key" ]`: the last line counts even without a final newline
     case "$key" in
       CONTEXT|CACHE_TYPE|GPU_LAYERS|PARALLEL|FLASH_ATTN|DRAFTER|SUMMARIZER|SUMMARY_IDLE|UBATCH|DRAFT_N|CACHE_RAM|CHECKPOINT_STEP)
         [[ "$value" =~ ^[A-Za-z0-9_.]+$ ]] || continue
+        [ -n "${!key:-}" ] || export "$key=$value" ;;
+      # The two file names the chat store writes after a download (store/src/chatstore/firstrun_state.py): a plain name only, never a path.
+      MODEL_FILE|SUMMARY_FILE)
+        if ! file_name_ok "$value"; then [ "$key" != MODEL_FILE ] || [ -n "$REFUSED_NAME" ] || REFUSED_NAME="$value"; continue; fi
         [ -n "${!key:-}" ] || export "$key=$value" ;;
     esac
   done < "$SERVER_ENV"
@@ -60,6 +78,18 @@ fi
 # The chat model: MODEL if set, else the first .gguf (not a vision or drafter file, first shard only) under MODELS.
 # MODELS defaults to ~/.margin/models, then ~/.lmstudio/models.
 # (A model that was already set up in LM Studio's folder under its old default name is still preferred.)
+# True for a regular file (after following links) that starts with the four GGUF magic bytes.
+is_gguf_file() { [ -f "$1" ] && [ "$(head -c 4 "$1" 2>/dev/null)" = "GGUF" ]; }
+# MODEL_FILE (set by the first-run download or "a model file I already have"): a name that run.sh finds only inside $DATA_DIR/models. That entry may be a link
+# (the person's own file is linked, not copied), but only one that ends at a regular .gguf file; anything else is ignored and the search below runs as before.
+if [ -z "${MODEL:-}" ] && [ -n "${MODEL_FILE:-}" ] && file_name_ok "$MODEL_FILE"; then
+  picked="$DATA_DIR/models/$MODEL_FILE"
+  end="$(link_end "$picked")"
+  case "$end" in *.[gG][gG][uU][fF]) if is_gguf_file "$picked"; then MODEL="$picked"; else echo "MODEL_FILE=$MODEL_FILE is not a GGUF model file: ignored" >&2; fi ;; *) echo "MODEL_FILE=$MODEL_FILE is not a model file inside the models folder: ignored" >&2 ;; esac
+fi
+# What the name check refused must not come back through the search below (a link to /etc/passwd named a.gguf is still "a .gguf" to find).
+REFUSED_MODEL=""
+if [ -z "${MODEL:-}" ] && [ -n "${MODEL_FILE:-}${REFUSED_NAME}" ]; then REFUSED_MODEL="$DATA_DIR/models/${MODEL_FILE:-$REFUSED_NAME}"; fi
 LEGACY_MODEL="$HOME/.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf"
 if [ -z "${MODEL:-}" ] && [ -z "${MODELS:-}" ] && [ -e "$LEGACY_MODEL" ]; then MODEL="$LEGACY_MODEL"; fi
 if [ -z "${MODEL:-}" ]; then
@@ -69,7 +99,13 @@ if [ -z "${MODEL:-}" ]; then
   model_dirs+=("$DATA_DIR/models" "$HOME/.lmstudio/models" "$HOME/.cache/llama.cpp" "$HOME/Library/Caches/llama.cpp")
   for d in "${model_dirs[@]}"; do
     [ -d "$d" ] || continue
-    MODEL="$(find -L "$d" -maxdepth 5 -name '*.gguf' ! -iname 'mmproj*' ! -iname 'mtp*' ! -iname '*-draft*' ! -name '*-000[0-9][2-9]-of-*' ! -name '*-000[1-9]0-of-*' 2>/dev/null | sort | head -n 1 || true)"
+    MODEL=""
+    while IFS= read -r candidate; do
+      [ "$candidate" = "$REFUSED_MODEL" ] && continue
+      [[ "${candidate##*/}" =~ -0*([2-9]|[1-9][0-9]+)-[oO][fF]-[0-9]+\.[gG][gG][uU][fF]$ ]] && continue  # a shard after the first (same rule as the desktop check, desktop/lib.js, and the store, firstrun_state.py _SHARD)
+      is_gguf_file "$candidate" || continue
+      MODEL="$candidate"; break
+    done < <(find -L "$d" -maxdepth 5 -iname '*.gguf' ! -iname 'mmproj*' ! -iname 'mtp*' ! -iname '*-draft*' 2>/dev/null | LC_ALL=C sort)
     if [ -n "$MODEL" ]; then echo "model: using $MODEL (set MODEL=/path/to/file.gguf to choose another)" >&2; break; fi
   done
   MODEL="${MODEL:-${MODELS:-$DATA_DIR/models}/model.gguf}"
@@ -81,6 +117,10 @@ if [ -z "${MTP:-}" ]; then MTP="$(find "$MODELS" -maxdepth 1 -iname 'mtp*.gguf' 
 # A small model writes compaction summaries. The chat store loads it only when a summary is needed
 # and unloads it SUMMARY_IDLE seconds later, so it takes no memory the rest of the time.
 # SUMMARIZER=0 turns it off (summaries then use the main model).
+# SUMMARY_FILE (the first-run download): a real file (not a link) inside $DATA_DIR/models-summary, a folder the chat-model search never looks in.
+if [ -z "${SUMMARY_MODEL:-}" ] && [ -n "${SUMMARY_FILE:-}" ] && file_name_ok "$SUMMARY_FILE" && [ -f "$DATA_DIR/models-summary/$SUMMARY_FILE" ] && [ ! -L "$DATA_DIR/models-summary/$SUMMARY_FILE" ]; then
+  SUMMARY_MODEL="$DATA_DIR/models-summary/$SUMMARY_FILE"
+fi
 SUMMARY_MODEL="${SUMMARY_MODEL:-$HOME/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q3_K_S.gguf}"
 SUMMARY_IDLE="${SUMMARY_IDLE:-120}"
 SUMMARIZER="${SUMMARIZER:-1}"

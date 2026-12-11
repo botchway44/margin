@@ -48,6 +48,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
+        if self.mode == "oversize":  # no Content-Length: more bytes than the catalog says, then the connection closes
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(PAYLOAD + bytes(2 * 1024 * 1024))
+            return
         if self.mode == "416":
             self.send_response(416)
             self.send_header("Content-Length", "0")
@@ -353,8 +358,8 @@ def test_redirect_to_https_is_followed() -> None:
     """A redirect from https to another https URL is followed."""
     handler = downloads.SafeRedirect()
     req = urllib.request.Request("https://huggingface.co/a")
-    nxt = handler.redirect_request(req, io.BytesIO(b""), 302, "Found", HTTPMessage(), "https://cdn.example.com/a")
-    assert nxt is not None and nxt.full_url == "https://cdn.example.com/a"
+    nxt = handler.redirect_request(req, io.BytesIO(b""), 302, "Found", HTTPMessage(), "https://cdn-lfs.huggingface.co/a")
+    assert nxt is not None and nxt.full_url == "https://cdn-lfs.huggingface.co/a"
 
 
 def test_redirect_to_a_bad_host_stops_a_real_download(server: _Server, tmp_path: Path) -> None:
@@ -366,5 +371,45 @@ def test_redirect_to_a_bad_host_stops_a_real_download(server: _Server, tmp_path:
         with pytest.raises(DownloadError, match="secure"):
             fetch(url, dest, len(PAYLOAD), PAYLOAD_SHA, chunk=CHUNK)
         assert not dest.exists()
+    finally:
+        _Handler.mode = "normal"
+
+
+@pytest.mark.parametrize("host", ["huggingface.co", "cdn-lfs.huggingface.co", "cdn-lfs-us-1.huggingface.co", "cas-bridge.xethub.hf.co", "us.aws.cdn.hf.co", "hf.co"])
+def test_redirects_to_huggingface_hosts_are_followed(host: str) -> None:
+    handler = downloads.SafeRedirect()
+    req = urllib.request.Request("https://huggingface.co/a")
+    nxt = handler.redirect_request(req, io.BytesIO(b""), 302, "Found", HTTPMessage(), f"https://{host}/signed?x=1")
+    assert nxt is not None and nxt.full_url == f"https://{host}/signed?x=1"
+
+
+@pytest.mark.parametrize("target", ["https://evil.example.com/a", "https://huggingface.co.evil.com/a", "https://evilhf.co/a", "https://nothuggingface.co/a",
+                                    "https://hf.co.evil.com/a", "https://user@evil.example.com/a", "https://169.254.169.254/latest", "https://example.com/a"])
+def test_redirects_to_other_https_hosts_are_refused(target: str) -> None:
+    handler = downloads.SafeRedirect()
+    req = urllib.request.Request("https://huggingface.co/a")
+    with pytest.raises(DownloadError):
+        handler.redirect_request(req, io.BytesIO(b""), 302, "Found", HTTPMessage(), target)
+
+
+def test_a_test_server_on_localhost_may_redirect_to_localhost_only() -> None:
+    handler = downloads.SafeRedirect()
+    req = urllib.request.Request("http://127.0.0.1:1/a")
+    assert handler.redirect_request(req, io.BytesIO(b""), 302, "Found", HTTPMessage(), "http://127.0.0.1:2/a") is not None
+    with pytest.raises(DownloadError):
+        handler.redirect_request(req, io.BytesIO(b""), 302, "Found", HTTPMessage(), "https://example.com/a")
+
+
+def test_a_body_longer_than_the_expected_size_is_cut_off_and_discarded(server: _Server, tmp_path: Path) -> None:
+    """No Content-Length and more bytes than the catalog says: stop at the expected size, keep nothing."""
+    _Handler.mode = "oversize"
+    try:
+        dest = tmp_path / "model.bin"
+        part = dest.with_name(dest.name + ".part")
+        seen: list[int] = []
+        with pytest.raises(DownloadError, match="larger"):
+            fetch(f"http://127.0.0.1:{server.server_port}/model.bin", dest, len(PAYLOAD), PAYLOAD_SHA, progress=lambda done, total: seen.append(done), chunk=CHUNK)
+        assert not dest.exists() and not part.exists()
+        assert max(seen) <= len(PAYLOAD)  # never wrote past the expected size
     finally:
         _Handler.mode = "normal"

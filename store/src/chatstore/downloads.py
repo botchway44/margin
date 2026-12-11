@@ -63,8 +63,28 @@ def check_url(url: str) -> None:
     raise DownloadError("Only secure (https) downloads are allowed.")
 
 
+# The only hosts a redirect may lead to (https only): Hugging Face and its content hosts (cdn-lfs*.huggingface.co, cas-bridge.xethub.hf.co, us.aws.cdn.hf.co).
+_HF_DOMAINS = ("huggingface.co", "hf.co")
+
+
+def _is_hugging_face(host: str | None) -> bool:
+    """True for huggingface.co, hf.co and any real subdomain of them (not a look-alike such as evilhf.co or hf.co.evil.com)."""
+    name = (host or "").lower().rstrip(".")
+    return any(name == d or name.endswith("." + d) for d in _HF_DOMAINS)
+
+
+def check_redirect(origin: str, target: str) -> None:
+    """A redirect may go to an https Hugging Face host. A test server on localhost may redirect to localhost. Anything else is refused."""
+    parsed, source = urlparse(target), urlparse(origin)
+    if parsed.scheme == "https" and parsed.username is None and _is_hugging_face(parsed.hostname):
+        return
+    if source.scheme == "http" and source.hostname in ("127.0.0.1", "localhost") and parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost"):
+        return
+    raise DownloadError("The download tried to go to a place Margin does not trust (only secure Hugging Face links are followed), so it was stopped.")
+
+
 class SafeRedirect(urllib.request.HTTPRedirectHandler):
-    """Follow redirects only to places check_url allows, and never from https down to http."""
+    """Follow redirects only to https Hugging Face hosts (check_redirect), and never from https down to http."""
 
     def redirect_request(
         self,
@@ -78,7 +98,7 @@ class SafeRedirect(urllib.request.HTTPRedirectHandler):
         """Refuse a downgrade or a disallowed target; otherwise the normal redirect."""
         if urlparse(req.full_url).scheme == "https" and urlparse(newurl).scheme != "https":
             raise DownloadError("The download tried to switch to an insecure connection, so it was stopped.")
-        check_url(newurl)
+        check_redirect(req.full_url, newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -190,6 +210,11 @@ def fetch(
                 if not data:
                     break
 
+                if written + len(data) > expected_bytes:  # more than the catalog says (a server with no Content-Length): never write past it
+                    resp.close()
+                    f.close()
+                    part.unlink(missing_ok=True)
+                    raise DownloadError("The file is larger than expected, so it was not kept. Please try again.")
                 f.write(data)
                 written += len(data)
 
