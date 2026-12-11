@@ -24,7 +24,8 @@ test('every picture a doc shows exists', () => {
 
 test('each README picture comes in a dark and a light version, both under 400 KB', () => {
 	const shown = refs('README.md').filter((r) => r.ref.startsWith('docs/images/'));
-	const names = new Set(shown.map((r) => r.ref.replace(/-light\.png$|\.png$/, '')));
+	// a screenshot is shown through <picture> and has a -light version; a diagram (a plain image that links to its SVG) has one picture only
+	const names = new Set(shown.filter((r) => r.ref.endsWith('-light.png')).map((r) => r.ref.replace(/-light\.png$/, '')));
 	for (const n of names) {
 		for (const f of [`${n}.png`, `${n}-light.png`]) {
 			const p = path.join(root, f);
