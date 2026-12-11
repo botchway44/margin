@@ -121,7 +121,7 @@ One concern per file, each file at most 300 lines, pure parts separate from proc
 | S11 | C-207 link scan | `STORE/link_scan.py`, a call in `folderguard.check` | HIGH |
 | S12 | Approval default and fence-aware plan, migration of the stored level | `UI/utils/tool-approval.ts`, the settings migration | MEDIUM (Opus glance: it decides what asks) |
 | S13 | Words: card, fence note, settings line | the card component, `UI/utils/fence-words.ts` | LOW |
-| S14 | Docs: every stale "warning, not a fence" | `docs/SECURITY.md` (lines 15, 22, 51-55), `folderguard.py` docstring, `folder-scope.ts` header, `docs/DESKTOP.md:45`, `docs/UI-CHANGES.md:291`, `docs/DEVELOPMENT.md:21`, `docs/ARCHITECTURE-MEMORY.md:166` | LOW |
+| S14 | Docs: every stale "warning, not a fence" | `docs/SECURITY.md` (lines 15, 22, 51-55), `folderguard.py` docstring, `folder-scope.ts` header, `docs/DESKTOP.md:45`, `docs/UI-CHANGES.md` ("Approve tool calls"), `docs/DEVELOPMENT.md:21`, `docs/ARCHITECTURE-MEMORY.md:166` | LOW |
 
 Ship order for safety: S1, S2, S3, S4, S5, S6, S7 (closes C-166 for the shell), then S8 and S11 (closes C-207 and backs the file tools), then S12, S13, S14, S9, S10.
 
