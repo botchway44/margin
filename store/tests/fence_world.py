@@ -1,4 +1,4 @@
-"""A fake `~/.margin` for the shell-fence tests (docs/plans/shell-fence.md section 6). Everything lives in one temp folder: no test ever touches the real data folder."""
+"""A fake `~/.margin` for the shell-fence tests (test plan: "Tests (was section 6)" in docs/history/shell-fence-history.md). Everything lives in one temp folder: no test ever touches the real data folder."""
 
 from __future__ import annotations
 

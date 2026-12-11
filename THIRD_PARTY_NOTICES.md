@@ -163,6 +163,24 @@ The store (`store/`, Python 3.12) has no third-party runtime dependencies: it us
 These programs are separate processes or images started from the user's machine. Their licenses apply to them, not
 to Margin, and Margin does not modify them.
 
+## (c2) Model files Margin downloads on first run (not bundled)
+
+These are downloaded from huggingface.co onto the user's Mac when the person agrees; Margin does not ship them. All
+are listed as `apache-2.0` and not gated by the Hugging Face API (`https://huggingface.co/api/models/<repo>`, checked
+2026-12-11). Sizes and SHA-256 values are in `store/src/chatstore/model_catalog.json`.
+
+| Model | Files from | License | Copyright holder |
+|---|---|---|---|
+| Gemma 4 E4B, 12B and 26B A4B (GGUF conversions) | `ggml-org/gemma-4-E4B-it-GGUF`, `ggml-org/gemma-4-12B-it-GGUF`, `ggml-org/gemma-4-26B-A4B-it-GGUF`, `unsloth/gemma-4-E4B-it-GGUF` (the summary helper) | Apache-2.0 | Google DeepMind (the Gemma 4 license page footer reads "Copyright © 2026 Google DeepMind") |
+| Qwen4 35B A3B (GGUF, three files) | `ggml-org/Qwen4-35B-A3B-GGUF` | Apache-2.0 | The Qwen team (Alibaba Cloud) |
+| Qwen3 4B, 8B, 14B, 30B A3B | `Qwen/Qwen3-4B-GGUF`, `Qwen/Qwen3-8B-GGUF`, `Qwen/Qwen3-14B-GGUF`, `Qwen/Qwen3-30B-A3B-GGUF` | Apache-2.0 | The Qwen team (Alibaba Cloud) |
+
+**Gemma 4 license.** The Gemma 4 model cards link `https://ai.google.dev/gemma/docs/gemma_4_license`. Fetched
+2026-12-11, that page is titled "Apache License 2.0" and carries the unmodified Apache License, Version 2.0, January 2004
+(`http://www.apache.org/licenses/`), from "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION" to "END OF TERMS
+AND CONDITIONS". It adds no extra use restrictions. The full Apache-2.0 text is in the last section of this file. Gemma
+is a trademark of Google; Margin names it only to identify the model.
+
 ## (d) Development tools (not shipped)
 
 | Name | Version | License (SPDX) | Copyright holder | Project | How Margin uses it | Attribution required |
