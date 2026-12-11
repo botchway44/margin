@@ -161,9 +161,20 @@ def _own_chat(chat_dir: Path, data_dir: Path) -> Path | None:
     """The chat's own folder as it really is, only when it lies inside the data folder (a job run's chat folder is `me/jobs/<job>/runs/<run>/`, inside `me/`)."""
     if not _clean(chat_dir):
         return None
-    real, base = _real(chat_dir), _real(data_dir)
-
-    return real if real != base and contained(real, base) else None
+    if ".." in chat_dir.parts:
+        return None
+    parts = Path(os.path.abspath(chat_dir)).parts
+    for n in range(1, len(parts)):
+        if not _same_file(Path(*parts[:n]), data_dir):
+            continue
+        walk = Path(*parts[:n])
+        for name in parts[n:]:
+            walk = walk / name
+            if os.path.islink(walk):
+                return None  # a link below the data folder (links at or above it are fine): the name is not where the chat really is
+        real = _real(chat_dir)
+        return real if real == _real(data_dir).joinpath(*parts[n:]) else None
+    return None
 
 
 def fence_scope(

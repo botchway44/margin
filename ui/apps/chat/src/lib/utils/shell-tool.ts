@@ -39,6 +39,7 @@ const SHELL_TOOL: ServerToolInfo = {
 };
 
 let fencedShellOffered = false;
+let servedShellOffered = false;
 
 /** True when the shell the model was offered is the app's fenced one (the agentic store routes it to the store's fence). */
 export function fencedShellActive(): boolean {
@@ -46,17 +47,27 @@ export function fencedShellActive(): boolean {
 }
 
 /**
+ * True when llama-server serves `exec_shell_command` itself (an old run.sh, a custom TOOLS list, or `TOOLS_RUNTIME=docker:*`). That shell is not behind the
+ * fence. In a container it is harmless, on this Mac it is not, and the page cannot tell the two apart (llama-server's /props does not say), so it is
+ * treated as unfenced: the agentic store asks before every command, at every level, with no "always".
+ */
+export function servedShellActive(): boolean {
+	return servedShellOffered;
+}
+
+/**
  * What llama-server serves, plus the fenced shell where it applies. Offered only when llama-server serves a
  * tool that writes (run.sh `TOOLS=all`): read-only and no-tools modes stay read-only and tool-less.
  * If llama-server still serves `exec_shell_command`, that is the container runtime (`TOOLS_RUNTIME=docker:*`,
  * run.sh keeps the shell there because it runs inside the container, not on this Mac): it is left alone and
- * the host shell is not added. (A llama-server started by an old run.sh also serves it: the same list, unfenced,
- * as before S7. Owner decision recorded in the PR.)
+ * the host shell is not added. A served shell is never run without asking (`servedShellActive`): the page cannot tell
+ * a container from an old run.sh on this Mac.
  */
 export function withFencedShell(served: ServerToolInfo[]): ServerToolInfo[] {
 	fencedShellOffered = false;
+	servedShellOffered = served.some((info) => info.tool === BuiltInTool.SERVER_EXEC_SHELL_COMMAND);
 
-	if (served.some((info) => info.tool === BuiltInTool.SERVER_EXEC_SHELL_COMMAND)) return served;
+	if (servedShellOffered) return served;
 
 	if (!served.some((info) => info.permissions.write)) return served;
 

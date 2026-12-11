@@ -94,4 +94,26 @@ describe('BackgroundTasksService against the store', () => {
 		expect(seen).toContainEqual({ event: BackgroundTasksServerEvent.TASK_STARTED, id: 2, status: BackgroundTaskStatus.RUNNING });
 		expect(seen.at(-1)).toEqual({ event: BackgroundTasksServerEvent.TASK_EXITED, id: 1, status: BackgroundTaskStatus.EXITED });
 	});
+
+	it('shows a task the user stopped as stopped, and one that ended on its own as exited', async () => {
+		answers.push(() => Response.json({ jobs: [task(1), task(2)] }));
+		answers.push(() => Response.json(task(1, { status: 'stopped' })));
+		answers.push(() => Response.json({ jobs: [] }));
+
+		const exited: Record<number, string> = {};
+		const controller = new AbortController();
+		const events = BackgroundTasksService.events('conv-stop', controller.signal, 5);
+
+		await events.next();
+		await BackgroundTasksService.stop('conv-stop', 1);
+
+		for await (const event of events) {
+			if (event.event === BackgroundTasksServerEvent.TASK_EXITED) {
+				exited[event.task.id] = event.task.status;
+				if (Object.keys(exited).length === 2) controller.abort();
+			}
+		}
+
+		expect(exited).toEqual({ 1: BackgroundTaskStatus.STOPPED, 2: BackgroundTaskStatus.EXITED });
+	});
 });

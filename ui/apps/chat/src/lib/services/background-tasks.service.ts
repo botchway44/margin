@@ -18,6 +18,11 @@ import { sleep } from '#lib/utils/index.ts';
 const JOBS = `${STORE_URL}/api/shell/jobs`;
 const POLL_MS = 1500;
 
+// tasks the user stopped (`conversation:id`): when one leaves the list it ended because of Stop, not on its own
+const stoppedByUser = new Set<string>();
+
+const stopKey = (conversationId: string, id: number) => `${conversationId}:${id}`;
+
 type Listed = BackgroundTask & { offset: number };
 
 async function call<T>(
@@ -80,7 +85,10 @@ export class BackgroundTasksService {
 
 				for (const [id, job] of known) {
 					if (!now.has(id)) {
-						yield { event: BackgroundTasksServerEvent.TASK_EXITED, task: { ...job, status: BackgroundTaskStatus.EXITED } };
+						const key = stopKey(conversationId, id);
+						const status = stoppedByUser.delete(key) ? BackgroundTaskStatus.STOPPED : BackgroundTaskStatus.EXITED;
+
+						yield { event: BackgroundTasksServerEvent.TASK_EXITED, task: { ...job, status } };
 					}
 				}
 			}
@@ -101,7 +109,11 @@ export class BackgroundTasksService {
 	}
 
 	/** Stop a task, with everything it started */
-	static stop(conversationId: string, id: number): Promise<BackgroundTask> {
-		return call('DELETE', `${JOBS}?${new URLSearchParams({ id: String(id) })}`, conversationId);
+	static async stop(conversationId: string, id: number): Promise<BackgroundTask> {
+		const task = await call<BackgroundTask>('DELETE', `${JOBS}?${new URLSearchParams({ id: String(id) })}`, conversationId);
+
+		stoppedByUser.add(stopKey(conversationId, id));
+
+		return task;
 	}
 }

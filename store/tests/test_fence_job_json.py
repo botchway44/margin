@@ -139,3 +139,18 @@ def test_signed_state_stays_refused_even_inside_the_runs_own_folder_and_other_ru
     ):
         code, out = fenced_run(run_world, command)
         assert code != 0 and secret not in out and "Operation not permitted" in out, command
+
+
+@needs_fence
+def test_a_run_folder_that_is_a_link_to_its_job_folder_makes_nothing_readable(run_world: World) -> None:
+    """Defence in depth: `own_chat` never follows a link below the data folder (like `_canonical_chat`), so a run folder linked to its job folder
+    does not turn the job's notebook and the other runs readable."""
+    job = run_world.data / "me" / "jobs" / "j"
+    link = job / "runs" / "r3"
+    link.symlink_to(job)
+    scope3 = fence_scope(data_dir=run_world.data, home=run_world.home, chat_dir=link, opened=None, always=[], once=[],
+                         readable_private=[run_world.data / "me"], code_dirs=[run_world.repo])
+    assert scope3.own_chat is None
+    for rel, secret in (("notebook/n.md", "job notebook"), ("runs/r2/rules.md", "OTHER chat's rules")):
+        done = run_fenced(f"cat {job}/{rel}", scope3, timeout=20, env=command_env(run_world))
+        assert done.exit_code != 0 and secret not in done.output

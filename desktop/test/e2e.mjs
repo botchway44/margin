@@ -64,7 +64,7 @@ try {
 		await fetch(`${STORE}/api/conversations/delete`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: [c.id] }) });
 	}
 	const token = (await (await fetch(`${STORE}/api/ui-token`, { headers: { Origin: process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123', 'Sec-Fetch-Site': 'same-origin' } })).json()).token;
-	await fetch(`${STORE}/api/workspace`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify({ path: null }) });
+	if (!(await fetch(`${STORE}/api/workspace`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify({ path: null }) })).ok) throw new Error('clearing the opened folder failed: the owner\'s store may still point at a test folder');
 	await app.close();
 	fs.rmSync(proj, { recursive: true, force: true });
 }
