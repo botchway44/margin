@@ -8,6 +8,7 @@
 	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
 	import { ROUTES } from '#lib/constants/index.ts';
+	import { DELETE_JOB_WARNING } from '#lib/constants/scheduled-delete.constants.ts';
 	import { listJobsOrRecoverable, rebuildJobs } from '#lib/services/schedule.service.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
@@ -189,7 +190,7 @@
 		<AlertDialog.Header>
 			<AlertDialog.Title>Delete "{deleting?.name}"?</AlertDialog.Title>
 
-			<AlertDialog.Description>The task and its saved runs are removed. This cannot be undone.</AlertDialog.Description>
+			<AlertDialog.Description>{DELETE_JOB_WARNING}</AlertDialog.Description>
 		</AlertDialog.Header>
 
 		<AlertDialog.Footer>

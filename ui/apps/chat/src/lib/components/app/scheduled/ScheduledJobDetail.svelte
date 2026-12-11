@@ -15,6 +15,7 @@
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { LIST_ROW_CLASS, LIST_ROW_GUTTER_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import { ROUTES } from '#lib/constants/index.ts';
+	import { DELETE_JOB_WARNING } from '#lib/constants/scheduled-delete.constants.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { getJob, jobRunsPage, openRunChat } from '#lib/services/schedule.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
@@ -320,7 +321,7 @@
 		<AlertDialog.Header>
 			<AlertDialog.Title>Delete "{job?.name}"?</AlertDialog.Title>
 
-			<AlertDialog.Description>The task and its saved runs are removed. This cannot be undone.</AlertDialog.Description>
+			<AlertDialog.Description>{DELETE_JOB_WARNING}</AlertDialog.Description>
 		</AlertDialog.Header>
 
 		<AlertDialog.Footer>
