@@ -5,8 +5,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const pages = vi.hoisted(() => ({ get: vi.fn() }));
 
-vi.mock('#lib/services/database.service.ts', () => ({ DatabaseService: { getConversationsPage: pages.get } }));
-vi.mock('../../src/lib/services/database.service', () => ({ DatabaseService: { getConversationsPage: pages.get } }));
+vi.mock('#lib/services/database.service.ts', () => ({
+	DatabaseService: { getConversationsPage: pages.get }
+}));
+vi.mock('../../src/lib/services/database.service', () => ({
+	DatabaseService: { getConversationsPage: pages.get }
+}));
 
 import { loadConversationPage } from '#lib/services/conversation-pages.ts';
 
@@ -16,7 +20,8 @@ interface Options {
 	only?: 'pinned' | 'grouped';
 }
 
-const chat = (id: string, lastModified: number) => ({ id, lastModified, name: id }) as DatabaseConversation;
+const chat = (id: string, lastModified: number) =>
+	({ id, lastModified, name: id }) as DatabaseConversation;
 
 /** A fake store holding `count` chats for one section, 200 to a page, newest first. */
 function section(prefix: string, count: number) {
@@ -27,7 +32,11 @@ function section(prefix: string, count: number) {
 		const size = Math.min(options.limit ?? 50, 200);
 		const next = from + size;
 
-		return { hasMore: next < count, items: all.slice(from, next), nextCursor: next < count ? String(next) : null };
+		return {
+			hasMore: next < count,
+			items: all.slice(from, next),
+			nextCursor: next < count ? String(next) : null
+		};
 	};
 }
 
@@ -63,9 +72,11 @@ describe('the first sidebar page', () => {
 	it('keeps the recents cursor for Load more, and a chat both pinned and grouped once', async () => {
 		serve(3, 0);
 		pages.get.mockImplementation(async (options: Options) => {
-			if (options.only === 'pinned') return { hasMore: false, items: [chat('same', 5)], nextCursor: null };
+			if (options.only === 'pinned')
+				return { hasMore: false, items: [chat('same', 5)], nextCursor: null };
 
-			if (options.only === 'grouped') return { hasMore: false, items: [chat('same', 5)], nextCursor: null };
+			if (options.only === 'grouped')
+				return { hasMore: false, items: [chat('same', 5)], nextCursor: null };
 
 			return { hasMore: true, items: [chat('recent', 2000)], nextCursor: 'recent-next' };
 		});

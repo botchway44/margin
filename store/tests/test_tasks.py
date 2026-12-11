@@ -224,7 +224,7 @@ def test_a_task_opens_as_its_own_chat_the_person_can_continue(tmp_path):
 
 
 def test_over_http_open_leaves_out_the_done_tasks(tmp_path):
-    sched, send, server = serve(tmp_path)
+    _sched, send, server = serve(tmp_path)
     try:
         old = send("/api/tasks/create", {"title": "Old", "who": "person"})[1]["task"]
         send("/api/tasks/create", {"title": "Fresh", "who": "person"})

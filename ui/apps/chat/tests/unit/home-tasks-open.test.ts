@@ -1,8 +1,7 @@
 // C-108: Home shows only open tasks, so it asks the store for those. Done tasks are never removed, so reading the whole list grows for ever.
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
-
 import { loadHome } from '#lib/services/home.service.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 afterEach(() => {
 	vi.unstubAllGlobals();
