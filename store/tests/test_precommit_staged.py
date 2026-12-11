@@ -20,7 +20,9 @@ def diff_adding(path: str, text: str) -> str:
 
 
 def test_an_added_line_with_the_home_folder_is_a_hit_with_its_line_number() -> None:
-    assert staged_check.home_hits(diff_adding("docs/a.md", f"see {HOME}/work/x"), HOME) == ["docs/a.md:2"]
+    assert staged_check.home_hits(
+        diff_adding("docs/a.md", f"see {HOME}/work/x"), HOME
+    ) == ["docs/a.md:2"]
 
 
 def test_a_removed_line_or_a_context_line_is_not_a_hit() -> None:
@@ -47,19 +49,34 @@ def test_added_lines_follow_the_hunk_numbers_of_each_file() -> None:
 
 def test_an_added_line_that_starts_with_two_pluses_is_still_an_added_line() -> None:
     # the line "++ text" is "+++ text" in a diff: it must not be read as a file header
-    assert staged_check.home_hits(diff_adding("a.md", f"+ {HOME}/x"), HOME) == ["a.md:2"]
-    assert staged_check.home_hits(diff_adding("a.md", f"++ {HOME}/x"), HOME) == ["a.md:2"]
+    assert staged_check.home_hits(diff_adding("a.md", f"+ {HOME}/x"), HOME) == [
+        "a.md:2"
+    ]
+    assert staged_check.home_hits(diff_adding("a.md", f"++ {HOME}/x"), HOME) == [
+        "a.md:2"
+    ]
 
 
 def run_in_repo(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, "-I", str(SCRIPT), *args], cwd=repo, capture_output=True, text=True)
+    return subprocess.run(
+        [sys.executable, "-I", str(SCRIPT), *args],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+    )
 
 
 def test_the_script_on_a_real_staged_change(tmp_path: Path) -> None:
-    git = lambda *a: subprocess.run(["git", *a], cwd=tmp_path, check=True, capture_output=True)  # noqa: E731
+    git = lambda *a: subprocess.run(
+        ["git", *a], cwd=tmp_path, check=True, capture_output=True
+    )  # noqa: E731
     git("init", "-q")
     (tmp_path / "note.md").write_text(f"look in {HOME}/project\n")
     git("add", "note.md")
     refused = run_in_repo(tmp_path, "--home", HOME)
-    assert refused.returncode == 1 and "note.md:1" in refused.stderr and "project" not in refused.stderr
+    assert (
+        refused.returncode == 1
+        and "note.md:1" in refused.stderr
+        and "project" not in refused.stderr
+    )
     assert run_in_repo(tmp_path, "--home", "/Users/nobody-here").returncode == 0
