@@ -17,6 +17,7 @@ from .fence_scope import FenceScope
 from .sandbox import cut_output
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+GRACE = 3  # seconds to wait for output after the kill
 REFUSED = "operation not permitted"  # zsh prints it lower-case, other tools capitalised: compare folded
 
 
@@ -45,10 +46,15 @@ def _refusal(message: str, started: float) -> ShellResult:
     return ShellResult(None, f"The command was not run: {message}", False, True, time.monotonic() - started)
 
 
+def _text(data: str | bytes | None) -> str:
+    """`TimeoutExpired.output` is bytes even for a text-mode pipe."""
+    return data.decode("utf-8", "replace") if isinstance(data, bytes) else data or ""
+
+
 def _kill_group(proc: subprocess.Popen[str]) -> None:
     try:
         os.killpg(proc.pid, signal.SIGKILL)
-    except ProcessLookupError:
+    except OSError:  # gone (ESRCH), or only an unreaped zombie leader is left (EPERM on macOS)
         pass
 
 
@@ -81,10 +87,21 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
         timed_out = False
         try:
             out, _ = proc.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as late:
             timed_out = True
             _kill_group(proc)
-            out, _ = proc.communicate()
+            out = _text(late.output)
+            try:
+                out, _ = proc.communicate(timeout=GRACE)
+            except subprocess.TimeoutExpired as stuck:  # a setsid'd descendant still holds the pipe: take what was read and stop waiting
+                out = _text(stuck.output) or out
+                for pipe in (proc.stdout, proc.stdin):
+                    if pipe is not None:
+                        pipe.close()
+                try:
+                    proc.wait(timeout=GRACE)
+                except subprocess.TimeoutExpired:
+                    pass
         _kill_group(proc)  # a command that backgrounded work and exited leaves a group behind
         code = None if timed_out else proc.returncode
         refused = code is not None and code != 0 and REFUSED in out.lower()
