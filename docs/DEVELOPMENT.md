@@ -45,6 +45,16 @@ Chats that already exist are skipped. They are never overwritten. (You can also 
     PREFS_FILE=<tmp>/prefs.json node desktop/test/prefs.mjs
     STORE_EXTRA_ARGS="--schedule-dir <tmp> --prefs-file <tmp>/prefs.json" node desktop/test/home-model.mjs
 
+## Commit checks (pre-commit hook)
+
+Turn the hook on once with `scripts/install-hooks.sh` (it sets `core.hooksPath` to `.githooks/`; `git config --unset core.hooksPath` turns it off). On every commit it:
+
+1. refuses lines you add that hold your own home folder (the rule: no absolute machine path in the repo; the hook learns the folder from your own home, so no name is stored here);
+2. scans the staged changes for secrets with gitleaks, when `gitleaks` is installed (`brew install gitleaks`). CI scans every PR with the same `.gitleaks.toml`, so a missing local gitleaks only delays the catch;
+3. runs the UI hook (format and type check) when files under `ui/apps/chat/` are staged.
+
+Only step 1 cannot run in CI (CI does not know whose home to look for). Lint and format of the store's Python are not part of the hook yet: the code is not clean under ruff today, so that comes in later steps, one folder at a time.
+
 ## Type checks
 
     scripts/typecheck.sh                              # all three
