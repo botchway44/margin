@@ -154,7 +154,7 @@ Source: `diagrams/memory-v2.fig` (see [Diagram sources](diagrams/README.md)).
         runs/<time>.json      run records; runs/<time>/ is a run opened as a chat
   schedule/                   store-owned records the model cannot reach (jobs.json, approver.json, ...)
   index/  cache/              derived search files; a cache, rebuilt or expired
-  trash/  logs/  migrations/  deleted things (trash not built), every log, the migration's own record
+  trash/  logs/  migrations/  deleted things (trash not built), every log, the migration's own record (plan, journal, report, chats.db.before-<plan id>; older copies of the same id are kept beside it as .1, .2 ...)
 
  prompt for chat X = system (principles, me/, X's folder files, pins; no job file, only a line per job of X in CHAT.md)
                    + tools + [summary + MANIFEST + last ledger lines] + kept steps + message
