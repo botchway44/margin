@@ -7,7 +7,7 @@ Margin is a local-first agent harness for your Mac. It gives you chat, tools, a 
 ## What you can do
 
 - **Chat with a model that runs on your Mac.** Your chats, notes and tasks are saved in a database on your disk (`~/.margin/chats.db`), not in the browser.
-- **Let the model work in a folder you choose.** It can read and edit files and run shell commands. The shell is fenced by a macOS sandbox, and the app asks before it does things outside the folder (see [Privacy and safety](#privacy-and-safety)).
+- **Let the model work in a folder you choose.** It can read and edit files and run shell commands. The shell is fenced by a macOS sandbox, and, by default, the app asks before it does things outside the folder (see [Privacy and safety](#privacy-and-safety)).
 - **Keep a memory that lasts.** Each chat is written down as a searchable notebook. Long chats are folded into short summaries. You can pin facts to keep them in front of the model, and a built-in job can suggest lines for notes about you, which you accept or decline.
 - **See what needs you.** Home shows a "Needs you" row (urgent updates that stay until you handle them), a catch-up written from your updates, tasks and files, and your list of work waiting for review.
 - **Schedule jobs.** Ask for something on a timer, such as "every weekday at 9, summarise this page". A job does not run until you approve its exact text in a native Mac dialog.
@@ -16,7 +16,7 @@ Margin is a local-first agent harness for your Mac. It gives you chat, tools, a 
 - **Use a browser beside the chat.** A side-panel browser the model can use, with a hidden browser in a container for pages nobody needs to watch. Computer control of Mac apps is off by default.
 - **Connect Google, read-only.** Gmail, Calendar, Drive, Contacts and Tasks, with a Google client you create yourself.
 - **Watch the parts.** The Systems page shows the model, the store and the optional services with a status dot and a chart of model activity over a date range you pick.
-- **Search the web and run code in a sandbox,** using optional containers (OrbStack or Docker).
+- **Search the web and run code in a sandbox.** Web search works through a local SearXNG container, a Brave key you save, or DuckDuckGo. Only SearXNG and the code sandbox need a container (OrbStack or Docker).
 
 ## Screenshots
 
@@ -40,7 +40,9 @@ All screenshots use invented demo content. They are made by `desktop/scripts/scr
 
 **Download a release.** The release is for Macs with Apple silicon (M1 or newer) on macOS 12 or later. It is **unsigned**: there is no Apple Developer ID, so macOS blocks the first open and you click **Open Anyway** once in System Settings. The steps are in [docs/INSTALL.md](docs/INSTALL.md).
 
-**You also need a model file.** Margin does not ship one, because they are large (4.6 GB to 32.9 GB). Today you download a `.gguf` file yourself and put it in `~/.margin/models`; [docs/INSTALL.md](docs/INSTALL.md) says which models Margin suggests for how much memory your Mac has (Gemma 4 is the default family) and gives the exact commands. A first run that picks and downloads a model for you is being built. It is not in the app yet. Release notes: [RELEASE_NOTES.md](RELEASE_NOTES.md), which lists what the 0.1.0 download needs.
+**What the current release needs.** The only published release, 0.1.0, is the first one. It still needs llama.cpp (`brew install llama.cpp`) and uv (`brew install uv`) on your Mac. It finds models in `~/.llama-ui-lab/models` or in LM Studio's `~/.lmstudio/models`. The next release will carry llama-server and Python inside the app and use `~/.margin/models`. [docs/INSTALL.md](docs/INSTALL.md) describes that newer build, so some of its steps do not match 0.1.0. Release notes: [RELEASE_NOTES.md](RELEASE_NOTES.md).
+
+**You also need a model file.** Margin does not ship one, because they are large. The models Margin suggests are 4.6 GB to 32.9 GB (a smaller Qwen3 4B, 2.5 GB, is also listed). Margin suggests a Gemma 4 model for most Macs, and a Qwen4 model for Macs with 64 GB of memory or more. Today you download a `.gguf` file yourself. [docs/INSTALL.md](docs/INSTALL.md) says which model fits your memory and gives the commands. A first run that picks and downloads a model for you is being built. It is not in the app yet.
 
 **Run from source** (for developers; needs Node 24, uv and llama.cpp):
 
@@ -52,11 +54,18 @@ More options (`TOOLS=readonly`, `TOOLS=none`, containers): [docs/DEVELOPMENT.md]
 
 ## Privacy and safety
 
-- **Local by default.** The model runs on your Mac. Margin itself sends nothing anywhere. Everything lives in `~/.margin`, and it is not encrypted, so treat that folder as private.
-- **What can leave your Mac, and when.** Downloading a model fetches it from Hugging Face. Google data is fetched only if you connect an account. The browsers and web search reach public sites only when the model uses them, and private network addresses are refused. Nothing else is sent.
-- **The shell is fenced.** The shell tool runs inside a macOS `sandbox-exec` profile. It can write only in the chat's own folder, the folder you opened, folders you set to always allow, and folders you approved for that one command. If the fence cannot run, the command is refused. It does not run unfenced.
+- **Local by default.** The model runs on your Mac. Your chats, notes and files are stored in `~/.margin`, which is not encrypted, so treat that folder as private.
+- **What can leave your Mac, and when.**
+  - A model download comes from Hugging Face.
+  - Google data is fetched only if you connect an account.
+  - Tool servers you add in Connectors get what the model sends them, and their favicons are fetched from their sites.
+  - Web search sends your query to a search service: your local SearXNG if it is running, else Brave if you saved a key, else DuckDuckGo.
+  - The browsers reach public sites only. Private network addresses are refused.
+  - Shell commands and sandbox code can reach the internet.
+  - Attaching a HEIC image loads a small converter script from a CDN.
+- **The shell is fenced for writes.** The shell tool runs inside a macOS `sandbox-exec` profile. It can write only in the chat's own folder, the folder you opened, folders you set to always allow, and folders you approved for that one command. Reads outside `~/.margin` and the internet stay open. If the fence cannot run on your Mac, Margin asks before every command, and a command you allow then runs unfenced.
 - **The app asks first.** The setting "Approve tool calls" sets how much asks: before each tool, only outside the opened folder (the default for a new install), or never. Scheduled jobs wait for your approval, and computer control asks before using an app.
-- **Secrets stay in the Keychain.** Google sign-in tokens and the job-approval key are kept in the macOS Keychain, and files that look secret are never read into the model's context.
+- **Secrets stay in the Keychain.** Google sign-in tokens and the job-approval key are kept in the macOS Keychain, and the folder summary the model gets skips files that look secret, such as `.env`. The model's read tools and the shell can still read them if asked.
 - **Known limits are listed openly.** Reads outside `~/.margin` are not fenced, and other programs running as you can reach the Keychain and the local page token. Read [docs/SECURITY.md](docs/SECURITY.md) for the full list. To report a problem privately: [SECURITY.md](SECURITY.md).
 
 ## How it is put together
