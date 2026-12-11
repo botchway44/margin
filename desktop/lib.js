@@ -59,6 +59,29 @@ function isPackagedApp(app, proc = process) {
 
 const GGUF_EXTRA = /^(mmproj|mtp)|-draft/i;
 
+/** True for a regular file (links followed) whose first four bytes are "GGUF": the same test run.sh makes before it hands a file to llama-server. */
+function isGgufFile(file, fsApi) {
+	let fd;
+
+	try {
+		if (!fsApi.statSync(file).isFile()) return false;
+		fd = fsApi.openSync(file, 'r');
+		const buf = Buffer.alloc(4);
+
+		return fsApi.readSync(fd, buf, 0, 4, 0) === 4 && buf.toString('latin1') === 'GGUF';
+	} catch {
+		return false;
+	} finally {
+		if (fd !== undefined) {
+			try {
+				fsApi.closeSync(fd);
+			} catch {
+				/* nothing to close */
+			}
+		}
+	}
+}
+
 /** The first-shard or single-file chat models under dir (depth-limited), skipping vision and drafter files. */
 function findModels(dir, fsApi, depth = 4) {
 	const found = [];
@@ -86,7 +109,7 @@ function findModels(dir, fsApi, depth = 4) {
 			}
 			if (isDir) {
 				if (left > 0) walk(full, left - 1);
-			} else if (/\.gguf$/i.test(e.name) && !GGUF_EXTRA.test(e.name) && !/-0*([2-9]|[1-9]\d+)-of-\d+\.gguf$/i.test(e.name)) {
+			} else if (/\.gguf$/i.test(e.name) && !GGUF_EXTRA.test(e.name) && !/-0*([2-9]|[1-9]\d+)-of-\d+\.gguf$/i.test(e.name) && isGgufFile(full, fsApi)) {
 				found.push(full);
 			}
 		}
@@ -103,17 +126,52 @@ function modelDirs(env) {
 	return [env.MODELS, path.join(home, '.margin/models'), path.join(home, '.llama-ui-lab/models'), path.join(home, '.lmstudio/models'), path.join(home, '.cache/llama.cpp'), path.join(home, 'Library/Caches/llama.cpp')].filter(Boolean);
 }
 
-/** The chat model run.sh would use: MODEL if it exists, else the first usable .gguf in modelDirs, else null. */
+const MODEL_FILE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.gguf$/;
+
+/** The first MODEL_FILE line of server.env (run.sh keeps the first line of a key), or null. */
+function modelFileName(env, fsApi) {
+	const home = env.HOME || '';
+	const data = env.MARGIN_DATA_DIR || path.join(home, '.margin');
+	let text;
+
+	try {
+		text = fsApi.readFileSync(env.SERVER_ENV || path.join(data, 'server.env'), 'utf8');
+	} catch {
+		return { data, name: null };
+	}
+	for (const line of String(text).split('\n')) {
+		if (line.startsWith('MODEL_FILE=')) return { data, name: line.slice('MODEL_FILE='.length) };
+	}
+
+	return { data, name: null };
+}
+
+/** The chat model run.sh would use: MODEL if it exists, else MODEL_FILE inside the data folder's models/, else the first real .gguf in modelDirs, else null. */
 function findChatModel(env, fsApi) {
 	if (env.MODEL) return fsApi.existsSync(env.MODEL) ? env.MODEL : null;
+
+	// MODEL_FILE (the first-run download or "a file I already have"): a plain name inside models/, ending at a real model file. A refused one is not found again by the search.
+	const { data, name } = modelFileName(env, fsApi);
+	let refused = null;
+
+	if (name) {
+		refused = path.join(data, 'models', name);
+		if (MODEL_FILE_NAME.test(name) && !name.includes('..') && name.length <= 200) {
+			try {
+				if (/\.gguf$/i.test(fsApi.realpathSync(refused)) && isGgufFile(refused, fsApi)) return refused;
+			} catch {
+				/* a dangling link: refused */
+			}
+		}
+	}
 
 	// run.sh keeps preferring the model that was already set up under LM Studio's folder with its old default name
 	const legacy = path.join(env.HOME || '', '.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf');
 
 	if (!env.MODELS && fsApi.existsSync(legacy)) return legacy;
 
-	for (const dir of modelDirs(env)) {
-		const [first] = findModels(dir, fsApi);
+	for (const dir of [...modelDirs(env), path.join(data, 'models')]) {
+		const first = findModels(dir, fsApi).find((f) => f !== refused);
 
 		if (first) return first;
 	}

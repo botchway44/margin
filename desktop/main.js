@@ -403,7 +403,7 @@ async function startUp() {
 	await win.loadFile(path.join(__dirname, 'loading.html'));
 	// Something already serving the chat (run.sh started in Terminal) means nothing is missing.
 	if (!(await ok(`${UI_URL}/health`, 1000))) {
-		const setup = checkSetup({ ...process.env, HOME: os.homedir() }, fs);
+		const setup = checkSetup({ ...process.env, HOME: os.homedir(), MARGIN_DATA_DIR: process.env.MARGIN_DATA_DIR || DATA }, fs);
 
 		if (!setup.ok) {
 			log(`setup incomplete: ${setup.items.filter((i) => !i.ok).map((i) => i.id).join(', ')}`);
