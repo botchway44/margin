@@ -176,3 +176,14 @@ test('config-set merges what the chat store wrote while the dialog was open, and
 	assert.equal(fs.readdirSync(dir).filter((n) => n.startsWith('server.env.')).length, 0, 'no temp file is left behind');
 	assert.equal((fs.statSync(configFile).mode & 0o777).toString(8), '600');
 });
+
+test('config-set takes the shared server.env.lock, breaks a stale one (dead owner, old file) and lets it go', async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-'));
+	const configFile = path.join(dir, 'server.env');
+	const c = createServicesController({ runSh: '/nonexistent', logDir: dir, uiUrl: 'http://127.0.0.1:1', storeUrl: 'http://127.0.0.1:1', configFile });
+	fs.writeFileSync(`${configFile}.lock`, '999999\n');
+	fs.utimesSync(`${configFile}.lock`, 1, 1);
+	assert.equal((await c.run('config-set', { config: { CONTEXT: '16384' } })).ok, true);
+	assert.equal(fs.existsSync(`${configFile}.lock`), false);
+	assert.match(fs.readFileSync(configFile, 'utf8'), /^CONTEXT=16384$/m);
+});

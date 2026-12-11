@@ -236,3 +236,26 @@ def test_server_env_keeps_a_line_another_process_added_after_we_started(tmp_path
     run.set_server_env("SUMMARY_FILE", "b.gguf")
     text = (tmp_path / "server.env").read_text()
     assert {"CONTEXT=8192", "CACHE_TYPE=q4_0", "MODEL_FILE=a.gguf", "SUMMARY_FILE=b.gguf"} <= set(text.split())
+
+
+def test_a_failure_after_replacing_an_existing_link_puts_the_old_link_back(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    old = gguf(tmp_path / "elsewhere" / "old.gguf")
+    new = gguf(tmp_path / "other" / "m.gguf")
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models" / "m.gguf").symlink_to(old)  # an earlier "file I already have", under the name the new one will use
+
+    def boom(self: FirstRun, key: str, value: str) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(FirstRun, "set_server_env", boom)
+    with pytest.raises(OSError):
+        make(tmp_path).use_existing_file(new)
+    assert (tmp_path / "models" / "m.gguf").is_symlink() and Path(os.path.realpath(tmp_path / "models" / "m.gguf")) == old.resolve()
+
+
+def test_a_stale_lock_file_does_not_block_a_save(tmp_path: Path) -> None:
+    lock = tmp_path / "server.env.lock"
+    lock.write_text("999999\n")  # a writer that died holding it
+    os.utime(lock, (1, 1))
+    make(tmp_path).set_server_env("MODEL_FILE", "a.gguf")
+    assert "MODEL_FILE=a.gguf" in (tmp_path / "server.env").read_text() and not lock.exists()

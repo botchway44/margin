@@ -10,12 +10,13 @@ this module: it re-checks the name). run.sh keeps the FIRST line of a key it rea
 
 from __future__ import annotations
 
-import fcntl
+import contextlib
 import json
 import os
 import re
 import tempfile
-import threading
+import time
+from collections.abc import Iterator
 from pathlib import Path
 
 STATES = ("choosing", "downloading", "done")
@@ -26,7 +27,8 @@ _NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
 _SHARD = re.compile(r"^(?P<stem>.+)-(?P<n>\d{5})-of-(?P<m>\d{5})\.gguf$")
 MAX_NAME = 200
 GGUF_MAGIC = b"GGUF"
-_env_guard = threading.Lock()  # one writer of server.env at a time inside this process; the lock file below covers other processes
+LOCK_STALE_SECONDS = 10.0  # a lock older than this, or held by a process that is gone, is broken
+LOCK_WAIT_SECONDS = 20.0
 
 
 class RefusedFile(Exception):
@@ -36,6 +38,55 @@ class RefusedFile(Exception):
 def safe_name(name: object) -> bool:
     """A plain `.gguf` file name: letters, digits, `_ . -`, no slash, no `..`, not starting with a dot or dash."""
     return isinstance(name, str) and 0 < len(name) <= MAX_NAME and bool(_NAME.fullmatch(name)) and ".." not in name and name.lower().endswith(".gguf") and name.lower() != ".gguf"
+
+
+def _lock_is_stale(lock: Path) -> bool:
+    try:
+        if time.time() - lock.stat().st_mtime > LOCK_STALE_SECONDS:
+            return True
+        pid = int(lock.read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
+@contextlib.contextmanager
+def env_lock(server_env: Path) -> Iterator[None]:
+    """The ONE lock on server.env, shared with the desktop app (desktop/services/controller.js takes the same file the same way):
+    `server.env.lock` next to it, made with an exclusive create and holding our process id. Whoever holds it reads, merges and writes inside it.
+    Another process's lock that is older than 10 s or whose process is gone is broken, so a crash never blocks saving."""
+    lock = server_env.with_name(server_env.name + ".lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + LOCK_WAIT_SECONDS
+    while True:
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            if _lock_is_stale(lock):
+                broken = lock.with_name(f"{lock.name}.broken.{os.getpid()}")
+                try:
+                    os.rename(lock, broken)  # atomic: of two breakers only one succeeds
+                    broken.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                continue
+            if time.monotonic() > deadline:
+                raise OSError("server.env is busy: another save is holding its lock")
+            time.sleep(0.005)
+            continue
+        break
+    try:
+        os.write(fd, f"{os.getpid()}\n".encode())
+        os.close(fd)
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
 
 
 def has_gguf_magic(path: Path) -> bool:
@@ -115,8 +166,7 @@ class FirstRun:
         if key not in ENV_KEYS or not safe_name(value):
             raise ValueError("Only MODEL_FILE and SUMMARY_FILE can be set, each to a plain .gguf file name.")
         self.server_env.parent.mkdir(parents=True, exist_ok=True)
-        with _env_guard, open(self.server_env.with_name(self.server_env.name + ".lock"), "a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)  # read, merge and write are one step: a key another writer saved a moment ago is kept
+        with env_lock(self.server_env):  # read, merge and write are one step: a key another writer saved a moment ago is kept
             try:
                 old = self.server_env.read_text(encoding="utf-8").splitlines()
             except OSError:
@@ -151,22 +201,38 @@ class FirstRun:
             raise RefusedFile("That model's file name has characters Margin cannot use.")
         models.mkdir(parents=True, exist_ok=True)
         made: list[Path] = []
+        replaced: dict[Path, str] = {}  # a link we replaced -> where it pointed, so a failure puts it back
         try:
             for target, name in zip(links, names, strict=True):
                 link = models / name
                 if link.is_symlink():
-                    link.unlink()
+                    replaced[link] = os.readlink(link)
                 elif link.exists():
                     raise RefusedFile("A different model with the same name is already in Margin's models folder.")
-                link.symlink_to(target)
+                self._point(link, target)
                 made.append(link)
             self.set_server_env("MODEL_FILE", names[0])
         except BaseException:
             for link in made:
-                link.unlink(missing_ok=True)  # nothing half-linked stays behind
+                if link in replaced:
+                    self._point(link, Path(replaced[link]))  # the earlier link comes back
+                else:
+                    link.unlink(missing_ok=True)  # nothing half-linked stays behind
             raise
         self.save({"state": "done", "chat": {"id": "", "file": names[0], "source": "file", "state": "done", "verified": []}, "summary": None})
         return names[0]
+
+    @staticmethod
+    def _point(link: Path, target: Path) -> None:
+        """Make `link` a symlink to `target`; an existing link is replaced in one step (a temp link, then a rename), never removed first."""
+        tmp = link.with_name(f".{link.name}.{os.getpid()}.tmp")
+        tmp.unlink(missing_ok=True)
+        tmp.symlink_to(target)
+        try:
+            os.replace(tmp, link)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
 
     @staticmethod
     def _link_name(models: Path, target: Path) -> str:

@@ -123,9 +123,62 @@ function keptFileNames(file) {
 	return kept;
 }
 
-function writeConfigAtomic(file, entries) {
+// The ONE lock on server.env, shared with the chat store (store/src/chatstore/firstrun_state.py env_lock takes the same file the same way):
+// `server.env.lock` beside it, made with an exclusive create and holding our process id. Read, merge and write happen inside it.
+// Another process's lock older than 10 s, or whose process is gone, is broken, so a crash never blocks saving.
+const LOCK_STALE_MS = 10_000;
+const LOCK_WAIT_MS = 20_000;
+
+function lockIsStale(lock) {
+	try {
+		if (Date.now() - fs.statSync(lock).mtimeMs > LOCK_STALE_MS) return true;
+		const pid = Number.parseInt(fs.readFileSync(lock, 'utf8'), 10);
+
+		if (!Number.isInteger(pid) || pid <= 0) return false;
+		process.kill(pid, 0);
+
+		return false;
+	} catch (error) {
+		return error.code === 'ESRCH';
+	}
+}
+
+function withEnvLock(file, work) {
+	const lock = `${file}.lock`;
+	const deadline = Date.now() + LOCK_WAIT_MS;
+
 	fs.mkdirSync(path.dirname(file), { recursive: true });
+	for (;;) {
+		try {
+			fs.writeFileSync(lock, `${process.pid}\n`, { mode: 0o600, flag: 'wx' });
+			break;
+		} catch (error) {
+			if (error.code !== 'EEXIST') throw error;
+			if (lockIsStale(lock)) {
+				const broken = `${lock}.broken.${process.pid}`;
+
+				try {
+					fs.renameSync(lock, broken); // atomic: of two breakers only one succeeds
+					fs.rmSync(broken, { force: true });
+				} catch {
+					/* someone else broke it first */
+				}
+				continue;
+			}
+			if (Date.now() > deadline) throw new Error('server.env is busy: another save is holding its lock');
+			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+		}
+	}
+	try {
+		return work();
+	} finally {
+		fs.rmSync(lock, { force: true });
+	}
+}
+
+function writeConfigAtomic(file, entries) {
 	const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+
 	try {
 		fs.writeFileSync(tmp, Object.entries(entries).map(([k, v]) => `${k}=${v}`).join('\n') + '\n', { mode: 0o600, flag: 'wx' });
 		fs.renameSync(tmp, file);
@@ -412,9 +465,14 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 						if (!valid(key, String(value))) throw new Error(`${key} cannot be "${value}"`);
 						changes[key] = String(value);
 					}
-					// Read, merge and write with no wait in between, so a name the chat store saved a moment ago is kept; the file is replaced whole (temp file, then rename).
-					const next = { ...readConfig(configFile), ...changes };
-					writeConfigAtomic(configFile, { ...next, ...keptFileNames(configFile) });
+					// Read, merge and write inside the shared lock, so a name the chat store saved a moment ago is kept; the file is replaced whole (temp file, then rename).
+					const next = withEnvLock(configFile, () => {
+						const merged = { ...readConfig(configFile), ...changes };
+
+						writeConfigAtomic(configFile, { ...merged, ...keptFileNames(configFile) });
+
+						return merged;
+					});
 					log(`saved server settings: ${JSON.stringify(next)}`);
 					return { ok: true, config: next };
 				}
