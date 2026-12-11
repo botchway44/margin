@@ -48,7 +48,7 @@ try {
 	let screen = null;
 	await until(async () => { screen = await page.evaluate(() => window.desktop.firstrun.state()); return screen?.screen === 'suggest'; });
 	check('state(): screen A suggests the 12B model with the summary helper', screen?.screen === 'suggest' && screen.data.chatId === 'medium' && screen.data.summaryId === 'summary');
-	check('the page text shows it (the placeholder view reads the bridge)', await until(async () => (await page.locator('[data-testid="firstrun-state"]').textContent()).includes('"screen":"suggest"')));
+	check('the page draws it (screen A is on the page)', await until(async () => (await page.evaluate(() => document.body.getAttribute('data-screen'))) === 'suggest'));
 	await page.evaluate(() => window.desktop.firstrun.go('chooseAnother'));
 	const b = await page.evaluate(() => window.desktop.firstrun.state());
 	check('a click that only changes the screen opens the list (screen B)', b.screen === 'choose' && b.data.rows.length >= 5);
