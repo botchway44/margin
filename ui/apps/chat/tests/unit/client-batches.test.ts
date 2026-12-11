@@ -75,3 +75,28 @@ describe('listClientTests', () => {
 		}
 	});
 });
+
+describe('batch listing logic', () => {
+	it('correctly accesses batch elements in loop', () => {
+		const files = generateFiles(25);
+		const batches = splitIntoBatches(files, 10);
+		const output = [];
+		
+		// This simulates the fixed loop logic
+		for (let i = 0; i < batches.length; i++) {
+			const batch = batches[i];
+			output.push(batch.join(' '));
+		}
+		
+		expect(output).toHaveLength(3);
+		expect(output[0]).toContain('file0.test.ts');
+		expect(output[2]).toContain('file20.test.ts');
+	});
+});
+
+describe('script exports', () => {
+	it('exports splitIntoBatches and listClientTests as functions', () => {
+		expect(typeof splitIntoBatches).toBe('function');
+		expect(typeof listClientTests).toBe('function');
+	});
+});

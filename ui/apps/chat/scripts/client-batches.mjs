@@ -53,6 +53,7 @@ export function splitIntoBatches(files, size = 20) {
  */
 export function listClientTests(dir) {
 	const root = join(appRoot, dir);
+	/** @type {string[]} */
 	const results = [];
 
 	function walk(currentDir) {
@@ -119,6 +120,7 @@ async function main() {
 	if (listOnly) {
 		// Print batches without running
 		for (let i = 0; i < batches.length; i++) {
+			const batch = batches[i];
 			console.log(batch.join(' '));
 		}
 		process.exit(0);
