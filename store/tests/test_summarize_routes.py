@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from chatstore import sourcelog
+from chatstore import sourcelog, summarize
 from chatstore.db import Store
 from chatstore.providers import Providers
 from chatstore.server import make_server
@@ -92,11 +92,13 @@ def test_a_summary_from_the_small_model_names_the_model_the_path_and_is_logged_w
 def test_a_summary_cut_off_twice_is_a_502_with_no_fallback_key(logs):
     model, seen, url = fake_model("It was going to say", finish="length")
     server = serve(summary_url=url)
+    before = summarize.PATH_COUNTS["fallback"]
     try:
         status, body = post(server, json.dumps(ASK).encode())
     finally:
         server.shutdown(); model.shutdown()
     assert status == 502 and set(body) == {"error"} and len(seen) == 2
+    assert summarize.PATH_COUNTS["fallback"] == before + 1  # a cut-off summary is counted as a fallback
     assert "summary.failed" in (logs / "summaries.log").read_text()
 
 

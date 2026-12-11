@@ -29,7 +29,7 @@
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
     POST /api/shell/run {command, timeout?, once?} with x-margin-ui and x-conversation-id -> {exit_code, output, timed_out, fence_refused, seconds}   one shell command inside the fence (shell_routes.py; 503 when the fence is not usable, never an unfenced run)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
-    POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
+    POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary (summarize_routes.py)
     GET  /api/model/health               ok | loading | failing | down, with the server's own words when failing (model_health.py),
                                          plus `retry`: {phase idle|retrying|gave_up, attempt, of, nextInSeconds} (model_retry.py)
     POST /api/model/health/report {ok, error}   the chat page tells the store a real request failed (or worked again)

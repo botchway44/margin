@@ -106,7 +106,7 @@ Nothing happens in the chat. No spinner, no message, no toast, no error dialog (
 
 ### 3.8 Cancel must be real (store change)
 
-What happens today: the app aborts its request, but the store's `/api/summarize` handler (`server.py`, `_summarize`) is inside a plain blocking HTTP call (`summarize.py`, `_ask`, 600 s timeout). It never notices the hang-up. The small model's server runs one job at a time (`-np 1`, `ondemand.py`), so the draft keeps running after Send and the compaction on that Send waits behind it. That is slower than today.
+What happens today: the app aborts its request, but the store's `/api/summarize` handler (`summarize_routes.py`, called from `_summarize` in `server.py`) is inside a plain blocking HTTP call (`summarize.py`, `_ask`, 600 s timeout). It never notices the hang-up. The small model's server runs one job at a time (`-np 1`, `ondemand.py`), so the draft keeps running after Send and the compaction on that Send waits behind it. That is slower than today.
 
 Fix, the smallest that works: the store reads the small model's answer as a stream and watches the app's connection. When the app has gone, the store closes its upstream request. llama-server sees the closed connection and stops. `ModelGate.chat` already does this for the chat model (`model_gate.py`, `_Call.cancel`); the summary call reuses that pattern. A draft is one call, so no chunking is needed.
 
@@ -157,7 +157,7 @@ UI (`ui/apps/chat/src/lib`):
 - `components/app/context/ContextView.svelte` and `stores/context-panel.svelte.ts`: the row.
 - `components/app/chat/ChatMessageCompaction`: the "Prepared earlier" mark.
 
-Store (slice 2): `server.py` (`_summarize`: the `background` flag, the local-only refusal, the connection watch), `summarize.py` (stream the answer and close upstream on cancel), a new small file for the lane, and the four background jobs (`tree_upgrade.py`, `pin_observer.py`, the notebook route, `me_consolidate.py`) check the lane. Slice 6 (optional) adds a draft file route.
+Store (slice 2): `summarize_routes.py` (the `background` flag, the local-only refusal, the connection watch), `summarize.py` (stream the answer and close upstream on cancel), a new small file for the lane, and the four background jobs (`tree_upgrade.py`, `pin_observer.py`, the notebook route, `me_consolidate.py`) check the lane. Slice 6 (optional) adds a draft file route.
 
 Docs: `docs/ARCHITECTURE-MEMORY.md` (section B, "One compaction, step by step", and its picture source in `docs/diagrams/`), `docs/ARCHITECTURE.md` section 4, a line in `docs/PERFORMANCE.md` for the measured cost, and the board line for C-23.
 
