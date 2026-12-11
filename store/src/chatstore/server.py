@@ -27,6 +27,7 @@
     GET  /api/google/accounts | POST /api/google/exchange|disconnect|tool|client|client/remove   the connected Google accounts (email, scopes, needsReconnect: never a token) and
                           the read-only Gmail/Calendar tools (google.py). exchange needs the desktop app's pairing token (x-bridge-token); client takes the Google client JSON file
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
+    POST /api/shell/run {command, timeout?, once?} with x-margin-ui and x-conversation-id -> {exit_code, output, timed_out, fence_refused, seconds}   one shell command inside the fence (shell_routes.py; 503 when the fence is not usable, never an unfenced run)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
     POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary
     GET  /api/model/health               ok | loading | failing | down, with the server's own words when failing (model_health.py),
@@ -98,7 +99,7 @@ from .connectors.health import HealthChecker
 from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
 from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, downloads_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, tree_routes, updates_routes, workspace_routes
+from . import catchup_routes, downloads_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, shell_routes, tree_routes, updates_routes, workspace_routes
 from .memory_tree import record_episode
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
@@ -233,7 +234,7 @@ def make_server(
             origin = self.headers.get("Origin")
             if origin and (allowed_origins is None or origin in allowed_origins):
                 self.send_header("Access-Control-Allow-Origin", origin)
-                self.send_header("Access-Control-Allow-Headers", "content-type, x-margin-ui")
+                self.send_header("Access-Control-Allow-Headers", "content-type, x-margin-ui, x-conversation-id")
                 self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, OPTIONS")
 
         def _send(self, status: int, body: object) -> None:
@@ -544,6 +545,8 @@ def make_server(
                 return self._folders(parts[2])
             if len(parts) == 3 and parts[:2] == ["api", "sandbox"] and parts[2] in ("run", "check", "reset", "mode", "stop", "start"):
                 return self._sandbox(parts[2])
+            if parts == ["api", "shell", "run"]:
+                return self._shell()
             if parts == ["api", "browser", "run"]:
                 return self._headless()
             if len(parts) == 3 and parts[:2] == ["api", "google"] and parts[2] in ("exchange", "disconnect", "tool", "client"):
@@ -665,6 +668,22 @@ def make_server(
             except (ValueError, KeyError, OSError, json.JSONDecodeError) as error:
                 return self._send(400, {"error": f"bad request: {error}"})
             self._send(200, {"path": str(folder.resolve())})
+
+        def _shell(self) -> None:
+            """POST /api/shell/run: the page token, then the body (bounded) and the conversation header go to shell_routes."""
+            if not hmac.compare_digest((self.headers.get("x-margin-ui") or "").encode(), ui_token.encode()):
+                return self._send(403, {"error": "this needs the app page's token (x-margin-ui)"})
+            if data_root is None:
+                return self._send(404, {"error": "the shell is not enabled"})
+            length = self.headers.get("content-length", "0")
+            if not length.isdigit() or int(length) > shell_routes.MAX_COMMAND * 4:
+                return self._refuse_unread(413, {"error": "That request is too big."}, int(length) if length.isdigit() else 0)
+            body = self._json_body()
+            if body is None:
+                return
+            folder = workspace.current() if workspace else None
+            self._send(*shell_routes.handle(body, conv=self.headers.get("x-conversation-id") or "", dirs=chat_dirs or ChatDirs.at(data_root),
+                                            data_dir=data_root, home=guard_home, opened=Path(folder) if folder else None))
 
         def _sandbox(self, action: str) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
