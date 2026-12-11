@@ -19,7 +19,7 @@ Your chats are saved in `~/.margin/chats.db`. They survive browser changes and r
 ## Tools and approval
 
 - By default the model can write files and run shell commands on this machine (`write_file`, `edit_file` from llama-server; `exec_shell_command` through the chat store's fence, which can write in the chat folder, the opened folder, the folders you set to always allow and the folders you approved for that one command). llama-server no longer serves `exec_shell_command` or `background_task`, except when `TOOLS_RUNTIME` is set (then it serves its own shell, which runs inside the container).
-- How much the chat UI asks is the setting "Approve tool calls": Ask, Inside the opened folder, or Everything (the default). At Ask it asks before each tool until you choose "always allow". See [UI changes](UI-CHANGES.md) and the tool approval picture in [Architecture](ARCHITECTURE.md).
+- How much the chat UI asks is the setting "Approve tool calls": Ask, Inside the opened folder, or Everything; a new install starts at "Inside the opened folder". At Ask it asks before each tool until you choose "always allow". See [UI changes](UI-CHANGES.md) and the tool approval picture in [Architecture](ARCHITECTURE.md).
 - The settings, including the allow-list, are kept by the store in `~/.margin/prefs.json`, not in the browser.
 
 ## Architecture diagrams
@@ -36,7 +36,7 @@ Chats that already exist are skipped. They are never overwritten. (You can also 
 
 ## Tests
 
-    cd store && uv run pytest                        # storage, importer, workspace, proxy rules
+    cd store && uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py   # storage, importer, workspace, proxy rules
     cd store && uv run pytest tests/test_schedule.py          # cron text, the scheduler's rules, the unattended loop (fake model)
     cd store && uv run pytest tests/test_browser_real.py   # hidden browser in a real container (needs Docker, the 3 GB image, internet)
     cd ui/apps/chat && npx vitest --project=unit --run tests/unit/remote-store.test.ts   # real UI code against the real store
