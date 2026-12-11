@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 from collections.abc import Callable
 from urllib.parse import parse_qs
@@ -13,6 +14,7 @@ from .notebook import SUMMARY_WORDS, Notebook, NotebookError
 from .notebook_restore import restore, synced
 from .ondemand import OnDemandServer
 from .schedule import Scheduler
+from .small_lane import SmallLane
 from .summarize import summarize
 
 
@@ -62,16 +64,17 @@ def read(notebook: Notebook, store: Store, chat_dirs: ChatDirs | None, scheduler
         return 400, {"error": str(error)}
 
 
-def _small_model(summary_server: OnDemandServer | None, summary_url: str | None) -> Callable[[str], str]:
+def _small_model(summary_server: OnDemandServer | None, summary_url: str | None, lane: SmallLane | None) -> Callable[[str], str]:
     """The writer of a page summary: the small model, on demand when it is a server of ours, else at its url."""
 
     def write(text: str) -> str:
         messages = [{"role": "user", "content": text}]
         prompt = f"Summarize this notebook page in at most {SUMMARY_WORDS} words: what was asked, what was decided or found, any names, numbers or codes. Plain text only."
-        if summary_server is not None:
-            with summary_server.use() as url:
-                return summarize(url, messages, prompt, max_tokens=300, timeout=120).text
-        return summarize(summary_url, messages, prompt, max_tokens=300, timeout=120).text
+        with lane.background() if lane is not None else contextlib.nullcontext():  # one background turn on the small model (small_lane.py): busy raises LaneBusy at once
+            if summary_server is not None:
+                with summary_server.use() as url:
+                    return summarize(url, messages, prompt, max_tokens=300, timeout=120).text
+            return summarize(summary_url, messages, prompt, max_tokens=300, timeout=120).text
 
     return write
 
@@ -83,6 +86,7 @@ def summarize_pages(
     notebook_summarizer: Callable[[str], str] | None,
     summary_server: OnDemandServer | None,
     summary_url: str | None,
+    lane: SmallLane | None = None,
 ) -> tuple[int, dict]:
     """POST /api/notebook/summarize {conv}: up to 3 pages get a summary from the small model, only while the chat model is idle."""
     try:
@@ -96,7 +100,7 @@ def summarize_pages(
         elif summary_server is None and summary_url is None:
             return 200, {"summarized": 0, "pending": None, "failed": False, "skipped": "no summary model is set up"}
         else:
-            write = _small_model(summary_server, summary_url)
+            write = _small_model(summary_server, summary_url, lane)
         return 200, notebook.summarize_pending(conv, write, 3)
     except (NotebookError, ValueError, AttributeError) as error:
         return 400, {"error": str(error)}

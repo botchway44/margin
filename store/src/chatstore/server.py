@@ -29,7 +29,7 @@
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
     POST /api/shell/run {command, timeout?, once?} with x-margin-ui and x-conversation-id -> {exit_code, output, timed_out, fence_refused, seconds}   one shell command inside the fence (shell_routes.py; 503 when the fence is not usable, never an unfenced run)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
-    POST /api/summarize {messages, prompt} -> {summary}    a small model writes the compaction summary (summarize_routes.py)
+    POST /api/summarize {messages, prompt, background?} -> {summary}    a small model writes the compaction summary (summarize_routes.py); background:true (a draft, needs x-margin-ui) is small-local-only and 409s when busy; the call stops when the page hangs up
     GET  /api/model/health               ok | loading | failing | down, with the server's own words when failing (model_health.py),
                                          plus `retry`: {phase idle|retrying|gave_up, attempt, of, nextInSeconds} (model_retry.py)
     POST /api/model/health/report {ok, error}   the chat page tells the store a real request failed (or worked again)
@@ -121,6 +121,7 @@ from .approval import ApprovalError
 from .tasks import TaskError
 from .approval import ApprovalError
 from .updates import Updates
+from .small_lane import SmallLane
 from .pagetoken import HEADER as TOKEN_HEADER, MESSAGE as TOKEN_MESSAGE, matches as token_matches
 from .sandbox import Sandbox, SandboxError
 from .memory_folders import chat_folders, describe_folders, legacy_folder
@@ -188,6 +189,7 @@ def make_server(
     node_writer: NodeWriter | None = None,
     downloads: DownloadManager | None = None,
     tree_background: bool = True,
+    small_lane: SmallLane | None = None,
 ) -> StoreHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -196,9 +198,10 @@ def make_server(
     workspace = WorkspaceFile(workspace_file) if workspace_file else None
     guard_home = home or Path.home()
     folder_access = FolderAccess(prefs, data_root, guard_home) if prefs is not None and data_root is not None else None
+    lane = small_lane or SmallLane()  # the small model does one job at a time (small_lane.py); main() shares its lane with the scheduled consolidation
     ui_token = secrets.token_urlsafe(32)  # new at every start; only the page's own origin can fetch it (GET /api/ui-token)
     # the model pass of the summary tree (memory_tree.py): in the background, one node at a time, only while the chat model is idle
-    upgrader = Upgrader(chat_dirs, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url)), model_idle,
+    upgrader = Upgrader(chat_dirs, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url, lane)), model_idle,
                         background=tree_background) if chat_dirs is not None else None
 
     def private_allowed(conv_id: str, folder: str | None) -> list[Path]:
@@ -232,7 +235,7 @@ def make_server(
         except (OSError, ValueError) as error:
             sourcelog.write("workspaces", "group.convert_failed", error=type(error).__name__)
     # the model observer for automatic pins (pin_observer.py, P7): the summary-writer choice, only while the chat model is idle; without an idle check it never runs
-    observer = PinObserver(model_idle, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url))) if model_idle is not None else None
+    observer = PinObserver(model_idle, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url, lane))) if model_idle is not None else None
     auto_pins = AutoPins(pin_store, prefs, observer=observer) if pin_store is not None else None  # automatic pins: code rules, then the model observer (autopins.py)
 
     class Handler(BaseHTTPRequestHandler):
@@ -536,7 +539,7 @@ def make_server(
                 return
             parts = urlparse(self.path).path.strip("/").split("/")
             if parts == ["api", "summarize"]:
-                return self._summarize()
+                return self._send(*summarize_routes.handle_request(self, providers, summary_server, summary_url, lane, lambda: token_matches(self.headers.get(TOKEN_HEADER), ui_token)))
             if parts == ["api", "model", "health", "report"]:  # a real chat request failed with a server error, or worked again
                 if gate is None:
                     return self._send(404, {"error": "not tracked"})
@@ -883,7 +886,7 @@ def make_server(
                 return self._send(415, {"error": "content-type must be application/json"})
             if notebook is None:
                 return self._send(404, {"error": "the notebook is not enabled"})
-            self._send(*notebook_routes.summarize_pages(notebook, lambda: self.rfile.read(int(self.headers.get("content-length", 0))), model_idle, notebook_summarizer, summary_server, summary_url))
+            self._send(*notebook_routes.summarize_pages(notebook, lambda: self.rfile.read(int(self.headers.get("content-length", 0))), model_idle, notebook_summarizer, summary_server, summary_url, lane))
 
         def _notebook_sync(self) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -1451,11 +1454,6 @@ def make_server(
             except (ValueError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})
 
-        def _summarize(self) -> None:
-            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
-                return self._send(415, {"error": "content-type must be application/json"})
-            self._send(*summarize_routes.handle(lambda: self.rfile.read(int(self.headers.get("content-length", 0))), providers, summary_server, summary_url))
-
         def _safely(self, run: Callable[[], None]) -> None:
             """A handler that throws answers a JSON error (500) instead of dropping the connection: a caller that gets no answer must treat it as "no", and the page does
             (a write is never let through on silence), but a plain answer is kinder than a reset."""
@@ -1615,6 +1613,7 @@ def main() -> None:
     gate = ModelGate(args.agent_url)  # one gate in front of the chat model for every background caller
     sourcelog.configure(Path(args.log_dir))  # the sandbox, scheduler, browser, tools, summaries and updates write their own logs here (sourcelog.py)
     scheduler = None
+    lane = SmallLane()  # shared by the page's summaries and the scheduled consolidation: the small model does one job at a time (small_lane.py)
     providers = Providers(Path(args.summarizer_file), dirs.claude_run(), local_available=bool(args.summary_model or args.summary_url))  # the summary-writer choice: read by the tree, the pins and the consolidation
     bridge = SignedInBrowser()
     prefs_book = Prefs(Path(args.prefs_file))
@@ -1659,8 +1658,8 @@ def main() -> None:
         from .me_job import RoutingRunner
 
         owner_said = owner_words(lambda conv: chat_store.query("messages", "convId", "eq", conv), pin_texts(dirs))
-        consolidation = MeConsolidation(dirs, lambda cutoff: chat_store.query("conversations", "lastModified", "gte", cutoff), gate.is_free,
-                                        lambda: make_writer(providers, local_of(on_demand, args.summary_url)), providers, chat_allowed(prefs_book.all), owner_said)  # the built-in "Learn from my chats" job (me_job.py)
+        consolidation = MeConsolidation(dirs, lambda cutoff: chat_store.query("conversations", "lastModified", "gte", cutoff), lane.when_free(gate.is_free),
+                                        lambda: make_writer(providers, local_of(on_demand, args.summary_url, lane)), providers, chat_allowed(prefs_book.all), owner_said)  # the built-in "Learn from my chats" job (me_job.py)
         scheduler = Scheduler(job_book, RoutingRunner(AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, gate=gate, system_tools={CATCHUP_KIND: catchup_tools}), consolidation),
                               Updates(home / "updates.json", fallback=fallback_for(home, send_notification)), tasks=TaskBook(home / "tasks.json"), catalog=catalog)
         catchup_tools.bind(scheduler)
@@ -1694,6 +1693,7 @@ def main() -> None:
         gate=gate,
         health=HealthChecker(google, prefs_book.all, own_ports),
         permissions=permissions,
+        small_lane=lane,
     )
     if started["reason"] == "restarted-after-crash" and scheduler is not None and scheduler.updates is not None and server_watcher.status().installed:
         scheduler.updates.add("watcher", "Background watcher", "The store restarted itself",

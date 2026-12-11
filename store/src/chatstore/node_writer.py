@@ -9,13 +9,14 @@ window differ.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from contextlib import AbstractContextManager, nullcontext
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 
 from .limits import CHARS_PER_TOKEN, NODE_INPUT_CHARS
 from .ondemand import OnDemandServer
 from .providers import PROVIDERS, Providers
+from .small_lane import SmallLane
 from .summarize import summarize
 
 NODE_MAX_TOKENS = 1800
@@ -29,11 +30,22 @@ class NodeWriter:
     write_within: Callable[[list[dict], str, float], str] | None = None  # the same, with a time limit in seconds (the pin observer passes its own deadline so a slow call ends)
 
 
-def local_of(summary_server: OnDemandServer | None, summary_url: str | None) -> Callable[[], AbstractContextManager[str]] | None:
-    """How to reach the small model: the on-demand server's `use()`, or a fixed URL, or None when none is set up."""
+def local_of(summary_server: OnDemandServer | None, summary_url: str | None, lane: SmallLane | None = None) -> Callable[[], AbstractContextManager[str]] | None:
+    """How to reach the small model: the on-demand server's `use()`, or a fixed URL, or None when none is set up. With a `lane` (small_lane.py) every use is one
+    background turn on it: a taken lane raises LaneBusy at once, and a person's own summary cancels the call."""
     if summary_server is not None:
-        return summary_server.use
-    return (lambda: nullcontext(summary_url)) if summary_url else None
+        reach = summary_server.use
+    elif summary_url:
+        reach = lambda: nullcontext(summary_url)  # noqa: E731
+    else:
+        return None
+    return reach if lane is None else lambda: _in_lane(lane, reach)
+
+
+@contextmanager
+def _in_lane(lane: SmallLane, reach: Callable[[], AbstractContextManager[str]]) -> Iterator[str]:
+    with lane.background(), reach() as url:
+        yield url
 
 
 def make_writer(providers: Providers | None, local: Callable[[], AbstractContextManager[str]] | None) -> NodeWriter | None:
