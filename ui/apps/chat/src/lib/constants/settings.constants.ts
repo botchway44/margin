@@ -664,7 +664,7 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 				type: SettingsFieldType.CHECKBOX
 			},
 			{
-				defaultValue: 'all',
+				defaultValue: 'folder',
 				help: "How much to ask before a tool runs. 'Ask' prompts before each tool and when a call leaves the opened folder. 'Inside the folder' runs tools in the opened folder without asking and still asks when a call leaves it. 'Everything' runs every tool without asking. At every level the chat app's private files stay blocked, a repeating model is stopped, and tools from MCP servers keep their own prompts.",
 				key: SETTINGS_KEYS.TOOL_APPROVAL,
 				label: 'Approve tool calls',

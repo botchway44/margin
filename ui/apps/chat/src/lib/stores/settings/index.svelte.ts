@@ -22,14 +22,18 @@ import {
 	parseMcpServerSettings,
 	setConfigValue
 } from '#lib/utils/index.ts';
+import { migrateApproval } from '#lib/utils/tool-approval.ts';
 import { browser } from '$app/env';
 import { setMode } from 'mode-watcher';
+import { toast } from 'svelte-sonner';
 
 class SettingsStore {
 	config = $state<SettingsConfigType>({ ...SETTING_CONFIG_DEFAULT });
 	isInitialized = $state(false);
 	userOverrides = $state<Set<string>>(new Set());
 
+	/** The stored level was just set to "all" for an install from before the default changed: tell the person once. */
+	private approvalNote = false;
 	// True until a config exists in localStorage; gates the one-time
 	// application of server ui_settings defaults for new users.
 	private isFirstVisit = false;
@@ -222,6 +226,18 @@ class SettingsStore {
 
 		try {
 			this.loadConfig();
+
+			if (this.approvalNote) {
+				this.saveConfig();
+				setTimeout(
+					() =>
+						toast.info(
+							'Tools keep running without asking, as before. New installs ask before a command leaves the opened folder. You can change this in Settings > Tools > Approve tool calls.'
+						),
+					2000
+				);
+			}
+
 			this.migrateLegacyTheme();
 			this.enforceDiscoverCoupling();
 			// the page takes the saved colour mode (saveConfig does it for every later change)
@@ -528,6 +544,15 @@ class SettingsStore {
 
 		// Load user overrides
 		this.userOverrides = new Set(savedOverrides);
+
+		// the default for "Approve tool calls" changed from everything to the opened folder: an install that never set it keeps what it had
+		const approval = migrateApproval(savedVal, isFirstVisit);
+
+		if (approval.store) {
+			this.config[SETTINGS_KEYS.TOOL_APPROVAL] = approval.store;
+			this.userOverrides.add(SETTINGS_KEYS.TOOL_APPROVAL);
+			this.approvalNote = true;
+		}
 	}
 
 	/**

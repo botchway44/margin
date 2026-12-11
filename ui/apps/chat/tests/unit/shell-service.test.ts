@@ -1,5 +1,5 @@
 // The shell tool goes through the chat store's fence (POST /api/shell/run), never to llama-server.
-import { ShellService, shellFenceUnavailable } from '#lib/services/shell.service.ts';
+import { shellFenceUnavailable,ShellService } from '#lib/services/shell.service.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Call = { url: string; init: RequestInit };

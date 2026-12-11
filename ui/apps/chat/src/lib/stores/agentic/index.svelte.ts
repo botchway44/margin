@@ -63,6 +63,7 @@ import {
 	learningMemoryText,
 	learningPrivateScope
 } from '#lib/services/learning-memory.ts';
+import { chatStoreMidRun } from '#lib/services/midrun-store.ts';
 import { executeNotebookTool } from '#lib/services/notebook.service.ts';
 import { executeOutputTool } from '#lib/services/output.service.ts';
 import { ReadMediaService } from '#lib/services/read-media.service.ts';
@@ -72,7 +73,7 @@ import { SandboxService } from '#lib/services/sandbox.service.ts';
 import { executeSandboxMachineTool } from '#lib/services/sandbox-machine.service.ts';
 import { executeScheduleTool } from '#lib/services/schedule.service.ts';
 import { SearchChatsService } from '#lib/services/search-chats.service.ts';
-import { ShellService } from '#lib/services/shell.service.ts';
+import { shellFenceUnavailable,ShellService } from '#lib/services/shell.service.ts';
 import { describeError } from '#lib/services/store-error.ts';
 import { summarizeViaStore } from '#lib/services/summary.ts';
 import { summaryInputLimit } from '#lib/services/summary-limit.ts';
@@ -84,10 +85,10 @@ import { AgenticGates } from '#lib/stores/agentic/gates.svelte.ts';
 import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import { folderState } from '#lib/stores/folder-state.svelte.ts';
-import { projectsStore } from '#lib/stores/projects.svelte.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { mcpStore } from '#lib/stores/mcp/index.svelte.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
+import { projectsStore } from '#lib/stores/projects.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import { toolsStore } from '#lib/stores/tools.svelte.ts';
 import type {
@@ -117,6 +118,7 @@ import { BROWSER_TOOLS, type BrowserToolName } from '#lib/utils/browser-tool.ts'
 import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import { COMPUTER_TOOLS, type ComputerToolName } from '#lib/utils/computer-tool.ts';
 import { type CallDecision, decideCall } from '#lib/utils/connector-permissions.ts';
+import { rememberStubs, stubbedKeysIn } from '#lib/utils/context-fit.ts';
 import { dataDir } from '#lib/utils/episodes-dir.ts';
 import { blockedPrivatePaths, outsidePaths } from '#lib/utils/folder-scope.ts';
 import { GOOGLE_TOOLS, type GoogleToolName } from '#lib/utils/google-tool.ts';
@@ -131,8 +133,6 @@ import { LoopGuard, REPEAT_BLOCKED_MESSAGE } from '#lib/utils/loop-guard.ts';
 import { toolResultMediaParts } from '#lib/utils/media-content-parts.ts';
 import { MemoryBudget, type MemoryUsage } from '#lib/utils/memory-budget.ts';
 import { MidRunCompactor } from '#lib/utils/midrun-compaction.ts';
-import { chatStoreMidRun } from '#lib/services/midrun-store.ts';
-import { rememberStubs, stubbedKeysIn } from '#lib/utils/context-fit.ts';
 import { NOTEBOOK_TOOLS, type NotebookToolName } from '#lib/utils/notebook-tool.ts';
 import { OUTPUT_TOOLS } from '#lib/utils/output-tool.ts';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
@@ -244,11 +244,7 @@ class AgenticStore {
 	private memoryBudgets = new Map<string, MemoryBudget>();
 	// what each run has spent of it, for the Context tab (counts and node ids only); reactive, a copy of the budget after every change
 	private memoryUsages = new SvelteMap<string, MemoryUsage>();
-	/** Summarizes the older part of a run in the model's request when the run fills the window (see midrun-compaction.ts). */
-	/** The chat's saved mid-run summary and stubbed results: a reload in the middle of a run takes them back instead of redoing them (utils/midrun-record.ts). */
-	private midRunSaved = chatStoreMidRun();
 	private midRun = new MidRunCompactor({
-		onSaved: (convId, record) => this.midRunSaved.saveCompaction(convId, record),
 		enabled: () => autoCompactFraction(settingsStore.config) !== null,
 		extraTokens: (convId) =>
 			Math.ceil(
@@ -262,6 +258,7 @@ class AgenticStore {
 				toast.info('This task is long: summarizing its earlier steps so it can keep going.');
 			}
 		},
+		onSaved: (convId, record) => this.midRunSaved.saveCompaction(convId, record),
 		summarize: async (messages) => {
 			const window = serverStore.contextSize;
 			const limit = Math.min(
@@ -275,6 +272,9 @@ class AgenticStore {
 		threshold: () => autoCompactFraction(settingsStore.config) ?? COMPACTION.AUTO_THRESHOLD,
 		windowTokens: () => serverStore.contextSize
 	});
+	/** Summarizes the older part of a run in the model's request when the run fills the window (see midrun-compaction.ts). */
+	/** The chat's saved mid-run summary and stubbed results: a reload in the middle of a run takes them back instead of redoing them (utils/midrun-record.ts). */
+	private midRunSaved = chatStoreMidRun();
 	private sessions = new SvelteMap<string, AgenticSession>();
 	/** Chats whose person rejected the signed-in browser in the run now going: it is not used, nor asked about, again in that run */
 	private signedInRejected = new Set<string>();
@@ -1106,6 +1106,9 @@ class AgenticStore {
 		// How much to ask is a setting (see tool-approval.ts). Server and browser tools are covered; a connector's tool follows its own setting above.
 		const outside = guard.outside;
 		const covered = toolsStore.getToolSource(toolName) !== ToolSource.MCP;
+		// the fence answered 503 on this Mac: the shell asks every time, at every level, with no "always allow"
+		const unfencedShell =
+			toolName === BuiltInTool.SERVER_EXEC_SHELL_COMMAND && fencedShellActive() && shellFenceUnavailable();
 		const plan = connectorCall
 			? outside
 				? 'outside-card'
@@ -1113,7 +1116,7 @@ class AgenticStore {
 					? 'auto'
 					: 'normal'
 			: covered
-				? approvalPlan(normalizeApproval(settingsStore.config.toolApproval), Boolean(outside))
+				? approvalPlan(normalizeApproval(settingsStore.config.toolApproval), Boolean(outside), unfencedShell)
 				: 'normal';
 
 		let permission: ToolPermissionDecision;
@@ -1138,7 +1141,7 @@ class AgenticStore {
 				toolCall.id,
 				context.signal,
 				plan === 'outside-card' ? (outside ?? undefined) : undefined,
-				connectorCall?.action === 'ask',
+				connectorCall?.action === 'ask' || unfencedShell,
 				signedIn && connectorCall?.action === 'ask' ? signedIn : undefined
 			);
 
@@ -1483,6 +1486,12 @@ class AgenticStore {
 		return JSON.parse(trimmed) as Record<string, unknown>;
 	}
 
+	private publishMemoryUsage(conversationId: string): void {
+		const budget = this.memoryBudgets.get(conversationId);
+
+		if (budget) this.memoryUsages.set(conversationId, budget.usage());
+	}
+
 	/**
 	 * ChatService as the harness's inference client: one streamed completion
 	 * per turn, its callbacks turned into events.
@@ -1510,12 +1519,6 @@ class AgenticStore {
 				replaced: saved.compaction.replaced
 			});
 		}
-	}
-
-	private publishMemoryUsage(conversationId: string): void {
-		const budget = this.memoryBudgets.get(conversationId);
-
-		if (budget) this.memoryUsages.set(conversationId, budget.usage());
 	}
 
 	/**

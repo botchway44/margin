@@ -15,6 +15,13 @@ export const SHELL_UNAVAILABLE =
 	'The shell is not available on this machine: the fence that keeps commands inside the chat folder cannot run here. The command was not run.';
 const NOT_RUN = 'The command was not run.';
 
+let fenceUnavailable = false;
+
+/** True after the store answered 503 (the fence cannot run here) and until a command runs again: the shell then asks every time. */
+export function shellFenceUnavailable(): boolean {
+	return fenceUnavailable;
+}
+
 interface ShellAnswer {
 	error?: string;
 	exit_code?: number;
@@ -88,6 +95,8 @@ export class ShellService {
 
 		const answer: ShellAnswer = await response.json().catch(() => ({}));
 		const reason = typeof answer.error === 'string' ? answer.error : '';
+
+		fenceUnavailable = response.status === 503;
 
 		if (response.status === 503) return failure(SHELL_UNAVAILABLE);
 

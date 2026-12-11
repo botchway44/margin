@@ -6,7 +6,7 @@
 	import { ChevronDown, ShieldQuestion } from '@lucide/svelte';
 	import { ChatMessageActionCard } from '#lib/components/app/index.ts';
 	import { TOOL_SERVER_LABELS } from '#lib/constants/index.ts';
-	import { ToolPermissionDecision, ToolSource } from '#lib/enums/index.ts';
+	import { BuiltInTool, ToolPermissionDecision, ToolSource } from '#lib/enums/index.ts';
 	import { toolsStore } from '#lib/stores/index.ts';
 	import type { OutsideRequest } from '#lib/types/agentic.js';
 	import { alwaysLabel, signedInLine, type SignedInUse } from '#lib/utils/signed-in-access.ts';
@@ -71,7 +71,11 @@
 
 		{#if managed && !signedIn}
 			<p class="mb-3 text-caption text-muted-foreground" data-testid="managed-note">
-				Set to "Needs approval" in Connectors. Change it there to stop being asked.
+				{#if toolName === BuiltInTool.SERVER_EXEC_SHELL_COMMAND}
+					Shell commands are not fenced on this Mac, so Margin asks before each one.
+				{:else}
+					Set to "Needs approval" in Connectors. Change it there to stop being asked.
+				{/if}
 			</p>
 		{/if}
 

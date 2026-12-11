@@ -1,4 +1,4 @@
-import { approvalPlan, normalizeApproval, migrateApproval, DEFAULT_TOOL_APPROVAL } from '#lib/utils/tool-approval.ts';
+import { approvalPlan, DEFAULT_TOOL_APPROVAL,migrateApproval, normalizeApproval } from '#lib/utils/tool-approval.ts';
 import { describe, expect, it } from 'vitest';
 
 describe('approvalPlan', () => {
