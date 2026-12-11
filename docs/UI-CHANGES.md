@@ -313,7 +313,7 @@ Code: `utils/folder-scope.ts`, `executeTool` in `stores/agentic`, and the permis
   - A read inside the folder showed the normal prompt.
   - Writing its own notes showed no outside card.
 - **Limits:**
-  - The shell tool is only scanned for obvious paths (`/abs`, `~`, `$HOME`, `..`). A command that builds a path at run time (`cd "$(dirname "$PWD")"`) or runs a script is not seen. For the shell, this is a warning and not a fence.
+  - The shell tool is only scanned for obvious paths (`/abs`, `~`, `$HOME`, `..`). A command that builds a path at run time (`cd "$(dirname "$PWD")"`) or runs a script is not seen. This scan only decides whether to ask first; it is not the fence. The fence is the sandbox the command runs in, which stops writes outside the chat's folders but does not stop reads.
   - Symbolic links are not followed (the check is on the written path).
   - MCP tools are not checked.
   - Chats without a folder are not checked.
@@ -328,7 +328,7 @@ Code: `blockedPrivatePaths` in `utils/folder-scope.ts`, and `blockedPrivate` in 
 - Three things are allowed: this chat's own saved episodes, this folder's working notes, and the two notes files (`rules.md`, `progress.md`).
 - This applies with no folder open too.
 - A search that starts above the store folder (the home folder, `/`) is blocked, because it would walk into it.
-- The shell is scanned for obvious paths to the store folder, and for the store's local web address (`127.0.0.1:8124`), so it cannot simply `curl` every chat. A command that builds its path at run time is not seen.
+- The shell is scanned for obvious paths to the store folder, and for the store's local web address (`127.0.0.1:8124`), so it cannot simply `curl` every chat. A command that builds its path at run time is not seen by this scan (the write fence still stops it from writing there; it does not stop a read).
 - The model is also told where the notes files are (`/api/memory`: the `me/` folder and the chat's own folder). This was added after a chat with the program's folder open searched the repo for them and found nothing.
 - Unit-tested (17 cases).
 - Real-model check (`desktop/test/privacy.mjs`, 6 checks):
