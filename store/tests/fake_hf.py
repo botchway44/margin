@@ -88,13 +88,13 @@ def sha(data: bytes) -> str:
 
 
 def blob(seed: int, size: int) -> bytes:
-    """Deterministic, non-repeating-looking bytes."""
+    """Deterministic, non-repeating-looking bytes that start with the four GGUF magic bytes, like a real model file."""
     out = bytearray()
     block = hashlib.sha256(str(seed).encode()).digest()
     while len(out) < size:
         block = hashlib.sha256(block).digest()
         out += block
-    return bytes(out[:size])
+    return b"GGUF" + bytes(out[: size - 4])
 
 
 def write_catalog(path: Path, entries: list[dict[str, object]]) -> None:
