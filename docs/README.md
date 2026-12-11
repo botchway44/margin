@@ -24,7 +24,7 @@ This is the list of all the guides. Back to the [main README](../README.md).
 
 - [UI-CHANGES](UI-CHANGES.md): what the chat app does that a plain llama.cpp chat does not (compaction, memory, tools, connectors, projects, logs), by topic. Dated notes and test logs: [UI changes history](history/ui-changes-history.md).
 - [PERFORMANCE](PERFORMANCE.md): swap and slow replies, measured.
-- [plans/memory-v2](plans/memory-v2.md): plan for the summary tree, the actions ledger and live learning notes.
+- [plans/memory-v2](plans/memory-v2.md): decisions and reasons for the actions ledger, the summary tree and per-chat folders (built; history in [history/memory-v2-history](history/memory-v2-history.md)).
 - [plans/workspaces](plans/workspaces.md): plan for workspaces and projects, the duplicate audit of the data folder and its one structure.
 - [RELEASE](RELEASE.md): how to build a release, with a pipeline diagram.
 - [NOTIFICATIONS](NOTIFICATIONS.md): what notifies you, open or closed, and what a click opens, with a diagram.
