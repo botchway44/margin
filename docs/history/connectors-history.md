@@ -345,15 +345,15 @@ Every slice: RED tests first (store pytest and vitest for the pure code), one of
 | 8 | Bundled directory. | S/M | after 3 | Catalog has no network call (test blocks sockets); every entry verified and dated |
 | 9 | Import from a config file. | S | after 3 and 5 | Secrets moved to the Keychain on import; nothing turned on |
 
-At most two builders at once (read `tracker/concurrency.json`-style limit the owner last gave); slices 1 and 1b are the safe pair.
+At most two builders at once (read `tracker/concurrency.json`-style limit the maintainer last gave); slices 1 and 1b are the safe pair.
 
 ## Old 14. Risks and open questions (max 6)
 
 1. **Default for read-only tools on added servers.** Recommend Always allow after the person's own "tools found" yes; cheaper default: Needs approval for everything on directory/imported servers (already in 5.2).
 2. **Local stdio servers at all?** They run code on the Mac. Recommend ship in slice 4 behind the warning step; cheaper default: ship remote only and hold slice 4.
 3. **Does "Needs approval" in chat reuse the exact existing card?** Recommend yes, with the tool's server name added. If a card does not exist for MCP calls today, slice 2 builds the card first (about 150 lines).
-4. **Directory contents.** Recommend a small reviewed bundle (15 to 25). Cheaper default: ship empty with "Add your own" and fill it later; the owner picks which servers belong.
+4. **Directory contents.** Recommend a small reviewed bundle (15 to 25). Cheaper default: ship empty with "Add your own" and fill it later; the maintainer picks which servers belong.
 5. **Where Settings points.** Recommend a plain row in Settings for both "Connectors" and "Browser sign-ins". Cheaper default: Settings keeps only links, nothing else (already the plan).
-6. **Old `/api/connectors` shape and job access.** Recommend leaving it exactly as is (jobs and approvals depend on it) and adding `listed` plus the health and permissions routes beside it. Cheaper default: same, no change; nothing to decide unless the owner wants Google accounts to become separate connector ids.
+6. **Old `/api/connectors` shape and job access.** Recommend leaving it exactly as is (jobs and approvals depend on it) and adding `listed` plus the health and permissions routes beside it. Cheaper default: same, no change; nothing to decide unless the maintainer wants Google accounts to become separate connector ids.
 
 Decided without asking: browser sign-ins are not connectors and have their own page; OpenAPI connectors are cut; skills are deferred; the directory is bundled and offline.

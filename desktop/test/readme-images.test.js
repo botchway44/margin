@@ -50,3 +50,12 @@ test('docs/SCREENSHOTS.md shows every screenshot as a dark and light pair and is
 	assert.ok(pairs('docs/SCREENSHOTS.md', 'images/') >= 11);
 	assert.match(fs.readFileSync(path.join(root, 'README.md'), 'utf8'), /\]\(docs\/SCREENSHOTS\.md\)/);
 });
+
+test('docs/MEMORY.md holds the full memory write-up with its picture, and the README links to it', () => {
+	const mem = fs.readFileSync(path.join(root, 'docs/MEMORY.md'), 'utf8');
+	assert.match(mem, /!\[[^\]]*\]\(images\/mem-01-layers\.png\)/);
+	assert.match(mem, /Learn from my chats/);
+	const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+	assert.match(readme, /\]\(docs\/MEMORY\.md\)/);
+	assert.ok(!/Learn from my chats/.test(readme.split('## Memory')[1].split('\n## ')[0]), 'the daily-job line lives in docs/MEMORY.md, not the README');
+});

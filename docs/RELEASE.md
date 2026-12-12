@@ -8,13 +8,13 @@ Back to the [README](../README.md) or the [docs index](README.md).
 - Node 24 (with Homebrew: `export PATH=/opt/homebrew/opt/node@24/bin:$PATH`).
 - Network access the first time. electron-builder downloads Electron and its dmg tools.
 
-The result is unsigned (ad-hoc signed only; owner decision 2026-12-08, no Apple Developer ID for now). People open it with the "Open Anyway" steps in [INSTALL.md](INSTALL.md).
+The result is unsigned (ad-hoc signed only; maintainer decision 2026-12-08, no Apple Developer ID for now). People open it with the "Open Anyway" steps in [INSTALL.md](INSTALL.md).
 
 ## The picture: the release pipeline
 
 [![Building a release](images/release-01-build-pipeline.png)](images/release-01-build-pipeline.svg)
 
-Three columns, nine steps, one direction. A dark box is a check that stops the build. The two boxes at the bottom say who may publish: nobody but the owner, by hand.
+Three columns, nine steps, one direction. A dark box is a check that stops the build. The two boxes at the bottom say who may publish: nobody but the maintainer, by hand.
 
 Where in the code: `scripts/release.sh`, `scripts/release_scan.py`, `desktop/scripts/release-smoke.mjs`, `desktop/scripts/stage-release.sh`, `.github/workflows/release.yml`.
 
@@ -65,7 +65,7 @@ The **release** workflow (`.github/workflows/release.yml`) runs the same script 
 
 ## Release checklist (for the coordinator)
 
-Do these in order. A release is blocked if any step fails. Never tag or publish before the owner says so.
+Do these in order. A release is blocked if any step fails. Do not tag or publish until the maintainer says so.
 
 ### A. Before building
 
@@ -98,15 +98,15 @@ Source: `docs/plans/zero-setup-first-run.md`, section 8. Use a **fresh macOS use
 
 **Record** (in the release PR): macOS version and Mac model and memory for each run, free disk before, the warnings seen with screenshots, time from first open to first reply, every question the person asked, pass or fail for each of the five steps, and the bundled-llama-server result (did macOS block it while quarantined).
 
-### D. Publish (the owner says go)
+### D. Publish (the maintainer says go)
 
 1. Check the files: `cd <output folder> && shasum -a 256 -c SHA256SUMS`. `SHA256SUMS` covers the `.zip` and the `.dmg` only. Publish exactly these two files and no rebuilt copy: a rebuild changes the sums.
-2. Tag only after the owner says so: `git tag v<version>` on the merged `main` commit, then push the tag. Never before.
+2. Tag only after the maintainer says so: `git tag v<version>` on the merged `main` commit, then push the tag. Never before.
 3. Create the GitHub release by hand (or run the **release** workflow with the tag typed in, which makes a **draft**), with the dmg, the zip and `SHA256SUMS`. Use `RELEASE-NOTES-DRAFT.md` as the text; it already holds the checksums and the unsigned note.
 4. Download the files back from the draft release page and compare their `shasum -a 256` with the text.
-5. The owner reviews the draft and publishes it. Nobody else does.
+5. The maintainer reviews the draft and publishes it. Nobody else does.
 
 ## Not done yet
 
-- An Apple Developer ID signature and notarization (needs a paid developer account; owner decision: not for now).
+- An Apple Developer ID signature and notarization (needs a paid developer account; maintainer decision: not for now).
 - Intel (`x64`) builds.

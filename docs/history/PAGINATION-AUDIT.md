@@ -1,6 +1,6 @@
 # Pagination audit
 
-Owner, 2026-12-08: "we are not paginating things, either we lazy load paginations or use real paginations but we cant just be showing everything."
+Maintainer, 2026-12-08: "we are not paginating things, either we lazy load paginations or use real paginations but we cant just be showing everything."
 
 Rule from this audit: **no list loads or shows everything.** A list that can grow without a fixed ceiling is read a page at a time.
 A list the code itself caps at a small fixed number may stay whole, and the cap is written down here.

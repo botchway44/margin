@@ -8,13 +8,13 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`.
 
 ## 1. In plain words
 
-The owner, 2026-12-09:
+The maintainer, 2026-12-09:
 
 1. **"Workspaces and projects."** Every chat lives in a **workspace**. A workspace with no attached folder and one chat is invisible and behaves like a chat always did: an automatic (implicit) workspace. It becomes a visible **project** when the person attaches a folder, adds a second chat, or presses **Make this a project**.
 2. **Attached folders** (zero, one or many) are EXTRA working folders for every chat in the workspace. A chat's own `work/` stays its private default folder.
 3. **"Remove all duplicates and make sure we use proper structure."** ONE place per fact.
 
-The owner decided there is **no separate per-folder level**. A workspace has one set of notes. Notes about one attached folder go in `notes/<folder>.md` inside the workspace.
+The maintainer decided there is **no separate per-folder level**. A workspace has one set of notes. Notes about one attached folder go in `notes/<folder>.md` inside the workspace.
 
 The plan has four parts:
 
@@ -44,7 +44,7 @@ Two lessons. The store had not run the notebook move on that Mac, so the migrati
 | # | Same fact in | One place | Status |
 |---|---|---|---|
 | D1, D2 | `notebooks/<chat>/`, `episodes/<chat>/`, and the chat folder | `workspaces/<ws>/chats/<chat>/` | the migration moves them (W1) |
-| D3 | `memory/rules.md`, `progress.md` and `me/` | `me/` (owner Q1) | `memory/` is removed by W7 (not run) |
+| D3 | `memory/rules.md`, `progress.md` and `me/` | `me/` (maintainer Q1) | `memory/` is removed by W7 (not run) |
 | D4 | folder notes `workspaces/<f>-<hash>/NOTES.md` and chat and `me/` notes | the workspace's `notes.md`, plus `notes/<folder>.md` | built (W1 moves, W3 loads inside the budget, W5 retires `worknotes.py`) |
 | D5 | `chats/<chat>/work/` and `workspaces/<f>/work/` | the chat's `work/` | a non-empty old one goes to `notes/old-work/` |
 | D6 | chat folders with no conversation | none | the migration lists them, W7 removes the empty ones. A deleted chat's folder is NOT yet moved to `trash/` |
@@ -61,7 +61,7 @@ Two lessons. The store had not run the notebook move on that Mac, so the migrati
 | D17 | `workspace.json` and `folders.json` | each workspace's `folders.json` | built. The global `workspace.json` stays: the desktop menu still reads it |
 | D18 | "always allow" grants in `prefs.json` and attached folders | `folders.json` | built (W2, Q5) |
 | D19 | `claude-run/` | `cache/claude-run/` | moved by the migration |
-| D20 | `MIGRATED`, the `~/.llama-ui-lab` link, the UI alias list | `~/.margin` | W1 clears the `cwd` values; the link stays until the owner says |
+| D20 | `MIGRATED`, the `~/.llama-ui-lab` link, the UI alias list | `~/.margin` | W1 clears the `cwd` values; the link stays until the maintainer says |
 | D21 | three search indexes | each over its own text | kept; all derived |
 | D22 | limits and rules defined on both sides | the store | partly open: the page keeps its own `CHARS_PER_TOKEN`; the guard list now comes from the store |
 | D23 | `LlamaUi.*` and `Margin.*` settings | `Margin.*` | W7 removes a `LlamaUi.*` key only when its twin has the same value |
@@ -156,7 +156,7 @@ No other module builds these paths. `store/tests/test_paths_one_place.py` fails 
 |---|---|---|
 | a chat in an implicit workspace | `me/` and this chat's `rules.md`, `progress.md`, `notes.md` (as before workspaces) | anything else |
 | a chat in a project | `me/`, the workspace's `rules.md`, `progress.md`, `notes.md`, `notes/<label>.md` of each attached folder (while the budget lasts), this chat's files, and a short description of each attached folder | another chat, even in the same project; another workspace |
-| a job run, a run chat | the job's folder, its chat's `rules.md` and `progress.md`, and the project's `rules.md` and `progress.md` (owner Q6) | the parent's notes, notebook, episodes; other jobs or chats |
+| a job run, a run chat | the job's folder, its chat's `rules.md` and `progress.md`, and the project's `rules.md` and `progress.md` (maintainer Q6) | the parent's notes, notebook, episodes; other jobs or chats |
 
 **The notes budget** is 12% of the window (`NOTES_SHARE` in `STORE/limits.py`).
 
@@ -226,7 +226,7 @@ A chat's jobs live in its folder and move with it. A project can hold jobs whose
 
 ### 6.7 Search and indexes
 
-`search_chats` (the model) sees only the chats of its own workspace (owner Q3, `fts.Scope`, also checked in the page). The person's Search page still searches everything. `notebook_search` is per chat. `workspaceId` is an indexed conversation field.
+`search_chats` (the model) sees only the chats of its own workspace (maintainer Q3, `fts.Scope`, also checked in the page). The person's Search page still searches everything. `notebook_search` is per chat. `workspaceId` is an indexed conversation field.
 
 ### 6.8 The conversation record
 
@@ -311,7 +311,7 @@ Before legacy removal, `--rollback` undoes the apply the journal names. After it
 
 For one release the links at `chats/<chat>`, `notebooks/<chat>`, `episodes/<chat>` and `schedule/runs/<job>` stay, the guard refuses those names by text, and `ChatDirs` reads an unmoved place where it is.
 
-### 9.6 Removing the legacy copies (W7, the owner's go-ahead, backup first)
+### 9.6 Removing the legacy copies (W7, the maintainer's go-ahead, backup first)
 
 Built as W7 (C-241). **It has not run on real data.**
 
@@ -342,7 +342,7 @@ Each slice was one PR from `main`, test first, with stale copies fixed in the sa
 | W4 | UI: projects (W4a store routes, W4b folders and menu, W4c chat menu and groups) | built, section 17. Notes and Jobs tabs not built |
 | W5 | Notes follow-ups: `worknotes.py` retired, Keep for this project, notebook rebuild | built, section 18 |
 | W6 | Jobs follow chat and project delete | built, section 19. A chat folder is not yet moved to `trash/` |
-| W7 | Legacy removal (owner's go-ahead) | built, not run on real data, section 9.6 |
+| W7 | Legacy removal (maintainer's go-ahead) | built, not run on real data, section 9.6 |
 
 Order was W1, W2, then W3 and W4, then W5 and W6, W7 last. Test data is shaped like section 2, in throwaway folders, never `~/.margin`, never ports 8123 or 8124. The definitions of done and test lists are in [history](../history/workspaces-history.md).
 
@@ -357,9 +357,9 @@ Order was W1, W2, then W3 and W4, then W5 and W6, W7 last. Test data is shaped l
 | The guard misses a path into another workspace | the vector file, Opus review, the eval's byte check. The shell stays unfenced (C-166) |
 | `search_chats`, the sandbox disk or consolidation carry facts across workspaces | Q3; consolidation writes only `me/` with Undo; the shared sandbox disk is open (D28) |
 | Many implicit workspace folders | each is one small folder and nothing is shown for them |
-| Old scripts use `~/.llama-ui-lab` | the link stays until the owner says |
+| Old scripts use `~/.llama-ui-lab` | the link stays until the maintainer says |
 
-## 12. Owner decisions (2026-12-09)
+## 12. Maintainer decisions (2026-12-09)
 
 - **Q1.** `me/` is the one set of global notes. The old `memory/` links go with W7. Margin never writes into the other repo.
 - **Q2.** Merge groups into projects. Built.

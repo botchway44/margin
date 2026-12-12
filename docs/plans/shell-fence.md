@@ -4,7 +4,7 @@ Board C-166 (HIGH, security), with C-207 folded in.
 
 **Status: built.** Slices S1 to S14 are merged. The shell runs in a macOS sandbox through the store, and llama-server runs in its own sandbox. What is known and not done is in sections 9 and 11. The user-facing rules are in [SECURITY](../SECURITY.md). The attack commands, the test plan, the slice briefs and the review notes of each slice are in [shell-fence history](../history/shell-fence-history.md).
 
-Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The sandbox checks in section 4 ran on the owner's Mac (macOS 27.2, `/usr/bin/sandbox-exec`) in a scratch folder.
+Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. The sandbox checks in section 4 ran on the maintainer's Mac (macOS 27.2, `/usr/bin/sandbox-exec`) in a scratch folder.
 
 ## 1. In plain words
 
@@ -178,7 +178,7 @@ No data moved, and old messages render the same. The details are in the history 
 
 ## 9. Decisions
 
-Each was an owner decision. All are done.
+Each was an maintainer decision. All are done.
 
 1. **Existing installs on the old default stay on "Everything".** Reason: nothing should change under a person without asking. They get one note.
 2. **The fenced shell keeps the internet.** Reason: `pip`, `git clone` and `curl` docs are common. Cost: a prompt injection can still send project files out. Blocking it is not planned.

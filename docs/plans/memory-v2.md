@@ -15,7 +15,7 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`.
 
 ## 1. In plain words
 
-The owner, 2026-12-09:
+The maintainer, 2026-12-09:
 
 1. The summary writer never sees what the tools did. The facts from tools must survive.
 2. A summary of a summary loses facts. That is fine if every summary is kept and the model is told which one to check. Every compaction adds a node to a tree.
@@ -79,15 +79,15 @@ The tree is drawn in [ARCHITECTURE-MEMORY](../ARCHITECTURE-MEMORY.md) section 4.
 
 | Rule | Why |
 |---|---|
-| **Load by chat, never by page.** The prompt gets `me/`, this chat's workspace notes ([workspaces](workspaces.md) section 5) and this chat. The notes are fetched when a chat opens (`GET /api/memory?conv=`) and replaced when another opens. | the owner: "I can't load a file that has the saved complexity info for chats I don't need" |
+| **Load by chat, never by page.** The prompt gets `me/`, this chat's workspace notes ([workspaces](workspaces.md) section 5) and this chat. The notes are fetched when a chat opens (`GET /api/memory?conv=`) and replaced when another opens. | the maintainer: "I can't load a file that has the saved complexity info for chats I don't need" |
 | **The folder index is the entry.** `CHAT.md` and `ME.md` are short, built by code, and say what each part holds and how to open it. The notebook and episodes load only when asked. | on demand, like a book |
 | **The file tools reach only `me/`, this chat's folder and this workspace's notes and attached folders** ([workspaces](workspaces.md) section 6.1). | one chat cannot read another's folder |
 | **Search stays global and derived.** `search_chats` searches the other chats' messages in `chats.db`. `notebook_search` searches one chat and returns that chat's episode hits. The indexes in `index/` rebuild from the folders. | cross-chat lookup is a tool call the person triggers, not a prompt load |
-| **A job folder works like a chat folder and lives inside its chat** (section 3.2). | owner: "a job is in a chat ... multiple jobs can even be in the same chat"; schedules "so it knows what it has been doing previously" |
+| **A job folder works like a chat folder and lives inside its chat** (section 3.2). | maintainer: "a job is in a chat ... multiple jobs can even be in the same chat"; schedules "so it knows what it has been doing previously" |
 
 ### 3.2 How a scheduled job relates to a chat
 
-A job has an id, name, prompt, schedule, access, task and counters. Before slice 0 it had no chat id, and that was a bug: the owner wants jobs linked to chats, "especially because I can ask questions about a job it runs". A job starts in a chat (the model's `schedule_create`), from a task, or as a built-in system job. Many jobs may share a chat; the only limit is `MAX_JOBS = 20` for the whole app. A run chat (`sched-<job>-<run>`) is built from a run record when the person opens it. It is a chat like any other.
+A job has an id, name, prompt, schedule, access, task and counters. Before slice 0 it had no chat id, and that was a bug: the maintainer wants jobs linked to chats, "especially because I can ask questions about a job it runs". A job starts in a chat (the model's `schedule_create`), from a task, or as a built-in system job. Many jobs may share a chat; the only limit is `MAX_JOBS = 20` for the whole app. A run chat (`sched-<job>-<run>`) is built from a run record when the person opens it. It is a chat like any other.
 
 **Slice 0 (built):**
 - `schedule_create` sends the chat id; the store keeps it as `parent` after `SAFE_ID` and an exists check (`STORE/schedule.py`, `STORE/jobparent.py`).
@@ -99,7 +99,7 @@ A job has an id, name, prompt, schedule, access, task and counters. Before slice
 - **Deleting a chat never deletes its jobs.** The jobs move to `me/jobs/<job>/` by rename and lose only the parent link.
 - **A job's data stays reachable without the chat.** The scheduler and the Scheduled page work from the job record and its folder.
 
-One resolver names every path (`STORE/chatdirs.py`). A run chat gets `jobs/<job>/runs/<run>/` under its parent. A job with no parent gets `me/jobs/<job>/`. Option B, inventing a parent chat for each, was rejected: it makes empty chats nobody wrote and a built-in job needs a fake chat. The owner liked option A ("jobs in a global context too"): `me/jobs/` is already the home of what is about the person's whole setup.
+One resolver names every path (`STORE/chatdirs.py`). A run chat gets `jobs/<job>/runs/<run>/` under its parent. A job with no parent gets `me/jobs/<job>/`. Option B, inventing a parent chat for each, was rejected: it makes empty chats nobody wrote and a built-in job needs a fake chat. The maintainer liked option A ("jobs in a global context too"): `me/jobs/` is already the home of what is about the person's whole setup.
 
 **What each prompt loads:**
 
@@ -117,7 +117,7 @@ One resolver names every path (`STORE/chatdirs.py`). A run chat gets `jobs/<job>
 
 ### 3.3 Where jobs are stored, and how to recover them
 
-The owner asked: "do you have to list all job ids in the db in order to know how to recover them?" No. Jobs are not in the database. The live list is `~/.margin/schedule/jobs.json` (0600). Each run is `runs/<t>.json` in the job's folder, the last 30 per job (`KEEP_RUNS`). A run opened as a chat is a conversation row built from the run file.
+The maintainer asked: "do you have to list all job ids in the db in order to know how to recover them?" No. Jobs are not in the database. The live list is `~/.margin/schedule/jobs.json` (0600). Each run is `runs/<t>.json` in the job's folder, the last 30 per job (`KEEP_RUNS`). A run opened as a chat is a conversation row built from the run file.
 
 Before the rebuild, a missing `jobs.json` started the scheduler with no jobs, and a corrupt one was renamed `jobs.corrupt-<time>.json`. Either way the schedules were gone though the run files stayed.
 
@@ -129,11 +129,11 @@ Before the rebuild, a missing `jobs.json` started the scheduler with no jobs, an
   - **Tombstones.** Deleting a job writes its id to `schedule/deleted.json` (store-written, atomic, 0600, in no chat's allowed list). A rebuild never restores a tombstoned id. A damaged `deleted.json` makes the rebuild refuse.
   - **Latest approval.** Each approval writes `schedule/approvals.json` (job id to the fingerprint and signature of the latest approval). A rebuild restores an approval only if the folder's `job.json` carries exactly that pair. An older, wider approval planted over a newer one comes back unapproved.
   - **Only signed fields are trusted:** id, name, prompt, schedule, access or tools, and the creation time. Everything else resets to a safe value. The parent is the chat whose folder holds the job, never the `parent` inside `job.json`.
-- **Owner rule kept** ("it was approved so they want it approved"): with only `jobs.json` lost and the folder untouched, the job comes back approved. That is safe because approval is a signature: it counts only while it verifies against this computer's key and matches the job's text. An edited `job.json` comes back unapproved. A replaced key voids all approvals, as for `jobs.json` today.
+- **Maintainer rule kept** ("it was approved so they want it approved"): with only `jobs.json` lost and the folder untouched, the job comes back approved. That is safe because approval is a signature: it counts only while it verifies against this computer's key and matches the job's text. An edited `job.json` comes back unapproved. A replaced key voids all approvals, as for `jobs.json` today.
 - A deleted chat leaves its job folders (guard 1), so jobs can be rebuilt after the chat is gone. Deleting a chat that has jobs asks, and offers "keep the jobs".
 - The rebuild's source is a job folder only: run files alone cannot restore a schedule. Run folders of a job that has no folder are left alone and counted as `orphans` by the migration.
 
-## 4. The actions ledger (owner requirement 1)
+## 4. The actions ledger (maintainer requirement 1)
 
 Built by code (`STORE/ledger.py`, `ledger_digest.py`). No model writes it, so nothing is embellished or forgotten. Inputs are the messages a compaction folds: assistant messages carry the calls in `toolCalls` (parsed by `STORE/toolcalls.py`); tool messages carry the results and the `toolCallId`.
 
@@ -154,9 +154,9 @@ One entry per tool call: `n`, `t`, `tool`, `args`, `ok`, `digest`, `facts`, `out
 
 **What the model sees.** After a compaction the frame adds the newest 20 ledger lines (about 800 tokens, newest last). The full ledger is in the node file.
 
-**The summary writer does not see it (slice 3, not built).** The writer still gets only system, user and assistant text, so its prose cannot say "the migration failed". Planned: add the ledger lines (about 30 tokens per step) to the writer's input, for the local, `claude` and `codex` writers alike. Keep it only if the harness shows it does not hurt. Owner: "I really want this local ... but people might want it since they trust them".
+**The summary writer does not see it (slice 3, not built).** The writer still gets only system, user and assistant text, so its prose cannot say "the migration failed". Planned: add the ledger lines (about 30 tokens per step) to the writer's input, for the local, `claude` and `codex` writers alike. Keep it only if the harness shows it does not hurt. Maintainer: "I really want this local ... but people might want it since they trust them".
 
-## 5. The summary tree, the manifest and the read path (owner requirements 2 and 3)
+## 5. The summary tree, the manifest and the read path (maintainer requirements 2 and 3)
 
 ### 5.1 Tree shape
 
@@ -188,7 +188,7 @@ One block, built by code from `tree.json` and put in the frame by `manifestSecti
 
 A line is at most 130 characters. At 24 lines the block is about 1.2k tokens. After 4 compactions it is about 320.
 
-### 5.4 The read path: no endless lookups (owner: "any file you check tells you to open another")
+### 5.4 The read path: no endless lookups (maintainer: "any file you check tells you to open another")
 
 | Rule | How it is enforced |
 |---|---|
@@ -226,9 +226,9 @@ The first design had per-chat live notes (`notes.jsonl`, a rule observer, a mode
 | one scheduled job | the job folder (section 3.2) |
 | one project | the workspace's `notes.md` and `notes/<folder>.md` ([workspaces](workspaces.md)) |
 
-Before slice 3a one `progress.md` and one `rules.md` were fetched once per page and put in every chat. The owner was right that this is wrong: a maths chat and a science chat need different levels.
+Before slice 3a one `progress.md` and one `rules.md` were fetched once per page and put in every chat. The maintainer was right that this is wrong: a maths chat and a science chat need different levels.
 
-A new chat starts from `me/` only. Its own `rules.md` and `progress.md` start empty. The model learns the chat's level from the chat. Owner: "it knows nothing about you, so it learns from the chat but at least knows your global info". (The per-chat switch "Use what you know about me" was planned and is not built. The setting is "Load my learning notes".)
+A new chat starts from `me/` only. Its own `rules.md` and `progress.md` start empty. The model learns the chat's level from the chat. Maintainer: "it knows nothing about you, so it learns from the chat but at least knows your global info". (The per-chat switch "Use what you know about me" was planned and is not built. The setting is "Load my learning notes".)
 
 ### 6.3 Who writes pins
 
@@ -265,7 +265,7 @@ At the next compaction the delta is folded into the system block.
 - **Reads** per active chat (used in the last 14 days, not private, learning switch on): `notes.md`, `progress.md` and the active pins. Never the notebook, episodes, `rules.md` or tool output. It sends the writer no file name and no chat id.
 - **Writes only `me/notes.md`.** A line is written without asking only when its quote is found word for word in the person's own words in that chat (their messages or hand pins), in a loose chat. Everything else is a proposal: "Use the new line" or "Keep what I have". A line that clashes with a line already in `me/` is a proposal, never an overwrite. Caps: 6 added and 6 proposed per run.
 - **Health, secret and identity lines are removed** before and after the writer.
-- **Local writer only (C-252, owner decision 2026-12-10).** Text from chats never goes to an outside writer. With Claude or Codex chosen the run does not call it, does not fall back, and ends `ok` saying so. Bringing the outside option back is a new decision.
+- **Local writer only (C-252, maintainer decision 2026-12-10).** Text from chats never goes to an outside writer. With Claude or Codex chosen the run does not call it, does not fall back, and ends `ok` saying so. Bringing the outside option back is a new decision.
 - **Undo.** Every write keeps the old content (`me/.versions/`) and a byte copy in `me/history/consolidate/<run>.before`. Undo restores it only while the file is still what the run wrote. A line can also be removed alone. 30 records are kept.
 - **The pins Keep button must take the same lock** (`memory_notes._lock`) and write through `Changes.commit`, or the two overwrite each other.
 
@@ -351,7 +351,7 @@ The old global text was the person's own hand-written notes, so it became the `m
 
 ### 8.4 Generated files are versions, not overwrites
 
-Owner: "if we are not editing in place but need the versions we save them and use them later when we need."
+Maintainer: "if we are not editing in place but need the versions we save them and use them later when we need."
 
 - The file tools run in llama-server, so the store keeps the old content just before the folder guard allows a `write_file` or `edit_file` (`STORE/versions.py`, `version_hook.py`). `report.md` stays the latest. The previous content is `work/.versions/report.md/v0003`, with an index line (number, time, size, hash, the call).
 - If the old content cannot be kept (disk full, a link in the way, a file over 50 MB), the write does not happen and the model is shown why.
@@ -386,7 +386,7 @@ The first page lists "About you" (every chat), then the chats. A chat page lists
 - **Pages:** `/memory`, `/memory/about/[key]` (the editor), `/memory/chat/[id]`, `/memory/chat/[id]/note/[key]` (plain text), the node and its `words` page (20,000 bytes at a time), the Files screens (8.4) and `/memory/learned` (6.7). Sidebar row Memory and Cmd+7.
 - **Store:** `memory_page.py` (data), `memory_notes.py` (the one editor), `memory_files.py`, `memory_page_routes.py`. Chats come 50 at a time, newest change first, with a cursor.
 - **Read only unless stated.** Looking never writes or moves a folder. A note opens only when its name is `rules`, `progress`, `notes` (or a chat's `notebook`), it is a plain file inside the data folder, and the model's own folder guard would let a chat read it. So a job's run record or `job.json` is never listed.
-- **The editor writes `me/rules.md` and `me/progress.md` only:** atomic, owner-only, the old text copied to `me/history/` first (20 kept), refused over 20,000 characters, and refused with a 409 when the file changed since the page read it (`base` is a hash). The page token is needed.
+- **The editor writes `me/rules.md` and `me/progress.md` only:** atomic, maintainer-only, the old text copied to `me/history/` first (20 kept), refused over 20,000 characters, and refused with a 409 when the file changed since the page read it (`base` is a hash). The page token is needed.
 - **Differences from the first wireframes:** no "Add a note" row; no per-note Edit and Delete in a chat (pins have their own pages); a part row shows its title and one line, never its id; the Projects section waits for workspaces W4.
 - **Tests:** `store/tests/test_memory_page.py`, `ui/apps/chat/tests/unit/memory-page.test.ts`, `desktop/test/memory-page.mjs` (1440 and 390).
 
@@ -408,7 +408,7 @@ The first page lists "About you" (every chat), then the chats. A chat page lists
 
 Kept in the repo as a regression test: `store/tests/memory_eval.py` (a measurement, not in the normal pytest run) and `test_memory_eval_offline.py` (normal pytest, a scripted fake model checks scoring and arms). The generator is `store/tests/memeval/world.py`.
 
-**Planted items** (fixed seeds, no owner data):
+**Planted items** (fixed seeds, no maintainer data):
 
 | Kind | Example | Question later |
 |---|---|---|
@@ -422,7 +422,7 @@ Kept in the repo as a regression test: `store/tests/memory_eval.py` (a measureme
 
 **Metrics** for N = 1 to 4 compactions: facts recovered of 10 by kind; tool calls and tokens to recover; wrong answers (stale or invented, counted apart from "I do not have it"); hops per question (at most 2); frame size; tokens re-encoded after the compaction.
 
-**Models, one at a time, on throwaway ports.** Stage 1 starts the small summary model (Gemma 4 E4B) and writes every arm's summaries, ledgers and nodes. Stage 2 starts a Qwen3.5-9B stand-in with a small `-c` (16,384) and answers from the stored contexts. Never ports 8123 or 8124, never the owner's profile, never two models loaded together, under the heavy-step lock. Three seeds, three repeats, medians (single runs ranged 0 to 9 of 10 in PR #75).
+**Models, one at a time, on throwaway ports.** Stage 1 starts the small summary model (Gemma 4 E4B) and writes every arm's summaries, ledgers and nodes. Stage 2 starts a Qwen3.5-9B stand-in with a small `-c` (16,384) and answers from the stored contexts. Never ports 8123 or 8124, never the maintainer's profile, never two models loaded together, under the heavy-step lock. Three seeds, three repeats, medians (single runs ranged 0 to 9 of 10 in PR #75).
 
 **Results.** The baseline is at its ceiling on the median (9 of 10), so it cannot rank arms: [baseline](../evals/memory-baseline-2026-12-09.md), [NOTEBOOK](../NOTEBOOK.md).
 
@@ -484,7 +484,7 @@ Slices 4 to 9 were built against [workspaces](workspaces.md): every path goes th
 | A rename migration goes wrong half way | atomic per folder, a link left behind, tested on a copy first, one chat at a time |
 | Memory pressure on this Mac during evals | one model at a time, small `-c`, heavy-step lock, no 8123 or 8124 |
 
-## 15. What the owner decided (2026-12-09)
+## 15. What the maintainer decided (2026-12-09)
 
 | # | Question | Decision |
 |---|---|---|
@@ -495,8 +495,8 @@ Slices 4 to 9 were built against [workspaces](workspaces.md): every path goes th
 | 5 | How does a new chat get its starting level? | From `me/` only; its own level is learned from the chat. Two ways up into `me/`: the chip (not built) and the consolidation job. |
 | 6 | Do per-chat notes apply at once? | Yes, inside that chat, with the visible line and Undo. Global only on **Keep for all chats**. |
 | 6b | Generated files in old chats | Versions, never overwrite (section 8.4). |
-| jobs | Where do jobs live and how are they recovered? | Inside their chat, several per chat; chat-less jobs in `me/jobs/<job>/`. Each folder keeps `job.json`; a rebuild restores `jobs.json` with approvals as stored. Owner: "it was approved so they want it approved". |
-| job link | Link jobs to chats? | Yes, a bug fix, slice 0, shipped first. Owner: "I can ask questions about a job it runs". |
+| jobs | Where do jobs live and how are they recovered? | Inside their chat, several per chat; chat-less jobs in `me/jobs/<job>/`. Each folder keeps `job.json`; a rebuild restores `jobs.json` with approvals as stored. Maintainer: "it was approved so they want it approved". |
+| job link | Link jobs to chats? | Yes, a bug fix, slice 0, shipped first. Maintainer: "I can ask questions about a job it runs". |
 | ledger, limits, eval | Build the ledger, raise the limits, run on real models? | Yes (slice 1, section 7.1, section 12). |
 
 New questions go on the board, not here.

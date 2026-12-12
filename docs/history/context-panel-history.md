@@ -1,13 +1,13 @@
 # Context tab: history
 
-The plan is [docs/plans/context-panel.md](../plans/context-panel.md). This page keeps the whole plan as it stood before C-283, so the new plan can be short: the old status and "Build status" paragraph, the wireframe, the row table with its data column, the screens, the counting table, the slice table with files and tests, the risk table, the stale-copy list, the owner answers and the open questions with their recommendations.
+The plan is [docs/plans/context-panel.md](../plans/context-panel.md). This page keeps the whole plan as it stood before C-283, so the new plan can be short: the old status and "Build status" paragraph, the wireframe, the row table with its data column, the screens, the counting table, the slice table with files and tests, the risk table, the stale-copy list, the maintainer answers and the open questions with their recommendations.
 
 Word for word: everything below, from the old status line to the end of the old file (about 175 lines). Only the headings changed: each is one level lower, and the numbered ones start with "Old section".
 
 Not word for word: nothing. The new plan is a rewrite and a shortening of the same text, in the plan's own words.
 
 Read this page as a log. Where a line here disagrees with the code, the code and the plan win. Known differences from the code today:
-- The Context tab has the auto-compact PICKER (owner answer Q2). The old open question 2 recommends a plain line; the owner chose the picker.
+- The Context tab has the auto-compact PICKER (maintainer answer Q2). The old open question 2 recommends a plain line; the maintainer chose the picker.
 - The diagram is `docs/images/context-01-tab.png` and `.svg` (the old slice C5 says `context-01-panel`).
 - The shared function is `promptNoteParts` and `joinNoteParts` in `utils/prompt-parts.ts`, not `buildPromptParts()`.
 - The screens for Messages, Tools, System prompt, Folder description and Summary of earlier were planned and are not built.
@@ -15,7 +15,7 @@ Read this page as a log. Where a line here disagrees with the code, the code and
 
 Status: partly built (see "Build status" below). Written 2026-12-09.
 
-Owner request (2026-12-09), verbatim: "can we build something that can let me see whats in the context like this [Claude desktop's side panel 'Context': a stacked colour bar '26% used 103.1K / 400K', 'Auto-compact at Auto (400K)' picker, then rows with colour square, name, tokens, percent: Messages, MCP tools, System tools, System prompt, Skills, MCP server instructions, Custom agents, Autocompact buffer, Free space, deferred tools, expandable lists (MCP tools 32, etc.), 'Compacted Nov 29'; also above it an Environment block: folder, branch, Instructions, Memory] so on the side bar like this too if it makes sense. i know llama has one already but i want us to extend and add more of the details. like what is using from the memory tree or memory everything you think useful i can get".
+Maintainer request (2026-12-09), verbatim: "can we build something that can let me see whats in the context like this [Claude desktop's side panel 'Context': a stacked colour bar '26% used 103.1K / 400K', 'Auto-compact at Auto (400K)' picker, then rows with colour square, name, tokens, percent: Messages, MCP tools, System tools, System prompt, Skills, MCP server instructions, Custom agents, Autocompact buffer, Free space, deferred tools, expandable lists (MCP tools 32, etc.), 'Compacted Nov 29'; also above it an Environment block: folder, branch, Instructions, Memory] so on the side bar like this too if it makes sense. i know llama has one already but i want us to extend and add more of the details. like what is using from the memory tree or memory everything you think useful i can get".
 
 **Build status: C1 and C2 built (PR #113). C3 (Memory screen: scope rows, files, read budget, nodes opened) and C4 ("Last compacted" with before and after tokens, "Next to drop") built (PR for `feat/context-c3`). The Pins row is built (pins P2 and P5: the prompt's own row, named Pins, with the store's "N of 30"; it folds open in place (C-205): the chat's active pins with Edit and Remove (Undo for about 10 seconds) and an "Open all pins" link to the Memory page for the long view and the older pins). Not built: the screens for Messages, Tools, System prompt, Folder description and Summary of earlier (3.2). Formatting follows section 4 (template of the whole next request).**
 
@@ -180,9 +180,9 @@ Order: C1 and C2 can run in parallel (one builder each). C3 waits for #109 and s
 `SidePanel.svelte` and `side-panel.svelte.ts` header comments (tab list), `use-context-gauge.svelte.ts` header, `docs/UI-CHANGES.md` (gauge section), `AGENTS.md` if it lists the side-panel tabs, `memory-v2.md` §10 and `workspaces.md` §7 (link to the tab), README feature list. Grep for "Files, Browser, Tasks", "ContextGaugePanel", "fill-warning".
 
 
-**Owner answers (2026-12-09).** Q1: clicking the gauge opens the Context tab and the popover goes. Q2: a PICKER (60/70/80%, Off) in the panel, not a plain line; it must write the same setting the existing compaction setting uses (one source of truth, no second copy). Q3: show the branch (recommendation accepted). Q4: tool list exact when the server supports it, "about" otherwise. Q5: names and sizes only (recommendation accepted). Q6: ship the panel now with one "Memory" total row; per-file memory rows after slice 5.
+**Maintainer answers (2026-12-09).** Q1: clicking the gauge opens the Context tab and the popover goes. Q2: a PICKER (60/70/80%, Off) in the panel, not a plain line; it must write the same setting the existing compaction setting uses (one source of truth, no second copy). Q3: show the branch (recommendation accepted). Q4: tool list exact when the server supports it, "about" otherwise. Q5: names and sizes only (recommendation accepted). Q6: ship the panel now with one "Memory" total row; per-file memory rows after slice 5.
 
-### Old section 10. Open questions for the owner
+### Old section 10. Open questions for the maintainer
 
 1. **Should the gauge popover go away, with a click opening the Context tab instead?** Recommended: yes, one place to look. Cheaper default: keep the popover and add an "Open details" link in it.
 2. **Should the "compacts at 70%" line be a picker (60/70/80%, Off) like Claude's?** Recommended: a plain line now, picker later. Cheaper default: a plain line that links to the Settings switch that exists.

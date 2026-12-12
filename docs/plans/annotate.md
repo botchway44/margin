@@ -4,7 +4,7 @@
 
 Paths: `UI/` = `ui/apps/chat/src/lib/`.
 
-Owner request (2026-12-08): "i want the ability to annotate browser pages and send it directly to the model from the browser added, same for documents and anything, if that makes sense."
+Maintainer request (2026-12-08): "i want the ability to annotate browser pages and send it directly to the model from the browser added, same for documents and anything, if that makes sense."
 
 ## 1. In one paragraph
 
@@ -100,7 +100,7 @@ Either way the model is NOT called until the person presses Send in the box. The
 
 ## 5. Per surface
 
-Ship order was image, Browser, PDF, text files, window. Image proves the layer and the send flow with the least code. The Browser was the owner's first named want.
+Ship order was image, Browser, PDF, text files, window. Image proves the layer and the send flow with the least code. The Browser was the maintainer's first named want.
 
 ### 5.1 Margin Browser (slice 2, built)
 
@@ -113,7 +113,7 @@ The live page is a native `WebContentsView` above the HTML, so a canvas cannot d
 - **What is on screen** is the default. **Whole page** uses Chromium's capture beyond the viewport (`wholePage` in `desktop/browser/controller.js`). It is capped at 6000 px tall. A taller page is cut and the layer says "scaled down".
 - Marks belong to the frozen picture, not the live page. If the person scrolls the live page, they have left Mark up. Marks are not anchored to the DOM: that is brittle.
 - **Words under each mark.** One bridge action, `marksContext` (`desktop/browser/controller.js`, `browser/page_script.js`), returns for each mark the words under it, clipped to 600 characters. A box returns the words of the elements it crosses. It also returns the words the person had selected, quoted as one line. No DOM dump is sent.
-- **Signed-in pages.** The picture and words go only to the local model, after a button press, and show in the message box first. A page with a visible **password box** is not captured at all: no picture, no words, and a calm line with a lock. Other signed-in pages are captured as normal (owner decision, 2026-12-08: see section 7).
+- **Signed-in pages.** The picture and words go only to the local model, after a button press, and show in the message box first. A page with a visible **password box** is not captured at all: no picture, no words, and a calm line with a lock. Other signed-in pages are captured as normal (maintainer decision, 2026-12-08: see section 7).
 - A phone has no side panel, so no Browser tab to mark up there.
 - Not in v1: marking the hidden browser, a layer that follows scroll, a DOM-anchored highlight.
 
@@ -157,7 +157,7 @@ Text is not a picture, so nothing is drawn. The person selects words and presses
 - **Stored** only in the chat's attachments, like any attached image. Not copied to "Made for you". Deleting the message deletes it.
 - **Save a copy** (decision 4 below) is NOT built. It would write the PNG to the Files tab through the existing store file route, by the person's choice only.
 - **Nothing leaves the Mac.** The model is local (`127.0.0.1`). No upload, no analytics.
-- **A signed-in page capture is an ordinary user message.** It is not tool output, so `store/src/chatstore/privacy.py` (which guards tool results and arguments) does not apply. The capture does not go through a tool, so it cannot reach the notebook by a tool path. Owner decision Q3 (2026-12-08): no special treatment. The data and the model are local and he trusts the model with it. No `private=true` tag, no exclusion from notebook or learning notes.
+- **A signed-in page capture is an ordinary user message.** It is not tool output, so `store/src/chatstore/privacy.py` (which guards tool results and arguments) does not apply. The capture does not go through a tool, so it cannot reach the notebook by a tool path. Maintainer decision Q3 (2026-12-08): no special treatment. The data and the model are local and he trusts the model with it. No `private=true` tag, no exclusion from notebook or learning notes.
 - **Logs** never hold the picture, `covered` text or notes. At most counts such as "3 marks, 1 page".
 
 ## 8. Accessibility
@@ -195,7 +195,7 @@ Each slice updates the "Mark up" section of [UI-CHANGES](../UI-CHANGES.md). The 
 - **A whole-screen capture sneaks in later.** Own-window IPC only, tested to refuse anything else (5.5).
 - **Memory.** One surface is open at a time, the bitmap is released on close, a PDF renders one page, and the cap is applied before the flatten is kept.
 
-## 12. Owner answers (2026-12-09)
+## 12. Maintainer answers (2026-12-09)
 
 | # | Decision |
 |---|---|
@@ -207,4 +207,4 @@ Each slice updates the "Mark up" section of [UI-CHANGES](../UI-CHANGES.md). The 
 | 5 | Text and code files: marks become quoted text notes, picture optional. |
 | 6 | All 6 tools: pin, box, arrow, highlight, pen, text. |
 
-**Naming (owner, 2026-12-09, pins plan Q6):** the Mark up tool formerly called "pin" is called **Note**, so "Pin" only ever means a fact kept in a chat ([pins](pins.md)). "Pin chat" in the sidebar stays.
+**Naming (maintainer, 2026-12-09, pins plan Q6):** the Mark up tool formerly called "pin" is called **Note**, so "Pin" only ever means a fact kept in a chat ([pins](pins.md)). "Pin chat" in the sidebar stays.

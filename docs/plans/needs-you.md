@@ -2,7 +2,7 @@
 
 Status: slices N0 to N5 and N8 are built (the rule in `store/src/chatstore/needs_you.py`, the routes, the Needs you row on Home, `desktop/test/needs-you.mjs`). N6 ("Opened" from every door) and N7 (`/updates?needs=1`) are not built: there is no `NeedsYouList.svelte` and nothing sends `opened`. Written 2026-12-10 against `origin/main` a925ffe.
 
-Owner idea (2026-12-09), board C-204: "Home 'Catch up' cards today disappear once opened. Urgent items should stay until the person handles them (presses Done, Later, or opens the item). Show the latest 3 urgent in a 'Needs you' row above the normal cards, '+N more' opens All updates; non-urgent keep today's rule (gone once opened)."
+Maintainer idea (2026-12-09), board C-204: "Home 'Catch up' cards today disappear once opened. Urgent items should stay until the person handles them (presses Done, Later, or opens the item). Show the latest 3 urgent in a 'Needs you' row above the normal cards, '+N more' opens All updates; non-urgent keep today's rule (gone once opened)."
 
 Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`.
 
@@ -205,7 +205,7 @@ Stale copies these slices update:
 - **An older store** without the route: the row hides. The desktop app's stale-build prompt asks to restart the store.
 - **Clock skew or daylight saving for Later.** Absolute epoch times; the daylight-saving unit test.
 
-## 9. Open questions for the owner (each has a default; none blocks building)
+## 9. Open questions for the maintainer (each has a default; none blocks building)
 
 1. **Later:** tomorrow 08:00 (default) or next Catch me up?
 2. **Mark all read:** should it also clear urgent items? Default: no; Dismiss and Clear do.

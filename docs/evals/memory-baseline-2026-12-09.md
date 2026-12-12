@@ -12,7 +12,7 @@ The numbers behind the "Baseline" section of the [notebook history](../history/n
 | Chat | 5 stretches of 16 turns; 10 planted items in the first stretch (4 user facts, 3 tool facts through the public `sandbox_run`, 2 corrected facts, 1 preference); N compactions fold the first N stretches |
 | Seeds, repeats | seeds 20261209, 20261210, 20261211; 3 repeats each (a repeat writes its own summaries and answers with its own sampling seed); 9 runs per row, medians |
 | Arms | A0 today (framed notes, episodes hint, kept steps, file, notebook and `search_chats` tools); A1 = A0 + the ten facts pinned in the system message; A2 = A0 + the actions ledger lines and the ledger-aware hint (slice 1) |
-| Ports | free ports chosen by the harness, never 8123 or 8124; run under `~/.margin-tools/heavy.sh`; one model at a time |
+| Ports | free ports chosen by the harness, never 8123 or 8124; run under the heavy-run lock script; one model at a time |
 
 ## Recall, medians of 9 runs
 
@@ -80,13 +80,13 @@ The server's cache first held the chat as it was before the compaction (raw, up 
 
 ```
 cd store
-~/.margin-tools/heavy.sh uv run python tests/memory_eval.py --work <folder outside the repo> \
+uv run python tests/memory_eval.py --work <folder outside the repo> \
   --summary-model ~/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q3_K_S.gguf \
   --chat-model ~/.lmstudio/models/unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q4_K_M.gguf \
   --model-label qwen3.5-9b --reread
 uv run python tests/memory_eval.py --work <folder> --report --model-label qwen3.5-9b
 ```
 
-About 4 minutes per summary set (9 sets) and about 25 minutes for the answers on an M-series Mac with 48 GB. Stop the owner's live model first (memory), and never point `--work` at `~/.margin`.
+About 4 minutes per summary set (9 sets) and about 25 minutes for the answers on an M-series Mac with 48 GB. Stop the maintainer's live model first (memory), and never point `--work` at `~/.margin`.
 
 - **Two scoring faults were found and fixed after the first look** (the answers are stored, so every run was rescored): a value split over two bullets was scored wrong because `.` did not cross a newline, and "did not see ... mentioned" or "not specified" was scored wrong instead of unknown. Both have tests.
