@@ -9,17 +9,22 @@
 	import LiveLine from './LiveLine.svelte';
 	import ModelWaitCards from './ModelWaitCards.svelte';
 	import WaitChart from './WaitChart.svelte';
+	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import StatusDot from '#lib/components/app/misc/StatusDot.svelte';
 	import { STORE_URL } from '#lib/services/remote-db.ts';
 	import { getModelHealth } from '#lib/services/systems.service.ts';
-	import { type Waits } from '#lib/utils/model-waits.ts';
+	import { chatStore, conversationsStore } from '#lib/stores/index.ts';
 	import { isSameDay } from '#lib/utils/activity-days.ts';
-	import { type ActivityRange, rangeEnd, rangePoints, rangeQuery, rangeSpan, shortDay } from '#lib/utils/activity-range.ts';
+	import { type ActivityRange, rangeEnd, rangeLabel, rangePoints, rangeQuery, rangeSpan, shortDay } from '#lib/utils/activity-range.ts';
+	import { askNumbersMessage } from '#lib/utils/ask-numbers.ts';
 	import { FAILING_WORDS, modelDot,type ModelHealth } from '#lib/utils/model-health.ts';
+	import { type Waits } from '#lib/utils/model-waits.ts';
 	import { onDestroy, onMount, untrack } from 'svelte';
 
 	interface Props {
 		big?: boolean;
+		/** big view: called when the "ask" chat is opened (the dialog closes itself) */
+		onasked?: () => void;
 	}
 
 	interface Point {
@@ -34,7 +39,7 @@
 		to: number;
 	}
 
-	let { big = false }: Props = $props();
+	let { big = false, onasked }: Props = $props();
 
 	const WINDOWS = [
 		{ label: '1m', secs: 60 },
@@ -148,6 +153,18 @@
 	const peak = $derived(Math.max(0, ...points.map((p) => p.wrote)));
 	const active = $derived(points.filter((p) => p.wrote > 0));
 	const average = $derived(active.length ? active.reduce((sum, p) => sum + p.wrote, 0) / active.length : 0);
+
+	/** the range in words, for the chat that explains the numbers */
+	const rangeWords = $derived(day ? rangeLabel(day) : span >= 3600 ? `the last ${span / 3600 === 1 ? 'hour' : `${span / 3600} hours`}` : `the last ${span / 60 === 1 ? 'minute' : `${span / 60} minutes`}`);
+
+	/** A real chat opens, the way the new-chat screen sends a first message (no chat is active, so the send creates one and goes to it); it holds only these numbers and the person keeps asking there. */
+	async function askAboutNumbers() {
+		const text = askNumbersMessage({ clock, range: rangeWords, waits, writing: active.length ? { average, peak } : null });
+
+		onasked?.();
+		conversationsStore.clearActiveConversation();
+		await chatStore.sendMessage(text);
+	}
 </script>
 
 <div class="flex flex-col gap-2" data-testid="model-activity">
@@ -183,7 +200,7 @@
 
 	<div class={big ? 'mb-6 h-72' : 'mb-4 h-28'}>
 		{#if big && showWait}
-			<WaitChart {clock} onback={() => (showWait = false)} end={waitView.end} points={waits?.firstWord?.points ?? []} start={waitView.start} />
+			<WaitChart {clock} end={waitView.end} onback={() => (showWait = false)} points={waits?.firstWord?.points ?? []} start={waitView.start} />
 		{:else if problem}
 			<div class="flex h-full items-center justify-center text-center text-body-sm text-muted-foreground" data-testid="model-activity-problem">{problem}</div>
 		{:else if range}
@@ -220,6 +237,10 @@
 			{/each}
 		</div>
 
-		<ModelWaitCards ask={waitQuery} bind:waits {clock} />
+		<ModelWaitCards bind:waits ask={waitQuery} {clock} />
+
+		{#if waits}
+			<Button class="min-h-11 w-fit lg:min-h-9" data-testid="model-activity-ask" onclick={askAboutNumbers} variant="secondary">Ask the model about these numbers</Button>
+		{/if}
 	{/if}
 </div>
