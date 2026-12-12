@@ -24,26 +24,12 @@ Margin follows your Mac's light or dark setting, and so do these pictures.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home.png"><img alt="Margin Home: a to-do for you, the Needs you row, three catch-up topics, and sections for your list, scheduled tasks, files, chats and systems" src="docs/images/home-light.png"></picture>
 
-<sub><b>Home.</b> What needs you first (a to-do for you, and urgent updates that stay until you open, finish or postpone them), then a catch-up, then one section each for your list, scheduled tasks, files the assistant made, recent chats and systems. Each section shows a count and opens with the chevron on the right.</sub>
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/catchup.png"><img alt="Catch up: the Needs you row above three topics the assistant wrote from the latest updates" src="docs/images/catchup-light.png"></picture>
-
-<sub><b>Catch up.</b> Urgent updates under Needs you, then topics written from your scheduled tasks, tasks and files.</sub>
-
-<div align="center">
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-phone.png"><img alt="Home on a phone, 390 pixels wide" src="docs/images/home-phone-light.png" width="300"></picture>
-
-<sub><b>On a phone.</b> The same Home, in one column.</sub>
-
-</div>
+<sub><b>Home.</b> What needs you first, then a catch-up, then one section each for your list, scheduled tasks, files the assistant made, recent chats and systems.</sub>
 
 | | |
 |---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled.png"><img alt="Scheduled tasks as one list, with the schedule in plain words" src="docs/images/scheduled-light.png"></picture><br><sub><b>Scheduled.</b> One list. "At 08:52 AM, every day" instead of cron.</sub> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/updates.png"><img alt="Updates: what your scheduled tasks reported, unread first" src="docs/images/updates-light.png"></picture><br><sub><b>Updates.</b> What your scheduled tasks reported, unread first.</sub> |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/systems.png"><img alt="Systems: the model, the store, the sandbox and more, each with a status dot" src="docs/images/systems-light.png"></picture><br><sub><b>Systems.</b> Every part with a status dot, and Start, Stop or Restart.</sub> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/chat.png"><img alt="A chat where the assistant ran a command and explained the error in a rendered answer" src="docs/images/chat-light.png"></picture><br><sub><b>Chat.</b> The assistant ran a command and explained the result.</sub> |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled-job.png"><img alt="A scheduled job with its run history and instructions" src="docs/images/scheduled-job-light.png"></picture><br><sub><b>A scheduled task.</b> History, instructions, schedule and permissions.</sub> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled-run.png"><img alt="A scheduled run opened as a chat, with the Runs tab in the side panel" src="docs/images/scheduled-run-light.png"></picture><br><sub><b>A run, as a chat.</b> Open any run and keep talking. Runs tab on the right.</sub> |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/side-panel-browser.png"><img alt="The side-panel browser showing example.com next to Home" src="docs/images/side-panel-browser-light.png"></picture><br><sub><b>Side-panel browser.</b> A page the assistant can use, next to your work.</sub> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/connectors.png"><img alt="Connectors: Google with a demo account, connected" src="docs/images/connectors-light.png"></picture><br><sub><b>Connectors.</b> Google with a demo account, read-only, shown as connected.</sub> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/chat.png"><img alt="A chat where the assistant ran a command and explained the error in a rendered answer" src="docs/images/chat-light.png"></picture><br><sub><b>Chat.</b> The assistant ran a command and explained the result.</sub> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled.png"><img alt="Scheduled tasks as one list, with the schedule in plain words" src="docs/images/scheduled-light.png"></picture><br><sub><b>Scheduled.</b> One list. "At 08:52 AM, every day" instead of cron.</sub> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/systems.png"><img alt="Systems: the model, the store, the sandbox and more, each with a status dot" src="docs/images/systems-light.png"></picture><br><sub><b>Systems.</b> Every part with a status dot, and Start, Stop or Restart.</sub> | **[More screenshots](docs/SCREENSHOTS.md)**: Catch up, Home on a phone, Updates, a scheduled task, a run as a chat, the side-panel browser and Connectors. |
 
 All screenshots use invented demo content. They are made by `desktop/scripts/screenshots.mjs`, which stops with an error if a page does not show what it should, so a picture cannot show an error page.
 
@@ -53,29 +39,20 @@ Margin's memory is built like a good student's notebook. A student takes notes w
 
 [![What Margin remembers and who writes each piece](docs/images/mem-01-layers.png)](docs/images/mem-01-layers.svg)
 
-| The student | In Margin | What it is |
-|---|---|---|
-| Takes notes as you work | **Pins** | Short facts kept in front of the model in that chat. You pin by hand (select words, press Pin, or type `/pin`). Margin also pins some as the chat goes, with an Undo under the reply. |
-| Writes a short summary of each lesson | **Summaries** | When a chat nears full (70% by default), the old part is folded into a short summary, and the exact words are kept in a file. |
-| Reviews the notes later | **A daily job, "Learn from my chats"** | Once a day, when the model on your Mac is idle (no chat for 10 minutes; if your Mac was off or asleep it catches up the next time it is idle), it reads the pins and notes of chats you used in the last 14 days and adds lasting facts about you (goals, how you like to work). It skips private chats and chats whose "learn from this chat" switch is off. |
-| Looks things up when needed | **The notebook** | Every chat is also written down, page by page, and the model can search it for an old detail. |
+- **Pins** are short facts kept in front of the model in a chat. You pin by hand, and Margin also pins some as the chat goes.
+- **Summaries** fold the old part of a long chat into a short note, and the exact words are kept in a file.
+- **The notebook** is every chat written down page by page, so the model can search it for an old detail.
+- Everything stays on your Mac, in `~/.margin`, and you can see and change it on the Memory page.
 
-- **Where it lives.** On your Mac, in `~/.margin`. Each chat has its own folder for its pins, summaries and notebook. One shared folder holds what Margin learned about you. A prompt reads only that shared folder, the current chat's folder and, for a chat in a project, that project's notes. Another chat's or project's notes are never read.
-- **See and change it.** The Memory page shows each chat's pins, which you can edit or remove, and the lines about you, which you can open and remove. Every change the daily job makes keeps the old text and has an Undo.
-- **You decide what is added.** A line goes in by itself only if it is your own words from a chat outside a project. Anything else is shown to you to accept or decline. The job is a scheduled job, so it waits for your approval like any other.
-- **Privacy.** Automatic pins skip dates of birth, ID, passport, bank and card numbers, passwords and health details. You can still pin them by hand. Pins took the place of per-chat `notes.md` files. Older chats may still have one, and the daily job still reads it. The daily job and the pin observer use only the small model on your Mac, and never send chat text to Claude or Codex. If your summary writer is Claude or Codex, they do not run.
-- **Limits.** One chat holds at most 30 pins, 500 characters each and 6,000 in all. Summaries are written by a small local model by default. If you choose Claude or Codex as the writer, the text being summarized leaves your Mac.
-- **Not done yet.** Summaries are still written when you hit the limit, so a long chat can pause for it. Writing the summary early in the background is planned, and only its rules exist so far. Search has only been measured on small made-up chats so far (12 planted facts, and a 6-question check on the real model; see [docs/NOTEBOOK.md](docs/NOTEBOOK.md)).
-
-More: [docs/ARCHITECTURE-MEMORY.md](docs/ARCHITECTURE-MEMORY.md) (the map, with six pictures), [docs/NOTEBOOK.md](docs/NOTEBOOK.md), [docs/plans/pins.md](docs/plans/pins.md) and [docs/plans/memory-v2.md](docs/plans/memory-v2.md).
+[Read how Margin's memory works](docs/MEMORY.md), including the daily job that learns from your chats, privacy and limits.
 
 ## Install and run
 
 **Download a release.** The release is for Macs with Apple silicon (M1 or newer) on macOS 12 or later. It is **unsigned**: there is no Apple Developer ID, so macOS blocks the first open and you click **Open Anyway** once in System Settings. The steps are in [docs/INSTALL.md](docs/INSTALL.md).
 
-**What the current release needs.** The only published release, 0.1.0, is the first one. It still needs llama.cpp (`brew install llama.cpp`) and uv (`brew install uv`) on your Mac. It finds models in `~/.llama-ui-lab/models` or in LM Studio's `~/.lmstudio/models`. The next release will carry llama-server and Python inside the app and use `~/.margin/models`. [docs/INSTALL.md](docs/INSTALL.md) describes that newer build, so some of its steps do not match 0.1.0. Release notes: [RELEASE_NOTES.md](RELEASE_NOTES.md).
+**What the current release needs.** The only published release, 0.1.0, is the first one. It still needs llama.cpp (`brew install llama.cpp`) and uv (`brew install uv`) on your Mac, and a model file you put in `~/.llama-ui-lab/models` or in LM Studio's `~/.lmstudio/models`. It has no first-run setup screens. The next release will carry llama-server and Python inside the app and use `~/.margin/models`. [docs/INSTALL.md](docs/INSTALL.md) has a separate section for each: [Release 0.1.0](docs/INSTALL.md#release-010-the-one-published-today) and [the next release](docs/INSTALL.md#what-the-next-release-does). Release notes: [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
-**You also need a model file.** Margin does not ship one, because they are large. The models Margin suggests are 4.6 GB to 32.9 GB (a smaller Qwen3 4B, 2.5 GB, is also listed). Margin suggests a Gemma 4 model for most Macs, and a Qwen4 model for Macs with 64 GB of memory or more. Today you download a `.gguf` file yourself. [docs/INSTALL.md](docs/INSTALL.md) says which model fits your memory and gives the commands. A first run that picks and downloads a model for you is being built. It is not in the app yet.
+**You also need a model file.** Margin does not ship one, because they are large. The models Margin can suggest are 4.6 GB to 32.9 GB, and it suggests the largest one that fits your Mac's memory. In 0.1.0 you download a `.gguf` file yourself: the 0.1.0 section of [docs/INSTALL.md](docs/INSTALL.md) gives a small example (Qwen2.5 3B Instruct, about 2 GB) and works the same for any GGUF chat model. A first run that picks and downloads a model for you is merged on `main` but is not in the published 0.1.0 release; the next-release sections of [docs/INSTALL.md](docs/INSTALL.md) describe it.
 
 **Run from source** (for developers; needs Node 24, uv and llama.cpp):
 

@@ -6,7 +6,7 @@ Board C-83. Risk: HIGH (it changes what an approval covers).
 
 ## 1. Goal
 
-The owner said:
+The maintainer said:
 
 > "the schedule can describe and the model can show the tools it will need to do that but if its able to statically say google then its a static one. thats my problem with this because it wont be dynamic for other things like figma, or any other software"
 
@@ -62,7 +62,7 @@ Two providers fill the catalog: `BuiltInSources` (one adapter per connector, no 
 **Decision: A**, with a "chat only" label for what it cannot reach. Streamable HTTP works with `urllib`: JSON-RPC POSTs, a JSON or short SSE reply, the `Mcp-Session-Id` header, `tools/list` with `nextCursor`, then `tools/call`.
 
 - WebSocket and legacy two-endpoint SSE servers are listed as "Works in chat only".
-- **stdio is not supported.** Starting a command from the store means anything that can write prefs could make the store run a program. That needs its own design and the owner's decision.
+- **stdio is not supported.** Starting a command from the store means anything that can write prefs could make the store run a program. That needs its own design and the maintainer's decision.
 
 Client rules, enforced in `mcp_client.py` unless a line says `mcp.py`:
 
@@ -148,11 +148,11 @@ The native approval dialog (built) lists each source, where it runs, its account
 
 ### 3.10 Decisions and security
 
-The five questions put to the owner, as the code answers them:
+The five questions put to the maintainer, as the code answers them:
 
 1. **Private data and an outside tool in one task: allowed.** There is no `sends_out` or `reads_private` rule. Built-in `excludes` still apply between built-in sources (Google mail and the web). A test is named for it (`test_the_owner_chose_mixing_so_private_data_and_an_outside_tool_can_be_in_one_task`).
 2. **"The server says it only reads" is shown, not trusted.** The label is `claimed`, and the dialog still lists the tool as able to change things.
-3. **A changed tool: carry on.** The tool stays in use with the approved words. The runtime calls this the owner's choice, so the person's work is not broken. The person gets ONE urgent update per tool per change, and a `toolChanges` badge on the job until they approve again (`schedule.py`, `report_tool_changes`).
+3. **A changed tool: carry on.** The tool stays in use with the approved words. The runtime calls this the maintainer's choice, so the person's work is not broken. The person gets ONE urgent update per tool per change, and a `toolChanges` badge on the job until they approve again (`schedule.py`, `report_tool_changes`).
 4. **MCP headers to the Keychain: not done.** Still its own follow-up.
 5. **stdio and WebSocket in tasks: no.** They show "Works in chat only".
 

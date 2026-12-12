@@ -16,6 +16,8 @@ This is the list of all the guides. Back to the [main README](../README.md).
 - [SCHEDULED-JOBS](SCHEDULED-JOBS.md): tasks that run on a timer, and how you approve them (with the job diagram).
 - [WATCHER](WATCHER.md): the background login item that keeps the store running, and how to remove it by hand, with a restart diagram.
 - [HOME-AND-TASKS](HOME-AND-TASKS.md): the Home page, the task list, files made for you, and the control panel, with a diagram of what lands on Home.
+- [MEMORY](MEMORY.md): the full write-up of how Margin remembers: pins, summaries, the notebook and the daily learning job.
+- [SCREENSHOTS](SCREENSHOTS.md): every screenshot of Margin, in dark and light.
 - [NOTEBOOK](NOTEBOOK.md): how each chat is saved as a notebook the model can search, with a write-and-read diagram.
 - [google-connector](google-connector.md): connect Google, read-only, with a connect-and-use diagram.
 - [DESKTOP](DESKTOP.md): the Electron app and working in a folder, with a diagram of what the model is told.
@@ -71,7 +73,7 @@ What we decided to build and why. Most plans start with a status line saying how
 Records of how things were decided. The live guides above say what is true now.
 
 - [history/PAGINATION-AUDIT](history/PAGINATION-AUDIT.md): which lists page and which are capped (C-106).
-- [history/SKELETON-AUDIT](history/SKELETON-AUDIT.md): why the owner saw no skeleton loader, and what was built (C-71).
+- [history/SKELETON-AUDIT](history/SKELETON-AUDIT.md): why the maintainer saw no skeleton loader, and what was built (C-71).
 - [history/docs-inventory](history/docs-inventory.md): the C-283 list of every doc, what it is for and what was stale.
 - [history/memory-v2-history](history/memory-v2-history.md): what the memory v2 plan used to hold (as-built notes, review fixes, harness details, first slice table).
 - [history/notebook-history](history/notebook-history.md): the notebook guide's measurements and run notes.

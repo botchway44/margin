@@ -1,6 +1,6 @@
 # C-269: the fenced shell starts in the chat's own folder (plan, nothing built)
 
-Status: plan only, written for the owner to decide the two questions at the end. It belongs to the shell fence ([shell-fence.md](shell-fence.md), S7 follow-up from the Opus review of #481).
+Status: plan only, written for the maintainer to decide the two questions at the end. It belongs to the shell fence ([shell-fence.md](shell-fence.md), S7 follow-up from the Opus review of #481).
 
 ## The problem
 
@@ -27,7 +27,7 @@ So in a chat whose own folder differs from the open one (older chats, a chat mov
 - `cwd` that is a link, home, the data folder or missing: refused or ignored like `fence_scope` does for the open folder.
 - Mutations: read `cwd` from the body; skip the record; skip the safety check.
 
-## Questions for the owner
+## Questions for the maintainer
 
 1. A chat without its own `cwd` in a different workspace than the open folder: start in `work/` (safer, proposed) or keep the open folder (today's behaviour)?
 2. A stored `cwd` that no longer exists: tell the person (a card saying the folder is gone) or fall back to `work/` silently (proposed, with a line in the command's output)?

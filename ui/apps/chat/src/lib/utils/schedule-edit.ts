@@ -291,6 +291,15 @@ export function nextRunAt(schedule: string, now = Date.now() / 1000): number | n
 	}
 }
 
+/** The line under the schedule preview: the next time, or for a when-idle job (which has no time) when it starts. */
+export const nextRunLine = (schedule: string, format: (epochSeconds: number) => string, now = Date.now() / 1000): string | null => {
+	if (/^when\s+idle$/i.test(schedule.trim())) return 'Starts when the model is idle';
+
+	const next = nextRunAt(schedule, now);
+
+	return next === null ? null : `Next run: ${format(next)}`;
+};
+
 /** The schedule in plain words, for the live preview under the picker. */
 export const describeSchedule = (schedule: string): string => scheduleText(schedule);
 

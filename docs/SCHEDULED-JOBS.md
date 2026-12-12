@@ -27,7 +27,7 @@ A built-in job next to "Catch me up". Once a day, when the model is idle (no cha
 - **Writes** lasting facts about you (a goal, your level, how you work) to `~/.margin/me/notes.md`.
 - **Written without asking** only if it is your own words: one whole statement (case and end punctuation aside) from your messages or hand-written pins (text you paste into a message counts as yours: the code cannot tell it apart, an owner decision), in a chat that is not in a project.
 - **Shown to you to decide** otherwise: a line the writer put in its own words, a project line, one only the chat's notes vouch for, one that says more than the quote, one that differs from `me/notes.md`, one like a line you declined or removed (it does not come back reworded). You can **Remove** any line.
-- **Writer:** only the small model on this computer (owner, 2026-12-10: chat text never goes to Claude or Codex).
+- **Writer:** only the small model on this computer (maintainer, 2026-12-10: chat text never goes to Claude or Codex).
 - With Claude or Codex chosen it does not run. The last-run line says: "Learn from my chats uses only the model on this computer; your summary writer is Claude, so it did not run. Choose the small model on this computer in the summary-writer settings to use it." That is a normal result: the job is not paused.
 - **Undo:** the job's page shows **What changed** with an **Undo**, as Memory does under "Learned from your chats". It restores the file byte for byte while nobody has edited it since.
 
@@ -117,7 +117,7 @@ Every task has an **access** list: what it may use, and **nothing else**. It is 
 
 The Access tab shows one section per connector with a plain line saying what it does; a connector that is not set up says what to do instead of showing a switch. A connector may switch others off (`excludes`) and the tab and the approval dialog say so ("While this is on, the task has no ..."); no built-in one does.
 
-Mixing a private-data connector with the web, sandbox or signed-in browser is always allowed (owner, 2026-12-08). A run **never** touches your files, screen or the visible browser and cannot ask you questions. It has `notify_me` and `hand_over`.
+Mixing a private-data connector with the web, sandbox or signed-in browser is always allowed (maintainer, 2026-12-08). A run **never** touches your files, screen or the visible browser and cannot ask you questions. It has `notify_me` and `hand_over`.
 
 - **Memory between runs:** a run is shown the last finished report (3,000 characters) and the job's `notes.md` (4,000, set by `update_notes`), as data, once (in the task message; the Memory connector only points to them). Old notes at `~/.margin/schedule/notes/<job>.txt` are read until the next save moves them.
 - **Adding a connector:** one class in `store/src/chatstore/connectors/` plus one entry in `default_registry`; generic code never changes. See `connectors/base.py` and `store/tests/test_connectors.py` (a made-up connector).

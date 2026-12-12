@@ -1,8 +1,8 @@
 # Skeleton audit (C-71, 2026-12-08)
 
-Owner: "do the skeleton loader, i dont see where it is so please work on these".
+Maintainer: "do the skeleton loader, i dont see where it is so please work on these".
 
-## Why the owner saw none
+## Why the maintainer saw none
 
 1. **No minimum display.** The Scheduled, Updates, Home, Systems and Task pages did have skeletons, but the store is on this Mac and answers in 10 to 30 ms. The skeleton was removed in the same frame data arrived, so it lasted one or two frames. Nothing held it.
 2. **Data already held.** The Updates list is fetched when the app starts (`updatesStore.start()`), so opening Updates shows data at once. That is correct, but it means the one page with a skeleton never showed it.

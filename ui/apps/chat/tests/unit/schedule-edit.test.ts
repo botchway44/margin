@@ -4,6 +4,7 @@ import {
 	draftOf,
 	needsReapproval,
 	nextRunAt,
+	nextRunLine,
 	pickerToSchedule,
 	scheduleToPicker,
 	validateSchedule,
@@ -132,5 +133,13 @@ describe('when idle', () => {
 		expect(validateSchedule('When  Idle')).toBeNull();
 		expect(validateSchedule('when idle now')).not.toBeNull();
 		expect(nextRunAt('when idle', 1000)).toBe(1000);
+	});
+});
+
+describe('nextRunLine', () => {
+	it('says when a when-idle job starts, never a time', () => {
+		expect(nextRunLine('when idle', () => 'T', 1000)).toBe('Starts when the model is idle');
+		expect(nextRunLine('every 1h', () => 'T', 1000)).toBe('Next run: T');
+		expect(nextRunLine('nonsense', () => 'T', 1000)).toBeNull();
 	});
 });

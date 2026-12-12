@@ -67,7 +67,7 @@ fi
 
 # llama-server: the one you point at, else your own build in ~/.local/share/llama.cpp/bin (newer than Homebrew's: it knows
 # newer models, e.g. "unknown pre-tokenizer type 'qwen4'" with Homebrew's build), else the PATH (Homebrew).
-# 2026-12-08: the app's Restart button used Homebrew's older build, which cannot load the owner's model.
+# 2026-12-08: the app's Restart button used Homebrew's older build, which cannot load the maintainer's model.
 if [ -z "${LLAMA_SERVER:-}" ]; then
   OWN_BUILD="$HOME/.local/share/llama.cpp/bin/llama-server"
   if [ -x "$OWN_BUILD" ]; then LLAMA_SERVER="$OWN_BUILD"; else LLAMA_SERVER="$(command -v llama-server || true)"; fi

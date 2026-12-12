@@ -47,7 +47,7 @@ The check is `desktop/test/notebook-model.mjs` (6/6).
 - **Re-read after a compaction (C-131).** `--reread` fills the server's cache with the chat as it was before the compaction, then counts the tokens the server encodes for the next question with the pre-encode skipped, and again with the new context sent first (what `triggerCompactionPreEncode` does).
 - **Only public tools are kept.** The sandbox (`sandbox_run`) and the built-in file and shell tools (`read_file`, `exec_shell_command`, `write_file`, `grep_search`) are public (`chat_tools.py`, `PUBLIC_CHAT_TOOLS`), so their arguments and output are in the notebook, the episodes and the ledger, and the harness plants tool facts through all of them. Output of a private tool (a linked account, an outside server) is replaced by a mark, so a fact only it returned cannot be found after a compaction; that is by design and the harness does not plant such facts.
 
-Run: `~/.margin-tools/heavy.sh uv run python tests/memory_eval.py --work <folder> --summary-model <gemma.gguf> --chat-model <qwen.gguf> --model-label <name> --reread`, then `--report --model-label <name>` for the tables.
+Run: `uv run python tests/memory_eval.py --work <folder> --summary-model <gemma.gguf> --chat-model <qwen.gguf> --model-label <name> --reread`, then `--report --model-label <name>` for the tables.
 
 ### Baseline (2026-12-09)
 
@@ -93,7 +93,7 @@ Skipping the pre-encode makes the person's next send re-encode 516 to 913 tokens
 
 ```
 cd store
-~/.margin-tools/heavy.sh uv run python tests/memory_eval.py --work <folder> \
+uv run python tests/memory_eval.py --work <folder> \
   --summary-model ~/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q3_K_S.gguf \
   --chat-model ~/.lmstudio/models/unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q4_K_M.gguf \
   --model-label qwen3.5-9b --reread
@@ -115,9 +115,9 @@ The baseline above is at its ceiling because its chat is small. Harness v2 grows
 
 ```
 cd store
-~/.margin-tools/heavy.sh uv run python tests/memory_eval.py --work <folder> --window 16384 \
+uv run python tests/memory_eval.py --work <folder> --window 16384 \
   --summary-model ~/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q3_K_S.gguf
-~/.margin-tools/heavy.sh uv run python tests/memory_eval.py --work <folder> --window 16384 \
+uv run python tests/memory_eval.py --work <folder> --window 16384 \
   --chat-model ~/.lmstudio/models/unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q4_K_M.gguf \
   --model-label qwen3.5-9b --arms A0,A1,A2 --reread --reread-repeats 1
 uv run python tests/memory_eval.py --work <folder> --report --model-label qwen3.5-9b
