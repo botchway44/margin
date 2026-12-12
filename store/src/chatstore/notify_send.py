@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+SYSTEM_APPLICATIONS = Path("/Applications")
 
 
 def app_binary(env: Mapping[str, str] | None = None, home: Path | None = None) -> Path | None:
@@ -24,7 +25,7 @@ def app_binary(env: Mapping[str, str] | None = None, home: Path | None = None) -
     if override:
         found = Path(override)
         return found if found.is_file() else None
-    for base in (REPO_ROOT / "desktop" / "build", Path("/Applications"), home / "Applications"):
+    for base in (REPO_ROOT / "desktop" / "build", SYSTEM_APPLICATIONS, home / "Applications"):
         found = base / "Margin.app" / "Contents" / "MacOS" / "Margin"
         if found.is_file():
             return found
