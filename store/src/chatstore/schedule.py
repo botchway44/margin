@@ -680,12 +680,12 @@ class Scheduler:
 
     def _context(self, job_id: str) -> dict:
         """What a run may be told about the job's past (a connector decides whether to use it): where the job's files are, and the
-        last run that finished with a report."""
+        last run that finished with a report. `notesInFolder` says the run's own prompt (`folder`) already holds the job's notes.md."""
         previous = next((r for r in self.book.runs(job_id, 10) if r.get("status") == "ok" and str(r.get("answer", "")).strip()), None)
         folder = self.book.folders.prompt_block(self.book.get(job_id)) if self.book.folders is not None else ""
         job_dir = str(self.book.folders.where(self.book.get(job_id))) if self.book.folders is not None else ""  # the job's own folder (its notes.md lives there)
         return {"home": str(self.book.home), "previous": {"answer": previous["answer"], "started": previous.get("started")} if previous else None,
-                "folder": folder, "jobDir": job_dir, "reportToolChanges": lambda changes: self.report_tool_changes(job_id, changes)}
+                "folder": folder, "jobDir": job_dir, "notesInFolder": self.book.folders is not None and self.book.folders.has_notes(self.book.get(job_id)), "reportToolChanges": lambda changes: self.report_tool_changes(job_id, changes)}
 
     def _progress(self, job_id: str, started: float, trigger: str, steps: list[dict]) -> None:
         """The steps done so far, written onto the still-running record so the run's chat can show them while it works. The finished

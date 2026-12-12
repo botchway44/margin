@@ -67,7 +67,7 @@ The small model thinks before it writes. llama-server returns that thinking in `
 
 We tried deriving the limit from the input size (a quarter of it, between 4096 and 8192). The measurements (`store/tests/summary_eval.py`, real model) showed no gain in how often the summary finished, and fact survival was worse at 30 and 40 turn pairs, so the limit stays fixed.
 
-A reply that is cut off or empty is retried ONCE on the small model with a stricter "be brief" instruction. Only after that does the store answer 502 and the chat page may use the chat model. The log says which path ran (`summary path=small-ok`, `small-retry` or `fallback`, with running counts), and `/api/summarize` returns it as `path`.
+A reply that is cut off or empty is retried ONCE on the small model with a stricter "be brief" instruction. Only after that does the store answer 502 and the chat page may use the chat model. The log says which path ran (`summary path=small-ok`, `small-retry` or `fallback`, with running counts), and `/api/summarize` returns it as `path`. The store reads the answer as a stream and closes the call when the page hangs up or a summary the person asked for needs the small model (`summary_call.py`, `small_lane.py`).
 
 ## What a picture costs (Mark up, measured 2026-12-09)
 

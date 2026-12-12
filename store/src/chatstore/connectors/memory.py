@@ -34,10 +34,7 @@ def read_notes(home: object, job_id: object, job_dir: object = "") -> str:
     if own is not None and own.is_file() and not own.is_symlink():  # a link falls through to the old file, as before
         return read_plain_text(own, MAX_NOTES) or ""  # the chat that made the job may write this file too: no link, one hard link at most, strict UTF-8
     path = notes_path(home, job_id)
-    try:
-        return path.read_text(encoding="utf-8")[:MAX_NOTES] if path else ""
-    except OSError:
-        return ""
+    return (read_plain_text(path, MAX_NOTES) or "") if path else ""  # the same checks: a damaged or linked file reads as nothing, it never raises
 
 
 class Memory(Connector):
@@ -62,7 +59,10 @@ class Memory(Connector):
             lines.append(f"Your report from the last run:\n---\n{str(previous['answer'])[:MAX_REPORT]}\n---")
         else:
             lines.append("There was no earlier run that finished with a report.")
-        lines.append(f"Your notes (every line starts with '> '):\n{quoted(notes)}" if notes.strip() else "Your notes are empty.")
+        if context.get("notesInFolder") is True:  # the run's own prompt already holds them: a second copy would only cost tokens
+            lines.append("Your notes are in the job/notes.md part of the task message.")
+        else:
+            lines.append(f"Your notes (every line starts with '> '):\n{quoted(notes)}" if notes.strip() else "Your notes are empty.")
         return "\n".join(lines)
 
     def run_tool(self, name: str, args: dict, grant: dict, state: dict) -> ToolReply:

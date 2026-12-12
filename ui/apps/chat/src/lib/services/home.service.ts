@@ -77,7 +77,7 @@ export async function loadHome(): Promise<HomeSnapshot> {
 	const [jobs, updates, tasks, chats, pinned, sandbox, slots, approver, health, artifacts, catchup, needs] = await Promise.all([
 		json<{ jobs: HomeSnapshot['jobs'] }>(`${STORE_URL}/api/schedule`),
 		json<UpdatesListing>(`${STORE_URL}/api/updates?limit=${HOME_UPDATES}`),
-		json<{ tasks: TaskRow[] }>(`${STORE_URL}/api/tasks`),
+		json<{ tasks: TaskRow[] }>(`${STORE_URL}/api/tasks?open=1`),
 		json<Page<HomeChat>>(`${STORE_URL}/api/conversations?order=lastModified&desc=1&limit=${HOME_CHATS}&runs=0&archived=0`),
 		json<Page<HomeChat>>(`${STORE_URL}/api/conversations?only=pinned&limit=${HOME_PINNED}&runs=0&archived=0`),
 		json<{ dockerUp: boolean; mode: string }>(`${STORE_URL}/api/sandbox`),

@@ -10,17 +10,17 @@ thinking off (`enable_thinking: false`) made it answer "no conversation provided
 and the fixed limit (4096) leaves room for it.
 
 The UI sends the messages it would have sent to the main model plus the instruction. This calls
-the small model's own server (llama-server, OpenAI-compatible) and returns the text.
+the small model's own server (llama-server, OpenAI-compatible) as a stream the store can stop (summary_call.py) and returns the text.
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import time
-import urllib.error
-import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, replace
+
+from .summary_call import CallFailed, CallStopped, post_chat
 
 
 log = logging.getLogger("chatstore.summarize")
@@ -34,6 +34,10 @@ BRIEF_SUFFIX = (
 
 class SummaryUnavailable(Exception):
     """No summary server is configured or it cannot be reached."""
+
+
+class SummaryCancelled(SummaryUnavailable):
+    """The call was stopped on purpose (the app hung up, or a person's own call needed the small model): nothing was kept."""
 
 
 class SummaryTruncated(Exception):
@@ -75,19 +79,20 @@ def flatten(content: object) -> str:
 
 
 def summarize(
-    summary_url: str | None, messages: list[dict], prompt: str, max_tokens: int = 4096, timeout: float = 600
+    summary_url: str | None, messages: list[dict], prompt: str, max_tokens: int = 4096, timeout: float = 600,
+    stop: Callable[[], bool] | None = None,
 ) -> Summary:
     """Write the summary. The limit is a fixed max_tokens. A reply cut by the limit
     (or empty) is retried once with a stricter "be brief" instruction; a second cut raises SummaryTruncated."""
     try:
-        result = _ask(summary_url, messages, prompt, max_tokens, timeout)
+        result = _ask(summary_url, messages, prompt, max_tokens, timeout, stop)
         PATH_COUNTS["small-ok"] += 1
         log.info("summary path=small-ok counts=%s", PATH_COUNTS)
         return result
     except SummaryTruncated as first:
         log.warning("summary model ran out of tokens (%s); making one retry with a stricter be-brief instruction", first)
         try:
-            result = replace(_ask(summary_url, messages, prompt + BRIEF_SUFFIX, max_tokens, timeout), path="small-retry")
+            result = replace(_ask(summary_url, messages, prompt + BRIEF_SUFFIX, max_tokens, timeout, stop), path="small-retry")
             PATH_COUNTS["small-retry"] += 1
             log.info("summary path=small-retry counts=%s", PATH_COUNTS)
             return result
@@ -96,7 +101,7 @@ def summarize(
             raise
 
 
-def _ask(summary_url: str | None, messages: list[dict], prompt: str, max_tokens: int, timeout: float) -> Summary:
+def _ask(summary_url: str | None, messages: list[dict], prompt: str, max_tokens: int, timeout: float, stop: Callable[[], bool] | None) -> Summary:
     if not summary_url:
         raise SummaryUnavailable("no summary server is configured (start the store with --summary-url)")
     wire = [
@@ -105,24 +110,19 @@ def _ask(summary_url: str | None, messages: list[dict], prompt: str, max_tokens:
         if m.get("role") in ("system", "user", "assistant") and flatten(m.get("content")).strip()
     ]
     wire.append({"role": "user", "content": prompt})
-    request = urllib.request.Request(
-        summary_url.rstrip("/") + "/v1/chat/completions",
-        json.dumps({"messages": wire, "max_tokens": max_tokens, "stream": False}).encode(),
-        {"content-type": "application/json"},
-    )
     started = time.monotonic()
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            data = json.load(response)
-    except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+        reply = post_chat(summary_url, {"messages": wire, "max_tokens": max_tokens}, timeout, stop)
+    except CallStopped as error:
+        raise SummaryCancelled("the summary was stopped") from error
+    except CallFailed as error:
         raise SummaryUnavailable(f"summary server not reachable at {summary_url}: {error}") from error
-    choice = data["choices"][0]
-    text = (choice["message"].get("content") or "").strip()
-    if choice.get("finish_reason") == "length" or not text:
+    text = reply.content.strip()
+    if reply.finish == "length" or not text:
         raise SummaryTruncated("the summary model ran out of tokens before finishing")
     return Summary(
         text=text,
-        model=str(data.get("model", "summary")).rsplit("/", 1)[-1],
-        prompt_tokens=int(data.get("usage", {}).get("prompt_tokens", 0)),
+        model=reply.model.rsplit("/", 1)[-1],
+        prompt_tokens=reply.prompt_tokens,
         wall_ms=int((time.monotonic() - started) * 1000),
     )
