@@ -78,6 +78,7 @@ export function scheduleToPicker(schedule: string): SchedulePicker {
 	const base: SchedulePicker = { cron: text, day: 1, kind: 'custom', n: 30, time: '09:00' };
 
 	if (/^when\s+idle$/i.test(text)) return { ...base, cron: 'when idle', kind: 'idle' };
+
 	const every = /^every (\d+)([mh])$/.exec(text);
 
 	if (every && Number(every[1]) >= 1) return { ...base, kind: every[2] === 'm' ? 'minutes' : 'hours', n: Number(every[1]) };
