@@ -8,41 +8,17 @@ Margin is a chat app that runs an AI model on your own Mac. Your chats stay on y
 
 ## Which release is this page for?
 
-Two builds are described here. Read the one that matches the file you downloaded.
-
-**Published today: 0.1.0.** This is the only release on the Releases page right now. It is not complete on its own. You install two free programs with Homebrew (llama.cpp and uv) and put a model file in a folder yourself. It has no screens that download a model for you. The steps are in [Release 0.1.0](#release-010-the-one-published-today). Nothing in the sections after that (the model download, the Move to Applications page) is in 0.1.0.
-
-**The next release (not published yet).** Everything it needs is inside the app, so you install nothing. When you open it for the first time it suggests a model that fits your Mac and downloads it for you. This is also what you get if you build Margin from this repository today. It has not been tried on a clean Mac yet (see [RELEASE.md](RELEASE.md), section C). Sections 1 to 5 below are about this release.
-
-How to tell which one you have: if Margin shows a screen that says it needs `llama-server`, `uv` or a model file, it is 0.1.0. If it opens a screen that says "Margin will set up a model for you", it is the next release.
-
-## Release 0.1.0 (the one published today)
-
-1. **Install llama.cpp.** Install Homebrew from https://brew.sh, then in Terminal run `brew install llama.cpp`. Check it with `llama-server --version`.
-2. **Install uv:** `brew install uv`.
-3. **Get a model file** (one big file ending in `.gguf`) and put it in the folder `~/.llama-ui-lab/models`. A small one that needs no account is Qwen2.5 3B Instruct (about 2 GB):
-
-        mkdir -p ~/.llama-ui-lab/models
-        curl -L -o ~/.llama-ui-lab/models/qwen2.5-3b-instruct-q4_k_m.gguf \
-          https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf
-
-   Any other chat model in GGUF form works the same way. Margin also looks in LM Studio's folder, `~/.lmstudio/models`.
-4. **Download and open Margin.** Download `Margin-0.1.0-mac-arm64.dmg` from the Releases page, open it and drag Margin to Applications. The first time, macOS blocks it because the app is not signed. As the 0.1.0 page said: right-click Margin in Applications, choose **Open**, then **Open** again; or run `xattr -dr com.apple.quarantine /Applications/Margin.app` in Terminal. If macOS still refuses, use the Open Anyway steps in section 3 below.
-5. If something from steps 1 to 3 is missing, Margin shows a setup screen that says what, with **Open the setup guide** and **Try again**. Install it, then press **Try again**. The first start loads the model, which takes a minute or more, and the chat opens.
-
-In 0.1.0 your data is in `~/.llama-ui-lab` (chats in `chats.db`, logs in `logs/`). To remove everything, quit Margin, drag it to the Trash, and delete that folder. The next release moves it to `~/.margin` on its first start, so your chats and model come with you.
-
-## What the next release does
-
-Everything from here to the end of section 5 describes the next release, not 0.1.0.
+This page is for **Margin 0.2.0**, the current release. It is on the [Releases page](https://github.com/botchway44/margin/releases/tag/v0.2.0) with `Margin-0.2.0-mac-arm64.dmg`, a `.zip` and `SHA256SUMS`. It is not signed and runs on Apple silicon only. Everything it needs is inside the app, so you install nothing: the first time you open it, it suggests a model that fits your Mac and downloads it for you.
 
 In short: download the file, drag it to Applications, open it once past the macOS block, let Margin suggest a model for your Mac, wait for the download, and the chat opens. On an Intel Mac it stops with: "Margin needs a Mac with Apple silicon (M1 or newer). Intel Macs are not supported."
 
+**Still on 0.1.0?** That release needed Homebrew llama.cpp and uv and a model file you put in `~/.llama-ui-lab/models` yourself. Install 0.2.0 over it the same way as below. On its first start, 0.2.0 moves `~/.llama-ui-lab` to `~/.margin`, so your chats and model come with you (see [Where your data lives](#where-your-data-lives)).
+
 ## 1. Download
 
-1. Open the Releases page of the Margin project on GitHub.
-2. Under the newest release, download `Margin-<version>-mac-arm64.dmg`. (The `.zip` works too.)
-3. Optional: check the download is the real one. In Terminal, run `shasum -a 256 ~/Downloads/Margin-<version>-mac-arm64.dmg` and compare the result with the line for that file in `SHA256SUMS` on the same release page.
+1. Open the [Releases page](https://github.com/botchway44/margin/releases) of the Margin project on GitHub.
+2. Under the release, download `Margin-0.2.0-mac-arm64.dmg`. (The `.zip` works too.)
+3. Optional: check the download is the real one. In Terminal, run `shasum -a 256 ~/Downloads/Margin-0.2.0-mac-arm64.dmg` and compare the result with the line for that file in `SHA256SUMS` on the same release page.
 
 ## 2. Put Margin in Applications
 
@@ -59,11 +35,11 @@ Margin is **not signed** with an Apple Developer ID, because that costs money ea
 1. Try to open Margin: open **Applications** and double-click **Margin**. macOS says it cannot verify it: click **Done**. (Do not click Move to Trash.)
 2. Open System Settings, Privacy & Security, scroll down to the Security section. You will see '"Margin" was blocked to protect your Mac.' Click **Open Anyway**. (On macOS 12 it is called **System Preferences** > **Security & Privacy** > **General**. If you do not see the line, double-click Margin again, then come back.)
 
-   ![System Settings, Privacy & Security, with the line "Margin was blocked to protect your Mac" and the Open Anyway button](images/install-02-open-anyway-button.png)
+   <img src="images/install-02-open-anyway-button.png" alt="System Settings, Privacy & Security, with the line &quot;Margin was blocked to protect your Mac&quot; and the Open Anyway button" width="380">
 
 3. macOS asks once more. Click **Open Anyway** (not **Move to Trash**, which is the blue button), then enter your password or use Touch ID if asked.
 
-   ![The dialog Open "Margin"? with the buttons Move to Trash, Open Anyway and Done](images/install-03-open-anyway-dialog.png)
+   <img src="images/install-03-open-anyway-dialog.png" alt="The dialog Open &quot;Margin&quot;? with the buttons Move to Trash, Open Anyway and Done" width="380">
 
 These screenshots come from a recent macOS. On older versions the layout differs slightly; the idea is the same.
 
@@ -81,12 +57,12 @@ The screens, in order:
 
 1. **"Margin will set up a model for you".** A card names the suggested model, its size and why it fits ("a good fit for this Mac's 16 GB of memory"). A line under it says what else comes and how much space you have. Two buttons: **Download <size>** and **Choose another**. The size on the button is the total of everything that will be downloaded.
 
-   ![First run: Margin will set up a model for you, with Download and Choose another](images/install-04-screen-a.png)
+   <img src="images/install-04-screen-a.png" alt="First run: Margin will set up a model for you, with Download and Choose another" width="560">
 
 2. **"Choose another"** (only if you want to). A list of models, each with a name and one line (its size and what it is good for). A model that does not fit your Mac is greyed out and says why. The last row, **Use a model file I already have**, opens a file picker for a `.gguf` file on this Mac. **Back** returns to the suggestion. Picking a row returns you to the first screen with that model suggested.
 3. **The download.** The screen says "Downloading <model name>" with a bar, how much is done ("1.2 GB of 7.2 GB"), the speed and the time left. Buttons:
 
-   ![Downloading Gemma 4 12B with a progress bar, Pause and Cancel](images/install-05-progress.png)
+   <img src="images/install-05-progress.png" alt="Downloading Gemma 4 12B with a progress bar, Pause and Cancel" width="560">
 
    - **Pause** stops the download and keeps what is saved. **Resume** carries on where it stopped.
    - **Cancel** asks once: "Stop and delete the 1.2 GB downloaded so far?" with **Delete** and **Keep downloading**.
@@ -129,8 +105,6 @@ If you already have a chat model as a `.gguf` file (for example from LM Studio),
 
 ## 5. Quit and uninstall
 
-(The folder names below are for the next release. In 0.1.0 the folder is `~/.llama-ui-lab`, with the same contents.)
-
 - **Quit:** Margin menu > **Quit Margin** (or Command-Q).
 - **Uninstall:** quit Margin, then drag **Margin** from Applications to the Trash. This keeps your chats and models.
 - **Remove everything:** also delete the folder `~/.margin` (it holds your chats and downloaded models). In Finder choose Go > Go to Folder, type `~/.margin`, and drag it to the Trash. This cannot be undone.
@@ -149,7 +123,7 @@ You can let the model read your Gmail, Calendar, Drive, Contacts and Tasks (read
 
 ## Where your data lives
 
-Everything is on your Mac, in `~/.margin` (in 0.1.0: `~/.llama-ui-lab`, same layout, without `models-summary/` and `firstrun.json`):
+Everything is on your Mac, in `~/.margin` (0.1.0 used `~/.llama-ui-lab`):
 
 - `chats.db`: your chats and notes
 - `schedule/`: scheduled jobs

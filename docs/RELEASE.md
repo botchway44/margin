@@ -10,7 +10,7 @@ Back to the [README](../README.md) or the [docs index](README.md).
 
 The result is unsigned. **Apple Developer ID signing and notarization are not used** (maintainer decision 2026-12-08: no paid Apple account for now). The app and the programs inside it carry only an ad-hoc signature (`codesign --sign -`), which needs no account and does not make macOS trust the app. People open it with the "Open Anyway" steps in [INSTALL.md](INSTALL.md).
 
-**What is published today:** only 0.1.0, which does not carry the bundled runtime or the first-run screens (it needs llama.cpp and uv installed by hand). A build made from this repository now carries both. They reach people only when the maintainer publishes the next release.
+**What is published:** 0.2.0 (2026-12-12) is the current release. It carries the bundled runtime and the first-run screens. 0.1.0, the first release, does not (it needs llama.cpp and uv installed by hand).
 
 ## The release pipeline
 
