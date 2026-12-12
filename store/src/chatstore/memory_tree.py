@@ -241,7 +241,7 @@ def upgrade(dirs: ChatDirs, conv: str, index: int, writer: NodeWriter) -> bool:
             improved["parent"] = current.get("parent")
             _store(folder, improved)
             sourcelog.write("memory-tree", "node.upgraded", conv=conv, episode=index, writer=writer.name, facts=len(improved["facts"]), dropped=sum(drops.values()),
-                           **{key: drops.get(key, 0) for key in ("quote_not_found", "number", "support", "negation", "two_parts", "too_short")})
+                           **{key: drops.get(key, 0) for key in ("quote_not_found", "number", "support", "two_parts", "too_short")})
     if improved is not None:
         ensure(dirs, conv)  # the titles changed, so the manifest does
     return improved is not None
