@@ -12,11 +12,9 @@ The result is unsigned. **Apple Developer ID signing and notarization are not us
 
 **What is published today:** only 0.1.0, which does not carry the bundled runtime or the first-run screens (it needs llama.cpp and uv installed by hand). A build made from this repository now carries both. They reach people only when the owner publishes the next release.
 
-## The picture: the release pipeline
+## The release pipeline
 
-[![Building a release](images/release-01-build-pipeline.png)](images/release-01-build-pipeline.svg)
-
-Three columns, nine steps, one direction. A dark box is a check that stops the build. The two boxes at the bottom say who may publish: nobody but the owner, by hand.
+There is a picture of the pipeline in `docs/images/release-01-build-pipeline.svg`, but it is out of date and is not shown here: it still gives the smoke test's old ports (18123/18124), says the app "must open on the setup screen", and has no step for signing the bundled runtime. The numbered list below is correct. A dark box in that picture meant a check that stops the build; the two boxes at the bottom said nobody but the owner publishes, by hand.
 
 Where in the code: `scripts/release.sh`, `scripts/release_scan.py`, `desktop/scripts/release-smoke.mjs`, `desktop/scripts/stage-release.sh`, `.github/workflows/release.yml`.
 
@@ -30,7 +28,7 @@ It never tags, uploads or publishes. It does these steps and stops at the first 
 1. Proves the scanner can find planted problems (`scripts/release_scan.py selftest`).
 2. Builds the chat UI from a clean environment (no `VITE_*`, no test ports) and asserts that only `127.0.0.1:8124` is baked in, and no Llama mark or name.
 3. Runs the tests: the brand guard, the desktop node tests, and the store tests.
-4. Stages run.sh, store/, browser/, scripts/, the UI, docs, licenses and the bundled runtime (Python and llama-server) with `desktop/scripts/stage-release.sh`. That script then runs `desktop/scripts/sign-runtime.sh`, which ad-hoc signs every Mach-O file under `runtime/` (libraries first) and verifies each one. If any file cannot be signed or does not verify, the script exits non-zero and the build stops. Then it runs `electron-builder` (unsigned dmg and zip, Apple Silicon; the app itself is signed ad-hoc with `identity: "-"`, so its seal covers the runtime).
+4. Stages run.sh, store/, browser/, scripts/, the UI, docs, licenses and the bundled runtime (Python and llama-server) with `desktop/scripts/stage-release.sh`. That script then runs `desktop/scripts/sign-runtime.sh`, which ad-hoc signs every Mach-O file under `runtime/` (libraries first) and verifies each one. If any file cannot be signed or does not verify, the script exits non-zero and the build stops. `scripts/release.sh` then runs `electron-builder` itself (unsigned dmg and zip, Apple Silicon; the app is signed ad-hoc with `identity: "-"`, so its seal covers the runtime).
 5. Scans the packaged app: no personal files (`.env`, `.db`, `.venv`, `client_secret*`, keys), no secrets, no Llama mark, and `LICENSE`, `NOTICE.md`, `THIRD_PARTY_NOTICES.md` inside. It also checks the ad-hoc signature and that there is no Developer ID.
 6. Mounts the dmg, checks `Margin.app` is in it and scans it again, and checks the zip holds the notices.
 7. The smoke test, `desktop/scripts/release-smoke.mjs`. It starts the packaged app on a throwaway HOME and user-data folder, on its own ports 18741 (model) and 18742 (chat store), never 8123/8124. It checks: opened outside Applications, the app says "Move Margin to Applications first."; every Mach-O file under `runtime/` has a valid signature; with no model it opens first run and shows screen A ("Margin will set up a model for you"); with a model file and a fake model server it opens the chat. Nothing is downloaded. Run by hand: `node desktop/scripts/release-smoke.mjs <Margin.app>`. `--skip-runtime` is only for a developer build made with `stage-release.sh --no-runtime` (no bundled Python or llama-server): the signature checks are skipped and the store then needs `python3` and `uv` on the Mac. `scripts/release.sh` never passes it, so a release build always checks the runtime.
@@ -128,5 +126,5 @@ From the PR that added the launch path and the signing (#609). Use a second macO
 ## Not done yet
 
 - An Apple Developer ID signature and notarization (needs a paid developer account; owner decision: not for now). Nothing in the build or the smoke test uses one, and the build fails if the app carries a Developer ID.
-- Screenshots in INSTALL.md (the Open Anyway steps and the first-run screens). They are to be taken from a built app. The old pictures of the install and release flow in `docs/images/` were made before the first-run screens existed and are not shown in INSTALL.md any more.
+- Screenshots in INSTALL.md (the Open Anyway steps and the first-run screens). They are to be taken from a built app. The old pictures of the install and release flow in `docs/images/` (`install-01-first-run`, `release-01-build-pipeline`) were made before the first-run screens existed. Neither is shown in INSTALL.md or RELEASE.md any more; they need redrawing and the files are still in the folder.
 - Intel (`x64`) builds.

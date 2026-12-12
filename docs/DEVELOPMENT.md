@@ -45,6 +45,15 @@ Chats that already exist are skipped. They are never overwritten. (You can also 
     PREFS_FILE=<tmp>/prefs.json node desktop/test/prefs.mjs
     STORE_EXTRA_ARGS="--schedule-dir <tmp> --prefs-file <tmp>/prefs.json" node desktop/test/home-model.mjs
 
+## First-run models and the summary helper
+
+The suggestion rule lives in `desktop/firstrun/choose.js`, with the same rule in `store/src/chatstore/model_catalog.py`; both read `store/src/chatstore/model_catalog.json` (name, file, size and licence of each model).
+
+- A chat model must fit in 55% of the Mac's memory, and the disk needs room for the files plus a 2,000,000,000 byte margin. The largest that fits is suggested.
+- The summary helper is Gemma 4 E4B quantised Q3_K_S (`gemma-4-E4B-it-Q3_K_S.gguf` from `unsloth/gemma-4-E4B-it-GGUF`), 3,862,379,648 bytes (3.9 GB), Apache-2.0 (the `summary` row of the catalog). It is stored in `models-summary/`, outside `models/`, so it is never taken for the chat model.
+- It is offered only when memory is at least 16 GB (`SUMMARY_MIN_RAM`) and the chat pick is not the smallest. Below 20 GB (`SUMMARY_TIGHT_RAM`) it is offered only if chat + helper + 2,000,000,000 bytes for the context caches fit in 55% of memory. With today's sizes that never holds (Gemma 4 12B + helper + 2 GB is 13.1 GB, more than 55% of 16 GiB), so in practice it is offered from 20 GB up. `wantsSummary` in `choose.js` is the check.
+- The model server unloads the helper after 120 seconds without use. If the helper file is missing, the chat model writes the summaries.
+
 ## Commit checks (pre-commit hook)
 
 Turn the hook on once with `scripts/install-hooks.sh` (it sets `core.hooksPath` to `.githooks/`; `git config --unset core.hooksPath` turns it off). On every commit it:

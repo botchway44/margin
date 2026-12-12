@@ -12,7 +12,7 @@ Read [docs/INSTALL.md](docs/INSTALL.md) first. **What this release has:** it is 
 - Chats are kept in a local database (`~/.llama-ui-lab/chats.db` in this release), so they survive restarts and are yours to export or delete.
 - Open a folder (File > Open Folder) and the model can read, search and edit files there and run commands. The app asks before each kind of action until you choose "always allow".
 - A notebook for longer work, with memory that carries across chats.
-- Long chats are summarized automatically by a small model that is loaded only when needed.
+- Long chats can be summarized by a small second model that is loaded only when needed. In this release that model is not downloaded for you: it is used only if its file is already in LM Studio's folder. Otherwise the chat model writes the summaries.
 - Import chats exported from the original llama.cpp UI.
 
 ### Home and tasks
