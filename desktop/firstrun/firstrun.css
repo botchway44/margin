@@ -45,7 +45,20 @@ h1 { margin: 0 0 20px; font-size: 1.5rem; line-height: 1.25; font-weight: 600; l
 .card-label { font-size: 1.1rem; font-weight: 600; }
 .card-line, .row-line { color: var(--muted); }
 
-.line { margin: 0 0 12px; color: var(--muted); }
+.dot { display: block; width: 12px; height: 12px; margin: 0 0 14px; border-radius: 50%; }
+.dot.ok { background: #1f9d55; }
+.dot.failed { background: var(--danger); }
+.dot.paused { background: var(--muted); }
+.dot.starting { background: var(--muted); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .dot.starting { animation: none; } }
+
+.bar { height: 8px; margin: 0 0 16px; border-radius: 4px; background: var(--wash); border: 1px solid var(--line); overflow: hidden; }
+.bar-fill { height: 100%; background: var(--action); }
+@media (prefers-reduced-motion: no-preference) { .bar-fill { transition: width 400ms ease; } }
+
+.line { margin: 0 0 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .line.danger { color: var(--danger); }
 
 .rows { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
@@ -67,6 +80,7 @@ button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .btn:hover { background: var(--wash); }
 .btn.primary { border-color: var(--action); background: var(--action); color: var(--on-action); }
 .btn.primary:hover { opacity: 0.9; }
+.btn.danger { border-color: var(--danger); color: var(--danger); }
 
 #back { margin: 0 0 8px -10px; }
 #back:empty { display: none; }

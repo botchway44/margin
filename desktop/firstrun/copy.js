@@ -1,7 +1,7 @@
 // What the first-run screens SAY and OFFER, as plain data: view(machineState) -> { title, card?, lines, buttons, rows }.
 // Pure (no DOM, no Electron), so a node test can read every word and count every button. firstrun.js only draws it.
-// Plain words (docs/plans/zero-setup-first-run.md section 4). Screens 0, A and B are here (step 4). The progress and failure screens
-// are step 5: until they exist the page says one calm line and shows NO button (no stubs).
+// Plain words (docs/plans/zero-setup-first-run.md section 4). Screens 0, A and B are step 4; screen C (progress) and every failure are step 5.
+// view(state, { confirmCancel }) also draws the one question the page asks itself: "Stop and delete ...?" (page-local, not a machine state).
 'use strict';
 
 (function () {
@@ -28,7 +28,7 @@
 
 	const line = (text, tone = '') => ({ text, tone });
 	const button = (label, act, extra = {}) => ({ label, act, primary: false, disabled: false, ...extra });
-	const make = (title, over = {}) => ({ title, card: null, lines: [], buttons: [], rows: [], ...over });
+	const make = (title, over = {}) => ({ title, card: null, lines: [], buttons: [], rows: [], bar: null, dot: '', dotLabel: '', ...over });
 
 	function suggest(state) {
 		const d = state.data;
@@ -82,14 +82,126 @@
 		preparing: () => make('Getting ready', { lines: [line('This takes a moment.')] })
 	};
 
-	/** Screens 4 and 5 will fill in: for now a calm line and no button, so nothing on the page does nothing. */
-	const HOLDING = () => make('Setting up your model', { lines: [line('Margin is working on it.')] });
+	// ---- step 5: screen C and every failure -------------------------------------------------------------------------------------------
 
-	function view(state) {
-		return (BUILDERS[state.screen] || HOLDING)(state);
+	/** A size a person can read: "7.2 GB", "850 MB". */
+	function size(bytes) {
+		// 999.6 MB rounds to 1000 MB: say it in the next unit up instead
+		if (bytes >= 1e9 || Math.round(bytes / 1e6) >= 1000) return `${(bytes / 1e9).toFixed(1)} GB`;
+		if (bytes >= 1e6 || Math.round(bytes / 1e3) >= 1000) return `${Math.round(bytes / 1e6)} MB`;
+
+		return `${Math.round(bytes / 1e3)} KB`;
 	}
 
-	const api = { view, gb };
+	const rate = (bytesPerSecond) => `${size(bytesPerSecond)}/s`;
+
+	function timeLeft(seconds) {
+		if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return '';
+		if (seconds < 60) return 'less than a minute left';
+		const minutes = Math.round(seconds / 60);
+
+		if (minutes < 90) return `about ${minutes} minute${minutes === 1 ? '' : 's'} left`;
+
+		return `about ${Math.round(minutes / 60)} hours left`;
+	}
+
+	/** The bar: a 0..1 value (clamped) and the words a screen reader says for it. */
+	function bar(d) {
+		const value = d.totalBytes > 0 ? Math.min(1, Math.max(0, d.doneBytes / d.totalBytes)) : 0;
+
+		return { value, text: `${Math.round(value * 100)} percent, ${size(d.doneBytes)} of ${size(d.totalBytes)}` };
+	}
+	const stepOf = (d, what) => (d.steps === 2 ? `Step ${d.step} of 2: ${what}` : what);
+	const what = (d) => (d.role === 'summary' ? 'Downloading the summary helper' : `Downloading ${d.label || 'your model'}`);
+	/** The button that leaves a download: the chat model is cancelled (after a question), the summary helper is skipped. */
+	const leave = (d) => (d.role === 'summary' ? button('Skip for now', 'skip') : button('Cancel', 'cancel', { confirm: true }));
+
+	function progress(state) {
+		const d = state.data;
+
+		if (d.paused) {
+			return make('Download paused', {
+				lines: [line(`${size(d.doneBytes)} of ${size(d.totalBytes)} saved. It carries on where it stopped.`)],
+				bar: bar(d),
+				buttons: [button('Resume', 'resume', { primary: true }), leave(d)]
+			});
+		}
+		const detail = [`${size(d.doneBytes)} of ${size(d.totalBytes)}`, d.bytesPerSecond > 0 ? rate(d.bytesPerSecond) : '', timeLeft(d.secondsLeft)].filter(Boolean).join(', ');
+
+		return make(stepOf(d, what(d)), { lines: [line(detail)], bar: bar(d), buttons: [button('Pause', 'pause'), leave(d)] });
+	}
+
+	const checking = (state) => make('Checking the download', { lines: [line('Making sure the file is complete and unchanged.')], bar: bar(state.data) });
+
+	function lowDisk(state) {
+		const d = state.data;
+
+		return make('Download paused', {
+			lines: [line(`${size(d.doneBytes)} of ${size(d.totalBytes)} saved. Your Mac ran low on space. Free up 2 GB, then resume.`, 'danger')],
+			bar: bar(d),
+			dot: 'paused',
+			dotLabel: 'Download paused',
+			buttons: [button('Resume', 'resume', { primary: true }), leave(d)]
+		});
+	}
+
+	const TRY_OR_FILE = [button('Try again', 'start', { primary: true }), button('Use a model file I already have', 'pickFile')];
+	const FAILED = {
+		offline: () => make('No internet connection', { lines: [line("Margin can't reach the internet to download the model.", 'danger')], dot: 'failed', buttons: TRY_OR_FILE }),
+		'line-cut': (d) => make('The download stopped', { lines: [line(`The download stopped at ${size(d.doneBytes)}. Nothing is lost.`, 'danger')], dot: 'failed', buttons: [button('Resume', 'resume', { primary: true })] }),
+		checksum: () => make('The download did not match', { lines: [line('The downloaded file did not match, so it was thrown away.', 'danger')], dot: 'failed', buttons: [button('Download again', 'start', { primary: true })] }),
+		disk: () => make('Not enough space', { lines: [line('Your Mac ran low on space. Free up 2 GB, then try again.', 'danger')], dot: 'failed', buttons: [button('Try again', 'start', { primary: true })] }),
+		other: () => make('The download did not finish', { lines: [line('Something went wrong with the download. Please try again.', 'danger')], dot: 'failed', buttons: TRY_OR_FILE })
+	};
+
+	const failed = (state) => (FAILED[state.data.kind] || FAILED.other)(state.data);
+
+	const summaryFailed = () => make('The summary helper did not download', { lines: [line('Margin will use the chat model for summaries.')], buttons: [button('Continue', 'continue', { primary: true })] });
+
+	const starting = (state) => make('Starting the model', {
+		lines: [line('Loading it into memory. This can take a minute.'), line(`${state.data.waitedSeconds} second${state.data.waitedSeconds === 1 ? '' : 's'} so far.`)],
+		dot: 'starting'
+	});
+
+	/** Another program holds what the model needs: the store and the app say so in their own words; here it is said in plain ones. */
+	const FOREIGN = /something else is answering|not the chat model/i;
+
+	function modelFailed(state) {
+		const reason = String(state.data.reason || '');
+		const why = FOREIGN.test(reason)
+			? 'Another program on this Mac is using what the model needs, so Margin left it alone. Close that program, then press Try again.'
+			: reason ? 'Margin could not start it. The log has the details.' : 'Your Mac may be short on memory.';
+
+		return make('The model did not start', {
+			lines: [line(why, 'danger')],
+			dot: 'failed',
+			dotLabel: 'The model did not start',
+			buttons: [button('Try again', 'tryAgain', { primary: true }), button('Choose a smaller model', 'chooseSmaller'), button('Open the log', 'openLog')]
+		});
+	}
+
+	const ready = () => make('Your model is ready', { lines: [line('Opening the chat.')], dot: 'ok' });
+
+	Object.assign(BUILDERS, { progress, checking, 'low-disk': lowDisk, failed, 'summary-failed': summaryFailed, starting, 'model-failed': modelFailed, ready });
+
+	/** The question Cancel asks once. Delete cancels; "Keep downloading" is answered by the page itself. */
+	function confirmView(state) {
+		return make(`Stop and delete the ${size(state.data.doneBytes)} downloaded so far?`, { buttons: [button('Delete', 'cancel', { danger: true, testid: 'delete' }), button('Keep downloading', 'keep', { primary: true })] });
+	}
+
+	/** Anything the machine has no words for yet: one calm line and no button (no stubs). */
+	const HOLDING = () => make('Setting up your model', { lines: [line('Margin is working on it.')] });
+
+	/** What a screen reader says for each dot (a builder may override it with a more exact one). */
+	const DOT_LABEL = { failed: 'The download failed', paused: 'Download paused', starting: 'Starting', ok: 'Ready' };
+
+	function view(state, opts = {}) {
+		const v = opts.confirmCancel && state.actions.includes('cancel') ? confirmView(state) : (BUILDERS[state.screen] || HOLDING)(state);
+
+		return v.dot && !v.dotLabel ? { ...v, dotLabel: DOT_LABEL[v.dot] || '' } : v;
+	}
+
+	const api = { view, gb, size, rate, timeLeft };
 
 	if (typeof module !== 'undefined' && module.exports) module.exports = api;
 	else globalThis.FirstRunCopy = api;

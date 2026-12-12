@@ -10,11 +10,14 @@
 <div class="drag" aria-hidden="true"></div>
 <main data-testid="firstrun-screen">
 	<nav id="back" aria-label="Back"></nav>
+	<span id="dot" class="dot" data-testid="firstrun-dot" role="img" hidden></span>
 	<h1 id="title" data-testid="firstrun-title" tabindex="-1"></h1>
 	<section id="card" class="card" data-testid="firstrun-card" hidden></section>
+	<div id="bar" class="bar" data-testid="firstrun-bar" role="progressbar" aria-labelledby="title" aria-valuemin="0" aria-valuemax="100" hidden><div class="bar-fill"></div></div>
 	<div id="lines" data-testid="firstrun-lines"></div>
 	<ul id="rows" class="rows" data-testid="firstrun-rows"></ul>
 	<div id="buttons" class="buttons" data-testid="firstrun-buttons"></div>
+	<p id="status" class="sr-only" role="status" aria-live="polite" data-testid="firstrun-status"></p>
 	<p id="error" class="line danger" role="alert" data-testid="firstrun-error" hidden></p>
 </main>
 <script src="copy.js"></script>
