@@ -97,7 +97,7 @@ def test_the_numbers_for_a_window(tmp_path: Path) -> None:
     fill(waits, clock)
     out = waits.stats(window=3600)
     assert out["count"] == 10
-    assert out["wait"]["slowest"] == {"ms": 30000.0, "t": clock.t - 50, "tokens": 30000}
+    assert out["wait"]["slowest"] == {"ms": 30000.0, "t": clock.t - 50, "tokens": 30000, "paused": False}
     assert out["wait"]["typical"] == 250.0  # the median of the ten waits
     assert out["wait"]["slowest10"] == 6600.0  # 90th percentile, interpolated between 4000 and 30000
     speeds = [t / (ms / 1000) for _, t, ms in waits.rows if t >= 20]
@@ -157,3 +157,23 @@ def test_the_route_answers_and_a_store_without_the_recorder_says_so(tmp_path: Pa
     finally:
         server.shutdown()
         bare.shutdown()
+
+
+def test_a_paused_request_is_flagged_and_does_not_drag_the_typical_numbers(tmp_path: Path) -> None:
+    clock = Clock()
+    waits, _ = make(tmp_path, clock)
+    fill(waits, clock)
+    before = waits.stats(window=3600)
+    waits.rows.append((clock.t - 5, 5000, 1_900_000.0))  # 1,900 s for 5,000 tokens: the Mac slept
+    after = waits.stats(window=3600)
+    assert after["count"] == 11
+    assert after["wait"]["typical"] == before["wait"]["typical"] == 250.0
+    assert after["wait"]["slowest10"] == before["wait"]["slowest10"]
+    assert after["wait"]["slowest"] == {"ms": 1_900_000.0, "t": clock.t - 5, "tokens": 5000, "paused": True}
+    assert after["wait"]["paused"] == 1 and before["wait"]["paused"] == 0
+    assert after["reading"] == before["reading"]  # its 2.6 tokens a second is not a reading speed
+    mid = next(s for s in after["sizes"] if s["id"] == "2k-8k")
+    assert mid["count"] == 2 and mid["typical"] == 2500.0 and mid["slowest"]["paused"] is True
+    waits.rows[:] = [(clock.t, 5000, 1_900_000.0)]  # only a paused request: it is still shown, never hidden
+    only = waits.stats(window=60)
+    assert only["wait"]["typical"] == 1_900_000.0 and only["wait"]["slowest"]["paused"] is True

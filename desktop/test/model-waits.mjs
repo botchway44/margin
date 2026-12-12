@@ -2,7 +2,8 @@
 // records waits from a llama-server log we write into its temp log folder, and a PRODUCTION build of the chat page (copy with the store
 // address rewritten, :8242). Nothing of the person's data is touched. At 1440, 1024, 768 and 390 wide it checks, as state:
 //   the recorder is live: a timing line appended to the log (with made-up chat words beside it) is recorded and no text reaches model-waits.log;
-//   three cards (fastest reading, typical wait, slowest wait with the time it happened) with the numbers the seeded requests give;
+//   three cards (fastest reading, typical wait, slowest wait with the time it happened) with the numbers the seeded requests give; one seeded request is a
+//   1,900 s wait for 5,000 tokens (asleep): it is the slowest wait, flagged, and typical and slowest 10% stay as if it were not there;
 //   the split by prompt size is NOT in the page until the button is pressed, then shows the five sizes with their counts;
 //   picking a past range in the dialog's date picker changes the numbers (the store was asked for that range); a range with no requests says
 //   "No requests recorded yet"; no sideways scroll; at 390 every button is 44 px or more.
@@ -36,7 +37,7 @@ const waitRequests = [];
 const now = Math.floor(Date.now() / 1000);
 const today = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
 const noonThen = Math.floor(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 5, 12, 0, 0).getTime() / 1000);
-const recent = [[100, 50, 100], [90, 150, 300], [80, 1000, 1000], [70, 5000, 2500], [60, 10000, 4000], [50, 30000, 30000], [40, 100, 400], [30, 100, 400], [20, 100, 400]];
+const recent = [[100, 50, 100], [90, 150, 300], [80, 1000, 1000], [70, 5000, 2500], [60, 10000, 4000], [50, 30000, 30000], [40, 100, 400], [30, 100, 400], [20, 100, 400], [10, 5000, 1900000]];  // the last is a paused one: 1,900 s for 5,000 tokens (the Mac slept)
 const past = [[0, 9000, 12000], [60, 100, 90], [120, 100, 110]];
 fs.mkdirSync(logs, { recursive: true });
 fs.writeFileSync(path.join(logs, 'model-waits.log'), [...recent.map(([age, tokens, ms]) => `${now - 300 - age},${tokens},${ms}`), ...past.map(([age, tokens, ms]) => `${noonThen + age},${tokens},${ms}`)].join('\n') + '\n');
@@ -92,7 +93,7 @@ try {
 
 		check(`2@${width}: fastest reading is 2,500 tok/s with typical 500 ("${fast.replace(/\n/g, ' | ')}")`, fast.includes('2,500 tok/s') && fast.includes('Typical 500 tok/s'));
 		check(`3@${width}: typical wait is 0.4 s, slowest 10% is 6.6 s ("${typical.replace(/\n/g, ' | ')}")`, typical.includes('0.4 s') && typical.includes('Slowest 10%: 6.6 s'));
-		check(`4@${width}: slowest wait is 30 s, with the time it happened and its size ("${slow.replace(/\n/g, ' | ')}")`, slow.includes('30 s') && /\d{1,2}:\d{2}/.test(slow) && slow.includes('30,000 tokens'));
+		check(`4@${width}: slowest wait is the paused 31 min 40 s, flagged, with the time it happened and its size (the typical numbers above ignore it) ("${slow.replace(/\n/g, ' | ')}")`, slow.includes('31 min 40 s') && /\d{1,2}:\d{2}/.test(slow) && slow.includes('5,000 tokens') && slow.includes('paused or asleep'));
 		check(`5@${width}: the split by prompt size is not in the page until it is asked for`, (await page.getByTestId('model-waits-split').count()) === 0 && (await page.getByTestId('model-waits-size').count()) === 0);
 		check(`6@${width}: no sideways scroll`, await overflow());
 
@@ -108,7 +109,7 @@ try {
 		await page.getByTestId('model-waits-split').waitFor();
 		const sizes = await page.getByTestId('model-waits-size').evaluateAll((els) => els.map((e) => [e.getAttribute('data-size'), e.textContent.replace(/\s+/g, ' ').trim()]));
 
-		check(`8@${width}: the split opened on click with the five sizes (${sizes.map((s) => s[0]).join(', ')}) and their counts`, sizes.length === 5 && sizes[0][1].includes('(6 requests)') && sizes[4][1].includes('(1 request)') && sizes[4][1].includes('slowest 30 s'));
+		check(`8@${width}: the split opened on click with the five sizes (${sizes.map((s) => s[0]).join(', ')}) and their counts`, sizes.length === 5 && sizes[0][1].includes('(6 requests)') && sizes[4][1].includes('(1 request)') && sizes[4][1].includes('slowest 30 s') && sizes[2][1].includes('(2 requests)') && sizes[2][1].includes('(paused or asleep)'));
 		check(`9@${width}: still no sideways scroll with the split open, and aria-expanded is true`, (await overflow()) && (await toggle.getAttribute('aria-expanded')) === 'true');
 		await toggle.scrollIntoViewIfNeeded();
 		await page.waitForTimeout(300);

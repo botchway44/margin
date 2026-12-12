@@ -17,3 +17,6 @@ Sibling route `GET /api/model/waits?window=&end=` (same parameters and refusals 
 
 ## (d) UI
 In the big dialog, under the existing three cards: a second row of three cards (Fastest reading, Typical wait, Slowest wait with the time it happened) driven by the same range picker; plus a "Typical reading" and "Slowest 10%" figures inside the cards' small line. The split by prompt size is one button, "Wait by prompt size", that opens a list (five rows) only when picked. Empty: "No requests recorded yet".
+
+## (e) Bad readings (owner addition)
+In the owner's real log a few 2k to 8k token requests show waits of 700 to 1,900 s (the Mac slept or the model paused mid-request). Rules: the cards show the MEDIAN ("typical") and the 90th percentile ("slowest 10%"), never the average. Simplest flag, per request and independent of the size bucket: a wait over 10 s that read under 10 tokens a second is "paused or asleep". It is left out of typical, slowest 10% and the reading speed, but is still the "slowest" when it is the longest, with the note "paused or asleep" (the answer carries `slowest.paused` and a `paused` count), so nothing is hidden. If every request in the range is paused they are all used, so a number is still shown. Test: a fixture with a 1,900 s wait for a 5,000-token prompt (store unit test and the e2e).

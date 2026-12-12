@@ -2,6 +2,7 @@
 	/**
 	 * The wait before the answer starts and how fast the model reads (C-316), for the same range the chart shows. Three small cards first
 	 * (the same look as the writing cards beside them); the split by how many new tokens the model had to read opens only when picked.
+	 * Typical is the median and slowest 10% the 90th percentile (never the average); a wait far beyond what its size allows (paused or asleep) is left out of both but still shown as the slowest, flagged.
 	 * The numbers come from llama-server's own timing line, one per request, so they count every request the model got (chat and background jobs alike).
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
@@ -53,7 +54,7 @@
 			? [
 					{ id: 'reading', label: 'Fastest reading', note: `Typical ${Math.round(waits.reading.typical).toLocaleString()} tok/s`, value: `${Math.round(waits.reading.fastest).toLocaleString()} tok/s` },
 					{ id: 'typical', label: 'Typical wait', note: `Slowest 10%: ${waitWords(waits.wait.slowest10)}`, value: waitWords(waits.wait.typical) },
-					{ id: 'slowest', label: 'Slowest wait', note: `${clock(waits.wait.slowest.t)} · ${waits.wait.slowest.tokens.toLocaleString()} tokens`, value: waitWords(waits.wait.slowest.ms) }
+					{ id: 'slowest', label: 'Slowest wait', note: `${clock(waits.wait.slowest.t)} · ${waits.wait.slowest.tokens.toLocaleString()} tokens${waits.wait.slowest.paused ? ' · paused or asleep' : ''}`, value: waitWords(waits.wait.slowest.ms) }
 				]
 			: []
 	);
@@ -91,7 +92,7 @@
 
 						<span class="text-caption text-muted-foreground tabular-nums">
 							{#if size.wait}
-								typical {waitWords(size.wait.typical)} · slowest 10% {waitWords(size.wait.slowest10)} · slowest {waitWords(size.wait.slowest.ms)}
+								typical {waitWords(size.wait.typical)} · slowest 10% {waitWords(size.wait.slowest10)} · slowest {waitWords(size.wait.slowest.ms)}{size.wait.slowest.paused ? ' (paused or asleep)' : ''}
 							{:else}
 								none
 							{/if}

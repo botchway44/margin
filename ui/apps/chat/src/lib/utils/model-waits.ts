@@ -3,6 +3,7 @@
 export interface Slowest {
 	ms: number;
 	t: number;
+	paused: boolean;
 	tokens: number;
 }
 
@@ -26,10 +27,10 @@ export interface Waits {
 	wait: WaitSummary | null;
 }
 
-const isRecord = (v: object | null): v is Record<string, object | string | number | null> => v !== null && typeof v === 'object' && !Array.isArray(v);
-const num = (v: object | string | number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const isRecord = (v: object | null): v is Record<string, boolean | object | string | number | null> => v !== null && typeof v === 'object' && !Array.isArray(v);
+const num = (v: boolean | object | string | number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-function summary(v: object | string | number | null | undefined): WaitSummary | null {
+function summary(v: boolean | object | string | number | null | undefined): WaitSummary | null {
 	if (!v || typeof v !== 'object' || !isRecord(v)) return null;
 
 	const slow = v.slowest;
@@ -42,7 +43,7 @@ function summary(v: object | string | number | null | undefined): WaitSummary | 
 	const t = num(slow.t);
 	const tokens = num(slow.tokens);
 
-	return ms === null || t === null || tokens === null ? null : { slowest: { ms, t, tokens }, slowest10, typical };
+	return ms === null || t === null || tokens === null ? null : { slowest: { ms, paused: slow.paused === true, t, tokens }, slowest10, typical };
 }
 
 /** The store's answer, checked field by field (null when it is an error or not the shape expected). */

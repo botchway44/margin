@@ -27,6 +27,8 @@ __all__ = ["KEEP_DAYS", "ModelWaits"]
 
 COMPACT_EVERY = 3600.0
 MAX_ROWS = 200_000
+PAUSED_BELOW = 10.0  # a request that read under this many tokens a second, and waited over PAUSED_AFTER ms, was paused (the Mac slept or the model stopped mid-request), not slow
+PAUSED_AFTER = 10_000.0
 MIN_READING = 20  # a prompt shorter than this gives a noisy speed, so it is left out of the reading speed
 LINE = re.compile(r"print_timing: .*?prompt eval time =\s*([0-9.]+) ms /\s*(\d+) tokens")
 SIZES: list[tuple[str, str, int, float]] = [  # id, label, from (included), to (excluded)
@@ -49,11 +51,17 @@ def percentile(values: list[float], share: float) -> float:
     return round(ordered[low] + (ordered[high] - ordered[low]) * (at - low), 1)
 
 
+def paused(row: Row) -> bool:
+    """A wait far beyond what its size allows: over 10 s at under 10 tokens a second. Left out of typical and slowest 10%, still shown as the slowest, flagged."""
+    return row[2] > PAUSED_AFTER and row[1] / (row[2] / 1000) < PAUSED_BELOW
+
+
 def summary(rows: list[Row]) -> dict:
-    """Typical (median), slowest 10% (90th percentile) and the slowest request with its time and size."""
-    waits = [r[2] for r in rows]
+    """Typical (median) and slowest 10% (90th percentile) of the waits that are not paused (never the average), and the slowest request of all, flagged when paused."""
+    usable = [r for r in rows if not paused(r)] or rows
+    waits = [r[2] for r in usable]
     worst = max(rows, key=lambda r: r[2])
-    return {"typical": percentile(waits, 0.5), "slowest10": percentile(waits, 0.9), "slowest": {"ms": worst[2], "t": worst[0], "tokens": worst[1]}}
+    return {"typical": percentile(waits, 0.5), "slowest10": percentile(waits, 0.9), "slowest": {"ms": worst[2], "t": worst[0], "tokens": worst[1], "paused": paused(worst)}, "paused": len(rows) - len([r for r in rows if not paused(r)])}
 
 
 class ModelWaits:
@@ -169,7 +177,7 @@ class ModelWaits:
         for id_, label, low, high in SIZES:
             part = [r for r in rows if low <= r[1] < high]
             sizes.append({"id": id_, "label": label, "count": len(part), **(summary(part) if part else {})})
-        speeds = [r[1] / (r[2] / 1000) for r in rows if r[1] >= MIN_READING and r[2] > 0]
+        speeds = [r[1] / (r[2] / 1000) for r in rows if r[1] >= MIN_READING and r[2] > 0 and not paused(r)]
         reading = {"fastest": round(max(speeds), 1), "typical": percentile(speeds, 0.5)} if speeds else None
         return {"count": len(rows), "reading": reading, "wait": summary(rows) if rows else None, "sizes": sizes, "window": window}
 
