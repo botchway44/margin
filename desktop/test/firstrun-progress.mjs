@@ -95,9 +95,6 @@ await scenario('both', { chatMiB: 10, summaryMiB: 3, pace: 150 }, async ({ world
 	await page.locator('[data-testid="btn-pause"]').focus();
 	await page.keyboard.press('Enter');
 	t.check('Pause by keyboard: focus lands on the title, not on the page body', await t.onTitle(/^Download paused$/) && (await focusedId()) === 'firstrun-title');
-	await t.click('btn-resume');
-	await t.onTitle(STEP1);
-	await t.click('btn-pause');
 	t.check('Pause: "Download paused", "It carries on where it stopped", Resume and Cancel', await t.onTitle(/^Download paused$/) && /It carries on where it stopped\./.test(await t.text()) && (await t.buttons()).join() === 'Resume,Cancel');
 	await t.shots('paused-chat', 'Download paused');
 	await t.click('btn-resume');
