@@ -42,7 +42,7 @@ const pairs = (file, prefix) => {
 };
 
 test('each README picture comes in a dark and a light version, both under 400 KB', () => {
-	assert.strictEqual(pairs('README.md', 'docs/images/'), 4, 'the README shows four screenshots; the rest live in docs/SCREENSHOTS.md');
+	assert.strictEqual(pairs('README.md', 'docs/images/'), 5, 'the README shows five screenshots (the hero and four in the table); the rest live in docs/SCREENSHOTS.md');
 });
 
 test('docs/SCREENSHOTS.md shows every screenshot as a dark and light pair and is linked from the README', () => {
