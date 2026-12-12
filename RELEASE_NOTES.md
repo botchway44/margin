@@ -15,6 +15,7 @@ Margin is a local AI chat app for your Mac. The model runs on your own computer 
 
 ### Memory
 - **"Learn from my chats" runs once a day, when your model is idle** (no chat for 10 minutes), instead of at a fixed time. After updating you approve the job once more.
+- **A summary tree for long chats.** Margin builds a tree of summaries, so very long chats keep their older parts reachable. Facts a model adds to memory must come with a quote found in the original text, and each project's notes are read only by chats in that project. (The memory benchmark in the repo was run before the tree existed and does not cover it.)
 - The old notes file is read with the hardened reader, and the notes reach a run once.
 - The held block of pins is kept in the settings file instead of the browser's storage.
 - Counting a long chat now sees the whole branch above the window (Context tab, compact button, summary size).
