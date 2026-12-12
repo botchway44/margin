@@ -21,7 +21,8 @@ level per subject, how they like to work. Nothing about it is a surprise:
              text from chats is never sent to an outside writer (Claude, Codex), with allowExternal or without, and there is no silent fallback to another writer. With an outside writer
              chosen the run does not call it: it ends "ok" with a plain sentence (OUTSIDE_ANSWER, shown where the run result is shown) and a line in scheduler.log. Bringing the outside option
              back would be a new decision.
-  when       only while the chat model is idle (ModelGate.is_free, like the pin observer); if it never is, the run says "busy" and the job tries again next time.
+  when       once a day, when the model is idle ("when idle", C-310: the scheduler starts it after 10 quiet minutes, and typing cancels its small-model call); the run itself waits for
+             ModelGate.is_free (like the pin observer); if it never is, the run says "busy" and the job tries again in half an hour.
   every write goes through me_changes.Changes.commit: the 7d version hook keeps the old content, a copy is kept for Undo, and the record says what was added.
 """
 

@@ -53,6 +53,7 @@ describe('schedule tools', () => {
 		const create = buildScheduleToolDefinitions().find((d) => d.function.name === 'schedule_create')!;
 
 		expect(create.function.description).toContain('notify_me');
+		expect(create.function.description).toContain('when idle');
 		expect(JSON.stringify(create.function.parameters)).toContain('when_noticed');
 	});
 
@@ -143,7 +144,7 @@ describe('schedule tool text diet (C-113 PR 7)', () => {
 	});
 
 	it('the long details moved into the help the model gets when it misuses the tool', () => {
-		for (const must of ['*/30 * * * *', '@daily', 'every 2h', 'in 30m', 'at 2026-12-07 09:00', 'get_datetime', '5 minutes', 'when_noticed', 'notify_me', 'access'])
+		for (const must of ['*/30 * * * *', '@daily', 'every 2h', 'in 30m', 'at 2026-12-07 09:00', 'when idle', 'get_datetime', '5 minutes', 'when_noticed', 'notify_me', 'access'])
 			expect(SCHEDULE_HELP).toContain(must);
 
 		expect(JSON.stringify(create())).not.toContain('*/30 * * * *');

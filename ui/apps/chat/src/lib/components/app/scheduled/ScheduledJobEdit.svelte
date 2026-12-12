@@ -23,7 +23,7 @@
 		draftOf,
 		MAX_NAME,
 		MAX_PROMPT,
-		nextRunAt,
+		nextRunLine,
 		pickerToSchedule,
 		scheduleToPicker,
 		validateSchedule,
@@ -41,6 +41,7 @@
 		{ label: 'Every day', value: 'daily' },
 		{ label: 'Weekdays', value: 'weekdays' },
 		{ label: 'Once a week', value: 'weekly' },
+		{ label: 'Once a day, when idle', value: 'idle' },
 		{ label: 'Custom', value: 'custom' }
 	];
 
@@ -76,7 +77,7 @@
 	const scheduleError = $derived(validateSchedule(draft.schedule));
 	const promptError = $derived(!draft.prompt.trim() ? 'The instructions are empty.' : draft.prompt.length > MAX_PROMPT ? `The instructions are longer than ${MAX_PROMPT} characters.` : '');
 	const blocked = $derived(Boolean(scheduleError && 'schedule' in fields) || Boolean(promptError));
-	const next = $derived(nextRunAt(draft.schedule));
+	const nextLine = $derived(nextRunLine(draft.schedule, when));
 
 	function ask(value: boolean) {
 		if (value) {
@@ -180,7 +181,7 @@
 
 							<Input bind:value={picker.cron} data-testid="edit-cron" oninput={setPicker} />
 						</label>
-					{:else}
+					{:else if picker.kind !== 'idle'}
 						{#if picker.kind === 'weekly'}
 							<label class="flex flex-col gap-2 text-body-sm">
 								On which day?
@@ -204,7 +205,7 @@
 						{:else}
 							<p>{describeSchedule(draft.schedule)}</p>
 
-							{#if next}<p class="text-muted-foreground" data-testid="edit-next-run">Next run: {when(next)}</p>{/if}
+							{#if nextLine}<p class="text-muted-foreground" data-testid="edit-next-run">{nextLine}</p>{/if}
 						{/if}
 					</div>
 				</Tabs.Content>

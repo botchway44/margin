@@ -336,3 +336,29 @@ def test_routing_runner_with_multiple_consecutive_calls(tmp_path: Path) -> None:
     
     assert len(agent_calls) == 2
     assert len(consolidation_calls) == 1
+
+def test_ensure_job_moves_the_old_default_to_when_idle_and_voids_approval(tmp_path: Path) -> None:
+    from chatstore.me_job import OLD_SCHEDULE
+
+    book = JobBook(tmp_path / "jobs")
+    sched = Scheduler(book, lambda job, stop: RunResult("ok"), clock=lambda: 1000.0)
+    ensure_job(sched)
+    book.update(CONSOLIDATE_JOB_ID, schedule=OLD_SCHEDULE, approved=True, nextRun=5000.0)
+    assert OLD_SCHEDULE == "0 3 * * *"
+    job = ensure_job(sched)
+    assert job["schedule"] == "when idle" and job["approved"] is False and job["nextRun"] is None
+
+
+def test_ensure_job_keeps_a_schedule_the_person_changed(tmp_path: Path) -> None:
+    book = JobBook(tmp_path / "jobs")
+    sched = Scheduler(book, lambda job, stop: RunResult("ok"), clock=lambda: 1000.0)
+    ensure_job(sched)
+    book.update(CONSOLIDATE_JOB_ID, schedule="0 9 * * *", approved=True, nextRun=5000.0)
+    job = ensure_job(sched)
+    assert job["schedule"] == "0 9 * * *" and job["approved"] is True and job["nextRun"] == 5000.0
+
+
+def test_a_fresh_store_gets_when_idle(tmp_path: Path) -> None:
+    book = JobBook(tmp_path / "jobs")
+    sched = Scheduler(book, lambda job, stop: RunResult("ok"), clock=lambda: 1000.0)
+    assert ensure_job(sched)["schedule"] == "when idle" == CONSOLIDATE_SCHEDULE

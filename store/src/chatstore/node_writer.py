@@ -30,7 +30,7 @@ class NodeWriter:
     write_within: Callable[[list[dict], str, float], str] | None = None  # the same, with a time limit in seconds (the pin observer passes its own deadline so a slow call ends)
 
 
-def local_of(summary_server: OnDemandServer | None, summary_url: str | None, lane: SmallLane | None = None) -> Callable[[], AbstractContextManager[str]] | None:
+def local_of(summary_server: OnDemandServer | None, summary_url: str | None, lane: SmallLane | None = None, label: str = "") -> Callable[[], AbstractContextManager[str]] | None:
     """How to reach the small model: the on-demand server's `use()`, or a fixed URL, or None when none is set up. With a `lane` (small_lane.py) every use is one
     background turn on it: a taken lane raises LaneBusy at once, and a person's own summary cancels the call."""
     if summary_server is not None:
@@ -39,12 +39,12 @@ def local_of(summary_server: OnDemandServer | None, summary_url: str | None, lan
         reach = lambda: nullcontext(summary_url)
     else:
         return None
-    return reach if lane is None else lambda: _in_lane(lane, reach)
+    return reach if lane is None else lambda: _in_lane(lane, reach, label)
 
 
 @contextmanager
-def _in_lane(lane: SmallLane, reach: Callable[[], AbstractContextManager[str]]) -> Iterator[str]:
-    with lane.background(), reach() as url:
+def _in_lane(lane: SmallLane, reach: Callable[[], AbstractContextManager[str]], label: str = "") -> Iterator[str]:
+    with lane.background(label), reach() as url:
         yield url
 
 

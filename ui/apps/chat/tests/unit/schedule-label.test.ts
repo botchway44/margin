@@ -36,6 +36,13 @@ describe('scheduleText', () => {
 	});
 });
 
+describe('scheduleText when idle', () => {
+	it('puts a when-idle schedule in words, in any case', () => {
+		expect(scheduleText('when idle')).toBe('Once a day, when the model is idle');
+		expect(scheduleText('When  Idle')).toBe('Once a day, when the model is idle');
+	});
+});
+
 describe('jobStatusText', () => {
 	const format = () => 'tomorrow';
 	const base = { approved: true, enabled: true, nextRun: 5 };
@@ -47,6 +54,15 @@ describe('jobStatusText', () => {
 		expect(jobStatusText({ ...base, enabled: false }, format)).toBe('Paused');
 		expect(jobStatusText(base, format)).toBe('Next run tomorrow');
 		expect(jobStatusText({ ...base, nextRun: null }, format)).toBe('Finished');
+	});
+
+	it('says "when the model is idle" for a when-idle job, and not before its time', () => {
+		const idle = { ...base, schedule: 'when idle' };
+
+		expect(jobStatusText({ ...idle, nextRun: 5 }, format, 10)).toBe('Next run when the model is idle');
+		expect(jobStatusText({ ...idle, nextRun: 50 }, format, 10)).toBe('Next run after tomorrow, when the model is idle');
+		expect(jobStatusText({ ...idle, approved: false }, format, 10)).toBe('Waiting for your approval');
+		expect(jobStatusText({ ...idle, nextRun: null }, format, 10)).toBe('Finished');
 	});
 });
 

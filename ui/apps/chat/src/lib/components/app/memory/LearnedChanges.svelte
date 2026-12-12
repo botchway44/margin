@@ -149,7 +149,7 @@
 
 		{#if !run && !pending.length}
 			<p class="text-body-sm text-muted-foreground" data-testid="learned-empty">
-				Nothing has been learned from your chats yet. Once the "Learn from my chats" task is approved on the Scheduled page it looks at the notes of the chats you used in the last 14 days, once a day.
+				Nothing has been learned from your chats yet. Once the "Learn from my chats" task is approved on the Scheduled page it looks at the notes of the chats you used in the last 14 days, once a day, when the model is idle.
 			</p>
 		{/if}
 

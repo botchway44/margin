@@ -4,6 +4,7 @@ import {
 	draftOf,
 	needsReapproval,
 	nextRunAt,
+	nextRunLine,
 	pickerToSchedule,
 	scheduleToPicker,
 	validateSchedule,
@@ -121,5 +122,24 @@ describe('needsReapproval (mirrors the store fingerprint)', () => {
 		expect(changeSummary(job, {})).toBe('none');
 		expect(changeSummary(job, { report: 'never' })).toBe('settings');
 		expect(changeSummary(job, { prompt: 'x', report: 'never' })).toBe('approval');
+	});
+});
+
+describe('when idle', () => {
+	it('round-trips through the picker and is a valid schedule', () => {
+		expect(scheduleToPicker('when idle').kind).toBe('idle');
+		expect(pickerToSchedule({ ...scheduleToPicker('when idle') })).toBe('when idle');
+		expect(validateSchedule('when idle')).toBeNull();
+		expect(validateSchedule('When  Idle')).toBeNull();
+		expect(validateSchedule('when idle now')).not.toBeNull();
+		expect(nextRunAt('when idle', 1000)).toBe(1000);
+	});
+});
+
+describe('nextRunLine', () => {
+	it('says when a when-idle job starts, never a time', () => {
+		expect(nextRunLine('when idle', () => 'T', 1000)).toBe('Starts when the model is idle');
+		expect(nextRunLine('every 1h', () => 'T', 1000)).toBe('Next run: T');
+		expect(nextRunLine('nonsense', () => 'T', 1000)).toBeNull();
 	});
 });

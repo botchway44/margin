@@ -60,6 +60,8 @@ test('it lists what the job may use, generically: by the store\'s label, and wha
 });
 
 test('schedule in words for exact shapes, the raw text otherwise; report in words', () => {
+	assert.equal(whenText('when idle'), 'Once a day, when the model is idle');
+	assert.equal(whenText('When  Idle'), 'Once a day, when the model is idle');
 	assert.equal(whenText('0 */2 * * *'), 'Every 2 hours');
 	assert.equal(whenText('every 1h'), 'Every hour');
 	assert.equal(whenText('30 8 * * *'), 'Every day at 08:30');

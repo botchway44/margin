@@ -1653,15 +1653,16 @@ def main() -> None:
             chats_db.close()
         from .me_consolidate import MeConsolidation, chat_allowed
         from .me_owner import owner_words, pin_texts
-        from .me_job import RoutingRunner
+        from .me_job import LEARN_LABEL, RoutingRunner, wire_idle
 
         owner_said = owner_words(lambda conv: chat_store.query("messages", "convId", "eq", conv), pin_texts(dirs))
         consolidation = MeConsolidation(dirs, lambda cutoff: chat_store.query("conversations", "lastModified", "gte", cutoff), lane.when_free(gate.is_free),
-                                        lambda: make_writer(providers, local_of(on_demand, args.summary_url, lane)), providers, chat_allowed(prefs_book.all), owner_said)  # the built-in "Learn from my chats" job (me_job.py)
+                                        lambda: make_writer(providers, local_of(on_demand, args.summary_url, lane, label=LEARN_LABEL)), providers, chat_allowed(prefs_book.all), owner_said)  # the built-in "Learn from my chats" job (me_job.py)
         scheduler = Scheduler(job_book, RoutingRunner(AgentRunner(args.agent_url, connectors=connectors, catalog=catalog, gate=gate, system_tools={CATCHUP_KIND: catchup_tools}), consolidation),
                               Updates(home / "updates.json", fallback=fallback_for(home, send_notification)), tasks=TaskBook(home / "tasks.json"), catalog=catalog)
         catchup_tools.bind(scheduler)
         scheduler.model_state = lambda: gate.health.check()["state"]
+        wire_idle(scheduler, gate, lane)  # "when idle" jobs (Learn from my chats) start when the model is idle and stop when the person types
         scheduler.start()
     server_watcher = Launchd(log_dir=Path(args.log_dir), env={**{k: os.environ[k] for k in ("MARGIN_DATA_DIR",) if k in os.environ}, **({"STORE_PORT": str(args.port)} if args.port != 8124 else {})})
     activity = ModelActivity(args.agent_url, path=Path(args.log_dir) / "model-activity.log")

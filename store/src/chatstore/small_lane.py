@@ -33,6 +33,7 @@ class NobodyWaiting(Exception):
 @dataclass(frozen=True)
 class Hold:
     foreground: bool
+    label: str = ""  # who holds it, for cancel_background (only "Learn from my chats" sets one)
     cancel: threading.Event = field(default_factory=threading.Event)  # set when a person's call needs the lane: the holder's call stops
 
 
@@ -54,12 +55,19 @@ class SmallLane:
         return lambda: not self.busy() and free()
 
     @contextlib.contextmanager
-    def background(self) -> Iterator[Hold]:
+    def background(self, label: str = "") -> Iterator[Hold]:
         with self._changed:
             if self._holder is not None:
                 raise LaneBusy("the small model is busy with another job")
-            hold = self._holder = Hold(False)
+            hold = self._holder = Hold(False, label)
         yield from self._run(hold)
+
+    def cancel_background(self, label: str) -> None:
+        """Stop the background holder that took the lane under this label (never a person's own call, never another label)."""
+        with self._changed:
+            holder = self._holder
+            if holder is not None and not holder.foreground and label and holder.label == label:
+                holder.cancel.set()
 
     @contextlib.contextmanager
     def foreground(self, wait: float = FOREGROUND_WAIT_SECONDS, gone: Callable[[], bool] | None = None) -> Iterator[Hold]:
