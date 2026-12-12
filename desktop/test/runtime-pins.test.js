@@ -166,3 +166,17 @@ test('a cached file with the wrong sha256 is thrown away, never unpacked', { ski
 	assert.deepEqual(fs.readdirSync(cache).filter((f) => f.endsWith('.part')), [], 'no half-downloaded file is left behind');
 	fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('stage-runtime.sh leaves no __pycache__ behind after it runs the staged Python', () => {
+	const lines = fs.readFileSync(path.join(SCRIPTS, 'stage-runtime.sh'), 'utf8').split('\n');
+	const at = (re) => lines.map((l, i) => (re.test(l) ? i : -1)).filter((i) => i >= 0);
+	const runs = at(/"\$RT\/python\/bin\/python3"/);
+	const sweeps = at(/find "\$RT\/python" -name __pycache__ -type d -prune -exec rm -rf/);
+	const firstRun = Math.min(...runs);
+
+	assert.ok(runs.length >= 2, 'the script runs the staged Python (import check and version listing)');
+	const env = at(/^export PYTHONDONTWRITEBYTECODE=1/);
+
+	assert.ok(env.length === 1 && env[0] < firstRun, 'PYTHONDONTWRITEBYTECODE=1 must be exported before the first Python run');
+	assert.ok(sweeps.length >= 1 && Math.max(...sweeps) > Math.max(...runs), 'the __pycache__ sweep must come after the last Python run');
+});
