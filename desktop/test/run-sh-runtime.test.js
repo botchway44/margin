@@ -17,7 +17,7 @@ function fakeProgram(file, log, body = '') {
 }
 
 // a fake python3: answers datadir.py --print like the real one (the data folder), logs everything else
-const FAKE_PY = (data, log) => `echo "$0 $*" >> "${log}"\ncase "$*" in *--print*) echo "${data}"; exit 0;; *--store-port*) exit 0;; esac`;
+const FAKE_PY = (data, log) => `echo "$0 $*" >> "${log}"\necho "$0 $* BYTECODE=\${PYTHONDONTWRITEBYTECODE:-unset}" >> "${log}.bytecode"\ncase "$*" in *--print*) echo "${data}"; exit 0;; *--store-port*) exit 0;; esac`;
 
 function setup(c) {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), 'margin-runsh-'));
@@ -187,4 +187,22 @@ test('run.sh names python3 and uv in one place each: the default and the old sto
 	assert.ok(!/\bpython3\b/.test(rest), `a bare python3 is called in run.sh: ${(rest.match(/.*\bpython3\b.*/) || [''])[0]}`);
 	assert.equal((code.match(/"\$PY"(?: -s)? "\$DATADIR_PY"/g) || []).length, 2, 'both datadir.py calls (the move and --print) must use $PY');
 	assert.equal((rest.match(/\buv run\b/g) || []).length, 1);
+});
+
+// C-313: the bundled Python must never write __pycache__ into the signed app (it broke `codesign --verify --deep --strict` after a launch).
+// Every call of the bundled Python (datadir.py, the store, the llama-server profile) must see PYTHONDONTWRITEBYTECODE=1.
+test('C-313: every call of the bundled Python runs with PYTHONDONTWRITEBYTECODE=1', (c) => {
+	const t = setup(c);
+
+	bundle(t);
+	for (const only of ['model', 'store']) {
+		const r = run(t, only, { MARGIN_RUNTIME: t.rt });
+
+		assert.equal(r.status, 0, r.stderr);
+	}
+	const calls = fs.readFileSync(`${t.log}.bytecode`, 'utf8').split('\n').filter(Boolean);
+
+	assert.ok(calls.length >= 3, `expected datadir.py (twice) and the store: ${calls.join(' | ')}`);
+	assert.ok(calls.some((l) => l.includes('chatstore.server')), 'the store call was not seen');
+	for (const l of calls) assert.ok(l.endsWith('BYTECODE=1'), `bundled Python ran without PYTHONDONTWRITEBYTECODE=1: ${l}`);
 });
