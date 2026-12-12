@@ -8,7 +8,7 @@ The old wireframe, slice table, risks, open questions and stale-copy list are in
 
 Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`.
 
-Owner request (2026-12-09), verbatim, with his bracketed note about the picture he pasted:
+Maintainer request (2026-12-09), verbatim, with his bracketed note about the picture he pasted:
 
 > "can we build something that can let me see whats in the context like this [Claude desktop's side panel 'Context': a stacked colour bar '26% used 103.1K / 400K', 'Auto-compact at Auto (400K)' picker, then rows with colour square, name, tokens, percent: Messages, MCP tools, System tools, System prompt, Skills, MCP server instructions, Custom agents, Autocompact buffer, Free space, deferred tools, expandable lists (MCP tools 32, etc.), 'Compacted Nov 29'; also above it an Environment block: folder, branch, Instructions, Memory] so on the side bar like this too if it makes sense. i know llama has one already but i want us to extend and add more of the details. like what is using from the memory tree or memory everything you think useful i can get".
 
@@ -36,7 +36,7 @@ The first screen is a list of labels with one short line each. Everything else i
 | Row | What it is | Why it helps |
 |---|---|---|
 | Headline bar | The prompt the NEXT message would send, by part, out of `n_ctx` | See at once what takes the room |
-| Compacts by itself at | A picker: 60%, 70%, 80% or Off (owner answer Q2). It writes the same setting as Settings, Summaries (`compactionAuto`, `compactionAutoAt`) | Know when the chat will be summarised |
+| Compacts by itself at | A picker: 60%, 70%, 80% or Off (maintainer answer Q2). It writes the same setting as Settings, Summaries (`compactionAuto`, `compactionAutoAt`) | Know when the chat will be summarised |
 | Environment | Opened folder, git branch, and the AGENTS/CLAUDE/README names that went into the description | Which folder and house rules the model got |
 | System prompt | The default principles or the person's own | A big own prompt is a hidden cost |
 | Memory notes | Me, project, this chat, and job notes in a run chat. Opens a screen (3.2) | What the model knows about you and this chat |
@@ -54,7 +54,7 @@ The first screen is a list of labels with one short line each. Everything else i
 
 ### 3.2 Screens one tap away (a back arrow at the top)
 
-Each is a plain list: label, one short line, tokens. A row with its own page elsewhere goes there. Nothing expands inline, except the Pins fold that the owner asked for in C-205.
+Each is a plain list: label, one short line, tokens. A row with its own page elsewhere goes there. Nothing expands inline, except the Pins fold that the maintainer asked for in C-205.
 
 - **Built, Memory:** one row per scope with its size, then "Notes read 1 of 2 this run. Exact-words lookups 0 of 1." and the stored parts the model opened. Names and sizes only. A file opens the Memory page.
 - **Built, Next to drop:** "Oldest first" and "Biggest tool results", by name, when and size. ("Last compacted" is only the caption line in 3.1, not a screen.)
@@ -80,7 +80,7 @@ Before the first reply, "used" is the would-be request from the parts. After a r
 ### 5.1 Desktop
 
 - The tab `context` is shown for every chat route. On any other page it says "Open a chat to see what is in its prompt." The shortcut is `panel-context` (Alt+Cmd+6).
-- Clicking the gauge opens the side panel on this tab, and the old popover is gone (owner answer Q1). Compact moves to the tab header.
+- Clicking the gauge opens the side panel on this tab, and the old popover is gone (maintainer answer Q1). Compact moves to the tab header.
 - `ContextView.svelte` (in `UI/components/app/context/`) is the one component, used by the tab and the phone drawer.
 
 ### 5.2 Phone and narrow windows
@@ -95,7 +95,7 @@ A phone has no side panel. Tapping the gauge opens the drawer with the same `Con
 ## 6. Privacy
 
 - The tab shows only what the model of THIS chat receives, plus names, paths and counts. Never another chat's or workspace's notes.
-- No text previews for tool results of private tools or for connector lines (they can name accounts): only name and token count (owner answer Q5).
+- No text previews for tool results of private tools or for connector lines (they can name accounts): only name and token count (maintainer answer Q5).
 - Section texts go only to the local model server (`/tokenize`), which gets the same text in the request anyway. Logs hold counts only.
 
 ## 7. Slices
@@ -117,7 +117,7 @@ The tests are `store/tests/test_context_parts.py`, `ui/apps/chat/tests/unit/cont
 - **The parts never add up exactly** because of the chat template. The "Formatting" row is the honest remainder.
 - **`/apply-template` may not take `tools`** on some llama.cpp builds. The tool count then says "about".
 
-## 9. Owner answers (2026-12-09)
+## 9. Maintainer answers (2026-12-09)
 
 - **Q1:** clicking the gauge opens the Context tab, and the popover goes.
 - **Q2:** a PICKER (60/70/80%, Off) in the panel, not a plain line. It must write the same setting as the existing compaction setting: one source of truth, no second copy.

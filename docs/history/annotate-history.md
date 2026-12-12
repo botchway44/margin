@@ -2,7 +2,7 @@
 
 The plan is [docs/plans/annotate.md](../plans/annotate.md). This page keeps the plan as it stood before C-283, so the new plan can be short: what was planned before the slices were built, with the file lists, wireframes, test plans, measuring brief and risks.
 
-Word for word: the old sections 1 to 11 and the old section 13 (items 1 to 6), copied from the plan as it stood on main before C-283 (the 398-line file). Only their headings changed: each is one level lower and starts with "Old section". The old section 12 (owner answers, all seven rows including 2a) is at the end of this page, also word for word. The header lines (status, owner request) and the naming note at the end of the old file are in the plan, not here.
+Word for word: the old sections 1 to 11 and the old section 13 (items 1 to 6), copied from the plan as it stood on main before C-283 (the 398-line file). Only their headings changed: each is one level lower and starts with "Old section". The old section 12 (maintainer answers, all seven rows including 2a) is at the end of this page, also word for word. The header lines (status, maintainer request) and the naming note at the end of the old file are in the plan, not here.
 
 Not word for word: nothing. The new plan is a rewrite and a shortening of these sections, in the plan's own words. The old wording of everything is here.
 
@@ -32,7 +32,7 @@ One shared **Mark up** layer sits on top of any picture-like surface. The person
 | Image size cap | `utils/cap-img-size.ts` `capImageDataURLSize(url, maxMegapixels)`; setting `maxImageMPixels`, **default 0 (no cap)** | We will call it ourselves with a cap for annotated pictures (4.3). |
 | Token cost guess | `constants/compaction.constants.ts:43` `TOKENS_PER_IMAGE: 1000` | The app assumes 1000 tokens per image. We must measure (4.3). |
 | "Answer opens a chat" | `desktop/test/answer-opens-chat.mjs`; `conversationsStore.createConversation(undefined, draft)` at `stores/conversations/index.svelte.ts:350` takes `draft?: { message: string; files: ChatUploadedFile[] }` and calls `draftMessagesStore.saveDraftMessage(id, message, files)` (line 399) | **This is the exact hook.** A new chat that already holds a message and attached files, waiting in the box, exists today. Send is `createConversation(undefined, {message, files})` then `goto(RouterService.chat(id))`. |
-| Vision | `run.sh:68,165` adds `--mmproj` when `mmproj*.gguf` sits next to the model. The owner's folder has `mmproj-Qwen4-35B-A3B-Q8_0.gguf` | Images are on for the owner. If there is no mmproj, we hide Send and say why (6.4). |
+| Vision | `run.sh:68,165` adds `--mmproj` when `mmproj*.gguf` sits next to the model. The maintainer's folder has `mmproj-Qwen4-35B-A3B-Q8_0.gguf` | Images are on for the maintainer. If there is no mmproj, we hide Send and say why (6.4). |
 | Prompt budget | `docs/plans/gpu-offload.md`: prefix cache, tool list frozen per chat, images are expensive | An image is part of the user message (after the cached prefix), so it does not break the prefix. It still costs prompt time, so we cap it. |
 | Privacy | `store/src/chatstore/privacy.py`: tool output of a private connector is kept out of notebook/episodes/traces | A mark-up send is a **user message**, not tool output. See 7. |
 | Shared UI | `misc/ActionButton`, `Hint`, `DisclosureTrigger`, `StatusDot`, `Loadable`, `LoadError`, `Skeleton*` | We use these. No hand-rolled copies. |
@@ -150,7 +150,7 @@ Rules:
 | A chat (an image attachment in a chat, or the side panel while a chat is open) | **Adds to that chat**: the picture is attached and the notes typed into THAT chat's message box (`draftMessagesStore.saveDraftMessage(chatId, message, files)`), then focus. | The person was already talking about it. A new chat would lose the conversation. |
 | Home, Files tab with no chat open, any non-chat page | **New chat** via `conversationsStore.createConversation(undefined, {message, files})`, then `goto(RouterService.chat(id))` (history entry pushed so Back works). | Matches "answers open a chat". |
 
-Either way: the model is NOT called until the person presses Send (the message box is the last step, so a person can edit; this is the owner's "ready to send or edit"). The reply stays in that chat. Existing text already in the box is kept; the notes are added under it.
+Either way: the model is NOT called until the person presses Send (the message box is the last step, so a person can edit; this is the maintainer's "ready to send or edit"). The reply stays in that chat. Existing text already in the box is kept; the notes are added under it.
 
 "Send" button label: **Send to the model**, with a paper-plane icon (`ActionButton`). After it is pressed the Mark up view closes and the chat is on screen. Closing and Back must always work (AGENTS.md Back rule); the marks are kept in the store for the session so Back returns to them (Zeigarnik: leaving mid-way does not lose work), and are dropped on an explicit Close/Discard or app quit.
 
@@ -168,12 +168,12 @@ There is no confirmation dialog: the chat box is the confirmation.
 - The app assumes `TOKENS_PER_IMAGE = 1000` (`compaction.constants.ts:43`). The real cost depends on the vision projector: for Qwen-VL-family models it is about (width/28) x (height/28) per image, so a 1280x800 picture is roughly 1,300 tokens and a 1920x1080 about 2,600. I could NOT find a measured number for the Qwen4 projector in `docs/` or `docs/plans/gpu-offload-bench/` (the bench ran with "no vision file", `gpu-offload.md` line 9). So this is an estimate, not a fact.
 - **Cap v1: longest side 1568 px and at most 1.3 megapixels, PNG.** This keeps a screenshot readable (body text on a 1440 px page stays legible when scaled to 1568) and bounds the cost near 1.7k tokens by the Qwen-VL formula. Make the cap a constant in `constants/annotate.constants.ts` (`ANNOTATE_MAX_MP = 1.3`), applied only to annotated pictures, so the global `maxImageMPixels` default of 0 is untouched.
 - **PDF sends:** at most 4 pages at once by default (about 7k tokens worst case); more pages ask the person (step 3) and show "about N tokens" using the measured constant.
-- **Slice 1 definition of done includes the measurement.** The builder starts a throwaway llama-server on port 8561 (never :8123/:8124, never `~/.margin`) with the owner's Qwen4 model and `mmproj-Qwen4-35B-A3B-Q8_0.gguf` under `~/.margin-tools/heavy.sh`, sends 3 pictures (640x400, 1280x800, 1568x980) and reads `prompt_tokens` from the usage block. If the heavy lock cannot be taken or memory is short, use the small model at `~/.lmstudio/models/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF` (`Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf` plus `mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf`) and state clearly that it is the 3B number. The measured cost per megapixel goes into `docs/PERFORMANCE.md`, and `TOKENS_PER_IMAGE` is corrected if wrong (it drives compaction, so a wrong value matters).
+- **Slice 1 definition of done includes the measurement.** The builder starts a throwaway llama-server on port 8561 (never :8123/:8124, never `~/.margin`) with the maintainer's Qwen4 model and `mmproj-Qwen4-35B-A3B-Q8_0.gguf` under the heavy-run lock script, sends 3 pictures (640x400, 1280x800, 1568x980) and reads `prompt_tokens` from the usage block. If the heavy lock cannot be taken or memory is short, use the small model at `~/.lmstudio/models/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF` (`Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf` plus `mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf`) and state clearly that it is the 3B number. The measured cost per megapixel goes into `docs/PERFORMANCE.md`, and `TOKENS_PER_IMAGE` is corrected if wrong (it drives compaction, so a wrong value matters).
 - Measure prompt speed too (images are read at the prompt rate): write ms for one marked-up picture on the real model next to the cap.
 
 ### Old section 5. Per surface
 
-Ship order: image (1) -> Browser (2) -> PDF (3) -> files/text (4) -> window region (5). Reason: image proves the layer and the send flow with the least new code; the Browser is the owner's first named want; the rest reuse both.
+Ship order: image (1) -> Browser (2) -> PDF (3) -> files/text (4) -> window region (5). Reason: image proves the layer and the send flow with the least new code; the Browser is the maintainer's first named want; the rest reuse both.
 
 #### Old section 5.1 Margin Browser (slice 2)
 
@@ -246,7 +246,7 @@ Text is not a picture. Do not draw on it. Instead render the file with a **selec
 | Delete | Deleting the chat message deletes the attachment (existing). A saved copy is deleted like any file in the Files tab. Discard in Mark up drops the unsent marks from memory. |
 | Does anything leave the Mac? | No. The model is local (llama-server on 127.0.0.1). No upload, no cloud call, no analytics. |
 | Signed-in page captures | The picture and quoted text become a normal **user message**, owned and visible to the person, in their own chat. They are NOT tool output, so `privacy.py` (which guards **tool results and arguments**) does not apply to the message itself. But the browser tool's own `browser_screenshot` results are private by connector rule and stay so; we do not route the capture through a tool, so there is no way for it to leak into the notebook through a tool path. |
-| Notebook, episodes, traces, "learning notes" | The message text is a user message like any other, so the existing rules for user messages apply. **Decided by the owner (Q3, 2026-12-08): no special treatment.** The data and the model are local and he trusts the model with it, so a signed-in page capture is an ordinary user message: no `private=true` tag, no exclusion from notebook or learning notes. (Build nothing for this.) |
+| Notebook, episodes, traces, "learning notes" | The message text is a user message like any other, so the existing rules for user messages apply. **Decided by the maintainer (Q3, 2026-12-08): no special treatment.** The data and the model are local and he trusts the model with it, so a signed-in page capture is an ordinary user message: no `private=true` tag, no exclusion from notebook or learning notes. (Build nothing for this.) |
 | Logs | Never log the picture, `covered` text or notes. Log only counts ("3 marks, 1 page, 412 KB"). |
 
 ### Old section 8. UI placement and wireframes
@@ -361,7 +361,7 @@ Respect `tracker/concurrency.json`-style limits: **one builder at a time for the
 
 | # | Slice | Files (new unless noted) | Tests (RED first) | Size | Parallel? |
 |---|---|---|---|---|---|
-| 1 | **Layer + images + send + measure** (the owner can try it end to end) | `annotate/*`, `utils/annotate/{model,flatten,compose,send}.ts`, `constants/annotate.constants.ts`, `stores/annotate.svelte.ts`; edit `ChatAttachmentsPreview*` and `FileViewer.svelte` (a Mark up button); `docs/PERFORMANCE.md` (measured image cost) | vitest: model (add/move/delete/renumber/undo), compose (quoting, hostile text, clipping, 30-mark cap), flatten (size cap, mark pixels at known fractions via a canvas test); Electron `desktop/test/annotate-image.mjs`: attach image in a chat -> mark -> Send -> box holds the picture and the text, chat's model NOT yet called, then send with a stub model and assert a message with an `image_url` part; four widths | medium (~900 lines incl. tests) | alone first |
+| 1 | **Layer + images + send + measure** (the maintainer can try it end to end) | `annotate/*`, `utils/annotate/{model,flatten,compose,send}.ts`, `constants/annotate.constants.ts`, `stores/annotate.svelte.ts`; edit `ChatAttachmentsPreview*` and `FileViewer.svelte` (a Mark up button); `docs/PERFORMANCE.md` (measured image cost) | vitest: model (add/move/delete/renumber/undo), compose (quoting, hostile text, clipping, 30-mark cap), flatten (size cap, mark pixels at known fractions via a canvas test); Electron `desktop/test/annotate-image.mjs`: attach image in a chat -> mark -> Send -> box holds the picture and the text, chat's model NOT yet called, then send with a stub model and assert a message with an `image_url` part; four widths | medium (~900 lines incl. tests) | alone first |
 | 2 | **Browser** | `LiveBrowser.svelte` (Mark up button, freeze/restore), `desktop/browser/controller.js` (`marksContext`, `fullPage`), `browser/page_script.js` (context function), `annotate/browser-surface.ts` | node test for `marksContext` on a fixture page; Electron `annotate-browser.mjs` on a local fixture page (never a real site): freeze, mark, Send, live view restored and not reloaded; text under mark equals the fixture's text; password-page notice | medium | after 1 |
 | 3 | **PDF** (built, C-199) | `side-panel/PdfViewer.svelte`, `utils/annotate/pdf-page.ts`; edit `FileViewer.svelte`, `ChatAttachmentsPreviewCurrentItemPdf.svelte` | vitest on text-under-mark with the fixture `tests/stories/fixtures/assets/example.pdf`; Electron `annotate-pdf.mjs`: marks on pages 1 and 2, zoom change keeps fractions, send page 2 only | medium | with 2 if memory allows (different files), recommended serial |
 | 4 | **Text/markdown/code files (range notes)** | `annotate/TextMark.svelte`, `compose` additions | vitest compose for ranges; Electron: keyboard-only note on a selection (8.1) | small | with 3 |
@@ -378,7 +378,7 @@ Each slice also updates `docs/UI-CHANGES.md` (one short section "Mark up") and, 
 | Image tokens bigger than the estimate (a 1000-token guess is used by compaction) | Measure in slice 1 and fix the constant. A cap on size, a cap of 4 PDF pages. |
 | Whole-page capture is heavy/unreliable in a native view | Default is the visible viewport; whole page behind an overflow item, height-capped, with a visible "scaled down" note. |
 | Hostile text on a page ends up in the message | Quoted-as-data block, clipped, closing line, a unit test with injection text. No text goes to the system message. |
-| Private page data kept in learning/notebook | Q3. DECIDED by the owner: no special private tagging. |
+| Private page data kept in learning/notebook | Q3. DECIDED by the maintainer: no special private tagging. |
 | Drawing eats scroll on touch | `touch-action: none` only while a drawing tool is selected. |
 | A "whole screen" capture sneaks in later | Own-window IPC only, tested to refuse anything else, no `desktopCapturer`. |
 | Memory: Mark up holds a full-size bitmap | One surface open at a time; release the bitmap on close; PDF renders one page; cap before keeping the flatten. |
@@ -388,13 +388,13 @@ Each slice also updates `docs/UI-CHANGES.md` (one short section "Mark up") and, 
 ### Old section 13. Definition of done (every slice)
 
 1. RED tests shown first; then green with the numbers in the PR body.
-2. Electron spec at 1440, 1024, 768, 390, off-screen, throwaway data folder and ports (never :8123/:8124, never the owner's profile); screenshots read by the builder; no horizontal overflow.
+2. Electron spec at 1440, 1024, 768, 390, off-screen, throwaway data folder and ports (never :8123/:8124, never the maintainer's profile); screenshots read by the builder; no horizontal overflow.
 3. `npx vitest run --project=unit`, `svelte-check` 0 errors, `scripts/typecheck.sh` baselines not grown; no `any`, no escape hatches; files under about 300 lines.
 4. PR body ends "Same pattern elsewhere: fixed / logged as C-nn" and lists the siblings checked (any other image viewer, any other attachment preview, any other toolbar).
 5. Servers started are stopped by PID; worktree removed after merge.
 6. Not verified is listed only if physically impossible.
 
-## Old section 12. Owner answers (2026-12-09)
+## Old section 12. Maintainer answers (2026-12-09)
 
 | # | Decision |
 |---|---|

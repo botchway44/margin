@@ -46,7 +46,7 @@ Read on `origin/main` at 3ecd00da (2026-12-11). Total 6,530 lines in 35 files. "
 | `RELEASE.md` | 112 | Build a release, pipeline diagram | zero-setup plan, INSTALL | Scripts it names all exist [`scripts/release.sh`, `release_scan.py`]. Not checked further |
 | `SCHEDULED-JOBS.md` | 210 | Tasks on a timer, approval, access, job folder | SECURITY (approval), dynamic-tools, connectors, memory-v2 job folder, job-folder plan | Test list names real files [all exist]; "What is tested" ends in a "Not verified" about the banner (physically unverifiable, keep) |
 | `SECURITY.md` | 65 | Where data is kept, what asks first, known limits, trust diagram | Everything in UI-CHANGES "Tools, approval and safety", shell-fence, workspaces 6.1, C-184 | Content is mostly current [default `folder`, `margin-google`, `POST /api/shell/run`, `read_channel.py` all checked]. Problem is form: one 5,214-char "Known limits" bullet (line 60) is a review report. Line 6 says "This page is a map" and then holds the full rules, so it repeats instead of linking |
-| `SKELETON-AUDIT.md` | 67 | Why the owner saw no skeleton, what was built (C-71) | AGENTS section 4 (skeleton rule is written there in full) | A point-in-time audit; the rule is also in AGENTS |
+| `SKELETON-AUDIT.md` | 67 | Why the maintainer saw no skeleton, what was built (C-71) | AGENTS section 4 (skeleton rule is written there in full) | A point-in-time audit; the rule is also in AGENTS |
 | `UI-CHANGES.md` | 782 | Everything changed since the fork, 61 headings, in the order it happened | AGENTS (settings autosave, approval, skeleton, colour), SECURITY (folder rules), memory-v2, connectors, context-panel, annotate, workspaces | See next section: contradicts SECURITY and itself, test counts old, first-person notes |
 | `WATCHER.md` | 73 | The login item that keeps the store running, restart diagram | `desktop/store-keeper.js` comments, AGENTS C-187 | Not checked |
 | `google-connector.md` | 91 | Connect Google, read-only | connectors plan 4.3 | Not checked |
@@ -64,7 +64,7 @@ Read on `origin/main` at 3ecd00da (2026-12-11). Total 6,530 lines in 35 files. "
 | `plans/needs-you.md` | 212 | Urgent updates stay on Home (C-204) | HOME-AND-TASKS, UI-CHANGES | "Status: plan." [`needs_you.py`, `test_needs_you.py` and PRs #176, #183, #187 on main: built] |
 | `plans/pins.md` | 203 | Pins by hand and automatic (C-178) | memory-v2 slices 6/7, UI-CHANGES "Pins" | Header status is accurate (P1 to P5, P7 built) [`pins.py`, `autopins.py`, `pin_observer.py`] |
 | `plans/shell-fence.md` | 368 | Fence the shell with a macOS sandbox (C-166, C-207) | SECURITY, UI-CHANGES "Approve tool calls", DEVELOPMENT | "Plan only: no app code in this PR", and "Code read at 6312350". Slices S1 to S14 are built [`fence_*.py`, `shell_routes.py`, `llama_profile.py`, `link_scan.py`, `DEFAULT_TOOL_APPROVAL = 'folder'`]. Section 10.1 holds exact signatures that the code now shows. Line 352 is a 7,545-char review report |
-| `plans/workspaces.md` | 499 | Workspaces and projects, duplicate audit, one tree, migration | memory-v2 3.x, SECURITY "What is stored where", UI-CHANGES "Projects" | "Plan only", "PR #102 ... open, not merged". Built (W1 to W6 sections 14 to 18, `workspaces.py`, `workspaces_migrate.py`). Two sections are numbered 18. "Real listing, 2026-12-09" of the owner's data folder is a one-day snapshot |
+| `plans/workspaces.md` | 499 | Workspaces and projects, duplicate audit, one tree, migration | memory-v2 3.x, SECURITY "What is stored where", UI-CHANGES "Projects" | "Plan only", "PR #102 ... open, not merged". Built (W1 to W6 sections 14 to 18, `workspaces.py`, `workspaces_migrate.py`). Two sections are numbered 18. "Real listing, 2026-12-09" of the maintainer's data folder is a one-day snapshot |
 | `plans/zero-setup-first-run.md` | 164 | Zero-setup first run (C-90) and release gate (C-91) | INSTALL, RELEASE | "Plan only. Nothing here is built yet." [`scripts/release.sh`, `release_scan.py`, `desktop/firstrun/`, downloads API, "Bundle the runtime inside Margin.app (C-90 PR 1)" on main] |
 
 (Non-markdown folders under `docs/plans/`: `qwen/`, `gpu-offload-bench/`. They are bench data and scripts, out of scope here.)
@@ -102,14 +102,14 @@ Each step is its own PR with "Stale copies updated" and "Same pattern elsewhere"
    - Cut: signatures in 10.1 the code already shows.
    - Fix status line to "built (S1 to S14); open: C-269".
 4. **plans/memory-v2.md** (746) and **ARCHITECTURE-MEMORY.md** (244) together.
-   - memory-v2 keep: owner requirements, tree/ledger/notes design reasons, limits and why (7.1), privacy (11). Move: slice "as built", harness results (12.x), audit items 9.x, section 16. Cut: layout text the code and `limits.py` show.
+   - memory-v2 keep: maintainer requirements, tree/ledger/notes design reasons, limits and why (7.1), privacy (11). Move: slice "as built", harness results (12.x), audit items 9.x, section 16. Cut: layout text the code and `limits.py` show.
    - ARCHITECTURE-MEMORY keep: the pictures and the "four things that surprise people". Replace the `file:line` column with function names (lines rot; checked above). Fix 85/70 trimming.
 5. **plans/workspaces.md** (499): keep sections 1, 4, 6, 9 (design and migration reasons); move the duplicate audit listing, section 2 snapshot, sections 14 to 18; fix duplicate "18".
 6. **NOTEBOOK.md**: keep "How it works" and the picture; move all eval tables (lines about 54 to 188) to `docs/history/`.
 7. **Plans marked "plan only" that are built**: dynamic-tools, connectors, C-184, gpu-offload, zero-setup-first-run, needs-you, context-panel (status line). First fix the status line in one small PR (cheap, high value); then per plan keep decisions, move slices and review notes, cut what code shows (dynamic-tools phases, connectors wireframes for built pages).
-8. **annotate.md** (398): keep sections 1, 3.2/3.5 (data model, flatten), 4 (send rule), 7 (privacy), 12 (owner answers); move wireframes of built slices and the slice list; keep slice 5 as the only open part.
+8. **annotate.md** (398): keep sections 1, 3.2/3.5 (data model, flatten), 4 (send rule), 7 (privacy), 12 (maintainer answers); move wireframes of built slices and the slice list; keep slice 5 as the only open part.
 9. **DEVELOPMENT.md, ARCHITECTURE.md, docs/README.md**: small fixes (default approval level, test deselects, `scripts/` list, index entries for the audits and plans).
-10. **BROWSER-AND-COMPUTER.md / SECURITY**: run `desktop/test/computer.mjs` and the policy tests, then replace "have not been run" with what the run showed, or with the exact macOS permission the owner must grant (AGENTS section 3).
+10. **BROWSER-AND-COMPUTER.md / SECURITY**: run `desktop/test/computer.mjs` and the policy tests, then replace "have not been run" with what the run showed, or with the exact macOS permission the maintainer must grant (AGENTS section 3).
 11. Last: audits (PAGINATION-AUDIT, SKELETON-AUDIT) go to `docs/history/` once AGENTS and the tests carry the rule; PERFORMANCE and gpu-offload numbers get a date and a "measured on" line instead of a rewrite.
 
 ## The five worst docs

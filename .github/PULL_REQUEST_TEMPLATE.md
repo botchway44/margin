@@ -12,7 +12,7 @@
 
 ## Checklist
 - [ ] I read `AGENTS.md` and followed it.
-- [ ] I looked at the whole, not just the spot I was asked about: every sibling of this pattern is fixed through one shared piece, or logged on the board.
+- [ ] I looked at the whole, not just the spot I was asked about: every sibling of this pattern is fixed through one shared piece, or logged as an issue.
 - [ ] I touched no live data, no ports 8123/8124, and no real profile in tests.
 - [ ] No secrets, tokens or keys in the diff.
 - [ ] Docs are updated, in plain English.

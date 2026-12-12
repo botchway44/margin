@@ -28,7 +28,7 @@ The model is idle most of the time (while the person reads and types). That idle
 A "pre-summary" is a draft of the summary, written while nothing else is happening.
 
 Start it when all of these hold:
-- The pre-summary setting is on (it is its own setting, Off until slice 6) and the window size is known. Auto-compact may be Off: the draft then serves the manual Compact button (owner, 2026-12-11). With auto-compact Off the draft point is measured from the default auto point (70%), so it starts at 60%.
+- The pre-summary setting is on (it is its own setting, Off until slice 6) and the window size is known. Auto-compact may be Off: the draft then serves the manual Compact button (maintainer, 2026-12-11). With auto-compact Off the draft point is measured from the default auto point (70%), so it starts at 60%.
 - The chat's estimated size passes the auto point minus 10 points (60% when the point is 70%, 50% when 60%, 70% when 80%). Decision: relative to the setting, not a fixed 60%, so a person who lowers the point still gets a draft before it. With the default it is the 60% on the board.
 - The chat is idle: no reply streaming, no agent run, no compaction, and the store's model-idle check says yes. Wait a short quiet time (10 s) after a turn ends, so a quick follow-up never starts one.
 - There is something to cut (`compactionCut` is not null) and the draft is missing or too far behind (see 3.5).
@@ -61,7 +61,7 @@ A draft is kept per chat. It holds:
 - The list it is compared against is the messages after the last compaction, the same list the cut index (`compactionCut`) counts in. A draft with `append` false must hold a null notes hash: if it holds none and notes exist later, the draft is dropped.
 - `kept`: how many steps it left uncovered, and `createdAt`.
 
-Decision: keep it in memory in the chat store of the UI first, not in the database. Reason: a lost draft only costs one idle summary, a stored draft needs a store route, a file format and cleanup. Slice 6 can persist it (a small JSON file in the chat's own folder, written atomically, a damaged file ignored) if the owner wants the draft to survive a restart.
+Decision: keep it in memory in the chat store of the UI first, not in the database. Reason: a lost draft only costs one idle summary, a stored draft needs a store route, a file format and cleanup. Slice 6 can persist it (a small JSON file in the chat's own folder, written atomically, a damaged file ignored) if the maintainer wants the draft to survive a restart.
 
 ### 3.4 When it is invalid
 
@@ -103,7 +103,7 @@ Nothing happens in the chat. No spinner, no message, no toast, no error dialog (
 - When the point is reached, the compaction node appears at once. Its record line says "Prepared earlier" next to the usual before and after sizes.
 - The Compact button works the same, and is instant when a draft is ready.
 - A failed draft is a log line only (`logEvent('compaction.presummary_failed', ...)`) and the normal compaction still works. The Context row says nothing for a failed draft; it shows no row.
-- A new setting "Prepare the summary in the background" on the auto-compact setting, autosaved (it is a toggle, so no explicit Save), default Off until the owner has measured it (see slice 6).
+- A new setting "Prepare the summary in the background" on the auto-compact setting, autosaved (it is a toggle, so no explicit Save), default Off until the maintainer has measured it (see slice 6).
 
 ### 3.8 Cancel must be real (store change)
 
@@ -117,7 +117,7 @@ Built in slice 2 (`summary_call.py`: the request is read as a stream by a worker
 
 ### 3.9 Local only is enforced by the store
 
-The route today writes with whatever writer is chosen, which may be Claude or Codex. A background draft must never do that (owner decision 1).
+The route today writes with whatever writer is chosen, which may be Claude or Codex. A background draft must never do that (maintainer decision 1).
 
 - The app sends `background: true` with a draft request.
 - For that flag the store answers 409 unless the chosen writer is `local-small` and the small model is set up. It does not call any provider and does not fall back to the chat model. The app treats a 409 as "no draft" and logs it.
@@ -169,7 +169,7 @@ Docs: `docs/ARCHITECTURE-MEMORY.md` (section B, "One compaction, step by step", 
 3. The runner behind the setting, default Off: starts when idle, refreshes, aborts on send, keeps the draft in memory, logs every step. Nothing uses the draft yet. Measure time and memory on the real small model, and put the numbers in the PR and in `docs/PERFORMANCE.md`.
 4. Swap-in: `finishCompaction` split out (a refactor with the existing tests passing first), then `compactConversation` uses a valid draft. Tune the 3% gap, and measure how often agent runs make the draft too old (3.5, known limit). Test the whole path.
 5. The Context row and the "Prepared earlier" mark, with the Electron test at 1440 and 390 wide.
-6. Measure on a real long chat, then ask the owner to turn the default on. Optional: persist the draft.
+6. Measure on a real long chat, then ask the maintainer to turn the default on. Optional: persist the draft.
 
 Each slice is its own PR. Slices 3 to 5 depend on 2. Slices 1 and 2 can start now.
 
@@ -203,22 +203,22 @@ Real tests:
 - Two chats cross the point together: one at a time.
 - The Claude merge or a restore changes the earlier notes between the draft and the swap: the append hash differs, the draft is dropped.
 - A draft that is valid but the chat has grown past the extra-steps limit: dropped, normal compaction.
-- Memory pressure from two models: measured in slice 3; if it swaps, the runner refuses to start when free memory is low (needs an owner-visible rule, see decision 3).
+- Memory pressure from two models: measured in slice 3; if it swaps, the runner refuses to start when free memory is low (needs an maintainer-visible rule, see decision 3).
 - A non-local writer is chosen (Claude or Codex): the store answers 409 to a draft request and nothing leaves the machine (decision 1).
 - The small model is busy with another background job: 409 busy, the draft is tried later.
 
 ## 8. Decisions
 
-Decided by the owner, 2026-12-11:
+Decided by the maintainer, 2026-12-11:
 
 1. **Local writer only: yes, for now.** The pre-summary uses only the local small model, never Claude or Codex, whatever "allow external" says (C-256 stays separate). A background draft must not send chat text out when nobody pressed anything.
 2. **A draft is also prepared when auto-compact is Off: yes.** It is for the manual Compact button, which then answers at once. The new pre-summary setting, not the auto-compact setting, decides whether drafts are made.
 
 3. **Memory short for two models at once: skip silently.** Slice 3 measures free memory with the chat model and the summary model both loaded and sets the limit. Below it the draft is not started. Nothing appears in the chat and no toast; the skip is a log line, and the Context tab row may say why ("not prepared: memory is low") for anyone who looks. The next compaction then waits for the summary as it does today.
 
-4. **Default Off (owner, 2026-12-11).** The new setting ships Off. Slice 6 measures memory, draft time and the effect on reply speed on a real long chat; it turns the default On only if those numbers hold.
+4. **Default Off (maintainer, 2026-12-11).** The new setting ships Off. Slice 6 measures memory, draft time and the effect on reply speed on a real long chat; it turns the default On only if those numbers hold.
 
-Decided by the owner, 2026-12-11 (answers to the slice 1 questions, recorded here):
+Decided by the maintainer, 2026-12-11 (answers to the slice 1 questions, recorded here):
 
 5. **The system prompt is part of what a draft is built with.** A changed chat system prompt makes a draft stale, like a changed compaction prompt, writer or steps kept.
 6. **A draft that covers past today's cut is invalid.** Using it would keep fewer steps than the setting asks.

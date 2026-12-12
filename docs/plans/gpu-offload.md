@@ -2,11 +2,11 @@
 
 Status: partly built. Commits on main name C-113 PRs 2 to 7 (frozen tool list, trim once and deep, one model gate, pre-digested tool text, FTS5 search, summary model GPU option via `MARGIN_SUMMARY_GPU_LAYERS` in `ondemand.py`). Not verified: which of the six approaches below are complete. Board line C-113.
 
-The owner said (2026-12-08): take pressure off the GPU with all six approaches, "it will improve the way we work a lot". Storage is not a concern if it speeds up reasoning.
+The maintainer said (2026-12-08): take pressure off the GPU with all six approaches, "it will improve the way we work a lot". Storage is not a concern if it speeds up reasoning.
 
 ## 1. What we measured
 
-All numbers come from the real model: the owner's llama-server build (`~/.local/share/llama.cpp/bin/llama-server`, commit c3e91d6), Qwen4-35B-A3B Q4_K_M with the MTP drafter, and the same flags as `run.sh`. It ran as a throwaway copy on port 8561 with a 32k context and no vision file. It was started and stopped by PID under `~/.margin-tools/heavy.sh`. Nothing touched ports 8123/8124 or `~/.margin`.
+All numbers come from the real model: the maintainer's llama-server build (`~/.local/share/llama.cpp/bin/llama-server`, commit c3e91d6), Qwen4-35B-A3B Q4_K_M with the MTP drafter, and the same flags as `run.sh`. It ran as a throwaway copy on port 8561 with a 32k context and no vision file. It was started and stopped by PID under the heavy-run lock script. Nothing touched ports 8123/8124 or `~/.margin`.
 
 The requests had the same shape as Margin's: `CHAT_PRINCIPLES`, the learning notes, a workspace block and the connected-sources line in the system message, plus the chat's real tool list (8 server tools and 34 UI tools, dumped from the source). The scripts are in `docs/plans/gpu-offload-bench/` so every PR below can rerun them.
 
@@ -125,7 +125,7 @@ Every PR's definition of done is a **before/after table from `docs/plans/gpu-off
 
 ## 5. First PR brief (Sonnet builder): server settings
 
-Read `AGENTS.md` first. Board: add a line `python3 board/board.py add chat-app Next "C-113.1 llama-server settings: ubatch 2048, drafter n-max 2, explicit cache-ram, checkpoints every 2k"` in `~/Documents/Github/harness-lab`, then push it. Worktree: `git worktree add ../llama-ui-lab-wt/gpu-settings -b feature/gpu-settings origin/main`.
+Read `AGENTS.md` first. Worktree: `git worktree add ../llama-ui-lab-wt/gpu-settings -b feature/gpu-settings origin/main`.
 
 Change exactly this:
 1. `run.sh`, next to the other defaults (`:81-86`): `UBATCH="${UBATCH:-2048}"`, `DRAFT_N="${DRAFT_N:-2}"`, `CACHE_RAM="${CACHE_RAM:-8192}"`, `CHECKPOINT_STEP="${CHECKPOINT_STEP:-2048}"`, each with a one-line comment that gives the measured reason (copy it from section 1.4).
@@ -136,12 +136,12 @@ Change exactly this:
 6. `docs/PERFORMANCE.md`: a short "Model settings" section with the table from section 1.4, and why there is no `--n-cpu-moe`.
 
 Definition of done (numbers in the PR body):
-- `SPEC="--spec-type draft-mtp --spec-draft-model <mtp file> --spec-draft-n-max 3" ~/.margin-tools/heavy.sh docs/plans/gpu-offload-bench/run.sh before measure2.py` against the same with n-max 2 plus `-ub 2048 -b 2048 -cms 2048 --cache-ram 8192`. Run each 3 times and report the medians: cold prompt t/s, gen_400 t/s, turn2_after_title prompt_n. Also run `measure3.py` before and after and report `stub_9th_of_11` prompt_n and ms. Also run one code prompt (edit `gen_400` locally to "Write a Python function that parses a CSV line", without committing that change) and compare n-max 2 against 3.
+- `SPEC="--spec-type draft-mtp --spec-draft-model <mtp file> --spec-draft-n-max 3" docs/plans/gpu-offload-bench/run.sh before measure2.py` against the same with n-max 2 plus `-ub 2048 -b 2048 -cms 2048 --cache-ram 8192`. Run each 3 times and report the medians: cold prompt t/s, gen_400 t/s, turn2_after_title prompt_n. Also run `measure3.py` before and after and report `stub_9th_of_11` prompt_n and ms. Also run one code prompt (edit `gen_400` locally to "Write a Python function that parses a CSV line", without committing that change) and compare n-max 2 against 3.
 - llama-server memory before and after (`footprint <pid>`), for both runs. If it grows more than 1 GB, set `CHECKPOINT_STEP` to 4096 and re-measure.
 - `cd desktop && node --test test/*.test.js` green. Run `bash -n run.sh`. Start `ONLY=model PORT=8562 STORE_PORT=8563 MARGIN_DATA_DIR=<tmp> ./run.sh`, check it starts with the new flags (grep its log for `n_ubatch = 2048`), then stop it by PID.
-- Do **not** restart the owner's llama-server. Say in the PR that the new settings apply after the owner restarts the model (Home > Systems > Chat model > Restart).
+- Do **not** restart the maintainer's llama-server. Say in the PR that the new settings apply after the maintainer restarts the model (Home > Systems > Chat model > Restart).
 - Same pattern elsewhere: `ondemand.py:87` also starts llama-server. Note in the PR that its flags are handled in PR 7, not here.
-- Commit trailer `Co-Authored-By: Claude <noreply@anthropic.com>`. Open the PR to `main`, but do not merge it yourself until its numbers are in the body.
+- Open the PR to `main`, but do not merge it until its numbers are in the body.
 
 ## 6. PR 7 result (C-113)
 

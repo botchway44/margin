@@ -1,8 +1,8 @@
 # Live tool catalog: history
 
-The plan is [docs/plans/dynamic-tools.md](../plans/dynamic-tools.md). This page keeps what the plan used to hold and no longer needs in the way: the notes on what existed before the work (old section 2), the source interface and JSON examples, the client and approval details, the screen list and dialog example, the phase briefs with their "done when" lists, the risks and the owner questions.
+The plan is [docs/plans/dynamic-tools.md](../plans/dynamic-tools.md). This page keeps what the plan used to hold and no longer needs in the way: the notes on what existed before the work (old section 2), the source interface and JSON examples, the client and approval details, the screen list and dialog example, the phase briefs with their "done when" lists, the risks and the maintainer questions.
 
-Everything under "The plan as it stood before C-283" is copied word for word from the plan on main at a2b01794 (sections 1 to 6, from "1. Goal" to the end). Only the heading words changed: each heading got the word "Old" in front, so it cannot be mistaken for a heading of the plan. The old status line and title are not copied: the status line said "partly built" without saying which phases were done, and the plan now says it. The new plan rewrote sections 1 to 6 in place, shorter. Every fact in the old text is in the new plan or in this page (checked by a script on 2026-12-11: backticked names, C-numbers, PR numbers and the owner quote).
+Everything under "The plan as it stood before C-283" is copied word for word from the plan on main at a2b01794 (sections 1 to 6, from "1. Goal" to the end). Only the heading words changed: each heading got the word "Old" in front, so it cannot be mistaken for a heading of the plan. The old status line and title are not copied: the status line said "partly built" without saying which phases were done, and the plan now says it. The new plan rewrote sections 1 to 6 in place, shorter. Every fact in the old text is in the new plan or in this page (checked by a script on 2026-12-11: backticked names, C-numbers, PR numbers and the maintainer quote).
 
 Read the old text as a log, not as the truth. Where it disagrees with the code, the code and the plan win. The line numbers in old section 2 were from the time of PR #10 and several have moved (the app settings key is now `Margin.config`, for example). They were not re-checked. The differences found on 2026-12-11, by reading the code and tests of phases 1 to 5, are listed first.
 
@@ -20,7 +20,7 @@ Read the old text as a log, not as the truth. Where it disagrees with the code, 
 
 ## Old 1. Goal
 
-The owner said:
+The maintainer said:
 
 > "the schedule can describe and the model can show the tools it will need to do that but if its able to statically say google then its a static one. thats my problem with this because it wont be dynamic for other things like figma, or any other software"
 
@@ -149,7 +149,7 @@ Is a stdlib client feasible? Yes, for Streamable HTTP:
 - Legacy SSE (a GET stream plus a POST endpoint) needs a reader thread. Doable, but a later phase.
 - WebSocket needs hand-written framing. Leave it out. Such a source is listed with "Works in chat only".
 
-**stdio servers: not supported.** Margin has none today (the page cannot start processes). Starting a command from the store means any local process that can write prefs could make the store run a program. That needs its own design and the owner's decision.
+**stdio servers: not supported.** Margin has none today (the page cannot start processes). Starting a command from the store means any local process that can write prefs could make the store run a program. That needs its own design and the maintainer's decision.
 
 Client rules (all enforced in code):
 
@@ -303,7 +303,7 @@ Skeletons while lists load. A page that waits gives up after 15 seconds with Ret
 
 Each phase is one Sonnet builder, one PR, in this order. Each starts RED: write the failing tests first and show them failing.
 
-All store tests use a throwaway home folder and free ports. Never 8123, 8124 or the owner's profile.
+All store tests use a throwaway home folder and free ports. Never 8123, 8124 or the maintainer's profile.
 
 ### Old Phase 1: catalog core (store)
 
@@ -370,7 +370,7 @@ All store tests use a throwaway home folder and free ports. Never 8123, 8124 or 
 - **Built-in `contract` versions** must be bumped by hand when a tool gains power. Add a test that fails if a built-in tool's schema changes without a `contract` change.
 - **Approval fatigue.** Per-tool grants mean more to read. "Select all" and short dialog lines help. Watch for it.
 
-## Old 6. Questions for the owner
+## Old 6. Questions for the maintainer
 
 1. **May one task both read private data and use an MCP server?** For example Google mail plus Figma. Every remote MCP server receives what the model sends it, so a hostile email could leak through it. *Recommendation: no by default, with a plain reason on screen. Revisit if you need it.*
 2. **Should "the server says it only reads" count as read-only?** Margin cannot check it. *Recommendation: show "Only reads (the server says so)", but still treat granting it as approving whatever it can do.*

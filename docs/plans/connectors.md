@@ -8,8 +8,8 @@ Subsumes C-83 (tool catalog UI) and C-84 (MCP keys to the Keychain). Neither UI 
 
 Risk: MEDIUM for slices 1 to 4 and 8. HIGH for slice 5 (Keychain migration, secrets) and for slice 3's approval changes: Sonnet builds, Opus reviews.
 
-Owner, 2026-12-08: "lets build our connectors well. use full screen pages like the schedulers ... the next thing is the connectors is what we will let you use to add MCPs and other stuff to it so the model can use them as tools. so please design that well."
-Owner correction, same day: "you cant put the browser settings on the connector page please" / "doesnt work like that".
+Maintainer, 2026-12-08: "lets build our connectors well. use full screen pages like the schedulers ... the next thing is the connectors is what we will let you use to add MCPs and other stuff to it so the model can use them as tools. so please design that well."
+Maintainer correction, same day: "you cant put the browser settings on the connector page please" / "doesnt work like that".
 
 ## 0. The rules this plan keeps
 
@@ -206,6 +206,6 @@ The six questions keep their original numbers. Answered by what was built:
 Still open (their slices are not built):
 
 - **Q2.** **Local stdio servers at all?** They run code on the Mac. Recommended: slice 4 behind the warning step. Cheaper: remote only.
-- **Q4.** **Directory contents.** Recommended: a reviewed bundle of 15 to 25. Cheaper: ship empty with "Add your own". The owner picks the servers.
+- **Q4.** **Directory contents.** Recommended: a reviewed bundle of 15 to 25. Cheaper: ship empty with "Add your own". The maintainer picks the servers.
 
 Decided without asking: browser sign-ins are not connectors and have their own page; OpenAPI connectors are cut; skills are deferred; the directory is bundled and offline.

@@ -1,6 +1,6 @@
 # Plan: test Margin against other local models (C-118)
 
-Owner, 2026-12-08: "we need to test our application with other models like kimi and deepseek … local only, with the memory requirements."
+Maintainer, 2026-12-08: "we need to test our application with other models like kimi and deepseek … local only, with the memory requirements."
 
 Margin has only ever been run against Qwen4-35B-A3B. This plan finds what breaks on other models, on this Mac only. No chats, tool results or keys leave the machine. Nothing here calls an online service.
 
@@ -61,11 +61,11 @@ Each check records pass, fail or quant-limited, with the evidence line.
 ## 5. Risks
 
 - **Memory pressure.** The 72B can push the Mac into swap and freeze it. Run it last, shrink the context to 8k first, stop on any swap growth.
-- **Download size.** About 85 GB if all six files are fetched. Download one at a time and delete each after its run unless the owner keeps it. Disk has about 176 GB free.
+- **Download size.** About 85 GB if all six files are fetched. Download one at a time and delete each after its run unless the maintainer keeps it. Disk has about 176 GB free.
 - **License.** Check each model's license before adding it to any docs list or default.
 - **Noise.** Each number is the median of 3 on a shared Mac.
 
-## 6. Owner decisions (2026-12-08)
+## 6. Maintainer decisions (2026-12-08)
 
-- **Keep the downloaded models** after testing (do not delete them). Disk had about 176 GB free; check it before each download and tell the owner the running total.
-- **72B:** not decided. Default: skip it unless the 32B shows a clear need, then ask the owner again before downloading.
+- **Keep the downloaded models** after testing (do not delete them). Disk had about 176 GB free; check it before each download and tell the maintainer the running total.
+- **72B:** not decided. Default: skip it unless the 32B shows a clear need, then ask the maintainer again before downloading.

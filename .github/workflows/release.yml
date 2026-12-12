@@ -1,6 +1,6 @@
 # Builds the UNSIGNED Margin release (Apple Silicon) with scripts/release.sh and uploads the files as workflow
 # artifacts. Optionally creates a DRAFT GitHub release. It is started by hand only. It never publishes, and it
-# creates no tag unless the owner types a tag name into the form. Even then the release stays a draft.
+# creates no tag unless the maintainer types a tag name into the form. Even then the release stays a draft.
 name: release
 
 on:

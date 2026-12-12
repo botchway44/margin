@@ -1,6 +1,6 @@
 # Chat paging (C-106)
 
-Owner, 2026-12-08: "we are not paginating things; either lazy load or real pagination, we cannot just show everything." A long chat must not load and draw every message.
+Maintainer, 2026-12-08: "we are not paginating things; either lazy load or real pagination, we cannot just show everything." A long chat must not load and draw every message.
 
 ## What the store offers
 

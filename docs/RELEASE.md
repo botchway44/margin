@@ -8,13 +8,13 @@ Back to the [README](../README.md) or the [docs index](README.md).
 - Node 24 (with Homebrew: `export PATH=/opt/homebrew/opt/node@24/bin:$PATH`).
 - Network access the first time. electron-builder downloads Electron and its dmg tools.
 
-The result is unsigned. **Apple Developer ID signing and notarization are not used** (owner decision 2026-12-08: no paid Apple account for now). The app and the programs inside it carry only an ad-hoc signature (`codesign --sign -`), which needs no account and does not make macOS trust the app. People open it with the "Open Anyway" steps in [INSTALL.md](INSTALL.md).
+The result is unsigned. **Apple Developer ID signing and notarization are not used** (maintainer decision 2026-12-08: no paid Apple account for now). The app and the programs inside it carry only an ad-hoc signature (`codesign --sign -`), which needs no account and does not make macOS trust the app. People open it with the "Open Anyway" steps in [INSTALL.md](INSTALL.md).
 
-**What is published today:** only 0.1.0, which does not carry the bundled runtime or the first-run screens (it needs llama.cpp and uv installed by hand). A build made from this repository now carries both. They reach people only when the owner publishes the next release.
+**What is published today:** only 0.1.0, which does not carry the bundled runtime or the first-run screens (it needs llama.cpp and uv installed by hand). A build made from this repository now carries both. They reach people only when the maintainer publishes the next release.
 
 ## The release pipeline
 
-There is a picture of the pipeline in `docs/images/release-01-build-pipeline.svg`, but it is out of date and is not shown here: it still gives the smoke test's old ports (18123/18124), says the app "must open on the setup screen", and has no step for signing the bundled runtime. The numbered list below is correct. A dark box in that picture meant a check that stops the build; the two boxes at the bottom said nobody but the owner publishes, by hand.
+There is a picture of the pipeline in `docs/images/release-01-build-pipeline.svg`, but it is out of date and is not shown here: it still gives the smoke test's old ports (18123/18124), says the app "must open on the setup screen", and has no step for signing the bundled runtime. The numbered list below is correct. A dark box in that picture meant a check that stops the build; the two boxes at the bottom said nobody but the maintainer publishes, by hand.
 
 Where in the code: `scripts/release.sh`, `scripts/release_scan.py`, `desktop/scripts/release-smoke.mjs`, `desktop/scripts/stage-release.sh`, `.github/workflows/release.yml`.
 
@@ -67,7 +67,7 @@ The **release** workflow (`.github/workflows/release.yml`) runs the same script 
 
 ## Release checklist (for the coordinator)
 
-Do these in order. A release is blocked if any step fails. Never tag or publish before the owner says so.
+Do these in order. A release is blocked if any step fails. Do not tag or publish until the maintainer says so.
 
 ### A. Before building
 
@@ -97,7 +97,7 @@ Source: `docs/plans/zero-setup-first-run.md`, section 8. Use a **fresh macOS use
 
 **Pass** only if: no Terminal, no help from the observer, no mention of brew, uv or .gguf, progress always moving or clearly paused, and a reply in the chat. Any failure blocks the release.
 
-#### The owner's checklist on a clean Mac (plan sections 7 and 8)
+#### The maintainer's checklist on a clean Mac (plan sections 7 and 8)
 
 From the PR that added the launch path and the signing (#609). Use a second macOS user (standard, no Homebrew) or a clean VM.
 
@@ -115,16 +115,16 @@ From the PR that added the launch path and the signing (#609). Use a second macO
 
 **Record** (in the release PR): macOS version and Mac model and memory for each run, free disk before, the warnings seen with screenshots, time from first open to first reply, every question the person asked, pass or fail for each of the five steps, and the bundled-llama-server result (did macOS block it while quarantined).
 
-### D. Publish (the owner says go)
+### D. Publish (the maintainer says go)
 
 1. Check the files: `cd <output folder> && shasum -a 256 -c SHA256SUMS`. `SHA256SUMS` covers the `.zip` and the `.dmg` only. Publish exactly these two files and no rebuilt copy: a rebuild changes the sums.
-2. Tag only after the owner says so: `git tag v<version>` on the merged `main` commit, then push the tag. Never before.
+2. Tag only after the maintainer says so: `git tag v<version>` on the merged `main` commit, then push the tag. Never before.
 3. Create the GitHub release by hand (or run the **release** workflow with the tag typed in, which makes a **draft**), with the dmg, the zip and `SHA256SUMS`. Use `RELEASE-NOTES-DRAFT.md` as the text; it already holds the checksums and the unsigned note.
 4. Download the files back from the draft release page and compare their `shasum -a 256` with the text.
-5. The owner reviews the draft and publishes it. Nobody else does.
+5. The maintainer reviews the draft and publishes it. Nobody else does.
 
 ## Not done yet
 
-- An Apple Developer ID signature and notarization (needs a paid developer account; owner decision: not for now). Nothing in the build or the smoke test uses one, and the build fails if the app carries a Developer ID.
+- An Apple Developer ID signature and notarization (needs a paid developer account; maintainer decision: not for now). Nothing in the build or the smoke test uses one, and the build fails if the app carries a Developer ID.
 - Screenshots in INSTALL.md (the Open Anyway steps and the first-run screens). They are to be taken from a built app. The old pictures of the install and release flow in `docs/images/` (`install-01-first-run`, `release-01-build-pipeline`) were made before the first-run screens existed. Neither is shown in INSTALL.md or RELEASE.md any more; they need redrawing and the files are still in the folder.
 - Intel (`x64`) builds.
