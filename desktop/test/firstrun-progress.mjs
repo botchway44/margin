@@ -30,14 +30,13 @@ async function scenario(name, opts, body) {
 	if (portsBusy()) { console.log('FAIL ports 18723/18724 are busy'); results.push(false); return; }
 	const world = await makeWorld(opts);
 	let app = null;
-	const openApp = world.launch; // (the shared launcher, helpers/launch.mjs, is behind it)
 
 	try {
-		app = await openApp();
+		app = await world.open();
 		const page = await app.firstWindow();
 		const t = pageTools(page, results, SHOTS, name);
 
-		await body({ world, app, page, t, relaunch: async () => { await app.close().catch(() => {}); killPorts(); await sleep(1500); app = await openApp(); return app.firstWindow(); } });
+		await body({ world, app, page, t, relaunch: async () => { await app.close().catch(() => {}); killPorts(); await sleep(1500); app = await world.open(); return app.firstWindow(); } });
 	} catch (error) {
 		console.log('FAIL', name, error.message);
 		results.push(false);
