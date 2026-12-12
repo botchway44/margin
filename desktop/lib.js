@@ -194,10 +194,12 @@ function findChatModel(env, fsApi) {
 
 /**
  * The runtime folder inside the packaged app (Resources/margin/runtime: Python, llama-server), or null when this build has
- * none (a developer run, or a build made with --no-runtime). An explicit MARGIN_RUNTIME always wins.
+ * none (a developer run, or a build made with --no-runtime). An explicit MARGIN_RUNTIME wins, except in a packaged app outside a test run.
  */
 function bundledRuntime({ env, packaged, root, fsApi }) {
-	const dir = env.MARGIN_RUNTIME || (packaged ? path.join(root, 'runtime') : null);
+	// A packaged app runs only the programs inside itself: MARGIN_RUNTIME counts there only in a test run (MARGIN_TEST=1).
+	const explicit = env.MARGIN_RUNTIME && (!packaged || env.MARGIN_TEST === '1') ? env.MARGIN_RUNTIME : null;
+	const dir = explicit || (packaged ? path.join(root, 'runtime') : null);
 
 	return dir && fsApi.existsSync(dir) ? dir : null;
 }

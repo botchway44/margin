@@ -39,6 +39,7 @@ const ROOT = resourceRoot({ packaged: isPackagedApp(app), resourcesPath: process
 const RUNTIME = bundledRuntime({ env: process.env, packaged: isPackagedApp(app), root: ROOT, fsApi: fs });
 
 if (RUNTIME) process.env.MARGIN_RUNTIME = RUNTIME;
+else if (isPackagedApp(app) && process.env.MARGIN_TEST !== '1') delete process.env.MARGIN_RUNTIME; // run.sh must not read a folder the app itself refused
 const RUN_SH = process.env.LLAMA_RUN_SH || path.join(ROOT, 'run.sh');
 const DATA = dataDir(); // ~/.margin (or ~/.llama-ui-lab until the store has moved it): datadir.js
 const LOG = path.join(DATA, 'logs', 'desktop.log'); // every log is in logs/ (docs/plans/workspaces.md D27)

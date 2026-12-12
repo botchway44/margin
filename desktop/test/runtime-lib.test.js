@@ -45,6 +45,16 @@ test('bundledRuntime: only a packaged app with a runtime folder, or an explicit 
 	assert.equal(bundledRuntime({ env: { MARGIN_RUNTIME: RT }, packaged: false, root: '/x', fsApi }), RT);
 });
 
+test('bundledRuntime: a packaged app ignores MARGIN_RUNTIME unless MARGIN_TEST=1 (an environment variable must not swap the programs it runs)', () => {
+	const fsApi = fakeFs(new Set([...BUNDLE, '/evil/python/bin/python3']));
+	const root = '/App/Resources/margin';
+
+	assert.equal(bundledRuntime({ env: { MARGIN_RUNTIME: '/evil' }, packaged: true, root, fsApi }), RT, 'the real runtime inside the app wins');
+	assert.equal(bundledRuntime({ env: { MARGIN_RUNTIME: '/evil' }, packaged: true, root, fsApi: fakeFs(new Set(['/evil/python/bin/python3'])) }), null, 'and with none inside the app, the variable is still not used');
+	assert.equal(bundledRuntime({ env: { MARGIN_RUNTIME: '/evil', MARGIN_TEST: '1' }, packaged: true, root, fsApi }), '/evil', 'a test run may point at its own folder');
+	assert.equal(bundledRuntime({ env: { MARGIN_RUNTIME: '/evil' }, packaged: false, root, fsApi }), '/evil', 'a developer run keeps it');
+});
+
 test('bundledPaths names the same files run.sh looks for', () => {
 	assert.deepEqual(bundledPaths(RT), { python: `${RT}/python/bin/python3`, llama: `${RT}/llama/llama-server` });
 	assert.deepEqual(bundledPaths(null), { python: null, llama: null });
