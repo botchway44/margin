@@ -35,8 +35,9 @@ def test_every_linked_image_exists_and_is_real() -> None:
 
 
 def test_every_diagram_png_has_an_svg_and_a_page_in_the_readme() -> None:
+    # install-02..05 are real screenshots from the clean-Mac test (INSTALL.md), not drawn diagrams, so they have no SVG
     readme = (DOCS / "diagrams" / "README.md").read_text(encoding="utf-8")
-    names = [p.stem for p in (DOCS / "images").glob("*.png") if re.match(r"(arch|mem|browser|watcher|notifications|desktop|home|notebook|install|release|google|security)-0|memory-v2-architecture", p.stem)]
+    names = [p.stem for p in (DOCS / "images").glob("*.png") if re.match(r"(arch|mem|browser|watcher|notifications|desktop|home|notebook|release|google|security)-0|install-01-|memory-v2-architecture", p.stem)]
     assert len(names) >= 27, names
     for name in names:
         assert (DOCS / "images" / f"{name}.svg").is_file(), f"{name}.svg is missing next to its PNG"
