@@ -1,5 +1,5 @@
 // Starts the PACKAGED Margin.app on throwaway data and checks it works the way a first-time person meets it. Never touches your own data,
-// ports 8123/8124 or profile (own ports 18143/18144, a new HOME, a new user-data folder).
+// ports 8123/8124 or profile (own ports 18741/18742, a new HOME, a new user-data folder).
 //   node scripts/release-smoke.mjs <path to Margin.app> [--skip-runtime]
 // --skip-runtime is for a developer build made with stage-release.sh --no-runtime (no Python or llama-server inside): the signature checks are
 // printed as SKIP and the store needs python3 and uv on this Mac. The release script never passes it.

@@ -4,8 +4,8 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 
-export const MODEL_PORT = 18143;
-export const STORE_PORT = 18144;
+export const MODEL_PORT = 18741;
+export const STORE_PORT = 18742;
 
 /** Where a program lives on this Mac (a login shell's PATH), or null. */
 export function whichOnThisMac(name) {

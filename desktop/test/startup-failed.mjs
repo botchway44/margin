@@ -3,7 +3,7 @@
 // (the real run.sh is copied with its Homebrew PATH line removed, so these hold on a Mac that has Homebrew's llama-server and uv)
 //   1. a clone with no bundled runtime and no llama-server (the real run.sh says so)   2. run.sh exits 3 (a fake one); after the cause is gone, Try again opens the chat
 //   3. a clone with a model and llama-server but no uv (the real run.sh)                4. a corrupt server.env with a model present
-// Throwaway: ports 18143/18144, temp HOME and data folder. Never touches 8123/8124 or ~/.margin.
+// Throwaway: ports 18741/18742, temp HOME and data folder. Never touches 8123/8124 or ~/.margin.
 import { electron } from './helpers/launch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +16,7 @@ const until = async (fn, ms = 40000) => { for (let t = 0; t < ms; t += 250) { if
 const title = (page) => page.locator('[data-testid="failed-title"]').textContent({ timeout: 500 }).catch(() => '');
 const detail = (page) => page.locator('[data-testid="failed-detail"]').textContent({ timeout: 500 }).catch(() => '');
 
-check('ports 18143/18144 are free before the test', !portBusy(MODEL_PORT) && !portBusy(STORE_PORT));
+check('ports 18741/18742 are free before the test', !portBusy(MODEL_PORT) && !portBusy(STORE_PORT));
 const cases = [
 	{ name: 'a clone with no llama-server and no bundled runtime', say: /llama-server not found/, setup: (t) => ({ MARGIN_RUNTIME: fs.mkdirSync(path.join(t, 'empty-runtime'), { recursive: true }) && path.join(t, 'empty-runtime') }) },
 	{ name: 'run.sh exits 3', say: /boom from run\.sh/, fake: true, setup: () => ({}) },
@@ -67,7 +67,7 @@ for (const c of cases) {
 		for (const width of [1440, 390]) {
 			await page.setViewportSize({ width, height: 800 });
 			check(`${c.name}: no horizontal overflow at ${width}`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-			if (process.env.SHOTS_DIR && c.fake) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, `start-failed-${width}.png`) });
+			if (process.env.SHOTS_DIR && c.fake) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await page.screenshot({ path: path.join(process.env.SHOTS_DIR, `start-failed-${scheme}-${width}.png`) }); }
 		}
 		if (c.fake) {
 			fs.writeFileSync(path.join(tmp, 'FIXED'), 'x');
@@ -83,5 +83,5 @@ for (const c of cases) {
 		await sleep(500);
 	}
 }
-check('nothing left on 18143/18144', !portBusy(MODEL_PORT) && !portBusy(STORE_PORT));
+check('nothing left on 18741/18742', !portBusy(MODEL_PORT) && !portBusy(STORE_PORT));
 process.exit(results.every(Boolean) ? 0 : 1);

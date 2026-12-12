@@ -47,6 +47,7 @@ const READY_TIMEOUT_MS = Number(process.env.LLAMA_READY_TIMEOUT_MS || 15 * 60 * 
 
 let win = null;
 let child = null; // run.sh, only when this app started it
+/** @type {{ code: number | null } | null} */
 let runShEnded = null; // { code } once the run.sh this app started has exited on its own: the wait stops and the failure stays on screen
 let workspace = null;
 let recent = [];

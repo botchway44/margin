@@ -1,12 +1,12 @@
-// A fake run.sh for the starting-page specs: ONE python process per port, a model on :18143 that answers 503 ("loading") for `loadSeconds` and then 200,
-// and a store on :18144. Ports 18143/18144 are this work's own; nothing here touches 8123/8124 or ~/.margin.
+// A fake run.sh for the starting-page specs: ONE python process per port, a model on :18741 that answers 503 ("loading") for `loadSeconds` and then 200,
+// and a store on :18742. Ports 18741/18742 are this work's own; nothing here touches 8123/8124 or ~/.margin.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-export const MODEL_PORT = 18143;
-export const STORE_PORT = 18144;
+export const MODEL_PORT = 18741;
+export const STORE_PORT = 18742;
 export const GGUF = Buffer.concat([Buffer.from('GGUF'), Buffer.alloc(64)]);
 
 export function makeStack({ loadSeconds = 5 } = {}) {

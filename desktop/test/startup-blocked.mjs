@@ -4,7 +4,7 @@
 //   2. something else is the cause: the page that says what to do shows (buttons Open Privacy & Security and Try again), never first run;
 //      after the cause is gone, Try again goes on to the chat.
 // "Open Privacy & Security" is NOT clicked (it would open System Settings on this Mac); its address is checked in the unit test.
-// Throwaway: ports 18143/18144, temp HOME and data folder, MARGIN_RUNTIME on a temp folder. Never touches 8123/8124 or ~/.margin.
+// Throwaway: ports 18741/18742, temp HOME and data folder, MARGIN_RUNTIME on a temp folder. Never touches 8123/8124 or ~/.margin.
 import { electron } from './helpers/launch.mjs';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -40,7 +40,7 @@ async function launch(tmp, rt) {
 	return electron.launch({ args: [dir], env: { ...process.env, HOME: path.join(tmp, 'home'), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LLAMA_UI_URL: `http://127.0.0.1:${MODEL_PORT}`, LLAMA_STORE_URL: `http://127.0.0.1:${STORE_PORT}`, LLAMA_RUN_SH: RUN_SH, MARGIN_DATA_DIR: data, MARGIN_RUNTIME: rt } });
 }
 
-check('ports 18143/18144 are free before the test', !portBusy(MODEL_PORT) && !portBusy(STORE_PORT));
+check('ports 18741/18742 are free before the test', !portBusy(MODEL_PORT) && !portBusy(STORE_PORT));
 for (const scenario of ['quarantine', 'block']) {
 	const stack = makeStack({ loadSeconds: 2 });
 	const rt = runtime(stack.tmp);
@@ -70,7 +70,7 @@ for (const scenario of ['quarantine', 'block']) {
 			for (const width of [1440, 1024, 768, 390]) {
 				await page.setViewportSize({ width, height: 800 });
 				check(`block: no horizontal overflow at ${width}`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-				if (process.env.SHOTS_DIR && [1440, 390].includes(width)) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, `helper-blocked-${width}.png`) });
+				if (process.env.SHOTS_DIR && [1440, 390].includes(width)) for (const scheme of ['light', 'dark']) { await page.emulateMedia({ colorScheme: scheme }); await page.screenshot({ path: path.join(process.env.SHOTS_DIR, `helper-blocked-${scheme}-${width}.png`) }); }
 			}
 			fs.rmSync(path.join(rt, 'BLOCK'));
 			await page.locator('[data-testid="try-again"]').click();
@@ -85,5 +85,5 @@ for (const scenario of ['quarantine', 'block']) {
 		await sleep(500);
 	}
 }
-check('nothing left on 18143/18144', !portBusy(MODEL_PORT) && !portBusy(STORE_PORT));
+check('nothing left on 18741/18742', !portBusy(MODEL_PORT) && !portBusy(STORE_PORT));
 process.exit(results.every(Boolean) ? 0 : 1);

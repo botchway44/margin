@@ -19,6 +19,12 @@ test('the smoke test gives the app its own model and store ports, never the defa
 	assert.notEqual(env.STORE_PORT, '8124');
 });
 
+test('the ports are outside 18123-18144 and 18163/18164 and 18723/18724, which other suites use', async () => {
+	const { MODEL_PORT, STORE_PORT } = await load();
+
+	for (const p of [MODEL_PORT, STORE_PORT]) assert.ok(!(p >= 18123 && p <= 18144) && ![18163, 18164, 18723, 18724].includes(p), `port ${p}`);
+});
+
 test('a normal run has the plain PATH (the app brings its own Python); --skip-runtime adds where this Mac keeps uv and python3', async () => {
 	const { smokeEnv } = await load();
 	const which = (name) => ({ uv: '/opt/x/bin/uv', python3: '/opt/y/bin/python3' })[name] || null;
