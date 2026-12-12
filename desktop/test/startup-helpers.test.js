@@ -36,7 +36,7 @@ test('both programs run: fine, and the quarantine flag is never touched', async 
 
 	assert.deepEqual(r, { ok: true, checked: ['python', 'llama-server'] });
 	assert.deepEqual(ran.map((x) => x[0]), [`${RT}/python/bin/python3`, `${RT}/llama/llama-server`]);
-	assert.deepEqual(ran[0][1], ['-I', '-c', 'pass']);
+	assert.deepEqual(ran[0][1], ['-I', '-B', '-c', 'pass']);
 	assert.deepEqual(ran[1][1], ['--version']);
 });
 

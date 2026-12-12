@@ -84,7 +84,7 @@ async function checkHelpers({ runtime, platform = process.platform, run = runPro
 	if (platform !== 'darwin' || !runtime) return { ok: true, checked: [] };
 	const where = bundledPaths(runtime);
 	const helpers = [
-		{ id: 'python', file: where.python, args: ['-I', '-c', 'pass'] },
+		{ id: 'python', file: where.python, args: ['-I', '-B', '-c', 'pass'] },
 		{ id: 'llama-server', file: where.llama, args: ['--version'] }
 	].filter((h) => h.file && exists(h.file));
 	const blockedOf = async (list) => {
