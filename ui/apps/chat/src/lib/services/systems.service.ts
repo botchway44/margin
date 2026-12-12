@@ -3,6 +3,7 @@
  * app the work is done by the app itself (desktop/services/controller.js), so it works even when the chat store
  * or the model is down. In a plain browser only the sandbox can be controlled (through the store).
  */
+import type { WaitReport } from '#lib/utils/wait-probe.ts';
 import { STORE_URL } from './remote-db';
 import { describeError } from './store-error';
 import { parseModelRetry } from '#lib/utils/model-health.ts';
@@ -191,4 +192,9 @@ export async function setServerConfig(config: Record<string, string>): Promise<s
 	} catch (error) {
 		return `It was not saved: ${describeError(error)}`;
 	}
+}
+
+/** Tell the store how long one request took to its first visible word (Model activity): times and counts only, never any text. Never throws. */
+export function reportWait(report: WaitReport): void {
+	fetch(`${STORE_URL}/api/model/waits`, { body: JSON.stringify(report), headers: { 'content-type': 'application/json' }, method: 'POST', signal: AbortSignal.timeout(3000) }).catch(() => undefined);
 }

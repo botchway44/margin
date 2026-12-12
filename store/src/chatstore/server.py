@@ -20,6 +20,7 @@
     POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue; its scheduledRun holds parentConvId and its system message tells the model the job and the chat that made it (runchat.py; idempotent, 404 for an unknown job or run)
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
     GET  /api/model/activity?window=&points=&end=   the chat model's speed and context use: the last window, or the window ending at `end` (unix seconds, up to 30 days back) (model_activity.py)
+    POST /api/model/waits {kind, newTokens, firstWordMs, totalMs, written, reasoningMs?}   the chat page's timing of one request (model_first_word.py)
     GET  /api/model/waits?window=&end=   the wait before each answer started (typical, slowest, by prompt size) and the reading speed, from llama-server's timing lines (model_waits.py)
     GET  /api/search/messages?q=&conv=&from=&to=&limit=&cursor=&group=chat&hl=1   ranked word search over every chat, a page of hits with snippets (fts.py); group=chat: one row per chat (the search dialog, fts_chats.py)
     GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/rebuild {conv} (a short or lost log is rebuilt from chats.db; sync and every read do it too) | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
@@ -77,6 +78,7 @@ from .downloads_api import DownloadManager
 from .notify_guard import fallback_for
 from .notify_send import send_notification
 from .model_activity import ModelActivity
+from .model_first_word import FirstWords
 from .model_waits import ModelWaits
 from .model_gate import ModelGate
 from .notebook import KEEP_MAIL_PREF, Notebook
@@ -558,6 +560,14 @@ def make_server(
                 else:
                     return self._send(400, {"error": "say ok true, or ok false with the error text"})
                 return self._send(200, gate.health.check())
+            if parts == ["api", "model", "waits"]:  # the chat page timed a request: first visible word, numbers only (model_first_word.py)
+                if waits is None or waits.first is None:
+                    return self._send(404, {"error": "not recorded"})
+                body = self._json_body()
+                if body is None:
+                    return
+                problem = waits.first.add(body)
+                return self._send(400, {"error": problem}) if problem else self._send(200, {"ok": True})
             if parts == ["api", "model", "interactive"]:  # the person is typing or sending: background model work steps aside (model_gate.py)
                 return self._send(200, {"ok": True, "cancelled": gate.interactive() if gate is not None else 0})
             if parts == ["api", "workspace"]:
@@ -1674,7 +1684,7 @@ def main() -> None:
     server_watcher = Launchd(log_dir=Path(args.log_dir), env={**{k: os.environ[k] for k in ("MARGIN_DATA_DIR",) if k in os.environ}, **({"STORE_PORT": str(args.port)} if args.port != 8124 else {})})
     activity = ModelActivity(args.agent_url, path=Path(args.log_dir) / "model-activity.log")
     activity.start()
-    waits = ModelWaits(Path(args.log_dir) / "llama-server.log", path=Path(args.log_dir) / "model-waits.log")
+    waits = ModelWaits(Path(args.log_dir) / "llama-server.log", path=Path(args.log_dir) / "model-waits.log", first=FirstWords(path=Path(args.log_dir) / "model-first-word.log"))
     waits.start()
     server = make_server(
         chat_store, args.port, set(args.allow_origin), dirs, args.summary_url, on_demand,

@@ -143,6 +143,7 @@ export class ChatMessageFlows {
 				{
 					...this.host.getApiOptions(),
 					continueFinalMessage: true,
+					waitKind: 'continue',
 					onChunk: (chunk: string) => {
 						appendedContent += chunk;
 						hasReceivedContent = true;

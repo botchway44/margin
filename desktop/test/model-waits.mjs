@@ -41,6 +41,8 @@ const recent = [[100, 50, 100], [90, 150, 300], [80, 1000, 1000], [70, 5000, 250
 const past = [[0, 9000, 12000], [60, 100, 90], [120, 100, 110]];
 fs.mkdirSync(logs, { recursive: true });
 fs.writeFileSync(path.join(logs, 'model-waits.log'), [...recent.map(([age, tokens, ms]) => `${now - 300 - age},${tokens},${ms}`), ...past.map(([age, tokens, ms]) => `${noonThen + age},${tokens},${ms}`)].join('\n') + '\n');
+// chat sends that were timed by the chat page, days back (the file the store keeps): "time,kind,new_tokens,thinking_ms,first_word_ms,total_ms,written"
+fs.writeFileSync(path.join(logs, 'model-first-word.log'), `${noonThen},send,300,-1.0,4000.0,9000.0,150\n`);
 fs.writeFileSync(path.join(logs, 'llama-server.log'), '0.00.000.001 I old line from before the store started, never dated\n');
 
 const ui = http.createServer((req, res) => {
@@ -72,6 +74,16 @@ try {
 	check(`0b: the appended timing line was recorded (${await total()} requests in the last day: ${recent.length} seeded + 1)`, Boolean(got));
 	check('0c: the old undated line was not guessed, and no text was stored (only numbers in model-waits.log)', !/[A-Za-z]/.test(fs.readFileSync(path.join(logs, 'model-waits.log'), 'utf8')));
 
+	// the chat page reports its sends the way it does in the app: through the store's own route (made-up numbers, no text)
+	const send = (body) => fetch(`${STORE}/api/model/waits`, { body: JSON.stringify(body), headers: { 'content-type': 'application/json' }, method: 'POST' });
+	const sends = [500, 1000, 1500, 2000, 9000].map((firstWordMs, i) => ({ firstWordMs, kind: 'send', newTokens: 500, totalMs: firstWordMs + 4000, written: 288, ...(i === 4 ? { reasoningMs: 300 } : {}) }));
+
+	for (const body of sends) await send(body);
+	await send({ firstWordMs: 1900000, kind: 'send', newTokens: 5000, totalMs: 1905000, written: 10 }); // asleep
+	await send({ firstWordMs: 20, kind: 'tool-step', newTokens: 30, totalMs: 900, written: 12 }); // not a chat send: not counted
+	check('0d: a report with words in it is refused, and so is an unknown kind', (await send({ firstWordMs: 1, kind: 'send', newTokens: 1, text: 'x', totalMs: 'abc', written: 1 })).status === 400 && (await send({ firstWordMs: 1, kind: 'secret chat', newTokens: 1, totalMs: 1, written: 1 })).status === 400);
+	check('0e: the first-word file holds numbers and the kind only', fs.readFileSync(path.join(logs, 'model-first-word.log'), 'utf8').split('\n').filter(Boolean).every((l) => /^[\d.]+,(send|tool-step|compaction|continue|other),[-\d.,]+$/.test(l)));
+
 	for (const width of [1440, 1024, 768, 390]) {
 		const page = await browser.newPage({ viewport: { width, height: 1000 } });
 		const overflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
@@ -88,12 +100,35 @@ try {
 		await page.getByRole('button', { name: '24h', exact: true }).click();
 		await cards().first().waitFor({ timeout: 15000 });
 
-		check(`1@${width}: three cards are shown (${await cards().count()})`, (await cards().count()) === 3);
-		const [fast, typical, slow] = await Promise.all([text('reading'), text('typical'), text('slowest')]);
+		check(`1@${width}: three first-word cards are shown (${await cards().count()})`, (await cards().count()) === 3);
+		const [typical, fast, slow] = await Promise.all([text('first-word'), text('first-word-fastest'), text('first-word-slowest')]);
+		const reading = (await page.getByTestId('model-waits-reading').innerText()).replace(/\n/g, ' | ');
 
-		check(`2@${width}: fastest reading is 2,500 tok/s with typical 500 ("${fast.replace(/\n/g, ' | ')}")`, fast.includes('2,500 tok/s') && fast.includes('Typical 500 tok/s'));
-		check(`3@${width}: typical wait is 0.4 s, slowest 10% is 6.6 s ("${typical.replace(/\n/g, ' | ')}")`, typical.includes('0.4 s') && typical.includes('Slowest 10%: 6.6 s'));
-		check(`4@${width}: slowest wait is the paused 31 min 40 s, flagged, with the time it happened and its size (the typical numbers above ignore it) ("${slow.replace(/\n/g, ' | ')}")`, slow.includes('31 min 40 s') && /\d{1,2}:\d{2}/.test(slow) && slow.includes('5,000 tokens') && slow.includes('paused or asleep'));
+		check(`2@${width}: typical first word is 1.5 s with slowest 10% 6.2 s, the sleeper left out ("${typical.replace(/\n/g, ' | ')}")`, typical.includes('1.5 s') && typical.includes('Slowest 10%: 6.2 s'));
+		check(`3@${width}: fastest first word is 0.5 s over 6 chat sends, the tool step not counted ("${fast.replace(/\n/g, ' | ')}")`, fast.includes('0.5 s') && fast.includes('6 chat sends'));
+		check(`4@${width}: slowest first word is the paused 31 min 40 s, flagged, with its time and size ("${slow.replace(/\n/g, ' | ')}")`, slow.includes('31 min 40 s') && /\d{1,2}:\d{2}/.test(slow) && slow.includes('5,000 new tokens') && slow.includes('paused or asleep'));
+		check(`4b@${width}: the smaller reading card keeps the prompt numbers (${reading})`, reading.includes('0.4 s') && reading.includes('6.6 s') && reading.includes('31 min 40 s') && reading.includes('500 tok/s typical') && reading.includes('2,500 tok/s'));
+		check(`4c@${width}: the note says chat sends only and that one began with hidden thinking`, /chat sends only/.test(await page.getByTestId('model-waits-scope').innerText()) && /1 began with hidden thinking/.test(await page.getByTestId('model-waits-scope').innerText()));
+
+		// the same numbers on the graph: a chip, off by default, switches the speed lines for one dot per chat send
+		const chip = page.getByTestId('model-activity-wait-chip');
+
+		check(`4d@${width}: the chart shows no wait dots until the chip is pressed`, (await page.getByTestId('wait-chart').count()) === 0 && (await chip.getAttribute('aria-pressed')) === 'false');
+		if (width === 390) check(`4e@390: the chip is ${Math.round((await chip.boundingBox()).height)} px tall (44 or more)`, (await chip.boundingBox()).height >= 44);
+		await chip.click();
+		await page.getByTestId('wait-chart').waitFor();
+		check(`4f@${width}: the chart has the 5 dots of the sends that waited and 1 faint ring for the one that slept (${await page.getByTestId('wait-dot').count()} / ${await page.getByTestId('wait-dot-paused').count()})`, (await page.getByTestId('wait-dot').count()) === 5 && (await page.getByTestId('wait-dot-paused').count()) === 1);
+		const dot = page.getByTestId('wait-dot').last();
+		const dbox = await dot.boundingBox();
+
+		await page.mouse.move(dbox.x + dbox.width / 2, dbox.y + dbox.height / 2);
+		const readout = await page.getByTestId('wait-chart-readout').innerText();
+
+		check(`4g@${width}: pointing at a dot reads out first word, writing speed and total ("${readout}")`, /first word .* · writes \d+ tok\/s · .* in all/.test(readout));
+		check(`4h@${width}: no sideways scroll with the wait chart`, await overflow());
+		await page.mouse.move(0, 0);
+		await chip.click();
+		await page.getByTestId('wait-chart').waitFor({ state: 'detached' });
 		check(`5@${width}: the split by prompt size is not in the page until it is asked for`, (await page.getByTestId('model-waits-split').count()) === 0 && (await page.getByTestId('model-waits-size').count()) === 0);
 		check(`6@${width}: no sideways scroll`, await overflow());
 
@@ -102,6 +137,10 @@ try {
 		await toggle.scrollIntoViewIfNeeded();
 		await page.waitForTimeout(300);
 		await page.getByTestId('model-activity-dialog').screenshot({ path: path.join(SHOTS, `${width}-dialog.png`) });
+		await chip.click();
+		await page.getByTestId('wait-chart').waitFor();
+		await page.getByTestId('model-activity-dialog').screenshot({ path: path.join(SHOTS, `${width}-wait-chart.png`) });
+		await chip.click();
 		const box = await toggle.boundingBox();
 
 		if (width === 390) check(`7@390: the split button is ${Math.round(box.height)} px tall (44 or more)`, box.height >= 44);
@@ -128,12 +167,12 @@ try {
 		await goTo(last);
 		await day(last).click();
 		await page.getByTestId('activity-range-popover').waitFor({ state: 'detached' });
-		await wait(async () => (await page.locator('[data-testid="model-waits-card"][data-card="slowest"]').innerText().catch(() => '')).includes('12 s'));
+		await wait(async () => (await page.locator('[data-testid="model-waits-card"][data-card="first-word"]').innerText().catch(() => '')).includes('4.0 s'));
 		const asked = waitRequests.at(-1);
 		const span = (addDays(last, 1).getTime() - first.getTime()) / 1000;
-		const pastSlow = await text('slowest');
+		const pastSlow = (await text('first-word')) + (await page.getByTestId('model-waits-reading').innerText());
 
-		check(`10@${width}: the range ${await label()} was asked for from the store (window ${asked.get('window')}, wanted about ${span}), and the slowest wait is now 12 s on ${short(addDays(today, -5))} ("${pastSlow.replace(/\n/g, ' | ')}")`, Math.abs(Number(asked.get('window')) - span) <= 3700 && asked.has('end') && pastSlow.includes('12 s') && pastSlow.includes(short(addDays(today, -5))) && pastSlow.includes('9,000 tokens'));
+		check(`10@${width}: the range ${await label()} was asked for from the store (window ${asked.get('window')}, wanted about ${span}), and the first-word wait is now 4.0 s and the slowest reading 12 s on ${short(addDays(today, -5))} ("${pastSlow.replace(/\n/g, ' | ')}")`, Math.abs(Number(asked.get('window')) - span) <= 3700 && asked.has('end') && pastSlow.includes('4.0 s') && pastSlow.includes('12 s') && pastSlow.includes(short(addDays(today, -5))));
 		check(`11@${width}: the split is still open and was recounted for that range`, (await page.getByTestId('model-waits-size').count()) === 5 && (await page.locator('[data-size="over-20k"]').innerText()).includes('none'));
 
 		// a range with no requests

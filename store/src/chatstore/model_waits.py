@@ -19,9 +19,13 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qs
 
 from .model_activity import HISTORY_SECONDS, KEEP_DAYS, MAX_WINDOW, check_end
+
+if TYPE_CHECKING:
+    from .model_first_word import FirstWords
 
 __all__ = ["KEEP_DAYS", "ModelWaits"]
 
@@ -65,7 +69,8 @@ def summary(rows: list[Row]) -> dict:
 
 
 class ModelWaits:
-    def __init__(self, log: Path, clock: Callable[[], float] = time.time, path: Path | None = None) -> None:
+    def __init__(self, log: Path, clock: Callable[[], float] = time.time, path: Path | None = None, first: FirstWords | None = None) -> None:
+        self.first = first  # the chat page's own timing of each request (model_first_word.py)
         self.log = log  # llama-server's log, only read
         self.clock = clock
         self.path = path  # "time,new_tokens,wait_ms" per request; None keeps it in memory only
@@ -179,7 +184,8 @@ class ModelWaits:
             sizes.append({"id": id_, "label": label, "count": len(part), **(summary(part) if part else {})})
         speeds = [r[1] / (r[2] / 1000) for r in rows if r[1] >= MIN_READING and r[2] > 0 and not paused(r)]
         reading = {"fastest": round(max(speeds), 1), "typical": percentile(speeds, 0.5)} if speeds else None
-        return {"count": len(rows), "reading": reading, "wait": summary(rows) if rows else None, "sizes": sizes, "window": window}
+        return {"count": len(rows), "reading": reading, "wait": summary(rows) if rows else None, "sizes": sizes, "window": window,
+                "firstWord": self.first.stats(window, end) if self.first else None}
 
     def answer(self, query: str) -> tuple[int, dict]:
         """GET /api/model/waits?window=&end=: the status and body (the same window and end as /api/model/activity)."""
@@ -206,4 +212,6 @@ class ModelWaits:
                 time.sleep(2.0)
 
         atexit.register(self.flush)
+        if self.first:
+            self.first.start()
         threading.Thread(target=loop, daemon=True, name="model-waits").start()

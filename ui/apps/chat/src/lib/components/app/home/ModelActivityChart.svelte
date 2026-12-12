@@ -8,9 +8,11 @@
 	import DayChart from './DayChart.svelte';
 	import LiveLine from './LiveLine.svelte';
 	import ModelWaitCards from './ModelWaitCards.svelte';
+	import WaitChart from './WaitChart.svelte';
 	import StatusDot from '#lib/components/app/misc/StatusDot.svelte';
 	import { STORE_URL } from '#lib/services/remote-db.ts';
 	import { getModelHealth } from '#lib/services/systems.service.ts';
+	import { type Waits } from '#lib/utils/model-waits.ts';
 	import { isSameDay } from '#lib/utils/activity-days.ts';
 	import { type ActivityRange, rangeEnd, rangePoints, rangeQuery, rangeSpan, shortDay } from '#lib/utils/activity-range.ts';
 	import { FAILING_WORDS, modelDot,type ModelHealth } from '#lib/utils/model-health.ts';
@@ -92,6 +94,17 @@
 		void load();
 	}
 
+	/** big view: the cards' numbers (also the chart's dots, so both read the same answer) and whether the chart shows the wait for the first word in place of the speed lines */
+	let waits = $state<Waits | null>(null);
+	let showWait = $state(false);
+	const waitView = $derived.by(() => {
+		void waits;
+
+		const nowSecs = Date.now() / 1000;
+
+		return day ? { end: shownEnd || rangeSpan(day).end, start: rangeSpan(day).start } : { end: nowSecs, start: nowSecs - span };
+	});
+
 	let ticks = 0;
 
 	onMount(() => {
@@ -162,8 +175,16 @@
 		</span>
 	</div>
 
+	{#if big}
+		<button aria-pressed={showWait} class="flex min-h-11 w-fit items-center gap-1.5 rounded-full border border-border px-3 text-caption lg:min-h-8 {showWait ? 'text-foreground' : 'text-muted-foreground'}" data-testid="model-activity-wait-chip" onclick={() => (showWait = !showWait)} type="button">
+			<span class="size-2 rounded-full bg-[#3b6fd8]"></span>Wait for the first word
+		</button>
+	{/if}
+
 	<div class={big ? 'mb-6 h-72' : 'mb-4 h-28'}>
-		{#if problem}
+		{#if big && showWait}
+			<WaitChart {clock} end={waitView.end} points={waits?.firstWord?.points ?? []} start={waitView.start} />
+		{:else if problem}
 			<div class="flex h-full items-center justify-center text-center text-body-sm text-muted-foreground" data-testid="model-activity-problem">{problem}</div>
 		{:else if range}
 			<DayChart end={range.end} {gaps} {points} start={range.start} />
@@ -199,6 +220,6 @@
 			{/each}
 		</div>
 
-		<ModelWaitCards ask={waitQuery} {clock} />
+		<ModelWaitCards ask={waitQuery} bind:waits {clock} />
 	{/if}
 </div>
