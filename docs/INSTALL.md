@@ -56,13 +56,16 @@ If you open Margin straight from the disk image, and it has no model to start ye
 
 Margin is **not signed** with an Apple Developer ID, because that costs money each year and Margin is free. macOS therefore blocks the first open. The app is not broken and macOS has not found a virus: it just does not know who made the app. You do this once.
 
-1. Open **Applications** and double-click **Margin**.
-2. A message says Margin cannot be opened (it may say "Apple could not verify..." or "is damaged"). Click **Done** (or **OK**). Do not click Move to Trash.
-3. Open the Apple menu, then **System Settings**. (On macOS 12 it is called **System Preferences**.)
-4. In the left list, click **Privacy & Security**. (On macOS 12, click **Security & Privacy**, then the **General** tab.)
-5. Scroll down to the **Security** section. You will see a line like "Margin was blocked to protect your Mac" with a button **Open Anyway**. (If you do not see it, double-click Margin again, then come back.)
-6. Click **Open Anyway**. Enter your Mac password or use Touch ID when asked.
-7. A last dialog asks whether you are sure. Click **Open Anyway** again.
+1. Try to open Margin: open **Applications** and double-click **Margin**. macOS says it cannot verify it: click **Done**. (Do not click Move to Trash.)
+2. Open System Settings, Privacy & Security, scroll down to the Security section. You will see '"Margin" was blocked to protect your Mac.' Click **Open Anyway**. (On macOS 12 it is called **System Preferences** > **Security & Privacy** > **General**. If you do not see the line, double-click Margin again, then come back.)
+
+   ![System Settings, Privacy & Security, with the line "Margin was blocked to protect your Mac" and the Open Anyway button](images/install-02-open-anyway-button.png)
+
+3. macOS asks once more. Click **Open Anyway** (not **Move to Trash**, which is the blue button), then enter your password or use Touch ID if asked.
+
+   ![The dialog Open "Margin"? with the buttons Move to Trash, Open Anyway and Done](images/install-03-open-anyway-dialog.png)
+
+These screenshots come from a recent macOS. On older versions the layout differs slightly; the idea is the same.
 
 Margin opens. From now on, open it like any other app. The wording of these messages changes a little between macOS versions; the idea is the same.
 
@@ -77,8 +80,14 @@ A model is the AI itself, one big file. Margin does not ship one, because they a
 The screens, in order:
 
 1. **"Margin will set up a model for you".** A card names the suggested model, its size and why it fits ("a good fit for this Mac's 16 GB of memory"). A line under it says what else comes and how much space you have. Two buttons: **Download <size>** and **Choose another**. The size on the button is the total of everything that will be downloaded.
+
+   ![First run: Margin will set up a model for you, with Download and Choose another](images/install-04-screen-a.png)
+
 2. **"Choose another"** (only if you want to). A list of models, each with a name and one line (its size and what it is good for). A model that does not fit your Mac is greyed out and says why. The last row, **Use a model file I already have**, opens a file picker for a `.gguf` file on this Mac. **Back** returns to the suggestion. Picking a row returns you to the first screen with that model suggested.
 3. **The download.** The screen says "Downloading <model name>" with a bar, how much is done ("1.2 GB of 7.2 GB"), the speed and the time left. Buttons:
+
+   ![Downloading Gemma 4 12B with a progress bar, Pause and Cancel](images/install-05-progress.png)
+
    - **Pause** stops the download and keeps what is saved. **Resume** carries on where it stopped.
    - **Cancel** asks once: "Stop and delete the 1.2 GB downloaded so far?" with **Delete** and **Keep downloading**.
 4. **A second, small download (some Macs).** Macs with enough memory also download a small helper model (3.9 GB) that writes chat summaries. Then the titles say "Step 1 of 2" and "Step 2 of 2: Downloading the summary helper". On this step the second button is **Skip for now** instead of Cancel. If you skip it, or it fails, the next screen says "The summary helper did not download" and "Margin will use the chat model for summaries." Press **Continue**. The chat works either way.
