@@ -64,6 +64,8 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/margin-runtime.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 # --- Python ---
+# Running the staged Python must not write bytecode back into it; the sweep after the last run below is the backstop.
+export PYTHONDONTWRITEBYTECODE=1
 PY_TAR="$(fetch python)"; unpack "$PY_TAR" "$WORK/py"
 PY_SRC="$WORK/py/$(pin python.topDir)"
 [ -x "$PY_SRC/bin/python3" ] || { echo "python archive has no bin/python3" >&2; exit 1; }
@@ -119,4 +121,5 @@ print('mpdecimal', _decimal.__libmpdec_version__)
   echo "llama.cpp llama-server $(pin llama.version): $(pin llama.source)"
   echo "Inside this Python:"; printf '%s\n' "$VERS" | sed 's/^/  /'; } > "$RT/licenses/README.txt"
 printf 'versions inside the staged Python:\n%s\n' "$VERS"
+find "$RT/python" -name __pycache__ -type d -prune -exec rm -rf {} +
 echo "runtime staged: $(du -sh "$RT" | cut -f1) in $RT"
