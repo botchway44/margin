@@ -53,8 +53,20 @@
 	// the words come from ONE function (waitNumbers), so what the cards say is what anything that explains them reads too
 	const numbers = $derived(waits ? waitNumbers(waits, clock) : []);
 	const cards = $derived(first ? numbers.slice(0, 3).map((n, i) => ({ ...n, id: ['first-word', 'first-word-fastest', 'first-word-slowest'][i] })) : []);
-	const reading = $derived(numbers.slice(first ? 3 : 0).map((n) => `${n.label.replace('Reading the new text, ', '').replace('Reading ', '')}: ${n.value} (${n.note})`).join(' · '));
-	const thinking = $derived(first?.thinking ? `${first.thinking.count.toLocaleString()} began with hidden thinking (the first thinking token came after about ${waitWords(first.thinking.typical)}); that time is inside these numbers.` : '');
+	/** the smaller card: label and value rows, like the cards above it */
+	const readingRows = $derived(
+		waits?.wait && waits.reading
+			? [
+					{ label: 'Typical', value: waitWords(waits.wait.typical) },
+					{ label: 'Slowest 10%', value: waitWords(waits.wait.slowest10) },
+					{ label: 'Reading speed', value: `${Math.round(waits.reading.typical).toLocaleString()} tok/s typical, ${Math.round(waits.reading.fastest).toLocaleString()} fastest` }
+				]
+			: []
+	);
+	const slowRead = $derived(waits?.wait ? `Slowest ${waitWords(waits.wait.slowest.ms)} at ${clock(waits.wait.slowest.t)}${waits.wait.slowest.paused ? ' · paused or asleep' : ''}` : '');
+	const thinking = $derived(
+		first?.thinking ? ` Hidden thinking time is included (thinking started after about ${waitWords(first.thinking.typical)}${first.thinking.count > 1 ? `, in ${first.thinking.count.toLocaleString()} of ${first.count.toLocaleString()} sends` : ''}).` : ''
+	);
 </script>
 
 <div class="flex flex-col gap-2" data-testid="model-waits">
@@ -76,16 +88,22 @@
 				{/each}
 			</div>
 
-			<div class="text-caption text-muted-foreground" data-testid="model-waits-scope">From pressing send to the first word you can read, chat sends only. {thinking}</div>
+			<div class="text-caption text-muted-foreground" data-testid="model-waits-scope">Counted from pressing send to the first word you can read (chat sends only).{thinking}</div>
 		{:else}
 			<div class="rounded-xl bg-muted p-3 text-body-sm text-muted-foreground" data-testid="model-waits-empty-first">No chat sends recorded yet</div>
 		{/if}
 
-		{#if waits.count > 0 && reading}
+		{#if waits.count > 0 && readingRows.length}
 			<div class="rounded-xl bg-muted/60 p-3" data-testid="model-waits-reading">
 				<div class="text-caption text-muted-foreground">Reading the new text, every request ({waits.count.toLocaleString()})</div>
 
-				<div class="text-body-sm tabular-nums">{reading}</div>
+				<div class="grid grid-cols-[auto_1fr] gap-x-4 text-body-sm tabular-nums">
+					{#each readingRows as row (row.label)}
+						<span class="text-muted-foreground">{row.label}</span><span>{row.value}</span>
+					{/each}
+				</div>
+
+				<div class="mt-1 text-caption text-muted-foreground tabular-nums" data-testid="model-waits-slowest-read">{slowRead}</div>
 			</div>
 
 			<Button aria-expanded={splitOpen} class="min-h-11 w-fit lg:min-h-9" data-testid="model-waits-split-toggle" onclick={() => (splitOpen = !splitOpen)} size="sm" variant="secondary">

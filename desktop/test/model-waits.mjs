@@ -107,13 +107,16 @@ try {
 		check(`2@${width}: typical first word is 1.5 s with slowest 10% 6.2 s, the sleeper left out ("${typical.replace(/\n/g, ' | ')}")`, typical.includes('1.5 s') && typical.includes('Slowest 10%: 6.2 s'));
 		check(`3@${width}: fastest first word is 0.5 s over 6 chat sends, the tool step not counted ("${fast.replace(/\n/g, ' | ')}")`, fast.includes('0.5 s') && fast.includes('6 chat sends'));
 		check(`4@${width}: slowest first word is the paused 31 min 40 s, flagged, with its time and size ("${slow.replace(/\n/g, ' | ')}")`, slow.includes('31 min 40 s') && /\d{1,2}:\d{2}/.test(slow) && slow.includes('5,000 new tokens') && slow.includes('paused or asleep'));
-		check(`4b@${width}: the smaller reading card keeps the prompt numbers (${reading})`, reading.includes('0.4 s') && reading.includes('6.6 s') && reading.includes('31 min 40 s') && reading.includes('500 tok/s typical') && reading.includes('2,500 tok/s'));
-		check(`4c@${width}: the note says chat sends only and that one began with hidden thinking`, /chat sends only/.test(await page.getByTestId('model-waits-scope').innerText()) && /1 began with hidden thinking/.test(await page.getByTestId('model-waits-scope').innerText()));
+		const rows = await page.locator('[data-testid="model-waits-reading"] .grid span').allInnerTexts();
+		const slowRead = await page.getByTestId('model-waits-slowest-read').innerText();
+
+		check(`4b@${width}: the smaller reading card is label and value rows (${rows.join(' / ')}) and the slowest reading is its own line (${slowRead})`, rows.join('|') === 'Typical|0.4 s|Slowest 10%|6.6 s|Reading speed|500 tok/s typical, 2,500 fastest' && slowRead.includes('31 min 40 s') && slowRead.includes('paused or asleep'));
+		check(`4c@${width}: the note says chat sends only and that one began with hidden thinking`, /chat sends only/.test(await page.getByTestId('model-waits-scope').innerText()) && /Hidden thinking time is included \(thinking started after about 0\.3 s\)\./.test(await page.getByTestId('model-waits-scope').innerText()));
 
 		// the same numbers on the graph: a chip, off by default, switches the speed lines for one dot per chat send
 		const chip = page.getByTestId('model-activity-wait-chip');
 
-		check(`4d@${width}: the chart shows no wait dots until the chip is pressed`, (await page.getByTestId('wait-chart').count()) === 0 && (await chip.getAttribute('aria-pressed')) === 'false');
+		check(`4d@${width}: the chart shows no wait dots until the chip is pressed`, (await page.getByTestId('wait-chart').count()) === 0 && (await chip.getAttribute('aria-pressed')) === 'false' && (await chip.count()) === 1);
 		if (width === 390) check(`4e@390: the chip is ${Math.round((await chip.boundingBox()).height)} px tall (44 or more)`, (await chip.boundingBox()).height >= 44);
 		await chip.click();
 		await page.getByTestId('wait-chart').waitFor();
@@ -126,6 +129,7 @@ try {
 
 		check(`4g@${width}: pointing at a dot reads out first word, writing speed and total ("${readout}")`, /first word .* · writes \d+ tok\/s · .* in all/.test(readout));
 		check(`4h@${width}: no sideways scroll with the wait chart`, await overflow());
+		check(`4i@${width}: with the wait chart on, the chip, Writing and Reading the chat are one row of chips (${await page.getByTestId('wait-chart-speed-chip').count()} others)`, await page.evaluate(() => { const ys = [...document.querySelectorAll('[data-testid="model-activity-wait-chip"], [data-testid="wait-chart-speed-chip"]')].map((e) => Math.round(e.getBoundingClientRect().top)); return ys.length === 3 && (innerWidth < 600 || new Set(ys).size === 1); }));
 		await page.mouse.move(0, 0);
 		await chip.click();
 		await page.getByTestId('wait-chart').waitFor({ state: 'detached' });

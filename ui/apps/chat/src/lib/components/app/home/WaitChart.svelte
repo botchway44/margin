@@ -6,7 +6,7 @@
 	 */
 	import { pointWords, waitWords, type WaitPoint } from '#lib/utils/model-waits.ts';
 
-	let { clock, end, points, start }: { clock: (t: number) => string; end: number; points: WaitPoint[]; start: number } = $props();
+	let { clock, end, onback, points, start }: { clock: (t: number) => string; end: number; onback: () => void; points: WaitPoint[]; start: number } = $props();
 
 	const WIDTH = 1000;
 	const HEIGHT = 288;
@@ -28,8 +28,22 @@
 </script>
 
 <div class="flex h-full flex-col gap-2" data-testid="wait-chart">
-	<div class="flex flex-wrap items-center justify-between gap-2 text-caption text-muted-foreground tabular-nums" data-testid="wait-chart-readout">
+	<div class="flex flex-wrap items-center justify-between gap-2 text-caption text-muted-foreground">
+		<div class="flex flex-wrap gap-2">
+			<button aria-pressed="true" class="flex min-h-11 items-center gap-1.5 rounded-full border border-border px-3 text-foreground lg:min-h-8" data-testid="model-activity-wait-chip" onclick={onback} type="button">
+				<span class="size-2 rounded-full bg-[#3b6fd8]"></span>Wait for the first word
+			</button>
+
+			{#each [{ color: '#3b6fd8', label: 'Writing' }, { color: '#9ca3af', label: 'Reading the chat' }] as item (item.label)}
+				<button aria-pressed="false" class="flex min-h-11 items-center gap-1.5 rounded-full border border-border px-3 opacity-60 lg:min-h-8" data-testid="wait-chart-speed-chip" onclick={onback} type="button">
+					<span style:background={item.color} class="size-2 rounded-full"></span>{item.label}
+				</button>
+			{/each}
+		</div>
+
+		<span data-testid="wait-chart-readout" class="tabular-nums">
 		{#if hover}{clock(hover.t)} · {pointWords(hover)}{:else}Tallest dot {waitWords(top / 1.15)} · one dot per chat send{/if}
+		</span>
 	</div>
 
 	<svg aria-label="Wait for the first word, one dot per chat send" class="min-h-0 w-full flex-1 touch-pan-y" onpointerleave={() => (hover = null)} onpointermove={move} preserveAspectRatio="none" role="img" viewBox="0 0 {WIDTH} {HEIGHT}">

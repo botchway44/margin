@@ -175,19 +175,19 @@
 		</span>
 	</div>
 
-	{#if big}
-		<button aria-pressed={showWait} class="flex min-h-11 w-fit items-center gap-1.5 rounded-full border border-border px-3 text-caption lg:min-h-8 {showWait ? 'text-foreground' : 'text-muted-foreground'}" data-testid="model-activity-wait-chip" onclick={() => (showWait = !showWait)} type="button">
+	{#if big && !day && !showWait}
+		<button aria-pressed="false" class="flex min-h-11 w-fit items-center gap-1.5 rounded-full border border-border px-3 text-caption text-muted-foreground lg:min-h-8" data-testid="model-activity-wait-chip" onclick={() => (showWait = !showWait)} type="button">
 			<span class="size-2 rounded-full bg-[#3b6fd8]"></span>Wait for the first word
 		</button>
 	{/if}
 
 	<div class={big ? 'mb-6 h-72' : 'mb-4 h-28'}>
 		{#if big && showWait}
-			<WaitChart {clock} end={waitView.end} points={waits?.firstWord?.points ?? []} start={waitView.start} />
+			<WaitChart {clock} onback={() => (showWait = false)} end={waitView.end} points={waits?.firstWord?.points ?? []} start={waitView.start} />
 		{:else if problem}
 			<div class="flex h-full items-center justify-center text-center text-body-sm text-muted-foreground" data-testid="model-activity-problem">{problem}</div>
 		{:else if range}
-			<DayChart end={range.end} {gaps} {points} start={range.start} />
+			<DayChart end={range.end} {gaps} onwait={big ? () => (showWait = true) : undefined} {points} start={range.start} />
 		{:else}
 			<LiveLine
 				data={wrote}
