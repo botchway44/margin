@@ -73,7 +73,7 @@ while IFS= read -r rel; do rm -rf "${PY_SRC:?}/$rel"; done < <(pin python.remove
 find "$PY_SRC" -name __pycache__ -type d -prune -exec rm -rf {} +
 rm -rf "$RT/python"; mkdir -p "$RT"; cp -R "$PY_SRC" "$RT/python"
 # the store needs only the standard library: prove the trimmed Python still starts and has what it imports
-"$RT/python/bin/python3" -I -c "import sqlite3, ssl, json, http.server, asyncio, zoneinfo, ctypes, hashlib, urllib.request, subprocess" \
+"$RT/python/bin/python3" -I -B -c "import sqlite3, ssl, json, http.server, asyncio, zoneinfo, ctypes, hashlib, urllib.request, subprocess" \
   || { echo "the trimmed Python is missing a module the store needs" >&2; exit 1; }
 
 # --- llama-server ---
@@ -108,7 +108,7 @@ for k in python llama; do
   done < <(pin $k.licenseSource.files)
 done
 # The versions of the libraries inside this Python, printed and recorded (the notices quote them).
-VERS="$("$RT/python/bin/python3" -I -c "
+VERS="$("$RT/python/bin/python3" -I -B -c "
 import ssl, sqlite3, pyexpat, zlib, _decimal
 print('OpenSSL', ssl.OPENSSL_VERSION)
 print('SQLite', sqlite3.sqlite_version)
