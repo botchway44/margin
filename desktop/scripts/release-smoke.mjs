@@ -16,6 +16,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { pycacheDirs, appVerifies } from './bundle-clean.mjs';
+import { identityProblems } from './bundle-identity.mjs';
 import { smokeEnv, MODEL_PORT, STORE_PORT } from './smoke-env.mjs';
 
 const app = process.argv[2];
@@ -31,6 +32,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms) => { for (let t = 0; t < ms; t += 300) { if (await fn()) return true; await sleep(300); } return false; };
 let failed = false;
 const check = (name, ok) => { console.log(ok ? 'ok  ' : 'FAIL', name); failed ||= !ok; };
+const idProblems = identityProblems(app, 'app.margin.desktop'); // C-314: notifications are attributed by bundle id and icon (read-only)
+check(`the app carries Margin's bundle id and icon${idProblems.length ? ` (${idProblems.join('; ')})` : ''}`, idProblems.length === 0);
 
 /** Every regular file under `dir` that is a Mach-O (what `file` says), with its path relative to dir. */
 function machOFiles(dir) {
