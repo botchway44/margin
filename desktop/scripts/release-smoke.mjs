@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { smokeEnv, MODEL_PORT, STORE_PORT } from './smoke-env.mjs';
 
 const app = process.argv[2];
 const skipRuntime = process.argv.includes('--skip-runtime');
@@ -21,8 +22,6 @@ if (!bin || !fs.existsSync(bin)) {
 	console.error(`usage: release-smoke.mjs <Margin.app> (no ${bin})`);
 	process.exit(2);
 }
-const MODEL_PORT = 18143;
-const STORE_PORT = 18144;
 const runtime = path.join(app, 'Contents/Resources/margin/runtime');
 const up = (port) => fetch(`http://127.0.0.1:${port}/health`).then(() => true, () => false);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -65,7 +64,7 @@ async function launch(extra) {
 	const home = fs.mkdtempSync(path.join(os.tmpdir(), 'margin-smoke-home-'));
 	const data = fs.mkdtempSync(path.join(os.tmpdir(), 'margin-smoke-data-'));
 	const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'margin-smoke-profile-'));
-	const env = { PATH: '/usr/bin:/bin', HOME: home, MARGIN_DATA_DIR: data, LLAMA_UI_URL: `http://127.0.0.1:${MODEL_PORT}`, LLAMA_STORE_URL: `http://127.0.0.1:${STORE_PORT}`, MARGIN_TEST: '1', MARGIN_IN_APPLICATIONS: '1', MARGIN_PROBE: JSON.stringify({ ramBytes: 24 * 1024 ** 3, freeDiskBytes: 212 * 1024 ** 3, arch: 'arm64', chip: 'Apple M2' }), ...extra(home, data) };
+	const env = { ...smokeEnv({ home, data, skipRuntime }), ...extra(home, data) };
 	const electronApp = await electron.launch({ executablePath: bin, args: [`--user-data-dir=${profile}`, '--use-mock-keychain'], env, timeout: 60000 });
 
 	return { electronApp, dirs: [home, data, profile], data };
