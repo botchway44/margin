@@ -272,7 +272,7 @@
 				<div>
 					<h2 class="mb-1 text-title">Repeats</h2>
 
-					<p class="text-body-sm text-muted-foreground">{scheduleText(job.schedule)}</p>
+					<p class="text-body-sm text-muted-foreground" data-testid="detail-schedule">{scheduleText(job.schedule)}</p>
 				</div>
 
 				<div>

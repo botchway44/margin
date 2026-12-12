@@ -77,6 +77,9 @@ const UNITS = { s: 'second', m: 'minute', h: 'hour', d: 'day' };
 /** "Every 2 hours" for the shapes it understands exactly; anything else is shown as the schedule text itself (never guessed at). */
 function whenText(schedule) {
 	const text = String(schedule).trim();
+
+	if (/^when\s+idle$/i.test(text)) return 'Once a day, when the model is idle';
+
 	const every = /^every\s+(\d+)\s*([smhd])$/i.exec(text);
 
 	if (every && Number(every[1]) > 0) return `Every ${Number(every[1]) === 1 ? UNITS[every[2].toLowerCase()] : plural(Number(every[1]), UNITS[every[2].toLowerCase()])}`;

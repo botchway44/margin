@@ -261,7 +261,7 @@ At the next compaction the delta is folded into the system block.
 
 **(a) The "Add to what I know about you" chip (slice 7b, not built).** Pins P8 ("Keep for all chats") covers the need.
 
-**(b) The scheduled consolidation (built, 7c).** A built-in job, "Learn from my chats" (id `j-c0150d8e`, daily at 03:00), is created unapproved and runs only after the person approves it. It has no model tool loop.
+**(b) The scheduled consolidation (built, 7c).** A built-in job, "Learn from my chats" (id `j-c0150d8e`, once a day when the model is idle; it was daily at 03:00 until 2026-12-11), is created unapproved and runs only after the person approves it. It has no model tool loop.
 - **Reads** per active chat (used in the last 14 days, not private, learning switch on): `notes.md`, `progress.md` and the active pins. Never the notebook, episodes, `rules.md` or tool output. It sends the writer no file name and no chat id.
 - **Writes only `me/notes.md`.** A line is written without asking only when its quote is found word for word in the person's own words in that chat (their messages or hand pins), in a loose chat. Everything else is a proposal: "Use the new line" or "Keep what I have". A line that clashes with a line already in `me/` is a proposal, never an overwrite. Caps: 6 added and 6 proposed per run.
 - **Health, secret and identity lines are removed** before and after the writer.

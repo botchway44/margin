@@ -119,3 +119,49 @@ def test_a_persons_summary_cancels_a_running_learn_from_my_chats_call(tmp_path: 
         assert wait_until(lambda: model.closed_at is not None)
     finally:
         server.shutdown()
+
+
+def test_typing_cancels_a_running_learn_job_it_ends_busy_and_is_tried_again_in_half_an_hour(tmp_path: Path):
+    """C-310: the real wiring (me_job.wire_idle) and the real route: POST /api/model/interactive during the 'learn' writer call."""
+    from chatstore import ed25519
+    from chatstore.limits import IDLE_RETRY_SECONDS, IDLE_TRIGGER_SECONDS
+    from chatstore.me_job import CONSOLIDATE_JOB_ID, RoutingRunner, ensure_job, wire_idle
+    from chatstore.model_gate import ModelGate
+    from chatstore.schedule import JobBook, Scheduler
+    from chatstore.updates import Updates
+    from test_schedule import NOW, SECRET, Clock, settle, yes
+
+    model = SlowModel(pieces=300)
+    lane = SmallLane()
+    world = World(tmp_path / "w")
+    world.chat("c-a", notes=A_GOAL)
+    gate_clock = Clock(1000.0)
+    gate = ModelGate("http://127.0.0.1:9", clock=gate_clock)
+    gate.slot_state = lambda timeout=1.5: "free"  # the chat model is up and idle
+    clock = Clock(NOW)
+    consolidation = MeConsolidation(world.dirs, world.conversations, lane.when_free(lambda: True), lambda: make_writer(None, local_of(None, model.url, lane, label="learn")), None,
+                                    lambda c: True, world.owner, wait_seconds=0.3)
+    sched = Scheduler(JobBook(tmp_path / "jobs"), RoutingRunner(lambda job, stop: None, consolidation), Updates(tmp_path / "updates.json", clock=clock), clock=clock)
+    sched.approver.register(ed25519.public_key(SECRET).hex())
+    wire_idle(sched, gate, lane)
+    ensure_job(sched)
+    yes(sched, CONSOLIDATE_JOB_ID)
+    server = make_server(Store(":memory:"), allowed_origins={"http://app.local"}, gate=gate, small_lane=lane)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        gate.interactive()  # the person typed a moment ago: not idle yet
+        sched.tick()
+        assert not sched.threads and model.calls == 0
+        gate_clock.t += IDLE_TRIGGER_SECONDS + 1  # ten quiet minutes
+        start = clock.t
+        sched.tick()
+        assert model.started.wait(5)
+        conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=10)
+        conn.request("POST", "/api/model/interactive", b"{}", {"content-type": "application/json"})
+        assert conn.getresponse().status == 200  # the person starts typing
+        settle(sched)
+        job = sched.book.get(CONSOLIDATE_JOB_ID)
+        assert job["lastStatus"] == "busy" and job["nextRun"] == start + IDLE_RETRY_SECONDS
+        assert wait_until(lambda: model.closed_at is not None)
+    finally:
+        server.shutdown()

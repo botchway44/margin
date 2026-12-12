@@ -7,6 +7,7 @@ A schedule is written as ONE text, so a model can pass it as a single argument:
     every 30m            every 2h, every 1d (never less than 5 minutes)
     in 10m               once, 10 minutes from now (s, m, h, d)
     at 2026-12-07 09:00  once, at that local time
+    when idle            once a day, when the model is idle (the scheduler decides when; schedule.py)
 
 Cron fields accept *, lists (1,15), ranges (1-5), steps (*/15, 10-50/10) and names (jan, mon). Day-of-week
 0 and 7 are both Sunday. As in cron, when both day-of-month and day-of-week are restricted a day matches if
@@ -61,6 +62,8 @@ class Spec:
             return {"kind": "every", "seconds": self.seconds}
         if self.kind == "at":
             return {"kind": "at", "at": self.at}
+        if self.kind == "idle":
+            return {"kind": "idle"}
         return {"kind": "cron"}
 
 
@@ -132,6 +135,8 @@ def parse_schedule(text: object, now: float | None = None, stored: bool = False)
     text = text.strip()
     now = time.time() if now is None else now
     lower = text.lower()
+    if re.fullmatch(r"when\s+idle", lower):
+        return Spec("idle")
     if lower.startswith("every "):
         seconds = _duration(lower[6:])
         if seconds < MIN_GAP_SECONDS:
@@ -209,6 +214,8 @@ def next_run(spec: Spec, after: float) -> float | None:
         return after + spec.seconds
     if spec.kind == "at":
         return spec.at if spec.at > after else None
+    if spec.kind == "idle":
+        return after  # "not before": the scheduler starts it when the model is idle
     cursor = after
     for _ in range(4):
         found = _next_cron(spec, datetime.fromtimestamp(cursor)).timestamp()
@@ -225,4 +232,6 @@ def canonical(text: str, spec: Spec) -> str:
             return "at " + datetime.fromtimestamp(spec.at).strftime("%Y-%m-%d %H:%M:%S")
         except (OSError, OverflowError, ValueError) as error:
             raise ScheduleError("that moment is out of range") from error
+    if spec.kind == "idle":
+        return "when idle"
     return text.strip()

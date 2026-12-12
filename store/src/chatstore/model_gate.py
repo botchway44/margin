@@ -79,6 +79,8 @@ class ModelGate:
         self.clock = clock
         self.idle_seconds = idle_seconds
         self._last: float | None = None
+        self._started = clock()
+        self.listeners: list[Callable[[], None]] = []  # called each time the person starts using the model (server.py cancels the small-model work of "Learn from my chats")
         self._calls: set[_Call] = set()
         self._lock = threading.Lock()
         self.health = ModelHealth(self.url, self, clock)  # the one answer to "is the model really working?" (model_health.py)
@@ -91,7 +93,14 @@ class ModelGate:
             calls = list(self._calls)
         for call in calls:
             call.cancel()
+        for listener in list(self.listeners):
+            listener()
         return len(calls)
+
+    def quiet_for(self, seconds: float) -> bool:
+        """True when nobody has used the model for `seconds` (since the last interactive(), or since this gate was made)."""
+        last = self._last if self._last is not None else self._started
+        return self.clock() - last >= seconds
 
     def person_active(self) -> bool:
         last = self._last

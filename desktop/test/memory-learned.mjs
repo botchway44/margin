@@ -107,6 +107,22 @@ try {
 		check(`3b${at}: no horizontal overflow, nothing expands, the right nav is there`, (await noOverflow()) && (await page.locator('[data-testid=job-learned] [aria-expanded]').count()) === 0 && navOk(await navKind(page), width));
 		if (touch) check(`3c${at}: Undo is at least 44px tall`, await tall(page.locator('[data-testid=job-learned] [data-testid=learned-undo]')));
 
+		// ---- C-310: it runs once a day when the model is idle (not at 03:00): the job page says so, in words, and the status says when it is due ----
+		await page.getByTestId('detail-schedule').waitFor({ timeout: 20000 });
+		const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `${name}-${width}.png`) }); };
+		check(`3d${at}: the job page says "Once a day, when the model is idle" (the stored schedule is "when idle", never 03:00) and, unapproved, waits for approval; no overflow`, (await page.getByTestId('detail-schedule').innerText()) === 'Once a day, when the model is idle' && (await page.getByTestId('detail-status').innerText()) === 'Waiting for your approval' && (await noOverflow()));
+		await shot('job-unapproved');
+		await page.route('**/api/schedule', async (route) => {  // the same list, with the job approved and due: only to see the status line the person sees after approving
+			const body = await (await route.fetch()).json();
+			body.jobs = body.jobs.map((j) => (j.id === JOB ? { ...j, approved: true, enabled: true, nextRun: Date.now() / 1000 - 60 } : j));
+			await route.fulfill({ json: body });
+		});
+		await go(`#/scheduled/${JOB}`);
+		await page.getByTestId('detail-status').waitFor({ timeout: 20000 });
+		check(`3e${at}: an approved job that is due says "Next run when the model is idle"; no overflow`, (await wait(async () => (await page.getByTestId('detail-status').innerText()) === 'Next run when the model is idle')) !== null && (await noOverflow()));
+		await shot('job-approved');
+		await page.unroute('**/api/schedule');
+
 		// ---- the lines of me/notes.md: a list of rows, and one page per line with the one question (remove it?) ---------------------------
 		await go('#/memory/learned/lines');
 		await page.getByTestId('learned-lines').waitFor({ timeout: 30000 });

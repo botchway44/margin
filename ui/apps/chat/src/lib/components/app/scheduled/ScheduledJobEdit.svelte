@@ -41,6 +41,7 @@
 		{ label: 'Every day', value: 'daily' },
 		{ label: 'Weekdays', value: 'weekdays' },
 		{ label: 'Once a week', value: 'weekly' },
+		{ label: 'Once a day, when idle', value: 'idle' },
 		{ label: 'Custom', value: 'custom' }
 	];
 
@@ -180,7 +181,7 @@
 
 							<Input bind:value={picker.cron} data-testid="edit-cron" oninput={setPicker} />
 						</label>
-					{:else}
+					{:else if picker.kind !== 'idle'}
 						{#if picker.kind === 'weekly'}
 							<label class="flex flex-col gap-2 text-body-sm">
 								On which day?

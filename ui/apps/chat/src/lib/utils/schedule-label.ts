@@ -113,6 +113,9 @@ function cronText(expression: string): string | null {
 /** A job's schedule text in words: "At 08:52 AM and 06:52 PM, every day". Unknown text comes back as it was. */
 export function scheduleText(schedule: string): string {
 	const text = schedule.trim();
+
+	if (/^when\s+idle$/i.test(text)) return 'Once a day, when the model is idle';
+
 	const every = /^every\s+(\d+)\s*([smhd])[a-z]*$/i.exec(text);
 
 	if (every) {
@@ -134,8 +137,9 @@ export function scheduleText(schedule: string): string {
 
 /** What a job card says about the job's state, in order: paused, waiting for approval, running, next run. */
 export function jobStatusText(
-	job: { approved: boolean; enabled: boolean; running?: boolean; pausedByFailure?: boolean; nextRun: number | null },
-	format: (epochSeconds: number | null | undefined) => string
+	job: { approved: boolean; enabled: boolean; running?: boolean; pausedByFailure?: boolean; nextRun: number | null; schedule?: string },
+	format: (epochSeconds: number | null | undefined) => string,
+	now = Date.now() / 1000
 ): string {
 	if (job.running) return 'Running';
 
@@ -144,6 +148,9 @@ export function jobStatusText(
 	if (job.pausedByFailure) return 'Paused after repeated failures. Turn it back on to try again.';
 
 	if (!job.enabled) return 'Paused';
+
+	if (job.nextRun && job.schedule && /^when\s+idle$/i.test(job.schedule.trim()))
+		return job.nextRun <= now ? 'Next run when the model is idle' : `Next run after ${format(job.nextRun)}, when the model is idle`;
 
 	return job.nextRun ? `Next run ${format(job.nextRun)}` : 'Finished';
 }

@@ -52,7 +52,7 @@ Everything lives in `~/.margin`. It was `~/.llama-ui-lab`: Margin moves it once 
 
 This scheduled job ([Scheduled jobs](SCHEDULED-JOBS.md)) is the one path that carries a fact from one chat to every other chat, and only into `me/notes.md`.
 
-- It runs only after you approve it, and only while the chat model is idle.
+- It runs only after you approve it, and only while the chat model is idle (once a day, after 10 quiet minutes). When you start typing, its small-model call is cancelled at once and nothing from it is kept.
 - Owner decision 2026-12-10: text goes only to a writer on this computer (the small local model). If your summary writer is Claude or Codex, installed or not and allowed or not, the job does not run, says so in its result, and never falls back.
 - Per active chat the writer sees only `notes.md`, `progress.md` and the active pins from you (hand pins, and pins a code rule made from your own sentence). Never a model, tool, web or assistant pin, a private chat, the notebook, episodes or tool output. One call per scope: two projects are never mixed.
 - The request is capped, dropping the oldest whole chats (with a line in the scheduler log). Lines that look like secrets or are about health are removed first.

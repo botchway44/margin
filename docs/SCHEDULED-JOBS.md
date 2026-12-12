@@ -21,7 +21,7 @@ A job made in a chat remembers it (`parent`): a label and a link, not part of wh
 
 ### "Learn from my chats" (the built-in consolidation, memory v2 slice 7c)
 
-A built-in job next to "Catch me up". Daily at 03:00, from the first start, cannot be deleted or reworded, runs only after you approve it. No tool loop; no account, site or connector.
+A built-in job next to "Catch me up". Once a day, when the model is idle (no chat for 10 minutes; a Mac that was off or asleep catches up the next time it is idle), from the first start, cannot be deleted or reworded, runs only after you approve it. When you start typing, a run in progress stops (it ends "busy") and is tried again half an hour later; a day is counted from a run that finished. No tool loop; no account, site or connector.
 
 - **Reads** for each chat used in the last 14 days (not a private chat, not one with "learn from this chat" off, not a run or task chat): its `notes.md`, `progress.md` and active pins (only pins that come from you: by hand, or by a code rule from your own sentence; never a model, tool or web pin). Nothing else of a chat. A project is read on its own.
 - **Writes** lasting facts about you (a goal, your level, how you work) to `~/.margin/me/notes.md`.

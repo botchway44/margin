@@ -123,3 +123,14 @@ describe('needsReapproval (mirrors the store fingerprint)', () => {
 		expect(changeSummary(job, { prompt: 'x', report: 'never' })).toBe('approval');
 	});
 });
+
+describe('when idle', () => {
+	it('round-trips through the picker and is a valid schedule', () => {
+		expect(scheduleToPicker('when idle').kind).toBe('idle');
+		expect(pickerToSchedule({ ...scheduleToPicker('when idle') })).toBe('when idle');
+		expect(validateSchedule('when idle')).toBeNull();
+		expect(validateSchedule('When  Idle')).toBeNull();
+		expect(validateSchedule('when idle now')).not.toBeNull();
+		expect(nextRunAt('when idle', 1000)).toBe(1000);
+	});
+});

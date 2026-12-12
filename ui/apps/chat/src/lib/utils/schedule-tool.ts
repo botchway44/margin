@@ -71,7 +71,7 @@ export const REPORT_NOTE =
  * request, and this is about 1,300 characters): the model gets it with any error from these two tools instead.
  */
 export const SCHEDULE_HELP = `How to use schedule_create / schedule_update:
-- schedule is ONE text: a cron expression (minute hour day-of-month month day-of-week, e.g. "0 9 * * 1-5" = 9:00 on weekdays, "*/30 * * * *" = every 30 minutes), a shortcut (@hourly, @daily, @weekly, @monthly), "every 2h" / "every 1d", "in 30m" (once, from now), or "at 2026-12-07 09:00" (once, local time; check the date and time with get_datetime first). Never more often than every 5 minutes.
+- schedule is ONE text: a cron expression (minute hour day-of-month month day-of-week, e.g. "0 9 * * 1-5" = 9:00 on weekdays, "*/30 * * * *" = every 30 minutes), a shortcut (@hourly, @daily, @weekly, @monthly), "every 2h" / "every 1d", "in 30m" (once, from now), or "at 2026-12-07 09:00" (once, local time; check the date and time with get_datetime first), or "when idle" (once a day, when the model is idle: for background work that must not get in the way of a chat). Never more often than every 5 minutes.
 - prompt is what a model is told when the time comes. It runs with no chat history and nobody to ask, so write it fully, including what to put in the report.
 - access: leave it out for the usual (the public web and the sandbox machine). Ask for more only when the job needs it, and name each thing. The run can use ONLY what access lists. The person sees the access when they approve. For a job that repeats and should not repeat itself (new listings, new mail), grant a connector that remembers between runs, if one is listed.
 - report: "always" (default), "when_noticed" (only when the run calls notify_me or fails), "never" (only problems). For "tell me when X happens" use report="when_noticed" and tell the run to call notify_me only when it sees X.
@@ -252,7 +252,7 @@ export function buildScheduleToolDefinitions(): OpenAIToolDefinition[] {
 	return [
 		tool(
 			'schedule_create',
-			'Set up a job that runs later on its own, once or repeatedly. schedule is ONE text: a cron expression like "0 9 * * 1-5", "every 2h", "in 30m" or "at 2026-12-07 09:00" (never more often than every 5 minutes). The prompt runs with no chat history and nobody to ask, so write it fully. Leave `access` out for the usual (the public web and the sandbox). For "tell me when X happens" use report="when_noticed" and tell the run to call notify_me only when it sees X. The job does NOT run until the person approves it on the Scheduled page: after creating, tell them so. A wrong call returns an error with the full format.',
+			'Set up a job that runs later on its own, once or repeatedly. schedule is ONE text: a cron expression like "0 9 * * 1-5", "every 2h", "in 30m", "at 2026-12-07 09:00" or "when idle" (daily; never more often than every 5 minutes). The prompt runs with no chat history and nobody to ask, so write it fully. Leave `access` out for the usual (the public web and the sandbox). For "tell me when X happens" use report="when_noticed" and tell the run to call notify_me only when it sees X. The job does NOT run until the person approves it on the Scheduled page: after creating, tell them so. A wrong call returns an error with the full format.',
 			{
 				access,
 				name: { description: 'A short title, e.g. "Morning headlines"', type: JsonSchemaType.STRING },

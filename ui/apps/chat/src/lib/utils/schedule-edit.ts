@@ -15,7 +15,7 @@ export interface EditJob {
 	access?: Grant[];
 }
 
-export type PickerKind = 'minutes' | 'hours' | 'daily' | 'weekdays' | 'weekly' | 'custom';
+export type PickerKind = 'minutes' | 'hours' | 'daily' | 'weekdays' | 'weekly' | 'idle' | 'custom';
 
 export interface SchedulePicker {
 	kind: PickerKind;
@@ -65,6 +65,8 @@ export function pickerToSchedule(picker: SchedulePicker): string {
 			return `${at} * * 1-5`;
 		case 'weekly':
 			return `${at} * * ${picker.day}`;
+		case 'idle':
+			return 'when idle';
 		default:
 			return picker.cron.trim();
 	}
@@ -74,6 +76,8 @@ export function pickerToSchedule(picker: SchedulePicker): string {
 export function scheduleToPicker(schedule: string): SchedulePicker {
 	const text = schedule.trim();
 	const base: SchedulePicker = { cron: text, day: 1, kind: 'custom', n: 30, time: '09:00' };
+
+	if (/^when\s+idle$/i.test(text)) return { ...base, cron: 'when idle', kind: 'idle' };
 	const every = /^every (\d+)([mh])$/.exec(text);
 
 	if (every && Number(every[1]) >= 1) return { ...base, kind: every[2] === 'm' ? 'minutes' : 'hours', n: Number(every[1]) };
@@ -224,6 +228,8 @@ export function validateSchedule(schedule: string, now = Date.now() / 1000): str
 	try {
 		if (!text) throw new Error('the schedule is empty');
 
+		if (/^when\s+idle$/i.test(text)) return null;
+
 		if (lower.startsWith('every ')) {
 			if (duration(lower.slice(6)) < MIN_GAP_SECONDS) throw new Error(`a job may not run more often than every ${MIN_GAP_SECONDS / 60} minutes`);
 
@@ -266,6 +272,8 @@ export function nextRunAt(schedule: string, now = Date.now() / 1000): number | n
 	const lower = text.toLowerCase();
 
 	try {
+		if (/^when\s+idle$/i.test(text)) return now;
+
 		if (lower.startsWith('every ')) return now + duration(lower.slice(6));
 
 		if (lower.startsWith('in ')) return now + duration(lower.slice(3));

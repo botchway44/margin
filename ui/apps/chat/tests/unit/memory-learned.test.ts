@@ -25,7 +25,7 @@ const data = (over: Partial<Learned> = {}): Learned => ({
 	file: { chars: 0, exists: false, max: 20_000 },
 	keepRuns: 30,
 	lines: [],
-	job: { approved: true, enabled: true, id: 'j-c0150d8e', lastAnswer: '', lastRun: null, lastStatus: null, nextRun: null, schedule: '0 3 * * *', state: 'ready' },
+	job: { approved: true, enabled: true, id: 'j-c0150d8e', lastAnswer: '', lastRun: null, lastStatus: null, nextRun: null, schedule: 'when idle', state: 'ready' },
 	pending: [],
 	runs: [],
 	...over

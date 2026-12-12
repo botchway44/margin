@@ -21,7 +21,8 @@ THE RULES, because nobody is watching a run:
   * A run has a step limit and a time limit. Three failures in a row pause the job. At most MAX_JOBS jobs,
     one run at a time, a job never overlaps itself.
   * The store must be running at the time. A run missed while the store was off or the Mac asleep is run
-    once if it is less than GRACE_SECONDS late, otherwise it is recorded as missed and skipped.
+    once if it is less than GRACE_SECONDS late, otherwise it is recorded as missed and skipped. A built-in job is never skipped as
+    missed: it runs late. A job scheduled "when idle" is never missed either: it starts when the model is idle (`Scheduler.idle`), once a day.
 """
 
 from __future__ import annotations
@@ -53,6 +54,7 @@ from .jobmoves import compact, move_for_deleted_chats, open_intents, record_done
 from .jobrecords import JobRecords
 from .safefile import write_private
 from .cron import MIN_GAP_SECONDS as MIN_GAP, ScheduleError, canonical, next_run, parse_schedule
+from .limits import IDLE_RETRY_SECONDS
 
 if TYPE_CHECKING:
     from .db import Store
@@ -64,6 +66,7 @@ MAX_PROMPT = 4000
 MAX_NAME = 80
 KEEP_RUNS = 30
 GRACE_SECONDS = 3600
+IDLE_DAY_SECONDS = 86400  # a job scheduled "when idle" runs once a day, counted from a run that finished
 LATE_SECONDS = 120
 FAILURES_TO_PAUSE = 3
 TICK_SECONDS = 15
@@ -291,6 +294,7 @@ class Scheduler:
         self._stopped = threading.Event()
         self._thread: threading.Thread | None = None
         self.threads: list[threading.Thread] = []
+        self.idle: Callable[[], bool] | None = None  # "the model is idle": a job scheduled "when idle" starts only when this says yes (None: it never starts); set by the server
         self.model_state: Callable[[], str] | None = None  # the chat model's health ('ok', 'loading', 'failing', 'down'), set by the server (model_health.py)
 
     # ---- making and changing jobs -------------------------------------------------------------
@@ -590,7 +594,10 @@ class Scheduler:
             if job.get("lastRun") and now - job["lastRun"] < MIN_GAP:  # the floor holds even when the clock jumps back
                 self.book.update(job["id"], nextRun=job["lastRun"] + MIN_GAP)
                 continue
-            if now - due > GRACE_SECONDS and not job.get("system"):  # a built-in job runs when the Mac wakes, however long it slept
+            when_idle = self._spec(job).kind == "idle"
+            if when_idle and not (self.idle is not None and self.idle()):
+                continue  # not before `nextRun`, and then only while the model is idle: it is never "missed", it waits for the next idle time
+            if now - due > GRACE_SECONDS and not job.get("system") and not when_idle:  # a built-in job runs when the Mac wakes, however long it slept
                 self._record_missed(job, due)
                 sourcelog.write("scheduler", "run.missed", job=job["id"], late_seconds=int(now - due))
                 continue
@@ -598,7 +605,7 @@ class Scheduler:
                 if job["id"] in self._running:
                     continue
             # the next time is fixed BEFORE the run starts, from now, so a long run never causes a burst afterwards
-            upcoming = next_run(self._spec(job), now)
+            upcoming = now + IDLE_RETRY_SECONDS if when_idle else next_run(self._spec(job), now)  # when idle: the retry time, until the run ends well
             self.book.update(job["id"], nextRun=upcoming)
             self._begin(job["id"], "late" if now - due > LATE_SECONDS else "schedule")
 
@@ -773,6 +780,8 @@ class Scheduler:
                         changes.update(pausedByFailure=False)  # the person ran it by hand and it worked: the failure claim is over (it stays paused until they turn it on)
                     elif spec.kind == "at" and trigger != "manual":
                         changes.update(enabled=False, nextRun=None)  # a one-time job is finished
+                    if spec.kind == "idle" and not current.get("task") and not paused and result.status not in ("busy", "stopped"):
+                        changes["nextRun"] = started + IDLE_DAY_SECONDS  # a day counts from a run that finished; busy or stopped keeps the retry time
                     self.book.update(job_id, **changes)
                 if job.get("system") == CATCHUP_KIND:  # the consolidation job (me_job.py) writes its own record while it runs
                     try:
