@@ -53,7 +53,7 @@
 					Select Conversations to {mode === 'export' ? 'Export' : 'Import'}
 				</Dialog.Title>
 
-				<Dialog.Description>
+				<Dialog.Description class="pr-16">
 					{#if mode === 'export'}
 						Choose which conversations you want to export. Selected conversations will be downloaded
 						as a JSON file.

@@ -301,9 +301,9 @@
 	{/if}
 
 	<div class="flex justify-end gap-2">
-		<Button onclick={handleCancel} variant="outline">Cancel</Button>
+		<Button class="max-md:h-[44px]" onclick={handleCancel} variant="outline">Cancel</Button>
 
-		<Button disabled={selectedIds.size === 0 || confirming} onclick={handleConfirm}>
+		<Button class="max-md:h-[44px]" disabled={selectedIds.size === 0 || confirming} onclick={handleConfirm}>
 			{confirmLabel}
 		</Button>
 	</div>
