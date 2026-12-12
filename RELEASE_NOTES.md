@@ -2,12 +2,14 @@
 
 The first public release of Margin: a local AI chat app for your Mac. The model runs on your own computer through llama.cpp. Chats, notes and tasks are stored on your disk.
 
-Read [docs/INSTALL.md](docs/INSTALL.md) first. Margin is **not** a single download that works on its own: it needs llama.cpp, a model file and `uv` on your Mac, and it tells you what is missing when it starts.
+Read [docs/INSTALL.md](docs/INSTALL.md) first. **What this release has:** it is **not** a single download that works on its own. It needs llama.cpp, a model file and `uv` on your Mac, and it tells you what is missing when it starts. Models go in `~/.llama-ui-lab/models` (or LM Studio's `~/.lmstudio/models`).
+
+**What this release does not have, and the next one brings:** the runtime inside the app (`llama-server` and Python, nothing to install) and a first-run setup that picks a model for your Mac, shows its size, downloads it with pause, resume and cancel, and opens the chat. Those are built in the repository but are **not** in the 0.1.0 download. Until the next release is published, 0.1.0 does not do them.
 
 ## What is in it
 
 ### Chat and notes
-- Chats are kept in a local database (`~/.margin/chats.db`), so they survive restarts and are yours to export or delete.
+- Chats are kept in a local database (`~/.llama-ui-lab/chats.db` in this release), so they survive restarts and are yours to export or delete.
 - Open a folder (File > Open Folder) and the model can read, search and edit files there and run commands. The app asks before each kind of action until you choose "always allow".
 - A notebook for longer work, with memory that carries across chats.
 - Long chats are summarized automatically by a small model that is loaded only when needed.
@@ -44,15 +46,15 @@ Read [docs/INSTALL.md](docs/INSTALL.md) first. Margin is **not** a single downlo
 
 ## Known limits
 
-- **Unsigned.** There is no Apple Developer ID signature or notarization. The first time, macOS blocks it: follow the Open Anyway steps in [docs/INSTALL.md](docs/INSTALL.md) (System Settings > Privacy & Security), or run `xattr -dr com.apple.quarantine /Applications/Margin.app`.
+- **Unsigned.** There is no Apple Developer ID signature or notarization. The first time, macOS blocks it: follow the Open Anyway steps in [docs/INSTALL.md](docs/INSTALL.md) (System Settings > Privacy & Security), or run `xattr -dr com.apple.quarantine /Applications/Margin.app`. (The 0.1.0 download described this as right-click then Open.)
 - **macOS on Apple Silicon only.** No Intel, Windows or Linux build. This release was not tested on a clean Mac.
-- **Needs llama.cpp and a model.** Install `llama-server` (Homebrew), put a `.gguf` model in `~/.margin/models`, and install `uv`. Speed and quality depend on the model and how much memory your Mac has.
+- **Needs llama.cpp and a model.** Install `llama-server` (Homebrew), put a `.gguf` model in `~/.llama-ui-lab/models`, and install `uv`. Speed and quality depend on the model and how much memory your Mac has.
 - **Docker is optional but needed for some parts.** The code sandbox, the hidden browser, Phoenix and local web search need OrbStack or Docker.
 - **Web search** needs a local SearXNG (started from Home > Systems) or a key; without either, the model has no search.
 - **Google:** each person must create their own Google client. While the Google consent screen is in Testing mode, sign-ins expire after about 7 days and need reconnecting. Gmail and Drive read access are restricted scopes, so wide public use would need Google's review.
 - **Tokens in the Keychain** can be read by other programs running as the same macOS user. Treat your Mac account as the boundary.
 - **Tools are not confined to the opened folder.** If you let the model run shell commands without asking, it can reach anything your user can, and scheduled jobs then rely on trusting it. Keep "ask before tools run" on for the strong guarantee.
-- Chats and logs in `~/.margin` are not encrypted.
+- Chats and logs in `~/.llama-ui-lab` are not encrypted.
 - Computer control builds a small helper with Xcode's command line tools (`swiftc`) the first time you use it.
 - No app icon yet.
 
