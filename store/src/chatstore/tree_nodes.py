@@ -16,7 +16,7 @@ from pathlib import Path
 from .chatdirs import ChatDirs
 from .ledger import LedgerEntry, entries_of, format_line
 from .limits import NODE_ANSWER_CHARS, NODE_ANSWERS, NODE_COVERS_CHARS, NODE_INPUT_CHARS, NODE_TITLE_CHARS
-from .tree_facts import STOP, DECISION_KINDS_FOR_COUNT, Fact, merge, norm, parse_reply, sections, tool_facts, user_facts, verify
+from .tree_facts import STOP, DECISION_KINDS_FOR_COUNT, Fact, merge, norm, parse_reply, sections, tool_facts, user_facts, verify_why
 
 WORDS = re.compile(r"[A-Za-z][A-Za-z0-9_-]{3,}")
 
@@ -90,15 +90,21 @@ def model_input(transcript: str, entries: list[LedgerEntry], limit: int = NODE_I
     return [{"role": "user", "content": f"=== THE CONVERSATION ===\n{transcript}\n=== WHAT THE TOOLS DID (made by code) ===\n{actions}\n=== END ==="}]
 
 
-def with_model(node: dict, reply: str, transcript: str, name: str) -> dict | None:
+def with_model(node: dict, reply: str, transcript: str, name: str, drops: dict[str, int] | None = None) -> dict | None:
     """The node with what the model wrote in `reply`, or None when the reply is no usable JSON. Facts whose quote is not in the transcript
-    are dropped. A title, covers or answers the model left out stay as code made them."""
+    are dropped (counted by reason in `drops` when given). A title, covers or answers the model left out stay as code made them."""
     data = parse_reply(reply)
     if data is None:
         return None
     parts, whole = sections(transcript), norm(transcript)
     raw = data.get("facts")
-    verified = [f for f in (verify(item, parts, whole) for item in (raw if isinstance(raw, list) else [])) if f is not None]
+    verified: list[Fact] = []
+    for item in raw if isinstance(raw, list) else []:
+        fact, why = verify_why(item, parts, whole)
+        if fact is not None:
+            verified.append(fact)
+        elif drops is not None:
+            drops[why] = drops.get(why, 0) + 1
     entries_facts = [f for f in node["facts"] if f["src"] == "tool"]
     users = [f for f in node["facts"] if f["src"] == "user"]
     facts = merge(verified, entries_facts, users)

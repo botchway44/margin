@@ -220,9 +220,10 @@ def upgrade(dirs: ChatDirs, conv: str, index: int, writer: NodeWriter) -> bool:
         return False
     improved: dict | None = None
     reason = ""
+    drops: dict[str, int] = {}
     try:
         reply = writer.write(model_input(transcript, entries_of(folder, index), writer.input_chars), PROMPT)
-        improved = with_model(node, reply, transcript, writer.name)
+        improved = with_model(node, reply, transcript, writer.name, drops)
         reason = "" if improved else "the reply was not usable JSON"
     except (LaneBusy, SummaryCancelled):  # the small model was taken by another job, or a person's own call took it: not this node's fault, no try is spent
         return False
@@ -239,7 +240,8 @@ def upgrade(dirs: ChatDirs, conv: str, index: int, writer: NodeWriter) -> bool:
         else:
             improved["parent"] = current.get("parent")
             _store(folder, improved)
-            sourcelog.write("memory-tree", "node.upgraded", conv=conv, episode=index, writer=writer.name, facts=len(improved["facts"]))
+            sourcelog.write("memory-tree", "node.upgraded", conv=conv, episode=index, writer=writer.name, facts=len(improved["facts"]), dropped=sum(drops.values()),
+                           **{key: drops.get(key, 0) for key in ("quote_not_found", "number", "support", "negation", "two_parts", "too_short")})
     if improved is not None:
         ensure(dirs, conv)  # the titles changed, so the manifest does
     return improved is not None
