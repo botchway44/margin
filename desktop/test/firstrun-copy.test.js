@@ -196,13 +196,13 @@ test('failures: the plan\'s reason and ONE way forward (offline has two), red fo
 	assert.deepEqual(B('line cut'), ['Resume']);
 	assert.equal(L('checksum'), 'The downloaded file did not match, so it was thrown away.');
 	assert.deepEqual(B('checksum'), ['Download again']);
-	assert.match(L('low disk'), /Your Mac ran low on space\. Free up 2 GB, then press Resume\./);
+	assert.match(L('low disk'), /Your Mac ran low on space\. Free up 2 GB, then resume\./);
 	assert.deepEqual(B('low disk'), ['Resume', 'Cancel']);
 	assert.deepEqual(B('disk failed'), ['Try again']);
 	assert.deepEqual(B('other failure'), ['Try again', 'Use a model file I already have']);
 	for (const name of ['offline', 'line cut', 'checksum', 'low disk', 'disk failed', 'other failure']) {
 		assert.ok(view(SCREENS[name]).lines.some((l) => l.tone === 'danger'), name);
-		assert.equal(view(SCREENS[name]).dot, 'failed', name);
+		assert.equal(view(SCREENS[name]).dot, name === 'low disk' ? 'paused' : 'failed', name);
 	}
 });
 
@@ -281,3 +281,45 @@ test('every model row has its own true line from the catalog, none a placeholder
 	assert.equal(new Set(lines).size, 8, 'each model row line is different');
 	assert.match(v.rows.find((r) => r.label === 'Gemma 4 26B A4B').line, /stronger answers, needs more memory/);
 });
+
+test('review fix 2: low disk is paused, not failed: a neutral dot with its own label; only real failures are red and say "failed"', () => {
+	assert.equal(view(SCREENS['low disk']).dot, 'paused');
+	assert.equal(view(SCREENS['low disk']).dotLabel, 'Download paused');
+	for (const name of ['offline', 'line cut', 'checksum', 'disk failed', 'other failure']) assert.equal(view(SCREENS[name]).dotLabel, 'The download failed', name);
+	for (const name of ['model failed', 'model failed foreign']) assert.equal(view(SCREENS[name]).dotLabel, 'The model did not start', name);
+	assert.equal(view(SCREENS.starting).dotLabel, 'Starting');
+	assert.equal(view(SCREENS.ready).dotLabel, 'Ready');
+	assert.equal(view(SCREENS['progress chat']).dotLabel, '');
+});
+
+test('review fix 1: the destructive Delete button has its own testid, never the one Cancel has', () => {
+	const v = view(SCREENS['progress chat'], { confirmCancel: true });
+	assert.equal(v.buttons[0].testid, 'delete');
+	assert.equal(view(SCREENS['progress chat']).buttons.find((b) => b.label === 'Cancel').testid, undefined);
+});
+
+test('review fix 4: the bar carries a value a screen reader can say (percent and sizes)', () => {
+	assert.equal(view(SCREENS['progress chat']).bar.text, '17 percent, 1.2 GB of 7.2 GB');
+});
+
+test('review fix 6a: the raw reason text is NEVER shown on the model-failed screen', () => {
+	const raw = 'ECONNRESET at 0xDEADBEEF /Users/someone/secret.log';
+	const v = view(look({ modelFailed: true, modelReason: raw }, mac(), doneChat()));
+	assert.equal(L_(v), 'Margin could not start it. The log has the details.');
+	assert.doesNotMatch(words(v), /ECONNRESET|0xDEADBEEF|secret/);
+});
+
+test('review fix 6b: the bar is clamped to 0..100 percent', () => {
+	assert.equal(view(look({}, mac(), item({ doneBytes: 9e9, totalBytes: 7.2e9 }))).bar.value, 1);
+	assert.equal(view(look({}, mac(), item({ doneBytes: -5, totalBytes: 7.2e9 }))).bar.value, 0);
+	assert.equal(view(look({}, mac(), item({ doneBytes: 1e9, totalBytes: 0 }))).bar.value, 0);
+});
+
+test('review fix 6c: sizes never round up to "1000 MB" or "1000 KB"', () => {
+	const { size } = require('../firstrun/copy');
+	assert.equal(size(999.6e6), '1.0 GB');
+	assert.equal(size(999.4e6), '999 MB');
+	assert.equal(size(999.6e3), '1 MB');
+});
+
+function L_(v) { return v.lines.map((l) => l.text).join(' '); }

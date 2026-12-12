@@ -13,7 +13,7 @@ let screenName = '';
 let busy = false;
 let confirming = false; // the page's own question "Stop and delete ...?" (view code only: it is not a state of the machine)
 let latest = null;
-const LABEL = { failed: 'The download failed', starting: 'Starting', ok: 'Ready' };
+let announced = ''; // the last words put in the polite status line (it changes with the screen or state, never with a tick)
 
 function make(tag, className, text) {
 	const node = document.createElement(tag);
@@ -47,7 +47,7 @@ function control(item, kind) {
 	const node = make('button', kind, '');
 
 	node.type = 'button';
-	node.setAttribute('data-testid', `${kind === 'row' ? 'row' : 'btn'}-${item.arg || item.act}`);
+	node.setAttribute('data-testid', `${kind === 'row' ? 'row' : 'btn'}-${item.testid || item.arg || item.act}`);
 	if (kind === 'row') {
 		node.append(make('span', 'row-label', item.label), make('span', 'row-line', item.line));
 	} else {
@@ -83,10 +83,11 @@ function render(state) {
 	el('title').textContent = v.title;
 	el('dot').hidden = !v.dot;
 	el('dot').className = `dot ${v.dot}`;
-	el('dot').setAttribute('aria-label', LABEL[v.dot] || '');
+	el('dot').setAttribute('aria-label', v.dotLabel || '');
 	el('bar').hidden = !v.bar;
 	if (v.bar) {
 		el('bar').setAttribute('aria-valuenow', String(Math.round(v.bar.value * 100)));
+		el('bar').setAttribute('aria-valuetext', v.bar.text);
 		const fill = el('bar').firstElementChild;
 
 		if (fill instanceof HTMLElement) fill.style.width = `${(v.bar.value * 100).toFixed(1)}%`;
@@ -98,13 +99,18 @@ function render(state) {
 	el('rows').replaceChildren(...v.rows.map((r) => { const li = make('li'); li.append(control(r, 'row')); return li; }));
 	el('back').replaceChildren(...v.buttons.filter((b) => b.act === 'back').map((b) => control(b, 'quiet')));
 	el('buttons').replaceChildren(...v.buttons.filter((b) => b.act !== 'back').map((b) => control(b, 'btn')));
+	const words = [v.title, v.dotLabel].filter(Boolean).join('. ');
+
+	if (words !== announced) { announced = words; el('status').textContent = words; }
 	if (changed) {
 		window.scrollTo(0, 0);
 		el('title').focus({ preventScroll: true });
 	} else if (focused) {
 		const same = document.querySelector(`[data-testid="${focused}"]`);
 
+		// the control that had focus is gone (Pause became Resume, or the question replaced Cancel): the title, never the destructive button
 		if (same instanceof HTMLElement) same.focus({ preventScroll: true });
+		else el('title').focus({ preventScroll: true });
 	}
 }
 

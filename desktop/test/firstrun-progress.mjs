@@ -30,13 +30,14 @@ async function scenario(name, opts, body) {
 	if (portsBusy()) { console.log('FAIL ports 18723/18724 are busy'); results.push(false); return; }
 	const world = await makeWorld(opts);
 	let app = null;
+	const openApp = world.launch; // (the shared launcher, helpers/launch.mjs, is behind it)
 
 	try {
-		app = await world.launch();
+		app = await openApp();
 		const page = await app.firstWindow();
 		const t = pageTools(page, results, SHOTS, name);
 
-		await body({ world, app, page, t, relaunch: async () => { await app.close().catch(() => {}); killPorts(); await sleep(1500); app = await world.launch(); return app.firstWindow(); } });
+		await body({ world, app, page, t, relaunch: async () => { await app.close().catch(() => {}); killPorts(); await sleep(1500); app = await openApp(); return app.firstWindow(); } });
 	} catch (error) {
 		console.log('FAIL', name, error.message);
 		results.push(false);
@@ -68,14 +69,34 @@ await scenario('both', { chatMiB: 10, summaryMiB: 3, pace: 150 }, async ({ world
 	await t.shots('cancel-asks', null);
 	await t.click('btn-keep');
 	t.check('Keep downloading goes back to the progress', await t.onTitle(STEP1));
+	// the keyboard alone: Enter on Cancel opens the question and lands on its title (announced), never on Delete; a second Enter must not delete
+	const focusedId = () => page.evaluate(() => document.activeElement && document.activeElement.getAttribute('data-testid'));
+	await page.locator('[data-testid="btn-cancel"]').focus();
+	await page.keyboard.press('Enter');
+	t.check('keyboard: Enter on Cancel opens the question and focus goes to its title, not to Delete', await t.onTitle(/^Stop and delete/) && (await focusedId()) === 'firstrun-title');
+	t.check('keyboard: the question is announced once in the polite status line', /^Stop and delete/.test(await page.locator('[data-testid="firstrun-status"]').textContent()));
+	await page.keyboard.press('Enter');
+	await sleep(1500);
+	t.check('keyboard: a second Enter deletes nothing (the question is still asked, the download is still there)', /^Stop and delete/.test(await t.title()) && fs.existsSync(world.modelsDir) && fs.readdirSync(world.modelsDir).length > 0);
+	t.check('the Delete button has its own testid, never btn-cancel', (await page.locator('[data-testid="btn-delete"]').count()) === 1 && (await page.locator('[data-testid="btn-cancel"]').count()) === 0);
+	await t.click('btn-keep');
+	t.check('Keep downloading goes back to the progress (focus on the title, not lost)', await t.onTitle(STEP1) && (await focusedId()) === 'firstrun-title');
 	await t.click('btn-cancel');
 	await t.onTitle(/^Stop and delete/);
-	await t.click('btn-cancel'); // Delete
+	await t.click('btn-delete');
 	t.check('Delete stops it and returns to screen A', await t.onTitle(new RegExp(`^${A}$`)));
 	const left = () => (fs.existsSync(world.modelsDir) ? fs.readdirSync(world.modelsDir) : []);
 	t.check('the partial file is gone from disk', await t.until(async () => left().length === 0, 5000));
 	await t.click('btn-start');
 	t.check('Download starts again', await t.onTitle(STEP1));
+	// the bar says what it is and how far it is; the digits do not jitter
+	const barAria = await page.evaluate(() => { const b = document.getElementById('bar'); return [b.getAttribute('aria-labelledby'), b.getAttribute('aria-valuetext'), getComputedStyle(document.querySelector('#lines .line')).fontVariantNumeric]; });
+	t.check('the bar has a name (the title), a spoken value, and tabular digits', barAria[0] === 'title' && /^\d+ percent, .* of .*/.test(barAria[1]) && /tabular-nums/.test(barAria[2]));
+	await page.locator('[data-testid="btn-pause"]').focus();
+	await page.keyboard.press('Enter');
+	t.check('Pause by keyboard: focus lands on the title, not on the page body', await t.onTitle(/^Download paused$/) && (await focusedId()) === 'firstrun-title');
+	await t.click('btn-resume');
+	await t.onTitle(STEP1);
 	await t.click('btn-pause');
 	t.check('Pause: "Download paused", "It carries on where it stopped", Resume and Cancel', await t.onTitle(/^Download paused$/) && /It carries on where it stopped\./.test(await t.text()) && (await t.buttons()).join() === 'Resume,Cancel');
 	await t.shots('paused-chat', 'Download paused');
@@ -178,10 +199,11 @@ if (!only || only === 'low-disk') {
 		const ballast = path.join(vol, 'ballast');
 
 		execFileSync('/bin/dd', ['if=/dev/zero', `of=${ballast}`, 'bs=1048576', `count=${Math.ceil((free - 1.9e9) / 1048576)}`], { stdio: 'ignore' });
-		await scenario('low-disk', { chatMiB: 2, summaryMiB: 2, pace: 40, dataDir: path.join(vol, 'data') }, async ({ t }) => {
+		await scenario('low-disk', { chatMiB: 2, summaryMiB: 2, pace: 40, dataDir: path.join(vol, 'data') }, async ({ t, page }) => {
 			await t.onTitle(new RegExp(`^${A}$`));
 			await t.click('btn-start');
-			t.check('low disk: "Download paused", the plain sentence, Resume and Cancel', await t.onTitle(/^Download paused$/, 40000) && /Your Mac ran low on space\. Free up 2 GB, then press Resume\./.test(await t.text()) && (await t.buttons()).join() === 'Resume,Cancel');
+			t.check('low disk: "Download paused", the plain sentence, Resume and Cancel', await t.onTitle(/^Download paused$/, 40000) && /Your Mac ran low on space\. Free up 2 GB, then resume\./.test(await t.text()) && (await t.buttons()).join() === 'Resume,Cancel');
+			t.check('low disk is paused, not failed: a neutral dot labelled "Download paused", never the red failed dot', await page.evaluate(() => { const d = document.getElementById('dot'); return !d.hidden && d.classList.contains('paused') && !d.classList.contains('failed') && d.getAttribute('aria-label') === 'Download paused'; }));
 			await t.shots('low-disk', 'Download paused');
 			await t.click('btn-resume');
 			await sleep(2500);
@@ -220,6 +242,7 @@ await scenario('model-did-not-start', { chatMiB: 2, summaryMiB: 2, pace: 5, read
 	await t.click('btn-start');
 	t.check('the model never answers: "The model did not start" with the memory sentence', await t.onTitle(/^The model did not start$/, 90000) && /Your Mac may be short on memory\./.test(await t.text()));
 	t.check('three ways forward, Try again first', (await t.buttons()).join() === 'Try again,Choose a smaller model,Open the log');
+	t.check('model failed: the red dot is read as "The model did not start", not "The download failed"', await page.evaluate(() => document.getElementById('dot').getAttribute('aria-label') === 'The model did not start'));
 	await t.shots('model-failed', 'The model did not start');
 	await t.click('btn-chooseSmaller');
 	t.check('Choose a smaller model opens the list', await t.onTitle(/^Choose a model$/));

@@ -28,7 +28,7 @@
 
 	const line = (text, tone = '') => ({ text, tone });
 	const button = (label, act, extra = {}) => ({ label, act, primary: false, disabled: false, ...extra });
-	const make = (title, over = {}) => ({ title, card: null, lines: [], buttons: [], rows: [], bar: null, dot: '', ...over });
+	const make = (title, over = {}) => ({ title, card: null, lines: [], buttons: [], rows: [], bar: null, dot: '', dotLabel: '', ...over });
 
 	function suggest(state) {
 		const d = state.data;
@@ -86,8 +86,9 @@
 
 	/** A size a person can read: "7.2 GB", "850 MB". */
 	function size(bytes) {
-		if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
-		if (bytes >= 1e6) return `${Math.round(bytes / 1e6)} MB`;
+		// 999.6 MB rounds to 1000 MB: say it in the next unit up instead
+		if (bytes >= 1e9 || Math.round(bytes / 1e6) >= 1000) return `${(bytes / 1e9).toFixed(1)} GB`;
+		if (bytes >= 1e6 || Math.round(bytes / 1e3) >= 1000) return `${Math.round(bytes / 1e6)} MB`;
 
 		return `${Math.round(bytes / 1e3)} KB`;
 	}
@@ -104,7 +105,12 @@
 		return `about ${Math.round(minutes / 60)} hours left`;
 	}
 
-	const bar = (d) => ({ value: d.totalBytes > 0 ? Math.min(1, Math.max(0, d.doneBytes / d.totalBytes)) : 0 });
+	/** The bar: a 0..1 value (clamped) and the words a screen reader says for it. */
+	function bar(d) {
+		const value = d.totalBytes > 0 ? Math.min(1, Math.max(0, d.doneBytes / d.totalBytes)) : 0;
+
+		return { value, text: `${Math.round(value * 100)} percent, ${size(d.doneBytes)} of ${size(d.totalBytes)}` };
+	}
 	const stepOf = (d, what) => (d.steps === 2 ? `Step ${d.step} of 2: ${what}` : what);
 	const what = (d) => (d.role === 'summary' ? 'Downloading the summary helper' : `Downloading ${d.label || 'your model'}`);
 	/** The button that leaves a download: the chat model is cancelled (after a question), the summary helper is skipped. */
@@ -131,9 +137,10 @@
 		const d = state.data;
 
 		return make('Download paused', {
-			lines: [line(`${size(d.doneBytes)} of ${size(d.totalBytes)} saved. Your Mac ran low on space. Free up 2 GB, then press Resume.`, 'danger')],
+			lines: [line(`${size(d.doneBytes)} of ${size(d.totalBytes)} saved. Your Mac ran low on space. Free up 2 GB, then resume.`, 'danger')],
 			bar: bar(d),
-			dot: 'failed',
+			dot: 'paused',
+			dotLabel: 'Download paused',
 			buttons: [button('Resume', 'resume', { primary: true }), leave(d)]
 		});
 	}
@@ -168,6 +175,7 @@
 		return make('The model did not start', {
 			lines: [line(why, 'danger')],
 			dot: 'failed',
+			dotLabel: 'The model did not start',
 			buttons: [button('Try again', 'tryAgain', { primary: true }), button('Choose a smaller model', 'chooseSmaller'), button('Open the log', 'openLog')]
 		});
 	}
@@ -178,16 +186,19 @@
 
 	/** The question Cancel asks once. Delete cancels; "Keep downloading" is answered by the page itself. */
 	function confirmView(state) {
-		return make(`Stop and delete the ${size(state.data.doneBytes)} downloaded so far?`, { buttons: [button('Delete', 'cancel', { danger: true }), button('Keep downloading', 'keep', { primary: true })] });
+		return make(`Stop and delete the ${size(state.data.doneBytes)} downloaded so far?`, { buttons: [button('Delete', 'cancel', { danger: true, testid: 'delete' }), button('Keep downloading', 'keep', { primary: true })] });
 	}
 
 	/** Anything the machine has no words for yet: one calm line and no button (no stubs). */
 	const HOLDING = () => make('Setting up your model', { lines: [line('Margin is working on it.')] });
 
-	function view(state, opts = {}) {
-		if (opts.confirmCancel && state.actions.includes('cancel')) return confirmView(state);
+	/** What a screen reader says for each dot (a builder may override it with a more exact one). */
+	const DOT_LABEL = { failed: 'The download failed', paused: 'Download paused', starting: 'Starting', ok: 'Ready' };
 
-		return (BUILDERS[state.screen] || HOLDING)(state);
+	function view(state, opts = {}) {
+		const v = opts.confirmCancel && state.actions.includes('cancel') ? confirmView(state) : (BUILDERS[state.screen] || HOLDING)(state);
+
+		return v.dot && !v.dotLabel ? { ...v, dotLabel: DOT_LABEL[v.dot] || '' } : v;
 	}
 
 	const api = { view, gb, size, rate, timeLeft };
