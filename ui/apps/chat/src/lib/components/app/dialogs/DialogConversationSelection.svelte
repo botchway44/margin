@@ -1,9 +1,14 @@
 <script lang="ts">
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import { ConversationSelection } from '#lib/components/app/index.ts';
+	import type { ComponentProps } from 'svelte';
 
 	interface Props {
 		conversations: DatabaseConversation[];
+		/** set when `conversations` is only the pages loaded so far (see ConversationSelection) */
+		list?: ComponentProps<typeof ConversationSelection>['list'];
+		loadRest?: () => Promise<DatabaseConversation[]>;
+		onSearch?: (text: string) => void;
 		messageCountMap?: Map<string, number>;
 		mode: 'export' | 'import';
 		onCancel: () => void;
@@ -13,10 +18,13 @@
 
 	let {
 		conversations,
+		list,
+		loadRest,
 		messageCountMap = new Map(),
 		mode,
 		onCancel,
 		onConfirm,
+		onSearch,
 		open = $bindable(false)
 	}: Props = $props();
 
@@ -45,7 +53,7 @@
 					Select Conversations to {mode === 'export' ? 'Export' : 'Import'}
 				</Dialog.Title>
 
-				<Dialog.Description>
+				<Dialog.Description class="pr-16">
 					{#if mode === 'export'}
 						Choose which conversations you want to export. Selected conversations will be downloaded
 						as a JSON file.
@@ -60,10 +68,13 @@
 				bind:this={conversationSelectionRef}
 				{conversations}
 				isOpen={open}
+				{list}
+				{loadRest}
 				{messageCountMap}
 				{mode}
 				{onCancel}
 				{onConfirm}
+				{onSearch}
 			/>
 		</Dialog.Content>
 	</Dialog.Portal>
