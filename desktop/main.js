@@ -26,7 +26,7 @@ const { postWorkspace } = require('./store-token');
 const { linkFromArgv, parseLink } = require('./deeplink');
 const { goTo, showWindow } = require('./notify');
 const { expectedBuildId, restartFailureText, staleDialogOptions, verifiedModelPids } = require('./stale');
-const { startRoute, modelPortAnswer, inApplications } = require('./firstrun/gate');
+const { startRoute, modelPortAnswer, inApplications, shouldCheckHelpers } = require('./firstrun/gate');
 const { startFirstRun } = require('./firstrun/bridge');
 const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, checkSetup } = require('./lib');
 const { startStatus, checkHelpers, lastLine, failureText, PRIVACY_SETTINGS_URL } = require('./startup');
@@ -444,10 +444,10 @@ async function startUp() {
 	const route = startRoute({ modelUp, setup });
 	// A copy opened straight from the disk image sits where macOS keeps it read-only: first run's "Move Margin to Applications" comes BEFORE the check of the
 	// programs inside the app (which would show the blocked page first, and nothing can be fixed from there).
-	const mustMoveFirst = route === 'firstrun' && !inApplications({ packaged: isPackagedApp(app), platform: process.platform, env: process.env, app });
+	const placed = inApplications({ packaged: isPackagedApp(app), platform: process.platform, env: process.env, app });
 
 	// The programs inside the app (Python, llama-server) must be allowed to run: macOS can block an unsigned, quarantined one (plan section 7).
-	const helpers = mustMoveFirst ? { ok: true } : await checkHelpers({ runtime: RUNTIME, exists: fs.existsSync, log });
+	const helpers = shouldCheckHelpers({ route, inApplications: placed }) ? await checkHelpers({ runtime: RUNTIME, exists: fs.existsSync, log }) : { ok: true };
 
 	if (!helpers.ok) {
 		log(`a helper inside the app is blocked by macOS: ${helpers.helper}`);

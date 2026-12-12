@@ -24,6 +24,15 @@ function inApplications({ packaged, platform, env, app }) {
 	return app.isInApplicationsFolder();
 }
 
+/**
+ * Should the check of the programs inside the app (the quarantine / blocked-helper check) run now? Not when this copy sits outside Applications and
+ * first run is next: that person must meet "Move Margin to Applications first" before anything else (a copy opened from the disk image is read-only,
+ * so a blocked page there can fix nothing).
+ */
+function shouldCheckHelpers({ route, inApplications: inApps }) {
+	return !(route === 'firstrun' && !inApps);
+}
+
 /** True for the first-run page's own file URL (and no other page): only that page gets the bridge. */
 function isFirstRunUrl(href) {
 	return /^file:\/\/[^?#]*\/firstrun\/firstrun\.html(?:[?#].*)?$/.test(String(href));
@@ -47,4 +56,4 @@ async function modelPortAnswer({ here, port, listeners, start }) {
 	return { ok: false, error: `Something else is answering on the chat model's port (${port}), so Margin did not start the model there.` };
 }
 
-module.exports = { startRoute, inApplications, isFirstRunUrl, modelPortAnswer };
+module.exports = { startRoute, inApplications, shouldCheckHelpers, isFirstRunUrl, modelPortAnswer };

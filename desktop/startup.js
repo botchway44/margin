@@ -44,7 +44,7 @@ function failureText({ kind, code, last = '', seconds = 0, message = '', log }) 
 	if (kind === 'timeout') return { title: 'The model did not start', detail: `Waited ${seconds} seconds. What happened is written in ${log}.` };
 	if (kind === 'cannot-start') return { title: 'Could not start', detail: `${message} What happened is written in ${log}.` };
 
-	return { title: 'The model server stopped', detail: `${last ? `It said: ${last} ` : ''}It ended with code ${code}. What happened is written in ${log}.` };
+	return { title: 'The model server stopped', detail: `${last ? `It said: ${/[.!?]$/.test(last) ? last : `${last}.`} ` : ''}It ended with code ${code}. What happened is written in ${log}.` };
 }
 
 /** macOS stopped the program: the kernel killed it (an unsigned or quarantined program) or refused to run it. A crash, a bad exit or a slow start is not that. */

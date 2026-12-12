@@ -63,3 +63,9 @@ test('failureText: the model server stopped, what it said, where the log is; the
 	assert.equal(failureText({ kind: 'timeout', seconds: 900, log: '/l' }).title, 'The model did not start');
 	assert.equal(failureText({ kind: 'cannot-start', message: 'run.sh not found at /x', log: '/l' }).title, 'Could not start');
 });
+
+test('failureText: run.sh\'s last line ends with a full stop before "It ended with code" (added only when missing)', () => {
+	assert.match(failureText({ kind: 'exited', code: 3, last: 'boom from run.sh', log: '/l' }).detail, /^It said: boom from run\.sh\. It ended with code 3\./);
+	assert.match(failureText({ kind: 'exited', code: 1, last: 'uv not found. Install it.', log: '/l' }).detail, /^It said: uv not found\. Install it\. It ended with code 1\./);
+	assert.match(failureText({ kind: 'exited', code: 1, last: 'really?', log: '/l' }).detail, /really\? It ended/);
+});
