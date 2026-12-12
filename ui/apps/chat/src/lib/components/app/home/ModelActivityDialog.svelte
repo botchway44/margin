@@ -26,7 +26,7 @@
 		</Dialog.Header>
 
 		<div class="p-6">
-			{#if open}<ModelActivityChart big />{/if}
+			{#if open}<ModelActivityChart big onasked={() => (open = false)} />{/if}
 		</div>
 	</Dialog.Content>
 </Dialog.Root>
