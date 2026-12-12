@@ -24,26 +24,12 @@ Margin follows your Mac's light or dark setting, and so do these pictures.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home.png"><img alt="Margin Home: a to-do for you, the Needs you row, three catch-up topics, and sections for your list, scheduled tasks, files, chats and systems" src="docs/images/home-light.png"></picture>
 
-<sub><b>Home.</b> What needs you first (a to-do for you, and urgent updates that stay until you open, finish or postpone them), then a catch-up, then one section each for your list, scheduled tasks, files the assistant made, recent chats and systems. Each section shows a count and opens with the chevron on the right.</sub>
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/catchup.png"><img alt="Catch up: the Needs you row above three topics the assistant wrote from the latest updates" src="docs/images/catchup-light.png"></picture>
-
-<sub><b>Catch up.</b> Urgent updates under Needs you, then topics written from your scheduled tasks, tasks and files.</sub>
-
-<div align="center">
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-phone.png"><img alt="Home on a phone, 390 pixels wide" src="docs/images/home-phone-light.png" width="300"></picture>
-
-<sub><b>On a phone.</b> The same Home, in one column.</sub>
-
-</div>
+<sub><b>Home.</b> What needs you first, then a catch-up, then one section each for your list, scheduled tasks, files the assistant made, recent chats and systems.</sub>
 
 | | |
 |---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled.png"><img alt="Scheduled tasks as one list, with the schedule in plain words" src="docs/images/scheduled-light.png"></picture><br><sub><b>Scheduled.</b> One list. "At 08:52 AM, every day" instead of cron.</sub> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/updates.png"><img alt="Updates: what your scheduled tasks reported, unread first" src="docs/images/updates-light.png"></picture><br><sub><b>Updates.</b> What your scheduled tasks reported, unread first.</sub> |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/systems.png"><img alt="Systems: the model, the store, the sandbox and more, each with a status dot" src="docs/images/systems-light.png"></picture><br><sub><b>Systems.</b> Every part with a status dot, and Start, Stop or Restart.</sub> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/chat.png"><img alt="A chat where the assistant ran a command and explained the error in a rendered answer" src="docs/images/chat-light.png"></picture><br><sub><b>Chat.</b> The assistant ran a command and explained the result.</sub> |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled-job.png"><img alt="A scheduled job with its run history and instructions" src="docs/images/scheduled-job-light.png"></picture><br><sub><b>A scheduled task.</b> History, instructions, schedule and permissions.</sub> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled-run.png"><img alt="A scheduled run opened as a chat, with the Runs tab in the side panel" src="docs/images/scheduled-run-light.png"></picture><br><sub><b>A run, as a chat.</b> Open any run and keep talking. Runs tab on the right.</sub> |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/side-panel-browser.png"><img alt="The side-panel browser showing example.com next to Home" src="docs/images/side-panel-browser-light.png"></picture><br><sub><b>Side-panel browser.</b> A page the assistant can use, next to your work.</sub> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/connectors.png"><img alt="Connectors: Google with a demo account, connected" src="docs/images/connectors-light.png"></picture><br><sub><b>Connectors.</b> Google with a demo account, read-only, shown as connected.</sub> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/chat.png"><img alt="A chat where the assistant ran a command and explained the error in a rendered answer" src="docs/images/chat-light.png"></picture><br><sub><b>Chat.</b> The assistant ran a command and explained the result.</sub> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled.png"><img alt="Scheduled tasks as one list, with the schedule in plain words" src="docs/images/scheduled-light.png"></picture><br><sub><b>Scheduled.</b> One list. "At 08:52 AM, every day" instead of cron.</sub> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/systems.png"><img alt="Systems: the model, the store, the sandbox and more, each with a status dot" src="docs/images/systems-light.png"></picture><br><sub><b>Systems.</b> Every part with a status dot, and Start, Stop or Restart.</sub> | **[More screenshots](docs/SCREENSHOTS.md)**: Catch up, Home on a phone, Updates, a scheduled task, a run as a chat, the side-panel browser and Connectors. |
 
 All screenshots use invented demo content. They are made by `desktop/scripts/screenshots.mjs`, which stops with an error if a page does not show what it should, so a picture cannot show an error page.
 
@@ -75,7 +61,7 @@ More: [docs/ARCHITECTURE-MEMORY.md](docs/ARCHITECTURE-MEMORY.md) (the map, with 
 
 **What the current release needs.** The only published release, 0.1.0, is the first one. It still needs llama.cpp (`brew install llama.cpp`) and uv (`brew install uv`) on your Mac. It finds models in `~/.llama-ui-lab/models` or in LM Studio's `~/.lmstudio/models`. The next release will carry llama-server and Python inside the app and use `~/.margin/models`. [docs/INSTALL.md](docs/INSTALL.md) describes that newer build, so some of its steps do not match 0.1.0. Release notes: [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
-**You also need a model file.** Margin does not ship one, because they are large. The models Margin suggests are 4.6 GB to 32.9 GB (a smaller Qwen3 4B, 2.5 GB, is also listed). Margin suggests a Gemma 4 model for most Macs, and a Qwen4 model for Macs with 64 GB of memory or more. Today you download a `.gguf` file yourself. [docs/INSTALL.md](docs/INSTALL.md) says which model fits your memory and gives the commands. A first run that picks and downloads a model for you is being built. It is not in the app yet.
+**You also need a model file.** Margin does not ship one, because they are large. The models Margin suggests are 4.6 GB to 32.9 GB (a smaller Qwen3 4B, 2.5 GB, is also listed). Margin suggests a Gemma 4 model for most Macs, and a Qwen4 model for Macs with 64 GB of memory or more. Today you download a `.gguf` file yourself. [docs/INSTALL.md](docs/INSTALL.md) says which model fits your memory and gives the commands. A first run that picks and downloads a model for you is merged on `main` but is not in the published 0.1.0 release; [docs/INSTALL.md](docs/INSTALL.md) says which release each set of steps is for.
 
 **Run from source** (for developers; needs Node 24, uv and llama.cpp):
 
