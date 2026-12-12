@@ -127,6 +127,8 @@ export interface SettingsChatServiceOptions {
 	timings_per_token?: boolean;
 	// Continuation control (vLLM compat), opt in to the explicit continue final message flag
 	continueFinalMessage?: boolean;
+	// what this request is, for the wait numbers in Model activity (default 'other')
+	waitKind?: 'compaction' | 'continue' | 'other' | 'send' | 'tool-step';
 	// Callbacks
 	onChunk?: (chunk: string) => void;
 	onReasoningChunk?: (chunk: string) => void;

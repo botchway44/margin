@@ -1519,6 +1519,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			allMessages,
 			{
 				...this.getApiOptions(),
+				waitKind: 'send',
 				...(effectiveModel ? { model: effectiveModel } : {}),
 				onChunk: streamCallbacks.onChunk,
 				onComplete: async (
@@ -2176,6 +2177,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 					[...summaryMessages, { content: compactionPrompt, role: MessageRole.USER }],
 					{
 						...this.getApiOptions(),
+						waitKind: 'compaction',
 						model: effectiveModel,
 						onChunk: (chunk: string) => {
 							summary += chunk;

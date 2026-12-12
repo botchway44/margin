@@ -251,7 +251,7 @@
 			<ChatMessageStatisticsBadge
 				class="bg-transparent"
 				icon={Clock}
-				tooltipLabel="Generation time"
+				tooltipLabel="Time spent writing (reading the prompt is not counted)"
 				value={formattedTime}
 			/>
 
@@ -267,7 +267,7 @@
 			<ChatMessageStatisticsBadge
 				class="bg-transparent"
 				icon={Gauge}
-				tooltipLabel="Generation speed"
+				tooltipLabel="Writing speed: tokens written per second of writing (time spent reading the prompt or waiting for the first word is not counted)"
 				value="{fixedFormatter.format(tokensPerSecond)} t/s"
 			/>
 		{:else if activeView === ChatMessageStatsView.TOOLS && hasAgenticStats}

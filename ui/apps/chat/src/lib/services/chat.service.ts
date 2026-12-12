@@ -54,6 +54,7 @@ import type {
 	DatabaseMessageExtraMcpResource
 } from '#lib/types/index.ts';
 import type { OpenAIToolDefinition } from '#lib/types/mcp.js';
+import { reportWait } from '#lib/services/systems.service.ts';
 import { isAbortError } from '#lib/utils/abort.ts';
 import { ApiError } from '#lib/utils/api-fetch.ts';
 import { getAuthHeaders, getJsonHeaders } from '#lib/utils/api-headers.ts';
@@ -70,6 +71,7 @@ import { joinNoteParts, type NotePart, promptNoteParts } from '#lib/utils/prompt
 import { repairTrailingAssistants } from '#lib/utils/request-shape.ts';
 import { RUN_JOB_BLOCK_START, scheduleConnectorsText } from '#lib/utils/schedule-tool.ts';
 import { streamIdentity } from '#lib/utils/stream-identity.ts';
+import { createWaitProbe } from '#lib/utils/wait-probe.ts';
 
 /** How stored messages are shaped for the model a request goes to. */
 export interface ApiMessageConversionOptions {
@@ -1313,13 +1315,13 @@ export class ChatService {
 			frequency_penalty,
 			max_tokens,
 			min_p,
-			onChunk,
-			onComplete,
+			onChunk: callerOnChunk,
+			onComplete: callerOnComplete,
 			onCompletionId,
 			onConnectionState,
 			onError,
 			onModel,
-			onReasoningChunk,
+			onReasoningChunk: callerOnReasoningChunk,
 			onTimings,
 			onToolCallChunk,
 			presence_penalty,
@@ -1339,9 +1341,19 @@ export class ChatService {
 			top_k,
 			top_p,
 			typ_p,
+			waitKind,
 			xtc_probability,
 			xtc_threshold
 		} = options;
+		// times this request to its first visible word for Model activity (numbers only); the callers' own callbacks run unchanged
+		const probe = createWaitProbe(waitKind ?? 'other', () => performance.now(), reportWait);
+		const onChunk = callerOnChunk && ((chunk: string) => (probe.word(), callerOnChunk(chunk)));
+		const onReasoningChunk = callerOnReasoningChunk && ((chunk: string) => (probe.reasoning(), callerOnReasoningChunk(chunk)));
+		const onComplete = (...args: Parameters<NonNullable<typeof callerOnComplete>>) => {
+			probe.done(args[2]);
+
+			return callerOnComplete?.(...args);
+		};
 		const normalizedMessages: ApiChatMessageData[] = await ChatService.normalizeMessagesForApi(
 			messages,
 			options.model

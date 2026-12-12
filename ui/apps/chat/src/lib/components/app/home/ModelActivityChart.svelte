@@ -7,9 +7,12 @@
 	import ActivityRangePicker from './ActivityRangePicker.svelte';
 	import DayChart from './DayChart.svelte';
 	import LiveLine from './LiveLine.svelte';
+	import ModelWaitCards from './ModelWaitCards.svelte';
+	import WaitChart from './WaitChart.svelte';
 	import StatusDot from '#lib/components/app/misc/StatusDot.svelte';
 	import { STORE_URL } from '#lib/services/remote-db.ts';
 	import { getModelHealth } from '#lib/services/systems.service.ts';
+	import { type Waits } from '#lib/utils/model-waits.ts';
 	import { isSameDay } from '#lib/utils/activity-days.ts';
 	import { type ActivityRange, rangeEnd, rangePoints, rangeQuery, rangeSpan, shortDay } from '#lib/utils/activity-range.ts';
 	import { FAILING_WORDS, modelDot,type ModelHealth } from '#lib/utils/model-health.ts';
@@ -91,6 +94,17 @@
 		void load();
 	}
 
+	/** big view: the cards' numbers (also the chart's dots, so both read the same answer) and whether the chart shows the wait for the first word in place of the speed lines */
+	let waits = $state<Waits | null>(null);
+	let showWait = $state(false);
+	const waitView = $derived.by(() => {
+		void waits;
+
+		const nowSecs = Date.now() / 1000;
+
+		return day ? { end: shownEnd || rangeSpan(day).end, start: rangeSpan(day).start } : { end: nowSecs, start: nowSecs - span };
+	});
+
 	let ticks = 0;
 
 	onMount(() => {
@@ -124,6 +138,8 @@
 	/** the seconds the chart shows: from the first midnight to the end of the last answer (the last midnight, or the moment asked when the range reaches today) */
 	const range = $derived(day ? { end: shownEnd || rangeSpan(day).end, start: rangeSpan(day).start } : null);
 	const recorded = $derived(range ? Math.max(0, Math.round((1 - gaps.reduce((sum, g) => sum + g.to - g.from, 0) / (range.end - range.start)) * 100)) : 0);
+	/** the same range the chart shows, for the wait cards (the store takes no point count for these); asked afresh each time so a range that reaches today ends now */
+	const waitQuery = () => (day ? rangeQuery(day, rangePoints(day), Date.now() / 1000).replace(/&points=\d+/, '') : `window=${span}`);
 	const failing = $derived(reachable && health === 'failing');
 	const latest = $derived(points.at(-1));
 	const wrote = $derived(points.map((p) => ({ time: p.t, value: p.wrote })));
@@ -159,11 +175,19 @@
 		</span>
 	</div>
 
+	{#if big && !day && !showWait}
+		<button aria-pressed="false" class="flex min-h-11 w-fit items-center gap-1.5 rounded-full border border-border px-3 text-caption text-muted-foreground lg:min-h-8" data-testid="model-activity-wait-chip" onclick={() => (showWait = !showWait)} type="button">
+			<span class="size-2 rounded-full bg-[#3b6fd8]"></span>Wait for the first word
+		</button>
+	{/if}
+
 	<div class={big ? 'mb-6 h-72' : 'mb-4 h-28'}>
-		{#if problem}
+		{#if big && showWait}
+			<WaitChart {clock} onback={() => (showWait = false)} end={waitView.end} points={waits?.firstWord?.points ?? []} start={waitView.start} />
+		{:else if problem}
 			<div class="flex h-full items-center justify-center text-center text-body-sm text-muted-foreground" data-testid="model-activity-problem">{problem}</div>
 		{:else if range}
-			<DayChart end={range.end} {gaps} {points} start={range.start} />
+			<DayChart end={range.end} {gaps} onwait={big ? () => (showWait = true) : undefined} {points} start={range.start} />
 		{:else}
 			<LiveLine
 				data={wrote}
@@ -195,5 +219,7 @@
 				</div>
 			{/each}
 		</div>
+
+		<ModelWaitCards ask={waitQuery} bind:waits {clock} />
 	{/if}
 </div>

@@ -22,7 +22,7 @@
 		<Dialog.Header class="border-b border-border/40 p-5">
 			<Dialog.Title class="text-title">Model activity</Dialog.Title>
 
-			<Dialog.Description class="text-body-sm text-muted-foreground">Writing and reading speed, recorded for the last 30 days.</Dialog.Description>
+			<Dialog.Description class="text-body-sm text-muted-foreground">Writing and reading speed, and the wait before an answer starts, recorded for the last 30 days.</Dialog.Description>
 		</Dialog.Header>
 
 		<div class="p-6">

@@ -1438,6 +1438,9 @@ class AgenticStore {
 	}
 
 	private inferenceClient(options: AgenticFlowOptions, conversationId: string): InferenceClient {
+		// the first model call of a run answers the person; the calls after it read tool results (Model activity counts them apart)
+		let calls = 0;
+
 		return {
 			stream: ({ messages, signal, tools }) => {
 				const events = createAsyncQueue<InferenceEvent>();
@@ -1451,6 +1454,7 @@ class AgenticStore {
 							prepared,
 							{
 								...options,
+								waitKind: calls++ === 0 ? 'send' : 'tool-step',
 								onChunk: (chunk: string) =>
 									events.push({ delta: chunk, type: InferenceEventType.TEXT }),
 								onComplete: () => {

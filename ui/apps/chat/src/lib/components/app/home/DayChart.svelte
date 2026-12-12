@@ -22,9 +22,11 @@
 		gaps: Gap[];
 		start: number;
 		end: number;
+		/** the chip that swaps these lines for the wait for the first word sits in this row, with the other two */
+		onwait?: () => void;
 	}
 
-	let { end, gaps, points, start }: Props = $props();
+	let { end, gaps, onwait, points, start }: Props = $props();
 
 	const WIDTH = 1000;
 	const HEIGHT = 288;
@@ -53,6 +55,12 @@
 					<span style:background={item.color} class="size-2 rounded-full"></span>{item.label}
 				</button>
 			{/each}
+
+			{#if onwait}
+				<button aria-pressed="false" class="flex min-h-11 items-center gap-1.5 rounded-full border border-border px-3 opacity-60 lg:min-h-8" data-testid="model-activity-wait-chip" onclick={onwait} type="button">
+					<span class="size-2 rounded-full bg-[#3b6fd8]"></span>Wait for the first word
+				</button>
+			{/if}
 		</div>
 
 		<span class="tabular-nums" data-testid="day-chart-readout">

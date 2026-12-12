@@ -56,3 +56,20 @@ describe('task time statistics', () => {
 		expect(container.querySelectorAll('svg.lucide-hourglass')).toHaveLength(0);
 	});
 });
+
+describe('what the speed in a reply\'s statistics counts', () => {
+	it('says the writing speed leaves out reading and waiting', async () => {
+		const { container } = render(ChatMessageStatistics, { ...GENERATION, agenticTimings: agentic(12_345) });
+
+		await tick();
+
+		const speed = [...container.querySelectorAll('button, div, span')].find((e) => e.textContent?.trim() === '50.00 t/s');
+
+		expect(speed).toBeTruthy();
+		speed?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+		speed?.dispatchEvent(new FocusEvent('focus'));
+		await new Promise((r) => setTimeout(r, 900));
+
+		expect(document.body.textContent).toContain('Writing speed: tokens written per second of writing');
+	});
+});
