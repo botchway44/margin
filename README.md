@@ -26,9 +26,20 @@ Margin follows your Mac's light or dark setting, and so do these pictures.
 
 <sub><b>Home.</b> What needs you first (a to-do for you, and urgent updates that stay until you open, finish or postpone them), then a catch-up, then one section each for your list, scheduled tasks, files the assistant made, recent chats and systems. Each section shows a count and opens with the chevron on the right.</sub>
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/catchup.png"><img alt="Catch up: the Needs you row above three topics the assistant wrote from the latest updates" src="docs/images/catchup-light.png"></picture>
+
+<sub><b>Catch up.</b> Urgent updates under Needs you, then topics written from your scheduled tasks, tasks and files.</sub>
+
+<div align="center">
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-phone.png"><img alt="Home on a phone, 390 pixels wide" src="docs/images/home-phone-light.png" width="300"></picture>
+
+<sub><b>On a phone.</b> The same Home, in one column.</sub>
+
+</div>
+
 | | |
 |---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/catchup.png"><img alt="Catch up: the Needs you row above three topics the assistant wrote from the latest updates" src="docs/images/catchup-light.png"></picture><br><sub><b>Catch up.</b> Urgent updates under Needs you, then topics written from your scheduled tasks, tasks and files.</sub> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-phone.png"><img alt="Home on a phone, 390 pixels wide" src="docs/images/home-phone-light.png"></picture><br><sub><b>On a phone.</b> The same Home, in one column.</sub> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled.png"><img alt="Scheduled tasks as one list, with the schedule in plain words" src="docs/images/scheduled-light.png"></picture><br><sub><b>Scheduled.</b> One list. "At 08:52 AM, every day" instead of cron.</sub> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/updates.png"><img alt="Updates: what your scheduled tasks reported, unread first" src="docs/images/updates-light.png"></picture><br><sub><b>Updates.</b> What your scheduled tasks reported, unread first.</sub> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/systems.png"><img alt="Systems: the model, the store, the sandbox and more, each with a status dot" src="docs/images/systems-light.png"></picture><br><sub><b>Systems.</b> Every part with a status dot, and Start, Stop or Restart.</sub> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/chat.png"><img alt="A chat where the assistant ran a command and explained the error in a rendered answer" src="docs/images/chat-light.png"></picture><br><sub><b>Chat.</b> The assistant ran a command and explained the result.</sub> |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled-job.png"><img alt="A scheduled job with its run history and instructions" src="docs/images/scheduled-job-light.png"></picture><br><sub><b>A scheduled task.</b> History, instructions, schedule and permissions.</sub> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/scheduled-run.png"><img alt="A scheduled run opened as a chat, with the Runs tab in the side panel" src="docs/images/scheduled-run-light.png"></picture><br><sub><b>A run, as a chat.</b> Open any run and keep talking. Runs tab on the right.</sub> |
