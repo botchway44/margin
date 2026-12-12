@@ -75,6 +75,21 @@ test('a Mach-O that cannot be signed stops the script (a build with an unsigned 
 	} finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('a failed codesign on a real program stops the script: a read-only folder (review fix 2)', { skip: mac && process.getuid() !== 0 ? false : 'needs macOS and a non-root user' }, () => {
+	const dir = makeRuntime();
+	const bin = path.join(dir, 'llama');
+
+	try {
+		fs.chmodSync(path.join(bin, 'aa-server'), 0o555);
+		fs.chmodSync(bin, 0o555); // codesign cannot write beside the file, so it fails
+		const r = spawnSync('bash', [SCRIPT, dir]);
+
+		assert.notEqual(r.status, 0, `exit ${r.status}\n${r.stdout}${r.stderr}`);
+		assert.match(r.stderr.toString(), /codesign failed on llama\/(libx\.dylib|aa-server)/);
+		assert.doesNotMatch(r.stdout.toString(), /^signed /m);
+	} finally { fs.chmodSync(bin, 0o755); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('an empty or missing runtime folder is an error, not a quiet success', opts, () => {
 	assert.notEqual(spawnSync('bash', [SCRIPT, '/nonexistent-runtime-dir']).status, 0);
 	const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'sign-empty-'));

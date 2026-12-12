@@ -20,8 +20,11 @@ N=$(( ${#LIBS[@]} + ${#PROGRAMS[@]} ))
 [ "$N" -gt 0 ] || { echo "no Mach-O file under $RT: nothing to sign" >&2; exit 1; }
 for f in ${LIBS[@]+"${LIBS[@]}"} ${PROGRAMS[@]+"${PROGRAMS[@]}"}; do
 	echo "sign ${f#"$RT"/}"
-	codesign --force --sign - --timestamp=none "$f" 2>&1 | grep -v "replacing existing signature" || true
-	[ "${PIPESTATUS[0]}" = 0 ] || { echo "codesign failed on ${f#"$RT"/}" >&2; exit 1; }
+	if ! out=$(codesign --force --sign - --timestamp=none "$f" 2>&1); then   # not a pipe: a pipe's status hides a failed codesign
+		printf '%s\n' "$out" >&2
+		echo "codesign failed on ${f#"$RT"/}" >&2; exit 1
+	fi
+	printf '%s\n' "$out" | grep -v "replacing existing signature" || true
 done
 for f in ${LIBS[@]+"${LIBS[@]}"} ${PROGRAMS[@]+"${PROGRAMS[@]}"}; do
 	codesign --verify --strict "$f" || { echo "the signature on ${f#"$RT"/} does not verify" >&2; exit 1; }
