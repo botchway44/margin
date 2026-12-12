@@ -30,9 +30,13 @@ Margin follows your Mac's light or dark setting, and so do these pictures.
 
 <sub><b>Catch up.</b> Urgent updates under Needs you, then topics written from your scheduled tasks, tasks and files.</sub>
 
+<div align="center">
+
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/home-phone.png"><img alt="Home on a phone, 390 pixels wide" src="docs/images/home-phone-light.png" width="300"></picture>
 
 <sub><b>On a phone.</b> The same Home, in one column.</sub>
+
+</div>
 
 | | |
 |---|---|
