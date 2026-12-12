@@ -16,15 +16,16 @@ interface Window {
 }
 
 /** What copy.js draws from a machine answer: see desktop/firstrun/copy.js. */
-interface FirstRunControl { label: string; act: string; arg?: string; primary?: boolean; disabled?: boolean; line?: string; danger?: boolean; confirm?: boolean }
+interface FirstRunControl { label: string; act: string; arg?: string; primary?: boolean; disabled?: boolean; line?: string; danger?: boolean; confirm?: boolean; testid?: string }
 interface FirstRunView {
 	title: string;
 	card: { label: string; line: string } | null;
 	lines: { text: string; tone: string }[];
 	buttons: FirstRunControl[];
 	rows: FirstRunControl[];
-	bar: { value: number } | null;
+	bar: { value: number; text: string } | null;
 	dot: string;
+	dotLabel: string;
 }
 
 declare var FirstRunCopy: { view(state: object, opts?: { confirmCancel?: boolean }): FirstRunView; gb(bytes: number, whole?: boolean): string; size(bytes: number): string; rate(bytesPerSecond: number): string; timeLeft(seconds: number | null): string };
