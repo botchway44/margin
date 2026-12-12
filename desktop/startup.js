@@ -13,18 +13,38 @@ const SLOW_STORE_SECONDS = 15;
  * A returning person always starts with "Starting the model", with real seconds.
  */
 function startStatus({ model, seconds, storeStarting = false, logs = 'the logs folder' }) {
+	const waited = `${seconds} second${seconds === 1 ? '' : 's'} so far.`; // the same words as the first-run "starting" view (firstrun/copy.js)
+
 	if (model !== 'up') {
 		return {
 			title: 'Starting the model',
-			detail: model === 'alive' ? `Loading it into memory. This can take a minute. ${seconds}s so far.` : `Getting it going. ${seconds}s so far.`
+			detail: model === 'alive' ? `Loading it into memory. This can take a minute. ${waited}` : `Getting it going. ${waited}`
 		};
 	}
 	const slow = seconds >= SLOW_STORE_SECONDS;
 
 	return {
 		title: storeStarting ? 'Starting the chat store' : 'Waiting for the chat store',
-		detail: slow ? `${seconds}s so far. The chat store is taking longer than usual to start. Margin keeps trying; what it is doing is written in ${logs}.` : `${seconds}s so far. This window opens the chat by itself.`
+		detail: slow ? `${waited} The chat store is taking longer than usual to start. Margin keeps trying; what it is doing is written in ${logs}.` : `${waited} This window opens the chat by itself.`
 	};
+}
+
+/** The last non-empty line of a log text that the app did not write itself (those start with a timestamp), trimmed and capped: run.sh says why it stopped on its last line. */
+function lastLine(text) {
+	const lines = String(text || '').split('\n').map((l) => l.trim()).filter((l) => l && !/^\d{4}-\d\d-\d\dT[\d:.]+Z /.test(l));
+
+	return (lines[lines.length - 1] || '').slice(0, 200);
+}
+
+/**
+ * The words of a start that failed, for the page that stays up with a Try again button (a failure is never replaced by "Starting the model").
+ * kind: 'exited' (run.sh ended and nothing answers), 'timeout' (nothing answered in time) or 'cannot-start' (run.sh could not be launched).
+ */
+function failureText({ kind, code, last = '', seconds = 0, message = '', log }) {
+	if (kind === 'timeout') return { title: 'The model did not start', detail: `Waited ${seconds} seconds. What happened is written in ${log}.` };
+	if (kind === 'cannot-start') return { title: 'Could not start', detail: `${message} What happened is written in ${log}.` };
+
+	return { title: 'The model server stopped', detail: `${last ? `It said: ${last} ` : ''}It ended with code ${code}. What happened is written in ${log}.` };
 }
 
 /** macOS stopped the program: the kernel killed it (an unsigned or quarantined program) or refused to run it. A crash, a bad exit or a slow start is not that. */
@@ -97,4 +117,4 @@ async function checkHelpers({ runtime, platform = process.platform, run = runPro
 /** Where the "Open Privacy & Security" button goes (System Settings, the page that lists a blocked program). Opened by the app, never by the page. */
 const PRIVACY_SETTINGS_URL = 'x-apple.systempreferences:com.apple.preference.security?Security';
 
-module.exports = { startStatus, isBlocked, checkHelpers, runProgram, removeQuarantine, QUARANTINE_ARGS, PRIVACY_SETTINGS_URL };
+module.exports = { startStatus, lastLine, failureText, isBlocked, checkHelpers, runProgram, removeQuarantine, QUARANTINE_ARGS, PRIVACY_SETTINGS_URL };

@@ -26,10 +26,10 @@ const { postWorkspace } = require('./store-token');
 const { linkFromArgv, parseLink } = require('./deeplink');
 const { goTo, showWindow } = require('./notify');
 const { expectedBuildId, restartFailureText, staleDialogOptions, verifiedModelPids } = require('./stale');
-const { startRoute, modelPortAnswer } = require('./firstrun/gate');
+const { startRoute, modelPortAnswer, inApplications } = require('./firstrun/gate');
 const { startFirstRun } = require('./firstrun/bridge');
 const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, checkSetup } = require('./lib');
-const { startStatus, checkHelpers, PRIVACY_SETTINGS_URL } = require('./startup');
+const { startStatus, checkHelpers, lastLine, failureText, PRIVACY_SETTINGS_URL } = require('./startup');
 
 const UI_URL = process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123';
 const STORE_URL = process.env.LLAMA_STORE_URL || 'http://127.0.0.1:8124';
@@ -47,6 +47,7 @@ const READY_TIMEOUT_MS = Number(process.env.LLAMA_READY_TIMEOUT_MS || 15 * 60 * 
 
 let win = null;
 let child = null; // run.sh, only when this app started it
+let runShEnded = null; // { code } once the run.sh this app started has exited on its own: the wait stops and the failure stays on screen
 let workspace = null;
 let recent = [];
 let quitting = false;
@@ -112,7 +113,7 @@ async function setWorkspace(folder) {
 	log(`workspace: ${workspace}`);
 
 	// The page reads the folder once per load, so reload it to pick the new folder up.
-	if (win && !win.webContents.getURL().startsWith('data:') && !win.webContents.getURL().includes('starting.html')) {
+	if (win && !win.webContents.getURL().includes('starting.html')) {
 		win.loadURL(UI_URL);
 	}
 
@@ -226,11 +227,12 @@ function startServers() {
 	fs.mkdirSync(path.dirname(LOG), { recursive: true });
 	const out = fs.openSync(LOG, 'a');
 
+	runShEnded = null;
 	child = spawn('bash', [RUN_SH], { cwd: path.dirname(RUN_SH), stdio: ['ignore', out, out], detached: true });
 	child.on('exit', (code) => {
 		log(`run.sh exited with ${code}`);
 		child = null;
-		if (!quitting && win) showStatus('The model server stopped', `run.sh exited (code ${code}). See ${LOG}.`);
+		if (!quitting) runShEnded = { code }; // waitUntilReady shows it (a message written here would be overwritten by its next "Starting" line)
 	});
 	log(`started ${RUN_SH} (pid ${child.pid})`);
 }
@@ -254,7 +256,36 @@ function showStatus(title, detail) {
 		.catch(() => {});
 }
 
+/** A start that failed: the starting page's failure view (its words, a Try again button) replaces the wait and stays. */
+async function showFailure(failure) {
+	const { title, detail } = failureText({ log: LOG, ...failure });
+
+	log(`start failed: ${title}`);
+	if (!win || win.isDestroyed()) return;
+	await win.loadFile(path.join(__dirname, 'starting.html'), { query: { view: 'failed' } });
+	await win.webContents
+		.executeJavaScript(`document.getElementById('failed-title').textContent = ${JSON.stringify(title)}; document.getElementById('failed-detail').textContent = ${JSON.stringify(detail)}`)
+		.catch(() => {});
+}
+
+/** The last line run.sh wrote to the log (it says why it stopped), or ''. */
+function lastLogLine() {
+	try {
+		const size = fs.statSync(LOG).size;
+		const fd = fs.openSync(LOG, 'r');
+		const buf = Buffer.alloc(Math.min(size, 4096));
+
+		fs.readSync(fd, buf, 0, buf.length, size - buf.length);
+		fs.closeSync(fd);
+
+		return lastLine(buf.toString('utf8'));
+	} catch {
+		return '';
+	}
+}
+
 async function waitUntilReady() {
+	runShEnded = null;
 	const started = Date.now();
 	let firstCheck = true;
 	let modelTries = 0;
@@ -268,8 +299,15 @@ async function waitUntilReady() {
 
 		if (model && store) return true;
 
+		// run.sh (started here) has ended and the model does not answer: it will not come by itself. Say so and stop; Try again starts over.
+		if (runShEnded && modelState === 'down') {
+			await showFailure({ kind: 'exited', code: runShEnded.code, last: lastLogLine() });
+
+			return false;
+		}
+
 		// The model is up but the store is not (it is its own process: it can die while the app is closed): start the STORE only.
-		if (model && !store && !child && storeTries < 3 && !storeKeeper.starting()) {
+		if (model && !store && !child && !runShEnded && storeTries < 3 && !storeKeeper.starting()) {
 			storeTries++;
 			void storeKeeper.ensure();
 		}
@@ -283,7 +321,7 @@ async function waitUntilReady() {
 			try {
 				startServers();
 			} catch (error) {
-				showStatus('Could not start', String(error.message || error));
+				await showFailure({ kind: 'cannot-start', message: String(error.message || error) });
 
 				return false;
 			}
@@ -294,7 +332,7 @@ async function waitUntilReady() {
 		await new Promise((resolve) => setTimeout(resolve, 2000));
 	}
 
-	if (!quitting) showStatus('The model did not start', `Waited ${Math.round(READY_TIMEOUT_MS / 1000)}s. See ${LOG}.`);
+	if (!quitting) await showFailure({ kind: 'timeout', seconds: Math.round(READY_TIMEOUT_MS / 1000) });
 
 	return false;
 }
@@ -399,8 +437,16 @@ async function startUp() {
 	firstRun?.stop();
 	firstRun = null;
 	await win.loadFile(path.join(__dirname, 'starting.html'));
+	// Something already serving the chat (run.sh started in Terminal) means nothing is missing.
+	const modelUp = await ok(`${UI_URL}/health`, 1000);
+	const setup = modelUp ? null : checkSetup({ ...process.env, HOME: os.homedir(), MARGIN_DATA_DIR: process.env.MARGIN_DATA_DIR || DATA }, fs);
+	const route = startRoute({ modelUp, setup });
+	// A copy opened straight from the disk image sits where macOS keeps it read-only: first run's "Move Margin to Applications" comes BEFORE the check of the
+	// programs inside the app (which would show the blocked page first, and nothing can be fixed from there).
+	const mustMoveFirst = route === 'firstrun' && !inApplications({ packaged: isPackagedApp(app), platform: process.platform, env: process.env, app });
+
 	// The programs inside the app (Python, llama-server) must be allowed to run: macOS can block an unsigned, quarantined one (plan section 7).
-	const helpers = await checkHelpers({ runtime: RUNTIME, exists: fs.existsSync, log });
+	const helpers = mustMoveFirst ? { ok: true } : await checkHelpers({ runtime: RUNTIME, exists: fs.existsSync, log });
 
 	if (!helpers.ok) {
 		log(`a helper inside the app is blocked by macOS: ${helpers.helper}`);
@@ -408,11 +454,6 @@ async function startUp() {
 
 		return;
 	}
-	// Something already serving the chat (run.sh started in Terminal) means nothing is missing.
-	const modelUp = await ok(`${UI_URL}/health`, 1000);
-	const setup = modelUp ? null : checkSetup({ ...process.env, HOME: os.homedir(), MARGIN_DATA_DIR: process.env.MARGIN_DATA_DIR || DATA }, fs);
-	const route = startRoute({ modelUp, setup });
-
 	if (route === 'firstrun') {
 		// no model on this Mac yet: the store starts alone (it downloads), the first-run page shows the choice and the progress, and the model starts when it is downloaded
 		log('first run: no model file yet');
