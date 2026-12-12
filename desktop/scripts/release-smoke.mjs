@@ -3,6 +3,7 @@
 //   node scripts/release-smoke.mjs <path to Margin.app> [--skip-runtime]
 // --skip-runtime is for a developer build made with stage-release.sh --no-runtime (no Python or llama-server inside): the signature checks are
 // printed as SKIP and the store needs python3 and uv on this Mac. The release script never passes it.
+// 0. Opened outside Applications, the app says "Move Margin to Applications first." (nothing is clicked).
 // 1. Every Mach-O file under Contents/Resources/margin/runtime has a valid signature (an arm64 program with none is killed by the kernel).
 // 2. With no model under the temporary HOME the app opens first run and shows screen A, "Margin will set up a model for you" (the store started
 //    by the app's own bundled Python; nothing is downloaded). MARGIN_TEST=1 fixes the Mac's readings and says the app is in Applications.
@@ -65,6 +66,8 @@ async function launch(extra) {
 	const data = fs.mkdtempSync(path.join(os.tmpdir(), 'margin-smoke-data-'));
 	const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'margin-smoke-profile-'));
 	const env = { ...smokeEnv({ home, data, skipRuntime }), ...extra(home, data) };
+
+	for (const k of Object.keys(env)) if (env[k] === null) delete env[k]; // an override of null removes the variable
 	const electronApp = await electron.launch({ executablePath: bin, args: [`--user-data-dir=${profile}`, '--use-mock-keychain'], env, timeout: 60000 });
 
 	return { electronApp, dirs: [home, data, profile], data };
@@ -75,8 +78,25 @@ const stopStore = () => { // the store the app started is its own process and ou
 	for (const pid of pids) try { process.kill(Number(pid), 'SIGTERM'); } catch { /* gone */ }
 };
 
+// ---- 0. opened from the build folder, not Applications: "Move Margin to Applications first" (nothing is clicked) ----
+let run = await launch(() => ({ MARGIN_IN_APPLICATIONS: null }));
+try {
+	const win = await run.electronApp.firstWindow();
+	const reached = await until(async () => (await win.locator('[data-testid="firstrun-title"]').textContent({ timeout: 500 }).catch(() => '')) === 'Move Margin to Applications first.', 60000);
+
+	check('outside Applications the first thing shown is "Move Margin to Applications first."', reached);
+	check('and no blocked-helper page came first', !(await win.locator('[data-testid="helper-blocked"]').isVisible().catch(() => false)));
+} catch (error) {
+	check(`move to Applications: ${error.message}`, false);
+} finally {
+	await run.electronApp.close().catch(() => {});
+	stopStore();
+	await sleep(1000);
+	for (const d of run.dirs) fs.rmSync(d, { recursive: true, force: true });
+}
+
 // ---- 1. no model: first run, screen A ----
-let run = await launch(() => ({}));
+run = await launch(() => ({}));
 try {
 	const win = await run.electronApp.firstWindow();
 	const packaged = await run.electronApp.evaluate(({ app: a }) => a.isPackaged);
