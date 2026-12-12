@@ -175,7 +175,8 @@
 			try {
 				onConfirm(chosen(known, selectedIds, true, await loadRest()));
 			} catch (error) {
-				failure = error instanceof Error ? error.message : 'The chats could not be read. Try again.';
+				failure =
+					error instanceof Error ? error.message : 'The chats could not be read. Try again.';
 			} finally {
 				confirming = false;
 			}
@@ -208,11 +209,7 @@
 </script>
 
 <div class="space-y-4">
-	<SearchInput
-		bind:value={searchQuery}
-		onInput={typed}
-		placeholder="Search conversations..."
-	/>
+	<SearchInput bind:value={searchQuery} onInput={typed} placeholder="Search conversations..." />
 
 	<div class="flex items-center justify-between text-body-sm text-muted-foreground">
 		<span>
@@ -303,7 +300,11 @@
 	<div class="flex justify-end gap-2">
 		<Button class="max-md:h-[44px]" onclick={handleCancel} variant="outline">Cancel</Button>
 
-		<Button class="max-md:h-[44px]" disabled={selectedIds.size === 0 || confirming} onclick={handleConfirm}>
+		<Button
+			class="max-md:h-[44px]"
+			disabled={selectedIds.size === 0 || confirming}
+			onclick={handleConfirm}
+		>
 			{confirmLabel}
 		</Button>
 	</div>

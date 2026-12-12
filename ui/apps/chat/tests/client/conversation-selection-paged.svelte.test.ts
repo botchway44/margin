@@ -8,8 +8,13 @@ import { render } from 'vitest-browser-svelte';
 const chat = (id: string) => ({ id, lastModified: 1, name: `chat ${id}` }) as DatabaseConversation;
 const LOADED = ['a', 'b', 'c'].map(chat);
 const EVERY = ['a', 'b', 'c', 'd', 'e'].map(chat);
-
-const paged = { error: null, hasMore: true, items: LOADED, loadMore: async () => undefined, loadingMore: false };
+const paged = {
+	error: null,
+	hasMore: true,
+	items: LOADED,
+	loadingMore: false,
+	loadMore: async () => undefined
+};
 
 describe('ConversationSelection with a paged list', () => {
 	it('Export chooses the chats not loaded yet too, minus the ones unticked', async () => {
@@ -31,7 +36,12 @@ describe('ConversationSelection with a paged list', () => {
 		await vi.waitFor(() => expect(confirmed).toHaveBeenCalled());
 
 		expect(loadRest).toHaveBeenCalledTimes(1);
-		expect(confirmed.mock.calls[0][0].map((c: DatabaseConversation) => c.id)).toEqual(['a', 'c', 'd', 'e']);
+		expect(confirmed.mock.calls[0][0].map((c: DatabaseConversation) => c.id)).toEqual([
+			'a',
+			'c',
+			'd',
+			'e'
+		]);
 	});
 
 	it('with every chat loaded it reads nothing more', async () => {
@@ -69,13 +79,22 @@ describe('ConversationSelection with a paged list', () => {
 
 		await screen.getByPlaceholder('Search conversations...').fill('chat a');
 		// the store answers with the one match and no more pages
-		await screen.rerender({ conversations: [chat('a')], list: { ...paged, hasMore: false, items: [chat('a')] } });
+		await screen.rerender({
+			conversations: [chat('a')],
+			list: { ...paged, hasMore: false, items: [chat('a')] }
+		});
 		await screen.getByRole('button', { name: /^Export/ }).click();
 
 		await vi.waitFor(() => expect(confirmed).toHaveBeenCalled());
 
 		expect(loadRest).toHaveBeenCalledTimes(1);
-		expect(confirmed.mock.calls[0][0].map((c: DatabaseConversation) => c.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+		expect(confirmed.mock.calls[0][0].map((c: DatabaseConversation) => c.id)).toEqual([
+			'a',
+			'b',
+			'c',
+			'd',
+			'e'
+		]);
 	});
 
 	it('says "All your chats" and "Export all" while the unloaded chats are chosen and nothing is unticked', async () => {

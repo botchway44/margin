@@ -1,6 +1,5 @@
 // C-107: the export picker dialog on a phone: the buttons are tap-sized and the close X stays clear of the description.
 import '../../src/app.css';
-
 import DialogConversationSelection from '#lib/components/app/dialogs/DialogConversationSelection.svelte';
 import { describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
@@ -25,7 +24,14 @@ describe.each([
 
 		await expect.element(screen.getByRole('button', { name: /^Export/ })).toBeVisible();
 
-		const heightOf = (name: RegExp | string) => screen.getByRole('button', { name }).element().offsetHeight; // layout height: the open animation scales the box
+		// layout height: the open animation scales the box, so getBoundingClientRect would read 5% short
+		const heightOf = (name: RegExp | string) => {
+			const button = screen.getByRole('button', { name }).element();
+
+			if (!(button instanceof HTMLElement)) throw new Error('not an HTML button');
+
+			return button.offsetHeight;
+		};
 
 		if (width < 768) {
 			expect(heightOf('Cancel')).toBeGreaterThanOrEqual(44);
@@ -42,7 +48,11 @@ describe.each([
 		range.selectNodeContents(description);
 
 		for (const line of range.getClientRects()) {
-			const overlaps = line.right > close.left && line.left < close.right && line.bottom > close.top && line.top < close.bottom;
+			const overlaps =
+				line.right > close.left &&
+				line.left < close.right &&
+				line.bottom > close.top &&
+				line.top < close.bottom;
 
 			expect(overlaps).toBe(false);
 		}
