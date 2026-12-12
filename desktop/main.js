@@ -26,9 +26,10 @@ const { postWorkspace } = require('./store-token');
 const { linkFromArgv, parseLink } = require('./deeplink');
 const { goTo, showWindow } = require('./notify');
 const { expectedBuildId, restartFailureText, staleDialogOptions, verifiedModelPids } = require('./stale');
-const { startRoute, modelPortAnswer } = require('./firstrun/gate');
+const { startRoute, modelPortAnswer, inApplications, shouldCheckHelpers } = require('./firstrun/gate');
 const { startFirstRun } = require('./firstrun/bridge');
-const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, checkSetup, setupPage } = require('./lib');
+const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, checkSetup } = require('./lib');
+const { startStatus, checkHelpers, lastLine, failureText, PRIVACY_SETTINGS_URL } = require('./startup');
 
 const UI_URL = process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123';
 const STORE_URL = process.env.LLAMA_STORE_URL || 'http://127.0.0.1:8124';
@@ -38,6 +39,7 @@ const ROOT = resourceRoot({ packaged: isPackagedApp(app), resourcesPath: process
 const RUNTIME = bundledRuntime({ env: process.env, packaged: isPackagedApp(app), root: ROOT, fsApi: fs });
 
 if (RUNTIME) process.env.MARGIN_RUNTIME = RUNTIME;
+else if (isPackagedApp(app) && process.env.MARGIN_TEST !== '1') delete process.env.MARGIN_RUNTIME; // run.sh must not read a folder the app itself refused
 const RUN_SH = process.env.LLAMA_RUN_SH || path.join(ROOT, 'run.sh');
 const DATA = dataDir(); // ~/.margin (or ~/.llama-ui-lab until the store has moved it): datadir.js
 const LOG = path.join(DATA, 'logs', 'desktop.log'); // every log is in logs/ (docs/plans/workspaces.md D27)
@@ -45,6 +47,8 @@ const READY_TIMEOUT_MS = Number(process.env.LLAMA_READY_TIMEOUT_MS || 15 * 60 * 
 
 let win = null;
 let child = null; // run.sh, only when this app started it
+/** @type {{ code: number | null } | null} */
+let runShEnded = null; // { code } once the run.sh this app started has exited on its own: the wait stops and the failure stays on screen
 let workspace = null;
 let recent = [];
 let quitting = false;
@@ -110,7 +114,7 @@ async function setWorkspace(folder) {
 	log(`workspace: ${workspace}`);
 
 	// The page reads the folder once per load, so reload it to pick the new folder up.
-	if (win && !win.webContents.getURL().startsWith('data:') && !win.webContents.getURL().includes('loading.html')) {
+	if (win && !win.webContents.getURL().includes('starting.html')) {
 		win.loadURL(UI_URL);
 	}
 
@@ -224,11 +228,12 @@ function startServers() {
 	fs.mkdirSync(path.dirname(LOG), { recursive: true });
 	const out = fs.openSync(LOG, 'a');
 
+	runShEnded = null;
 	child = spawn('bash', [RUN_SH], { cwd: path.dirname(RUN_SH), stdio: ['ignore', out, out], detached: true });
 	child.on('exit', (code) => {
 		log(`run.sh exited with ${code}`);
 		child = null;
-		if (!quitting && win) showStatus('The model server stopped', `run.sh exited (code ${code}). See ${LOG}.`);
+		if (!quitting) runShEnded = { code }; // waitUntilReady shows it (a message written here would be overwritten by its next "Starting" line)
 	});
 	log(`started ${RUN_SH} (pid ${child.pid})`);
 }
@@ -252,53 +257,83 @@ function showStatus(title, detail) {
 		.catch(() => {});
 }
 
+/** A start that failed: the starting page's failure view (its words, a Try again button) replaces the wait and stays. */
+async function showFailure(failure) {
+	const { title, detail } = failureText({ log: LOG, ...failure });
+
+	log(`start failed: ${title}`);
+	if (!win || win.isDestroyed()) return;
+	await win.loadFile(path.join(__dirname, 'starting.html'), { query: { view: 'failed' } });
+	await win.webContents
+		.executeJavaScript(`document.getElementById('failed-title').textContent = ${JSON.stringify(title)}; document.getElementById('failed-detail').textContent = ${JSON.stringify(detail)}`)
+		.catch(() => {});
+}
+
+/** The last line run.sh wrote to the log (it says why it stopped), or ''. */
+function lastLogLine() {
+	try {
+		const size = fs.statSync(LOG).size;
+		const fd = fs.openSync(LOG, 'r');
+		const buf = Buffer.alloc(Math.min(size, 4096));
+
+		fs.readSync(fd, buf, 0, buf.length, size - buf.length);
+		fs.closeSync(fd);
+
+		return lastLine(buf.toString('utf8'));
+	} catch {
+		return '';
+	}
+}
+
 async function waitUntilReady() {
+	runShEnded = null;
 	const started = Date.now();
 	let firstCheck = true;
 	let modelTries = 0;
 	let storeTries = 0; // a store that will not start is tried 3 times, not forever
+	const logs = `${LOG} and ${path.join(DATA, 'logs', 'desktop-services.log')}`;
 
 	while (!quitting && Date.now() - started < READY_TIMEOUT_MS) {
-		const model = await ok(`${UI_URL}/health`);
+		const modelState = await probe(`${UI_URL}/health`); // 'alive' = llama-server answers 503 while it loads
+		const model = modelState === 'up';
 		const store = await ok(`${STORE_URL}/health`);
 
 		if (model && store) return true;
 
+		// run.sh (started here) has ended and the model does not answer: it will not come by itself. Say so and stop; Try again starts over.
+		if (runShEnded && modelState === 'down') {
+			await showFailure({ kind: 'exited', code: runShEnded.code, last: lastLogLine() });
+
+			return false;
+		}
+
 		// The model is up but the store is not (it is its own process: it can die while the app is closed): start the STORE only.
-		if (model && !store && !child && storeTries < 3 && !storeKeeper.starting()) {
+		if (model && !store && !child && !runShEnded && storeTries < 3 && !storeKeeper.starting()) {
 			storeTries++;
-			showStatus('Starting the chat store', 'The chat store was not running. Starting it now.');
 			void storeKeeper.ensure();
 		}
 		// The store is up but the model is not: start the model only (the store is not touched).
 		if (store && !model && !child && modelTries < 3 && !modelKeeper.starting()) {
 			modelTries++;
-			showStatus('Starting the model', 'The chat model was not running. Starting it now. Loading takes a few minutes.');
 			void modelKeeper.ensure();
 		}
 		if (firstCheck && !model && !store && !child) {
 			firstCheck = false;
-			showStatus('Starting the model', 'Starting run.sh. Loading the model takes a few minutes the first time.');
 			try {
 				startServers();
 			} catch (error) {
-				showStatus('Could not start', String(error.message || error));
+				await showFailure({ kind: 'cannot-start', message: String(error.message || error) });
 
 				return false;
 			}
 		}
-		const seconds = Math.round((Date.now() - started) / 1000);
+		const { title, detail } = startStatus({ model: modelState, seconds: Math.round((Date.now() - started) / 1000), storeStarting: storeKeeper.starting(), logs });
 
-		const slowStore = model && seconds >= 15;
-
-		showStatus(
-			model ? (storeKeeper.starting() ? 'Starting the chat store' : 'Waiting for the chat store') : 'Loading the model',
-			slowStore ? `${seconds}s so far. The chat store is taking longer than usual to start. Margin keeps trying; what it is doing is written in ${LOG} and ${path.join(DATA, 'logs', 'desktop-services.log')}.` : `${seconds}s so far. This window opens the chat by itself.`
-		);
+		showStatus(title, detail);
 		await new Promise((resolve) => setTimeout(resolve, 2000));
 	}
 
-	if (!quitting) showStatus('The model did not start', `Waited ${Math.round(READY_TIMEOUT_MS / 1000)}s. See ${LOG}.`);
+	if (!quitting) await showFailure({ kind: 'timeout', seconds: Math.round(READY_TIMEOUT_MS / 1000) });
 
 	return false;
 }
@@ -374,16 +409,13 @@ async function createWindow() {
 
 			return;
 		}
-		if (url === 'margin://guide') {
+		if (url === 'margin://privacy') { // the "macOS blocked a helper" page: open System Settings at Privacy & Security (a fixed address, nothing from the page)
 			event.preventDefault();
-			const guide = path.join(ROOT, 'docs', 'INSTALL.md');
-
-			log(`setup guide: ${guide} (${fs.existsSync(guide) ? 'found' : 'missing'})`);
-			void shell.openPath(guide);
+			void shell.openExternal(PRIVACY_SETTINGS_URL);
 
 			return;
 		}
-		if (url.startsWith('file:') && url.endsWith('loading.html')) return;
+		if (/^file:.*\/starting\.html(\?.*)?$/.test(url)) return;
 		if (!isInternalUrl(url, UI_URL)) {
 			event.preventDefault();
 			if (isOpenableExternally(url)) shell.openExternal(url);
@@ -400,20 +432,26 @@ async function createWindow() {
 	await startUp();
 }
 
-/** The first-run check, then the wait for the model. The setup screen's "Try again" comes back here. */
+/** The helper check, the first-run check, then the wait for the model. The blocked page's "Try again" comes back here. */
 async function startUp() {
 	if (!win) return;
 	firstRun?.stop();
 	firstRun = null;
-	await win.loadFile(path.join(__dirname, 'loading.html'));
+	await win.loadFile(path.join(__dirname, 'starting.html'));
 	// Something already serving the chat (run.sh started in Terminal) means nothing is missing.
 	const modelUp = await ok(`${UI_URL}/health`, 1000);
 	const setup = modelUp ? null : checkSetup({ ...process.env, HOME: os.homedir(), MARGIN_DATA_DIR: process.env.MARGIN_DATA_DIR || DATA }, fs);
 	const route = startRoute({ modelUp, setup });
+	// A copy opened straight from the disk image sits where macOS keeps it read-only: first run's "Move Margin to Applications" comes BEFORE the check of the
+	// programs inside the app (which would show the blocked page first, and nothing can be fixed from there).
+	const placed = inApplications({ packaged: isPackagedApp(app), platform: process.platform, env: process.env, app });
 
-	if (route === 'setup') {
-		log(`setup incomplete: ${setup.items.filter((i) => !i.ok).map((i) => i.id).join(', ')}`);
-		await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(setupPage(setup))}`);
+	// The programs inside the app (Python, llama-server) must be allowed to run: macOS can block an unsigned, quarantined one (plan section 7).
+	const helpers = shouldCheckHelpers({ route, inApplications: placed }) ? await checkHelpers({ runtime: RUNTIME, exists: fs.existsSync, log }) : { ok: true };
+
+	if (!helpers.ok) {
+		log(`a helper inside the app is blocked by macOS: ${helpers.helper}`);
+		await win.loadFile(path.join(__dirname, 'starting.html'), { query: { view: 'blocked' } });
 
 		return;
 	}
@@ -503,7 +541,7 @@ for (const [channel, act] of [
 // ---- margin:// links: a notification's click opens or raises Margin and lands on the item ----
 let pendingHash = null; // a link that arrived before the page could take it (cold start, or the model's page still loading)
 
-/** The page is the real app (not the setup or loading screen), so a route can be set now. */
+/** The page is the real app (not the starting or first-run page), so a route can be set now. */
 const pageReady = () => Boolean(win && !win.isDestroyed() && win.webContents.getURL().startsWith(UI_URL) && !win.webContents.isLoading());
 
 async function openLink(link) {
@@ -583,7 +621,7 @@ if (!single) {
 			log,
 			// llama-server also serves the page: show the loading screen while it is away, and come back by itself
 			onModelGone: (action) => {
-				if (win) void win.loadFile(path.join(__dirname, 'loading.html')).then(() => showStatus(action === 'stop' ? 'The model is stopped' : 'Restarting the model', action === 'stop' ? 'Start it again from the menu: Services > Start the model.' : 'Loading the model takes a minute or two.'));
+				if (win) void win.loadFile(path.join(__dirname, 'starting.html')).then(() => showStatus(action === 'stop' ? 'The model is stopped' : 'Restarting the model', action === 'stop' ? 'Start it again from the menu: Services > Start the model.' : 'Loading the model takes a minute or two.'));
 			},
 			onModelBack: () => void waitForModel(),
 			expectedBuild: () => (expectedBuild === undefined ? (expectedBuild = expectedBuildId(ROOT)) : expectedBuild)

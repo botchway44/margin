@@ -45,16 +45,28 @@ test('bundledRuntime: only a packaged app with a runtime folder, or an explicit 
 	assert.equal(bundledRuntime({ env: { MARGIN_RUNTIME: RT }, packaged: false, root: '/x', fsApi }), RT);
 });
 
+test('bundledRuntime: a packaged app ignores MARGIN_RUNTIME unless MARGIN_TEST=1 (an environment variable must not swap the programs it runs)', () => {
+	const fsApi = fakeFs(new Set([...BUNDLE, '/evil/python/bin/python3']));
+	const root = '/App/Resources/margin';
+
+	assert.equal(bundledRuntime({ env: { MARGIN_RUNTIME: '/evil' }, packaged: true, root, fsApi }), RT, 'the real runtime inside the app wins');
+	assert.equal(bundledRuntime({ env: { MARGIN_RUNTIME: '/evil' }, packaged: true, root, fsApi: fakeFs(new Set(['/evil/python/bin/python3'])) }), null, 'and with none inside the app, the variable is still not used');
+	assert.equal(bundledRuntime({ env: { MARGIN_RUNTIME: '/evil', MARGIN_TEST: '1' }, packaged: true, root, fsApi }), '/evil', 'a test run may point at its own folder');
+	assert.equal(bundledRuntime({ env: { MARGIN_RUNTIME: '/evil' }, packaged: false, root, fsApi }), '/evil', 'a developer run keeps it');
+});
+
 test('bundledPaths names the same files run.sh looks for', () => {
 	assert.deepEqual(bundledPaths(RT), { python: `${RT}/python/bin/python3`, llama: `${RT}/llama/llama-server` });
 	assert.deepEqual(bundledPaths(null), { python: null, llama: null });
 });
 
-test('checkSetup: a clean Mac with the bundle needs only a model', () => {
+test('checkSetup: the packaged app (the bundle is there) reports ONLY the model: nothing to install by hand', () => {
 	const r = checkSetup({ HOME: '/h', PATH: '/usr/bin', MARGIN_RUNTIME: RT }, fakeFs(new Set([...BUNDLE, MODEL])));
 
 	assert.equal(r.ok, true);
-	assert.equal(r.items.find((i) => i.id === 'llama-server').found, `${RT}/llama/llama-server`);
+	assert.deepEqual(r.items.map((i) => i.id), ['model']);
+	// a bundle whose programs are missing or cannot run is not a "missing program" page either: the app checks them itself (startup.js)
+	assert.deepEqual(checkSetup({ HOME: '/h', PATH: '/usr/bin', MARGIN_RUNTIME: RT }, fakeFs(new Set([`${RT}/x`]))).items.map((i) => i.id), ['model']);
 });
 
 test('checkSetup: the bundle does not hide a missing model', () => {
@@ -63,35 +75,14 @@ test('checkSetup: the bundle does not hide a missing model', () => {
 	assert.deepEqual(r.items.filter((i) => !i.ok).map((i) => i.id), ['model']);
 });
 
-test('checkSetup: without the bundle nothing changes (all three still missing)', () => {
+test('checkSetup: without the bundle nothing changes (a run from a clone still lists all three)', () => {
 	const r = checkSetup({ HOME: '/h', PATH: '/usr/bin' }, fakeFs(new Set()));
 
 	assert.deepEqual(r.items.map((i) => [i.id, i.ok]), [['llama-server', false], ['model', false], ['uv', false]]);
-	// MARGIN_RUNTIME pointing at an empty folder is not a bundle either
-	const r2 = checkSetup({ HOME: '/h', PATH: '/usr/bin', MARGIN_RUNTIME: RT }, fakeFs(new Set([`${RT}/x`])));
-
-	assert.deepEqual(r2.items.map((i) => i.ok), [false, false, false]);
 });
 
-test("checkSetup: the user's own llama-server and model win over the bundle", () => {
-	const own = '/h/.local/share/llama.cpp/bin/llama-server';
-	const r = checkSetup({ HOME: '/h', PATH: '/usr/bin', MARGIN_RUNTIME: RT }, fakeFs(new Set([...BUNDLE, own, MODEL, '/h/.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf'])));
+test("checkSetup: with the bundle, the user's own model still wins", () => {
+	const r = checkSetup({ HOME: '/h', PATH: '/usr/bin', MARGIN_RUNTIME: RT }, fakeFs(new Set([...BUNDLE, MODEL, '/h/.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf'])));
 
-	assert.equal(r.items.find((i) => i.id === 'llama-server').found, own);
-	assert.match(r.items.find((i) => i.id === 'model').found, /Qwen4-35B/);
-	assert.equal(checkSetup({ HOME: '/h', PATH: '/p', MARGIN_RUNTIME: RT }, fakeFs(new Set([...BUNDLE, '/p/llama-server']))).items[0].found, '/p/llama-server');
-	assert.equal(checkSetup({ HOME: '/h', PATH: '/p', MARGIN_RUNTIME: RT, LLAMA_SERVER: '/mine/ls' }, fakeFs(new Set([...BUNDLE, '/mine/ls']))).items[0].found, '/mine/ls');
-	// a LLAMA_SERVER that does not exist is reported missing, never silently replaced by the bundle
-	assert.equal(checkSetup({ HOME: '/h', PATH: '/p', MARGIN_RUNTIME: RT, LLAMA_SERVER: '/mine/gone' }, fakeFs(new Set(BUNDLE))).items[0].ok, false);
-});
-
-test('checkSetup: a MARGIN_PYTHON or bundled file that cannot run does not count (run.sh tests -x)', () => {
-	const files = new Set([...BUNDLE, MODEL]);
-	const noExec = (blocked) => ({ ...fakeFs(files), accessSync: (f) => { if (blocked.includes(f)) throw new Error('EACCES'); } });
-	const env = { HOME: '/h', PATH: '/usr/bin', MARGIN_RUNTIME: RT };
-
-	assert.equal(checkSetup(env, noExec([])).ok, true);
-	assert.equal(checkSetup(env, noExec([`${RT}/python/bin/python3`])).items.find((i) => i.id === 'uv').ok, false);
-	assert.equal(checkSetup(env, noExec([`${RT}/llama/llama-server`])).items.find((i) => i.id === 'llama-server').ok, false);
-	assert.equal(checkSetup({ ...env, MARGIN_PYTHON: '/mine/py' }, { ...noExec(['/mine/py']), existsSync: (p) => p === '/mine/py' || fakeFs(files).existsSync(p) }).items.find((i) => i.id === 'uv').found, `${RT}/python/bin/python3`);
+	assert.match(r.items[0].found, /Qwen4-35B/);
 });

@@ -37,7 +37,8 @@ test('window title shows the folder', () => {
 	assert.equal(windowTitle('/Users/me/proj'), 'Margin - proj (/Users/me/proj)');
 });
 
-const { resourceRoot, findModels, checkSetup, setupPage } = require('../lib');
+const lib = require('../lib');
+const { resourceRoot, findModels, checkSetup } = lib;
 
 // a fake file system: files is a set of absolute paths. A file starts with the GGUF magic unless it is in `junk`; `links` maps a link path to its target
 // (the link path is in `files` too); `texts` is what readFileSync returns for a path.
@@ -155,14 +156,9 @@ test('checkSetup: PATH, LLAMA_SERVER, MODEL and MODELS overrides', () => {
 	assert.equal(checkSetup({ HOME: '/h', PATH: '/p', MODELS: '/lib' }, fakeFs(files)).items[1].found, '/lib/x/y.gguf');
 });
 
-test('setupPage names what is missing, escapes text, and has both buttons', () => {
-	const html = setupPage({ ok: false, items: [{ id: 'x', ok: false, label: 'A <b>', found: null, help: 'do "this"' }, { id: 'y', ok: true, label: 'Fine', found: '/f', help: '' }] });
-
-	assert.match(html, /Missing: A &lt;b&gt;/);
-	assert.match(html, /do &quot;this&quot;/);
-	assert.match(html, /Found: Fine/);
-	assert.match(html, /margin:\/\/guide/);
-	assert.match(html, /margin:\/\/retry/);
+test('the old setup page (brew, uv, a .gguf by hand) is gone: no setupPage, and lib.js has no guide link', () => {
+	assert.equal(lib.setupPage, undefined);
+	assert.doesNotMatch(require('node:fs').readFileSync(path.join(__dirname, '..', 'lib.js'), 'utf8'), /margin:\/\/guide/);
 });
 
 test('checkSetup: LM Studio layout (publisher/repo/file, shards) is found and shown with ~', () => {
@@ -171,7 +167,7 @@ test('checkSetup: LM Studio layout (publisher/repo/file, shards) is found and sh
 
 	assert.equal(r.items[1].ok, true);
 	assert.equal(r.items[1].found, f);
-	assert.match(setupPage(r), /Found: A model file \(\.gguf\) \(~\/\.lmstudio\/models\/ggml-org/);
+	assert.match(r.items[1].shown, /^~\/\.lmstudio\/models\/ggml-org/);
 });
 
 test('checkSetup: empty folders, or only helper files, are no model', () => {

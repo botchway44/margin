@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<meta name="color-scheme" content="light dark">
+<title>Margin</title>
+<link rel="stylesheet" href="starting.css">
+<body>
+<div class="drag" aria-hidden="true"></div>
+<main data-testid="starting">
+	<h1><span class="dot" role="img" aria-label="Starting" data-testid="starting-dot"></span><span id="status" data-testid="starting-title">Starting the model</span></h1>
+	<p id="detail" class="line" data-testid="starting-detail">Loading it into memory. This can take a minute.</p>
+</main>
+<main data-testid="helper-blocked" id="blocked" hidden>
+	<h1 id="blocked-title">macOS stopped part of Margin from starting</h1>
+	<p class="line">Margin keeps a small helper inside the app. macOS blocked it because Margin is not signed by Apple. Nothing is wrong with your Mac, and you only do this once.</p>
+	<ol class="steps">
+		<li>Press <b>Open Privacy &amp; Security</b>.</li>
+		<li>Scroll down to Security. Next to the message about the blocked program, press <b>Open Anyway</b>.</li>
+		<li>macOS may ask for your password or Touch ID. Enter it, then come back here and press <b>Try again</b>.</li>
+	</ol>
+	<div class="buttons">
+		<a class="btn primary" id="privacy" data-testid="open-privacy" href="margin://privacy">Open Privacy &amp; Security</a>
+		<a class="btn" id="retry" data-testid="try-again" href="margin://retry">Try again</a>
+	</div>
+</main>
+<main data-testid="start-failed" id="failed" hidden>
+	<h1 id="failed-title" data-testid="failed-title"></h1>
+	<p id="failed-detail" class="line" data-testid="failed-detail"></p>
+	<div class="buttons">
+		<a class="btn primary" id="failed-retry" data-testid="failed-try-again" href="margin://retry">Try again</a>
+	</div>
+</main>
+<script src="starting.js"></script>
+</body>
+</html>

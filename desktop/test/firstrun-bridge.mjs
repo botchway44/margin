@@ -54,8 +54,8 @@ try {
 	check('a click that only changes the screen opens the list (screen B)', b.screen === 'choose' && b.data.rows.length >= 5);
 	const refused = await page.evaluate(() => window.desktop.firstrun.go('format-the-disk'));
 	check('an unknown action is refused', refused?.ok === false);
-	const setupPage = await page.evaluate(() => document.title);
-	check('it is not the old setup page', !/setup/i.test(setupPage));
+	const pageTitle = await page.evaluate(() => document.title);
+	check('it is not the old setup page', !/setup/i.test(pageTitle));
 } finally {
 	if (app) await app.close().catch(() => {});
 	for (const p of [18123, 18124]) killPort(p);

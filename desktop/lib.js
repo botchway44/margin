@@ -194,10 +194,12 @@ function findChatModel(env, fsApi) {
 
 /**
  * The runtime folder inside the packaged app (Resources/margin/runtime: Python, llama-server), or null when this build has
- * none (a developer run, or a build made with --no-runtime). An explicit MARGIN_RUNTIME always wins.
+ * none (a developer run, or a build made with --no-runtime). An explicit MARGIN_RUNTIME wins, except in a packaged app outside a test run.
  */
 function bundledRuntime({ env, packaged, root, fsApi }) {
-	const dir = env.MARGIN_RUNTIME || (packaged ? path.join(root, 'runtime') : null);
+	// A packaged app runs only the programs inside itself: MARGIN_RUNTIME counts there only in a test run (MARGIN_TEST=1).
+	const explicit = env.MARGIN_RUNTIME && (!packaged || env.MARGIN_TEST === '1') ? env.MARGIN_RUNTIME : null;
+	const dir = explicit || (packaged ? path.join(root, 'runtime') : null);
 
 	return dir && fsApi.existsSync(dir) ? dir : null;
 }
@@ -216,6 +218,8 @@ function tilde(file, home) {
  * Is everything Margin needs from this Mac there? Pure: env is { HOME, PATH, LLAMA_SERVER?, MODEL?, MODELS? },
  * fsApi is { existsSync, readdirSync } (node:fs or a fake). The same places run.sh looks.
  * Returns { ok, items: [{ id, ok, label, found, help }] }.
+ * With the runtime bundle present (the packaged app: MARGIN_RUNTIME) the only item is the model: Python and llama-server are inside
+ * the app, so a person has nothing to install by hand and no page lists programs. A run from a clone keeps the three items.
  */
 function checkSetup(env, fsApi) {
 	const home = env.HOME || '';
@@ -271,31 +275,9 @@ function checkSetup(env, fsApi) {
 
 	for (const i of items) i.shown = i.found ? tilde(i.found, home) : null;
 
-	return { ok: items.every((i) => i.ok), items };
+	const shown = env.MARGIN_RUNTIME ? items.filter((i) => i.id === 'model') : items;
+
+	return { ok: shown.every((i) => i.ok), items: shown };
 }
 
-const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
-const esc = (text) => String(text).replace(/[&<>"]/g, (c) => HTML_ESCAPES[c]);
-
-/** The first-run page, as a complete HTML document (shown through a data: URL, so it needs no files). */
-function setupPage(result) {
-	const rows = result.items
-		.map((i) => `<li class="${i.ok ? 'ok' : 'miss'}"><b>${i.ok ? 'Found' : 'Missing'}: ${esc(i.label)}${i.ok && i.shown ? ` (${esc(i.shown)})` : ''}</b>${i.ok ? '' : `<br><span>${esc(i.help)}</span>`}</li>`)
-		.join('');
-
-	return `<!doctype html><meta charset="utf-8"><title>Margin setup</title>
-<style>
-body{font:15px -apple-system,system-ui,sans-serif;background:#111;color:#ddd;display:grid;place-items:center;min-height:100vh;margin:0}
-main{max-width:36rem;padding:2rem}h1{font-size:1.3rem;margin:0 0 .4rem}p{color:#999;line-height:1.5}
-ul{list-style:none;padding:0;margin:1.2rem 0}li{padding:.6rem .8rem;margin:.4rem 0;border-radius:8px;background:#1b1b1b;border-left:4px solid #6b9}
-li.miss{border-color:#e6a23c}li span{color:#aaa;font-size:.9em}
-.row{display:flex;gap:.7rem;margin-top:1rem}a.btn{padding:.55rem 1rem;border-radius:8px;text-decoration:none;background:#2a2a2a;color:#eee}
-a.primary{background:#3b7f5c}
-</style>
-<main data-testid="setup"><h1>Margin needs a few things first</h1>
-<p>Margin runs the AI model on your own Mac. These parts are not part of the app, so they have to be installed once.</p>
-<ul>${rows}</ul>
-<div class="row"><a class="btn primary" id="guide" href="margin://guide">Open the setup guide</a><a class="btn" id="retry" href="margin://retry">Try again</a></div></main>`;
-}
-
-module.exports = { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, bundledPaths, findModels, findChatModel, modelDirs, checkSetup, setupPage };
+module.exports = { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, bundledPaths, findModels, findChatModel, modelDirs, checkSetup };

@@ -42,12 +42,25 @@ test('a Mac with the tools but no model file: first run', () => {
 	assert.equal(route(mac()), 'firstrun');
 });
 
-test('no model AND another part missing (a table, so no real Homebrew folder can change the answer): the old setup page', () => {
-	const items = (...missing) => ({ ok: false, items: ['llama-server', 'model', 'uv'].map((id) => ({ id, ok: !missing.includes(id) })) });
-	assert.equal(startRoute({ modelUp: false, setup: items('llama-server', 'model') }), 'setup');
-	assert.equal(startRoute({ modelUp: false, setup: items('uv', 'model') }), 'setup');
-	assert.equal(startRoute({ modelUp: false, setup: items('llama-server') }), 'setup', 'a model but no server is not a first run');
+test('where the app goes: only a missing model means first run; another missing part no longer has a page of its own (run.sh says what failed)', () => {
+	const items = (...missing) => ({ ok: missing.length === 0, items: ['llama-server', 'model', 'uv'].map((id) => ({ id, ok: !missing.includes(id) })) });
 	assert.equal(startRoute({ modelUp: false, setup: items('model') }), 'firstrun');
+	assert.equal(startRoute({ modelUp: false, setup: items() }), 'chat');
+	assert.equal(startRoute({ modelUp: false, setup: items('llama-server', 'model') }), 'firstrun', 'a model is what first run supplies; the app brings its own programs');
+	assert.equal(startRoute({ modelUp: false, setup: items('uv') }), 'chat', 'a model but no uv: the old setup page is gone, run.sh reports it');
+	assert.equal(startRoute({ modelUp: true, setup: null }), 'chat');
+});
+
+test('the app counts as being in Applications when it is not a packaged Mac app (a dev run), or when the test says so', () => {
+	const { inApplications } = require('../firstrun/gate');
+	const app = (yes) => ({ isInApplicationsFolder: () => yes });
+	assert.equal(inApplications({ packaged: false, platform: 'darwin', env: {}, app: app(false) }), true, 'a dev run');
+	assert.equal(inApplications({ packaged: true, platform: 'linux', env: {}, app: app(false) }), true);
+	assert.equal(inApplications({ packaged: true, platform: 'darwin', env: {}, app: app(false) }), false, 'the real packaged app run from a disk image');
+	assert.equal(inApplications({ packaged: true, platform: 'darwin', env: {}, app: app(true) }), true);
+	// the packaged smoke test cannot copy the app into /Applications: only a test run (MARGIN_TEST=1) may say it is there
+	assert.equal(inApplications({ packaged: true, platform: 'darwin', env: { MARGIN_TEST: '1', MARGIN_IN_APPLICATIONS: '1' }, app: app(false) }), true);
+	assert.equal(inApplications({ packaged: true, platform: 'darwin', env: { MARGIN_IN_APPLICATIONS: '1' }, app: app(false) }), false, 'the flag alone does nothing');
 });
 
 test('only the first-run page file gets the bridge', () => {
