@@ -4,7 +4,9 @@ A fact is {kind, text, quote, src}. The quote is checked against the transcript 
 there is DROPPED, never kept. That is the answer to a small model that embellishes. Two more guards on a model's fact:
 
   * the quote must be at least NODE_QUOTE_MIN_CHARS long (a one-word "quote" matches anything), and
-  * every number in the fact's text must be in its quote (a model that invents "48,500" under a real quote is caught).
+  * every number in the fact's text must be in its quote (a model that invents "48,500" under a real quote is caught). A standalone number
+    (48,500, 3.5) must be in the quote as the same whole number; a name that holds a digit (Q1, OAuth2, v2, H264) is ONE token and must be in the
+    quote as the same whole token, so the "1" of Q1 is never read as a number of its own and "16" is not satisfied by "v16".
 
 `src` is never taken from the model: code finds which part of the transcript holds the quote (user, assistant or tool).
 Code makes facts too (user lines that state a decision or a rule, and tool results the ledger found a code or number in): those come
@@ -26,6 +28,7 @@ HEADER = re.compile(r"^## (user|assistant|tool|system|unknown)$")
 CALL = re.compile(r"^## assistant: called (\S+) ?(.*)$")
 _WS = re.compile(r"\s+")
 _NUMBER = re.compile(r"\d[\d,.]*\d|\d")
+_TOKEN = re.compile(r"\w*[^\W\d_]\w*|\d[\d,.]*\d|\d")  # a word with a letter (Q1, OAuth2) whole, else a number
 _CONTENT = re.compile(r"[A-Za-z][A-Za-z'-]{2,}")
 SUPPORT = 0.6  # the share of a fact's content words that must be in its quote
 _SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
@@ -147,26 +150,38 @@ def supported(text: str, quote: str) -> bool:
     return sum(1 for w in words if w in have or any(h.startswith(w) or w.startswith(h) and len(h) >= 4 for h in have)) / len(words) >= SUPPORT
 
 
-def verify(raw: object, parts: list[tuple[str, str]], whole: str) -> Fact | None:
-    """A fact a model wrote, or None when it cannot be kept. `whole` is the normalized transcript."""
+def _held(token: str, quote: str) -> bool:
+    """The token is in the quote as the same whole token (a number is not a piece of a longer number or name)."""
+    return re.search(rf"(?<![\w.,]){re.escape(token)}(?![\w]|[.,]\d)", quote) is not None
+
+
+def verify_why(raw: object, parts: list[tuple[str, str]], whole: str) -> tuple[Fact | None, str]:
+    """(fact, "") when a model's fact can be kept, else (None, reason): quote_not_found, too_short, number, support, two_parts or bad_shape."""
     if not isinstance(raw, dict):
-        return None
+        return None, "bad_shape"
     text, quote, kind = raw.get("text"), raw.get("quote"), raw.get("kind")
     if not isinstance(text, str) or not isinstance(quote, str):
-        return None
+        return None, "bad_shape"
     text, quote = norm(text), norm(quote)
-    if not text or len(quote) < NODE_QUOTE_MIN_CHARS or quote not in whole:
-        return None
+    if not text or len(quote) < NODE_QUOTE_MIN_CHARS:
+        return None, "too_short"
+    if quote not in whole:
+        return None, "quote_not_found"
     if len(quote) > NODE_FACT_QUOTE_CHARS:
         quote = _cut(quote, NODE_FACT_QUOTE_CHARS)  # a prefix of a real quote is still a real quote
-    if any(not re.search(rf"(?<![\w.,]){re.escape(number)}(?![\w]|[.,]\d)", quote) for number in _NUMBER.findall(text)):
-        return None  # a number the quote does not hold as a whole number is an invention
+    if any(not _held(token, quote) for token in _TOKEN.findall(text) if any(c.isdigit() for c in token)):
+        return None, "number"  # a number or a name with a digit the quote does not hold whole is an invention
     if not supported(text, quote):
-        return None  # a statement the quote does not say: a real quote under an invented claim
+        return None, "support"  # a statement the quote does not say: a real quote under an invented claim
     src = source_of(quote, parts)
     if src is None:
-        return None  # found in the whole transcript only across two parts: not one person's words
-    return {"kind": kind if isinstance(kind, str) and kind in KINDS else "fact", "text": _cut(text, NODE_FACT_TEXT_CHARS), "quote": quote, "src": src}
+        return None, "two_parts"  # found in the whole transcript only across two parts: not one person's words
+    return {"kind": kind if isinstance(kind, str) and kind in KINDS else "fact", "text": _cut(text, NODE_FACT_TEXT_CHARS), "quote": quote, "src": src}, ""
+
+
+def verify(raw: object, parts: list[tuple[str, str]], whole: str) -> Fact | None:
+    """A fact a model wrote, or None when it cannot be kept. `whole` is the normalized transcript."""
+    return verify_why(raw, parts, whole)[0]
 
 
 def parse_reply(reply: str) -> dict | None:

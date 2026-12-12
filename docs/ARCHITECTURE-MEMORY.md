@@ -180,3 +180,5 @@ Source: `diagrams/memory-v2.fig` (see [Diagram sources](diagrams/README.md)).
 | what is private | `STORE/privacy.py`, `STORE/chat_tools.py` |
 
 When you change any of these, update every stale copy in code and docs in the same PR (see `AGENTS.md`).
+
+**Quote check (summary tree facts).** A fact's quote must be in the chat, long enough, from one part, and carry the fact's content words and numbers. A standalone number (48,500) must be in the quote as the same whole number; a name with a digit (Q1, OAuth2, v2, H264) is one token and must be in the quote as the same whole token. Each model pass logs `dropped=N` plus counts by reason (`quote_not_found`, `number`, `support`, `two_parts`, `too_short`) on the `node.upgraded` line of `memory-tree.log`, numbers only, never the text.
