@@ -20,6 +20,7 @@
     POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue; its scheduledRun holds parentConvId and its system message tells the model the job and the chat that made it (runchat.py; idempotent, 404 for an unknown job or run)
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
     GET  /api/model/activity?window=&points=&end=   the chat model's speed and context use: the last window, or the window ending at `end` (unix seconds, up to 30 days back) (model_activity.py)
+    GET  /api/model/waits?window=&end=   the wait before each answer started (typical, slowest, by prompt size) and the reading speed, from llama-server's timing lines (model_waits.py)
     GET  /api/search/messages?q=&conv=&from=&to=&limit=&cursor=&group=chat&hl=1   ranked word search over every chat, a page of hits with snippets (fts.py); group=chat: one row per chat (the search dialog, fts_chats.py)
     GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/rebuild {conv} (a short or lost log is rebuilt from chats.db; sync and every read do it too) | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
@@ -76,6 +77,7 @@ from .downloads_api import DownloadManager
 from .notify_guard import fallback_for
 from .notify_send import send_notification
 from .model_activity import ModelActivity
+from .model_waits import ModelWaits
 from .model_gate import ModelGate
 from .notebook import KEEP_MAIL_PREF, Notebook
 from . import limits, webtools
@@ -173,6 +175,7 @@ def make_server(
     prefs: Prefs | None = None,
     notebook: Notebook | None = None,
     activity: ModelActivity | None = None,
+    waits: ModelWaits | None = None,
     bridge: SignedInBrowser | None = None,
     google: GoogleAccounts | None = None,
     notebook_summarizer: Callable[[str], str] | None = None,
@@ -369,6 +372,10 @@ def make_server(
                 if activity is None:
                     return self._send(404, {"error": "not recorded"})
                 return self._send(*activity.answer(url.query))
+            if parts == ["api", "model", "waits"]:  # the wait before each answer started, from llama-server's timing lines (model_waits.py)
+                if waits is None:
+                    return self._send(404, {"error": "not recorded"})
+                return self._send(*waits.answer(url.query))
             if parts == ["api", "notebook"]:
                 return self._notebook_get(url.query)
             if parts == ["api", "prefs"]:
@@ -1667,6 +1674,8 @@ def main() -> None:
     server_watcher = Launchd(log_dir=Path(args.log_dir), env={**{k: os.environ[k] for k in ("MARGIN_DATA_DIR",) if k in os.environ}, **({"STORE_PORT": str(args.port)} if args.port != 8124 else {})})
     activity = ModelActivity(args.agent_url, path=Path(args.log_dir) / "model-activity.log")
     activity.start()
+    waits = ModelWaits(Path(args.log_dir) / "llama-server.log", path=Path(args.log_dir) / "model-waits.log")
+    waits.start()
     server = make_server(
         chat_store, args.port, set(args.allow_origin), dirs, args.summary_url, on_demand,
         Path(args.workspace_file),
@@ -1680,6 +1689,7 @@ def main() -> None:
         prefs_book,
         Notebook(dirs, prefs_book, keep_private=lambda: prefs_book.all().get(KEEP_MAIL_PREF) != "0"),
         activity,
+        waits,
         bridge,
         google,
         None,
