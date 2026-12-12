@@ -51,6 +51,10 @@
 	let known = new Map<string, DatabaseConversation>();
 	/** whether the chats not loaded yet are chosen too (all start chosen, as they always did) */
 	let rest = $state(true);
+	/** a search was typed: the list then holds only the matches, so it says nothing about whether other pages are unloaded */
+	let searched = $state(false);
+	/** bumped when `known` grows, so the counts below follow it */
+	let knownTick = $state(0);
 	let confirming = $state(false);
 	let failure = $state('');
 
@@ -62,6 +66,8 @@
 	$effect(() => {
 		const fresh = newlyShown(known, conversations);
 
+		if (fresh.length > 0) knownTick += 1;
+
 		if (!rest || fresh.length === 0) return;
 
 		const next = new SvelteSet(selectedIds);
@@ -71,10 +77,47 @@
 		selectedIds = next;
 	});
 
+	/** chats exist that this picker has not loaded (or cannot tell, after a search): choosing "the rest" must read them */
+	let maybeUnloaded = $derived(!!list && (list.hasMore || searched));
+
+	/** chats seen and unticked: with the rest chosen, these are the only ones left out */
+	let unticked = $derived.by(() => {
+		void knownTick;
+
+		let count = 0;
+
+		for (const id of known.keys()) if (!selectedIds.has(id)) count += 1;
+
+		return count;
+	});
+
+	/** the unloaded chats are chosen, so the total is not known: say "all", never "N+" */
+	let openEnded = $derived(maybeUnloaded && rest);
+
+	let selectedLabel = $derived(
+		openEnded
+			? unticked === 0
+				? 'All your chats'
+				: `All your chats except ${unticked}`
+			: list && maybeUnloaded
+				? `${selectedIds.size} selected`
+				: `${selectedIds.size} of ${conversations.length} selected`
+	);
+
+	let confirmLabel = $derived.by(() => {
+		const verb = mode === 'export' ? 'Export' : 'Import';
+
+		if (!openEnded) return `${verb} (${selectedIds.size})`;
+
+		return unticked === 0 ? `${verb} all` : `${verb} all except ${unticked}`;
+	});
+
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
 	function typed(text: string) {
 		if (!onSearch) return;
+
+		if (text.trim() !== '') searched = true;
 
 		clearTimeout(searchTimer);
 		searchTimer = setTimeout(() => onSearch(text), 250);
@@ -126,7 +169,7 @@
 		failure = '';
 
 		// chats not loaded yet are chosen too: read them once now, so an export is never cut to the pages on screen
-		if (rest && list?.hasMore && loadRest) {
+		if (rest && maybeUnloaded && loadRest) {
 			confirming = true;
 
 			try {
@@ -157,6 +200,7 @@
 		known = new Map();
 		newlyShown(known, conversations);
 		rest = true;
+		searched = false;
 		failure = '';
 		searchQuery = '';
 		marquee.reset();
@@ -172,7 +216,7 @@
 
 	<div class="flex items-center justify-between text-body-sm text-muted-foreground">
 		<span>
-			{selectedIds.size}{list?.hasMore && rest ? '+' : ''} of {conversations.length}{list?.hasMore ? '+' : ''} selected
+			{selectedLabel}
 			{#if searchQuery && !onSearch}
 				({filteredConversations.length} shown)
 			{/if}
@@ -260,7 +304,7 @@
 		<Button onclick={handleCancel} variant="outline">Cancel</Button>
 
 		<Button disabled={selectedIds.size === 0 || confirming} onclick={handleConfirm}>
-			{mode === 'export' ? 'Export' : 'Import'} ({selectedIds.size}{list?.hasMore && rest ? '+' : ''})
+			{confirmLabel}
 		</Button>
 	</div>
 </div>
