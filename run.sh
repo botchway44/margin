@@ -27,6 +27,9 @@ DATADIR_PY="$HERE/store/src/chatstore/datadir.py"
 BUNDLED_PY=""
 if [ -n "${MARGIN_PYTHON:-}" ] && [ -x "$MARGIN_PYTHON" ]; then BUNDLED_PY="$MARGIN_PYTHON"
 elif [ -n "${MARGIN_RUNTIME:-}" ] && [ -x "$MARGIN_RUNTIME/python/bin/python3" ]; then BUNDLED_PY="$MARGIN_RUNTIME/python/bin/python3"; fi
+# C-313: the bundled Python must not write __pycache__ into the signed app: that changes the bundle and `codesign --verify --deep --strict` fails.
+# Set for every call of it (datadir.py, the store, the llama-server profile and what they start). Not set for a Python of your own.
+[ -z "$BUNDLED_PY" ] || export PYTHONDONTWRITEBYTECODE=1
 PY="${BUNDLED_PY:-python3}"
 if [ "${STORE_PORT:-8124}" = "8124" ] && [ "${ONLY:-}" != "model" ] && [ -z "${MARGIN_DATA_DIR:-}" ]; then
   "$PY" -s "$DATADIR_PY" --store-port "${STORE_PORT:-8124}" >&2 || true

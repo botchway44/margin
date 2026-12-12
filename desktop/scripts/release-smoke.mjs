@@ -7,6 +7,7 @@
 // 1. Every Mach-O file under Contents/Resources/margin/runtime has a valid signature (an arm64 program with none is killed by the kernel).
 // 2. With no model under the temporary HOME the app opens first run and shows screen A, "Margin will set up a model for you" (the store started
 //    by the app's own bundled Python; nothing is downloaded). MARGIN_TEST=1 fixes the Mac's readings and says the app is in Applications.
+// 4. After the app has run and quit, no __pycache__ exists under runtime/ and `codesign --verify --deep --strict` on the app still passes (C-313).
 // 3. With a model file and a fake llama-server answering on the model's port, the app opens the chat.
 import { _electron as electron } from 'playwright-core';
 import { spawnSync } from 'node:child_process';
@@ -14,6 +15,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { pycacheDirs, appVerifies } from './bundle-clean.mjs';
 import { smokeEnv, MODEL_PORT, STORE_PORT } from './smoke-env.mjs';
 
 const app = process.argv[2];
@@ -142,6 +144,14 @@ try {
 	await new Promise((r) => fakeModel.close(r));
 	await sleep(1000);
 	for (const d of run.dirs) fs.rmSync(d, { recursive: true, force: true });
+}
+// ---- 3. after the app ran and quit, the signed bundle is unchanged (C-313: the bundled Python wrote __pycache__ into it) ----
+if (!skipRuntime) {
+	const pycache = pycacheDirs(runtime);
+	const verdict = appVerifies(app);
+
+	check(`no __pycache__ under runtime/ after the app ran (found ${pycache.length}${pycache.length ? `: ${pycache.slice(0, 3).join(', ')}` : ''})`, pycache.length === 0);
+	check(`the app still verifies after it ran: codesign --verify --deep --strict${verdict.ok ? '' : ` (${verdict.output})`}`, verdict.ok);
 }
 check('nothing left on the spare ports', !(await up(MODEL_PORT)) && !(await up(STORE_PORT)));
 process.exit(failed ? 1 : 0);
