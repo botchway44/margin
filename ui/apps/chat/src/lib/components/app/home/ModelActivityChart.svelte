@@ -7,6 +7,7 @@
 	import ActivityRangePicker from './ActivityRangePicker.svelte';
 	import DayChart from './DayChart.svelte';
 	import LiveLine from './LiveLine.svelte';
+	import ModelWaitCards from './ModelWaitCards.svelte';
 	import StatusDot from '#lib/components/app/misc/StatusDot.svelte';
 	import { STORE_URL } from '#lib/services/remote-db.ts';
 	import { getModelHealth } from '#lib/services/systems.service.ts';
@@ -124,6 +125,8 @@
 	/** the seconds the chart shows: from the first midnight to the end of the last answer (the last midnight, or the moment asked when the range reaches today) */
 	const range = $derived(day ? { end: shownEnd || rangeSpan(day).end, start: rangeSpan(day).start } : null);
 	const recorded = $derived(range ? Math.max(0, Math.round((1 - gaps.reduce((sum, g) => sum + g.to - g.from, 0) / (range.end - range.start)) * 100)) : 0);
+	/** the same range the chart shows, for the wait cards (the store takes no point count for these); asked afresh each time so a range that reaches today ends now */
+	const waitQuery = () => (day ? rangeQuery(day, rangePoints(day), Date.now() / 1000).replace(/&points=\d+/, '') : `window=${span}`);
 	const failing = $derived(reachable && health === 'failing');
 	const latest = $derived(points.at(-1));
 	const wrote = $derived(points.map((p) => ({ time: p.t, value: p.wrote })));
@@ -195,5 +198,7 @@
 				</div>
 			{/each}
 		</div>
+
+		<ModelWaitCards ask={waitQuery} {clock} />
 	{/if}
 </div>
