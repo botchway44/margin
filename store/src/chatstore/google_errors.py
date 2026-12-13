@@ -32,12 +32,19 @@ FILE_REASONS = {  # Drive: about this one file, never about the account's permis
 }
 
 
-class GoogleError(ValueError):
-    """Something the model or the person can read. `reconnect` names an account that must be signed in again."""
+def reconnect_tag(email: str, service: str | None) -> str:
+    return f"[reconnect: {email} {service}]" if service else f"[reconnect: {email}]"
 
-    def __init__(self, message: str, reconnect: str | None = None) -> None:
-        super().__init__(message)
+
+class GoogleError(ValueError):
+    """Something the model or the person can read. `reconnect` names an account that must be signed in again; `service` is the one
+    permission it lacks (None when the whole sign-in expired). The text then ends with the tag the chat page reads to offer a
+    Reconnect button: `[reconnect: <email> <service>]` or `[reconnect: <email>]` (parsed by reconnectFromResult in google-tool.ts)."""
+
+    def __init__(self, message: str, reconnect: str | None = None, service: str | None = None) -> None:
+        super().__init__(f"{message} {reconnect_tag(reconnect, service)}" if reconnect else message)
         self.reconnect = reconnect
+        self.service = service
 
 
 class SheetTextError(GoogleError):
@@ -109,7 +116,9 @@ def explain(email: str, status: int, body: object, url: str) -> GoogleError:
         return RateLimited(f"Google is limiting how fast {email} can ask ({status}). Wait a minute, then ask again.")
     if status == 403 and (reasons & SCOPE_REASONS or "insufficient authentication scopes" in low):
         label = SERVICE_LABELS.get(service)
-        return GoogleError(f"this account did not allow {label}: reconnect it and tick it ({email})" if label else f"{email} did not allow this: reconnect the account and tick that permission")
+        if label:
+            return GoogleError(f"this account did not allow {label}: reconnect it and tick it ({email})", reconnect=email, service=service)
+        return GoogleError(f"{email} did not allow this: reconnect the account and tick that permission", reconnect=email)
     if sheets and status == 403 and (google_status == "PERMISSION_DENIED" or "does not have permission" in low):
         return GoogleError(f"{email} cannot open that spreadsheet. Ask its owner to share it with {email}, or use another account.")
     for reason, text in FILE_REASONS.items():
