@@ -4,14 +4,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 describe('side panel width', () => {
 	afterEach(() => vi.unstubAllGlobals());
 
-	it('keeps the chat at least 520px wide next to the 280px sidebar', () => {
+	it('keeps the chat at least 360px wide next to the 280px sidebar', () => {
 		vi.stubGlobal('window', { innerWidth: 1440 });
-		expect(sidePanel.clamp(900)).toBe(640); // 1440 - 280 - 520
+		expect(sidePanel.clamp(900)).toBe(800); // 1440 - 280 - 360
 		expect(sidePanel.clamp(500)).toBe(500);
 	});
 
 	it('never goes below 320px, even in a small window', () => {
-		vi.stubGlobal('window', { innerWidth: 1000 });
+		vi.stubGlobal('window', { innerWidth: 800 });
 		expect(sidePanel.clamp(900)).toBe(320);
 		expect(sidePanel.clamp(100)).toBe(320);
 	});
@@ -19,6 +19,25 @@ describe('side panel width', () => {
 	it('is at most 1200px in a huge window', () => {
 		vi.stubGlobal('window', { innerWidth: 3000 });
 		expect(sidePanel.clamp(2000)).toBe(1200);
+	});
+
+	it('widens to nearly the whole window with Maximize and returns to the width it had', () => {
+		vi.stubGlobal('window', { innerWidth: 1024 });
+		sidePanel.resize(400);
+		sidePanel.toggleMaximize();
+		expect(sidePanel.maximized).toBe(true);
+		expect(sidePanel.clamp(sidePanel.width)).toBe(744); // 1024 - 280
+		sidePanel.toggleMaximize();
+		expect(sidePanel.maximized).toBe(false);
+		expect(sidePanel.width).toBe(384); // back to 400, held to what a 1024 window allows (1024 - 280 - 360)
+	});
+
+	it('a drag after Maximize leaves the maximized state', () => {
+		vi.stubGlobal('window', { innerWidth: 1440 });
+		sidePanel.toggleMaximize();
+		sidePanel.resize(500);
+		expect(sidePanel.maximized).toBe(false);
+		expect(sidePanel.width).toBe(500);
 	});
 
 	it('opens closed', () => {

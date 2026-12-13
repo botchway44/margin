@@ -219,7 +219,76 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 	// Docked: the active tab is shown inside the chat window, over the side panel's browser area (a real page:
 	// scroll, type, sign in), instead of in the browser's own window. `dock` is that area, in the chat window.
-	let dock = null;
+	let dock = null; // the area, in the chat page's own pixels (CSS px: what getBoundingClientRect answers)
+
+	/**
+	 * The area in WINDOW pixels, which is what a native view is placed in. The page measures in CSS px, and Cmd +/- (or
+	 * Zoom In / Out in the View menu) scales the page's pixels against the window's, so every CSS value is multiplied by the
+	 * chat page's current zoom factor. Without that the page lands left of and smaller than the panel it belongs over.
+	 */
+	function dockBounds() {
+		const main = parent();
+		const z = main && !main.isDestroyed() && !main.webContents.isDestroyed() ? main.webContents.getZoomFactor() : 1;
+		const f = Number.isFinite(z) && z > 0 ? z : 1;
+		const [cw, ch] = main && !main.isDestroyed() ? main.getContentSize() : [Infinity, Infinity];
+		const x = Math.round(dock.x * f);
+		const y = Math.round(dock.y * f);
+
+		return { x, y, width: Math.max(0, Math.min(Math.round(dock.width * f), cw - x)), height: Math.max(0, Math.min(Math.round(dock.height * f), ch - y)) };
+	}
+
+	/** The ONE place the docked page's rectangle is set: every trigger below calls it, and an idle timer repeats it, so it is never stale. */
+	function syncDock() {
+		const t = active && tabs.get(active);
+
+		if (!dock || frozen || !t) return;
+		const main = parent();
+
+		if (!main || main.isDestroyed() || !main.contentView.children.includes(t.view)) return;
+		const next = dockBounds();
+		const now = t.view.getBounds();
+
+		if (now.x !== next.x || now.y !== next.y || now.width !== next.width || now.height !== next.height) t.view.setBounds(next);
+	}
+
+	let syncTimer = null;
+	let watched = null;
+	const EVENTS = ['resize', 'move', 'moved', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen', 'enter-html-full-screen', 'leave-html-full-screen', 'show'];
+
+	/** While docked: follow every event that moves or resizes the chat window (or its scale), plus an idle re-sync as a safety net. */
+	function watchDock() {
+		const main = parent();
+
+		if (!syncTimer) {
+			syncTimer = setInterval(syncDock, 400);
+			syncTimer.unref?.();
+		}
+		if (!main || main.isDestroyed() || main === watched) return;
+		unwatchDock();
+		watched = main;
+		for (const e of EVENTS) main.on(e, syncDock);
+		main.webContents.on('zoom-changed', syncDock);
+		main.webContents.on('did-finish-load', syncDock);
+		main.once('closed', () => { if (watched === main) watched = null; });
+	}
+
+	function unwatchDock() {
+		const main = watched;
+
+		watched = null;
+		if (!main || main.isDestroyed()) return;
+		for (const e of EVENTS) main.removeListener(e, syncDock);
+		if (!main.webContents.isDestroyed()) {
+			main.webContents.removeListener('zoom-changed', syncDock);
+			main.webContents.removeListener('did-finish-load', syncDock);
+		}
+	}
+
+	function stopWatchingDock() {
+		clearInterval(syncTimer);
+		syncTimer = null;
+		unwatchDock();
+	}
 
 	function host() {
 		const main = parent();
@@ -250,7 +319,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 			if (!stray) {
 				if (target0 === win) layout();
-				else t0.view.setBounds(dock);
+				else t0.view.setBounds(dockBounds());
 
 				return;
 			}
@@ -267,7 +336,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		target.contentView.addChildView(t.view);
 		attaches += 1;
 		if (target === win) layout();
-		else t.view.setBounds(dock);
+		else t.view.setBounds(dockBounds());
 	}
 
 	function layout() {
@@ -632,11 +701,13 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			dock = { x: n(args.x), y: n(args.y), width: Math.max(50, n(args.width)), height: Math.max(50, n(args.height)) };
 			docks += 1;
 			placeActive();
+			watchDock();
 
 			return { ok: true, active };
 		}
 		if (action === 'undock') {
 			dock = null;
+			stopWatchingDock();
 			placeActive();
 
 			return { ok: true };
@@ -830,6 +901,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	nativeTheme.themeSource = 'system';
 
 	function dispose() {
+		stopWatchingDock();
 		if (proxy) proxy.kill();
 		proxy = null;
 		if (stage && !stage.isDestroyed()) stage.destroy();

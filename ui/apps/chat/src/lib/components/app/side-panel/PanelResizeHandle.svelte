@@ -10,13 +10,17 @@
 		label: string;
 		max: number;
 		min: number;
+		/** a drag began (true) or ended (false): the live page (a native view that swallows the mouse) steps aside meanwhile */
+		ondrag?: (on: boolean) => void;
+		/** double-click on the handle: back to the standard width */
+		onreset?: () => void;
 		onresize: (width: number) => void;
 		onsave: () => void;
 		width: number;
 		testid?: string;
 	}
 
-	let { label, max, min, onresize, onsave, testid = 'panel-handle', width }: Props = $props();
+	let { label, max, min, ondrag, onreset, onresize, onsave, testid = 'panel-handle', width }: Props = $props();
 
 	let dragging = $state(false);
 	/** where the panel's right edge is: another panel may sit to its right, so it is read from the panel, not the window */
@@ -33,6 +37,7 @@
 
 		rightEdge = handle.parentElement?.getBoundingClientRect().right ?? window.innerWidth;
 		dragging = true;
+		ondrag?.(true);
 		handle.setPointerCapture(event.pointerId);
 	}
 
@@ -44,6 +49,7 @@
 		if (!dragging) return;
 
 		dragging = false;
+		ondrag?.(false);
 		onsave();
 	}
 
@@ -68,7 +74,9 @@
 	class="group absolute inset-y-0 -left-1.5 z-10 w-3 cursor-col-resize touch-none"
 	data-dragging={dragging}
 	data-testid={testid}
+	ondblclick={() => onreset?.()}
 	onkeydown={key}
+	onlostpointercapture={end}
 	onpointercancel={end}
 	onpointerdown={start}
 	onpointermove={move}

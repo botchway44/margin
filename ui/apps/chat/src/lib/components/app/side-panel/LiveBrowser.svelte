@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * The agent's browser, live in the side panel: a real Chromium page (the desktop app's own engine, as in Chrome
 	 * and Edge) placed over this area, so you scroll, click, type and sign in as in any browser, and the agent can
@@ -10,12 +9,13 @@
 	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { appStorage } from '#lib/services/app-storage.ts';
-	import { parseLogins, signedInSitesLabel } from '#lib/utils/browser-logins.ts';
-	import { goto } from '#lib/utils/navigation.ts';
-	import { resolve } from '$app/paths';
+	import { describeError } from '#lib/services/store-error.ts';
 	import { annotateStore } from '#lib/stores/annotate.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { browserSurface, readCapture } from '#lib/utils/annotate/browser-surface.ts';
+	import { parseLogins, signedInSitesLabel } from '#lib/utils/browser-logins.ts';
+	import { goto } from '#lib/utils/navigation.ts';
+	import { resolve } from '$app/paths';
 	import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
@@ -223,8 +223,11 @@
 		void sidePanel.width;
 
 		if (sidePanel.covered > 0) {
-			last = '';
-			void call('undock');
+			// a dialog, or the divider being dragged: the page (a native view above the whole chat page) steps aside, once
+			if (last !== '') {
+				last = '';
+				void call('undock');
+			}
 		} else place(true);
 	});
 
@@ -266,10 +269,10 @@
 
 			<span class="min-w-0 flex-1"></span>
 
-			<a aria-label={signedInSitesLabel(signedIn)} class="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-caption text-muted-foreground hover:bg-muted hover:text-foreground max-lg:min-h-11" data-testid="signins-link" href={resolve(ROUTES.SIGNINS)} onclick={(event) => { event.preventDefault(); void goto(resolve(ROUTES.SIGNINS)); }}>
+			<a aria-label={signedInSitesLabel(signedIn)} class="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-caption text-muted-foreground hover:bg-muted hover:text-foreground max-lg:min-h-11" data-testid="signins-link" href={resolve(ROUTES.SIGNINS)} onclick={(event) => { event.preventDefault(); void goto(resolve(ROUTES.SIGNINS)); }}>
 				<KeyIcon size={14} />
 
-				Signed-in sites
+				<span class="min-w-0 truncate">Signed-in sites</span>
 
 				{#if signedIn > 0}<CountBadge count={signedIn} data-testid="signins-count" label="{signedIn} signed-in sites" tone="quiet" />{/if}
 			</a>
