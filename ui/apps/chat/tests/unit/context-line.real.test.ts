@@ -66,7 +66,7 @@ const VARIANT_TEXT: Record<string, string> = {
 	// one line per source: tool name beside what it is for, with the account to pass
 	mapped: [
 		'Connected sources (the person signed in; use these tools for them, not the browser, web or disk):',
-		`- Google (account ${ACCOUNT}, read-only): calendar_list = events and meetings; gmail_search / gmail_read = email; drive_search / drive_read = Drive files; contacts_search = people and phone numbers; tasks_list = to-dos; google_accounts = which accounts are connected. Pass account="${ACCOUNT}".`,
+		`- Google (account ${ACCOUNT}, read-only): calendar_list = events and meetings; gmail_search / gmail_read = email; drive_search / drive_read = Drive files; sheets_info / sheets_read / sheets_search = spreadsheets: tabs, ranges, find a row; contacts_search = people and phone numbers; tasks_list = to-dos; google_accounts = which accounts are connected. Pass account="${ACCOUNT}".`,
 		'- Figma (account sam-figma, read-only): figma_get_file = open or read a Figma file.'
 	].join('\n')
 };

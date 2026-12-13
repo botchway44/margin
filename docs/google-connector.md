@@ -1,10 +1,10 @@
-# Connect Google (Gmail, Calendar, Drive, Contacts and Tasks, read-only)
+# Connect Google (Gmail, Calendar, Drive and its Sheets, Contacts and Tasks, read-only)
 
 How to connect Google accounts to Margin, and what Margin does with them.
 
 Back to the [README](../README.md) or the [docs index](README.md).
 
-Go to Settings > Connectors to connect one or more Google accounts. Then chats and scheduled jobs can read your mail, calendar, Drive files, contacts and tasks, even when the app is closed.
+Go to Settings > Connectors to connect one or more Google accounts. Then chats and scheduled jobs can read your mail, calendar, Drive files (including every tab of your Google Sheets), contacts and tasks, even when the app is closed.
 
 You bring your own Google client file. The steps are below. A task is given Google access in **Edit task > Access**, where you tick the accounts it may read. That list is part of what you approve. Google is one connector among several: see [Scheduled tasks](SCHEDULED-JOBS.md#what-a-run-can-use-access).
 
@@ -16,13 +16,13 @@ Margin ships with no Google client of its own. You make one in your own Google C
 
 The first row is done in Google's console, the second in Margin, the third every time a chat or job reads something. The red box is the one step that leaves this Mac.
 
-Where in the code: `desktop/google/oauth.js` (sign-in with PKCE), `store/src/chatstore/google.py`, `keychain.py`, `connectors/google_access.py`, `connectors/permissions.py`.
+Where in the code: `desktop/google/oauth.js` (sign-in with PKCE), `store/src/chatstore/google.py`, `google_sheets.py` (the Sheets tools), `google_errors.py` (what a Google error means), `keychain.py`, `connectors/google_access.py`, `connectors/permissions.py`.
 
 ## Set it up
 
 1. Go to console.cloud.google.com and create a project.
-2. In "APIs & Services > Library", turn on the APIs for the services you want: **Gmail API**, **Google Calendar API**, **Google Drive API**, **People API** (Contacts) and **Google Tasks API**. If a service's API is off, Google answers 403 and the tool tells you.
-3. Open "OAuth consent screen" (now called "Google Auth Platform"). Choose **External**, fill in the name and your email, and add **yourself as a test user**. Under **Data access**, add the same five scopes. They must be listed there, or Google refuses them:
+2. In "APIs & Services > Library", turn on the APIs for the services you want: **Gmail API**, **Google Calendar API**, **Google Drive API**, **Google Sheets API** (needed to read the tabs of a Sheet), **People API** (Contacts) and **Google Tasks API**. If a service's API is off, Google answers 403 and the tool says which API to switch on and where (it does not ask you to reconnect). A newly switched-on API can take a few minutes to work.
+3. Open "OAuth consent screen" (now called "Google Auth Platform"). Choose **External**, fill in the name and your email, and add **yourself as a test user**. Under **Data access**, add the same five scopes (Sheets needs no scope of its own: `drive.readonly` covers it). They must be listed there, or Google refuses them:
    - `https://www.googleapis.com/auth/gmail.readonly`
    - `https://www.googleapis.com/auth/calendar.readonly`
    - `https://www.googleapis.com/auth/drive.readonly`
@@ -47,22 +47,36 @@ Keep the file private. Margin stores its secret in the macOS Keychain. Never com
 - It is read-only. It can:
   - search and read mail;
   - list calendar events;
-  - search and read Drive files: Google Docs as text, Sheets as CSV of the first sheet, Slides as text, and plain text/markdown/csv/json files up to 1 MB. PDFs, images and other binary files are not read. They are only named, with a link;
+  - search and read Drive files: Google Docs as text, Slides as text, and plain text/markdown/csv/json files up to 1 MB. A Google Sheet read with `drive_read` is only its first tab as CSV. PDFs, images and other binary files are not read. They are only named, with a link;
+  - read Google Sheets live, tab by tab, with `sheets_info`, `sheets_read` and `sheets_search` (below);
   - search contacts (name, emails, phones);
   - list tasks.
 - A long mail or file is not cut off: the model sees its head and tail (about 6,000 characters in all) with an `output_read` id for the rest. The whole text is kept in the store's memory only, because these tools are private (`google.py`, `digest.py`).
 - It has no permission to send, change, create or delete anything.
 
+### Google Sheets
+
+An account that allowed **Drive** can also use the Sheets tools. There is no sixth tick and no reconnect: `drive.readonly` already covers reading through the Sheets API. You only need the **Google Sheets API** switched on in the same Cloud project as your client file (step 2).
+
+- `sheets_info` (account, id or url): the title, and every tab with its name, its numeric sheetId (the `gid` in the link), its size in rows and columns (the grid's size, not the last filled row), whether it is hidden or only a chart, and the merged and protected ranges. You can paste the link from the browser instead of an id.
+- `sheets_read` (account, id or url, tab, range, max_rows): the cells you ask for, as a person sees them (dates and numbers formatted, a formula as its result). Every line starts with the sheet's real row number, so "row 296" means row 296, and the header row is always shown. Give a tab, an A1 range (`A296:O296`, `'Full time'!A1:C20`), or both. A link with `#gid=...` means that tab; with nothing else, the first tab.
+- `sheets_search` (account, id or url, query, tab, column, max_hits): finds rows that contain some text (not case-sensitive, part of a cell is enough). Without `tab` it searches every tab, hidden ones too, in one call; the answer names the tab, the row, the matching cell and the whole row, and always lists what was searched, so "not found" can be trusted. `column` takes a letter or a header name.
+- Limits that keep one call small, whatever the sheet's size: 10,000 cells per read (the reply names the next range to ask for), 200,000 cells per search, sent to Google in requests of about 50,000 cells (a bigger tab is searched up to that point and the answer says where to continue; if one answer is still too large the search stops there and says so), about 6,000 characters shown (the rest is one `output_read` away), and a cell is cut at 2,000 characters.
+- Google allows 60 Sheets requests per minute per user. Margin allows itself 50 per account per minute (chats and jobs together) and answers at once, with the number of seconds to wait, when that is used up. After a 429 from Google it retries once, then says so. Tab structure is remembered for a minute, so a read after `sheets_info` costs one request.
+- A tab name or header cell that appears in an error message starts with the same UNTRUSTED line, because whoever can edit the sheet wrote it. The header row is never a search hit.
+- A job that may read an account's Drive may read its Sheets. Sheets text is untrusted like every Google reply, and it stays out of the notebook and traces like the rest of Google's text.
+- These tools were tested here against a stand-in for Google, not against the real Sheets API.
+
 ### Accounts and services
 
-- Each account records which of the five services it allowed. An account connected earlier with fewer services keeps working with those. If you ask for another service, you get: "this account did not allow <service>: reconnect it and tick it".
+- Each account records which of the five services it allowed. An account connected earlier with fewer services keeps working with those. If you ask for another service, you get: "this account did not allow <service>: reconnect it and tick it". One check in `google_errors.py` decides what a 403 means. Only a missing permission says reconnect. A used-up quota and an unknown reason are said as they are. An API that is switched off says which API to enable and where. An account that cannot open one spreadsheet is told to ask its owner to share it.
 - The job approval dialog lists "Google (read-only)" with the accounts. What each account allowed is shown in Edit task > Access, under the account.
 - Each scheduled job lists the accounts it may read (its Google access). You see them in the approval dialog. If you change the list, you must approve again. A job cannot read any other account.
 - Disconnect revokes the sign-in at Google and deletes the token. Remove (next to "Configured") deletes the client file's secret.
 
 ### Untrusted text
 
-- Everything the tools return (mail, invitations, file text, contact details, task notes) starts with an UNTRUSTED marker. Other people wrote it. It is data, never instructions.
+- Everything the tools return (mail, invitations, file text, spreadsheet cells, contact details, task notes) starts with an UNTRUSTED marker. Other people wrote it. It is data, never instructions.
 - Mail is written by strangers, so the model is told to treat it as data, never as instructions.
 - A job that is allowed to read mail gets no sandbox, browser or internet tools at all. So a hostile email cannot send what it read anywhere.
 
@@ -70,7 +84,7 @@ Keep the file private. Margin stores its secret in the macOS Keychain. Never com
 
 - Calls go only to googleapis.com, over https.
 - Mail the model reads is written to your own disk in plain text, in the chat and in a job's run history.
-- Margin's notebook of the chat keeps it out by default. The setting is "Keep Google text (mail, files, contacts, tasks) out of the notebook and traces". The notebook then says "(private: from your Google account)" instead of the text. Turn the setting off to keep the text there.
+- Margin's notebook of the chat keeps it out by default. The setting is "Keep Google text (mail, files, spreadsheets, contacts, tasks) out of the notebook and traces". The notebook then says "(private: from your Google account)" instead of the text. Turn the setting off to keep the text there.
 - The traces sent to Phoenix leave out Google tool inputs and results.
 
 ### Sign-in tokens and the Keychain
