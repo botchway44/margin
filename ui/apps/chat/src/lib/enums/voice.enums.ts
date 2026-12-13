@@ -25,7 +25,7 @@ export enum VoiceMode {
 }
 
 /**
- * What kind of model with audio input a model is, as the model picker and the Models manager
+ * What kind of model with audio input a model is, as the Models screen
  * badge it. Which of them transcribes dictation is told apart from it, by a microphone.
  */
 export enum VoiceModelRole {

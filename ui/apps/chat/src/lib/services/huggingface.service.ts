@@ -77,7 +77,6 @@ import { MODEL_ID, type ModelSidecar } from '#lib/constants/index.ts';
 import { HfEntryType, HfModelSort, SidecarForm } from '#lib/enums/index.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import type {
-	HfCatalogEntry,
 	HfMmprojEncoders,
 	HfModelDetailInfo,
 	HfModelInfo,
@@ -749,7 +748,7 @@ export class HuggingFaceService {
 
 	/**
 	 * True when the UI may read from the Hugging Face Hub API: model display data
-	 * (avatars, context length, chat template) and the Discover Models view. With
+	 * (avatars, context length, chat template) and the model details. With
 	 * it off, callers only see what the server's /v1/models reports and the org
 	 * avatars stay hidden.
 	 */

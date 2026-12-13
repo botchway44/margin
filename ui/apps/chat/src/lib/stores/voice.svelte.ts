@@ -3,7 +3,7 @@
  *
  * One place for what the microphone does with the conversation's model (a voice message,
  * dictation, or nothing, see resolveVoiceMode) and for the model that transcribes
- * dictation, so the chat form, the model picker and the Models manager agree on it: where
+ * dictation, so the chat form, the chat form and the Models screen agree on it: where
  * models are listed, a badge says what kind of hearing model each is (roleOf) and a
  * microphone which one transcribes dictation (isDictationModel), and picks it.
  */

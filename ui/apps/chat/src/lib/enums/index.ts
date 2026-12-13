@@ -75,17 +75,12 @@ export {
 	ModelAuxSidecar,
 	ModelCapability,
 	ModelDraftSidecar,
-	ModelModality,
-	ModelSelectableFileKind
+	ModelModality
 } from './model.enums';
 
 export {
 	ModelDownloadConfirmAction,
-	ModelDownloadStopRequest,
-	ModelGroupKind,
-	ModelRowDownloadState,
-	ModelsTableGroupKind,
-	ModelsTableSortKey
+	ModelDownloadStopRequest
 } from './model.enums';
 
 export {

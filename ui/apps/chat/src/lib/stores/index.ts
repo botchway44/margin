@@ -52,8 +52,6 @@ export { huggingFace } from './huggingface.svelte';
 // MODELS
 export { modelsStore } from './models/index.svelte';
 
-// MODELS DISCOVER (HuggingFace browse state for the discover dialog)
-
 // SERVER
 export { serverStore } from './llama-server.svelte';
 

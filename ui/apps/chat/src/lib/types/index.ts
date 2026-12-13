@@ -38,9 +38,6 @@ export type {
 
 // HuggingFace types
 export type {
-	HfCatalogBuild,
-	HfCatalogEntry,
-	HfCatalogSize,
 	HfModelApiResponse,
 	HfModelCardData,
 	HfModelDetails,

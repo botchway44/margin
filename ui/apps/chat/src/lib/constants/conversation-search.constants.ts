@@ -16,11 +16,7 @@ export const CONVERSATION_SEARCH_CONTENT_LIMIT = 20;
 /** Pause after typing before the store is asked for the chats whose messages match. */
 export const CONVERSATION_SEARCH_CONTENT_DEBOUNCE_MS = 150;
 
-/** Hugging Face matches kept: Discover lists the rest. */
-export const CONVERSATION_SEARCH_HUB_LIMIT = 8;
 
-/** Pause after typing before Hugging Face is asked, as long as the Discover search waits. */
-export const CONVERSATION_SEARCH_HUB_DEBOUNCE_MS = 300;
 
 /** Pause after typing before the chat store is asked for matching titles. */
 export const CONVERSATION_SEARCH_TITLE_DEBOUNCE_MS = 120;

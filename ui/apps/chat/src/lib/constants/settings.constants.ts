@@ -480,7 +480,7 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 			},
 			{
 				defaultValue: true,
-				help: 'Group models into families (e.g. "Qwen") in the model picker and the models manager. Turn it off to list every model on its own.',
+				help: 'Group models into families (e.g. "Qwen") in the model list. Turn it off to list every model on its own.',
 				key: SETTINGS_KEYS.GROUP_MODELS_BY_FAMILY,
 				label: 'Group models by family',
 				type: SettingsFieldType.CHECKBOX
