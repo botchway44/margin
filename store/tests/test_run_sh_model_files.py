@@ -24,7 +24,7 @@ exec "$REAL_PY" "$@"
 """
 
 
-def run(tmp: Path, env_lines: str, *, extra: dict[str, str] | None = None) -> tuple[str, str, str]:
+def run(tmp: Path, env_lines: str, *, extra: dict[str, str] | None = None, script: Path | None = None) -> tuple[str, str, str]:
     """Returns (llama-server arguments, run.sh stderr, the store's arguments): run.sh is run twice, ONLY=model then ONLY=store, with stubs for both programs."""
     here, data = tmp / "here", tmp / "data"
     (here / "store").mkdir(parents=True, exist_ok=True)
@@ -32,7 +32,7 @@ def run(tmp: Path, env_lines: str, *, extra: dict[str, str] | None = None) -> tu
     (here / "ui" / "apps" / "chat" / "dist").mkdir(parents=True, exist_ok=True)
     if not (here / "store" / "src").exists():
         (here / "store" / "src").symlink_to(REPO / "store" / "src")
-    shutil.copy(REPO / "run.sh", here / "run.sh")
+    shutil.copy(script or REPO / "run.sh", here / "run.sh")
     (here / "scripts" / "memory.sh").write_text("#!/bin/sh\nexit 0\n")
     stub = tmp / "bin" / "llama-server"
     stub.parent.mkdir(exist_ok=True)
@@ -47,7 +47,7 @@ def run(tmp: Path, env_lines: str, *, extra: dict[str, str] | None = None) -> tu
     report, store_report = tmp / "report.txt", tmp / "store-report.txt"
     base = {**os.environ, "HOME": str(tmp / "home"), "MARGIN_DATA_DIR": str(data), "LLAMA_SERVER": str(stub), "REPORT": str(report), "STORE_REPORT": str(store_report),
             "MARGIN_RUNTIME": "", "MARGIN_PYTHON": str(pywrap), "REAL_PY": sys.executable, "TOOLS": "none", "STORE_PORT": str(spare_port())}
-    for var in ("MODEL", "MODELS", "SUMMARY_MODEL", "SUMMARY_FILE", "MODEL_FILE", "SUMMARIZER", "SERVER_ENV"):
+    for var in ("MODEL", "MODELS", "SUMMARY_MODEL", "SUMMARY_FILE", "MODEL_FILE", "MTP_FILE", "MMPROJ_FILE", "MTP", "MMPROJ", "SUMMARIZER", "SERVER_ENV"):
         base.pop(var, None)
     env = {**base, **(extra or {})}
     report.unlink(missing_ok=True)

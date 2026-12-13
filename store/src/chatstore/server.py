@@ -16,6 +16,7 @@
                           ?parent= keeps only that chat's jobs; `recoverable` counts job folders that have no entry when the list is empty) and what their runs did; POST /api/schedule/
                           create|update|approve|run|stop|delete|rebuild  (rebuild needs x-margin-ui, and puts back the jobs that have a folder but no entry, never overwriting one, jobfolders.py; schedule.py: a job runs only after the person approves it; create takes an optional `parent` chat id, checked by jobparent.py)
     GET  /api/models/state   {state: ok|loading|no-model|missing-file|failing|down, words, gaveUp, retry}: is there a chat model Margin can use at all (models_state.py)
+    GET  /api/models   the models installed on this Mac (models.json), which one is running (active-model.json), the summary model; read only (models_routes.py)
     GET  /api/downloads/status | POST /api/downloads/start {id, summary?} | pause | resume | cancel {role?, deleteFile?} | skip | use-file {path} | choose-again   the chat model then the summary helper: state, bytes, speed, plain-words message per item; the POSTs need x-margin-ui (downloads_routes.py)
     GET  /api/catchup | POST /api/catchup/run|seen   the built-in 'Catch me up' task: Home's topics, when it last really ran, run it now (catchup.py)
     POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue; its scheduledRun holds parentConvId and its system message tells the model the job and the chat that made it (runchat.py; idempotent, 404 for an unknown job or run)
@@ -110,7 +111,7 @@ from . import changes_routes
 from .changes import ChangeBook
 from .google import CHANGE_TOOLS, MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, downloads_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tasks_routes, tree_routes, updates_routes, workspace_routes
+from . import catchup_routes, downloads_routes, models_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tasks_routes, tree_routes, updates_routes, workspace_routes
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
@@ -483,6 +484,8 @@ def make_server(
                 return self._send(*updates_routes.needs(scheduler.updates if scheduler else None, url.query))
             if parts[:2] == ["api", "downloads"]:
                 return self._send(*downloads_routes.get(model_downloads, parts))
+            if parts[:2] == ["api", "models"]:
+                return self._send(*models_routes.get(data_root or data_dir(), parts))
             if parts[:2] == ["api", "catchup"]:
                 return self._send(*catchup_routes.get(scheduler, parts))
             if parts == ["api", "tasks"]:
@@ -1675,6 +1678,7 @@ def main() -> None:
     configure_outputs(pool)
     gate = ModelGate(args.agent_url)  # one gate in front of the chat model for every background caller
     sourcelog.configure(Path(args.log_dir))  # the sandbox, scheduler, browser, tools, summaries and updates write their own logs here (sourcelog.py)
+    models_routes.refresh(Path(args.db).parent)  # an install from before models.json keeps its drafter, and the running model is recorded (models_migrate.py)
     scheduler = None
     lane = SmallLane()  # shared by the page's summaries and the scheduled consolidation: the small model does one job at a time (small_lane.py)
     providers = Providers(Path(args.summarizer_file), dirs.claude_run(), local_available=bool(args.summary_model or args.summary_url))  # the summary-writer choice: read by the tree, the pins and the consolidation

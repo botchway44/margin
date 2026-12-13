@@ -42,6 +42,8 @@ class CatalogEntry:
     license: str
     context: int
     files: tuple[CatalogFile, ...]  # shards in order; llama-server loads the rest from shard 1
+    drafter: CatalogFile | None = None  # the model's own speed-up drafter (mtp*.gguf) from the SAME repo, bound to it (change-model.md 3.3); None = the model has none
+    vision: CatalogFile | None = None  # the model's own vision file (mmproj*.gguf) from the same repo; None = none
 
     @property
     def bytes(self) -> int:
@@ -67,6 +69,15 @@ def _test_setting(name: str) -> str:
     return os.environ.get(name, "") if os.environ.get("MARGIN_TEST") == "1" else ""
 
 
+def _optional_file(raw: dict[str, object] | None) -> CatalogFile | None:
+    if raw is None:
+        return None
+    name, size, digest = raw["name"], raw["bytes"], raw["sha256"]
+    if not (isinstance(name, str) and isinstance(size, int) and isinstance(digest, str)):
+        raise ValueError("A drafter or vision entry needs a name, bytes and sha256.")
+    return CatalogFile(name, size, digest)
+
+
 def _load() -> tuple[CatalogEntry, ...]:
     data = json.loads((Path(_test_setting("MARGIN_CATALOG_FILE") or Path(__file__).with_name("model_catalog.json"))).read_text(encoding="utf-8"))
     return tuple(
@@ -74,6 +85,7 @@ def _load() -> tuple[CatalogEntry, ...]:
             id=r["id"], label=r["label"], role=r["role"], tier=r["tier"], repo=r["repo"], license=r["license"],
             context=r["context"],
             files=tuple(CatalogFile(f["name"], f["bytes"], f["sha256"]) for f in r["files"]),
+            drafter=_optional_file(r.get("drafter")), vision=_optional_file(r.get("vision")),
         )
         for r in data["entries"]
     )

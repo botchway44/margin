@@ -7,7 +7,7 @@ Item states (downloads_items.py): queued, downloading, paused, checking, done, f
 - The summary starts only after the chat model is `done`; a summary that fails, is skipped or is cancelled leaves the chat model `done` and chatting working.
 - Pause, resume and cancel work per item (`role`), skip is for the summary. Pause keeps the .part; cancel can delete it.
 - `firstrun.json` (firstrun_state.py) is saved at every change, so a store that was killed comes back "paused" with the bytes it had and `resume` continues, shard by shard.
-- MODEL_FILE / SUMMARY_FILE are written to server.env when each item is `done` (first-run mode; change mode, S5 of docs/plans/change-model.md, will not write MODEL_FILE).
+- MODEL_FILE (with MTP_FILE and MMPROJ_FILE, which a model without them has removed) and models.json are written when the chat item is `done`; SUMMARY_FILE when the summary is (first-run mode; change mode, S5 of docs/plans/change-model.md, will not write MODEL_FILE).
 - A restored `done` item whose files are gone comes back `failed` ("The model file is gone"); choose_again() empties the queue so the person can choose again.
 - Before each item starts the store checks the room again (what is left plus 2 GB); low disk anywhere pauses and keeps the part.
 The fetch function, the clock and the free-space reading are injected so tests need no network and no sleeping.
@@ -22,10 +22,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
-from . import downloads, model_catalog, sourcelog
+from . import downloads, model_catalog, models_migrate, sourcelog
 from .downloads import DownloadError, LowDisk, Paused
 from .downloads_items import HOLDING, MARGIN, ROLES, RUNNING, TERMINAL, WORDS, Item
 from .firstrun_state import ENV_KEYS, FirstRun, safe_name
+from .models_installed import shards_of
 
 
 class FetchFn(Protocol):
@@ -124,11 +125,14 @@ class DownloadManager:
 
     def _name_the_file(self, item: Item) -> None:
         """A finished item is named in server.env, where run.sh finds it. If that cannot be written run.sh still finds a chat model by its search of models/."""
-        key = ENV_KEYS[0] if item.role == "chat" else ENV_KEYS[1]
         name = item.entry.files[0].name
         try:
-            if safe_name(name):
-                self._state.set_server_env(key, name)
+            if not safe_name(name):
+                return
+            if item.role == "chat":  # MODEL_FILE, MTP_FILE and MMPROJ_FILE together, and models.json (models_migrate.py): a key the model lacks is removed
+                models_migrate.record_catalog(self._state.data_dir, item.entry, self._state.server_env)
+            else:
+                self._state.set_server_env(ENV_KEYS[1], name)
         except (OSError, ValueError):
             sourcelog.write("downloads", "env.failed", role=item.role)
 
@@ -349,7 +353,9 @@ class DownloadManager:
         with self._lock:
             if self._busy():
                 raise DownloadBusy("A download is already in progress. Pause or cancel it first.")
+            models_migrate.migrate(self._state.data_dir, self._state.server_env)  # an older install's drafter is recorded before MODEL_FILE changes
             name = self._state.use_existing_file(source)
+            models_migrate.record_own(self._state.data_dir, shards_of(name, self.models_dir), self._state.server_env)
             self._items, self._own_file = {}, name
             sourcelog.write("downloads", "file.use", name=name)
             return name
