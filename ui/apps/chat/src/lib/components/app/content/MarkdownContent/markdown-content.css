@@ -822,3 +822,14 @@ div.markdown-user-content :global(table) {
 	font-size: 0.875rem;
 	font-style: italic;
 }
+
+/* An interactive drawing: its box (ExplainFrame) draws its own border; the pre around it is just a holder */
+.markdown-content :global(pre.explain-html-block) {
+	background: transparent;
+	border: none;
+	padding: 0;
+	margin: 1.25rem 0;
+	font-family: inherit;
+	white-space: normal;
+	overflow: visible;
+}

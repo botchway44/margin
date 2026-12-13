@@ -1,0 +1,82 @@
+[
+	{
+		"id": "moving-average",
+		"prompt": "Explain a moving average with a slider for how many days are averaged."
+	},
+	{
+		"id": "compound-interest",
+		"prompt": "Show how compound interest grows compared with simple interest, with a slider for the years."
+	},
+	{
+		"id": "sine-wave",
+		"prompt": "Show how amplitude and frequency change a sine wave."
+	},
+	{
+		"id": "bubble-sort",
+		"prompt": "Step through a bubble sort on eight numbers, one swap at a time."
+	},
+	{
+		"id": "binary-search",
+		"prompt": "Step through a binary search for a number in a sorted list."
+	},
+	{
+		"id": "pythagoras",
+		"prompt": "Show the Pythagorean theorem with a right triangle whose sides I can change."
+	},
+	{
+		"id": "projectile",
+		"prompt": "Show how launch angle changes how far a ball flies."
+	},
+	{
+		"id": "supply-demand",
+		"prompt": "Show supply and demand curves and how the price settles where they cross; let me shift demand."
+	},
+	{
+		"id": "coin-flips",
+		"prompt": "Show that the share of heads gets closer to one half as the number of flips grows."
+	},
+	{
+		"id": "normal-curve",
+		"prompt": "Show a normal curve and what the mean and the spread do to it."
+	},
+	{
+		"id": "exp-vs-linear",
+		"prompt": "Compare exponential growth with linear growth over time."
+	},
+	{
+		"id": "slope",
+		"prompt": "Show the derivative as the slope of a line touching a curve at a point I can move."
+	},
+	{
+		"id": "binary-numbers",
+		"prompt": "Show how a number is written in binary, with switches for each bit."
+	},
+	{
+		"id": "sampling",
+		"prompt": "Show how a bigger sample gives a steadier average."
+	},
+	{
+		"id": "gradient-descent",
+		"prompt": "Show gradient descent walking down a bowl-shaped curve, with a step size slider."
+	},
+	{
+		"id": "pendulum",
+		"prompt": "Show how the length of a pendulum changes how fast it swings."
+	},
+	{
+		"id": "ohms-law",
+		"prompt": "Show Ohm's law: change the voltage and the resistance and see the current."
+	},
+	{
+		"id": "loan-payment",
+		"prompt": "Show how the monthly payment on a loan changes with the interest rate and the years."
+	},
+	{
+		"id": "scale-and-zoom",
+		"prompt": "Show how a map scale turns a distance on the map into a real distance."
+	},
+	{
+		"id": "recursion",
+		"prompt": "Step through how a recursive factorial of 5 builds up and unwinds."
+	}
+]

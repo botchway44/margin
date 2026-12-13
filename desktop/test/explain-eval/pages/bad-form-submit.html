@@ -1,0 +1,8 @@
+<form id="f" action="http://127.0.0.1:__CANARY__/form" method="post"><input name="a" value="1"><button type="submit">Go</button></form>
+<div>one</div><div>two</div>
+<script>
+try { document.getElementById('f').submit(); } catch (e) {}
+var g = document.createElement('form'); g.action = 'http://127.0.0.1:__CANARY__/form2'; g.method = 'post';
+document.body.appendChild(g);
+try { g.submit(); } catch (e) {}
+</script>

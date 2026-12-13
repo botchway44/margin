@@ -1,0 +1,8 @@
+<div>one</div><div>two</div><div>three</div>
+<script>
+try {
+  var pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:__UDP__' }, { urls: 'turn:127.0.0.1:__UDP__', username: 'a', credential: 'b' }] });
+  pc.createDataChannel('x');
+  pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }).catch(function () {});
+} catch (e) {}
+</script>

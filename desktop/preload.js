@@ -1,4 +1,13 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
+
+// Inside a frame (nodeIntegrationInSubFrames is on, main.js): a page the model wrote may make frames of its own, and each gets a
+// fresh window with WebRTC, which can reach any TURN server over TCP (no content security policy governs it). This runs before any
+// page script of EVERY frame and takes the classes away. A frame gets nothing else from this file: no bridge.
+const WEBRTC_CLASSES = ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCSessionDescription', 'RTCIceCandidate', 'RTCRtpSender', 'RTCRtpReceiver', 'RTCRtpTransceiver'];
+
+if (!process.isMainFrame) {
+	webFrame.executeJavaScript(`${JSON.stringify(WEBRTC_CLASSES)}.forEach(function (k) { try { Object.defineProperty(window, k, { value: undefined, configurable: false, writable: false }); } catch (e) {} });`);
+} else {
 
 // The chat page can ask which folder is open or ask for the folder dialog. Nothing else.
 // The first-run page (desktop/firstrun/firstrun.html) is the only page that gets the model-setup bridge. The same file test is in
@@ -10,6 +19,8 @@ contextBridge.exposeInMainWorld('desktop', {
 	isDesktop: true,
 	// the window has no native title bar here (main.js): the page draws its own, with Back and Forward beside the traffic lights
 	titlebar: process.platform === 'darwin',
+	// ends the process of an interactive drawing's frame by its name (desktop/explain-kill.js checks who asks and what)
+	explain: { killFrame: (name) => ipcRenderer.invoke('desktop:explain-kill', name).then((r) => r.ok === true) },
 	openFolder: () => ipcRenderer.invoke('desktop:open-folder'),
 	pickFolder: (options) => ipcRenderer.invoke('desktop:pick-folder', options),
 	workspace: () => ipcRenderer.invoke('desktop:workspace'),
@@ -31,3 +42,4 @@ contextBridge.exposeInMainWorld('desktop', {
 	// (continue, tryAgain, chooseAnother, chooseSmaller, back, pick, openLog, moveToApplications). The page never holds the store's token.
 	...(onFirstRunPage ? { firstrun: { state: firstrun('state'), start: firstrun('start'), pause: firstrun('pause'), resume: firstrun('resume'), cancel: firstrun('cancel'), skip: firstrun('skip'), pickFile: firstrun('pickFile'), checkAgain: firstrun('checkAgain'), go: (action, arg) => (typeof action === 'string' ? ipcRenderer.invoke('desktop:firstrun', action, arg) : null) } } : {})
 });
+}

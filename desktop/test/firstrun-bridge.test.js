@@ -70,14 +70,15 @@ test('only the first-run page file gets the bridge', () => {
 });
 
 /** Run preload.js with a fake electron, as the page at `href`. Returns what it exposed and the IPC calls the exposed functions make. */
-function preloadAt(href) {
+function preloadAt(href, isMainFrame = true) {
 	const exposed = {};
 	const calls = [];
-	const electron = { contextBridge: { exposeInMainWorld: (name, value) => { exposed[name] = value; } }, ipcRenderer: { invoke: (...a) => { calls.push(a); return Promise.resolve(null); }, on: () => {} } };
+	const scripts = [];
+	const electron = { webFrame: { executeJavaScript: (code) => { scripts.push(code); return Promise.resolve(); } }, contextBridge: { exposeInMainWorld: (name, value) => { exposed[name] = value; } }, ipcRenderer: { invoke: (...a) => { calls.push(a); return Promise.resolve(null); }, on: () => {} } };
 
-	vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8'), { require: (name) => (name === 'electron' ? electron : null), location: { href }, process: { platform: 'darwin' } });
+	vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8'), { require: (name) => (name === 'electron' ? electron : null), location: { href }, process: { platform: 'darwin', isMainFrame } });
 
-	return { desktop: exposed.desktop, calls };
+	return { desktop: exposed.desktop, calls, scripts };
 }
 
 test('preload: the chat page (and any page that is not the first-run file) has NO firstrun bridge', () => {
@@ -94,6 +95,15 @@ test('preload: the first-run page gets exactly state, start, pause, resume, canc
 	for (const name of ['state', 'start', 'pause', 'resume', 'cancel', 'skip', 'pickFile', 'checkAgain']) await desktop.firstrun[name]();
 	assert.deepEqual(calls.map((c) => c.slice(0, 2)), ['state', 'start', 'pause', 'resume', 'cancel', 'skip', 'pickFile', 'checkAgain'].map((n) => ['desktop:firstrun', n]));
 	assert.equal(desktop.firstrun.go(7), null, 'go takes an action name only');
+});
+
+test('preload: a frame inside the page gets NO bridge at all, and loses WebRTC before any page script', () => {
+	const { desktop, scripts } = preloadAt('http://127.0.0.1:8123/', false);
+
+	assert.equal(desktop, undefined);
+	assert.equal(scripts.length, 1);
+	for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel']) assert.ok(scripts[0].includes(name), name);
+	assert.equal(preloadAt('http://127.0.0.1:8123/', true).scripts.length, 0, 'the chat page itself is left alone (voice needs mediaDevices)');
 });
 
 test('the handler answers the first-run page of the app window and nobody else', async () => {

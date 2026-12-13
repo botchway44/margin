@@ -32,6 +32,7 @@ export interface ContextInputs {
 }
 
 const NOTE_TO_PART: Record<NotePartKey, PartKey> = {
+	explain: 'system',
 	folder: 'folder',
 	jobs: 'accounts',
 	memory: 'memory',

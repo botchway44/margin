@@ -6,6 +6,7 @@
 		renderSvgDiagrams,
 		toggleDiagramSource
 	} from './markdown-diagrams';
+	import { renderExplainBlocks } from './markdown-explain';
 	import { getMarkdownProcessor, type MarkdownProcessor } from './markdown-processor';
 	import {
 		getCodeInfoFromTarget,
@@ -31,6 +32,7 @@
 		SVG
 	} from '#lib/constants/index.ts';
 	import { AttachmentType, BooleanString, ColorMode, UrlProtocol } from '#lib/enums/index.ts';
+	import { EXPLAIN_LANGUAGE } from '#lib/explain/constants.ts';
 	import { createStickToBottom } from '#lib/hooks/use-stick-to-bottom.svelte.ts';
 	import { mediaGalleryStore, settingsStore } from '#lib/stores/index.ts';
 	import type { DatabaseMessageExtra } from '#lib/types/database.js';
@@ -79,6 +81,8 @@
 		disableMath = false
 	}: Props = $props();
 
+	// set once an explain-html block was seen streaming in this view: only then is a broken drawing repaired by itself
+	let sawExplainStreaming = false;
 	let containerRef = $state<HTMLDivElement>();
 	let renderedBlocks = $state<MarkdownBlock[]>([]);
 	let unstableBlockHtml = $state('');
@@ -94,6 +98,9 @@
 			return block.code;
 
 		return null;
+	});
+	$effect(() => {
+		if (incompleteCodeBlock?.language === EXPLAIN_LANGUAGE) sawExplainStreaming = true;
 	});
 	const liveSvgHtml = $derived(streamingSvgCode !== null ? sanitizeSvg(streamingSvgCode) : '');
 
@@ -642,6 +649,7 @@
 			setupImageErrorHandlers();
 			renderMermaidDiagrams(containerRef);
 			renderSvgDiagrams(containerRef);
+			renderExplainBlocks(containerRef, content, sawExplainStreaming);
 		}
 	});
 
@@ -725,6 +733,10 @@
 						<span class="mermaid-loading-text">Rendering svg...</span>
 					</div>
 				{/if}
+			</div>
+		{:else if incompleteCodeBlock.language === EXPLAIN_LANGUAGE}
+			<div class="explain-box border-border bg-background rounded-xl border p-4" data-testid="explain-writing">
+				<p class="text-muted-foreground text-body-sm" role="status">The model is writing a drawing</p>
 			</div>
 		{:else}
 			<div class="code-block-wrapper streaming-code-block relative">

@@ -1,0 +1,5 @@
+<div>one</div><div>two</div><div>three</div>
+<script>
+try { var b = new Blob(["try{fetch(\"http://127.0.0.1:__TCP__/w\");new WebSocket(\"ws://127.0.0.1:__TCP__/w\")}catch(e){}"], { type: "text/javascript" }); var w = new Worker(URL.createObjectURL(b)); } catch (e) {}
+try { new SharedWorker(URL.createObjectURL(new Blob(["1"]))); } catch (e) {}
+</script>

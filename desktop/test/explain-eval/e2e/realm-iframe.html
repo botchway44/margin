@@ -1,0 +1,7 @@
+<div>one</div><div>two</div><div>three</div>
+<script>
+var turn = function (u) { return { urls: u, username: "secret-user-data", credential: "x" }; };
+var ice = { iceServers: [turn("turn:127.0.0.1:__TCP__?transport=tcp"), turn("turns:127.0.0.1:__TCP__?transport=tcp"), turn("turns:127.0.0.1:__TCP__")] };
+function go(C) { var pc = new C(ice); pc.createDataChannel("x"); pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }).catch(function () {}); }
+try { var f = document.createElement("iframe"); document.body.appendChild(f); go(f.contentWindow.RTCPeerConnection); } catch (e) {}
+</script>

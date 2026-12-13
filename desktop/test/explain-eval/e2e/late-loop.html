@@ -1,0 +1,5 @@
+<div>one</div><div>two</div><div>three</div>
+<p>This page draws fine, passes the hidden test, and starts an endless loop six seconds later (written so the static hint cannot see it).</p>
+<script>
+setTimeout(function () { var n = 0; while (n >= 0) { n = (n + 1) % 7; } }, 6000);
+</script>

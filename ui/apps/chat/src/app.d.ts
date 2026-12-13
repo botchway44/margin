@@ -142,6 +142,8 @@ declare global {
 			onPinWords?: (callback: (words: object) => void) => void;
 			services?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			browser?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
+			/** Ends the process of one interactive drawing's frame (by its name); only the app's own page can call it. */
+			explain?: { killFrame: (name: string) => Promise<boolean> };
 			pickFolder?: (options?: { title?: string }) => Promise<string | null>;
 			/** The native "open a folder" dialog for the whole app: sets the opened folder and reloads the page. */
 			openFolder?: () => Promise<string | null>;

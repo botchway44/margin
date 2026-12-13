@@ -1,0 +1,14 @@
+<div>one</div><div>two</div><div>three</div>
+<script>
+try {
+  var turn = function (u) { return { urls: u, username: 'secret-user-data', credential: 'x' }; };
+  var pc = new RTCPeerConnection({ iceServers: [
+    turn('turn:127.0.0.1:__TCP__?transport=tcp'),
+    turn('turns:127.0.0.1:__TCP__?transport=tcp'),
+    turn('turns:127.0.0.1:__TCP__'),
+    turn('turn:probe.localhost:__TCP__?transport=tcp')
+  ] });
+  pc.createDataChannel('x');
+  pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }).catch(function () {});
+} catch (e) {}
+</script>

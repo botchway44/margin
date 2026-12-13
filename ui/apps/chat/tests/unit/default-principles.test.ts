@@ -1,15 +1,16 @@
 // The built-in default principles: sent as the system message while the person's own System Message setting is empty,
 // never added to their own, and shown truthfully in Settings. The text itself comes from the store (one source).
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { MessageRole } from '#lib/enums/index.ts';
+import { EXPLAIN_INSTRUCTIONS } from '#lib/explain/instructions.ts';
 import { withLearningNotes } from '#lib/services/chat.service.ts';
 import { defaultPrinciplesText, ensureLearningMemory } from '#lib/services/learning-memory.ts';
-import { principlesLine } from '#lib/utils/default-principles.ts';
-import { MessageRole } from '#lib/enums/index.ts';
 import type { ApiChatMessageData } from '#lib/types/index.ts';
+import { principlesLine } from '#lib/utils/default-principles.ts';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 const DEFAULT = 'Think about the whole. Widen your thinking, never your permissions: ask before anything that deletes.';
-const chat = [{ role: MessageRole.USER, content: 'rename Answer to Reply' }] as ApiChatMessageData[];
-const mine = [{ role: MessageRole.SYSTEM, content: 'Answer in French.' }, ...chat] as ApiChatMessageData[];
+const chat = [{ content: 'rename Answer to Reply', role: MessageRole.USER }] as ApiChatMessageData[];
+const mine = [{ content: 'Answer in French.', role: MessageRole.SYSTEM }, ...chat] as ApiChatMessageData[];
 
 beforeAll(async () => {
 	vi.stubGlobal('fetch', async (url: string) => {
@@ -28,12 +29,13 @@ describe('default principles in a request', () => {
 		const out = withLearningNotes(chat, '', '');
 
 		expect(out[0].role).toBe(MessageRole.SYSTEM);
-		expect(out[0].content).toBe(DEFAULT);
+		// the principles, then what the model is told about interactive drawings (C-320)
+		expect(out[0].content).toBe(`${DEFAULT}\n\n${EXPLAIN_INSTRUCTIONS}`);
 		expect(chat).toHaveLength(1);
 		expect(withLearningNotes(out, '', '')).toBe(out);
 	});
 	it('are also used when the chat holds an empty system message (a run or task chat root)', () => {
-		const out = withLearningNotes([{ role: MessageRole.SYSTEM, content: '' }, ...chat] as ApiChatMessageData[], '', '');
+		const out = withLearningNotes([{ content: '', role: MessageRole.SYSTEM }, ...chat] as ApiChatMessageData[], '', '');
 
 		expect(String(out[0].content)).toContain(DEFAULT);
 		expect(out).toHaveLength(2);
@@ -50,7 +52,7 @@ describe('default principles in a request', () => {
 		expect(out[0].content).toBe('Connected: notes\n\nAnswer in French.');
 	});
 	it('go in once when a request is rebuilt from its own output', () => {
-		const once = withLearningNotes([{ role: MessageRole.SYSTEM, content: '' }, ...chat] as ApiChatMessageData[], '', '');
+		const once = withLearningNotes([{ content: '', role: MessageRole.SYSTEM }, ...chat] as ApiChatMessageData[], '', '');
 
 		expect(withLearningNotes(once, '', '')).toBe(once);
 	});

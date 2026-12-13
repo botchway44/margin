@@ -28,6 +28,8 @@ const { goTo, showWindow } = require('./notify');
 const { expectedBuildId, restartFailureText, staleDialogOptions, verifiedModelPids } = require('./stale');
 const { startRoute, modelPortAnswer, inApplications, shouldCheckHelpers } = require('./firstrun/gate');
 const { startFirstRun } = require('./firstrun/bridge');
+const { killExplainFrame } = require('./explain-kill');
+const { fromChatPage, lockDownChatWindow } = require('./lock-down');
 const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, checkSetup } = require('./lib');
 const { startStatus, checkHelpers, lastLine, failureText, PRIVACY_SETTINGS_URL } = require('./startup');
 
@@ -392,15 +394,16 @@ async function createWindow() {
 			preload: path.join(__dirname, 'preload.js'),
 			contextIsolation: true,
 			nodeIntegration: false,
+			// the preload runs in every frame so a frame a drawing makes inside itself loses WebRTC too (preload.js); only the main frame gets the bridge
+			nodeIntegrationInSubFrames: true,
 			sandbox: true
 		}
 	});
 
-	// Only the chat app loads here. A link to anywhere else opens in the real browser.
-	win.webContents.setWindowOpenHandler(({ url }) => {
-		if (isOpenableExternally(url) && !isInternalUrl(url, UI_URL)) shell.openExternal(url);
-
-		return { action: 'deny' };
+	// Only the chat app loads here. A link to anywhere else opens in the real browser. Keeps a page the model wrote inside its box (desktop/lock-down.js).
+	lockDownChatWindow(win.webContents, win.webContents.session, {
+		onFrameStopped: () => log('a frame in the page tried to go to an address and was stopped'),
+		onOpenExternal: (url) => { if (isOpenableExternally(url) && !isInternalUrl(url, UI_URL)) shell.openExternal(url); }
 	});
 	win.webContents.on('will-navigate', (event, url) => {
 		if (url === 'margin://retry') {
@@ -499,9 +502,10 @@ async function pickFolder(options) {
 }
 
 
-const fromChat = (event) => win && !win.isDestroyed() && event.sender === win.webContents;
+const fromChat = (event) => fromChatPage(win, event);
 
 // the folder handlers answer the chat window only, like every other handler here
+ipcMain.handle('desktop:explain-kill', (event, name) => (fromChat(event) ? killExplainFrame(event, name) : { ok: false, reason: 'not the chat page' }));
 ipcMain.handle('desktop:open-folder', (event) => (fromChat(event) ? chooseFolder() : null));
 ipcMain.handle('desktop:pick-folder', (event, options) => (fromChat(event) ? pickFolder(options) : null));
 ipcMain.handle('desktop:workspace', (event) => (fromChat(event) ? workspace : null));
