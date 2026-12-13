@@ -20,7 +20,10 @@ from dataclasses import dataclass
 Value = str | int | float | bool
 
 MAX_SAFE_INTEGER = 2**53 - 1
-DECIMAL_LOW, DECIMAL_HIGH = 1e-4, 1e15  # between these, Python and JavaScript print a decimal the same way (no exponent)
+DECIMAL_LOW, DECIMAL_HIGH = (
+    1e-4,
+    1e15,
+)  # between these, Python and JavaScript print a decimal the same way (no exponent)
 VERSION = 1
 WRITE, UNDO = "write", "undo"
 
@@ -45,7 +48,9 @@ def norm_value(value: object) -> Value:
         if value == int(value) and abs(value) <= MAX_SAFE_INTEGER:
             return int(value)
         if not DECIMAL_LOW <= abs(value) < DECIMAL_HIGH:
-            raise BadValue("a decimal that small or that large cannot be handled exactly: write it as text")
+            raise BadValue(
+                "a decimal that small or that large cannot be handled exactly: write it as text"
+            )
         return value
     if isinstance(value, str):
         return value
@@ -77,7 +82,9 @@ def display_value(value: Value) -> str:
 class Cell:
     a1: str  # one cell, no tab: C296
     before: Value  # what the cell held, read as FORMULA (a formula is its text, a number a number): the stale check and undo compare with it
-    before_shown: str  # the same cell as a person sees it (FORMATTED_VALUE): what the card shows
+    before_shown: (
+        str  # the same cell as a person sees it (FORMATTED_VALUE): what the card shows
+    )
     after: Value  # the new value exactly as it will be sent
 
 
@@ -106,11 +113,26 @@ class Change:
 
     def canonical(self) -> bytes:
         """The exact bytes that are hashed (shared test vectors pin them for the desktop app's recomputation)."""
-        from .toolsources.base import canonical_json  # here, not at the top: toolsources imports the connectors, which import the Google code that imports this module
+        from .toolsources.base import (
+            canonical_json,
+        )  # here, not at the top: toolsources imports the connectors, which import the Google code that imports this module
 
-        record = {"v": VERSION, "id": self.id, "connector": self.connector, "account": self.account, "spreadsheet_id": self.target.spreadsheet_id,
-                  "sheet_id": self.target.sheet_id, "tab_title": self.target.tab_title, "kind": self.kind, "mode": self.mode, "expires": self.expires,
-                  "cells": [[c.a1, encode_value(c.before), encode_value(c.after)] for c in self.cells]}
+        record = {
+            "v": VERSION,
+            "id": self.id,
+            "connector": self.connector,
+            "account": self.account,
+            "spreadsheet_id": self.target.spreadsheet_id,
+            "sheet_id": self.target.sheet_id,
+            "tab_title": self.target.tab_title,
+            "kind": self.kind,
+            "mode": self.mode,
+            "expires": self.expires,
+            "cells": [
+                [c.a1, encode_value(c.before), encode_value(c.after)]
+                for c in self.cells
+            ],
+        }
         return canonical_json(record)
 
     def digest(self) -> str:
@@ -118,8 +140,29 @@ class Change:
 
     def to_json(self) -> dict:
         """What GET /api/changes/<id> shows about the record itself (state is added by the book). Cell contents: memory and this answer only."""
-        return {"id": self.id, "connector": self.connector, "account": self.account, "kind": self.kind, "mode": self.mode, "created": self.created, "expires": self.expires,
-                "undoOf": self.undo_of,
-                "target": {"spreadsheetId": self.target.spreadsheet_id, "sheetId": self.target.sheet_id, "spreadsheetTitle": self.target.spreadsheet_title,
-                           "tabTitle": self.target.tab_title, "ownerNote": self.target.owner_note},
-                "cells": [{"a1": c.a1, "before": c.before, "beforeShown": c.before_shown, "after": c.after} for c in self.cells]}
+        return {
+            "id": self.id,
+            "connector": self.connector,
+            "account": self.account,
+            "kind": self.kind,
+            "mode": self.mode,
+            "created": self.created,
+            "expires": self.expires,
+            "undoOf": self.undo_of,
+            "target": {
+                "spreadsheetId": self.target.spreadsheet_id,
+                "sheetId": self.target.sheet_id,
+                "spreadsheetTitle": self.target.spreadsheet_title,
+                "tabTitle": self.target.tab_title,
+                "ownerNote": self.target.owner_note,
+            },
+            "cells": [
+                {
+                    "a1": c.a1,
+                    "before": c.before,
+                    "beforeShown": c.before_shown,
+                    "after": c.after,
+                }
+                for c in self.cells
+            ],
+        }

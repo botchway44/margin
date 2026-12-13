@@ -301,8 +301,6 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 
 			return { ok: true, change: reply.change };
 		} catch (error) {
-			onLog(`schedule: a change was not approved: ${String(error.message || error).slice(0, 120)}`);
-
 			return { ok: false, error: String(error.message || error) };
 		}
 	}

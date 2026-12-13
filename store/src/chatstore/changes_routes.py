@@ -40,14 +40,30 @@ def get(book: ChangeBook | None, change_id: str, page: bool, desktop: bool) -> R
         return error.status, {"error": str(error)}
 
 
-def post(book: ChangeBook | None, verify: Callable[[str, str, object], bool] | None, action: str, body: dict, page: bool, desktop: bool) -> Reply:
+def post(
+    book: ChangeBook | None,
+    verify: Callable[[str, str, object], bool] | None,
+    action: str,
+    body: dict,
+    page: bool,
+    desktop: bool,
+) -> Reply:
     if book is None or verify is None:
         return OFF
     try:
         if action == "approve":
             if not desktop:  # the page's token is not enough, however it got it
-                return 403, {"error": "A change is approved only in the desktop app's own dialog, never from a web page."}
-            return 200, {"change": book.approve(_id(body.get("id")), body.get("digest"), body.get("signature"), verify)}
+                return 403, {
+                    "error": "A change is approved only in the desktop app's own dialog, never from a web page."
+                }
+            return 200, {
+                "change": book.approve(
+                    _id(body.get("id")),
+                    body.get("digest"),
+                    body.get("signature"),
+                    verify,
+                )
+            }
         if not page:
             return 403, {"error": "this needs the app's page token"}
         if action == "deny":
