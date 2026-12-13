@@ -106,7 +106,7 @@ export function parseStored(raw: unknown): StoredPermissions {
 
 		for (const [name, group] of Object.entries(isRecord(value.known) ? value.known : {})) if (group === 'reads' || group === 'changes') known[name] = group;
 
-		out.connectors[id] = { defaults: value.defaults === 'strict' ? 'strict' : 'added', groups, known, levels, tools };
+		out.connectors[id] = { defaults: value.defaults === 'strict' ? 'strict' : 'added', groups, known, tools, ...(Object.keys(levels).length > 0 ? { levels } : {}) }; // `levels` only when the store sent some, as the store itself writes it
 	}
 
 	return out;
