@@ -1,17 +1,15 @@
 <script lang="ts">
 	/**
-	 * The sign-in dialog, the confirm dialogs and the hidden client-file input that both Connectors pages share (the list and a connector's own page).
+	 * The confirm dialogs, the "how to get the client file" steps and the hidden client-file input that both Connectors pages share (the list and a connector's own page). The sign-in dialog is NOT here: it is mounted once in the app layout (GoogleSignInHost), because a chat can open it too.
 	 * What they do is in the connectorEntries store, so the same button cannot behave differently on the two pages.
 	 */
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import DialogConfirmation from '#lib/components/app/dialogs/DialogConfirmation.svelte';
-	import SettingsChatGoogleConnectDialog from '#lib/components/app/settings/SettingsChat/SettingsChatGoogleConnectDialog.svelte';
 	import { connectorEntries as store } from '#lib/stores/connector-entries.svelte.ts';
 	import { GOOGLE_CLIENT_STEPS } from '#lib/utils/connector-text.ts';
 
 	let { onremoved }: { onremoved?: () => void } = $props();
 
-	const desktop = typeof window !== 'undefined' && Boolean(window.desktop?.google);
 </script>
 
 <Dialog.Root bind:open={store.stepsOpen}>
@@ -40,8 +38,6 @@
 	tabindex="-1"
 	type="file"
 />
-
-<SettingsChatGoogleConnectDialog bind:open={store.connectOpen} client={store.client} {desktop} onconnected={(email) => store.connected(email)} reconnect={store.reconnect} />
 
 <DialogConfirmation
 	confirmText={store.confirm?.kind === 'remove-file' ? 'Remove file' : store.confirm?.kind === 'remove-server' ? 'Remove' : 'Disconnect'}

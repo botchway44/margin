@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
-	 * "Connect a Google account": pick the permissions, press Connect, then wait here while the person signs in in
-	 * their browser. While waiting it shows the real sign-in address (from the desktop app), Open it again, Copy link
+	 * "Connect a Google account" (or "Reconnect <email>"): pick the permissions, press Connect (Continue when reconnecting), then wait here
+	 * while the person signs in in their browser. While waiting it shows the real sign-in address (from the desktop app), Open it again, Copy link
 	 * and Cancel; a failure shows its reason with Try again. Closing the dialog while waiting cancels the sign-in.
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
@@ -19,8 +19,8 @@
 		open: boolean;
 		client: GoogleClientInfo | null;
 		desktop: boolean;
-		/** Reconnecting one account: its permissions come ticked, Google is told which account, and sign-in starts at once. */
-		reconnect?: { email: string; permissions: GooglePermission[] } | null;
+		/** Reconnecting one account: its current services come ticked (plus `add`, one more), Google is told which account. It shows the same tick list first: the person may add or drop a service. */
+		reconnect?: { email: string; permissions: GooglePermission[]; add?: GooglePermission } | null;
 		onconnected: (email: string) => void;
 	}
 
@@ -44,9 +44,8 @@
 			failure = null;
 			url = null;
 			copied = false;
-			ticked = reconnect ? [...reconnect.permissions] : PERMISSIONS.map((p) => p.id); // a new account starts with every read-only service ticked
-
-			if (reconnect) void start();
+			// a new account starts with every read-only service ticked; a reconnect with what the account allows now, plus the one the person was sent here to add
+			ticked = reconnect ? PERMISSIONS.map((p) => p.id).filter((id) => reconnect.permissions.includes(id) || id === reconnect.add) : PERMISSIONS.map((p) => p.id);
 		});
 	});
 
@@ -134,10 +133,10 @@
 <Dialog.Root {onOpenChange} {open}>
 	<Dialog.Content class="content-start gap-0 p-0 md:w-[calc(100vw-4rem)]! md:max-w-xl!" data-testid="google-connect-dialog">
 		<Dialog.Header class="border-b border-border/40 p-5 [&>button]:top-3! [&>button]:right-3!">
-			<Dialog.Title class="text-title">{phase === 'form' ? 'Connect a Google account' : 'Sign in with Google'}</Dialog.Title>
+			<Dialog.Title class="text-title">{phase === 'form' ? (reconnect ? `Reconnect ${reconnect.email}` : 'Connect a Google account') : 'Sign in with Google'}</Dialog.Title>
 
 			<Dialog.Description class="text-body-sm text-muted-foreground">
-				{phase === 'form' ? 'Read-only. Untick anything you do not want to share.' : (reconnect?.email ?? 'Margin opens your browser for this.')}
+				{phase === 'form' ? (reconnect ? `Ticked: what ${reconnect.email} allows now. Tick more to add them.` : 'Read-only. Untick anything you do not want to share.') : (reconnect?.email ?? 'Margin opens your browser for this.')}
 			</Dialog.Description>
 		</Dialog.Header>
 
@@ -161,7 +160,7 @@
 
 				<Button onclick={() => (open = false)} variant="ghost">Close</Button>
 
-				<Button data-testid="google-connect" disabled={blocker !== ''} onclick={start}>Connect</Button>
+				<Button data-testid="google-connect" disabled={blocker !== ''} onclick={start}>{reconnect ? 'Continue' : 'Connect'}</Button>
 			</div>
 		{:else if phase === 'waiting'}
 			<div class="space-y-4 p-5" data-testid="google-waiting">
