@@ -18,7 +18,8 @@ const INTERVAL_MS = 3000;
 function createServiceKeeper({ label, probe, start, wanted = () => true, log, onGiveUp = () => {}, now = Date.now, intervalMs = INTERVAL_MS, graceMs = 0 }) {
 	let fails = 0;
 	let episodeHandled = false;
-	let gaveUp = false;
+	let gaveUp = false; // "said so once": it stays set while the episode flaps, so onGiveUp fires once
+	let stoppedTrying = false; // what the page asks (gaveUp()): true from the give-up until the service answers again
 	let starting = null;
 	let startedAt = -Infinity;
 	let timer = null;
@@ -45,14 +46,15 @@ function createServiceKeeper({ label, probe, start, wanted = () => true, log, on
 		},
 		async tick() {
 			if (starting || !wanted()) return;
-			if ((await probe()) !== 'down') { fails = 0; episodeHandled = false; gaveUp = false; return; }
+			if ((await probe()) !== 'down') { fails = 0; episodeHandled = false; stoppedTrying = false; return; }
 			if (now() - startedAt < graceMs) return; // just started: still loading
 			fails++;
 			if (fails < FAILS_NEEDED || episodeHandled) return;
 			const t = now();
 			while (restarts.length && t - restarts[0] > WINDOW_MS) restarts.shift();
-			if (restarts.length < MAX_RESTARTS) gaveUp = false;
+			if (restarts.length < MAX_RESTARTS) { gaveUp = false; stoppedTrying = false; }
 			if (restarts.length >= MAX_RESTARTS) {
+				stoppedTrying = true;
 				if (!gaveUp) { gaveUp = true; log(`the ${label} keeps stopping (${MAX_RESTARTS} restarts in 10 minutes): not restarting it again for now`); onGiveUp(); }
 				return;
 			}
@@ -65,7 +67,7 @@ function createServiceKeeper({ label, probe, start, wanted = () => true, log, on
 		},
 		starting: () => starting !== null,
 		/** true from the moment the watchdog stopped restarting until the service answers again (the page asks this before it says "will not start") */
-		gaveUp: () => gaveUp,
+		gaveUp: () => stoppedTrying,
 		watching: () => timer !== null,
 		watch() { if (!timer) { timer = setInterval(() => void this.tick(), intervalMs); timer.unref?.(); } },
 		stop() { if (timer) clearInterval(timer); timer = null; }

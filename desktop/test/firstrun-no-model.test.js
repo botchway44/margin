@@ -123,8 +123,11 @@ test('main.js: the chooser opens only for the chat page, with a fixed list of re
 	const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
 	const preload = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
 
-	assert.match(main, /ipcMain\.handle\('desktop:models', async \(event, action, args\) => \{\n\tif \(!fromChat\(event\) \|\| action !== 'openChooser'\)/);
+	// the handler answers the chat page only (checked first), knows exactly two actions, and refuses everything else
+	assert.match(main, /ipcMain\.handle\('desktop:models', async \(event, action, args\) => \{\n\tif \(!fromChat\(event\)\) return \{ ok: false, error: 'not allowed' \};/);
+	assert.match(main, /if \(action === 'gaveUp'\) return/);
+	assert.match(main, /if \(action !== 'openChooser'\) return \{ ok: false, error: 'not allowed' \};/);
 	assert.match(main, /const CHOOSER_REASONS = \['no-model', 'missing-file', 'down'\]/);
 	assert.match(main, /url === 'margin:\/\/choose'/);
-	assert.match(preload, /models: \{ openChooser: \(args\) => ipcRenderer\.invoke\('desktop:models', 'openChooser', args\) \}/);
+	assert.match(preload, /models: \{ openChooser: \(args\) => ipcRenderer\.invoke\('desktop:models', 'openChooser', args\), gaveUp: \(\) => ipcRenderer\.invoke\('desktop:models', 'gaveUp'\) \}/);
 });
