@@ -87,7 +87,7 @@ try {
 
 	// ---- the level: it exists, starts at Needs approval, and is the store's ----
 	check('running code starts at Needs approval in the store', same(await levels(), { reads: 'ask', changes: 'ask', code: 'ask' }));
-	check('nothing is stored yet (a default is not a saved choice)', (await stored()) === undefined || Object.keys((await stored()).tools).length === 0);
+	check('nothing is stored yet (a default is not a saved choice)', (await stored()) === undefined || Object.keys((await stored()).levels || {}).length === 0);
 	await put({ groups: { changes: 'allow' } });
 	check('Acting as you being Always allow does NOT cover running code', same(await levels(), { reads: 'ask', changes: 'allow', code: 'ask' }));
 	await reset();
@@ -119,7 +119,7 @@ try {
 	await page.getByTestId('signedin-code-chat').click();
 	await wait(() => handed.length > before, 30000);
 	check('Allow for this chat: the call ran, and the result says it was for this chat', /^\[Signed-in browser, allowed for this chat: running code as you on a\.test/.test(handed[before]));
-	check('nothing was saved: the grant lives in the page only', same(await levels(), { reads: 'ask', changes: 'ask', code: 'ask' }) && ((await stored()).tools[CODE] ?? 'ask') === 'ask');
+	check('nothing was saved: the grant lives in the page only', same(await levels(), { reads: 'ask', changes: 'ask', code: 'ask' }) && ((await stored()).levels?.[CODE] ?? 'ask') === 'ask');
 	await settle();
 	before = handed.length;
 	await ask([evalOn(tabA)]);
@@ -165,7 +165,7 @@ try {
 	await page.getByTestId('signedin-code-turn-on').click();
 	await wait(() => handed.length > before, 30000);
 	check('Turn on: the call ran and the result says it was saved', /^\[Signed-in browser, always allowed \(now saved\): running code as you on a\.test/.test(handed[before]));
-	check('the store has the code level at Always allow, and only that', same(await levels(), { reads: 'ask', changes: 'ask', code: 'allow' }) && same((await stored()).tools, { [CODE]: 'allow' }));
+	check('the store has the code level at Always allow, and only that', same(await levels(), { reads: 'ask', changes: 'ask', code: 'allow' }) && same((await stored()).levels, { [CODE]: 'allow' }) && Object.keys((await stored()).tools).length === 0);
 	await settle();
 	before = handed.length;
 	await ask([evalOn(tabB)]);
