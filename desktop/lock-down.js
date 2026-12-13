@@ -22,8 +22,9 @@ function lockDownChatWindow(webContents, session, hooks = {}) {
 	});
 	// a sandboxed frame can navigate ITSELF (will-navigate only sees the main frame): only its own inline page is allowed, and only for a direct child
 	webContents.on('will-frame-navigate', (event) => {
-		// only a DIRECT child of the chat page (a drawing's own frame) may show its inline page: a frame a drawing makes inside
-		// itself would get fresh browser classes (WebRTC) that the drawing's own page script never touched
+		// only a DIRECT child of the chat page (a drawing's own frame) may show its inline page. This is a narrowing of what a frame
+		// may navigate to; it does NOT stop a drawing's nested srcdoc or javascript: frame from running script (those loads are
+		// not reported here). That is stopped by the preload in every frame (preload.js) and by the page's policy (no 'unsafe-inline' script).
 		const direct = Boolean(event.frame) && event.frame.parent === webContents.mainFrame;
 
 		if (event.isMainFrame || (direct && isAllowedFrameUrl(event.url))) return;
@@ -36,4 +37,9 @@ function lockDownChatWindow(webContents, session, hooks = {}) {
 	trackExplainFrames(webContents);
 }
 
-module.exports = { lockDownChatWindow };
+/** True only when the message comes from the chat page's own top frame: a frame inside it (a drawing) is never "the chat". */
+function fromChatPage(win, event) {
+	return Boolean(win) && !win.isDestroyed() && event.sender === win.webContents && Boolean(event.senderFrame) && event.senderFrame === win.webContents.mainFrame;
+}
+
+module.exports = { lockDownChatWindow, fromChatPage };

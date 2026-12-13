@@ -7,9 +7,25 @@ import { sanitizeParts } from './sanitize.ts';
 /** The ONLY permission the frame gets. Never add allow-same-origin, allow-forms, allow-popups, allow-top-navigation*, allow-downloads or allow-modals. */
 export const SANDBOX_ATTR = 'allow-scripts';
 
-/** What the page may load or do: inline script and style, data images, nothing else. Written by us, first in the page. */
-export const CSP =
-	"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; frame-src 'none'; form-action 'none'";
+/**
+ * What the page may load or do: its own scripts (only those carrying this page's one-time nonce), inline style, data images,
+ * nothing else. NOT 'unsafe-inline' for script: that would also allow a `javascript:` address on a frame the page makes inside
+ * itself, whose first blank page the app cannot reach before a script runs (a way around the WebRTC removal in desktop/preload.js).
+ * Without it, a frame made inside the page inherits the policy and the browser refuses `javascript:` and inline handlers (on* attributes).
+ * Written by us, first in the page.
+ */
+export function cspFor(nonce: string): string {
+	return `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; frame-src 'none'; form-action 'none'`;
+}
+
+/** A one-time value for one page: 16 random bytes. */
+export function newNonce(): string {
+	const bytes = new Uint8Array(16);
+
+	globalThis.crypto.getRandomValues(bytes);
+
+	return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 
 /** Longest page we accept, in characters. */
 export const MAX_SOURCE_CHARS = 40_000;
@@ -24,15 +40,16 @@ export function buildSrcdoc(source: string, options: { dark?: boolean } = {}): B
 		return { ok: false, reason: `This drawing is too big to show (the limit is ${MAX_SOURCE_CHARS.toLocaleString('en-US')} characters).` };
 	}
 
-	const parts = sanitizeParts(source);
+	const nonce = newNonce();
+	const parts = sanitizeParts(source, nonce);
 	const srcdoc = [
 		'<!doctype html>',
 		'<html><head>',
-		`<meta http-equiv="Content-Security-Policy" content="${CSP}">`,
+		`<meta http-equiv="Content-Security-Policy" content="${cspFor(nonce)}">`,
 		'<meta charset="utf-8">',
 		`<style>${baseCss(options.dark === true)}</style>`,
-		`<script>${REPORTER_JS}</script>`,
-		`<script>${HELPERS_JS}</script>`,
+		`<script nonce="${nonce}">${REPORTER_JS}</script>`,
+		`<script nonce="${nonce}">${HELPERS_JS}</script>`,
 		parts.head,
 		'</head><body>',
 		parts.body,

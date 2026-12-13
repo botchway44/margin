@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { EventEmitter } = require('node:events');
-const { lockDownChatWindow } = require('../lock-down.js');
+const { fromChatPage, lockDownChatWindow } = require('../lock-down.js');
 
 function fakes() {
 	const calls = { webrtc: [], opened: [] };
@@ -37,7 +37,9 @@ test('a permission is granted to the page itself and never to a frame inside it'
 	assert.equal(calls.check(null, 'media', 'x', { isMainFrame: false }), false);
 });
 
-test('a sub-frame may only show its own inline page; the main frame is left to will-navigate', () => {
+// NOTE: this tests the narrowing rule only. In real Electron a drawing's nested srcdoc / javascript: frame is NOT reported here; the
+// preload (every frame) and the page policy stop those (explain-kill.mjs, the realm-* fixtures).
+test('a sub-frame may only show its own inline page, and only as a direct child; the main frame is left to will-navigate', () => {
 	const { webContents } = fakes();
 	const top = webContents.mainFrame ?? (webContents.mainFrame = {});
 	const child = { parent: top };
@@ -66,4 +68,16 @@ test('drawing frames are recorded for the kill', () => {
 
 	assert.ok(webContents.listenerCount('frame-created') >= 1);
 	assert.ok(webContents.listenerCount('did-start-navigation') >= 1);
+});
+
+test('a message counts as the chat only from the chat page\'s top frame, not from a frame inside it', () => {
+	const mainFrame = {};
+	const win = { isDestroyed: () => false, webContents: { mainFrame } };
+
+	assert.equal(fromChatPage(win, { sender: win.webContents, senderFrame: mainFrame }), true);
+	assert.equal(fromChatPage(win, { sender: win.webContents, senderFrame: { parent: mainFrame } }), false);
+	assert.equal(fromChatPage(win, { sender: win.webContents, senderFrame: null }), false);
+	assert.equal(fromChatPage(win, { sender: {}, senderFrame: mainFrame }), false);
+	assert.equal(fromChatPage(null, { sender: win.webContents, senderFrame: mainFrame }), false);
+	assert.equal(fromChatPage({ ...win, isDestroyed: () => true }, { sender: win.webContents, senderFrame: mainFrame }), false);
 });

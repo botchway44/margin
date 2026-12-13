@@ -65,7 +65,15 @@ async function seedChat(id, name, texts) {
 	await jpost('/api/messages/put', { docs });
 }
 const CHATS = { renamed: crypto.randomUUID(), late: crypto.randomUUID(), demo: crypto.randomUUID(), attacksA: crypto.randomUUID(), attacksB: crypto.randomUUID() };
-const REALMS = ['realm-iframe', 'realm-webkit', 'realm-srcdoc', 'realm-open', 'realm-worker'];
+// Each page tries to reach the canary from a FRESH window. What each one proves (said plainly):
+//  realm-jsurl    a frame with a javascript: address runs script in its first blank page, before the preload can strip anything: only the
+//                 page's policy (no 'unsafe-inline' for script) stops it. This is the one that exercises the policy.
+//  realm-srcdoc   a frame with its own srcdoc: runs script at once; stopped by the preload that runs in every frame (nodeIntegrationInSubFrames).
+//  realm-iframe / realm-webkit   a blank frame the page tries to reach INTO: the browser refuses (the frame has its own unique origin), so these
+//                 prove only that the page cannot borrow a fresh window's classes that way.
+//  realm-open     window.open: refused (it returns null), so nothing is created.
+//  realm-worker   a blob Worker / SharedWorker: no WebRTC there, and the policy has no worker-src (falls back to default-src 'none').
+const REALMS = ['realm-jsurl', 'realm-srcdoc', 'realm-iframe', 'realm-webkit', 'realm-open', 'realm-worker'];
 const HALF = Math.ceil(BAD.length / 2);
 const GROUPS = [BAD.slice(0, HALF), BAD.slice(HALF)];
 await seedChat(CHATS.late, 'zz-kill-late', ['A page that draws, then freezes.\n\n' + fence(fs.readFileSync(path.join(PAGES, '../e2e/late-loop.html'), 'utf8'))]);
@@ -95,6 +103,22 @@ try {
 	const alive = async () => (await js('1 + 1')) === 2 && (await inApp(app, 'return main.webContents.isCrashed();')) === false;
 	const windows = () => inApp(app, 'return all.length;');
 	const base = await windows();
+
+	// ---- 0. POSITIVE CONTROL: the same TURN page in a plain window of this Electron (no lock-down, no preload) must reach the canary
+	{
+		const control = fs.readFileSync(path.join(PAGES, 'bad-turn.html'), 'utf8');
+		const before = tcpHits.length;
+
+		await inApp(app, `
+			const c = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
+			await c.loadURL('data:text/html,' + encodeURIComponent('<!doctype html><title>control</title>' + a[0]));
+			globalThis.__control = c;
+			return 1;`, fill(control));
+		await sleep(3000);
+		await inApp(app, 'if (globalThis.__control) { globalThis.__control.destroy(); globalThis.__control = null; } return 1;');
+		check(`0: positive control: the same TURN page in a plain window DOES reach the TCP canary (${tcpHits.length - before} new), so a 0 elsewhere means something`, tcpHits.length - before > 0);
+		tcpHits.length = 0;
+	}
 
 	// ---- 1. the late freeze
 	await goto(CHATS.late);

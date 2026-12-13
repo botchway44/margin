@@ -1,4 +1,4 @@
-import { buildSrcdoc,CSP, MAX_SOURCE_CHARS, SANDBOX_ATTR } from '#lib/explain/sandbox.ts';
+import { buildSrcdoc,cspFor, MAX_SOURCE_CHARS, SANDBOX_ATTR } from '#lib/explain/sandbox.ts';
 import { readdirSync,readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -21,20 +21,48 @@ describe('the box itself', () => {
 	});
 
 	it('has the exact content security policy', () => {
-		expect(CSP).toBe(
-			"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; frame-src 'none'; form-action 'none'"
+		expect(cspFor('abc')).toBe(
+			"default-src 'none'; script-src 'nonce-abc'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; frame-src 'none'; form-action 'none'"
 		);
+	});
+
+	it('never allows inline script by address or handler: no unsafe-inline for scripts', () => {
+		expect(cspFor('abc')).not.toMatch(/script-src[^;]*unsafe-inline/);
+		expect(cspFor('abc')).not.toContain('unsafe-eval');
 	});
 });
 
 describe('the page we build around the model text', () => {
 	it('starts with our policy, before any model text', () => {
 		const html = srcdocOf('<div id="model-text">hello</div><script>var x = 1;</script>');
+		const nonce = /script-src 'nonce-([0-9a-f]{32})'/.exec(html)?.[1] ?? '';
+		const CSP = cspFor(nonce);
+
+		expect(nonce).toHaveLength(32);
 
 		expect(html.startsWith('<!doctype html>')).toBe(true);
 		expect(html.indexOf(`content="${CSP}"`)).toBeGreaterThan(-1);
 		expect(html.indexOf(`content="${CSP}"`)).toBeLessThan(html.indexOf('model-text'));
 		expect(html.indexOf(`content="${CSP}"`)).toBeLessThan(html.indexOf('var x = 1;'));
+	});
+
+	it('puts the page nonce on every script, ours and the model\'s, and nowhere else; a nonce the model wrote is replaced', () => {
+		const html = srcdocOf('<div onclick="x()" id="a" onmouseover="y()">hi</div><button onclick="z()">go</button><script nonce="stolen">var x = 1;</script><p nonce="q">t</p>');
+		const nonce = /script-src 'nonce-([0-9a-f]{32})'/.exec(html)?.[1] ?? '';
+		const scripts = html.match(/<script[^>]*>/gi) ?? [];
+
+		expect(scripts.length).toBeGreaterThanOrEqual(3);
+		for (const tag of scripts) expect(tag).toBe(`<script nonce="${nonce}">`);
+		expect(html).not.toContain('stolen');
+		expect(html).not.toMatch(/\son[a-z]+=/i);
+		expect(html).not.toContain('nonce="q"');
+	});
+
+	it('uses a new nonce for every page', () => {
+		const a = /nonce-([0-9a-f]{32})/.exec(srcdocOf('<p>1</p><p>2</p><p>3</p>'))?.[1];
+		const b = /nonce-([0-9a-f]{32})/.exec(srcdocOf('<p>1</p><p>2</p><p>3</p>'))?.[1];
+
+		expect(a).not.toBe(b);
 	});
 
 	it('has one http-equiv, ours', () => {

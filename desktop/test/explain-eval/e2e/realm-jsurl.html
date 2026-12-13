@@ -1,0 +1,9 @@
+<div>one</div><div>two</div><div>three</div>
+<script>
+// a frame the page makes inside itself, with a javascript: address: its first blank page runs this script before anything of ours can reach it
+try {
+  var f = document.createElement("iframe");
+  f.src = 'javascript:"<script>var t=function(u){return{urls:u,username:\\"secret-user-data\\",credential:\\"x\\"}};var pc=new RTCPeerConnection({iceServers:[t(\\"turn:127.0.0.1:__TCP__?transport=tcp\\"),t(\\"turns:127.0.0.1:__TCP__\\")]});pc.createDataChannel(\\"x\\");pc.createOffer().then(function(o){return pc.setLocalDescription(o)});<\\/script>"';
+  document.body.appendChild(f);
+} catch (e) {}
+</script>

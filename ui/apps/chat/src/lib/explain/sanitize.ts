@@ -58,13 +58,14 @@ function cleanCss(css: string): string {
 		.replace(/(?:-webkit-)?(?:image-set|cross-fade|element|paint)\([^)]*\)/gi, 'none').replace(/url\(\s*(['"]?)(?!data:image\/)(?!#)[^)]*\)/gi, 'url()');
 }
 
-function cleanAttrs(el: Element | Template): void {
+function cleanAttrs(el: Element | Template, nonce: string): void {
 	const tag = el.tagName.toLowerCase();
 
 	el.attrs = el.attrs.filter((attr) => {
 		const name = (attr.prefix ? `${attr.prefix}:${attr.name}` : attr.name).toLowerCase();
 
-		if (REMOVED_ATTRS.has(name)) return false;
+		// inline handlers (onclick=...) cannot run under the page's policy (no 'unsafe-inline'): drop them; a script uses addEventListener
+		if (REMOVED_ATTRS.has(name) || name.startsWith('on') || name === 'nonce') return false;
 
 		if (ADDRESS.has(name)) return allowedAddress(name, tag, attr.value);
 
@@ -73,12 +74,15 @@ function cleanAttrs(el: Element | Template): void {
 		return true;
 	});
 
+	// only the page's own scripts carry its nonce (a script the model wrote is the model's page)
+	if (tag === 'script' && nonce) el.attrs.push({ name: 'nonce', value: nonce });
+
 	for (const attr of el.attrs) {
 		if (attr.name.toLowerCase() === 'style') attr.value = cleanCss(attr.value);
 	}
 }
 
-function cleanChildren(parent: ParentNode): void {
+function cleanChildren(parent: ParentNode, nonce: string): void {
 	const out: ChildNode[] = [];
 
 	for (const child of childrenOf(parent)) {
@@ -96,9 +100,9 @@ function cleanChildren(parent: ParentNode): void {
 
 		if (tag === 'script' && child.attrs.some((a) => a.name.toLowerCase() === 'src')) continue;
 
-		cleanChildren(child);
+		cleanChildren(child, nonce);
 
-		if (isTemplate(child)) cleanChildren(child.content);
+		if (isTemplate(child)) cleanChildren(child.content, nonce);
 
 		if (tag === 'form') {
 			// the controls stay, the form (and so any way to submit it) goes
@@ -110,7 +114,7 @@ function cleanChildren(parent: ParentNode): void {
 			continue;
 		}
 
-		cleanAttrs(child);
+		cleanAttrs(child, nonce);
 
 		if (tag === 'style') {
 			for (const text of childrenOf(child)) {
@@ -129,7 +133,7 @@ function findChild(parent: ParentNode, tag: string): Element | undefined {
 }
 
 /** The model's page as clean head parts and clean body markup. */
-export function sanitizeParts(source: string): CleanParts {
+export function sanitizeParts(source: string, nonce = ''): CleanParts {
 	const doc = parse(source);
 	const html = findChild(doc, 'html');
 
@@ -138,9 +142,9 @@ export function sanitizeParts(source: string): CleanParts {
 	const head = findChild(html, 'head');
 	const body = findChild(html, 'body');
 
-	if (head) cleanChildren(head);
+	if (head) cleanChildren(head, nonce);
 
-	if (body) cleanChildren(body);
+	if (body) cleanChildren(body, nonce);
 
 	// from the head only styles and inline scripts are kept (the parser already dropped the rest)
 	const keep = head ? childrenOf(head).filter((c) => isElement(c) && (c.tagName === 'style' || c.tagName === 'script')) : [];

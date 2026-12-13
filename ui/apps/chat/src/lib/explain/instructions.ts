@@ -8,7 +8,7 @@ export const EXPLAIN_INSTRUCTIONS = [
 	'Interactive drawings.',
 	`Only when the person asks to see, try or explore something, or a control would teach it much better than words, answer with ONE small page in a fenced block: ${FENCE}${EXPLAIN_LANGUAGE}. Otherwise answer in words. Say one sentence in words before the block.`,
 	'The page runs in a locked box: no internet (no links, fonts, scripts, images or fetch; use only what you write), no forms, no popups. It is checked before it is shown; if it fails you get the error text and may write it again.',
-	'Keep it small: under 120 lines, plain HTML, inline <style> and <script>, at least 3 visible things, nothing that runs forever.',
+	'Keep it small: under 120 lines, plain HTML, inline <style> and <script> (no onclick= or other on... attributes in the markup: they are dropped, use addEventListener in the script), at least 3 visible things, nothing that runs forever.',
 	'Ready-made helpers (already loaded, use them instead of writing your own):',
 	'- slider(label, min, max, step, onChange, initial): adds a slider, calls onChange(number) at once and on every move.',
 	'- chart(id, series): draws lines into an <svg id="..."> (made if missing). series = [{label, points: [[x, y], ...]}]. Call it again to redraw.',

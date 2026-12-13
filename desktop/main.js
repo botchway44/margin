@@ -29,7 +29,7 @@ const { expectedBuildId, restartFailureText, staleDialogOptions, verifiedModelPi
 const { startRoute, modelPortAnswer, inApplications, shouldCheckHelpers } = require('./firstrun/gate');
 const { startFirstRun } = require('./firstrun/bridge');
 const { killExplainFrame } = require('./explain-kill');
-const { lockDownChatWindow } = require('./lock-down');
+const { fromChatPage, lockDownChatWindow } = require('./lock-down');
 const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, checkSetup } = require('./lib');
 const { startStatus, checkHelpers, lastLine, failureText, PRIVACY_SETTINGS_URL } = require('./startup');
 
@@ -502,7 +502,7 @@ async function pickFolder(options) {
 }
 
 
-const fromChat = (event) => win && !win.isDestroyed() && event.sender === win.webContents;
+const fromChat = (event) => fromChatPage(win, event);
 
 // the folder handlers answer the chat window only, like every other handler here
 ipcMain.handle('desktop:explain-kill', (event, name) => (fromChat(event) ? killExplainFrame(event, name) : { ok: false, reason: 'not the chat page' }));
