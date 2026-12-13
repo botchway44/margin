@@ -8,9 +8,11 @@ health (model_retry.py, which wraps model_health.py).
   no-model      there is no model file anywhere Margin looks, and none was ever chosen
   missing-file  MODEL_FILE names a file that is gone, and no other model file can take its place
   failing       alive but every request fails (the existing Home line and Restart stay as they are)
-  down          nothing answers. `gaveUp` is true once Margin has stopped retrying: only then does the page ask the person to set up a model
+  down          nothing answers. This says nothing about WHY: the person may have stopped the model on purpose (Systems > Chat model > Stop), and the store's retry
+                countdown cannot tell that from a model that will not start. `gaveUp` is only that countdown; the page asks the desktop app (whose watchdog knows)
+                before it shows "The chat model will not start", and the browser, which has no desktop app, never shows it
 
-`words` is the plain sentence for the page; `gaveUp` and `retry` are there so the page never decides this itself.
+`words` is the plain sentence for the page; `gaveUp` and `retry` are the store's own retry countdown, informational only.
 The file search is cached for a few seconds: the page asks every few seconds and the folders can be large.
 """
 
@@ -46,7 +48,7 @@ def _walk(folder: Path, depth: int = MAX_DEPTH) -> list[Path]:
     """Chat-model files under a folder, links followed, vision, drafter and later shards left out, sorted the way run.sh sorts (by bytes of the path)."""
     found: list[Path] = []
     for root, dirs, names in os.walk(folder, followlinks=True):
-        if len(Path(root).relative_to(folder).parts) >= depth:
+        if len(Path(root).relative_to(folder).parts) + 1 >= depth:  # files here are `parts + 1` deep: find -maxdepth 5 reaches four folders down, no further
             dirs[:] = []
         for name in names:
             if name.lower().endswith(".gguf") and not _EXTRA.search(name) and not _later_shard(name):
@@ -131,5 +133,4 @@ class ModelsState:
             return {**base, "state": state, "words": WORDS[state], "gaveUp": False}
         if health["state"] == "failing":
             return {**base, "state": "failing", "words": "", "gaveUp": False}
-        gave_up = phase == "gave_up"
-        return {**base, "state": "down", "words": WORDS["down"] if gave_up else "", "gaveUp": gave_up}
+        return {**base, "state": "down", "words": WORDS["down"], "gaveUp": phase == "gave_up"}  # whether to SHOW it is the desktop watchdog's call, never this countdown's

@@ -20,7 +20,7 @@ const { createScheduleController } = require('./schedule/controller');
 const { createSignedInBridge } = require('./schedule/bridge');
 const { createGoogleController } = require('./google/controller');
 const { createServicesController, fromPage } = require('./services/controller');
-const { createServiceKeeper } = require('./store-keeper');
+const { createServiceKeeper, watchdogGaveUp } = require('./store-keeper');
 const { dataDir } = require('./datadir');
 const { postWorkspace } = require('./store-token');
 const { linkFromArgv, parseLink } = require('./deeplink');
@@ -437,7 +437,7 @@ async function createWindow() {
 		}
 		if (url === 'margin://choose') { // "Choose another model" on a failure screen: the first-run chooser, starting again from the choice (nothing from the page is used)
 			event.preventDefault();
-			void chooseModel('start-failed');
+			void chooseModel('start-failed'); // (never rejects)
 
 			return;
 		}
@@ -504,13 +504,14 @@ async function startUp() {
  * The first-run page in the main window: the ONE chooser, for first run and for "Set up a model" / "Choose another model" when no model works.
  * `chooseAgain`: the model that was set up will not start or its file is gone, so the store goes back to choosing first (files already downloaded stay).
  */
-async function startChooser({ chooseAgain = false } = {}) {
+async function startChooser({ chooseAgain = false, canLeave = false } = {}) {
 	waitRun++; // an older wait for the model ends here
 	firstRun?.stop();
 	storeKeeper.watch(); // the store can die while the person waits: it comes back (and the downloads carry on) like in the chat
-	if (chooseAgain) modelKeeper.stop(); // a model that keeps failing is not restarted behind the chooser; openChat watches again
+	if (chooseAgain) { modelWasWatched = modelKeeper.watching(); modelKeeper.stop(); } // a model that keeps failing is not restarted behind the chooser; openChat (or Back to Margin) watches again
 	firstRun = await startFirstRun({
 		chooseAgain,
+		canLeave, onLeave: leaveChooser,
 		win, dataDir: DATA, storeUrl: STORE_URL, uiUrl: UI_URL, app, dialog, packaged: isPackagedApp(app), log, modelTimeoutMs: READY_TIMEOUT_MS,
 		keepStore: () => storeKeeper.ensure(),
 		// quiet: this app's first-run page stays up (the control panel's loading screen and its reload of the chat would replace it and load the chat twice)
@@ -522,10 +523,26 @@ async function startChooser({ chooseAgain = false } = {}) {
 }
 
 /** Open the chooser because no model works (B4, B6, B8 of docs/plans/change-model.md). `why` is one of a fixed few words, only ever logged. */
-async function chooseModel(why) {
-	if (!win || win.isDestroyed()) return;
+let choosing = null;
+let modelWasWatched = true; // whether the model keeper was running when the chooser opened (Back to Margin puts it back the way it was)
+
+/** Single flight: a second click on "Choose another model" while the chooser is loading is the same open, not a second one (and never an unhandled rejection). */
+function chooseModel(why, { canLeave = false } = {}) {
+	if (!win || win.isDestroyed()) return Promise.resolve();
+	if (choosing) return choosing;
 	log(`chooser: opened (${why})`);
-	await startChooser({ chooseAgain: true });
+	choosing = startChooser({ chooseAgain: true, canLeave }).catch((error) => log(`chooser: ${error?.message || error}`)).finally(() => { choosing = null; });
+
+	return choosing;
+}
+
+/** "Back to Margin" on a chooser that was opened from the chat: the chat again, with the model keeper as it was. Nothing in server.env or the model files changes. */
+async function leaveChooser() {
+	if (!win || win.isDestroyed()) return;
+	log('chooser: back to the chat');
+	if ((await probe(`${UI_URL}/health`)) === 'down') { await startUp(); return; } // nothing serves the chat page: the normal start (its waiting and failure screens)
+	await openChat();
+	if (!modelWasWatched) modelKeeper.stop();
 }
 
 /** The model and the store answer: show the chat. */
@@ -566,10 +583,14 @@ ipcMain.handle('desktop:firstrun', (event, action, arg) => (firstRun ? firstRun.
 const CHOOSER_REASONS = ['no-model', 'missing-file', 'down'];
 
 ipcMain.handle('desktop:models', async (event, action, args) => {
-	if (!fromChat(event) || action !== 'openChooser') return { ok: false, error: 'not allowed' };
+	if (!fromChat(event)) return { ok: false, error: 'not allowed' };
+	// Did the desktop watchdog stop restarting the model, AND is the model one the person wants running? A model stopped on purpose (Systems > Chat model > Stop) is
+	// never "will not start": the store's own retry countdown cannot tell the two apart, so the page asks here before it says so.
+	if (action === 'gaveUp') return { gaveUp: watchdogGaveUp({ keeper: modelKeeper, wanted: () => Boolean(services?.partWanted('model')), quitting }) };
+	if (action !== 'openChooser') return { ok: false, error: 'not allowed' };
 	const reason = CHOOSER_REASONS.includes(args?.reason) ? args.reason : 'no-model';
 
-	await chooseModel(reason);
+	await chooseModel(reason, { canLeave: true });
 
 	return { ok: true };
 });
@@ -722,7 +743,7 @@ if (!single) {
 
 		if (startLink) pendingHash = parseLink(startLink); // the first load of the page starts on the item (a route set after the load loses to the app's own redirect to Home)
 		// For the end-to-end test only: lets a script drive the same functions the menu uses (set BEFORE the window starts up, which can wait for the model for minutes).
-		global.__desktop = { showChooseLink, openLink, checkStoreBuild, agentBrowser, computerControl, scheduleJobs, signedInBridge, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
+		global.__desktop = { showChooseLink, chooseModel, keepers: () => ({ model: modelKeeper?.watching(), store: storeKeeper?.watching(), modelGaveUp: modelKeeper?.gaveUp() }), openLink, checkStoreBuild, agentBrowser, computerControl, scheduleJobs, signedInBridge, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
 		await createWindow();
 		if (requested) await setWorkspace(requested).catch((e) => dialog.showErrorBox('Could not open that folder', String(e.message || e)));
 

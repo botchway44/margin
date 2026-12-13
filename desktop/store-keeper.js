@@ -45,7 +45,7 @@ function createServiceKeeper({ label, probe, start, wanted = () => true, log, on
 		},
 		async tick() {
 			if (starting || !wanted()) return;
-			if ((await probe()) !== 'down') { fails = 0; episodeHandled = false; return; }
+			if ((await probe()) !== 'down') { fails = 0; episodeHandled = false; gaveUp = false; return; }
 			if (now() - startedAt < graceMs) return; // just started: still loading
 			fails++;
 			if (fails < FAILS_NEEDED || episodeHandled) return;
@@ -64,9 +64,20 @@ function createServiceKeeper({ label, probe, start, wanted = () => true, log, on
 			episodeHandled = false; // a start that worked ends the episode (it may die again at once); one that failed is retried after 3 more refused checks, both bounded by the cap
 		},
 		starting: () => starting !== null,
+		/** true from the moment the watchdog stopped restarting until the service answers again (the page asks this before it says "will not start") */
+		gaveUp: () => gaveUp,
+		watching: () => timer !== null,
 		watch() { if (!timer) { timer = setInterval(() => void this.tick(), intervalMs); timer.unref?.(); } },
 		stop() { if (timer) clearInterval(timer); timer = null; }
 	};
 }
 
-module.exports = { createServiceKeeper, FAILS_NEEDED, MAX_RESTARTS, WINDOW_MS };
+/**
+ * "Will not start" is the watchdog's word and nobody else's: it gave up restarting AND the person still wants the service running (they did not press Stop).
+ * The chat page asks this before it says "The chat model will not start" (C-333): the store's own retry countdown also runs for a model stopped on purpose.
+ */
+function watchdogGaveUp({ keeper, wanted, quitting = false }) {
+	return Boolean(keeper && !quitting && wanted() && keeper.gaveUp());
+}
+
+module.exports = { watchdogGaveUp, createServiceKeeper, FAILS_NEEDED, MAX_RESTARTS, WINDOW_MS };

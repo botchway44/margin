@@ -1,7 +1,8 @@
 // C-333 S1 (docs/plans/change-model.md 3.7), real Electron: when no chat model works, Home, New chat and the chat box say ONE sentence with ONE button
 // "Set up a model", and the button opens the same chooser as first run, which downloads a model and opens the chat.
 //   1. no model file anywhere and the model server gone ("no-model", at once)   2. after the chooser: download, model starts, chat opens, no notice
-//   3. the model dies and Margin gives up restarting it (B8, "down" after retries: about 80 s)
+//   3. a model the person stopped never shows the notice; a model that dies and the desktop watchdog gives up on does (B8)
+//   0. "Back to Margin" on a chooser opened from the chat; a double open is one open
 // REAL store (python, :18861), a fake model server that serves a COPY of the built page (:18862), a fake run.sh, a fake Hugging Face with tiny files. Throwaway
 // HOME, data folder and profile; never 8123/8124, never ~/.margin, never a real model. Needs the page built (cd ui/apps/chat && npm run build).
 import { electron } from './helpers/launch.mjs';
@@ -40,6 +41,27 @@ try {
 	check('the store says ok while the model answers', (await state()).state === 'ok');
 	await hash('#/');
 	check('POSITIVE CONTROL: with a model that answers, New chat has its chat box and no notice', Boolean(await wait(async () => (await formCount()) === 1, 20000)) && (await noticeCount()) === 0);
+
+	// ---- 0. "Back to Margin": a chooser opened from the chat has a way back, and a double click opens it once
+	const keepersBefore = await app.evaluate(() => global.__desktop.keepers());
+	const logText = () => fs.readFileSync(path.join(world.data, 'logs', 'desktop.log'), 'utf8');
+	const opens = () => logText().split('\n').filter((l) => l.includes('chooser: opened (back-test)')).length;
+	const both = await app.evaluate(() => Promise.all([global.__desktop.chooseModel('back-test', { canLeave: true }), global.__desktop.chooseModel('back-test', { canLeave: true })]).then(() => 'both settled', (e) => `rejected: ${e}`));
+	check(`a second open while the first loads is the same open (no rejection: ${both}; opened ${opens()} time)`, both === 'both settled' && opens() === 1);
+	check('the chooser opened from the chat shows "Back to Margin"', Boolean(await wait(async () => page.url().endsWith('/firstrun/firstrun.html') && (await q('firstrun-leave').isVisible().catch(() => false)), 30000)));
+	for (const width of WIDTHS) {
+		await size(width);
+		const leave = await q('firstrun-leave').boundingBox();
+		check(`Back to Margin@${width}: no overflow, in view${width <= 768 ? ', 44px tall (' + Math.round(leave.height) + ')' : ''}`, (await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)) && leave.x >= 0 && leave.x + leave.width <= width && (width > 768 || leave.height >= 43.5));
+	}
+	await size(1440);
+	await q('firstrun-leave').focus();
+	await page.keyboard.press('Enter'); // a keyboard works it too
+	check('Back to Margin shows the chat again (the page served by the model)', Boolean(await wait(async () => page.url().startsWith(UI), 30000)));
+	check('the model keeper is as it was before the chooser opened', JSON.stringify(await app.evaluate(() => global.__desktop.keepers())) === JSON.stringify(keepersBefore));
+	check('nothing changed on disk: server.env still names no model', !fs.existsSync(path.join(world.data, 'server.env')) || !/MODEL_FILE/.test(fs.readFileSync(path.join(world.data, 'server.env'), 'utf8')));
+	await hash('#/');
+	check('after Back the chat box is there and there is no notice', Boolean(await wait(async () => (await formCount()) === 1, 20000)) && (await noticeCount()) === 0);
 
 	// ---- 1. the model is gone and there is no model file anywhere: the store says "no-model"
 	world.blockModel(true); // the real run.sh cannot start a model that does not exist either
@@ -86,13 +108,21 @@ try {
 	await sleep(6000); // two polls of the store
 	check('Home: no notice while the model answers', (await noticeCount()) === 0);
 
-	// ---- 3. B8: the model dies, Margin restarts it three times and gives up: "down", then the notice
+	// ---- 3a. the person STOPS the model on purpose (Systems > Chat model > Stop): minutes later still no notice and the chat box stays (the store's own countdown says "gave up" after about 70 s)
+	await app.evaluate(() => global.__desktop.services.run('stop', { name: 'model' })).catch(() => {}); // the fake model is not a real llama-server, so the stop itself may be refused; the person's wish is what counts
 	world.blockModel(true);
 	world.killModel();
-	const first = await state();
-	check(`while Margin is still trying, the store says "${first.state}" with gaveUp=false: no notice yet`, first.gaveUp === false && (await noticeCount()) === 0);
-	check('after the retries the store says down with gaveUp=true (about 70 s)', Boolean(await wait(async () => { const s = await state(); return s.state === 'down' && s.gaveUp === true; }, 150000)));
-	check('Home shows the notice "The chat model will not start."', Boolean(await wait(async () => (await noticeCount()) === 1, 20000)) && (await q('model-setup-words').innerText()) === 'The chat model will not start.');
+	await hash('#/');
+	check('the store, counting on its own, says down and gaveUp (about 70 s): that alone must not show the notice', Boolean(await wait(async () => { const s = await state(); return s.state === 'down' && s.gaveUp === true; }, 150000)));
+	await sleep(25000); // well past the page's polls
+	check('stopped on purpose: no notice and the chat box is still there', (await noticeCount()) === 0 && (await formCount()) === 1);
+	check('the desktop says its watchdog has NOT given up on a model the person stopped', (await page.evaluate(() => window.desktop.models.gaveUp())).gaveUp === false);
+
+	// ---- 3b. B8: the person starts it again, it dies, Margin restarts it three times and gives up: "down", then the notice
+	await app.evaluate(() => global.__desktop.services.run('start', { name: 'model' })).catch(() => {});
+	check('while the watchdog is still trying: no notice yet', (await noticeCount()) === 0);
+	check('the desktop watchdog gives up on a model the person wants running', Boolean(await wait(async () => (await page.evaluate(() => window.desktop.models.gaveUp())).gaveUp === true, 150000)));
+	check('Home shows the notice "The chat model will not start."', Boolean(await wait(async () => (await noticeCount()) === 1, 60000)) && (await q('model-setup-words').innerText()) === 'The chat model will not start.');
 	await hash('#/');
 	check('New chat: the chat box is replaced', Boolean(await wait(async () => (await noticeCount()) === 1, 20000)) && (await formCount()) === 0);
 	for (const width of [1440, 390]) {

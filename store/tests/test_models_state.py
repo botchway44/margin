@@ -113,10 +113,12 @@ def test_failing_keeps_the_existing_home_line(mac: Mac) -> None:
     assert got["state"] == "failing" and got["words"] == ""
 
 
-def test_down_while_retries_run_says_nothing_and_after_giving_up_asks_for_a_model(mac: Mac) -> None:
+def test_down_carries_the_sentence_and_the_countdown_but_the_store_never_decides_to_show_it(mac: Mac) -> None:
+    """Whether "will not start" is SHOWN belongs to the desktop watchdog (a model stopped on purpose also counts down). The store reports `down` and its own
+    retry countdown as information; ui/apps/chat/tests/unit/models-state.test.ts proves the page needs the desktop's word as well."""
     gguf(mac.data / "models" / "a.gguf")
     trying = mac.state(health("down", "retrying"))
-    assert trying["state"] == "down" and trying["gaveUp"] is False and trying["words"] == ""
+    assert trying["state"] == "down" and trying["gaveUp"] is False
     gave_up = mac.state(health("down", "gave_up"))
     assert gave_up["state"] == "down" and gave_up["gaveUp"] is True
     assert gave_up["words"] == "The chat model will not start."

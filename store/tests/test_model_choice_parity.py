@@ -115,7 +115,20 @@ def upper_case_first_shard_is_picked(home: Path, data: Path) -> str:
     return ""
 
 
+def four_folders_down_is_found(home: Path, data: Path) -> str:
+    gguf(data / "models" / "a" / "b" / "c" / "d" / "deep4.gguf")  # find -maxdepth 5: the file is at depth 5
+    return ""
+
+
+def five_folders_down_is_not_found(home: Path, data: Path) -> str:
+    gguf(data / "models" / "a" / "b" / "c" / "d" / "e" / "too-deep.gguf")  # depth 6: all three leave it out and fall through
+    gguf(home / ".lmstudio" / "models" / "x.gguf")
+    return ""
+
+
 CASES: list[Setup] = [
+    four_folders_down_is_found,
+    five_folders_down_is_not_found,
     last_line_without_newline,
     upper_case_later_shard_is_never_first,
     upper_case_first_shard_is_picked,
@@ -135,6 +148,8 @@ CASES: list[Setup] = [
 
 # What both must pick, where the case is about a rule and not only about agreeing (the file name, not the whole path).
 EXPECTED = {
+    "four_folders_down_is_found": "deep4.gguf",
+    "five_folders_down_is_not_found": "x.gguf",
     "last_line_without_newline": "mine.gguf",
     "upper_case_later_shard_is_never_first": "z.gguf",
     "upper_case_first_shard_is_picked": "a-00001-OF-00003.GGUF",

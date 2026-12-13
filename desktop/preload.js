@@ -37,7 +37,7 @@ contextBridge.exposeInMainWorld('desktop', {
 	// the person chose "Pin Selected Words" in the browser's right-click menu: { text, url, title } (desktop/browser/pin-words.js)
 	onPinWords: (callback) => ipcRenderer.on('browser:pin-words', (_event, words) => callback(words)),
 	// the chat page asks for the model chooser (the same page first run shows) when there is no model that works: openChooser({ reason: 'no-model' | 'missing-file' | 'down' }). desktop/main.js checks who asks and what.
-	models: { openChooser: (args) => ipcRenderer.invoke('desktop:models', 'openChooser', args) },
+	models: { openChooser: (args) => ipcRenderer.invoke('desktop:models', 'openChooser', args), gaveUp: () => ipcRenderer.invoke('desktop:models', 'gaveUp') },
 	// the control panel (desktop/services/controller.js): status, and start/stop/restart of the store, model, sandbox
 	services: { run: (action, args) => ipcRenderer.invoke('desktop:services', action, args) },
 	// model setup, ONLY on the first-run page: what to show, and the person's clicks. `go` is every click that only changes the screen

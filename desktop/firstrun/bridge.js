@@ -12,7 +12,7 @@ const MOVES = ['continue', 'tryAgain', 'chooseAnother', 'chooseSmaller', 'back',
 const TICK_MS = 1500;
 
 /**
- * startFirstRun({ chooseAgain?, probe?, restartModel?, win, dataDir, storeUrl, uiUrl, keepStore, keepModel, dialog, app, packaged, openLog, onReady, log, modelTimeoutMs })
+ * startFirstRun({ chooseAgain?, canLeave?, onLeave?, probe?, restartModel?, win, dataDir, storeUrl, uiUrl, keepStore, keepModel, dialog, app, packaged, openLog, onReady, log, modelTimeoutMs })
  * keepStore()/keepModel(): start that service alone (ONLY=store / ONLY=model run.sh). onReady(): the chat model answers; main opens the chat.
  * Returns { handle(event, action, arg), stop() }.
  */
@@ -65,6 +65,14 @@ async function startFirstRun(deps) {
 		async handle(event, action, arg) {
 			if (win.isDestroyed() || event.sender !== win.webContents || !isFirstRunUrl(event.sender.getURL())) return null;
 			if (action === 'state') return driver.state();
+			if (action === 'canLeave') return deps.canLeave === true && typeof deps.onLeave === 'function'; // only a chooser opened from the chat has a way back to it
+			if (action === 'leave') {
+				if (deps.canLeave !== true || typeof deps.onLeave !== 'function') return { ok: false, error: 'not allowed' };
+				stop();
+				await deps.onLeave();
+
+				return { ok: true };
+			}
 			if (!ACTIONS.includes(action) && !MOVES.includes(action)) return { ok: false, error: 'not allowed' };
 
 			return driver.run(action, typeof arg === 'string' ? arg : undefined);

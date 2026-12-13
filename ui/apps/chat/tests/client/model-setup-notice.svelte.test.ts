@@ -20,7 +20,7 @@ function storeSays(body: ModelsState) {
 afterEach(() => {
 	vi.unstubAllGlobals();
 	window.desktop = undefined;
-	modelsStateStore.current = null;
+	modelsStateStore.reset();
 });
 
 describe('ModelSetupNotice (C-333)', () => {
@@ -28,7 +28,7 @@ describe('ModelSetupNotice (C-333)', () => {
 		it(`${reason}: one sentence, one button, and the button opens the chooser with that reason`, async () => {
 			const openChooser = vi.fn().mockResolvedValue({ ok: true });
 
-			window.desktop = { models: { openChooser } };
+			window.desktop = { models: { gaveUp: vi.fn().mockResolvedValue({ gaveUp: reason === 'down' }), openChooser } };
 			storeSays({ gaveUp: reason === 'down', state: reason, words: WORDS[reason] });
 			const screen = render(ModelSetupNotice);
 
@@ -43,7 +43,7 @@ describe('ModelSetupNotice (C-333)', () => {
 	}
 
 	it('says so when the chooser could not open, and the button stays', async () => {
-		window.desktop = { models: { openChooser: vi.fn().mockResolvedValue({ ok: false }) } };
+		window.desktop = { models: { gaveUp: vi.fn().mockResolvedValue({ gaveUp: false }), openChooser: vi.fn().mockResolvedValue({ ok: false }) } };
 		storeSays({ gaveUp: false, state: 'no-model', words: WORDS['no-model'] });
 		const screen = render(ModelSetupNotice);
 
@@ -64,21 +64,23 @@ describe('ModelSetupNotice (C-333)', () => {
 
 	for (const state of ['ok', 'loading', 'failing'] as const) {
 		it(`nothing is drawn while the model is ${state}`, async () => {
+			window.desktop = { models: { gaveUp: vi.fn().mockResolvedValue({ gaveUp: true }), openChooser: vi.fn() } };
 			storeSays({ gaveUp: true, state, words: '' });
 			const screen = render(ModelSetupNotice);
 
+			await expect.poll(() => modelsStateStore.current?.state).toBe(state); // the store has answered: now there is something to be absent
 			await tick();
-			await new Promise((resolve) => setTimeout(resolve, 100));
 			expect(screen.container.querySelector('[data-testid="model-setup-notice"]')).toBeNull();
 		});
 	}
 
-	it('down while Margin is still retrying draws nothing: Home keeps its own line', async () => {
-		storeSays({ gaveUp: false, state: 'down', words: '' });
+	it('down draws nothing unless the desktop says its watchdog gave up (a model stopped on purpose is down too)', async () => {
+		window.desktop = { models: { gaveUp: vi.fn().mockResolvedValue({ gaveUp: false }), openChooser: vi.fn() } };
+		storeSays({ gaveUp: true, state: 'down', words: 'The chat model will not start.' });
 		const screen = render(ModelSetupNotice);
 
+		await expect.poll(() => modelsStateStore.current?.state).toBe('down');
 		await tick();
-		await new Promise((resolve) => setTimeout(resolve, 100));
 		expect(screen.container.querySelector('[data-testid="model-setup-notice"]')).toBeNull();
 	});
 });

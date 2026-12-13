@@ -123,6 +123,15 @@ async function refresh() {
 	if (state) render(state);
 }
 
+// "Back to Margin": only on a chooser that was opened from the chat (the main process says so); one plain control, no change to files
+void (async () => {
+	const b = bridge();
+
+	if (!b || (await b.go('canLeave')) !== true) return;
+	el('leave').hidden = false;
+	el('leave-button').addEventListener('click', () => void b.go('leave'));
+})();
+
 window.firstrunRender = render; // (and window.firstrunFreeze = true stops the refresh) lets a test draw a screen the machine cannot reach on this Mac (for example "move to Applications")
 void refresh();
 setInterval(() => void refresh(), 1000);
