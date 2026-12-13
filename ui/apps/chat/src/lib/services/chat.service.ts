@@ -6,6 +6,7 @@
  * warming. No reactive state; consumed by chatStore and its managers.
  */
 
+import { EXPLAIN_INSTRUCTIONS } from '../explain/instructions';
 import { dropIncompleteToolCalls } from '../utils/incomplete-tool-calls';
 import { defaultPrinciplesText, learningFolderText, learningMemoryText } from './learning-memory';
 import { foldPinNotes, heldPinsBlock } from './pins.service';
@@ -151,6 +152,7 @@ export function notePartsFor(
 	const fallback = defaultPrinciplesText();
 
 	return promptNoteParts({
+		explain: EXPLAIN_INSTRUCTIONS,
 		fallback,
 		folder: learningFolderText(convId),
 		google,

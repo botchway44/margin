@@ -1,0 +1,23 @@
+<h3>Moving average</h3>
+<p>Each dot is one day. The line is the average of the last few days. Drag the slider to change how many days are averaged: a bigger number gives a smoother line.</p>
+<div id="controls"></div>
+<svg id="plot"></svg>
+<p>Days averaged: <b id="days">3</b>. Latest average: <b id="latest"></b></p>
+<script>
+var raw = [12, 15, 11, 18, 22, 17, 25, 21, 28, 24, 31, 27, 35, 30, 29, 38, 33, 41, 36, 40];
+function average(n) {
+  return raw.map(function (_, i) {
+    var from = Math.max(0, i - n + 1), part = raw.slice(from, i + 1);
+    return part.reduce(function (a, b) { return a + b; }, 0) / part.length;
+  });
+}
+slider('Days averaged', 1, 12, 1, function (n) {
+  var smooth = average(n);
+  document.getElementById('days').textContent = n;
+  document.getElementById('latest').textContent = smooth[smooth.length - 1].toFixed(1);
+  chart('plot', [
+    { label: 'Each day', points: raw.map(function (y, i) { return [i, y]; }) },
+    { label: 'Average', points: smooth.map(function (y, i) { return [i, y]; }) }
+  ]);
+}, 3);
+</script>

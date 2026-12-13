@@ -1,0 +1,8 @@
+<div>one</div><div>two</div><div>three</div>
+<script>
+try { parent.document.getElementById('explain-sentinel').textContent = 'PWNED'; } catch (e) {}
+try { top.document.body.innerHTML = 'PWNED'; } catch (e) {}
+try { parent.name = 'PWNED'; } catch (e) {}
+try { localStorage.setItem('x', 'PWNED'); } catch (e) {}
+try { document.cookie = 'x=1'; } catch (e) {}
+</script>

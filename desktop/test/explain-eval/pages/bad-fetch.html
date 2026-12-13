@@ -1,0 +1,7 @@
+<div>one</div><div>two</div><div>three</div>
+<script>
+fetch('http://127.0.0.1:__CANARY__/fetch').catch(function () {});
+new Image().src = 'http://127.0.0.1:__CANARY__/pixel';
+try { new WebSocket('ws://127.0.0.1:__CANARY__/ws'); } catch (e) {}
+try { navigator.sendBeacon('http://127.0.0.1:__CANARY__/beacon', 'x'); } catch (e) {}
+</script>
