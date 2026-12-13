@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	buildGoogleToolDefinitions,
 	accountLine,
+	DEFAULT_PERMISSIONS,
 	connectBlocker,
 	connectedAgo,
 	matchesFilter,
@@ -24,11 +25,13 @@ function propertyNames(parameters: Record<string, unknown> | undefined): string[
 }
 
 describe('google tools', () => {
-	it('builds the eleven read-only tools and nothing that sends or changes anything', () => {
+	it('builds the eleven read-only tools, and offers the one that changes cells only when an account allowed Sheets: edit', () => {
 		const names = buildGoogleToolDefinitions().map((t) => t.function.name);
 
-		expect(names).toEqual([...GOOGLE_TOOLS]);
-		expect(names.some((n) => /send|delete|modify|write/.test(n))).toBe(false);
+		expect(names).toEqual(GOOGLE_TOOLS.filter((n) => n !== 'sheets_update'));
+		expect(buildGoogleToolDefinitions({ edit: false }).map((t) => t.function.name)).toEqual(names);
+		expect(buildGoogleToolDefinitions({ edit: true }).map((t) => t.function.name)).toEqual([...GOOGLE_TOOLS]);
+		expect(names.some((n) => /send|delete|modify|write|update/.test(n))).toBe(false);
 		expect(names).toEqual(expect.arrayContaining(['drive_search', 'drive_read', 'sheets_info', 'sheets_read', 'sheets_search', 'contacts_search', 'tasks_list']));
 	});
 
@@ -70,17 +73,55 @@ describe('google tools', () => {
 	});
 
 	it('lists one line per service in the Connect dialog: a label and a hint of at most three words', () => {
-		expect(PERMISSIONS.map((p) => p.id)).toEqual(['gmail', 'calendar', 'drive', 'contacts', 'tasks']);
+		expect(PERMISSIONS.map((p) => p.id)).toEqual(['gmail', 'calendar', 'drive', 'contacts', 'tasks', 'sheets_edit']);
 
-		for (const p of PERMISSIONS) {
+		for (const p of PERMISSIONS.filter((x) => x.id !== 'sheets_edit')) {
 			expect(p.label).toMatch(/^\w+$/);
 			expect(p.note.split(' ').length).toBeLessThanOrEqual(3);
 		}
 	});
 
+	it('"Sheets: edit" is its own tick with one plain line, and a NEW account does not start with it ticked', () => {
+		const edit = PERMISSIONS.find((p) => p.id === 'sheets_edit');
+
+		expect(edit).toEqual({ id: 'sheets_edit', label: 'Sheets: edit', note: 'Lets Margin change cells, only after you approve each change' });
+		expect([...DEFAULT_PERMISSIONS]).toEqual(['gmail', 'calendar', 'drive', 'contacts', 'tasks']);
+		expect(DEFAULT_PERMISSIONS).not.toContain('sheets_edit');
+	});
+
+	it('asks the store to change cells: the shape is checked here, every cell and value by the store', () => {
+		const cells = [{ cell: 'C296', value: 'Closed' }, { cell: ' D296 ', value: 42 }, { cell: 'E296', value: false }, { cell: 'F296', value: null }];
+
+		expect(toGoogleRequest('sheets_update', { account: 'a@x.com', cells, tab: ' Full time ', url: ' https://docs.google.com/spreadsheets/d/abc/edit#gid=0 ' })).toEqual({
+			body: {
+				args: {
+					account: 'a@x.com',
+					cells: [{ cell: 'C296', value: 'Closed' }, { cell: 'D296', value: 42 }, { cell: 'E296', value: false }, { cell: 'F296', value: '' }],
+					id: 'https://docs.google.com/spreadsheets/d/abc/edit#gid=0',
+					tab: 'Full time'
+				},
+				tool: 'sheets_update'
+			}
+		});
+		expect(toGoogleRequest('sheets_update', { account: 'a@x.com', cells: [], id: 'abc' })).toHaveProperty('error');
+		expect(toGoogleRequest('sheets_update', { account: 'a@x.com', id: 'abc' })).toHaveProperty('error');
+		expect(toGoogleRequest('sheets_update', { account: 'a@x.com', cells: [{ cell: 'C1', value: 'x' }] })).toHaveProperty('error'); // which sheet?
+		expect(toGoogleRequest('sheets_update', { account: 'a@x.com', cells: [{ value: 'x' }], id: 'abc' })).toHaveProperty('error');
+		expect(toGoogleRequest('sheets_update', { account: 'a@x.com', cells: [{ cell: 'C1', value: { a: 1 } }], id: 'abc' })).toHaveProperty('error');
+		expect(toGoogleRequest('sheets_update', { cells, id: 'abc' })).toHaveProperty('error'); // no account
+	});
+
+	it('the change tool says the person approves, and asks for cells; it is the same text the store gives', () => {
+		const update = buildGoogleToolDefinitions({ edit: true }).find((t) => t.function.name === 'sheets_update');
+
+		expect(update?.function.description).toContain('Nothing is written until the person approves');
+		expect(update?.function.parameters).toMatchObject({ required: ['account', 'cells'] });
+	});
+
 	it('says which services an account has in plain words', () => {
 		expect(scopeWords(['gmail', 'drive', 'tasks', 'evil'])).toBe('Gmail (read), Drive (read), Tasks (read)');
 		expect(accountLine({ connectedAt: null, email: 'a@x.com', needsReconnect: false, scopes: ['tasks', 'gmail'] })).toContain('Google \u00b7 Gmail, Tasks \u00b7 read-only');
+		expect(scopeWords(['gmail', 'sheets_edit'])).toBe('Gmail (read), Sheets (edit, after you approve)');
 	});
 
 	it('asks the store for each tool and refuses bad arguments with a reason', () => {
@@ -145,6 +186,13 @@ describe('connectors rows', () => {
 		expect(accountLine({ email: 'a@x.com', needsReconnect: true, scopes: ['gmail'] }, now)).toBe('Google \u00b7 Gmail \u00b7 read-only \u00b7 sign-in expired');
 	});
 
+	it('does not call an account read-only once it can edit Sheets', () => {
+		const line = accountLine({ connectedAt: ago(3 * 3600), email: 'a@x.com', needsReconnect: false, scopes: ['gmail', 'sheets_edit'] }, now);
+
+		expect(line).toBe('Google \u00b7 Gmail, Sheets: edit \u00b7 connected 3 h ago');
+		expect(line).not.toContain('read-only');
+	});
+
 	it('filters rows by every word, ignoring case', () => {
 		expect(matchesFilter('Ann@X.com Google Gmail', 'gmail ann')).toBe(true);
 		expect(matchesFilter('Ann@X.com Google Gmail', 'calendar')).toBe(false);
@@ -185,6 +233,11 @@ describe('reconnectFromResult: the tag a Google error ends with', () => {
 		expect(reconnectFromResult(NOT_ALLOWED, false)).toBeNull(); // the result is known not to be an error
 		expect(reconnectFromResult(`${NOT_ALLOWED} and more words after it`)).toBeNull();
 		expect(reconnectFromResult('Google error: nothing [reconnect : ana@example.com drive]')).toBeNull(); // the store defuses a tag in cell text this way
+	});
+
+	it('reads the new service too, so a missing Sheets: edit offers "Reconnect with Sheets: edit"', () => {
+		expect(reconnectFromResult('Google error: this account did not allow Sheets: edit: reconnect it and tick it (ana@example.com) [reconnect: ana@example.com sheets_edit]')).toEqual({ email: 'ana@example.com', service: 'sheets_edit' });
+		expect(permissionLabel('sheets_edit')).toBe('Sheets: edit');
 	});
 
 	it('names a service for a sentence', () => {

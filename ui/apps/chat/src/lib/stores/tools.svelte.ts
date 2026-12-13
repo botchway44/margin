@@ -40,7 +40,8 @@ import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import type { OpenAIToolDefinition, ToolEntry, ToolGroup } from '#lib/types/index.ts';
 import { FrozenToolLists, sortByName } from '#lib/utils/frozen-tools.ts';
 import { omitBlocked } from '#lib/utils/connector-permissions.ts';
-import { buildGoogleToolDefinitions, GOOGLE_TOOLS } from '#lib/utils/google-tool.ts';
+import { appToolPart, CHANGE_TOOL_NAMES } from '#lib/utils/app-tool-part.ts';
+import { buildGoogleToolDefinitions, canEditSheets, GOOGLE_TOOLS } from '#lib/utils/google-tool.ts';
 import {
 	ApiError,
 	buildBrowserToolDefinitions,
@@ -66,6 +67,7 @@ class ToolsStore {
 	private _disabledTools = $state(new SvelteSet<string>());
 	private _error = $state<string | null>(null);
 	private _googleAccounts = $state(0);
+	private _googleEditAccounts = $state(0); // how many of them allowed "Sheets: edit" (the tool that changes cells is offered only then)
 	private _loading = $state(false);
 	private _serverHome = $state<string | null | undefined>(undefined);
 	private _serverHomeRequest: Promise<string | null> | null = null;
@@ -170,9 +172,9 @@ class ToolsStore {
 		// scheduled jobs: the model sets them up, the person approves them in Settings, the chat store runs them
 		if (settingsStore.config.scheduleTools !== false) tools.push(...buildScheduleToolDefinitions());
 
-		// Google mail and calendar (read-only): off until the person turns it on; the tools say so when no account is connected
+		// Google mail, calendar, files, contacts and tasks (they read), and cells of a Sheet for an account that ticked "Sheets: edit" (the person approves each change in the desktop app's own window)
 		// on by itself once an account is connected (the setting can switch it off)
-		if (settingsStore.config.googleAccess !== false && this._googleAccounts > 0) tools.push(...buildGoogleToolDefinitions());
+		if (settingsStore.config.googleAccess !== false && this._googleAccounts > 0) tools.push(...buildGoogleToolDefinitions({ edit: this._googleEditAccounts > 0 }));
 
 		// computer control: off until the person turns it on, and only in the desktop app (which asks before every risky step)
 		if (settingsStore.config.computerControl === true && browser && window.desktop?.computer) tools.push(...buildComputerToolDefinitions());
@@ -398,7 +400,7 @@ class ToolsStore {
 
 		if (entry.source === ToolSource.MCP && entry.serverId) return { source: `mcp-${entry.serverId}`, tool: toolName, unknown: 'changes' };
 
-		if (entry.source === ToolSource.BROWSER && (GOOGLE_TOOLS as readonly string[]).includes(toolName)) return { source: 'google', tool: toolName, unknown: 'reads' };
+		if (entry.source === ToolSource.BROWSER && (GOOGLE_TOOLS as readonly string[]).includes(toolName)) return { source: 'google', tool: toolName, unknown: CHANGE_TOOL_NAMES.includes(toolName) ? 'changes' : 'reads' };
 
 		return null;
 	}
@@ -547,9 +549,10 @@ class ToolsStore {
 	async refreshGoogleAccounts(): Promise<void> {
 		try {
 			const response = await fetch(`${STORE_URL}/api/google/accounts`, { signal: AbortSignal.timeout(3000) });
-			const data: { accounts?: unknown[] } = await response.json();
+			const data: { accounts?: { scopes?: string[] }[] } = await response.json();
 
 			this._googleAccounts = Array.isArray(data.accounts) ? data.accounts.length : 0;
+			this._googleEditAccounts = Array.isArray(data.accounts) ? data.accounts.filter((a) => canEditSheets({ scopes: a.scopes ?? [] })).length : 0;
 			void connectorsStore.refresh(); // the model's context line about connected sources is built from this list
 		} catch {
 			// the store is not reachable: keep what we knew
@@ -805,20 +808,3 @@ class ToolsStore {
 }
 
 export const toolsStore = new ToolsStore();
-
-/** The app's own tools (run by the app, not the model server), named by the part of the app they belong to. */
-const APP_TOOL_PARTS: [RegExp, string][] = [
-	[/^task_/, 'Tasks'],
-	[/^schedule_/, 'Scheduled jobs'],
-	[/^notebook_/, 'Notebook'],
-	[/^output_/, 'Long results'],
-	[/^(google_|gmail_|calendar_|drive_|contacts_|tasks_)/, 'Google (read-only)'],
-	[/^sandbox/, 'Sandbox machine'],
-	[/^web_/, 'Web search and pages'],
-	[/^browser_/, 'Web browser'],
-	[/^computer_/, 'Computer control']
-];
-
-function appToolPart(name: string): string {
-	return APP_TOOL_PARTS.find(([pattern]) => pattern.test(name))?.[1] ?? 'Other app tools';
-}

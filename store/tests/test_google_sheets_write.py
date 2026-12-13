@@ -1150,14 +1150,55 @@ def test_the_store_refuses_always_allow_for_it_and_reads_a_hand_written_allow_as
     )
     path.write_text(json.dumps(stored))
     assert perms.setting("google", "sheets_update", "no") == ASK
-    perms.update(
-        "google", labels, groups={"changes": ALLOW, "reads": ALLOW}
-    )  # a group's Always allow never moves it
+    with pytest.raises(PermissionsError, match="always asks you"):
+        perms.update(
+            "google", labels, groups={"changes": ALLOW, "reads": ALLOW}
+        )  # the group holds only changes that ask: it cannot read "Always allow" either
+    perms.update("google", labels, groups={"reads": ALLOW})
     assert perms.setting("google", "sheets_update", "no") == ASK
     perms.update("google", labels, groups={"reads": BLOCKED})
     assert (
         perms.setting("google", "sheets_update", "no") == BLOCKED
     )  # Blocked when Reads is
+
+
+def test_the_permissions_page_marks_the_write_tool_no_allow_and_its_group_is_not_mixed(
+    rig, tmp_path
+):
+    from chatstore.connectors import permissions_routes
+    from chatstore.connectors.permissions import ConnectorPermissions
+
+    catalog = catalog_for(rig.google)
+    google = default_registry(google=rig.google).get("google")
+    perms = ConnectorPermissions(tmp_path / "perms.json")
+    perms.declare(
+        "google",
+        google.permission_reads,
+        google.strict_default,
+        google.permission_own,
+        google.permission_no_allow,
+    )
+    status, body = permissions_routes.detail(perms, catalog, "google")
+    assert status == 200
+    rows = {t["name"]: t for t in body["tools"]}
+    assert rows["sheets_update"]["noAllow"] is True and rows["sheets_update"]["group"] == "changes"
+    assert rows["sheets_update"]["setting"] == ASK  # Needs approval until the person says otherwise
+    assert all(r["noAllow"] is False for n, r in rows.items() if n != "sheets_update")
+    # the only tool of "Can change things" has a level of its own: the group shows its own setting, not "Mixed"
+    assert body["groups"]["changes"] == {"title": "Can change things", "count": 1, "setting": ASK}
+    status, body = permissions_routes.tool_detail(perms, catalog, "google", "sheets_update")
+    assert status == 200 and body["tool"]["noAllow"] is True
+    status, body = permissions_routes.put(
+        perms, catalog, "google", {"groups": {"changes": ALLOW}}
+    )
+    assert status == 400 and "always asks you" in body["error"]
+    status, body = permissions_routes.detail(perms, catalog, "google")
+    assert body["groups"]["changes"]["setting"] == ASK  # the refused request changed nothing
+    status, body = permissions_routes.put(
+        perms, catalog, "google", {"groups": {"changes": BLOCKED}}
+    )
+    assert body["groups"]["changes"]["setting"] == BLOCKED
+    assert {t["name"]: t["setting"] for t in body["tools"]}["sheets_update"] == BLOCKED
 
 
 def test_a_registry_refuses_a_tool_approved_in_its_result_that_could_be_always_allow():

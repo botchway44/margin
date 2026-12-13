@@ -28,7 +28,7 @@
     GET  /api/ui-token   the per-start page token (only to an allowed UI origin); disconnect|tool|client|client/remove need it as x-margin-ui
     GET  /api/google/accounts | POST /api/google/exchange|disconnect|tool|client|client/remove   the connected Google accounts (email, scopes, needsReconnect: never a token) and
                           the Gmail, Calendar and other Google tools (google.py): they read, and the one change is cells of a Sheet (sheets_update, body {tool, args, convId}), which only PREPARES a change. exchange needs the desktop app's pairing token (x-bridge-token); client takes the Google client JSON file
-    GET  /api/changes/<id> | POST /api/changes/approve {id, digest, signature}|deny {id}|undo {id}   a prepared change waiting for approval (changes.py, changes_routes.py): approve needs the desktop app's pairing token AND its signature; the rest need x-margin-ui
+    GET  /api/changes/<id> | POST /api/changes/approve {id, digest, signature}|deny {id, convId}|undo {id, convId}   a prepared change waiting for approval (changes.py, changes_routes.py): approve needs the desktop app's pairing token AND its signature; the rest need x-margin-ui
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
     POST /api/shell/run {command, timeout?, once?} with x-margin-ui and x-conversation-id -> {exit_code, output, timed_out, fence_refused, seconds}   one shell command inside the fence (shell_routes.py; 503 when the fence is not usable, never an unfenced run)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
@@ -481,7 +481,7 @@ def make_server(
             if parts == ["api", "tasks"]:
                 return self._send(*tasks_routes.get(scheduler.tasks if scheduler else None, url.query))
             if len(parts) == 3 and parts[:2] == ["api", "changes"]:
-                return self._send(*changes_routes.get(changes, parts[2], *self._caller()))
+                return self._send(*changes_routes.get(changes, parts[2], url.query, *self._caller()))
             if parts == ["api", "google", "client"]:
                 if google is None:
                     return self._send(404, {"error": "Google accounts are not enabled"})

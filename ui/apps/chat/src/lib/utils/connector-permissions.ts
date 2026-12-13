@@ -17,6 +17,9 @@ export type PermissionGroup = 'reads' | 'changes';
 export const SETTINGS: readonly PermissionSetting[] = ['allow', 'ask', 'blocked'];
 export const GROUPS: readonly PermissionGroup[] = ['reads', 'changes'];
 
+/** The choices a setting menu offers: all three, or Blocked and Needs approval only for a change that is approved in the desktop approval window each time (the store refuses Always allow for it too). */
+export const settingChoices = (noAllow: boolean): PermissionSetting[] => SETTINGS.filter((setting) => !(noAllow && setting === 'allow'));
+
 /** The words (and the picture's name) for each setting: always both, never colour alone. */
 export const SETTING_WORDS: Record<PermissionSetting, { label: string; line: string }> = {
 	allow: { label: 'Always allow', line: 'Runs without asking.' },
@@ -50,8 +53,8 @@ export function defaultSetting(group: PermissionGroup, defaults: StoredEntry['de
 	return group === 'reads' && defaults === 'added' ? 'allow' : 'ask';
 }
 
-/** Tools with a level of their own (the store's `permission_own`): the signed-in browser's running of code. They ask until the person chooses, never follow the group's Always allow, and are Blocked when the group is. */
-const OWN_LEVEL: Record<string, readonly string[]> = { signed_in_browser: ['browser_eval'] };
+/** Tools with a level of their own (the store's `permission_own`): the signed-in browser's running of code, and a Google Sheets change. They ask until the person chooses, never follow the group's Always allow, and are Blocked when the group is. */
+const OWN_LEVEL: Record<string, readonly string[]> = { google: ['sheets_update'], signed_in_browser: ['browser_eval'] };
 const NONE: StoredEntry = { defaults: 'added', groups: {}, known: {}, tools: {} };
 const STRICT_NONE: StoredEntry = { defaults: 'strict', groups: {}, known: {}, tools: {} };
 
@@ -119,13 +122,17 @@ export function omitBlocked(defs: readonly OpenAIToolDefinition[], blocked: (too
 
 export type CallDecision = { action: 'run' } | { action: 'ask' } | { action: 'refuse'; message: string };
 
-/** What a call to a connector's tool does right now, from the setting the store holds at this moment (not the setting the chat's list was frozen with). */
-export function decideCall(setting: PermissionSetting, toolName: string): CallDecision {
+/**
+ * What a call to a connector's tool does right now, from the setting the store holds at this moment (not the setting the chat's list was frozen with).
+ * `approvesInResult`: the tool only PREPARES a change that the person approves in the desktop app window the card under its result opens (the store lists such tools), so
+ * Needs approval must not ALSO show the generic Allow-once card. Blocked still refuses.
+ */
+export function decideCall(setting: PermissionSetting, toolName: string, approvesInResult: boolean = false): CallDecision {
 	if (setting === 'blocked') {
 		return { action: 'refuse', message: `'${toolName}' is blocked in Connectors, so it was not run. Tell the person it is blocked and that they can unblock it in Connectors. Do not try again.` };
 	}
 
-	return setting === 'ask' ? { action: 'ask' } : { action: 'run' };
+	return setting === 'ask' && !approvesInResult ? { action: 'ask' } : { action: 'run' };
 }
 
 // ---- one connector's page ---------------------------------------------------------------------------------
@@ -138,11 +145,15 @@ export interface PermissionTool {
 	group: PermissionGroup;
 	setting: PermissionSetting;
 	changed: boolean;
+	/** a change approved in the desktop approval window each time: it may be Blocked or Needs approval, never Always allow (the store refuses it too) */
+	noAllow: boolean;
 }
 
 export interface GroupState {
 	title: string;
 	count: number;
+	/** every tool of the group is a change approved in the desktop approval window: its menu has no Always allow either */
+	noAllow?: boolean;
 	/** null: the tools of the group differ ("Mixed") */
 	setting: PermissionSetting | null;
 }
@@ -170,6 +181,7 @@ export function parseTool(raw: unknown): PermissionTool | null {
 		description: text(raw.description),
 		group: raw.group === 'reads' ? 'reads' : 'changes',
 		name: raw.name,
+		noAllow: raw.noAllow === true,
 		readOnly: text(raw.readOnly),
 		setting: isSetting(raw.setting) ? raw.setting : 'ask',
 		title: text(raw.title) || raw.name
@@ -179,10 +191,12 @@ export function parseTool(raw: unknown): PermissionTool | null {
 export function parseDetail(raw: unknown): PermissionsDetail | null {
 	if (!isRecord(raw) || typeof raw.id !== 'string') return null;
 
+	const listed = (Array.isArray(raw.tools) ? raw.tools : []).map(parseTool).filter((t): t is PermissionTool => t !== null);
 	const groupState = (group: PermissionGroup): GroupState => {
 		const value = isRecord(raw.groups) ? raw.groups[group] : undefined;
+		const members = listed.filter((t) => t.group === group);
 
-		return { count: isRecord(value) && typeof value.count === 'number' ? value.count : 0, setting: isRecord(value) && isSetting(value.setting) ? value.setting : null, title: GROUP_TITLE[group] };
+		return { count: isRecord(value) && typeof value.count === 'number' ? value.count : 0, noAllow: members.length > 0 && members.every((t) => t.noAllow), setting: isRecord(value) && isSetting(value.setting) ? value.setting : null, title: GROUP_TITLE[group] };
 	};
 
 	return {
@@ -195,7 +209,7 @@ export function parseDetail(raw: unknown): PermissionsDetail | null {
 		ok: raw.ok === true,
 		reason: text(raw.reason),
 		sourceId: text(raw.sourceId),
-		tools: (Array.isArray(raw.tools) ? raw.tools : []).map(parseTool).filter((t): t is PermissionTool => t !== null)
+		tools: listed
 	};
 }
 

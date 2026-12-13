@@ -5,7 +5,7 @@
 	 */
 	import * as DropdownMenu from '@ggml-org/llama-ui/ui/dropdown-menu';
 	import { SETTING_ICONS } from './setting-icons.ts';
-	import { isSetting, type PermissionSetting, SETTING_WORDS, SETTINGS } from '#lib/utils/connector-permissions.ts';
+	import { isSetting, type PermissionSetting, SETTING_WORDS, settingChoices } from '#lib/utils/connector-permissions.ts';
 	import CaretDownIcon from 'phosphor-svelte/lib/CaretDownIcon';
 
 	interface Props {
@@ -17,11 +17,15 @@
 		/** the trigger fills its row (a phone) */
 		full?: boolean;
 		testid: string;
+		/** a change that is approved in the desktop approval window each time: no Always allow in the menu (the store refuses it too) */
+		noAllow?: boolean;
 		/** a different short line for a setting where the generic one is not true (the signed-in browser is refused, not left out of a list) */
 		lines?: Partial<Record<PermissionSetting, string>>;
 	}
 
-	let { disabled = false, full = false, lines = {}, onchange, testid, value, what }: Props = $props();
+	let { disabled = false, full = false, lines = {}, noAllow = false, onchange, testid, value, what }: Props = $props();
+
+	const choices = $derived(settingChoices(noAllow));
 
 	const Icon = $derived(SETTING_ICONS[value ?? 'mixed']);
 	const label = $derived(value === null ? 'Mixed' : SETTING_WORDS[value].label);
@@ -32,6 +36,7 @@
 		aria-label="{what}: {label}. Change"
 		class="flex min-h-11 shrink-0 items-center gap-2 rounded-md border border-border px-3 text-body-sm hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 lg:min-h-8 {full ? 'w-full justify-between' : ''}"
 		{disabled}
+		data-no-allow={noAllow}
 		data-setting={value ?? 'mixed'}
 		data-testid={testid}
 	>
@@ -44,7 +49,7 @@
 		<DropdownMenu.RadioGroup onValueChange={(next) => {
 			if (isSetting(next)) onchange(next);
 		}} value={value ?? ''}>
-			{#each SETTINGS as setting (setting)}
+			{#each choices as setting (setting)}
 				{@const Option = SETTING_ICONS[setting]}
 
 				<DropdownMenu.RadioItem class="min-h-11 lg:min-h-9" data-testid="{testid}-{setting}" value={setting}>

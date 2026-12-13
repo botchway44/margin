@@ -113,7 +113,7 @@
 							</div>
 
 							<div class="max-md:w-full">
-								<SettingMenu disabled={saving} full={true} onchange={(next) => void save({ groups: { [group]: next } })} testid="perm-group-{group}-setting" value={state.setting} what={GROUP_TITLE[group]} />
+								<SettingMenu disabled={saving} full={true} noAllow={state.noAllow} onchange={(next) => void save({ groups: { [group]: next } })} testid="perm-group-{group}-setting" value={state.setting} what={GROUP_TITLE[group]} />
 							</div>
 						</div>
 
@@ -131,7 +131,7 @@
 									</a>
 
 									<div class="hidden md:block">
-										<SettingMenu disabled={saving} onchange={(next: PermissionSetting) => void save({ tools: { [tool.name]: next } })} testid="perm-tool-setting" value={tool.setting} what={tool.name} />
+										<SettingMenu disabled={saving} noAllow={tool.noAllow} onchange={(next: PermissionSetting) => void save({ tools: { [tool.name]: next } })} testid="perm-tool-setting" value={tool.setting} what={tool.name} />
 									</div>
 
 									<a aria-hidden="true" class="flex size-11 shrink-0 items-center justify-center text-muted-foreground lg:size-8" data-testid="perm-tool-chevron" href={toolHref(id, tool.name)} tabindex="-1"><CaretRightIcon size={16} /></a>

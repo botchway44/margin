@@ -8,7 +8,7 @@ import { getConnectorHealth } from '#lib/services/connectors.service.ts';
 import { disconnectGoogle, getGoogleClient, listGoogleAccounts, removeGoogleClient, uploadGoogleClient } from '#lib/services/google.service.ts';
 import { describeError } from '#lib/services/store-error.ts';
 import { accountHealth, buildEntries, type ConnectorEntry, type ConnectorHealth, entryHealth, type McpServerLike } from '#lib/utils/connector-entries.ts';
-import type { GoogleAccountRow, GoogleClientInfo, GooglePermission } from '#lib/utils/google-tool.ts';
+import { type GoogleAccountRow, type GoogleClientInfo, type GooglePermission, PERMISSIONS } from '#lib/utils/google-tool.ts';
 import { parseMcpServerSettings } from '#lib/utils/mcp.ts';
 import { removeServerEntry, setServerEnabled } from '#lib/utils/mcp-servers-edit.ts';
 import { settingsStore } from './settings/index.svelte';
@@ -138,7 +138,7 @@ class ConnectorEntriesStore {
 
 	/** Opens the sign-in dialog: a new account, or `row` again (its current services ticked, plus `add` if given). */
 	startConnect(row?: GoogleAccountRow, options?: { add?: GooglePermission }): void {
-		this.reconnect = row ? { add: options?.add, email: row.email, permissions: (['gmail', 'calendar', 'drive', 'contacts', 'tasks'] as const).filter((p) => row.scopes.includes(p)) } : null;
+		this.reconnect = row ? { add: options?.add, email: row.email, permissions: PERMISSIONS.map((p) => p.id).filter((id) => row.scopes.includes(id)) } : null;
 		this.connectOpen = true;
 	}
 

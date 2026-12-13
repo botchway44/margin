@@ -216,7 +216,7 @@ export function safetyLines(input: { kind: ConnectorKind; host: string; privateD
 		},
 		{
 			label: 'Sign-in',
-			text: input.kind === 'mcp' ? (input.hasSecret ? 'A key or token, saved in a file on this Mac.' : 'No sign-in.') : 'Sign in with Google. Read-only: it cannot send, change or delete anything.'
+			text: input.kind === 'mcp' ? (input.hasSecret ? 'A key or token, saved in a file on this Mac.' : 'No sign-in.') : 'Sign in with Google. It reads. It can change cells of a Google Sheet only if you tick Sheets: edit, and only after you approve each change. It cannot send mail or delete anything.'
 		}
 	];
 }

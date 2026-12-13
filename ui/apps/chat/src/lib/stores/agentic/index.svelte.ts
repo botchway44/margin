@@ -84,6 +84,7 @@ import { executeWebTool } from '#lib/services/web.service.ts';
 import { AgenticGates } from '#lib/stores/agentic/gates.svelte.ts';
 import { backgroundTasksStore } from '#lib/stores/background-tasks.svelte.ts';
 import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
+import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import { folderState } from '#lib/stores/folder-state.svelte.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
@@ -1122,7 +1123,8 @@ class AgenticStore {
 						connectorTarget.unknown,
 						context.signal
 					),
-					toolName
+					toolName,
+					await connectorsStore.approvesInResult(connectorTarget.source, connectorTarget.tool)
 				)
 			: signedInCall;
 

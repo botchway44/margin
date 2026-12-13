@@ -9,8 +9,8 @@ export interface BrowserLoginSite {
 	newest: number;
 }
 
-/** On the sign-ins page (no connector on it): this site is a full login in Margin's browser, and a Google connector is a different, read-only thing. */
-export const GOOGLE_NOTE = 'fully signed in here, separate from any read-only Google connector';
+/** On the sign-ins page (no connector on it): this site is a full login in Margin's browser, and a Google connector is a different thing (it reads through its own sign-in). */
+export const GOOGLE_NOTE = 'fully signed in here, separate from the Google connector';
 
 /** The Browser tab's link to the sign-ins page: its name, with how many sites when there are any. */
 export function signedInSitesLabel(count: number): string {
