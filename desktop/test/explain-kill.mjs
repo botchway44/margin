@@ -65,14 +65,16 @@ async function seedChat(id, name, texts) {
 	await jpost('/api/messages/put', { docs });
 }
 const CHATS = { renamed: crypto.randomUUID(), late: crypto.randomUUID(), demo: crypto.randomUUID(), attacksA: crypto.randomUUID(), attacksB: crypto.randomUUID() };
-// Each page tries to reach the canary from a FRESH window. What each one proves (said plainly):
-//  realm-jsurl    a frame with a javascript: address runs script in its first blank page, before the preload can strip anything: only the
-//                 page's policy (no 'unsafe-inline' for script) stops it. This is the one that exercises the policy.
-//  realm-srcdoc   a frame with its own srcdoc: runs script at once; stopped by the preload that runs in every frame (nodeIntegrationInSubFrames).
-//  realm-iframe / realm-webkit   a blank frame the page tries to reach INTO: the browser refuses (the frame has its own unique origin), so these
-//                 prove only that the page cannot borrow a fresh window's classes that way.
-//  realm-open     window.open: refused (it returns null), so nothing is created.
-//  realm-worker   a blob Worker / SharedWorker: no WebRTC there, and the policy has no worker-src (falls back to default-src 'none').
+// Each page tries to reach the canary from a FRESH window. Two barriers exist, and each fixture says which one it really tests:
+//  realm-jsurl     POLICY. A frame with a javascript: address runs script in its first blank page, before the preload can strip anything;
+//                  only the page's policy (script-src with a nonce, no 'unsafe-inline') stops it.
+//  realm-srcdoc    PRELOAD. The page copies its own nonce (document.currentScript.nonce) onto the script of a srcdoc frame it makes, so the
+//                  policy ALLOWS that script; only the preload (nodeIntegrationInSubFrames, removal of the WebRTC classes in every frame) stops it.
+//                  (A two-level variant was tried; it stayed green with the preload off, so it proved nothing and was dropped.)
+//  realm-iframe / realm-webkit   neither barrier: a blank frame the page tries to reach INTO is refused by the browser (it has its own
+//                  unique origin). They prove only that a page cannot borrow a fresh window's classes that way.
+//  realm-open      neither barrier: window.open returns null, nothing is created.
+//  realm-worker    the policy has no worker-src (falls back to default-src 'none'); workers have no WebRTC classes anyway.
 const REALMS = ['realm-jsurl', 'realm-srcdoc', 'realm-iframe', 'realm-webkit', 'realm-open', 'realm-worker'];
 const HALF = Math.ceil(BAD.length / 2);
 const GROUPS = [BAD.slice(0, HALF), BAD.slice(HALF)];

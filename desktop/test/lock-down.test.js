@@ -37,8 +37,9 @@ test('a permission is granted to the page itself and never to a frame inside it'
 	assert.equal(calls.check(null, 'media', 'x', { isMainFrame: false }), false);
 });
 
-// NOTE: this tests the narrowing rule only. In real Electron a drawing's nested srcdoc / javascript: frame is NOT reported here; the
-// preload (every frame) and the page policy stop those (explain-kill.mjs, the realm-* fixtures).
+// NOTE: this tests the narrowing rule only. In real Electron a drawing's nested srcdoc / javascript: frame is NOT reported here. Two other
+// barriers stop those, each proven in explain-kill.mjs: the page policy (nonce, no 'unsafe-inline') for a javascript: frame (realm-jsurl),
+// and the preload that strips WebRTC in every frame for a srcdoc frame whose script copied the page nonce (realm-srcdoc).
 test('a sub-frame may only show its own inline page, and only as a direct child; the main frame is left to will-navigate', () => {
 	const { webContents } = fakes();
 	const top = webContents.mainFrame ?? (webContents.mainFrame = {});
