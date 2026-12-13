@@ -8,6 +8,7 @@ import {
 	parseDetail,
 	parseStored,
 	parseToolFull,
+	settingChoices,
 	type StoredPermissions
 } from '#lib/utils/connector-permissions.ts';
 import { FrozenToolLists } from '#lib/utils/frozen-tools.ts';
@@ -111,5 +112,54 @@ describe('what a call does', () => {
 		expect(decideCall('blocked', 't').action).toBe('refuse');
 		expect(decideCall('ask', 't').action).toBe('ask');
 		expect(decideCall('allow', 't').action).toBe('run');
+	});
+});
+
+describe('a change that is approved on a card (sheets_update)', () => {
+	const google = (over: Partial<StoredPermissions['connectors'][string]> = {}) => stored({ google: { defaults: 'added', groups: {}, known: { sheets_read: 'reads', sheets_update: 'changes' }, tools: {}, ...over } });
+
+	it('Needs approval runs when the store says the card is the approval, so there is no second Allow-once card; Blocked still refuses', () => {
+		expect(decideCall('ask', 'sheets_update')).toEqual({ action: 'ask' });
+		expect(decideCall('ask', 'sheets_update', false)).toEqual({ action: 'ask' });
+		expect(decideCall('ask', 'sheets_update', true)).toEqual({ action: 'run' });
+		expect(decideCall('blocked', 'sheets_update', true)).toMatchObject({ action: 'refuse' });
+		expect(decideCall('ask', 'gmail_read')).toEqual({ action: 'ask' });
+	});
+
+	it('is Needs approval by default (never Always allow), whatever a group or an old file says', () => {
+		expect(effectiveSetting(google(), 'google', 'sheets_update', 'changes')).toBe('ask');
+		expect(effectiveSetting(google({ groups: { changes: 'allow', reads: 'allow' } }), 'google', 'sheets_update', 'changes')).toBe('ask');
+		expect(effectiveSetting(google({ tools: { sheets_update: 'allow' } }), 'google', 'sheets_update', 'changes')).toBe('ask');
+		expect(effectiveSetting(google({ levels: { sheets_update: 'blocked' } }), 'google', 'sheets_update', 'changes')).toBe('blocked');
+	});
+
+	it('is Blocked when Reads or Can change things is Blocked, like the store says', () => {
+		expect(effectiveSetting(google({ groups: { reads: 'blocked' } }), 'google', 'sheets_update', 'changes')).toBe('blocked');
+		expect(effectiveSetting(google({ groups: { changes: 'blocked' } }), 'google', 'sheets_update', 'changes')).toBe('blocked');
+		expect(effectiveSetting(google({ groups: { reads: 'blocked' } }), 'google', 'sheets_read', 'reads')).toBe('blocked'); // positive control: a read follows its own group
+		expect(effectiveSetting(google({ groups: { changes: 'blocked' } }), 'google', 'sheets_read', 'reads')).toBe('allow');
+	});
+
+	it('the menu for it has Blocked and Needs approval only; every other tool keeps all three', () => {
+		expect(settingChoices(true)).toEqual(['ask', 'blocked']);
+		expect(settingChoices(false)).toEqual(['allow', 'ask', 'blocked']);
+	});
+
+	it('the store marks the tool noAllow, and a group of only such tools has no Always allow either', () => {
+		const detail = parseDetail({
+			groups: { changes: { count: 1, setting: 'ask' }, reads: { count: 2, setting: 'allow' } },
+			id: 'google',
+			ok: true,
+			tools: [
+				{ description: '', group: 'reads', name: 'sheets_read', noAllow: false, readOnly: 'yes', setting: 'allow', title: 'x' },
+				{ description: '', group: 'reads', name: 'sheets_info', readOnly: 'yes', setting: 'allow', title: 'x' },
+				{ description: '', group: 'changes', name: 'sheets_update', noAllow: true, readOnly: 'no', setting: 'ask', title: 'x' }
+			]
+		});
+
+		expect(detail?.tools.map((t) => [t.name, t.noAllow])).toEqual([['sheets_read', false], ['sheets_info', false], ['sheets_update', true]]);
+		expect(detail?.groups.changes).toMatchObject({ noAllow: true, setting: 'ask' }); // not "Mixed"
+		expect(detail?.groups.reads.noAllow).toBe(false);
+		expect(parseToolFull({ claimed: false, label: 'Google', tool: { description: 'd', group: 'changes', name: 'sheets_update', noAllow: true, readOnly: 'no', schema: {}, setting: 'ask', title: 't' } })?.tool.noAllow).toBe(true);
 	});
 });

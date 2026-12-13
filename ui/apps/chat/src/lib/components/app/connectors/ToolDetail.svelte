@@ -91,7 +91,7 @@
 			<section class="flex flex-col gap-2" data-testid="tool-setting-block">
 				<h2 class="text-title">What the assistant may do</h2>
 
-				<div class="max-md:w-full md:w-72"><SettingMenu disabled={saving} full={true} onchange={(next) => void choose(next)} testid="tool-setting" value={full.tool.setting} what={full.tool.name} /></div>
+				<div class="max-md:w-full md:w-72"><SettingMenu disabled={saving} full={true} noAllow={full.tool.noAllow} onchange={(next) => void choose(next)} testid="tool-setting" value={full.tool.setting} what={full.tool.name} /></div>
 
 				<p class="text-body-sm text-muted-foreground" data-testid="tool-setting-line">{SETTING_WORDS[full.tool.setting].line}</p>
 

@@ -10,7 +10,7 @@
 	import { cancelGoogleSignIn, connectGoogle, openGoogleSignIn, pendingGoogleSignIn } from '#lib/services/google.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
-	import { connectBlocker, type GoogleClientInfo, type GooglePermission,PERMISSIONS, signInFailure } from '#lib/utils/google-tool.ts';
+	import { connectBlocker, DEFAULT_PERMISSIONS, type GoogleClientInfo, type GooglePermission, PERMISSIONS, signInFailure } from '#lib/utils/google-tool.ts';
 	import CopyIcon from 'phosphor-svelte/lib/CopyIcon';
 	import SpinnerIcon from 'phosphor-svelte/lib/SpinnerIcon';
 	import { untrack } from 'svelte';
@@ -44,8 +44,8 @@
 			failure = null;
 			url = null;
 			copied = false;
-			// a new account starts with every read-only service ticked; a reconnect with what the account allows now, plus the one the person was sent here to add
-			ticked = reconnect ? PERMISSIONS.map((p) => p.id).filter((id) => reconnect.permissions.includes(id) || id === reconnect.add) : PERMISSIONS.map((p) => p.id);
+			// a new account starts with the five reading services ticked ("Sheets: edit" changes your files, so it starts unticked); a reconnect with what the account allows now, plus the one the person was sent here to add
+			ticked = reconnect ? PERMISSIONS.map((p) => p.id).filter((id) => reconnect.permissions.includes(id) || id === reconnect.add) : [...DEFAULT_PERMISSIONS];
 		});
 	});
 
@@ -136,7 +136,7 @@
 			<Dialog.Title class="text-title">{phase === 'form' ? (reconnect ? `Reconnect ${reconnect.email}` : 'Connect a Google account') : 'Sign in with Google'}</Dialog.Title>
 
 			<Dialog.Description class="text-body-sm text-muted-foreground">
-				{phase === 'form' ? (reconnect ? `Ticked: what ${reconnect.email} allows now. Tick more to add them.` : 'Read-only. Untick anything you do not want to share.') : (reconnect?.email ?? 'Margin opens your browser for this.')}
+				{phase === 'form' ? (reconnect ? `Ticked: what ${reconnect.email} allows now. Tick more to add them.` : 'Untick anything you do not want to share. Sheets: edit is off until you tick it.') : (reconnect?.email ?? 'Margin opens your browser for this.')}
 			</Dialog.Description>
 		</Dialog.Header>
 

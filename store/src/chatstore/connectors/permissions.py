@@ -356,7 +356,10 @@ def effective(entry: Entry, tool: str, read_label: str) -> str:
 
 def group_setting(entry: Entry, labels: Collection[tuple[str, str]], group: str) -> str | None:
     """The one setting every tool of the group has, or None ("Mixed") when they differ, or None for an empty group."""
+    members = [name for name, label in labels if group_of(label) == group]
     seen = {effective(entry, name, label) for name, label in labels if group_of(label) == group and name not in entry.own}
+    if not seen and members:  # every tool of the group has a level of its own: the group's own setting is the one to show, not "Mixed"
+        return entry.groups.get(group) or default_setting(group, entry.defaults)
     return seen.pop() if len(seen) == 1 else None
 
 

@@ -47,8 +47,11 @@ export async function executeGoogleTool(toolName: GoogleToolName, args: Record<s
 
 	if ('error' in built) return { content: built.error, isError: true };
 
+	// the chat the call came from: a prepared change belongs to it (its card, its Deny and Undo, its limits). A call with no chat is sent without one and the store refuses a change.
+	const body = conversationId ? { ...built.body, convId: conversationId } : built.body;
+
 	try {
-		const reply = await ask('POST', '/api/google/tool', JSON.stringify(built.body), signal);
+		const reply = await ask('POST', '/api/google/tool', JSON.stringify(body), signal);
 
 		logEvent('google.tool', conversationId, { action: toolName });
 

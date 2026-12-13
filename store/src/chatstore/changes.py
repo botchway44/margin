@@ -275,9 +275,17 @@ class ChangeBook:
 
     # ---- deciding -------------------------------------------------------------------------------------
 
-    def deny(self, change_id: object) -> dict:
+    @staticmethod
+    def _belongs(entry: Entry, conversation: object) -> None:
+        """A card denies or undoes only its own chat's change. `None` skips the check (the store's own code); the page always names its chat.
+        Another chat's id gets the same answer as an id that does not exist."""
+        if conversation is not None and entry.change.conversation != conversation:
+            raise ChangeError("There is no such change.", 404)
+
+    def deny(self, change_id: object, conversation: object = None) -> dict:
         entry = self._entry(change_id)
         with entry.lock:
+            self._belongs(entry, conversation)
             self._expire(entry)
             if entry.state.status != "waiting":
                 raise ChangeError("This change was already handled.", 409)
@@ -472,10 +480,11 @@ class ChangeBook:
 
     # ---- undo -----------------------------------------------------------------------------------------
 
-    def undo(self, change_id: object) -> dict:
+    def undo(self, change_id: object, conversation: object = None) -> dict:
         """Prepare the change that puts a written change's old values back. It is a new change: it still needs approval."""
         entry = self._entry(change_id)
         with entry.lock:
+            self._belongs(entry, conversation)
             original = entry.change
             with self._lock:
                 kept = original.id in self._undoable.get(original.conversation, ())

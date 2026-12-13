@@ -269,13 +269,16 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 	 *  The digest is computed here from the record fetched here; the same record builds the dialog. The store checks the signature, the digest, that the
 	 *  change is still waiting, the permission, and that every cell is unchanged, and writes once. A refusal is never retried. */
 	const changesInFlight = new Map(); // one dialog per change: a second request for the same id gets the same answer
+	let dialogTurn = Promise.resolve(); // and ONE dialog at a time for all changes: the next waits until the person has answered the one on screen
 
 	function approveChange(id) {
 		if (typeof id !== 'string') return Promise.resolve({ ok: false, error: 'a change id is needed' });
 
 		if (changesInFlight.has(id)) return changesInFlight.get(id);
 
-		const pending = approveChangeOnce(id).finally(() => changesInFlight.delete(id));
+		const pending = dialogTurn.then(() => approveChangeOnce(id)).finally(() => changesInFlight.delete(id));
+
+		dialogTurn = pending.catch(() => {});
 
 		changesInFlight.set(id, pending);
 

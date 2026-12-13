@@ -538,19 +538,74 @@ def test_deny_and_undo_need_the_page_token_and_the_desktop_token_alone_cannot_de
 ):
     change = make()
     served.book.add(change)
-    assert served.send("POST", "/api/changes/deny", {"id": change.id})[0] == 403
-    assert (
-        served.send("POST", "/api/changes/deny", {"id": change.id}, desktop=True)[0]
-        == 403
-    )
-    status, body = served.send(
-        "POST", "/api/changes/deny", {"id": change.id}, page=True
-    )
+    mine = {"id": change.id, "convId": "chat-1"}
+    assert served.send("POST", "/api/changes/deny", mine)[0] == 403
+    assert served.send("POST", "/api/changes/deny", mine, desktop=True)[0] == 403
+    status, body = served.send("POST", "/api/changes/deny", mine, page=True)
     assert status == 200 and body["change"]["state"] == "denied"
+    assert served.send("POST", "/api/changes/undo", mine, page=True)[0] == 409
+    assert served.send("POST", "/api/changes/undo", mine)[0] == 403
+
+
+def test_deny_and_undo_belong_to_the_chat_the_card_is_in(served):
+    change = make()  # prepared in chat-1
+    served.book.add(change)
+    for action in ("deny", "undo"):
+        # another chat, no chat, and a chat id that is not an id: the same plain refusal, and nothing changes
+        other = served.send(
+            "POST",
+            f"/api/changes/{action}",
+            {"id": change.id, "convId": "chat-2"},
+            page=True,
+        )
+        assert other[0] == 404 and other[1]["error"] == "There is no such change."
+        assert (
+            served.send("POST", f"/api/changes/{action}", {"id": change.id}, page=True)[
+                0
+            ]
+            == 400
+        )
+        assert (
+            served.send(
+                "POST",
+                f"/api/changes/{action}",
+                {"id": change.id, "convId": "../chat-1"},
+                page=True,
+            )[0]
+            == 400
+        )
+    assert served.book.get(change.id)["state"] == "waiting"
     assert (
-        served.send("POST", "/api/changes/undo", {"id": change.id}, page=True)[0] == 409
+        served.send(
+            "POST",
+            "/api/changes/deny",
+            {"id": change.id, "convId": "chat-1"},
+            page=True,
+        )[0]
+        == 200
     )
-    assert served.send("POST", "/api/changes/undo", {"id": change.id})[0] == 403
+    # an undo is checked the same way: only the chat that wrote can ask for it
+    written = make(id_="c-0000000000aa")
+    served.book.add(written)
+    served.book.approve(**yes(written), verify=verifier())
+    assert (
+        served.send(
+            "POST",
+            "/api/changes/undo",
+            {"id": written.id, "convId": "chat-2"},
+            page=True,
+        )[0]
+        == 404
+    )
+    assert (
+        served.send(
+            "POST",
+            "/api/changes/undo",
+            {"id": written.id, "convId": "chat-1"},
+            page=True,
+        )[0]
+        == 200
+    )
 
 
 def test_a_request_that_is_not_json_or_is_too_big_is_refused(served):
@@ -572,7 +627,12 @@ def test_a_request_that_is_not_json_or_is_too_big_is_refused(served):
     with pytest.raises(urllib.error.HTTPError) as ctype:
         urllib.request.urlopen(text, timeout=10)
     assert ctype.value.code == 415
-    assert served.send("POST", "/api/changes/deny", {"id": 5}, page=True)[0] == 400
+    assert (
+        served.send(
+            "POST", "/api/changes/deny", {"id": 5, "convId": "chat-1"}, page=True
+        )[0]
+        == 400
+    )
 
 
 class Ticker:

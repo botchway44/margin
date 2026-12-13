@@ -201,7 +201,7 @@ function harness(record, { approveReply, onApprove } = {}) {
 
 		if (route === '/api/schedule/approver' && init.method !== 'POST') return reply({ public: public_ });
 		if (route === '/api/schedule/approver' && init.method === 'POST') { public_ = JSON.parse(init.body).public; return reply({ public: public_ }); }
-		if (/^\/api\/changes\/c-/.test(route) && init.method === 'GET') { calls.gets.push(route); return reply({ change: record }); } // whatever id is asked for, the store answers with this record
+		if (/^\/api\/changes\/c-/.test(route) && init.method === 'GET') { calls.gets.push(route); return reply({ change: typeof record === 'function' ? record(route) : record }); } // whatever id is asked for, the store answers with this record (or with record(route) when a spec gives a function)
 		if (route === '/api/changes/approve') {
 			calls.posts.push(JSON.parse(init.body));
 			if (onApprove) return onApprove(init, reply);
@@ -335,4 +335,45 @@ test('two requests for the same change at once show ONE dialog and post once; a 
 	calls.answers.push('cancel');
 	await c.run('approve-change', { id: record.id });
 	assert.equal(calls.asked.length, 2);
+});
+
+test('only ONE dialog is on screen at a time, for different changes too: the next waits for the answer to the one showing', async () => {
+	const first = base();
+	const second = { ...base(), id: 'c-bbbbbbbbbbbb' };
+	const { c, calls } = harness((route) => (route.endsWith(second.id) ? second : first));
+	let showing = 0;
+	let most = 0;
+	let release = null;
+	const gate = new Promise((resolve) => { release = resolve; });
+
+	c.setConfirm(async (info) => {
+		showing += 1;
+		most = Math.max(most, showing);
+		calls.asked.push(info);
+		await gate; // the person has not answered yet
+		showing -= 1;
+
+		return 'approve';
+	});
+	const a = c.run('approve-change', { id: first.id });
+	const b = c.run('approve-change', { id: second.id });
+
+	await new Promise((resolve) => setTimeout(resolve, 60));
+	assert.equal(calls.asked.length, 1, 'the second dialog has not opened while the first is showing');
+	release();
+	const [x, y] = await Promise.all([a, b]);
+
+	assert.equal(most, 1, 'never two on screen together');
+	assert.equal(calls.asked.length, 2, 'the second one was shown after the first was answered');
+	assert.deepEqual([x.ok, y.ok, calls.posts.map((p) => p.id)], [true, true, [first.id, second.id]]);
+});
+
+test('an undo dialog cuts a very long restored value at 300 characters and says how much it hid; a change shows its new value whole', () => {
+	const long = 'z'.repeat(5000);
+	const undo = { ...base(), kind: 'undo', cells: [{ a1: 'C296', before: 'x', beforeShown: 'x', after: long }] };
+	const change = { ...base(), cells: [{ a1: 'C296', before: 'x', beforeShown: 'x', after: 'y'.repeat(300) }] };
+	const cut = changeDialog(undo).detail;
+
+	assert.ok(cut.length < 700 && cut.includes('(+4700 characters)'), 'cut at 300, with the count');
+	assert.ok(changeDialog(change).detail.includes('y'.repeat(300)) && !changeDialog(change).detail.includes('characters)'), 'a change is shown whole');
 });

@@ -4,8 +4,8 @@
                                           The record holds cell contents, so it is never an open GET.
     POST /api/changes/approve {id, digest, signature}   ONLY with the desktop app's pairing token AND a signature from its approval key.
                                           A web page, with the page token, is refused: it can neither approve nor forge the signature.
-    POST /api/changes/deny {id}           the page token (nothing was written, so nothing needs signing)
-    POST /api/changes/undo {id}           the page token: prepares the change that puts the old values back (it still needs approving)
+    POST /api/changes/deny {id, convId}   the page token (nothing was written, so nothing needs signing); convId is the chat the card is in
+    POST /api/changes/undo {id, convId}   the page token: prepares the change that puts the old values back (it still needs approving)
 
 The model has no tool for any of these, and the shell fence blocks localhost.
 """
@@ -16,6 +16,7 @@ import re
 from collections.abc import Callable
 
 from .changes import ChangeBook, ChangeError
+from .chatdirs import SAFE_ID
 
 Reply = tuple[int, dict]
 OFF: Reply = (404, {"error": "changes are not enabled"})
@@ -66,10 +67,12 @@ def post(
             }
         if not page:
             return 403, {"error": "this needs the app's page token"}
-        if action == "deny":
-            return 200, {"change": book.deny(_id(body.get("id")))}
-        if action == "undo":
-            return 200, {"change": book.undo(_id(body.get("id")))}
+        if action in ("deny", "undo"):
+            conversation = body.get("convId")  # the chat the card is in: another chat's change is "no such change"
+            if not isinstance(conversation, str) or not SAFE_ID.fullmatch(conversation):
+                raise ChangeError("Say which chat the change belongs to.", 400)
+            change_id = _id(body.get("id"))
+            return 200, {"change": (book.deny if action == "deny" else book.undo)(change_id, conversation)}
     except ChangeError as error:
         return error.status, {"error": str(error)}
     except (

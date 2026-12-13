@@ -12,6 +12,7 @@ const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u034f\u3164\u2800\u115f\u1160\uffa0]/g
 const MAX_CELLS = 10; // the store refuses a longer change, so the dialog lists EVERY cell of what it asks to sign
 const BUTTONS = ['Approve', 'Cancel']; // Cancel is the default and what Escape does
 const WHERE = { google: 'a Google Sheet' }; // what the store calls the connector, in words; an unknown one is "a connected service"
+const UNDO_VALUE_CHARS = 300; // an undo puts back what the cell held, which can be far longer than a change may write: cut like a change's old value, and say how much
 const BAD = 'this change looks wrong, so nothing was signed';
 
 /** A value as the text that is hashed: `s:<text>`, `b:true`, `n:<number>`. Numbers arrive from the store already whole or in a range both programs print alike. */
@@ -63,7 +64,7 @@ function canonicalOf(change) {
 const digestOf = (change) => crypto.createHash('sha256').update(canonicalOf(change)).digest('hex');
 
 /** One line of text: line breaks and tabs shown as \n and \t, every other invisible or control character as \u{hex}. Cut at `limit` characters
- * (the old value only: what will be WRITTEN is never cut), and a cut says how many characters it hid. */
+ * (a change's new value is never cut: what will be WRITTEN is shown whole; an undo's restored value is cut at 300), and a cut says how many characters it hid. */
 function oneLine(value, limit) {
 	const text = String(value)
 		.replace(/\r\n|\n|\r/g, '\\n')
@@ -97,7 +98,7 @@ function changeDialog(change) {
 
 	lines.push('');
 
-	for (const c of change.cells) lines.push(`${c.a1}: ${shownValue(typeof c.before === 'string' ? c.beforeShown : c.before, c.beforeShown)} -> ${shownValue(c.after, '', Infinity)}`);
+	for (const c of change.cells) lines.push(`${c.a1}: ${shownValue(typeof c.before === 'string' ? c.beforeShown : c.before, c.beforeShown)} -> ${shownValue(c.after, '', change.kind === 'undo' ? UNDO_VALUE_CHARS : Infinity)}`);
 
 	if (change.kind === 'undo' && change.cells.some((c) => typeof c.after === 'string' && /^[\s=+\-@\u2212\u2795]/.test(c.after))) lines.push('', 'A value that looks like a formula comes back as plain text, not as a formula.');
 

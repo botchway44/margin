@@ -24,8 +24,8 @@ describe('browser logins wording', () => {
 		expect(loginLine(row('notgoogle.com', 1, 0), NOW)).not.toContain('full login');
 	});
 
-	it('words the Google note for a page of its own: no "connector above", and it says this login is separate from a read-only connector', () => {
-		expect(GOOGLE_NOTE).toBe('fully signed in here, separate from any read-only Google connector');
+	it('words the Google note for a page of its own: no "connector above", and it says this login is separate from the Google connector', () => {
+		expect(GOOGLE_NOTE).toBe('fully signed in here, separate from the Google connector');
 		expect(GOOGLE_NOTE).not.toMatch(/above/);
 	});
 
