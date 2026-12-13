@@ -18,8 +18,12 @@ const TOOL_PURPOSES: Record<string, string> = {
 	contacts_search: 'people and phone numbers',
 	tasks_list: 'to-dos',
 	google_accounts: 'which accounts are connected',
+	sheets_update: 'change spreadsheet cells; the person approves each change first',
 	figma_get_file: 'open or read a Figma file'
 };
+
+/** Tools that change the person's data (the store asks the person first). A source offering one is not "read-only". */
+const CHANGE_TOOLS = new Set(['sheets_update']);
 
 const TOOL_ORDER = Object.keys(TOOL_PURPOSES);
 
@@ -61,7 +65,7 @@ export function connectedSourcesHint(
 			}
 		}
 		lines.push(
-			`- ${connector.label} (account ${account.id}, read-only): ${toolParts.join('; ')}. Pass account="${account.id}".`
+			`- ${connector.label} (account ${account.id}, ${usable.some((n) => CHANGE_TOOLS.has(n)) ? 'reads; changes only after the person approves' : 'read-only'}): ${toolParts.join('; ')}. Pass account="${account.id}".`
 		);
 	}
 	if (!lines.length) return '';

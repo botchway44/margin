@@ -27,7 +27,7 @@
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
     GET  /api/ui-token   the per-start page token (only to an allowed UI origin); disconnect|tool|client|client/remove need it as x-margin-ui
     GET  /api/google/accounts | POST /api/google/exchange|disconnect|tool|client|client/remove   the connected Google accounts (email, scopes, needsReconnect: never a token) and
-                          the Google tools (google.py): they read, and the one change is cells of a Sheet (sheets_update, body {tool, args, convId}), which only PREPARES a change. exchange needs the desktop app's pairing token (x-bridge-token); client takes the Google client JSON file
+                          the Gmail, Calendar and other Google tools (google.py): they read, and the one change is cells of a Sheet (sheets_update, body {tool, args, convId}), which only PREPARES a change. exchange needs the desktop app's pairing token (x-bridge-token); client takes the Google client JSON file
     GET  /api/changes/<id> | POST /api/changes/approve {id, digest, signature}|deny {id}|undo {id}   a prepared change waiting for approval (changes.py, changes_routes.py): approve needs the desktop app's pairing token AND its signature; the rest need x-margin-ui
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
     POST /api/shell/run {command, timeout?, once?} with x-margin-ui and x-conversation-id -> {exit_code, output, timed_out, fence_refused, seconds}   one shell command inside the fence (shell_routes.py; 503 when the fence is not usable, never an unfenced run)

@@ -161,7 +161,7 @@ Design:
 - Jobs: the hand-over note says "Reconnect <email> with Drive" and links to `/connectors/google`; it already opens a chat per AGENTS.md section 4 rules.
 - The expired-sign-in errors (`google.py:352, 357, 372, 414`) get the same tag without a service (`[reconnect: ana@example.com]`), so the same card shows **Reconnect** for them.
 
-## 5. Writes (not in slice 1; for the owner to decide)
+## 5. Writes (decided and planned in [google-sheets-write.md](google-sheets-write.md); store and desktop built in slice 3a)
 
 A write phase would be the equivalent of Codex's update-cell tool:
 

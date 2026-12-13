@@ -1,4 +1,6 @@
 'use strict';
+// Also here: CHANGE APPROVAL (approveChange): a prepared Google Sheets change is fetched from the store, checked against its digest
+// (schedule/change-approval.js), shown in a native dialog, signed and sent back. Plan: docs/plans/google-sheets-write.md.
 // Scheduled jobs, the desktop app's part (the jobs themselves live in the chat store, store/src/chatstore/schedule.py):
 //   1. APPROVAL. A job the model made runs only after the person approves it, and the store accepts only an approval signed
 //      with this app's key. The private key is made here, kept encrypted with the macOS Keychain (safeStorage) and never sent
