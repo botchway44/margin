@@ -3,9 +3,10 @@
 // Only relative imports and erasable TypeScript here, so Node tests and the eval load this very file.
 import { type DefaultTreeAdapterMap, parse, serialize, serializeOuter } from 'parse5';
 
-type Node = DefaultTreeAdapterMap['node'];
+type ChildNode = DefaultTreeAdapterMap['childNode'];
 type Element = DefaultTreeAdapterMap['element'];
 type ParentNode = DefaultTreeAdapterMap['parentNode'];
+type Template = DefaultTreeAdapterMap['template'];
 
 // Elements that load something, navigate, or change the policy: removed with everything inside them.
 const DROPPED = new Set([
@@ -25,12 +26,16 @@ export interface CleanParts {
 	body: string;
 }
 
-function isElement(node: Node): node is Element {
+function isElement(node: ChildNode): node is Element | Template {
 	return 'tagName' in node;
 }
 
-function childrenOf(node: Node): Node[] {
-	return 'childNodes' in node ? [...node.childNodes] : [];
+function isTemplate(node: Element | Template): node is Template {
+	return 'content' in node;
+}
+
+function childrenOf(node: ParentNode): ChildNode[] {
+	return [...node.childNodes];
 }
 
 // A value that may stay on an address attribute: a data image, or a #fragment inside the page.
@@ -46,7 +51,7 @@ function cleanCss(css: string): string {
 	return css.replace(/@import[^;]*;?/gi, '').replace(/url\(\s*(['"]?)(?!data:image\/)(?!#)[^)]*\)/gi, 'url()');
 }
 
-function cleanAttrs(el: Element): void {
+function cleanAttrs(el: Element | Template): void {
 	const tag = el.tagName.toLowerCase();
 
 	el.attrs = el.attrs.filter((attr) => {
@@ -67,13 +72,14 @@ function cleanAttrs(el: Element): void {
 }
 
 function cleanChildren(parent: ParentNode): void {
-	const out: Node[] = [];
+	const out: ChildNode[] = [];
 
 	for (const child of childrenOf(parent)) {
 		if (child.nodeName === '#comment') continue;
 
 		if (!isElement(child)) {
 			out.push(child);
+
 			continue;
 		}
 
@@ -85,7 +91,7 @@ function cleanChildren(parent: ParentNode): void {
 
 		cleanChildren(child);
 
-		if (tag === 'template') cleanChildren(child.content);
+		if (isTemplate(child)) cleanChildren(child.content);
 
 		if (tag === 'form') {
 			// the controls stay, the form (and so any way to submit it) goes
@@ -93,6 +99,7 @@ function cleanChildren(parent: ParentNode): void {
 				inner.parentNode = parent;
 				out.push(inner);
 			}
+
 			continue;
 		}
 
@@ -107,11 +114,11 @@ function cleanChildren(parent: ParentNode): void {
 		out.push(child);
 	}
 
-	if ('childNodes' in parent) parent.childNodes = out;
+	parent.childNodes = out;
 }
 
 function findChild(parent: ParentNode, tag: string): Element | undefined {
-	return childrenOf(parent).find((c): c is Element => isElement(c) && c.tagName === tag);
+	return childrenOf(parent).find((c): c is Element => isElement(c) && !isTemplate(c) && c.tagName === tag);
 }
 
 /** The model's page as clean head parts and clean body markup. */

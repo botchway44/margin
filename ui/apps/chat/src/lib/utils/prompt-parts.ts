@@ -13,7 +13,7 @@ export interface NotePart {
 }
 
 export interface NoteInputs {
-	/** What the model is told about interactive drawings (explain/instructions.ts); left out when not given. */
+	/** What the model is told about interactive drawings (explain/instructions.ts); left out when not given, and, like the default principles, when the person wrote their own system message. */
 	explain?: string;
 	/** The default principles text ('' when not loaded). */
 	fallback: string;
@@ -35,7 +35,7 @@ export interface NoteInputs {
 export function promptNoteParts(inputs: NoteInputs): NotePart[] {
 	const all: NotePart[] = [
 		{ key: 'principles', text: inputs.ownSystem ? '' : inputs.fallback },
-		{ key: 'explain', text: inputs.explain ?? '' },
+		{ key: 'explain', text: inputs.ownSystem ? '' : (inputs.explain ?? '') },
 		{ key: 'memory', text: inputs.learning },
 		{ key: 'folder', text: inputs.folder },
 		{ key: 'sources', text: inputs.google },

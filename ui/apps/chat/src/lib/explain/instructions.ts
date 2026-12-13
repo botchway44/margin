@@ -1,6 +1,6 @@
 // What the model is told about interactive pages. One text, the same every request (the prompt cache depends on it).
 // It goes into the system message as its own part (utils/prompt-parts.ts), so the Context tab counts it.
-import { EXPLAIN_LANGUAGE } from './extract.ts';
+import { EXPLAIN_LANGUAGE } from './constants.ts';
 
 const FENCE = '```';
 

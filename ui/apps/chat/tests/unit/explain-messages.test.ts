@@ -17,7 +17,7 @@ describe('what the host accepts from the box', () => {
 	});
 
 	it('ignores other kinds and shapes', () => {
-		for (const bad of [null, 'ready', 5, [], { kind: 'eval', code: 'alert(1)' }, { kind: 'height', height: 'tall' }, { kind: 'error' }, { kind: 'ready', elements: 'x' }]) {
+		for (const bad of [null, 'ready', 5, [], { code: 'alert(1)', kind: 'eval' }, { height: 'tall', kind: 'height' }, { kind: 'error' }, { elements: 'x', kind: 'ready' }]) {
 			expect(from(bad)).toBeNull();
 		}
 	});
@@ -33,7 +33,7 @@ describe('what the host accepts from the box', () => {
 	});
 
 	it('never passes on anything but the known fields', () => {
-		const m = from({ height: 10, kind: 'height', onclick: 'alert(1)', html: '<img src=x>' });
+		const m = from({ height: 10, html: '<img src=x>', kind: 'height', onclick: 'alert(1)' });
 
 		expect(m).toEqual({ height: 10, kind: 'height' });
 	});

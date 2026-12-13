@@ -7,6 +7,7 @@ const fail = (error: string) => ({ error, ok: false }) as const;
 describe('test, repair twice at most, then give up', () => {
 	it('shows a page that passes the first time, with no model call', async () => {
 		let asked = 0;
+
 		const out = await settle({ ask: async () => (asked++, null), source: 'A', test: async () => pass });
 
 		expect(out).toEqual({ ok: true, repairs: 0, source: 'A' });
@@ -28,6 +29,7 @@ describe('test, repair twice at most, then give up', () => {
 
 	it('stops after two repairs and keeps the last error', async () => {
 		let asked = 0;
+
 		const out = await settle({ ask: async () => `P${++asked}`, source: 'A', test: async (s) => fail(`bad ${s}`) });
 
 		expect(asked).toBe(2);

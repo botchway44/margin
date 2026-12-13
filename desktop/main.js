@@ -28,7 +28,7 @@ const { goTo, showWindow } = require('./notify');
 const { expectedBuildId, restartFailureText, staleDialogOptions, verifiedModelPids } = require('./stale');
 const { startRoute, modelPortAnswer, inApplications, shouldCheckHelpers } = require('./firstrun/gate');
 const { startFirstRun } = require('./firstrun/bridge');
-const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, checkSetup } = require('./lib');
+const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, isAllowedFrameUrl, windowTitle, resourceRoot, bundledRuntime, checkSetup } = require('./lib');
 const { startStatus, checkHelpers, lastLine, failureText, PRIVACY_SETTINGS_URL } = require('./startup');
 
 const UI_URL = process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123';
@@ -401,6 +401,12 @@ async function createWindow() {
 		if (isOpenableExternally(url) && !isInternalUrl(url, UI_URL)) shell.openExternal(url);
 
 		return { action: 'deny' };
+	});
+	// A sandboxed frame (the model's interactive drawing) can navigate ITSELF; will-navigate only sees the main frame.
+	win.webContents.on('will-frame-navigate', (event) => {
+		if (event.isMainFrame || isAllowedFrameUrl(event.url)) return;
+		event.preventDefault();
+		log('a frame in the page tried to go to an address and was stopped');
 	});
 	win.webContents.on('will-navigate', (event, url) => {
 		if (url === 'margin://retry') {

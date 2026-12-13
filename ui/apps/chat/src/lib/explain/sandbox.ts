@@ -1,7 +1,7 @@
 // THE one place that builds the locked box. The chat component, the hidden test run, the eval and the e2e all take
 // the attribute, the policy and the page builder from here. Read this file and plan docs/plans/interactive-explanations.md.
 // Only relative imports and erasable TypeScript, so Node loads this very file.
-import { HELPERS_JS, REPORTER_JS, baseCss } from './page-runtime.ts';
+import { baseCss,HELPERS_JS, REPORTER_JS } from './page-runtime.ts';
 import { sanitizeParts } from './sanitize.ts';
 
 /** The ONLY permission the frame gets. Never add allow-same-origin, allow-forms, allow-popups, allow-top-navigation*, allow-downloads or allow-modals. */

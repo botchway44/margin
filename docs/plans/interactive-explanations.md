@@ -21,7 +21,7 @@ The box:
 - `srcdoc` starts with `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; frame-src 'none'; form-action 'none'">`, written by us BEFORE any model text. A policy cannot be removed by later script.
 - The sanitizer (parse5, a real HTML parser, not regexes) rebuilds the page: drops `meta`, `base`, `link`, `iframe`, `frame`, `frameset`, `object`, `embed`, `applet`, `portal`, `script[src]`; unwraps `form` (its controls stay, the form goes); drops `src`, `srcset`, `href`, `xlink:href`, `action`, `formaction`, `poster`, `data`, `background`, `ping` unless the value is a `data:image/` url (img src) or a `#fragment` (svg `use`); removes `@import` and non-`data:` `url(...)` from styles. Inline `<script>`, inline `on*` handlers and inline `<style>` stay: they are the point of the page, and the CSP allows only inline.
 - Size cap: 40 000 characters of source (`MAX_SOURCE_CHARS`). Larger: refused, fallback shown.
-- Run-time cap: a hidden test run must say "ready" within 4 s (2 s of quiet after load is the target); after it is shown, the page sends its height every second, and 5 s of silence (a frozen page) removes the box and shows the fallback.
+- Run-time cap: a hidden test run must say "ready" within 4 s (2 s of quiet after load is the target); after it is shown, the page sends its height every second, and 8 s of silence (a frozen page) removes the box and shows the fallback.
 - Height: clamped to 640 px by the host.
 - Channel: page to host only, `postMessage`, three kinds: `ready`, `error`, `height`. The host listener checks `event.source === frame.contentWindow`, checks the shape and types, clamps numbers, cuts strings to 300 characters, ignores everything else, and NEVER evaluates, renders as HTML, or navigates on anything it receives. The host sends the page nothing.
 - Theme: a dark flag is baked into the srcdoc (no channel back).
@@ -71,6 +71,13 @@ Injected by us, no internet: `slider(label, min, max, step, onChange, initial)`,
 - Desktop node test: `isAllowedFrameUrl`.
 - E2E `desktop/test/explain-html.mjs` (real Electron, throwaway stack, production build, 1440/1024/768/390): sandbox attribute is exactly `allow-scripts`; the slider changes the drawn value; bad pages give the fallback; repair state shows and settles; attack fixtures through the same builder never change the host, navigate, reach a canary server, or open a window; the host stays responsive during an endless loop; no horizontal overflow; 44 px targets at 390.
 - Mutation by file backup: empty `SANDBOX_ATTR` / remove the CSP in `sandbox.ts`; the attack part of the e2e must go red.
+
+## What the build found (read by the reviewer)
+
+- Sandboxed frames without `allow-same-origin` do NOT run in the app's process (the app stayed responsive during an endless loop), but they share a renderer with each other: a frame stuck in `while(true)` pins one core and stops every later drawing from running until Margin restarts, and removing the frame does not stop it. So a static check (`explain/endless-loop.ts`: `while(true)` / `for(;;)` with no break, return or throw) refuses such a page BEFORE it runs. It is not a proof: a hostile page can hide a loop. Follow-up: a main-process watchdog that ends a runaway renderer. Not in this slice.
+- A sandboxed frame can navigate itself; the sandbox does not stop that and the new address would not carry our policy. `will-frame-navigate` in `desktop/main.js` refuses every sub-frame address except `about:srcdoc` and `about:blank`.
+- Same pattern elsewhere: `DialogCodePreview.svelte` runs model HTML in `sandbox="allow-scripts"` with no content security policy. Logged as a follow-up (move it onto `createSandboxFrame`).
+- Mutation checks run: `SANDBOX_ATTR` with `allow-same-origin` goes red (box check fails, and the endless loop then freezes the app itself); the policy replaced by `default-src *` goes red (canary got GET /fetch, /pixel, /ws, POST /beacon).
 
 ## Not in this slice
 

@@ -12,6 +12,7 @@ import { rehypeEnhanceLinks } from './plugins/rehype/enhance-links';
 import { rehypeEnhanceMermaidBlocks } from './plugins/rehype/enhance-mermaid-blocks';
 import { rehypeEnhanceSvgBlocks } from './plugins/rehype/enhance-svg-blocks';
 import { rehypeEnhanceTables } from './plugins/rehype/enhance-tables';
+import { rehypeExplainPre } from './plugins/rehype/explain-pre';
 import { rehypeFileBadge } from './plugins/rehype/file-badge';
 import { rehypeLazyHighlight } from './plugins/rehype/lazy-highlight';
 import { rehypeLazyKatex } from './plugins/rehype/lazy-katex';
@@ -83,6 +84,7 @@ function buildPipeline({
 		.use(rehypeFileBadge) // Render file:// anchors as inline badge chips
 		.use(rehypeMermaidPre) // Convert mermaid blocks to <pre class="mermaid">
 		.use(rehypeSvgPre) // Convert svg blocks to <pre class="svg-block">
+		.use(rehypeExplainPre) // Convert explain-html blocks to <pre class="explain-html-block"> (drawn in a locked box)
 		.use(rehypeEnhanceCodeBlocks) // Wrap code blocks with header and actions
 		.use(rehypeEnhanceMermaidBlocks) // Wrap mermaid blocks with header and actions
 		.use(rehypeEnhanceSvgBlocks) // Wrap svg blocks with header and actions

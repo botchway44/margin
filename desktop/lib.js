@@ -36,6 +36,15 @@ function isOpenableExternally(url) {
 	}
 }
 
+/**
+ * A frame inside the chat page (the model's interactive drawing, the code preview) may only show its own inline page.
+ * A sandbox stops a page from navigating the app, but not from navigating itself to an address (where our content
+ * security policy would no longer apply), so main.js refuses every other address for a sub-frame.
+ */
+function isAllowedFrameUrl(url) {
+	return url === 'about:srcdoc' || url === 'about:blank';
+}
+
 function windowTitle(folder) {
 	return folder ? `Margin - ${path.basename(folder)} (${folder})` : 'Margin';
 }
@@ -280,4 +289,4 @@ function checkSetup(env, fsApi) {
 	return { ok: shown.every((i) => i.ok), items: shown };
 }
 
-module.exports = { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, bundledPaths, findModels, findChatModel, modelDirs, checkSetup };
+module.exports = { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, isAllowedFrameUrl, windowTitle, resourceRoot, bundledRuntime, bundledPaths, findModels, findChatModel, modelDirs, checkSetup };

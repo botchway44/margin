@@ -1,5 +1,5 @@
-import { CSP, MAX_SOURCE_CHARS, SANDBOX_ATTR, buildSrcdoc } from '#lib/explain/sandbox.ts';
-import { readFileSync, readdirSync } from 'node:fs';
+import { buildSrcdoc,CSP, MAX_SOURCE_CHARS, SANDBOX_ATTR } from '#lib/explain/sandbox.ts';
+import { readdirSync,readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
