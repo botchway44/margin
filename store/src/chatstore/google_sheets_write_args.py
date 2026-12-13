@@ -1,19 +1,34 @@
-"""The arguments of `sheets_update`, checked before anything is read or sent: up to 50 cells, each ONE cell in A1 form and a plain value.
+"""The arguments of `sheets_update`, checked before anything is read or sent: up to 10 cells, each ONE cell in A1 form and a plain value (never one that starts with = + - or @).
 
 Nothing here talks to Google. A refusal is plain words the model can act on; nothing from the sheet is quoted, so no UNTRUSTED marker is needed.
 """
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass
 
 from .change_record import BadValue, Value, norm_value
 from .google_a1 import col_letter, parse_cells, split_range
 from .google_errors import GoogleError
 
-MAX_CELLS = 50
-MAX_VALUE_CHARS = 2000
-FORMULA_REFUSED = "Formulas cannot be written. Write the value itself."
+MAX_CELLS = 10  # the approval window lists every cell, so a change is never longer than the window can show
+MAX_VALUE_CHARS = 300  # ... and shows every character of what will be written
+FORMULA_REFUSED = (
+    "A value cannot start with = + - or @, because a spreadsheet may read it as a formula. "
+    "Write it another way (a word first, or a number as a number), or ask the person to type it in the sheet."
+)
+_FORMULA_STARTS = frozenset("=+-@")
+
+
+def starts_like_a_formula(text: str) -> bool:
+    """True when the text, once invisible format characters (zero-width, BOM, word joiner, bidi marks) and leading spaces are dropped and
+    full-width forms are read as plain ones, starts with = + - or @."""
+    for ch in text:
+        if unicodedata.category(ch) == "Cf" or ch.isspace():
+            continue
+        return unicodedata.normalize("NFKC", ch)[:1] in _FORMULA_STARTS
+    return False
 
 
 @dataclass(frozen=True)
@@ -61,7 +76,7 @@ def _value(raw: object, a1: str) -> Value:
             raise GoogleError(
                 f"The value for {a1} is {len(value):,} characters: at most {MAX_VALUE_CHARS:,}."
             )
-        if value.lstrip().startswith("="):
+        if starts_like_a_formula(value):
             raise GoogleError(f"{FORMULA_REFUSED} ({a1})")
     return value
 

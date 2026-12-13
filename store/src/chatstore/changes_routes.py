@@ -72,4 +72,8 @@ def post(
             return 200, {"change": book.undo(_id(body.get("id")))}
     except ChangeError as error:
         return error.status, {"error": str(error)}
+    except (
+        ValueError
+    ):  # a record that cannot be encoded for its digest: refused in words, never a 500
+        return 400, {"error": "This change cannot be checked. Nothing was written."}
     return 404, {"error": f"unknown action: {action}"}

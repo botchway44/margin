@@ -72,7 +72,7 @@ test('a record that is not exactly what the store makes is refused: nothing to s
 		(c) => { c.id = 'x-1'; },
 		(c) => { c.expires = 1.5; },
 		(c) => { c.target = null; },
-		(c) => { c.cells = Array.from({ length: 51 }, (_, i) => ({ a1: `A${i + 1}`, before: '', beforeShown: '', after: 'x' })); }
+		(c) => { c.cells = Array.from({ length: 11 }, (_, i) => ({ a1: `A${i + 1}`, before: '', beforeShown: '', after: 'x' })); }
 	];
 
 	for (const edit of bad) {
@@ -115,16 +115,41 @@ test('one cell and an undo have their own words', () => {
 	assert.equal(changeDialog({ ...base(), connector: 'other' }).message, 'Change 1 cell in a connected service?');
 });
 
-test('more than ten cells: ten lines, then how many are not listed', () => {
+test('a change of exactly ten cells lists every one; eleven cannot be signed or shown at all', () => {
 	const c = base();
+	const make = (n) => Array.from({ length: n }, (_, i) => ({ a1: `A${i + 1}`, before: `old ${i}`, beforeShown: `old ${i}`, after: `new ${i}` }));
 
-	c.cells = Array.from({ length: 23 }, (_, i) => ({ a1: `A${i + 1}`, before: `old ${i}`, beforeShown: `old ${i}`, after: `new ${i}` }));
+	c.cells = make(10);
 	const d = changeDialog(c);
 	const lines = d.detail.split('\n').filter((l) => /^A\d+: /.test(l));
 
 	assert.equal(lines.length, 10);
-	assert.ok(d.detail.endsWith('and 13 more (all were shown in the chat)'));
-	assert.equal(d.message, 'Change 23 cells in a Google Sheet?');
+	assert.ok(!d.detail.includes('more'), 'nothing is left unlisted, so nothing says "and N more"');
+	assert.ok(!d.detail.includes('shown in the chat'));
+	c.cells = make(11);
+	assert.throws(() => changeDialog(c), /looks wrong/);
+	assert.throws(() => digestOf(c), /looks wrong/);
+});
+
+test('the new value is shown whole, so a harmless start cannot hide a payload; an old value that is cut says how much', () => {
+	const c = base();
+	const payload = `${'harmless '.repeat(10)}THEN-THE-PAYLOAD-AT-THE-END`;
+
+	c.cells = [{ a1: 'C296', before: 'o'.repeat(100), beforeShown: 'o'.repeat(100), after: payload }];
+	const d = changeDialog(c);
+
+	assert.ok(d.detail.includes(payload), 'every character of what will be written is in the dialog');
+	assert.ok(d.detail.includes('(+40 characters)'), 'the cut old value says how many characters it hid');
+	assert.ok(!d.detail.includes('shown in the chat'));
+});
+
+test('an undo that puts back a formula says it comes back as plain text; a plain undo says nothing of the kind', () => {
+	const c = { ...base(), kind: 'undo' };
+
+	c.cells = [{ a1: 'C296', before: 'x', beforeShown: 'x', after: '=A1&B1' }];
+	assert.ok(changeDialog(c).detail.includes('A formula comes back as plain text'));
+	c.cells = [{ a1: 'C296', before: 'x', beforeShown: 'x', after: 'plain' }];
+	assert.ok(!changeDialog(c).detail.includes('formula'));
 });
 
 test('a hostile title, tab, owner line or value cannot add lines, hide text or move the text around', () => {
@@ -142,8 +167,8 @@ test('a hostile title, tab, owner line or value cannot add lines, hide text or m
 	const lines = d.detail.split('\n');
 
 	assert.equal(lines.length, 3 + 1 + 1 + 1, 'account, spreadsheet, tab, owner, a blank line, and one cell line: nothing a value says made another line');
-	assert.ok(lines[1].length <= 'Spreadsheet: '.length + 81, 'the title is cut at 80 characters');
-	assert.ok(lines[5].length < 250);
+	assert.ok(lines[1].length <= 'Spreadsheet: '.length + 81 + ' (+999 characters)'.length && lines[1].includes('characters)'), 'the title is cut at 80 characters and says how much was cut');
+	assert.ok(lines[5].length > 100, 'the whole new value is shown (nothing cut)');
 	assert.equal(oneLine('a\r\nb\tc', 10), 'a\\nb\\tc');
 });
 

@@ -9,7 +9,7 @@ const { canonicalJson } = require('./toolsigning');
 const ID = /^c-[0-9a-f]{12}$/;
 const A1 = /^[A-Z]{1,3}[1-9][0-9]{0,6}$/;
 const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
-const MAX_LINES = 10;
+const MAX_CELLS = 10; // the store refuses a longer change, so the dialog lists EVERY cell of what it asks to sign
 const BUTTONS = ['Approve', 'Cancel']; // Cancel is the default and what Escape does
 const WHERE = { google: 'a Google Sheet' }; // what the store calls the connector, in words; an unknown one is "a connected service"
 const BAD = 'this change looks wrong, so nothing was signed';
@@ -36,7 +36,7 @@ function checkRecord(change) {
 	if (!change || typeof change !== 'object' || !t || typeof t !== 'object') fail();
 	if (!ID.test(change.id) || !['write', 'undo'].includes(change.kind) || change.mode !== 'RAW') fail();
 	if (![change.connector, change.account, t.spreadsheetId, t.tabTitle, t.spreadsheetTitle].every(isText) || !Number.isSafeInteger(t.sheetId) || !Number.isSafeInteger(change.expires)) fail();
-	if (!Array.isArray(change.cells) || !change.cells.length || change.cells.length > 50) fail();
+	if (!Array.isArray(change.cells) || !change.cells.length || change.cells.length > MAX_CELLS) fail();
 
 	for (const c of change.cells) if (!c || !A1.test(c.a1) || !isValue(c.before) || !isValue(c.after) || !isText(c.beforeShown)) fail();
 }
@@ -62,7 +62,8 @@ function canonicalOf(change) {
 
 const digestOf = (change) => crypto.createHash('sha256').update(canonicalOf(change)).digest('hex');
 
-/** One line of text: line breaks and tabs shown as \n and \t, every other invisible or control character as \u{hex}, cut at `limit` characters. */
+/** One line of text: line breaks and tabs shown as \n and \t, every other invisible or control character as \u{hex}. Cut at `limit` characters
+ * (the old value only: what will be WRITTEN is never cut), and a cut says how many characters it hid. */
 function oneLine(value, limit) {
 	const text = String(value)
 		.replace(/\r\n|\n|\r/g, '\\n')
@@ -70,19 +71,19 @@ function oneLine(value, limit) {
 		.replace(HIDDEN, (ch) => `\\u{${ch.codePointAt(0).toString(16)}}`);
 	const chars = [...text];
 
-	return chars.length > limit ? `${chars.slice(0, limit).join('')}…` : text;
+	return chars.length > limit ? `${chars.slice(0, limit).join('')}… (+${chars.length - limit} characters)` : text;
 }
 
 /** A value for the dialog: text in quotes, a number or TRUE/FALSE as it is, "(empty)" for nothing. `shown` is how the sheet shows the OLD value (1,200.50, a date). */
-function shownValue(value, shown) {
+function shownValue(value, shown, limit = 60) {
 	if (value === '') return '(empty)';
-	if (typeof value === 'string') return `"${oneLine(value, 60)}"`;
+	if (typeof value === 'string') return `"${oneLine(value, limit)}"`;
 	if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
 
-	return oneLine(shown || value, 60);
+	return oneLine(shown || value, limit);
 }
 
-/** The native dialog for this change: what it does, whose, and the first ten cells with their old and new value (the rest were all shown in the chat). */
+/** The native dialog for this change: what it does, whose, and EVERY cell with its old and new value. The new value is shown whole. */
 function changeDialog(change) {
 	checkRecord(change);
 
@@ -96,9 +97,9 @@ function changeDialog(change) {
 
 	lines.push('');
 
-	for (const c of change.cells.slice(0, MAX_LINES)) lines.push(`${c.a1}: ${shownValue(typeof c.before === 'string' ? c.beforeShown : c.before, c.beforeShown)} -> ${shownValue(c.after)}`);
+	for (const c of change.cells) lines.push(`${c.a1}: ${shownValue(typeof c.before === 'string' ? c.beforeShown : c.before, c.beforeShown)} -> ${shownValue(c.after, '', Infinity)}`);
 
-	if (n > MAX_LINES) lines.push(`and ${n - MAX_LINES} more (all were shown in the chat)`);
+	if (change.kind === 'undo' && change.cells.some((c) => typeof c.after === 'string' && /^\s*=/.test(c.after))) lines.push('', 'A formula comes back as plain text, not as a formula.');
 
 	return { message, detail: lines.join('\n'), buttons: BUTTONS, defaultId: 1, cancelId: 1, cells: n };
 }

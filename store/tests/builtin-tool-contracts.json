@@ -41,7 +41,7 @@
  },
  "google/sheets_update": {
   "contract": "1",
-  "schemaHash": "66a4ad2dbd94590fca276c2203939a4e09a14087841bf7037083210bbd6ca0d3"
+  "schemaHash": "e6eb77993fe82e4bcf2d604ef1cdd274693d96162f89a27866475e51548e0d8a"
  },
  "google/tasks_list": {
   "contract": "1",

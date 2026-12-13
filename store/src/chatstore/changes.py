@@ -120,6 +120,8 @@ class Entry:
     change: Change
     state: State = field(default_factory=State)
     lock: threading.Lock = field(default_factory=threading.Lock)
+    born: float = 0.0  # on the book's monotonic clock: expiry and forgetting use it, so setting the wall clock back revives nothing
+    deadline: float = 0.0
 
 
 class ChangeBook:
@@ -127,12 +129,14 @@ class ChangeBook:
         self,
         backends: Mapping[str, ChangeBackend],
         setting: Callable[[str, str], str] | None = None,
-        clock: Callable[[], float] = time.time,
+        clock: Callable[[], float] | None = None,
     ) -> None:
         """`backends` by connector id. `setting(connector, tool)` is the permission now ("blocked", "ask"); without it nothing is blocked."""
         self.backends = dict(backends)
         self.setting = setting
-        self.clock = clock
+        # `clock` is for tests: one fake clock replaces both. Real use: the wall clock only for what is shown, the monotonic one for every deadline.
+        self.clock = clock or time.time
+        self.mono = clock or time.monotonic
         self._lock = threading.Lock()
         self._entries: dict[str, Entry] = {}
         self._minute: dict[
@@ -150,11 +154,11 @@ class ChangeBook:
             self._room(conversation, cells)
 
     def _room(self, conversation: str, cells: int) -> None:
-        now = self.clock()
+        now = self.mono()
         waiting = [
             e
             for e in self._entries.values()
-            if e.state.status == "waiting" and now < e.change.expires
+            if e.state.status == "waiting" and now < e.deadline
         ]
         if (
             sum(1 for e in waiting if e.change.conversation == conversation)
@@ -180,13 +184,22 @@ class ChangeBook:
 
     def add(self, change: Change, counted: bool = True) -> None:
         """Keep a prepared change. `counted`: it counts toward the chat's cells per minute (an undo does not)."""
+        try:
+            change.digest()  # a value that cannot be signed exactly (a broken character) is refused now, not when the person approves
+        except ValueError:
+            raise ChangeError(
+                "A value contains a character that cannot be written exactly (a broken character). Nothing was prepared. Use plain text."
+            ) from None
         with self._lock:
             self._room(change.conversation, len(change.cells) if counted else 0)
             self._forget_old()
-            self._entries[change.id] = Entry(change)
+            born = self.mono()
+            self._entries[change.id] = Entry(
+                change, born=born, deadline=born + (change.expires - change.created)
+            )
             if counted:
                 self._minute.setdefault(change.conversation, deque()).append(
-                    (self.clock(), len(change.cells))
+                    (born, len(change.cells))
                 )
         sourcelog.write(
             "tools",
@@ -200,13 +213,13 @@ class ChangeBook:
     def _forget_old(self) -> None:
         """Caller holds the lock. Spent records nothing can undo are dropped after a while (they hold cell contents)."""
         keep = {i for ids in self._undoable.values() for i in ids}
-        now = self.clock()
+        now = self.mono()
         for key in [
             k
             for k, e in self._entries.items()
             if k not in keep
             and e.state.status != "waiting"
-            and now - e.change.created > KEEP_SECONDS
+            and now - e.born > KEEP_SECONDS
         ]:
             del self._entries[key]
 
@@ -224,7 +237,7 @@ class ChangeBook:
 
     def _expire(self, entry: Entry) -> None:
         """Caller holds the entry's lock."""
-        if entry.state.status == "waiting" and self.clock() >= entry.change.expires:
+        if entry.state.status == "waiting" and self.mono() >= entry.deadline:
             entry.state.status = "expired"
             sourcelog.write(
                 "tools",
@@ -303,7 +316,7 @@ class ChangeBook:
             sourcelog.write(
                 "tools", "change.approved", id=change.id, connector=change.connector
             )
-            if self.clock() >= change.expires:
+            if self.mono() >= entry.deadline:
                 self._expire(entry)
                 entry.state.error = (
                     "This request expired. Nothing was written. Ask again."

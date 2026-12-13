@@ -268,8 +268,21 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 	/** Show a prepared change as the store has it, and sign only if the person presses Approve. Nothing the page says is used: the id is the only input.
 	 *  The digest is computed here from the record fetched here; the same record builds the dialog. The store checks the signature, the digest, that the
 	 *  change is still waiting, the permission, and that every cell is unchanged, and writes once. A refusal is never retried. */
-	async function approveChange(id) {
-		if (typeof id !== 'string') return { ok: false, error: 'a change id is needed' };
+	const changesInFlight = new Map(); // one dialog per change: a second request for the same id gets the same answer
+
+	function approveChange(id) {
+		if (typeof id !== 'string') return Promise.resolve({ ok: false, error: 'a change id is needed' });
+
+		if (changesInFlight.has(id)) return changesInFlight.get(id);
+
+		const pending = approveChangeOnce(id).finally(() => changesInFlight.delete(id));
+
+		changesInFlight.set(id, pending);
+
+		return pending;
+	}
+
+	async function approveChangeOnce(id) {
 		if (!(await register())) {
 			if (!state.mismatch) return { ok: false, error: state.keyError || 'the chat store is not reachable' };
 

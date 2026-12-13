@@ -573,3 +573,51 @@ def test_a_request_that_is_not_json_or_is_too_big_is_refused(served):
         urllib.request.urlopen(text, timeout=10)
     assert ctype.value.code == 415
     assert served.send("POST", "/api/changes/deny", {"id": 5}, page=True)[0] == 400
+
+
+class Ticker:
+    def __init__(self, t: float) -> None:
+        self.t = t
+
+    def __call__(self) -> float:
+        return self.t
+
+
+def real_clock_book():
+    """A book on its real clocks (so the wall clock and the monotonic one are separate), each replaced by a ticker we move by hand."""
+    stub = Stub()
+    book = ChangeBook({"stub": stub}, None)
+    book.clock, book.mono = Ticker(float(NOW)), Ticker(1000.0)
+    return book, stub
+
+
+def test_setting_the_wall_clock_back_does_not_revive_an_expired_change():
+    book, stub = real_clock_book()
+    change = make()
+    book.add(change)
+    book.mono.t += 601  # ten minutes pass
+    book.clock.t -= 3600  # and someone sets the clock back an hour
+    done = book.approve(
+        change.id, change.digest(), yes(change)["signature"], verifier()
+    )
+    assert done["state"] == "expired" and stub.applied == 0
+
+
+def test_a_change_still_waiting_is_approved_even_if_the_wall_clock_jumps_forward():
+    """Positive control for the test above: only the monotonic clock decides."""
+    book, stub = real_clock_book()
+    change = make()
+    book.add(change)
+    book.mono.t += 30
+    book.clock.t += 7200
+    done = book.approve(
+        change.id, change.digest(), yes(change)["signature"], verifier()
+    )
+    assert done["state"] == "written" and stub.applied == 1
+
+
+def test_a_real_book_decides_deadlines_on_the_monotonic_clock_and_shows_the_wall_clock():
+    book = ChangeBook({"stub": Stub()}, None)
+    assert book.mono is time.monotonic and book.clock is time.time
+    fake = ChangeBook({"stub": Stub()}, None, Ticker(5.0))
+    assert fake.mono is fake.clock  # a test's one clock replaces both
