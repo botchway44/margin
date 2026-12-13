@@ -9,7 +9,7 @@
 | Store, no Margin app found at all | `osascript` | Script Editor (wrong icon, no click target); last-resort fallback only |
 | "Updates" / scheduled jobs | go through `fallback_for(..., send_notification)`: the store path above | same |
 
-No other helper app (MarginComputer / LlamaComputer) posts notifications.
+No other helper app posts notifications.
 
 ## What the bundles hold (read-only inspection)
 
