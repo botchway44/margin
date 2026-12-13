@@ -12,13 +12,14 @@ const MOVES = ['continue', 'tryAgain', 'chooseAnother', 'chooseSmaller', 'back',
 const TICK_MS = 1500;
 
 /**
- * startFirstRun({ probe?, restartModel?, win, dataDir, storeUrl, uiUrl, keepStore, keepModel, dialog, app, packaged, openLog, onReady, log, modelTimeoutMs })
+ * startFirstRun({ chooseAgain?, probe?, restartModel?, win, dataDir, storeUrl, uiUrl, keepStore, keepModel, dialog, app, packaged, openLog, onReady, log, modelTimeoutMs })
  * keepStore()/keepModel(): start that service alone (ONLY=store / ONLY=model run.sh). onReady(): the chat model answers; main opens the chat.
  * Returns { handle(event, action, arg), stop() }.
  */
 async function startFirstRun(deps) {
 	const { win } = deps;
 	const driver = createFirstRun({
+		chooseAgain: deps.chooseAgain === true,
 		storeUrl: deps.storeUrl,
 		uiUrl: deps.uiUrl,
 		probe: deps.probe || (() => probe(deps.dataDir)),

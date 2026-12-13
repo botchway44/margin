@@ -140,6 +140,8 @@ declare global {
 			onShowBrowserPanel?: (callback: () => void) => void;
 			/** The person chose "Pin Selected Words" on a page in the app's Browser: what the main process sends is checked again by the page (`pinWebPayload`). */
 			onPinWords?: (callback: (words: object) => void) => void;
+			/** Opens the model chooser (the first-run page) in this window when no model works: the notice's "Set up a model" button. */
+			models?: { openChooser: (args: { reason: 'no-model' | 'missing-file' | 'down' }) => Promise<{ ok?: boolean; error?: string }> };
 			services?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			browser?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			/** Ends the process of one interactive drawing's frame (by its name); only the app's own page can call it. */

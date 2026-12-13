@@ -8,11 +8,12 @@ const { describe } = require('./machine');
 const { postDownloads } = require('../store-token');
 
 /**
- * createFirstRun({ storeUrl, uiUrl, probe, fetch, startStore, startModel, modelHealth, pickFile, moveToApplications, isInApplications, openLog, onReady, log, now, modelTimeoutMs })
+ * createFirstRun({ chooseAgain?, storeUrl, uiUrl, probe, fetch, startStore, startModel, modelHealth, pickFile, moveToApplications, isInApplications, openLog, onReady, log, now, modelTimeoutMs })
  *   probe()                 the readings of this Mac (probe.js)
  *   modelHealth()           'up' | 'alive' | 'down' for the chat model's port
  *   startStore()/startModel()  start that service alone (ONLY=store / ONLY=model run.sh)
  *   pickFile()              the native file dialog: a path or null
+ * chooseAgain: true when the chooser is opened from a model that will not start (or is gone): the first time the store answers, it is told to go back to choosing (POST /api/downloads/choose-again), so an old "done" does not jump straight to "starting".
  * Returns { tick, state, run }. tick() looks again and acts (resume once at open, start the model); state() is the last look; run(action, arg) is the person's click.
  */
 function createFirstRun(deps) {
@@ -26,6 +27,7 @@ function createFirstRun(deps) {
 	let storeAsked = false;
 	let modelEverStarted = false; // this app started a model already: starting again means replacing that one, not trusting a port that still answers
 	let readyFired = false;
+	let choseAgain = !deps.chooseAgain;
 	let busy = null;
 
 	async function readStore() {
@@ -86,6 +88,13 @@ function createFirstRun(deps) {
 				await Promise.resolve(deps.startStore()).catch((error) => log(`firstrun: the store did not start: ${error?.message || error}`));
 			}
 			let store = await readStore();
+
+			if (store && !choseAgain) {
+				choseAgain = true;
+				const answer = await send('choose-again', {});
+
+				if (answer.ok) store = await readStore();
+			}
 
 			// a store that dies is brought back by the app's keeper (store-keeper.js: at most 3 restarts in 10 minutes, never while quitting), not from here
 			if (!store) ui.launchResumed = false; // when it comes back its downloads are paused: carry on where they stopped

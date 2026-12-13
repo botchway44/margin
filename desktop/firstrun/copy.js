@@ -154,6 +154,8 @@
 		other: () => make('The download did not finish', { lines: [line('Something went wrong with the download. Please try again.', 'danger')], dot: 'failed', buttons: TRY_OR_FILE })
 	};
 
+	FAILED.gone = () => make('The model file is gone', { lines: [line('Margin could not find the model file it set up. Download it again, or choose another model.', 'danger')], dot: 'failed', buttons: [button('Download again', 'start', { primary: true }), button('Choose another model', 'chooseAnother')] });
+
 	const failed = (state) => (FAILED[state.data.kind] || FAILED.other)(state.data);
 
 	const summaryFailed = () => make('The summary helper did not download', { lines: [line('Margin will use the chat model for summaries.')], buttons: [button('Continue', 'continue', { primary: true })] });

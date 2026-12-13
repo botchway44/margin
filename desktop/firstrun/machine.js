@@ -3,7 +3,7 @@
 // No Electron, no network, no clock, no files: docs/plans/zero-setup-first-run.md sections 4 and 9 (step 3), C-90.
 //
 // Screens: move, unsupported, unreadable, too-small, no-space, preparing, suggest (plan screen A), choose (B), progress (C, step 1 or 2),
-// checking, low-disk, failed (kind: offline | line-cut | checksum | disk | other), summary-failed, starting, model-failed, ready.
+// checking, low-disk, failed (kind: offline | line-cut | checksum | disk | gone | other), summary-failed, starting, model-failed, ready.
 // Decisions made here that the plan leaves open:
 //   - The model is started when the chat model is `done` AND the summary helper has settled (done, or the person pressed Continue after it
 //     failed or was skipped), so the first start already uses both files (run.sh reads SUMMARY_FILE at start). Skip and Pause on the summary step
@@ -58,11 +58,12 @@ function failureKind(message) {
 	if (/incomplete|connection dropped/i.test(text)) return 'line-cut';
 	if (/did not match|larger than expected/i.test(text)) return 'checksum';
 	if (/free space|room on this computer/i.test(text)) return 'disk';
+	if (/model file is gone/i.test(text)) return 'gone'; // a finished download whose file was deleted or moved (the store's own sentence, downloads_items.py WORDS["gone"])
 
 	return 'other';
 }
 
-const FAILED_ACTIONS = { offline: ['start', 'pickFile'], 'line-cut': ['resume'], checksum: ['start'], disk: ['start'], other: ['start', 'pickFile'] };
+const FAILED_ACTIONS = { offline: ['start', 'pickFile'], 'line-cut': ['resume'], checksum: ['start'], disk: ['start'], other: ['start', 'pickFile'], gone: ['start', 'chooseAnother'] };
 
 const result = (screen, extra = {}) => ({ screen, data: {}, actions: [], wantsModel: false, autoResume: false, ...extra });
 
@@ -156,6 +157,9 @@ function describe({ probe, store, ui = {} }) {
 	if (['queued', 'downloading', 'paused', 'checking'].includes(chat.state)) return auto(progressScreen(chat, 'chat', steps));
 	if (chat.state === 'failed') {
 		const kind = failureKind(chat.message);
+
+		// "Choose another model" after the file was found gone: the list, then a suggestion for the picked one (like "Choose a smaller model" after a model that did not start)
+		if (kind === 'gone' && (state.view === 'choose' || state.picked)) return choosing(probe, state);
 
 		return result('failed', { data: { kind, message: chat.message, doneBytes: chat.doneBytes, totalBytes: chat.totalBytes, id: chat.id, summaryId: hasSummaryItem ? store.summary.id : null }, actions: FAILED_ACTIONS[kind] });
 	}

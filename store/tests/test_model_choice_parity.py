@@ -1,4 +1,4 @@
-"""run.sh and the desktop app's first-run check (desktop/lib.js findChatModel) must pick the SAME chat model from the same folders.
+"""run.sh, the desktop app's first-run check (desktop/lib.js findChatModel) and the store (models_state.find_chat_model) must pick the SAME chat model from the same folders.
 
 Each case builds one throwaway home and data folder, runs the real run.sh (stubbed llama-server) and the real node findChatModel on it, and compares."""
 
@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 from test_run_sh_model_files import REPO, gguf, model_arg, run
+
+from chatstore.models_state import find_chat_model
 
 NODE = shutil.which("node") or "/opt/homebrew/opt/node@24/bin/node"
 SCRIPT = """
@@ -160,6 +162,8 @@ def test_run_sh_and_the_desktop_check_pick_the_same_model(tmp_path: Path, setup:
     env_json = f'{{"HOME": "{home}", "MARGIN_DATA_DIR": "{data}"}}'
     from_desktop = subprocess.run([NODE, "-e", SCRIPT, str(REPO / "desktop" / "lib.js"), env_json], capture_output=True, text=True, check=True).stdout
     assert from_desktop == from_run_sh, (from_desktop, from_run_sh, err)
+    from_store = find_chat_model(data, data / "server.env", home, {})  # the store's own twin (models_state.py), for the "no usable model" state
+    assert (str(from_store) if from_store else "") == from_run_sh, (from_store, from_run_sh, err)
     assert from_run_sh != "", err  # every case here has a usable model
     if setup.__name__ in EXPECTED:
         assert Path(from_run_sh).name == EXPECTED[setup.__name__], from_run_sh
