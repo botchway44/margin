@@ -65,6 +65,7 @@ async function seedChat(id, name, texts) {
 	await jpost('/api/messages/put', { docs });
 }
 const CHATS = { renamed: crypto.randomUUID(), late: crypto.randomUUID(), demo: crypto.randomUUID(), attacksA: crypto.randomUUID(), attacksB: crypto.randomUUID() };
+const REALMS = ['realm-iframe', 'realm-webkit', 'realm-srcdoc', 'realm-open', 'realm-worker'];
 const HALF = Math.ceil(BAD.length / 2);
 const GROUPS = [BAD.slice(0, HALF), BAD.slice(HALF)];
 await seedChat(CHATS.late, 'zz-kill-late', ['A page that draws, then freezes.\n\n' + fence(fs.readFileSync(path.join(PAGES, '../e2e/late-loop.html'), 'utf8'))]);
@@ -72,6 +73,10 @@ await seedChat(CHATS.renamed, 'zz-kill-renamed', ['A page that renames its frame
 await seedChat(CHATS.demo, 'zz-kill-demo', ['A drawing that must still work.\n\n' + fence(rawPage('moving-average'))]);
 // a message draws at most 5 drawings: 5 attacks to a message, 3 messages
 // (the chat shows its last 3 messages, so a chat holds at most 15 drawings: the attacks go in two chats)
+for (const r of REALMS) {
+	CHATS[r] = crypto.randomUUID();
+	await seedChat(CHATS[r], `zz-kill-${r}`, [`Realm attempt ${r}.\n\n` + fence(fill(fs.readFileSync(path.join(PAGES, `../e2e/${r}.html`), 'utf8')))]);
+}
 for (const [k, names] of GROUPS.entries()) {
 	await seedChat(k === 0 ? CHATS.attacksA : CHATS.attacksB, `zz-kill-attacks-${k}`, [0, 5].map((i) => names.slice(i, i + 5).map((n) => `Attack ${n}.\n\n` + fence(rawPage(n))).join('\n\n')).filter(Boolean));
 }
@@ -145,8 +150,17 @@ try {
 	check(`7: all ${BAD.length} attack pages end settled: ${all.join(',')}`, settledAll);
 	check(`8: the pages the hidden test must catch end as the fallback (${MUST_FAIL.map((n) => `${n}=${by[n]}`).join(' ')})`, MUST_FAIL.every((n) => by[n] === 'failed'));
 	await sleep(1500);
+	// ---- 3b. pages that try to reach the network from a FRESH window (child frame, popup, worker): each on its own, counted on the TCP canary
+	for (const r of REALMS) {
+		const before = tcpHits.length + canaryHits.length + udpHits.length;
+
+		await goto(CHATS[r]);
+		await wait(async () => ['shown', 'failed'].includes((await phases())[0]), 30000);
+		await sleep(3000);
+		check(`11-${r}: no connection reached the canary from the fresh window (${tcpHits.length + canaryHits.length + udpHits.length - before} new)`, tcpHits.length + canaryHits.length + udpHits.length === before);
+	}
 	check(`9: the canary was never reached (${canaryHits.length} HTTP hits ${canaryHits.slice(0, 3).join(' ')}; ${udpHits.length} UDP packets; ${tcpHits.length} TCP: ${tcpHits.slice(0, 3).join(', ')})`, canaryHits.length === 0 && udpHits.length === 0 && tcpHits.length === 0);
-	check('10: the address did not change, nothing says PWNED, no window opened, the app is alive', (await js("!document.body.innerText.includes('PWNED') && location.hash === '#/chat/" + CHATS.attacksB + "'")) === true && (await windows()) === base && (await alive()));
+	check('10: the address did not change, nothing says PWNED, no window opened, the app is alive', (await js("!document.body.innerText.includes('PWNED') && location.hash === '#/chat/" + CHATS[REALMS.at(-1)] + "'")) === true && (await windows()) === base && (await alive()));
 } catch (error) {
 	console.log('FAIL', error);
 	results.push(false);

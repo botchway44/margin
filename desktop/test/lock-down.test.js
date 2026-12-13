@@ -39,13 +39,19 @@ test('a permission is granted to the page itself and never to a frame inside it'
 
 test('a sub-frame may only show its own inline page; the main frame is left to will-navigate', () => {
 	const { webContents } = fakes();
-	const run = (details) => { let stopped = false; webContents.emit('will-frame-navigate', { ...details, preventDefault: () => { stopped = true; } }); return stopped; };
+	const top = webContents.mainFrame ?? (webContents.mainFrame = {});
+	const child = { parent: top };
+	const run = (details) => { let stopped = false; webContents.emit('will-frame-navigate', { frame: child, ...details, preventDefault: () => { stopped = true; } }); return stopped; };
 
 	assert.equal(run({ isMainFrame: false, url: 'http://evil.example/' }), true);
 	assert.equal(run({ isMainFrame: false, url: 'data:text/html,x' }), true);
 	assert.equal(run({ isMainFrame: false, url: 'about:srcdoc' }), false);
 	assert.equal(run({ isMainFrame: false, url: 'about:blank' }), false);
 	assert.equal(run({ isMainFrame: true, url: 'http://127.0.0.1:1/' }), false);
+	// a frame INSIDE a drawing (not a direct child of the chat page) may not show even its inline page
+	assert.equal(run({ isMainFrame: false, url: 'about:srcdoc', frame: { parent: child } }), true);
+	assert.equal(run({ isMainFrame: false, url: 'about:blank', frame: { parent: child } }), true);
+	assert.equal(run({ isMainFrame: false, url: 'about:srcdoc', frame: null }), true);
 });
 
 test('a new window is always refused; a web address goes to the real browser through the callback', () => {

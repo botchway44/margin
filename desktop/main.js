@@ -394,6 +394,8 @@ async function createWindow() {
 			preload: path.join(__dirname, 'preload.js'),
 			contextIsolation: true,
 			nodeIntegration: false,
+			// the preload runs in every frame so a frame a drawing makes inside itself loses WebRTC too (preload.js); only the main frame gets the bridge
+			nodeIntegrationInSubFrames: true,
 			sandbox: true
 		}
 	});

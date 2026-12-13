@@ -20,9 +20,13 @@ function lockDownChatWindow(webContents, session, hooks = {}) {
 
 		return { action: 'deny' };
 	});
-	// a sandboxed frame can navigate ITSELF (will-navigate only sees the main frame): only its own inline page is allowed
+	// a sandboxed frame can navigate ITSELF (will-navigate only sees the main frame): only its own inline page is allowed, and only for a direct child
 	webContents.on('will-frame-navigate', (event) => {
-		if (event.isMainFrame || isAllowedFrameUrl(event.url)) return;
+		// only a DIRECT child of the chat page (a drawing's own frame) may show its inline page: a frame a drawing makes inside
+		// itself would get fresh browser classes (WebRTC) that the drawing's own page script never touched
+		const direct = Boolean(event.frame) && event.frame.parent === webContents.mainFrame;
+
+		if (event.isMainFrame || (direct && isAllowedFrameUrl(event.url))) return;
 
 		event.preventDefault();
 

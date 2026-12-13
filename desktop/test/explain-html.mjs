@@ -177,6 +177,8 @@ try {
 		repair.calls.length = 0;
 		repair.release = null;
 		await open(CHATS.repair);
+		await settled();
+		await page.getByTestId('explain-retry').click();
 		check(`6${at}: while the model is asked, the card says so ("Fixing this drawing (try 1 of 2)", data-tries 1)`, await wait(async () => (await page.getByTestId('explain-checking').getAttribute('data-tries').catch(() => null)) === '1') && (await page.getByTestId('explain-checking').innerText()).includes('try 1 of 2'));
 		if (width === 1440 || width === 390) { await page.getByTestId('explain-checking').scrollIntoViewIfNeeded(); await shot(`repair-${width}`); }
 		const sent = JSON.stringify(repair.calls[0] ?? {});
@@ -190,6 +192,8 @@ try {
 		repair.mode = 'bad';
 		repair.calls.length = 0;
 		await open(CHATS.twice);
+		await settled();
+		await page.getByTestId('explain-retry').click();
 		const twiceSettled = await settled(0, 60000);
 		check(`7${at}: a page that stays broken is repaired at most twice, then the fallback (calls ${repair.calls.length}, phase ${await phaseOf()})`, twiceSettled && (await phaseOf()) === 'failed' && repair.calls.length === 2);
 

@@ -1,4 +1,13 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
+
+// Inside a frame (nodeIntegrationInSubFrames is on, main.js): a page the model wrote may make frames of its own, and each gets a
+// fresh window with WebRTC, which can reach any TURN server over TCP (no content security policy governs it). This runs before any
+// page script of EVERY frame and takes the classes away. A frame gets nothing else from this file: no bridge.
+const WEBRTC_CLASSES = ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCSessionDescription', 'RTCIceCandidate', 'RTCRtpSender', 'RTCRtpReceiver', 'RTCRtpTransceiver'];
+
+if (!process.isMainFrame) {
+	webFrame.executeJavaScript(`${JSON.stringify(WEBRTC_CLASSES)}.forEach(function (k) { try { Object.defineProperty(window, k, { value: undefined, configurable: false, writable: false }); } catch (e) {} });`);
+} else {
 
 // The chat page can ask which folder is open or ask for the folder dialog. Nothing else.
 // The first-run page (desktop/firstrun/firstrun.html) is the only page that gets the model-setup bridge. The same file test is in
@@ -33,3 +42,4 @@ contextBridge.exposeInMainWorld('desktop', {
 	// (continue, tryAgain, chooseAnother, chooseSmaller, back, pick, openLog, moveToApplications). The page never holds the store's token.
 	...(onFirstRunPage ? { firstrun: { state: firstrun('state'), start: firstrun('start'), pause: firstrun('pause'), resume: firstrun('resume'), cancel: firstrun('cancel'), skip: firstrun('skip'), pickFile: firstrun('pickFile'), checkAgain: firstrun('checkAgain'), go: (action, arg) => (typeof action === 'string' ? ipcRenderer.invoke('desktop:firstrun', action, arg) : null) } } : {})
 });
+}
