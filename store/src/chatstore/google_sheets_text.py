@@ -28,13 +28,20 @@ def clean(value: object, limit: int = MAX_CELL_CHARS) -> str:
     return text + (f" [cell cut: {cut + limit} characters]" if cut > 0 else "")
 
 
+MAX_LEAD_CHARS = 2000
+MAX_TAIL_CHARS = 1500
+
+
 def fit(lead: str, lines: list[str], tail: str = "", labels: list[str] | None = None) -> str:
     """lead, then as many whole lines as fit in about 6,000 characters, then tail. When some do not fit, the WHOLE text is saved
-    (in memory only: these tools are private) and the answer says where the rest is."""
+    (in memory only: these tools are private) and the answer says where the rest is. However wide a header or a row is, the answer
+    stays about 6,000 characters: the lead and tail are cut, and the first line is cut to what is left."""
     whole = "\n".join([lead, *lines] + ([tail] if tail else []))
     if len(whole) <= MAX_BODY_CHARS:
         return whole
-    tail = tail if len(tail) <= 1500 else tail[:1500] + " [notes cut]"
+    start = len(lead) + 1  # where the first line begins in the saved text
+    lead = lead if len(lead) <= MAX_LEAD_CHARS else lead[:MAX_LEAD_CHARS] + " [header cut]"
+    tail = tail if len(tail) <= MAX_TAIL_CHARS else tail[:MAX_TAIL_CHARS] + " [notes cut]"
     budget = max(500, MAX_BODY_CHARS - len(lead) - len(tail) - 300)
     shown, used = 0, 0
     for line in lines:
@@ -43,9 +50,14 @@ def fit(lead: str, lines: list[str], tail: str = "", labels: list[str] | None = 
         shown += 1
         used += len(line) + 1
     ident = outputs().save(whole, private=True)
+    kept = lines[:shown]
+    cut = ""
+    if kept and len(kept[0]) > budget:
+        cut = f" The first line is {len(kept[0]):,} characters and was cut: its rest is at offset={start}."
+        kept[0] = kept[0][:budget] + " [line cut]"
     where = f" ({labels[shown]} to {labels[-1]})" if labels and shown < len(lines) else ""
-    note = f"[{len(lines) - shown} more line(s){where} are not shown: output_read id={ident} offset={len(lead) + 1 + used}]"
-    return "\n".join([lead, *lines[:shown], note] + ([tail] if tail else []))
+    note = f"[{len(lines) - shown} more line(s){where} are not shown: output_read id={ident} offset={start + used}]{cut}"
+    return "\n".join([lead, *kept, note] + ([tail] if tail else []))
 
 
 def _tool(name: str, description: str, properties: dict[str, dict], required: list[str]) -> dict:

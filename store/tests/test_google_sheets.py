@@ -638,3 +638,47 @@ def test_the_header_row_is_not_a_search_hit_and_a_tab_named_like_a_cell_reads_th
     out = read(google, range="A1")
     assert "'Full time'!A1" in out and "read as cells A1: a tab is also named that" in out
     assert "in the tab named A1" in read(google, tab="A1")
+
+
+def test_one_very_wide_row_or_header_cannot_push_the_answer_past_the_cap(fake):
+    wide = FakeTab(0, "Wide", [["H" * 5000] * 30, ["v" * 5000] * 30], rows=2, cols=30, frozen=1)
+    google = setup(fake, sheet=FakeSheet("W", [wide]))
+    out = read(google, tab="Wide")
+    assert out.startswith(UNTRUSTED) and len(out) <= MAX_BODY_CHARS + 700, len(out)
+    assert "[header cut]" in out and "output_read id=" in out
+    ident = out.split("output_read id=")[1].split(" ")[0]
+    assert "output_read" in out and output_read(ident, 0, 10).startswith("[Mail")  # the whole text was saved
+    row_only = FakeTab(0, "Row", [["x" * 5000] * 30], rows=1, cols=30)  # the first line shown is itself 60,000 characters
+    google = setup(fake, sheet=FakeSheet("R", [row_only]))
+    out = read(google, tab="Row")
+    assert len(out) <= MAX_BODY_CHARS + 700 and "was cut" in out and "[line cut]" in out
+    huge_header = FakeTab(0, "H", [["c" * 40_000], ["a"]], rows=2, cols=1, frozen=1)
+    google = setup(fake, sheet=FakeSheet("H", [huge_header]))
+    assert len(read(google, tab="H")) <= MAX_BODY_CHARS + 700
+    hit = search(google, "a", tab="H")
+    assert len(hit) <= MAX_BODY_CHARS + 700
+
+
+def test_a_range_naming_a_different_tab_than_tab_is_marked_untrusted(fake):
+    google = setup(fake, sheet=hostile_sheet())
+    with pytest.raises(GoogleError) as error:
+        read(google, tab=f"Main {INJECTION}", range=f"'Chart {INJECTION}'!A1")  # both tabs exist, so this reaches the "Give one tab" line itself
+    text = str(error.value)
+    assert text.startswith(UNTRUSTED + "\n") and "Give one tab" in text and INJECTION[:20] in text
+
+
+def test_a_bad_range_answer_from_google_is_marked_untrusted_because_it_lists_the_tab_names(fake):
+    google = setup(fake, sheet=hostile_sheet())
+    fake.failures[f"/v4/spreadsheets/{SSID}/values"] = [(400, {"error": {"code": 400, "message": "Unable to parse range: x", "status": "INVALID_ARGUMENT"}})]
+    with pytest.raises(GoogleError) as error:
+        read(google, tab=f"Main {INJECTION}")
+    text = str(error.value)
+    assert text.startswith(UNTRUSTED + "\n") and "There is no tab or range" in text and f"Chart {INJECTION}"[:30] in text
+
+
+def test_an_empty_read_keeps_the_note_that_the_range_was_read_as_cells_while_a_tab_has_that_name(fake):
+    sheet = tracker()
+    sheet.tabs += [FakeTab(90, "Q1", [["x"]], rows=900, cols=3), FakeTab(91, "Roomy", [["a"]], rows=5, cols=20)]
+    google = setup(fake, sheet=sheet)
+    out = read(google, tab="Roomy", range="Q1")  # the cell Q1 on Roomy is empty
+    assert "No values in" in out and "read as cells Q1: a tab is also named that" in out

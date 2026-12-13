@@ -190,7 +190,7 @@ class Sheets:
         def pad(row: list[str]) -> list[str]:
             return [clean(row[i]) if i < len(row) else "" for i in range(used)]
 
-        names = [f"{col_letter(c0 + i)}: {h}" if h.strip() else col_letter(c0 + i) for i, h in enumerate(pad(header))]
+        names = [f"{col_letter(c0 + i)}: {clean(header[i], 60)}" if i < len(header) and header[i].strip() else col_letter(c0 + i) for i in range(used)]
         lines, labels, skipped = [], [], 0
         for offset, row in enumerate(data):
             if not any(c.strip() for c in row):
@@ -199,14 +199,14 @@ class Sheets:
             lines.append(f"{r0 + offset + 1}\t" + "\t".join(pad(row)))
             labels.append(f"row {r0 + offset + 1}")
         shown = f"{quote_tab(tab.title)}!{Box(c0, r0, c1, last).a1()}"
-        if not lines:
-            return f"{UNTRUSTED}\nNo values in {shown} (of '{clean(info.title, 120)}'), or only empty cells."
         notes = []
+        if same_name is not None and looks_like_cells:
+            notes.append(f"(read as cells {cells.strip()[:30]}: a tab is also named that; for the tab give tab=\"{clean(same_name.title, 60)}\")")
+        if not lines:
+            return "\n".join([f"{UNTRUSTED}\nNo values in {shown} (of '{clean(info.title, 120)}'), or only empty cells.", *notes])
         merged = [b for s, b in info.merges if s == tab.sheet_id and b.touches(Box(c0, r0, c1, last))]
         if merged:
             notes.append("merged: " + "; ".join(f"{b.a1()} (the value is in {col_letter(b.c0 or 0)}{(b.r0 or 0) + 1})" for b in merged[:10]))
-        if same_name is not None and looks_like_cells:
-            notes.append(f"(read as cells {cells.strip()[:30]}: a tab is also named that; for the tab give tab=\"{clean(same_name.title, 60)}\")")
         if skipped:
             notes.append(f"({skipped} empty row(s) not shown; row numbers are the sheet's own)")
         if last < r1:
