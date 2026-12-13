@@ -334,7 +334,7 @@ def test_the_route_is_served_by_the_real_server(tmp_path: Path) -> None:
 
 
 def test_positive_control_a_path_in_a_models_log_line_would_be_seen(tmp_path: Path, logs: Path) -> None:
-    sourcelog.write("models", "planted", where="/Users/someone/x.gguf")
+    sourcelog.write("models", "planted", where="/somewhere/x.gguf")
     assert "/" in (logs / "models.log").read_text().split("planted", 1)[1]
 
 
