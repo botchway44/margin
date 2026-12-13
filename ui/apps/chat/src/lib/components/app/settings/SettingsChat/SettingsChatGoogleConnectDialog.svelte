@@ -143,7 +143,7 @@
 		{#if phase === 'form'}
 			<div class="space-y-3 p-5">
 				{#each PERMISSIONS as permission (permission.id)}
-					<label class="flex items-center gap-3 text-body-sm">
+					<label class="flex items-center gap-3 text-body-sm max-lg:min-h-11">
 						<input checked={ticked.includes(permission.id)} data-testid="google-permission-{permission.id}" onchange={() => toggle(permission.id)} type="checkbox" />
 
 						<span class="font-medium">{permission.label}</span>
@@ -158,9 +158,9 @@
 			<div class="flex flex-wrap items-center justify-end gap-3 border-t border-border/40 p-4">
 				{#if blocker}<span class="mr-auto text-caption text-muted-foreground" data-testid="google-blocker">{blocker}</span>{/if}
 
-				<Button onclick={() => (open = false)} variant="ghost">Close</Button>
+				<Button class="max-lg:min-h-11" onclick={() => (open = false)} variant="ghost">Close</Button>
 
-				<Button data-testid="google-connect" disabled={blocker !== ''} onclick={start}>{reconnect ? 'Continue' : 'Connect'}</Button>
+				<Button class="max-lg:min-h-11" data-testid="google-connect" disabled={blocker !== ''} onclick={start}>{reconnect ? 'Continue' : 'Connect'}</Button>
 			</div>
 		{:else if phase === 'waiting'}
 			<div class="space-y-4 p-5" data-testid="google-waiting">
@@ -186,7 +186,7 @@
 			</div>
 
 			<div class="flex justify-end gap-3 border-t border-border/40 p-4">
-				<Button onclick={() => (open = false)} variant="ghost">Close</Button>
+				<Button class="max-lg:min-h-11" onclick={() => (open = false)} variant="ghost">Close</Button>
 
 				<ActionButton data-testid="google-try-again" onclick={start} size="default" verb="Try again" />
 			</div>

@@ -237,7 +237,7 @@ New `desktop/test/google-reconnect.mjs`, at **1440, 1024, 768 and 390**: no hori
 | # | Slice | Size |
 |---|---|---|
 | 1 | `google_sheets.py` with `sheets_info`, `sheets_read`, `sheets_search` (per tab or all tabs in one batchGet, column filter, max hits, A1 row numbers, the row's cells); URL and gid parsing; caps and `output_read` paging; the shared 403/404/429 classifier for every Google service (API-off message names the API and the console page); the per-account request counter; UI tool list and schemas; docs. Store and UI unit tests. | M-L: about 450 lines of store code, 150 of UI, 500 of tests |
-| 2 | Reconnect shows the tick list first and can add services; the `[reconnect: ...]` tag; the generic result-action slot and the "Reconnect with <service>" card; job hand-over wording; e2e at four widths. | M: about 250 lines of UI, 60 of store, 250 of e2e |
+| 2 (done, C-327) | Reconnect shows the tick list first and can add services; the `[reconnect: ...]` tag; the generic result-action slot and the "Reconnect with <service>" card; job hand-over wording; e2e at four widths. | M: about 250 lines of UI, 60 of store, 250 of e2e |
 | 3 | (Only if the owner approves section 5.) `sheets_update` with the `spreadsheets` service, approval card with old and new values, undo, jobs forbidden by default, doc rule change. | L |
 
 The owner can act now, before slice 1: switch on the Google Sheets API in the Cloud project that holds the client file. Nothing else is needed for the two accounts that already allowed Drive.
