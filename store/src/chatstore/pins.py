@@ -480,21 +480,6 @@ def _check_new(raw: object) -> dict:
     return {"text": text, "kind": kind, "origin": origin, "from": source, "tool": tool, "quote": quote, "ref": ref, "key": key.casefold() if isinstance(key, str) else None}
 
 
-_NEGATIONS = frozenset({"not", "no", "never", "none", "nothing", "nobody", "nowhere", "neither", "nor", "cannot", "without", "avoid", "stop", "dont", "doesnt", "didnt", "wont",
-                        "cant", "isnt", "arent", "wasnt", "werent", "shouldnt", "wouldnt", "couldnt", "havent", "hasnt", "hadnt", "mustnt", "ban", "forbid", "forbidden", "except"})
-_WORD = re.compile(r"[a-z']+")
-
-
-def _negations(text: str) -> frozenset[str]:
-    """The words that turn a statement around, in one canonical set: "don't" and "do not" are both "not"."""
-    found = set()
-    for word in _WORD.findall(text.lower().replace("\u2019", "'")):
-        bare = word.replace("'", "")
-        if bare in _NEGATIONS or word.endswith("n't"):
-            found.add("not" if bare.endswith("nt") or bare == "not" or bare in ("cannot", "dont", "wont", "cant") else bare)
-    return frozenset(found)
-
-
 def _source(quote: str, parts: list[tuple[str, str]]) -> str | None:
     """Who said these words: the person if their own part holds them, else the assistant, else a tool. A tool part that merely repeats the person's words,
     even an earlier one, never relabels them (and a tool's words are never taken for the person's)."""
@@ -506,13 +491,13 @@ def _source(quote: str, parts: list[tuple[str, str]]) -> str | None:
 def verify_auto(raw: object, parts: list[tuple[str, str]], whole: str, sources: tuple[str, ...] = ("user", "assistant", "tool")) -> dict | None:
     """The check every automatic pin that is not a verbatim copy must pass (P4's rules and P7's model observer call this): the same test a summary-tree
     fact passes (tree_facts.verify: the quote is at least NODE_QUOTE_MIN_CHARS and really in the transcript, every number of the text is a whole number in the
-    quote, most content words are in the quote), AND the text must not turn the quote around (the words that negate, such as never, not, don't, are the same
-    set in both: "Never send reports" is refused under "I always want the reports sent"), AND its words must come from one of `sources` (the model observer
+    quote, most content words are in the quote), (which now also checks that the text does not turn the quote around: the words that negate, such as never, not, don't, are the same
+    set in both, `tree_facts.negations`: "Never send reports" is refused under "I always want the reports sent"), AND its words must come from one of `sources` (the model observer
     passes ("user",)); the source is found by `_source`, the person's own part first.
     -> {text, quote, from, key} ready for `add` with kind auto (only code inside the store calls add with kind auto; the HTTP route takes hand pins only), or
     None. `key` is the model's own topic when it is short plain text."""
     fact: Fact | None = verify(raw, parts, whole)
-    if fact is None or len(fact["text"]) > PIN_AUTO_TEXT_CHARS or len(fact["quote"]) > PIN_QUOTE_CHARS or _negations(fact["text"]) != _negations(fact["quote"]):
+    if fact is None or len(fact["text"]) > PIN_AUTO_TEXT_CHARS or len(fact["quote"]) > PIN_QUOTE_CHARS:
         return None
     src = _source(fact["quote"], parts)
     if src is None or src not in sources or src not in SOURCE_FROM:

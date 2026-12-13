@@ -1,9 +1,10 @@
 """Facts for a summary-tree node, every one with the words it came from (docs/plans/memory-v2.md section 5.2).
 
 A fact is {kind, text, quote, src}. The quote is checked against the transcript (whitespace-normalized): a fact whose quote is not
-there is DROPPED, never kept. That is the answer to a small model that embellishes. Two more guards on a model's fact:
+there is DROPPED, never kept. That is the answer to a small model that embellishes. Three more guards on a model's fact:
 
   * the quote must be at least NODE_QUOTE_MIN_CHARS long (a one-word "quote" matches anything), and
+  * the words that negate (not, never, don't ...) must be the same set in the fact's text and its quote (`negations`, shared with pins and the me/ consolidation), and
   * every number in the fact's text must be in its quote (a model that invents "48,500" under a real quote is caught). A standalone number
     (48,500, 3.5) must be in the quote as the same whole number; a name that holds a digit (Q1, OAuth2, v2, H264) is ONE token and must be in the
     quote as the same whole token, so the "1" of Q1 is never read as a number of its own and "16" is not satisfied by "v16".
@@ -40,6 +41,21 @@ _UNIT = re.compile(r"\d[\d,.]*\s?(cedis|ghs|usd|eur|gbp|dollars|euros|%|percent|
 STOP = frozenset("""about above after again also because been before being between both could does doing down during each from have here into just like make more most much
 only other over same should some such than that their them then there these they this those through under very were what when where which while will with would your you the and for are was can
 not but has had its our out use used using""".split())
+
+
+NEGATIONS = frozenset({"not", "no", "never", "none", "nothing", "nobody", "nowhere", "neither", "nor", "cannot", "without", "avoid", "stop", "dont", "doesnt", "didnt", "wont",
+                        "cant", "isnt", "arent", "wasnt", "werent", "shouldnt", "wouldnt", "couldnt", "havent", "hasnt", "hadnt", "mustnt", "ban", "forbid", "forbidden", "except"})
+_NEG_WORD = re.compile(r"[a-z']+")
+
+
+def negations(text: str) -> frozenset[str]:
+    """The words that turn a statement around, in one canonical set: "don't" and "do not" are both "not"."""
+    found = set()
+    for word in _NEG_WORD.findall(text.lower().replace("\u2019", "'")):
+        bare = word.replace("'", "")
+        if bare in NEGATIONS or word.endswith("n't"):
+            found.add("not" if bare.endswith("nt") or bare == "not" or bare in ("cannot", "dont", "wont", "cant") else bare)
+    return frozenset(found)
 
 
 class Fact(TypedDict):
@@ -156,7 +172,7 @@ def _held(token: str, quote: str) -> bool:
 
 
 def verify_why(raw: object, parts: list[tuple[str, str]], whole: str) -> tuple[Fact | None, str]:
-    """(fact, "") when a model's fact can be kept, else (None, reason): quote_not_found, too_short, number, support, two_parts or bad_shape."""
+    """(fact, "") when a model's fact can be kept, else (None, reason): quote_not_found, too_short, number, support, negation, two_parts or bad_shape."""
     if not isinstance(raw, dict):
         return None, "bad_shape"
     text, quote, kind = raw.get("text"), raw.get("quote"), raw.get("kind")
@@ -173,6 +189,8 @@ def verify_why(raw: object, parts: list[tuple[str, str]], whole: str) -> tuple[F
         return None, "number"  # a number or a name with a digit the quote does not hold whole is an invention
     if not supported(text, quote):
         return None, "support"  # a statement the quote does not say: a real quote under an invented claim
+    if negations(text) != negations(quote):
+        return None, "negation"  # the claim turns the quote around ("will not" written as "will"), or the other way
     src = source_of(quote, parts)
     if src is None:
         return None, "two_parts"  # found in the whole transcript only across two parts: not one person's words

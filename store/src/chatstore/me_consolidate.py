@@ -49,10 +49,9 @@ from .memory_scopes import placement
 from .node_writer import NodeWriter
 from .notebook import PRIVATE_PREF
 from .pin_observer import _FENCE, _no_duplicates, writer_allowed
-from .pins import _negations
 from .providers import PROVIDERS, Providers
 from .sourcelog import redact
-from .tree_facts import norm, verify
+from .tree_facts import negations, norm, verify
 
 OUTSIDE_ANSWER = "Learn from my chats uses only the model on this computer; your summary writer is {label}, so it did not run. Choose the small model on this computer in the summary-writer settings to use it."
 INPUT_FILES = ("notes.md", "progress.md")  # the only two files of a chat this module opens
@@ -225,7 +224,7 @@ def verified(raw: dict, chats: dict[str, ChatText], scope: str, owner: Callable[
     if verify({"text": text, "quote": raw["quote"]}, [("user", chat.whole)], norm(chat.whole)) is None:
         return None
     quote = norm(raw["quote"])
-    if _negations(text) != _negations(quote) or sensitive(text) or redact(text) != text or health_related(text):
+    if negations(text) != negations(quote) or sensitive(text) or redact(text) != text or health_related(text):
         return None
     mine = scope == "me" and in_own_words(text, quote, owner(chat.conv))
     return Candidate(text, quote, key, chat.conv, scope, mine)

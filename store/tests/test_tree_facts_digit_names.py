@@ -82,5 +82,5 @@ def test_the_upgrade_log_has_drop_counts_and_no_text(tmp_path):
     finally:
         sourcelog.configure(None)
     text = (logs / "memory-tree.log").read_text()
-    assert "node.upgraded" in text and "dropped=1" in text and "quote_not_found=1" in text and "negation" not in text
+    assert "node.upgraded" in text and "dropped=1" in text and "quote_not_found=1" in text and "negation=0" in text and "proposed=1" in text and "fuzzy_would_keep=0" in text
     assert "SECRET" not in text and "99,999" not in text
