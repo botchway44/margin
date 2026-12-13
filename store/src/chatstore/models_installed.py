@@ -5,7 +5,8 @@
 - source `own`: "Use a model file I already have" (a link in models/; verified false).
 - source `found`: what run.sh loaded when nothing chose it, or what an older install already used (verified false).
 `files` are the shard names in order (shard 1 first: it is MODEL_FILE). `drafter` and `vision` are `{name, bytes}` (+ `sha256` when it was checked).
-A file that is damaged in any way is REBUILT from a scan of models/ and the keys in server.env, never trusted (log line `manifest.rebuilt`).
+A file that is damaged in any way is REBUILT from a scan of models/ and the keys in server.env, never trusted (the old one is kept as models.json.bak; log line
+`manifest.rebuilt`). A file written by a NEWER version is left alone: not read, not overwritten. Reading never writes.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import re
 from pathlib import Path
 
 from . import model_env, sourcelog
-from .firstrun_state import SHARD, safe_name, write_atomic
+from .firstrun_state import SHARD, env_lock, safe_name, write_atomic
 
 VERSION = 1
 SOURCES = ("catalog", "own", "found")
@@ -70,14 +71,15 @@ def make_entry(ident: str, label: str, source: str, folder: Path, files: list[st
 
 
 def part(folder: Path, name: str, sha256: str | None = None) -> dict[str, object]:
-    out: dict[str, object] = {"name": name, "bytes": size_of(folder, [name])}
+    """A drafter or vision file. `sha256` only when it was really checked; otherwise `verified: false`."""
+    out: dict[str, object] = {"name": name, "bytes": size_of(folder, [name]), "verified": sha256 is not None}
     if sha256:
         out["sha256"] = sha256
     return out
 
 
 class Manifest:
-    """models.json of one data folder."""
+    """models.json of one data folder. Reading never writes; every write takes `models.json.lock` and re-reads inside it, so two writers cannot lose an entry."""
 
     def __init__(self, data_dir: Path, server_env: Path | None = None) -> None:
         self.data_dir = data_dir
@@ -88,29 +90,59 @@ class Manifest:
     def exists(self) -> bool:
         return self.path.exists()
 
-    def entries(self) -> list[Entry]:
-        """The installed models. No file: none. A damaged file: rebuilt from a scan (and written back)."""
+    def status(self) -> str:
+        """`absent`, `ok` (this version, every entry valid), `newer` (written by a later Margin: never read as ours, never overwritten) or `damaged`."""
         if not self.path.exists():
-            return []
+            return "absent"
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
-            items = raw["entries"] if isinstance(raw, dict) and raw.get("version") == VERSION else None
-            if isinstance(items, list) and all(_valid(i) for i in items) and len({i["id"] for i in items}) == len(items):
-                return items
-        except (OSError, ValueError, KeyError):
-            pass
-        rebuilt = self._scan()
-        self.save(rebuilt)
-        sourcelog.write("models", "manifest.rebuilt", entries=len(rebuilt))
-        return rebuilt
+        except (OSError, ValueError):
+            return "damaged"
+        version = raw.get("version") if isinstance(raw, dict) else None
+        if isinstance(version, int) and not isinstance(version, bool) and version > VERSION:
+            return "newer"
+        items = raw.get("entries") if isinstance(raw, dict) and version == VERSION else None
+        if isinstance(items, list) and all(_valid(i) for i in items) and len({i["id"] for i in items}) == len(items):
+            return "ok"
+        return "damaged"
+
+    def entries(self) -> list[Entry]:
+        """The installed models. No file or a newer one: none. A damaged file: what a scan finds (not written; `repair` or the next write does that)."""
+        state = self.status()
+        if state == "ok":
+            return json.loads(self.path.read_text(encoding="utf-8"))["entries"]
+        return self._scan() if state == "damaged" else []
+
+    def binds(self, model_file: str) -> bool:
+        """True when a good models.json has an entry whose shard 1 is this file: its drafter and vision file are then the recorded ones, never searched."""
+        return self.status() == "ok" and self.find_by_file(model_file) is not None
 
     def save(self, entries: list[Entry]) -> None:
         write_atomic(self.path, (json.dumps({"version": VERSION, "entries": entries}, indent=2, sort_keys=True) + "\n").encode("utf-8"))
 
+    def _keep_damaged(self) -> int:
+        write_atomic(self.path.with_name(self.path.name + ".bak"), self.path.read_bytes())
+        rebuilt = len(self._scan())
+        sourcelog.write("models", "manifest.rebuilt", entries=rebuilt)
+        return rebuilt
+
+    def repair(self) -> None:
+        """Rebuild a damaged file from a scan; the damaged one is kept as `models.json.bak`. A newer-version file is never touched."""
+        with env_lock(self.path):
+            if self.status() == "damaged":
+                self._keep_damaged()
+                self.save(self._scan())
+
     def upsert(self, entry: Entry) -> None:
-        """Add the entry, or replace the one with the same id."""
-        items = [e for e in self.entries() if e["id"] != entry["id"]]
-        self.save([*items, entry])
+        """Add the entry, or replace the one with the same id (under the lock, re-reading inside it). Refused and logged when a newer Margin wrote the file."""
+        with env_lock(self.path):
+            state = self.status()
+            if state == "newer":
+                sourcelog.write("models", "manifest.newer_version", written=0)
+                return
+            if state == "damaged":
+                self._keep_damaged()
+            self.save([*(e for e in self.entries() if e["id"] != entry["id"]), entry])
 
     def find_by_file(self, name: str) -> Entry | None:
         """The entry whose shard 1 is this file name."""

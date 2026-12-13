@@ -76,14 +76,14 @@ def test_bind_writes_all_three_keys_and_keeps_every_other_line(tmp_path: Path) -
     env = tmp_path / "server.env"
     env.write_text("CONTEXT=8192\nMODEL_FILE=old.gguf\nMTP_FILE=mtp-old.gguf\nSUMMARY_FILE=s.gguf\n")
     model_env.bind(env, "new.gguf", "mtp-new.gguf", "mmproj-new.gguf")
-    assert env.read_text().splitlines() == ["CONTEXT=8192", "SUMMARY_FILE=s.gguf", "MODEL_FILE=new.gguf", "MTP_FILE=mtp-new.gguf", "MMPROJ_FILE=mmproj-new.gguf"]
+    assert env.read_text().splitlines() == ["CONTEXT=8192", "MODEL_FILE=new.gguf", "MTP_FILE=mtp-new.gguf", "SUMMARY_FILE=s.gguf", "MMPROJ_FILE=mmproj-new.gguf"]  # a key keeps its place
 
 
 def test_bind_removes_a_key_the_new_model_does_not_have(tmp_path: Path) -> None:
     env = tmp_path / "server.env"
     env.write_text("MODEL_FILE=old.gguf\nMTP_FILE=mtp-old.gguf\nMMPROJ_FILE=mmproj-old.gguf\nCONTEXT=8192\n")
     model_env.bind(env, "new.gguf")
-    assert env.read_text().splitlines() == ["CONTEXT=8192", "MODEL_FILE=new.gguf"]
+    assert env.read_text().splitlines() == ["MODEL_FILE=new.gguf", "CONTEXT=8192"]
     assert model_env.read_bound(env) == {"MODEL_FILE": "new.gguf"}
 
 
@@ -109,15 +109,16 @@ def test_no_manifest_means_no_models_and_nothing_is_created(tmp_path: Path) -> N
     assert Manifest(tmp_path).entries() == [] and not (tmp_path / "models.json").exists()
 
 
-@pytest.mark.parametrize("damage", ["not json{", "[]", '{"version": 9, "entries": []}', '{"version": 1, "entries": [{"id": "x"}]}',
+@pytest.mark.parametrize("damage", ["not json{", "[]", '{"version": 1, "entries": [{"id": "x"}]}',
                                     '{"version": 1, "entries": [{"id": "a", "label": "a", "source": "own", "files": ["../x.gguf"], "bytes": 1, "verified": false}]}'])
 def test_a_damaged_manifest_is_rebuilt_from_a_scan_never_trusted(tmp_path: Path, logs: Path, damage: str) -> None:
     models = owner_layout(tmp_path)
     (tmp_path / "models.json").write_text(damage)
     (tmp_path / "server.env").write_text(f"MODEL_FILE={SHARDS[0]}\nMTP_FILE={DRAFTER}\n")
+    Manifest(tmp_path).repair()
     entries = Manifest(tmp_path).entries()
     assert [e["files"] for e in entries] == [SHARDS]  # one model: the shards after the first and the drafter are not models of their own
-    assert entries[0]["source"] == "found" and entries[0]["verified"] is False and entries[0]["drafter"] == {"name": DRAFTER, "bytes": 4}
+    assert entries[0]["source"] == "found" and entries[0]["verified"] is False and entries[0]["drafter"] == {"name": DRAFTER, "bytes": 4, "verified": False}
     assert entries[0]["bytes"] == 12 and json.loads((tmp_path / "models.json").read_text())["entries"] == entries  # and written back
     assert "manifest.rebuilt entries=1" in (logs / "models.log").read_text()
     assert models.is_dir()
@@ -138,7 +139,7 @@ def test_an_install_with_model_file_and_a_drafter_beside_it_keeps_the_drafter(tm
     assert env_lines(tmp_path) == ["CONTEXT=8192", f"MODEL_FILE={SHARDS[0]}", f"MTP_FILE={DRAFTER}"]  # no MMPROJ_FILE: there is no vision file in this layout
     (entry,) = Manifest(tmp_path).entries()
     assert entry["id"] == "xl" and entry["label"] == "Qwen4 35B A3B" and entry["source"] == "found" and entry["verified"] is False
-    assert entry["files"] == SHARDS and entry["drafter"] == {"name": DRAFTER, "bytes": 4} and "vision" not in entry
+    assert entry["files"] == SHARDS and entry["drafter"] == {"name": DRAFTER, "bytes": 4, "verified": False} and "vision" not in entry
     assert "migrate.ok drafter=1 vision=0" in (logs / "models.log").read_text()
 
 
@@ -193,8 +194,8 @@ def test_the_command_run_sh_calls_exits_0_and_never_raises(tmp_path: Path, capsy
     owner_layout(tmp_path)
     (tmp_path / "server.env").write_text(f"MODEL_FILE={SHARDS[0]}\n")
     assert models_migrate.main(["x", str(tmp_path)]) == 0 and (tmp_path / "models.json").exists()
+    assert capsys.readouterr().out.strip() == "bound"  # the one word run.sh reads
     assert models_migrate.main(["x"]) == 2
-    assert "recorded" in capsys.readouterr().err
 
 
 # ---- what is recorded when something is installed -----------------------------------------------------------------------------------------
@@ -212,7 +213,8 @@ def test_a_finished_catalog_download_binds_its_files_and_removes_the_old_models_
     assert env_lines(tmp_path) == ["CONTEXT=8192", "MODEL_FILE=m.gguf", "MTP_FILE=mtp-t.gguf"]  # vision is not on disk, so no key: nothing points at a missing file
     (item,) = Manifest(tmp_path).entries()
     assert item["source"] == "catalog" and item["verified"] is True and item["sha256"] == {"m.gguf": "0" * 64}
-    assert item["drafter"] == {"name": "mtp-t.gguf", "bytes": 4, "sha256": "1" * 64} and "vision" not in item
+    assert item["drafter"] == {"name": "mtp-t.gguf", "bytes": 4, "verified": False} and "vision" not in item  # on disk, but nothing checked it: no sha256 is claimed (S5 verifies)
+    assert "1" * 64 not in (tmp_path / "models.json").read_text()
 
 
 def test_a_model_without_a_drafter_removes_the_old_one_never_keeps_it(tmp_path: Path) -> None:
@@ -241,7 +243,7 @@ def test_the_download_manager_records_a_finished_chat_model_and_unbinds_an_old_d
     assert fake.reported.wait(2)
     fake.release.set()
     manager.wait(2)
-    assert env_lines(tmp_path) == ["CONTEXT=8192", f"MODEL_FILE={small.file}"]  # first run downloads no drafter yet (S5), so none is bound
+    assert env_lines(tmp_path) == [f"MODEL_FILE={small.file}", "CONTEXT=8192"]  # first run downloads no drafter yet (S5), so none is bound
     assert [e["id"] for e in Manifest(tmp_path).entries()] == ["small"]
 
 
@@ -308,6 +310,7 @@ def test_the_route_answers_with_names_only_and_brings_an_old_install_over(tmp_pa
     (tmp_path / "server.env").write_text(f"MODEL_FILE={SHARDS[0]}\nSUMMARY_FILE=s.gguf\n")
     gguf(tmp_path / "models-summary" / "s.gguf")
     write_active(tmp_path, model=str(models / SHARDS[0]), drafter=str(models / DRAFTER), vision=None)
+    models_routes.refresh(tmp_path)  # what the store does once at start; a GET itself never writes
     status, body = models_routes.get(tmp_path, ["api", "models"])
     assert status == 200 and body["switch"] is None
     assert body["active"] == {"id": "xl", "model": SHARDS[0], "drafter": DRAFTER, "vision": None}
@@ -323,6 +326,7 @@ def test_the_route_with_nothing_installed_is_empty_not_an_error(tmp_path: Path) 
 def test_the_route_is_served_by_the_real_server(tmp_path: Path) -> None:
     owner_layout(tmp_path)
     (tmp_path / "server.env").write_text(f"MODEL_FILE={SHARDS[0]}\n")
+    models_routes.refresh(tmp_path)
     server = make_server(Store(":memory:"), tree_background=False, allowed_origins={"http://app.local"}, data_root=tmp_path, downloads=DownloadManager(tmp_path / "models", Fake()))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -341,3 +345,95 @@ def test_positive_control_a_path_in_a_models_log_line_would_be_seen(tmp_path: Pa
 def test_first_run_state_is_untouched_by_the_manifest(tmp_path: Path) -> None:
     run = FirstRun(tmp_path)
     assert run.load()["state"] == "choosing" and not (tmp_path / "models.json").exists()
+
+
+# ---- review fixes ---------------------------------------------------------------------------------------------------------------------------
+
+def test_a_get_never_writes(tmp_path: Path) -> None:
+    models = owner_layout(tmp_path)
+    (tmp_path / "server.env").write_text(f"MODEL_FILE={SHARDS[0]}\n")
+    write_active(tmp_path, model=str(models / SHARDS[0]))
+    before = sorted(p.name for p in tmp_path.rglob("*"))
+    for _ in range(2):
+        status, body = models_routes.get(tmp_path, ["api", "models"])
+        assert status == 200 and body["installed"] == []
+    assert sorted(p.name for p in tmp_path.rglob("*")) == before and (tmp_path / "server.env").read_text() == f"MODEL_FILE={SHARDS[0]}\n"
+
+
+def test_the_store_start_does_the_writing(tmp_path: Path) -> None:
+    models = owner_layout(tmp_path)
+    (tmp_path / "server.env").write_text(f"MODEL_FILE={SHARDS[0]}\n")
+    write_active(tmp_path, model=str(models / SHARDS[0]), drafter=str(models / DRAFTER))
+    models_routes.refresh(tmp_path)
+    assert models_routes.get(tmp_path, ["api", "models"])[1]["installed"][0]["drafter"]["name"] == DRAFTER
+
+
+def test_decide_is_legacy_when_the_model_comes_only_from_the_environment_or_differs(tmp_path: Path) -> None:
+    owner_layout(tmp_path)
+    assert models_migrate.decide(tmp_path, None, SHARDS[0]) == "legacy"  # no MODEL_FILE in server.env
+    (tmp_path / "server.env").write_text(f"MODEL_FILE={SHARDS[0]}\n")
+    assert models_migrate.decide(tmp_path, None, "other.gguf") == "legacy"
+    assert not (tmp_path / "models.json").exists()
+    assert models_migrate.decide(tmp_path, None, SHARDS[0]) == "bound"
+
+
+def test_a_first_drafter_with_an_unusable_name_decides_nothing_and_logs_a_count(tmp_path: Path, logs: Path) -> None:
+    gguf(tmp_path / "models" / "m.gguf")
+    gguf(tmp_path / "models" / "mtp one (1).gguf")
+    (tmp_path / "server.env").write_text("MODEL_FILE=m.gguf\n")
+    assert models_migrate.decide(tmp_path) == "legacy" and not (tmp_path / "models.json").exists() and env_lines(tmp_path) == ["MODEL_FILE=m.gguf"]
+    assert "migrate.unusable_name drafter=1 vision=0" in (logs / "models.log").read_text()
+
+
+def test_a_manifest_from_a_newer_version_is_never_overwritten(tmp_path: Path, logs: Path) -> None:
+    newer = '{"version": 2, "entries": []}'
+    (tmp_path / "models.json").write_text(newer)
+    manifest = Manifest(tmp_path)
+    assert manifest.status() == "newer" and manifest.entries() == []
+    manifest.upsert({"id": "a", "label": "a", "source": "own", "files": ["a.gguf"], "bytes": 1, "verified": False})
+    manifest.repair()
+    assert (tmp_path / "models.json").read_text() == newer and not (tmp_path / "models.json.bak").exists()
+    assert "manifest.newer_version" in (logs / "models.log").read_text()
+
+
+def test_a_damaged_manifest_is_kept_as_a_backup_before_it_is_rebuilt(tmp_path: Path) -> None:
+    gguf(tmp_path / "models" / "m.gguf")
+    (tmp_path / "models.json").write_text("{ broken")
+    Manifest(tmp_path).repair()
+    assert (tmp_path / "models.json.bak").read_text() == "{ broken" and Manifest(tmp_path).status() == "ok"
+
+
+def test_reading_a_damaged_manifest_does_not_write(tmp_path: Path) -> None:
+    gguf(tmp_path / "models" / "m.gguf")
+    (tmp_path / "models.json").write_text("{ broken")
+    assert [e["id"] for e in Manifest(tmp_path).entries()] == ["m"]
+    assert (tmp_path / "models.json").read_text() == "{ broken"
+
+
+def test_two_writers_at_once_lose_no_entry(tmp_path: Path) -> None:
+    def add(n: int) -> None:
+        Manifest(tmp_path).upsert({"id": f"m{n}", "label": "m", "source": "own", "files": [f"m{n}.gguf"], "bytes": 1, "verified": False})
+
+    threads = [threading.Thread(target=add, args=(n,)) for n in range(12)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(e["id"] for e in Manifest(tmp_path).entries()) == sorted(f"m{n}" for n in range(12))
+
+
+def test_bind_keeps_every_other_line_byte_for_byte_including_crlf_and_blank_lines(tmp_path: Path) -> None:
+    env = tmp_path / "server.env"
+    env.write_bytes(b"CONTEXT=65536\r\n\r\nMODEL_FILE=old.gguf\nMTP_FILE=mtp-old.gguf\nMODEL_FILE=older.gguf\nCACHE_TYPE=q4_0\r\nlast=1")
+    model_env.bind(env, "new.gguf", None, "mmproj-new.gguf")
+    assert env.read_bytes() == b"CONTEXT=65536\r\n\r\nMODEL_FILE=new.gguf\nCACHE_TYPE=q4_0\r\nlast=1\nMMPROJ_FILE=mmproj-new.gguf\n"
+
+
+def test_an_existing_link_is_never_retargeted(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    a, b = gguf(tmp_path / "a" / "x.gguf"), gguf(tmp_path / "b" / "x.gguf")
+    (data / "models").mkdir(parents=True)
+    (data / "models" / "x.gguf").symlink_to(a)
+    write_active(data, model=str(b))
+    models_migrate.record_active(data)
+    assert (data / "models" / "x.gguf").resolve() == a.resolve() and not (data / "models.json").exists()

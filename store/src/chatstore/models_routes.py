@@ -6,7 +6,7 @@
   nothing is recorded yet. The store never infers it from a port.
 - `summary`: `{file, present}` for the one global summary model, or null when none is set.
 - `switch`: always null until the switch exists (S4).
-Reading also brings an older install over (models_migrate.py) and records what is running as `found`. No path is returned, only file names.
+Reading NEVER writes (no migration, no links, no repair): `refresh` runs at store start, and downloads record themselves. No path is returned, only file names.
 """
 
 from __future__ import annotations
@@ -20,9 +20,10 @@ from .models_installed import Entry, Manifest
 
 
 def refresh(data_dir: Path, server_env: Path | None = None) -> None:
-    """Migrate an older install, then record the running model. Called at store start and on every read; it never raises."""
+    """Migrate an older install, repair a damaged models.json, then record the running model. Called once at store start; it never raises."""
     try:
         models_migrate.migrate(data_dir, server_env)
+        Manifest(data_dir, server_env).repair()
         models_migrate.record_active(data_dir, server_env)
     except (OSError, ValueError):
         pass
@@ -48,7 +49,6 @@ def get(data_dir: Path, parts: list[str]) -> tuple[int, dict]:
     if parts != ["api", "models"]:
         return 404, {"error": "no such page"}
     env = FirstRun(data_dir).server_env
-    refresh(data_dir, env)
     manifest = Manifest(data_dir, env)
     installed = manifest.entries()
     summary = model_env.read_keys(env, ("SUMMARY_FILE",)).get("SUMMARY_FILE")

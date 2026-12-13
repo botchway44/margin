@@ -34,7 +34,11 @@ def read_bound(server_env: Path) -> dict[str, str]:
 
 
 def bind(server_env: Path, model: str, drafter: str | None = None, vision: str | None = None) -> None:
-    """Point the three keys at one model's files. `None` removes the key. Raises ValueError for an unsafe name; nothing is written then."""
+    """Point the three keys at one model's files. `None` removes the key. Raises ValueError for an unsafe name; nothing is written then.
+
+    Only lines of these three keys change: every other line stays byte for byte (its order, blank lines, a CRLF ending), because a setting that a stray \r made
+    run.sh ignore must not start to count just because the file was saved. The first line of a key is replaced where it stands, later lines of it go, a new key is
+    added at the end (with a plain \n, which is the ending run.sh reads)."""
     values = {"MODEL_FILE": model, "MTP_FILE": drafter, "MMPROJ_FILE": vision}
     for key, value in values.items():
         if (key == "MODEL_FILE" or value is not None) and not safe_name(value):
@@ -42,9 +46,19 @@ def bind(server_env: Path, model: str, drafter: str | None = None, vision: str |
     server_env.parent.mkdir(parents=True, exist_ok=True)
     with env_lock(server_env):  # read, merge and write are one step: a key another writer saved a moment ago is kept
         try:
-            old = server_env.read_text(encoding="utf-8").splitlines()
+            old = server_env.read_bytes().decode("utf-8").splitlines(keepends=True)
         except OSError:
             old = []
-        kept = [ln for ln in old if ln.split("=", 1)[0] not in KEYS and ln.strip()]
-        added = [f"{key}={value}" for key, value in values.items() if value is not None]
-        write_atomic(server_env, ("\n".join([*kept, *added]) + "\n").encode("utf-8"))
+        out: list[str] = []
+        placed: set[str] = set()
+        for line in old:
+            key = line.split("=", 1)[0]
+            if key not in KEYS:
+                out.append(line)
+            elif key not in placed and values[key] is not None:
+                placed.add(key)
+                out.append(f"{key}={values[key]}\n")
+        if out and not out[-1].endswith("\n"):
+            out[-1] += "\n"
+        out.extend(f"{key}={value}\n" for key, value in values.items() if value is not None and key not in placed)
+        write_atomic(server_env, "".join(out).encode("utf-8"))

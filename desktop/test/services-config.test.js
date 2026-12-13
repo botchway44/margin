@@ -179,6 +179,17 @@ test('config-set keeps the drafter and vision names bound to the model (MTP_FILE
 	assert.ok(run.includes('MODEL_FILE|SUMMARY_FILE|MTP_FILE|MMPROJ_FILE)'), 'run.sh allows the same four names');
 });
 
+test('config-set keeps a file name that ends in .GGUF in capitals, as run.sh and the store accept it', async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-'));
+	const configFile = path.join(dir, 'server.env');
+	fs.writeFileSync(configFile, 'MODEL_FILE=Big.GGUF\nMTP_FILE=mtp-Big.GGUF\n');
+	const c = createServicesController({ runSh: '/nonexistent', logDir: dir, uiUrl: 'http://127.0.0.1:1', storeUrl: 'http://127.0.0.1:1', configFile });
+	assert.equal((await c.run('config-set', { config: { CONTEXT: '8192' } })).ok, true);
+	const text = fs.readFileSync(configFile, 'utf8');
+	assert.match(text, /^MODEL_FILE=Big\.GGUF$/m);
+	assert.match(text, /^MTP_FILE=mtp-Big\.GGUF$/m);
+});
+
 test('config-set merges what the chat store wrote while the dialog was open, and replaces the file whole (temp file, then rename)', async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-'));
 	const configFile = path.join(dir, 'server.env');

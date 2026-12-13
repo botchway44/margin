@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from test_run_sh_model_files import gguf, model_arg, run
 
 SHARDS = [f"Qwen4-35B-A3B-Q4_K_M-{n:05d}-of-00003.gguf" for n in (1, 2, 3)]
@@ -58,11 +59,11 @@ def test_without_model_file_the_legacy_search_is_unchanged(tmp_path: Path) -> No
     assert not (tmp_path / "data" / "models.json").exists()  # nothing migrated: MODEL_FILE is not set
 
 
-def bound(tmp: Path, extra_env: str = "") -> None:
-    """The state after the store has taken over: models.json exists (nothing is adopted any more)."""
+def bound(tmp: Path, name: str = "mine.gguf") -> None:
+    """The state after the store has taken over: models.json lists this model (nothing is adopted or searched any more)."""
     (tmp / "data").mkdir(parents=True, exist_ok=True)
-    (tmp / "data" / "models.json").write_text(json.dumps({"version": 1, "entries": []}))
-    assert extra_env is not None
+    entry = {"id": "mine", "label": "mine", "source": "own", "files": [name], "bytes": 4, "verified": False}
+    (tmp / "data" / "models.json").write_text(json.dumps({"version": 1, "entries": [entry]}))
 
 
 def test_model_file_set_and_an_unrelated_drafter_beside_it_means_no_drafter(tmp_path: Path) -> None:
@@ -148,4 +149,87 @@ def test_a_failed_migration_keeps_the_old_search(tmp_path: Path) -> None:
     (broken / "python3").chmod(0o755)
     args, err, _ = run(tmp_path, f"MODEL_FILE={SHARDS[0]}\n", extra={"MARGIN_PYTHON": str(broken / "python3")})
     assert flag(args, "--spec-draft-model") == str(models / DRAFTER), err
-    assert "the migration did not run" in err
+
+
+# ---- review fixes: the old search must keep its drafter wherever the record cannot say -----------------------------------------------------------
+
+def test_model_file_from_the_environment_keeps_the_drafter_beside_the_model(tmp_path: Path) -> None:
+    models = owner_layout(tmp_path)
+    args, err, _ = run(tmp_path, "CONTEXT=8192\n", extra={"MODEL_FILE": SHARDS[0]})  # the environment wins over server.env, as run.sh's header says
+    assert model_arg(args) == str(models / SHARDS[0]), err
+    assert flag(args, "--spec-draft-model") == str(models / DRAFTER)  # the same argument main passes
+    assert not (tmp_path / "data" / "models.json").exists()  # nothing was recorded for a name only the environment holds
+
+
+def test_a_drafter_whose_name_cannot_be_written_to_server_env_is_still_used(tmp_path: Path) -> None:
+    models = tmp_path / "data" / "models"
+    gguf(models / "m.gguf")
+    gguf(models / "mtp Qwen (1).gguf")
+    args, err, _ = run(tmp_path, "MODEL_FILE=m.gguf\n")
+    assert flag(args, "--spec-draft-model") == str(models / "mtp Qwen (1).gguf"), err  # what main used
+    assert not (tmp_path / "data" / "models.json").exists()  # no binding was decided
+    again, _, _ = run(tmp_path, "MODEL_FILE=m.gguf\n")  # and a later start is the same
+    assert flag(again, "--spec-draft-model") == str(models / "mtp Qwen (1).gguf")
+
+
+def test_a_non_ascii_drafter_name_is_still_used(tmp_path: Path) -> None:
+    models = tmp_path / "data" / "models"
+    gguf(models / "m.gguf")
+    gguf(models / "mtp-é.gguf")
+    args, _, _ = run(tmp_path, "MODEL_FILE=m.gguf\n")
+    assert flag(args, "--spec-draft-model") == str(models / "mtp-é.gguf")
+
+
+def utf8_env() -> dict[str, str]:
+    return {"LC_ALL": "en_US.UTF-8", "LANG": "en_US.UTF-8"}
+
+
+@pytest.mark.parametrize("names", [("mtp-a.gguf", "MTP-B.gguf"), ("mtp_Z.gguf", "MTP-a.gguf")])
+def test_the_migration_picks_what_run_sh_picks_under_a_utf8_locale(tmp_path: Path, names: tuple[str, str]) -> None:
+    """Compared with the REAL run.sh search (the layout without MODEL_FILE), not with Python itself: both are run under en_US.UTF-8, where a plain `sort` and C order differ."""
+    for sub in ("legacy", "migrated"):
+        models = tmp_path / sub / "data" / "models"
+        gguf(models / "m.gguf")
+        for name in names:
+            gguf(models / name)
+    legacy, _, _ = run(tmp_path / "legacy", "CONTEXT=8192\n", extra=utf8_env())
+    migrated, err, _ = run(tmp_path / "migrated", "MODEL_FILE=m.gguf\n", extra=utf8_env())
+    chosen = Path(flag(legacy, "--spec-draft-model") or "").name
+    assert chosen == sorted(names)[0]  # C order: capitals before lower case, "-" before "_"... the byte order of the names
+    assert Path(flag(migrated, "--spec-draft-model") or "").name == chosen, err
+
+
+def test_a_crlf_server_env_is_not_rewritten_beyond_the_keys_that_are_ours(tmp_path: Path) -> None:
+    owner_layout(tmp_path)
+    text = f"CONTEXT=65536\r\n\r\nMODEL_FILE={SHARDS[0]}\nCACHE_TYPE=q4_0\r\n"
+    (tmp_path / "data").mkdir(parents=True, exist_ok=True)
+    run(tmp_path, text)
+    after = (tmp_path / "data" / "server.env").read_bytes().decode()
+    assert after == f"CONTEXT=65536\r\n\r\nMODEL_FILE={SHARDS[0]}\nCACHE_TYPE=q4_0\r\nMTP_FILE={DRAFTER}\n"  # only our line was added; the \r lines still read as they did
+
+
+def test_a_damaged_models_json_keeps_the_old_search(tmp_path: Path) -> None:
+    models = owner_layout(tmp_path)
+    (tmp_path / "data").mkdir(exist_ok=True)
+    (tmp_path / "data" / "models.json").write_text("{ not json")
+    args, _, _ = run(tmp_path, f"MODEL_FILE={SHARDS[0]}\n")
+    assert flag(args, "--spec-draft-model") == str(models / DRAFTER)
+
+
+def test_a_models_json_from_a_newer_margin_is_not_read_as_ours_and_is_left_alone(tmp_path: Path) -> None:
+    models = owner_layout(tmp_path)
+    (tmp_path / "data").mkdir(exist_ok=True)
+    newer = '{"version": 2, "entries": "something new"}'
+    (tmp_path / "data" / "models.json").write_text(newer)
+    args, _, _ = run(tmp_path, f"MODEL_FILE={SHARDS[0]}\n")
+    assert flag(args, "--spec-draft-model") == str(models / DRAFTER)
+    assert (tmp_path / "data" / "models.json").read_text() == newer
+
+
+def test_model_file_set_but_not_in_the_manifest_keeps_the_old_search(tmp_path: Path) -> None:
+    models = tmp_path / "data" / "models"
+    gguf(models / "mine.gguf")
+    gguf(models / "mtp-x.gguf")
+    bound(tmp_path, "another.gguf")  # a good models.json that does not list this model
+    args, _, _ = run(tmp_path, "MODEL_FILE=mine.gguf\n")
+    assert flag(args, "--spec-draft-model") == str(models / "mtp-x.gguf")

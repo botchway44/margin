@@ -53,15 +53,16 @@ link_end() {
 # ~/.margin/server.env, one KEY=value per line. Read as data, never run: only these keys and plain values.
 # A variable set in the environment wins over the file.
 SERVER_ENV="${SERVER_ENV:-$DATA_DIR/server.env}"
-# Once per install, before the file is read: a MODEL_FILE install that used a drafter or vision file found beside the model keeps it, as a recorded binding
-# (store/src/chatstore/models_migrate.py, docs/plans/change-model.md 3.5). Never blocks the start: if it fails the blind search below is kept.
-MIGRATED=0
+# Before the file is read, ask the store (store/src/chatstore/models_migrate.py, docs/plans/change-model.md 3.5) whether this model's drafter and vision file are BOUND to it
+# (recorded in models.json and server.env) or must still be searched for beside it. An install from before models.json gets its drafter recorded here, once.
+# The answer is the word "bound" on stdout; anything else, or any failure, keeps the old search, so a drafter that used to be found is never lost.
+BOUND_ANSWER=""
 if [ "${ONLY:-}" != "store" ]; then
-  if env PYTHONPATH="$HERE/store/src" PYTHONDONTWRITEBYTECODE=1 SERVER_ENV="$SERVER_ENV" "$PY" -s -m chatstore.models_migrate "$DATA_DIR" >&2; then MIGRATED=1; fi
+  BOUND_ANSWER="$(env PYTHONPATH="$HERE/store/src" PYTHONDONTWRITEBYTECODE=1 SERVER_ENV="$SERVER_ENV" "$PY" -s -m chatstore.models_migrate "$DATA_DIR" 2>&2 || true)"
 fi
-REFUSED_NAME=""
+REFUSED_NAME=""  # a MODEL_FILE value the name check refused (kept so the model search below can skip it too)
 BOUND=0           # 1 when the model came from MODEL_FILE: then its drafter and vision files come only from MTP_FILE and MMPROJ_FILE (no blind search)
-MODEL_SOURCE=""   # bound (MODEL_FILE) | env (MODEL) | legacy (the old LM Studio path) | search""  # a MODEL_FILE value the name check refused (kept so the model search below can skip it too)
+MODEL_SOURCE=""   # bound (MODEL_FILE) | env (MODEL) | legacy (the old LM Studio path) | search
 if [ -f "$SERVER_ENV" ]; then
   while IFS='=' read -r key value || [ -n "$key" ]; do  # `|| [ -n "$key" ]`: the last line counts even without a final newline
     case "$key" in
@@ -98,7 +99,7 @@ is_gguf_file() { [ -f "$1" ] && [ "$(head -c 4 "$1" 2>/dev/null)" = "GGUF" ]; }
 if [ -z "${MODEL:-}" ] && [ -n "${MODEL_FILE:-}" ] && file_name_ok "$MODEL_FILE"; then
   picked="$DATA_DIR/models/$MODEL_FILE"
   end="$(link_end "$picked")"
-  case "$end" in *.[gG][gG][uU][fF]) if is_gguf_file "$picked"; then MODEL="$picked"; BOUND=1; MODEL_SOURCE=bound; else echo "MODEL_FILE=$MODEL_FILE is not a GGUF model file: ignored" >&2; fi ;; *) echo "MODEL_FILE=$MODEL_FILE is not a model file inside the models folder: ignored" >&2 ;; esac
+  case "$end" in *.[gG][gG][uU][fF]) if is_gguf_file "$picked"; then MODEL="$picked"; if [ "$BOUND_ANSWER" = "bound" ]; then BOUND=1; MODEL_SOURCE=bound; else MODEL_SOURCE=search; fi; else echo "MODEL_FILE=$MODEL_FILE is not a GGUF model file: ignored" >&2; fi ;; *) echo "MODEL_FILE=$MODEL_FILE is not a model file inside the models folder: ignored" >&2 ;; esac
 fi
 # What the name check refused must not come back through the search below (a link to /etc/passwd named a.gguf is still "a .gguf" to find).
 REFUSED_MODEL=""
@@ -124,8 +125,6 @@ if [ -z "${MODEL:-}" ]; then
   MODEL="${MODEL:-${MODELS:-$DATA_DIR/models}/model.gguf}"
 fi
 MODELS="${MODELS:-$(dirname "$MODEL")}"
-# The migration above failed and recorded nothing: keep today's search, so a drafter that used to be found is not lost.
-if [ "$BOUND" = "1" ] && [ "$MIGRATED" = "0" ] && [ ! -f "$DATA_DIR/models.json" ]; then BOUND=0; echo "model files: the migration did not run, using the search beside the model" >&2; fi
 # Vision (MMPROJ) and the speed-up drafter (MTP) are optional.
 # - The model came from MODEL_FILE: its drafter and vision files are the ones the store bound to it (MTP_FILE, MMPROJ_FILE), looked up only in
 #   models/. A missing key means none (the drafter is off, images are off): a file that merely sits beside the model is never paired with it.
@@ -147,8 +146,8 @@ if [ "$BOUND" = "1" ]; then
   if [ -z "${MMPROJ:-}" ]; then MMPROJ="$(bound_file "${MMPROJ_FILE:-}")"; [ -z "$MMPROJ" ] || MMPROJ_SOURCE=bound; fi
   if [ -z "${MTP:-}" ]; then MTP="$(bound_file "${MTP_FILE:-}")"; [ -z "$MTP" ] || MTP_SOURCE=bound; fi
 else
-  if [ -z "${MMPROJ:-}" ]; then MMPROJ="$(find "$MODELS" -maxdepth 1 -iname 'mmproj*.gguf' 2>/dev/null | sort | head -n 1 || true)"; [ -z "$MMPROJ" ] || MMPROJ_SOURCE=search; fi
-  if [ -z "${MTP:-}" ]; then MTP="$(find "$MODELS" -maxdepth 1 -iname 'mtp*.gguf' 2>/dev/null | sort | head -n 1 || true)"; [ -z "$MTP" ] || MTP_SOURCE=search; fi
+  if [ -z "${MMPROJ:-}" ]; then MMPROJ="$(find "$MODELS" -maxdepth 1 -iname 'mmproj*.gguf' 2>/dev/null | LC_ALL=C sort | head -n 1 || true)"; [ -z "$MMPROJ" ] || MMPROJ_SOURCE=search; fi
+  if [ -z "${MTP:-}" ]; then MTP="$(find "$MODELS" -maxdepth 1 -iname 'mtp*.gguf' 2>/dev/null | LC_ALL=C sort | head -n 1 || true)"; [ -z "$MTP" ] || MTP_SOURCE=search; fi
 fi
 # A small model writes compaction summaries. The chat store loads it only when a summary is needed
 # and unloads it SUMMARY_IDLE seconds later, so it takes no memory the rest of the time.

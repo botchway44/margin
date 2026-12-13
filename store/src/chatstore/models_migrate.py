@@ -9,6 +9,7 @@ binding is the record and nothing is guessed again.
   write) and write models.json with a `found` entry. Run by run.sh before the model starts (`python -m chatstore.models_migrate <data dir>`) and by the store at start.
 - `record_active(data_dir)`: reads the `active-model.json` run.sh wrote just before it started llama-server and records that model as `found` if models.json
   does not list it. A model outside models/ is LINKED in (never copied or moved), so it can be chosen again later.
+- `decide(data_dir)`: `bound` or `legacy`, what run.sh asks (see below).
 - `record_catalog` / `record_own`: a finished download, and "a model file I already have".
 Logs (`models`): ids and counts only, never a path.
 """
@@ -25,13 +26,16 @@ from .firstrun_state import SHARD, FirstRun, has_gguf_magic, safe_name
 from .models_installed import Entry, Manifest, make_entry, part, shards_of
 
 
-def _beside(folder: Path, prefix: str) -> str | None:
-    """The file run.sh's old search would pick: the first `<prefix>*.gguf` in the folder, by byte order of the name, case ignored. None when it cannot be named safely."""
+def _beside(folder: Path, prefix: str) -> tuple[str | None, bool]:
+    """The file run.sh's old search picks: the first `<prefix>*.gguf` in the folder in C order (`find | LC_ALL=C sort`: byte order of the name, case in the match ignored).
+    Returns (name, unusable): `unusable` is True when that file exists but its name cannot be written to server.env (a space, a bracket, non-ASCII...)."""
     try:
-        names = sorted(p.name for p in folder.iterdir() if p.name.lower().startswith(prefix) and p.name.lower().endswith(".gguf") and p.exists())
+        names = sorted(p.name for p in folder.iterdir() if p.name.lower().startswith(prefix) and p.name.lower().endswith(".gguf"))
     except OSError:
-        return None
-    return names[0] if names and safe_name(names[0]) else None
+        return None, False
+    if not names or not (folder / names[0]).exists():
+        return None, False  # none, or a dangling link: run.sh then runs without it, as before
+    return (names[0], False) if safe_name(names[0]) else (None, True)
 
 
 def _label(name: str) -> tuple[str, str]:
@@ -51,13 +55,30 @@ def migrate(data_dir: Path, server_env: Path | None = None) -> bool:
     model = bound.get("MODEL_FILE")
     if model is None or not (manifest.models / model).is_file():
         return False
-    drafter, vision = bound.get("MTP_FILE") or _beside(manifest.models, "mtp"), bound.get("MMPROJ_FILE") or _beside(manifest.models, "mmproj")
+    found = [(bound[k], False) if k in bound else _beside(manifest.models, prefix) for k, prefix in (("MTP_FILE", "mtp"), ("MMPROJ_FILE", "mmproj"))]
+    if any(unusable for _, unusable in found):
+        # The file the old search used cannot be named in server.env. Nothing is written, so the old search keeps running and keeps using it (decide() says "legacy").
+        sourcelog.write("models", "migrate.unusable_name", drafter=int(found[0][1]), vision=int(found[1][1]))
+        return False
+    drafter, vision = found[0][0], found[1][0]
     model_env.bind(manifest.server_env, model, drafter, vision)
     ident, label = _label(model)
     manifest.upsert(make_entry(ident, label, "found", manifest.models, shards_of(model, manifest.models),
                                part(manifest.models, drafter) if drafter else None, part(manifest.models, vision) if vision else None))
     sourcelog.write("models", "migrate.ok", drafter=int(drafter is not None), vision=int(vision is not None))
     return drafter is not None or vision is not None
+
+
+def decide(data_dir: Path, server_env: Path | None = None, env_model: str | None = None) -> str:
+    """`bound` when this model's drafter and vision file are the ones recorded for it (models.json is good and lists it); `legacy` otherwise, and the old search
+    beside the model keeps running. An install from before models.json is migrated first. A model named only in the environment (not the file server.env
+    names) is `legacy`: its neighbours are searched as before."""
+    manifest = Manifest(data_dir, server_env)
+    model = model_env.read_bound(manifest.server_env).get("MODEL_FILE")
+    if model is None or (env_model and env_model != model):
+        return "legacy"
+    migrate(data_dir, server_env)
+    return "bound" if manifest.binds(model) else "legacy"
 
 
 def _link_in(manifest: Manifest, source: Path) -> str | None:
@@ -67,9 +88,12 @@ def _link_in(manifest: Manifest, source: Path) -> str | None:
         return source.name if safe_name(source.name) else None
     models.mkdir(parents=True, exist_ok=True)
     name = source.name if (SHARD.fullmatch(source.name) and safe_name(source.name)) else FirstRun._link_name(models, source)
-    if not safe_name(name) or (models / name).exists() and not (models / name).is_symlink():
+    link = models / name
+    if not safe_name(name):
         return None
-    FirstRun._point(models / name, source.resolve())
+    if link.is_symlink() or link.exists():
+        return name if link.resolve() == source.resolve() else None  # a name that already points somewhere else is never retargeted
+    FirstRun._point(link, source.resolve())
     return name
 
 
@@ -112,8 +136,8 @@ def record_catalog(data_dir: Path, entry: model_catalog.CatalogEntry, server_env
     drafter = entry.drafter if entry.drafter is not None and (manifest.models / entry.drafter.name).is_file() else None
     vision = entry.vision if entry.vision is not None and (manifest.models / entry.vision.name).is_file() else None
     model_env.bind(manifest.server_env, names[0], drafter.name if drafter else None, vision.name if vision else None)
-    manifest.upsert(make_entry(entry.id, entry.label, "catalog", manifest.models, names, part(manifest.models, drafter.name, drafter.sha256) if drafter else None,
-                               part(manifest.models, vision.name, vision.sha256) if vision else None, True, {f.name: f.sha256 for f in entry.files}))
+    manifest.upsert(make_entry(entry.id, entry.label, "catalog", manifest.models, names, part(manifest.models, drafter.name) if drafter else None,
+                               part(manifest.models, vision.name) if vision else None, True, {f.name: f.sha256 for f in entry.files}))
     sourcelog.write("models", "catalog.recorded", id=entry.id, files=len(names))
 
 
@@ -127,18 +151,18 @@ def record_own(data_dir: Path, names: list[str], server_env: Path | None = None)
 
 
 def main(argv: list[str]) -> int:
-    """`python -m chatstore.models_migrate <data dir>`: what run.sh calls. Always 0 unless the arguments are wrong: a failure here must never stop the model."""
+    """`python -m chatstore.models_migrate <data dir>`: what run.sh calls. Prints `bound` or `legacy` on stdout (the migration of an older install runs first) and
+    exits 0, whatever happens: a failure here must never stop the model, it only keeps the old search."""
     if len(argv) != 2:
         print("usage: models_migrate <data folder>", file=sys.stderr)
         return 2
-    data_dir = Path(argv[1])
     env = os.environ.get("SERVER_ENV")
+    answer = "legacy"
     try:
-        if migrate(data_dir, Path(env) if env else None):
-            print("model files: the drafter or vision file beside the model is now recorded for it", file=sys.stderr)
+        answer = decide(Path(argv[1]), Path(env) if env else None, os.environ.get("MODEL_FILE") or None)
     except (OSError, ValueError) as error:
-        print(f"model files: migration skipped ({type(error).__name__})", file=sys.stderr)
-        return 1
+        print(f"model files: not recorded ({type(error).__name__}), using the search beside the model", file=sys.stderr)
+    print(answer)
     return 0
 
 
