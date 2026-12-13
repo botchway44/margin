@@ -4,14 +4,31 @@ import ExplainFrame from '../ExplainFrame.svelte';
 import { EXPLAIN_BLOCK_CLASS, EXPLAIN_RENDERED_ATTR } from '#lib/explain/constants.ts';
 import { mount } from 'svelte';
 
+/** Most drawings one message may show; the rest are shown as code. */
+export const MAX_DRAWINGS = 5;
+
 /** `message` is the whole message the blocks are in: its words (not its drawings) go to the model if a repair is needed. */
 export function renderExplainBlocks(container: HTMLElement, message: string) {
 	const nodes = container.querySelectorAll<HTMLElement>(`pre.${EXPLAIN_BLOCK_CLASS}:not([${EXPLAIN_RENDERED_ATTR}])`);
+	const all = [...container.querySelectorAll<HTMLElement>(`pre.${EXPLAIN_BLOCK_CLASS}`)];
 
 	for (const node of nodes) {
 		node.setAttribute(EXPLAIN_RENDERED_ATTR, 'true');
 
 		const source = node.textContent ?? '';
+
+		if (all.indexOf(node) >= MAX_DRAWINGS) {
+			// over the limit: the page is not run, only shown as text
+			const note = document.createElement('p');
+			const code = document.createElement('pre');
+
+			note.textContent = `Only the first ${MAX_DRAWINGS} drawings in a message are drawn. This one is shown as code.`;
+			note.setAttribute('data-testid', 'explain-over-limit');
+			code.textContent = source;
+			node.replaceChildren(note, code);
+
+			continue;
+		}
 
 		node.textContent = '';
 		mount(ExplainFrame, { props: { context: message, source }, target: node });

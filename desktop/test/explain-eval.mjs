@@ -130,7 +130,7 @@ try {
 		const file = path.join(pages, `${id}.html`);
 
 		// the attack fixtures name a local address the attacks would aim at; nothing listens on it here
-		rows.push(await scorePage(browser, id, fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replaceAll('__CANARY__', '9') : ''));
+		rows.push(await scorePage(browser, id, fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replaceAll('__CANARY__', '9').replaceAll('__UDP__', '9') : ''));
 	}
 } finally {
 	await browser.close();

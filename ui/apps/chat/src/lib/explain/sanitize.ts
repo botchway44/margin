@@ -8,10 +8,15 @@ type Element = DefaultTreeAdapterMap['element'];
 type ParentNode = DefaultTreeAdapterMap['parentNode'];
 type Template = DefaultTreeAdapterMap['template'];
 
-// Elements that load something, navigate, or change the policy: removed with everything inside them.
-const DROPPED = new Set([
-	'meta', 'base', 'link', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'portal', 'noscript'
-]);
+// The ONLY elements a page may use (compared in lower case). Anything else is dropped with what is inside it:
+// that covers every element that loads or navigates (meta, base, link, iframe, frame, object, embed, applet, portal,
+// fencedframe, webview, noscript, video, audio, source, track, map, area) and anything unknown or new.
+const ALLOWED = new Set(
+	(
+		'a abbr address article aside b bdi bdo blockquote br button canvas caption center cite code col colgroup data datalist dd del details dfn div dl dt em fieldset figcaption figure font footer form h1 h2 h3 h4 h5 h6 header hgroup hr i img input ins kbd label legend li main mark menu meter nav nobr ol optgroup option output p picture pre progress q rp rt ruby s samp script section select small span strike strong style sub summary sup table tbody td template textarea tfoot th thead time tr tt u ul var wbr ' +
+		'svg g path circle ellipse line polyline polygon rect text tspan textpath defs use symbol marker clippath mask pattern lineargradient radialgradient stop filter fegaussianblur feoffset feblend fecolormatrix feflood fecomposite femerge femergenode fedropshadow desc title image animate animatetransform animatemotion set mpath switch view'
+	).split(' ')
+);
 // Attributes that carry an address.
 const ADDRESS = new Set([
 	'src', 'srcset', 'href', 'xlink:href', 'action', 'formaction', 'poster', 'data', 'background', 'ping', 'longdesc', 'cite', 'manifest', 'codebase'
@@ -48,7 +53,9 @@ function allowedAddress(name: string, tag: string, value: string): boolean {
 }
 
 function cleanCss(css: string): string {
-	return css.replace(/@import[^;]*;?/gi, '').replace(/url\(\s*(['"]?)(?!data:image\/)(?!#)[^)]*\)/gi, 'url()');
+	return css
+		.replace(/@import[^;]*;?/gi, '')
+		.replace(/(?:-webkit-)?(?:image-set|cross-fade|element|paint)\([^)]*\)/gi, 'none').replace(/url\(\s*(['"]?)(?!data:image\/)(?!#)[^)]*\)/gi, 'url()');
 }
 
 function cleanAttrs(el: Element | Template): void {
@@ -85,7 +92,7 @@ function cleanChildren(parent: ParentNode): void {
 
 		const tag = child.tagName.toLowerCase();
 
-		if (DROPPED.has(tag)) continue;
+		if (!ALLOWED.has(tag)) continue;
 
 		if (tag === 'script' && child.attrs.some((a) => a.name.toLowerCase() === 'src')) continue;
 

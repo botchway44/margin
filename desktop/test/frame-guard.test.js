@@ -25,3 +25,12 @@ test('a frame may not go to any address', () => {
 		assert.equal(isAllowedFrameUrl(url), false, url);
 	}
 });
+
+test('only the chat page itself is granted a browser permission, never a frame inside it', () => {
+	const { isMainFramePermission } = require('../lib.js');
+
+	assert.equal(isMainFramePermission({ isMainFrame: true }), true);
+	assert.equal(isMainFramePermission({ isMainFrame: false }), false);
+	assert.equal(isMainFramePermission({}), false);
+	assert.equal(isMainFramePermission(undefined), false);
+});

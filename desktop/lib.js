@@ -45,6 +45,14 @@ function isAllowedFrameUrl(url) {
 	return url === 'about:srcdoc' || url === 'about:blank';
 }
 
+/**
+ * Browser permissions (microphone, camera, notifications, and so on) are for the chat page itself. A frame inside it (the
+ * model's interactive drawing) never gets one. Electron reports which frame is asking in `details.isMainFrame`.
+ */
+function isMainFramePermission(details) {
+	return Boolean(details) && details.isMainFrame === true;
+}
+
 function windowTitle(folder) {
 	return folder ? `Margin - ${path.basename(folder)} (${folder})` : 'Margin';
 }
@@ -289,4 +297,4 @@ function checkSetup(env, fsApi) {
 	return { ok: shown.every((i) => i.ok), items: shown };
 }
 
-module.exports = { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, isAllowedFrameUrl, windowTitle, resourceRoot, bundledRuntime, bundledPaths, findModels, findChatModel, modelDirs, checkSetup };
+module.exports = { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, isAllowedFrameUrl, isMainFramePermission, windowTitle, resourceRoot, bundledRuntime, bundledPaths, findModels, findChatModel, modelDirs, checkSetup };

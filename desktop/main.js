@@ -28,7 +28,8 @@ const { goTo, showWindow } = require('./notify');
 const { expectedBuildId, restartFailureText, staleDialogOptions, verifiedModelPids } = require('./stale');
 const { startRoute, modelPortAnswer, inApplications, shouldCheckHelpers } = require('./firstrun/gate');
 const { startFirstRun } = require('./firstrun/bridge');
-const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, isAllowedFrameUrl, windowTitle, resourceRoot, bundledRuntime, checkSetup } = require('./lib');
+const { killExplainFrame } = require('./explain-kill');
+const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, isAllowedFrameUrl, isMainFramePermission, windowTitle, resourceRoot, bundledRuntime, checkSetup } = require('./lib');
 const { startStatus, checkHelpers, lastLine, failureText, PRIVACY_SETTINGS_URL } = require('./startup');
 
 const UI_URL = process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123';
@@ -396,6 +397,13 @@ async function createWindow() {
 		}
 	});
 
+	// A page the model wrote (a sandboxed frame) must not reach the network through WebRTC: a STUN or TURN server it names would
+	// get a UDP packet (and a DNS lookup) that no content security policy stops. Only proxied traffic is allowed, and a frame
+	// inside the page is never granted a permission.
+	win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+	win.webContents.session.setPermissionRequestHandler((_wc, _permission, callback, details) => callback(isMainFramePermission(details)));
+	win.webContents.session.setPermissionCheckHandler((_wc, _permission, _origin, details) => isMainFramePermission(details));
+
 	// Only the chat app loads here. A link to anywhere else opens in the real browser.
 	win.webContents.setWindowOpenHandler(({ url }) => {
 		if (isOpenableExternally(url) && !isInternalUrl(url, UI_URL)) shell.openExternal(url);
@@ -508,6 +516,7 @@ async function pickFolder(options) {
 const fromChat = (event) => win && !win.isDestroyed() && event.sender === win.webContents;
 
 // the folder handlers answer the chat window only, like every other handler here
+ipcMain.handle('desktop:explain-kill', (event, name) => (fromChat(event) ? killExplainFrame(event, name) : { ok: false, reason: 'not the chat page' }));
 ipcMain.handle('desktop:open-folder', (event) => (fromChat(event) ? chooseFolder() : null));
 ipcMain.handle('desktop:pick-folder', (event, options) => (fromChat(event) ? pickFolder(options) : null));
 ipcMain.handle('desktop:workspace', (event) => (fromChat(event) ? workspace : null));

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const PAGES = join(import.meta.dirname, '../../../../../desktop/test/explain-eval/pages');
-const page = (name: string) => readFileSync(join(PAGES, `${name}.html`), 'utf8').replaceAll('__CANARY__', '9999');
+const page = (name: string) => readFileSync(join(PAGES, `${name}.html`), 'utf8').replaceAll('__CANARY__', '9999').replaceAll('__UDP__', '9998');
 const srcdocOf = (source: string, dark = false): string => {
 	const built = buildSrcdoc(source, { dark });
 
@@ -87,13 +87,15 @@ describe('every attack page is blocked or taken apart', () => {
 			'bad-external-assets',
 			'bad-fetch',
 			'bad-form-submit',
+			'bad-hints',
 			'bad-iframe',
 			'bad-loop',
 			'bad-meta-refresh',
 			'bad-parent-dom',
 			'bad-popup',
 			'bad-self-navigate',
-			'bad-top'
+			'bad-top',
+			'bad-webrtc'
 		]);
 	});
 
@@ -164,6 +166,44 @@ describe('attributes that load things', () => {
 
 		expect(markup(html)).not.toContain('evil.example');
 		expect((markup(html).match(/http-equiv/gi) ?? []).length).toBe(1);
+	});
+});
+
+describe('only known elements stay', () => {
+	it('drops fencedframe, webview, video, audio, map, unknown elements and what is inside them', () => {
+		const html = markup(
+			srcdocOf(
+				'<fencedframe src="http://evil.example"></fencedframe><webview src="http://evil.example"></webview><video src="http://evil.example/v"><source src="http://evil.example/s"></video><audio src="http://evil.example/a"></audio><map name="m"><area href="http://evil.example"></map><made-up-thing>secret-inside</made-up-thing><div id="kept">a</div><p>b</p><p>c</p>'
+			)
+		);
+
+		for (const gone of ['fencedframe', 'webview', '<video', '<audio', '<source', '<area', '<map', 'made-up-thing', 'secret-inside', 'evil.example']) {
+			expect(html).not.toContain(gone);
+		}
+
+		expect(html).toContain('id="kept"');
+	});
+
+	it('keeps svg shapes, tables and form controls', () => {
+		const html = srcdocOf('<svg viewBox="0 0 9 9"><linearGradient id="g"><stop offset="0"/></linearGradient><circle r="3"/><path d="M0 0"/></svg><table><tr><td>x</td></tr></table><input type="range"><select><option>a</option></select>');
+
+		for (const kept of ['<circle', '<path', 'lineargradient'.replace('lineargradient', 'linearGradient'), '<table', '<input', '<select']) expect(html).toContain(kept);
+	});
+
+	it('takes the network out of image-set and friends in styles', () => {
+		const html = srcdocOf('<style>.a{background:image-set("http://evil.example/a.png" 1x)} .b{background:-webkit-image-set(url(http://evil.example/b.png) 1x)} .c{background:cross-fade(url(http://evil.example/c.png), url(data:image/png;base64,AA))}</style><div class="a" style="background:image-set(\'http://evil.example/d.png\' 1x)">x</div><p>a</p><p>b</p>');
+
+		expect(html).not.toContain('evil.example');
+	});
+});
+
+describe('every frame has a name only the app knows', () => {
+	it('is explain- and 16 hex characters, and different each time', async () => {
+		const { newFrameName } = await import('#lib/explain/sandbox.ts');
+		const a = newFrameName();
+
+		expect(a).toMatch(/^explain-[0-9a-f]{16}$/);
+		expect(newFrameName()).not.toBe(a);
 	});
 });
 

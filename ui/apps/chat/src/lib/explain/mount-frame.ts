@@ -1,10 +1,11 @@
 // Shows a page in the visible box and watches it. The box comes from the one factory (sandbox.ts).
+import { killFrame } from './kill.ts';
 import { readFrameMessage } from './messages.ts';
 import { createSandboxFrame } from './sandbox.ts';
 
 export const MIN_HEIGHT = 120;
 /** A page that sends nothing for this long (it sends its height every second) is frozen: the box is taken away. */
-export const SILENT_MS = 8000;
+export const SILENT_MS = 5000;
 
 export interface MountHooks {
 	/** Called once when the page stopped responding; the box is already gone. */
@@ -39,8 +40,12 @@ export function mountFrame(host: HTMLElement, srcdoc: string, hooks: MountHooks)
 		if (!hooks.isAlive()) {
 			stop();
 		} else if (Date.now() - lastBeat > SILENT_MS) {
-			stop();
-			hooks.onFrozen();
+			// frozen (an endless loop, say): end its process FIRST (a removed frame keeps running), then take the box away
+			clearInterval(watchdog);
+			void killFrame(frame.name).then(() => {
+				stop();
+				hooks.onFrozen();
+			});
 		}
 	}, 1000);
 

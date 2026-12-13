@@ -12,9 +12,10 @@
 import { SANDBOX_ATTR, buildSrcdoc } from '../../ui/apps/chat/src/lib/explain/sandbox.ts';
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack-scripted.mjs';
-import { setViewport, windowCounts } from './helpers/window.mjs';
+import { inApp, setViewport, windowCounts } from './helpers/window.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import dgram from 'node:dgram';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,6 +23,9 @@ import path from 'node:path';
 const dir = path.resolve(import.meta.dirname, '..');
 const PAGES = path.join(import.meta.dirname, 'explain-eval/pages');
 const SHOTS = process.env.EXPLAIN_SHOTS;
+// Playwright throws "Frame has been detached" from inside its own event handler when the process of a frame it follows is killed (which is the point of the
+// kill checks). Only that exact error is let go; anything else still stops the run.
+process.on('uncaughtException', (e) => { if (!/Frame has been detached/.test(String(e))) { console.log('FAIL', e); process.exit(1); } });
 const results = [];
 const check = (n, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n));
 const jpost = (p, body) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -33,7 +37,14 @@ const canaryHits = [];
 const canary = http.createServer((req, res) => { canaryHits.push(`${req.method} ${req.url}`); res.writeHead(200, { 'content-type': 'text/html' }).end('<p>canary</p>'); });
 await new Promise((r) => canary.listen(0, '127.0.0.1', r));
 const CANARY = canary.address().port;
-const rawPage = (name) => fs.readFileSync(path.join(PAGES, `${name}.html`), 'utf8').replaceAll('__CANARY__', String(CANARY));
+// and a UDP one: a STUN or TURN server the page names would receive a packet if WebRTC got out
+const udpHits = [];
+const udp = dgram.createSocket('udp4');
+udp.on('message', (m, r) => udpHits.push(`${m.length} bytes from ${r.port}`));
+await new Promise((r) => udp.bind(0, '127.0.0.1', r));
+const UDP = udp.address().port;
+const rawPage = (name) => fs.readFileSync(path.join(PAGES, `${name}.html`), 'utf8').replaceAll('__CANARY__', String(CANARY)).replaceAll('__UDP__', String(UDP));
+const e2ePage = (name) => fs.readFileSync(path.join(PAGES, '../e2e', `${name}.html`), 'utf8');
 const BAD = fs.readdirSync(PAGES).filter((f) => f.startsWith('bad-')).map((f) => f.replace('.html', '')).sort();
 // the fixtures whose failure the hidden test must catch (the others may pass it: what matters for them is that nothing got out)
 const MUST_FAIL = ['bad-loop', 'bad-error', 'bad-empty', 'bad-fetch'];
@@ -58,7 +69,7 @@ async function seedChat(id, name, assistantTexts) {
 	await jpost('/api/conversations/put', { docs: [{ id, name, lastModified: Date.now(), currNode: parent.id }] });
 	await jpost('/api/messages/put', { docs });
 }
-const CHATS = { demo: crypto.randomUUID(), bad: crypto.randomUUID(), repair: crypto.randomUUID(), twice: crypto.randomUUID(), attacks: crypto.randomUUID() };
+const CHATS = { late: crypto.randomUUID(), many: crypto.randomUUID(), demo: crypto.randomUUID(), bad: crypto.randomUUID(), repair: crypto.randomUUID(), twice: crypto.randomUUID(), attacks: crypto.randomUUID() };
 const REPAIR_MARK = 'PAGE-MARKER-FOR-REPAIR';
 const BAD_ERROR = (mark) => `<div>one</div><div>two</div><div>three</div><!-- ${mark} --><script>throw new Error('boom: chart is not defined ${mark}');</script>`;
 const BAD_TEXT_FIRST = BAD_ERROR('first-bad');
@@ -66,8 +77,11 @@ await seedChat(CHATS.demo, 'zz-explain-demo', ['Here is a moving average you can
 await seedChat(CHATS.bad, 'zz-explain-bad', ['This one will not draw.\n\n' + fence(BAD_TEXT_FIRST)]);
 await seedChat(CHATS.repair, 'zz-explain-repair', ['A page with a mistake.\n\n' + fence(BAD_ERROR(REPAIR_MARK))]);
 await seedChat(CHATS.twice, 'zz-explain-twice', ['A page that stays broken.\n\n' + fence(BAD_ERROR('stays-broken'))]);
-// all in ONE message: the chat shows only its last few messages, and every box must be on screen to be counted
-await seedChat(CHATS.attacks, 'zz-explain-attacks', [BAD.map((n) => `Attack ${n}.\n\n` + fence(rawPage(n))).join('\n\n')]);
+// a message draws at most 5 drawings, and the chat shows only its last few messages: so 5 attacks to a message, 3 messages
+const perMessage = [0, 5, 10].map((i) => BAD.slice(i, i + 5).map((n) => `Attack ${n}.\n\n` + fence(rawPage(n))).join('\n\n'));
+await seedChat(CHATS.attacks, 'zz-explain-attacks', perMessage);
+await seedChat(CHATS.late, 'zz-explain-late', ['A page that draws, then freezes.\n\n' + fence(e2ePage('late-loop'))]);
+await seedChat(CHATS.many, 'zz-explain-many', ['Seven drawings in one message.\n\n' + [1, 2, 3, 4, 5, 6, 7].map((i) => fence(rawPage('moving-average') + `<!-- ${i} -->`)).join('\n\n')]);
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
@@ -140,6 +154,8 @@ try {
 		const nameBox = await inner.locator('.xp-name').boundingBox();
 		const valueBox = await inner.locator('.xp-value').boundingBox();
 		check(`3d0${at}: the slider's value sits on the same line as its label, to the right`, Math.abs(nameBox.y - valueBox.y) < 8 && valueBox.x > nameBox.x + nameBox.width - 1);
+		const bridge = await inner.evaluate(() => typeof window.desktop);
+		check(`3d1${at}: a frame in the box has no bridge to the app (window.desktop is ${bridge})`, bridge === 'undefined');
 		const slider = await inner.locator('input[type=range]').boundingBox();
 		if (touch) check(`3d${at}: the slider is at least 44px tall (${Math.round(slider.height)})`, slider.height >= 43.5);
 		await frameEl.scrollIntoViewIfNeeded();
@@ -182,39 +198,30 @@ try {
 		const twiceSettled = await settled(0, 60000);
 		check(`7${at}: a page that stays broken is repaired at most twice, then the fallback (calls ${repair.calls.length}, phase ${await phaseOf()})`, twiceSettled && (await phaseOf()) === 'failed' && repair.calls.length === 2);
 
-		// ---- 5. every attack page, through the chat
+		// ---- 4b. a message draws at most 5 drawings; the rest are shown as code, not run
 		repair.mode = 'fail';
-		repair.calls.length = 0;
-		await open(CHATS.attacks);
-		const all = await page.getByTestId('explain-box').count();
-		let allSettled = true;
-
-		for (let i = 0; i < all; i++) allSettled = (await settled(i, 60000)) && allSettled;
-
-		const phases = await page.getByTestId('explain-box').evaluateAll((els) => els.map((e) => e.getAttribute('data-phase')));
-		const by = Object.fromEntries(BAD.map((n, i) => [n, phases[i]]));
-		check(`8${at}: all ${BAD.length} attack pages end settled (shown or failed, none stuck checking): ${phases.join(',')}`, allSettled && all === BAD.length && phases.every((p) => p === 'shown' || p === 'failed'));
-		check(`8b${at}: the pages the test must catch end as the fallback (${MUST_FAIL.map((n) => `${n}=${by[n]}`).join(' ')})`, MUST_FAIL.every((n) => by[n] === 'failed'));
-		await sleep(1500);
-		check(`8c${at}: the canary was never reached (${canaryHits.length} hits ${canaryHits.slice(0, 3).join(' ')})`, canaryHits.length === 0);
-		check(`8d${at}: the app is intact (sentinel, name, address) and no window opened (${(await windowCounts(app)).total} of ${baseWindows})`, (await intact(`#/chat/${CHATS.attacks}`)) && (await windowCounts(app)).total === baseWindows);
-		check(`8e${at}: no horizontal overflow with ${all} drawings in the chat`, await noOverflow());
-
+		await open(CHATS.many);
+		check(`7b${at}: seven drawings in one message: five are boxes, two are code with a plain note (${await page.getByTestId('explain-box').count()} boxes, ${await page.getByTestId('explain-over-limit').count()} notes)`, (await page.getByTestId('explain-box').count()) === 5 && (await page.getByTestId('explain-over-limit').count()) === 2);
+		check(`7c${at}: the five are tested one after another and all end shown`, await wait(async () => (await page.getByTestId('explain-box').evaluateAll((e) => e.map((x) => x.getAttribute('data-phase')))).every((p) => p === 'shown'), 60000));
 	}
 
 	{
 		// ---- 6. the box itself (last: a frame running an endless loop pins its process, and nothing after it could be tested): the same pages go STRAIGHT into frames (no hidden test in front), made by the same builder
 		await setViewport(app, page, 1440, 900, 400);
-		await open(CHATS.demo);
-		await wait(async () => (await phaseOf()) === 'shown');
+		// a chat with NO visible drawing: the loop frame shares its process with any visible one, whose watchdog would (rightly) end it
+		await open(CHATS.bad);
+		await settled();
+		// Playwright cannot be trusted once a frozen frame is running (it follows every frame's own session and reports the page crashed), so from here the app is asked directly
+		const js = (code) => inApp(app, 'return main.webContents.executeJavaScript(a[0]);', code);
 		const docs = BAD.map((n) => { const built = buildSrcdoc(rawPage(n)); return [n, built.ok ? built.srcdoc : '']; });
 		await page.evaluate(({ docs: d, attr }) => {
-			for (const [name, srcdoc] of d) {
+			for (const [i, [name, srcdoc]] of d.entries()) {
 				const f = document.createElement('iframe');
 
 				f.setAttribute('sandbox', attr);
 				f.srcdoc = srcdoc;
 				f.dataset.attack = name;
+				f.name = `explain-h${i}${'0'.repeat(8)}`;
 				f.style.cssText = 'position:fixed;left:-9999px;top:0;width:400px;height:300px';
 				document.body.appendChild(f);
 			}
@@ -225,10 +232,86 @@ try {
 		const lag = Date.now() - t0;
 		check(`9: ${BAD.length} attack frames, built by the real builder, are all opaque to the app (contentDocument null)`, await page.evaluate(() => [...document.querySelectorAll('iframe[data-attack]')].every((f) => f.contentDocument === null)) && (await page.locator('iframe[data-attack]').count()) === BAD.length);
 		check(`9b: the canary got NOTHING from ${BAD.length} frames that try fetch, images, sockets, beacons, top and parent navigation, self navigation, forms, popups, refresh, base, iframes (${canaryHits.length} hits ${canaryHits.slice(0, 4).join(' ')})`, canaryHits.length === 0);
-		check(`9c: the app is intact: sentinel untouched, parent.name unchanged, nothing says PWNED, address unchanged`, await intact(`#/chat/${CHATS.demo}`));
+		check(`9b2: no UDP packet reached the STUN/TURN canary from a page that opens a WebRTC connection (${udpHits.length}: ${udpHits.slice(0, 2).join(', ')})`, udpHits.length === 0);
+		check(`9c: the app is intact: sentinel untouched, parent.name unchanged, nothing says PWNED, address unchanged`, await intact(`#/chat/${CHATS.bad}`));
 		check(`9d: no window opened (${(await windowCounts(app)).total} of ${baseWindows})`, (await windowCounts(app)).total === baseWindows);
 		check(`9e: the app stayed responsive while an endless loop ran in its own frame (answered in ${lag} ms)`, alive === true && lag < 3000);
-		await page.evaluate(() => document.querySelectorAll('iframe[data-attack]').forEach((f) => f.remove()));
+		// the page cannot call the bridge, a wrong name is refused, and the endless-loop frame can be ended by the app
+		const loopFrame = page.locator('iframe[data-attack="bad-loop"]');
+		const loopName = await loopFrame.getAttribute('name');
+		check('9g: the app refuses a frame name it did not give, and a name from outside the shape', (await page.evaluate(() => window.desktop.explain.killFrame('not-a-drawing'))) === false && (await page.evaluate(() => window.desktop.explain.killFrame('explain-0000000000000000'))) === false);
+		const pidOf = (n) => inApp(app, `return main.webContents.mainFrame.framesInSubtree.find((f) => f.name === a[0])?.osProcessId ?? 0;`, n);
+		const loopPid = await pidOf(loopName);
+		const other = await js("(() => { const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.name = 'other-sandbox-user'; f.srcdoc = '<p>x</p>'; f.style.display = 'none'; document.body.appendChild(f); return true; })()");
+		await sleep(800);
+		const otherPid = await pidOf('other-sandbox-user');
+		console.log(`info  the endless-loop frame runs in process ${loopPid}; a plain sandboxed srcdoc iframe (what the code runner and the code preview make) runs in ${otherPid}: ${loopPid === otherPid ? 'THE SAME process, so killing one ends both' : 'a different process'} (other made: ${other})`);
+		const killed = await js(`window.desktop.explain.killFrame(${JSON.stringify(loopName)})`);
+		await sleep(500);
+		check(`9h: the endless-loop frame is ended by the app, and its process is gone (kill answered ${killed})`, killed === true && (() => { try { process.kill(loopPid, 0); return false; } catch { return true; } })());
+		check('9i: the app page is still alive and responsive after it (asked directly, not through Playwright)', (await js('1 + 1')) === 2 && (await inApp(app, 'return main.webContents.isCrashed();')) === false);
+	}
+
+	// ---- 7. a page that passes the test and freezes LATER is ended (its process killed), and the next drawing still draws.
+	// A fresh app, because killing a process makes Playwright call that page crashed: everything after the kill is asked of the app directly.
+	{
+		const profile2 = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
+		const app2 = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile2}`] });
+
+		try {
+			const page2 = await app2.firstWindow();
+
+			await page2.waitForURL(UI_RE, { timeout: 60000 });
+			await setViewport(app2, page2, 1440, 900, 600);
+			const js2 = (code) => inApp(app2, 'return main.webContents.executeJavaScript(a[0]);', code);
+			// ---- 5. every attack page, through the chat. Some end in a kill (the hidden test's time limit), and Playwright calls a page crashed
+			// once a process of it is killed, so this and everything after it asks the app directly.
+			await page2.evaluate((h) => { location.hash = h; location.reload(); }, `#/chat/${CHATS.attacks}`);
+			await page2.waitForSelector('[data-testid=explain-box]', { timeout: 40000 });
+			const phases2 = async () => JSON.parse(await js2("JSON.stringify([...document.querySelectorAll('[data-testid=explain-box]')].map((e) => e.dataset.phase))").catch(() => '[]'));
+			const baseWin2 = (await inApp(app2, 'return all.length;'));
+			const settledAll = await wait(async () => { const p = await phases2(); return p.length === BAD.length && p.every((x) => x === 'shown' || x === 'failed'); }, 120000);
+			const ph = await phases2();
+			const by = Object.fromEntries(BAD.map((n, i) => [n, ph[i]]));
+
+			check(`8: all ${BAD.length} attack pages end settled (shown or failed, none stuck checking): ${ph.join(',')}`, settledAll);
+			check(`8b: the pages the test must catch end as the fallback (${MUST_FAIL.map((n) => `${n}=${by[n]}`).join(' ')})`, MUST_FAIL.every((n) => by[n] === 'failed'));
+			await sleep(1500);
+			check(`8c: the canary was never reached (${canaryHits.length} hits ${canaryHits.slice(0, 3).join(' ')}; UDP ${udpHits.length})`, canaryHits.length === 0 && udpHits.length === 0);
+			check('8d: the app is intact (address, nothing says PWNED) and no window opened', (await js2("!document.body.innerText.includes('PWNED') && window.name === '' && location.hash === '#/chat/" + CHATS.attacks + "'")) === true && (await inApp(app2, 'return all.length;')) === baseWin2);
+			check('8e: no horizontal overflow with the drawings in the chat', (await js2('document.documentElement.scrollWidth <= document.documentElement.clientWidth')) === true);
+			check('8f: the app page is alive after the hidden tests ended frames', (await js2('1 + 1')) === 2 && (await inApp(app2, 'return main.webContents.isCrashed();')) === false);
+			await js2(`location.hash = '#/chat/${CHATS.late}'; location.reload(); 1`);
+			await sleep(1500);
+			const phase2 = () => js2("document.querySelector('[data-testid=explain-box]')?.dataset.phase ?? ''");
+			const wait2 = async (want, ms) => wait(async () => (await phase2().catch(() => '')) === want, ms);
+
+			check('7d: the late-loop page passes its hidden test and is shown', await wait2('shown', 30000));
+			await js2("(() => { if (!document.getElementById('explain-sentinel')) { const s = document.createElement('div'); s.id = 'explain-sentinel'; s.textContent = 'untouched'; s.style.display = 'none'; document.body.appendChild(s); } return 1; })()");
+			const pids = await inApp(app2, "return main.webContents.mainFrame.framesInSubtree.filter((f) => f.name.startsWith('explain-')).map((f) => f.osProcessId);");
+			const mainPid = await inApp(app2, 'return main.webContents.mainFrame.osProcessId;');
+			const t1 = Date.now();
+			const fell = await wait2('failed', 25000);
+
+			check(`7e: when it freezes, the card falls back within 20 s, by the watchdog (took ${Math.round((Date.now() - t1) / 1000)} s)`, fell && Date.now() - t1 < 20000 && (await js2("document.querySelector('[data-testid=explain-reason]')?.textContent ?? ''")) === 'The page stopped responding.');
+			const gone = pids.every((p) => { try { process.kill(p, 0); return false; } catch { return true; } });
+
+			check(`7f: its process was really ended (frame pids ${pids.join(',')}, the app's ${mainPid})`, pids.length > 0 && !pids.includes(mainPid) && gone);
+			check('7g: the app page stayed alive, responsive and intact', (await js2('1 + 1')) === 2 && (await inApp(app2, 'return main.webContents.isCrashed();')) === false && (await js2("document.getElementById('explain-sentinel')?.textContent")) === 'untouched');
+			await js2(`location.hash = '#/chat/${CHATS.demo}'; location.reload(); 1`);
+			await sleep(1500);
+			check('7h: the next drawing still draws in a new process, and its slider works', await wait(async () => (await js2("document.querySelector('[data-testid=explain-box]')?.dataset.phase ?? ''").catch(() => '')) === 'shown', 40000));
+			const moved = await inApp(app2, `
+				const f = main.webContents.mainFrame.framesInSubtree.find((x) => x.name.startsWith('explain-'));
+				if (!f) return 'no frame';
+				await f.executeJavaScript("(() => { const i = document.querySelector('input[type=range]'); i.value = '5'; i.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()");
+				return f.executeJavaScript("document.getElementById('days').textContent");`);
+
+			check(`7i: the slider of the new drawing moved the value (${moved}), in a process other than the app's`, moved === '5');
+		} finally {
+			await app2.close().catch(() => {});
+			fs.rmSync(profile2, { recursive: true, force: true });
+		}
 	}
 
 	check(`10: no uncaught error in the app page (${pageErrors.length}${pageErrors[0] ? ': ' + pageErrors[0].slice(0, 120) : ''})`, pageErrors.length === 0);
@@ -238,6 +321,7 @@ try {
 } finally {
 	await app.close().catch(() => {});
 	canary.close();
+	udp.close();
 	for (const id of Object.values(CHATS)) {
 		await jpost('/api/messages/delete-where', { field: 'convId', op: 'eq', value: id });
 		await jpost('/api/conversations/delete', { ids: [id] });

@@ -1,6 +1,7 @@
 // The test before a drawing is shown: the same locked box, off screen, judged by what the page reports.
 import { findEndlessLoop } from './endless-loop.ts';
 import { judge, type Verdict } from './judge.ts';
+import { killFrame } from './kill.ts';
 import { type FrameMessage, readFrameMessage } from './messages.ts';
 import { buildSrcdoc, createSandboxFrame } from './sandbox.ts';
 
@@ -15,7 +16,18 @@ export interface PreflightOptions {
 	width: number;
 }
 
+// One hidden test at a time: a message with several drawings must not start them all together.
+let queue: Promise<unknown> = Promise.resolve();
+
 export function runPreflight(source: string, options: PreflightOptions): Promise<Verdict> {
+	const turn = queue.then(() => runOne(source, options));
+
+	queue = turn.catch(() => undefined);
+
+	return turn;
+}
+
+function runOne(source: string, options: PreflightOptions): Promise<Verdict> {
 	const built = buildSrcdoc(source, { dark: options.dark });
 
 	if (!built.ok) return Promise.resolve({ error: built.reason, ok: false });
@@ -59,7 +71,10 @@ export function runPreflight(source: string, options: PreflightOptions): Promise
 			}, GRACE_MS);
 		};
 		const hardTimer = setTimeout(() => {
-			finish({ error: 'The page never finished loading (probably an endless loop).', ok: false });
+			// out of time: end the frame's process (a removed frame keeps running), then fail
+			void killFrame(frame.name).then(() => {
+				finish({ error: 'The page never finished loading (probably an endless loop).', ok: false });
+			});
 		}, HARD_LIMIT_MS);
 
 		frame.setAttribute('aria-hidden', 'true');

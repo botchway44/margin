@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('desktop', {
 	isDesktop: true,
 	// the window has no native title bar here (main.js): the page draws its own, with Back and Forward beside the traffic lights
 	titlebar: process.platform === 'darwin',
+	// ends the process of an interactive drawing's frame by its name (desktop/explain-kill.js checks who asks and what)
+	explain: { killFrame: (name) => ipcRenderer.invoke('desktop:explain-kill', name).then((r) => r.ok === true) },
 	openFolder: () => ipcRenderer.invoke('desktop:open-folder'),
 	pickFolder: (options) => ipcRenderer.invoke('desktop:pick-folder', options),
 	workspace: () => ipcRenderer.invoke('desktop:workspace'),
