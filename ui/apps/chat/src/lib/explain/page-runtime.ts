@@ -2,10 +2,19 @@
 // ever tells the app) and the small helper library (no internet, so no libraries are loaded).
 // Written as plain ES5 text so it runs in any browser inside the box. Nothing here is built from the model's text.
 
+/**
+ * Takes the WebRTC classes away from a page before any of its own script runs. A page has no use for WebRTC and it reaches servers no policy
+ * governs (a TURN server it names gets a connection and the user name). Shared by the drawing page and the code preview page; the second
+ * fence for every frame is desktop/preload.js.
+ */
+export const WEBRTC_STRIP_JS = `["RTCPeerConnection","webkitRTCPeerConnection","RTCDataChannel","RTCSessionDescription","RTCIceCandidate","RTCRtpSender","RTCRtpReceiver","RTCRtpTransceiver"].forEach(function(k){try{Object.defineProperty(window,k,{value:undefined,configurable:false,writable:false})}catch(e){}});`;
+
+/** What the code preview page tells the app: only that its policy refused something (so the app can say so in one line). Never answered. */
+export const BLOCKED_REPORTER_JS = `document.addEventListener("securitypolicyviolation",function(){try{parent.postMessage({kind:"blocked"},"*")}catch(e){}});`;
+
 /** Reports ready, error and height to the app, one way. The app never answers. */
 export const REPORTER_JS = `(function(){
-/* A page has no use for WebRTC and it reaches servers no policy governs (a TURN server it names gets a connection and the user name). Removed before any page script runs. */
-["RTCPeerConnection","webkitRTCPeerConnection","RTCDataChannel","RTCSessionDescription","RTCIceCandidate","RTCRtpSender","RTCRtpReceiver","RTCRtpTransceiver"].forEach(function(k){try{Object.defineProperty(window,k,{value:undefined,configurable:false,writable:false})}catch(e){}});
+${WEBRTC_STRIP_JS}
 var errors=[],start=Date.now(),loaded=false,lastChange=Date.now(),sent=false;
 function post(m){try{parent.postMessage(m,"*")}catch(e){}}
 function fail(t){t=String(t).slice(0,300);if(errors.length<10)errors.push(t);post({kind:"error",message:t})}

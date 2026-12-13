@@ -1,6 +1,8 @@
 <script lang="ts">
 	import XIcon from '@lucide/svelte/icons/x';
 	import { Dialog as DialogPrimitive } from 'bits-ui';
+	import { buildPreviewSrcdoc, isBlockedMessage, PREVIEW_BLOCKED_NOTE } from '#lib/explain/preview.ts';
+	import { createSandboxFrame } from '#lib/explain/sandbox.ts';
 
 	interface Props {
 		open: boolean;
@@ -11,16 +13,30 @@
 
 	let { code, language, onOpenChange, open = $bindable() }: Props = $props();
 
-	let iframeRef = $state<HTMLIFrameElement | null>(null);
+	let host = $state<HTMLDivElement | null>(null);
+	let blocked = $state(false);
 
+	// The page is shown in the same locked box as an interactive drawing (explain/sandbox.ts, explain/preview.ts): a policy with a fresh
+	// nonce (no network, no frames, no forms), one permission, WebRTC removed. See docs/plans/code-preview-csp.md.
 	$effect(() => {
-		if (!iframeRef) return;
+		if (!host || !open) return;
 
-		if (open) {
-			iframeRef.srcdoc = code;
-		} else {
-			iframeRef.srcdoc = '';
-		}
+		const built = buildPreviewSrcdoc(code);
+		const frame = createSandboxFrame(built.srcdoc, document, { kind: 'preview', title: `Preview ${language}` });
+		const onMessage = (event: MessageEvent) => {
+			if (event.source === frame.contentWindow && isBlockedMessage(event.data)) blocked = true;
+		};
+
+		blocked = built.blocked;
+		frame.className = 'code-preview-iframe';
+		window.addEventListener('message', onMessage);
+		host.replaceChildren(frame);
+
+		return () => {
+			window.removeEventListener('message', onMessage);
+			frame.remove();
+			blocked = false;
+		};
 	});
 
 	function handleOpenChange(nextOpen: boolean) {
@@ -35,12 +51,13 @@
 		<DialogPrimitive.Overlay class="code-preview-overlay" />
 
 		<DialogPrimitive.Content class="code-preview-content">
-			<iframe
-				bind:this={iframeRef}
-				class="code-preview-iframe"
-				sandbox="allow-scripts"
-				title="Preview {language}"
-			></iframe>
+			<div bind:this={host} class="code-preview-host"></div>
+
+			{#if blocked}
+				<p class="code-preview-note bg-popover text-popover-foreground" data-testid="code-preview-blocked" role="status">
+					{PREVIEW_BLOCKED_NOTE}
+				</p>
+			{/if}
 
 			<DialogPrimitive.Close
 				aria-label="Close preview"
@@ -86,6 +103,25 @@
 		width: 100dvw;
 		height: 100dvh;
 		border: 0;
+	}
+
+	:global(.code-preview-host) {
+		width: 100dvw;
+		height: 100dvh;
+	}
+
+	:global(.code-preview-note) {
+		position: absolute;
+		z-index: 100002;
+		left: 50%;
+		bottom: 1rem;
+		max-width: calc(100dvw - 2rem);
+		transform: translateX(-50%);
+		padding: 0.5rem 0.875rem;
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
+		font-size: 0.875rem;
+		line-height: 1.25rem;
 	}
 
 	:global(.code-preview-close) {

@@ -1,4 +1,4 @@
-// THE one place that builds the locked box. The chat component, the hidden test run, the eval and the e2e all take
+// THE one place that builds the locked box. The chat component, the code preview dialog (preview.ts), the hidden test run, the eval and the e2e all take
 // the attribute, the policy and the page builder from here. Read this file and plan docs/plans/interactive-explanations.md.
 // Only relative imports and erasable TypeScript, so Node loads this very file.
 import { baseCss,HELPERS_JS, REPORTER_JS } from './page-runtime.ts';
@@ -68,14 +68,18 @@ export function newFrameName(): string {
 	return `explain-${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** The frame, made the one way: sandbox, no referrer, the page as srcdoc. Not yet in the document. */
-export function createSandboxFrame(srcdoc: string, doc: Document = document): HTMLIFrameElement {
+/**
+ * The frame, made the one way: sandbox, no referrer, the page as srcdoc. Not yet in the document.
+ * A drawing frame gets a name only the app knows (the main process finds it by that name to end its process); the code preview frame
+ * (`kind: 'preview'`) gets a name the main process does not record, and its own title.
+ */
+export function createSandboxFrame(srcdoc: string, doc: Document = document, options: { kind?: 'drawing' | 'preview'; title?: string } = {}): HTMLIFrameElement {
 	const frame = doc.createElement('iframe');
 
 	frame.setAttribute('sandbox', SANDBOX_ATTR);
 	frame.setAttribute('referrerpolicy', 'no-referrer');
-	frame.setAttribute('title', 'Interactive drawing made by the model');
-	frame.name = newFrameName();
+	frame.setAttribute('title', options.title ?? 'Interactive drawing made by the model');
+	frame.name = options.kind === 'preview' ? newFrameName().replace('explain-', 'preview-') : newFrameName();
 	frame.srcdoc = srcdoc;
 
 	return frame;
