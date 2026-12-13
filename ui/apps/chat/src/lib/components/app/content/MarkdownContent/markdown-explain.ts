@@ -7,8 +7,8 @@ import { mount } from 'svelte';
 /** Most drawings one message may show; the rest are shown as code. */
 export const MAX_DRAWINGS = 5;
 
-/** `message` is the whole message the blocks are in: its words (not its drawings) go to the model if a repair is needed. */
-export function renderExplainBlocks(container: HTMLElement, message: string) {
+/** `live`: the message was streaming in this very view, so a broken drawing is repaired at once; an older message shows its fallback with a Try again button instead. `message` is the whole message the blocks are in: its words (not its drawings) go to the model if a repair is needed. */
+export function renderExplainBlocks(container: HTMLElement, message: string, live: boolean) {
 	const nodes = container.querySelectorAll<HTMLElement>(`pre.${EXPLAIN_BLOCK_CLASS}:not([${EXPLAIN_RENDERED_ATTR}])`);
 	const all = [...container.querySelectorAll<HTMLElement>(`pre.${EXPLAIN_BLOCK_CLASS}`)];
 
@@ -31,6 +31,6 @@ export function renderExplainBlocks(container: HTMLElement, message: string) {
 		}
 
 		node.textContent = '';
-		mount(ExplainFrame, { props: { context: message, source }, target: node });
+		mount(ExplainFrame, { props: { context: message, live, source }, target: node });
 	}
 }

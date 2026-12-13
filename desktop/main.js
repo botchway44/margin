@@ -29,7 +29,8 @@ const { expectedBuildId, restartFailureText, staleDialogOptions, verifiedModelPi
 const { startRoute, modelPortAnswer, inApplications, shouldCheckHelpers } = require('./firstrun/gate');
 const { startFirstRun } = require('./firstrun/bridge');
 const { killExplainFrame } = require('./explain-kill');
-const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, isAllowedFrameUrl, isMainFramePermission, windowTitle, resourceRoot, bundledRuntime, checkSetup } = require('./lib');
+const { lockDownChatWindow } = require('./lock-down');
+const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, checkSetup } = require('./lib');
 const { startStatus, checkHelpers, lastLine, failureText, PRIVACY_SETTINGS_URL } = require('./startup');
 
 const UI_URL = process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123';
@@ -397,24 +398,10 @@ async function createWindow() {
 		}
 	});
 
-	// A page the model wrote (a sandboxed frame) must not reach the network through WebRTC: a STUN or TURN server it names would
-	// get a UDP packet (and a DNS lookup) that no content security policy stops. Only proxied traffic is allowed, and a frame
-	// inside the page is never granted a permission.
-	win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
-	win.webContents.session.setPermissionRequestHandler((_wc, _permission, callback, details) => callback(isMainFramePermission(details)));
-	win.webContents.session.setPermissionCheckHandler((_wc, _permission, _origin, details) => isMainFramePermission(details));
-
-	// Only the chat app loads here. A link to anywhere else opens in the real browser.
-	win.webContents.setWindowOpenHandler(({ url }) => {
-		if (isOpenableExternally(url) && !isInternalUrl(url, UI_URL)) shell.openExternal(url);
-
-		return { action: 'deny' };
-	});
-	// A sandboxed frame (the model's interactive drawing) can navigate ITSELF; will-navigate only sees the main frame.
-	win.webContents.on('will-frame-navigate', (event) => {
-		if (event.isMainFrame || isAllowedFrameUrl(event.url)) return;
-		event.preventDefault();
-		log('a frame in the page tried to go to an address and was stopped');
+	// Only the chat app loads here. A link to anywhere else opens in the real browser. Keeps a page the model wrote inside its box (desktop/lock-down.js).
+	lockDownChatWindow(win.webContents, win.webContents.session, {
+		onFrameStopped: () => log('a frame in the page tried to go to an address and was stopped'),
+		onOpenExternal: (url) => { if (isOpenableExternally(url) && !isInternalUrl(url, UI_URL)) shell.openExternal(url); }
 	});
 	win.webContents.on('will-navigate', (event, url) => {
 		if (url === 'margin://retry') {

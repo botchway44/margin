@@ -1,5 +1,5 @@
 // Shows a page in the visible box and watches it. The box comes from the one factory (sandbox.ts).
-import { killFrame } from './kill.ts';
+import { endedByAnother, killFrame } from './kill.ts';
 import { readFrameMessage } from './messages.ts';
 import { createSandboxFrame } from './sandbox.ts';
 
@@ -8,8 +8,8 @@ export const MIN_HEIGHT = 120;
 export const SILENT_MS = 5000;
 
 export interface MountHooks {
-	/** Called once when the page stopped responding; the box is already gone. */
-	onFrozen: () => void;
+	/** Called once when the page stopped responding; the box is already gone. `collateral`: another drawing froze and its process was ended, this one only shared it. */
+	onFrozen: (collateral: boolean) => void;
 	/** True while the card is still in the document; false stops everything. */
 	isAlive: () => boolean;
 }
@@ -42,9 +42,18 @@ export function mountFrame(host: HTMLElement, srcdoc: string, hooks: MountHooks)
 		} else if (Date.now() - lastBeat > SILENT_MS) {
 			// frozen (an endless loop, say): end its process FIRST (a removed frame keeps running), then take the box away
 			clearInterval(watchdog);
+
+			if (endedByAnother(frame.name, lastBeat)) {
+				// another drawing froze and its process (this one's too) was ended a moment ago: this one did nothing wrong
+				stop();
+				hooks.onFrozen(true);
+
+				return;
+			}
+
 			void killFrame(frame.name).then(() => {
 				stop();
-				hooks.onFrozen();
+				hooks.onFrozen(false);
 			});
 		}
 	}, 1000);

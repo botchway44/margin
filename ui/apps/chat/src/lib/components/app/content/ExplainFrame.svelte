@@ -6,7 +6,7 @@
 	 */
 	import SkeletonBlock from '../misc/SkeletonBlock.svelte';
 	import { mountFrame } from '#lib/explain/mount-frame.ts';
-	import { outcomeFor } from '#lib/explain/outcomes.ts';
+	import { forgetOutcome, outcomeFor, pageKey } from '#lib/explain/outcomes.ts';
 	import { runPreflight } from '#lib/explain/preflight.ts';
 	import { plainReason } from '#lib/explain/reason.ts';
 	import { buildSrcdoc } from '#lib/explain/sandbox.ts';
@@ -18,26 +18,35 @@
 	interface Props {
 		/** The whole message the drawing is in (its words go to the model if a repair is needed). */
 		context: string;
+		/** True when the message streamed in this view: a broken drawing is repaired at once. Otherwise it shows its fallback with Try again. */
+		live: boolean;
 		source: string;
 	}
 
-	let { context, source }: Props = $props();
+	let { context, live, source }: Props = $props();
 
 	let phase = $state<'checking' | 'failed' | 'shown'>('checking');
 	// how many corrected pages the model has been asked for so far
 	let tries = $state(0);
 	let shownSource = $state('');
 	let failure = $state('');
+	let collateral = $state(false);
 	let showCode = $state(false);
 	let root = $state<HTMLDivElement>();
 	let frameHost = $state<HTMLDivElement>();
 	const dark = $derived(mode.current === 'dark');
 
-	onMount(() => {
+	function start(repairs: boolean) {
 		const width = root?.clientWidth || 600;
-		const outcome = outcomeFor(source, () =>
+		const key = pageKey(source);
+
+		phase = 'checking';
+		tries = 0;
+		collateral = false;
+
+		const outcome = outcomeFor(key, () =>
 			settle({
-				ask: (error) => askForRepair(context, error),
+				ask: (error) => (repairs ? askForRepair(context, error) : Promise.resolve(null)),
 				onState: (state) => {
 					if (state !== 'checking') tries = Number(state.slice('repairing:'.length));
 				},
@@ -55,7 +64,15 @@
 				phase = 'failed';
 			}
 		});
-	});
+	}
+
+	// Try again / Redraw: forget the result and run the whole path again, now with the model's help
+	function again() {
+		forgetOutcome(pageKey(source));
+		start(true);
+	}
+
+	onMount(() => start(live));
 
 	// The visible box: made by the same factory as the hidden one. It re-opens when the colour mode changes.
 	$effect(() => {
@@ -72,7 +89,8 @@
 
 		return mountFrame(frameHost, built.srcdoc, {
 			isAlive: () => Boolean(root?.isConnected),
-			onFrozen: () => {
+			onFrozen: (other) => {
+				collateral = other;
 				failure = 'The drawing stopped responding.';
 				phase = 'failed';
 			}
@@ -98,9 +116,22 @@
 		<div class="flex flex-col gap-3 p-4" data-testid="explain-fallback">
 			<p class="text-foreground text-body-sm font-medium">I couldn't draw this.</p>
 
-			<p class="text-muted-foreground text-body-sm" data-testid="explain-reason">{plainReason(failure)}</p>
+			<p class="text-muted-foreground text-body-sm" data-testid="explain-reason">
+				{collateral ? 'Another drawing froze, so this one was stopped too.' : plainReason(failure)}
+			</p>
 
-			<div>
+			<div class="flex flex-wrap gap-2">
+				{#if collateral || !live}
+					<button
+						class="border-border hover:bg-muted inline-flex min-h-11 items-center rounded-lg border px-4 text-body-sm"
+						data-testid="explain-retry"
+						onclick={again}
+						type="button"
+					>
+						{collateral ? 'Redraw' : 'Try again'}
+					</button>
+				{/if}
+
 				<button
 					aria-expanded={showCode}
 					class="border-border hover:bg-muted inline-flex min-h-11 items-center rounded-lg border px-4 text-body-sm"

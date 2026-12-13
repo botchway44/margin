@@ -4,6 +4,8 @@
 
 /** Reports ready, error and height to the app, one way. The app never answers. */
 export const REPORTER_JS = `(function(){
+/* A page has no use for WebRTC and it reaches servers no policy governs (a TURN server it names gets a connection and the user name). Removed before any page script runs. */
+["RTCPeerConnection","webkitRTCPeerConnection","RTCDataChannel","RTCSessionDescription","RTCIceCandidate","RTCRtpSender","RTCRtpReceiver","RTCRtpTransceiver"].forEach(function(k){try{Object.defineProperty(window,k,{value:undefined,configurable:false,writable:false})}catch(e){}});
 var errors=[],start=Date.now(),loaded=false,lastChange=Date.now(),sent=false;
 function post(m){try{parent.postMessage(m,"*")}catch(e){}}
 function fail(t){t=String(t).slice(0,300);if(errors.length<10)errors.push(t);post({kind:"error",message:t})}

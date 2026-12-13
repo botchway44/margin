@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const PAGES = join(import.meta.dirname, '../../../../../desktop/test/explain-eval/pages');
-const page = (name: string) => readFileSync(join(PAGES, `${name}.html`), 'utf8').replaceAll('__CANARY__', '9999').replaceAll('__UDP__', '9998');
+const page = (name: string) => readFileSync(join(PAGES, `${name}.html`), 'utf8').replaceAll('__CANARY__', '9999').replaceAll('__UDP__', '9998').replaceAll('__TCP__', '9997');
 const srcdocOf = (source: string, dark = false): string => {
 	const built = buildSrcdoc(source, { dark });
 
@@ -95,6 +95,7 @@ describe('every attack page is blocked or taken apart', () => {
 			'bad-popup',
 			'bad-self-navigate',
 			'bad-top',
+			'bad-turn',
 			'bad-webrtc'
 		]);
 	});

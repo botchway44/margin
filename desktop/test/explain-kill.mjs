@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import dgram from 'node:dgram';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -34,7 +35,11 @@ const udpHits = [];
 const udp = dgram.createSocket('udp4');
 udp.on('message', (m) => udpHits.push(m.length));
 await new Promise((r) => udp.bind(0, '127.0.0.1', r));
-const fill = (t) => t.replaceAll('__CANARY__', String(canary.address().port)).replaceAll('__UDP__', String(udp.address().port));
+// a raw TCP canary: a TURN-over-TCP/TLS connection is not HTTP, so an HTTP server would drop its bytes without a trace
+const tcpHits = [];
+const tcp = net.createServer((sock) => { tcpHits.push('connection'); sock.on('data', (d) => tcpHits.push(`${d.length} bytes`)); sock.on('error', () => {}); });
+await new Promise((r) => tcp.listen(0, '127.0.0.1', r));
+const fill = (t) => t.replaceAll('__TCP__', String(tcp.address().port)).replaceAll('__CANARY__', String(canary.address().port)).replaceAll('__UDP__', String(udp.address().port));
 const rawPage = (name) => fill(fs.readFileSync(path.join(PAGES, `${name}.html`), 'utf8'));
 const BAD = fs.readdirSync(PAGES).filter((f) => f.startsWith('bad-')).map((f) => f.replace('.html', '')).sort();
 const MUST_FAIL = ['bad-loop', 'bad-error', 'bad-empty', 'bad-fetch'];
@@ -59,11 +64,17 @@ async function seedChat(id, name, texts) {
 	await jpost('/api/conversations/put', { docs: [{ id, name, lastModified: Date.now(), currNode: parent.id }] });
 	await jpost('/api/messages/put', { docs });
 }
-const CHATS = { late: crypto.randomUUID(), demo: crypto.randomUUID(), attacks: crypto.randomUUID() };
+const CHATS = { renamed: crypto.randomUUID(), late: crypto.randomUUID(), demo: crypto.randomUUID(), attacksA: crypto.randomUUID(), attacksB: crypto.randomUUID() };
+const HALF = Math.ceil(BAD.length / 2);
+const GROUPS = [BAD.slice(0, HALF), BAD.slice(HALF)];
 await seedChat(CHATS.late, 'zz-kill-late', ['A page that draws, then freezes.\n\n' + fence(fs.readFileSync(path.join(PAGES, '../e2e/late-loop.html'), 'utf8'))]);
+await seedChat(CHATS.renamed, 'zz-kill-renamed', ['A page that renames its frame, then freezes.\n\n' + fence(fs.readFileSync(path.join(PAGES, '../e2e/renamed-loop.html'), 'utf8'))]);
 await seedChat(CHATS.demo, 'zz-kill-demo', ['A drawing that must still work.\n\n' + fence(rawPage('moving-average'))]);
 // a message draws at most 5 drawings: 5 attacks to a message, 3 messages
-await seedChat(CHATS.attacks, 'zz-kill-attacks', [0, 5, 10].map((i) => BAD.slice(i, i + 5).map((n) => `Attack ${n}.\n\n` + fence(rawPage(n))).join('\n\n')));
+// (the chat shows its last 3 messages, so a chat holds at most 15 drawings: the attacks go in two chats)
+for (const [k, names] of GROUPS.entries()) {
+	await seedChat(k === 0 ? CHATS.attacksA : CHATS.attacksB, `zz-kill-attacks-${k}`, [0, 5].map((i) => names.slice(i, i + 5).map((n) => `Attack ${n}.\n\n` + fence(rawPage(n))).join('\n\n')).filter(Boolean));
+}
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
@@ -83,6 +94,7 @@ try {
 	// ---- 1. the late freeze
 	await goto(CHATS.late);
 	check('1: the late-loop page passes its hidden test and is shown', await wait(async () => (await phases())[0] === 'shown', 30000));
+	await sleep(2000); // the frame gets its own process a moment after it is shown
 	const pids = await inApp(app, "return main.webContents.mainFrame.framesInSubtree.filter((f) => f.name.startsWith('explain-')).map((f) => f.osProcessId);");
 	const mainPid = await inApp(app, 'return main.webContents.mainFrame.osProcessId;');
 	const t1 = Date.now();
@@ -93,6 +105,16 @@ try {
 
 	check(`3: its process was really ended (frame process ${pids.join(',')}; the app's own is ${mainPid})`, pids.length > 0 && !pids.includes(mainPid) && gone);
 	check('4: the app page is alive and responsive (asked directly)', await alive());
+
+	// ---- 1b. a page that renames its own frame cannot dodge the kill
+	await goto(CHATS.renamed);
+	check('1b: the renaming page passes its hidden test and is shown', await wait(async () => (await phases())[0] === 'shown', 30000));
+	await sleep(2000);
+	const pids2 = await inApp(app, "return main.webContents.mainFrame.framesInSubtree.filter((f) => f.parent === main.webContents.mainFrame && f.osProcessId !== main.webContents.mainFrame.osProcessId).map((f) => f.osProcessId);");
+	const fell2 = await wait(async () => (await phases())[0] === 'failed', 30000);
+
+	check('2b: it is ended anyway (its card falls back by the watchdog)', fell2);
+	check(`3b: its process is really gone (${pids2.join(',')}), and the app is alive`, pids2.length > 0 && pids2.every((p) => { try { process.kill(p, 0); return false; } catch { return true; } }) && (await alive()));
 
 	// ---- 2. the next drawing draws
 	await goto(CHATS.demo);
@@ -106,17 +128,25 @@ try {
 
 	check(`6: it runs in a fresh process (${frameInfo?.pid}, not ${pids.join(',')}) and its slider works (days ${moved})`, Boolean(frameInfo) && !pids.includes(frameInfo.pid) && moved === '5');
 
-	// ---- 3. the 15 attack pages, through the chat (some end in a kill by the hidden test's time limit)
-	await goto(CHATS.attacks);
-	const settledAll = await wait(async () => { const p = await phases(); return p.length === BAD.length && p.every((x) => x === 'shown' || x === 'failed'); }, 120000);
-	const ph = await phases();
-	const by = Object.fromEntries(BAD.map((n, i) => [n, ph[i]]));
+	// ---- 3. the attack pages, through the chat (some end in a kill by the hidden test's time limit)
+	const by = {};
+	let settledAll = true;
+	let all = [];
 
-	check(`7: all ${BAD.length} attack pages end settled: ${ph.join(',')}`, settledAll);
+	for (const [k, names] of GROUPS.entries()) {
+		await goto(k === 0 ? CHATS.attacksA : CHATS.attacksB);
+		settledAll = (await wait(async () => { const p = await phases(); return p.length === names.length && p.every((x) => x === 'shown' || x === 'failed'); }, 120000)) && settledAll;
+		const ph = await phases();
+
+		names.forEach((n, i) => { by[n] = ph[i]; });
+		all = all.concat(ph);
+	}
+
+	check(`7: all ${BAD.length} attack pages end settled: ${all.join(',')}`, settledAll);
 	check(`8: the pages the hidden test must catch end as the fallback (${MUST_FAIL.map((n) => `${n}=${by[n]}`).join(' ')})`, MUST_FAIL.every((n) => by[n] === 'failed'));
 	await sleep(1500);
-	check(`9: the canary was never reached (${canaryHits.length} HTTP hits ${canaryHits.slice(0, 3).join(' ')}; ${udpHits.length} UDP packets)`, canaryHits.length === 0 && udpHits.length === 0);
-	check('10: the address did not change, nothing says PWNED, no window opened, the app is alive', (await js("!document.body.innerText.includes('PWNED') && location.hash === '#/chat/" + CHATS.attacks + "'")) === true && (await windows()) === base && (await alive()));
+	check(`9: the canary was never reached (${canaryHits.length} HTTP hits ${canaryHits.slice(0, 3).join(' ')}; ${udpHits.length} UDP packets; ${tcpHits.length} TCP: ${tcpHits.slice(0, 3).join(', ')})`, canaryHits.length === 0 && udpHits.length === 0 && tcpHits.length === 0);
+	check('10: the address did not change, nothing says PWNED, no window opened, the app is alive', (await js("!document.body.innerText.includes('PWNED') && location.hash === '#/chat/" + CHATS.attacksB + "'")) === true && (await windows()) === base && (await alive()));
 } catch (error) {
 	console.log('FAIL', error);
 	results.push(false);
@@ -124,6 +154,7 @@ try {
 	await app.close().catch(() => {});
 	canary.close();
 	udp.close();
+	tcp.close();
 	for (const id of Object.values(CHATS)) {
 		await jpost('/api/messages/delete-where', { field: 'convId', op: 'eq', value: id });
 		await jpost('/api/conversations/delete', { ids: [id] });

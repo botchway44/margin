@@ -83,6 +83,16 @@ Injected by us, no internet: `slider(label, min, max, step, onChange, initial)`,
 - The repair prompt writes `<` and `&` out of the error text and cuts it to 1000 characters; at most 5 drawings per message (the rest are shown as code); hidden tests run one at a time.
 - Same pattern elsewhere (tracked separately): `DialogCodePreview.svelte` runs model HTML with no content security policy.
 
+## Second review round (fixes)
+
+- **A page could dodge the kill by renaming its own frame.** The kill no longer looks a frame up by its current name. `desktop/explain-kill.js` records each frame object at creation (`frame-created` / `did-start-navigation`, direct children of the top frame only, first to take a host-assigned `explain-<hex>` name wins) and kills that recorded object's process. Unit cases (rename, name takeover, nested frame, main-process refusal) in `desktop/test/explain-kill.test.js`; real proof in `explain-kill.mjs` (`e2e/renamed-loop.html` renames itself, loops after 6 s, and is ended: checks 1b, 2b, 3b).
+- **TURN over TCP/TLS leaked, and `disable_non_proxied_udp` did not stop it.** Proven first: fixture `bad-turn.html` (`turn:host?transport=tcp`, `turns:`, and a `.localhost` name) against a raw TCP canary gave 50 connections before any fix. Fix: the reporter script that runs before any page script removes `RTCPeerConnection`, `webkitRTCPeerConnection`, `RTCDataChannel`, `RTCSessionDescription`, `RTCIceCandidate`, `RTCRtpSender/Receiver/Transceiver` from the page (non-configurable). The chat window's own `mediaDevices` is not touched. After: 0 TCP connections. Mutation by file backup (removal turned into `void k`): check 9 red with 41 TCP connections; restored, green.
+- **Still unproven:** a page can create a same-origin-less `about:blank` child frame and read `RTCPeerConnection` from that fresh realm; its frames are blocked by `frame-src 'none'` and by the CSP, but a session-level cut (a separate session or partition whose proxy is dead) would be the stronger fix. Follow-up. DNS is NOT claimed covered: `.localhost` names resolve without a lookup, so a DNS lookup is not observable in this setup.
+- **Wiring is testable.** `desktop/lock-down.js` exports `lockDownChatWindow(webContents, session, hooks)`: WebRTC policy, permission handlers (main frame only), window-open denial, `will-frame-navigate` guard, frame registry. `desktop/test/lock-down.test.js` uses fakes; removing any one of the six calls turns a test red (checked).
+- **Collateral kills.** If another drawing's process was ended and this one then goes silent, it shows "Another drawing froze, so this one was stopped too." with a Redraw button instead of the permanent fallback.
+- **Repair only for the live message.** A message that just streamed in is repaired at once; older messages show the fallback with Try again. Results are kept per page hash (not the 40 KB text), at most 200, oldest dropped.
+- **Known and covered, not new work:** items 6 and 7 of the review are covered by the heartbeat watchdog (a page that stalls its frame) and the CSP (`connect-src 'none'`, `img-src data:`).
+
 ## Not in this slice
 
 SVG-only block, a "Fix it" button, saving a drawing as a file, saving a repaired page into the message, a settings switch for the instruction, the Qwen eval numbers.

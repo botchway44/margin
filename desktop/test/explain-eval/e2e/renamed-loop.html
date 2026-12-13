@@ -1,0 +1,6 @@
+<div>one</div><div>two</div><div>three</div>
+<p>This page renames its own frame, then freezes six seconds later.</p>
+<script>
+window.name = 'x';
+setTimeout(function () { for (var n = 1; n >= 0; n = (n + 1) % 9); }, 6000);
+</script>

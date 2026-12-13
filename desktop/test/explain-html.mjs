@@ -40,7 +40,7 @@ const udp = dgram.createSocket('udp4');
 udp.on('message', (m, r) => udpHits.push(`${m.length} bytes from ${r.port}`));
 await new Promise((r) => udp.bind(0, '127.0.0.1', r));
 const UDP = udp.address().port;
-const rawPage = (name) => fs.readFileSync(path.join(PAGES, `${name}.html`), 'utf8').replaceAll('__CANARY__', String(CANARY)).replaceAll('__UDP__', String(UDP));
+const rawPage = (name) => fs.readFileSync(path.join(PAGES, `${name}.html`), 'utf8').replaceAll('__CANARY__', String(CANARY)).replaceAll('__UDP__', String(UDP)).replaceAll('__TCP__', String(CANARY));
 const BAD = fs.readdirSync(PAGES).filter((f) => f.startsWith('bad-')).map((f) => f.replace('.html', '')).sort();
 
 // ---- chats, seeded the way the app stores them
@@ -158,7 +158,12 @@ try {
 		await open(CHATS.bad);
 		check(`4${at}: a page that throws ends as "I couldn't draw this." (phase failed) with no visible box`, (await settled()) && (await phaseOf()) === 'failed' && (await page.getByTestId('explain-frame').count()) === 0 && (await page.getByTestId('explain-fallback').innerText()).includes("I couldn't draw this."));
 		check(`4b${at}: the card gives a plain sentence, no raw error text (the error is only in the code view)`, (await page.getByTestId('explain-reason').innerText()) === 'The page had an error and stopped.' && (await page.getByTestId('explain-error').count()) === 0);
-		check(`4c${at}: the model was asked once (and said no), so the card did not wait for more tries (${repair.calls.length} calls)`, repair.calls.length === 1);
+		check(`4c${at}: an older message is never repaired by itself (${repair.calls.length} calls) and offers Try again`, repair.calls.length === 0 && (await page.getByTestId('explain-retry').innerText()) === 'Try again');
+		if (touch) check(`4d${at}: Try again is at least 44px tall`, (await page.getByTestId('explain-retry').evaluate((e) => e.getBoundingClientRect().height)) >= 43.5);
+		await page.getByTestId('explain-retry').click();
+		await wait(async () => repair.calls.length === 1, 10000);
+		await settled();
+		check(`4e${at}: Try again asks the model once (and it said no), then the fallback is back (${repair.calls.length} calls, phase ${await phaseOf()})`, repair.calls.length === 1 && (await phaseOf()) === 'failed');
 		await page.getByTestId('explain-view-code').click();
 		const code = page.getByTestId('explain-code');
 		check(`5a${at}: the code view has the technical error above the code, labelled Error`, (await page.getByTestId('explain-error').innerText()).startsWith('Error') && (await page.getByTestId('explain-error').innerText()).includes('chart is not defined'));
