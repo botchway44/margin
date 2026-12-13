@@ -21,7 +21,7 @@ def b64(data: bytes) -> str:
 
 
 class FakeGoogle:
-    def __init__(self) -> None:
+    def __init__(self, port: int = 0) -> None:
         self.refresh_tokens: dict[str, str] = {}  # refresh token -> email
         self.access_tokens: dict[str, str] = {}  # access token -> email
         self.revoked: set[str] = set()
@@ -66,6 +66,11 @@ class FakeGoogle:
             def do_GET(self) -> None:
                 url = urlparse(self.path)
                 query = {k: v[0] for k, v in parse_qs(url.query).items()}
+                if url.path == "/__state":  # test control (no token): what a spreadsheet holds and every write it received. Only a spec that started this fake on its own port uses it.
+                    sheet = outer.sheets.get(query.get("email", ""), {}).get(query.get("ssid", ""))
+                    if sheet is None:
+                        return self._json(404, {})
+                    return self._json(200, {"writes": sheet.writes, "tabs": {t.title: t.data for t in sheet.tabs}, "underlying": {t.title: {f"{r},{c}": v for (r, c), v in t.underlying.items()} for t in sheet.tabs}})
                 outer.requests.append({"method": "GET", "path": url.path, "query": query, "auth": self.headers.get("authorization", "")})
                 if url.path == "/auth":  # the consent page: "the person" agrees at once and Google redirects back
                     code = f"code-{len(outer.codes) + 1}"
@@ -145,6 +150,12 @@ class FakeGoogle:
 
             def do_POST(self) -> None:
                 url = urlparse(self.path)
+                if url.path == "/__edit":  # test control: someone else types into a cell {email, ssid, tab, row, col, value}
+                    item = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))))
+                    tab = next(t for t in outer.sheets[item["email"]][item["ssid"]].tabs if t.title == item["tab"])
+                    tab.data[item["row"]][item["col"]] = item["value"]
+                    tab.underlying.pop((item["row"], item["col"]), None)
+                    return self._json(200, {})
                 if url.path.startswith("/v4/spreadsheets/"):
                     return self._sheets_write(url)
                 form = self._form()
@@ -182,7 +193,7 @@ class FakeGoogle:
                                             "id_token": f"{b64(b'{}')}.{claims}.sig"})
                 self._json(400, {"error": "unsupported_grant_type"})
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 

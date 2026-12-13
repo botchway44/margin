@@ -104,13 +104,17 @@ class Change:
     kind: str  # "write" or "undo"
     undo_of: str = ""
 
-    def digest(self) -> str:
+    def canonical(self) -> bytes:
+        """The exact bytes that are hashed (shared test vectors pin them for the desktop app's recomputation)."""
         from .toolsources.base import canonical_json  # here, not at the top: toolsources imports the connectors, which import the Google code that imports this module
 
         record = {"v": VERSION, "id": self.id, "connector": self.connector, "account": self.account, "spreadsheet_id": self.target.spreadsheet_id,
                   "sheet_id": self.target.sheet_id, "tab_title": self.target.tab_title, "kind": self.kind, "mode": self.mode, "expires": self.expires,
                   "cells": [[c.a1, encode_value(c.before), encode_value(c.after)] for c in self.cells]}
-        return hashlib.sha256(canonical_json(record)).hexdigest()
+        return canonical_json(record)
+
+    def digest(self) -> str:
+        return hashlib.sha256(self.canonical()).hexdigest()
 
     def to_json(self) -> dict:
         """What GET /api/changes/<id> shows about the record itself (state is added by the book). Cell contents: memory and this answer only."""
