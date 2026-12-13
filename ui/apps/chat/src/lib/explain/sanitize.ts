@@ -80,14 +80,28 @@ function allowedAddress(name: string, tag: string, value: string, report?: Clean
 	return /^data:image\/(png|jpe?g|gif|webp|svg\+xml)[;,]/i.test(v) && (name === 'src' || name === 'href' || name === 'xlink:href') && (tag === 'img' || tag === 'image');
 }
 
-function cleanCss(css: string, report?: CleanReport): string {
-	const cleaned = css
+function cleanCssOnce(css: string): string {
+	return css
 		.replace(/@import[^;]*;?/gi, '')
 		.replace(/(?:-webkit-)?(?:image-set|cross-fade|element|paint)\([^)]*\)/gi, 'none').replace(/url\(\s*(['"]?)(?!data:image\/)(?!#)[^)]*\)/gi, 'url()');
+}
+
+function cleanCss(css: string, report?: CleanReport): string {
+	// Cleaning can JOIN what was split (`</@import;style>` becomes `</style>`): clean until nothing changes, then write every `<` as the CSS escape
+	// `\3c ` so no text of a style can ever close the style element (or open a comment) when the page is written out.
+	let cleaned = css;
+
+	for (let pass = 0; pass < 10; pass++) {
+		const next = cleanCssOnce(cleaned);
+
+		if (next === cleaned) break;
+
+		cleaned = next;
+	}
 
 	if (report && cleaned !== css) report.blocked = true;
 
-	return cleaned;
+	return cleaned.replaceAll('<', '\\3c ');
 }
 
 function cleanAttrs(el: Element | Template, nonce: string, report?: CleanReport): void {

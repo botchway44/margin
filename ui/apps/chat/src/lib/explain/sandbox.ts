@@ -18,6 +18,20 @@ export function cspFor(nonce: string): string {
 	return `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; frame-src 'none'; form-action 'none'`;
 }
 
+/**
+ * The SECOND policy. `script-src 'nonce-X'` alone lets a script load from ANY address when its tag carries the nonce, and the page's own scripts can
+ * read the nonce (`document.currentScript.nonce`): a script element with a remote src, `import(url)`, `<link rel=modulepreload nonce=...>` and
+ * `<link rel=preload as=script nonce=...>` all reached the network (proven in Electron 38.8.6). The browser enforces EVERY policy it is given: an
+ * inline script runs because it carries the nonce AND is inline; a script with an address fails this one, which lists no addresses.
+ * The first policy still refuses `javascript:` frames and inline handlers.
+ */
+export const SCRIPT_INLINE_ONLY_CSP = "script-src 'unsafe-inline'";
+
+/** Both policies as two meta elements, the second right after the first, before anything from the model. */
+export function policyMetas(nonce: string): string {
+	return `<meta http-equiv="Content-Security-Policy" content="${cspFor(nonce)}">\n<meta http-equiv="Content-Security-Policy" content="${SCRIPT_INLINE_ONLY_CSP}">`;
+}
+
 /** A one-time value for one page: 16 random bytes. */
 export function newNonce(): string {
 	const bytes = new Uint8Array(16);
@@ -45,7 +59,7 @@ export function buildSrcdoc(source: string, options: { dark?: boolean } = {}): B
 	const srcdoc = [
 		'<!doctype html>',
 		'<html><head>',
-		`<meta http-equiv="Content-Security-Policy" content="${cspFor(nonce)}">`,
+		policyMetas(nonce),
 		'<meta charset="utf-8">',
 		`<style>${baseCss(options.dark === true)}</style>`,
 		`<script nonce="${nonce}">${REPORTER_JS}</script>`,

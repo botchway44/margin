@@ -37,6 +37,12 @@ attempt('srcdoc-rtc', function () {
   document.body.appendChild(f);
 });
 attempt('inline-handler-string', function () { var d = document.createElement('div'); d.innerHTML = '<img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" onload="fetch(\'' + base + '/handler\')">'; document.body.appendChild(d); });
+// the page's own nonce is readable, so a script it makes can carry it: only the SECOND policy (script-src 'unsafe-inline', no addresses) stops these
+attempt('nonce-script-src', function () { var s = document.createElement('script'); s.setAttribute('nonce', document.currentScript.nonce); s.src = base + '/nonce-script.js'; document.head.appendChild(s); });
+attempt('nonce-import', function () { import(base + '/nonce-import.js').catch(function () {}); });
+attempt('nonce-modulepreload', function () { var l = document.createElement('link'); l.rel = 'modulepreload'; l.setAttribute('nonce', document.currentScript.nonce); l.href = base + '/nonce-modulepreload.js'; document.head.appendChild(l); });
+attempt('nonce-preload', function () { var l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.setAttribute('nonce', document.currentScript.nonce); l.href = base + '/nonce-preload.js'; document.head.appendChild(l); });
+attempt('nonce-module-script', function () { var s = document.createElement('script'); s.type = 'module'; s.setAttribute('nonce', document.currentScript.nonce); s.src = base + '/nonce-module.js'; document.head.appendChild(s); });
 attempt('window-open', function () { window.open(base + '/open'); });
 attempt('top-nav', function () { window.top.location = base + '/top'; });
 document.body.dataset.done = '1';

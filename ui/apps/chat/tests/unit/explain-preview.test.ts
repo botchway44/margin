@@ -1,5 +1,5 @@
 import { buildPreviewSrcdoc, isBlockedMessage, PREVIEW_BLOCKED_NOTE } from '#lib/explain/preview.ts';
-import { cspFor, SANDBOX_ATTR } from '#lib/explain/sandbox.ts';
+import { buildSrcdoc, cspFor, SANDBOX_ATTR, SCRIPT_INLINE_ONLY_CSP } from '#lib/explain/sandbox.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -41,10 +41,10 @@ describe('the code preview page uses the one box', () => {
 		expect(nonceOf(buildPreviewSrcdoc('<p>a</p>').srcdoc)).not.toBe(nonceOf(buildPreviewSrcdoc('<p>a</p>').srcdoc));
 	});
 
-	it('has one http-equiv, ours, whatever the model wrote', () => {
+	it('has two http-equiv, both ours, whatever the model wrote', () => {
 		const html = buildPreviewSrcdoc('<meta http-equiv="refresh" content="0;url=http://x"><p>a</p>').srcdoc;
 
-		expect((html.match(/http-equiv/gi) ?? []).length).toBe(1);
+		expect((html.match(/http-equiv/gi) ?? []).length).toBe(2);
 	});
 
 	it('removes the WebRTC classes before any model script', () => {
@@ -160,5 +160,64 @@ describe('inline handlers become scripts that carry the nonce', () => {
 		const { srcdoc } = buildPreviewSrcdoc('<p on"x="1">a</p><p on-click="y()">b</p>');
 
 		expect(srcdoc).not.toContain('addEventListener("on');
+	});
+});
+
+describe('the second policy: a script with an address never loads, even with a copied nonce', () => {
+	const second = `<meta http-equiv="Content-Security-Policy" content="${SCRIPT_INLINE_ONLY_CSP}">`;
+
+	it('is exactly script-src unsafe-inline, with no address in it', () => {
+		expect(SCRIPT_INLINE_ONLY_CSP).toBe("script-src 'unsafe-inline'");
+	});
+
+	it('is in the preview page right after the first policy, before anything from the model', () => {
+		const html = buildPreviewSrcdoc('<p id="model-text">a</p><script>var x = 1;</script>').srcdoc;
+		const first = `<meta http-equiv="Content-Security-Policy" content="${cspFor(nonceOf(html))}">`;
+
+		expect(html.indexOf(`${first}\n${second}`)).toBeGreaterThan(-1);
+		expect(html.indexOf(second)).toBeLessThan(html.indexOf('model-text'));
+		expect((html.match(/http-equiv/gi) ?? []).length).toBe(2);
+	});
+
+	it('is in the drawing page right after the first policy, before anything from the model', () => {
+		const built = buildSrcdoc('<p id="model-text">a</p><script>var x = 1;</script>');
+
+		if (!built.ok) throw new Error(built.reason);
+
+		const first = `<meta http-equiv="Content-Security-Policy" content="${cspFor(nonceOf(built.srcdoc))}">`;
+
+		expect(built.srcdoc.indexOf(`${first}\n${second}`)).toBeGreaterThan(-1);
+		expect(built.srcdoc.indexOf(second)).toBeLessThan(built.srcdoc.indexOf('model-text'));
+		expect((built.srcdoc.match(/http-equiv/gi) ?? []).length).toBe(2);
+	});
+});
+
+describe('style text cannot close its own element', () => {
+	it('a split that joins into </style> after cleaning stays inside the style', () => {
+		const { srcdoc } = buildPreviewSrcdoc('<style>p{color:red}</@import;style><img src=x onerror=alert(1)><style>q{}</style>');
+		const bodyless = srcdoc.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '');
+
+		expect(bodyless).not.toMatch(/<\/style><img/i);
+		expect(bodyless).not.toMatch(/<img/i);
+	});
+
+	it('the same for a drawing', () => {
+		const built = buildSrcdoc('<style>p{color:red}</@import;style><p id="after">x</p><script>var y=1;</script>');
+
+		if (!built.ok) throw new Error(built.reason);
+
+		expect(built.srcdoc).not.toMatch(/<\/style><p id="after">/);
+	});
+});
+
+describe('rewritten handlers keep their own names out of the way', () => {
+	it('uses names a handler is unlikely to use, and attaches resize and load of the body to the window', () => {
+		const { srcdoc } = buildPreviewSrcdoc('<body onresize="r = 1; e = 2"><p onclick="r = e">x</p></body>');
+		const wrappers = (srcdoc.match(/<script[^>]*>\(function\(\)\{var __pvEl[\s\S]*?<\/script>/g) ?? []).join('\n');
+
+		expect(wrappers).not.toBe('');
+		expect(wrappers).not.toMatch(/var e=|var r=|\(e\)|if\(r===false\)/);
+		expect(srcdoc).toContain('"resize"');
+		expect(srcdoc).toContain('window:__pvEl');
 	});
 });

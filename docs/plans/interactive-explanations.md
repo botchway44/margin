@@ -100,3 +100,8 @@ Injected by us, no internet: `slider(label, min, max, step, onChange, initial)`,
 ## Not in this slice
 
 SVG-only block, a "Fix it" button, saving a drawing as a file, saving a repaired page into the message, a settings switch for the instruction, the Qwen eval numbers.
+
+## Third review round (found in the code preview review of PR #650, fixed there for drawings too)
+
+- **A script could carry the page's own nonce to an address.** `script-src 'nonce-X'` lets any script that carries the nonce load from any address, and the page can read the nonce. A script element with a copied nonce and a remote `src`, `import(url)`, `<link rel=modulepreload nonce=...>` and `<link rel=preload as=script nonce=...>` reached an HTTP canary. Fix: a second policy meta right after the first, `script-src 'unsafe-inline'` (no addresses), from `policyMetas(nonce)` in `sandbox.ts`; the browser enforces both. Fixture `bad-nonce-copy.html` (drawings) and the preview e2e cover it. See [code-preview-csp.md](code-preview-csp.md).
+- **Style text could close its element** (`</@import;style>` became `</style>` after cleaning, and the rest went in uncleaned). `cleanCss` now repeats until stable and writes `<` as `\3c `.

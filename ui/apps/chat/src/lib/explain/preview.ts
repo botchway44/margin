@@ -4,7 +4,7 @@
 // anything from the internet. A preview that asked for something is told so in one line (the dialog shows it).
 // Only relative imports and erasable TypeScript, so Node loads this very file.
 import { BLOCKED_REPORTER_JS, WEBRTC_STRIP_JS } from './page-runtime.ts';
-import { createSandboxFrame, cspFor, newNonce } from './sandbox.ts';
+import { createSandboxFrame, newNonce, policyMetas } from './sandbox.ts';
 import { type CleanReport, type InlineHandler, sanitizeParts } from './sanitize.ts';
 
 /** The one line the dialog shows when the preview asked for something from the internet. */
@@ -27,8 +27,8 @@ function escapeForScript(code: string): string {
  * answer cancels the default action. Each handler is its own script, so one with a mistake does not stop the others. The policy still applies to it.
  */
 function handlerScript(handler: InlineHandler, nonce: string): string {
-	const target = `e.tagName==="BODY"&&"${handler.event}"==="load"?window:e`;
-	const body = `var e=document.querySelector('[data-pv-h="${handler.element}"]');if(!e)return;(${target}).addEventListener("${handler.event}",function(event){var r=(function(){\n${escapeForScript(handler.code)}\n}).call(this);if(r===false)event.preventDefault()});`;
+	const target = `__pvEl.tagName==="BODY"&&("${handler.event}"==="load"||"${handler.event}"==="resize")?window:__pvEl`;
+	const body = `var __pvEl=document.querySelector('[data-pv-h="${handler.element}"]');if(!__pvEl)return;(${target}).addEventListener("${handler.event}",function(event){var __pvR=(function(){\n${escapeForScript(handler.code)}\n}).call(this);if(__pvR===false)event.preventDefault()});`;
 
 	return `<script nonce="${nonce}">(function(){${body}})();</script>`;
 }
@@ -41,7 +41,7 @@ export function buildPreviewSrcdoc(source: string): BuiltPreview {
 	const srcdoc = [
 		'<!doctype html>',
 		'<html><head>',
-		`<meta http-equiv="Content-Security-Policy" content="${cspFor(nonce)}">`,
+		policyMetas(nonce),
 		'<meta charset="utf-8">',
 		`<script nonce="${nonce}">${WEBRTC_STRIP_JS}${BLOCKED_REPORTER_JS}</script>`,
 		parts.head,
