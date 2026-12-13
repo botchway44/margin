@@ -81,7 +81,8 @@
 		padding: 0;
 		border: none;
 		border-radius: 0;
-		background-color: transparent;
+		/* a page with no background of its own is white, as in a browser; a transparent preview showed the chat through it (a floating surface is solid) */
+		background-color: #fff;
 		box-shadow: none;
 		display: block;
 		overflow: hidden;

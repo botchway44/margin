@@ -60,12 +60,13 @@ await seedChat(CHATS.attack, 'zz-preview-attack', 'A page that misbehaves.\n\n' 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
 const pageErrors = [];
+let collecting = true; // off while the positive control runs: the page WITHOUT a policy throws and misbehaves on purpose
 
 try {
 	const page = await app.firstWindow();
 
 	// the attack page's nested frames throw on purpose (the WebRTC classes are gone there): that is the barrier working, not an app error
-	page.on('pageerror', (e) => { if (!/RTCPeerConnection is not a constructor/.test(String(e))) pageErrors.push(String(e)); });
+	page.on('pageerror', (e) => { if (!/RTCPeerConnection is not a constructor/.test(String(e))) if (collecting) pageErrors.push(String(e)); });
 	await page.waitForURL(UI_RE, { timeout: 60000 });
 
 	const open = async (chat) => {
@@ -111,6 +112,7 @@ try {
 		const box = await frameLoc.boundingBox();
 
 		check(`7${at}: the frame fills the window (${Math.round(box.width)}x${Math.round(box.height)}) and the page inside does not overflow`, Math.abs(box.width - width) <= 1 && box.height >= height - 2 && (await inner.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)));
+		check(`7a${at}: the preview is a solid surface (the chat does not show through): ${await page.locator('.code-preview-content').evaluate((e) => getComputedStyle(e).backgroundColor)}`, (await page.locator('.code-preview-content').evaluate((e) => getComputedStyle(e).backgroundColor)) === 'rgb(255, 255, 255)');
 		const btn = await inner.locator('#add').boundingBox();
 
 		if (touch) check(`7b${at}: the page's own button is at least 44px tall (${Math.round(btn.height)})`, btn.height >= 43.5);
@@ -151,6 +153,8 @@ try {
 	check(`14: the app is intact: sentinel untouched, no new window (${(await windowCounts(app)).total} of ${baseWindows}), address unchanged`, (await page.evaluate(({ h }) => document.getElementById('preview-sentinel')?.textContent === 'untouched' && location.hash === h && window.name === '', { h: `#/chat/${CHATS.attack}` })) && (await windowCounts(app)).total === baseWindows);
 	if (SHOTS) await shot('preview-attack-1440');
 	await closePreview();
+
+	collecting = false;
 
 	// ---- POSITIVE CONTROL 1: the same page with NO policy (a frame with the same attribute, nothing else) DOES reach the HTTP canary
 	httpHits.length = 0;
