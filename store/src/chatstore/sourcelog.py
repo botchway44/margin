@@ -51,6 +51,7 @@ SOURCES: tuple[Source, ...] = (
     Source("workspaces", "Workspaces", "workspaces.log", True, "store"),
     Source("updates", "Updates", "updates.log", True, "store"),
     Source("downloads", "Downloads", "downloads.log", True, "store"),
+    Source("models", "Models", "models.log", True, "store"),
     Source("model-health", "Model health", "model-health.log", True, "store"),
     Source("store", "Chat store", "store.log", False, "run.sh / the control panel (the store's own output)"),
     Source("model", "Chat model", "llama-server.log", False, "run.sh (llama-server's output)"),

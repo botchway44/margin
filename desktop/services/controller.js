@@ -104,8 +104,9 @@ function readConfig(file) {
 	return out;
 }
 
-// The two names the chat store writes after a download (store/src/chatstore/firstrun_state.py). The dialog never sets them, but saving it must not lose them.
-const FILE_KEYS = ['MODEL_FILE', 'SUMMARY_FILE'];
+// The file names the chat store writes after a download or a model change (store/src/chatstore/firstrun_state.py, model_env.py): the chat model, the drafter and vision file bound to it,
+// and the summary model. The dialog never sets them, but saving it must not lose them (a lost MTP_FILE would turn the drafter off). Keep in step with run.sh's allowed keys and model_env.KEYS.
+const FILE_KEYS = ['MODEL_FILE', 'MTP_FILE', 'MMPROJ_FILE', 'SUMMARY_FILE'];
 const fileNameOk = (v) => typeof v === 'string' && v.length <= 200 && /^[A-Za-z0-9_][A-Za-z0-9_.-]*\.gguf$/.test(v) && !v.includes('..');
 
 function keptFileNames(file) {

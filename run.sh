@@ -53,15 +53,24 @@ link_end() {
 # ~/.margin/server.env, one KEY=value per line. Read as data, never run: only these keys and plain values.
 # A variable set in the environment wins over the file.
 SERVER_ENV="${SERVER_ENV:-$DATA_DIR/server.env}"
-REFUSED_NAME=""  # a MODEL_FILE value the name check refused (kept so the model search below can skip it too)
+# Once per install, before the file is read: a MODEL_FILE install that used a drafter or vision file found beside the model keeps it, as a recorded binding
+# (store/src/chatstore/models_migrate.py, docs/plans/change-model.md 3.5). Never blocks the start: if it fails the blind search below is kept.
+MIGRATED=0
+if [ "${ONLY:-}" != "store" ]; then
+  if env PYTHONPATH="$HERE/store/src" PYTHONDONTWRITEBYTECODE=1 SERVER_ENV="$SERVER_ENV" "$PY" -s -m chatstore.models_migrate "$DATA_DIR" >&2; then MIGRATED=1; fi
+fi
+REFUSED_NAME=""
+BOUND=0           # 1 when the model came from MODEL_FILE: then its drafter and vision files come only from MTP_FILE and MMPROJ_FILE (no blind search)
+MODEL_SOURCE=""   # bound (MODEL_FILE) | env (MODEL) | legacy (the old LM Studio path) | search""  # a MODEL_FILE value the name check refused (kept so the model search below can skip it too)
 if [ -f "$SERVER_ENV" ]; then
   while IFS='=' read -r key value || [ -n "$key" ]; do  # `|| [ -n "$key" ]`: the last line counts even without a final newline
     case "$key" in
       CONTEXT|CACHE_TYPE|GPU_LAYERS|PARALLEL|FLASH_ATTN|DRAFTER|SUMMARIZER|SUMMARY_IDLE|UBATCH|DRAFT_N|CACHE_RAM|CHECKPOINT_STEP)
         [[ "$value" =~ ^[A-Za-z0-9_.]+$ ]] || continue
         [ -n "${!key:-}" ] || export "$key=$value" ;;
-      # The two file names the chat store writes after a download (store/src/chatstore/firstrun_state.py): a plain name only, never a path.
-      MODEL_FILE|SUMMARY_FILE)
+      # The file names the chat store writes after a download or a model change (store/src/chatstore/firstrun_state.py, model_env.py): a plain name only, never a path.
+      # MTP_FILE and MMPROJ_FILE are the drafter and vision files BOUND to MODEL_FILE (docs/plans/change-model.md 3.3).
+      MODEL_FILE|SUMMARY_FILE|MTP_FILE|MMPROJ_FILE)
         if ! file_name_ok "$value"; then [ "$key" != MODEL_FILE ] || [ -n "$REFUSED_NAME" ] || REFUSED_NAME="$value"; continue; fi
         [ -n "${!key:-}" ] || export "$key=$value" ;;
     esac
@@ -85,16 +94,17 @@ fi
 is_gguf_file() { [ -f "$1" ] && [ "$(head -c 4 "$1" 2>/dev/null)" = "GGUF" ]; }
 # MODEL_FILE (set by the first-run download or "a model file I already have"): a name that run.sh finds only inside $DATA_DIR/models. That entry may be a link
 # (the person's own file is linked, not copied), but only one that ends at a regular .gguf file; anything else is ignored and the search below runs as before.
+[ -z "${MODEL:-}" ] || MODEL_SOURCE=env
 if [ -z "${MODEL:-}" ] && [ -n "${MODEL_FILE:-}" ] && file_name_ok "$MODEL_FILE"; then
   picked="$DATA_DIR/models/$MODEL_FILE"
   end="$(link_end "$picked")"
-  case "$end" in *.[gG][gG][uU][fF]) if is_gguf_file "$picked"; then MODEL="$picked"; else echo "MODEL_FILE=$MODEL_FILE is not a GGUF model file: ignored" >&2; fi ;; *) echo "MODEL_FILE=$MODEL_FILE is not a model file inside the models folder: ignored" >&2 ;; esac
+  case "$end" in *.[gG][gG][uU][fF]) if is_gguf_file "$picked"; then MODEL="$picked"; BOUND=1; MODEL_SOURCE=bound; else echo "MODEL_FILE=$MODEL_FILE is not a GGUF model file: ignored" >&2; fi ;; *) echo "MODEL_FILE=$MODEL_FILE is not a model file inside the models folder: ignored" >&2 ;; esac
 fi
 # What the name check refused must not come back through the search below (a link to /etc/passwd named a.gguf is still "a .gguf" to find).
 REFUSED_MODEL=""
 if [ -z "${MODEL:-}" ] && [ -n "${MODEL_FILE:-}${REFUSED_NAME}" ]; then REFUSED_MODEL="$DATA_DIR/models/${MODEL_FILE:-$REFUSED_NAME}"; fi
 LEGACY_MODEL="$HOME/.lmstudio/models/ggml-org/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf"
-if [ -z "${MODEL:-}" ] && [ -z "${MODELS:-}" ] && [ -e "$LEGACY_MODEL" ]; then MODEL="$LEGACY_MODEL"; fi
+if [ -z "${MODEL:-}" ] && [ -z "${MODELS:-}" ] && [ -e "$LEGACY_MODEL" ]; then MODEL="$LEGACY_MODEL"; MODEL_SOURCE=legacy; fi
 if [ -z "${MODEL:-}" ]; then
   # the same folders, in the same order, as the desktop app's first-run check (desktop/lib.js modelDirs)
   model_dirs=()
@@ -109,14 +119,37 @@ if [ -z "${MODEL:-}" ]; then
       is_gguf_file "$candidate" || continue
       MODEL="$candidate"; break
     done < <(find -L "$d" -maxdepth 5 -iname '*.gguf' ! -iname 'mmproj*' ! -iname 'mtp*' ! -iname '*-draft*' 2>/dev/null | LC_ALL=C sort)
-    if [ -n "$MODEL" ]; then echo "model: using $MODEL (set MODEL=/path/to/file.gguf to choose another)" >&2; break; fi
+    if [ -n "$MODEL" ]; then MODEL_SOURCE=search; echo "model: using $MODEL (set MODEL=/path/to/file.gguf to choose another)" >&2; break; fi
   done
   MODEL="${MODEL:-${MODELS:-$DATA_DIR/models}/model.gguf}"
 fi
 MODELS="${MODELS:-$(dirname "$MODEL")}"
-# Vision (MMPROJ) and the speed-up drafter (MTP) are optional: used when a matching file sits next to the model.
-if [ -z "${MMPROJ:-}" ]; then MMPROJ="$(find "$MODELS" -maxdepth 1 -iname 'mmproj*.gguf' 2>/dev/null | sort | head -n 1 || true)"; fi
-if [ -z "${MTP:-}" ]; then MTP="$(find "$MODELS" -maxdepth 1 -iname 'mtp*.gguf' 2>/dev/null | sort | head -n 1 || true)"; fi
+# The migration above failed and recorded nothing: keep today's search, so a drafter that used to be found is not lost.
+if [ "$BOUND" = "1" ] && [ "$MIGRATED" = "0" ] && [ ! -f "$DATA_DIR/models.json" ]; then BOUND=0; echo "model files: the migration did not run, using the search beside the model" >&2; fi
+# Vision (MMPROJ) and the speed-up drafter (MTP) are optional.
+# - The model came from MODEL_FILE: its drafter and vision files are the ones the store bound to it (MTP_FILE, MMPROJ_FILE), looked up only in
+#   models/. A missing key means none (the drafter is off, images are off): a file that merely sits beside the model is never paired with it.
+# - Any other model (MODEL, the legacy path, the search): used when a matching file sits next to the model, as before.
+# MMPROJ and MTP set in the environment win in both cases.
+MMPROJ_SOURCE=""; MTP_SOURCE=""
+[ -z "${MMPROJ:-}" ] || MMPROJ_SOURCE=env
+[ -z "${MTP:-}" ] || MTP_SOURCE=env
+# The path of a bound file ("" when the key is unset or the file is not a real .gguf inside models/): the same checks as MODEL_FILE.
+bound_file() {
+  local name="$1" picked end
+  [ -n "$name" ] && file_name_ok "$name" || return 0
+  picked="$DATA_DIR/models/$name"
+  end="$(link_end "$picked")"
+  case "$end" in *.[gG][gG][uU][fF]) is_gguf_file "$picked" && printf '%s' "$picked" ;; esac
+  return 0
+}
+if [ "$BOUND" = "1" ]; then
+  if [ -z "${MMPROJ:-}" ]; then MMPROJ="$(bound_file "${MMPROJ_FILE:-}")"; [ -z "$MMPROJ" ] || MMPROJ_SOURCE=bound; fi
+  if [ -z "${MTP:-}" ]; then MTP="$(bound_file "${MTP_FILE:-}")"; [ -z "$MTP" ] || MTP_SOURCE=bound; fi
+else
+  if [ -z "${MMPROJ:-}" ]; then MMPROJ="$(find "$MODELS" -maxdepth 1 -iname 'mmproj*.gguf' 2>/dev/null | sort | head -n 1 || true)"; [ -z "$MMPROJ" ] || MMPROJ_SOURCE=search; fi
+  if [ -z "${MTP:-}" ]; then MTP="$(find "$MODELS" -maxdepth 1 -iname 'mtp*.gguf' 2>/dev/null | sort | head -n 1 || true)"; [ -z "$MTP" ] || MTP_SOURCE=search; fi
+fi
 # A small model writes compaction summaries. The chat store loads it only when a summary is needed
 # and unloads it SUMMARY_IDLE seconds later, so it takes no memory the rest of the time.
 # SUMMARIZER=0 turns it off (summaries then use the main model).
@@ -160,8 +193,8 @@ DIST="$HERE/ui/apps/chat/dist"
 if [ "$ONLY" != "store" ]; then
 [ -x "$LLAMA_SERVER" ] || { echo "llama-server not found. Install it (brew install llama.cpp) or set LLAMA_SERVER. See docs/INSTALL.md" >&2; exit 1; }
 [ -e "$MODEL" ] || { echo "no model found. Put a .gguf file in ~/.margin/models or set MODEL. See docs/INSTALL.md" >&2; exit 1; }
-[ -n "$MMPROJ" ] && [ -e "$MMPROJ" ] || { MMPROJ=""; echo "no vision file (mmproj*.gguf) next to the model: images are off" >&2; }
-[ -n "$MTP" ] && [ -e "$MTP" ] || { MTP=""; DRAFTER=off; }
+[ -n "$MMPROJ" ] && [ -e "$MMPROJ" ] || { MMPROJ=""; MMPROJ_SOURCE=""; if [ "$BOUND" = "1" ]; then echo "this model has no vision file: images are off" >&2; else echo "no vision file (mmproj*.gguf) next to the model: images are off" >&2; fi; }
+[ -n "$MTP" ] && [ -e "$MTP" ] || { MTP=""; MTP_SOURCE=""; DRAFTER=off; }
 fi
 [ -n "$BUNDLED_PY" ] || command -v uv >/dev/null 2>&1 || { echo "uv not found. Install it (brew install uv). See docs/INSTALL.md" >&2; exit 1; }
 [ "$ONLY" = "store" ] || [ -d "$DIST" ] || { echo "UI not built. Run: (cd ui/apps/chat && npm ci && npm run build)" >&2; exit 1; }
@@ -298,6 +331,17 @@ spec_args=()
 [ "$DRAFTER" = "on" ] && [ -n "$MTP" ] && spec_args=(--spec-type draft-mtp --spec-draft-model "$MTP" --spec-draft-n-max "$DRAFT_N")
 mm_args=()
 [ -n "$MMPROJ" ] && mm_args=(--mmproj "$MMPROJ")
+# What is really being loaded, for the store (models.json "found", Models page): the files in the arguments below and where each came from. Written whole, then moved
+# into place; it never stops the start. The store reads this file and never guesses from a port.
+json_str() { local v="${1//\\/\\\\}"; v="${v//\"/\\\"}"; printf '"%s"' "$v"; }
+json_or_null() { if [ -n "$1" ]; then json_str "$1"; else printf 'null'; fi; }
+{
+  printf '{"model": %s, "modelSource": %s, "drafter": %s, "drafterSource": %s, "vision": %s, "visionSource": %s}\n' \
+    "$(json_str "$MODEL")" "$(json_str "$MODEL_SOURCE")" \
+    "$([ "$DRAFTER" = "on" ] && json_or_null "$MTP" || printf null)" "$(json_or_null "$([ "$DRAFTER" = "on" ] && [ -n "$MTP" ] && printf '%s' "$MTP_SOURCE")")" \
+    "$(json_or_null "$MMPROJ")" "$(json_or_null "$MMPROJ_SOURCE")" > "$DATA_DIR/.active-model.json.$$" \
+    && mv -f "$DATA_DIR/.active-model.json.$$" "$DATA_DIR/active-model.json"
+} 2>/dev/null || rm -f "$DATA_DIR/.active-model.json.$$" 2>/dev/null || true
 ${wrap_cmd[@]+"${wrap_cmd[@]}"} "$LLAMA_SERVER" -m "$MODEL" ${mm_args[@]+"${mm_args[@]}"} \
   ${spec_args[@]+"${spec_args[@]}"} \
   -ngl "$GPU_LAYERS" -c "$CONTEXT" -np "$PARALLEL" -fa "$FLASH_ATTN" --cache-type-k "$CACHE_TYPE" --cache-type-v "$CACHE_TYPE" \
