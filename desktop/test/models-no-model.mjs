@@ -109,19 +109,19 @@ try {
 	check('Home: no notice while the model answers', (await noticeCount()) === 0);
 
 	// ---- 3a. the person STOPS the model on purpose (Systems > Chat model > Stop): minutes later still no notice and the chat box stays (the store's own countdown says "gave up" after about 70 s)
-	await app.evaluate(() => global.__desktop.services.run('stop', { name: 'model' })).catch(() => {}); // the fake model is not a real llama-server, so the stop itself may be refused; the person's wish is what counts
+	await app.evaluate(() => global.__desktop.services.run('stop', { name: 'model', quiet: true })).catch(() => {}); // quiet: the chat page stays up (the menu's own stop would show the loading screen); the fake model is not a real llama-server, so the stop itself may be refused, the person's wish is what counts
 	world.blockModel(true);
 	world.killModel();
 	await hash('#/');
 	check('the store, counting on its own, says down and gaveUp (about 70 s): that alone must not show the notice', Boolean(await wait(async () => { const s = await state(); return s.state === 'down' && s.gaveUp === true; }, 150000)));
 	await sleep(25000); // well past the page's polls
-	check('stopped on purpose: no notice and the chat box is still there', (await noticeCount()) === 0 && (await formCount()) === 1);
+	check(`stopped on purpose: no notice and the chat box is still there (notice ${await noticeCount()}, form ${await formCount()}, url ${page.url().slice(0, 40)}, ${JSON.stringify(await app.evaluate(() => global.__desktop.keepers()))})`, (await noticeCount()) === 0 && (await formCount()) === 1);
 	check('the desktop says its watchdog has NOT given up on a model the person stopped', (await page.evaluate(() => window.desktop.models.gaveUp())).gaveUp === false);
 
 	// ---- 3b. B8: the person starts it again, it dies, Margin restarts it three times and gives up: "down", then the notice
-	await app.evaluate(() => global.__desktop.services.run('start', { name: 'model' })).catch(() => {});
+	await app.evaluate(() => global.__desktop.services.run('start', { name: 'model', quiet: true })).catch(() => {});
 	check('while the watchdog is still trying: no notice yet', (await noticeCount()) === 0);
-	check('the desktop watchdog gives up on a model the person wants running', Boolean(await wait(async () => (await page.evaluate(() => window.desktop.models.gaveUp())).gaveUp === true, 150000)));
+	check(`the desktop watchdog gives up on a model the person wants running (${JSON.stringify(await app.evaluate(() => global.__desktop.keepers()))})`, Boolean(await wait(async () => (await page.evaluate(() => window.desktop.models.gaveUp())).gaveUp === true, 150000)));
 	check('Home shows the notice "The chat model will not start."', Boolean(await wait(async () => (await noticeCount()) === 1, 60000)) && (await q('model-setup-words').innerText()) === 'The chat model will not start.');
 	await hash('#/');
 	check('New chat: the chat box is replaced', Boolean(await wait(async () => (await noticeCount()) === 1, 20000)) && (await formCount()) === 0);
