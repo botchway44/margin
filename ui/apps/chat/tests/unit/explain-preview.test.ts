@@ -54,19 +54,19 @@ describe('the code preview page uses the one box', () => {
 		expect(srcdoc.indexOf('"RTCPeerConnection"')).toBeLessThan(srcdoc.indexOf('new RTCPeerConnection'));
 	});
 
-	it('the dialog makes its frame only through createSandboxFrame, with no attribute or srcdoc of its own', () => {
+	it('the dialog makes its frame only through mountPreview (which uses createSandboxFrame), with no attribute or srcdoc of its own', () => {
 		const dialog = readFileSync(join(import.meta.dirname, '../../src/lib/components/app/dialogs/DialogCodePreview.svelte'), 'utf8');
 
-		expect(dialog).toContain('createSandboxFrame(');
-		expect(dialog).toContain('buildPreviewSrcdoc(');
+		expect(dialog).toContain('mountPreview(');
 		expect(dialog).not.toMatch(/sandbox\s*=|setAttribute\(\s*'sandbox'|\.srcdoc\s*=|<iframe/);
+		expect(readFileSync(join(import.meta.dirname, '../../src/lib/explain/preview.ts'), 'utf8')).toContain("createSandboxFrame(built.srcdoc, document, { kind: 'preview'");
 		expect(SANDBOX_ATTR).toBe('allow-scripts');
 	});
 });
 
 describe('what a preview keeps', () => {
 	it('keeps inline style, inline scripts, body attributes and a normal layout', () => {
-		const { srcdoc, blocked } = buildPreviewSrcdoc(
+		const { blocked, srcdoc } = buildPreviewSrcdoc(
 			'<!DOCTYPE html><html><head><title>t</title><style>.a{color:red}</style></head><body class="dark" style="background:#111"><div class="a"><h1>Hi</h1><table><tr><td>x</td></tr></table></div><script>document.title="x"</script></body></html>'
 		);
 
@@ -78,7 +78,7 @@ describe('what a preview keeps', () => {
 	});
 
 	it('keeps data images', () => {
-		const { srcdoc, blocked } = buildPreviewSrcdoc('<img src="data:image/png;base64,AAAA" alt="">');
+		const { blocked, srcdoc } = buildPreviewSrcdoc('<img src="data:image/png;base64,AAAA" alt="">');
 
 		expect(blocked).toBe(false);
 		expect(srcdoc).toContain('data:image/png;base64,AAAA');
@@ -87,14 +87,14 @@ describe('what a preview keeps', () => {
 
 describe('what a preview cannot load from the internet', () => {
 	const cases: Record<string, string> = {
-		'script src': '<script src="https://cdn.example/x.js"></script><p>a</p>',
-		'style sheet': '<link rel="stylesheet" href="https://cdn.example/x.css"><p>a</p>',
-		'remote image': '<img src="https://example.com/a.png">',
-		'protocol-relative image': '<img src="//example.com/a.png">',
 		'css import': '<style>@import url(https://example.com/a.css); p{color:red}</style><p>a</p>',
 		'css url': '<style>p{background:url(https://example.com/a.png)}</style><p>a</p>',
-		'style attribute url': '<p style="background:url(https://example.com/a.png)">a</p>',
 		iframe: '<iframe src="https://example.com"></iframe><p>a</p>',
+		'protocol-relative image': '<img src="//example.com/a.png">',
+		'remote image': '<img src="https://example.com/a.png">',
+		'script src': '<script src="https://cdn.example/x.js"></script><p>a</p>',
+		'style attribute url': '<p style="background:url(https://example.com/a.png)">a</p>',
+		'style sheet': '<link rel="stylesheet" href="https://cdn.example/x.css"><p>a</p>',
 		video: '<video src="https://example.com/a.mp4"></video>'
 	};
 

@@ -22,6 +22,7 @@ Sections:
 - [Solid floating surfaces](#solid-floating-surfaces)
 - [Mark up](#mark-up)
 - [Logs](#logs)
+- [The code preview is locked](#the-code-preview-is-locked)
 
 "Compaction" means shrinking an old chat into a summary, so it fits in the model's context window again.
 
@@ -453,3 +454,7 @@ Everything you may need to look at leaves a line in `~/.margin/logs`. `sourcelog
 - Each file stops at 1 MB: the old one moves to `NAME.log.1` (one old copy is kept). A half-written last line waits until its newline is written.
 - A scheduled job's tool calls, connectors and MCP servers included, are in Tools; what the chat app itself reports is in App events.
 - `GET /api/logs/sources` lists the files. `GET /api/logs/tail?file=<id>|all&lines=&before=&after=` reads one page: the newest lines, the page above (`before`) or what was written since (`after`, used by Follow). The name is looked up in the list; no path from a request is opened. "All" merges the sources whose lines start with a time, newest last.
+
+## The code preview is locked
+
+The eye button on an ` ```html ` block opens the page full screen. The page runs in the same locked box as an interactive drawing: its own style, scripts and data images work, and buttons with `onclick=` still respond, but nothing is loaded from the internet (no CDN script, font, style sheet, image or frame, no network calls). When a page asks for something, a one-line note at the bottom says "This preview can't load things from the internet." The close button now has a 44 px touch area. Plan: [code-preview-csp.md](plans/code-preview-csp.md).

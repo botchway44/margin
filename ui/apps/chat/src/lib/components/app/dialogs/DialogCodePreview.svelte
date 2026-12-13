@@ -1,8 +1,7 @@
 <script lang="ts">
 	import XIcon from '@lucide/svelte/icons/x';
+	import { mountPreview, PREVIEW_BLOCKED_NOTE } from '#lib/explain/preview.ts';
 	import { Dialog as DialogPrimitive } from 'bits-ui';
-	import { buildPreviewSrcdoc, isBlockedMessage, PREVIEW_BLOCKED_NOTE } from '#lib/explain/preview.ts';
-	import { createSandboxFrame } from '#lib/explain/sandbox.ts';
 
 	interface Props {
 		open: boolean;
@@ -21,20 +20,12 @@
 	$effect(() => {
 		if (!host || !open) return;
 
-		const built = buildPreviewSrcdoc(code);
-		const frame = createSandboxFrame(built.srcdoc, document, { kind: 'preview', title: `Preview ${language}` });
-		const onMessage = (event: MessageEvent) => {
-			if (event.source === frame.contentWindow && isBlockedMessage(event.data)) blocked = true;
-		};
+		const shown = mountPreview(host, code, `Preview ${language}`, () => (blocked = true));
 
-		blocked = built.blocked;
-		frame.className = 'code-preview-iframe';
-		window.addEventListener('message', onMessage);
-		host.replaceChildren(frame);
+		blocked = shown.blocked;
 
 		return () => {
-			window.removeEventListener('message', onMessage);
-			frame.remove();
+			shown.stop();
 			blocked = false;
 		};
 	});
@@ -61,7 +52,7 @@
 
 			<DialogPrimitive.Close
 				aria-label="Close preview"
-				class="code-preview-close absolute top-4 right-4 border-none bg-transparent text-white opacity-70 mix-blend-difference transition-opacity hover:opacity-100 focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-none disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-8"
+				class="code-preview-close absolute top-4 right-4 border-none p-1.5 bg-transparent text-white opacity-70 mix-blend-difference transition-opacity hover:opacity-100 focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-none disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-8"
 			>
 				<XIcon />
 

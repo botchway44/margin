@@ -4,7 +4,7 @@
 // anything from the internet. A preview that asked for something is told so in one line (the dialog shows it).
 // Only relative imports and erasable TypeScript, so Node loads this very file.
 import { BLOCKED_REPORTER_JS, WEBRTC_STRIP_JS } from './page-runtime.ts';
-import { cspFor, newNonce } from './sandbox.ts';
+import { createSandboxFrame, cspFor, newNonce } from './sandbox.ts';
 import { type CleanReport, type InlineHandler, sanitizeParts } from './sanitize.ts';
 
 /** The one line the dialog shows when the preview asked for something from the internet. */
@@ -58,4 +58,28 @@ export function buildPreviewSrcdoc(source: string): BuiltPreview {
 /** True when `data` (from a message event of the preview frame) is the page saying its policy refused something. */
 export function isBlockedMessage(data: { kind?: string } | null): boolean {
 	return data !== null && typeof data === 'object' && data.kind === 'blocked';
+}
+
+/**
+ * Puts the preview of `source` in `host` (the one frame factory, class `code-preview-iframe`). `onBlocked` is called when the page says its policy
+ * refused something. Returns the function that removes the frame. `blocked` is what the cleaning already found.
+ */
+export function mountPreview(host: HTMLElement, source: string, title: string, onBlocked: () => void): { blocked: boolean; stop: () => void } {
+	const built = buildPreviewSrcdoc(source);
+	const frame = createSandboxFrame(built.srcdoc, document, { kind: 'preview', title });
+	const onMessage = (event: MessageEvent) => {
+		if (event.source === frame.contentWindow && isBlockedMessage(event.data)) onBlocked();
+	};
+
+	frame.className = 'code-preview-iframe';
+	window.addEventListener('message', onMessage);
+	host.replaceChildren(frame);
+
+	return {
+		blocked: built.blocked,
+		stop: () => {
+			window.removeEventListener('message', onMessage);
+			frame.remove();
+		}
+	};
 }

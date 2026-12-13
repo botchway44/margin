@@ -92,6 +92,7 @@ function cleanCss(css: string, report?: CleanReport): string {
 
 function cleanAttrs(el: Element | Template, nonce: string, report?: CleanReport): void {
 	const tag = el.tagName.toLowerCase();
+
 	let marker = -1;
 
 	el.attrs = el.attrs.filter((attr) => {
