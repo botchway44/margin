@@ -25,6 +25,7 @@ ENV_KEYS = ("MODEL_FILE", "SUMMARY_FILE")
 _NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
 # A shard name, any letter case of "of" and ".gguf". The same rule is in run.sh (the "a shard after the first" test) and desktop/lib.js (findChatModel): change all three together.
 _SHARD = re.compile(r"^(?P<stem>.+)-(?P<n>\d{5})-(?P<of>of)-(?P<m>\d{5})(?P<ext>\.gguf)$", re.IGNORECASE)
+SHARD = _SHARD  # public: the installed-models manifest (models_installed.py) reads shard names with the same rule
 MAX_NAME = 200
 GGUF_MAGIC = b"GGUF"
 LOCK_STALE_SECONDS = 10.0  # a lock older than this, or held by a process that is gone, is broken

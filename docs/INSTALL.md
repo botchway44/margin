@@ -131,7 +131,9 @@ Everything is on your Mac, in `~/.margin` (0.1.0 used `~/.llama-ui-lab`):
 - `models/`: the chat model (downloaded by Margin, or a link to a model file you already have)
 - `models-summary/`: the small helper model that writes chat summaries (kept apart so it is never used as the chat model)
 - `firstrun.json`: which models first run chose and how far each download got
-- `server.env`: model settings saved from Home > Systems, and the names of the two model files Margin downloaded (`MODEL_FILE`, `SUMMARY_FILE`)
+- `server.env`: model settings saved from Home > Systems, and the names of the model files Margin chose: `MODEL_FILE` (the chat model), `MTP_FILE` (its speed-up drafter), `MMPROJ_FILE` (its vision file) and `SUMMARY_FILE`. When `MODEL_FILE` is set, the drafter and vision file come only from `MTP_FILE` and `MMPROJ_FILE`: a file that merely sits beside the model is not used, and a missing key means the model has none.
+- `models.json`: the models installed on this Mac (their files, which one is the drafter and the vision file, whether the checksum was verified). An install made before this file existed is brought over the first time the model starts: a drafter or vision file that was beside the model is recorded for it, so the model starts with the same settings as before. If `models.json` is missing, damaged, from a newer Margin, does not list the model, or the drafter's file name cannot be recorded (spaces, brackets, non-ASCII), the old search beside the model keeps running (in C sort order).
+- `active-model.json`: written by `run.sh` just before the model starts: the model, drafter and vision file it loaded, and where each came from
 
 The folder used to be `~/.llama-ui-lab`. The first time Margin starts with no store running, it moves that folder to `~/.margin` in one step (a rename, so nothing is copied and nothing is deleted), leaves a link at the old name so old scripts keep working, and writes a note called `MIGRATED` inside. If the store is still running, it does not move anything and tells you to quit first. If both folders exist, Margin uses `~/.margin`, warns, and never merges them.
 

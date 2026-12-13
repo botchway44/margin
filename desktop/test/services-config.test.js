@@ -161,6 +161,35 @@ test('config-set keeps the two model file names the chat store wrote (MODEL_FILE
 	assert.doesNotMatch(fs.readFileSync(configFile, 'utf8'), /FILE=/);
 });
 
+test('config-set keeps the drafter and vision names bound to the model (MTP_FILE, MMPROJ_FILE), and run.sh reads the same four file keys', async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-'));
+	const configFile = path.join(dir, 'server.env');
+	fs.writeFileSync(configFile, 'MODEL_FILE=m.gguf\nMTP_FILE=mtp-m.gguf\nMMPROJ_FILE=mmproj-m.gguf\nCONTEXT=8192\nMTP_FILE=mtp-older.gguf\n');
+	const c = createServicesController({ runSh: '/nonexistent', logDir: dir, uiUrl: 'http://127.0.0.1:1', storeUrl: 'http://127.0.0.1:1', configFile });
+	assert.equal((await c.run('config-set', { config: { DRAFTER: 'off' } })).ok, true);
+	const text = fs.readFileSync(configFile, 'utf8');
+	assert.match(text, /^MTP_FILE=mtp-m\.gguf$/m); // saving Configure must not turn the drafter off by losing its file name
+	assert.match(text, /^MMPROJ_FILE=mmproj-m\.gguf$/m);
+	assert.equal((text.match(/^MTP_FILE=/gm) || []).length, 1);
+	assert.equal((await c.run('config-set', { config: { MTP_FILE: 'x.gguf' } })).ok, false); // the dialog still cannot set them
+	fs.writeFileSync(configFile, 'MTP_FILE=../evil.gguf\nMMPROJ_FILE=a/b.gguf\n');
+	assert.equal((await c.run('config-set', { config: { CONTEXT: '8192' } })).ok, true);
+	assert.doesNotMatch(fs.readFileSync(configFile, 'utf8'), /FILE=/);
+	const run = fs.readFileSync(path.join(__dirname, '..', '..', 'run.sh'), 'utf8');
+	assert.ok(run.includes('MODEL_FILE|SUMMARY_FILE|MTP_FILE|MMPROJ_FILE)'), 'run.sh allows the same four names');
+});
+
+test('config-set keeps a file name that ends in .GGUF in capitals, as run.sh and the store accept it', async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-'));
+	const configFile = path.join(dir, 'server.env');
+	fs.writeFileSync(configFile, 'MODEL_FILE=Big.GGUF\nMTP_FILE=mtp-Big.GGUF\n');
+	const c = createServicesController({ runSh: '/nonexistent', logDir: dir, uiUrl: 'http://127.0.0.1:1', storeUrl: 'http://127.0.0.1:1', configFile });
+	assert.equal((await c.run('config-set', { config: { CONTEXT: '8192' } })).ok, true);
+	const text = fs.readFileSync(configFile, 'utf8');
+	assert.match(text, /^MODEL_FILE=Big\.GGUF$/m);
+	assert.match(text, /^MTP_FILE=mtp-Big\.GGUF$/m);
+});
+
 test('config-set merges what the chat store wrote while the dialog was open, and replaces the file whole (temp file, then rename)', async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-'));
 	const configFile = path.join(dir, 'server.env');

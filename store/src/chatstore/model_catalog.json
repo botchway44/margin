@@ -1,5 +1,5 @@
 {
- "comment": "The one model catalog, read by store/src/chatstore/model_catalog.py and desktop/firstrun/choose.js. Byte counts and sha256 come from the Hugging Face tree API (checked 2026-12-11); the opt-in test MARGIN_NETWORK_TESTS=1 re-reads them. Shards are listed in order.",
+ "comment": "The one model catalog, read by store/src/chatstore/model_catalog.py and desktop/firstrun/choose.js. Byte counts and sha256 come from the Hugging Face tree API (checked 2026-12-11); the opt-in test MARGIN_NETWORK_TESTS=1 re-reads them. Shards are listed in order. drafter and vision (optional, from the same repo as the model) were read from the same API on 2026-12-13.",
  "entries": [
   {
    "id": "small",
@@ -15,7 +15,17 @@
      "bytes": 4590807392,
      "sha256": "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2"
     }
-   ]
+   ],
+   "drafter": {
+    "name": "mtp-gemma-4-E4B-it-Q4_0.gguf",
+    "bytes": 59678240,
+    "sha256": "d19a11e4fd5019967d9296f77f4d3e139c8903909f70c3a9cf009c9af4b9b88d"
+   },
+   "vision": {
+    "name": "mmproj-gemma-4-E4B-it-Q8_0.gguf",
+    "bytes": 559874848,
+    "sha256": "9257f21a0f5358204b4a612cff83fad2e56412f4f607f0049331ce60c0cf9d34"
+   }
   },
   {
    "id": "medium",
@@ -31,7 +41,17 @@
      "bytes": 7219673216,
      "sha256": "3712b9bd32cae83a22f67ee7a4466d8d7a4f21646ac8a07d19bf9418e8767a70"
     }
-   ]
+   ],
+   "drafter": {
+    "name": "mtp-gemma-4-12B-it-Q4_0.gguf",
+    "bytes": 253708960,
+    "sha256": "b894e614824dfc2746b26d3c3ba78c50000a464382682502392b4325257b7602"
+   },
+   "vision": {
+    "name": "mmproj-gemma-4-12B-it-Q8_0.gguf",
+    "bytes": 158987648,
+    "sha256": "6b1088334bda27d7f293dcf426c0efaf1f1f20b65415ea354b695dbed9a0d65d"
+   }
   },
   {
    "id": "large",
@@ -47,7 +67,17 @@
      "bytes": 14618145824,
      "sha256": "d208665ab1cd3a69f7a9a4bc59430e8448c8093d9b06334f566ac59d6d504a03"
     }
-   ]
+   ],
+   "drafter": {
+    "name": "mtp-gemma-4-26B-A4B-it-Q4_0.gguf",
+    "bytes": 251939520,
+    "sha256": "e00b0ce326d03d8f6f6972ad2320fe90b6ff25a3da5fc51bec15efe283052aa2"
+   },
+   "vision": {
+    "name": "mmproj-gemma-4-26B-A4B-it-Q8_0.gguf",
+    "bytes": 806408320,
+    "sha256": "cc4e855736da450bf1e162d8cccfe0ad685727d0c9e04ef7dd8d884f3121039b"
+   }
   },
   {
    "id": "xl",
@@ -73,7 +103,17 @@
      "bytes": 4897230240,
      "sha256": "70d8ede707bb6c36bdd91c3d728b76378e61a991177cdcc7b65bee70dde5f5e7"
     }
-   ]
+   ],
+   "drafter": {
+    "name": "mtp-Qwen4-35B-A3B-Q4_0.gguf",
+    "bytes": 1087188640,
+    "sha256": "a0ffbc982c16e9a51d47a1cd71259ee1aef68bcf37f1435b1d6df23949e2ae57"
+   },
+   "vision": {
+    "name": "mmproj-Qwen4-35B-A3B-Q8_0.gguf",
+    "bytes": 614194208,
+    "sha256": "a9a7a9f782a7865bf7df063814d0c7914d4c726979c397f9bcad7bd8a79cc491"
+   }
   },
   {
    "id": "qwen3-4b",
