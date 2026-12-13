@@ -80,11 +80,12 @@ class ModelGate:
         self.idle_seconds = idle_seconds
         self._last: float | None = None
         self._started = clock()
+        self.switching: Callable[[], bool] = lambda: False  # True while a model switch is pending (model_switch.py): the model is being replaced, so nothing starts
         self.listeners: list[Callable[[], None]] = []  # called each time the person starts using the model (server.py cancels the small-model work of "Learn from my chats")
         self._calls: set[_Call] = set()
         self._lock = threading.Lock()
         self.health = ModelHealth(self.url, self, clock)  # the one answer to "is the model really working?" (model_health.py)
-        self.retry = ModelRetry(self.health, clock)  # the bounded re-checks when it fails (model_retry.py, C-172)
+        self.retry = ModelRetry(self.health, clock, paused=lambda: self.switching())  # the bounded re-checks when it fails (model_retry.py, C-172)
 
     def interactive(self) -> int:
         """The person is using the model now. Cancels the background calls in flight and returns how many."""
@@ -117,8 +118,8 @@ class ModelGate:
         return "busy" if any(isinstance(s, dict) and s.get("is_processing") for s in slots) else "free"
 
     def is_free(self) -> bool:
-        """True when background work may start: the person has been idle and llama-server says no slot is working."""
-        return not self.person_active() and self.slot_state() == "free"
+        """True when background work may start: no model switch is under way, the person has been idle and llama-server says no slot is working."""
+        return not self.switching() and not self.person_active() and self.slot_state() == "free"
 
     def chat(self, body: dict, timeout: float) -> dict:
         """POST a streamed /v1/chat/completions and return the assembled message. Raises ModelCancelled when interactive() closed it."""

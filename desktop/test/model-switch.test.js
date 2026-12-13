@@ -1,0 +1,315 @@
+'use strict';
+// C-333 S4 (docs/plans/change-model.md 3.6): the desktop half of changing the chat model, against a REAL chat store process and a FAKE llama-server (a node script named
+// llama-server, so the app's own "is this llama-server" check accepts it). The model it runs is chosen by the NAME of the model file (support/fake-llama/llama-server).
+// The old model is running, a switch is asked for, and each test looks at STATE: server.env, which model the fake server was started with, switch.json, the watchdog.
+// Nothing of the owner's is touched: temp folders, spare ports, fake files.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const OLD = { id: 'old', label: 'Old model', file: 'old.gguf', source: 'found', verified: false, drafter: 'mtp-old.gguf' };
+const NEW = { id: 'new', label: 'New model', file: 'new.gguf', drafter: 'mtp-new.gguf' };
+const rigWith = async (models, options) => {
+	const { makeSwitchRig } = await import('./support/switch-rig.mjs');
+	const rig = await makeSwitchRig({ models: [OLD, ...models], ...options });
+
+	await rig.startFirst();
+
+	return rig;
+};
+const last = (list) => list[list.length - 1];
+
+test('a switch that works: server.env points at the new model and its drafter, the fake server was started with them, and the switch is committed', async () => {
+	const rig = await rigWith([NEW]);
+
+	try {
+		assert.deepEqual([last(rig.starts()).model, last(rig.starts()).drafter], ['old.gguf', 'mtp-old.gguf']);
+		const answer = await rig.controller.run('switch-model', { id: 'new' });
+
+		assert.equal(answer.ok, true, JSON.stringify(answer));
+		assert.equal(answer.label, 'New model');
+		assert.deepEqual([last(rig.starts()).model, last(rig.starts()).drafter], ['new.gguf', 'mtp-new.gguf'], 'the server was restarted on the new files');
+		assert.equal(rig.starts().length, 2);
+		assert.match(rig.env(), /MODEL_FILE=new\.gguf\n/);
+		assert.match(rig.env(), /MTP_FILE=mtp-new\.gguf\n/);
+		assert.ok(rig.env().startsWith('CONTEXT=65536\r\nSOMETHING_ELSE=kept\n'), 'every other line is kept, the CRLF too');
+		assert.equal(rig.record().state, 'done');
+		assert.equal(rig.active(), 'new.gguf');
+		assert.equal(await rig.health(), 200);
+		assert.deepEqual(rig.screen.filter((s) => s[0] !== 'progress').map((s) => s[0]), ['begin', 'done']);
+		assert.equal(rig.controller.partWanted('model'), true, 'the watchdog is released');
+		assert.equal(rig.controller.partWanted('store'), true, 'nothing was marked as stopped by the person');
+		assert.ok(fs.existsSync(path.join(rig.data, 'models', 'old.gguf')), 'the old model file is still there');
+	} finally { await rig.stop(); }
+});
+
+test('a model the new llama.cpp cannot load: it exits at once, Margin goes back to the old one and says why in one sentence', async () => {
+	const rig = await rigWith([{ id: 'bad', label: 'Bad model', file: 'bad-exit-arch.gguf' }]);
+	const before = rig.envBytes();
+
+	try {
+		const answer = await rig.controller.run('switch-model', { id: 'bad' });
+
+		assert.equal(answer.ok, false);
+		assert.equal(answer.rolledBack, true);
+		assert.equal(answer.error, 'Bad model did not start, so Margin went back to Old model. It needs a newer llama.cpp than the one Margin has.');
+		assert.equal(rig.envBytes().toString(), before.toString(), 'server.env is back as it was');
+		assert.deepEqual(rig.starts().map((s) => s.model), ['old.gguf', 'bad-exit-arch.gguf', 'old.gguf'], 'the old model was started again, with its drafter');
+		assert.equal(last(rig.starts()).drafter, 'mtp-old.gguf');
+		assert.equal(rig.record().state, 'rolled-back');
+		assert.equal(rig.record().reason, 'too-new');
+		assert.equal(await rig.health(), 200);
+		assert.equal(rig.controller.partWanted('model'), true);
+		assert.deepEqual(rig.screen.filter((s) => s[0] !== 'progress').map((s) => s[0]), ['begin', 'done']);
+	} finally { await rig.stop(); }
+});
+
+test('the reason follows what llama-server said: out of memory points at the context setting', async () => {
+	const rig = await rigWith([{ id: 'mem', label: 'Mem model', file: 'mem-exit-mem.gguf' }]);
+
+	try {
+		const answer = await rig.controller.run('switch-model', { id: 'mem' });
+
+		assert.equal(answer.rolledBack, true);
+		assert.match(answer.error, /It needed more memory than was free\. A smaller context \(Systems > Chat model > Configure\) may help\.$/);
+	} finally { await rig.stop(); }
+});
+
+test('a model that never becomes healthy: the wait ends at the time limit and Margin goes back', async () => {
+	const rig = await rigWith([{ id: 'stuck', label: 'Stuck model', file: 'stuck-never.gguf' }], { controllerOptions: { modelSwitchTimes: { readyTimeoutMs: 2500, downGraceMs: 6000, pollMs: 100 } } });
+
+	try {
+		const answer = await rig.controller.run('switch-model', { id: 'stuck' });
+
+		assert.equal(answer.rolledBack, true, JSON.stringify(answer));
+		assert.equal(rig.record().reason, 'never-answered');
+		assert.deepEqual(rig.starts().map((s) => s.model), ['old.gguf', 'stuck-never.gguf', 'old.gguf']);
+		assert.match(rig.env(), /MODEL_FILE=old\.gguf\n/);
+		assert.equal(await rig.health(), 200);
+	} finally { await rig.stop(); }
+});
+
+test('a model that takes a long time but is healthy is NOT a failure (loading is not down)', async () => {
+	// it answers 503 for 2.5 s: longer than the 1 s "down" grace, shorter than the time limit
+	const rig = await rigWith([{ id: 'slow', label: 'Slow model', file: 'big-slow.gguf' }], { controllerOptions: { modelSwitchTimes: { readyTimeoutMs: 20000, downGraceMs: 1000, pollMs: 100 } } });
+
+	try {
+		const answer = await rig.controller.run('switch-model', { id: 'slow' });
+
+		assert.equal(answer.ok, true, JSON.stringify(answer));
+		assert.equal(rig.record().state, 'done');
+		assert.equal(rig.starts().length, 2, 'started once, never restarted');
+		assert.ok(rig.screen.some((s) => s[0] === 'progress' && /Switching to Slow model/.test(s[1])), 'the loading screen said what is happening');
+	} finally { await rig.stop(); }
+});
+
+test('a model that is alive but fails every request is rolled back (the C-119 rule: an open port is not a working model)', async () => {
+	const rig = await rigWith([{ id: 'sick', label: 'Sick model', file: 'sick-fail.gguf' }]);
+
+	try {
+		const answer = await rig.controller.run('switch-model', { id: 'sick' });
+
+		assert.equal(answer.rolledBack, true, JSON.stringify(answer));
+		assert.equal(rig.record().reason, 'failing');
+		assert.equal(last(rig.starts()).model, 'old.gguf');
+		assert.equal(await rig.health(), 200);
+	} finally { await rig.stop(); }
+});
+
+test('the new server is killed in the middle of loading: Margin goes back to the old model', async () => {
+	const rig = await rigWith([{ id: 'kill', label: 'Kill model', file: 'kill-slow.gguf' }]);
+
+	try {
+		const pending = rig.controller.run('switch-model', { id: 'kill' });
+
+		for (let i = 0; i < 100 && !rig.starts().some((s) => s.model === 'kill-slow.gguf'); i++) await new Promise((r) => setTimeout(r, 50));
+		process.kill(rig.starts().find((s) => s.model === 'kill-slow.gguf').pid, 'SIGKILL');
+		const answer = await pending;
+
+		assert.equal(answer.rolledBack, true, JSON.stringify(answer));
+		assert.equal(rig.record().reason, 'exited');
+		assert.equal(last(rig.starts()).model, 'old.gguf');
+		assert.equal(await rig.health(), 200);
+	} finally { await rig.stop(); }
+});
+
+test('the old model will not come back either: server.env is still restored, nothing is deleted, and the person is told to choose another model', async () => {
+	// "flaky" starts once and refuses to start again
+	const rig = await makeFlaky();
+
+	try {
+		const answer = await rig.controller.run('switch-model', { id: 'bad' });
+
+		assert.equal(answer.rolledBack, true);
+		assert.equal(answer.oldFailed, true);
+		assert.match(answer.error, /^Bad model did not start, so Margin went back to Old flaky model\..* Old flaky model did not start either\. Choose another model\.$/);
+		assert.match(rig.env(), /MODEL_FILE=old-flaky\.gguf\n/);
+		assert.ok(fs.existsSync(path.join(rig.data, 'models', 'old-flaky.gguf')) && fs.existsSync(path.join(rig.data, 'models', 'bad-exit-arch.gguf')), 'no model file was deleted');
+		assert.ok(rig.screen.some((s) => s[0] === 'failed'), 'the failure screen is shown');
+		assert.equal(rig.controller.partWanted('model'), true, 'even then the watchdog is released');
+	} finally { await rig.stop(); }
+
+	async function makeFlaky() {
+		const { makeSwitchRig } = await import('./support/switch-rig.mjs');
+		const r = await makeSwitchRig({ models: [{ id: 'old', label: 'Old flaky model', file: 'old-flaky.gguf', source: 'found', verified: false }, { id: 'bad', label: 'Bad model', file: 'bad-exit-arch.gguf' }] });
+
+		await r.startFirst();
+
+		return r;
+	}
+});
+
+test('the watchdog is held for the whole switch (the waiting included) and released after every kind of ending', async () => {
+	const cases = [['ok', { id: 'g', label: 'G', file: 'good.gguf' }], ['fails', { id: 'b', label: 'B', file: 'b-exit-arch.gguf' }], ['refused', null]];
+
+	for (const [name, model] of cases) {
+		const rig = await rigWith(model ? [model] : []);
+		const seen = [];
+
+		try {
+			const watch = setInterval(() => seen.push(rig.controller.partWanted('model')), 25);
+			const answer = await rig.controller.run('switch-model', { id: model ? model.id : 'nothing-like-this' });
+
+			clearInterval(watch);
+			assert.equal(answer.ok, name === 'ok', `${name}: ${JSON.stringify(answer)}`);
+			if (model) assert.ok(seen.length >= 4 && seen.every((w) => w === false), `${name}: the watchdog was held at every look (${seen.length} looks)`);
+			assert.equal(rig.controller.partWanted('model'), true, `${name}: released`);
+			assert.equal(rig.controller.partWanted('store'), true, `${name}: the store keeper is not affected`);
+		} finally { await rig.stop(); }
+	}
+});
+
+test('a refusal happens before anything is touched: nothing restarted, server.env and switch.json unchanged', async () => {
+	const rig = await rigWith([NEW, { id: 'raw', label: 'Raw', file: 'raw.gguf', source: 'catalog', verified: false }]);
+	const before = rig.envBytes().toString();
+
+	try {
+		for (const [id, words] of [['old', /already the model Margin is using/], ['raw', /has not been checked/], ['nothing', /does not have that model/]]) {
+			const answer = await rig.controller.run('switch-model', { id });
+
+			assert.equal(answer.ok, false);
+			assert.equal(answer.refused, true);
+			assert.match(answer.error, words);
+		}
+		assert.equal((await rig.controller.run('switch-model', {})).ok, false);
+		assert.equal(rig.starts().length, 1, 'the model was never restarted');
+		assert.equal(rig.envBytes().toString(), before);
+		assert.equal(rig.record(), null);
+		assert.equal(await rig.health(), 200);
+	} finally { await rig.stop(); }
+});
+
+test('a second switch while one is running is refused, the first goes on', async () => {
+	const rig = await rigWith([{ id: 'slow', label: 'Slow model', file: 'big-slow.gguf' }, NEW]);
+
+	try {
+		const first = rig.controller.run('switch-model', { id: 'slow' });
+
+		await new Promise((r) => setTimeout(r, 400));
+		const second = await rig.controller.run('switch-model', { id: 'new' });
+
+		assert.equal(second.ok, false);
+		assert.equal(second.error, 'Margin is already changing the model.');
+		assert.equal((await first).ok, true);
+		assert.match(rig.env(), /MODEL_FILE=big-slow\.gguf\n/);
+	} finally { await rig.stop(); }
+});
+
+test('the app without its pairing token cannot switch: the store refuses and nothing changes', async () => {
+	const rig = await rigWith([NEW]);
+	const before = rig.envBytes().toString();
+
+	try {
+		const unpaired = rig.makeController({ bridgeToken: () => undefined });
+		const answer = await unpaired.run('switch-model', { id: 'new' });
+
+		assert.equal(answer.ok, false);
+		assert.match(answer.error, /needs the Margin app itself/);
+		assert.equal(rig.envBytes().toString(), before);
+		assert.equal(rig.starts().length, 1);
+		// and a page that has only the page token cannot start one straight against the store either
+		const direct = await rig.store('POST', '/api/models/switch', { id: 'new' }, { paired: false });
+
+		assert.equal(direct.status, 403);
+		assert.equal(rig.envBytes().toString(), before);
+	} finally { await rig.stop(); }
+});
+
+// ---- the app was closed in the middle (recover-switch, run before the chat opens) -----------------------------------------------------
+
+test('recovery: closed after the setting was written but before the restart: the old model is still answering, so only the setting goes back (no restart)', async () => {
+	const rig = await rigWith([NEW]);
+	const before = rig.envBytes().toString();
+
+	try {
+		assert.equal((await rig.store('POST', '/api/models/switch', { id: 'new' })).status, 200); // ...and the app is gone here
+		assert.notEqual(rig.envBytes().toString(), before);
+		const fresh = rig.makeController();
+		const answer = await fresh.run('recover-switch');
+
+		assert.equal(answer.ok, true, JSON.stringify(answer));
+		assert.equal(answer.committed, false);
+		assert.equal(rig.envBytes().toString().includes('MODEL_FILE=old.gguf\n'), true);
+		assert.equal(rig.starts().length, 1, 'the old model kept running: it was not restarted');
+		assert.equal(rig.record().state, 'rolled-back');
+		assert.equal(rig.record().reason, 'interrupted');
+		assert.equal(fresh.partWanted('model'), true);
+	} finally { await rig.stop(); }
+});
+
+test('recovery: closed while the new model was loading and it did load: the switch is finished (committed)', async () => {
+	const rig = await rigWith([NEW]);
+
+	try {
+		assert.equal((await rig.store('POST', '/api/models/switch', { id: 'new' })).status, 200);
+		await rig.controller.run('restart', { name: 'model', quiet: true }); // the restart the closed app had begun: the server now runs the NEW files
+		await rig.waitHealthy();
+		const fresh = rig.makeController();
+		const answer = await fresh.run('recover-switch');
+
+		assert.equal(answer.ok, true, JSON.stringify(answer));
+		assert.equal(answer.committed, true);
+		assert.equal(rig.record().state, 'done');
+		assert.match(rig.env(), /MODEL_FILE=new\.gguf\n/);
+	} finally { await rig.stop(); }
+});
+
+test('recovery: closed in the middle and nothing is running: rolled back and the old model is started', async () => {
+	const rig = await rigWith([NEW]);
+
+	try {
+		assert.equal((await rig.store('POST', '/api/models/switch', { id: 'new' })).status, 200);
+		for (const s of rig.starts()) { try { process.kill(s.pid, 'SIGKILL'); } catch { /* gone */ } }
+		for (let i = 0; i < 100 && (await rig.health()) !== 0; i++) await new Promise((r) => setTimeout(r, 50));
+		const fresh = rig.makeController();
+		const answer = await fresh.run('recover-switch');
+
+		assert.equal(answer.ok, true, JSON.stringify(answer));
+		assert.equal(rig.record().state, 'rolled-back');
+		assert.equal(last(rig.starts()).model, 'old.gguf');
+		assert.equal(await rig.health(), 200);
+	} finally { await rig.stop(); }
+});
+
+test('recovery with nothing pending does nothing', async () => {
+	const rig = await rigWith([NEW]);
+
+	try {
+		const answer = await rig.controller.run('recover-switch');
+
+		assert.deepEqual(answer, { ok: true, pending: false });
+		assert.equal(rig.starts().length, 1);
+	} finally { await rig.stop(); }
+});
+
+test('what is said about a failed start follows the lines llama-server wrote, and nothing else', () => {
+	const { reasonFromLog } = require('../services/model-switch');
+
+	assert.equal(reasonFromLog("llama_model_load: error loading model: unknown model architecture: 'qwen9'"), 'too-new');
+	assert.equal(reasonFromLog('error: unknown pre-tokenizer type: qwen4'), 'too-new');
+	assert.equal(reasonFromLog('ggml_metal: failed to allocate buffer (out of memory)'), 'memory');
+	assert.equal(reasonFromLog('gguf_init_from_file: invalid magic characters'), 'unreadable');
+	assert.equal(reasonFromLog('main: server is listening on http://127.0.0.1:8123'), '');
+	assert.equal(reasonFromLog(''), '');
+});

@@ -320,7 +320,7 @@ def test_the_route_answers_with_names_only_and_brings_an_old_install_over(tmp_pa
 
 
 def test_the_route_with_nothing_installed_is_empty_not_an_error(tmp_path: Path) -> None:
-    assert models_routes.get(tmp_path, ["api", "models"]) == (200, {"active": None, "installed": [], "summary": None, "switch": None})
+    assert models_routes.get(tmp_path, ["api", "models"]) == (200, {"active": None, "installed": [], "summary": None, "switch": None, "replying": False})
 
 
 def test_the_route_is_served_by_the_real_server(tmp_path: Path) -> None:

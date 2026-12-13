@@ -160,6 +160,13 @@ class DownloadManager:
             if not self._running and self._begin(first):  # the answer to this request already says "downloading"
                 self._launch(first)
 
+    def running(self) -> bool:
+        """True while a file is being fetched or checked (or an item waits for its turn behind one that is). A PAUSED download is not running: it holds only disk space.
+        A model switch waits for this to be False."""
+        with self._lock:
+            states = [i.state for i in self._items.values()]
+            return any(s in RUNNING for s in states) or ("queued" in states and "paused" not in states)
+
     def _busy(self) -> bool:
         """An item still owns the queue. A summary waiting behind a chat model that failed or was cancelled does not: it can never start."""
         chat = self._items.get("chat")

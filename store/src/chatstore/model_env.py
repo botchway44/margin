@@ -39,9 +39,20 @@ def bind(server_env: Path, model: str, drafter: str | None = None, vision: str |
     Only lines of these three keys change: every other line stays byte for byte (its order, blank lines, a CRLF ending), because a setting that a stray \r made
     run.sh ignore must not start to count just because the file was saved. The first line of a key is replaced where it stands, later lines of it go, a new key is
     added at the end (with a plain \n, which is the ending run.sh reads)."""
-    values = {"MODEL_FILE": model, "MTP_FILE": drafter, "MMPROJ_FILE": vision}
-    for key, value in values.items():
-        if (key == "MODEL_FILE" or value is not None) and not safe_name(value):
+    if not safe_name(model):
+        raise ValueError("MODEL_FILE must be a plain .gguf file name.")
+    restore(server_env, {"MODEL_FILE": model, "MTP_FILE": drafter, "MMPROJ_FILE": vision})
+
+
+def restore(server_env: Path, values: dict[str, str | None]) -> None:
+    """Set the three keys to exactly `values` (a missing or None key is REMOVED, MODEL_FILE included: run.sh then searches as it did before one was chosen).
+    The one writer behind `bind` and the rollback of a model switch. Raises ValueError for an unsafe name; nothing is written then."""
+    unknown = set(values) - set(KEYS)
+    if unknown:
+        raise ValueError("Only MODEL_FILE, MTP_FILE and MMPROJ_FILE can be set here.")
+    wanted = {key: values.get(key) for key in KEYS}
+    for key, value in wanted.items():
+        if value is not None and not safe_name(value):
             raise ValueError(f"{key} must be a plain .gguf file name.")
     server_env.parent.mkdir(parents=True, exist_ok=True)
     with env_lock(server_env):  # read, merge and write are one step: a key another writer saved a moment ago is kept
@@ -55,10 +66,10 @@ def bind(server_env: Path, model: str, drafter: str | None = None, vision: str |
             key = line.split("=", 1)[0]
             if key not in KEYS:
                 out.append(line)
-            elif key not in placed and values[key] is not None:
+            elif key not in placed and wanted[key] is not None:
                 placed.add(key)
-                out.append(f"{key}={values[key]}\n")
+                out.append(f"{key}={wanted[key]}\n")
         if out and not out[-1].endswith("\n"):
             out[-1] += "\n"
-        out.extend(f"{key}={value}\n" for key, value in values.items() if value is not None and key not in placed)
+        out.extend(f"{key}={value}\n" for key, value in wanted.items() if value is not None and key not in placed)
         write_atomic(server_env, "".join(out).encode("utf-8"))

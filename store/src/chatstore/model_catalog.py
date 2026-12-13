@@ -113,6 +113,21 @@ def fits(e: CatalogEntry, ram_bytes: float) -> bool:
     return e.bytes <= 0.55 * ram_bytes
 
 
+TIGHT_SHARE = 0.70  # a model plus its context caches may take up to this share of memory and still be used (change-model.md 3.4)
+BANDS = ("good", "tight", "too-big")
+
+
+def fit_band(size_bytes: int, ram_bytes: float) -> str:
+    """How a model of this size sits in this much memory (the twin of fitBand in desktop/firstrun/choose.js).
+
+    good     at most 55% of memory: the only band a model can be SUGGESTED from
+    tight    the bytes plus CACHE_ALLOWANCE at most 70% of memory: it can be chosen and used, replies may be slow
+    too-big  above that: it can be neither downloaded nor switched to"""
+    if size_bytes <= 0.55 * ram_bytes:
+        return "good"
+    return "tight" if size_bytes + CACHE_ALLOWANCE <= TIGHT_SHARE * ram_bytes else "too-big"
+
+
 def has_room(e: CatalogEntry, free_disk_bytes: float, already_have: int = 0) -> bool:
     """True when there is room for what is still to download plus the 2 GB margin."""
     return free_disk_bytes >= (e.bytes - already_have) + MARGIN
@@ -152,6 +167,11 @@ def _reading(value: object, allow_zero: bool) -> bool:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         return False
     return value >= 0 if allow_zero else value > 0
+
+
+def usable_reading(value: object, allow_zero: bool) -> bool:
+    """A usable measurement (see _reading): public for the switch's memory and disk checks."""
+    return _reading(value, allow_zero)
 
 
 def choose(ram_bytes: float | None, free_disk_bytes: float | None, have_bytes: dict[str, int] | None = None, arch: str | None = None) -> Choice:

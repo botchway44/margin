@@ -43,6 +43,17 @@ function fits(entry, ramBytes) {
 	return entry.bytes <= 0.55 * ramBytes;
 }
 
+const TIGHT_SHARE = 0.7; // a model plus its context caches may take up to this share of memory and still be used (change-model.md 3.4)
+
+/**
+ * How a model of this many bytes sits in this much memory (the twin of fit_band in store/src/chatstore/model_catalog.py):
+ * 'good' (at most 55%: the only band a model can be SUGGESTED from), 'tight' (bytes + CACHE_ALLOWANCE at most 70%: usable, replies may be slow) or 'too-big'.
+ */
+function fitBand(sizeBytes, ramBytes) {
+	if (sizeBytes <= 0.55 * ramBytes) return 'good';
+	return sizeBytes + CACHE_ALLOWANCE <= TIGHT_SHARE * ramBytes ? 'tight' : 'too-big';
+}
+
 /** True when there is room for what is still to download plus the 2 GB margin, accounting for bytes already downloaded. */
 function hasRoom(entry, freeDiskBytes, alreadyHaveBytes = 0) {
 	return freeDiskBytes >= (entry.bytes - alreadyHaveBytes) + MARGIN;
@@ -112,4 +123,4 @@ function choose({ ramBytes, freeDiskBytes, haveBytes = {}, arch } = {}) {
 	};
 }
 
-module.exports = { CATALOG, GB, MARGIN, entryById, fits, hasRoom, contextFor, wantsSummary, choose };
+module.exports = { CATALOG, GB, MARGIN, entryById, fits, fitBand, hasRoom, contextFor, wantsSummary, choose };

@@ -181,3 +181,13 @@ test('an unknown chip is never assumed to be Apple silicon', () => {
 	}
 	assert.equal(choose({ ramBytes: 16 * GB, freeDiskBytes: 500 * GB }).reason, 'unreadable');
 });
+
+test('fitBand: good up to 55% of memory, tight up to 70% with the cache allowance, too big above (change-model.md 3.4)', () => {
+	const { fitBand } = require('../firstrun/choose');
+	assert.equal(fitBand(0.55 * 16 * GB, 16 * GB), 'good');
+	assert.equal(fitBand(0.55 * 16 * GB + 1, 16 * GB), 'tight');
+	assert.equal(fitBand(0.7 * 16 * GB - 2e9, 16 * GB), 'tight');
+	assert.equal(fitBand(0.7 * 16 * GB - 2e9 + 1, 16 * GB), 'too-big');
+	assert.equal(fitBand(32.9e9, 48 * GB), 'tight'); // the maintainer's Qwen4 35B A3B on a 48 GiB Mac stays usable
+	assert.equal(fitBand(40e9, 48 * GB), 'too-big');
+});
