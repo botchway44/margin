@@ -28,7 +28,7 @@ import re
 import threading
 import time
 from collections.abc import Callable, Collection
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 BLOCKED, ASK, ALLOW = "blocked", "ask", "allow"
@@ -67,6 +67,7 @@ class Entry:
     groups: dict[str, str] = field(default_factory=dict)
     tools: dict[str, str] = field(default_factory=dict)
     known: dict[str, str] = field(default_factory=dict)
+    own: frozenset[str] = field(default=frozenset(), compare=False)  # tools with their OWN level (never stored: the connector declares them, see `declare`)
 
     def to_json(self) -> dict:
         return {"defaults": self.defaults, "groups": dict(self.groups), "tools": dict(self.tools), "known": dict(self.known)}
@@ -117,12 +118,16 @@ class ConnectorPermissions:
         self._damaged = False
         self._copy_kept = False  # a copy of the damaged file exists beside it (so the message may say so)
         self._strict: set[str] = set()  # sources whose default is "everything asks", even with no entry yet (a connector declares it)
+        self._own: dict[str, frozenset[str]] = {}  # tools a connector gives a level of their own (the signed-in browser's "run code"): Needs approval unless chosen, and Blocked when the group is
         self._reads: dict[str, frozenset[str]] = {}  # tools a connector declares as `reads` for PERMISSIONS ONLY (its tool labels, and so every signature, are untouched)
 
-    def declare(self, source_id: str, reads: Collection[str] = (), strict: bool = False) -> None:
-        """What a connector says about itself, set once when the store starts: which of its tools count as `reads` here, and whether it starts strict."""
+    def declare(self, source_id: str, reads: Collection[str] = (), strict: bool = False, own: Collection[str] = ()) -> None:
+        """What a connector says about itself, set once when the store starts: which of its tools count as `reads` here, whether it starts strict,
+        and which tools have a level of their own (`effective`): they ask until the person chooses, and are Blocked when their group is."""
         if reads:
             self._reads[source_id] = frozenset(reads)
+        if own:
+            self._own[source_id] = frozenset(own)
         if strict:
             self._strict.add(source_id)
 
@@ -131,6 +136,12 @@ class ConnectorPermissions:
         return "yes" if tool in self._reads.get(source_id, frozenset()) else read_label
 
     def _entry(self, entries: dict[str, Entry], source_id: str) -> Entry:
+        """The entry in force for a source, with the tools that have a level of their own marked on it (that mark is never written)."""
+        entry = self._stored_entry(entries, source_id)
+        own = self._own.get(source_id, frozenset())
+        return replace(entry, own=own) if own else entry
+
+    def _stored_entry(self, entries: dict[str, Entry], source_id: str) -> Entry:
         """The entry in force for a source. A strict source ALWAYS uses the strict default, whatever an older file stored (main wrote
         `defaults: "added"` for every source it listed, and under "added" reads default to Allow). A file from before reading was its own
         level (a declared read still classed `changes`, or no class at all) held ONE setting for every tool, `groups.changes`: reading
@@ -260,13 +271,13 @@ class ConnectorPermissions:
             if new_groups and not known:
                 raise PermissionsError("This connector's tools could not be listed just now, so a whole group cannot be changed. Try again in a moment.")
             merged_groups = {**entry.groups, **new_groups}
-            merged_tools = {n: s for n, s in entry.tools.items() if not (n in known and group_of(known[n]) in new_groups)}
+            merged_tools = {n: s for n, s in entry.tools.items() if n in entry.own or not (n in known and group_of(known[n]) in new_groups)}  # a tool with its own level keeps it
             merged_tools.update(new_tools)
             if len(merged_tools) > MAX_TOOLS_PER_CONNECTOR:
                 raise PermissionsError("Too many tools were changed at once.")
             if source_id not in entries and len(entries) >= MAX_CONNECTORS:
                 raise PermissionsError("Too many connectors have settings.")
-            saved = Entry(entry.defaults, merged_groups, merged_tools, _known_of(known) or entry.known)
+            saved = Entry(entry.defaults, merged_groups, merged_tools, _known_of(known) or entry.known)  # `own` is never stored
             self._write({**entries, source_id: saved})
             return saved
 
@@ -314,16 +325,21 @@ def _known_of(labels: dict[str, str]) -> dict[str, str]:
 
 
 def effective(entry: Entry, tool: str, read_label: str) -> str:
+    group = group_of(read_label)
+    if tool in entry.own:
+        # a tool with a level of its own (running code as the person): Blocked when its group is, else what the person chose for it, else ask. It never follows an "Always allow" of the group.
+        if (entry.groups.get(group) or default_setting(group, entry.defaults)) == BLOCKED:
+            return BLOCKED
+        return entry.tools.get(tool) or ASK
     own = entry.tools.get(tool)
     if own is not None:
         return own
-    group = group_of(read_label)
     return entry.groups.get(group) or default_setting(group, entry.defaults)
 
 
 def group_setting(entry: Entry, labels: Collection[tuple[str, str]], group: str) -> str | None:
     """The one setting every tool of the group has, or None ("Mixed") when they differ, or None for an empty group."""
-    seen = {effective(entry, name, label) for name, label in labels if group_of(label) == group}
+    seen = {effective(entry, name, label) for name, label in labels if group_of(label) == group and name not in entry.own}
     return seen.pop() if len(seen) == 1 else None
 
 
