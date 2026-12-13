@@ -34,7 +34,10 @@ class ConnectorEntriesStore {
 	messageIsError = $state(false);
 	/** the sign-in dialog and the confirm dialog, shared by both pages (ConnectorDialogs.svelte shows them) */
 	connectOpen = $state(false);
-	reconnect = $state<{ email: string; permissions: GooglePermission[] } | null>(null);
+	reconnect = $state<{ email: string; permissions: GooglePermission[]; add?: GooglePermission } | null>(null);
+	/** the last account the sign-in dialog connected, and how many times it has: a card that asked for a reconnect watches these */
+	connectedEmail = $state('');
+	connectedCount = $state(0);
 	confirm = $state<Confirm | null>(null);
 	stepsOpen = $state(false);
 	fileInput = $state<HTMLInputElement | null>(null);
@@ -133,12 +136,15 @@ class ConnectorEntriesStore {
 		}
 	}
 
-	startConnect(row?: GoogleAccountRow): void {
-		this.reconnect = row ? { email: row.email, permissions: (['gmail', 'calendar', 'drive', 'contacts', 'tasks'] as const).filter((p) => row.scopes.includes(p)) } : null;
+	/** Opens the sign-in dialog: a new account, or `row` again (its current services ticked, plus `add` if given). */
+	startConnect(row?: GoogleAccountRow, options?: { add?: GooglePermission }): void {
+		this.reconnect = row ? { add: options?.add, email: row.email, permissions: (['gmail', 'calendar', 'drive', 'contacts', 'tasks'] as const).filter((p) => row.scopes.includes(p)) } : null;
 		this.connectOpen = true;
 	}
 
 	connected(email: string): void {
+		this.connectedEmail = email;
+		this.connectedCount += 1;
 		this.say(`Connected ${email}.`);
 		void this.refresh(true);
 	}

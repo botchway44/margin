@@ -2,6 +2,7 @@
 	import '../app.css';
 	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
 	import MarkUpHost from '#lib/components/app/annotate/MarkUpHost.svelte';
+	import GoogleSignInHost from '#lib/components/app/connectors/GoogleSignInHost.svelte';
 	import FolderGoneDialog from '#lib/components/app/folder/FolderGoneDialog.svelte';
 	import {
 		DialogConfirmation,
@@ -610,6 +611,8 @@
 	/>
 
 	<FolderGoneDialog />
+
+	<GoogleSignInHost />
 
 	{#if dropImport.isDragOver}
 		<DropImportOverlay />

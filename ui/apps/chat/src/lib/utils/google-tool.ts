@@ -34,6 +34,35 @@ export const PERMISSIONS: { id: GooglePermission; label: string; note: string }[
 	{ id: 'tasks', label: 'Tasks', note: 'Read your tasks' }
 ];
 
+/** A permission's name for a sentence ("Drive"). */
+export function permissionLabel(id: GooglePermission): string {
+	return PERMISSIONS.find((p) => p.id === id)?.label ?? id;
+}
+
+const GOOGLE_ERROR_PREFIX = 'Google error: ';
+/** The tag the store ends a reconnect-able error with: `[reconnect: <email> <service>]`, or `[reconnect: <email>]` for an expired sign-in (store/src/chatstore/google_errors.py). */
+const RECONNECT_TAG = /\[reconnect: ([^\s\]@]+@[^\s\]]+)(?: (gmail|calendar|drive|contacts|tasks))?\]$/;
+
+/**
+ * The account to reconnect (and the one permission it lacks, if any) from a Google tool's ERROR text, or null. Only an error counts, and only the tag
+ * at the very end: text inside a spreadsheet cell or a mail can never show a Reconnect button (the store also defuses the tag inside such text).
+ */
+export function reconnectFromResult(result: string | undefined, isError?: boolean): { email: string; service: GooglePermission | null } | null {
+	if (!result || isError === false) return null;
+
+	const text = result.trim();
+
+	if (!text.startsWith(GOOGLE_ERROR_PREFIX)) return null;
+
+	const found = RECONNECT_TAG.exec(text);
+
+	if (!found) return null;
+
+	const service = PERMISSIONS.find((p) => p.id === found[2])?.id ?? null;
+
+	return { email: found[1], service };
+}
+
 const WORDS: Record<string, string> = { calendar: 'Calendar (read)', contacts: 'Contacts (read)', drive: 'Drive (read)', gmail: 'Gmail (read)', tasks: 'Tasks (read)' };
 
 /** The permissions an account has, in plain words. */

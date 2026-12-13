@@ -415,7 +415,7 @@ class GoogleAccounts:
         if connected[email]["needsReconnect"]:
             raise GoogleError(f"{email} needs reconnecting: the person has to sign in to Google again in Settings > Connectors", reconnect=email)
         if scope is not None and scope not in connected[email]["scopes"]:
-            raise GoogleError(f"this account did not allow {SERVICE_LABELS[scope]}: reconnect it and tick it ({email})")
+            raise GoogleError(f"this account did not allow {SERVICE_LABELS[scope]}: reconnect it and tick it ({email})", reconnect=email, service=scope)
         return email
 
     # ---- the tools -------------------------------------------------------------------------------
