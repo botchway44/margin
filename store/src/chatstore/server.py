@@ -27,7 +27,8 @@
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
     GET  /api/ui-token   the per-start page token (only to an allowed UI origin); disconnect|tool|client|client/remove need it as x-margin-ui
     GET  /api/google/accounts | POST /api/google/exchange|disconnect|tool|client|client/remove   the connected Google accounts (email, scopes, needsReconnect: never a token) and
-                          the read-only Gmail/Calendar tools (google.py). exchange needs the desktop app's pairing token (x-bridge-token); client takes the Google client JSON file
+                          the Gmail, Calendar and other Google tools (google.py): they read, and the one change is cells of a Sheet (sheets_update, body {tool, args, convId}), which only PREPARES a change. exchange needs the desktop app's pairing token (x-bridge-token); client takes the Google client JSON file
+    GET  /api/changes/<id> | POST /api/changes/approve {id, digest, signature}|deny {id}|undo {id}   a prepared change waiting for approval (changes.py, changes_routes.py): approve needs the desktop app's pairing token AND its signature; the rest need x-margin-ui
     GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
     POST /api/shell/run {command, timeout?, once?} with x-margin-ui and x-conversation-id -> {exit_code, output, timed_out, fence_refused, seconds}   one shell command inside the fence (shell_routes.py; 503 when the fence is not usable, never an unfenced run)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
@@ -103,7 +104,9 @@ from .bridge import POLL_SECONDS, BridgeError, SignedInBrowser
 from .connectors import permissions_routes
 from .connectors.health import HealthChecker
 from .connectors.permissions import BLOCKED, MAX_BODY as permissions_MAX_BODY, ConnectorPermissions
-from .google import MAX_CLIENT_FILE, GoogleAccounts, GoogleError
+from . import changes_routes
+from .changes import ChangeBook
+from .google import CHANGE_TOOLS, MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
 from . import catchup_routes, downloads_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tasks_routes, tree_routes, updates_routes, workspace_routes
 from .node_writer import NodeWriter, local_of, make_writer
@@ -195,6 +198,7 @@ def make_server(
     downloads: DownloadManager | None = None,
     tree_background: bool = True,
     small_lane: SmallLane | None = None,
+    changes: ChangeBook | None = None,
 ) -> StoreHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -306,6 +310,37 @@ def make_server(
                 return False
             self._send(403, {"error": TOKEN_MESSAGE})
             return True
+
+        def _caller(self) -> tuple[bool, bool]:
+            """(the page, the desktop app): the page token matches, and the pairing token the desktop app sent matches. Neither answers 403 here; the route decides."""
+            page = token_matches(self.headers.get(TOKEN_HEADER), ui_token)
+            desktop = False
+            token = self.headers.get("x-bridge-token")
+            if token is not None and bridge is not None:
+                try:
+                    bridge.check(token)
+                    desktop = True
+                except BridgeError:
+                    pass
+            return page, desktop
+
+        def _changes_post(self, action: str) -> None:
+            """POST /api/changes/approve|deny|undo (changes_routes.py). Approving needs the desktop app's pairing token and its signature."""
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                length = int(self.headers.get("content-length", 0))
+            except ValueError:
+                length = -1
+            if length < 0 or length > changes_routes.MAX_BODY:
+                return self._refuse_unread(413, {"error": "That request is too big."}, length)
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:
+                body = None
+            if not isinstance(body, dict):
+                return self._send(400, {"error": "send a JSON object"})
+            self._send(*changes_routes.post(changes, scheduler.approver.verify_change if scheduler else None, action, body, *self._caller()))
 
         def _own_name(self) -> bool:
             """Only a request addressed to this server by its own name (127.0.0.1 or localhost) is answered. A web page
@@ -445,6 +480,8 @@ def make_server(
                 return self._send(*catchup_routes.get(scheduler, parts))
             if parts == ["api", "tasks"]:
                 return self._send(*tasks_routes.get(scheduler.tasks if scheduler else None, url.query))
+            if len(parts) == 3 and parts[:2] == ["api", "changes"]:
+                return self._send(*changes_routes.get(changes, parts[2], *self._caller()))
             if parts == ["api", "google", "client"]:
                 if google is None:
                     return self._send(404, {"error": "Google accounts are not enabled"})
@@ -598,6 +635,8 @@ def make_server(
                 return self._shell_jobs("POST", parts, "")
             if parts == ["api", "browser", "run"]:
                 return self._headless()
+            if len(parts) == 3 and parts[:2] == ["api", "changes"] and parts[2] in ("approve", "deny", "undo"):
+                return self._changes_post(parts[2])
             if len(parts) == 3 and parts[:2] == ["api", "google"] and parts[2] in ("exchange", "disconnect", "tool", "client"):
                 return self._google_post(parts[2])
             if parts == ["api", "google", "client", "remove"]:
@@ -1181,9 +1220,11 @@ def make_server(
                 if action == "disconnect":
                     return self._send(200, {"disconnected": google.disconnect(body.get("email"))})
                 args = body.get("args")
-                if permissions is not None and action == "tool" and permissions.setting(GOOGLE_SOURCE, str(body.get("tool", "")), "yes") == BLOCKED:
-                    return self._send(403, {"error": f"'{str(body.get('tool', ''))[:60]}' is blocked in Connectors, so the assistant cannot use it. Unblock it there to use it again."})
-                text = google.run_tool(str(body.get("tool", "")), args if isinstance(args, dict) else {})
+                tool = str(body.get("tool", ""))
+                if permissions is not None and action == "tool" and permissions.setting(GOOGLE_SOURCE, tool, "no" if tool in CHANGE_TOOLS else "yes") == BLOCKED:  # a change tool is "changes", not "reads"
+                    return self._send(403, {"error": f"'{tool[:60]}' is blocked in Connectors, so the assistant cannot use it. Unblock it there to use it again."})
+                conv = body.get("convId")  # the chat the call came from (a change card belongs to it); a job never goes through this route
+                text = google.run_tool(tool, args if isinstance(args, dict) else {}, conversation=conv if isinstance(conv, str) and SAFE_ID.fullmatch(conv) else None)
                 return self._send(200, {"text": text})
             except BridgeError as error:
                 return self._send(403, {"error": str(error)})
@@ -1634,6 +1675,8 @@ def main() -> None:
     prefs_book = Prefs(Path(args.prefs_file))
     google = GoogleAccounts()  # tokens in the macOS Keychain (memory only where there is no `security`)
     permissions = ConnectorPermissions(Path(args.prefs_file).parent / "connector-permissions.json")
+    changes = ChangeBook({"google": google.sheets_write}, lambda connector, tool: permissions.setting(connector, tool, "no"))  # prepared changes wait here for the desktop app's signed approval (changes.py)
+    google.sheets_write.book = changes
     own_ports = frozenset({8123, 8124, args.port, urlparse(args.agent_url).port or 0})  # an outside tool server can never be pointed at Margin itself
     if not args.no_schedule:
         from .agent_run import AgentRunner
@@ -1648,7 +1691,7 @@ def main() -> None:
 
         connectors = default_registry(sandbox=sandbox, headless=headless, signed_in=bridge, google=google)  # the one place that wires services to connectors
         for connector in connectors.all():  # what a connector says about its own permissions (which tools only read, whether it starts strict)
-            permissions.declare(connector.id, connector.permission_reads, connector.strict_default, connector.permission_own)
+            permissions.declare(connector.id, connector.permission_reads, connector.strict_default, connector.permission_own, connector.permission_no_allow)
         from .privacy import ToolPrivacy, configure
         from .toolsources import BuiltInSources, ToolCatalog
         from .toolsources.mcp import McpSources
@@ -1713,6 +1756,7 @@ def main() -> None:
         health=HealthChecker(google, prefs_book.all, own_ports),
         permissions=permissions,
         small_lane=lane,
+        changes=changes,
     )
     if started["reason"] == "restarted-after-crash" and scheduler is not None and scheduler.updates is not None and server_watcher.status().installed:
         scheduler.updates.add("watcher", "Background watcher", "The store restarted itself",

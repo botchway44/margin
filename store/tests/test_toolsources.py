@@ -70,7 +70,7 @@ def test_built_in_tools_are_listed_with_an_id_a_label_and_a_hash_that_ignores_th
     assert opened.read_only == "no"  # the web can click and fill in forms
     assert opened.basis == {"builtin": "web", "name": "browser_open", "contract": "1"}
     assert opened.hash == tool_hash({"builtin": "web", "name": "browser_open", "contract": "1"})
-    assert catalog.listing("google").tools and all(t.read_only == "yes" for t in catalog.listing("google").tools)
+    assert catalog.listing("google").tools and all(t.read_only == ("no" if t.name == "sheets_update" else "yes") for t in catalog.listing("google").tools)
     assert [t.name for t in catalog.listing("memory").tools] == ["update_notes"]
 
 
@@ -143,7 +143,7 @@ def test_a_made_up_source_shows_up_in_the_catalog_and_both_routes(tmp_path):
         status, tools = send("/api/tool-sources/tickets/tools")
         assert status == 200 and tools["ok"] is True
         assert [t["id"] for t in tools["tools"]] == ["tickets/list_tickets", "tickets/close_ticket"]
-        assert tools["tools"][0] == {"id": "tickets/list_tickets", "name": "list_tickets", "title": "List tickets", "description": "Lists the open tickets in a queue.", "readOnly": "no", "blocked": False}
+        assert tools["tools"][0] == {"id": "tickets/list_tickets", "name": "list_tickets", "title": "List tickets", "description": "Lists the open tickets in a queue.", "readOnly": "no", "blocked": False, "chatOnly": False}
         assert send("/api/tool-sources/nothing/tools")[0] == 404
         assert send("/api/tool-sources")[1]["sources"][-1]["toolCount"] == 2  # known after the first listing
     finally:

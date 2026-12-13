@@ -1,4 +1,6 @@
 'use strict';
+// Also here: CHANGE APPROVAL (approveChange): a prepared Google Sheets change is fetched from the store, checked against its digest
+// (schedule/change-approval.js), shown in a native dialog, signed and sent back. Plan: docs/plans/google-sheets-write.md.
 // Scheduled jobs, the desktop app's part (the jobs themselves live in the chat store, store/src/chatstore/schedule.py):
 //   1. APPROVAL. A job the model made runs only after the person approves it, and the store accepts only an approval signed
 //      with this app's key. The private key is made here, kept encrypted with the macOS Keychain (safeStorage) and never sent
@@ -16,6 +18,7 @@ const { createNotifier } = require('../notify');
 const { buildLink } = require('../deeplink');
 const { approvalDialog, answerOf } = require('./approval-text');
 const { fingerprintV2, isV2 } = require('./toolsigning');
+const { digestOf, changeDialog } = require('./change-approval');
 
 const { KEY_FILE, KEY_CHANGED_NOTE, oldKeyDirs, migrateKey, keyDecision, keyChangedDialog } = require('./key-migration');
 
@@ -65,7 +68,7 @@ function fingerprintOf(job, connectors) {
 }
 const MAX_DETAIL = 4000; // the longest prompt a job can have
 
-function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, electron = require('electron'), pollMs = 30000, fetchImpl = fetch, oldKeyDirs: oldDirsOption }) {
+function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, electron = require('electron'), pollMs = 30000, fetchImpl = fetch, oldKeyDirs: oldDirsOption, token = () => null, pairRetryMs = 3500 }) {
 	const { safeStorage, Notification, dialog, app } = electron;
 	const state = { registered: false, mismatch: false, keyError: null, unread: 0 };
 	const shown = new Set();
@@ -80,9 +83,10 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 	let stopped = false;
 
 	const ask = async (method, route, body) => {
+		const paired = route.startsWith('/api/changes/') && token(); // a prepared change is shown and approved only to the app itself (the store's pairing token)
 		const response = await fetchImpl(`${storeUrl}${route}`, {
 			method,
-			headers: body ? { 'content-type': 'application/json' } : undefined,
+			headers: body || paired ? { ...(body ? { 'content-type': 'application/json' } : {}), ...(paired ? { 'x-bridge-token': paired } : {}) } : undefined,
 			body: body ? JSON.stringify(body) : undefined,
 			signal: AbortSignal.timeout(5000)
 		});
@@ -249,6 +253,73 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 		return { ok: true, job: reply.job };
 	}
 
+	/** The store knows the app's pairing token only after the signed-in bridge said hello, which can lag a moment after a store restart. */
+	const askPaired = async (method, route, body) => {
+		try {
+			return await ask(method, route, body);
+		} catch (error) {
+			if (!/bridge token/.test(String(error.message))) throw error;
+			await new Promise((resolve) => setTimeout(resolve, pairRetryMs));
+
+			return ask(method, route, body);
+		}
+	};
+
+	/** Show a prepared change as the store has it, and sign only if the person presses Approve. Nothing the page says is used: the id is the only input.
+	 *  The digest is computed here from the record fetched here; the same record builds the dialog. The store checks the signature, the digest, that the
+	 *  change is still waiting, the permission, and that every cell is unchanged, and writes once. A refusal is never retried. */
+	const changesInFlight = new Map(); // one dialog per change: a second request for the same id gets the same answer
+
+	function approveChange(id) {
+		if (typeof id !== 'string') return Promise.resolve({ ok: false, error: 'a change id is needed' });
+
+		if (changesInFlight.has(id)) return changesInFlight.get(id);
+
+		const pending = approveChangeOnce(id).finally(() => changesInFlight.delete(id));
+
+		changesInFlight.set(id, pending);
+
+		return pending;
+	}
+
+	async function approveChangeOnce(id) {
+		if (!(await register())) {
+			if (!state.mismatch) return { ok: false, error: state.keyError || 'the chat store is not reachable' };
+
+			const replaced = await replaceKey();
+
+			if (!replaced.ok) return replaced;
+		}
+
+		let record;
+		let digest;
+		let dialogInfo;
+
+		try {
+			record = (await askPaired('GET', `/api/changes/${encodeURIComponent(id)}`)).change;
+			digest = digestOf(record); // from this record: not from the store's claim, not from the page
+			dialogInfo = changeDialog(record);
+		} catch (error) {
+			return { ok: false, error: String(error.message || error) };
+		}
+
+		if (record.state !== 'waiting' || record.id !== id) return { ok: false, error: record.state === 'waiting' ? 'the store sent another change than the one asked for' : 'This change was already handled.', change: record };
+
+		const answer = confirm
+			? await confirm(dialogInfo)
+			: answerOf((await dialog.showMessageBox(parent && parent(), { type: 'question', buttons: dialogInfo.buttons, defaultId: dialogInfo.defaultId, cancelId: dialogInfo.cancelId, message: dialogInfo.message, detail: dialogInfo.detail })).response);
+
+		if (answer !== true && answer !== 'approve') return { ok: false, cancelled: true };
+
+		try {
+			const reply = await askPaired('POST', '/api/changes/approve', { id, digest, signature: sign(`llama-ui-lab change v1:${id}:${digest}`) });
+
+			return { ok: true, change: reply.change };
+		} catch (error) {
+			return { ok: false, error: String(error.message || error) };
+		}
+	}
+
 	function showUpdate(item) {
 		const record = notifier.notify({ title: item.title, body: `${item.jobName}: ${item.body}`.slice(0, 240), silent: !item.urgent, link: buildLink({ id: item.id, job: item.job, run: item.run, task: item.task }), bounce: item.urgent });
 
@@ -303,6 +374,7 @@ function createScheduleController({ keyDir, storeUrl, parent, onLog = () => {}, 
 
 	async function run(action, args) {
 		if (action === 'approve') return approve(args.id);
+		if (action === 'approve-change') return approveChange(args.id);
 		if (action === 'replace-key') return state.mismatch && loadKey() ? replaceKey() : { ok: false, error: 'the approval key has not changed' };
 		if (action === 'poll') return { ok: true, ...(await poll()) };
 		if (action === 'status') return { ok: true, ...state, publicKey: publicHex };

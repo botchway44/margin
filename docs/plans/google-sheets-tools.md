@@ -161,11 +161,11 @@ Design:
 - Jobs: the hand-over note says "Reconnect <email> with Drive" and links to `/connectors/google`; it already opens a chat per AGENTS.md section 4 rules.
 - The expired-sign-in errors (`google.py:352, 357, 372, 414`) get the same tag without a service (`[reconnect: ana@example.com]`), so the same card shows **Reconnect** for them.
 
-## 5. Writes (not in slice 1; for the owner to decide)
+## 5. Writes (decided and planned in [google-sheets-write.md](google-sheets-write.md); store and desktop built in slice 3a)
 
 A write phase would be the equivalent of Codex's update-cell tool:
 
-- **Tool:** `sheets_update {account, id, tab | sheetId, cells: [{a1, value}] (max 50), reason}`. Tab by name or numeric sheetId (stable across renames, per the concepts page). Values written as `USER_ENTERED` only if the owner wants formulas typed like a person; `RAW` by default.
+- **Tool:** `sheets_update {account, id, tab | sheetId, cells: [{a1, value}] (max 10 in the built version), reason}`. Tab by name or numeric sheetId (stable across renames, per the concepts page). Values are written `RAW` always (decided in google-sheets-write.md: no formulas, undo included).
 - **Scope:** `spreadsheets` (read and write all spreadsheets; "Sensitive", https://developers.google.com/workspace/sheets/api/scopes). It would be a sixth, separate per-account service ("Sheets: edit"), off by default, so a reconnect is needed only by accounts that want writes. `drive.readonly` cannot write.
 - **Approval card per call**, in the chat, before anything is sent: the spreadsheet title, the tab, each cell's A1 address with its CURRENT value (read live right before) and the NEW value, Approve and Deny. The model cannot press it (same rule as `ScheduleApproveCard`). On approve, the store re-reads the cells; if any changed since the card was shown, it refuses and shows the new values.
 - **Undo:** the store keeps the old values of the last 20 writes per chat in memory; the card turns into "Written. Undo" which writes the old values back (with its own confirmation if the cells changed since).

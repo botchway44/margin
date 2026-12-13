@@ -37,9 +37,10 @@ test('the consent URL has every required parameter and only the ticked scopes', 
 	});
 	assert.equal(new URL(buildAuthUrl({ clientId: CLIENT, redirectUri: 'http://127.0.0.1:1/', scopes: ['calendar', 'gmail'], state: 's', challenge: 'c' })).searchParams.has('login_hint'), false);
 	assert.deepEqual(scopeList(['gmail', 'calendar', 'drive', 'contacts', 'tasks', 'evil']), ['openid', 'email', ...['gmail', 'calendar', 'drive', 'contacts', 'tasks'].map((n) => `https://www.googleapis.com/auth/${n}.readonly`)]);
+	assert.deepEqual(scopeList(['sheets_edit']), ['openid', 'email', 'https://www.googleapis.com/auth/spreadsheets']); // the one edit scope, only when asked for by name
 	assert.deepEqual(scopeList(['calendar']), ['openid', 'email', 'https://www.googleapis.com/auth/calendar.readonly']);
 	assert.throws(() => scopeList([]), /at least one permission/);
-	assert.throws(() => scopeList(['drive.file', 'https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/drive']), /at least one permission/); // nothing outside the five read-only scopes
+	assert.throws(() => scopeList(['drive.file', 'https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/drive']), /at least one permission/); // nothing outside the five read-only and the one edit scope scopes
 });
 
 test('the loopback server answers one request with the right state, then closes', async () => {

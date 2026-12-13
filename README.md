@@ -14,7 +14,7 @@ Margin is a local-first agent harness for your Mac. It gives you chat, tools, a 
 - **Group work in Projects.** A project holds chats and attached folders. Deleting a project keeps its chats.
 - **Mark up and annotate.** Draw on an image, a web page or a PDF, or add notes to a text file, then send the result to the model.
 - **Use a browser beside the chat.** A side-panel browser the model can use, with a hidden browser in a container for pages nobody needs to watch. Computer control of Mac apps is off by default.
-- **Connect Google, read-only.** Gmail, Calendar, Drive (including every tab of a Google Sheet), Contacts and Tasks, with a Google client you create yourself.
+- **Connect Google.** Read-only by default; Sheets cells can be changed only after you approve each change in a window on your Mac. Gmail, Calendar, Drive (including every tab of a Google Sheet), Contacts and Tasks, with a Google client you create yourself.
 - **Watch the parts.** The Systems page shows the model, the store and the optional services with a status dot and a chart of model activity over a date range you pick.
 - **Search the web and run code in a sandbox.** Web search works through a local SearXNG container, a Brave key you save, or DuckDuckGo. Only SearXNG and the code sandbox need a container (OrbStack or Docker).
 

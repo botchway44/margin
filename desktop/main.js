@@ -610,7 +610,7 @@ if (!single) {
 
 	app.whenReady().then(async () => {
 		computerControl = createComputerController({ parent: () => win, onLog: (line) => log(line), onStateChange: () => buildMenu() });
-		scheduleJobs = createScheduleController({ keyDir: app.getPath('userData'), storeUrl: STORE_URL, parent: () => win, onLog: (line) => log(line) });
+		scheduleJobs = createScheduleController({ keyDir: app.getPath('userData'), storeUrl: STORE_URL, parent: () => win, onLog: (line) => log(line), token: () => signedInBridge?.token() });
 		scheduleJobs.start();
 		signedInBridge = createSignedInBridge({ storeUrl: STORE_URL, browser: agentBrowser, onLog: (line) => log(line) });
 		signedInBridge.start();

@@ -102,7 +102,7 @@ class ToolCatalog:
         listing = self.listing(source_id)
         return {"ok": listing.ok, "reason": listing.reason, "skipped": listing.skipped,
                 "tools": [{"id": tool_id(source.id, t.name), "name": t.name, "title": t.title, "description": t.description, "readOnly": t.read_only,
-                           "blocked": self.blocked(source.id, t)} for t in listing.tools]}
+                           "blocked": self.blocked(source.id, t), "chatOnly": t.name in source.chat_only} for t in listing.tools]}
 
     def suggest(self, text: object, limit: object = SUGGEST_LIMIT) -> dict:
         """The tools whose words best match `text` (BM25 over name, title, description and the source's name), at most `limit`
@@ -118,7 +118,7 @@ class ToolCatalog:
             if not listing.ok:
                 unreachable.append({"sourceId": source.id, "reason": listing.reason})
             for tool in listing.tools:
-                if self.blocked(source.id, tool):  # a Blocked tool is never suggested: it cannot be given to a task
+                if self.blocked(source.id, tool) or tool.name in source.chat_only:  # a Blocked tool is never suggested: it cannot be given to a task (nor can one that works in a chat only)
                     continue
                 n = len(pages)
                 pages[n] = [(tool.name.replace("_", " "), 3.0), (tool.title, 2.0), (tool.description, 1.0), (source.label, 1.0)]

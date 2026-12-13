@@ -15,7 +15,9 @@ const SCOPES = {
 	calendar: 'https://www.googleapis.com/auth/calendar.readonly',
 	drive: 'https://www.googleapis.com/auth/drive.readonly',
 	contacts: 'https://www.googleapis.com/auth/contacts.readonly',
-	tasks: 'https://www.googleapis.com/auth/tasks.readonly'
+	tasks: 'https://www.googleapis.com/auth/tasks.readonly',
+	// Off by default; the only scope here that can change a person's data (sheets_update, after a native approval).
+	sheets_edit: 'https://www.googleapis.com/auth/spreadsheets'
 };
 const TIMEOUT_MS = 5 * 60 * 1000;
 

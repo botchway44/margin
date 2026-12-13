@@ -1,0 +1,230 @@
+[
+ {
+  "label": "one text cell",
+  "change": {
+   "id": "c-0123456789ab",
+   "connector": "google",
+   "account": "ana@example.com",
+   "kind": "write",
+   "mode": "RAW",
+   "created": 1800000000,
+   "expires": 1800000600,
+   "undoOf": "",
+   "target": {
+    "spreadsheetId": "1AbCdEf",
+    "sheetId": 0,
+    "spreadsheetTitle": "Hiring tracker 2026",
+    "tabTitle": "Full time",
+    "ownerNote": ""
+   },
+   "cells": [
+    {
+     "a1": "C296",
+     "before": "Open",
+     "beforeShown": "Open",
+     "after": "Closed"
+    }
+   ]
+  },
+  "canonical": "{\"account\":\"ana@example.com\",\"cells\":[[\"C296\",\"s:Open\",\"s:Closed\"]],\"connector\":\"google\",\"expires\":1800000600,\"id\":\"c-0123456789ab\",\"kind\":\"write\",\"mode\":\"RAW\",\"sheet_id\":0,\"spreadsheet_id\":\"1AbCdEf\",\"tab_title\":\"Full time\",\"v\":1}",
+  "digest": "9a21cb296e762f74396e7964183d22f4dc30e5f6873f6bb90db6311b2e18bf64"
+ },
+ {
+  "label": "numbers, a decimal, a bool and empties",
+  "change": {
+   "id": "c-0123456789ab",
+   "connector": "google",
+   "account": "ana@example.com",
+   "kind": "write",
+   "mode": "RAW",
+   "created": 1800000000,
+   "expires": 1800000600,
+   "undoOf": "",
+   "target": {
+    "spreadsheetId": "1AbCdEf",
+    "sheetId": 0,
+    "spreadsheetTitle": "Hiring tracker 2026",
+    "tabTitle": "Full time",
+    "ownerNote": ""
+   },
+   "cells": [
+    {
+     "a1": "A1",
+     "before": 1200,
+     "beforeShown": "1200",
+     "after": 1300
+    },
+    {
+     "a1": "B2",
+     "before": 12.5,
+     "beforeShown": "12.5",
+     "after": 0.0001
+    },
+    {
+     "a1": "C3",
+     "before": true,
+     "beforeShown": "True",
+     "after": false
+    },
+    {
+     "a1": "D4",
+     "before": "",
+     "beforeShown": "",
+     "after": "x"
+    },
+    {
+     "a1": "E5",
+     "before": "y",
+     "beforeShown": "y",
+     "after": ""
+    },
+    {
+     "a1": "F6",
+     "before": -7,
+     "beforeShown": "-7",
+     "after": 123456789012345
+    }
+   ]
+  },
+  "canonical": "{\"account\":\"ana@example.com\",\"cells\":[[\"A1\",\"n:1200\",\"n:1300\"],[\"B2\",\"n:12.5\",\"n:0.0001\"],[\"C3\",\"b:true\",\"b:false\"],[\"D4\",\"s:\",\"s:x\"],[\"E5\",\"s:y\",\"s:\"],[\"F6\",\"n:-7\",\"n:123456789012345\"]],\"connector\":\"google\",\"expires\":1800000600,\"id\":\"c-0123456789ab\",\"kind\":\"write\",\"mode\":\"RAW\",\"sheet_id\":0,\"spreadsheet_id\":\"1AbCdEf\",\"tab_title\":\"Full time\",\"v\":1}",
+  "digest": "00b52ec733bcbed73e97922ce77113c8eb9b72f35ac1684aacdd528f5b697035"
+ },
+ {
+  "label": "a number and the text that looks like it are different",
+  "change": {
+   "id": "c-0123456789ab",
+   "connector": "google",
+   "account": "ana@example.com",
+   "kind": "write",
+   "mode": "RAW",
+   "created": 1800000000,
+   "expires": 1800000600,
+   "undoOf": "",
+   "target": {
+    "spreadsheetId": "1AbCdEf",
+    "sheetId": 0,
+    "spreadsheetTitle": "Hiring tracker 2026",
+    "tabTitle": "Full time",
+    "ownerNote": ""
+   },
+   "cells": [
+    {
+     "a1": "A1",
+     "before": "1",
+     "beforeShown": "1",
+     "after": 1
+    },
+    {
+     "a1": "A2",
+     "before": 1,
+     "beforeShown": "1",
+     "after": "1"
+    },
+    {
+     "a1": "A3",
+     "before": true,
+     "beforeShown": "True",
+     "after": 1
+    }
+   ]
+  },
+  "canonical": "{\"account\":\"ana@example.com\",\"cells\":[[\"A1\",\"s:1\",\"n:1\"],[\"A2\",\"n:1\",\"s:1\"],[\"A3\",\"b:true\",\"n:1\"]],\"connector\":\"google\",\"expires\":1800000600,\"id\":\"c-0123456789ab\",\"kind\":\"write\",\"mode\":\"RAW\",\"sheet_id\":0,\"spreadsheet_id\":\"1AbCdEf\",\"tab_title\":\"Full time\",\"v\":1}",
+  "digest": "898b167f71f88ef23256c50bdfcad34c21471ecf1cb7cc95c8718559bebad45e"
+ },
+ {
+  "label": "quotes, line breaks, tabs, unicode and an emoji outside the basic plane",
+  "change": {
+   "id": "c-0123456789ab",
+   "connector": "google",
+   "account": "ana@example.com",
+   "kind": "write",
+   "mode": "RAW",
+   "created": 1800000000,
+   "expires": 1800000600,
+   "undoOf": "",
+   "target": {
+    "spreadsheetId": "1AbCdEf",
+    "sheetId": 0,
+    "spreadsheetTitle": "Hiring tracker 2026",
+    "tabTitle": "Full time",
+    "ownerNote": ""
+   },
+   "cells": [
+    {
+     "a1": "A1",
+     "before": "He said \"hi\"\n\tthen left\\",
+     "beforeShown": "He said \"hi\"\n\tthen left\\",
+     "after": "café ü 中文 😀"
+    },
+    {
+     "a1": "A2",
+     "before": "=A1&B1",
+     "beforeShown": "=A1&B1",
+     "after": "tab \u0001 control"
+    }
+   ]
+  },
+  "canonical": "{\"account\":\"ana@example.com\",\"cells\":[[\"A1\",\"s:He said \\\"hi\\\"\\n\\tthen left\\\\\",\"s:café ü 中文 😀\"],[\"A2\",\"s:=A1&B1\",\"s:tab \\u0001 control\"]],\"connector\":\"google\",\"expires\":1800000600,\"id\":\"c-0123456789ab\",\"kind\":\"write\",\"mode\":\"RAW\",\"sheet_id\":0,\"spreadsheet_id\":\"1AbCdEf\",\"tab_title\":\"Full time\",\"v\":1}",
+  "digest": "9eba6b25746678b200562d9ebd026e723cb132b9656b07d05177d55b11c73d0a"
+ },
+ {
+  "label": "an undo that puts a formula back",
+  "change": {
+   "id": "c-0123456789ab",
+   "connector": "google",
+   "account": "ana@example.com",
+   "kind": "undo",
+   "mode": "RAW",
+   "created": 1800000000,
+   "expires": 1800000600,
+   "undoOf": "c-aaaaaaaaaaaa",
+   "target": {
+    "spreadsheetId": "1AbCdEf",
+    "sheetId": 381022,
+    "spreadsheetTitle": "Hiring tracker 2026",
+    "tabTitle": "Jon's data",
+    "ownerNote": ""
+   },
+   "cells": [
+    {
+     "a1": "C296",
+     "before": "Closed",
+     "beforeShown": "Closed",
+     "after": "=A296&B296"
+    }
+   ]
+  },
+  "canonical": "{\"account\":\"ana@example.com\",\"cells\":[[\"C296\",\"s:Closed\",\"s:=A296&B296\"]],\"connector\":\"google\",\"expires\":1800000600,\"id\":\"c-0123456789ab\",\"kind\":\"undo\",\"mode\":\"RAW\",\"sheet_id\":381022,\"spreadsheet_id\":\"1AbCdEf\",\"tab_title\":\"Jon's data\",\"v\":1}",
+  "digest": "23058f23ee099c2225b70b4010d953c31ffb9c609376ec801656dec69000a693"
+ },
+ {
+  "label": "a tab whose name has a quote and a non-ASCII letter",
+  "change": {
+   "id": "c-0123456789ab",
+   "connector": "google",
+   "account": "ana@example.com",
+   "kind": "write",
+   "mode": "RAW",
+   "created": 1800000000,
+   "expires": 1800000600,
+   "undoOf": "",
+   "target": {
+    "spreadsheetId": "X_y-Z9",
+    "sheetId": 0,
+    "spreadsheetTitle": "Hiring tracker 2026",
+    "tabTitle": "Q1 'draft' é",
+    "ownerNote": ""
+   },
+   "cells": [
+    {
+     "a1": "A1",
+     "before": "",
+     "beforeShown": "",
+     "after": "v"
+    }
+   ]
+  },
+  "canonical": "{\"account\":\"ana@example.com\",\"cells\":[[\"A1\",\"s:\",\"s:v\"]],\"connector\":\"google\",\"expires\":1800000600,\"id\":\"c-0123456789ab\",\"kind\":\"write\",\"mode\":\"RAW\",\"sheet_id\":0,\"spreadsheet_id\":\"X_y-Z9\",\"tab_title\":\"Q1 'draft' é\",\"v\":1}",
+  "digest": "07f0cf9dfebf4a4f16d81b12d6608d9388b77464d781f3602ed708f76bf37b7c"
+ }
+]

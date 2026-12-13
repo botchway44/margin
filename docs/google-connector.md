@@ -1,4 +1,4 @@
-# Connect Google (Gmail, Calendar, Drive and its Sheets, Contacts and Tasks, read-only)
+# Connect Google (Gmail, Calendar, Drive and its Sheets, Contacts and Tasks; reading, plus changing Sheet cells after you approve)
 
 How to connect Google accounts to Margin, and what Margin does with them.
 
@@ -22,16 +22,17 @@ Where in the code: `desktop/google/oauth.js` (sign-in with PKCE), `store/src/cha
 
 1. Go to console.cloud.google.com and create a project.
 2. In "APIs & Services > Library", turn on the APIs for the services you want: **Gmail API**, **Google Calendar API**, **Google Drive API**, **Google Sheets API** (needed to read the tabs of a Sheet), **People API** (Contacts) and **Google Tasks API**. If a service's API is off, Google answers 403 and the tool says which API to switch on and where (it does not ask you to reconnect). A newly switched-on API can take a few minutes to work.
-3. Open "OAuth consent screen" (now called "Google Auth Platform"). Choose **External**, fill in the name and your email, and add **yourself as a test user**. Under **Data access**, add the same five scopes (Sheets needs no scope of its own: `drive.readonly` covers it). They must be listed there, or Google refuses them:
+3. Open "OAuth consent screen" (now called "Google Auth Platform"). Choose **External**, fill in the name and your email, and add **yourself as a test user**. Under **Data access**, add the same five scopes (reading Sheets needs no scope of its own: `drive.readonly` covers it), plus a sixth only if you want to let Margin change cells. They must be listed there, or Google refuses them:
    - `https://www.googleapis.com/auth/gmail.readonly`
    - `https://www.googleapis.com/auth/calendar.readonly`
    - `https://www.googleapis.com/auth/drive.readonly`
    - `https://www.googleapis.com/auth/contacts.readonly`
    - `https://www.googleapis.com/auth/tasks.readonly`
+   - `https://www.googleapis.com/auth/spreadsheets` (only for "Sheets: edit"; this one can change data)
 4. Open "Credentials > Create credentials > OAuth client ID". Choose application type **Desktop app**.
 5. Click **Download JSON**. The file is named like `client_secret_123-abc.apps.googleusercontent.com.json`.
 6. In Margin, open Settings > Connectors > Google and upload that file. It must be a Desktop client. A Web client is refused.
-7. All five services are ticked by default. Untick any you do not want to share. Press **Connect** and sign in on Google's own page, in your normal browser. Repeat to add more accounts.
+7. The five reading services are ticked by default; "Sheets: edit" is off and stays off until you tick it. Untick any you do not want to share. Press **Connect** and sign in on Google's own page, in your normal browser. Repeat to add more accounts.
 
 Keep the file private. Margin stores its secret in the macOS Keychain. Never commit the file (the repo ignores `client_secret*.json`).
 
@@ -44,7 +45,7 @@ Keep the file private. Margin stores its secret in the macOS Keychain. Never com
 
 ### What it can do
 
-- It is read-only. It can:
+- It reads everything. The one thing it can change is the cells of a Google Sheet, with `sheets_update`, only after you approve each change in a window on your Mac ("Changing cells" below). It can:
   - search and read mail;
   - list calendar events;
   - search and read Drive files: Google Docs as text, Slides as text, and plain text/markdown/csv/json files up to 1 MB. A Google Sheet read with `drive_read` is only its first tab as CSV. PDFs, images and other binary files are not read. They are only named, with a link;
@@ -52,7 +53,7 @@ Keep the file private. Margin stores its secret in the macOS Keychain. Never com
   - search contacts (name, emails, phones);
   - list tasks.
 - A long mail or file is not cut off: the model sees its head and tail (about 6,000 characters in all) with an `output_read` id for the rest. The whole text is kept in the store's memory only, because these tools are private (`google.py`, `digest.py`).
-- It has no permission to send, change, create or delete anything.
+- It has no permission to send, create or delete anything, and it changes nothing but Sheet cells.
 
 ### Google Sheets
 
@@ -67,9 +68,21 @@ An account that allowed **Drive** can also use the Sheets tools. There is no six
 - A job that may read an account's Drive may read its Sheets. Sheets text is untrusted like every Google reply, and it stays out of the notebook and traces like the rest of Google's text.
 - These tools were tested here against a stand-in for Google, not against the real Sheets API.
 
+### Changing cells (`sheets_update`)
+
+- Needs the per-account service **Sheets: edit** (scope `spreadsheets`), off by default, and the **Google Sheets API** switched on. An account without it gets the usual reconnect tag: `[reconnect: <email> sheets_edit]`.
+- The model proposes up to 10 single cells (`cell` like `B7`, optional `tab`, plain `value` of at most 300 characters). Nothing is written yet: the store reads the cells and keeps a fixed "prepared change" (before and after for every cell). The chat card that shows it, and the Undo and Deny buttons, come with the next slice (3b); until then the change is handled through the store's `/api/changes` routes.
+- The change is written only after you approve it in a native window of the Margin desktop app. The app signs the exact change with the same key as job approvals (a different message prefix, so a job approval cannot be reused). The page cannot approve: the approve route needs the desktop app's pairing token AND a signature made with the app's private key. The pairing token alone is not the gate (a local program can ask the store for it); the signature is, and only the app holds that key.
+- On approve the store re-reads the cells. If any differs from the "before" it showed (someone edited, or the tab was renamed), nothing is written and the change is marked stale. One approval writes once. A change expires after 10 minutes, and is forgotten after 6 hours.
+- Values are plain text (RAW): `5` becomes a number, `true` a boolean, anything else text. A value starting with `=`, `+`, `-` or `@` is refused, after leading spaces and invisible characters (zero-width, Hangul and braille blanks, combining marks) are ignored, and full-width forms, the real minus sign and the heavy plus count as the plain ones. This is on purpose, so a phone number like `+233...` is refused too: write it without the plus, or ask the person to type it in the sheet. (No formulas, no `=IMPORTDATA`; give a number as a number.) The model cannot change formats, add or delete tabs, rows or columns, or clear a sheet.
+- Undo: the last 20 writes per chat can be undone (kept in memory only; a restart forgets them; the button in the chat is 3b). Undo is a new change that needs its own approval, and it too is checked against what the sheet holds now. It writes plain text only, so a cell that held a formula comes back as text, not as a formula (the approval window says so).
+- Limits: 3 waiting changes per chat, 50 in the store, 200 cells per chat per minute, and the shared 50 Sheets requests per minute per account.
+- The permission for `sheets_update` is **Needs approval** or **Blocked** only; the store refuses Always allow. Jobs cannot write: the tool is not offered to a job, a saved job cannot list it, the run refuses it and the tool itself refuses a call with no chat.
+- The log lines (source `tools`, like the other Google tools) hold ids, the account's email, counts and cell numbers, never values or the sheet's text.
+
 ### Accounts and services
 
-- Each account records which of the five services it allowed. An account connected earlier with fewer services keeps working with those. If you ask for another service, you get: "this account did not allow <service>: reconnect it and tick it (<email>) [reconnect: <email> <service>]". The last part is a tag the chat page reads: under that error it shows a card with the button "Reconnect with <service>" (an expired sign-in ends with `[reconnect: <email>]` and the card says Reconnect). The button opens the same dialog as Connectors > Google > account menu > Reconnect: the tick list first (what the account allows now is ticked, the rest are free to tick, and the service in the error is pre-ticked), then Continue starts the sign-in. After it the card says "Reconnected. Ask again."; it does not run the tool again. A job that hits the same error leaves a note "Reconnect <email> with <service>". One check in `google_errors.py` decides what a 403 means. Only a missing permission says reconnect. A used-up quota and an unknown reason are said as they are. An API that is switched off says which API to enable and where. An account that cannot open one spreadsheet is told to ask its owner to share it.
+- Each account records which of the six services it allowed. An account connected earlier with fewer services keeps working with those. If you ask for another service, you get: "this account did not allow <service>: reconnect it and tick it (<email>) [reconnect: <email> <service>]". The last part is a tag the chat page reads: under that error it shows a card with the button "Reconnect with <service>" (an expired sign-in ends with `[reconnect: <email>]` and the card says Reconnect). The button opens the same dialog as Connectors > Google > account menu > Reconnect: the tick list first (what the account allows now is ticked, the rest are free to tick, and the service in the error is pre-ticked), then Continue starts the sign-in. After it the card says "Reconnected. Ask again."; it does not run the tool again. A job that hits the same error leaves a note "Reconnect <email> with <service>". One check in `google_errors.py` decides what a 403 means. Only a missing permission says reconnect. A used-up quota and an unknown reason are said as they are. An API that is switched off says which API to enable and where. An account that cannot open one spreadsheet is told to ask its owner to share it.
 - The job approval dialog lists "Google (read-only)" with the accounts. What each account allowed is shown in Edit task > Access, under the account.
 - Each scheduled job lists the accounts it may read (its Google access). You see them in the approval dialog. If you change the list, you must approve again. A job cannot read any other account.
 - Disconnect revokes the sign-in at Google and deletes the token. Remove (next to "Configured") deletes the client file's secret.

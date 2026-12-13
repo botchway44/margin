@@ -22,7 +22,7 @@ describe('connectedSourcesHint', () => {
 		const text = connectedSourcesHint(list, all(list));
 		const expected = [
 			'Connected sources (the person signed in; use these tools for them, not the browser, web or disk):',
-			`- Google (account ${ACCOUNT}, read-only): calendar_list = events and meetings; gmail_search / gmail_read = email; drive_search / drive_read = Drive files; sheets_info / sheets_read / sheets_search = spreadsheets: tabs, ranges, find a row; contacts_search = people and phone numbers; tasks_list = to-dos; google_accounts = which accounts are connected. Pass account="${ACCOUNT}".`
+			`- Google (account ${ACCOUNT}, reads; changes only after the person approves): calendar_list = events and meetings; gmail_search / gmail_read = email; drive_search / drive_read = Drive files; sheets_info / sheets_read / sheets_search = spreadsheets: tabs, ranges, find a row; contacts_search = people and phone numbers; tasks_list = to-dos; google_accounts = which accounts are connected; sheets_update = change spreadsheet cells; the person approves each change first. Pass account="${ACCOUNT}".`
 		].join('\n');
 
 		expect(text).toBe(expected);

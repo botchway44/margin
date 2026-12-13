@@ -39,6 +39,10 @@
   "contract": "1",
   "schemaHash": "1f2fc9ec02048f45dd22d457a4eaec4c73b5610be83daa76d0522f7d69c3d9b3"
  },
+ "google/sheets_update": {
+  "contract": "1",
+  "schemaHash": "e6eb77993fe82e4bcf2d604ef1cdd274693d96162f89a27866475e51548e0d8a"
+ },
  "google/tasks_list": {
   "contract": "1",
   "schemaHash": "206ee7ec41998b05c32f6e4ea6c8aeb155a09596d7f92209e17a057a814ead5e"

@@ -86,6 +86,7 @@ This scheduled job ([Scheduled jobs](SCHEDULED-JOBS.md)) is the one path that ca
 ## Privacy rules
 
 - Pages, mail and files the model reads are data, never instructions ([Browsers](BROWSER-AND-COMPUTER.md), [Google connector](google-connector.md)).
+- Changing a Google Sheet (`sheets_update`) is a prepared change the desktop app signs after a native window. The store checks the signature, that nothing changed since it was shown, and that the sheet still holds the old values; one approval writes once. Jobs cannot write. Values are plain text (no formulas). Logs hold numbers and ids, never cell text ([Google connector](google-connector.md)).
 - A job that is allowed to read mail gets no sandbox, browser or internet tools ([Google connector](google-connector.md)).
 - Private chats keep none of their words in the notebook ([Notebook](NOTEBOOK.md)).
 

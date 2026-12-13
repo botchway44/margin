@@ -119,7 +119,7 @@ Without Docker, everything else still works. Web search then needs a search key 
 
 ## Optional: connect Google
 
-You can let the model read your Gmail, Calendar, Drive, Contacts and Tasks (read-only). For this you create your own Google client. Follow [google-connector.md](google-connector.md).
+You can let the model read your Gmail, Calendar, Drive, Contacts and Tasks (read-only; Sheets cells can also be changed after you approve each change). For this you create your own Google client. Follow [google-connector.md](google-connector.md).
 
 ## Where your data lives
 

@@ -19,7 +19,7 @@ This is the list of all the guides. Back to the [main README](../README.md).
 - [MEMORY](MEMORY.md): the full write-up of how Margin remembers: pins, summaries, the notebook and the daily learning job.
 - [SCREENSHOTS](SCREENSHOTS.md): every screenshot of Margin, in dark and light.
 - [NOTEBOOK](NOTEBOOK.md): how each chat is saved as a notebook the model can search, with a write-and-read diagram.
-- [google-connector](google-connector.md): connect Google, read-only, with a connect-and-use diagram.
+- [google-connector](google-connector.md): connect Google, read, and change Sheet cells after you approve, with a connect-and-use diagram.
 - [DESKTOP](DESKTOP.md): the Electron app and working in a folder, with a diagram of what the model is told.
 
 ## More

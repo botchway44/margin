@@ -112,7 +112,7 @@ Every task has an **access** list: what it may use, and **nothing else**. It is 
 | Web (public sites) | Open public pages in a hidden browser where nobody is signed in. | yes |
 | Sandbox machine | Run commands in a small Linux machine in a container; it cannot reach your Mac or files. | yes |
 | My signed-in browser | Open pages as you on sites you are logged in to; only while Margin is open. It never types a password: it asks you. | no |
-| Google | Read mail, calendar, files, contacts and tasks of the accounts you tick. Read-only. [Google connector](google-connector.md). | no |
+| Google | Read mail, calendar, files, contacts and tasks of the accounts you tick. Read-only for a job: a job cannot change a Sheet. [Google connector](google-connector.md). | no |
 | Memory between runs | Remember the last report and keep a small notes file. | no |
 
 The Access tab shows one section per connector with a plain line saying what it does; a connector that is not set up says what to do instead of showing a switch. A connector may switch others off (`excludes`) and the tab and the approval dialog say so ("While this is on, the task has no ..."); no built-in one does.

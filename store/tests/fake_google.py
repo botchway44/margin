@@ -11,9 +11,9 @@ import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
-from fake_sheets import FakeSheet, handle_sheets
+from fake_sheets import FakeSheet, handle_sheets, write_cells
 
 
 def b64(data: bytes) -> str:
@@ -21,7 +21,7 @@ def b64(data: bytes) -> str:
 
 
 class FakeGoogle:
-    def __init__(self) -> None:
+    def __init__(self, port: int = 0) -> None:
         self.refresh_tokens: dict[str, str] = {}  # refresh token -> email
         self.access_tokens: dict[str, str] = {}  # access token -> email
         self.revoked: set[str] = set()
@@ -66,6 +66,11 @@ class FakeGoogle:
             def do_GET(self) -> None:
                 url = urlparse(self.path)
                 query = {k: v[0] for k, v in parse_qs(url.query).items()}
+                if url.path == "/__state":  # test control (no token): what a spreadsheet holds and every write it received. Only a spec that started this fake on its own port uses it.
+                    sheet = outer.sheets.get(query.get("email", ""), {}).get(query.get("ssid", ""))
+                    if sheet is None:
+                        return self._json(404, {})
+                    return self._json(200, {"writes": sheet.writes, "tabs": {t.title: t.data for t in sheet.tabs}, "underlying": {t.title: {f"{r},{c}": v for (r, c), v in t.underlying.items()} for t in sheet.tabs}})
                 outer.requests.append({"method": "GET", "path": url.path, "query": query, "auth": self.headers.get("authorization", "")})
                 if url.path == "/auth":  # the consent page: "the person" agrees at once and Google redirects back
                     code = f"code-{len(outer.codes) + 1}"
@@ -125,8 +130,34 @@ class FakeGoogle:
                     return self._json(200, {"items": items[: int(query.get("maxResults", "20"))]})
                 self._json(404, {"error": {"message": "no such endpoint"}})
 
+            def _sheets_write(self, url) -> None:
+                """POST /v4/spreadsheets/<id>/values:batchUpdate: a JSON body, with the account's bearer token."""
+                raw = self.rfile.read(int(self.headers.get("content-length", 0)))
+                body = json.loads(raw) if raw else {}
+                outer.requests.append({"method": "POST", "path": url.path, "json": body, "auth": self.headers.get("authorization", ""), "content_type": self.headers.get("content-type", "")})
+                email = outer.access_tokens.get(self.headers.get("authorization", "").removeprefix("Bearer "))
+                if email is None:
+                    return self._json(401, {"error": {"message": "bad token"}})
+                for prefix, queue in outer.failures.items():
+                    if url.path.startswith(prefix) and queue:
+                        status, answer = queue.pop(0)
+                        return self._json(status, answer)
+                parts = url.path.split("/")
+                sheet = outer.sheets.get(email, {}).get(unquote(parts[3]))
+                if sheet is None or len(parts) != 5 or parts[4] != "values:batchUpdate":
+                    return self._json(404, {"error": {"message": "no such endpoint", "status": "NOT_FOUND"}})
+                self._json(*write_cells(sheet, body))
+
             def do_POST(self) -> None:
                 url = urlparse(self.path)
+                if url.path == "/__edit":  # test control: someone else types into a cell {email, ssid, tab, row, col, value}
+                    item = json.loads(self.rfile.read(int(self.headers.get("content-length", 0))))
+                    tab = next(t for t in outer.sheets[item["email"]][item["ssid"]].tabs if t.title == item["tab"])
+                    tab.data[item["row"]][item["col"]] = item["value"]
+                    tab.underlying.pop((item["row"], item["col"]), None)
+                    return self._json(200, {})
+                if url.path.startswith("/v4/spreadsheets/"):
+                    return self._sheets_write(url)
                 form = self._form()
                 outer.requests.append({"method": "POST", "path": url.path, "form": {k: v for k, v in form.items() if k not in ("refresh_token", "code", "code_verifier", "client_secret", "token")},
                                        "has_secret": "client_secret" in form})
@@ -162,7 +193,7 @@ class FakeGoogle:
                                             "id_token": f"{b64(b'{}')}.{claims}.sig"})
                 self._json(400, {"error": "unsupported_grant_type"})
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 
