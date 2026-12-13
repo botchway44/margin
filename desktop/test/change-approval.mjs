@@ -82,7 +82,7 @@ try {
 	check('2c: it lists each cell old to new, and Cancel is the default and Escape', info.detail.includes('C296: "Interviewing" -> "Closed"') && info.detail.includes('F296: (empty) -> 42') && info.defaultId === 1 && info.cancelId === 1 && info.buttons.join() === 'Approve,Cancel');
 
 	// 3. what a web page can do
-	const digest = (await post(`${STORE}/api/changes/deny`, { id: 'c-000000000000' }, page_)).status; // (a probe of the deny route's shape; nothing real is denied)
+	const digest = (await post(`${STORE}/api/changes/deny`, { id: 'c-000000000000', convId: CONV }, page_)).status; // (a probe of the deny route's shape; nothing real is denied)
 	const forged = await post(`${STORE}/api/changes/approve`, { id: first.id, digest: 'f'.repeat(64), signature: 'a'.repeat(128) }, page_);
 	check('3a: the page token cannot approve, even with a signature-shaped body', forged.status === 403 && digest === 404);
 	check('3b: no token at all cannot approve either', (await post(`${STORE}/api/changes/approve`, { id: first.id, digest: 'f'.repeat(64), signature: 'a'.repeat(128) })).status === 403);
@@ -109,7 +109,7 @@ try {
 	check('6b: the new value is reported', stale.change.nowShown?.E296 === 'typed by someone else');
 
 	// 7. undo
-	const undo = await post(`${STORE}/api/changes/undo`, { id: first.id }, page_);
+	const undo = await post(`${STORE}/api/changes/undo`, { id: first.id, convId: CONV }, page_);
 	check('7a: undo is a new change that is waiting and writes nothing yet', undo.status === 200 && undo.change.kind === 'undo' && undo.change.state === 'waiting' && (await cell('C296')) === 'Closed');
 	await answer('approve');
 	const undone = await viaIpc(undo.change.id);

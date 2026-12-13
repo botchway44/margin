@@ -3,9 +3,9 @@
 	 * Every cell of a change in a wide dialog, with Approve and Deny here too: nobody approves cells they could not see. Approve only asks the
 	 * desktop app (its own native dialog signs); this dialog can approve nothing by itself.
 	 */
+	import ChangeCells from './ChangeCells.svelte';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
-	import ChangeCells from './ChangeCells.svelte';
 	import { type ChangeRecord, headline } from '#lib/utils/change-approve.ts';
 
 	interface Props {

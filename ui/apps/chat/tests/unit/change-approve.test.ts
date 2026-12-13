@@ -2,7 +2,6 @@ import { changeIdFromResult, clock, GONE_LINE, headline, outcomeNote, parseChang
 import { describe, expect, it } from 'vitest';
 
 const PREPARED = "Prepared c-0123456789ab: 3 cells wait for the person's approval on the card below. Nothing is written yet. Do not call sheets_update again for these cells and do not say it is done.";
-
 const raw = (over: Record<string, unknown> = {}) => ({
 	account: 'ana@example.com',
 	canUndo: false,

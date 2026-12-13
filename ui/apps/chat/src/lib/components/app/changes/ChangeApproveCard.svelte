@@ -6,15 +6,15 @@
 	 * only if the person presses Approve there. The model has no way to press anything. After a write the card offers Undo, which prepares a
 	 * second change that goes through the same native dialog. Names no connector: it is found by the first line the store writes.
 	 */
+	import ChangeCells from './ChangeCells.svelte';
+	import ChangeReviewDialog from './ChangeReviewDialog.svelte';
 	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
 	import Loadable from '#lib/components/app/misc/Loadable.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
-	import ChangeCells from './ChangeCells.svelte';
-	import ChangeReviewDialog from './ChangeReviewDialog.svelte';
 	import { approveChange, canApproveChanges, denyChange, getChange, undoChange } from '#lib/services/changes.service.ts';
 	import { describeError, StoreError } from '#lib/services/store-error.ts';
 	import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
-	import { type ChangeRecord, changeIdFromResult, GONE_LINE, headline, outcomeNote, phaseLine, previewRows } from '#lib/utils/change-approve.ts';
+	import { changeIdFromResult, type ChangeRecord, GONE_LINE, headline, outcomeNote, phaseLine, previewRows } from '#lib/utils/change-approve.ts';
 	import InfoIcon from 'phosphor-svelte/lib/InfoIcon';
 	import TableIcon from 'phosphor-svelte/lib/TableIcon';
 	import { onMount } from 'svelte';
@@ -153,7 +153,7 @@
 					<div class="flex flex-wrap gap-2">
 						{#if canApprove}
 							{#if preview.more > 0}
-								<ActionButton data-testid="change-review" disabled={busy} onclick={() => (review = true)} verb="Review" label="Review all {shown.cells.length}" />
+								<ActionButton data-testid="change-review" disabled={busy} label="Review all {shown.cells.length}" onclick={() => (review = true)} verb="Review" />
 							{:else}
 								<ActionButton busy={busy} busyLabel="Waiting for the dialog..." data-testid="change-approve" disabled={busy} onclick={approve} verb="Approve" />
 							{/if}
@@ -186,7 +186,7 @@
 		</div>
 
 		{#if shown}
-			<ChangeReviewDialog {busy} {canApprove} change={shown} onapprove={approve} ondeny={deny} bind:open={review} />
+			<ChangeReviewDialog bind:open={review} {busy} {canApprove} change={shown} onapprove={approve} ondeny={deny} />
 		{/if}
 	</Loadable>
 {/if}
