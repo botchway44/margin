@@ -1,4 +1,4 @@
-// THE one place that builds the locked box. The chat component, the hidden test run, the eval and the e2e all take
+// THE one place that builds the locked box. The chat component, the code preview dialog (preview.ts), the hidden test run, the eval and the e2e all take
 // the attribute, the policy and the page builder from here. Read this file and plan docs/plans/interactive-explanations.md.
 // Only relative imports and erasable TypeScript, so Node loads this very file.
 import { baseCss,HELPERS_JS, REPORTER_JS } from './page-runtime.ts';
@@ -16,6 +16,20 @@ export const SANDBOX_ATTR = 'allow-scripts';
  */
 export function cspFor(nonce: string): string {
 	return `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; frame-src 'none'; form-action 'none'`;
+}
+
+/**
+ * The SECOND policy. `script-src 'nonce-X'` alone lets a script load from ANY address when its tag carries the nonce, and the page's own scripts can
+ * read the nonce (`document.currentScript.nonce`): a script element with a remote src, `import(url)`, `<link rel=modulepreload nonce=...>` and
+ * `<link rel=preload as=script nonce=...>` all reached the network (proven in Electron 38.8.6). The browser enforces EVERY policy it is given: an
+ * inline script runs because it carries the nonce AND is inline; a script with an address fails this one, which lists no addresses.
+ * The first policy still refuses `javascript:` frames and inline handlers.
+ */
+export const SCRIPT_INLINE_ONLY_CSP = "script-src 'unsafe-inline'";
+
+/** Both policies as two meta elements, the second right after the first, before anything from the model. */
+export function policyMetas(nonce: string): string {
+	return `<meta http-equiv="Content-Security-Policy" content="${cspFor(nonce)}">\n<meta http-equiv="Content-Security-Policy" content="${SCRIPT_INLINE_ONLY_CSP}">`;
 }
 
 /** A one-time value for one page: 16 random bytes. */
@@ -45,7 +59,7 @@ export function buildSrcdoc(source: string, options: { dark?: boolean } = {}): B
 	const srcdoc = [
 		'<!doctype html>',
 		'<html><head>',
-		`<meta http-equiv="Content-Security-Policy" content="${cspFor(nonce)}">`,
+		policyMetas(nonce),
 		'<meta charset="utf-8">',
 		`<style>${baseCss(options.dark === true)}</style>`,
 		`<script nonce="${nonce}">${REPORTER_JS}</script>`,
@@ -68,14 +82,18 @@ export function newFrameName(): string {
 	return `explain-${[...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** The frame, made the one way: sandbox, no referrer, the page as srcdoc. Not yet in the document. */
-export function createSandboxFrame(srcdoc: string, doc: Document = document): HTMLIFrameElement {
+/**
+ * The frame, made the one way: sandbox, no referrer, the page as srcdoc. Not yet in the document.
+ * A drawing frame gets a name only the app knows (the main process finds it by that name to end its process); the code preview frame
+ * (`kind: 'preview'`) gets a name the main process does not record, and its own title.
+ */
+export function createSandboxFrame(srcdoc: string, doc: Document = document, options: { kind?: 'drawing' | 'preview'; title?: string } = {}): HTMLIFrameElement {
 	const frame = doc.createElement('iframe');
 
 	frame.setAttribute('sandbox', SANDBOX_ATTR);
 	frame.setAttribute('referrerpolicy', 'no-referrer');
-	frame.setAttribute('title', 'Interactive drawing made by the model');
-	frame.name = newFrameName();
+	frame.setAttribute('title', options.title ?? 'Interactive drawing made by the model');
+	frame.name = options.kind === 'preview' ? newFrameName().replace('explain-', 'preview-') : newFrameName();
 	frame.srcdoc = srcdoc;
 
 	return frame;

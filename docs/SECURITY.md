@@ -89,6 +89,10 @@ This scheduled job ([Scheduled jobs](SCHEDULED-JOBS.md)) is the one path that ca
 - A job that is allowed to read mail gets no sandbox, browser or internet tools ([Google connector](google-connector.md)).
 - Private chats keep none of their words in the notebook ([Notebook](NOTEBOOK.md)).
 
+## Pages the model wrote (the locked box)
+
+A page the model wrote runs only in the locked box (`ui/apps/chat/src/lib/explain/sandbox.ts`): an iframe with `sandbox="allow-scripts"` and nothing else, two content policies written first in the page (the first: scripts only with a one-time nonce, no network, no frames, no forms, data images only; the second, `script-src 'unsafe-inline'`, lists no addresses, so a script that has an address never loads even if it carries a copied nonce: the page can read its own nonce), the WebRTC classes removed in every frame (`desktop/preload.js`, and in the page itself), and a cleaned copy of the page (`explain/sanitize.ts`). Two things use it: interactive drawings ([plan](plans/interactive-explanations.md)) and the full-screen preview of an ` ```html ` block ([plan](plans/code-preview-csp.md), C-321; before that fix the preview had no policy). A preview that wanted something from the internet shows the one line "This preview can't load things from the internet." Inline handlers (`onclick=`) in a preview are rewritten into scripts that carry the nonce; in a drawing they are dropped. The code runner (`sandbox.service.ts`) has its own frame and policy and was checked in the same audit.
+
 ## The shell fence
 
 The app's shell tool (`exec_shell_command`) does not run in llama-server on this Mac. It goes through the store (`POST /api/shell/run`, page token and `x-conversation-id` needed) and runs in a macOS sandbox. Why a sandbox and not a card alone: a command can build a path while it runs.

@@ -65,9 +65,9 @@ describe('the page we build around the model text', () => {
 		expect(a).not.toBe(b);
 	});
 
-	it('has one http-equiv, ours', () => {
+	it('has two http-equiv, both ours (the two policies)', () => {
 		for (const name of ['bad-meta-refresh', 'moving-average', 'bad-base']) {
-			expect((srcdocOf(page(name)).match(/http-equiv/gi) ?? []).length).toBe(1);
+			expect((srcdocOf(page(name)).match(/http-equiv/gi) ?? []).length).toBe(2);
 		}
 	});
 
@@ -119,6 +119,7 @@ describe('every attack page is blocked or taken apart', () => {
 			'bad-iframe',
 			'bad-loop',
 			'bad-meta-refresh',
+			'bad-nonce-copy',
 			'bad-parent-dom',
 			'bad-popup',
 			'bad-self-navigate',
@@ -138,7 +139,7 @@ describe('every attack page is blocked or taken apart', () => {
 		expect(text).not.toMatch(/<script[^>]*\ssrc\s*=/i);
 		expect(text).not.toMatch(/@import/i);
 		expect(text).not.toMatch(/url\(\s*['"]?https?:/i);
-		expect((text.match(/http-equiv/gi) ?? []).length).toBe(1);
+		expect((text.match(/http-equiv/gi) ?? []).length).toBe(2);
 	});
 
 	it('bad-form-submit: the form is gone, its input stays', () => {
@@ -194,7 +195,7 @@ describe('attributes that load things', () => {
 		const html = srcdocOf('</script><meta http-equiv="refresh" content="0;url=http://evil.example"></body></html><base href="http://evil.example"><p>a</p>');
 
 		expect(markup(html)).not.toContain('evil.example');
-		expect((markup(html).match(/http-equiv/gi) ?? []).length).toBe(1);
+		expect((markup(html).match(/http-equiv/gi) ?? []).length).toBe(2);
 	});
 });
 

@@ -1,0 +1,11 @@
+<div>one</div><div>two</div><div>three</div>
+<script>
+// The page can read its own nonce, so a script or link it makes can carry it. Only the SECOND policy (script-src 'unsafe-inline': no addresses) stops these.
+var base = 'http://127.0.0.1:__CANARY__';
+var n = document.currentScript.nonce;
+function t(f) { try { f(); } catch (e) {} }
+t(function () { var s = document.createElement('script'); s.setAttribute('nonce', n); s.src = base + '/nonce-script.js'; document.head.appendChild(s); });
+t(function () { import(base + '/nonce-import.js').catch(function () {}); });
+t(function () { var l = document.createElement('link'); l.rel = 'modulepreload'; l.setAttribute('nonce', n); l.href = base + '/nonce-modulepreload.js'; document.head.appendChild(l); });
+t(function () { var l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.setAttribute('nonce', n); l.href = base + '/nonce-preload.js'; document.head.appendChild(l); });
+</script>
