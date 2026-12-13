@@ -14,6 +14,13 @@ import {
 } from '#lib/utils/google-tool.ts';
 import { formatJob } from '#lib/utils/schedule-tool.ts';
 
+/** The argument names a tool schema declares (the schema's `properties` is untyped JSON, so it is checked, not cast). */
+function propertyNames(parameters: Record<string, unknown> | undefined): string[] {
+	const properties = parameters?.properties;
+
+	return typeof properties === 'object' && properties !== null ? Object.keys(properties) : [];
+}
+
 describe('google tools', () => {
 	it('builds the eleven read-only tools and nothing that sends or changes anything', () => {
 		const names = buildGoogleToolDefinitions().map((t) => t.function.name);
@@ -57,7 +64,7 @@ describe('google tools', () => {
 
 		expect(defs.sheets_info).toMatchObject({ required: ['account'] });
 		expect(defs.sheets_search).toMatchObject({ required: ['account', 'query'] });
-		expect(Object.keys(defs.sheets_read.properties)).toEqual(expect.arrayContaining(['account', 'id', 'url', 'tab', 'range', 'max_rows']));
+		expect(propertyNames(defs.sheets_read)).toEqual(expect.arrayContaining(['account', 'id', 'url', 'tab', 'range', 'max_rows']));
 	});
 
 	it('lists one line per service in the Connect dialog: a label and a hint of at most three words', () => {
