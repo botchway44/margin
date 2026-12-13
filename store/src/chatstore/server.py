@@ -481,7 +481,7 @@ def make_server(
             if parts == ["api", "tasks"]:
                 return self._send(*tasks_routes.get(scheduler.tasks if scheduler else None, url.query))
             if len(parts) == 3 and parts[:2] == ["api", "changes"]:
-                return self._send(*changes_routes.get(changes, parts[2], *self._caller()))
+                return self._send(*changes_routes.get(changes, parts[2], url.query, *self._caller()))
             if parts == ["api", "google", "client"]:
                 if google is None:
                     return self._send(404, {"error": "Google accounts are not enabled"})

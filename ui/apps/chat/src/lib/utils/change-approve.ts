@@ -5,11 +5,15 @@
  * what it showed); nothing here can approve.
  */
 
+import { CHANGE_TOOL_NAMES } from '#lib/utils/app-tool-part.ts';
+
 export type ChangeValue = string | number | boolean;
 export type ChangeState = 'waiting' | 'written' | 'denied' | 'stale' | 'expired' | 'failed' | 'undone';
 
 export interface ChangeCell {
 	a1: string;
+	/** what the cell held, typed (a number stays a number): the window quotes text and not numbers, so the card needs the type */
+	before: ChangeValue;
 	/** what the cell held, as a person sees it (empty text for an empty cell) */
 	beforeShown: string;
 	after: ChangeValue;
@@ -37,9 +41,11 @@ export interface ChangeRecord {
 /** The store writes this first line itself (store/src/chatstore/google_sheets_write.py, "Prepared c-...: 3 cells wait ..."); an error reply never starts so. */
 const PREPARED = /^Prepared (c-[0-9a-f]{12}): \d+ cells? waits? for the person's approval on the card below\./;
 
-/** The change id in a tool result (the store's own first line), or null. Only the first line of a non-error result counts, so text inside a cell cannot make a card. */
-export function changeIdFromResult(result: string | undefined, isError?: boolean): string | null {
-	if (!result || isError === true) return null;
+/** The change id in a tool result (the store's own first line), or null. Only the first line of a non-error result of a change tool counts, so text
+ * inside a cell, a shell echo or another connector's reply cannot make a card. (A stored result does not keep its isError flag: the store never
+ * writes this line on an error, and the card reads the real record by the id, from this chat only.) */
+export function changeIdFromResult(result: string | undefined, isError?: boolean, toolName?: string): string | null {
+	if (!result || isError === true || !toolName || !CHANGE_TOOL_NAMES.includes(toolName)) return null;
 
 	return PREPARED.exec(result)?.[1] ?? null;
 }
@@ -60,9 +66,9 @@ export function parseChange(raw: unknown): ChangeRecord | null {
 	const cells: ChangeCell[] = [];
 
 	for (const cell of raw.cells) {
-		if (!isRecord(cell) || typeof cell.a1 !== 'string' || !isValue(cell.after)) return null;
+		if (!isRecord(cell) || typeof cell.a1 !== 'string' || !isValue(cell.after) || !isValue(cell.before)) return null;
 
-		cells.push({ a1: cell.a1, after: cell.after, beforeShown: text(cell.beforeShown) });
+		cells.push({ a1: cell.a1, after: cell.after, before: cell.before, beforeShown: text(cell.beforeShown) });
 	}
 
 	const now: Record<string, string> = {};
@@ -91,17 +97,39 @@ export const CLIP = 120;
 export const MAX_ROWS = 8;
 export const PREVIEW_ROWS = 5;
 
-/** A value as the card shows it: `(empty)`, line breaks and tabs written out, spaces at the ends made visible, clipped. `clipped` says the whole is longer. */
-export function shownValue(value: ChangeValue, limit: number = CLIP): { text: string; clipped: boolean; empty: boolean } {
-	const plain = typeof value === 'boolean' ? (value ? 'TRUE' : 'FALSE') : String(value);
+/** Characters the desktop window writes out instead of showing (desktop/schedule/change-approval.js, HIDDEN): controls, format characters (bidi
+ * overrides, zero width), line and paragraph separators and the blank-looking fillers. The card MUST use the same rule: a card that shows less
+ * than the window it opens would let text draw "1000" where the window says "\\u{202e}0001". desktop/test/fixtures/hostile-strings.json pins both. */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u034f\u3164\u2800\u115f\u1160\uffa0]/gu;
 
-	if (plain === '') return { clipped: false, empty: true, text: '(empty)' };
+/** One line of text, as the desktop window writes it: line breaks and tabs as \n and \t, every other invisible or control character as \u{hex},
+ * cut at `limit` characters with how many were hidden. */
+export function oneLine(value: string | number | boolean, limit: number = Infinity): string {
+	const text = String(value)
+		.replace(/\r\n|\n|\r/g, '\\n')
+		.replace(/\t/g, '\\t')
+		.replace(HIDDEN, (ch) => `\\u{${(ch.codePointAt(0) ?? 0).toString(16)}}`);
+	const chars = [...text];
 
-	let out = plain.replace(/\r/g, '\\r').replace(/\n/g, '\\n').replace(/\t/g, '\\t');
+	return chars.length > limit ? `${chars.slice(0, limit).join('')}\u2026 (+${chars.length - limit} characters)` : text;
+}
 
-	out = out.replace(/^ +/, (spaces) => '␣'.repeat(spaces.length)).replace(/ +$/, (spaces) => '␣'.repeat(spaces.length));
+/** A value as the window shows it: text in quotes, a number or TRUE/FALSE as it is, `(empty)` for nothing. `shown` is how the sheet shows the OLD value
+ * (1,200.50, a date). `clipped` says the whole is longer than `limit`. */
+export function shownValue(value: ChangeValue, shown: string = '', limit: number = CLIP): { text: string; clipped: boolean; empty: boolean } {
+	if (value === '') return { clipped: false, empty: true, text: '(empty)' };
 
-	return out.length > limit ? { clipped: true, empty: false, text: `${out.slice(0, limit)}…` } : { clipped: false, empty: false, text: out };
+	if (typeof value === 'boolean') return { clipped: false, empty: false, text: value ? 'TRUE' : 'FALSE' };
+
+	const plain = typeof value === 'string' ? value : shown || value;
+	const text = oneLine(plain, limit);
+
+	return { clipped: text !== oneLine(plain), empty: false, text: typeof value === 'string' ? `"${text}"` : text };
+}
+
+/** What a cell held, as the window shows it (a text before is its shown text in quotes; a number or TRUE/FALSE is as it is). */
+export function shownBefore(cell: ChangeCell, limit: number = CLIP): { text: string; clipped: boolean; empty: boolean } {
+	return shownValue(typeof cell.before === 'string' ? cell.beforeShown : cell.before, cell.beforeShown, limit);
 }
 
 /** The rows the card lists, and how many more it leaves for the review dialog. */
@@ -149,7 +177,7 @@ export function clock(epochSeconds: number): string {
 export function headline(record: ChangeRecord): string {
 	const n = record.cells.length;
 	const cells = `${n} cell${n === 1 ? '' : 's'}`;
-	const title = record.spreadsheetTitle || 'a Google Sheet';
+	const title = oneLine(record.spreadsheetTitle || 'a Google Sheet', 80);
 
 	return record.kind === 'undo' ? `Undo: put back ${cells} in ${title}` : `Change ${cells} in ${title}`;
 }

@@ -85,6 +85,6 @@
 	{/if}
 
 	{#if !isStreaming}
-		<ToolResultAction result={section.toolResult} />
+		<ToolResultAction result={section.toolResult} toolName={section.toolName} />
 	{/if}
 {/if}

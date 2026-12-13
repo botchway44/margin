@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { digestOf, canonicalOf, changeDialog, encodeValue, oneLine } = require('../schedule/change-approval');
+const { digestOf, canonicalOf, changeDialog, encodeValue, oneLine, shownValue } = require('../schedule/change-approval');
 const { createScheduleController } = require('../schedule/controller');
 
 const VECTORS = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../store/tests/change-digest-vectors.json'), 'utf8'));
@@ -376,4 +376,16 @@ test('an undo dialog cuts a very long restored value at 300 characters and says 
 
 	assert.ok(cut.length < 700 && cut.includes('(+4700 characters)'), 'cut at 300, with the count');
 	assert.ok(changeDialog(change).detail.includes('y'.repeat(300)) && !changeDialog(change).detail.includes('characters)'), 'a change is shown whole');
+});
+
+test('the window writes every hostile string as the shared table says (the chat card is tested against the same table)', () => {
+	const table = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixtures/hostile-strings.json'), 'utf8'));
+
+	assert.ok(table.values.length >= 15);
+
+	for (const row of table.values) assert.equal(shownValue(row.value, row.shown, row.limit), row.expected, row.name);
+
+	for (const row of table.lines) assert.equal(oneLine(row.value, row.limit), row.expected, row.name);
+
+	assert.ok(table.values.some((r) => r.expected.includes('\\u{202e}')) && table.values.some((r) => r.expected.includes('\\u{3164}')), 'the table holds the bidi override and the Hangul filler');
 });

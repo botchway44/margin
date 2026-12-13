@@ -14,14 +14,14 @@
 	import { approveChange, canApproveChanges, denyChange, getChange, undoChange } from '#lib/services/changes.service.ts';
 	import { describeError, StoreError } from '#lib/services/store-error.ts';
 	import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
-	import { changeIdFromResult, type ChangeRecord, GONE_LINE, headline, outcomeNote, phaseLine, previewRows } from '#lib/utils/change-approve.ts';
+	import { changeIdFromResult, type ChangeRecord, GONE_LINE, headline, oneLine, outcomeNote, phaseLine, previewRows, shownValue } from '#lib/utils/change-approve.ts';
 	import InfoIcon from 'phosphor-svelte/lib/InfoIcon';
 	import TableIcon from 'phosphor-svelte/lib/TableIcon';
 	import { onMount } from 'svelte';
 
-	let { result }: { result: string | undefined } = $props();
+	let { result, toolName }: { result: string | undefined; toolName?: string } = $props();
 
-	const id = $derived(changeIdFromResult(result));
+	const id = $derived(changeIdFromResult(result, false, toolName));
 	const canApprove = canApproveChanges();
 
 	let change = $state<ChangeRecord | null>(null);
@@ -43,13 +43,13 @@
 		if (!id) return;
 
 		try {
-			change = await getChange(id);
+			change = await getChange(id, conversationId);
 			failure = '';
 			gone = false;
 			undoing = null;
 
 			if (change.undoId) {
-				const later = await getChange(change.undoId).catch(() => null);
+				const later = await getChange(change.undoId, conversationId).catch(() => null);
 
 				undoing = later?.state === 'waiting' ? later : null;
 			}
@@ -135,10 +135,10 @@
 					<span class="min-w-0 break-words" data-testid="change-headline">{headline(shown)}</span>
 				</div>
 
-				<p class="text-body-sm break-words text-muted-foreground" data-testid="change-where">Tab: {shown.tabTitle} &middot; {shown.account}</p>
+				<p class="text-body-sm break-words text-muted-foreground" data-testid="change-where">Tab: {oneLine(shown.tabTitle, 60)} &middot; {oneLine(shown.account, 100)}</p>
 
 				{#if shown.ownerNote}
-					<p class="flex items-start gap-2 text-body-sm break-words text-muted-foreground" data-testid="change-owner"><InfoIcon class="mt-0.5 shrink-0" size={16} />{shown.ownerNote}</p>
+					<p class="flex items-start gap-2 text-body-sm break-words text-muted-foreground" data-testid="change-owner"><InfoIcon class="mt-0.5 shrink-0" size={16} />{oneLine(shown.ownerNote, 160)}</p>
 				{/if}
 
 				<div class="flex flex-col">
@@ -169,12 +169,12 @@
 					{#if shown.state === 'stale'}
 						<ul class="flex flex-col gap-0.5 text-body-sm text-muted-foreground" data-testid="change-now">
 							{#each Object.entries(shown.nowShown) as [a1, now] (a1)}
-								<li data-cell={a1}>{a1} is now {now === '' ? '(empty)' : `"${now.length > 120 ? `${now.slice(0, 120)}…` : now}"`}</li>
+								<li data-cell={a1}>{a1} is now {shownValue(now, '', 120).text}</li>
 							{/each}
 						</ul>
 					{/if}
 
-					{#if shown.state === 'written' && shown.kind === 'write' && !undoing}
+					{#if shown.state === 'written' && shown.kind === 'write' && shown.canUndo && !undoing}
 						<div class="flex gap-2">
 							<ActionButton data-testid="change-undo" disabled={busy} onclick={undo} variant="outline" verb="Undo" />
 						</div>

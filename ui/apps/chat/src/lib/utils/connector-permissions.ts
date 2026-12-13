@@ -17,7 +17,7 @@ export type PermissionGroup = 'reads' | 'changes';
 export const SETTINGS: readonly PermissionSetting[] = ['allow', 'ask', 'blocked'];
 export const GROUPS: readonly PermissionGroup[] = ['reads', 'changes'];
 
-/** The choices a setting menu offers: all three, or Blocked and Needs approval only for a change that is approved on a card each time (the store refuses Always allow for it too). */
+/** The choices a setting menu offers: all three, or Blocked and Needs approval only for a change that is approved in the desktop approval window each time (the store refuses Always allow for it too). */
 export const settingChoices = (noAllow: boolean): PermissionSetting[] => SETTINGS.filter((setting) => !(noAllow && setting === 'allow'));
 
 /** The words (and the picture's name) for each setting: always both, never colour alone. */
@@ -124,7 +124,7 @@ export type CallDecision = { action: 'run' } | { action: 'ask' } | { action: 're
 
 /**
  * What a call to a connector's tool does right now, from the setting the store holds at this moment (not the setting the chat's list was frozen with).
- * `approvesInResult`: the tool only PREPARES a change that the person approves on a card under its result (the store lists such tools), so
+ * `approvesInResult`: the tool only PREPARES a change that the person approves in the desktop app window the card under its result opens (the store lists such tools), so
  * Needs approval must not ALSO show the generic Allow-once card. Blocked still refuses.
  */
 export function decideCall(setting: PermissionSetting, toolName: string, approvesInResult: boolean = false): CallDecision {
@@ -145,14 +145,14 @@ export interface PermissionTool {
 	group: PermissionGroup;
 	setting: PermissionSetting;
 	changed: boolean;
-	/** a change approved on a card each time: it may be Blocked or Needs approval, never Always allow (the store refuses it too) */
+	/** a change approved in the desktop approval window each time: it may be Blocked or Needs approval, never Always allow (the store refuses it too) */
 	noAllow: boolean;
 }
 
 export interface GroupState {
 	title: string;
 	count: number;
-	/** every tool of the group is a change approved on a card: its menu has no Always allow either */
+	/** every tool of the group is a change approved in the desktop approval window: its menu has no Always allow either */
 	noAllow?: boolean;
 	/** null: the tools of the group differ ("Mixed") */
 	setting: PermissionSetting | null;

@@ -463,11 +463,14 @@ def test_the_record_is_never_an_open_get_the_page_or_the_desktop_app_may_read_it
     served.book.add(change)
     assert served.send("GET", f"/api/changes/{change.id}")[0] == 403
     assert (
-        served.send("GET", f"/api/changes/{change.id}", page=True)[1]["change"][
-            "cells"
-        ][0]["after"]
+        served.send("GET", f"/api/changes/{change.id}?convId=chat-1", page=True)[1][
+            "change"
+        ]["cells"][0]["after"]
         == "new"
     )
+    # a card names its chat: another chat's change is "no such change", and no chat at all is refused
+    assert served.send("GET", f"/api/changes/{change.id}?convId=chat-2", page=True)[0] == 404
+    assert served.send("GET", f"/api/changes/{change.id}", page=True)[0] == 400
     status, body = served.send("GET", f"/api/changes/{change.id}", desktop=True)
     assert status == 200 and body["change"]["state"] == "waiting"
     wrong = urllib.request.Request(
@@ -477,8 +480,10 @@ def test_the_record_is_never_an_open_get_the_page_or_the_desktop_app_may_read_it
         urllib.request.urlopen(wrong, timeout=10)
     assert refused.value.code == 403
     assert (
-        served.send("GET", "/api/changes/c-000000000000", page=True)[0] == 404
-        and served.send("GET", "/api/changes/not-an-id", page=True)[0] == 400
+        served.send("GET", "/api/changes/c-000000000000?convId=chat-1", page=True)[0]
+        == 404
+        and served.send("GET", "/api/changes/not-an-id?convId=chat-1", page=True)[0]
+        == 400
     )
 
 

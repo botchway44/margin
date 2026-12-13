@@ -644,7 +644,7 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 			},
 			{
 				defaultValue: true,
-				help: 'Let the model read the mail, calendar, Drive files, contacts and tasks of the Google accounts you connected in Settings > Connectors (only the services each account allowed). It reads. The one thing it can change is cells of a Google Sheet, only for an account that ticked Sheets: edit and only after you approve each change on a card in the chat; it cannot send mail or delete anything. What it reads is written by other people, so the model is told to treat it as data. It is on by itself once you connect an account; untick this to switch it off.',
+				help: 'Let the model read the mail, calendar, Drive files, contacts and tasks of the Google accounts you connected in Settings > Connectors (only the services each account allowed). It reads. The one thing it can change is cells of a Google Sheet, only for an account that ticked Sheets: edit and only after you approve each change in the desktop app window that the card in the chat opens; it cannot send mail or delete anything. What it reads is written by other people, so the model is told to treat it as data. It is on by itself once you connect an account; untick this to switch it off.',
 				key: SETTINGS_KEYS.GOOGLE_TOOLS,
 				label: 'Let the model use my connected Google accounts',
 				type: SettingsFieldType.CHECKBOX

@@ -40,8 +40,9 @@ function record(data: Record<string, unknown>): ChangeRecord {
 }
 
 /** The change as the store holds it now. A StoreError with status 404 means the store was restarted (changes are kept in memory only). */
-export async function getChange(id: string): Promise<ChangeRecord> {
-	return record(await ask('GET', `/api/changes/${encodeURIComponent(id)}`));
+/** The card names its chat: the store shows it only that chat's changes. */
+export async function getChange(id: string, conversationId: string): Promise<ChangeRecord> {
+	return record(await ask('GET', `/api/changes/${encodeURIComponent(id)}?convId=${encodeURIComponent(conversationId)}`));
 }
 
 export async function denyChange(id: string, conversationId: string): Promise<ChangeRecord> {

@@ -105,4 +105,4 @@ function changeDialog(change) {
 	return { message, detail: lines.join('\n'), buttons: BUTTONS, defaultId: 1, cancelId: 1, cells: n };
 }
 
-module.exports = { digestOf, canonicalOf, changeDialog, checkRecord, encodeValue, oneLine };
+module.exports = { digestOf, canonicalOf, changeDialog, checkRecord, encodeValue, oneLine, shownValue };

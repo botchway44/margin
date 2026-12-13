@@ -7,5 +7,5 @@ import GoogleReconnectCard from './GoogleReconnectCard.svelte';
 
 export const connectorResultActions: ResultAction[] = [
 	{ component: GoogleReconnectCard, id: 'reconnect', matches: (result) => reconnectFromResult(result) !== null },
-	{ component: ChangeApproveCard, id: 'change', matches: (result) => changeIdFromResult(result) !== null }
+	{ component: ChangeApproveCard, id: 'change', matches: (result, toolName) => changeIdFromResult(result, false, toolName) !== null }
 ];

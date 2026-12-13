@@ -63,7 +63,7 @@ class Connector:
     change_tools: tuple[str, ...] = ()  # ... is labelled "changes" (not "only reads") in the catalog, in a job's blocked list and in the chat gate, so it never defaults to Always allow
     chat_only: tuple[str, ...] = ()  # ... is never offered to, nor run for, a scheduled job (jobs cannot ask the person, so they cannot change this)
     permission_no_allow: tuple[str, ...] = ()  # ... may be Blocked or Needs approval, never Always allow (the store refuses it, and reads a stored "allow" as "ask")
-    approves_in_result: tuple[str, ...] = ()  # ... only PREPARES a change that the person approves on a card under the result, so the chat does not ask a second time
+    approves_in_result: tuple[str, ...] = ()  # ... only PREPARES a change that the person approves in the desktop window that the card under the result opens, so the chat does not ask a second time
     strict_default = False  # True: with no saved setting every tool asks, reads included (a connector that acts as the person)
     keywords: tuple[str, ...] = ()  # words in a task that suggest it needs this connector (the chat checks them)
     hint = ""  # shown when it is not set up: how to set it up

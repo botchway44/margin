@@ -36,7 +36,7 @@ def resolve_source(catalog: ToolCatalog, connector_id: str) -> ToolSource | None
 
 
 def _row(tool: ToolInfo, setting: str, changed: bool, label: str | None = None, no_allow: bool = False) -> dict:
-    """`noAllow`: the tool may be Blocked or Needs approval only (a change approved on a card each time): the page hides Always allow for it."""
+    """`noAllow`: the tool may be Blocked or Needs approval only (a change approved in the desktop approval window each time): the page hides Always allow for it."""
     return {"name": tool.name, "title": tool.title, "description": tool.description[:CLIP], "readOnly": tool.read_only, "group": group_of(label or tool.read_only), "setting": setting, "changed": changed, "noAllow": no_allow}
 
 

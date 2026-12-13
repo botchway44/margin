@@ -17,7 +17,7 @@
 		/** the trigger fills its row (a phone) */
 		full?: boolean;
 		testid: string;
-		/** a change that is approved on a card each time: no Always allow in the menu (the store refuses it too) */
+		/** a change that is approved in the desktop approval window each time: no Always allow in the menu (the store refuses it too) */
 		noAllow?: boolean;
 		/** a different short line for a setting where the generic one is not true (the signed-in browser is refused, not left out of a list) */
 		lines?: Partial<Record<PermissionSetting, string>>;

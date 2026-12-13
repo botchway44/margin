@@ -69,12 +69,12 @@ describe('the page tells the store which chat a change belongs to', () => {
 	it('Deny and Undo name the chat; the record is read with the page token', async () => {
 		const seen = fakeStore();
 
-		await getChange('c-0123456789ab');
+		await getChange('c-0123456789ab', 'chat-1');
 		await denyChange('c-0123456789ab', 'chat-1');
 		await undoChange('c-0123456789ab', 'chat-1');
 
 		expect(seen.map((s) => [s.method, s.url, s.token])).toEqual([
-			['GET', '/api/changes/c-0123456789ab', 'page-token'],
+			['GET', '/api/changes/c-0123456789ab?convId=chat-1', 'page-token'],
 			['POST', '/api/changes/deny', 'page-token'],
 			['POST', '/api/changes/undo', 'page-token']
 		]);

@@ -1150,9 +1150,11 @@ def test_the_store_refuses_always_allow_for_it_and_reads_a_hand_written_allow_as
     )
     path.write_text(json.dumps(stored))
     assert perms.setting("google", "sheets_update", "no") == ASK
-    perms.update(
-        "google", labels, groups={"changes": ALLOW, "reads": ALLOW}
-    )  # a group's Always allow never moves it
+    with pytest.raises(PermissionsError, match="always asks you"):
+        perms.update(
+            "google", labels, groups={"changes": ALLOW, "reads": ALLOW}
+        )  # the group holds only changes that ask: it cannot read "Always allow" either
+    perms.update("google", labels, groups={"reads": ALLOW})
     assert perms.setting("google", "sheets_update", "no") == ASK
     perms.update("google", labels, groups={"reads": BLOCKED})
     assert (
@@ -1186,6 +1188,12 @@ def test_the_permissions_page_marks_the_write_tool_no_allow_and_its_group_is_not
     assert body["groups"]["changes"] == {"title": "Can change things", "count": 1, "setting": ASK}
     status, body = permissions_routes.tool_detail(perms, catalog, "google", "sheets_update")
     assert status == 200 and body["tool"]["noAllow"] is True
+    status, body = permissions_routes.put(
+        perms, catalog, "google", {"groups": {"changes": ALLOW}}
+    )
+    assert status == 400 and "always asks you" in body["error"]
+    status, body = permissions_routes.detail(perms, catalog, "google")
+    assert body["groups"]["changes"]["setting"] == ASK  # the refused request changed nothing
     status, body = permissions_routes.put(
         perms, catalog, "google", {"groups": {"changes": BLOCKED}}
     )

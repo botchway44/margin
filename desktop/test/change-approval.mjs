@@ -52,7 +52,7 @@ try {
 
 		return { text: reply.text, id: /^Prepared (c-[0-9a-f]{12}): /.exec(reply.text || '')?.[1] };
 	};
-	const change = async (id) => (await (await fetch(`${STORE}/api/changes/${id}`, { headers: page_ })).json()).change;
+	const change = async (id) => (await (await fetch(`${STORE}/api/changes/${id}?convId=${CONV}`, { headers: page_ })).json()).change;
 
 	const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 	app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE } });

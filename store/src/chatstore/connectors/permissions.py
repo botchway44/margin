@@ -124,7 +124,7 @@ class ConnectorPermissions:
         self._damaged = False
         self._copy_kept = False  # a copy of the damaged file exists beside it (so the message may say so)
         self._strict: set[str] = set()  # sources whose default is "everything asks", even with no entry yet (a connector declares it)
-        self._no_allow: dict[str, frozenset[str]] = {}  # tools that may never be Always allow (a change that is approved on a card each time)
+        self._no_allow: dict[str, frozenset[str]] = {}  # tools that may never be Always allow (a change that is approved in the desktop approval window each time)
         self._own: dict[str, frozenset[str]] = {}  # tools a connector gives a level of their own (the signed-in browser's "run code"): Needs approval unless chosen, and Blocked when the group is
         self._reads: dict[str, frozenset[str]] = {}  # tools a connector declares as `reads` for PERMISSIONS ONLY (its tool labels, and so every signature, are untouched)
 
@@ -278,6 +278,10 @@ class ConnectorPermissions:
             refused = next((n for n, s in new_tools.items() if s == ALLOW and n in entry.no_allow), None)
             if refused is not None:
                 raise PermissionsError(NO_ALLOW_REFUSAL)
+            for group, setting in new_groups.items():  # a group of changes that each need approval cannot be set to Always allow either (it would only READ so)
+                members = [n for n in known if group_of(known[n]) == group]
+                if setting == ALLOW and members and all(n in entry.no_allow for n in members):
+                    raise PermissionsError(NO_ALLOW_REFUSAL)
             unknown = [n for n in new_tools if n not in known and n not in entry.tools]
             if unknown:
                 raise PermissionsError(f"This connector has no tool called '{unknown[0][:60]}'.")

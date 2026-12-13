@@ -172,7 +172,7 @@ class ToolsStore {
 		// scheduled jobs: the model sets them up, the person approves them in Settings, the chat store runs them
 		if (settingsStore.config.scheduleTools !== false) tools.push(...buildScheduleToolDefinitions());
 
-		// Google mail, calendar, files, contacts and tasks (they read), and cells of a Sheet for an account that ticked "Sheets: edit" (the person approves each change on a card)
+		// Google mail, calendar, files, contacts and tasks (they read), and cells of a Sheet for an account that ticked "Sheets: edit" (the person approves each change in the desktop app's own window)
 		// on by itself once an account is connected (the setting can switch it off)
 		if (settingsStore.config.googleAccess !== false && this._googleAccounts > 0) tools.push(...buildGoogleToolDefinitions({ edit: this._googleEditAccounts > 0 }));
 

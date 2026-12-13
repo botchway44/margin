@@ -1,0 +1,169 @@
+{
+ "_note": "What the desktop window writes for hostile text; the chat card must write the same (ui tests: change-approve.test.ts, desktop tests: change-approval.test.js). expected is the exact text.",
+ "values": [
+  {
+   "name": "bidi override",
+   "kind": "text",
+   "value": "‮0001",
+   "shown": "",
+   "limit": 60,
+   "expected": "\"\\u{202e}0001\""
+  },
+  {
+   "name": "zero width",
+   "kind": "text",
+   "value": "Cl​osed",
+   "shown": "",
+   "limit": 60,
+   "expected": "\"Cl\\u{200b}osed\""
+  },
+  {
+   "name": "control",
+   "kind": "text",
+   "value": "a\u0007b\u0000c",
+   "shown": "",
+   "limit": 60,
+   "expected": "\"a\\u{7}b\\u{0}c\""
+  },
+  {
+   "name": "hangul filler",
+   "kind": "text",
+   "value": "ㅤ",
+   "shown": "",
+   "limit": 60,
+   "expected": "\"\\u{3164}\""
+  },
+  {
+   "name": "braille blank",
+   "kind": "text",
+   "value": "⠀",
+   "shown": "",
+   "limit": 60,
+   "expected": "\"\\u{2800}\""
+  },
+  {
+   "name": "combining grapheme joiner",
+   "kind": "text",
+   "value": "a͏b",
+   "shown": "",
+   "limit": 60,
+   "expected": "\"a\\u{34f}b\""
+  },
+  {
+   "name": "newlines and tabs",
+   "kind": "text",
+   "value": "a\nb\r\nc\rd\te",
+   "shown": "",
+   "limit": 60,
+   "expected": "\"a\\nb\\nc\\nd\\te\""
+  },
+  {
+   "name": "line separator",
+   "kind": "text",
+   "value": "a b c",
+   "shown": "",
+   "limit": 60,
+   "expected": "\"a\\u{2028}b\\u{2029}c\""
+  },
+  {
+   "name": "halfwidth hangul filler",
+   "kind": "text",
+   "value": "ﾠ",
+   "shown": "",
+   "limit": 60,
+   "expected": "\"\\u{ffa0}\""
+  },
+  {
+   "name": "long",
+   "kind": "text",
+   "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "shown": "",
+   "limit": 60,
+   "expected": "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx… (+10 characters)\""
+  },
+  {
+   "name": "long emoji",
+   "kind": "text",
+   "value": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "shown": "",
+   "limit": 60,
+   "expected": "\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀… (+10 characters)\""
+  },
+  {
+   "name": "empty",
+   "kind": "text",
+   "value": "",
+   "shown": "",
+   "limit": 60,
+   "expected": "(empty)"
+  },
+  {
+   "name": "spaces kept inside quotes",
+   "kind": "text",
+   "value": "  x  ",
+   "shown": "",
+   "limit": 60,
+   "expected": "\"  x  \""
+  },
+  {
+   "name": "looks like a number",
+   "kind": "text",
+   "value": "1200",
+   "shown": "",
+   "limit": 60,
+   "expected": "\"1200\""
+  },
+  {
+   "name": "number",
+   "kind": "number",
+   "value": 1200.5,
+   "shown": "1,200.50",
+   "limit": 60,
+   "expected": "1,200.50"
+  },
+  {
+   "name": "number no shown",
+   "kind": "number",
+   "value": 42,
+   "shown": "",
+   "limit": 60,
+   "expected": "42"
+  },
+  {
+   "name": "boolean",
+   "kind": "boolean",
+   "value": true,
+   "shown": "",
+   "limit": 60,
+   "expected": "TRUE"
+  },
+  {
+   "name": "undo cap",
+   "kind": "text",
+   "value": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+   "shown": "",
+   "limit": 300,
+   "expected": "\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy… (+10 characters)\""
+  }
+ ],
+ "lines": [
+  {
+   "name": "title bidi",
+   "value": "Report ‮gnp.exe",
+   "limit": 80,
+   "expected": "Report \\u{202e}gnp.exe"
+  },
+  {
+   "name": "title zero width",
+   "value": "Hir​ing",
+   "limit": 80,
+   "expected": "Hir\\u{200b}ing"
+  },
+  {
+   "name": "tab hangul",
+   "value": "ㅤㅤ",
+   "limit": 60,
+   "expected": "\\u{3164}\\u{3164}"
+  }
+ ]
+}

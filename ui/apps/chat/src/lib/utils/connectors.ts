@@ -34,11 +34,11 @@ export interface ConnectorInfo {
 	/** The names of the tools it gives a run (so a run's steps can be tied back to it). */
 	tools: string[];
 	tag: string;
-	/** Tools that may be Blocked or Needs approval only (a change approved on a card each time). */
+	/** Tools that may be Blocked or Needs approval only (a change approved in the desktop approval window each time). */
 	noAllow?: string[];
 	/** Tools a scheduled task never gets: they work in a chat only. */
 	chatOnly?: string[];
-	/** Tools that only PREPARE a change; the person approves it on a card under the result, so the chat shows no second "Allow once" card. */
+	/** Tools that only PREPARE a change; the person approves it in the desktop app window that the card under the result opens, so the chat shows no second "Allow once" card. */
 	approvesInResult?: string[];
 }
 

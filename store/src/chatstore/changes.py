@@ -246,10 +246,11 @@ class ChangeBook:
                 connector=entry.change.connector,
             )
 
-    def get(self, change_id: object) -> dict:
-        """The record and its state, for the card and for the desktop app's dialog."""
+    def get(self, change_id: object, conversation: object = None) -> dict:
+        """The record and its state, for the card and for the desktop app's dialog. A card names its chat: another chat's change is "no such change"."""
         entry = self._entry(change_id)
         with entry.lock:
+            self._belongs(entry, conversation)
             self._expire(entry)
             return self._json(entry)
 

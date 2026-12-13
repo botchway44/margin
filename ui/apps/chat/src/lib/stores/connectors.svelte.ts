@@ -27,7 +27,7 @@ class ConnectorsStore {
 		return this.pending;
 	}
 
-	/** True when this connector's tool only PREPARES a change that the person approves on a card under its result (the store says so, GET /api/connectors). Reads the list once if it was not read yet; false when it cannot be told. */
+	/** True when this connector's tool only PREPARES a change that the person approves in the desktop app window the card under its result opens (the store says so, GET /api/connectors). Reads the list once if it was not read yet; false when it cannot be told. */
 	async approvesInResult(connectorId: string, tool: string): Promise<boolean> {
 		if (!this.loaded) await this.refresh();
 

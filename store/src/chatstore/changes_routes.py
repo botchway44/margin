@@ -1,6 +1,6 @@
 """The HTTP side of prepared changes (changes.py): plain functions that return (status, body), so server.py only forwards to them.
 
-    GET  /api/changes/<id>                the record and its state. The page token (the card) OR the desktop app's pairing token (its dialog).
+    GET  /api/changes/<id>?convId=                the record and its state. The page token (the card) OR the desktop app's pairing token (its dialog).
                                           The record holds cell contents, so it is never an open GET.
     POST /api/changes/approve {id, digest, signature}   ONLY with the desktop app's pairing token AND a signature from its approval key.
                                           A web page, with the page token, is refused: it can neither approve nor forge the signature.
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from urllib.parse import parse_qs
 
 from .changes import ChangeBook, ChangeError
 from .chatdirs import SAFE_ID
@@ -30,13 +31,19 @@ def _id(raw: object) -> str:
     return raw
 
 
-def get(book: ChangeBook | None, change_id: str, page: bool, desktop: bool) -> Reply:
+def get(book: ChangeBook | None, change_id: str, query: str, page: bool, desktop: bool) -> Reply:
+    """The desktop app reads any change (it shows and signs it); a card names its chat with ?convId= and sees only that chat's changes."""
     if book is None:
         return OFF
     if not (page or desktop):
         return 403, {"error": "this needs the app's page token or the desktop app"}
+    conversation: str | None = None
+    if not desktop:
+        conversation = parse_qs(query).get("convId", [""])[0]
+        if not SAFE_ID.fullmatch(conversation):
+            return 400, {"error": "convId (the chat the card is in) is needed."}
     try:
-        return 200, {"change": book.get(_id(change_id))}
+        return 200, {"change": book.get(_id(change_id), conversation)}
     except ChangeError as error:
         return error.status, {"error": str(error)}
 

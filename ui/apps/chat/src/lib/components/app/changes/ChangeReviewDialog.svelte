@@ -6,7 +6,7 @@
 	import ChangeCells from './ChangeCells.svelte';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
-	import { type ChangeRecord, headline } from '#lib/utils/change-approve.ts';
+	import { type ChangeRecord, headline, oneLine } from '#lib/utils/change-approve.ts';
 
 	interface Props {
 		open: boolean;
@@ -26,7 +26,7 @@
 		<Dialog.Header class="border-b border-border/40 p-5 [&>button]:top-3! [&>button]:right-3!">
 			<Dialog.Title class="text-title break-words">{headline(change)}</Dialog.Title>
 
-			<Dialog.Description class="text-body-sm break-words text-muted-foreground">Tab: {change.tabTitle} &middot; {change.account}</Dialog.Description>
+			<Dialog.Description class="text-body-sm break-words text-muted-foreground">Tab: {oneLine(change.tabTitle, 60)} &middot; {oneLine(change.account, 100)}</Dialog.Description>
 		</Dialog.Header>
 
 		<div class="max-h-[60vh] overflow-y-auto p-5" data-testid="change-review-cells">

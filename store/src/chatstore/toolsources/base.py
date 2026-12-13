@@ -160,7 +160,7 @@ class ToolSource:
     max_instances = 5
     excludes: tuple[str, ...] = ()  # ids of sources that cannot be in the same job
     has_secret = False  # it holds a token or key (never shown)
-    chat_only: frozenset[str] = frozenset()  # tools that work in a chat only: a scheduled task cannot be given them (a change the person must approve on a card)
+    chat_only: frozenset[str] = frozenset()  # tools that work in a chat only: a scheduled task cannot be given them (a change the person must approve in the desktop approval window)
     private_data = True  # what its tools return is from a linked account or an outside server (privacy.py); only a source of Margin's own that touches nothing of the person's says False
 
     def available(self) -> bool:

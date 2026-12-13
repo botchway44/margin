@@ -71,20 +71,25 @@ try {
 	const token = await fetchPageToken(STORE, UI);
 	const page_ = { 'x-margin-ui': token };
 	const post = async (p, body, headers = {}) => { const r = await fetch(p.startsWith('http') ? p : STORE + p, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }); return { status: r.status, ...(await r.json().catch(() => ({}))) }; };
+	const chatOf = new Map(); // change id -> the chat it was prepared in (the store shows a card only its own chat's change)
 	const prepare = async (conv, cells) => {
 		const reply = await post('/api/google/tool', { tool: 'sheets_update', args: { account: 'ana@example.com', id: SSID, tab: 'Full time', cells }, convId: conv }, page_);
 
-		return { text: reply.text, id: /^Prepared (c-[0-9a-f]{12}): /.exec(reply.text || '')?.[1] };
+		const id = /^Prepared (c-[0-9a-f]{12}): /.exec(reply.text || '')?.[1];
+
+		if (id) chatOf.set(id, conv);
+
+		return { text: reply.text, id };
 	};
-	const change = async (id) => (await (await fetch(`${STORE}/api/changes/${id}`, { headers: page_ })).json()).change;
+	const change = async (id) => (await (await fetch(`${STORE}/api/changes/${id}?convId=${chatOf.get(id)}`, { headers: page_ })).json()).change;
 	/** A chat written the way the app stores it: the person asked, the model called sheets_update, the tool result is the store's own reply. */
-	async function seedChat(convId, name, resultText) {
+	async function seedChat(convId, name, resultText, tool = 'sheets_update') {
 		const mid = (n) => `m-${convId}-${n}`;
 		const args = { account: 'ana@example.com', id: SSID, tab: 'Full time', cells: [{ cell: 'C296', value: 'Closed' }] };
 		const msgs = [
 			{ id: mid(0), convId, role: 'system', type: 'root', content: '', parent: null, children: [mid(1)], timestamp: Date.now() - 100000 },
 			{ id: mid(1), convId, role: 'user', type: 'text', content: 'Mark the data engineer role as closed.', extra: [], parent: mid(0), children: [mid(2)], timestamp: Date.now() - 90000 },
-			{ id: mid(2), convId, role: 'assistant', type: 'text', content: '', toolCalls: JSON.stringify([{ id: 'call-1', type: 'function', function: { name: 'sheets_update', arguments: JSON.stringify(args) } }]), extra: [], parent: mid(1), children: [mid(3)], timestamp: Date.now() - 80000 },
+			{ id: mid(2), convId, role: 'assistant', type: 'text', content: '', toolCalls: JSON.stringify([{ id: 'call-1', type: 'function', function: { name: tool, arguments: JSON.stringify(args) } }]), extra: [], parent: mid(1), children: [mid(3)], timestamp: Date.now() - 80000 },
 			{ id: mid(3), convId, role: 'tool', type: 'text', content: resultText, toolCallId: 'call-1', extra: [], parent: mid(2), children: [], timestamp: Date.now() - 70000 }
 		];
 		await post('/api/conversations/put', { docs: [{ id: convId, name, lastModified: Date.now(), currNode: mid(3), mostRecentRole: 'tool' }] });
@@ -128,7 +133,7 @@ try {
 		await go(`#/chat/c-card-${width}`, 'change-card');
 		check(`A@${width}: the card is waiting and says what changes where: "Change 3 cells in Hiring tracker 2026", the tab and the account`, (await state()) === 'waiting' && (await page.getByTestId('change-headline').innerText()) === 'Change 3 cells in Hiring tracker 2026' && (await page.getByTestId('change-where').innerText()) === 'Tab: Full time · ana@example.com');
 		const rows = await page.getByTestId('change-cell').evaluateAll((els) => els.map((e) => [e.getAttribute('data-cell'), e.querySelector('[data-testid=change-before]').textContent.trim(), e.querySelector('[data-testid=change-after]').textContent.trim()]));
-		check(`A@${width}: every cell with what it holds now and what it will hold: ${JSON.stringify(rows)}`, JSON.stringify(rows) === JSON.stringify([['C296', 'Interviewing', 'Closed'], ['D296', 'kwame', 'ama'], ['F296', '(empty)', '42']]));
+		check(`A@${width}: every cell with what it holds now and what it will hold: ${JSON.stringify(rows)}`, JSON.stringify(rows) === JSON.stringify([['C296', '"Interviewing"', '"Closed"'], ['D296', '"kwame"', '"ama"'], ['F296', '(empty)', '42']]));
 		check(`A@${width}: the owner line is absent for her own file, and Approve and Deny are both there`, (await page.getByTestId('change-owner').count()) === 0 && (await page.getByTestId('change-approve').count()) === 1 && (await page.getByTestId('change-deny').count()) === 1);
 		check(`A@${width}: the store holds the same change (state from the record, not from words)`, (await change(id)).state === 'waiting' && (await change(id)).cells.length === 3);
 		const o = await overflow();
@@ -216,6 +221,22 @@ try {
 	await page.evaluate(() => { location.hash = '#/chat/c-look'; location.reload(); });
 	await page.waitForTimeout(3500);
 	check('F: a cell that looks like the prepared line, not on the first line, shows NO card', (await page.getByTestId('change-card').count()) === 0 && (await page.locator('body').innerText()).includes('Mark the data engineer role as closed.'));
+
+	// ---- F2. a change shows in its own chat only, and only for the Sheets tool; hostile text reads the same on the card and in the window ------------------
+	await seedChat('c-steal', 'Another chat shows the line', real.text);
+	await page.evaluate(() => { location.hash = '#/chat/c-steal'; location.reload(); });
+	await page.getByTestId('change-card').first().waitFor({ timeout: 30000 });
+	check("F2: another chat's change shows no cells and no buttons (the store answers 404 to a card from the wrong chat)", (await state()) === 'gone' && (await page.getByTestId('change-cell').count()) === 0 && (await page.getByTestId('change-approve').count()) === 0 && (await page.getByTestId('change-deny').count()) === 0);
+	check("F2: the same text from another tool (a shell echo) draws no card, even in the chat that owns the change", await (async () => { await seedChat('c-look', 'Echo of the line', real.text, 'exec_shell_command'); await page.evaluate(() => { location.hash = '#/chat/c-look'; location.reload(); }); await page.waitForTimeout(3500); return (await page.getByTestId('change-card').count()) === 0; })());
+	const hostile = await fresh('c-hostile', [{ cell: 'C296', value: '\u202e0001' }, { cell: 'D296', value: 'Cl\u200bosed' }, { cell: 'F296', value: '1200' }]);
+	await go('#/chat/c-hostile', 'change-card');
+	const shownAfter = async (a1) => rowOf(a1).getByTestId('change-after').innerText();
+	check('F2: the card writes a right-to-left override, a zero-width space and a text "1200" as the window does', (await shownAfter('C296')) === '"\\u{202e}0001"' && (await shownAfter('D296')) === '"Cl\\u{200b}osed"' && (await shownAfter('F296')) === '"1200"');
+	await answer('cancel');
+	await page.getByTestId('change-approve').click();
+	await page.getByTestId('change-note').waitFor({ timeout: 10000 });
+	const hostileAsk = (await asked()).at(-1);
+	check('F2: the native window shows the same three values, character for character', hostileAsk.detail.includes('C296: "Interviewing" -> "\\u{202e}0001"') && hostileAsk.detail.includes('D296: "kwame" -> "Cl\\u{200b}osed"') && hostileAsk.detail.includes('"1200"') && (await change(hostile)).state === 'waiting');
 
 	// ---- G. Connectors: the permission menu has no Always allow ---------------------------------------------------------------------------------
 	const info = (await (await fetch(`${STORE}/api/connectors`)).json()).connectors.find((c) => c.id === 'google');

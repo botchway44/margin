@@ -1,10 +1,10 @@
 <script lang="ts">
 	/**
 	 * The cells of a prepared change, one row each: the address, what the cell holds now (muted) and what it will hold (strong). Values are plain text
-	 * (never {@html}): line breaks and tabs are written out, spaces at the ends made visible, an empty cell says "(empty)", so a value written by someone
+	 * (never {@html}) written the way the desktop window writes them (text in quotes, line breaks, tabs and invisible characters written out), an empty cell says "(empty)", so a value written by someone
 	 * else cannot draw a button or another row. Used by the card (clipped) and the review dialog (the whole value).
 	 */
-	import { type ChangeCell, shownValue } from '#lib/utils/change-approve.ts';
+	import { type ChangeCell, shownBefore, shownValue } from '#lib/utils/change-approve.ts';
 	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
 
 	interface Props {
@@ -17,7 +17,7 @@
 
 	let { cells, limit, onshowall }: Props = $props();
 
-	const rows = $derived(cells.map((cell) => ({ a1: cell.a1, after: shownValue(cell.after, limit), before: shownValue(cell.beforeShown, limit) })));
+	const rows = $derived(cells.map((cell) => ({ a1: cell.a1, after: shownValue(cell.after, '', limit), before: shownBefore(cell, limit) })));
 </script>
 
 <ul class="flex flex-col" data-testid="change-cells">
