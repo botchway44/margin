@@ -3,10 +3,20 @@ Also the schemas of the three Sheets tools."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from .digest import CHAT_CLIP, outputs
 
 MAX_BODY_CHARS = CHAT_CLIP
 MAX_CELL_CHARS = 2000
+
+
+@dataclass
+class Stats:
+    """What one call did, for the log: counts only."""
+    account: str = ""
+    cells: int = 0
+    hits: int = 0
 
 
 def clean(value: object, limit: int = MAX_CELL_CHARS) -> str:
@@ -24,7 +34,8 @@ def fit(lead: str, lines: list[str], tail: str = "", labels: list[str] | None = 
     whole = "\n".join([lead, *lines] + ([tail] if tail else []))
     if len(whole) <= MAX_BODY_CHARS:
         return whole
-    budget = MAX_BODY_CHARS - len(lead) - len(tail) - 300
+    tail = tail if len(tail) <= 1500 else tail[:1500] + " [notes cut]"
+    budget = max(500, MAX_BODY_CHARS - len(lead) - len(tail) - 300)
     shown, used = 0, 0
     for line in lines:
         if shown and used + len(line) + 1 > budget:

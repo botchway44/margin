@@ -60,7 +60,8 @@ class Box:
 def parse_cells(text: str) -> Box:
     """"A1:O50", "A:C", "5:10", "A296" -> a Box. Raises GoogleError for anything else."""
     match = _CELLS.match(text.strip())
-    if not match or not (match.group(1) or match.group(2)):
+    lone = match is not None and match.group(3) is None and match.group(4) is None
+    if not match or not (match.group(1) or match.group(2)) or (lone and not (match.group(1) and match.group(2))):  # one cell needs a letter AND a number: a lone "A" or "2024" is a tab name
         raise GoogleError(f"'{text.strip()[:60]}' is not a cell range. Use A1 notation, e.g. A1:O50, A:C or A296:O296")
     l0, n0, l1, n1 = (g or "" for g in match.groups())
     if ":" not in text:

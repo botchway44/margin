@@ -461,7 +461,7 @@ class GoogleAccounts:
             return default
         try:
             return max(low, min(high, int(float(value))))
-        except ValueError:
+        except (ValueError, OverflowError):  # "abc", "nan", "inf"
             return default
 
     def gmail_search(self, account: object, query: object, max_results: object = None, allowed: Collection[str] | None = None) -> str:

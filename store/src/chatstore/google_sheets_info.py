@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .google_a1 import Box
-from .google_errors import GoogleError
+from .google_errors import GoogleError, SheetTextError
 from .google_sheets_text import clean
 
 INFO_FIELDS = ("spreadsheetId,properties(title,locale,timeZone),sheets(properties(sheetId,title,index,sheetType,hidden,gridProperties(rowCount,columnCount,frozenRowCount)),"
@@ -38,8 +38,9 @@ class Info:
     merges: tuple[tuple[int, Box], ...]  # (sheetId, block)
     protected: tuple[tuple[int, Box, str], ...]
 
-    def names(self) -> str:
-        return ", ".join(clean(t.title, 80) for t in self.tabs) or "none"
+    def names(self, limit: int = 20) -> str:
+        shown = ", ".join(clean(t.title, 80) for t in self.tabs[:limit]) or "none"
+        return shown + (f", and {len(self.tabs) - limit} more (see sheets_info)" if len(self.tabs) > limit else "")
 
     def find(self, name: str) -> Tab | None:
         """The tab with exactly this name, or failing that this name in any case."""
@@ -57,12 +58,12 @@ class Info:
                 for t in self.tabs:
                     if t.sheet_id == int(wanted):
                         return t
-            raise GoogleError(f"There is no tab '{clean(wanted, 80)}' in that spreadsheet. Tabs: {self.names()}.")
+            raise SheetTextError(f"There is no tab '{clean(wanted, 80)}' in that spreadsheet. Tabs: {self.names()}.")
         if gid is not None:
             for t in self.tabs:
                 if t.sheet_id == gid:
                     return t
-            raise GoogleError(f"There is no tab with gid {gid} in that spreadsheet. Tabs: {self.names()}.")
+            raise SheetTextError(f"There is no tab with gid {gid} in that spreadsheet. Tabs: {self.names()}.")
         return None
 
     def first_grid(self) -> Tab:

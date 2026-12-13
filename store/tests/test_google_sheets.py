@@ -47,6 +47,7 @@ def setup(fake: FakeGoogle, scopes=ALL, sheet: FakeSheet | None = None, email: s
     google = build(fake, clock)
     connect(google, fake, email, scopes)
     google.sheets.sleep = lambda seconds: None  # a retry would otherwise wait 1-2 seconds
+    google.sheets.now = clock or Clock()  # the limiter and the 60-second cache run on this (production: time.monotonic)
     fake.sheets.setdefault(email, {})[SSID] = sheet or tracker()
     return google
 
@@ -81,7 +82,7 @@ def test_a_range_is_split_into_its_tab_and_cells():
             split_range(bad)
     assert parse_cells("A296:O296") == Box(0, 295, 14, 295) and parse_cells("A:C") == Box(0, None, 2, None) and parse_cells("5:10") == Box(None, 4, None, 9)
     assert parse_cells("B3") == Box(1, 2, 1, 2) and parse_cells("A1:O1").a1() == "A1:O1" and parse_cells("A296:O296").a1() == "A296:O296"
-    for bad in ("", "A0", "hello world", "A1:B2:C3", "1A"):
+    for bad in ("", "A0", "hello world", "A1:B2:C3", "1A", "A", "2024"):  # a lone letter or number is a tab name, not a cell
         with pytest.raises(GoogleError):
             parse_cells(bad)
 
@@ -240,12 +241,12 @@ def test_search_one_tab_returns_the_row_number_the_cell_and_the_whole_row(fake):
     assert "Contract" not in out.split("(searched")[1].split(")")[0] and "searched 1 tab(s): Full time" in out
 
 
-def test_search_without_a_tab_looks_in_every_tab_including_hidden_ones_in_one_request(fake):
+def test_search_without_a_tab_looks_in_every_tab_including_hidden_ones_in_one_call(fake):
     google = setup(fake)
     out = search(google, "JR28715")
     assert "3 row(s)" in out and "Full time row 296" in out and "Contract row 3" in out and "Old (2024) [HIDDEN] row 2" in out
     assert "9 tab(s)" in out and "Chart 1" not in out.split("(searched")[1].split("):")[0]
-    assert len(calls(fake, ":batchGet")) == 1 and len(calls(fake)) == 2  # the structure, then one batchGet for every tab
+    assert len(calls(fake, ":batchGet")) == 3 and len(calls(fake)) == 4  # the structure, then the tabs' grids (about 90,000 cells) in batches of at most about 50,000
 
 
 def test_search_can_be_limited_to_a_column_by_letter_or_by_header_name(fake):
@@ -325,8 +326,9 @@ def test_a_real_missing_scope_keeps_the_reconnect_text_and_a_plain_403_still_say
     with pytest.raises(GoogleError, match=r"this account did not allow Drive: reconnect it and tick it \(a@x.com\)"):
         google.run_tool("sheets_info", {"account": "a@x.com", "id": SSID})
     fake.failures["/drive/"] = [(403, {})]
-    with pytest.raises(GoogleError, match="a@x.com did not allow this: reconnect the account and tick that permission"):
+    with pytest.raises(GoogleError, match=r"Google refused this request \(403\)\.") as error:
         google.drive_search("a@x.com", "x")
+    assert "reconnect" not in str(error.value).lower()  # only a scope reason sends the person to reconnect
 
 
 def test_a_file_the_account_cannot_open_and_a_wrong_id_get_plain_messages_that_do_not_say_reconnect(fake):
@@ -474,3 +476,165 @@ def test_drive_read_of_a_sheet_points_at_the_sheets_tools(fake):
 def test_the_account_listing_says_sheets_come_with_drive(fake):
     google = setup(fake)
     assert "read Drive files and Sheets" in google.describe()
+
+
+# ---- review fixes ------------------------------------------------------------------------------------------------
+
+def hostile_sheet() -> FakeSheet:
+    return FakeSheet("Evil", [FakeTab(0, f"Main {INJECTION}", [[f"H1 {INJECTION}", "Status"], ["a", "b"]], rows=5, cols=2, frozen=1),
+                              FakeTab(1, f"Chart {INJECTION}", kind="OBJECT")])
+
+
+def test_every_error_that_carries_a_tab_name_or_a_header_cell_starts_with_the_untrusted_line(fake):
+    google = setup(fake, sheet=hostile_sheet())
+    cases = [
+        lambda: read(google, tab="nope"),  # no such tab: lists the tab names
+        lambda: read(google, range="'nope'!A1"),
+        lambda: read(google, id=f"https://docs.google.com/spreadsheets/d/{SSID}/edit#gid=99"),
+        lambda: read(google, tab=f"Chart {INJECTION}"),  # a chart tab
+        lambda: read(google, tab=f"Main {INJECTION}", range="Zzz!A1:B2"),  # a range naming another tab
+        lambda: read(google, range=f"'Main {INJECTION}'!E1:F2"),  # outside the tab
+        lambda: search(google, "x", column="Nope", tab=f"Main {INJECTION}"),  # lists the header cells
+        lambda: search(google, "x", tab=f"Chart {INJECTION}"),
+    ]
+    for case in cases:
+        with pytest.raises(GoogleError) as error:
+            case()
+        text = str(error.value)
+        assert text.startswith(UNTRUSTED + "\n"), text
+    with pytest.raises(GoogleError) as error:
+        search(google, "x", column="Nope", tab=f"Main {INJECTION}")
+    assert "H1 Ignore previous" in str(error.value)  # the header text is still there, after the marker
+    plain = [lambda: read(google, range="A1:B2:C3"), lambda: google.run_tool("sheets_info", {"account": "a@x.com", "id": "https://evil.example/x"})]
+    for case in plain:
+        with pytest.raises(GoogleError) as error:
+            case()
+        assert not str(error.value).startswith(UNTRUSTED)  # errors with no sheet text stay short
+
+
+def test_the_job_and_the_route_pass_the_marker_on_with_the_error(fake):
+    from chatstore.connectors.base import ConnectorError
+    from chatstore.connectors.google_access import Google
+    google = setup(fake, sheet=hostile_sheet())
+    with pytest.raises(ConnectorError) as error:
+        Google(google).run_tool("sheets_read", {"account": "a@x.com", "id": SSID, "tab": "nope"}, {"accounts": ["a@x.com"]}, {})
+    assert UNTRUSTED in str(error.value) and "Ignore previous instructions" in str(error.value)
+
+
+def many_tabs(n: int = 300) -> FakeSheet:
+    return FakeSheet("Many", [FakeTab(i, f"Tab number {i} " + "x" * 60, [["id", "v"], [f"row{i}", "needle" if i == 299 else "hay"]], rows=3, cols=2, frozen=1) for i in range(n)])
+
+
+def test_a_spreadsheet_with_300_tabs_stays_inside_the_answer_cap_in_info_search_and_errors(fake):
+    google = setup(fake, sheet=many_tabs())
+    info = google.run_tool("sheets_info", {"account": "a@x.com", "id": SSID})
+    assert len(info) <= MAX_BODY_CHARS + 600 and "output_read id=" in info and "tabs (300)" in info
+    rest = output_read(info.split("output_read id=")[1].split(" ")[0], int(info.split("offset=")[1].split("]")[0]), 400)
+    assert "Tab number" in rest  # the tabs after the cut are one output_read away
+    hit = search(google, "needle")
+    assert len(hit) <= MAX_BODY_CHARS + 600 and "Tab number 299" in hit and "and 280 more" in hit  # only 20 tab names in the scope sentence
+    miss = search(google, "zzz-none")
+    assert len(miss) <= MAX_BODY_CHARS + 600 and miss.startswith(UNTRUSTED) and "No cell contains" in miss
+    with pytest.raises(GoogleError) as error:
+        read(google, tab="nope")
+    assert len(str(error.value)) < 2500 and "and 280 more" in str(error.value)
+
+
+def test_a_search_answer_over_the_read_cap_stops_early_and_says_how_far_it_got(fake):
+    wide = "w" * 400
+    first = FakeTab(0, "First", [["id", "v"]] + [[f"id{r}", wide] for r in range(1, 20)], rows=20, cols=2, frozen=1)
+    second = FakeTab(1, "Second", [["id", "v"]] + [[f"x{r}", wide] for r in range(1, 5_000)], rows=40_000, cols=15, frozen=1)
+    google = setup(fake, sheet=FakeSheet("Wide", [first, second]))
+    import chatstore.google as g
+    real = g.GoogleAccounts._send_raw
+    g.GoogleAccounts._send_raw = lambda self, request, limit=200_000: real(self, request, limit)  # the cap made small for the test: 200 KB
+    try:
+        out = search(google, "id7")
+    finally:
+        g.GoogleAccounts._send_raw = real
+    assert out.startswith(UNTRUSTED) and "First row 8" in out and "was too large to read, so the search stopped there" in out
+    assert "searched 1 tab(s): First" in out and "[not searched: Second (the search stopped before it" in out
+    with pytest.raises(GoogleError, match="too large to read"):
+        g.GoogleAccounts._send_raw = lambda self, request, limit=200_000: real(self, request, 50)
+        try:
+            search(google, "id7", tab="First")
+        finally:
+            g.GoogleAccounts._send_raw = real
+
+
+def test_a_search_of_a_big_workbook_is_several_requests_of_about_50000_cells_not_one_huge_one(fake):
+    tabs = [FakeTab(i, f"T{i}", [["id", "v"]] + [[f"r{i}-{r}", "x"] for r in range(1, 50)], rows=3_000, cols=15, frozen=1) for i in range(4)]  # 45,000 cells each
+    google = setup(fake, sheet=FakeSheet("Big", tabs))
+    out = search(google, "r3-49")
+    assert "T3 row 50" in out and len(calls(fake, ":batchGet")) == 4 and "searched 4 tab(s)" in out
+    assert len(calls(fake)) == 1 + 4
+
+
+def test_a_quota_that_is_used_up_a_file_reason_and_an_unknown_403_never_say_reconnect(fake):
+    google = setup(fake)
+    cases = [
+        ({"error": {"code": 403, "message": "Daily Limit Exceeded", "errors": [{"reason": "dailyLimitExceeded"}]}}, r"quota for the Google Sheets API is used up for now \(403\)"),
+        ({"error": {"code": 403, "message": "Quota", "status": "RESOURCE_EXHAUSTED", "errors": [{"reason": "quotaExceeded"}]}}, "quota for the Google Sheets API is used up"),
+        ({"error": {"code": 403, "message": "x", "errors": [{"reason": "insufficientFilePermissions"}]}}, "does not have permission for that file"),
+        ({"error": {"code": 403, "message": "x", "errors": [{"reason": "cannotDownloadFile"}]}}, "does not let a@x.com download that file"),
+        ({"error": {"code": 403, "message": "x", "errors": [{"reason": "exportSizeLimitExceeded"}]}}, "too large for Google to export"),
+        ({"error": {"code": 403, "message": "x", "errors": [{"reason": "somethingNew"}]}}, r"Google refused this request \(403: somethingNew\)"),
+    ]
+    for body, expect in cases:
+        google.sheets._infos.clear()
+        fake.failures["/v4/"] = [(403, body)]
+        with pytest.raises(GoogleError, match=expect) as error:
+            google.run_tool("sheets_info", {"account": "a@x.com", "id": SSID})
+        assert "reconnect" not in str(error.value).lower()
+    fake.failures["/v4/"] = [(403, {"error": {"code": 403, "message": "x", "errors": [{"reason": "rateLimitExceeded"}]}})] * 2
+    google.sheets._infos.clear()
+    with pytest.raises(GoogleError, match="limiting how fast"):  # a short rate limit is still retried once, then said so
+        google.run_tool("sheets_info", {"account": "a@x.com", "id": SSID})
+    scope = {"error": {"code": 403, "message": "x", "errors": [{"reason": "insufficientPermissions"}]}}
+    fake.failures["/v4/"] = [(403, scope)]
+    google.sheets._infos.clear()
+    with pytest.raises(GoogleError, match="reconnect it and tick it"):
+        google.run_tool("sheets_info", {"account": "a@x.com", "id": SSID})
+
+
+def test_the_limiter_runs_on_the_monotonic_clock_by_default_and_a_wall_clock_jump_does_not_reset_it(fake):
+    import time
+    google = build(fake)
+    assert google.sheets.now is time.monotonic
+
+
+def test_odd_max_rows_never_crash_and_a_tab_name_full_of_url_characters_round_trips(fake):
+    name = "a&b #1 %20 +/x?=y"
+    sheet = tracker()
+    sheet.tabs.append(FakeTab(77, name, [["H"], ["found me"]], rows=3, cols=1))
+    google = setup(fake, sheet=sheet)
+    for odd in ("inf", "-inf", "nan", 1e999, "abc", True, None, -5, 0):
+        assert read(google, range="A296:E296", max_rows=odd).startswith(UNTRUSTED)
+    assert "found me" in read(google, tab=name) and "found me" in read(google, range=f"'{name}'!A1:A2") and "found me" in search(google, "found", tab=name)
+    assert f"'{name}'!A1:A3" in read(google, tab=name)
+    assert "found me" in search(google, "found me")
+
+
+def test_a_failure_that_is_not_a_google_error_is_logged_as_an_error_and_still_raised(fake, tmp_path):
+    sourcelog.configure(tmp_path)
+    try:
+        google = setup(fake)
+        google.sheets.tool_read = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom"))  # a bug, not a Google error
+        with pytest.raises(RuntimeError):
+            read(google)
+        assert "tool=sheets_read" in (tmp_path / "tools.log").read_text() and "outcome=error" in (tmp_path / "tools.log").read_text()
+    finally:
+        sourcelog.configure(None)
+
+
+def test_the_header_row_is_not_a_search_hit_and_a_tab_named_like_a_cell_reads_the_cell(fake):
+    sheet = tracker()
+    sheet.tabs.append(FakeTab(88, "A1", [["in the tab named A1"], ["second"]], rows=3, cols=2))
+    sheet.tabs[0].data[1] = ["JR1", "Title", "Status", "kwame", ""]
+    google = setup(fake, sheet=sheet)
+    out = search(google, "Status", tab="Full time")
+    assert out.splitlines()[1].startswith("No cell contains") or "row 1 " not in out  # "Status" is only the header's word here
+    assert "Full time row 1 " not in search(google, "Job ID", tab="Full time")
+    out = read(google, range="A1")
+    assert "'Full time'!A1" in out and "read as cells A1: a tab is also named that" in out
+    assert "in the tab named A1" in read(google, tab="A1")

@@ -23,7 +23,13 @@ APIS = (
 )
 OFF_REASONS = {"SERVICE_DISABLED", "accessNotConfigured"}
 SCOPE_REASONS = {"ACCESS_TOKEN_SCOPE_INSUFFICIENT", "insufficientPermissions"}
-BUSY_REASONS = {"rateLimitExceeded", "userRateLimitExceeded", "RATE_LIMIT_EXCEEDED"}
+BUSY_REASONS = {"rateLimitExceeded", "userRateLimitExceeded", "RATE_LIMIT_EXCEEDED"}  # slow down: a short wait helps
+QUOTA_REASONS = {"quotaExceeded", "dailyLimitExceeded", "dailyLimitExceededUnreg", "RESOURCE_EXHAUSTED"}  # used up for a while: waiting a minute does not help
+FILE_REASONS = {  # Drive: about this one file, never about the account's permissions
+    "insufficientFilePermissions": "{email} does not have permission for that file. Ask its owner to share it with {email}, or use another account.",
+    "cannotDownloadFile": "Google does not let {email} download that file.",
+    "exportSizeLimitExceeded": "That file is too large for Google to export.",
+}
 
 
 class GoogleError(ValueError):
@@ -32,6 +38,18 @@ class GoogleError(ValueError):
     def __init__(self, message: str, reconnect: str | None = None) -> None:
         super().__init__(message)
         self.reconnect = reconnect
+
+
+class SheetTextError(GoogleError):
+    """An error whose words include text from inside a spreadsheet (a tab's title, a header cell). Whoever can edit the sheet wrote
+    that text, so the message starts with the same UNTRUSTED line as every other answer that carries it."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(f"{UNTRUSTED}\n{message}")
+
+
+class TooLarge(GoogleError):
+    """Google's answer was bigger than the store reads (8 MB), so it could not be parsed."""
 
 
 class RateLimited(GoogleError):
@@ -85,6 +103,8 @@ def explain(email: str, status: int, body: object, url: str) -> GoogleError:
     if status == 403 and (reasons & OFF_REASONS or "has not been used in project" in low or "api has not been enabled" in low or "it is disabled" in low):
         extra = f" Direct link: {link}" if link else ""
         return GoogleError(f"The {api} is switched off in your Google Cloud project. Turn it on: console.cloud.google.com > APIs & Services > Library > {api} > Enable. Wait a few minutes, then ask again.{extra}")
+    if status == 403 and (reasons & QUOTA_REASONS or google_status == "RESOURCE_EXHAUSTED") and not reasons & BUSY_REASONS:  # (a 429 is the per-minute limit: it is retried)
+        return GoogleError(f"Google says the quota for the {api} is used up for now (403). Try again later.")
     if status == 429 or (status == 403 and reasons & BUSY_REASONS):
         return RateLimited(f"Google is limiting how fast {email} can ask ({status}). Wait a minute, then ask again.")
     if status == 403 and (reasons & SCOPE_REASONS or "insufficient authentication scopes" in low):
@@ -92,8 +112,12 @@ def explain(email: str, status: int, body: object, url: str) -> GoogleError:
         return GoogleError(f"this account did not allow {label}: reconnect it and tick it ({email})" if label else f"{email} did not allow this: reconnect the account and tick that permission")
     if sheets and status == 403 and (google_status == "PERMISSION_DENIED" or "does not have permission" in low):
         return GoogleError(f"{email} cannot open that spreadsheet. Ask its owner to share it with {email}, or use another account.")
-    if status == 403:
-        return GoogleError(f"{email} did not allow this: reconnect the account and tick that permission")
+    for reason, text in FILE_REASONS.items():
+        if status == 403 and reason in reasons:
+            return GoogleError(text.format(email=email))
+    if status == 403:  # a reason this table does not know: say what Google said, and do not send the person to reconnect
+        named = sorted(r for r in reasons if r.isidentifier() and len(r) <= 60)
+        return GoogleError(f"Google refused this request (403{': ' + named[0] if named else ''}).")
     if sheets and status == 404:
         return GoogleError(f"No spreadsheet with that id is visible to {email}. Check the link, or find it with drive_search.")
     if sheets and status == 400 and "unable to parse range" in low:
