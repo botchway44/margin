@@ -8,7 +8,7 @@ const { canonicalJson } = require('./toolsigning');
 
 const ID = /^c-[0-9a-f]{12}$/;
 const A1 = /^[A-Z]{1,3}[1-9][0-9]{0,6}$/;
-const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u034f\u3164\u2800\u115f\u1160\uffa0]/gu;
 const MAX_CELLS = 10; // the store refuses a longer change, so the dialog lists EVERY cell of what it asks to sign
 const BUTTONS = ['Approve', 'Cancel']; // Cancel is the default and what Escape does
 const WHERE = { google: 'a Google Sheet' }; // what the store calls the connector, in words; an unknown one is "a connected service"
@@ -99,7 +99,7 @@ function changeDialog(change) {
 
 	for (const c of change.cells) lines.push(`${c.a1}: ${shownValue(typeof c.before === 'string' ? c.beforeShown : c.before, c.beforeShown)} -> ${shownValue(c.after, '', Infinity)}`);
 
-	if (change.kind === 'undo' && change.cells.some((c) => typeof c.after === 'string' && /^\s*=/.test(c.after))) lines.push('', 'A formula comes back as plain text, not as a formula.');
+	if (change.kind === 'undo' && change.cells.some((c) => typeof c.after === 'string' && /^[\s=+\-@\u2212\u2795]/.test(c.after))) lines.push('', 'A value that looks like a formula comes back as plain text, not as a formula.');
 
 	return { message, detail: lines.join('\n'), buttons: BUTTONS, defaultId: 1, cancelId: 1, cells: n };
 }

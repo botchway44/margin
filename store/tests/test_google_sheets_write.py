@@ -553,6 +553,12 @@ def test_exactly_10_cells_are_allowed_and_a_formula_check_ignores_equals_that_is
         "\uff0b1",  # full-width +
         "\uff0d1",  # full-width -
         "\uff20x",  # full-width @
+        "\u22121",  # real minus sign
+        "\u27951",  # heavy plus
+        "\u3164=1",  # Hangul filler
+        "\u2800=1",  # braille blank
+        "\u034f=1",  # combining grapheme joiner
+        "\u0301\u200b+1",  # a leading combining mark, then a zero-width space
     ],
 )
 def test_a_value_that_starts_like_a_formula_is_refused_in_plain_words_whatever_hides_it(

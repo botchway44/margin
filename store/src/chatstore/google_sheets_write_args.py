@@ -15,17 +15,27 @@ from .google_errors import GoogleError
 MAX_CELLS = 10  # the approval window lists every cell, so a change is never longer than the window can show
 MAX_VALUE_CHARS = 300  # ... and shows every character of what will be written
 FORMULA_REFUSED = (
-    "A value cannot start with = + - or @, because a spreadsheet may read it as a formula. "
+    "A value cannot start with = + - or @ (or a look-alike), because a spreadsheet may read it as a formula. "
     "Write it another way (a word first, or a number as a number), or ask the person to type it in the sheet."
 )
-_FORMULA_STARTS = frozenset("=+-@")
+_FORMULA_STARTS = frozenset(
+    "=+-@\u2212\u2795"
+)  # the plain four, the real minus sign and the heavy plus (a spreadsheet may read either as one)
+_FILLERS = frozenset(
+    "\u3164\u2800\u034f\u115f\u1160\uffa0"
+)  # blank-looking letters and joiners that are not "format" or "space" characters
 
 
 def starts_like_a_formula(text: str) -> bool:
-    """True when the text, once invisible format characters (zero-width, BOM, word joiner, bidi marks) and leading spaces are dropped and
+    """True when the text, once invisible characters (zero-width, BOM, word joiner, bidi marks, Hangul and braille blanks, combining marks) and leading spaces are dropped and
     full-width forms are read as plain ones, starts with = + - or @."""
     for ch in text:
-        if unicodedata.category(ch) == "Cf" or ch.isspace():
+        if (
+            unicodedata.category(ch)
+            in ("Cf", "Mn", "Me")  # invisible format characters, combining marks
+            or ch.isspace()
+            or ch in _FILLERS
+        ):
             continue
         return unicodedata.normalize("NFKC", ch)[:1] in _FORMULA_STARTS
     return False

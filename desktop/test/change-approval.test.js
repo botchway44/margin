@@ -143,11 +143,26 @@ test('the new value is shown whole, so a harmless start cannot hide a payload; a
 	assert.ok(!d.detail.includes('shown in the chat'));
 });
 
+test('blank-looking fillers are written out, so they cannot pass for nothing', () => {
+	const c = base();
+
+	c.cells = [{ a1: 'C296', before: 'x', beforeShown: 'x', after: 'a\u3164b\u034fc\u2800d' }];
+	const d = changeDialog(c);
+
+	assert.ok(d.detail.includes('a\\u{3164}b\\u{34f}c\\u{2800}d'));
+	assert.ok(!/[\u3164\u034f\u2800]/.test(d.detail));
+});
+
 test('an undo that puts back a formula says it comes back as plain text; a plain undo says nothing of the kind', () => {
 	const c = { ...base(), kind: 'undo' };
 
 	c.cells = [{ a1: 'C296', before: 'x', beforeShown: 'x', after: '=A1&B1' }];
-	assert.ok(changeDialog(c).detail.includes('A formula comes back as plain text'));
+	assert.ok(changeDialog(c).detail.includes('comes back as plain text'));
+	for (const v of ['+1+1', '-1+1', '@SUM(A1)']) {
+		c.cells = [{ a1: 'C296', before: 'x', beforeShown: 'x', after: v }];
+		assert.ok(changeDialog(c).detail.includes('comes back as plain text'), v);
+	}
+	c.cells = [{ a1: 'C296', before: 'x', beforeShown: 'x', after: '=A1&B1' }];
 	c.cells = [{ a1: 'C296', before: 'x', beforeShown: 'x', after: 'plain' }];
 	assert.ok(!changeDialog(c).detail.includes('formula'));
 });
@@ -304,4 +319,20 @@ test('a change id that is not text is refused before anything is asked', async (
 	assert.equal((await c.run('approve-change', { id: 5 })).ok, false);
 	assert.equal((await c.run('approve-change', {})).ok, false);
 	assert.deepEqual([calls.gets, calls.asked, calls.posts], [[], [], []]);
+});
+
+test('two requests for the same change at once show ONE dialog and post once; a later request is a new one', async () => {
+	const record = base();
+	const { c, calls } = harness(record);
+
+	calls.answers.push('approve');
+	const [a, b] = await Promise.all([c.run('approve-change', { id: record.id }), c.run('approve-change', { id: record.id })]);
+
+	assert.equal(calls.asked.length, 1, 'one dialog');
+	assert.equal(calls.posts.length, 1, 'one signature posted');
+	assert.deepEqual(a, b, 'both callers get the same answer');
+	// positive control: once the first is finished, asking again is a fresh request (it shows its own dialog)
+	calls.answers.push('cancel');
+	await c.run('approve-change', { id: record.id });
+	assert.equal(calls.asked.length, 2);
 });
