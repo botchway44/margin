@@ -21,10 +21,10 @@ const ACTIVE = ['queued', 'downloading', 'paused', 'checking'];
 const rowsFor = (probe) =>
 	CATALOG.filter((e) => e.role === 'chat').map((e) => {
 		const room = choose.hasRoom(e, probe.freeDiskBytes);
-		const fitsRam = choose.fits(e, probe.ramBytes);
-		const note = !fitsRam ? 'Needs more memory than this Mac has.' : !room ? 'Not enough free space for this one.' : '';
+		const band = choose.fitBand(e, probe.ramBytes);
+		const note = band === 'too-big' ? 'Needs more memory than this Mac has.' : !room ? 'Not enough free space for this one.' : band === 'tight' ? choose.TIGHT_WORDS : '';
 
-		return { id: e.id, label: e.label, shown: e.shown, tier: e.tier, enabled: fitsRam && room, note };
+		return { id: e.id, label: e.label, shown: e.shown, tier: e.tier, band, enabled: band !== 'too-big' && room, note };
 	});
 
 /** What screen A offers when a given chat model is picked on screen B (the summary helper follows the same rules as the default). */
@@ -37,6 +37,8 @@ function suggestionFor(entry, probe) {
 }
 
 const suggestData = (s, probe) => ({
+	band: choose.fitBand(s.chat, probe.ramBytes),
+	fitNote: choose.fitBand(s.chat, probe.ramBytes) === 'tight' ? choose.TIGHT_WORDS : '',
 	chatId: s.chat.id,
 	chatLabel: s.chat.label,
 	chatShown: s.chat.shown,
@@ -96,7 +98,7 @@ function choosing(probe, ui) {
 	if (picked) {
 		const room = choose.hasRoom(picked, probe.freeDiskBytes);
 
-		if (choose.fits(picked, probe.ramBytes) && room) {
+		if (choose.fitBand(picked, probe.ramBytes) !== 'too-big' && room) {
 			return result('suggest', { data: suggestData(suggestionFor(picked, probe), probe), actions: ['start', 'chooseAnother'] });
 		}
 	}

@@ -38,7 +38,7 @@
 			: `${d.summarySkipped ? 'The summary model is skipped for now. ' : ''}You have ${gb(d.freeDiskBytes, true)} free.`;
 
 		return make('Margin will set up a model for you', {
-			card: { label: d.chatLabel, line: `${d.chatShown}, a good fit for this Mac's ${memory} GB of memory` },
+			card: { label: d.chatLabel, line: d.fitNote ? `${d.chatShown}. ${d.fitNote}` : `${d.chatShown}, a good fit for this Mac's ${memory} GB of memory` },
 			lines: [line(second)],
 			buttons: [button(`Download ${gb(d.totalBytes)}`, 'start', { primary: true }), button('Choose another', 'chooseAnother')]
 		});
@@ -47,7 +47,7 @@
 	function choose(state) {
 		const rows = state.data.rows.map((r) => ({
 			label: r.label,
-			line: r.enabled ? `${r.shown}, ${MODEL_LINE[r.id] || 'a model Margin can run'}` : `${r.shown}. ${r.note}`,
+			line: r.enabled && r.band !== 'tight' ? `${r.shown}, ${MODEL_LINE[r.id] || 'a model Margin can run'}` : `${r.shown}. ${r.note}`,
 			act: 'pick',
 			arg: r.id,
 			disabled: !r.enabled

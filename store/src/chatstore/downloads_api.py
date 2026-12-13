@@ -7,7 +7,8 @@ Item states (downloads_items.py): queued, downloading, paused, checking, done, f
 - The summary starts only after the chat model is `done`; a summary that fails, is skipped or is cancelled leaves the chat model `done` and chatting working.
 - Pause, resume and cancel work per item (`role`), skip is for the summary. Pause keeps the .part; cancel can delete it.
 - `firstrun.json` (firstrun_state.py) is saved at every change, so a store that was killed comes back "paused" with the bytes it had and `resume` continues, shard by shard.
-- MODEL_FILE / SUMMARY_FILE are written to server.env when each item is `done`.
+- MODEL_FILE / SUMMARY_FILE are written to server.env when each item is `done` (first-run mode; change mode, S5 of docs/plans/change-model.md, will not write MODEL_FILE).
+- A restored `done` item whose files are gone comes back `failed` ("The model file is gone"); choose_again() empties the queue so the person can choose again.
 - Before each item starts the store checks the room again (what is left plus 2 GB); low disk anywhere pauses and keeps the part.
 The fetch function, the clock and the free-space reading are injected so tests need no network and no sleeping.
 """
@@ -63,6 +64,7 @@ class DownloadManager:
         self._fetch, self._clock = fetch, clock
         self._free = free_bytes or (lambda: _free_space(self.models_dir))
         self._state = state or FirstRun(models_dir.parent)
+        self.server_env = self._state.server_env  # the file MODEL_FILE is written to (models_state.py reads the same one)
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._running = False
@@ -81,7 +83,8 @@ class DownloadManager:
             if not isinstance(part, dict):
                 continue
             if part["source"] == "file":
-                self._own_file = str(part["file"])
+                if (self.models_dir / str(part["file"])).exists():  # a link whose file was deleted ends nowhere: nothing is chosen any more
+                    self._own_file = str(part["file"])
                 continue
             found = model_catalog.entry(str(part["id"]))
             if found is None or found.role != role or found.files[0].name != part["file"]:
@@ -91,7 +94,10 @@ class DownloadManager:
             chat = self._items.get("chat")
             queued_behind_chat = was == "queued" and role == "summary" and (chat is None or chat.state != "done")
             item.state = was if was in TERMINAL or queued_behind_chat else "paused"
-            if item.state == "paused":
+            if was == "done" and not item.on_disk():  # a model file deleted by hand: "done" would send first run straight to "starting" a model that cannot start
+                item.state, item.message, item.verified = "failed", WORDS["gone"], set()
+                sourcelog.write("downloads", "item.gone", role=role, id=found.id)
+            elif item.state == "paused":
                 item.message = WORDS["restart"]
             elif item.state == "failed":
                 item.message = WORDS["incomplete"]
@@ -347,6 +353,16 @@ class DownloadManager:
             self._items, self._own_file = {}, name
             sourcelog.write("downloads", "file.use", name=name)
             return name
+
+    def choose_again(self) -> None:
+        """Go back to choosing, for a model that will not start or whose file is gone (docs/plans/change-model.md 3.7). Files already downloaded stay on disk.
+        Refused while a download is active. A later `start` of the same model carries on from what is there."""
+        with self._lock:
+            if self._busy():
+                raise DownloadBusy("A download is already in progress. Pause or cancel it first.")
+            self._items, self._own_file = {}, ""
+            sourcelog.write("downloads", "choose.again")
+            self._persist()
 
     def wait(self, timeout: float | None = None) -> None:
         """Block until the worker thread ends (for tests and shutdown)."""

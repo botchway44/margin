@@ -19,6 +19,8 @@ SUMMARY_MIN_RAM = 16 * GB
 # (macOS lets the GPU wire only about two thirds of a small Mac's memory). From here up the GPU limit leaves room, so the plain rule applies.
 SUMMARY_TIGHT_RAM = 20 * GB
 CACHE_ALLOWANCE = 2_000_000_000  # decimal bytes for the two context caches; file sizes are decimal bytes, memory is GiB bytes, both compared as plain bytes
+TIGHT_SHARE = 0.70  # a model plus its cache allowance may use up to this share of memory and still be chosen, with a warning (docs/plans/change-model.md 3.4)
+TIGHT_WORDS = "Tight: replies may be slow"
 UNREADABLE_WORDS = "Margin could not read this Mac's memory, disk or chip, so it cannot suggest a model."
 UNSUPPORTED_WORDS = "Margin needs a Mac with Apple silicon (M1 or newer). Intel Macs are not supported."
 
@@ -99,6 +101,14 @@ def url(entry: CatalogEntry, name: str | None = None) -> str:
 def fits(e: CatalogEntry, ram_bytes: float) -> bool:
     """True when the model fits in 55% of the memory."""
     return e.bytes <= 0.55 * ram_bytes
+
+
+def fit_band(e: CatalogEntry, ram_bytes: float) -> str:
+    """"good" (at most 55% of memory: the only band that can be suggested), "tight" (with the cache allowance at most 70%: can be chosen, replies may be slow)
+    or "too-big". The twin of fitBand in desktop/firstrun/choose.js; test_model_fit_bands.py runs both against one table of machines."""
+    if fits(e, ram_bytes):
+        return "good"
+    return "tight" if e.bytes + CACHE_ALLOWANCE <= TIGHT_SHARE * ram_bytes else "too-big"
 
 
 def has_room(e: CatalogEntry, free_disk_bytes: float, already_have: int = 0) -> bool:

@@ -1,7 +1,8 @@
-"""GET /api/downloads/status, POST /api/downloads/{start,pause,resume,cancel,skip,use-file} (downloads_api.py, firstrun_state.py).
+"""GET /api/downloads/status, POST /api/downloads/{start,pause,resume,cancel,skip,use-file,choose-again} (downloads_api.py, firstrun_state.py).
 
 start {id, summary?}: the chat model, then the summary helper. pause, resume, cancel {role?, deleteFile?}: `role` is "chat" or "summary" (default: the one running).
 skip: do without the summary helper for now. use-file {path}: link a .gguf the person already has.
+choose-again: forget the finished choice (files stay on disk) so the chooser starts again; for a model that will not start or whose file is gone.
 Each function returns (status, body). The POSTs need the page token (server.py checks it) and are refused on the read channel. A refusal is 400 or 409 with plain words.
 """
 
@@ -13,7 +14,7 @@ from pathlib import Path
 from .downloads_api import DownloadBusy, DownloadManager
 from .firstrun_state import RefusedFile
 
-ACTIONS = ("start", "pause", "resume", "cancel", "skip", "use-file")
+ACTIONS = ("start", "pause", "resume", "cancel", "skip", "use-file", "choose-again")
 MAX_BODY = 4_000
 
 
@@ -51,6 +52,8 @@ def post(manager: DownloadManager | None, action: str, raw: bytes) -> tuple[int,
             manager.resume(role)
         elif action == "skip":
             manager.skip()
+        elif action == "choose-again":
+            manager.choose_again()
         elif action == "use-file":
             path = body.get("path")
             if not isinstance(path, str) or not path:
