@@ -2,7 +2,7 @@
 	/**
 	 * One installed model's own page (/models/<id>): its name, one line, what it needs and brings, and Delete. One decision on the page: delete or leave.
 	 * Delete asks first, says what it frees (or that your own file stays), and is never offered for the model in use: the page says why in one sentence.
-	 * "Use this model" comes with the switch (docs/plans/change-model.md S4), not before: no button here does nothing.
+	 * The button that switches to a model comes with the switch itself (docs/plans/change-model.md S4), not before: no button here does nothing.
 	 */
 	import DialogConfirmation from '#lib/components/app/dialogs/DialogConfirmation.svelte';
 	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
