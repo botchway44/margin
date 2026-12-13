@@ -303,12 +303,14 @@ Commands are in AGENTS.md section 3. Run `npx svelte-check` (0 errors) and `scri
 
 | Slice | What it proves | Risk / size |
 |---|---|---|
-| **S1. No model leads to "Set up a model"** | B4, B6 and B8 are no longer dead ends. Covers `/api/models/state`, `ModelSetupNotice`, `openChooser` (firstrun mode only), **Choose another model** on failure screens, `choose-again`, and `done` with missing files. Covers the `firstrun-bypass.mjs` rows that exist today. | HIGH (startup path), S–M, ~500 lines with tests |
+| **S1. No model leads to "Set up a model"** (**built**, C-333: also the Tight band of 3.4, in both languages) | B4, B6 and B8 are no longer dead ends. Covers `/api/models/state`, `ModelSetupNotice`, `openChooser` (firstrun mode only), **Choose another model** on failure screens, `choose-again`, and `done` with missing files. Covers the `firstrun-bypass.mjs` rows that exist today. | HIGH (startup path), S–M, ~500 lines with tests |
 | **S2. Bound drafter and vision, manifest, active-model.json** | The catalog `drafter`/`vision` fields with values read from the API; `MTP_FILE`/`MMPROJ_FILE`; the blind search skipped when `MODEL_FILE` is set; `FILE_KEYS`; `models.json` with `found`/`own` recording. No visible UI. | HIGH (run.sh, server.env), M |
 | **S3. Models screen** | Sidebar **Models**, the new `/models` and `/models/<id>`, delete, the Summary row, the router dead ends and the two settings removed, the selector to `/models`, Systems **Change model**, the B1 notice. "Use this model" is **not shown** until S4 (no stub). | MEDIUM, M–L (mostly deletions) |
 | **S4. Switch safely** | The switch, commit and rollback routes, the controller `switch-model` with the watchdog held, the health check route, pending recovery at start, **Use this model** on `/models/<id>` for installed models, and the rollback sentence. | HIGH, M |
 | **S5. Get another model inside the app** | The chooser in `change` mode in a child window, `use:false` downloads, the Tight band in both languages, "ready" leading to **Use this model** (S4's path), and the Summary model set up from Models (B3). Adds `docs/MODELS.md`. | HIGH (downloads), M |
 | S6. (later, only on owner go-ahead) Custom Hugging Face models | See section 9. | HIGH |
+
+**Status, 2026-12-13: S1 is built (C-333).** `GET /api/models/state`, `POST /api/downloads/choose-again`, a finished download whose file is gone restoring as failed, `ModelSetupNotice` on Home, New chat and the chat box, `desktop.models.openChooser`, **Choose another model** on the startup failure pages and the watchdog's status line, and `fit_band`/`fitBand` with the Tight line. S1 adds no `server.env` key, so Configure's keep list is unchanged. S2 to S6 are not started.
 
 **Ship S1 first.** It is the smallest change that unblocks a person who is stuck today (B4 especially: a model that will not load leaves only Try again). It needs none of the manifest or switch machinery.
 

@@ -426,7 +426,8 @@
 				/>
 			{/if}
 
-			<ChatScreenServerError />
+			<!-- with no model that can run, the notice below is the ONE message: the page's own "Server unavailable" would say the same thing a second time -->
+			{#if !noModel}<ChatScreenServerError />{/if}
 
 			{#if page.params.id}
 				<ChatScreenStreamResumeStatus />

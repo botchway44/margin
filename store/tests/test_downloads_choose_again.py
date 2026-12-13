@@ -102,3 +102,17 @@ def test_the_route(tmp_path: Path, small: CatalogEntry) -> None:
     assert "choose-again" in downloads_routes.ACTIONS
     status, body = downloads_routes.post(m, "choose-again", b"{}")
     assert status == 200 and body["state"] == "idle"
+
+
+def test_choose_again_never_touches_server_env_or_the_models_folder(tmp_path: Path, small: CatalogEntry) -> None:
+    """No data loss: the settings the person saved (Configure writes the same file) and every model file stay exactly as they were."""
+    write_state(tmp_path, done_state())
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models" / "chat.gguf").write_bytes(bytes(4 * MIB))
+    (tmp_path / "models" / "mine.gguf").write_bytes(b"GGUF")
+    env = "CONTEXT=65536\nCACHE_TYPE=q8_0\nMODEL_FILE=chat.gguf\nSUMMARY_FILE=helper.gguf\n"
+    (tmp_path / "server.env").write_text(env)
+    before = sorted((p.name, p.stat().st_size) for p in (tmp_path / "models").iterdir())
+    manager(tmp_path).choose_again()
+    assert (tmp_path / "server.env").read_text() == env
+    assert sorted((p.name, p.stat().st_size) for p in (tmp_path / "models").iterdir()) == before

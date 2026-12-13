@@ -52,6 +52,7 @@ let child = null; // run.sh, only when this app started it
 /** @type {{ code: number | null } | null} */
 let runShEnded = null; // { code } once the run.sh this app started has exited on its own: the wait stops and the failure stays on screen
 let workspace = null;
+let waitRun = 0; // which wait for the model is the current one: opening the chooser (or starting up again) ends an older wait, so it can no longer paint over the page
 let recent = [];
 let quitting = false;
 let staleAsked = false; // the "background service is older" question is asked once per time the app is open
@@ -305,6 +306,7 @@ async function storeModelsState() {
 }
 
 async function waitUntilReady() {
+	const mine = ++waitRun;
 	runShEnded = null;
 	const started = Date.now();
 	let firstCheck = true;
@@ -312,11 +314,12 @@ async function waitUntilReady() {
 	let storeTries = 0; // a store that will not start is tried 3 times, not forever
 	const logs = `${LOG} and ${path.join(DATA, 'logs', 'desktop-services.log')}`;
 
-	while (!quitting && Date.now() - started < READY_TIMEOUT_MS) {
+	while (!quitting && mine === waitRun && Date.now() - started < READY_TIMEOUT_MS) {
 		const modelState = await probe(`${UI_URL}/health`); // 'alive' = llama-server answers 503 while it loads
 		const model = modelState === 'up';
 		const store = await ok(`${STORE_URL}/health`);
 
+		if (mine !== waitRun) return false; // the chooser (or a new start) took over while this look was in flight
 		if (model && store) return true;
 
 		// the store answers and no model does: it knows whether a model file exists at all. None means the chooser now, not a wait that cannot end well.
@@ -355,7 +358,7 @@ async function waitUntilReady() {
 		await new Promise((resolve) => setTimeout(resolve, 2000));
 	}
 
-	if (!quitting) await showFailure({ kind: 'timeout', seconds: Math.round(READY_TIMEOUT_MS / 1000) });
+	if (!quitting && mine === waitRun) await showFailure({ kind: 'timeout', seconds: Math.round(READY_TIMEOUT_MS / 1000) });
 
 	return false;
 }
@@ -502,6 +505,7 @@ async function startUp() {
  * `chooseAgain`: the model that was set up will not start or its file is gone, so the store goes back to choosing first (files already downloaded stay).
  */
 async function startChooser({ chooseAgain = false } = {}) {
+	waitRun++; // an older wait for the model ends here
 	firstRun?.stop();
 	storeKeeper.watch(); // the store can die while the person waits: it comes back (and the downloads carry on) like in the chat
 	if (chooseAgain) modelKeeper.stop(); // a model that keeps failing is not restarted behind the chooser; openChat watches again
@@ -717,11 +721,11 @@ if (!single) {
 		const startLink = linkFromArgv(process.argv);
 
 		if (startLink) pendingHash = parseLink(startLink); // the first load of the page starts on the item (a route set after the load loses to the app's own redirect to Home)
+		// For the end-to-end test only: lets a script drive the same functions the menu uses (set BEFORE the window starts up, which can wait for the model for minutes).
+		global.__desktop = { showChooseLink, openLink, checkStoreBuild, agentBrowser, computerControl, scheduleJobs, signedInBridge, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
 		await createWindow();
 		if (requested) await setWorkspace(requested).catch((e) => dialog.showErrorBox('Could not open that folder', String(e.message || e)));
 
-		// For the end-to-end test only: lets a script drive the same functions the menu uses.
-		global.__desktop = { openLink, checkStoreBuild, agentBrowser, computerControl, scheduleJobs, signedInBridge, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
 	});
 
 	app.on('before-quit', () => {
