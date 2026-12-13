@@ -27,7 +27,7 @@ const pidsOn = (port) => { try { return execFileSync('lsof', ['-nP', '-t', `-iTC
 
 export const portsFree = () => !pidsOn(STORE_PORT).length && !pidsOn(MODEL_PORT).length;
 
-/** What kills this work's own ports (by pid from lsof, never pkill -f). */
+/** What kills this work's own ports (by pid from lsof, never by process name). */
 export function killPorts() {
 	for (const port of [STORE_PORT, MODEL_PORT]) for (const pid of pidsOn(port)) { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
 }

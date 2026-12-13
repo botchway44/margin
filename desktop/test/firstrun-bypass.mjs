@@ -5,6 +5,7 @@
 //   --   Escape on first run does nothing (first run has no Skip)
 // REAL store (python, :18861), a fake model server serving a COPY of the built page (:18862), fake run.sh, throwaway HOME, data and profile.
 import { electron } from './helpers/launch.mjs';
+import { windowCounts } from './helpers/window.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -66,7 +67,7 @@ check('ports 18861/18862 are free before the test', portsFree());
 			await second.close().catch(() => {});
 		} catch { /* the second process quits at once: playwright cannot attach to it */ }
 		await sleep(1500);
-		check('a second launch does not start a second first run: still ONE window, on the suggestion', page.url().endsWith('/firstrun/firstrun.html') && (await screen())?.screen === 'suggest' && (await app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((x) => x.getType() === 'window').length)) === 1);
+		check('a second launch does not start a second first run: still ONE window, on the suggestion', page.url().endsWith('/firstrun/firstrun.html') && (await screen())?.screen === 'suggest' && (await windowCounts(app)).total === 1);
 		for (const width of WIDTHS) {
 			await page.setViewportSize({ width, height: 900 });
 			await sleep(300);
