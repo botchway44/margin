@@ -1,24 +1,26 @@
 <script lang="ts">
 	/** The panel on the right: Files, Browser, Tasks, Context (what is in the next prompt) and Logs tabs (Logs has one tab per log source, plus All), plus Runs on a scheduled run's own chat; drag its left edge to make it wider or narrower. */
 	import BrowserPeek from './BrowserPeek.svelte';
-	import ContextView from '#lib/components/app/context/ContextView.svelte';
-	import { shortcutText } from '#lib/constants/shortcut-registry.ts';
 	import FileViewer from './FileViewer.svelte';
 	import LiveBrowser from './LiveBrowser.svelte';
 	import LogsView from './LogsView.svelte';
 	import PanelResizeHandle from './PanelResizeHandle.svelte';
+	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import ContextView from '#lib/components/app/context/ContextView.svelte';
 	import Loadable from '#lib/components/app/misc/Loadable.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import RunsTab from '#lib/components/app/scheduled/RunsTab.svelte';
-	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { LIST_ROW_CLASS } from '#lib/constants/css-classes.constants.ts';
+	import { shortcutText } from '#lib/constants/shortcut-registry.ts';
 	import { type ArtifactRow, type HomeSnapshot } from '#lib/services/home.service.ts';
 	import { lastHome, loadHomeCached } from '#lib/services/home-cache.ts';
 	import { openTask } from '#lib/services/task-nav.ts';
 	import { SIDE_PANEL_MIN, sidePanel, type SidePanelTab } from '#lib/stores/side-panel.svelte.ts';
 	import { goto } from '#lib/utils/navigation.ts';
-	import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
+	import ArrowsInSimpleIcon from 'phosphor-svelte/lib/ArrowsInSimpleIcon';
+	import ArrowsOutSimpleIcon from 'phosphor-svelte/lib/ArrowsOutSimpleIcon';
 	import CheckSquareOffsetIcon from 'phosphor-svelte/lib/CheckSquareOffsetIcon';
+	import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
 	import FileCodeIcon from 'phosphor-svelte/lib/FileCodeIcon';
 	import FileIcon from 'phosphor-svelte/lib/FileIcon';
 	import FileTextIcon from 'phosphor-svelte/lib/FileTextIcon';
@@ -80,7 +82,7 @@
 
 {#if sidePanel.isOpen}
 	<aside style:width="{sidePanel.clamp(sidePanel.width)}px" class="sticky top-(--titlebar-h) flex h-(--app-h) shrink-0 pt-[max(0px,calc(2.75rem-var(--titlebar-h)))] border-l border-border bg-background {dragging ? 'select-none' : ''}" data-testid="side-panel">
-		<PanelResizeHandle bind:this={handle} label="Resize the side panel" max={sidePanel.maxWidth()} min={SIDE_PANEL_MIN} onresize={(w) => sidePanel.resize(w)} onsave={() => sidePanel.saveWidth()} testid="side-panel-handle" width={sidePanel.width} />
+		<PanelResizeHandle bind:this={handle} label="Resize the side panel" max={sidePanel.maxWidth()} min={SIDE_PANEL_MIN} ondrag={(on) => (on ? sidePanel.cover() : sidePanel.uncover())} onreset={() => sidePanel.resetWidth()} onresize={(w) => sidePanel.resize(w)} onsave={() => sidePanel.saveWidth()} testid="side-panel-handle" width={sidePanel.width} />
 
 		<div class="flex min-w-0 flex-1 flex-col">
 			<div class="flex items-center gap-1 border-b border-border px-2 py-1.5">
@@ -88,7 +90,7 @@
 				<div class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-testid="side-tabs" role="tablist">
 					{#each tabs as t (t.id)}
 						{@const Icon = t.icon}
-						<button aria-selected={sidePanel.tab === t.id} data-testid="side-tab-{t.id}" title="{t.label}  {shortcutText('panel-' + t.id)}" class="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-body-sm {sidePanel.tab === t.id ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}" onclick={(event) => { sidePanel.show(t.id, t.id === 'files' ? null : sidePanel.file); event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }} role="tab" type="button">
+						<button aria-selected={sidePanel.tab === t.id} class="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-body-sm {sidePanel.tab === t.id ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}" data-testid="side-tab-{t.id}" onclick={(event) => { sidePanel.show(t.id, t.id === 'files' ? null : sidePanel.file); event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }} role="tab" title="{t.label}  {shortcutText('panel-' + t.id)}" type="button">
 							<Icon size={16} />{t.label}
 						</button>
 					{/each}
@@ -98,7 +100,11 @@
 					<button class="rounded-md px-2 py-1 text-caption text-muted-foreground hover:text-foreground" data-testid="browser-mode" onclick={() => (hiddenMode = !hiddenMode)} title="The hidden browser is the one scheduled jobs use" type="button">{hiddenMode ? 'Live browser' : 'Hidden browser'}</button>
 				{/if}
 
-				<Button aria-label="Close the side panel" title="Close the side panel  {shortcutText('toggle-panel')}" onclick={() => sidePanel.close()} size="sm" variant="ghost"><XIcon size={16} /></Button>
+				<Button aria-label={sidePanel.maximized ? 'Make the side panel narrower' : 'Make the side panel wider'} class="max-lg:min-h-11 max-lg:min-w-11" data-testid="side-panel-maximize" onclick={() => sidePanel.toggleMaximize()} size="sm" title={sidePanel.maximized ? 'Back to the width you set' : 'Fill the window'} variant="ghost">
+					{#if sidePanel.maximized}<ArrowsInSimpleIcon size={16} />{:else}<ArrowsOutSimpleIcon size={16} />{/if}
+				</Button>
+
+				<Button aria-label="Close the side panel" onclick={() => sidePanel.close()} size="sm" title="Close the side panel  {shortcutText('toggle-panel')}" variant="ghost"><XIcon size={16} /></Button>
 			</div>
 
 			<div class="min-h-0 flex-1">
