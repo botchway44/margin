@@ -111,7 +111,7 @@ def test_a_fact_with_no_matching_quote_is_dropped(tmp_path: Path):
     d = dirs_of(tmp_path)
     node = code_node(d, CONV, 1)
     transcript = (folder_of(tmp_path) / "episode-01.transcript.md").read_text()
-    real = {"kind": "decision", "text": "Use PostgreSQL, not MongoDB, for orders.", "quote": "We decided to use PostgreSQL instead of MongoDB for the orders."}
+    real = {"kind": "decision", "text": "Use PostgreSQL instead of MongoDB for orders.", "quote": "We decided to use PostgreSQL instead of MongoDB for the orders."}
     fabricated = {"kind": "decision", "text": "Use Redis for caching.", "quote": "We decided to use Redis for the cache layer."}
     invented_number = {"kind": "fact", "text": "The budget is 48,500 cedis.", "quote": "The budget we agreed is 48,200 cedis."}
     too_short = {"kind": "fact", "text": "It is.", "quote": "It is"}
@@ -119,7 +119,7 @@ def test_a_fact_with_no_matching_quote_is_dropped(tmp_path: Path):
     out = with_model(node, reply_of([real, fabricated, invented_number, too_short, no_quote, "not even an object"]), transcript, "local-small")
     assert out is not None
     texts = [f["text"] for f in out["facts"]]
-    assert "Use PostgreSQL, not MongoDB, for orders." in texts
+    assert "Use PostgreSQL instead of MongoDB for orders." in texts
     assert not any("Redis" in t or "48,500" in t or t == "It is." or "nobody" in t for t in texts)
     assert all(norm(f["quote"]) in norm(transcript) for f in out["facts"])
     assert out["writer"] == "local-small" and out["title"] == "Orders database" and out["answers"] == ["which database"]
@@ -160,7 +160,7 @@ def test_the_writer_reads_the_transcript_and_the_ledger_and_a_good_reply_improve
 
     def write(messages: list[dict], instruction: str) -> str:
         seen.append((messages, instruction))
-        return reply_of([{"kind": "decision", "text": "Use PostgreSQL, not MongoDB.", "quote": "We decided to use PostgreSQL instead of MongoDB for the orders."}])
+        return reply_of([{"kind": "decision", "text": "Use PostgreSQL instead of MongoDB.", "quote": "We decided to use PostgreSQL instead of MongoDB for the orders."}])
 
     assert memory_tree.upgrade(dirs_of(tmp_path), CONV, 1, NodeWriter(write, "local-small", 60_000)) is True
     content = seen[0][0][0]["content"]

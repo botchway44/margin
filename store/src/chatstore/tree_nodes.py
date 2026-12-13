@@ -17,6 +17,7 @@ from .chatdirs import ChatDirs
 from .ledger import LedgerEntry, entries_of, format_line
 from .limits import NODE_ANSWER_CHARS, NODE_ANSWERS, NODE_COVERS_CHARS, NODE_INPUT_CHARS, NODE_TITLE_CHARS
 from .tree_facts import STOP, DECISION_KINDS_FOR_COUNT, Fact, merge, norm, parse_reply, sections, tool_facts, user_facts, verify_why
+from .tree_fuzzy import fuzzy_would_keep
 
 WORDS = re.compile(r"[A-Za-z][A-Za-z0-9_-]{3,}")
 
@@ -90,9 +91,10 @@ def model_input(transcript: str, entries: list[LedgerEntry], limit: int = NODE_I
     return [{"role": "user", "content": f"=== THE CONVERSATION ===\n{transcript}\n=== WHAT THE TOOLS DID (made by code) ===\n{actions}\n=== END ==="}]
 
 
-def with_model(node: dict, reply: str, transcript: str, name: str, drops: dict[str, int] | None = None) -> dict | None:
+def with_model(node: dict, reply: str, transcript: str, name: str, drops: dict[str, int] | None = None, seen: dict[str, int] | None = None) -> dict | None:
     """The node with what the model wrote in `reply`, or None when the reply is no usable JSON. Facts whose quote is not in the transcript
-    are dropped (counted by reason in `drops` when given). A title, covers or answers the model left out stay as code made them."""
+    are dropped (counted by reason in `drops` when given; `seen` gets `proposed`, how many facts the model wrote, and `fuzzy_would_keep`, how many dropped
+    for a quote or number the looser V3 matcher would have kept: measured only, it never changes what is kept). A title, covers or answers the model left out stay as code made them."""
     data = parse_reply(reply)
     if data is None:
         return None
@@ -101,10 +103,15 @@ def with_model(node: dict, reply: str, transcript: str, name: str, drops: dict[s
     verified: list[Fact] = []
     for item in raw if isinstance(raw, list) else []:
         fact, why = verify_why(item, parts, whole)
+        if seen is not None:
+            seen["proposed"] = seen.get("proposed", 0) + 1
         if fact is not None:
             verified.append(fact)
-        elif drops is not None:
+            continue
+        if drops is not None:
             drops[why] = drops.get(why, 0) + 1
+        if seen is not None and why in ("quote_not_found", "number") and fuzzy_would_keep(item, transcript):
+            seen["fuzzy_would_keep"] = seen.get("fuzzy_would_keep", 0) + 1
     entries_facts = [f for f in node["facts"] if f["src"] == "tool"]
     users = [f for f in node["facts"] if f["src"] == "user"]
     facts = merge(verified, entries_facts, users)
