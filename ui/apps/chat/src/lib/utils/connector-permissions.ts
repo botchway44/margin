@@ -30,6 +30,8 @@ export interface StoredEntry {
 	defaults: 'added' | 'strict';
 	groups: Partial<Record<PermissionGroup, PermissionSetting>>;
 	tools: Record<string, PermissionSetting>;
+	/** the level of each tool with one of its own (OWN_LEVEL), kept apart from `tools`; absent in a file that never had one */
+	levels?: Record<string, PermissionSetting>;
 	/** the class each tool had when the store last listed the connector (the store reads the server's hints; a chat may not hold them) */
 	known: Record<string, PermissionGroup>;
 }
@@ -65,7 +67,11 @@ export function effectiveSetting(stored: StoredPermissions, sourceId: string, to
 	const group = entry.known[tool] ?? unknown;
 
 	if (OWN_LEVEL[sourceId]?.includes(tool)) {
-		return (entry.groups[group] ?? defaultSetting(group, entry.defaults)) === 'blocked' ? 'blocked' : (entry.tools[tool] ?? 'ask');
+		// Blocked when Reading OR Acting is (running code can do both), or when an older file blocked this tool by itself; else its own level, else ask.
+		// An older per-tool Allow or Needs approval is not a choice of this level.
+		const blocked = GROUPS.some((g) => (entry.groups[g] ?? defaultSetting(g, entry.defaults)) === 'blocked') || entry.tools[tool] === 'blocked';
+
+		return blocked ? 'blocked' : (entry.levels?.[tool] ?? 'ask');
 	}
 
 	return entry.tools[tool] ?? entry.groups[group] ?? defaultSetting(group, entry.defaults);
@@ -92,11 +98,15 @@ export function parseStored(raw: unknown): StoredPermissions {
 			if (isSetting(setting)) groups[group] = setting;
 		}
 
+		const levels: NonNullable<StoredEntry['levels']> = {};
+
+		for (const [name, setting] of Object.entries(isRecord(value.levels) ? value.levels : {})) if (isSetting(setting)) levels[name] = setting;
+
 		const known: StoredEntry['known'] = {};
 
 		for (const [name, group] of Object.entries(isRecord(value.known) ? value.known : {})) if (group === 'reads' || group === 'changes') known[name] = group;
 
-		out.connectors[id] = { defaults: value.defaults === 'strict' ? 'strict' : 'added', groups, known, tools };
+		out.connectors[id] = { defaults: value.defaults === 'strict' ? 'strict' : 'added', groups, known, levels, tools };
 	}
 
 	return out;

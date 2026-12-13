@@ -67,18 +67,22 @@ class Entry:
     groups: dict[str, str] = field(default_factory=dict)
     tools: dict[str, str] = field(default_factory=dict)
     known: dict[str, str] = field(default_factory=dict)
+    levels: dict[str, str] = field(default_factory=dict)  # the level of each tool that has one of its own (`own`): kept apart from `tools`, so an older file's entry for the same tool never counts
     own: frozenset[str] = field(default=frozenset(), compare=False)  # tools with their OWN level (never stored: the connector declares them, see `declare`)
 
     def to_json(self) -> dict:
-        return {"defaults": self.defaults, "groups": dict(self.groups), "tools": dict(self.tools), "known": dict(self.known)}
+        out = {"defaults": self.defaults, "groups": dict(self.groups), "tools": dict(self.tools), "known": dict(self.known)}
+        if self.levels:
+            out["levels"] = dict(self.levels)  # written only once the person chose one: a file that never had one stays as it was
+        return out
 
 
 def _entry_from(raw: object) -> Entry | None:
     """One stored entry, or None if it is not exactly the expected shape (the whole file is then treated as damaged)."""
-    if not isinstance(raw, dict) or set(raw) - {"defaults", "groups", "tools", "known"}:
+    if not isinstance(raw, dict) or set(raw) - {"defaults", "groups", "tools", "known", "levels"}:
         return None
-    defaults, groups, tools, known = raw.get("defaults", ADDED), raw.get("groups", {}), raw.get("tools", {}), raw.get("known", {})
-    if defaults not in (ADDED, STRICT) or not isinstance(groups, dict) or not isinstance(tools, dict) or not isinstance(known, dict):
+    defaults, groups, tools, known, levels = raw.get("defaults", ADDED), raw.get("groups", {}), raw.get("tools", {}), raw.get("known", {}), raw.get("levels", {})
+    if defaults not in (ADDED, STRICT) or not isinstance(groups, dict) or not isinstance(tools, dict) or not isinstance(known, dict) or not isinstance(levels, dict):
         return None
     if len(tools) > MAX_TOOLS_PER_CONNECTOR or len(known) > MAX_TOOLS_PER_CONNECTOR:
         return None
@@ -86,9 +90,9 @@ def _entry_from(raw: object) -> Entry | None:
         return None
     if not all(g in GROUPS and s in SETTINGS for g, s in groups.items()):
         return None
-    if not all(isinstance(n, str) and TOOL_NAME.match(n) and s in SETTINGS for n, s in tools.items()):
+    if not all(isinstance(n, str) and TOOL_NAME.match(n) and s in SETTINGS for n, s in {**tools, **levels}.items()) or len(levels) > MAX_TOOLS_PER_CONNECTOR:
         return None
-    return Entry(defaults, dict(groups), dict(tools), dict(known))
+    return Entry(defaults, dict(groups), dict(tools), dict(known), dict(levels))
 
 
 def parse(text: str) -> dict[str, Entry] | None:
@@ -157,7 +161,7 @@ class ConnectorPermissions:
         if older and READS not in groups and CHANGES in groups:
             groups[READS] = groups[CHANGES]
         known = {**found.known, **{t: READS for t in reads if t in found.known}} if older else found.known
-        return Entry(STRICT, groups, dict(found.tools), known)
+        return Entry(STRICT, groups, dict(found.tools), known, dict(found.levels))
 
     # ---- reading and writing the file ---------------------------------------------------------
 
@@ -271,13 +275,15 @@ class ConnectorPermissions:
             if new_groups and not known:
                 raise PermissionsError("This connector's tools could not be listed just now, so a whole group cannot be changed. Try again in a moment.")
             merged_groups = {**entry.groups, **new_groups}
-            merged_tools = {n: s for n, s in entry.tools.items() if n in entry.own or not (n in known and group_of(known[n]) in new_groups)}  # a tool with its own level keeps it
-            merged_tools.update(new_tools)
+            own_new = {n: s for n, s in new_tools.items() if n in entry.own}  # a tool with its own level is saved as that level, never as a per-tool entry
+            merged_tools = {n: s for n, s in entry.tools.items() if not (n in known and group_of(known[n]) in new_groups)}
+            merged_tools.update({n: s for n, s in new_tools.items() if n not in own_new})
+            merged_levels = {**entry.levels, **own_new}
             if len(merged_tools) > MAX_TOOLS_PER_CONNECTOR:
                 raise PermissionsError("Too many tools were changed at once.")
             if source_id not in entries and len(entries) >= MAX_CONNECTORS:
                 raise PermissionsError("Too many connectors have settings.")
-            saved = Entry(entry.defaults, merged_groups, merged_tools, _known_of(known) or entry.known)  # `own` is never stored
+            saved = Entry(entry.defaults, merged_groups, merged_tools, _known_of(known) or entry.known, merged_levels)  # `own` is never stored
             self._write({**entries, source_id: saved})
             return saved
 
@@ -296,7 +302,7 @@ class ConnectorPermissions:
             if entry.known == known:
                 return
             try:
-                self._write({**entries, source_id: Entry(entry.defaults, entry.groups, entry.tools, known)})
+                self._write({**entries, source_id: Entry(entry.defaults, entry.groups, entry.tools, known, entry.levels)})
             except OSError:
                 pass  # the class is a convenience for chats: a full disk must not stop a listing
 
@@ -309,7 +315,7 @@ class ConnectorPermissions:
             if self._damaged:
                 raise PermissionsError(DAMAGED_REFUSAL)
             entry = self._entry(entries, source_id)
-            self._write({**entries, source_id: Entry(defaults, entry.groups, entry.tools, entry.known)})
+            self._write({**entries, source_id: Entry(defaults, entry.groups, entry.tools, entry.known, entry.levels)})
 
     def reset(self) -> None:
         """The person chose to start the settings again after the file was damaged: an empty file replaces it. The copy kept aside stays."""
@@ -327,10 +333,11 @@ def _known_of(labels: dict[str, str]) -> dict[str, str]:
 def effective(entry: Entry, tool: str, read_label: str) -> str:
     group = group_of(read_label)
     if tool in entry.own:
-        # a tool with a level of its own (running code as the person): Blocked when its group is, else what the person chose for it, else ask. It never follows an "Always allow" of the group.
-        if (entry.groups.get(group) or default_setting(group, entry.defaults)) == BLOCKED:
-            return BLOCKED
-        return entry.tools.get(tool) or ASK
+        # a tool with a level of its own (running code as the person): Blocked when Reading OR Acting is (it can do both), else what the person chose for it, else ask.
+        # It never follows an "Always allow" of a group, and an older file's per-tool Allow or Needs approval for it is not a choice of this level.
+        if BLOCKED in {entry.groups.get(g) or default_setting(g, entry.defaults) for g in GROUPS} or entry.tools.get(tool) == BLOCKED:
+            return BLOCKED  # (an older per-tool "blocked" still blocks: an upgrade never loosens)
+        return entry.levels.get(tool) or ASK
     own = entry.tools.get(tool)
     if own is not None:
         return own

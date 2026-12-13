@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { inApp } from './helpers/window.mjs';
 import { launch, mockServer, startRig, wait, WIDTHS } from './support/rig.mjs';
 
 const results = [];
@@ -50,11 +51,13 @@ try {
 	// two tabs of the signed-in browser that REPORT a site each (a.test and b.test); the page behind them stays about:blank
 	const openTab = async (reports) => {
 		const id = (await app.evaluate(() => global.__desktop.agentBrowser.run('open', { url: 'about:blank' }))).tab;
-		await app.evaluate(({ webContents }, url) => {
-			const fresh = webContents.getAllWebContents().find((w) => w.getURL() === 'about:blank');
+		await inApp(app, `
+			const views = all.flatMap((x) => x.contentView.children.map((v) => v.webContents).filter(Boolean));
+			const fresh = views.find((v) => v.getURL() === 'about:blank');
 			if (!fresh) throw new Error('no fresh tab');
+			const url = a[0];
 			fresh.getURL = () => url;
-		}, reports);
+		`, reports);
 		return `app-${id}`;
 	};
 	const tabA = await openTab('https://a.test/inbox');
@@ -125,8 +128,9 @@ try {
 	await settle();
 	before = handed.length;
 	await ask([readOn(tabA)]);
+	check('reading that site still asks: the grant is for running code only', await waitCard() && /Read a\.test/.test(await page.getByTestId('signedin-line').innerText()));
+	await page.getByTestId('permission-deny').click();
 	await wait(() => handed.length > before, 30000);
-	check('reading that site is covered too, with no card', (await card.count()) === 0 && /allowed for this chat: reading/.test(handed[before]));
 	await settle();
 	before = handed.length;
 	await ask([evalOn(tabB)]);
@@ -217,6 +221,15 @@ try {
 	await settle();
 	await put({ tools: { [CODE]: 'allow' }, groups: { changes: 'blocked' } });
 	check('Always allow for code under Blocked acting reads as Blocked', (await levels()).code === 'blocked');
+	await put({ groups: { changes: 'ask', reads: 'blocked' }, tools: { [CODE]: 'allow' } });
+	check('and Blocked READING blocks running code too', (await levels()).code === 'blocked');
+	await home();
+	before = handed.length;
+	await ask([evalOn(tabA)]);
+	await wait(() => handed.length > before, 30000);
+	check('so it is refused with no card, and the code never ran', (await card.count()) === 0 && /blocked/i.test(handed[before]) && !/running code as you/.test(handed[before]));
+	await settle();
+	await put({ groups: { changes: 'blocked', reads: 'ask' } });
 	await home();
 	before = handed.length;
 	await ask([evalOn(tabA)]);

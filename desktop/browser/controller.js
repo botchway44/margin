@@ -829,6 +829,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 				return afterAct(await where(wc));
 			}
 			if (action === 'eval') {
+				check(); // like an input event: not on another site now, and not in the middle of loading a page
 				const value = await wc.executeJavaScript(String(args.js));
 				const text = typeof value === 'string' ? value : JSON.stringify(value) ?? 'undefined';
 

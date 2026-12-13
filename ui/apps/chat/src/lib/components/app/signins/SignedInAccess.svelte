@@ -37,8 +37,8 @@
 		},
 		{
 			key: 'code',
-			line: 'Run its own code in a page, as you. It can read and send anything you can.',
-			lines: { allow: 'Runs code as you on any site without asking.', ask: `Asks you each time in a chat. ${JOBS}`, blocked: 'Refused, in chats and in jobs.' },
+			line: 'Run its own code in a page, as you. It can read and send anything you can. Changing this ends every "Allow for this chat".',
+			lines: { allow: 'Runs code as you on any site without asking.', ask: `Asks you each time in a chat. ${JOBS}`, blocked: 'Refused, in chats and in jobs. Also refused while Reading or Acting as you is Blocked.' },
 			title: 'Running code as you'
 		}
 	];

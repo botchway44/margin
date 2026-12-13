@@ -37,7 +37,7 @@ The tool is declared by the connector (`permission_own = ("browser_eval",)`, pas
 | grant | kept where | covers | checked |
 |---|---|---|---|
 | Allow once | nowhere | this one call | the card answer |
-| Allow for this chat | memory of the page: `AgenticStore.signedInChatGrants: Map<conversationId, Set<host>>`; gone on reload, restart, or when the chat is deleted | run code on THAT site, also reading that site, in THAT chat | `decideSignedIn` |
+| Allow for this chat | memory of the page: `AgenticStore.signedInChatGrants: Map<conversationId, Set<host>>`; gone on reload, restart, or when the chat is deleted | run code on THAT site, in THAT chat (not reading) | `decideSignedIn` |
 | Always allow running code on all sites | the store: `tools.browser_eval = "allow"` | run code on any site, in chats | `decideSignedIn` (and the store's ceiling for jobs) |
 
 **The single check** is `decideSignedIn(setting, use, chatGrants)` in `signed-in-access.ts`. It is a pure function that takes the setting (read fresh from the store at call time), the call (`kind` and `host`) and the chat's own grants. Its order, which a test pins:
@@ -102,3 +102,11 @@ A third row "Running code as you" with the same `SettingMenu` (Blocked / Needs a
 - client `ui/apps/chat/tests/client/signedin-code-card.svelte.test.ts`: the card shows Allow once + "More allow options" + Reject with the two items; the confirm dialog; Cancel emits nothing; Turn on emits ALWAYS; the Assistant access row.
 - e2e `desktop/test/signedin-code.mjs` (copy of the approach of `signedin-approval.mjs`: real Electron, throwaway store, mock model, a refusing local address, `--use-mock-keychain`, temp HOME), widths 1440/1024/768/390.
 - mutation by file backup: remove the host scope in the grant check; the other-site unit test and the e2e step must go red.
+
+## After the security review (same PR)
+
+- Blocked on Reading OR Acting blocks running code (store `effective`, page `effectiveSetting`).
+- "Allow for this chat" covers running code only, not reading. It also ends when the run-code level changes (`connectorPermissions.codeEpoch`).
+- The level is stored as `levels.browser_eval`, not in `tools`: an older file's per-tool Allow or Needs approval is ignored (asks; the upgrade never loosens), an older per-tool Blocked still blocks.
+- The desktop refuses `eval` while the tab is loading.
+- Follow-ups (not in this PR): rate limit on run-code calls; ports in the e2e rigs; the stale `arch-03-tool-approval` diagram (`.fig` and exports).

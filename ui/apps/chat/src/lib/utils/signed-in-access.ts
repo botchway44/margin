@@ -124,8 +124,8 @@ export const SIGNED_IN_REJECTED = 'The person rejected the use of their signed-i
 /**
  * THE ONE CHECK for a call that uses the signed-in browser (the agentic loop calls it for every such call; nothing else lets one run). `setting` is the
  * level of that kind of call, read fresh from the store (for running code: its own level). `grants` are THIS chat's "Allow for this chat" answers, as
- * chatGrantKey sites. In this order: Blocked refuses (no grant beats it); Always allow runs; a grant runs only running code or reading on exactly its
- * site (never opening, clicking or typing, never a site that is unknown); everything else asks.
+ * chatGrantKey sites. In this order: Blocked refuses (no grant beats it); Always allow runs; a grant runs only running code on exactly its
+ * site (never reading, opening or clicking, never a site that is unknown); everything else asks.
  */
 export function decideSignedIn(setting: PermissionSetting, use: SignedInUse, grants: ReadonlySet<string> = NO_GRANTS): SignedInDecision {
 	if (setting === 'blocked') return { action: 'refuse', message: SIGNED_IN_BLOCKED };
@@ -139,11 +139,11 @@ export function decideSignedIn(setting: PermissionSetting, use: SignedInUse, gra
 
 const NO_GRANTS: ReadonlySet<string> = new Set();
 
-/** Does this chat's grant cover the call: running code or reading, on exactly the granted site. */
+/** Does this chat's grant cover the call: running code, on exactly the granted site. Reading, opening and acting keep their own approval. */
 export function grantCovers(grants: ReadonlySet<string>, use: SignedInUse): boolean {
 	const site = chatGrantKey(use.host);
 
-	return (use.kind === 'code' || use.kind === 'read') && site !== '' && grants.has(site);
+	return use.kind === 'code' && site !== '' && grants.has(site);
 }
 
 export interface TabRow {

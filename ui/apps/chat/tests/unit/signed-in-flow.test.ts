@@ -21,7 +21,7 @@ import { toolsStore } from '#lib/stores/tools.svelte.ts';
 import type { AgenticFlowCallbacks } from '#lib/types/agentic.js';
 import type { ApiChatMessageData } from '#lib/types/api.js';
 import type { DatabaseMessage } from '#lib/types/database.js';
-import type { PermissionSetting } from '#lib/utils/connector-permissions.ts';
+import { effectiveSetting, type PermissionSetting, type StoredPermissions } from '#lib/utils/connector-permissions.ts';
 import { SIGNED_IN_REJECTED, UNREADABLE_ARGS } from '#lib/utils/signed-in-access.ts';
 
 const CONV = 'conv-signed-in';
@@ -206,25 +206,37 @@ describe('the signed-in browser gate, as wired', () => {
 		expect(text()).toMatch(/^\[Signed-in browser, always allowed \(now saved\)/);
 	});
 
-	it('Allow for this chat: the next code call and read on that site run with no card; another site and acting still ask; the grant saves nothing', async () => {
+	it('Allow for this chat: the next code call on that site runs with no card; reading it, another site and acting still ask; the grant saves nothing', async () => {
 		setting('ask');
 		run.appTabUrl.mockResolvedValue('https://bank.test/a');
-		script(call('browser_eval', '{"tab":"app-2","js":"1"}', 'c1'), call('browser_eval', '{"tab":"app-2","js":"2"}', 'c2'), call('browser_snapshot', '{"tab":"app-2"}', 'c3'), call('browser_click', '{"tab":"app-2","ref":1}', 'c4'));
+		script(call('browser_eval', '{"tab":"app-2","js":"1"}', 'c1'), call('browser_eval', '{"tab":"app-2","js":"2"}', 'c2'), call('browser_snapshot', '{"tab":"app-2"}', 'c3'));
 		const { callbacks, text } = results();
 		const done = flow(callbacks);
 
 		await vi.waitFor(() => expect(pending()?.signedIn).toEqual({ host: 'bank.test', kind: 'code' }));
 		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ALLOW_CHAT);
-		await vi.waitFor(() => expect(pending()?.signedIn).toEqual({ host: 'bank.test', kind: 'act' })); // c2 and c3 ran with no card: the click is the next card
-		expect(run.executeBrowserTool).toHaveBeenCalledTimes(3);
+		await vi.waitFor(() => expect(pending()?.signedIn).toEqual({ host: 'bank.test', kind: 'read' })); // c2 ran with no card: reading is the next card
+		expect(run.executeBrowserTool).toHaveBeenCalledTimes(2);
 		agenticStore.resolvePermission(CONV, ToolPermissionDecision.DENY);
 		await done;
 
 		expect(text(0)).toMatch(/^\[Signed-in browser, allowed for this chat/);
 		expect(text(1)).toMatch(/^\[Signed-in browser, allowed for this chat/);
-		expect(text(2)).toMatch(/^\[Signed-in browser, allowed for this chat/);
 		expect(run.putPermissions).not.toHaveBeenCalled();
 		expect(run.executeBrowserTool.mock.calls.every((c) => c[4] === 'bank.test')).toBe(true);
+	});
+
+	it('a chat grant does not cover acting either: a click on the granted site asks', async () => {
+		setting('ask');
+		run.appTabUrl.mockResolvedValue('https://bank.test/a');
+		script(call('browser_eval', '{"tab":"app-2","js":"1"}', 'c1'), call('browser_click', '{"tab":"app-2","ref":1}', 'c2'));
+		const done = flow(results().callbacks);
+
+		await vi.waitFor(() => expect(pending()?.signedIn?.kind).toBe('code'));
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ALLOW_CHAT);
+		await vi.waitFor(() => expect(pending()?.signedIn).toEqual({ host: 'bank.test', kind: 'act' }));
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.DENY);
+		await done;
 	});
 
 	it('a chat grant is for its site: code on another site asks', async () => {
@@ -242,7 +254,25 @@ describe('the signed-in browser gate, as wired', () => {
 		expect(run.executeBrowserTool).toHaveBeenCalledTimes(1);
 	});
 
-	it('a chat grant never reaches another chat, and goes with the chat when it is cleared', async () => {
+	it('a chat grant never reaches another chat (the first chat is NOT cleared first)', async () => {
+		setting('ask');
+		run.appTabUrl.mockResolvedValue('https://bank.test/a');
+		script(call('browser_eval', '{"tab":"app-2","js":"1"}'));
+		const first = flow(results().callbacks);
+
+		await vi.waitFor(() => expect(pending()).not.toBeNull());
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ALLOW_CHAT);
+		await first;
+		script(call('browser_eval', '{"tab":"app-2","js":"2"}'));
+		const again = agenticStore.runAgenticFlow({ callbacks: results().callbacks, conversationId: 'conv-other', messages: MESSAGES });
+
+		await vi.waitFor(() => expect(agenticStore.getPendingPermissionRequest('conv-other')?.signedIn).toEqual({ host: 'bank.test', kind: 'code' }));
+		agenticStore.resolvePermission('conv-other', ToolPermissionDecision.DENY);
+		await again;
+		agenticStore.clearSession('conv-other');
+	});
+
+	it('the grant is cleaned up with its chat (clearSession is what a deleted chat calls)', async () => {
 		setting('ask');
 		run.appTabUrl.mockResolvedValue('https://bank.test/a');
 		script(call('browser_eval', '{"tab":"app-2","js":"1"}'));
@@ -253,12 +283,45 @@ describe('the signed-in browser gate, as wired', () => {
 		await first;
 		agenticStore.clearSession(CONV);
 		script(call('browser_eval', '{"tab":"app-2","js":"2"}'));
-		const again = agenticStore.runAgenticFlow({ callbacks: results().callbacks, conversationId: 'conv-other', messages: MESSAGES });
+		const again = flow(results().callbacks);
 
-		await vi.waitFor(() => expect(agenticStore.getPendingPermissionRequest('conv-other')?.signedIn).toEqual({ host: 'bank.test', kind: 'code' }));
-		agenticStore.resolvePermission('conv-other', ToolPermissionDecision.DENY);
+		await vi.waitFor(() => expect(pending()?.signedIn).toEqual({ host: 'bank.test', kind: 'code' }));
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.DENY);
 		await again;
-		agenticStore.clearSession('conv-other');
+	});
+
+	it('the grant ends when the run-code level changes', async () => {
+		setting('ask');
+		run.appTabUrl.mockResolvedValue('https://bank.test/a');
+		script(call('browser_eval', '{"tab":"app-2","js":"1"}'));
+		const first = flow(results().callbacks);
+
+		await vi.waitFor(() => expect(pending()).not.toBeNull());
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ALLOW_CHAT);
+		await first;
+		connectorPermissions.codeEpoch += 1; // what the permission store does when the store's answer for running code differs from the last one
+		script(call('browser_eval', '{"tab":"app-2","js":"2"}'));
+		const again = flow(results().callbacks);
+
+		await vi.waitFor(() => expect(pending()?.signedIn).toEqual({ host: 'bank.test', kind: 'code' }));
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.DENY);
+		await again;
+	});
+
+	it('Reading Blocked + running code Always allow is refused with no card (the real rule, not a canned answer)', async () => {
+		const held: StoredPermissions = { connectors: { signed_in_browser: { defaults: 'strict', groups: { reads: 'blocked' }, known: {}, levels: { browser_eval: 'allow' }, tools: {} } }, damaged: false };
+
+		vi.spyOn(connectorPermissions, 'check').mockImplementation(async (source, tool, unknown, _signal, strict) => effectiveSetting(held, source, tool, unknown, strict));
+		vi.spyOn(connectorPermissions, 'refresh').mockResolvedValue(null);
+		run.appTabUrl.mockResolvedValue('https://bank.test/a');
+		script(call('browser_eval', '{"tab":"app-2","js":"1"}'));
+		const { callbacks, text } = results();
+
+		await flow(callbacks);
+
+		expect(pending()).toBeNull();
+		expect(run.executeBrowserTool).not.toHaveBeenCalled();
+		expect(text()).toMatch(/blocked/i);
 	});
 
 	it('Blocked refuses even on a granted site, with no card', async () => {

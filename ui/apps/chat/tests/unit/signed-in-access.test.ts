@@ -132,11 +132,19 @@ describe('the code level in the settings the page holds (mirrors the store)', ()
 		expect(effectiveSetting({ connectors: {}, damaged: false }, SIGNED_IN_SOURCE, CODE_TOOL, 'changes', true)).toBe('ask');
 	});
 
-	it('its own entry is the level; Blocked on Acting blocks it whatever it says; a damaged file blocks it', () => {
-		expect(code(stored({ tools: { [CODE_TOOL]: 'allow' } }))).toBe('allow');
-		expect(code(stored({ groups: { changes: 'allow' }, tools: { [CODE_TOOL]: 'blocked' } }))).toBe('blocked');
-		expect(code(stored({ groups: { changes: 'blocked' }, tools: { [CODE_TOOL]: 'allow' } }))).toBe('blocked');
-		expect(code(stored({ tools: { [CODE_TOOL]: 'allow' } }, true))).toBe('blocked');
+	it('its own level is the choice; Blocked on Acting OR on Reading blocks it whatever it says; a damaged file blocks it', () => {
+		expect(code(stored({ levels: { [CODE_TOOL]: 'allow' } }))).toBe('allow');
+		expect(code(stored({ groups: { changes: 'allow' }, levels: { [CODE_TOOL]: 'blocked' } }))).toBe('blocked');
+		expect(code(stored({ groups: { changes: 'blocked' }, levels: { [CODE_TOOL]: 'allow' } }))).toBe('blocked');
+		expect(code(stored({ groups: { reads: 'blocked' }, levels: { [CODE_TOOL]: 'allow' } }))).toBe('blocked'); // Reading Blocked blocks running code too
+		expect(code(stored({ groups: { changes: 'allow', reads: 'ask' }, levels: { [CODE_TOOL]: 'allow' } }))).toBe('allow');
+		expect(code(stored({ levels: { [CODE_TOOL]: 'allow' } }, true))).toBe('blocked');
+	});
+
+	it('an older file with a per-tool entry for it is not the level (it asks), except a per-tool Blocked, which still blocks', () => {
+		expect(code(stored({ groups: { changes: 'allow' }, tools: { [CODE_TOOL]: 'allow' } }))).toBe('ask');
+		expect(code(stored({ tools: { [CODE_TOOL]: 'ask' } }))).toBe('ask');
+		expect(code(stored({ tools: { [CODE_TOOL]: 'blocked' } }))).toBe('blocked');
 	});
 
 	it('only the signed-in browser has the own level: another connector tool with the same name follows its group', () => {
@@ -146,20 +154,20 @@ describe('the code level in the settings the page holds (mirrors the store)', ()
 	});
 });
 
-describe('a chat grant covers code, and reading, on its own site only', () => {
-	it('is a decision made in one place: ask becomes run only for code or read on the granted site', () => {
+describe('a chat grant covers running code on its own site only', () => {
+	it('is a decision made in one place: ask becomes run only for code on the granted site', () => {
 		const g = grants('bank.test');
 
 		expect(decideSignedIn('ask', use('code'), g).action).toBe('run');
-		expect(decideSignedIn('ask', use('read'), g).action).toBe('run');
 		expect(decideSignedIn('ask', use('code', 'other.test'), g).action).toBe('ask'); // another site still asks
-		expect(decideSignedIn('ask', use('read', 'other.test'), g).action).toBe('ask');
 		expect(decideSignedIn('ask', use('code', 'bank.test.evil.example'), g).action).toBe('ask'); // not a prefix or suffix match
 		expect(decideSignedIn('ask', use('code', 'evil-bank.test'), g).action).toBe('ask');
 	});
 
-	it('never covers opening, clicking or typing, even on its own site', () => {
-		for (const kind of ['open', 'act'] as const) expect(decideSignedIn('ask', use(kind), grants('bank.test')).action).toBe(kind === 'open' ? 'ask' : 'ask');
+	it('never covers reading, opening, clicking or typing, even on its own site: a grant does not skip the Reading approval', () => {
+		for (const kind of ['read', 'open', 'act'] as const) expect(decideSignedIn('ask', use(kind), grants('bank.test')).action, kind).toBe('ask');
+
+		expect(chatGrantLabel(use('code'))).not.toMatch(/read/i); // and the label does not promise it
 	});
 
 	it('ignores a leading www., case, and never matches an unknown site', () => {
@@ -173,6 +181,7 @@ describe('a chat grant covers code, and reading, on its own site only', () => {
 	it('Blocked beats a grant, and no grant means the setting decides', () => {
 		expect(decideSignedIn('blocked', use('code'), grants('bank.test')).action).toBe('refuse');
 		expect(decideSignedIn('blocked', use('read'), grants('bank.test')).action).toBe('refuse');
+		expect(decideSignedIn('blocked', use('act'), grants('bank.test')).action).toBe('refuse');
 		expect(decideSignedIn('ask', use('code')).action).toBe('ask');
 		expect(decideSignedIn('ask', use('code'), new Set()).action).toBe('ask');
 	});

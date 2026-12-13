@@ -282,7 +282,7 @@ class AgenticStore {
 	private midRunSaved = chatStoreMidRun();
 	private sessions = new SvelteMap<string, AgenticSession>();
 	/** "Allow for this chat" answers of the signed-in browser's run-code card: the sites (chatGrantKey) per chat. Memory only: gone on a reload, a restart or when the chat is deleted, and never read by another chat or a job. */
-	private signedInChatGrants = new Map<string, Set<string>>();
+	private signedInChatGrants = new Map<string, { epoch: number; sites: Set<string> }>();
 	/** Chats whose person rejected the signed-in browser in the run now going: it is not used, nor asked about, again in that run */
 	private signedInRejected = new Set<string>();
 
@@ -612,6 +612,19 @@ class AgenticStore {
 			: (IMAGE_MIME_TO_EXTENSION[mimeType] ?? DEFAULT_IMAGE_EXTENSION);
 
 		return `${MCP_ATTACHMENT_NAME_PREFIX}-${Date.now()}-${index}.${extension}`;
+	}
+
+	/** This chat's "Allow for this chat" sites, or undefined: none, or the run-code level changed since they were given (they are dropped then). */
+	private chatGrantsFor(conversationId: string): Set<string> | undefined {
+		const held = this.signedInChatGrants.get(conversationId);
+
+		if (held && held.epoch !== connectorPermissions.codeEpoch) {
+			this.signedInChatGrants.delete(conversationId);
+
+			return undefined;
+		}
+
+		return held?.sites;
 	}
 
 	/**
@@ -1098,7 +1111,7 @@ class AgenticStore {
 							true
 						),
 						signedIn,
-						this.signedInChatGrants.get(conversationId)
+						this.chatGrantsFor(conversationId)
 					)
 			: null;
 		const connectorCall: CallDecision | null = connectorTarget
@@ -1214,10 +1227,10 @@ class AgenticStore {
 					signedInHow = 'once';
 
 					if (signedIn.kind === 'code' && chatGrantKey(signedIn.host) !== '') {
-						const sites = this.signedInChatGrants.get(conversationId) ?? new SvelteSet<string>();
+						const sites = this.chatGrantsFor(conversationId) ?? new SvelteSet<string>();
 
 						sites.add(chatGrantKey(signedIn.host));
-						this.signedInChatGrants.set(conversationId, sites);
+						this.signedInChatGrants.set(conversationId, { epoch: connectorPermissions.codeEpoch, sites });
 						signedInHow = 'chat';
 					}
 				} else if (permission === ToolPermissionDecision.ALWAYS) {
