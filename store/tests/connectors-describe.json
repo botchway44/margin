@@ -24,7 +24,10 @@
    "browser_snapshot",
    "browser_type"
   ],
-  "tag": "web"
+  "tag": "web",
+  "noAllow": [],
+  "chatOnly": [],
+  "approvesInResult": []
  },
  {
   "id": "sandbox",
@@ -42,7 +45,10 @@
   "tools": [
    "sandbox_run"
   ],
-  "tag": "sandbox"
+  "tag": "sandbox",
+  "noAllow": [],
+  "chatOnly": [],
+  "approvesInResult": []
  },
  {
   "id": "signed_in_browser",
@@ -69,12 +75,15 @@
    "browser_snapshot",
    "browser_type"
   ],
-  "tag": "signedIn"
+  "tag": "signedIn",
+  "noAllow": [],
+  "chatOnly": [],
+  "approvesInResult": []
  },
  {
   "id": "google",
   "label": "Google",
-  "description": "Reads the mail, calendar, files (including Google Sheets), contacts and tasks of the accounts you tick. Read-only: it cannot send, change or delete anything.",
+  "description": "Reads the mail, calendar, files (including Google Sheets), contacts and tasks of the accounts you tick. Scheduled jobs only read. In a chat it can change cells of a Google Sheet, only after you approve each change; it cannot send mail or change events, files, contacts or tasks.",
   "readOnly": true,
   "hasAccounts": true,
   "default": false,
@@ -102,9 +111,19 @@
    "sheets_info",
    "sheets_read",
    "sheets_search",
+   "sheets_update",
    "tasks_list"
   ],
-  "tag": "google"
+  "tag": "google",
+  "noAllow": [
+   "sheets_update"
+  ],
+  "chatOnly": [
+   "sheets_update"
+  ],
+  "approvesInResult": [
+   "sheets_update"
+  ]
  },
  {
   "id": "memory",
@@ -122,6 +141,9 @@
   "tools": [
    "update_notes"
   ],
-  "tag": "memory"
+  "tag": "memory",
+  "noAllow": [],
+  "chatOnly": [],
+  "approvesInResult": []
  }
 ]

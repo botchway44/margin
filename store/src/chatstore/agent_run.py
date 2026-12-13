@@ -128,13 +128,13 @@ class AgentRunner:
 
     def blocked(self, connector: Connector, name: str) -> bool:
         """Is this tool of a connector Blocked in Connectors? (Never true without a settings file.)"""
-        return self.permissions is not None and self.permissions.is_blocked(connector.id, name, READ_YES if connector.read_only else READ_NO)
+        return self.permissions is not None and self.permissions.is_blocked(connector.id, name, READ_YES if connector.read_label(name) == "yes" else READ_NO)
 
     def blocked_notes(self, access: list[dict]) -> list[dict]:
         """The tools of this job's connectors that are Blocked, as `unavailable` entries: the run goes on without them and says so."""
         active, owners = self.plan(access)
         return [{"source": c.id, "label": c.label, "tool": name, "reason": f"'{name}' is blocked in Connectors"}
-                for c, _g in active for name in c.tool_names() if owners.get(name) is c and self.blocked(c, name)]
+                for c, _g in active for name in c.tool_names() if owners.get(name) is c and name not in c.chat_only and self.blocked(c, name)]
 
     def tools(self, access: list[dict] | None = None) -> list[dict]:
         """The tool list for a job with this access: the core tools plus each active connector's, each name once."""
@@ -144,7 +144,7 @@ class AgentRunner:
         for connector, _grant in active:
             for tool in connector.tools():
                 name = tool["function"]["name"]
-                if owners.get(name) is connector and name not in seen and not self.blocked(connector, name):
+                if owners.get(name) is connector and name not in seen and name not in connector.chat_only and not self.blocked(connector, name):
                     seen.add(name)
                     out.append(tool)
         return out
@@ -226,6 +226,8 @@ class AgentRunner:
                         by = [c.label for c in self.connectors.all() if connector.id in c.excludes and any(g["connector"] == c.id for g in state.get("access", []))]
                         return f"Not available: this job has {', '.join(by)} access, which switches off {connector.label}.", False
                 return f"Unknown tool: {name}", False
+            if name in owner.chat_only:  # also refused if the model names a tool it was never offered: a change needs the person's approval in a chat
+                return owner.chat_only_refusal(name), False
             if self.blocked(owner, name):  # also refused if the model names a tool it was never offered
                 return f"'{name}' is blocked in Connectors, so it cannot be used.", False
             grant = next(g for c, g in active if c is owner)

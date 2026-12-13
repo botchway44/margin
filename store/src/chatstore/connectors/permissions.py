@@ -45,6 +45,7 @@ SOURCE_ID = re.compile(r"^[A-Za-z0-9_-]{1,70}$")
 READ_LABELS = ("yes", "claimed")  # toolsources/base.py: Margin's own reading code, or a server that says it only reads
 
 
+NO_ALLOW_REFUSAL = "Changing a spreadsheet always asks you in this version."
 DAMAGED_REFUSAL = "The permissions file could not be read, so nothing was changed (a change would have erased every other connector's settings). Choose Start again to clear it, then set each connector up again."
 
 
@@ -69,6 +70,7 @@ class Entry:
     known: dict[str, str] = field(default_factory=dict)
     levels: dict[str, str] = field(default_factory=dict)  # the level of each tool that has one of its own (`own`): kept apart from `tools`, so an older file's entry for the same tool never counts
     own: frozenset[str] = field(default=frozenset(), compare=False)  # tools with their OWN level (never stored: the connector declares them, see `declare`)
+    no_allow: frozenset[str] = field(default=frozenset(), compare=False)  # tools whose level can be Blocked or Needs approval only (never stored: declared too)
 
     def to_json(self) -> dict:
         out = {"defaults": self.defaults, "groups": dict(self.groups), "tools": dict(self.tools), "known": dict(self.known)}
@@ -122,16 +124,19 @@ class ConnectorPermissions:
         self._damaged = False
         self._copy_kept = False  # a copy of the damaged file exists beside it (so the message may say so)
         self._strict: set[str] = set()  # sources whose default is "everything asks", even with no entry yet (a connector declares it)
+        self._no_allow: dict[str, frozenset[str]] = {}  # tools that may never be Always allow (a change that is approved on a card each time)
         self._own: dict[str, frozenset[str]] = {}  # tools a connector gives a level of their own (the signed-in browser's "run code"): Needs approval unless chosen, and Blocked when the group is
         self._reads: dict[str, frozenset[str]] = {}  # tools a connector declares as `reads` for PERMISSIONS ONLY (its tool labels, and so every signature, are untouched)
 
-    def declare(self, source_id: str, reads: Collection[str] = (), strict: bool = False, own: Collection[str] = ()) -> None:
+    def declare(self, source_id: str, reads: Collection[str] = (), strict: bool = False, own: Collection[str] = (), no_allow: Collection[str] = ()) -> None:
         """What a connector says about itself, set once when the store starts: which of its tools count as `reads` here, whether it starts strict,
         and which tools have a level of their own (`effective`): they ask until the person chooses, and are Blocked when their group is."""
         if reads:
             self._reads[source_id] = frozenset(reads)
         if own:
             self._own[source_id] = frozenset(own)
+        if no_allow:
+            self._no_allow[source_id] = frozenset(no_allow)
         if strict:
             self._strict.add(source_id)
 
@@ -143,7 +148,8 @@ class ConnectorPermissions:
         """The entry in force for a source, with the tools that have a level of their own marked on it (that mark is never written)."""
         entry = self._stored_entry(entries, source_id)
         own = self._own.get(source_id, frozenset())
-        return replace(entry, own=own) if own else entry
+        no_allow = self._no_allow.get(source_id, frozenset())
+        return replace(entry, own=own, no_allow=no_allow) if own or no_allow else entry
 
     def _stored_entry(self, entries: dict[str, Entry], source_id: str) -> Entry:
         """The entry in force for a source. A strict source ALWAYS uses the strict default, whatever an older file stored (main wrote
@@ -269,6 +275,9 @@ class ConnectorPermissions:
             if self._damaged:  # never write a file that holds only this change: every other connector's settings would be lost without a word
                 raise PermissionsError(DAMAGED_REFUSAL)
             entry = self._entry(entries, source_id)
+            refused = next((n for n, s in new_tools.items() if s == ALLOW and n in entry.no_allow), None)
+            if refused is not None:
+                raise PermissionsError(NO_ALLOW_REFUSAL)
             unknown = [n for n in new_tools if n not in known and n not in entry.tools]
             if unknown:
                 raise PermissionsError(f"This connector has no tool called '{unknown[0][:60]}'.")
@@ -337,7 +346,8 @@ def effective(entry: Entry, tool: str, read_label: str) -> str:
         # It never follows an "Always allow" of a group, and an older file's per-tool Allow or Needs approval for it is not a choice of this level.
         if BLOCKED in {entry.groups.get(g) or default_setting(g, entry.defaults) for g in GROUPS} or entry.tools.get(tool) == BLOCKED:
             return BLOCKED  # (an older per-tool "blocked" still blocks: an upgrade never loosens)
-        return entry.levels.get(tool) or ASK
+        level = entry.levels.get(tool) or ASK
+        return ASK if level == ALLOW and tool in entry.no_allow else level  # a hand-edited file never loosens a tool that always asks
     own = entry.tools.get(tool)
     if own is not None:
         return own

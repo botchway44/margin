@@ -1,0 +1,59 @@
+"""The HTTP side of prepared changes (changes.py): plain functions that return (status, body), so server.py only forwards to them.
+
+    GET  /api/changes/<id>                the record and its state. The page token (the card) OR the desktop app's pairing token (its dialog).
+                                          The record holds cell contents, so it is never an open GET.
+    POST /api/changes/approve {id, digest, signature}   ONLY with the desktop app's pairing token AND a signature from its approval key.
+                                          A web page, with the page token, is refused: it can neither approve nor forge the signature.
+    POST /api/changes/deny {id}           the page token (nothing was written, so nothing needs signing)
+    POST /api/changes/undo {id}           the page token: prepares the change that puts the old values back (it still needs approving)
+
+The model has no tool for any of these, and the shell fence blocks localhost.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+
+from .changes import ChangeBook, ChangeError
+
+Reply = tuple[int, dict]
+OFF: Reply = (404, {"error": "changes are not enabled"})
+MAX_BODY = 8 * 1024
+ID = re.compile(r"^c-[0-9a-f]{12}$")
+
+
+def _id(raw: object) -> str:
+    if not isinstance(raw, str) or not ID.match(raw):
+        raise ChangeError("That is not a change id.", 400)
+    return raw
+
+
+def get(book: ChangeBook | None, change_id: str, page: bool, desktop: bool) -> Reply:
+    if book is None:
+        return OFF
+    if not (page or desktop):
+        return 403, {"error": "this needs the app's page token or the desktop app"}
+    try:
+        return 200, {"change": book.get(_id(change_id))}
+    except ChangeError as error:
+        return error.status, {"error": str(error)}
+
+
+def post(book: ChangeBook | None, verify: Callable[[str, str, object], bool] | None, action: str, body: dict, page: bool, desktop: bool) -> Reply:
+    if book is None or verify is None:
+        return OFF
+    try:
+        if action == "approve":
+            if not desktop:  # the page's token is not enough, however it got it
+                return 403, {"error": "A change is approved only in the desktop app's own dialog, never from a web page."}
+            return 200, {"change": book.approve(_id(body.get("id")), body.get("digest"), body.get("signature"), verify)}
+        if not page:
+            return 403, {"error": "this needs the app's page token"}
+        if action == "deny":
+            return 200, {"change": book.deny(_id(body.get("id")))}
+        if action == "undo":
+            return 200, {"change": book.undo(_id(body.get("id")))}
+    except ChangeError as error:
+        return error.status, {"error": str(error)}
+    return 404, {"error": f"unknown action: {action}"}

@@ -2,6 +2,8 @@
 
 `drive.readonly` authorizes the Sheets API's read methods, so there is no extra scope and no extra tick: Sheets is part of the "drive"
 service. The person only has to switch on the Google Sheets API in their Cloud project (google_errors.py says so when it is off).
+These tools never change a sheet. The one tool that does, `sheets_update`, is in google_sheets_write.py and shares this class's
+request limiter and tab cache.
 
 Limits that bound one call whatever the sheet's size: 10,000 cells per read, 200,000 cells per search, about 6,000 characters shown
 (the rest by output_read), 50 Sheets requests per account per minute (Google allows 60), one retry after a 429.
@@ -94,13 +96,13 @@ class Sheets:
                 self.sleep(1.0 + random.random())
         raise AssertionError("unreachable")
 
-    def info(self, email: str, ssid: str) -> Info:
-        """The spreadsheet's tabs, sizes and merges. Kept for 60 seconds so a read after an info costs no extra request."""
+    def info(self, email: str, ssid: str, fresh: bool = False) -> Info:
+        """The spreadsheet's tabs, sizes and merges. Kept for 60 seconds so a read after an info costs no extra request (`fresh`: ask Google now)."""
         key = (email, ssid)
         now = self.now()
         with self._lock:
             cached = self._infos.get(key)
-        if cached and now - cached[0] < INFO_SECONDS:
+        if cached and now - cached[0] < INFO_SECONDS and not fresh:
             return cached[1]
         info = parse_info(ssid, self._get(email, f"{urllib.parse.quote(ssid, safe='')}?{urllib.parse.urlencode({'fields': INFO_FIELDS})}"))
         with self._lock:

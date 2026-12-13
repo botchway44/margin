@@ -7,6 +7,7 @@ cannot be the approval. Instead:
     macOS Keychain). The store keeps only the PUBLIC half, in approver.json.
   * To approve a job the app shows a native macOS dialog with the job's real text. If the person clicks Approve, the
     app signs "this job id + this fingerprint (name, prompt, schedule)" and sends the signature.
+  * The same key approves a prepared change (`change v1:<id>:<digest>`, changes.py), with its own message prefix.
   * The store runs a job only if its approval signature verifies against the public key. Editing jobs.json, or calling
     the API, cannot make one: there is no signature to copy and no key to read.
 
@@ -49,6 +50,11 @@ class ApprovalError(ValueError):
 
 def approve_message(job_id: str, fingerprint: str) -> bytes:
     return f"llama-ui-lab approve v1:{job_id}:{fingerprint}".encode()
+
+
+def change_message(change_id: str, digest: str) -> bytes:
+    """What the desktop app signs to approve one prepared change (changes.py). A different prefix from a job approval, so neither signature can stand in for the other."""
+    return f"llama-ui-lab change v1:{change_id}:{digest}".encode()
 
 
 def replace_message(new_public: str) -> bytes:
@@ -148,6 +154,13 @@ class Approver:
                 os.replace(temp, self.file)
                 self._seen.clear()
             return new
+
+    def verify_change(self, change_id: str, digest: str, signature: object) -> bool:
+        """Is this the desktop app's signature over this change and this digest? No "seen" shortcut: every approval is checked in full."""
+        public = self.public()
+        if public is None or not (isinstance(signature, str) and HEX_SIG.match(signature)):
+            return False
+        return ed25519.verify(bytes.fromhex(public), change_message(change_id, digest), bytes.fromhex(signature))
 
     def verify(self, job_id: str, fingerprint: str, signature: object) -> bool:
         public = self.public()

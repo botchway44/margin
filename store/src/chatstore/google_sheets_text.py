@@ -21,10 +21,12 @@ class Stats:
 
 def clean(value: object, limit: int = MAX_CELL_CHARS) -> str:
     """A cell (or a tab name) as one line: a tab or line break inside it is written \\t or \\n, a long one is cut, and a fake
-    "[reconnect: ...]" tag (which the chat page reads) is defused."""
+    "[reconnect: ...]" tag or a leading "Prepared c-..." (both of which the chat page reads) is defused."""
     text = value if isinstance(value, str) else ("" if value is None else str(value))
     cut = len(text) - limit
     text = text[:limit].replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t").replace("[reconnect:", "[reconnect :")
+    if text.lstrip().startswith("Prepared c-"):  # the chat page reads the first line of a result for "Prepared c-<id>" (a change card): cell text can never be that line
+        text = text.replace("Prepared c-", "Prepared  c-", 1)
     return text + (f" [cell cut: {cut + limit} characters]" if cut > 0 else "")
 
 

@@ -24,6 +24,7 @@ class BuiltInSource(ToolSource):
         self.max_instances = connector.max_accounts
         self.excludes = connector.excludes
         self.private_data = connector.private_data
+        self.chat_only = frozenset(connector.chat_only)  # tools a scheduled task may not be given (jobtools.build_record)
 
     def available(self) -> bool:
         return self.connector.usable()
@@ -44,10 +45,10 @@ class BuiltInSource(ToolSource):
             raise ValueError(str(error)) from error
 
     def catalog(self, timeout: float) -> Catalog:
-        label = READ_YES if self.connector.read_only else READ_NO
         tools = []
         for definition in self.connector.tools():
             fn = definition["function"]
+            label = READ_YES if self.connector.read_label(fn["name"]) == "yes" else READ_NO  # a change tool of a read-only connector is still "changes"
             tools.append(ToolInfo.of(fn["name"], fn["name"], fn.get("description", ""), fn.get("parameters", {}), {}, label,
                                      fixed_basis(self.connector.signature_tag, fn["name"], self.connector.contract)))
         return Catalog(True, "", tools)

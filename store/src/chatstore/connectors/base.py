@@ -59,9 +59,22 @@ class Connector:
     contract = "1"  # raise it when one of this connector's tools gains power or changes its inputs: jobs that hold the tool then need a new yes
     permission_own: tuple[str, ...] = ()  # tools with a permission level of their own: Needs approval until chosen, Blocked when their group is, never moved by the group's Always allow (connectors/permissions.py)
     permission_reads: tuple[str, ...] = ()  # tools that count as `reads` in Connectors permissions only (labels and signatures are untouched)
+    # A connector can be read-only overall and still have ONE tool that changes something outside Margin. Each of these is generic: a tool named here ...
+    change_tools: tuple[str, ...] = ()  # ... is labelled "changes" (not "only reads") in the catalog, in a job's blocked list and in the chat gate, so it never defaults to Always allow
+    chat_only: tuple[str, ...] = ()  # ... is never offered to, nor run for, a scheduled job (jobs cannot ask the person, so they cannot change this)
+    permission_no_allow: tuple[str, ...] = ()  # ... may be Blocked or Needs approval, never Always allow (the store refuses it, and reads a stored "allow" as "ask")
+    approves_in_result: tuple[str, ...] = ()  # ... only PREPARES a change that the person approves on a card under the result, so the chat does not ask a second time
     strict_default = False  # True: with no saved setting every tool asks, reads included (a connector that acts as the person)
     keywords: tuple[str, ...] = ()  # words in a task that suggest it needs this connector (the chat checks them)
     hint = ""  # shown when it is not set up: how to set it up
+
+    def chat_only_refusal(self, name: str) -> str:
+        """What a job is told when it calls one of this connector's chat-only tools."""
+        return f"'{name}' works in a chat only: it needs the person's approval there. A scheduled job cannot use it. Use hand_over to ask the person."
+
+    def read_label(self, name: str) -> str:
+        """The catalog's read label for one of this connector's tools: "yes" only when the connector and the tool both only read."""
+        return "yes" if self.read_only and name not in self.change_tools else "no"
 
     # ---- what the job holds -------------------------------------------------------------------
     def normalize_account(self, raw: object) -> str:
@@ -117,7 +130,8 @@ class Connector:
                 "accounts": [a.to_json() for a in self.accounts()] if self.has_accounts else [],
                 "excludes": [{"id": c.id, "label": c.label} for c in registry.all() if c.id in self.excludes],
                 "tools": sorted(self.tool_names()),
-                "tag": self.signature_tag}
+                "tag": self.signature_tag,
+                "noAllow": list(self.permission_no_allow), "chatOnly": list(self.chat_only), "approvesInResult": list(self.approves_in_result)}
 
 
 def tool_definition(name: str, description: str, properties: dict[str, dict], required: list[str]) -> dict:
@@ -136,6 +150,10 @@ class Registry:
         tags = [c.signature_tag for c in self._list]
         if len(set(tags)) != len(tags):
             raise ValueError("connector signature tags must be unique")
+        for c in self._list:  # a tool that is approved in its result must be one that can never be Always allow, and has a level of its own
+            for name in c.approves_in_result:
+                if name not in c.permission_no_allow or name not in c.permission_own or name not in c.change_tools:
+                    raise ValueError(f"{c.id}: '{name}' is approved in its result, so it must also be a change tool with its own level and no Always allow")
         self._by_id = {c.id: c for c in self._list}
 
     def all(self) -> list[Connector]:

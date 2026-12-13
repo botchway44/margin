@@ -11,9 +11,9 @@ import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
-from fake_sheets import FakeSheet, handle_sheets
+from fake_sheets import FakeSheet, handle_sheets, write_cells
 
 
 def b64(data: bytes) -> str:
@@ -125,8 +125,28 @@ class FakeGoogle:
                     return self._json(200, {"items": items[: int(query.get("maxResults", "20"))]})
                 self._json(404, {"error": {"message": "no such endpoint"}})
 
+            def _sheets_write(self, url) -> None:
+                """POST /v4/spreadsheets/<id>/values:batchUpdate: a JSON body, with the account's bearer token."""
+                raw = self.rfile.read(int(self.headers.get("content-length", 0)))
+                body = json.loads(raw) if raw else {}
+                outer.requests.append({"method": "POST", "path": url.path, "json": body, "auth": self.headers.get("authorization", ""), "content_type": self.headers.get("content-type", "")})
+                email = outer.access_tokens.get(self.headers.get("authorization", "").removeprefix("Bearer "))
+                if email is None:
+                    return self._json(401, {"error": {"message": "bad token"}})
+                for prefix, queue in outer.failures.items():
+                    if url.path.startswith(prefix) and queue:
+                        status, answer = queue.pop(0)
+                        return self._json(status, answer)
+                parts = url.path.split("/")
+                sheet = outer.sheets.get(email, {}).get(unquote(parts[3]))
+                if sheet is None or len(parts) != 5 or parts[4] != "values:batchUpdate":
+                    return self._json(404, {"error": {"message": "no such endpoint", "status": "NOT_FOUND"}})
+                self._json(*write_cells(sheet, body))
+
             def do_POST(self) -> None:
                 url = urlparse(self.path)
+                if url.path.startswith("/v4/spreadsheets/"):
+                    return self._sheets_write(url)
                 form = self._form()
                 outer.requests.append({"method": "POST", "path": url.path, "form": {k: v for k, v in form.items() if k not in ("refresh_token", "code", "code_verifier", "client_secret", "token")},
                                        "has_secret": "client_secret" in form})

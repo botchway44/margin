@@ -259,7 +259,7 @@ def test_the_account_form_of_an_id_reaches_the_same_source(tmp_path, fake):
     s = Served(tmp_path, fake, google)
     try:
         status, body = s.send("GET", "/api/connectors/google%3Aa%40x.com/permissions")
-        assert status == 200 and body["sourceId"] == "google" and {t["setting"] for t in body["tools"]} == {ALLOW}  # Margin's own readers: always allow
+        assert status == 200 and body["sourceId"] == "google" and {t["name"]: t["setting"] for t in body["tools"] if t["setting"] != ALLOW} == {"sheets_update": ASK}  # Margin's own readers: always allow; the one tool that changes a sheet asks
         assert s.send("PUT", "/api/connectors/google%3Aa%40x.com/permissions", {"tools": {"gmail_search": BLOCKED}})[0] == 200
         assert s.perms.setting("google", "gmail_search", "yes") == BLOCKED
     finally:
