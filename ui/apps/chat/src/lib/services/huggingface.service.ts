@@ -66,7 +66,6 @@ import {
 	MEGA_LABEL,
 	MEGABYTE,
 	MEGABYTE_LABEL,
-	MODELS_DISCOVER_CATALOG_URL,
 	MONTHS_AGO_LABEL,
 	MS_PER_DAY,
 	TODAY_LABEL,
@@ -492,18 +491,6 @@ export class HuggingFaceService {
 			...params,
 			pipeline_tag: pipelineTag
 		});
-	}
-
-	static async getCatalog(): Promise<HfCatalogEntry[]> {
-		if (!HuggingFaceService.isEnabled()) return [];
-
-		const response = await fetch(MODELS_DISCOVER_CATALOG_URL);
-
-		if (!response.ok) throw new Error(`Failed to fetch catalog: ${response.status}`);
-
-		const entries = (await response.json()) as HfCatalogEntry[];
-
-		return entries.filter((entry) => !entry.decision);
 	}
 
 	static getDetails(modelId: string): Promise<HfModelDetailInfo | null> {

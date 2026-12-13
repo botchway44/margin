@@ -65,14 +65,6 @@ export function prepareConfigUpdate(
 			: numeric;
 	}
 
-	// discover needs the hub metadata reads and opens from the Models page: checking it turns both on,
-	// unchecking it turns the hub off (Models stays, it is useful without Discover)
-	if (key === SETTINGS_KEYS.ENABLE_DISCOVER_MODELS) {
-		updates[SETTINGS_KEYS.USE_HUGGING_FACE_HUB] = value === true;
-
-		if (value === true) updates[SETTINGS_KEYS.SHOW_MODELS_MANAGER] = true;
-	}
-
 	return { ok: true, updates };
 }
 

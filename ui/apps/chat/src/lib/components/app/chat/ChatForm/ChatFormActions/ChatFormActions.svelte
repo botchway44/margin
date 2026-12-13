@@ -184,7 +184,6 @@
 				{disabled}
 				forceForegroundText
 				showReasoning
-				useGlobalSelection
 			/>
 		{/if}
 	</div>

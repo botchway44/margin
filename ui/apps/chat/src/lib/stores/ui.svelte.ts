@@ -6,8 +6,6 @@
  * controls and the chat tab bar reacts to).
  */
 import {
-	ROUTES,
-	SETTINGS_KEYS,
 	SIDEBAR_COLLAPSED_SECTIONS_LOCALSTORAGE_KEY,
 	SIDEBAR_EXPANDED_LOCALSTORAGE_KEY,
 	SIDEBAR_MAX_WIDTH,
@@ -15,16 +13,10 @@ import {
 	SIDEBAR_SECTION_ORDER_LOCALSTORAGE_KEY,
 	SIDEBAR_WIDTH_LOCALSTORAGE_KEY
 } from '#lib/constants/index.ts';
-import { SidebarAction } from '#lib/enums/index.ts';
 import { appStorage } from '#lib/services/app-storage.ts';
 import { deviceStore } from '#lib/stores/device.svelte.ts';
-import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import { remToPx } from '#lib/utils/css.ts';
-import { goto } from '#lib/utils/navigation.ts';
 import { browser } from '$app/env';
-import { resolve } from '$app/paths';
-import { page } from '$app/state';
-import type { ResolvedPathname } from '$app/types';
 import { SvelteSet } from 'svelte/reactivity';
 
 interface ConversationShareOptions {
@@ -80,11 +72,6 @@ class UiStore {
 	/** The share the share dialog is open for, `null` while closed. */
 	conversationShare = $state<ConversationShareOptions | null>(null);
 
-	/** Repo the Discover dialog selects when it opens, set by a model row. */
-	discoverModelFocus = $state<string | null>(null);
-
-	/** Open state of the Discover dialog. */
-	discoverModelsOpen = $state(false);
 	/** Sidebar sections showing all their chats past the preview, for this session. */
 	expandedSidebarSections = new SvelteSet<string>();
 
@@ -97,13 +84,6 @@ class UiStore {
 	/** Open state of the MCP servers dialog. */
 	mcpServersOpen = $state(false);
 
-	/** Model the details drawer shows, a qualified id or a raw model name. */
-	modelDetailsFocus = $state<string | null>(null);
-
-	/** Route the models page returns to: the last page visited before it. */
-	modelsReturnRoute: ResolvedPathname = resolve(ROUTES.START);
-	/** Bumped to close every open models selector; a counter, so no selector has to reset it. */
-	modelsSelectorCloseSignal = $state(0);
 	/** Section ids in the order the user dragged them into, kept across reloads. */
 	sidebarSectionOrder = $state<string[]>(loadSidebarSectionOrder());
 	/** Expanded desktop sidebar width in px; null keeps the stylesheet default. */
@@ -111,32 +91,8 @@ class UiStore {
 
 	#isSidebarExpanded = $state(this.loadSidebarExpanded());
 
-	/** Whether Discover is turned on; every Discover entry point hides without it. */
-	get isDiscoverEnabled(): boolean {
-		return Boolean(settingsStore.getConfig(SETTINGS_KEYS.ENABLE_DISCOVER_MODELS));
-	}
-
 	/** Whether the keyboard shortcuts list is open (Cmd+/, or Settings > Keyboard shortcuts). */
 	isShortcutsOpen = $state(false);
-
-	/** Whether the model details drawer is open. */
-	get isModelDetailsOpen(): boolean {
-		return this.modelDetailsFocus !== null;
-	}
-
-	/**
-	 * Whether the models manager has its entry points: Models in the sidebar, "Manage models"
-	 * in the selector, its shortcut. Off by default, for the same reason as MCP: the selector
-	 * already picks and loads models. The page itself stays reachable by its URL.
-	 */
-	get isModelsManagerShown(): boolean {
-		return Boolean(settingsStore.getConfig(SETTINGS_KEYS.SHOW_MODELS_MANAGER));
-	}
-
-	/** Whether the models manager route is the current page. */
-	get isModelsPageOpen(): boolean {
-		return page.route.id === ROUTES.MODELS;
-	}
 
 	/** Whether the desktop sidebar is expanded (open); remembered across reloads on desktop. */
 	get isSidebarExpanded(): boolean {
@@ -152,23 +108,6 @@ class UiStore {
 		appStorage.setItem(SIDEBAR_EXPANDED_LOCALSTORAGE_KEY, String(expanded));
 	}
 
-	/** Close the model details drawer. */
-	closeModelDetails(): void {
-		this.modelDetailsFocus = null;
-	}
-
-	/** Leave the models page for the route it was opened from. */
-	async closeModelsManager(): Promise<void> {
-		if (!this.isModelsPageOpen) return;
-
-		await goto(this.modelsReturnRoute);
-	}
-
-	/** Close any open models selector. */
-	closeModelsSelector(): void {
-		this.modelsSelectorCloseSignal++;
-	}
-
 	/** Drop a removed section, e.g. a deleted group's, from the remembered order and folds. */
 	forgetSidebarSection(id: string): void {
 		this.expandedSidebarSections.delete(id);
@@ -178,13 +117,6 @@ class UiStore {
 		}
 
 		if (this.collapsedSidebarSections.has(id)) this.toggleSidebarSection(id);
-	}
-
-	/** Whether a sidebar action shows: Models waits behind its setting. */
-	isSidebarActionShown(action: SidebarAction | undefined): boolean {
-		if (action === SidebarAction.MANAGE_MODELS) return this.isModelsManagerShown;
-
-		return true;
 	}
 
 	isSidebarSectionExpanded(id: string): boolean {
@@ -220,28 +152,9 @@ class UiStore {
 		this.mcpServersOpen = true;
 	}
 
-	/** Open the model details drawer over the current page, without leaving it. */
-	openModelDetails(focus: string): void {
-		this.modelDetailsFocus = focus;
-	}
-
-	/** Open the Discover dialog, focused on one repo; a no-op while Discover is off. */
-	openModelsDiscover(focus?: string): void {
-		if (!this.isDiscoverEnabled) return;
-
-		this.discoverModelFocus = focus ?? null;
-		this.discoverModelsOpen = true;
-	}
-
-	/** Navigate to the models manager; a no-op while it is hidden. */
+	/** Open the keyboard shortcuts list. */
 	openShortcuts(): void {
 		this.isShortcutsOpen = true;
-	}
-
-	openModelsManager(): void {
-		if (!this.isModelsManagerShown || this.isModelsPageOpen) return;
-
-		void goto(resolve(ROUTES.MODELS));
 	}
 
 	/**
@@ -273,13 +186,6 @@ class UiStore {
 			.map(({ section }) => section);
 	}
 
-	/** Remember the current route as the models page's way back, unless it is that page. */
-	rememberModelsReturnRoute(): void {
-		if (this.isModelsPageOpen) return;
-
-		// with the hash router, the page's hash is its resolved URL
-		this.modelsReturnRoute = (page.url.hash as ResolvedPathname) || resolve(ROUTES.START);
-	}
 	/** Ask the composer to take focus, e.g. after a dialog closes onto the chat. */
 	requestComposerFocus(): void {
 		this.composerFocusRequested = true;

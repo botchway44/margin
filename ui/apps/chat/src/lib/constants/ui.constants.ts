@@ -193,19 +193,13 @@ export const SIDEBAR_ACTIONS_ITEMS: DesktopIconStripItem[] = [
 	{ action: SidebarAction.SCHEDULED, activeRoutePrefix: ROUTES.SCHEDULED, icon: ClockIcon, keys: SHORTCUT_SCHEDULED, tooltip: 'Scheduled' },
 	{ action: SidebarAction.UPDATES, activeRoutePrefix: ROUTES.UPDATES, icon: BellIcon, keys: SHORTCUT_UPDATES, tooltip: 'Updates' },
 	{ action: SidebarAction.SYSTEMS, activeRoutePrefix: ROUTES.SYSTEMS, icon: PulseIcon, keys: SHORTCUT_SYSTEMS, tooltip: 'Systems' },
+	{ action: SidebarAction.MANAGE_MODELS, activeRoutePrefix: ROUTES.MODELS, icon: MODEL_ICON, keys: SHORTCUT_MODELS, tooltip: 'Models' },
 	{ action: SidebarAction.MEMORY, activeRoutePrefix: ROUTES.MEMORY, icon: BrainIcon, keys: SHORTCUT_MEMORY, tooltip: 'Memory' },
 	{ action: SidebarAction.PROJECTS, activeRoutePrefix: ROUTES.PROJECTS, icon: FolderSimpleIcon, keys: SHORTCUT_PROJECTS, tooltip: 'Projects' }
 ];
 
 /** The sidebar's footer: managing the app around the chats. */
 export const SIDEBAR_FOOTER_ITEMS: DesktopIconStripItem[] = [
-	{
-		action: SidebarAction.MANAGE_MODELS,
-		activeRouteId: ROUTES.MODELS,
-		icon: MODEL_ICON,
-		keys: SHORTCUT_MODELS,
-		tooltip: 'Models'
-	},
 	{
 		action: SidebarAction.SETTINGS,
 		activeRouteId: ROUTES.SETTINGS,

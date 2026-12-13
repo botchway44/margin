@@ -60,7 +60,6 @@
 	import { runPageRef } from '#lib/utils/run-page.ts';
 	import { serverUrl } from '#lib/utils/server-config.ts';
 	import { browser } from '$app/env';
-	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { mode, ModeWatcher } from 'mode-watcher';
@@ -179,14 +178,6 @@
 			return `translate3d(${sidebarReveal.dragOffset}px, 0, 0)`;
 
 		return uiStore.isSidebarExpanded ? 'translateX(var(--sidebar-reveal))' : undefined;
-	});
-
-	// the models page returns to wherever it was reached from, by any kind of navigation
-	afterNavigate(({ shallow, type }) => {
-		// clearing deep-link params is a shallow goto, not a visit to another page
-		if (shallow && type === 'goto') return;
-
-		uiStore.rememberModelsReturnRoute();
 	});
 
 	// Global drag-and-drop import (works on any route)

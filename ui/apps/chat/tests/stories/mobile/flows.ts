@@ -40,10 +40,3 @@ export const ADD_FLOW: Flow = {
 	trigger: '+ in the chat form'
 };
 
-export const MODELS_FLOW: Flow = {
-	pages: [
-		{ note: "The chat's model and those in reach", title: 'Select model' },
-		{ note: 'Loaded, Favorites, then the rest in groups', title: 'All models' }
-	],
-	trigger: 'The model name in the chat form'
-};
