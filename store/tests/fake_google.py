@@ -13,6 +13,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlparse
 
+from fake_sheets import FakeSheet, handle_sheets
+
 
 def b64(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
@@ -30,6 +32,8 @@ class FakeGoogle:
         self.drive: dict[str, dict[str, dict]] = {}  # email -> file id -> {"meta": Drive file resource, "content": bytes (export or media)}
         self.contacts: dict[str, list[dict]] = {}  # email -> People API person resources
         self.task_lists: dict[str, list[dict]] = {}  # email -> [{"id", "title", "tasks": [Tasks API task resources]}]
+        self.sheets: dict[str, dict[str, FakeSheet]] = {}  # email -> spreadsheet id -> a spreadsheet (fake_sheets.py)
+        self.failures: dict[str, list[tuple[int, dict]]] = {}  # URL path prefix -> answers to give (status, body) instead of the real one, once each, in order
         self.requests: list[dict] = []
         self.codes: dict[str, dict] = {}
         self.refresh_delay: dict[str, float] = {}  # email -> seconds the token endpoint waits before answering a refresh
@@ -75,6 +79,12 @@ class FakeGoogle:
                 if email is None:
                     return self._json(401, {"error": {"message": "bad token"}})
                 parts = url.path.split("/")
+                for prefix, queue in outer.failures.items():
+                    if url.path.startswith(prefix) and queue:
+                        status, body = queue.pop(0)
+                        return self._json(status, body)
+                if url.path.startswith("/v4/spreadsheets/"):
+                    return handle_sheets(self, outer.sheets.get(email, {}), url.path, parse_qs(url.query))
                 if url.path == "/gmail/v1/users/me/messages":
                     wanted = query.get("q", "")
                     found = [m for m in outer.mail.get(email, []) if wanted in json.dumps(m)][: int(query.get("maxResults", "10"))]

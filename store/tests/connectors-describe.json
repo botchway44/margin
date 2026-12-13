@@ -74,7 +74,7 @@
  {
   "id": "google",
   "label": "Google",
-  "description": "Reads the mail, calendar, files, contacts and tasks of the accounts you tick. Read-only: it cannot send, change or delete anything.",
+  "description": "Reads the mail, calendar, files (including Google Sheets), contacts and tasks of the accounts you tick. Read-only: it cannot send, change or delete anything.",
   "readOnly": true,
   "hasAccounts": true,
   "default": false,
@@ -99,6 +99,9 @@
    "gmail_read",
    "gmail_search",
    "google_accounts",
+   "sheets_info",
+   "sheets_read",
+   "sheets_search",
    "tasks_list"
   ],
   "tag": "google"

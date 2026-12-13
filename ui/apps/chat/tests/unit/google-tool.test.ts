@@ -15,12 +15,12 @@ import {
 import { formatJob } from '#lib/utils/schedule-tool.ts';
 
 describe('google tools', () => {
-	it('builds the eight read-only tools and nothing that sends or changes anything', () => {
+	it('builds the eleven read-only tools and nothing that sends or changes anything', () => {
 		const names = buildGoogleToolDefinitions().map((t) => t.function.name);
 
 		expect(names).toEqual([...GOOGLE_TOOLS]);
 		expect(names.some((n) => /send|delete|modify|write/.test(n))).toBe(false);
-		expect(names).toEqual(expect.arrayContaining(['drive_search', 'drive_read', 'contacts_search', 'tasks_list']));
+		expect(names).toEqual(expect.arrayContaining(['drive_search', 'drive_read', 'sheets_info', 'sheets_read', 'sheets_search', 'contacts_search', 'tasks_list']));
 	});
 
 	it('asks the store for the Drive, Contacts and Tasks tools, clamping counts and refusing bad arguments', () => {
@@ -36,6 +36,28 @@ describe('google tools', () => {
 		expect(toGoogleRequest('drive_search', { account: 'a@x.com', query: ' ' })).toHaveProperty('error');
 		expect(toGoogleRequest('drive_read', { account: 'a@x.com' })).toHaveProperty('error');
 		expect(toGoogleRequest('contacts_search', { query: 'x' })).toHaveProperty('error');
+	});
+
+	it('asks the store for the Sheets tools, accepting a link or an id and refusing what is missing', () => {
+		const link = 'https://docs.google.com/spreadsheets/d/abc/edit#gid=7';
+
+		expect(toGoogleRequest('sheets_info', { account: 'a@x.com', url: ` ${link} ` })).toEqual({ body: { args: { account: 'a@x.com', id: link }, tool: 'sheets_info' } });
+		expect(toGoogleRequest('sheets_read', { account: 'a@x.com', id: 'abc', max_rows: 9999, range: " 'Full time'!A296:O296 ", tab: ' ' })).toEqual({
+			body: { args: { account: 'a@x.com', id: 'abc', max_rows: 500, range: "'Full time'!A296:O296", tab: undefined }, tool: 'sheets_read' }
+		});
+		expect(toGoogleRequest('sheets_search', { account: 'a@x.com', column: ' Job ID ', id: 'abc', max_hits: 0, query: ' JR28715 ', tab: 'Full time' })).toEqual({
+			body: { args: { account: 'a@x.com', column: 'Job ID', id: 'abc', max_hits: 1, query: 'JR28715', tab: 'Full time' }, tool: 'sheets_search' }
+		});
+		expect(toGoogleRequest('sheets_read', { account: 'a@x.com' })).toHaveProperty('error');
+		expect(toGoogleRequest('sheets_search', { account: 'a@x.com', id: 'abc', query: ' ' })).toHaveProperty('error');
+	});
+
+	it('keeps the Sheets tool schemas in step with the store: same names, same required arguments', () => {
+		const defs = Object.fromEntries(buildGoogleToolDefinitions().map((t) => [t.function.name, t.function.parameters]));
+
+		expect(defs.sheets_info).toMatchObject({ required: ['account'] });
+		expect(defs.sheets_search).toMatchObject({ required: ['account', 'query'] });
+		expect(Object.keys(defs.sheets_read.properties)).toEqual(expect.arrayContaining(['account', 'id', 'url', 'tab', 'range', 'max_rows']));
 	});
 
 	it('lists one line per service in the Connect dialog: a label and a hint of at most three words', () => {

@@ -157,14 +157,14 @@ def test_an_account_without_a_service_gets_the_clear_error_for_every_new_tool(fa
 def test_google_accounts_says_which_services_each_account_has(fake):
     google = build(fake)
     connect(google, fake, "a@x.com", ["drive", "tasks"])
-    assert "can read Drive files, read Tasks (read-only)" in google.describe()
+    assert "can read Drive files and Sheets, read Tasks (read-only)" in google.describe()
 
 
 def test_the_new_tools_are_private_because_the_connector_declares_them():
     from chatstore.connectors import default_registry
     from chatstore.google import TOOL_DEFINITIONS
     from chatstore.privacy import ToolPrivacy
-    new = {"drive_search", "drive_read", "contacts_search", "tasks_list"}
+    new = {"drive_search", "drive_read", "sheets_info", "sheets_read", "sheets_search", "contacts_search", "tasks_list"}
     declared = {t["function"]["name"] for t in TOOL_DEFINITIONS}
     privacy = ToolPrivacy.from_registry(default_registry())
     assert new <= declared and all(privacy.is_private(name) for name in declared)
@@ -211,7 +211,7 @@ def test_private_in_traces_and_notebook_for_the_new_names():
     old = traces._exporter
     traces._exporter = Capture()
     try:
-        steps = [{"tool": t, "args": {"q": "SECRET-ARG"}, "result": "SECRET-FILE-TEXT", "ok": True} for t in ("drive_search", "drive_read", "contacts_search", "tasks_list")]
+        steps = [{"tool": t, "args": {"q": "SECRET-ARG"}, "result": "SECRET-FILE-TEXT", "ok": True} for t in ("drive_search", "drive_read", "sheets_info", "sheets_read", "sheets_search", "contacts_search", "tasks_list")]
         traces.emit_job_run({"id": "j-1", "name": "n"}, {"started": 1.0, "finished": 2.0, "status": "ok", "trigger": "t", "answer": "done", "steps": steps})
     finally:
         traces._exporter = old

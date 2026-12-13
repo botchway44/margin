@@ -27,6 +27,18 @@
   "contract": "1",
   "schemaHash": "c8a1ac469a826ea3547ac220c7bbfdcd6b58080d4ec596ff2a0149c5ccb9b699"
  },
+ "google/sheets_info": {
+  "contract": "1",
+  "schemaHash": "5bb71dd4011ca2a5c5150e60b34fba8f07f3b64cc8bcdc3fba36cbbc3060935b"
+ },
+ "google/sheets_read": {
+  "contract": "1",
+  "schemaHash": "6893516728cc990fc12f813f4dd75f59246d7b6dd26b723a2804e83d96c5e0a0"
+ },
+ "google/sheets_search": {
+  "contract": "1",
+  "schemaHash": "1f2fc9ec02048f45dd22d457a4eaec4c73b5610be83daa76d0522f7d69c3d9b3"
+ },
  "google/tasks_list": {
   "contract": "1",
   "schemaHash": "206ee7ec41998b05c32f6e4ea6c8aeb155a09596d7f92209e17a057a814ead5e"

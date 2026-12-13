@@ -60,7 +60,7 @@ def fake():
 
 def build(fake: FakeGoogle, clock: Clock | None = None, keychain: MemoryKeychain | None = None) -> GoogleAccounts:
     endpoints = Endpoints(token=f"{fake.base}/token", revoke=f"{fake.base}/revoke", gmail=f"{fake.base}/gmail/v1", calendar=f"{fake.base}/calendar/v3",
-                          drive=f"{fake.base}/drive/v3", people=f"{fake.base}/v1", tasks=f"{fake.base}/tasks/v1")
+                          drive=f"{fake.base}/drive/v3", people=f"{fake.base}/v1", tasks=f"{fake.base}/tasks/v1", sheets=f"{fake.base}/v4")
     return with_client(GoogleAccounts(keychain or MemoryKeychain(), endpoints, clock or Clock(), test_hosts={fake.host}))
 
 
