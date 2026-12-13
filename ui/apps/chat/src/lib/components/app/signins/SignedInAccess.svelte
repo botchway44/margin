@@ -1,36 +1,58 @@
 <script lang="ts">
 	/**
-	 * Whether the assistant may use the signed-in browser, in two levels with the same three settings as a connector's tools (Blocked, Needs approval,
-	 * Always allow): READING pages as you, and ACTING as you (opening, clicking, typing). Running code in a page is asked every time, whatever these
-	 * say. Kept by the chat store under one source id and shared with the approval card in a chat; each level covers every site. A scheduled job
-	 * still needs the browser in its own Access tab: these are ceilings and never give a job anything.
+	 * Whether the assistant may use the signed-in browser, in three levels with the same three settings as a connector's tools (Blocked, Needs approval,
+	 * Always allow): READING pages as you, ACTING as you (opening, clicking, typing) and RUNNING CODE as you (its own level: Acting as you never covers
+	 * it, and turning it to Always allow asks in plain words first). Kept by the chat store under one source id and shared with the approval card in a
+	 * chat; each level covers every site. A scheduled job still needs the browser in its own Access tab: these are ceilings and never give a job anything.
 	 */
 	import DamagedReset from '#lib/components/app/connectors/DamagedReset.svelte';
 	import SettingMenu from '#lib/components/app/connectors/SettingMenu.svelte';
 	import Loadable from '#lib/components/app/misc/Loadable.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import SignedInCodeConfirm from './SignedInCodeConfirm.svelte';
 	import { getPermissions, putPermissions } from '#lib/services/connector-permissions.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 	import type { PermissionGroup, PermissionSetting, PermissionsDetail } from '#lib/utils/connector-permissions.ts';
-	import { SIGNED_IN_SOURCE } from '#lib/utils/signed-in-access.ts';
+	import { CODE_TOOL, SIGNED_IN_SOURCE } from '#lib/utils/signed-in-access.ts';
 	import { onMount } from 'svelte';
 
 	const JOBS = 'Jobs that have it in their Access tab use it without asking.';
-	const LEVELS: { group: PermissionGroup; title: string; line: string; lines: Partial<Record<PermissionSetting, string>> }[] = [
+	/** `code` is the level of one tool (running code), the others are the store's two groups */
+	type Level = { key: 'reads' | 'changes' | 'code'; group?: PermissionGroup; title: string; line: string; lines: Partial<Record<PermissionSetting, string>> };
+	const LEVELS: Level[] = [
 		{
 			group: 'reads',
+			key: 'reads',
 			line: 'Look at a page you are signed in to, as you.',
 			lines: { allow: 'Reads your signed-in pages without asking.', ask: `Asks you each time in a chat. ${JOBS}`, blocked: 'Refused, in chats and in jobs.' },
 			title: 'Reading'
 		},
 		{
 			group: 'changes',
-			line: 'Open pages, click and type as you. Running code always asks.',
+			key: 'changes',
+			line: 'Open pages, click and type as you.',
 			lines: { allow: 'Opens, clicks and types as you without asking.', ask: `Asks you each time in a chat. ${JOBS}`, blocked: 'Refused, in chats and in jobs.' },
 			title: 'Acting as you'
+		},
+		{
+			key: 'code',
+			line: 'Run its own code in a page, as you. It can read and send anything you can.',
+			lines: { allow: 'Runs code as you on any site without asking.', ask: `Asks you each time in a chat. ${JOBS}`, blocked: 'Refused, in chats and in jobs.' },
+			title: 'Running code as you'
 		}
 	];
+
+	const valueOf = (level: Level): PermissionSetting | null => {
+		if (!detail) return null;
+
+		if (detail.damaged) return 'blocked';
+
+		return level.group ? detail.groups[level.group].setting : (detail.tools.find((t) => t.name === CODE_TOOL)?.setting ?? 'ask');
+	};
+
+	/** "Always allow" for running code waits here for the person's "Turn on" (nothing is saved before it) */
+	let confirming = $state(false);
 
 	let detail = $state<PermissionsDetail | null>(null);
 	let loaded = $state(false);
@@ -50,11 +72,21 @@
 		}
 	}
 
-	async function save(group: PermissionGroup, next: PermissionSetting): Promise<void> {
+	function choose(level: Level, next: PermissionSetting): void {
+		if (level.key === 'code' && next === 'allow') {
+			confirming = true;
+
+			return;
+		}
+
+		void save(level, next);
+	}
+
+	async function save(level: Level, next: PermissionSetting): Promise<void> {
 		saving = true;
 
 		try {
-			detail = await putPermissions(SIGNED_IN_SOURCE, { groups: { [group]: next } });
+			detail = await putPermissions(SIGNED_IN_SOURCE, level.group ? { groups: { [level.group]: next } } : { tools: { [CODE_TOOL]: next } });
 			note = 'Saved.';
 			noteIsError = false;
 			void connectorPermissions.refresh();
@@ -82,8 +114,8 @@
 				<DamagedReset id={SIGNED_IN_SOURCE} onreset={() => void load()} text={detail.damagedText} />
 			{/if}
 
-			{#each LEVELS as level (level.group)}
-				<div class="flex flex-wrap items-center justify-between gap-3" data-testid="signedin-access-{level.group}">
+			{#each LEVELS as level (level.key)}
+				<div class="flex flex-wrap items-center justify-between gap-3" data-testid="signedin-access-{level.key}">
 					<div class="min-w-0">
 						<h3 class="text-body-sm">{level.title}</h3>
 
@@ -91,10 +123,19 @@
 					</div>
 
 					<div class="max-md:w-full">
-						<SettingMenu disabled={saving || detail.damaged} full={true} lines={level.lines} onchange={(next) => void save(level.group, next)} testid="signedin-access-{level.group}-setting" value={detail.damaged ? 'blocked' : detail.groups[level.group].setting} what="The assistant: {level.title.toLowerCase()} in the signed-in browser" />
+						<SettingMenu disabled={saving || detail.damaged} full={true} lines={level.lines} onchange={(next) => choose(level, next)} testid="signedin-access-{level.key}-setting" value={valueOf(level)} what="The assistant: {level.title.toLowerCase()} in the signed-in browser" />
 					</div>
 				</div>
 			{/each}
+
+			<SignedInCodeConfirm
+				onCancel={() => (confirming = false)}
+				onConfirm={() => {
+					confirming = false;
+					void save(LEVELS[2], 'allow');
+				}}
+				open={confirming}
+			/>
 
 			{#if note}
 				<p class="text-caption {noteIsError ? 'text-destructive' : 'text-muted-foreground'}" data-testid="signedin-access-note" role={noteIsError ? 'alert' : 'status'}>{note}</p>

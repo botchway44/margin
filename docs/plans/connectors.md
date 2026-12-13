@@ -155,7 +155,7 @@ Entry points, each a plain link: "Signed-in sites" with a count in the Browser t
 
 The page is `routes/signins/+page.svelte` with `SignInsList.svelte`. The data code did not change. The note under Google says it is a "full login", and a connected Google account is a different, read-only thing (`utils/browser-logins.ts`).
 
-Added after the plan (C-137, #86): the page also holds the signed-in browser's permission levels (`SignedInAccess.svelte`), the same three settings as a connector's tools.
+Added after the plan (C-137, #86): the page also holds the signed-in browser's permission levels (`SignedInAccess.svelte`), the same three settings as a connector's tools: Reading, Acting as you and, since the approve-all change ([plan](browser-approve-all.md)), Running code as you.
 
 Linking rule: the two page families do not link to each other. A job's access, where the person chooses the signed-in browser, shows that connector's own description (`signed_in.py`) and no link.
 

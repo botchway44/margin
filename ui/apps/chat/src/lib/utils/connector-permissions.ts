@@ -48,6 +48,8 @@ export function defaultSetting(group: PermissionGroup, defaults: StoredEntry['de
 	return group === 'reads' && defaults === 'added' ? 'allow' : 'ask';
 }
 
+/** Tools with a level of their own (the store's `permission_own`): the signed-in browser's running of code. They ask until the person chooses, never follow the group's Always allow, and are Blocked when the group is. */
+const OWN_LEVEL: Record<string, readonly string[]> = { signed_in_browser: ['browser_eval'] };
 const NONE: StoredEntry = { defaults: 'added', groups: {}, known: {}, tools: {} };
 const STRICT_NONE: StoredEntry = { defaults: 'strict', groups: {}, known: {}, tools: {} };
 
@@ -61,6 +63,10 @@ export function effectiveSetting(stored: StoredPermissions, sourceId: string, to
 	// `strict`: a connector that acts as the person. With no entry yet it is "everything asks", never the default of a server added by hand (reads allowed)
 	const entry = stored.connectors[sourceId] ?? (strict ? STRICT_NONE : NONE);
 	const group = entry.known[tool] ?? unknown;
+
+	if (OWN_LEVEL[sourceId]?.includes(tool)) {
+		return (entry.groups[group] ?? defaultSetting(group, entry.defaults)) === 'blocked' ? 'blocked' : (entry.tools[tool] ?? 'ask');
+	}
 
 	return entry.tools[tool] ?? entry.groups[group] ?? defaultSetting(group, entry.defaults);
 }

@@ -1,5 +1,9 @@
-import { SIGNED_IN_SOURCE, alwaysChange, alwaysLabel, argsOfCall, decideSignedIn, groupOfKind, signedInLine, signedInUse, visibleTabs } from '#lib/utils/signed-in-access.ts';
+import { effectiveSetting, type StoredPermissions } from '#lib/utils/connector-permissions.ts';
+import { alwaysChange, alwaysLabel, approvedNote, argsOfCall, chatGrantKey, chatGrantLabel, CODE_CONFIRM_BODY, CODE_TOOL, decideSignedIn, groupOfKind, SIGNED_IN_SOURCE, signedInLine, type SignedInUse,signedInUse, visibleTabs } from '#lib/utils/signed-in-access.ts';
 import { describe, expect, it } from 'vitest';
+
+const use = (kind: SignedInUse['kind'], host = 'bank.test'): SignedInUse => ({ host, kind });
+const grants = (...hosts: string[]) => new Set(hosts.map(chatGrantKey));
 
 describe('which calls use the signed-in browser', () => {
 	it('is only the app browser: a background tab or a background open never asks', () => {
@@ -59,19 +63,20 @@ describe('the one short line says what it can do', () => {
 describe('Always allow covers only what it says', () => {
 	it('a read card saves only the reading level, and says exactly that and every site', () => {
 		expect(alwaysLabel('read')).toBe('Always allow reading on all sites');
-		expect(alwaysChange('read')).toEqual({ reads: 'allow' });
+		expect(alwaysChange('read')).toEqual({ groups: { reads: 'allow' } });
 	});
 
 	it('opening and acting save acting (which includes reading) and say so', () => {
 		for (const kind of ['open', 'act'] as const) {
 			expect(alwaysLabel(kind)).toBe('Always allow acting as you on all sites');
-			expect(alwaysChange(kind)).toEqual({ changes: 'allow', reads: 'allow' });
+			expect(alwaysChange(kind)).toEqual({ groups: { changes: 'allow', reads: 'allow' } });
 		}
 	});
 
-	it('running code has no Always allow at all', () => {
-		expect(alwaysLabel('code')).toBeNull();
-		expect(alwaysChange('code')).toBeNull();
+	it('running code has its own Always allow: it says running code on all sites and saves ONLY the code level', () => {
+		expect(alwaysLabel('code')).toBe('Always allow running code on all sites');
+		expect(alwaysChange('code')).toEqual({ tools: { [CODE_TOOL]: 'allow' } });
+		expect(CODE_TOOL).toBe('browser_eval');
 	});
 
 	it('reading is the store\'s reads group; everything else is changes', () => {
@@ -83,18 +88,18 @@ describe('Always allow covers only what it says', () => {
 
 describe('the setting decides', () => {
 	it('uses the same three settings as every other connector', () => {
-		expect(decideSignedIn('allow', 'act').action).toBe('run');
-		expect(decideSignedIn('ask', 'act').action).toBe('ask');
-		const refused = decideSignedIn('blocked', 'read');
+		expect(decideSignedIn('allow', use('act')).action).toBe('run');
+		expect(decideSignedIn('ask', use('act')).action).toBe('ask');
+		const refused = decideSignedIn('blocked', use('read'));
 
 		expect(refused.action).toBe('refuse');
 		expect(refused.action === 'refuse' && /blocked/i.test(refused.message) && /do not try again/i.test(refused.message)).toBe(true);
 	});
 
-	it('running code asks every time, even when acting is Always allow; Blocked still refuses it', () => {
-		expect(decideSignedIn('allow', 'code').action).toBe('ask');
-		expect(decideSignedIn('ask', 'code').action).toBe('ask');
-		expect(decideSignedIn('blocked', 'code').action).toBe('refuse');
+	it('running code follows its own level: ask asks, allow runs, Blocked refuses', () => {
+		expect(decideSignedIn('ask', use('code')).action).toBe('ask');
+		expect(decideSignedIn('allow', use('code')).action).toBe('run');
+		expect(decideSignedIn('blocked', use('code')).action).toBe('refuse');
 	});
 
 	it('has one source id, the one the store keeps', () => {
@@ -113,5 +118,68 @@ describe('browser_tabs never lists the person pages unless the setting is Always
 		expect(visibleTabs(tabs, 'ask')).toEqual({ hidden: 2, tabs: [] });
 		expect(visibleTabs(tabs, 'blocked')).toEqual({ hidden: 2, tabs: [] });
 		expect(visibleTabs([], 'ask')).toEqual({ hidden: 0, tabs: [] });
+	});
+});
+
+describe('the code level in the settings the page holds (mirrors the store)', () => {
+	const stored = (entry: Partial<StoredPermissions['connectors'][string]>, damaged = false): StoredPermissions => ({ connectors: { [SIGNED_IN_SOURCE]: { defaults: 'strict', groups: {}, known: {}, tools: {}, ...entry } }, damaged });
+	const code = (s: StoredPermissions) => effectiveSetting(s, SIGNED_IN_SOURCE, CODE_TOOL, 'changes', true);
+
+	it('asks by default, and Acting as you being Always allow does not cover it', () => {
+		expect(code(stored({}))).toBe('ask');
+		expect(code(stored({ groups: { changes: 'allow' } }))).toBe('ask');
+		expect(effectiveSetting(stored({ groups: { changes: 'allow' } }), SIGNED_IN_SOURCE, 'browser_click', 'changes', true)).toBe('allow');
+		expect(effectiveSetting({ connectors: {}, damaged: false }, SIGNED_IN_SOURCE, CODE_TOOL, 'changes', true)).toBe('ask');
+	});
+
+	it('its own entry is the level; Blocked on Acting blocks it whatever it says; a damaged file blocks it', () => {
+		expect(code(stored({ tools: { [CODE_TOOL]: 'allow' } }))).toBe('allow');
+		expect(code(stored({ groups: { changes: 'allow' }, tools: { [CODE_TOOL]: 'blocked' } }))).toBe('blocked');
+		expect(code(stored({ groups: { changes: 'blocked' }, tools: { [CODE_TOOL]: 'allow' } }))).toBe('blocked');
+		expect(code(stored({ tools: { [CODE_TOOL]: 'allow' } }, true))).toBe('blocked');
+	});
+
+	it('only the signed-in browser has the own level: another connector tool with the same name follows its group', () => {
+		const other: StoredPermissions = { connectors: { 'mcp-abc': { defaults: 'added', groups: { changes: 'allow' }, known: {}, tools: {} } }, damaged: false };
+
+		expect(effectiveSetting(other, 'mcp-abc', CODE_TOOL, 'changes')).toBe('allow');
+	});
+});
+
+describe('a chat grant covers code, and reading, on its own site only', () => {
+	it('is a decision made in one place: ask becomes run only for code or read on the granted site', () => {
+		const g = grants('bank.test');
+
+		expect(decideSignedIn('ask', use('code'), g).action).toBe('run');
+		expect(decideSignedIn('ask', use('read'), g).action).toBe('run');
+		expect(decideSignedIn('ask', use('code', 'other.test'), g).action).toBe('ask'); // another site still asks
+		expect(decideSignedIn('ask', use('read', 'other.test'), g).action).toBe('ask');
+		expect(decideSignedIn('ask', use('code', 'bank.test.evil.example'), g).action).toBe('ask'); // not a prefix or suffix match
+		expect(decideSignedIn('ask', use('code', 'evil-bank.test'), g).action).toBe('ask');
+	});
+
+	it('never covers opening, clicking or typing, even on its own site', () => {
+		for (const kind of ['open', 'act'] as const) expect(decideSignedIn('ask', use(kind), grants('bank.test')).action).toBe(kind === 'open' ? 'ask' : 'ask');
+	});
+
+	it('ignores a leading www., case, and never matches an unknown site', () => {
+		expect(decideSignedIn('ask', use('code', 'www.bank.test'), grants('bank.test')).action).toBe('run');
+		expect(decideSignedIn('ask', use('code', 'BANK.test'), grants('www.bank.test')).action).toBe('run');
+		expect(decideSignedIn('ask', use('code', ''), grants('', 'bank.test')).action).toBe('ask');
+		expect(chatGrantLabel(use('code', ''))).toBeNull(); // no site, no chat option
+		expect(chatGrantLabel(use('act'))).toBeNull();
+	});
+
+	it('Blocked beats a grant, and no grant means the setting decides', () => {
+		expect(decideSignedIn('blocked', use('code'), grants('bank.test')).action).toBe('refuse');
+		expect(decideSignedIn('blocked', use('read'), grants('bank.test')).action).toBe('refuse');
+		expect(decideSignedIn('ask', use('code')).action).toBe('ask');
+		expect(decideSignedIn('ask', use('code'), new Set()).action).toBe('ask');
+	});
+
+	it('the card names the site and says what the grant covers, in plain words', () => {
+		expect(chatGrantLabel(use('code'))).toBe('Allow for this chat: run code on bank.test');
+		expect(approvedNote('chat', use('code'))).toBe('[Signed-in browser, allowed for this chat: running code as you on bank.test.]');
+		expect(CODE_CONFIRM_BODY).toBe('This lets the assistant run its own code on any site where you are signed in, without asking. That code can read and send anything you can: messages, posts, purchases.');
 	});
 });

@@ -6,6 +6,8 @@ export enum ToolSource {
 }
 
 export enum ToolPermissionDecision {
+	/** the signed-in browser's "Allow for this chat" (running code on one site, for this chat only): kept in memory by the agentic store */
+	ALLOW_CHAT = 'allow_chat',
 	ALWAYS = 'always',
 	ALWAYS_FOLDER = 'always_folder',
 	ALWAYS_SERVER = 'always_server',

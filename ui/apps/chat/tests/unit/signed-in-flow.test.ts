@@ -6,9 +6,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('#lib/services/database.service.ts', () => ({ DatabaseService: {} }));
 vi.mock('#lib/utils/cap-img-size.ts', () => ({ capImageDataURLSize: async (url: string) => url }));
 
-const run = vi.hoisted(() => ({ appTabUrl: vi.fn(), executeBrowserTool: vi.fn(), putPermissions: vi.fn() }));
+const run = vi.hoisted(() => ({ appTabUrl: vi.fn(), executeBrowserTool: vi.fn(), logEvent: vi.fn(), putPermissions: vi.fn() }));
 
 vi.mock('#lib/services/browser.service.ts', () => ({ appTabUrl: run.appTabUrl, executeBrowserTool: run.executeBrowserTool }));
+vi.mock('#lib/services/runlog.ts', async (original) => ({ ...(await original<object>()), logEvent: run.logEvent }));
 vi.mock('#lib/services/connector-permissions.service.ts', async (original) => ({ ...(await original<object>()), putPermissions: run.putPermissions }));
 
 import { MessageRole, ToolPermissionDecision, ToolSource } from '#lib/enums/index.ts';
@@ -25,6 +26,7 @@ import { SIGNED_IN_REJECTED, UNREADABLE_ARGS } from '#lib/utils/signed-in-access
 
 const CONV = 'conv-signed-in';
 const MESSAGES: ApiChatMessageData[] = [{ content: 'hi', role: MessageRole.USER }];
+
 type Turn = (options: { onToolCallChunk?: (serialized: string) => void; onChunk?: (chunk: string) => void }) => void;
 
 const call = (name: string, args: string, id = 'c1') => JSON.stringify([{ function: { arguments: args, name }, id }]);
@@ -54,6 +56,7 @@ function results() {
 /** One tool turn per scripted call, then a plain answer. */
 function script(...calls: string[]) {
 	const turns: Turn[] = [...calls.map((c): Turn => (o) => o.onToolCallChunk?.(c)), (o) => o.onChunk?.('done')];
+
 	let n = 0;
 
 	vi.spyOn(ChatService, 'sendMessage').mockImplementation(async (_m, options) => {
@@ -74,6 +77,7 @@ beforeEach(() => {
 	run.appTabUrl.mockReset().mockResolvedValue('');
 	run.executeBrowserTool.mockReset().mockResolvedValue({ content: 'PAGE', isError: false });
 	run.putPermissions.mockReset().mockResolvedValue({});
+	run.logEvent.mockReset();
 	agenticStore.clearSession(CONV);
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 	vi.spyOn(ChatService, 'normalizeMessagesForApi').mockImplementation(async (m) => m as ApiChatMessageData[]);
@@ -168,18 +172,157 @@ describe('the signed-in browser gate, as wired', () => {
 		expect(run.putPermissions.mock.calls[0][1]).toEqual({ groups: { changes: 'allow', reads: 'allow' } });
 	});
 
-	it('running code asks every time even when acting is Always allow, and its Always answer saves nothing', async () => {
-		setting('allow');
+	it('running code at Needs approval asks, and Allow once runs that call only', async () => {
+		setting('ask');
 		run.appTabUrl.mockResolvedValue('https://bank.test/a');
 		script(call('browser_eval', '{"tab":"app-2","js":"document.cookie"}'));
-		const done = flow(results().callbacks);
+		const { callbacks, text } = results();
+		const done = flow(callbacks);
 
 		await vi.waitFor(() => expect(pending()?.signedIn).toEqual({ host: 'bank.test', kind: 'code' }));
-		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ALWAYS); // even if something sent it
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ONCE);
 		await done;
 
 		expect(run.putPermissions).not.toHaveBeenCalled();
-		expect(run.executeBrowserTool).toHaveBeenCalledTimes(1); // this one call ran (the person said yes to it); nothing was remembered
+		expect(run.executeBrowserTool).toHaveBeenCalledTimes(1);
+		expect(run.executeBrowserTool.mock.calls[0][4]).toBe('bank.test'); // still bound to the site named on the card
+		expect(text()).toMatch(/^\[Signed-in browser, allowed once/);
+	});
+
+	it('the Always answer on a code card saves ONLY the code level, after which this call runs', async () => {
+		setting('ask');
+		run.appTabUrl.mockResolvedValue('https://bank.test/a');
+		script(call('browser_eval', '{"tab":"app-2","js":"1"}'));
+		const { callbacks, text } = results();
+		const done = flow(callbacks);
+
+		await vi.waitFor(() => expect(pending()?.signedIn).toEqual({ host: 'bank.test', kind: 'code' }));
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ALWAYS);
+		await done;
+
+		expect(run.putPermissions).toHaveBeenCalledTimes(1);
+		expect(run.putPermissions.mock.calls[0].slice(0, 2)).toEqual(['signed_in_browser', { tools: { browser_eval: 'allow' } }]);
+		expect(run.executeBrowserTool).toHaveBeenCalledTimes(1);
+		expect(text()).toMatch(/^\[Signed-in browser, always allowed \(now saved\)/);
+	});
+
+	it('Allow for this chat: the next code call and read on that site run with no card; another site and acting still ask; the grant saves nothing', async () => {
+		setting('ask');
+		run.appTabUrl.mockResolvedValue('https://bank.test/a');
+		script(call('browser_eval', '{"tab":"app-2","js":"1"}', 'c1'), call('browser_eval', '{"tab":"app-2","js":"2"}', 'c2'), call('browser_snapshot', '{"tab":"app-2"}', 'c3'), call('browser_click', '{"tab":"app-2","ref":1}', 'c4'));
+		const { callbacks, text } = results();
+		const done = flow(callbacks);
+
+		await vi.waitFor(() => expect(pending()?.signedIn).toEqual({ host: 'bank.test', kind: 'code' }));
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ALLOW_CHAT);
+		await vi.waitFor(() => expect(pending()?.signedIn).toEqual({ host: 'bank.test', kind: 'act' })); // c2 and c3 ran with no card: the click is the next card
+		expect(run.executeBrowserTool).toHaveBeenCalledTimes(3);
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.DENY);
+		await done;
+
+		expect(text(0)).toMatch(/^\[Signed-in browser, allowed for this chat/);
+		expect(text(1)).toMatch(/^\[Signed-in browser, allowed for this chat/);
+		expect(text(2)).toMatch(/^\[Signed-in browser, allowed for this chat/);
+		expect(run.putPermissions).not.toHaveBeenCalled();
+		expect(run.executeBrowserTool.mock.calls.every((c) => c[4] === 'bank.test')).toBe(true);
+	});
+
+	it('a chat grant is for its site: code on another site asks', async () => {
+		setting('ask');
+		run.appTabUrl.mockResolvedValueOnce('https://bank.test/a').mockResolvedValue('https://other.test/');
+		script(call('browser_eval', '{"tab":"app-2","js":"1"}', 'c1'), call('browser_eval', '{"tab":"app-3","js":"2"}', 'c2'));
+		const done = flow(results().callbacks);
+
+		await vi.waitFor(() => expect(pending()?.signedIn?.host).toBe('bank.test'));
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ALLOW_CHAT);
+		await vi.waitFor(() => expect(pending()?.signedIn).toEqual({ host: 'other.test', kind: 'code' }));
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.DENY);
+		await done;
+
+		expect(run.executeBrowserTool).toHaveBeenCalledTimes(1);
+	});
+
+	it('a chat grant never reaches another chat, and goes with the chat when it is cleared', async () => {
+		setting('ask');
+		run.appTabUrl.mockResolvedValue('https://bank.test/a');
+		script(call('browser_eval', '{"tab":"app-2","js":"1"}'));
+		const first = flow(results().callbacks);
+
+		await vi.waitFor(() => expect(pending()).not.toBeNull());
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ALLOW_CHAT);
+		await first;
+		agenticStore.clearSession(CONV);
+		script(call('browser_eval', '{"tab":"app-2","js":"2"}'));
+		const again = agenticStore.runAgenticFlow({ callbacks: results().callbacks, conversationId: 'conv-other', messages: MESSAGES });
+
+		await vi.waitFor(() => expect(agenticStore.getPendingPermissionRequest('conv-other')?.signedIn).toEqual({ host: 'bank.test', kind: 'code' }));
+		agenticStore.resolvePermission('conv-other', ToolPermissionDecision.DENY);
+		await again;
+		agenticStore.clearSession('conv-other');
+	});
+
+	it('Blocked refuses even on a granted site, with no card', async () => {
+		setting('ask');
+		run.appTabUrl.mockResolvedValue('https://bank.test/a');
+		script(call('browser_eval', '{"tab":"app-2","js":"1"}', 'c1'));
+		const first = flow(results().callbacks);
+
+		await vi.waitFor(() => expect(pending()).not.toBeNull());
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ALLOW_CHAT);
+		await first;
+		setting('blocked');
+		script(call('browser_eval', '{"tab":"app-2","js":"2"}', 'c2'));
+		const { callbacks, text } = results();
+
+		await flow(callbacks);
+
+		expect(pending()).toBeNull();
+		expect(run.executeBrowserTool).toHaveBeenCalledTimes(1);
+		expect(text()).toMatch(/blocked/i);
+	});
+
+	it('Reject on a code card: nothing ran and the model is told', async () => {
+		setting('ask');
+		run.appTabUrl.mockResolvedValue('https://bank.test/a');
+		script(call('browser_eval', '{"tab":"app-2","js":"1"}'));
+		const { callbacks, text } = results();
+		const done = flow(callbacks);
+
+		await vi.waitFor(() => expect(pending()).not.toBeNull());
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.DENY);
+		await done;
+
+		expect(run.executeBrowserTool).not.toHaveBeenCalled();
+		expect(text()).toBe(SIGNED_IN_REJECTED);
+	});
+
+	it('running code that the saved level allows runs with no card, and says it was the setting', async () => {
+		setting('allow');
+		run.appTabUrl.mockResolvedValue('https://bank.test/a');
+		script(call('browser_eval', '{"tab":"app-2","js":"1"}'));
+		const { callbacks, text } = results();
+
+		await flow(callbacks);
+
+		expect(pending()).toBeNull();
+		expect(run.executeBrowserTool.mock.calls[0][4]).toBe('bank.test');
+		expect(text()).toMatch(/in your settings/);
+	});
+
+	it('the log says which level was used and never the code', async () => {
+		setting('ask');
+		run.appTabUrl.mockResolvedValue('https://bank.test/a');
+		script(call('browser_eval', '{"tab":"app-2","js":"SECRETCODE"}'));
+		const done = flow(results().callbacks);
+
+		await vi.waitFor(() => expect(pending()).not.toBeNull());
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ALLOW_CHAT);
+		await done;
+
+		const logged = JSON.stringify(run.logEvent.mock.calls);
+
+		expect(run.logEvent.mock.calls.some((c) => c[0] === 'tool.signed_in_chat' && c[2]?.kind === 'code' && c[2]?.host === 'bank.test')).toBe(true);
+		expect(logged).not.toMatch(/SECRETCODE/);
 	});
 
 	it('Always allow set: a read runs with no card and the result says it was the setting', async () => {

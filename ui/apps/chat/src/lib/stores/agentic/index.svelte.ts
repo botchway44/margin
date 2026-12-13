@@ -143,6 +143,7 @@ import {
 	alwaysChange,
 	approvedNote,
 	argsOfCall,
+	chatGrantKey,
 	decideSignedIn,
 	groupOfKind,
 	SIGNED_IN_REJECTED,
@@ -154,7 +155,7 @@ import {
 import { TASK_TOOLS, type TaskToolName } from '#lib/utils/task-tool.ts';
 import { approvalPlan, normalizeApproval } from '#lib/utils/tool-approval.ts';
 import { WEB_TOOLS, type WebToolName } from '#lib/utils/web-tool.ts';
-import { SvelteMap } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
 
 /** How much of a running shell command's output the page keeps for the live view. */
@@ -280,6 +281,8 @@ class AgenticStore {
 	/** The chat's saved mid-run summary and stubbed results: a reload in the middle of a run takes them back instead of redoing them (utils/midrun-record.ts). */
 	private midRunSaved = chatStoreMidRun();
 	private sessions = new SvelteMap<string, AgenticSession>();
+	/** "Allow for this chat" answers of the signed-in browser's run-code card: the sites (chatGrantKey) per chat. Memory only: gone on a reload, a restart or when the chat is deleted, and never read by another chat or a job. */
+	private signedInChatGrants = new Map<string, Set<string>>();
 	/** Chats whose person rejected the signed-in browser in the run now going: it is not used, nor asked about, again in that run */
 	private signedInRejected = new Set<string>();
 
@@ -301,6 +304,7 @@ class AgenticStore {
 
 	clearSession(conversationId: string): void {
 		this.sessions.delete(conversationId);
+		this.signedInChatGrants.delete(conversationId);
 	}
 
 	/**
@@ -316,6 +320,7 @@ class AgenticStore {
 		conversationsStore.onConversationsDeleted((convIds) => {
 			for (const convId of convIds) {
 				this.sessions.delete(convId);
+				this.signedInChatGrants.delete(convId);
 			}
 		});
 	}
@@ -1092,7 +1097,8 @@ class AgenticStore {
 							context.signal,
 							true
 						),
-						signedIn.kind
+						signedIn,
+						this.signedInChatGrants.get(conversationId)
 					)
 			: null;
 		const connectorCall: CallDecision | null = connectorTarget
@@ -1148,8 +1154,16 @@ class AgenticStore {
 		// folders the store now keeps as always-allowed: the fence's `once` list carries only the others
 		const rememberedDirs: string[] = [];
 
-		let signedInHow: 'once' | 'always' | 'setting' | null =
-			signedIn && connectorCall?.action === 'run' ? 'setting' : null;
+		// a call that runs with no card ran on the saved level, or on this chat's grant (decideSignedIn says which)
+		let signedInHow: 'once' | 'chat' | 'always' | 'setting' | null =
+			signedIn && signedInCall?.action === 'run' && !connectorTarget ? signedInCall.by : null;
+
+		if (signedIn && signedInHow)
+			logEvent(
+				signedInHow === 'chat' ? 'tool.signed_in_chat_used' : 'tool.signed_in_setting',
+				conversationId,
+				{ host: signedIn.host, kind: signedIn.kind, tool: toolName }
+			);
 
 		if (plan === 'auto') {
 			permission = ToolPermissionDecision.ONCE;
@@ -1175,7 +1189,9 @@ class AgenticStore {
 						? 'tool.signed_in_rejected'
 						: permission === ToolPermissionDecision.ALWAYS
 							? 'tool.signed_in_always'
-							: 'tool.signed_in_once',
+							: permission === ToolPermissionDecision.ALLOW_CHAT
+								? 'tool.signed_in_chat'
+								: 'tool.signed_in_once',
 					conversationId,
 					{ host: signedIn.host, kind: signedIn.kind, tool: toolName }
 				);
@@ -1192,18 +1208,26 @@ class AgenticStore {
 					};
 				}
 
-				if (permission === ToolPermissionDecision.ALWAYS) {
+				if (permission === ToolPermissionDecision.ALLOW_CHAT) {
+					// for THIS chat and THIS site only (a card offers it for running code on a named site; anything else is just this call)
+					permission = ToolPermissionDecision.ONCE;
+					signedInHow = 'once';
+
+					if (signedIn.kind === 'code' && chatGrantKey(signedIn.host) !== '') {
+						const sites = this.signedInChatGrants.get(conversationId) ?? new SvelteSet<string>();
+
+						sites.add(chatGrantKey(signedIn.host));
+						this.signedInChatGrants.set(conversationId, sites);
+						signedInHow = 'chat';
+					}
+				} else if (permission === ToolPermissionDecision.ALWAYS) {
 					permission = ToolPermissionDecision.ONCE;
 					signedInHow = 'always';
 
 					// the store keeps the setting; if it refuses, this call still runs because the person said yes to it
 					try {
-						// only what the card said it covers: reading for a read card, opening and acting for the others (running code has no such button)
-						const covers = alwaysChange(signedIn.kind);
-
-						if (!covers) throw new Error('Running code is asked every time.');
-
-						await putPermissions(SIGNED_IN_SOURCE, { groups: covers }, context.signal);
+						// only what the card said it covers: reading for a read card, opening and acting for the others, the code level alone for running code
+						await putPermissions(SIGNED_IN_SOURCE, alwaysChange(signedIn.kind), context.signal);
 						void connectorPermissions.refresh();
 					} catch (error) {
 						toast.warning(`Allowed this time only. ${describeError(error)}`);
@@ -1454,7 +1478,6 @@ class AgenticStore {
 							prepared,
 							{
 								...options,
-								waitKind: calls++ === 0 ? 'send' : 'tool-step',
 								onChunk: (chunk: string) =>
 									events.push({ delta: chunk, type: InferenceEventType.TEXT }),
 								onComplete: () => {
@@ -1481,7 +1504,8 @@ class AgenticStore {
 									}
 								},
 								stream: true,
-								tools
+								tools,
+								waitKind: calls++ === 0 ? 'send' : 'tool-step'
 							},
 							conversationId,
 							signal

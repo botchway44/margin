@@ -18,7 +18,8 @@
 		fenceOutsideQuestion,
 		fenceSettingsLine
 	} from '#lib/utils/fence-words.ts';
-	import { alwaysLabel, signedInLine, type SignedInUse } from '#lib/utils/signed-in-access.ts';
+	import SignedInCodeConfirm from '#lib/components/app/signins/SignedInCodeConfirm.svelte';
+	import { alwaysLabel, chatGrantLabel, signedInLine, type SignedInUse } from '#lib/utils/signed-in-access.ts';
 
 	interface Props {
 		toolName: string;
@@ -32,7 +33,7 @@
 		outside?: OutsideRequest;
 		/** The tool's setting in Connectors is "Needs approval": only Allow once and Deny; "always" is that setting. */
 		managed?: boolean;
-		/** The call uses the person's signed-in browser: one line saying what it can do, then Allow once, an Always allow that says what it covers (none for running code) and Reject. */
+		/** The call uses the person's signed-in browser: one line saying what it can do, then Allow once, an Always allow that says what it covers (running code: a More allow options menu with this chat and always) and Reject. */
 		signedIn?: SignedInUse;
 		onDecision: (decision: ToolPermissionDecision) => void;
 	}
@@ -50,6 +51,10 @@
 	// the shell has its own plain question: one folder, one decision (docs/plans/shell-fence.md section 7)
 	const isShell = $derived(toolName === BuiltInTool.SERVER_EXEC_SHELL_COMMAND);
 	const fenceFolder = $derived(outside?.dirs[0] ?? outside?.paths[0] ?? '');
+	// running code as the person: Allow once and a menu of two more answers (this chat, always); "always" is decided only after the plain-words question
+	const isCode = $derived(signedIn?.kind === 'code');
+	const chatLabel = $derived(signedIn ? chatGrantLabel(signedIn) : null);
+	let confirming = $state(false);
 </script>
 
 <ChatMessageActionCard icon={ShieldQuestion}>
@@ -127,6 +132,62 @@
 					{FENCE_ALWAYS_LABEL}
 				</Button>
 			{/if}
+		{:else if signedIn && isCode}
+			<DropdownMenu.Root>
+				<ButtonGroup.Root>
+					<Button
+						class="max-md:min-h-11"
+						data-testid="permission-allow-once"
+						onclick={() => onDecision(ToolPermissionDecision.ONCE)}
+						size="sm"
+						variant="outline"
+					>
+						Allow once
+					</Button>
+
+					<ButtonGroup.Separator />
+
+					<DropdownMenu.Trigger
+						aria-label="More allow options"
+						class={cn(
+							buttonVariants({ size: 'sm', variant: 'outline' }),
+							'inline-flex cursor-pointer items-center !px-2 max-md:min-h-11 max-md:!px-3'
+						)}
+						data-testid="signedin-code-menu"
+					>
+						<ChevronDown class="size-icon-sm" />
+					</DropdownMenu.Trigger>
+				</ButtonGroup.Root>
+
+				<DropdownMenu.Content align="start" class="min-w-32" collisionPadding={12}>
+					{#if chatLabel}
+						<DropdownMenu.Item
+							class="max-md:min-h-11"
+							data-testid="signedin-code-chat"
+							onclick={() => onDecision(ToolPermissionDecision.ALLOW_CHAT)}
+						>
+							{chatLabel}
+						</DropdownMenu.Item>
+					{/if}
+
+					<DropdownMenu.Item
+						class="max-md:min-h-11"
+						data-testid="signedin-code-always"
+						onclick={() => (confirming = true)}
+					>
+						{alwaysLabel('code')}
+					</DropdownMenu.Item>
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+
+			<SignedInCodeConfirm
+				onCancel={() => (confirming = false)}
+				onConfirm={() => {
+					confirming = false;
+					onDecision(ToolPermissionDecision.ALWAYS);
+				}}
+				open={confirming}
+			/>
 		{:else if signedIn}
 			<Button
 				class="max-md:min-h-11"
@@ -138,17 +199,15 @@
 				Allow once
 			</Button>
 
-			{#if alwaysLabel(signedIn.kind)}
-				<Button
-					class="max-md:min-h-11"
-					data-testid="signedin-always"
-					onclick={() => onDecision(ToolPermissionDecision.ALWAYS)}
-					size="sm"
-					variant="outline"
-				>
-					{alwaysLabel(signedIn.kind)}
-				</Button>
-			{/if}
+			<Button
+				class="max-md:min-h-11"
+				data-testid="signedin-always"
+				onclick={() => onDecision(ToolPermissionDecision.ALWAYS)}
+				size="sm"
+				variant="outline"
+			>
+				{alwaysLabel(signedIn.kind)}
+			</Button>
 		{:else if managed}
 			<Button
 				class="max-md:min-h-11"
