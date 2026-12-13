@@ -32,7 +32,7 @@ window.slider=function slider(label,min,max,step,onChange,initial){
 var wrap=el("label","xp-slider"),name=el("span","xp-name",label),input=el("input"),out=el("output","xp-value");
 input.type="range";input.min=min;input.max=max;input.step=step;input.value=initial==null?min:initial;input.setAttribute("aria-label",label);
 function fire(){out.textContent=input.value;onChange(Number(input.value))}
-input.addEventListener("input",fire);wrap.appendChild(name);wrap.appendChild(input);wrap.appendChild(out);slot("controls").appendChild(wrap);fire();return input};
+input.addEventListener("input",fire);wrap.appendChild(name);wrap.appendChild(out);wrap.appendChild(input);slot("controls").appendChild(wrap);fire();return input};
 window.chart=function chart(id,series){
 var svg=document.getElementById(id),W=480,H=240,P=32;
 if(!svg||svg.tagName.toLowerCase()!=="svg"){var made=document.createElementNS(NS,"svg");made.id=id;if(svg&&svg.parentNode)svg.parentNode.replaceChild(made,svg);else document.body.appendChild(made);svg=made}

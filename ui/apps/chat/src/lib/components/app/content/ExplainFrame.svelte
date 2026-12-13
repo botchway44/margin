@@ -8,6 +8,7 @@
 	import { mountFrame } from '#lib/explain/mount-frame.ts';
 	import { outcomeFor } from '#lib/explain/outcomes.ts';
 	import { runPreflight } from '#lib/explain/preflight.ts';
+	import { plainReason } from '#lib/explain/reason.ts';
 	import { buildSrcdoc } from '#lib/explain/sandbox.ts';
 	import { MAX_REPAIRS, settle } from '#lib/explain/settle.ts';
 	import { askForRepair } from '#lib/services/explain-repair.service.ts';
@@ -97,7 +98,7 @@
 		<div class="flex flex-col gap-3 p-4" data-testid="explain-fallback">
 			<p class="text-foreground text-body-sm font-medium">I couldn't draw this.</p>
 
-			<p class="text-muted-foreground text-body-sm" data-testid="explain-reason">{failure}</p>
+			<p class="text-muted-foreground text-body-sm" data-testid="explain-reason">{plainReason(failure)}</p>
 
 			<div>
 				<button
@@ -112,6 +113,12 @@
 			</div>
 
 			{#if showCode}
+				<div class="flex flex-col gap-1" data-testid="explain-error">
+					<p class="text-foreground text-caption font-medium">Error</p>
+
+					<p class="text-muted-foreground text-caption break-words">{failure}</p>
+				</div>
+
 				<pre
 					class="bg-muted max-h-80 overflow-auto rounded-lg p-3 text-caption whitespace-pre-wrap"
 					data-testid="explain-code">{source}</pre>

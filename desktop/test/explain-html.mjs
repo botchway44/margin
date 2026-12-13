@@ -137,6 +137,9 @@ try {
 		check(`3${at}: the box fits the screen and grew to its drawing (${Math.round(fbox.width)}x${Math.round(fbox.height)})`, fbox.x >= 0 && fbox.x + fbox.width <= width + 1 && fbox.height > 200);
 		check(`3b${at}: no horizontal overflow, in the page or in the drawing`, (await noOverflow()) && (await inner.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)));
 		check(`3c${at}: the nav (back button or menu toggle) is present`, (await page.locator('[data-testid=nav-back], [data-testid=menu-toggle]').count()) >= 1);
+		const nameBox = await inner.locator('.xp-name').boundingBox();
+		const valueBox = await inner.locator('.xp-value').boundingBox();
+		check(`3d0${at}: the slider's value sits on the same line as its label, to the right`, Math.abs(nameBox.y - valueBox.y) < 8 && valueBox.x > nameBox.x + nameBox.width - 1);
 		const slider = await inner.locator('input[type=range]').boundingBox();
 		if (touch) check(`3d${at}: the slider is at least 44px tall (${Math.round(slider.height)})`, slider.height >= 43.5);
 		await frameEl.scrollIntoViewIfNeeded();
@@ -148,10 +151,11 @@ try {
 		repair.calls.length = 0;
 		await open(CHATS.bad);
 		check(`4${at}: a page that throws ends as "I couldn't draw this." (phase failed) with no visible box`, (await settled()) && (await phaseOf()) === 'failed' && (await page.getByTestId('explain-frame').count()) === 0 && (await page.getByTestId('explain-fallback').innerText()).includes("I couldn't draw this."));
-		check(`4b${at}: the reason is in plain words and names the error`, (await page.getByTestId('explain-reason').innerText()).includes('chart is not defined'));
+		check(`4b${at}: the card gives a plain sentence, no raw error text (the error is only in the code view)`, (await page.getByTestId('explain-reason').innerText()) === 'The page had an error and stopped.' && (await page.getByTestId('explain-error').count()) === 0);
 		check(`4c${at}: the model was asked once (and said no), so the card did not wait for more tries (${repair.calls.length} calls)`, repair.calls.length === 1);
 		await page.getByTestId('explain-view-code').click();
 		const code = page.getByTestId('explain-code');
+		check(`5a${at}: the code view has the technical error above the code, labelled Error`, (await page.getByTestId('explain-error').innerText()).startsWith('Error') && (await page.getByTestId('explain-error').innerText()).includes('chart is not defined'));
 		check(`5${at}: "View the code" shows the page as PLAIN TEXT (no elements inside, same text)`, (await code.evaluate((e) => e.children.length)) === 0 && (await code.innerText()).includes("throw new Error('boom: chart is not defined first-bad')"));
 		if (touch) check(`5b${at}: the View the code button is at least 44px tall`, (await page.getByTestId('explain-view-code').evaluate((e) => e.getBoundingClientRect().height)) >= 43.5);
 		check(`5c${at}: no horizontal overflow with the code open`, await noOverflow());
