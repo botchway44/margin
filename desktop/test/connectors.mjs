@@ -342,7 +342,7 @@ try {
 	await page.waitForTimeout(400);
 	await page.getByTestId('tab-permissions').click();
 	await page.getByTestId('permissions-tab').waitFor({ timeout: 25000 });
-	check('flow: Permissions is per SERVICE (one list of the 8 Google tools for the account(s) together, at #/connectors/google/permissions)', (await hash()) === '#/connectors/google/permissions' && !!(await wait(async () => (await page.getByTestId('perm-tool').count()) === 8, 15000)));
+	check('flow: Permissions is per SERVICE (one list of the 11 Google tools for the account(s) together, at #/connectors/google/permissions)', (await hash()) === '#/connectors/google/permissions' && !!(await wait(async () => (await page.getByTestId('perm-tool').count()) === 11, 15000)));
 	await goDetail('google');
 	await page.locator('[data-testid=account-row]').first().getByTestId('account-menu').click();
 	await page.getByTestId('menu-disconnect').click();
