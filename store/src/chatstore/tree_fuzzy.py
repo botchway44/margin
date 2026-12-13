@@ -24,8 +24,12 @@ def _fold(text: str) -> tuple[str, list[tuple[int, int]]]:
     out: list[str] = []
     spans: list[tuple[int, int]] = []
     at = 0
+    commas = {m.start() + i for m in _THOUSANDS.finditer(text) for i, c in enumerate(m.group(0)) if c == ","}  # well-formed thousands commas: 1,200 folds to 1200
     while at < len(text):
         char = text[at]
+        if at in commas:
+            at += 1
+            continue
         if char.isspace():
             end = at
             while end < len(text) and text[end].isspace():
