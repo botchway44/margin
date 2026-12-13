@@ -57,6 +57,7 @@ class Connector:
     tag: str | None = None  # the name in the approval signature; defaults to the id. NEVER change it once shipped.
     max_accounts = 5
     contract = "1"  # raise it when one of this connector's tools gains power or changes its inputs: jobs that hold the tool then need a new yes
+    permission_own: tuple[str, ...] = ()  # tools with a permission level of their own: Needs approval until chosen, Blocked when their group is, never moved by the group's Always allow (connectors/permissions.py)
     permission_reads: tuple[str, ...] = ()  # tools that count as `reads` in Connectors permissions only (labels and signatures are untouched)
     strict_default = False  # True: with no saved setting every tool asks, reads included (a connector that acts as the person)
     keywords: tuple[str, ...] = ()  # words in a task that suggest it needs this connector (the chat checks them)

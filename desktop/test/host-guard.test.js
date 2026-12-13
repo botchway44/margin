@@ -111,4 +111,5 @@ test('the controller really calls each guard (a removed call is caught here and 
 	assert.match(src, /key\(wc, 'Enter', check\)/);
 	assert.match(src, /key\(wc, String\(args\.key\), check\)/);
 	assert.match(src, /\n\t\t\t\tcheck\(\);\n\t\t\t\twc\.focus\(\);/); // before typing
+	assert.match(src, /action === 'eval'\) \{\n\t\t\t\tcheck\(\);[^\n]*\n\t\t\t\tconst value = await wc\.executeJavaScript/); // before running code
 });

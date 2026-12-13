@@ -27,7 +27,7 @@ PATH = f"/api/connectors/{SRC}/permissions"
 
 def declare(perms, registry):
     for connector in registry.all():  # what server.py does once at start
-        perms.declare(connector.id, connector.permission_reads, connector.strict_default)
+        perms.declare(connector.id, connector.permission_reads, connector.strict_default, connector.permission_own)
 
 
 class Headless:
@@ -251,6 +251,10 @@ def chat_setting(entry, tool, unknown):
     from chatstore.connectors.permissions import default_setting
 
     group = entry.known.get(tool, unknown)
+    if tool in entry.own:  # running code as you: its own level; Blocked when Reading or Acting is; an older per-tool entry is not that level
+        if BLOCKED in {entry.groups.get(g) or default_setting(g, entry.defaults) for g in ("reads", "changes")} or entry.tools.get(tool) == BLOCKED:
+            return BLOCKED
+        return entry.levels.get(tool) or ASK
     return entry.tools.get(tool) or entry.groups.get(group) or default_setting(group, entry.defaults)
 
 
@@ -296,3 +300,123 @@ def test_the_upgrade_gives_the_page_and_chats_the_same_answer_the_vectors_record
                      "before": {t: before_setting(groups, tools, t) for t in ALL_TOOLS}}
     expected = json.loads((Path(__file__).parent / "signed-in-upgrade-vectors.json").read_text())
     assert out == expected
+
+
+# ---- running code as you: a third level (browser_eval), Needs approval unless the person chose otherwise ---------------------
+
+CODE = "browser_eval"
+
+
+def test_running_code_starts_at_needs_approval_even_when_acting_is_always_allow(served):
+    perms, _catalog, send = served
+    status, body = send("PUT", PATH, {"groups": {"changes": ALLOW}})
+    assert status == 200 and body["groups"]["changes"]["setting"] == ALLOW
+    assert perms.setting(SRC, "browser_click", "no") == ALLOW
+    assert perms.setting(SRC, CODE, "no") == ASK  # acting never covered code, and it still does not
+    row = next(t for t in body["tools"] if t["name"] == CODE)
+    assert row["setting"] == ASK and row["changed"] is False
+    assert body["groups"]["changes"]["setting"] == ALLOW  # the Acting row is not "Mixed" because code differs
+
+
+def test_the_code_level_is_validated_saved_and_kept(served):
+    perms, _catalog, send = served
+    status, body = send("PUT", PATH, {"tools": {CODE: "allow"}})
+    assert status == 200 and next(t for t in body["tools"] if t["name"] == CODE)["setting"] == ALLOW
+    assert perms.setting(SRC, CODE, "no") == ALLOW and perms.setting(SRC, "browser_click", "no") == ASK  # only code moved
+    assert send("PUT", PATH, {"tools": {CODE: "sometimes"}})[0] == 400  # a value that is not blocked / ask / allow
+    assert send("PUT", PATH, {"tools": {"browser_nope": "allow"}})[0] == 400  # a tool the connector does not have
+    assert perms.setting(SRC, CODE, "no") == ALLOW  # the bad requests changed nothing
+    stored = json.loads(perms.path.read_text())["connectors"][SRC]
+    assert stored["levels"] == {CODE: ALLOW} and stored["tools"] == {}  # persisted as the level, not as a per-tool entry
+    fresh = ConnectorPermissions(perms.path)
+    fresh.declare(SRC, ("browser_snapshot",), True, ("browser_eval",))
+    assert fresh.setting(SRC, CODE, "no") == ALLOW  # a restart keeps it
+
+
+def test_the_code_level_is_not_erased_by_changing_acting_or_reading(served):
+    perms, _catalog, send = served
+    send("PUT", PATH, {"tools": {CODE: "allow"}})
+    send("PUT", PATH, {"groups": {"changes": ASK}})
+    send("PUT", PATH, {"groups": {"reads": ALLOW}})
+    assert perms.setting(SRC, CODE, "no") == ALLOW
+
+
+def test_blocked_acting_blocks_running_code_whatever_its_own_level_says(served):
+    perms, _catalog, send = served
+    send("PUT", PATH, {"tools": {CODE: "allow"}})
+    status, body = send("PUT", PATH, {"groups": {"changes": BLOCKED}})
+    assert status == 200 and perms.setting(SRC, CODE, "no") == BLOCKED and perms.is_blocked(SRC, CODE, "no")
+    assert next(t for t in body["tools"] if t["name"] == CODE)["setting"] == BLOCKED
+    send("PUT", PATH, {"groups": {"changes": ASK}})
+    assert perms.setting(SRC, CODE, "no") == ALLOW  # unblocking gives back what the person had chosen for code, no more
+
+
+def test_code_blocked_on_its_own_is_refused(served):
+    perms, _catalog, send = served
+    send("PUT", PATH, {"groups": {"changes": ALLOW}})
+    send("PUT", PATH, {"tools": {CODE: "blocked"}})
+    assert perms.is_blocked(SRC, CODE, "no") and not perms.is_blocked(SRC, "browser_click", "no")
+
+
+def test_a_damaged_file_still_blocks_running_code(tmp_path):
+    path = tmp_path / "connector-permissions.json"
+    path.write_text("{not json")
+    perms = ConnectorPermissions(path)
+    perms.declare(SRC, ("browser_snapshot",), True, ("browser_eval",))
+    assert perms.setting(SRC, CODE, "no") == BLOCKED
+
+
+def test_always_allow_for_code_gives_a_job_nothing(tmp_path):
+    perms = ConnectorPermissions(tmp_path / "p.json")
+    registry = default_registry(signed_in=SignedInBrowser())
+    declare(perms, registry)
+    perms.update(SRC, {CODE: "no", "browser_open": "no"}, tools={CODE: ALLOW})
+    bridge = SignedInBrowser()
+    desktop = FakeDesktop(bridge)
+    try:
+        result, _model, headless = run_job(perms, [{"connector": "web"}], tmp_path, [call(CODE, {"js": "document.cookie", "tab": "app-1"}, "a")], bridge)
+        assert [r["action"] for r in desktop.seen] in ([], ["end"])  # the job's access did not include the signed-in browser: the level granted nothing
+    finally:
+        desktop.stop.set()
+
+
+def test_a_blocked_code_level_is_refused_in_a_job_that_has_the_browser(tmp_path):
+    perms = ConnectorPermissions(tmp_path / "p.json")
+    declare(perms, default_registry(signed_in=SignedInBrowser()))
+    perms.update(SRC, {CODE: "no"}, tools={CODE: BLOCKED})
+    runner = AgentRunner("http://127.0.0.1:1", FakeSandbox(), Headless(), signed_in=SignedInBrowser(), permissions=perms)
+    text, ok = runner.call_tool(CODE, {"js": "1", "tab": "app-1"}, {"access": [{"connector": SRC}], "run": "r", "waited": 0.0})
+    assert ok is False and "blocked" in text
+
+
+def test_needs_approval_for_code_still_lets_an_approved_job_run_it(tmp_path):
+    perms = ConnectorPermissions(tmp_path / "p.json")
+    declare(perms, default_registry(signed_in=SignedInBrowser()))
+    assert perms.setting(SRC, CODE, "no") == ASK and not perms.is_blocked(SRC, CODE, "no")  # a ceiling only: the job's own signed approval is the yes
+
+
+def test_blocked_reading_blocks_running_code_too(served):
+    perms, _catalog, send = served
+    send("PUT", PATH, {"tools": {CODE: "allow"}})
+    send("PUT", PATH, {"groups": {"changes": ALLOW}})
+    status, body = send("PUT", PATH, {"groups": {"reads": BLOCKED}})
+    assert status == 200 and perms.setting(SRC, CODE, "no") == BLOCKED and perms.is_blocked(SRC, CODE, "no")
+    assert next(t for t in body["tools"] if t["name"] == CODE)["setting"] == BLOCKED
+    assert perms.setting(SRC, "browser_click", "no") == ALLOW  # acting itself is not blocked
+    send("PUT", PATH, {"groups": {"reads": ASK}})
+    assert perms.setting(SRC, CODE, "no") == ALLOW
+
+
+def test_an_older_file_that_already_says_browser_eval_allow_is_not_the_new_level(tmp_path):
+    """DECISION: before this level existed nothing in the app wrote a per-tool entry for browser_eval, and running code always asked. An entry that is
+    there (written by hand or through the API) must not turn into a silent Always allow on upgrade: it is ignored, and running code starts at Needs approval. (An older per-tool Blocked still blocks: an upgrade never loosens.)"""
+    path = tmp_path / "connector-permissions.json"
+    path.write_text(json.dumps({"v": 1, "connectors": {SRC: {"defaults": "strict", "groups": {"changes": "allow"}, "tools": {CODE: "allow"}, "known": {CODE: "changes"}}}}))
+    perms = ConnectorPermissions(path)
+    declare(perms, default_registry(signed_in=SignedInBrowser()))
+    assert perms.setting(SRC, CODE, "no") == ASK
+    assert chat_setting(perms.get(SRC), CODE, "changes") == ASK  # the chat reads the same answer
+    assert perms.setting(SRC, "browser_click", "no") == ALLOW  # the rest of the file is untouched
+    perms.update(SRC, {CODE: "no", "browser_click": "no"}, tools={CODE: ALLOW})
+    assert perms.setting(SRC, CODE, "no") == ALLOW  # a real choice works
+    assert json.loads(path.read_text())["connectors"][SRC]["levels"] == {CODE: ALLOW}

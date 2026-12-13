@@ -1,7 +1,7 @@
 /**
  * The signed-in browser (the browser pane of the desktop app, where the person is signed in to their sites) has the SAME three settings as every
  * connector's tools: Blocked, Needs approval, Always allow (utils/connector-permissions.ts), kept by the chat store under one source id. It is one
- * level for the whole signed-in browser (never per site): reading is one level, acting another; the card and the sign-ins page say which. A call uses it when it opens a page with
+ * level for the whole signed-in browser (never per site): reading is one level, acting another, running code a third; the card and the sign-ins page say which. A call uses it when it opens a page with
  * where="app" or works on an app-N tab. Pure: no store, no network. A setting is a ceiling for scheduled jobs and never a grant (the store enforces that).
  */
 import { parseTab } from '#lib/utils/browser-tool.ts';
@@ -10,13 +10,21 @@ import type { PermissionSetting } from '#lib/utils/connector-permissions.ts';
 export const SIGNED_IN_SOURCE = 'signed_in_browser';
 /** where the setting lives, in words */
 export const SIGNED_IN_SETTING_PLACE = 'Browser sign-ins';
+/** the one tool that runs code in the person's page: its level is a tool entry in the store (store/src/chatstore/connectors/signed_in.py, permission_own) */
+export const CODE_TOOL = 'browser_eval';
+
+/** What the person is told before running code as them is turned on, in the card and in Assistant access. One shared text. */
+export const CODE_CONFIRM_TITLE = 'Let the assistant run code as you?';
+export const CODE_CONFIRM_BODY = 'This lets the assistant run its own code on any site where you are signed in, without asking. That code can read and send anything you can: messages, posts, purchases.';
+export const CODE_CONFIRM_QUESTION = 'Turn it on?';
 
 /**
  * What a call does as the person, from least to most:
  *   read  looks at a page (snapshot, screenshot)
  *   open  opens an address as them: a signed-in GET can sign them out or confirm something with one click, so it is NOT a read
  *   act   clicks, types, chooses, presses, scrolls, goes back, closes
- *   code  runs JavaScript in the signed-in page: it can read and send anything they can, so it has its own line and no "Always allow" covers it
+ *   code  runs JavaScript in the signed-in page: it can read and send anything they can, so it has its own line and its OWN level (Running code as
+ *         you), which Acting as you never covers. Allow once, Allow for this chat (one site), or Always allow (the level)
  */
 export type SignedInKind = 'read' | 'open' | 'act' | 'code';
 
@@ -90,26 +98,52 @@ export function signedInLine(use: SignedInUse): string {
 	}
 }
 
-/** What "Always allow" on this card says it covers, or null: running code is always asked (no button). */
-export function alwaysLabel(kind: SignedInKind): string | null {
-	return kind === 'read' ? 'Always allow reading on all sites' : kind === 'code' ? null : 'Always allow acting as you on all sites';
+/** What "Always allow" on this card says it covers. */
+export function alwaysLabel(kind: SignedInKind): string {
+	return kind === 'read' ? 'Always allow reading on all sites' : kind === 'code' ? 'Always allow running code on all sites' : 'Always allow acting as you on all sites';
 }
 
-/** What "Always allow" saves: reading only for a read card; opening and acting also allow reading (acting includes it). Never more. */
-export function alwaysChange(kind: SignedInKind): { reads?: 'allow'; changes?: 'allow' } | null {
-	return kind === 'read' ? { reads: 'allow' } : kind === 'code' ? null : { changes: 'allow', reads: 'allow' };
+/** What "Always allow" saves: reading only for a read card; opening and acting also allow reading (acting includes it); running code ONLY its own level. Never more. */
+export function alwaysChange(kind: SignedInKind): { groups?: { reads?: 'allow'; changes?: 'allow' }; tools?: Record<string, 'allow'> } {
+	return kind === 'read' ? { groups: { reads: 'allow' } } : kind === 'code' ? { tools: { [CODE_TOOL]: 'allow' } } : { groups: { changes: 'allow', reads: 'allow' } };
 }
 
-export type SignedInDecision = { action: 'run' } | { action: 'ask' } | { action: 'refuse'; message: string };
+/** The site as a chat grant keys it: lower case, a leading "www." ignored (the desktop ignores it too). '' stays '' and never matches. */
+export const chatGrantKey = (host: string): string => host.trim().toLowerCase().replace(/^www\./, '');
+
+/** The card's "for this chat" option: only for running code, and only when the site is known (a grant is for ONE site). */
+export function chatGrantLabel(use: SignedInUse): string | null {
+	return use.kind === 'code' && chatGrantKey(use.host) !== '' ? `Allow for this chat: run code on ${use.host}` : null;
+}
+
+export type SignedInDecision = { action: 'run'; by: 'setting' | 'chat' } | { action: 'ask' } | { action: 'refuse'; message: string };
 
 export const SIGNED_IN_BLOCKED = `The signed-in browser is blocked in ${SIGNED_IN_SETTING_PLACE}, so it was not used and nothing in it was read. Tell the person it is blocked and that they can change it in ${SIGNED_IN_SETTING_PLACE}. Do not try again.`;
 export const SIGNED_IN_REJECTED = 'The person rejected the use of their signed-in browser, so it was not used and nothing in it was read. Do not try to use it again in this task; say so and carry on without it, or finish.';
 
-/** Running code is asked every time, whatever the setting says: no level below "run code" covers it. Blocked still refuses it. */
-export function decideSignedIn(setting: PermissionSetting, kind: SignedInKind = 'act'): SignedInDecision {
+/**
+ * THE ONE CHECK for a call that uses the signed-in browser (the agentic loop calls it for every such call; nothing else lets one run). `setting` is the
+ * level of that kind of call, read fresh from the store (for running code: its own level). `grants` are THIS chat's "Allow for this chat" answers, as
+ * chatGrantKey sites. In this order: Blocked refuses (no grant beats it); Always allow runs; a grant runs only running code on exactly its
+ * site (never reading, opening or clicking, never a site that is unknown); everything else asks.
+ */
+export function decideSignedIn(setting: PermissionSetting, use: SignedInUse, grants: ReadonlySet<string> = NO_GRANTS): SignedInDecision {
 	if (setting === 'blocked') return { action: 'refuse', message: SIGNED_IN_BLOCKED };
 
-	return setting === 'ask' || kind === 'code' ? { action: 'ask' } : { action: 'run' };
+	if (setting === 'allow') return { action: 'run', by: 'setting' };
+
+	if (grantCovers(grants, use)) return { action: 'run', by: 'chat' };
+
+	return { action: 'ask' };
+}
+
+const NO_GRANTS: ReadonlySet<string> = new Set();
+
+/** Does this chat's grant cover the call: running code, on exactly the granted site. Reading, opening and acting keep their own approval. */
+export function grantCovers(grants: ReadonlySet<string>, use: SignedInUse): boolean {
+	const site = chatGrantKey(use.host);
+
+	return use.kind === 'code' && site !== '' && grants.has(site);
 }
 
 export interface TabRow {
@@ -127,9 +161,9 @@ export function visibleTabs(tabs: readonly TabRow[], setting: PermissionSetting)
 }
 
 /** A line at the start of the tool result, so the chat (and the model) shows what was approved. */
-export function approvedNote(how: 'once' | 'always' | 'setting', use: SignedInUse): string {
+export function approvedNote(how: 'once' | 'chat' | 'always' | 'setting', use: SignedInUse): string {
 	const what = use.kind === 'read' ? 'reading' : use.kind === 'open' ? 'opening a page as you' : use.kind === 'code' ? 'running code as you' : 'acting as you';
 	const where = use.host ? ` on ${use.host}` : '';
 
-	return `[Signed-in browser, ${how === 'once' ? 'allowed once' : how === 'always' ? 'always allowed (now saved)' : 'always allowed in your settings'}: ${what}${where}.]`;
+	return `[Signed-in browser, ${how === 'once' ? 'allowed once' : how === 'chat' ? 'allowed for this chat' : how === 'always' ? 'always allowed (now saved)' : 'always allowed in your settings'}: ${what}${where}.]`;
 }

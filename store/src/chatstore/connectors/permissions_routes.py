@@ -60,7 +60,7 @@ def detail(perms: ConnectorPermissions | None, catalog: ToolCatalog | None, conn
     damaged = perms.damaged
     listing = _listing(catalog, source)
     labels = [(t.name, perms.label(source.id, t.name, t.read_only)) for t in listing.tools]
-    rows = [_row(t, BLOCKED if damaged else effective(entry, t.name, perms.label(source.id, t.name, t.read_only)), t.name in entry.tools, perms.label(source.id, t.name, t.read_only)) for t in listing.tools]
+    rows = [_row(t, BLOCKED if damaged else effective(entry, t.name, perms.label(source.id, t.name, t.read_only)), t.name in entry.tools or t.name in entry.levels, perms.label(source.id, t.name, t.read_only)) for t in listing.tools]
     groups = {g: {"title": GROUP_TEXT[g], "count": sum(1 for r in rows if r["group"] == g), "setting": ("blocked" if damaged else group_setting(entry, labels, g))} for g in GROUPS}
     return 200, {"id": connector_id, "sourceId": source.id, "label": source.label, "ok": listing.ok, "reason": listing.reason, "damaged": damaged,
                  "damagedText": perms.damaged_note() if damaged else "", "claimed": source.results_untrusted, "defaults": entry.defaults, "groups": groups, "tools": rows}

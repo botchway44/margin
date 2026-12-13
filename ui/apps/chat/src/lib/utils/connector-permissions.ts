@@ -30,6 +30,8 @@ export interface StoredEntry {
 	defaults: 'added' | 'strict';
 	groups: Partial<Record<PermissionGroup, PermissionSetting>>;
 	tools: Record<string, PermissionSetting>;
+	/** the level of each tool with one of its own (OWN_LEVEL), kept apart from `tools`; absent in a file that never had one */
+	levels?: Record<string, PermissionSetting>;
 	/** the class each tool had when the store last listed the connector (the store reads the server's hints; a chat may not hold them) */
 	known: Record<string, PermissionGroup>;
 }
@@ -48,6 +50,8 @@ export function defaultSetting(group: PermissionGroup, defaults: StoredEntry['de
 	return group === 'reads' && defaults === 'added' ? 'allow' : 'ask';
 }
 
+/** Tools with a level of their own (the store's `permission_own`): the signed-in browser's running of code. They ask until the person chooses, never follow the group's Always allow, and are Blocked when the group is. */
+const OWN_LEVEL: Record<string, readonly string[]> = { signed_in_browser: ['browser_eval'] };
 const NONE: StoredEntry = { defaults: 'added', groups: {}, known: {}, tools: {} };
 const STRICT_NONE: StoredEntry = { defaults: 'strict', groups: {}, known: {}, tools: {} };
 
@@ -61,6 +65,14 @@ export function effectiveSetting(stored: StoredPermissions, sourceId: string, to
 	// `strict`: a connector that acts as the person. With no entry yet it is "everything asks", never the default of a server added by hand (reads allowed)
 	const entry = stored.connectors[sourceId] ?? (strict ? STRICT_NONE : NONE);
 	const group = entry.known[tool] ?? unknown;
+
+	if (OWN_LEVEL[sourceId]?.includes(tool)) {
+		// Blocked when Reading OR Acting is (running code can do both), or when an older file blocked this tool by itself; else its own level, else ask.
+		// An older per-tool Allow or Needs approval is not a choice of this level.
+		const blocked = GROUPS.some((g) => (entry.groups[g] ?? defaultSetting(g, entry.defaults)) === 'blocked') || entry.tools[tool] === 'blocked';
+
+		return blocked ? 'blocked' : (entry.levels?.[tool] ?? 'ask');
+	}
 
 	return entry.tools[tool] ?? entry.groups[group] ?? defaultSetting(group, entry.defaults);
 }
@@ -86,11 +98,15 @@ export function parseStored(raw: unknown): StoredPermissions {
 			if (isSetting(setting)) groups[group] = setting;
 		}
 
+		const levels: NonNullable<StoredEntry['levels']> = {};
+
+		for (const [name, setting] of Object.entries(isRecord(value.levels) ? value.levels : {})) if (isSetting(setting)) levels[name] = setting;
+
 		const known: StoredEntry['known'] = {};
 
 		for (const [name, group] of Object.entries(isRecord(value.known) ? value.known : {})) if (group === 'reads' || group === 'changes') known[name] = group;
 
-		out.connectors[id] = { defaults: value.defaults === 'strict' ? 'strict' : 'added', groups, known, tools };
+		out.connectors[id] = { defaults: value.defaults === 'strict' ? 'strict' : 'added', groups, known, tools, ...(Object.keys(levels).length > 0 ? { levels } : {}) }; // `levels` only when the store sent some, as the store itself writes it
 	}
 
 	return out;

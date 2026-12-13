@@ -11,13 +11,13 @@ import { ToolPermissionDecision } from '#lib/enums/index.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { permissionsStore } from '#lib/stores/permissions.svelte.ts';
 import { toolsStore } from '#lib/stores/tools.svelte.ts';
-import type { SignedInUse } from '#lib/utils/signed-in-access.ts';
 import type {
 	DatabaseMessageExtra,
 	OutsideRequest,
 	PendingPermissionRequest,
 	SteeringMessage
 } from '#lib/types/index.ts';
+import type { SignedInUse } from '#lib/utils/signed-in-access.ts';
 import { SvelteMap } from 'svelte/reactivity';
 
 export class AgenticGates {
@@ -174,8 +174,8 @@ export class AgenticGates {
 				}
 
 				if (signedIn) {
-					// once, always or reject. "Always" is NOT saved here: the caller saves it in the store (the setting of the signed-in browser), never in this app's own tool list.
-					resolve(decision === ToolPermissionDecision.DENY || decision === ToolPermissionDecision.ALWAYS ? decision : ToolPermissionDecision.ONCE);
+					// once, for this chat, always or reject. "Always" is NOT saved here: the caller saves it in the store (the setting of the signed-in browser), never in this app's own tool list.
+					resolve(decision === ToolPermissionDecision.DENY || decision === ToolPermissionDecision.ALWAYS || decision === ToolPermissionDecision.ALLOW_CHAT ? decision : ToolPermissionDecision.ONCE);
 
 					return;
 				}
