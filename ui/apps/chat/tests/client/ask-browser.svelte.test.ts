@@ -372,6 +372,17 @@ describe('Pick sections', () => {
 		expect(calls.find((c) => c.action === 'pickCommit')?.args).toEqual({ id: 'N-1' });
 	});
 
+	it('shows the first words of what will be sent before they go, and says when part was covered', async () => {
+		answers.pickStart = { nonce: 'n', ok: true };
+		queue([PENDING, { note: 'covered', type: 'note' }]);
+		await pick();
+		await until(() => byId('ask-pick-preview') !== null);
+
+		expect(byId('ask-pick-preview')!.textContent).toBe('Total 1,240.00');
+		await until(() => byId('ask-browser-note') !== null);
+		expect(byId('ask-browser-note')!.textContent).toMatch(/covered by something else/);
+	});
+
 	it('Escape on a pending pick drops it and makes no card', async () => {
 		answers.pickStart = { nonce: 'n', ok: true };
 		queue([PENDING]);

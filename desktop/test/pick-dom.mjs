@@ -152,7 +152,7 @@ try {
 	const clean = await onPage('<p id="a" style="margin:20px">Plain words.</p><div style="position:fixed;inset:0;pointer-events:none"></div>', 'const b = H.blockAtPoint(60, 30, false, true); return b ? H.pickText(b.els) : null;');
 
 	check('4. a see-through (empty) overlay does not hide the words under it', clean && clean.text === 'Plain words.' && clean.covered === 0, JSON.stringify(clean));
-	const partial = await onPage('<p id="a" style="margin:0;width:400px">Visible start <span style="position:relative">HIDDEN-UNDER</span> end.</p><div style="position:absolute;left:100px;top:0;width:140px;height:30px;background:#fff"></div>', 'const b = H.blockAtPoint(5, 10, false, true); return b ? H.pickText(b.els).text : null;');
+	const partial = await onPage('<p id="a" style="margin:0;width:400px">Visible start <span style="position:relative">HIDDEN-UNDER</span> end.</p><div style="position:absolute;left:100px;top:0;width:140px;height:30px;background:#fff"></div>', 'const b = H.blockAtPoint(14, 16, false, true); return b ? H.pickText(b.els).text : null;');
 
 	check('4. only the covered piece of a paragraph is dropped', partial && partial.includes('Visible start') && !partial.includes('HIDDEN-UNDER'), JSON.stringify(partial));
 	const wholeCover = await whole(COVER);

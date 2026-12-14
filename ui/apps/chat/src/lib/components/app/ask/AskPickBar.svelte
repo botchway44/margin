@@ -13,6 +13,8 @@
 		mode: 'idle' | 'pending' | 'editing';
 		/** what is picked (kind and a few words) or the card's number */
 		label?: string;
+		/** the first words of what will be sent, so the person sees them before they go */
+		preview?: string;
 		value: string;
 		onsubmit: () => void;
 		/** Escape or Cancel in pending/editing: drops the pending pick, or closes the edit */
@@ -22,7 +24,7 @@
 		oninput: (value: string) => void;
 	}
 
-	let { label = '', mode, oncancel, ondone, oninput, onsubmit, value }: Props = $props();
+	let { label = '', mode, oncancel, ondone, oninput, onsubmit, preview = '', value }: Props = $props();
 	let field = $state<HTMLInputElement>();
 
 	$effect(() => {
@@ -46,7 +48,11 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div aria-label="Pick sections" class="flex min-h-12 items-center gap-2 border-t border-border bg-background px-2 py-1.5" data-pick-mode={mode} data-testid="ask-pick-bar" {onkeydown} role="group">
+<div aria-label="Pick sections" class="flex min-h-12 flex-wrap items-center gap-x-2 gap-y-1 border-t border-border bg-background px-2 py-1.5" data-pick-mode={mode} data-testid="ask-pick-bar" {onkeydown} role="group">
+	{#if mode === 'pending' && preview}
+		<p class="w-full basis-full truncate text-caption text-muted-foreground" data-testid="ask-pick-preview" title={preview}>{preview}</p>
+	{/if}
+
 	{#if mode === 'idle'}
 		<p class="min-w-0 flex-1 text-caption text-muted-foreground" data-testid="ask-pick-hint">Click a block on the page to pick it. Shift-click adds more. Esc stops.</p>
 	{:else}

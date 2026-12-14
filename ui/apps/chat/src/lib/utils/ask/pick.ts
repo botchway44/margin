@@ -18,6 +18,9 @@ export const PICK_REFUSAL_TEXT: Record<WebRefusal, string> = {
 	password: 'This page has a password box, so nothing was taken from it.'
 };
 
+/** Said when part of a pick was left out because something else is painted over it. */
+export const PICK_COVERED_TEXT = 'Part of that is covered by something else on the page, so those words were left out.';
+
 /** Why pick mode ended, in one line. */
 export const PICK_ENDED_TEXT = {
 	exit: '',
@@ -66,6 +69,7 @@ export type PickEvent =
 	| { type: 'pending'; id: string; kind: string; preview: string; count: number }
 	| { type: 'bubble' | 'changed' | 'drop'; id: string }
 	| { type: 'exit' | 'password' }
+	| { type: 'note'; note: 'covered' }
 	| { type: 'ended'; why: PickEndedWhy };
 
 const isWhy = (v: string): v is PickEndedWhy => v in PICK_ENDED_TEXT;
@@ -82,6 +86,8 @@ export function readPickEvent(reply: object): PickEvent {
 		case 'changed':
 		case 'drop':
 			return id ? { id, type: r.type } : { type: 'idle' };
+		case 'note':
+			return r.note === 'covered' ? { note: 'covered', type: 'note' } : { type: 'idle' };
 		case 'exit':
 		case 'password':
 			return { type: r.type };

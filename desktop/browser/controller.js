@@ -731,6 +731,8 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			return { ok: true, active };
 		}
 		if (action === 'undock') {
+			// the chat page is leaving (a reload, a crash, a close) or the panel closed: pick mode must not outlive it, or the page would get no clicks. A step aside (a dialog, the divider) keeps it.
+			if (args.keepPick !== true) void ask.pickStop();
 			dock = null;
 			stopWatchingDock();
 			placeActive();

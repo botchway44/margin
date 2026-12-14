@@ -35,6 +35,8 @@ describe('events', () => {
 		expect(readPickEvent({ extra: 'x', id: 'N-1', type: 'bubble' })).toEqual({ id: 'N-1', type: 'bubble' });
 		expect(readPickEvent({ type: 'ended', why: 'removed' })).toEqual({ type: 'ended', why: 'removed' });
 		expect(readPickEvent({ type: 'ended', why: 'whatever' })).toEqual({ type: 'ended', why: 'stopped' });
+		expect(readPickEvent({ note: 'covered', type: 'note', x: 1 })).toEqual({ note: 'covered', type: 'note' });
+		expect(readPickEvent({ note: 'other', type: 'note' })).toEqual({ type: 'idle' });
 		expect(readPickEvent({ type: 'rm -rf' })).toEqual({ type: 'idle' });
 		expect(readPickEvent({ id: 5, type: 'pending' })).toEqual({ type: 'idle' });
 	});

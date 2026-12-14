@@ -19,7 +19,7 @@
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { type CapturedPage,readCapture } from '#lib/utils/annotate/browser-surface.ts';
-	import { PICK_ENDED_TEXT, PICK_REFUSAL_TEXT, readPickEvent } from '#lib/utils/ask/pick.ts';
+	import { PICK_COVERED_TEXT, PICK_ENDED_TEXT, PICK_REFUSAL_TEXT, readPickEvent } from '#lib/utils/ask/pick.ts';
 	import { WEB_REFUSAL_TEXT } from '#lib/utils/ask/web.ts';
 	import { parseLogins, signedInSitesLabel } from '#lib/utils/browser-logins.ts';
 	import { goto } from '#lib/utils/navigation.ts';
@@ -71,7 +71,7 @@
 	let askButton = $state<HTMLElement | null>(null);
 	/** Pick sections: the layer is on the live page; `pending` is a pick waiting for its comment, `editing` a card whose comment a bubble opened */
 	let picking = $state(false);
-	let pending = $state<{ id: string; label: string } | null>(null);
+	let pending = $state<{ id: string; label: string; preview: string } | null>(null);
 	let commenting = $state<string | null>(null);
 	let typed = $state('');
 	/** ids of the cards made by picks on this page (their marks follow the list) */
@@ -277,7 +277,7 @@
 			const ev = readPickEvent(raw);
 
 			if (ev.type === 'pending') {
-				pending = { id: ev.id, label: ev.count > 1 ? `${ev.count} blocks` : ev.kind };
+				pending = { id: ev.id, label: ev.count > 1 ? `${ev.count} blocks` : ev.kind, preview: ev.preview };
 				commenting = null;
 				typed = '';
 			} else if (ev.type === 'drop') {
@@ -291,6 +291,7 @@
 					typed = card.comment;
 				} else if (pending?.id === ev.id) commenting = null;
 			} else if (ev.type === 'changed') askStore.markStale(ev.id);
+			else if (ev.type === 'note') askNote = PICK_COVERED_TEXT;
 			else if (ev.type === 'password') {
 				endPicking();
 				markNotice = LOCKED_TEXT;
@@ -402,7 +403,7 @@
 
 			if (open) {
 				last = '';
-				void call('undock');
+				void call('undock', { keepPick: true });
 			} else place(true);
 		};
 		const observer = new MutationObserver(check);
@@ -446,7 +447,7 @@
 			// a dialog, or the divider being dragged: the page (a native view above the whole chat page) steps aside, once
 			if (last !== '') {
 				last = '';
-				void call('undock');
+				void call('undock', { keepPick: true });
 			}
 		} else place(true);
 	});
@@ -552,6 +553,6 @@
 	</div>
 
 	{#if picking}
-		<AskPickBar label={pending?.label ?? (commenting ? `Card ${askStore.items(currentAskKey()).findIndex((i) => i.id === commenting) + 1}` : '')} mode={pending ? 'pending' : commenting ? 'editing' : 'idle'} oncancel={cancelPick} ondone={stopPicking} oninput={typeInBar} onsubmit={submitPick} value={typed} />
+		<AskPickBar label={pending?.label ?? (commenting ? `Card ${askStore.items(currentAskKey()).findIndex((i) => i.id === commenting) + 1}` : '')} mode={pending ? 'pending' : commenting ? 'editing' : 'idle'} oncancel={cancelPick} ondone={stopPicking} oninput={typeInBar} onsubmit={submitPick} preview={pending?.preview ?? ''} value={typed} />
 	{/if}
 </div>

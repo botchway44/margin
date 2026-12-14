@@ -13,6 +13,7 @@ const ASK_WORLD = 7183; // the isolated world the ask routes run their page scri
 const FRAME_TIMEOUT = 2000; // a frame of another origin that does not answer in this time is skipped (an ad frame must not lock every page)
 const MAX_FRAMES = 25;
 const PICK_LOOK = { bubble: '#1d4ed8', fill: 'rgba(37, 99, 235, 0.12)', grey: '#6b7280', hotFill: 'rgba(37, 99, 235, 0.22)', mark: '#2563eb' }; // the AskMarks tokens (ask-mark = blue-550, bubble = blue-650)
+const PICK_IDLE_MS = 45000; // pick mode ends by itself when the chat page has not asked for an event for this long (it reloaded, crashed or closed)
 const ASK_TIMEOUT = 8000; // a page that does not answer in this time gives nothing (the lock fails closed)
 
 /** `promise`, or a rejection after `ms`: a page stuck in a loop must not make the lock look open. */
@@ -90,7 +91,7 @@ async function frameHasPassword(wc, pageScript, timeout) {
  * `active()` is { wc, hidden } for the tab the person is looking at, or null; `script(wc, action, arg)` runs the page script and gives its parsed answer;
  * `onWords(payload)` tells the chat page what the live view gave ({ ok: true, text, title, url } or { ok: false, reason }); `onShortcut()` tells it to use its own selection.
  */
-function createAsk({ active, pick: runPick = null, script: run, onWords, onShortcut, timeout = ASK_TIMEOUT }) {
+function createAsk({ active, pick: runPick = null, pickIdleMs = PICK_IDLE_MS, script: run, onWords, onShortcut, timeout = ASK_TIMEOUT }) {
 	const script = (wc, action, arg) => withTimeout(Promise.resolve().then(() => run(wc, action, arg)), timeout);
 	// Navigation tracking (review of #740 R2): a page that moves, or changes its address in page, between a mark and its answer must not have page A's picture
 	// or address paired with page B's words. `track` is called once for each tab; `mark` notes the address and the count; `changed` says if either moved.
@@ -202,6 +203,7 @@ function createAsk({ active, pick: runPick = null, script: run, onWords, onShort
 
 		pickTab = null;
 		if (st) {
+			clearTimeout(st.idle);
 			st.off();
 			await pickRun(st.wc, 'stop').catch(() => {});
 		}
@@ -225,8 +227,9 @@ function createAsk({ active, pick: runPick = null, script: run, onWords, onShort
 			const out = await pickRun(wc, 'start', { nonce, look: PICK_LOOK });
 
 			if (!out || out.ok !== true) return { ok: false, reason: 'failed' };
-			pickTab = { wc, was, nonce, pending: new Map(), off: () => {} };
+			pickTab = { wc, was, nonce, pending: new Map(), off: () => {}, idle: null };
 			pickInput(pickTab);
+			armIdle(pickTab);
 
 			return { ok: true, nonce };
 		} catch {
@@ -246,6 +249,12 @@ function createAsk({ active, pick: runPick = null, script: run, onWords, onShort
 		let chain = Promise.resolve();
 		let hoverAt = null;
 		let down = false;
+		// the browser process sees window pixels; the page looks things up in CSS pixels, so a zoomed page needs the position divided by its zoom
+		const css = (v) => {
+			const z = typeof st.wc.getZoomFactor === 'function' ? st.wc.getZoomFactor() : 1;
+
+			return (Number(v) || 0) / (Number.isFinite(z) && z > 0 ? z : 1);
+		};
 		const send = (action, arg) => {
 			chain = chain.then(() => (pickTab === st ? pickRun(st.wc, action, arg) : null)).catch(() => {});
 		};
@@ -259,7 +268,7 @@ function createAsk({ active, pick: runPick = null, script: run, onWords, onShort
 			if (m.type === 'mouseMove') {
 				const waiting = hoverAt !== null;
 
-				hoverAt = { x: Number(m.x) || 0, y: Number(m.y) || 0, alt: held.alt }; // the latest position wins over one still waiting
+				hoverAt = { x: css(m.x), y: css(m.y), alt: held.alt }; // the latest position wins over one still waiting
 				if (!waiting) {
 					chain = chain.then(() => {
 						const at = hoverAt;
@@ -278,7 +287,7 @@ function createAsk({ active, pick: runPick = null, script: run, onWords, onShort
 			if (m.type === 'mouseDown') down = true;
 			else if (m.type === 'mouseUp' && down) {
 				down = false;
-				send('click', { x: Number(m.x) || 0, y: Number(m.y) || 0, shift: held.shift, alt: held.alt });
+				send('click', { x: css(m.x), y: css(m.y), shift: held.shift, alt: held.alt });
 			}
 		};
 		const onKey = (event, input) => {
@@ -301,6 +310,13 @@ function createAsk({ active, pick: runPick = null, script: run, onWords, onShort
 		};
 	}
 
+	/** Nobody has asked for an event for a while (the chat page is gone): the page gets its mouse back and the layer goes. */
+	function armIdle(st) {
+		clearTimeout(st.idle);
+		st.idle = setTimeout(() => { if (pickTab === st) void pickEnd('stopped'); }, pickIdleMs);
+		if (typeof st.idle.unref === 'function') st.idle.unref();
+	}
+
 	function pickBlocks(raw) {
 		const list = Array.isArray(raw) ? raw.slice(0, PICK_BLOCKS) : [];
 
@@ -316,11 +332,15 @@ function createAsk({ active, pick: runPick = null, script: run, onWords, onShort
 
 		let ev;
 
+		clearTimeout(st.idle); // a call that waits on the person is not idleness
+
 		try {
 			ev = await pickRun(st.wc, 'next', { wait: PICK_WAIT });
 		} catch {
 			return pickEnd('failed');
 		}
+
+		if (pickTab === st) armIdle(st);
 
 		if (pickTab !== st) return { type: 'ended', why: 'stopped' };
 		if (changed(st.wc, st.was)) return pickEnd('navigated');
@@ -340,7 +360,7 @@ function createAsk({ active, pick: runPick = null, script: run, onWords, onShort
 			if (!blocks.length) return { type: 'idle' };
 			st.pending.set(id, { blocks, heading: typeof ev.heading === 'string' ? clean(ev.heading, 200) : '' });
 
-			return { type: 'pending', id, kind: blocks.length > 1 ? 'sections' : blocks[0].kind, count: blocks.length, preview: clean(blocks.map((b) => b.text).join(' / '), 160) };
+			return { type: 'pending', id, kind: blocks.length > 1 ? 'sections' : blocks[0].kind, count: blocks.length, preview: clean(blocks.map((b) => b.text).join(' ').replace(/\s+/g, ' ').trim(), 160) };
 		}
 
 		if (ev.type === 'drop' && id) {
@@ -350,6 +370,7 @@ function createAsk({ active, pick: runPick = null, script: run, onWords, onShort
 		}
 
 		if ((ev.type === 'bubble' || ev.type === 'changed') && id) return { type: ev.type, id };
+		if (ev.type === 'note') return ev.note === 'covered' ? { type: 'note', note: 'covered' } : { type: 'idle' };
 		if (ev.type === 'exit') return pickEnd('exit').then(() => ({ type: 'exit' }));
 		if (ev.type === 'ended') return pickEnd(ev.why === 'removed' ? 'removed' : 'stopped');
 

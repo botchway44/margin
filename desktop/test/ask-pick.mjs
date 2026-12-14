@@ -381,17 +381,17 @@ try {
 		await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 8000 });
 		await page.evaluate(() => location.reload());
 		await page.getByText('Thanks, tell me what to look at.').first().waitFor({ timeout: 60000 });
-		await sleep(1500);
+		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
+		await panel.getByRole('tab', { name: 'Browser' }).click();
+		await panel.getByTestId('live-browser').waitFor({ timeout: 10000 });
+		await sleep(2500);
 		const sawClicks = await pageEval('window.__clicks');
 		const bc = await centerOf('#btn');
 		await mouse('mouseMove', bc.x, bc.y);
 		await mouse('mouseDown', bc.x, bc.y);
 		await mouse('mouseUp', bc.x, bc.y);
 		await sleep(500);
-		check('1440: after the chat page reloaded mid-pick the live page gets its clicks again and the layer is gone', (await pageEval('window.__btn || 0')) === 1 && (await pageEval('window.__clicks')) > sawClicks && (await hostCount()) === 0);
-		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
-		await panel.getByRole('tab', { name: 'Browser' }).click();
-		await panel.getByTestId('live-browser').waitFor({ timeout: 10000 });
+		check('1440: after the chat page reloaded mid-pick the live page gets its clicks again and the layer is gone', (await pageEval('window.__btn || 0')) === 1 && (await pageEval('window.__clicks')) > sawClicks && (await hostCount()) === 0, `btn ${await pageEval('window.__btn || 0')} clicks ${sawClicks}->${await pageEval('window.__clicks')} host ${await hostCount()} at ${JSON.stringify(bc)}`);
 
 		// ---- 12. hostile text: fake "My comment" line and a fake fence stay words in ONE card; the comment is only the typed one
 		await goTo('/main.html');

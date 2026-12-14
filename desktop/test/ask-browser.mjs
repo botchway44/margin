@@ -295,7 +295,7 @@ try {
 		await waitCards(beforeWhole + 1);
 		await skipComment().catch(() => {});
 		const wholeLine = (await lines())[beforeWhole];
-		check(`${width}: This whole page is a text card with all the words (${wholeLine.slice(0, 40)}...), no picture, nothing frozen, and the live page is still the one on screen`, wholeLine.includes(TOTAL) && wholeLine.includes(FOOTER) && (await panel.getByTestId('ask-browser-frozen').count()) === 0 && (await inView(onPage, 'return v.getVisible ? v.getVisible() : null;')) === true);
+		check(`${width}: This whole page is a text card with all the words (${wholeLine.slice(0, 40)}...), no picture, nothing frozen, and the live page is still the one on screen`, wholeLine.includes(TOTAL) && wholeLine.includes(FOOTER) && !wholeLine.includes('HIDDEN-WORDS-MUST-NOT-GO') && (await panel.getByTestId('ask-browser-frozen').count()) === 0 && (await inView(onPage, 'return v.getVisible ? v.getVisible() : null;')) === true);
 		check(`${width}: and the page was not reloaded`, (await pageEval('window.__stamp')) === stamp && hits.page === 1);
 
 		// ---- Send: the model gets ONE message, the fenced block first
@@ -454,6 +454,15 @@ try {
 			const cap4 = await page.evaluate((t) => window.desktop.browser.run('markupCapture', { tab: t, fullPage: true }), t4);
 			await page.evaluate(() => window.desktop.browser.run('markupRelease'));
 			check(`1440: R4 a 100,000 px wide page: the app's whole-page capture is cut to the width cap (${cap4.width}x${cap4.height}) and the app is alive`, cap4.ok === true && cap4.width > 0 && cap4.width <= 12000 && (await page.evaluate(() => document.title.length >= 0)));
+			// ... and Area on it (a still picture of what the window shows) opens, stays inside the width cap, and Done brings the page back
+			await openAsk('area');
+			await panel.getByTestId('ask-browser-frozen').waitFor({ timeout: 30000 });
+			await panel.getByTestId('ask-picture-img').waitFor({ timeout: 20000 });
+			await page.waitForFunction(() => { const i = document.querySelector('[data-testid=ask-picture-img]'); return i && i.naturalWidth > 0; }, null, { timeout: 20000 });
+			const wide = await panel.getByTestId('ask-picture-img').evaluate((i) => ({ w: i.naturalWidth, h: i.naturalHeight }));
+			check(`1440: R4 Area on a 100,000 px wide page gives a picture of the window (${wide.w}x${wide.h}) and the app is alive`, wide.w > 0 && wide.w <= 12000 && (await page.evaluate(() => document.title.length >= 0)));
+			await panel.getByTestId('ask-browser-done').click();
+			await panel.getByTestId('ask-browser-frozen').waitFor({ state: 'detached', timeout: 5000 });
 		}
 		check(`${width}: no horizontal overflow at the end (${await overflow()}px)`, (await overflow()) <= 0);
 	}
