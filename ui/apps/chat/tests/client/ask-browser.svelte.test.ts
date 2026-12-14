@@ -380,7 +380,7 @@ describe('Pick sections', () => {
 
 		expect(byId('ask-pick-preview')!.textContent).toBe('Total 1,240.00');
 		await until(() => byId('ask-browser-note') !== null);
-		expect(byId('ask-browser-note')!.textContent).toMatch(/covered by something else/);
+		expect(byId('ask-browser-note')!.textContent).toMatch(/hidden or covered/);
 	});
 
 	it('Escape on a pending pick drops it and makes no card', async () => {

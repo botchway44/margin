@@ -9,7 +9,7 @@ const good = { cut: false, heading: 'Report > Totals', kind: 'paragraph', ok: tr
 
 describe('what the desktop app says about one pick', () => {
 	it('keeps the words, kind, heading, title and address', () => {
-		expect(readPicked(good)).toEqual({ ok: true, picked: { cut: false, heading: 'Report > Totals', kind: 'paragraph', text: 'Total 1,240.00', title: 'Quarterly report', url: 'https://example.test/report' } });
+		expect(readPicked(good)).toEqual({ ok: true, picked: { cut: false, heading: 'Report > Totals', kind: 'paragraph', partial: false, text: 'Total 1,240.00', title: 'Quarterly report', url: 'https://example.test/report' } });
 	});
 
 	it('a refusal keeps only its reason; an unknown reason is "failed"', () => {
@@ -24,14 +24,22 @@ describe('what the desktop app says about one pick', () => {
 		expect(readPicked({ ...good, text: 5 })).toEqual({ ok: false, reason: 'failed' });
 	});
 
+	it('keeps whether the read was partial and how far a page was checked', () => {
+		const r = readPicked({ ...good, checkedHeight: 6000, partial: true });
+
+		expect(r.ok && r.picked.partial).toBe(true);
+		expect(r.ok && r.picked.checkedHeight).toBe(6000);
+		expect(readPicked({ ok: false, reason: 'unseen' })).toEqual({ ok: false, reason: 'unseen' });
+	});
+
 	it('every refusal has one plain line', () => {
-		for (const reason of ['password', 'empty', 'address', 'failed', 'changed'] as const) expect(PICK_REFUSAL_TEXT[reason].length).toBeGreaterThan(10);
+		for (const reason of ['password', 'empty', 'address', 'failed', 'changed', 'unseen'] as const) expect(PICK_REFUSAL_TEXT[reason].length).toBeGreaterThan(10);
 	});
 });
 
 describe('events', () => {
 	it('reads only the known events, by id', () => {
-		expect(readPickEvent({ count: 1, id: 'N-1', kind: 'heading', preview: 'Experience', type: 'pending' })).toEqual({ count: 1, id: 'N-1', kind: 'heading', preview: 'Experience', type: 'pending' });
+		expect(readPickEvent({ count: 1, id: 'N-1', kind: 'heading', preview: 'Experience', type: 'pending' })).toEqual({ count: 1, id: 'N-1', kind: 'heading', partial: false, preview: 'Experience', type: 'pending' });
 		expect(readPickEvent({ extra: 'x', id: 'N-1', type: 'bubble' })).toEqual({ id: 'N-1', type: 'bubble' });
 		expect(readPickEvent({ type: 'ended', why: 'removed' })).toEqual({ type: 'ended', why: 'removed' });
 		expect(readPickEvent({ type: 'ended', why: 'whatever' })).toEqual({ type: 'ended', why: 'stopped' });
