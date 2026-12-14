@@ -15,6 +15,19 @@ vi.mock('#lib/utils/cap-img-size.ts', () => ({
 	capImageDataURLSize: (url: string) => capImage(url)
 }));
 
+// a test shortens the limit instead of waiting two minutes
+let limitOverrideMs: number | undefined;
+
+vi.mock('#lib/utils/tool-timeout.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/utils/tool-timeout.ts')>();
+
+	return {
+		...actual,
+		toolTimeoutMs: (name: string, source: Parameters<typeof actual.toolTimeoutMs>[1]) =>
+			limitOverrideMs ?? actual.toolTimeoutMs(name, source)
+	};
+});
+
 import {
 	BuiltInTool,
 	ContentPartType,
@@ -32,6 +45,7 @@ import type { AgenticFlowCallbacks } from '#lib/types/agentic.js';
 import type { ApiChatMessageData } from '#lib/types/api.js';
 import type { ChatMessageTimings } from '#lib/types/chat.js';
 import type { DatabaseMessage } from '#lib/types/database.js';
+import { toolTimeoutMs } from '#lib/utils/tool-timeout.ts';
 
 const CONV_ID = 'conv-1';
 const USER_MESSAGES: ApiChatMessageData[] = [{ content: 'hi', role: MessageRole.USER }];
@@ -435,8 +449,90 @@ describe('agentic flow', () => {
 		const { callbacks, named, names } = recorder();
 
 		expect(await runFlow(callbacks, controller.signal)).toEqual({ handled: true });
-		expect(named('createToolResultMessage')).toEqual([]);
+		// the call is closed with a result, so the saved chat holds no tool call without one
+		expect(named('createToolResultMessage').map((call) => call.slice(1, 2))).toEqual([['call_0']]);
 		expect(names().slice(-1)).toEqual(['onFlowComplete']);
 		expect(requests).toHaveLength(1);
+	});
+
+	it('leaves a tool that ignores the abort signal, keeping the steering message for the re-send', async () => {
+		const controller = new AbortController();
+
+		mockTools(ToolSource.SERVER, 'first', 'second');
+		// never settles and never reads the signal, like search_chats
+		vi.spyOn(ToolsService, 'executeTool').mockImplementation(() => new Promise(() => {}));
+
+		const requests = mockTurns((options) =>
+			options.onToolCallChunk?.(toolCalls('first', 'second'))
+		);
+		const { callbacks, named } = recorder();
+		const flow = runFlow(callbacks, controller.signal);
+
+		await vi.waitFor(() => expect(agenticStore.isRunning(CONV_ID)).toBe(true));
+		agenticStore.injectSteeringMessage(CONV_ID, 'now');
+		controller.abort(); // "Send immediately"
+
+		expect(await flow).toEqual({ handled: true });
+		expect(agenticStore.isRunning(CONV_ID)).toBe(false);
+		expect(named('createToolResultMessage').map((call) => call[1])).toEqual(['call_0', 'call_1']);
+		expect(requests).toHaveLength(1);
+		expect(agenticStore.consumePendingSteeringMessage(CONV_ID)).toMatchObject({ content: 'now' });
+	});
+
+	it('answers a tool that never answers with an error after its time limit, then goes on', async () => {
+		limitOverrideMs = 40;
+		mockTools(ToolSource.SERVER, 'first', 'second');
+
+		const execute = vi
+			.spyOn(ToolsService, 'executeTool')
+			.mockImplementationOnce(() => new Promise(() => {}))
+			.mockResolvedValueOnce({ content: 'second ran', isError: false });
+		const requests = mockTurns(
+			(options) => options.onToolCallChunk?.(toolCalls('first', 'second')),
+			(options) => options.onChunk?.('done')
+		);
+		const { callbacks, named } = recorder();
+
+		try {
+			expect(await runFlow(callbacks)).toEqual({ handled: true });
+		} finally {
+			limitOverrideMs = undefined;
+		}
+
+		expect(execute).toHaveBeenCalledTimes(2);
+
+		const results = named('createToolResultMessage').map((call) => call.slice(1, 3));
+
+		expect(results[0][0]).toBe('call_0');
+		expect(String(results[0][1])).toContain('did not answer');
+		expect(results[1]).toEqual(['call_1', 'second ran']);
+		expect(requests).toHaveLength(2);
+	}, 20_000);
+
+	it('gives a shell command longer than a plain tool', () => {
+		expect(toolTimeoutMs('exec_shell_command', ToolSource.SERVER)).toBeGreaterThan(
+			toolTimeoutMs('read_file', ToolSource.SERVER)
+		);
+		expect(toolTimeoutMs('some_tool', ToolSource.MCP)).toBeGreaterThan(
+			toolTimeoutMs('read_file', ToolSource.SERVER)
+		);
+	});
+
+	it('starts a new flow after the old one was stopped', async () => {
+		const controller = new AbortController();
+
+		mockTools(ToolSource.SERVER, 'first');
+		vi.spyOn(ToolsService, 'executeTool').mockImplementation(() => new Promise(() => {}));
+		mockTurns((options) => options.onToolCallChunk?.(toolCalls('first')));
+
+		const flow = runFlow(recorder().callbacks, controller.signal);
+
+		await vi.waitFor(() => expect(agenticStore.isRunning(CONV_ID)).toBe(true));
+		controller.abort();
+		await flow;
+
+		// Stop: the loading state and the queued messages go; a new message is a new flow, not a steering message
+		expect(agenticStore.isRunning(CONV_ID)).toBe(false);
+		expect(agenticStore.hasPendingSteeringMessage(CONV_ID)).toBe(false);
 	});
 });

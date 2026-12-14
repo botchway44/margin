@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createHarness,
   INTERRUPTED_TOOL_RESULT,
@@ -218,9 +218,321 @@ describe("createHarness", () => {
       }),
     ]);
 
-    expect(results(events)).toEqual([]);
+    // the call still gets a closing result, so no tool call is left without one
+    expect(results(events)).toMatchObject([{ result: { isError: true }, skipped: true }]);
     expect(last(events)).toMatchObject({ reason: "aborted" });
     expect(requests).toHaveLength(1);
+  });
+
+  it("stops waiting for a tool that ignores the signal, and closes every call", async () => {
+    const controller = new AbortController();
+    const { client, requests } = scriptedClient([[callEvent("hang", "after")], []]);
+    const events = await collect(
+      client,
+      [
+        tool("hang", () => {
+          setTimeout(() => controller.abort(), 5);
+
+          return new Promise<ToolResult>(() => {}); // never settles, never reads the signal
+        }),
+        tool("after"),
+      ],
+      undefined,
+      controller.signal,
+    );
+
+    expect(last(events)).toMatchObject({ reason: "aborted" });
+    expect(results(events).map((event) => event.toolCall.id)).toEqual(["call_0", "call_1"]);
+    expect(results(events).every((event) => event.result.isError)).toBe(true);
+    expect(requests).toHaveLength(1);
+  });
+
+  it("answers a tool that does not answer in time with an error and goes on", async () => {
+    const { client, requests } = scriptedClient([[callEvent("hang", "after")], []]);
+    const events = await collect(
+      client,
+      [tool("hang", () => new Promise<ToolResult>(() => {})), tool("after")],
+      { toolTimeoutMs: () => 20 },
+    );
+    const [first, second] = results(events);
+
+    expect(first).toMatchObject({ result: { isError: true }, skipped: false });
+    expect(first.type === "tool_result" && first.result.content).toContain("did not answer");
+    expect(second).toMatchObject({ result: { content: "after ran" } });
+    expect(requests).toHaveLength(2);
+    expect(last(events)).toMatchObject({ reason: "complete" });
+  });
+
+  it("does not count the time a tool has paused its clock", async () => {
+    const { client } = scriptedClient([[callEvent("gated")], []]);
+    const events = await collect(
+      client,
+      [
+        tool("gated", async (_call, context) => {
+          const resume = context.pauseTimeout();
+
+          await new Promise((resolve) => setTimeout(resolve, 60)); // longer than the limit: the person is deciding
+          resume();
+
+          return { content: "approved and ran" };
+        }),
+      ],
+      { toolTimeoutMs: () => 30 },
+    );
+
+    expect(results(events)).toMatchObject([{ result: { content: "approved and ran" } }]);
+  });
+
+  it("keeps what a streaming tool had shown when the run is stopped", async () => {
+    const controller = new AbortController();
+    const { client } = scriptedClient([[callEvent("shell")], []]);
+    const events = await collect(
+      client,
+      [
+        tool("shell", (_call, context) => {
+          context.update("partial output");
+          setTimeout(() => controller.abort(), 5);
+
+          return new Promise<ToolResult>(() => {});
+        }),
+      ],
+      undefined,
+      controller.signal,
+    );
+    const [closing] = results(events);
+
+    expect(closing.type === "tool_result" && closing.result.content).toMatch(
+      /^partial output\n\n.*stopped/,
+    );
+  });
+
+  it("keeps what a streaming tool had shown when it times out, and says it may still finish", async () => {
+    const { client } = scriptedClient([[callEvent("shell")], []]);
+    const events = await collect(
+      client,
+      [
+        tool("shell", (_call, context) => {
+          context.update("partial output");
+
+          return new Promise<ToolResult>(() => {});
+        }),
+      ],
+      { toolTimeoutMs: () => 20 },
+    );
+    const [first] = results(events);
+    const text = first.type === "tool_result" ? first.result.content : "";
+
+    expect(text).toMatch(/^partial output\n\n/);
+    expect(text).toContain("may still finish");
+    expect(text).toContain("20 ms");
+  });
+
+  it("tells a timed-out tool to stop through its own signal", async () => {
+    let toolSignal: AbortSignal | undefined;
+    const { client } = scriptedClient([[callEvent("hang")], []]);
+
+    await collect(
+      client,
+      [
+        tool("hang", (_call, context) => {
+          toolSignal = context.signal;
+
+          return new Promise<ToolResult>(() => {});
+        }),
+      ],
+      { toolTimeoutMs: () => 20 },
+      new AbortController().signal,
+    );
+    expect(toolSignal?.aborted).toBe(true);
+  });
+
+  it("keeps the real result of a call that finished when the run is stopped right after it", async () => {
+    const controller = new AbortController();
+    const { client } = scriptedClient([[callEvent("write", "next")], []]);
+    const events = await collect(
+      client,
+      [
+        tool("write", async () => {
+          controller.abort();
+
+          return { content: "wrote file OK" };
+        }),
+        tool("next"),
+      ],
+      undefined,
+      controller.signal,
+    );
+    const [first, second] = results(events);
+
+    expect(first).toMatchObject({ result: { content: "wrote file OK" }, skipped: false });
+    expect(second).toMatchObject({ result: { isError: true }, skipped: true });
+    expect(last(events)).toMatchObject({ reason: "aborted" });
+  });
+
+  it("leaves no timer behind when the run is stopped while a call waits for approval", async () => {
+    vi.useFakeTimers();
+
+    try {
+      const controller = new AbortController();
+      const { client } = scriptedClient([[callEvent("gated")], []]);
+      const run = collect(
+        client,
+        [
+          tool("gated", async (_call, context) => {
+            const resume = context.pauseTimeout();
+
+            try {
+              await new Promise((resolve) => setTimeout(resolve, 50)); // the card, answered by the abort
+            } finally {
+              resume();
+            }
+
+            throw new DOMException("Operation was aborted", "AbortError");
+          }),
+        ],
+        { toolTimeoutMs: () => 120_000 },
+        controller.signal,
+      );
+
+      await vi.advanceTimersByTimeAsync(10);
+      controller.abort();
+      await vi.advanceTimersByTimeAsync(100);
+      await run;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("works where AbortSignal.any does not exist", async () => {
+    const original = AbortSignal.any;
+
+    // @ts-expect-error older browsers (Safari before 17.4) have no AbortSignal.any
+    delete AbortSignal.any;
+
+    try {
+      const controller = new AbortController();
+      const added: string[] = [];
+      const removed: string[] = [];
+      const add = controller.signal.addEventListener.bind(controller.signal);
+      const remove = controller.signal.removeEventListener.bind(controller.signal);
+
+      controller.signal.addEventListener = ((type: string, ...rest: [never]) => {
+        added.push(type);
+        add(type, ...rest);
+      }) as typeof add;
+      controller.signal.removeEventListener = ((type: string, ...rest: [never]) => {
+        removed.push(type);
+        remove(type, ...rest);
+      }) as typeof remove;
+
+      // 1. the tool runs, and the run's abort reaches it
+      const seen: AbortSignal[] = [];
+      const first = scriptedClient([[callEvent("read")], []]);
+      const ran = await collect(
+        first.client,
+        [
+          tool("read", async (_call, context) => {
+            seen.push(context.signal as AbortSignal);
+
+            return { content: "ok" };
+          }),
+        ],
+        undefined,
+        controller.signal,
+      );
+
+      expect(results(ran)).toMatchObject([{ result: { content: "ok" } }]);
+      expect(added.length).toBe(removed.length); // no listener is left on the run signal
+
+      const second = scriptedClient([[callEvent("hang")], []]);
+      const stopped = collect(
+        second.client,
+        [
+          tool("hang", (_call, context) => {
+            seen.push(context.signal as AbortSignal);
+            setTimeout(() => controller.abort(), 5);
+
+            return new Promise<ToolResult>(() => {});
+          }),
+        ],
+        undefined,
+        controller.signal,
+      );
+
+      expect(last(await stopped)).toMatchObject({ reason: "aborted" });
+      expect(seen[1].aborted).toBe(true);
+
+      // 2. a timeout aborts only the call's own signal
+      const runSignal = new AbortController();
+      const third = scriptedClient([[callEvent("hang")], []]);
+
+      await collect(
+        third.client,
+        [
+          tool("hang", (_call, context) => {
+            seen.push(context.signal as AbortSignal);
+
+            return new Promise<ToolResult>(() => {});
+          }),
+        ],
+        { toolTimeoutMs: () => 20 },
+        runSignal.signal,
+      );
+      expect(seen[2].aborted).toBe(true);
+      expect(runSignal.signal.aborted).toBe(false);
+
+      // 3. a run signal that is already aborted ends the run without running the tool
+      const already = AbortSignal.abort();
+      const fourth = scriptedClient([[callEvent("read")], []]);
+      const calls: string[] = [];
+      const ended = await collect(
+        fourth.client,
+        [tool("read", async () => (calls.push("read"), { content: "x" }))],
+        undefined,
+        already,
+      );
+
+      expect(calls).toEqual([]);
+      expect(last(ended)).toMatchObject({ reason: "aborted" });
+    } finally {
+      AbortSignal.any = original;
+    }
+  });
+
+  it("keeps the result of a tool that finishes many awaits after the abort", async () => {
+    const controller = new AbortController();
+    const { client } = scriptedClient([[callEvent("slowish")], []]);
+    const events = await collect(
+      client,
+      [
+        tool("slowish", async () => {
+          controller.abort();
+
+          for (let i = 0; i < 25; i++) await Promise.resolve();
+
+          return { content: "finished anyway" };
+        }),
+      ],
+      undefined,
+      controller.signal,
+    );
+
+    expect(results(events)).toMatchObject([{ result: { content: "finished anyway" }, skipped: false }]);
+  });
+
+  it("gives a tool the limit its name is given", async () => {
+    const limits: string[] = [];
+    const { client } = scriptedClient([[callEvent("read")], []]);
+
+    await collect(client, [tool("read")], {
+      toolTimeoutMs: (call) => {
+        limits.push(call.function.name);
+
+        return 1000;
+      },
+    });
+    expect(limits).toEqual(["read"]);
   });
 
   it("keeps the partial output when the signal aborts mid-stream", async () => {

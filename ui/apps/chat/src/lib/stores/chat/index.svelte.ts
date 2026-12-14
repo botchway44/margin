@@ -1147,6 +1147,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		this.clearChatStreaming(convId);
 		this.processing.setState(convId, null);
 		this.clearPendingMessage(convId);
+		// a message queued while the run was going is not wanted any more: the next message starts a new flow
+		agenticStore.clearSteeringMessage(convId);
 	}
 
 	async streamChatCompletion(

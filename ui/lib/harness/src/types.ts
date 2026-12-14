@@ -53,6 +53,11 @@ export interface ToolContext {
   signal?: AbortSignal;
   /** Report the output so far of a tool that streams. Each call replaces the previous content. */
   update(content: string): void;
+  /**
+   * Stop the clock of the call's time limit, e.g. while it waits for the person to approve it. Call the returned
+   * function to start the clock again from zero.
+   */
+  pauseTimeout(): () => void;
 }
 
 export interface ToolResult {
@@ -69,7 +74,7 @@ export interface ToolResult {
 
 export interface Tool {
   definition: ToolDefinition;
-  /** Run the call. Reject with an AbortError to end the run, with any other error to report it to the model. */
+  /** Run the call. Reject with an AbortError to end the run, with any other error to report it to the model. The loop stops waiting on abort or after the call's time limit even if this never settles. */
   execute(call: ToolCall, context: ToolContext): Promise<ToolResult>;
 }
 
@@ -198,6 +203,11 @@ export interface RunOptions {
    * not run yet get a result that says so. Use `signal` to stop at once.
    */
   interrupted?: () => boolean;
+  /**
+   * How long a tool call may take before the loop stops waiting for it, answers the model with an error and goes on.
+   * Default: 120 000 ms. A tool that ignores the signal cannot hold the run any longer than this, or past an abort.
+   */
+  toolTimeoutMs?: (call: ToolCall) => number;
 }
 
 /**

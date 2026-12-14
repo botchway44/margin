@@ -155,6 +155,7 @@ import {
 } from '#lib/utils/signed-in-access.ts';
 import { TASK_TOOLS, type TaskToolName } from '#lib/utils/task-tool.ts';
 import { approvalPlan, normalizeApproval } from '#lib/utils/tool-approval.ts';
+import { toolTimeoutMs } from '#lib/utils/tool-timeout.ts';
 import { WEB_TOOLS, type WebToolName } from '#lib/utils/web-tool.ts';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { toast } from 'svelte-sonner';
@@ -836,7 +837,9 @@ class AgenticStore {
 				await new Promise((r) => setTimeout(r, 0));
 
 				return shouldContinue;
-			}
+			},
+			toolTimeoutMs: (call) =>
+				toolTimeoutMs(call.function.name, toolsStore.getToolSource(call.function.name))
 		});
 
 		let totalToolCallCount = 0;
@@ -1187,16 +1190,23 @@ class AgenticStore {
 			if (outside)
 				logEvent('tool.outside_auto', conversationId, { paths: outside.paths, tool: toolName });
 		} else {
-			permission = await this.gates.requestPermission(
-				conversationId,
-				toolName,
-				serverLabel,
-				toolCall.id,
-				context.signal,
-				plan === 'outside-card' ? (outside ?? undefined) : undefined,
-				connectorCall?.action === 'ask' || unfencedShell,
-				signedIn && connectorCall?.action === 'ask' ? signedIn : undefined
-			);
+			// the person deciding is not the tool being slow: the call's time limit waits
+			const resumeClock = context.pauseTimeout();
+
+			try {
+				permission = await this.gates.requestPermission(
+					conversationId,
+					toolName,
+					serverLabel,
+					toolCall.id,
+					context.signal,
+					plan === 'outside-card' ? (outside ?? undefined) : undefined,
+					connectorCall?.action === 'ask' || unfencedShell,
+					signedIn && connectorCall?.action === 'ask' ? signedIn : undefined
+				);
+			} finally {
+				resumeClock();
+			}
 
 			if (signedIn && connectorCall?.action === 'ask') {
 				logEvent(
@@ -1232,7 +1242,10 @@ class AgenticStore {
 						const sites = this.chatGrantsFor(conversationId) ?? new SvelteSet<string>();
 
 						sites.add(chatGrantKey(signedIn.host));
-						this.signedInChatGrants.set(conversationId, { epoch: connectorPermissions.codeEpoch, sites });
+						this.signedInChatGrants.set(conversationId, {
+							epoch: connectorPermissions.codeEpoch,
+							sites
+						});
 						signedInHow = 'chat';
 					}
 				} else if (permission === ToolPermissionDecision.ALWAYS) {
