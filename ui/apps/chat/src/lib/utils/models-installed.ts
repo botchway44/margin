@@ -127,7 +127,7 @@ export const IN_USE_WORDS = 'In use';
 export function fitWords(band: FitBand | null): string {
 	if (band === 'good') return 'Fits this Mac';
 
-	if (band === 'tight') return 'Tight fit: replies may be slow';
+	if (band === 'tight') return 'Tight: replies may be slow';
 
 	if (band === 'too-big') return 'Needs more memory than this Mac has';
 

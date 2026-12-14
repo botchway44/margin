@@ -1,7 +1,7 @@
 """GET /api/models: what is installed on this Mac and which model is running; POST /api/models/delete (docs/plans/change-model.md 3.9; later slices add the other POSTs).
 
 `{active, installed: [entry...], summary, switch}`:
-- `installed`: the entries of models.json (models_installed.py), each `{id, label, source, files, bytes, verified, drafter?, vision?}`.
+- `installed`: the entries of models.json (models_installed.py), each `{id, label, source, files, bytes, verified, drafter?, vision?, band}` (`band`: good, tight or too-big for this Mac's memory, null when it cannot be read; models_fit.py).
 - `active`: `{id, model, drafter, vision, chosen}` for the model run.sh last started (it writes active-model.json just before llama-server), matched by file name; null when
   nothing is recorded yet. The store never infers it from a port. `chosen` is true when server.env's MODEL_FILE names it (the person chose it), false when run.sh found it.
 - `summary`: `{file, present}` for the one global summary model, or null when none is set.
@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import model_env, models_delete, models_migrate
+from . import model_env, models_delete, models_fit, models_migrate
 from .downloads_api import DownloadManager
 from .firstrun_state import FirstRun, safe_name
 from .models_installed import Entry, Manifest
@@ -56,7 +56,7 @@ def get(data_dir: Path, parts: list[str]) -> tuple[int, dict]:
     summary = model_env.read_keys(env, ("SUMMARY_FILE",)).get("SUMMARY_FILE")
     return 200, {
         "active": _active(data_dir, installed, env),
-        "installed": installed,
+        "installed": models_fit.annotate(installed, models_fit.ram_bytes()),
         "summary": {"file": summary, "present": (data_dir / "models-summary" / summary).is_file()} if summary and safe_name(summary) else None,
         "switch": None,
     }

@@ -108,7 +108,7 @@ If you already have a chat model as a `.gguf` file (for example from LM Studio),
 
 ### See and delete your models later
 
-Open **Models** in the sidebar (Shift-Command-M). It lists the models on your Mac with their size, how well each fits your Mac's memory ("Fits this Mac", "Tight fit: replies may be slow", "Too big for this Mac") and which one is **In use**. Open one to see its details. **Delete** frees its disk space after you confirm. The model Margin is using cannot be deleted: the page says "This is the model Margin is using. Switch to another one first." Deleting a model you chose yourself ("Your own file") removes only Margin's link; your file stays where it is. On a phone-sized window the sidebar lists chats only: reach Models from **Systems > Change model**, from the notice on Home, or by tapping the model name in a chat.
+Open **Models** in the sidebar (Shift-Command-M). It lists the models on your Mac with their size, how well each fits your Mac's memory ("Fits this Mac", "Tight: replies may be slow", "Needs more memory than this Mac has") and which one is **In use**. Open one to see its details. **Delete** frees its disk space after you confirm. The model Margin is using cannot be deleted: the page says "This is the model Margin is using. Switch to another one first." Deleting a model you chose yourself ("Your own file") removes only Margin's link; your file stays where it is. On a phone-sized window the sidebar lists chats only: reach Models from **Systems > Change model**, from the notice on Home, or by tapping the model name in a chat.
 
 ## 5. Quit and uninstall
 

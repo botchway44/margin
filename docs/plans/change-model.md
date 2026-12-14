@@ -81,7 +81,7 @@ This plan replaces section 5 of [zero-setup-first-run.md](zero-setup-first-run.m
 ### 3.4 Fit: three bands, the same in both languages
 
 - **Good fit:** `fits()` as today (bytes at most 55% of RAM). Only these can be the suggestion.
-- **Tight:** bytes plus `CACHE_ALLOWANCE` at most **70%** of RAM. These can be chosen and used, and the row line says "Tight fit: replies may be slow."
+- **Tight:** bytes plus `CACHE_ALLOWANCE` at most **70%** of RAM. These can be chosen and used, and the row line says "Tight: replies may be slow."
 - **Too big:** above that. The model can be neither downloaded nor switched to. The row line says "Needs more memory than this Mac has."
 - On a 48 GiB Mac, the owner's Qwen4 (32.9 GB) is Tight (limit 36.1 GB), so it stays usable. Without this band the new screens would refuse the model the owner uses every day. See owner question Q1.
 - The disk check is unchanged: what is still to download plus 2 GB (`has_room`).

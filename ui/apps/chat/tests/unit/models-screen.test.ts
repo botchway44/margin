@@ -65,7 +65,7 @@ describe('the words on the rows', () => {
 	const [qwen, gemma, own] = parseInstalledModels(REAL)?.installed ?? [];
 
 	it('gives one short line: size, how it fits this Mac, where it came from', () => {
-		expect(modelLine(qwen)).toBe('32.9 GB · Tight fit: replies may be slow · Found on this Mac');
+		expect(modelLine(qwen)).toBe('32.9 GB · Tight: replies may be slow · Found on this Mac');
 		expect(modelLine(gemma)).toBe('8.1 GB · Fits this Mac');
 		expect(modelLine(own)).toBe('2.5 GB · Your own file');
 	});
