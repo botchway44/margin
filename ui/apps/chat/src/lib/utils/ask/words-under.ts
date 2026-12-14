@@ -31,6 +31,41 @@ function wordEdge(point: { node: Node; offset: number }, toward: 'start' | 'end'
 	return { node: point.node, offset: at };
 }
 
+const CELL = 'td,th';
+const cellOf = (node: Node): Element | null => (node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement)?.closest(CELL) ?? null;
+
+/**
+ * A box that starts in one table cell and ends in another: the words of the cells whose own rectangles meet the box, one cell after another, and not every cell
+ * between the two corners in page order (a narrow box down the third column of a table would otherwise read the first two columns of the rows between). Null when
+ * the corners are not in two cells of one table, or no cell's words could be read.
+ */
+function cellsUnder(first: Node, last: Node, screen: { bottom: number; left: number; right: number; top: number }, selection: Selection, doc: Document): AskRange | null {
+	const a = cellOf(first);
+	const b = cellOf(last);
+	const table = a?.closest('table');
+
+	if (!a || !b || a === b || !table || b.closest('table') !== table) return null;
+
+	const hit = [...table.querySelectorAll(CELL)].filter((cell) => {
+		const r = cell.getBoundingClientRect();
+
+		return cell.closest('table') === table && r.right > screen.left + INSET && r.left < screen.right - INSET && r.bottom > screen.top + INSET && r.top < screen.bottom - INSET;
+	});
+	const read: AskRange[] = [];
+
+	for (const cell of hit) {
+		selection.selectAllChildren(cell);
+
+		const found = askRangeFromSelection(selection, doc);
+
+		if (found.ok && found.range.quoted.trim()) read.push(found.range);
+	}
+
+	if (read.length === 0) return null;
+
+	return { ...read[0], end: Math.max(...read.map((r) => r.end)), quoted: read.map((r) => r.quoted).join('\n'), start: Math.min(...read.map((r) => r.start)) };
+}
+
 /** The words under `box` (a box of the picture of `region`), or null. `shield` is the layer over the page, hidden while this reads. */
 export function wordsUnder(box: AskBox, region: PanelRegion, shield: HTMLElement | null, doc: Document = document): AskRange | null {
 	const screen = boxOnScreen(box, region);
@@ -49,6 +84,9 @@ export function wordsUnder(box: AskBox, region: PanelRegion, shield: HTMLElement
 
 		const first = wordEdge(from, 'start');
 		const last = wordEdge(to, 'end');
+		const cells = cellsUnder(first.node, last.node, screen, selection, doc);
+
+		if (cells) return cells;
 
 		selection.setBaseAndExtent(first.node, first.offset, last.node, last.offset);
 

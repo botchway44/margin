@@ -11,7 +11,7 @@ export const ASK_DOCX = {
 	MAX_COLUMNS: 64,
 	/** nesting of tables in tables, content controls and the like: real files stay under ten */
 	MAX_DEPTH: 40,
-	/** elements in word/document.xml, counted before the browser builds them (a 100-page report has about 100,000) */
+	/** elements (opening tags) in word/document.xml, counted before the browser builds them (a 100-page report has about 100,000) */
 	MAX_ELEMENTS: 400_000,
 	/** parts in the zip (a real document has about fifteen; pictures and fonts make a few hundred) */
 	MAX_ENTRIES: 2000,

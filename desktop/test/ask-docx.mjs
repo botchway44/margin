@@ -82,6 +82,10 @@ try {
 	await page.evaluate((u) => fetch(`${u}/control`, { mode: 'no-cors' }).catch(() => undefined), CANARY);
 	await page.waitForTimeout(500);
 	check(`control: the page itself reaching the canary is counted (${canaryHits.length} hit, ${outside.length} seen by the page)`, canaryHits.includes('/control') && outside.some((u) => u.endsWith('/control')));
+	// the same for a picture: an <img> from the canary (a picture in a Word file would be loaded this way), so "0 requests" for the hostile file's picture is not just a policy that stops every <img>
+	await page.evaluate((u) => new Promise((done) => { const i = new Image(); i.onload = i.onerror = () => done(); i.src = `${u}/img-control`; setTimeout(done, 3000); }), CANARY);
+	await page.waitForTimeout(300);
+	check(`control: an <img> reaching the canary is counted too (${canaryHits.includes('/img-control') ? 'seen' : 'not seen'} by the server, ${outside.some((u) => u.endsWith('/img-control')) ? 'seen' : 'not seen'} by the page)`, canaryHits.includes('/img-control') && outside.some((u) => u.endsWith('/img-control')));
 	canaryHits.length = 0;
 	outside.length = 0;
 
@@ -208,7 +212,7 @@ try {
 		await box.click();
 		await page.keyboard.type('Which of these is wrong?');
 		const sendReady = await page.waitForFunction(() => !document.querySelector('button[type=submit]')?.disabled, null, { timeout: 8000 }).then(() => true, () => false);
-		if (!sendReady) { blocked.push(`${width}: Send, the request body and the sent cards`); console.log(`BLOCKED ${width}: Send is off in this harness (the scripted model is "not available"); the request-body checks did not run`); continue; }
+		if (!sendReady) { blocked.push(`${width}: Send, the request body and the sent cards`); console.log(`BLOCKED ${width}: Send is off in this harness (the scripted model is "not available"); the request-body checks did not run`); check(`${width}: Send was available, so the request-body checks ran (a blocked Send fails the run)`, false); continue; }
 		await page.locator('button[type=submit]').click();
 		for (let t = 0; t < 40 && completions.length === calledBefore; t++) await page.waitForTimeout(250);
 		const body = completions[completions.length - 1] ?? {};
@@ -335,4 +339,4 @@ try {
 }
 console.log(`${blocked.length} BLOCKED: ${blocked.join('; ')}`);
 console.log(`${results.filter(Boolean).length}/${results.length} checks passed (store data: ${path.basename(path.dirname(DATA))})`);
-process.exit(results.every(Boolean) ? 0 : 1);
+process.exit(results.every(Boolean) && blocked.length === 0 ? 0 : 1);

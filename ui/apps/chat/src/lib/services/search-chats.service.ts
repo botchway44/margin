@@ -109,7 +109,8 @@ async function findHits(
 	words: string,
 	convIds: string[] | null,
 	range: SearchChatsTimeRange | undefined,
-	askingId: string
+	askingId: string,
+	signal?: AbortSignal
 ): Promise<SearchChatsHit[]> {
 	const query = new URLSearchParams({ limit: String(FIND_LIMIT), q: words, scope: askingId });
 
@@ -119,7 +120,7 @@ async function findHits(
 
 	if (range?.to !== undefined) query.set('to', String(range.to));
 
-	const response = await readOk(`${STORE_URL}/api/search/messages?${query}`);
+	const response = await readOk(`${STORE_URL}/api/search/messages?${query}`, signal);
 
 	return toHits(await response.json());
 }
@@ -128,9 +129,13 @@ export class SearchChatsService {
 	/** `currentConversationId` is hidden from results unless the model sets include_current. It also names the workspace the search may look in. */
 	static async executeTool(
 		args: Record<string, unknown>,
-		currentConversationId?: string
+		currentConversationId?: string,
+		/** the run's own signal: a stopped run stops the store request, and no read starts after it (an AbortError is thrown, as for every other tool) */
+		signal?: AbortSignal
 	): Promise<ToolExecutionResult> {
 		try {
+			signal?.throwIfAborted();
+
 			const params = parseSearchChatsParams(args);
 
 			// no asking chat, no workspace to look in: nothing is searched (never "every chat")
@@ -138,12 +143,18 @@ export class SearchChatsService {
 				return { content: 'Error: search_chats needs an open chat.', isError: true };
 
 			const scope = await loadWorkspaceChats(currentConversationId);
+
+			signal?.throwIfAborted();
+
 			const scopeIds = scope.map((c) => c.id);
 			const loader = {
 				find: (words: string, convIds: string[] | null, range?: SearchChatsTimeRange) =>
-					findHits(words, convIds, range, currentConversationId),
-				messages: (convIds: string[] | null, range?: SearchChatsTimeRange) =>
-					loadMessages(convIds ? convIds.filter((id) => scopeIds.includes(id)) : scopeIds, range)
+					findHits(words, convIds, range, currentConversationId, signal),
+				messages: (convIds: string[] | null, range?: SearchChatsTimeRange) => {
+					signal?.throwIfAborted();
+
+					return loadMessages(convIds ? convIds.filter((id) => scopeIds.includes(id)) : scopeIds, range);
+				}
 			};
 			const content = await searchChats(
 				narrow(scope, params.byConvIds),

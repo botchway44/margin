@@ -5,7 +5,7 @@
 
 import { PDF_RENDERING } from '#lib/constants/index.ts';
 import { MimeTypeApplication, MimeTypeImage } from '#lib/enums/index.ts';
-import { clampPdfDpi, pdfDpiToScale } from '#lib/utils/pdf-dpi.ts';
+import { cappedPdfScale, clampPdfDpi, pdfDpiToScale } from '#lib/utils/pdf-dpi.ts';
 import { hardenedPdfOptions } from '#lib/utils/pdf-options.ts';
 import { browser } from '$app/env';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
@@ -88,14 +88,16 @@ export async function convertPDFToText(file: File): Promise<string> {
 }
 
 /**
- * Convert PDF pages to PNG images as data URLs
+ * Convert PDF pages to PNG images as data URLs, one page at a time and no more than `maxPages` of them (a 10,000-page PDF cannot ask for 10,000 canvases);
+ * a page that would be more than PDF_RENDERING.MAX_IMAGE_PIXELS is drawn smaller. `onCapped(total, shown)` is called when pages were left out.
  * @param file - The PDF file to convert
  * @param dpi - Rendering DPI (default: 108, the scale the app shipped with)
  * @returns Promise resolving to array of PNG data URLs
  */
 export async function convertPDFToImage(
 	file: File,
-	dpi: number = PDF_RENDERING.DEFAULT_DPI
+	dpi: number = PDF_RENDERING.DEFAULT_DPI,
+	options: { maxPages?: number; maxTotalChars?: number; onCapped?: (total: number, shown: number) => void } = {}
 ): Promise<string[]> {
 	if (!browser) {
 		throw new Error('PDF processing is only available in the browser');
@@ -104,36 +106,53 @@ export async function convertPDFToImage(
 	try {
 		const [pdfjs, buffer] = await Promise.all([loadPdfjs(), getFileAsBuffer(file)]);
 		const doc = await pdfjs.getDocument(hardenedPdfOptions(buffer)).promise;
-		const pages: Promise<string>[] = [];
-		const scale = pdfDpiToScale(clampPdfDpi(dpi));
 
-		for (let i = 1; i <= doc.numPages; i++) {
-			const page = await doc.getPage(i);
-			const viewport = page.getViewport({ scale });
-			const canvas = document.createElement('canvas');
-			const ctx = canvas.getContext('2d');
+		try {
+			const images: string[] = [];
 
-			canvas.width = viewport.width;
-			canvas.height = viewport.height;
+			let chars = 0;
+			let budgetStop = false;
 
-			if (!ctx) {
-				throw new Error('Failed to get 2D context from canvas');
+			const scale = pdfDpiToScale(clampPdfDpi(dpi));
+			const shown = Math.min(doc.numPages, options.maxPages ?? PDF_RENDERING.MAX_IMAGE_PAGES);
+
+			for (let i = 1; i <= shown; i++) {
+				const page = await doc.getPage(i);
+				const one = page.getViewport({ scale: 1 });
+				const viewport = page.getViewport({ scale: cappedPdfScale(scale, one.width, one.height) });
+				const canvas = document.createElement('canvas');
+				const ctx = canvas.getContext('2d');
+
+				canvas.width = viewport.width;
+				canvas.height = viewport.height;
+
+				if (!ctx) {
+					throw new Error('Failed to get 2D context from canvas');
+				}
+
+				await page.render({ canvas: canvas, canvasContext: ctx, viewport: viewport }).promise;
+				const url = canvas.toDataURL(MimeTypeImage.PNG);
+
+				// the pages together stay under a budget too (50 pages of 36 MP could be gigabytes of text); the first page is always kept
+				if (images.length > 0 && chars + url.length > (options.maxTotalChars ?? PDF_RENDERING.MAX_IMAGE_TOTAL_CHARS)) {
+					canvas.width = canvas.height = 0;
+					budgetStop = true;
+
+					break;
+				}
+
+				chars += url.length;
+				images.push(url);
+				// the canvas is not kept: its memory is given back before the next page
+				canvas.width = canvas.height = 0;
 			}
 
-			const task = page.render({
-				canvas: canvas,
-				canvasContext: ctx,
-				viewport: viewport
-			});
+			if (budgetStop || shown < doc.numPages) options.onCapped?.(doc.numPages, images.length);
 
-			pages.push(
-				task.promise.then(() => {
-					return canvas.toDataURL(MimeTypeImage.PNG);
-				})
-			);
+			return images;
+		} finally {
+			void doc.destroy();
 		}
-
-		return await Promise.all(pages).finally(() => void doc.destroy());
 	} catch (error) {
 		console.error('Error converting PDF to images:', error);
 

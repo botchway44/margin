@@ -72,7 +72,15 @@ function createCapture(getWindow) {
 			busy = true;
 
 			try {
+				const content = win.getContentSize();
 				const image = await win.webContents.capturePage(region);
+
+				// the zoom or the window's size changed while the picture was being made: it is of another place than the one measured, so it is not given
+				const again = win.webContents.getZoomFactor();
+				const now = win.getContentSize();
+
+				if ((Number.isFinite(again) && again > 0 ? again : 1) !== scale || now[0] !== content[0] || now[1] !== content[1]) return { ok: false, error: 'the window changed while the picture was taken' };
+
 				const size = image.getSize();
 
 				return { ok: true, url: `data:image/png;base64,${image.toPNG().toString('base64')}`, width: size.width, height: size.height };

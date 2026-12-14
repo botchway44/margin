@@ -100,7 +100,7 @@ try {
 	check('a tab driven by chat B saves into chat B', fs.existsSync(path.join(chatDl(B), 'report.csv')) && ls(chatDl(A)).filter((n) => n.startsWith('report')).length === 2);
 	// no chat drove this tab: the app's own folder
 	const lone = await run('open', { url: base + '/' });
-	// (Chromium sometimes holds back a download that follows several others from the same page: a second click is what a person would do)
+	// (a click sent to a tab that was only just shown can be lost, board C-366: the person would click again, so the spec retries)
 	for (let attempt = 0; attempt < 3 && !fs.existsSync(path.join(DATA, 'browser-downloads', 'report.csv')); attempt++) {
 		await run('click', { tab: lone.tab, ref: await ref(lone.tab, 'Download csv') });
 		for (let k = 0; k < 24 && !fs.existsSync(path.join(DATA, 'browser-downloads', 'report.csv')); k++) await new Promise((r2) => setTimeout(r2, 250));

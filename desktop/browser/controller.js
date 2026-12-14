@@ -14,7 +14,6 @@ const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipb
 const { spawn } = require('node:child_process');
 const logins = require('./logins');
 const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText } = require('./host-guard');
-const { pinWordsOf } = require('./pin-words');
 const { chatFor, createDownloads } = require('./downloads');
 const { createAsk, createAskScript, pictureCssSize, tabIdentity, wholePageClip } = require('./ask');
 const dns = require('node:dns').promises;
@@ -450,7 +449,8 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		});
 		// the system's own right-click menu, with the page's own actions in it
 		wc.on('context-menu', async (_event, params) => {
-			const asked = params.selectionText && !hidden ? await ask.menuWords(wc, params) : null; // the browser's own copy of the selection, never on a password page
+			const clear = params.selectionText && !hidden ? await ask.clearToRead(wc) : false; // ONE password probe for the Ask and the Pin items
+			const asked = clear ? await ask.menuWords(wc, params, clear) : null; // the browser's own copy of the selection, never on a password page
 
 			if (wc.isDestroyed()) return;
 			const menu = new Menu();
@@ -466,7 +466,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			// "Pin selected words" (docs/plans/pins.md, pin from the Browser): only the words the person selected, with the page's address and title. It is a
 			// press by the person, never made by the page or the model, and a hidden tab (a scheduled job's) has no menu.
 			if (params.selectionText && !hidden) {
-				const words = pinWordsOf(params.selectionText, wc.getURL(), wc.getTitle());
+				const words = await ask.pinWords(wc, params, clear); // the same password probe as the Ask items
 
 				if (words) add({ label: 'Pin Selected Words', click: () => onPinWords(words) });
 			}

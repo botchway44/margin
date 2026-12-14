@@ -118,6 +118,8 @@
 
 		return () => {
 			if (loaded) URL.revokeObjectURL(loaded.url);
+
+			surface.close?.();
 		};
 	});
 
