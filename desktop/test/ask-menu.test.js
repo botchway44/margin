@@ -13,11 +13,26 @@ test('the Edit menu has Ask About Selection with Cmd/Ctrl+Shift+A', () => {
 	assert.match(main, /accelerator: 'CmdOrCtrl\+Shift\+A'/);
 });
 
-test('the menu click tells only the chat window', () => {
-	assert.match(main, /win\.webContents\.send\('ask:shortcut'\)/);
-	assert.ok(!/BrowserWindow\.getAllWindows\(\)[^;]*ask:shortcut/.test(main));
+test('the menu click asks the browser controller first (a focused live page swallows keys), and only the chat window is ever told', () => {
+	assert.match(main, /label: 'Ask About Selection'[^\n]*agentBrowser\.menu\.askSelection\(\)/);
+	assert.match(main, /onAskShortcut: \(\) => win && !win\.isDestroyed\(\) && win\.webContents\.send\('ask:shortcut'\)/);
+	assert.match(main, /onAskWords: \(payload\) => win && !win\.isDestroyed\(\) && win\.webContents\.send\('ask:words', payload\)/);
+	assert.ok(!/BrowserWindow\.getAllWindows\(\)[^;]*ask:(shortcut|words)/.test(main));
+});
+
+test('the controller has three one-line routes to ask.js', () => {
+	const controller = fs.readFileSync(path.resolve(__dirname, '../browser/controller.js'), 'utf8');
+
+	assert.match(controller, /require\('\.\/ask'\)/);
+	assert.match(controller, /action === 'askSelection'\) return ask\.askSelection\(args\)/);
+	assert.match(controller, /askSelection: \(\) => ask\.shortcut\(\)/);
+	assert.match(controller, /ask\.menuWords\(wc, params\)/);
 });
 
 test('the preload exposes onAskShortcut and nothing carries the selection through it', () => {
 	assert.match(preload, /onAskShortcut: \(callback\) => ipcRenderer\.on\('ask:shortcut', \(\) => callback\(\)\)/);
+});
+
+test('the preload exposes onAskWords for the chat page only, as onPinWords is', () => {
+	assert.match(preload, /onAskWords: \(callback\) => ipcRenderer\.on\('ask:words', \(_event, words\) => callback\(words\)\)/);
 });

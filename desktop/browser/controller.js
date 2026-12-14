@@ -15,6 +15,7 @@ const { spawn } = require('node:child_process');
 const logins = require('./logins');
 const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText } = require('./host-guard');
 const { pinWordsOf } = require('./pin-words');
+const { createAsk } = require('./ask');
 const dns = require('node:dns').promises;
 const fs = require('node:fs');
 const net = require('node:net');
@@ -138,12 +139,14 @@ async function urlAllowed(raw) {
 
 // ---- the controller ----------------------------------------------------------------------------------
 
-function createBrowserController({ parent = () => null, onLog = () => {}, onWantPanel = () => {}, onPinWords = () => {}, sessionFor = null } = {}) {
+function createBrowserController({ parent = () => null, onLog = () => {}, onWantPanel = () => {}, onPinWords = () => {}, onAskWords = () => {}, onAskShortcut = () => {}, sessionFor = null } = {}) {
 	let win = null;
 	let bar = null;
 	const tabs = new Map(); // id -> { id, view }
 	let nextId = 1;
 	let active = null;
+	// Ask about the live page (ask.js): the person's selection, the right-click item and the menu key; the password rule is in there
+	const ask = createAsk({ active: () => (active && tabs.get(active) ? { hidden: tabs.get(active).hidden, wc: tabs.get(active).view.webContents } : null), onShortcut: onAskShortcut, onWords: onAskWords, script });
 	let paused = false; // the person has taken over: the model's actions are refused
 	let lastPopup = 0;
 
@@ -426,7 +429,10 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			return { action: 'deny' };
 		});
 		// the system's own right-click menu, with the page's own actions in it
-		wc.on('context-menu', (_event, params) => {
+		wc.on('context-menu', async (_event, params) => {
+			const asked = params.selectionText && !hidden ? await ask.menuWords(wc, params) : null; // the browser's own copy of the selection, never on a password page
+
+			if (wc.isDestroyed()) return;
 			const menu = new Menu();
 			const add = (item) => menu.append(new MenuItem(item));
 
@@ -444,6 +450,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 				if (words) add({ label: 'Pin Selected Words', click: () => onPinWords(words) });
 			}
+			if (asked) add({ label: 'Ask About Selected Words', click: () => onAskWords({ ok: true, ...asked }) });
 			if (params.isEditable) add({ role: 'paste' });
 			if (params.mediaType === 'image') add({ label: 'Copy Image Address', click: () => clipboard.writeText(params.srcURL) });
 			if (menu.items.length) add({ type: 'separator' });
@@ -716,6 +723,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (action === 'markupCapture') return markupCapture(args);
 		if (action === 'marksContext') return marksContext(args);
 		if (action === 'markupRelease') return markupRelease();
+		if (action === 'askSelection') return ask.askSelection(args);
 		if (action === 'go') {
 			// the person typed an address in the side panel: load it in the tab they are looking at
 			const url = String(args.url ?? '');
@@ -896,7 +904,8 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			ensureWindow(true);
 			win.show();
 		},
-		focused: () => Boolean(win && !win.isDestroyed() && win.isFocused())
+		focused: () => Boolean(win && !win.isDestroyed() && win.isFocused()),
+		askSelection: () => ask.shortcut()
 	};
 
 	nativeTheme.themeSource = 'system';

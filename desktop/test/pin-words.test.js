@@ -22,3 +22,11 @@ test('a page cannot make the words longer than a pin keeps, and a missing title 
 	assert.equal(words.text.length, 4000);
 	assert.equal(words.title, '');
 });
+
+test('one checker for pins and asks: pageWordsOf is the same rule', () => {
+	const { pageWordsOf } = require('../browser/pin-words');
+
+	assert.deepEqual(pageWordsOf('  words ', 'https://example.com/a', 'T'), pinWordsOf('  words ', 'https://example.com/a', 'T'));
+	assert.equal(pageWordsOf('words', 'file:///etc/passwd', 't'), null);
+	assert.equal(pageWordsOf('w'.repeat(9000), 'https://example.com', 't').text.length, 4000);
+});

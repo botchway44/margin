@@ -8,6 +8,9 @@
 //   probe          whether a password box is on the page, and the page size in CSS pixels (Mark up asks this BEFORE it takes a picture)
 //   context <arg>  Mark up: for each mark ({id, kind: point|box, x, y, w, h} in CSS pixels; origin viewport|page) the words under it,
 //                  the page title and address, and the words the person had selected. A page with a password box answers with nothing.
+//                  `max` (default 600, at most 4000) is how many characters of words each mark may give back.
+//   selection      Ask about a selection: ONLY the words the person selected (clipped to 4,000), never the page's own address or title (the
+//                  desktop app takes those from the tab). A page with a password box answers with nothing.
 function (action, arg) {
 	var MAX_ELEMENTS = 80;
 	var MAX_TEXT = 6000;
@@ -131,10 +134,16 @@ function (action, arg) {
 		});
 	}
 
+	if (action === 'selection') {
+		if (hasPassword()) return JSON.stringify({ password: true, text: '' });
+
+		return JSON.stringify({ password: false, text: String(window.getSelection ? window.getSelection().toString() : '').slice(0, 4000) });
+	}
+
 	if (action === 'context') {
 		if (hasPassword()) return JSON.stringify({ password: true, title: '', url: '', selection: '', marks: [] });
 
-		var MAX_WORDS = 600;
+		var MAX_WORDS = Math.max(1, Math.min(4000, Number(arg && arg.max) || 600));
 		var wanted = arg && Array.isArray(arg.marks) ? arg.marks : [];
 		var pageMode = arg && arg.origin === 'page';
 		var startX = window.scrollX;
