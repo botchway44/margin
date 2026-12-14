@@ -187,7 +187,7 @@ function createAsk({ active, pick: runPick = null, script: run, onWords, onShort
 	let pickTab = null; // { wc, was, nonce, pending: Map(id -> { blocks, heading }) }
 
 	const clean = (text, max) => Array.from(String(text).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f​-‏‪-‮⁠-⁤⁦-⁩﻿]/g, '')).slice(0, max).join('');
-	const pickRun = (wc, action, arg) => withTimeout(Promise.resolve().then(() => runPick(wc, action, arg)), timeout);
+	const pickRun = (wc, action, arg) => withTimeout(Promise.resolve().then(() => runPick(wc, action, arg)), action === 'next' ? timeout + PICK_WAIT : timeout); // `next` waits on the person
 
 	function pickTarget() {
 		const tab = active();
@@ -330,7 +330,22 @@ function createAsk({ active, pick: runPick = null, script: run, onWords, onShort
 		} catch {
 			return { ok: false };
 		}
-		for (const id of [...st.pending.keys()]) if (!marks.some((m) => m.id === id)) st.pending.delete(id);
+
+		return { ok: true };
+	}
+
+	/** Take the pending pick back (the person pressed Escape or Cancel in Margin's own bar). */
+	async function pickDrop(args) {
+		const st = pickTab;
+		const id = args && typeof args.id === 'string' ? args.id : '';
+
+		if (!st) return { ok: false };
+		st.pending.delete(id);
+		try {
+			await pickRun(st.wc, 'drop', { id });
+		} catch {
+			return { ok: false };
+		}
 
 		return { ok: true };
 	}
@@ -374,7 +389,7 @@ function createAsk({ active, pick: runPick = null, script: run, onWords, onShort
 		return onWords(await askSelection());
 	}
 
-	return { askSelection, clearToRead, menuWords, pickCommit, pickMarks, pickNext, pickStart, pickStop, pickWhole, pinWords, shortcut, track, mark, changed };
+	return { askSelection, clearToRead, menuWords, pickCommit, pickDrop, pickMarks, pickNext, pickStart, pickStop, pickWhole, pinWords, shortcut, track, mark, changed };
 }
 
 /**

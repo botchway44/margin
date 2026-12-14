@@ -36,7 +36,7 @@ function rig({ password = false, probeFails = false, url, title } = {}) {
 	const pick = async (_wc, action, arg) => {
 		state.layerCalls.push({ action, arg });
 		if (action === 'start') return { ok: true };
-		if (action === 'stop' || action === 'marks') return { ok: true };
+		if (action === 'stop' || action === 'marks' || action === 'drop') return { ok: true };
 		if (action === 'whole') return state.whole ?? { text: 'Heading\nSome words', cut: false };
 		if (action === 'next') return state.layer.length ? state.layer.shift() : { type: 'idle' };
 
@@ -233,5 +233,16 @@ test('stop removes the layer and forgets the picks', async () => {
 	await ask.pickStart();
 	await ask.pickStop();
 	assert.ok(state.layerCalls.some((c) => c.action === 'stop'));
+	assert.equal((await ask.pickCommit({ id: 'N-1' })).ok, false);
+});
+
+test('drop forgets a pending pick and tells the layer', async () => {
+	const { ask, state } = rig();
+
+	await ask.pickStart();
+	state.layer.push(pickEvent());
+	await ask.pickNext();
+	assert.deepEqual(await ask.pickDrop({ id: 'N-1' }), { ok: true });
+	assert.ok(state.layerCalls.some((c) => c.action === 'drop' && c.arg.id === 'N-1'));
 	assert.equal((await ask.pickCommit({ id: 'N-1' })).ok, false);
 });
