@@ -24,6 +24,7 @@
 	import { PICK_COVERED_TEXT, PICK_ENDED_TEXT, PICK_PARTIAL_TEXT, PICK_REFUSAL_TEXT, readPickEvent } from '#lib/utils/ask/pick.ts';
 	import { WEB_REFUSAL_TEXT } from '#lib/utils/ask/web.ts';
 	import { parseLogins, signedInSitesLabel } from '#lib/utils/browser-logins.ts';
+	import { DividerFreeze, type FreezeShot, readFreezeShot } from '#lib/utils/divider-freeze.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
 	import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
@@ -127,8 +128,8 @@
 	 * measured in another window size or zoom (stale) from a current one, and hides the page instead of showing it in the wrong place.
 	 * `force` sends it even if it did not change: that is the heartbeat, and what answers "the window changed under you".
 	 */
-	function place(force = false) {
-		if (!area || sidePanel.covered > 0 || overlayOpen) return;
+	function place(force = false): Promise<boolean> {
+		if (!area || sidePanel.covered > 0 || stepped || overlayOpen) return Promise.resolve(false);
 
 		const r = area.getBoundingClientRect();
 		const top = Math.max(r.top, 0);
@@ -136,23 +137,28 @@
 		const box = { height: Math.max(0, Math.round(bottom - top)), vh: window.innerHeight, vw: window.innerWidth, width: Math.round(r.width), x: Math.round(r.left), y: Math.round(top) };
 		const key = JSON.stringify(box);
 
-		if (!force && key === last) return;
+		if (!force && key === last) return Promise.resolve(true);
 
 		last = key;
+
 		// a refused or failed placement is tried again on the next change, never remembered as done
-		void call('dock', box).then((reply) => { if (reply.ok !== true && last === key) last = ''; });
+		return call('dock', box).then((reply) => {
+			if (reply.ok !== true && last === key) last = '';
+
+			return reply.ok === true;
+		});
 	}
 
 	/** While docked, follow the area on every frame: a scroll, a resize or anything moving the panel moves the page too. */
 	function follow() {
-		place();
+		void place();
 		frame = requestAnimationFrame(follow);
 	}
 
 	/** Anything that can move the area without a frame of ours noticing it (a CSS transition ending, a scroll, the window or zoom changing): measure again now. */
 	const NUDGE = ['resize', 'scroll', 'transitionend', 'animationend', 'visibilitychange', 'focus', 'pageshow'] as const;
 	// after a long time hidden or minimized the rectangle is unchanged, so it would not be sent: these three SAY it again (the desktop app hides the page when it has not heard it for a few seconds)
-	const nudge = (event: Event) => place(event.type === 'visibilitychange' || event.type === 'focus' || event.type === 'pageshow');
+	const nudge = (event: Event) => void place(event.type === 'visibilitychange' || event.type === 'focus' || event.type === 'pageshow');
 
 	async function refresh() {
 		const reply = await call('tabs');
@@ -186,7 +192,7 @@
 
 		note = reply.ok === true ? '' : `It did not open: ${String(reply.error ?? 'no reason was given')}`;
 		await refresh();
-		place(true);
+		void place(true);
 		void countSignIns();
 	}
 
@@ -322,7 +328,7 @@
 
 		endPicking();
 		await call('pickStop');
-		place(true);
+		void place(true);
 	}
 
 	async function pickLoop() {
@@ -466,7 +472,7 @@
 			if (open) {
 				last = '';
 				void call('undock', { keepPick: true });
-			} else place(true);
+			} else void place(true);
 		};
 		const observer = new MutationObserver(check);
 
@@ -491,7 +497,7 @@
 		// the heartbeat: the desktop app hides the page when it has not heard the rectangle for a few seconds, so the rectangle is said again every second (a timer, not a frame: frames stop in a window that is not shown)
 		beat = setInterval(() => place(true), HEARTBEAT_MS);
 		// the chrome grows or shrinks (a note, the Ask menu, a wrapped row) or the area itself resizes: place the page before the next paint, not on a later frame
-		resizes = new ResizeObserver(() => place());
+		resizes = new ResizeObserver(() => void place());
 
 		if (chrome) resizes.observe(chrome);
 
@@ -509,13 +515,71 @@
 	$effect(() => {
 		void sidePanel.width;
 
-		if (sidePanel.covered > 0) {
-			// a dialog, or the divider being dragged: the page (a native view above the whole chat page) steps aside, once
+		if (sidePanel.covered > 0 || stepped) {
+			// a dialog, or the divider being dragged (after its picture was taken): the page (a native view above the whole chat page) steps aside, once
 			if (last !== '') {
 				last = '';
 				void call('undock', { keepPick: true });
 			}
-		} else place(true);
+		} else void place(true);
+	});
+
+	// the divider: a picture of the page stays in its place while it is dragged (C-384, desktop `freezeFrame`)
+	/** the page is off the screen for the length of a divider drag */
+	let stepped = $state(false);
+	/** the picture of the page shown while it is aside, and the tab and address it is of */
+	let pic = $state<(FreezeShot & { tab: number; address: string }) | null>(null);
+
+	async function takePicture(): Promise<FreezeShot | null> {
+		const tab = active;
+
+		if (tab === null) return null;
+
+		const of = { address: current?.url ?? '', tab };
+		const shot = readFreezeShot(await call('freezeFrame', { tab }));
+
+		if (shot) shotOf = of;
+
+		return shot;
+	}
+
+	let shotOf: { tab: number; address: string } | null = null;
+
+	function nextFrame(): Promise<void> {
+		return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+	}
+
+	const divider = new DividerFreeze({
+		// placed (the desktop app answered) and drawn (one frame later): only then does the picture go, so no blank frame lies between them
+		bringBack: async () => {
+			stepped = false;
+			last = '';
+			await place(true);
+			await nextFrame();
+		},
+		capture: takePicture,
+		show: (shot) => (pic = shot && shotOf ? { ...shot, ...shotOf } : null),
+		stepAside: () => (stepped = true)
+	});
+	let wasDragging = false;
+
+	// the divider is held: nothing is asked until the pointer has really moved; a release brings the page back, then the picture goes
+	$effect(() => {
+		const on = sidePanel.dragging;
+		const distance = sidePanel.dragDistance;
+
+		if (on && !wasDragging) divider.down();
+
+		if (on) void divider.move(distance);
+
+		if (!on && wasDragging) void divider.up();
+
+		wasDragging = on;
+	});
+
+	// the page changed under the picture (another tab, another address): the picture would be of the wrong page, so it goes
+	$effect(() => {
+		if (pic && (active !== pic.tab || (current?.url ?? '') !== pic.address)) divider.dropPicture();
 	});
 
 	// the person went to another tab (the agent opened a page, or they picked one): a frozen picture of the old one goes away
@@ -524,6 +588,7 @@
 	});
 
 	onDestroy(() => {
+		divider.destroy();
 		ink.discard();
 
 		if (picking) void call('pickStop'); // the panel closed or changed tab while picking: the layer must not stay on the page
@@ -614,6 +679,13 @@
 	<div bind:this={area} class="relative min-h-0 flex-1" data-testid="live-area">
 		{#if tabs.length === 0}
 			<div class="flex h-full items-center justify-center p-6 text-center text-body-sm text-muted-foreground">Type an address above, or pick a bookmark. I can use this same page when you ask me to.</div>
+		{/if}
+
+		{#if pic}
+			<!-- the page as it was when the divider was grabbed, over the area while the live page is aside (C-384): display only, never kept -->
+			<div aria-hidden="true" class="pointer-events-none absolute inset-0 select-none overflow-hidden bg-background" data-testid="live-freeze-layer">
+				<img style:height="{pic.height}px" style:width="{pic.width}px" alt="" class="absolute top-0 left-0 max-w-none" data-testid="live-freeze" draggable="false" src={pic.url} />
+			</div>
 		{/if}
 
 		{#if frozen}

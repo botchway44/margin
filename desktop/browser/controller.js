@@ -784,6 +784,42 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		return { ok: true, ...(await askScript(wc, 'context', { origin: args.origin === 'page' ? 'page' : 'viewport', marks, max: n(args.max) || undefined })) };
 	}
 
+	// ---- freezeFrame (C-384): a picture of the page on show, so it can stay in the panel while the divider is dragged ----
+	// The chat page asks for it just before the page steps aside. DISPLAY ONLY: the picture goes back to the chat page, is shown in the panel body for the length of the drag and is
+	// never stored, put in a chat or sent to a model. It is person-driven and NOT a tab action, so no tool the model has can reach it (the page sends `report` with every agent call).
+	const FREEZE_LONGEST_SIDE = 1600; // pixels of the longer side
+	const FREEZE_WAIT_MS = Number(process.env.LLAMA_BROWSER_FREEZE_WAIT_MS) || 1000; // (the env override is for the test)
+	const FREEZE_QUALITY = 88;
+
+	async function freezeFrame(args) {
+		const id = active;
+		const t = id && tabs.get(id);
+		const main = parent();
+
+		// refused whenever the page is not on show in the panel on purpose: hidden under a frozen Ask picture, hidden as stale, or taken over by the person
+		if (!t || !dock || frozen || staleHidden || paused || t.view.webContents.isDestroyed()) return { ok: false, reason: 'not shown' };
+		if (args.tab !== undefined && Number(args.tab) !== id) return { ok: false, reason: 'changed' };
+		if (!main || main.isDestroyed() || !main.contentView.children.includes(t.view)) return { ok: false, reason: 'not docked' };
+		if (typeof t.view.getVisible === 'function' && !t.view.getVisible()) return { ok: false, reason: 'not shown' };
+		const bounds = t.view.getBounds();
+
+		if (bounds.width < 1 || bounds.height < 1) return { ok: false, reason: 'not shown' };
+		const wc = t.view.webContents;
+		const address = wc.getURL();
+		let timer;
+		const image = await Promise.race([wc.capturePage().catch(() => null), new Promise((resolve) => { timer = setTimeout(() => resolve(null), FREEZE_WAIT_MS); })]);
+
+		clearTimeout(timer);
+		if (!image || image.isEmpty()) return { ok: false, reason: 'timeout' };
+		// it moved while the picture was taken (another tab, another address, hidden, taken over): the picture would be of something that is not on show
+		if (active !== id || !tabs.get(id) || frozen || staleHidden || paused || wc.isDestroyed() || wc.getURL() !== address) return { ok: false, reason: 'changed' };
+		const size = image.getSize();
+		const longest = Math.max(size.width, size.height);
+		const small = longest > FREEZE_LONGEST_SIDE ? image.resize({ width: Math.max(1, Math.round((size.width * FREEZE_LONGEST_SIDE) / longest)), quality: 'good' }) : image;
+
+		return { ok: true, url: `data:image/jpeg;base64,${small.toJPEG(FREEZE_QUALITY).toString('base64')}`, width: bounds.width, height: bounds.height };
+	}
+
 	function markupRelease() {
 		const was = frozen;
 
@@ -801,7 +837,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	const chatOf = (args) => (typeof args.chat === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(args.chat) ? args.chat : null);
 
 	// what a chat's model is told about downloads: only for a call it made (`report`), and a click is given a moment to start one
-	const QUIET = new Set(['logins', 'signout', 'signout-all', 'dock', 'undock', 'markupCapture', 'marksContext', 'markupRelease', 'askSelection', 'openChat', 'tabs', 'show-tab', 'snapshot', 'screenshot', 'scroll', 'close']);
+	const QUIET = new Set(['logins', 'signout', 'signout-all', 'dock', 'undock', 'markupCapture', 'marksContext', 'markupRelease', 'freezeFrame', 'askSelection', 'openChat', 'tabs', 'show-tab', 'snapshot', 'screenshot', 'scroll', 'close']);
 	const DOWNLOAD_WAIT_MS = Number(process.env.LLAMA_BROWSER_DOWNLOAD_WAIT_MS) || 20_000; // (the env override is for the test)
 
 	async function run(action, args = {}) {
@@ -881,6 +917,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (action === 'markupCapture') return markupCapture(args);
 		if (action === 'marksContext') return marksContext(args);
 		if (action === 'markupRelease') return markupRelease();
+		if (action === 'freezeFrame') return agent || args.report === true ? { ok: false, error: 'not available to the agent' } : freezeFrame(args);
 		if (action === 'askSelection') return ask.askSelection(args);
 		// Pick sections (docs/plans/pick-on-live-page.md): person-driven like Mark up, so they answer while the person has the browser
 		if (action === 'pickStart') return ask.pickStart();
