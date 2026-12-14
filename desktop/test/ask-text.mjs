@@ -199,7 +199,7 @@ try {
 		// ---- Remove all has an Undo
 		await page.getByTestId('ask-remove-all').click();
 		await page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-card]').length === 0, null, { timeout: 5000 });
-		await page.getByRole('button', { name: 'Undo' }).click();
+		await page.locator('[data-sonner-toast]', { hasText: 'Removed all' }).getByRole('button', { name: 'Undo' }).click();
 		await waitCards(2);
 		check(`${width}: Remove all clears them and Undo brings them back in the same order`, (await lines())[0] === '“Notes for later”' && (await badges()) === '1,2');
 		check(`${width}: still no model call before Send`, completions.length === calledBefore);
