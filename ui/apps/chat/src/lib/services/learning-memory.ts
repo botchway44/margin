@@ -101,15 +101,17 @@ function heldFolders(value: unknown): HeldFolder[] {
 	return value.flatMap((item: unknown) => {
 		if (typeof item !== 'object' || item === null) return [];
 
-		const { access, branch, guides, label, path } = item as Record<string, unknown>;
+		// the store names a folder under `folder` (memory_folders.py); `label` is the older spelling
+		const { access, branch, folder, guides, label, path } = item as Record<string, unknown>;
+		const name = typeof label === 'string' ? label : folder;
 
-		return typeof path === 'string' && typeof label === 'string'
+		return typeof path === 'string' && typeof name === 'string'
 			? [
 					{
 						access: typeof access === 'string' ? access : 'ask',
 						branch: typeof branch === 'string' ? branch : null,
 						guides: strings(guides),
-						label,
+						label: name,
 						path
 					}
 				]
