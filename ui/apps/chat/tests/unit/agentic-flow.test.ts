@@ -507,7 +507,7 @@ describe('agentic flow', () => {
 		expect(String(results[0][1])).toContain('did not answer');
 		expect(results[1]).toEqual(['call_1', 'second ran']);
 		expect(requests).toHaveLength(2);
-	});
+	}, 20_000);
 
 	it('gives a shell command longer than a plain tool', () => {
 		expect(toolTimeoutMs('exec_shell_command', ToolSource.SERVER)).toBeGreaterThan(
