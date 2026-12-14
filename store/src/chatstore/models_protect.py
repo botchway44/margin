@@ -46,6 +46,18 @@ def _running(data_dir: Path) -> list[str]:
     return [v for v in (raw.get(k) for k in ("model", "drafter", "vision")) if isinstance(v, str) and v]
 
 
+def record_unreadable(data_dir: Path) -> bool:
+    """True when active-model.json is there but cannot be read as a record: what is running is then unknown, so nothing may be deleted."""
+    path = data_dir / "active-model.json"
+    if not path.exists():
+        return False
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    return not isinstance(raw, dict)
+
+
 def running_keys(data_dir: Path, models: Path) -> Keys:
     return frozenset().union(*(keys_of(models, v) for v in _running(data_dir)))
 

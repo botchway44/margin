@@ -26,6 +26,8 @@ DOWNLOADING_WORDS = "This model is still downloading. Cancel the download first.
 NOT_FOUND_WORDS = "That model is not installed."
 PART_WORDS = "A file of this model is used by the model Margin is using. Switch to another one first."
 SWITCH_WORDS = "Margin is changing models right now. Try again when it has finished."
+STUCK_WORDS = "Margin could not delete all of this model's files. Close anything that is using them and try again."
+UNKNOWN_WORDS = "Margin cannot tell which model is running right now. Try again in a moment."
 MANUAL_WORDS = "Margin does not delete a file you put in its models folder yourself. Delete it in Finder, then reopen Models."
 
 
@@ -61,6 +63,8 @@ def _switch_keys(data_dir: Path) -> tuple[set[str], list[str]]:
 
 def _refusal(data_dir: Path, server_env: Path, manager: DownloadManager | None, entry: Entry, models: Path) -> str | None:
     """Why this model must stay, or None. A file is compared in every form it can be named in (models_protect.py), and ANY file of the entry that is protected stops the delete."""
+    if models_protect.record_unreadable(data_dir):
+        return UNKNOWN_WORDS
     running = models_protect.running_keys(data_dir, models)
     if models_protect.holds(models, entry, running):
         return ACTIVE_WORDS
@@ -77,22 +81,29 @@ def _refusal(data_dir: Path, server_env: Path, manager: DownloadManager | None, 
     return None
 
 
-def remove_files(models: Path, entry: Entry, others: list[Entry]) -> tuple[int, str | None]:
-    """Deletes what the entry owns. Returns (bytes freed, a refusal sentence or None). Nothing outside `models/` is ever touched."""
-    kept = {name for other in others for name in models_protect.entry_names(other)}
-    freed = 0
+def remove_files(models: Path, entry: Entry, others: list[Entry]) -> tuple[int, list[str], str | None]:
+    """Deletes what the entry owns. Returns (bytes freed, the file names removed, a sentence or None). Nothing outside `models/` is ever touched.
+    Every file is checked BEFORE any is removed: one that may not go stops the whole delete with nothing changed. A file another entry also uses is kept, compared by the
+    real file it points to (a found model's link to a downloaded file keeps that file). A file that cannot be removed is reported in words, never as a crash."""
+    kept: frozenset[str] = frozenset().union(*(models_protect.keys_of(models, n) for other in others for n in models_protect.entry_names(other)))
+    plan: list[tuple[str, Path, int]] = []
     for name in models_protect.entry_names(entry):
         path = models / name
-        if not safe_name(name) or name in kept or not (path.is_symlink() or path.exists()):
+        if not safe_name(name) or models_protect.keys_of(models, name) & kept or not (path.is_symlink() or path.exists()):
             continue
-        if entry["source"] != "catalog":
-            if not path.is_symlink():
-                return freed, MANUAL_WORDS
+        if entry["source"] != "catalog" and not path.is_symlink():
+            return 0, [], MANUAL_WORDS
+        plan.append((name, path, 0 if path.is_symlink() else path.stat().st_size))
+    freed = 0
+    removed: list[str] = []
+    for name, path, size in plan:
+        try:
             path.unlink()
-            continue
-        freed += path.stat().st_size if not path.is_symlink() else 0
-        path.unlink()
-    return freed, None
+        except OSError:
+            return freed, removed, STUCK_WORDS
+        freed += size
+        removed.append(name)
+    return freed, removed, None
 
 
 def delete(data_dir: Path, ident: str, manager: DownloadManager | None, server_env: Path | None = None) -> tuple[int, dict[str, object]]:
@@ -108,12 +119,14 @@ def delete(data_dir: Path, ident: str, manager: DownloadManager | None, server_e
         if refused is not None:
             sourcelog.write("models", "delete", id=ident, ok=0, why="in-use")
             return 409, {"error": refused}
-        freed, manual = remove_files(manifest.models, entry, [e for e in entries if e["id"] != ident])
-        if manual is not None:
-            sourcelog.write("models", "delete", id=ident, ok=0, why="not-ours")
-            return 409, {"error": manual}
-        if manifest.status() == "ok":  # a newer Margin's file or a damaged one is never overwritten here: the next start repairs it
+        freed, removed, problem = remove_files(manifest.models, entry, [e for e in entries if e["id"] != ident])
+        first = models_protect.entry_names(entry)[0] if models_protect.entry_names(entry) else ""
+        gone = problem is None or first in removed  # the model file itself is gone: it is no longer a model to list
+        if gone and manifest.status() == "ok":  # a newer Margin's file or a damaged one is never overwritten here: the next start repairs it
             manifest.save([e for e in entries if e["id"] != ident])
+        if problem is not None:
+            sourcelog.write("models", "delete", id=ident, ok=0, why="not-ours" if problem == MANUAL_WORDS else "stuck", bytes=freed)
+            return 409, {"error": problem}
     sourcelog.write("models", "delete", id=ident, ok=1, bytes=freed)
     return 200, {"freedBytes": freed}
 

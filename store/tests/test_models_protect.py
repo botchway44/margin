@@ -12,7 +12,7 @@ import pytest
 from chatstore import models_delete, models_routes
 from chatstore.models_installed import Entry, Manifest, make_entry, part
 
-from test_models_delete import delete, gguf
+from test_models_delete import Api, delete, gguf
 
 
 def save(data: Path, *entries: Entry) -> Manifest:
@@ -106,10 +106,86 @@ def test_delete_takes_its_locks_in_the_order_the_switch_does_and_unlinks_inside_
     monkeypatch.setattr(models_delete, "env_lock", spy)
     original = models_delete.remove_files
 
-    def removing(models_dir: Path, entry: Entry, others: list[Entry]) -> tuple[int, str | None]:
+    def removing(models_dir: Path, entry: Entry, others: list[Entry]) -> tuple[int, list[str], str | None]:
         seen.append("unlink")
         return original(models_dir, entry, others)
 
     monkeypatch.setattr(models_delete, "remove_files", removing)
     assert delete(tmp_path, "a")[0] == 200
     assert seen == ["switch.json", "server.env", "models.json", "unlink", "end models.json", "end server.env", "end switch.json"]
+
+
+def test_a_refused_file_stops_the_whole_delete_before_any_link_is_removed(tmp_path: Path) -> None:
+    models = tmp_path / "models"
+    real = gguf(tmp_path / "lm" / "m.gguf", 100)
+    (models).mkdir()
+    (models / "m.gguf").symlink_to(real)  # a found model outside models/ gets a link...
+    gguf(models / "mtp.gguf", 50)  # ...and its drafter is a plain file somebody put in models/
+    save(tmp_path, make_entry("m", "M", "found", models, ["m.gguf"], drafter=part(models, "mtp.gguf", "b" * 64)))
+    code, answer = delete(tmp_path, "m")
+    assert code == 409 and answer["error"] == models_delete.MANUAL_WORDS
+    assert (models / "m.gguf").is_symlink() and (models / "mtp.gguf").exists() and [e["id"] for e in Manifest(tmp_path).entries()] == ["m"]
+
+
+def test_a_file_that_cannot_be_removed_gives_a_sentence_and_the_list_matches_the_disk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    models = tmp_path / "models"
+    names = ["g-00001-of-00002.gguf", "g-00002-of-00002.gguf"]
+    for n in names:
+        gguf(models / n, 100)
+    save(tmp_path, make_entry("g", "G", "catalog", models, names, verified=True, sha256={}))
+    real_unlink = Path.unlink
+
+    def failing(self: Path, missing_ok: bool = False) -> None:
+        if self.name == names[1]:
+            raise PermissionError("locked")
+        real_unlink(self, missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", failing)
+    code, answer = delete(tmp_path, "g")
+    assert code == 409 and answer["error"] == models_delete.STUCK_WORDS
+    assert not (models / names[0]).exists() and (models / names[1]).exists()  # the first part went, the model file with it...
+    assert Manifest(tmp_path).entries() == []  # ...so it is no longer listed as a model
+
+
+def test_a_failure_before_the_model_file_goes_keeps_the_model_listed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    models = tmp_path / "models"
+    gguf(models / "g.gguf", 100)
+    save(tmp_path, make_entry("g", "G", "catalog", models, ["g.gguf"], verified=True, sha256={}))
+    monkeypatch.setattr(Path, "unlink", lambda self, missing_ok=False: (_ for _ in ()).throw(PermissionError("locked")))
+    code, answer = delete(tmp_path, "g")
+    assert code == 409 and answer["error"] == models_delete.STUCK_WORDS and [e["id"] for e in Manifest(tmp_path).entries()] == ["g"]
+
+
+def test_the_delete_route_uses_the_server_env_the_rest_of_margin_uses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    models = tmp_path / "models"
+    gguf(models / "a.gguf", 100)
+    save(tmp_path, make_entry("a", "A", "catalog", models, ["a.gguf"], verified=True, sha256={}))
+    elsewhere = tmp_path / "elsewhere" / "server.env"
+    elsewhere.parent.mkdir()
+    elsewhere.write_text("MODEL_FILE=a.gguf\n")
+    monkeypatch.setenv("SERVER_ENV", str(elsewhere))
+    api = Api(tmp_path)
+    try:
+        status, body = api.call("POST", "/api/models/delete", {"id": "a"}, {"x-margin-ui": api.token})
+    finally:
+        api.server.shutdown()
+    assert status == 409 and body["error"] == models_delete.NEXT_WORDS and (models / "a.gguf").exists()
+
+
+def test_deleting_a_downloaded_model_keeps_a_file_a_found_models_link_points_to(tmp_path: Path) -> None:
+    models = tmp_path / "models"
+    gguf(models / "shared.gguf", 100)
+    gguf(models / "a.gguf", 100)
+    (models / "b-link.gguf").symlink_to(models / "shared.gguf")
+    save(tmp_path, make_entry("a", "A", "catalog", models, ["a.gguf", "shared.gguf"], verified=True, sha256={}), make_entry("b", "B", "found", models, ["b-link.gguf"]))
+    assert delete(tmp_path, "a")[0] == 200
+    assert (models / "shared.gguf").exists() and not (models / "a.gguf").exists()  # B's link would dangle otherwise
+
+
+def test_nothing_is_deleted_while_the_record_of_what_runs_cannot_be_read(tmp_path: Path) -> None:
+    models = tmp_path / "models"
+    gguf(models / "a.gguf", 100)
+    save(tmp_path, make_entry("a", "A", "catalog", models, ["a.gguf"], verified=True, sha256={}))
+    (tmp_path / "active-model.json").write_text("{not json")
+    code, answer = delete(tmp_path, "a")
+    assert code == 409 and answer["error"] == models_delete.UNKNOWN_WORDS and (models / "a.gguf").exists()
