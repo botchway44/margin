@@ -92,7 +92,7 @@ try {
 
 	// ---- heading path
 	check('heading path of a paragraph is the nearest chain above it', (await call(`return H.headingPath(document.getElementById('p2'));`)) === 'Annual report > Experience > Wasabi');
-	check('a heading path for the next section starts again', (await call(`return H.headingPath(document.getElementById('afterh2'));`)) === 'Annual report > Next section');
+	{ const v = await call(`return H.headingPath(document.getElementById('afterh2'));`); check('a heading path for the next section starts again', v === 'Annual report > Next section', JSON.stringify(v)); }
 	check('a heading path of a heading is the chain above it', (await call(`return H.headingPath(document.getElementById('wasabi'));`)) === 'Annual report > Experience');
 	check('a hidden heading never enters the path', await call(`const h = document.createElement('h3'); h.textContent = 'SNEAKY'; h.style.display = 'none'; const p = document.getElementById('p2'); p.before(h); const r = H.headingPath(p); h.remove(); return !r.includes('SNEAKY');`));
 	check('heading path walk is capped (200,000 nodes)', await call(`const d = document.createElement('div'); d.innerHTML = '<i></i>'.repeat(60000); document.body.prepend(d); const t0 = performance.now(); const r = H.headingPath(document.getElementById('far')); const ms = performance.now() - t0; d.remove(); return ms < 1500;`));
