@@ -31,10 +31,12 @@ const FOOTER = 'Page footer far down';
 // the local fixture server: counts how many times each page was asked for
 const hits = { page: 0, login: 0 };
 const server = http.createServer((req, res) => {
-	const file = req.url.startsWith('/login') ? 'markup-login.html' : req.url.startsWith('/markup-page') ? 'markup-page.html' : null;
+	const route = req.url.split('?')[0];
+	const file = route.startsWith('/login') ? 'markup-login.html' : route.startsWith('/markup-page') ? 'markup-page.html' : /^\/ask-(liar|nav|pw|wide)\.html$/.test(route) ? route.slice(1) : null;
 
 	if (!file) return res.writeHead(404).end();
-	hits[file === 'markup-login.html' ? 'login' : 'page'] += 1;
+	if (file === 'markup-login.html') hits.login += 1;
+	else if (file === 'markup-page.html') hits.page += 1;
 	res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', file)));
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -298,7 +300,7 @@ try {
 		await panel.getByTestId('ask-picture-whole').click();
 		await waitCards(nCards + 2);
 		await commentOn('read the whole page');
-		check(`${width}: it made a page card that is a picture: "Picture of the page"? no: it quotes all the words (${(await lines())[nCards + 1].slice(0, 40)}...)`, (await lines())[nCards + 1].includes(TOTAL) && (await lines())[nCards + 1].includes(FOOTER.slice(0, 10)) || (await lines())[nCards + 1].includes(TOTAL));
+		check(`${width}: it made a page card that is a picture: "Picture of the page"? no: it quotes all the words (${(await lines())[nCards + 1].slice(0, 40)}...)`, (await lines())[nCards + 1].includes(TOTAL) && (await lines())[nCards + 1].includes(FOOTER));
 		await panel.getByTestId('ask-browser-done').click();
 		await panel.getByTestId('ask-browser-frozen').waitFor({ state: 'detached', timeout: 5000 });
 		await page.waitForTimeout(500);
@@ -351,11 +353,104 @@ try {
 			const direct = await page.evaluate((t) => window.desktop.browser.run('markupCapture', { tab: t }), loginTab);
 			const ctx = await page.evaluate((t) => window.desktop.browser.run('marksContext', { tab: t, origin: 'viewport', marks: [{ id: 'a', kind: 'point', x: 30, y: 40 }], max: 4000 }), loginTab);
 			const sel = await page.evaluate(() => window.desktop.browser.run('askSelection'));
-			check('1440: the desktop app itself gives no picture, no words and no selection from a password page', direct.password === true && !direct.png && ctx.password === true && ctx.marks.length === 0 && ctx.selection === '' && sel.ok === false && sel.reason === 'password' && !JSON.stringify([direct, ctx, sel]).includes('Welcome back') && !JSON.stringify(sel).includes('"text"'));
+			check('1440: the desktop app itself gives no picture, no words and no selection from a password page', direct.password === true && !direct.png && ctx.password === true && ctx.marks.length === 0 && ctx.selection === '' && ctx.title === '' && sel.ok === false && sel.reason === 'password' && !JSON.stringify([direct, ctx, sel]).includes('Welcome back') && !JSON.stringify(sel).includes('"text"'));
 			const loginMenu = await rightClickOn(onLogin, 'Welcome back', false);
 			check('1440: the right-click menu of a password page has no Ask item (and the menu itself still opens)', loginMenu.built === true && !loginMenu.labels.includes('Ask About Selected Words'));
 			check('1440: the page is still visible (nothing was frozen)', (await inView(onLogin, 'return v.getVisible ? v.getVisible() : null;')) === true);
 			await page.screenshot({ path: path.join(SHOTS, 'ask-browser-1440-password.png') });
+		}
+		// ---- 7. review of #740: the page is not trusted for who it is, a page that changes while frozen is refused, more password boxes, a very wide page (1440 only)
+		if (width === 1440) {
+			const onAny = 'c.webContents.getURL().startsWith("http://127.0.0.1")';
+			const anyEval = (js) => inView(onAny, 'return wc.executeJavaScript(a[0]);', js);
+			const go = async (u) => {
+				await inView(onAny, 'await wc.loadURL(a[0]);', u);
+				await page.waitForTimeout(1800);
+			};
+			const tabNow = async () => (await page.evaluate(() => window.desktop.browser.run('tabs'))).active;
+			const urlNow = () => inView(onAny, 'return wc.getURL();');
+			const have7 = await cards().count();
+
+			// R1: a page that replaces JSON.stringify to claim another address and title still gets its OWN (the tab's)
+			await go(`${base}/ask-liar.html`);
+			const liarTab = await tabNow();
+			const liar = await page.evaluate((t) => window.desktop.browser.run('markupCapture', { tab: t }), liarTab);
+			await page.evaluate(() => window.desktop.browser.run('markupRelease'));
+			check('1440: R1 a page that lies about itself: the capture names the TAB (its title and address), never bank.example or the fake title', liar.url === `${base}/ask-liar.html` && liar.title === 'Honest title' && !JSON.stringify(liar).includes('bank.example') && !JSON.stringify(liar).includes('Fake title'));
+			await openAsk('page');
+			await panel.getByTestId('ask-browser-frozen').waitFor({ timeout: 15000 });
+			await panel.getByTestId('ask-picture-whole').waitFor({ timeout: 10000 });
+			await panel.getByTestId('ask-picture-whole').click();
+			await waitCards(have7 + 1);
+			await skipComment();
+			check('1440: R1 the card of that page is labelled with the tab\'s title, not the fake one', (await labels())[have7] === 'Honest title');
+			await panel.getByTestId('ask-browser-done').click();
+			await panel.getByTestId('ask-browser-frozen').waitFor({ state: 'detached', timeout: 5000 });
+
+			// R2: the page goes to another page while it is frozen: nothing is taken, the page unfreezes, and one sentence says why
+			for (const mode of ['nav', 'hash']) {
+				const n0 = await cards().count();
+				await go(`${base}/ask-nav.html?mode=${mode}`);
+				await openAsk('page');
+				await panel.getByTestId('ask-browser-frozen').waitFor({ timeout: 15000 });
+				await panel.getByTestId('ask-picture-whole').waitFor({ timeout: 10000 });
+				for (let t = 0; t < 60 && !/moved|markup-page/.test(await urlNow()); t++) await page.waitForTimeout(250);
+				await panel.getByTestId('ask-picture-whole').click();
+				await panel.getByTestId('ask-browser-note').waitFor({ timeout: 10000 });
+				await page.waitForTimeout(400);
+				check(`1440: R2 the page changed while frozen (${mode}): no card, the page unfreezes, and the note says the page changed`, (await cards().count()) === n0 && (await panel.getByTestId('ask-browser-frozen').count()) === 0 && /page changed/i.test(await panel.getByTestId('ask-browser-note').innerText()) && (await inView(onAny, 'return v.getVisible ? v.getVisible() : null;')) === true);
+			}
+			// the same through the desktop app itself
+			{
+				await go(`${base}/ask-nav.html?mode=hash`);
+				const t0 = await tabNow();
+				const cap = await page.evaluate((t) => window.desktop.browser.run('markupCapture', { tab: t }), t0);
+				for (let t = 0; t < 60 && !/moved/.test(await urlNow()); t++) await page.waitForTimeout(250);
+				const ctx2 = await page.evaluate((t) => window.desktop.browser.run('marksContext', { tab: t, origin: 'viewport', marks: [{ id: 'a', kind: 'point', x: 30, y: 40 }], max: 4000 }), t0);
+				await page.evaluate(() => window.desktop.browser.run('markupRelease'));
+				check('1440: R2 the desktop app refuses to give words from a page other than the one it froze (reason changed, no words)', Boolean(cap.png) && ctx2.ok === false && ctx2.reason === 'changed' && !JSON.stringify(ctx2).includes('words of page A'));
+			}
+			// a password box that appears after the picture was taken
+			{
+				const n0 = await cards().count();
+				await go(`${base}/ask-nav.html?mode=late`);
+				await openAsk('page');
+				await panel.getByTestId('ask-browser-frozen').waitFor({ timeout: 15000 });
+				await panel.getByTestId('ask-picture-whole').waitFor({ timeout: 10000 });
+				for (let t = 0; t < 60 && !(await anyEval('Boolean(document.getElementById("late"))')); t++) await page.waitForTimeout(250);
+				await panel.getByTestId('ask-picture-whole').click();
+				await panel.getByTestId('ask-password-notice').waitFor({ timeout: 10000 });
+				await page.waitForTimeout(400);
+				check('1440: R2 a password box that appeared after the picture: no card, and the calm lock line', (await cards().count()) === n0 && /password box/.test(await panel.getByTestId('ask-password-notice').innerText()));
+				await panel.getByTestId('ask-browser-done').click();
+				await panel.getByTestId('ask-browser-frozen').waitFor({ state: 'detached', timeout: 5000 });
+			}
+
+			// R3: a password box in an open shadow root, a same-origin frame, or one the "show password" eye turned to text
+			for (const v of ['shadow', 'iframe', 'eye']) {
+				const n0 = await cards().count();
+				await go(`${base}/ask-pw.html?v=${v}`);
+				const t1 = await tabNow();
+				await anyEval('(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector("p")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return s.toString(); })()');
+				const dir7 = await page.evaluate((t) => window.desktop.browser.run('markupCapture', { tab: t }), t1);
+				const sel7 = await page.evaluate(() => window.desktop.browser.run('askSelection'));
+				await openAsk('words');
+				await panel.getByTestId('ask-password-notice').waitFor({ timeout: 10000 });
+				check(`1440: R3 a ${v} password box counts: no picture, no words, no card, the lock line`, dir7.password === true && !dir7.png && sel7.ok === false && sel7.reason === 'password' && (await cards().count()) === n0 && (await panel.getByTestId('ask-browser-frozen').count()) === 0);
+				const menu7 = await rightClickOn(onAny, 'Welcome back', false);
+				check(`1440: R3 and the right-click menu of the ${v} page has no Ask item`, menu7.built === true && !menu7.labels.includes('Ask About Selected Words'));
+			}
+
+			// R4: a page 100,000 px wide: the picture is cut (6,000 css px), the app stays up
+			await go(`${base}/ask-wide.html`);
+			await openAsk('page');
+			await panel.getByTestId('ask-browser-frozen').waitFor({ timeout: 30000 });
+			await panel.getByTestId('ask-picture-img').waitFor({ timeout: 20000 });
+			await page.waitForFunction(() => { const i = document.querySelector('[data-testid=ask-picture-img]'); return i && i.naturalWidth > 0; }, null, { timeout: 20000 });
+			const wide = await panel.getByTestId('ask-picture-img').evaluate((i) => ({ w: i.naturalWidth, h: i.naturalHeight }));
+			check(`1440: R4 a 100,000 px wide page gives a picture cut to the width cap (${wide.w}x${wide.h}) and the app is alive`, wide.w > 0 && wide.w <= 12000 && (await page.evaluate(() => document.title.length >= 0)));
+			await panel.getByTestId('ask-browser-done').click();
+			await panel.getByTestId('ask-browser-frozen').waitFor({ state: 'detached', timeout: 5000 });
 		}
 		check(`${width}: no horizontal overflow at the end (${await overflow()}px)`, (await overflow()) <= 0);
 	}

@@ -45,13 +45,15 @@ export async function askSelectedWords(bridge: BrowserBridge): Promise<'added' |
  * The words under a box of the frozen picture, asked of the page now (a password box that appeared since the picture was taken still wins). Null when the Ask is
  * refused (the person is told in one line); words of '' are fine (a picture of an empty part of the page).
  */
-export function wordsUnderBox(bridge: BrowserBridge, tab: number, size: BrowserSize, onPassword: () => void): (box: AskBox) => Promise<PictureWords | null> {
+export function wordsUnderBox(bridge: BrowserBridge, tab: number, size: BrowserSize, on: { password: () => void; changed: () => void }): (box: AskBox) => Promise<PictureWords | null> {
 	return async (box) => {
 		const read = readBoxWords(await bridge.run('marksContext', { ...boxWordsRequest(box, size, tab) }));
 
 		if (read.ok) return { cut: read.cut, text: read.text };
 
-		if (read.reason === 'password') onPassword();
+		if (read.reason === 'password') on.password();
+
+		if (read.reason === 'changed') on.changed();
 
 		toast.info(WEB_REFUSAL_TEXT[read.reason]);
 

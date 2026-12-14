@@ -106,12 +106,51 @@ function (action, arg) {
 		});
 	}
 
-	function hasPassword() {
-		var boxes = document.querySelectorAll('input[type=password]');
+	// A "password box" (docs/SECURITY.md): a visible input of type password, or one that says it is for a password (the "show password" eye flips the type to text,
+	// and a picture would then show it): autocomplete current-password, new-password or one-time-code, or a name, id, label or placeholder that says so. It is looked
+	// for in the page, in open shadow roots and in same-origin frames. Closed shadow roots and frames of another origin cannot be looked into (said in SECURITY.md).
+	function looksLikePassword(el) {
+		var type = String(el.type || el.getAttribute('type') || '').toLowerCase();
 
-		for (var i = 0; i < boxes.length; i++) if (visible(boxes[i])) return true;
+		if (type === 'password') return true;
+
+		var auto = String(el.getAttribute('autocomplete') || '').toLowerCase();
+
+		if (/(^|\s)(current-password|new-password|one-time-code)(\s|$)/.test(auto)) return true;
+
+		var hints = [el.name, el.id, el.getAttribute('aria-label'), el.getAttribute('placeholder')].join(' ');
+
+		return /passw(or)?d|passcode|pwd/i.test(hints);
+	}
+
+	function hasPasswordIn(root, depth) {
+		if (depth > 6) return false;
+
+		var boxes = root.querySelectorAll('input');
+
+		for (var i = 0; i < boxes.length; i++) if (looksLikePassword(boxes[i]) && visible(boxes[i])) return true;
+
+		var every = root.querySelectorAll('*');
+
+		for (var j = 0; j < every.length && j < 20000; j++) if (every[j].shadowRoot && hasPasswordIn(every[j].shadowRoot, depth + 1)) return true;
+
+		var frames = root.querySelectorAll('iframe,frame');
+
+		for (var k = 0; k < frames.length; k++) {
+			try {
+				var inner = frames[k].contentDocument;
+
+				if (inner && hasPasswordIn(inner, depth + 1)) return true;
+			} catch (e) {
+				/* another origin: cannot be looked into */
+			}
+		}
 
 		return false;
+	}
+
+	function hasPassword() {
+		return hasPasswordIn(document, 0);
 	}
 
 	function ownText(el) {

@@ -38,3 +38,14 @@ test('the preload exposes onAskShortcut and nothing carries the selection throug
 test('the preload exposes onAskWords for the chat page only, as onPinWords is', () => {
 	assert.match(preload, /onAskWords: \(callback\) => ipcRenderer\.on\('ask:words', \(_event, words\) => callback\(words\)\)/);
 });
+
+test('review of #740: the capture takes the tab own address, refuses a moved page, and caps the picture width (source checks; ask.test.js runs the rules)', () => {
+	const controller = fs.readFileSync(path.resolve(__dirname, '../browser/controller.js'), 'utf8');
+
+	assert.match(controller, /const who = tabIdentity\(wc\)/);
+	assert.match(controller, /title: who\.title, url: who\.url/);
+	assert.ok(!/url: here\.url|title: here\.title/.test(controller), 'the page answers its own address and title');
+	assert.match(controller, /ask\.changed\(wc, frozenMark\.mark\)/);
+	assert.match(controller, /wholePageClip\(probe\)/);
+	assert.match(controller, /ask\.track\(wc\)/);
+});

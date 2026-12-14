@@ -63,7 +63,7 @@ In the Browser tab the page is a real Chromium page in its own process, so the c
 
 A card says "a web page", the page's title and its address. The title and address come from the tab, never from the page's own claim. Only a web (http or https) address is kept.
 
-**A page with a password box gives nothing**: no words, no picture, not even a look at its selection. The right-click item is not offered there, the menu rows say so in one line with a lock, and a password box that appears after the picture was taken still refuses the words. A hidden tab (a scheduled job's) has no menu and is never asked. The live page is a stranger: what it says about its own selection is only ever its own words, which go to the model as quoted data like any other.
+**A page with a password box gives nothing**: no words, no picture, not even a look at its selection. The right-click item is not offered there, the menu rows say so in one line with a lock, and a password box that appears after the picture was taken still refuses the words. The lock sees password inputs (including ones the show-password eye turned to text, by autocomplete and name) in the page, open shadow roots and same-origin frames; closed shadow roots and cross-origin frames cannot be seen (see `SECURITY.md`). A page that changes while its picture is frozen is refused, with one sentence, and the live page comes back. The card's address and title are the tab's own, never the page's claim. A hidden tab (a scheduled job's) has no menu and is never asked. The live page is a stranger: what it says about its own selection is only ever its own words, which go to the model as quoted data like any other.
 
 ## Not covered yet
 

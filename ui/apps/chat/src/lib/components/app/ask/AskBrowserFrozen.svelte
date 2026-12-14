@@ -20,17 +20,19 @@
 		startOn: 'area' | 'select';
 		/** a password box showed up after the picture: nothing was taken */
 		onpassword: () => void;
+		/** the page moved after the picture was taken: nothing was taken, and the frozen picture is no longer of this page */
+		onchanged: () => void;
 		ondone: () => void;
 	}
 
-	let { bridge, ondone, onpassword, picture, startOn, tab }: Props = $props();
+	let { bridge, onchanged, ondone, onpassword, picture, startOn, tab }: Props = $props();
 	let root = $state<HTMLElement>();
 	// one address for the picture (a new frozen picture is a new instance: LiveBrowser keys it); given back when this goes away
 	// svelte-ignore state_referenced_locally
 	const url = URL.createObjectURL(picture.png);
 	const label = $derived(picture.title || picture.url || 'Web page');
 	const surface = $derived({ from: 'web' as const, title: label, where: picture.url });
-	const words = $derived(wordsUnderBox(bridge, tab, picture.size, onpassword));
+	const words = $derived(wordsUnderBox(bridge, tab, picture.size, { changed: onchanged, password: onpassword }));
 
 	onMount(() => root?.focus());
 	onDestroy(() => URL.revokeObjectURL(url));

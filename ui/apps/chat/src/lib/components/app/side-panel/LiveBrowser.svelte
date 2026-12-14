@@ -14,6 +14,7 @@
 	import { askSelectedWords } from '#lib/services/ask-browser.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import { WEB_REFUSAL_TEXT } from '#lib/utils/ask/web.ts';
 	import { readCapture, type CapturedPage } from '#lib/utils/annotate/browser-surface.ts';
 	import { parseLogins, signedInSitesLabel } from '#lib/utils/browser-logins.ts';
 	import { goto } from '#lib/utils/navigation.ts';
@@ -55,6 +56,8 @@
 	let markNotice = $state('');
 	let marking = $state(false);
 	let askOpen = $state(false);
+	/** why an Ask was not made, in one sentence (the page moved): beside the lock line, not a toast that goes away */
+	let askNote = $state('');
 	/** the page frozen into a picture (An area of the page, This whole page): the live view is hidden in place under it */
 	let frozen = $state<{ picture: Extract<CapturedPage, { kind: 'picture' }>; tab: number; startOn: 'area' | 'select' } | null>(null);
 	let askButton = $state<HTMLElement | null>(null);
@@ -162,6 +165,7 @@
 
 		marking = true;
 		markNotice = '';
+		askNote = '';
 		note = '';
 
 		try {
@@ -196,9 +200,14 @@
 	/** Ask > Selected words: what is selected on the live page, through the one path the right-click item and the key use. */
 	async function askWords() {
 		markNotice = '';
+		askNote = '';
 		note = '';
 
-		if ((await askSelectedWords({ run: call })) === 'password') markNotice = LOCKED_TEXT;
+		const outcome = await askSelectedWords({ run: call });
+
+		if (outcome === 'password') markNotice = LOCKED_TEXT;
+
+		if (outcome === 'changed') askNote = WEB_REFUSAL_TEXT.changed;
 	}
 
 	function choose(choice: AskBrowserChoice) {
@@ -337,6 +346,10 @@
 
 		{#if note}<p class="px-1 text-caption text-destructive">{note}</p>{/if}
 
+		{#if askNote}
+			<p class="px-1 text-caption text-muted-foreground" data-testid="ask-browser-note" role="status">{askNote}</p>
+		{/if}
+
 		{#if markNotice}
 			<p class="flex items-start gap-1.5 px-1 text-caption text-muted-foreground" data-testid="ask-password-notice" role="status"><LockKeyIcon class="mt-0.5 shrink-0" size={14} />{markNotice}</p>
 		{/if}
@@ -349,7 +362,7 @@
 
 		{#if frozen}
 			{#key frozen.picture}
-				<AskBrowserFrozen bridge={{ run: call }} ondone={unfreeze} onpassword={() => (markNotice = LOCKED_TEXT)} picture={frozen.picture} startOn={frozen.startOn} tab={frozen.tab} />
+				<AskBrowserFrozen bridge={{ run: call }} ondone={unfreeze} onchanged={() => { unfreeze(); askNote = WEB_REFUSAL_TEXT.changed; }} onpassword={() => (markNotice = LOCKED_TEXT)} picture={frozen.picture} startOn={frozen.startOn} tab={frozen.tab} />
 			{/key}
 		{/if}
 	</div>

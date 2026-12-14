@@ -150,3 +150,89 @@ test('a viewport picture that shows less than the page innerHeight is measured f
 	// a whole-page capture is drawn at scale 1 from a clip: its size is the clip
 	assert.deepEqual(pictureCssSize({ mode: 'page', probe: { width: 800, height: 600 }, shot: { css: { width: 800, height: 3000 }, width: 800, height: 3000 } }), { width: 800, height: 3000 });
 });
+
+// ---- review of #740 (R1 to R4)
+const { EventEmitter } = require('node:events');
+const { wholePageClip, tabIdentity } = require('../browser/ask');
+
+/** a tab whose address can change under the code, and that emits the navigation events the controller tracks */
+function movingTab(url = 'https://a.example/page') {
+	const wc = Object.assign(new EventEmitter(), { url, title: 'A', isDestroyed: () => false, isFocused: () => false });
+	wc.getURL = () => wc.url;
+	wc.getTitle = () => wc.title;
+
+	return wc;
+}
+
+test('R1: the identity of a capture is the tab own address and title, only for a web address', () => {
+	const wc = movingTab('https://a.example/page');
+
+	assert.deepEqual(tabIdentity(wc), { title: 'A', url: 'https://a.example/page' });
+
+	for (const url of ['chrome-error://chromewebdata/', 'file:///x', 'about:blank', 'javascript:1']) {
+		wc.url = url;
+		assert.equal(tabIdentity(wc), null, url);
+	}
+});
+
+test('R2: a tab that navigates (or changes its address in page) after the mark is "changed"', () => {
+	const wc = movingTab();
+	const { mark, changed, track } = createAsk({ active: () => null, onShortcut() {}, onWords() {}, script: async () => ({}) });
+
+	track(wc);
+	const m = mark(wc);
+
+	assert.equal(changed(wc, m), false);
+	wc.emit('did-navigate-in-page');
+	assert.equal(changed(wc, m), true);
+
+	const m2 = mark(wc);
+
+	wc.emit('did-navigate');
+	assert.equal(changed(wc, m2), true);
+
+	const m3 = mark(wc);
+
+	wc.url = 'https://b.example/';
+	assert.equal(changed(wc, m3), true);
+});
+
+test('R2: Selected words refuses when the page moved while it answered', async () => {
+	const wc = movingTab();
+	const script = async (_wc, action) => {
+		if (action === 'selection') {
+			wc.url = 'https://other.example/'; // the page navigated while it was being asked
+			wc.emit('did-navigate');
+
+			return { password: false, text: 'words from A' };
+		}
+
+		return { password: false };
+	};
+	const ask = createAsk({ active: () => ({ hidden: false, wc }), onShortcut() {}, onWords() {}, script });
+
+	ask.track(wc);
+	assert.deepEqual(await ask.askSelection({}), { ok: false, reason: 'changed' });
+});
+
+test('R3: the right-click item is refused for a selection in a frame (the card would name the top page)', async () => {
+	const t = tab({ selection: 'x' });
+	const { ask } = make(t);
+
+	assert.deepEqual(await ask.menuWords(t.wc, { selectionText: 'in a frame', frame: { parent: {} } }), null);
+	assert.equal((await ask.menuWords(t.wc, { selectionText: 'top page', frame: { parent: null } })).text, 'top page');
+	assert.equal((await ask.menuWords(t.wc, { selectionText: 'no frame info' })).text, 'no frame info');
+});
+
+test('R4: a whole-page capture is capped in width and height, and a lying size is refused', () => {
+	assert.deepEqual(wholePageClip({ height: 600, pageHeight: 3000, pageWidth: 800, width: 800 }), { cut: false, height: 3000, width: 800 });
+	assert.deepEqual(wholePageClip({ height: 600, pageHeight: 99999, pageWidth: 800, width: 800 }), { cut: true, height: 6000, width: 800 });
+
+	const wide = wholePageClip({ height: 600, pageHeight: 600, pageWidth: 100000, width: 800 });
+
+	assert.deepEqual(wide, { cut: true, height: 600, width: 6000 });
+
+	for (const bad of [{ pageWidth: NaN }, { pageHeight: Infinity }, { width: -5 }, { height: 0 }, { pageWidth: 'big' }, { pageHeight: undefined }]) {
+		assert.equal(wholePageClip({ height: 600, pageHeight: 3000, pageWidth: 800, width: 800, ...bad }), null, JSON.stringify(bad));
+	}
+});

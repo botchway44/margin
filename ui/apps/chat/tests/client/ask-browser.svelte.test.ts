@@ -261,4 +261,57 @@ describe('An area of the page', () => {
 		await until(() => byId('ask-browser-frozen') === null, 10_000);
 		await until(() => count('markupRelease') > before);
 	});
+
+	it('a page that moved after the picture was taken: no card, the picture goes away, and one sentence says why', async () => {
+		await open();
+		byId('ask-browser')!.click();
+		await until(() => byId('ask-menu-page') !== null);
+		byId('ask-menu-page')!.click();
+		await until(() => byId('ask-picture-img') !== null && !byId('ask-picture-whole')!.hasAttribute('disabled'));
+		answers.marksContext = { error: 'The page changed while it was being captured', ok: false, reason: 'changed' };
+		await new Promise((r) => setTimeout(r, 300));
+
+		const before = count('markupRelease');
+
+		byId('ask-picture-whole')!.click();
+		await until(() => byId('ask-browser-frozen') === null);
+		await until(() => byId('ask-browser-note') !== null);
+
+		expect(added).toHaveLength(0);
+		expect(byId('ask-browser-note')!.textContent).toMatch(/changed/);
+		await until(() => count('markupRelease') > before);
+	});
+
+	it('a capture that names no web address (the page cannot be trusted with one) freezes nothing', async () => {
+		answers.markupCapture = { ...FROZEN(), url: 'chrome-error://chromewebdata/' };
+		await open();
+		byId('ask-browser')!.click();
+		await until(() => byId('ask-menu-area') !== null);
+		byId('ask-menu-area')!.click();
+		await new Promise((r) => setTimeout(r, 600));
+
+		expect(byId('ask-browser-frozen')).toBeNull();
+		expect(added).toHaveLength(0);
+	});
+
+	it('an area card names the address and title the capture gave (the tab\'s), with the words the page gave', async () => {
+		await open();
+		byId('ask-browser')!.click();
+		await until(() => byId('ask-menu-area') !== null);
+		byId('ask-menu-area')!.click();
+		await until(() => byId('ask-layer') !== null && byId('ask-picture-img') !== null);
+		await new Promise((r) => setTimeout(r, 300));
+
+		const layer = byId('ask-layer')!;
+		const r = layer.getBoundingClientRect();
+		const at = (fx: number, fy: number) => ({ clientX: r.left + r.width * fx, clientY: r.top + r.height * fy, pointerId: 7, bubbles: true, button: 0, buttons: 1, isPrimary: true, pointerType: 'mouse' });
+
+		layer.dispatchEvent(new PointerEvent('pointerdown', at(0.1, 0.1)));
+		layer.dispatchEvent(new PointerEvent('pointermove', at(0.5, 0.5)));
+		layer.dispatchEvent(new PointerEvent('pointerup', at(0.6, 0.6)));
+		await until(() => added.length === 1);
+
+		expect(added[0]).toMatchObject({ kind: 'area', quote: 'Total 1,240.00', source: { from: 'web', title: 'Quarterly report', where: 'https://example.test/report' } });
+		expect(calls.find((c) => c.action === 'marksContext')?.args.marks).toHaveLength(1);
+	});
 });

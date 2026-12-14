@@ -1,6 +1,7 @@
 // Select and ask, slice S4 (docs/plans/select-and-ask.md 3.7, 3.8): the live browser's words, area and page as selected things. Pure rules: the payload the desktop
 // app sends is checked again here, a web card, the words under an area asked of the page in CSS pixels, and the hostile cases (a page is a stranger).
 import { ASK_LIMITS } from '#lib/constants/ask.constants.ts';
+import { readCapture } from '#lib/utils/annotate/browser-surface.ts';
 import { buildAskParts, extraOfItem } from '#lib/services/ask-parts.ts';
 import type { AskItem } from '#lib/types/index.ts';
 import { itemFromArea, itemFromDrawing, itemFromWhole } from '#lib/utils/ask/picture-item.ts';
@@ -146,5 +147,23 @@ describe('what the model gets from a page (a page is a stranger)', () => {
 		expect(seen.images).toHaveLength(1);
 		expect(blind.images).toHaveLength(0);
 		expect(blind.text).toContain(`| ${hostile}`);
+	});
+});
+
+describe('review of #740: a page that changed, and an address the capture cannot name', () => {
+	it('"changed" is a reason with its own sentence, for words and for a box', () => {
+		expect(readWebWords({ ok: false, reason: 'changed' })).toEqual({ ok: false, reason: 'changed' });
+		expect(readBoxWords({ ok: false, reason: 'changed', error: 'x' })).toEqual({ ok: false, reason: 'changed' });
+		expect(WEB_REFUSAL_TEXT.changed).toMatch(/changed/);
+	});
+
+	it('a capture with no web address (a failed load, a file, anything the page could claim) is not a picture', () => {
+		const base = { cssHeight: 300, cssWidth: 400, height: 300, ok: true, png: 'AAAA', title: 't', width: 400 };
+
+		expect(readCapture({ ...base, url: 'https://example.test/report' }).kind).toBe('picture');
+
+		for (const url of ['chrome-error://chromewebdata/', 'file:///etc/passwd', 'javascript:alert(1)', '', 'about:blank']) {
+			expect(readCapture({ ...base, url }).kind, url).toBe('error');
+		}
 	});
 });
