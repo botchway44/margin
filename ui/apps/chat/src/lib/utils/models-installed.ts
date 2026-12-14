@@ -193,3 +193,21 @@ export function foundModelNotice(data: InstalledModels | null): { label: string 
 
 	return entry && entry.source === 'found' ? { label: entry.label } : null;
 }
+
+/** Configure's "Speed-up drafter" control for a running model that has none. */
+export const NO_DRAFTER_WORDS = 'This model has no drafter';
+
+/**
+ * True when the model that is running is one Margin knows has NO drafter: a catalog model whose entry lists none, or a file the person brought (never paired with one). The
+ * manifest says it, never the DRAFTER switch itself (an "off" drafter also starts without one). A model Margin only found (its neighbours were searched, and an unrecorded one may
+ * have one) and a model the store has no record of never lock the control.
+ */
+export function hasNoDrafter(data: InstalledModels | null): boolean {
+	const id = data?.active?.id;
+
+	if (!data || !id) return false;
+
+	const entry = data.installed.find((m) => m.id === id);
+
+	return entry !== undefined && entry.source !== 'found' && !entry.hasDrafter;
+}

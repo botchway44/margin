@@ -6,7 +6,9 @@
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import * as Dialog from '@ggml-org/llama-ui/ui/dialog';
 	import type { ServerConfig } from '#lib/services/systems.service.ts';
+	import { modelsInstalled } from '#lib/stores/models-installed.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import { hasNoDrafter, NO_DRAFTER_WORDS } from '#lib/utils/models-installed.ts';
 	import { untrack } from 'svelte';
 
 	interface Props {
@@ -26,6 +28,13 @@
 		}
 	});
 
+	// which model is running, and whether it has a drafter: the drafter control is a real switch only for a model that has one
+	$effect(() => {
+		if (open) untrack(() => void modelsInstalled.refresh());
+	});
+
+	const noDrafter = $derived(hasNoDrafter(modelsInstalled.data));
+
 	// the live browser page sits over the window: it steps aside while this is open. Untracked: the counter is
 	// changed here, never read, or this would re-run itself forever
 	$effect(() => {
@@ -37,6 +46,9 @@
 	});
 
 	type Field = { key: string; label: string; hint: string; show?: (v: string) => string };
+
+	/** a control that would do nothing is shown off, with the reason, instead of being a switch that does nothing */
+	const locked = (key: string) => key === 'DRAFTER' && noDrafter;
 
 	const SECTIONS: { title: string; fields: Field[] }[] = [
 		{
@@ -87,13 +99,15 @@
 							<div class="min-w-0">
 								<div class="text-body-sm">{field.label}</div>
 
-								{#if field.hint}<div class="text-caption text-muted-foreground">{field.hint}</div>{/if}
+								{#if locked(field.key)}
+									<div class="text-caption text-muted-foreground" data-testid="drafter-none">{NO_DRAFTER_WORDS}</div>
+								{:else if field.hint}<div class="text-caption text-muted-foreground">{field.hint}</div>{/if}
 							</div>
 
 							{#if config?.choices[field.key] && isPair(field.key)}
 								<div class="flex shrink-0 rounded-lg bg-muted p-0.5">
 									{#each config.choices[field.key] ?? [] as choice (choice)}
-										<button aria-pressed={draft[field.key] === choice} class="rounded-md px-3 py-1 text-body-sm {draft[field.key] === choice ? 'bg-background text-foreground' : 'text-muted-foreground'}" name={field.key} onclick={() => (draft[field.key] = choice)} type="button">{field.show ? field.show(choice) : choice}</button>
+										<button aria-disabled={locked(field.key)} aria-pressed={draft[field.key] === choice} class="rounded-md px-3 py-1 text-body-sm {draft[field.key] === choice ? 'bg-background text-foreground' : 'text-muted-foreground'} {locked(field.key) ? 'cursor-not-allowed opacity-50' : ''}" disabled={locked(field.key)} name={field.key} onclick={() => (draft[field.key] = choice)} type="button">{field.show ? field.show(choice) : choice}</button>
 									{/each}
 								</div>
 							{:else if config?.choices[field.key]}

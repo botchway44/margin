@@ -149,9 +149,9 @@ def test_the_limits_sit_exactly_where_the_plan_says() -> None:
 
 def test_the_plan_example_for_not_enough_space() -> None:
     c = model_catalog.choose(24 * GB, int(3.1e9), arch="arm64")
-    assert c.reason == "no-room" and round(c.need_more / 1e9, 1) == 10.0 and round((c.need_more + 3.1e9) / 1e9, 1) == 13.1
+    assert c.reason == "no-room" and round(c.need_more / 1e9, 1) == 10.4 and round((c.need_more + 3.1e9) / 1e9, 1) == 13.5  # 7.2 GB model + 0.4 GB drafter and vision file + 3.9 GB helper + 2 GB
     tight = model_catalog.choose(16 * GB, int(3.1e9), arch="arm64")  # a 16 GB Mac is not offered the helper, so it is not counted
-    assert tight.reason == "no-room" and round((tight.need_more + 3.1e9) / 1e9, 1) == 9.2
+    assert tight.reason == "no-room" and round((tight.need_more + 3.1e9) / 1e9, 1) == 9.6
 
 
 def test_python_intel_is_refused() -> None:

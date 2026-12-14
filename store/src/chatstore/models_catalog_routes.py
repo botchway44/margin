@@ -52,7 +52,7 @@ def _downloading(manager: DownloadManager | None, ident: str) -> bool:
 
 
 def _entry(e: model_catalog.CatalogEntry, ram: int | None, free: int | None, installed: set[str], manager: DownloadManager | None) -> dict[str, object]:
-    total = e.bytes + sum(f.bytes for f in (e.drafter, e.vision) if f is not None)
+    total = e.download_bytes
     band = models_fit.band_of(e.bytes, ram)
     room = free is not None and free >= total + model_catalog.MARGIN
     here = e.id in installed

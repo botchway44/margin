@@ -50,6 +50,11 @@ class CatalogEntry:
         return sum(f.bytes for f in self.files)
 
     @property
+    def download_bytes(self) -> int:
+        """Everything one download fetches: the model and its own drafter and vision file (the fit rule uses `bytes`; the disk check uses this)."""
+        return self.bytes + sum(f.bytes for f in (self.drafter, self.vision) if f is not None)
+
+    @property
     def file(self) -> str:
         """The one file of a single-file entry (the downloader still fetches one file at a time)."""
         if len(self.files) != 1:
@@ -125,7 +130,7 @@ def fit_band(e: CatalogEntry, ram_bytes: float) -> str:
 
 def has_room(e: CatalogEntry, free_disk_bytes: float, already_have: int = 0) -> bool:
     """True when there is room for what is still to download plus the 2 GB margin."""
-    return free_disk_bytes >= (e.bytes - already_have) + MARGIN
+    return free_disk_bytes >= (e.download_bytes - already_have) + MARGIN
 
 
 def context_for(ram_bytes: int) -> int:
@@ -182,7 +187,7 @@ def choose(ram_bytes: float | None, free_disk_bytes: float | None, have_bytes: d
     helper = next((e for e in CATALOG if e.role == "summary"), None)
 
     def remaining(e: CatalogEntry) -> float:
-        return e.bytes - have.get(e.id, 0)
+        return e.download_bytes - have.get(e.id, 0)
 
     roomy = [e for e in candidates if has_room(e, free_disk_bytes, have.get(e.id, 0))]
     if not roomy:
