@@ -1,5 +1,5 @@
 import { ANNOTATE_MAX_MP, ANNOTATE_MAX_SIDE } from '#lib/constants/annotate.constants.ts';
-import { fitSize } from '#lib/utils/annotate/flatten-size.ts';
+import { fitSize } from '#lib/utils/picture/flatten-size.ts';
 import { mergeMessage, planSend } from '#lib/utils/annotate/send-plan.ts';
 import { describe, expect, it } from 'vitest';
 

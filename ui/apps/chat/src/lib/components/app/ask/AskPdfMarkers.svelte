@@ -1,7 +1,6 @@
 <script lang="ts">
 	/**
-	 * The numbers of the selected things on one PDF page (docs/plans/select-and-ask.md 3.4, 3.7). Areas, drawings and whole pages are outlined where they are,
-	 * in FRACTIONS of the page, so zoom and resize never move them. Words are tinted (the CSS Custom Highlight API: no change to the text) and a numbered badge
+	 * The numbers of the selected things on one PDF page (docs/plans/select-and-ask.md 3.4, 3.7). Areas, drawings and whole pages are outlined by the shared AskStage (in fractions of the page, so zoom and resize never move them); this draws the numbers of WORDS: they are tinted (the CSS Custom Highlight API: no change to the text) and a numbered badge
 	 * sits at the end of them, put back from the character offsets of the page's text layer each time the page is drawn; a marker whose words are no longer
 	 * at its offsets is hidden and the card stays. A marker shows only on its own page. Accent colour, never red; a number AND a shape, not colour alone.
 	 * Pressing a number opens its card's comment; hovering a card lights its marker.
@@ -33,7 +32,6 @@
 
 	let badges = $state<Badge[]>([]);
 	const highlights = typeof CSS !== 'undefined' && 'highlights' in CSS;
-	const areas = $derived(marks.filter(({ item }) => item.at.box && item.kind !== 'words'));
 	const words = $derived(marks.filter(({ item }) => item.kind === 'words'));
 
 	/** True while the words are still where they were selected. */
@@ -95,29 +93,6 @@
 </script>
 
 <div class="pointer-events-none absolute inset-0 z-[5]" data-testid="ask-pdf-markers">
-	{#each areas as { item, n } (item.id)}
-		{@const box = item.at.box!}
-
-		<div
-			class="absolute rounded-sm border-2 {askStore.hovered === item.id ? 'border-primary border-[3px]' : 'border-primary'}"
-			data-box="{box.x.toFixed(4)},{box.y.toFixed(4)},{box.w.toFixed(4)},{box.h.toFixed(4)}"
-			data-kind={item.kind}
-			data-n={n}
-			data-testid="ask-pdf-outline"
-			style="left:{box.x * 100}%;top:{box.y * 100}%;width:{box.w * 100}%;height:{box.h * 100}%"
-		>
-			<button
-				aria-label="Selected thing {n}, {item.kind === 'page' ? 'this page' : item.kind === 'drawing' ? 'a drawing' : 'an area'}. Open its comment."
-				class="pointer-events-auto absolute -left-0.5 -top-0.5 flex h-5 min-w-5 -translate-y-1/2 items-center justify-center rounded-full bg-primary px-1 text-caption font-semibold text-primary-foreground before:absolute before:-inset-3 before:content-['']"
-				data-testid="ask-pdf-badge"
-				onclick={() => open(item.id)}
-				type="button"
-			>
-				{n}
-			</button>
-		</div>
-	{/each}
-
 	{#each badges as b (b.id)}
 		<button
 			aria-label="Selected thing {b.n}, selected words. Open its comment."

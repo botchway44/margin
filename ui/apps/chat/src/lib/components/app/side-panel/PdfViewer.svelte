@@ -12,7 +12,7 @@
 	import MarkShape from '#lib/components/app/annotate/MarkShape.svelte';
 	import MarkUpPages from '#lib/components/app/annotate/MarkUpPages.svelte';
 	import AskPdfMarkers from '#lib/components/app/ask/AskPdfMarkers.svelte';
-	import AskPdfStage from '#lib/components/app/ask/AskPdfStage.svelte';
+	import AskStage, { type StageMarker } from '#lib/components/app/ask/AskStage.svelte';
 	import AskPdfTools, { type PdfTool } from '#lib/components/app/ask/AskPdfTools.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
@@ -22,12 +22,15 @@
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { numbered } from '#lib/utils/annotate/model.ts';
 	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
-	import { type Pt, textLayerAllowed, viewScale } from '#lib/utils/ask/pdf.ts';
+	import { ASK_PDF } from '#lib/constants/ask-pdf.constants.ts';
+	import type { AskStroke } from '#lib/types/index.ts';
+	import { textLayerAllowed, viewScale } from '#lib/utils/ask/pdf.ts';
 	import { createRealPdfSlot, overByteCap, PdfClosed, PdfTooBig } from '#lib/utils/ask/pdf-open.ts';
 	import { loadPdfjs } from '#lib/utils/pdf-processing.ts';
 	import { page as route } from '$app/state';
 	import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 	import { onMount } from 'svelte';
+	import { toast } from 'svelte-sonner';
 
 	interface Props {
 		/** the file's bytes (read again on Retry) */
@@ -53,7 +56,7 @@
 	let task: RenderTask | null = null;
 	let pageBox = $state<HTMLDivElement>();
 	let tool = $state<PdfTool>('select');
-	let strokes = $state<Pt[][]>([]);
+	let strokes = $state<AskStroke[]>([]);
 	// goes up each time a page's text layer was drawn (the markers are put back from it)
 	let rendered = $state(0);
 	let renders = 0;
@@ -75,6 +78,11 @@
 					.map((item, i) => ({ item, n: i + 1 }))
 					.filter(({ item }) => item.source.from === 'pdf' && item.source.where === ask.path && item.at.page === drawnPage && (!item.source.version || item.source.version === ask.version))
 			: []
+	);
+
+	// the areas, drawings and pages of this file on the page on screen, as the stage draws them (fractions of the page)
+	const stageMarkers = $derived<StageMarker[]>(
+		here_ask.flatMap(({ item, n }) => (item.kind !== 'words' && item.at.box ? [{ box: item.at.box, id: item.id, n, ...(item.strokes ? { strokes: item.strokes } : {}) }] : []))
 	);
 
 	// the marks come from the layer's store; they are read again whenever the layer closes
@@ -150,7 +158,7 @@
 
 		if (drawn_.length === 0) return;
 
-		await capture((i) => askAboutPdfDrawing(i, drawn_, { height: drawn.h, width: drawn.w }));
+		await capture((i) => askAboutPdfDrawing(i, drawn_));
 	}
 
 	onMount(() => {
@@ -316,14 +324,18 @@
 			{#if ask}
 				<AskPdfMarkers drawn={rendered} host={pageBox} marks={here_ask} {textLayer} />
 
-				{#if tool !== 'select' && drawnPage === page}
-					<AskPdfStage
-						height={drawn.h}
+				{#if drawnPage === page}
+					<AskStage
+						bind:strokes
+						hot={askStore.hovered}
+						label={ask.name}
+						markers={stageMarkers}
+						minBoxFraction={ASK_PDF.MIN_BOX}
+						mode={tool}
 						onadd={() => void addDrawing()}
 						onarea={(box) => void capture((i) => askAboutPdfArea(i, box))}
-						bind:strokes
-						{tool}
-						width={drawn.w}
+						onnote={(text) => toast.info(text)}
+						onopen={(id) => (askStore.opened = id)}
 					/>
 				{/if}
 			{/if}

@@ -1,7 +1,7 @@
 /** Burn the marks into the picture (docs/plans/annotate.md 3.5): a PNG at the capped size, drawn with the same geometry as the screen. */
 import { ANNOTATE_COLOUR, ANNOTATE_OUTLINE } from '#lib/constants/annotate.constants.ts';
-import { fitSize } from '#lib/utils/annotate/flatten-size.ts';
-import { type Primitive, primitives, unit } from '#lib/utils/annotate/geometry.ts';
+import { fitSize } from '#lib/utils/picture/flatten-size.ts';
+import { type Primitive, primitives, unit } from '#lib/utils/picture/geometry.ts';
 import { type Mark, numbered } from '#lib/utils/annotate/model.ts';
 
 export interface Flattened {
@@ -12,7 +12,7 @@ export interface Flattened {
 	scaled: boolean;
 }
 
-function draw(ctx: CanvasRenderingContext2D, p: Primitive, u: number): void {
+export function draw(ctx: CanvasRenderingContext2D, p: Primitive, u: number): void {
 	ctx.lineJoin = 'round';
 	ctx.lineCap = 'round';
 

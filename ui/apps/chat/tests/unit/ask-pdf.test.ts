@@ -1,13 +1,14 @@
 // Select and ask, slice S3 (docs/plans/select-and-ask.md 3.7, 4): a PDF page's words, area, drawing and page as selected things. Pure rules: where a box is
 // (fractions of the PAGE, so zoom never moves it), how big its picture may be (caps, huge pages refused), the words under a box, and the hostile cases.
-import { ASK_LIMITS } from '#lib/constants/ask.constants.ts';
+import { ASK_LIMITS, ASK_PICTURE } from '#lib/constants/ask.constants.ts';
 import { ASK_PDF } from '#lib/constants/ask-pdf.constants.ts';
 import { buildAskParts, extraOfItem } from '#lib/services/ask-parts.ts';
 import type { AskItem } from '#lib/types/index.ts';
 import { addItem } from '#lib/utils/ask/list.ts';
 import { itemFromRange } from '#lib/utils/ask/place.ts';
-import { boxFromDrag, boxOfPoints, cropPlan, drawingBox, pdfPictureItem, textLayerAllowed, viewScale } from '#lib/utils/ask/pdf.ts';
+import { cropPlan, pdfPictureItem, textLayerAllowed, viewScale } from '#lib/utils/ask/pdf.ts';
 import { type PdfWord, pageWords, wordsInBox } from '#lib/utils/ask/pdf-words.ts';
+import { boxTooSmall, drawingBox, strokesBox } from '#lib/utils/picture/crop.ts';
 import type { AskRange } from '#lib/utils/selection/text-range.ts';
 import { describe, expect, it } from 'vitest';
 
@@ -18,42 +19,35 @@ const source = { path: 'work/report.pdf', title: 'report.pdf', version: '10:99' 
 const picture = { height: 400, url: 'data:image/png;base64,AAAA', width: 300 };
 const box = { h: 0.2, w: 0.5, x: 0.1, y: 0.1 };
 
-describe('a box on a page is fractions of the page', () => {
-	it('a drag gives the box between its corners, clamped to the page, in any direction', () => {
-		expect(boxFromDrag({ x: 0.5, y: 0.5 }, { x: 0.25, y: 0.3 })).toEqual({ h: 0.2, w: 0.25, x: 0.25, y: 0.3 });
-		expect(boxFromDrag({ x: -2, y: -1 }, { x: 3, y: 0.5 })).toEqual({ h: 0.5, w: 1, x: 0, y: 0 });
+describe('a box on a page uses the one shared set of helpers, with the PDF\'s own limits', () => {
+	it('a click or a sliver is no area: the stage\'s 8 px rule and the page\'s 1% rule are BOTH checked', () => {
+		const px = (box: { h: number; w: number; x: number; y: number }) => boxTooSmall(box, 400, 520, { minFraction: ASK_PDF.MIN_BOX });
+
+		expect(px({ h: 0.2, w: 0.2, x: 0, y: 0 })).toBe(false);
+		expect(px({ h: 0.2, w: 0.005, x: 0, y: 0 })).toBe(true);
+		expect(px({ h: 0.2, w: 0.01, x: 0, y: 0 })).toBe(true);
+		// tiny on screen even when it is more than 1% of a page
+		expect(boxTooSmall({ h: 0.2, w: 0.02, x: 0, y: 0 }, 300, 400, { minFraction: ASK_PDF.MIN_BOX })).toBe(true);
 	});
 
-	it('a click or a sliver is no area (it would be a card of nothing)', () => {
-		expect(boxFromDrag({ x: 0.5, y: 0.5 }, { x: 0.5, y: 0.5 })).toBeNull();
-		expect(boxFromDrag({ x: 0.5, y: 0.5 }, { x: 0.5 + ASK_PDF.MIN_BOX / 2, y: 0.9 })).toBeNull();
-	});
+	it('a drawing is boxed by its strokes and given room: a quarter of the page\'s shorter side in PAGE points, so zoom changes nothing', () => {
+		const strokes = [[{ x: 0.4, y: 0.4 }, { x: 0.5, y: 0.45 }]];
+		const grown = drawingBox(strokes, LETTER.width, LETTER.height);
 
-	it('a drawing is boxed by its strokes and then given room: a quarter of the page\'s shorter side, so the model sees context', () => {
-		const strokes = [
-			[
-				{ x: 0.4, y: 0.4 },
-				{ x: 0.5, y: 0.45 }
-			]
-		];
-		const tight = boxOfPoints(strokes.flat());
-		const grown = drawingBox(strokes, LETTER);
-
-		expect(tight).toEqual({ h: expect.closeTo(0.05, 6), w: expect.closeTo(0.1, 6), x: 0.4, y: 0.4 });
-		expect(grown).not.toBeNull();
 		// 153 points each way on a 612 x 792 page
-		expect(grown!.x).toBeCloseTo(0.4 - 153 / 612, 4);
-		expect(grown!.y).toBeCloseTo(0.4 - 153 / 792, 4);
-		expect(grown!.w).toBeCloseTo(0.1 + 2 * (153 / 612), 4);
+		expect(grown.x).toBeCloseTo(0.4 - 153 / 612, 4);
+		expect(grown.y).toBeCloseTo(0.4 - 153 / 792, 4);
+		expect(grown.w).toBeCloseTo(0.1 + 2 * (153 / 612), 4);
+		expect(strokesBox(strokes)).toEqual({ h: expect.closeTo(0.05, 6), w: expect.closeTo(0.1, 6), x: 0.4, y: 0.4 });
 	});
 
-	it('a drawing near the edge is cut at the page, and nothing drawn is no drawing', () => {
-		const grown = drawingBox([[{ x: 0.99, y: 0.99 }, { x: 1, y: 1 }]], LETTER)!;
+	it('a drawing keeps its strokes (limited like a picture\'s) so the page can show them again, and a card of any other kind has none', () => {
+		const strokes = Array.from({ length: 40 }, () => [{ x: 0.1, y: 0.1 }, { x: 0.2, y: 0.2 }]);
+		const drawn = pdfPictureItem({ box, id: 'd', kind: 'drawing', page: 1, picture, quote: '', source, strokes });
+		const area = pdfPictureItem({ box, id: 'a', kind: 'area', page: 1, picture, quote: '', source });
 
-		expect(grown.x + grown.w).toBeLessThanOrEqual(1);
-		expect(grown.y + grown.h).toBeLessThanOrEqual(1);
-		expect(drawingBox([], LETTER)).toBeNull();
-		expect(drawingBox([[]], LETTER)).toBeNull();
+		expect(drawn.strokes).toHaveLength(ASK_PICTURE.MAX_STROKES);
+		expect(area.strokes).toBeUndefined();
 	});
 });
 

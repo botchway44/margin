@@ -4,6 +4,7 @@
  * the chat, instead of inside the page. Its width is dragged by its left edge; whether it is open and how wide are
  * kept with the other settings.
  */
+import { NEW_CHAT_DRAFT_KEY } from '#lib/constants/chat-form.constants.ts';
 import { appStorage } from '#lib/services/app-storage.ts';
 import type { ScheduledRunRef } from '#lib/types/database.d.ts';
 import { clampPanelWidth } from '#lib/utils/panel-width.ts';
@@ -27,9 +28,23 @@ function storedTab(): SidePanelTab {
 	return TABS.find((t) => t === value) ?? 'files';
 }
 
+/** A picture opened in the Files tab from somewhere that is not a file in Margin: an image attached in a chat (docs/plans/select-and-ask.md 3.7). Held in memory only. */
+export interface PanelDoc {
+	kind: 'image';
+	name: string;
+	/** a data or object address of the picture */
+	url: string;
+	/** the chat it was opened from (its ask key): it is shown only there */
+	chat: string;
+}
+
 class SidePanelStore {
 	/** How many dialogs are open over the window: the live browser page (a native view) steps aside while any is. */
 	covered = $state(0);
+	/** set when the draft chat's first message is sent, until the page shows the new chat */
+	private draftSent = false;
+	/** a chat attachment shown in the Files tab in place of the list, or null */
+	doc = $state<PanelDoc | null>(null);
 	/** a page of the PDF shown in the Files tab that was asked for ("Show in panel" on a card): the viewer takes it once it is open */
 	wantPage = $state<number | null>(null);
 	/** the file shown in the Files tab (a path in the sandbox's /work), or null for the list */
@@ -89,6 +104,34 @@ class SidePanelStore {
 		appStorage.setItem(WIDTH_KEY, String(this.width));
 	}
 
+	/** Opens a chat attachment in the Files tab, through the same viewer as a file, so Area and Draw work on it. */
+	openDoc(doc: PanelDoc) {
+		this.show('files');
+		this.doc = doc;
+	}
+
+	/** Called with the chat the page shows: a picture opened from another chat is let go, so chat A's picture is never in chat B's Files tab. */
+	showingChat(key: string) {
+		if (this.doc && this.doc.chat !== key) this.doc = null;
+	}
+
+	/** The new-chat page's first message is being sent: a picture opened from there will belong to the chat that is made. */
+	draftSending() {
+		this.draftSent = this.doc?.chat === NEW_CHAT_DRAFT_KEY;
+	}
+
+	/** The chat the first message made exists (called before the page moves to it): the picture goes to THAT chat, by its id, and to no other. */
+	draftBecame(id: string) {
+		if (this.draftSent && this.doc?.chat === NEW_CHAT_DRAFT_KEY) this.doc = { ...this.doc, chat: id };
+
+		this.draftSent = false;
+	}
+
+	/** The send ended (or failed): nothing waits for a chat any more. */
+	draftSettled() {
+		this.draftSent = false;
+	}
+
 	/** Called with the run the page shows (or null). Entering a run chat selects Runs; leaving it returns to the earlier tab. */
 	setRun(ref: ScheduledRunRef | null) {
 		const had = this.runRef !== null;
@@ -106,7 +149,10 @@ class SidePanelStore {
 	show(tab: SidePanelTab, file: string | null = null) {
 		this.tab = tab;
 
-		if (tab === 'files') this.file = file;
+		if (tab === 'files') {
+			this.file = file;
+			this.doc = null;
+		}
 
 		this.isOpen = true;
 		appStorage.setItem(OPEN_KEY, '1');

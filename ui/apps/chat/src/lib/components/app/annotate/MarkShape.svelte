@@ -1,7 +1,7 @@
 <script lang="ts">
-	/** ONE mark drawn as SVG, from the same description the flatten burns into the picture (utils/annotate/geometry.ts). */
+	/** ONE mark drawn as SVG, from the same description the flatten burns into the picture (utils/picture/geometry.ts). */
 	import { ANNOTATE_COLOUR, ANNOTATE_OUTLINE } from '#lib/constants/annotate.constants.ts';
-	import { primitives } from '#lib/utils/annotate/geometry.ts';
+	import { primitives } from '#lib/utils/picture/geometry.ts';
 	import { type Mark } from '#lib/utils/annotate/model.ts';
 
 	interface Props {

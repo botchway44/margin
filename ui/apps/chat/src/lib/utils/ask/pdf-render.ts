@@ -3,11 +3,13 @@
  * the page as the person sees it (a rotated page too). A picture is cut from the page at the setting's dpi, drawn straight into a canvas the size of the
  * picture (never a whole page at a high dpi first), brought under the picture caps, with a drawing's strokes burned in. All geometry is fractions of the page.
  */
-import { ANNOTATE_COLOUR, ANNOTATE_OUTLINE } from '#lib/constants/annotate.constants.ts';
 import { ASK_PDF_REFUSAL } from '#lib/constants/ask-pdf.constants.ts';
-import type { AskBox, AskPicture } from '#lib/types/index.ts';
-import { unit } from '#lib/utils/annotate/geometry.ts';
-import { type PageSize, type Pt, cropPlan } from '#lib/utils/ask/pdf.ts';
+import type { AskBox, AskPicture, AskStroke } from '#lib/types/index.ts';
+import type { Mark } from '#lib/utils/annotate/model.ts';
+import { type PageSize, cropPlan } from '#lib/utils/ask/pdf.ts';
+import { strokesInBox } from '#lib/utils/picture/crop.ts';
+import { draw } from '#lib/utils/picture/flatten.ts';
+import { primitives, unit } from '#lib/utils/picture/geometry.ts';
 import type { PdfWord } from '#lib/utils/ask/pdf-words.ts';
 import type { PDFPageProxy } from 'pdfjs-dist';
 
@@ -49,36 +51,20 @@ export async function wordsOfPage(page: PDFPageProxy): Promise<{ size: PageSize;
 
 export type Cropped = { ok: true; picture: AskPicture; scaled: boolean } | { ok: false; reason: 'bad' | 'huge'; message: string };
 
-function burn(ctx: CanvasRenderingContext2D, strokes: readonly (readonly Pt[])[], page: PageSize, scale: number, at: { x: number; y: number }, width: number, height: number): void {
+/** The strokes burned into the cut, with the same drawing code the pictures use (the strokes are fractions of the page; the cut is a box of it). */
+function burn(ctx: CanvasRenderingContext2D, strokes: readonly AskStroke[], box: AskBox, width: number, height: number): void {
 	const u = unit(width, height);
 
-	ctx.lineJoin = 'round';
-	ctx.lineCap = 'round';
+	strokesInBox(strokes, box).forEach((points, i) => {
+		const mark: Mark = { id: `s${i}`, kind: 'pen', note: '', page: 1, points };
 
-	for (const [colour, w] of [[ANNOTATE_OUTLINE, u * 2], [ANNOTATE_COLOUR, u]] as const) {
-		ctx.strokeStyle = colour;
-		ctx.fillStyle = colour;
-		ctx.lineWidth = w;
-
-		for (const stroke of strokes) {
-			ctx.beginPath();
-			stroke.forEach((p, i) => {
-				const x = p.x * page.width * scale - at.x;
-				const y = p.y * page.height * scale - at.y;
-
-				if (i === 0) ctx.moveTo(x, y);
-				else ctx.lineTo(x, y);
-			});
-
-			if (stroke.length === 1) ctx.lineTo(stroke[0].x * page.width * scale - at.x + 0.01, stroke[0].y * page.height * scale - at.y);
-
-			ctx.stroke();
-		}
-	}
+		// no badge: a number on a stroke would read as a card's number
+		for (const p of primitives(mark, null, width, height)) draw(ctx, p, u);
+	});
 }
 
 /** The picture of a box of a page, with a drawing's strokes burned in. Refused (with the words to tell the person) for a page with no size or a huge one. */
-export async function cropPage(page: PDFPageProxy, box: AskBox, dpi: number, strokes: readonly (readonly Pt[])[] = []): Promise<Cropped> {
+export async function cropPage(page: PDFPageProxy, box: AskBox, dpi: number, strokes: readonly AskStroke[] = []): Promise<Cropped> {
 	const size = pageSizeOf(page);
 	const plan = cropPlan(size, box, dpi);
 
@@ -95,7 +81,7 @@ export async function cropPage(page: PDFPageProxy, box: AskBox, dpi: number, str
 
 	await page.render({ canvas, canvasContext: ctx, transform: [1, 0, 0, 1, -plan.x, -plan.y], viewport: page.getViewport({ scale: plan.scale }) }).promise;
 
-	if (strokes.length > 0) burn(ctx, strokes, size, plan.scale, plan, plan.width, plan.height);
+	if (strokes.length > 0) burn(ctx, strokes, box, plan.width, plan.height);
 
 	const url = canvas.toDataURL('image/png');
 

@@ -7,7 +7,7 @@ import type { AskFrom, AskItem } from '#lib/types/index.ts';
 import { cpLength, cpSlice, sanitizePinText } from '#lib/utils/pins-block.ts';
 import type { AskRange } from '#lib/utils/selection/text-range.ts';
 
-const LABELS: Record<AskFrom, string> = {
+export const LABELS: Record<AskFrom, string> = {
 	attachment: 'an attachment in this chat',
 	docx: 'a file in Margin',
 	file: 'a file in Margin',

@@ -6,6 +6,7 @@
  * overrides, reasoning effort, cwd) live in ConversationPreferences,
  * composed as {@link ConversationsStore.preferences}.
  */
+import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 import { BranchAbove } from './branch-above.svelte.ts';
 import { ChatPaging } from './chat-paging.svelte.ts';
 import { NEW_CHAT_TAB_ID, ROUTES } from '#lib/constants/index.ts';
@@ -450,6 +451,8 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		this.preferences.pendingWorkspaceId = null;
 
 		this.conversations = [conversation, ...this.conversations];
+		// a picture opened in the side panel from the new-chat page belongs to this chat, by id, before the page moves to it
+		sidePanel.draftBecame(conversation.id);
 		this.activeConversation = conversation;
 		this.activeMessages = [];
 		this.paging.begin(conversation.id);

@@ -6,6 +6,7 @@
 	 * type into, so you can take it somewhere yourself (and sign in to a site) before handing it to the agent.
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import AskPictureView from '#lib/components/app/ask/AskPictureView.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { appStorage } from '#lib/services/app-storage.ts';
 	import { STORE_URL } from '#lib/services/remote-db.ts';
@@ -201,8 +202,8 @@
 
 			<div class="overflow-hidden rounded-lg border border-border">
 				{#if shot}
-					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-					<img alt="What the page shows now" class="w-full {picked.where === 'background' ? 'cursor-pointer' : ''}" data-testid="browser-shot" onclick={clickPicture} src={shot} />
+					<!-- Select (the default) keeps clicking the page; Area and Draw pick a part of this picture for the chat (the picture is cut here, never taken again) -->
+					<AskPictureView alt="What the page shows now" class="" fill imgClass={picked.where === 'background' ? 'cursor-pointer' : ''} imgTestid="browser-shot" onpicture={clickPicture} surface={{ from: picked.where === 'background' ? 'hidden-web' : 'web', title: picked.title || picked.url, where: picked.url }} url={shot} />
 				{:else}<p class="p-3 text-caption text-muted-foreground">{note}</p>{/if}
 			</div>
 

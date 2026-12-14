@@ -3,61 +3,17 @@
  * re-render never move it), how big its picture may be, and the selected thing built from it. Nothing here touches the page or pdf.js.
  */
 import { ASK_PDF } from '#lib/constants/ask-pdf.constants.ts';
-import type { AskBox, AskItem } from '#lib/types/index.ts';
-import { fitSize } from '#lib/utils/annotate/flatten-size.ts';
+import type { AskBox, AskItem, AskStroke } from '#lib/types/index.ts';
+import { LABELS } from '#lib/utils/ask/place.ts';
+import { limitStrokes } from '#lib/utils/picture/crop.ts';
+import { fitSize } from '#lib/utils/picture/flatten-size.ts';
 import { cpSlice, sanitizePinText } from '#lib/utils/pins-block.ts';
 import { ASK_LIMITS } from '#lib/constants/ask.constants.ts';
-
-export interface Pt {
-	x: number;
-	y: number;
-}
 
 /** A page's size in PDF points (72 to the inch). */
 export interface PageSize {
 	width: number;
 	height: number;
-}
-
-const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
-
-/** The box between two corners, clamped to the page; null when it is a click or a sliver. */
-export function boxFromDrag(a: Pt, b: Pt): AskBox | null {
-	const x0 = clamp01(Math.min(a.x, b.x));
-	const y0 = clamp01(Math.min(a.y, b.y));
-	const x1 = clamp01(Math.max(a.x, b.x));
-	const y1 = clamp01(Math.max(a.y, b.y));
-
-	if (x1 - x0 < ASK_PDF.MIN_BOX || y1 - y0 < ASK_PDF.MIN_BOX) return null;
-
-	return { h: y1 - y0, w: x1 - x0, x: x0, y: y0 };
-}
-
-/** The tightest box round some points (fractions of the page), clamped; null for no points. */
-export function boxOfPoints(points: readonly Pt[]): AskBox | null {
-	if (points.length === 0) return null;
-
-	const xs = points.map((p) => clamp01(p.x));
-	const ys = points.map((p) => clamp01(p.y));
-	const x = Math.min(...xs);
-	const y = Math.min(...ys);
-
-	return { h: Math.max(...ys) - y, w: Math.max(...xs) - x, x, y };
-}
-
-/** A drawing's picture: the strokes' box plus a margin of a quarter of the page's shorter side, cut at the page's edge. */
-export function drawingBox(strokes: readonly (readonly Pt[])[], page: PageSize): AskBox | null {
-	const tight = boxOfPoints(strokes.flat());
-
-	if (!tight) return null;
-
-	const room = ASK_PDF.DRAW_MARGIN * Math.min(page.width, page.height);
-	const mx = room / page.width;
-	const my = room / page.height;
-	const x = clamp01(tight.x - mx);
-	const y = clamp01(tight.y - my);
-
-	return { h: clamp01(tight.y + tight.h + my) - y, w: clamp01(tight.x + tight.w + mx) - x, x, y };
 }
 
 export type CropPlan =
@@ -109,6 +65,8 @@ export interface PdfPictureInput {
 	picture: NonNullable<AskItem['picture']>;
 	/** the PDF's own words under the box ('' for a scan, which has none) */
 	quote: string;
+	/** a drawing's pen strokes, fractions of the page (kept so the page can show them again) */
+	strokes?: AskStroke[];
 	/** the words were cut to a cap */
 	cut?: boolean;
 	source: PdfSource;
@@ -126,9 +84,10 @@ export function pdfPictureItem(input: PdfPictureInput): AskItem {
 		kind: input.kind,
 		picture: input.picture,
 		...(quote ? { quote } : {}),
+		...(input.strokes && input.strokes.length > 0 ? { strokes: limitStrokes(input.strokes) } : {}),
 		source: {
 			from: 'pdf',
-			label: 'a file in Margin',
+			label: LABELS.pdf,
 			title: title || 'Untitled',
 			...(input.source.version ? { version: input.source.version } : {}),
 			where: cpSlice(sanitizePinText(input.source.path, 2000), 2000)

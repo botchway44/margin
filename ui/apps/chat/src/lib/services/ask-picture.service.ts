@@ -1,0 +1,79 @@
+/**
+ * Select and ask, pictures (docs/plans/select-and-ask.md 3.6): an area, a drawing or the whole picture becomes a card with a picture of exactly that. The
+ * picture is cut on this page from the very picture the person is looking at, at its own resolution and under the caps (utils/picture/cut.ts), never fetched
+ * again. Nothing is sent: the card waits above the message box. Asked from a project or a settings page it opens New chat, as words do.
+ */
+import { addAskItem } from '#lib/services/ask.service.ts';
+import type { AskBox, AskStroke } from '#lib/types/index.ts';
+import { itemFromArea, itemFromDrawing, itemFromWhole, type PictureSurface } from '#lib/utils/ask/picture-item.ts';
+import { drawingBox } from '#lib/utils/picture/crop.ts';
+import { cutPicture, PictureCutError } from '#lib/utils/picture/cut.ts';
+import { toast } from 'svelte-sonner';
+
+const WHOLE: AskBox = { h: 1, w: 1, x: 0, y: 0 };
+const MOVING = 'A moving picture goes as one still picture.';
+
+/** A picture cut, or the reason in words; never throws. */
+async function cut(img: HTMLImageElement, box: AskBox, strokes?: AskStroke[]) {
+	try {
+		return await cutPicture(img, { box, strokes });
+	} catch (error) {
+		toast.info(error instanceof PictureCutError ? error.message : 'Margin could not cut this picture.');
+
+		return null;
+	}
+}
+
+export interface PictureAsk {
+	surface: PictureSurface;
+	/** the picture the person is looking at, decoded */
+	img: HTMLImageElement;
+	/** more than one frame in the file */
+	animated?: boolean;
+}
+
+function said(animated: boolean | undefined): void {
+	if (animated) toast.info(MOVING);
+}
+
+/** The box the person dragged. */
+export async function askAboutArea(ask: PictureAsk, box: AskBox): Promise<boolean> {
+	const made = await cut(ask.img, box);
+
+	if (!made) return false;
+
+	const added = await addAskItem(itemFromArea(ask.surface, box, made.picture, crypto.randomUUID()));
+
+	if (added) said(ask.animated);
+
+	return added;
+}
+
+/** What the person drew: strokes in fractions of the whole picture. The picture is the strokes with a margin, the strokes burned in. */
+export async function askAboutDrawing(ask: PictureAsk, strokes: AskStroke[]): Promise<boolean> {
+	if (strokes.length === 0) return false;
+
+	const box = drawingBox(strokes, ask.img.naturalWidth, ask.img.naturalHeight);
+	const made = await cut(ask.img, box, strokes);
+
+	if (!made) return false;
+
+	const added = await addAskItem(itemFromDrawing(ask.surface, box, strokes, made.picture, crypto.randomUUID()));
+
+	if (added) said(ask.animated);
+
+	return added;
+}
+
+/** "Ask about this picture": all of it, scaled to the caps. */
+export async function askAboutPicture(ask: PictureAsk): Promise<boolean> {
+	const made = await cut(ask.img, WHOLE);
+
+	if (!made) return false;
+
+	const added = await addAskItem(itemFromWhole(ask.surface, made.picture, crypto.randomUUID()));
+
+	if (added) said(ask.animated);
+
+	return added;
+}

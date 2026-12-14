@@ -15,7 +15,7 @@
 	import { useChatScreenActiveModel } from '#lib/hooks/use-chat-screen-active-model.svelte.ts';
 	import { annotateStore, type PagedSource, type Surface } from '#lib/stores/annotate.svelte.ts';
 	import { composeMessage } from '#lib/utils/annotate/compose.ts';
-	import { flattenMarks } from '#lib/utils/annotate/flatten.ts';
+	import { flattenMarks } from '#lib/utils/picture/flatten.ts';
 	import {
 		addMark,
 		commit,
