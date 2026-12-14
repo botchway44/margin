@@ -104,16 +104,25 @@ try {
 	const goHome = async () => { await page.evaluate(() => { location.hash = '#/home'; location.reload(); }); await page.waitForTimeout(2500); };
 	/** Models, reached the way a person reaches it: the sidebar row (the menu key opens the sidebar below 1024). */
 	const openModelsFromNav = async (width) => {
-		const row = () => page.locator('button, a').filter({ hasText: /^Models(\s|$)/ });
-		const shown = async () => row().evaluateAll((els) => els.some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left < 300 && r.left >= 0; }));
+		if (width <= 430) {
+			// a phone's sidebar lists chats only (its destinations are reached from Home): Models is one tap from Systems ("Change model"), from the Home notice and from the chat form
+			await page.evaluate(() => { location.hash = '#/systems'; });
+			await page.getByTestId('change-model').waitFor({ timeout: 25000 });
+			await page.getByTestId('change-model').click();
+			await page.getByTestId('models-page').waitFor({ timeout: 20000 });
+			await rows().first().waitFor({ timeout: 20000 });
+			await page.waitForTimeout(300);
+			return;
+		}
+		const row = () => page.locator('button, a').filter({ hasText: /^\s*Models\b/ });
+		const shown = async () => (await row().filter({ visible: true }).count()) > 0;
 		if (!(await shown())) {
-			const key = page.locator('button').filter({ has: page.locator('svg') }).first();
-			await page.evaluate(() => { const b = [...document.querySelectorAll('button')].find((e) => { const r = e.getBoundingClientRect(); return r.left < 120 && r.top < 260 && r.width >= 24 && r.height >= 24; }); b?.click(); });
+			await page.getByRole('button', { name: 'Expand navigation' }).filter({ visible: true }).last().click({ timeout: 8000 });
 			await wait(shown, 8000);
-			void key;
+			await page.waitForTimeout(600);
 		}
 		const target = row().filter({ visible: true }).first();
-		await target.click();
+		await target.click({ timeout: 8000 });
 		await page.getByTestId('models-page').waitFor({ timeout: 20000 });
 		await rows().first().waitFor({ timeout: 20000 });
 		await page.waitForTimeout(300);
@@ -189,6 +198,7 @@ try {
 		await page.getByTestId('model-delete').click();
 		const dialog = page.getByRole('alertdialog');
 		await dialog.waitFor({ timeout: 5000 });
+		await page.waitForTimeout(500); // the dialog scales in; measure it at rest
 		const said = await dialog.innerText();
 		check(`delete@${width}: it asks first, says what it does (${own ? 'your file stays' : 'it frees disk space'}), and nothing is deleted yet`, (own ? /keeps your file where it is/.test(said) : /frees/.test(said)) && onDisk().includes(id));
 		if (width <= 768) {
@@ -242,13 +252,17 @@ try {
 	// ---- Back works -------------------------------------------------------------------------------------------------------------------
 	await page.goBack();
 	check('back: Back from Models leaves the page (history was pushed, not replaced)', (await hash()) !== '#/models');
+} catch (e) {
+	console.log('FAIL', e.message.split('\n')[0]);
+	results.push(false);
 } finally {
 	await app.close().catch(() => {});
 	// the store runs under `uv run`: stop what listens on its port, by pid, never by process name
 	try { for (const pid of execFileSync('lsof', ['-nP', '-t', `-iTCP:${STORE_PORT}`, '-sTCP:LISTEN']).toString().split('\n').filter(Boolean).map(Number)) process.kill(pid, 'SIGTERM'); } catch { /* none */ }
 	try { store.kill('SIGTERM'); } catch { /* gone */ }
 	ui.close();
-	fs.rmSync(tmp, { recursive: true, force: true });
+	await new Promise((r) => setTimeout(r, 1500));
+	fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
 	fs.rmSync(profile, { recursive: true, force: true });
 }
 const failed = results.filter((ok) => !ok).length;
