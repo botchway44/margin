@@ -241,7 +241,7 @@ def test_a_csv_that_is_really_a_zip_is_a_zip(dirs, tmp_path):
         (b'{"a": 1}', "d.json", "json", False),
         (b"# title\n", "r.md", "md", False),
         (b"a,b\n1,2\n", "x", "text", False),
-        (b"", "empty.csv", "text", False),
+        (b"", "empty.csv", "empty", False),
     ],
 )
 def test_the_type_comes_from_the_bytes(dirs, data, name, type_, not_opened):

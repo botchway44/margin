@@ -2,6 +2,7 @@
 
     POST /api/episodes {convId, index, messages, summary, title}   save the text a compaction summarized as files (episode_routes.py, with GET /api/episodes and /api/episodes/consolidate)
     POST /api/browser/run {action, ...}   the headless browser (browser.py)
+    POST /api/chats/<id>/browser-downloads {staged, name, host, contentType?} | /api/browser-downloads | /api/chats/<id>/browser-downloads/text {name, text}   move a download the app browser saved into the chat's work/downloads (browser_files.py, browser_files_routes.py); needs x-margin-ui
     GET  /api/search/config | POST /api/search/config {ownUrl?, braveKey?, clearBrave?}   which search engine is used; the POST needs x-margin-ui, the Brave key goes to the Keychain and is never returned
     POST /api/web/fetch {url, maxChars} | /api/web/search {query, count}   read a page / search the web as text (webtools.py)
     POST /api/outputs/read {id, offset, length}   a piece of a long tool result that was saved whole (digest.py), page token needed
@@ -116,7 +117,7 @@ from . import changes_routes
 from .changes import ChangeBook
 from .google import CHANGE_TOOLS, MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, downloads_routes, model_switch_routes, models_delete, models_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tasks_routes, tree_routes, updates_routes, workspace_routes
+from . import browser_files_routes, catchup_routes, downloads_routes, model_switch_routes, models_delete, models_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tasks_routes, tree_routes, updates_routes, workspace_routes
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
@@ -721,6 +722,11 @@ def make_server(
                 return self._workspaces_post(parts[2])
             if len(parts) == 3 and parts[:2] == ["api", "pins"] and parts[2] in pins_routes.ACTIONS:
                 return self._pins_post(parts[2])
+            if parts == ["api", "browser-downloads"]:
+                return self._ui_post(browser_files_routes.max_body("save"), lambda raw: browser_files_routes.post(chat_dirs, None, "save", raw))
+            if len(parts) in (4, 5) and parts[:2] == ["api", "chats"] and parts[3] == "browser-downloads" and (len(parts) == 4 or parts[4] == "text"):
+                action = "save" if len(parts) == 4 else "text"
+                return self._ui_post(browser_files_routes.max_body(action), lambda raw: browser_files_routes.post(chat_dirs, parts[2], action, raw))
             if parts == ["api", "memory", "migrate"]:
                 return self._memory_migrate()
             if parts in (["api", "watcher", "install"], ["api", "watcher", "remove"]):
