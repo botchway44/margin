@@ -127,26 +127,6 @@ def test_a_refused_file_stops_the_whole_delete_before_any_link_is_removed(tmp_pa
     assert (models / "m.gguf").is_symlink() and (models / "mtp.gguf").exists() and [e["id"] for e in Manifest(tmp_path).entries()] == ["m"]
 
 
-def test_a_file_that_cannot_be_removed_gives_a_sentence_and_the_list_matches_the_disk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    models = tmp_path / "models"
-    names = ["g-00001-of-00002.gguf", "g-00002-of-00002.gguf"]
-    for n in names:
-        gguf(models / n, 100)
-    save(tmp_path, make_entry("g", "G", "catalog", models, names, verified=True, sha256={}))
-    real_unlink = Path.unlink
-
-    def failing(self: Path, missing_ok: bool = False) -> None:
-        if self.name == names[1]:
-            raise PermissionError("locked")
-        real_unlink(self, missing_ok)
-
-    monkeypatch.setattr(Path, "unlink", failing)
-    code, answer = delete(tmp_path, "g")
-    assert code == 409 and answer["error"] == models_delete.STUCK_WORDS
-    assert not (models / names[0]).exists() and (models / names[1]).exists()  # the first part went, the model file with it...
-    assert Manifest(tmp_path).entries() == []  # ...so it is no longer listed as a model
-
-
 def test_a_failure_before_the_model_file_goes_keeps_the_model_listed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     models = tmp_path / "models"
     gguf(models / "g.gguf", 100)
@@ -172,16 +152,6 @@ def test_the_delete_route_uses_the_server_env_the_rest_of_margin_uses(tmp_path: 
     assert status == 409 and body["error"] == models_delete.NEXT_WORDS and (models / "a.gguf").exists()
 
 
-def test_deleting_a_downloaded_model_keeps_a_file_a_found_models_link_points_to(tmp_path: Path) -> None:
-    models = tmp_path / "models"
-    gguf(models / "shared.gguf", 100)
-    gguf(models / "a.gguf", 100)
-    (models / "b-link.gguf").symlink_to(models / "shared.gguf")
-    save(tmp_path, make_entry("a", "A", "catalog", models, ["a.gguf", "shared.gguf"], verified=True, sha256={}), make_entry("b", "B", "found", models, ["b-link.gguf"]))
-    assert delete(tmp_path, "a")[0] == 200
-    assert (models / "shared.gguf").exists() and not (models / "a.gguf").exists()  # B's link would dangle otherwise
-
-
 def test_nothing_is_deleted_while_the_record_of_what_runs_cannot_be_read(tmp_path: Path) -> None:
     models = tmp_path / "models"
     gguf(models / "a.gguf", 100)
@@ -189,3 +159,115 @@ def test_nothing_is_deleted_while_the_record_of_what_runs_cannot_be_read(tmp_pat
     (tmp_path / "active-model.json").write_text("{not json")
     code, answer = delete(tmp_path, "a")
     assert code == 409 and answer["error"] == models_delete.UNKNOWN_WORDS and (models / "a.gguf").exists()
+
+
+def test_the_download_check_happens_before_any_file_lock_is_taken(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A finishing download holds the manager's lock and then waits for the file locks: delete must not do the opposite (a lock cycle that only a 10 s stale-break ends)."""
+    models = tmp_path / "models"
+    gguf(models / "a.gguf", 100)
+    save(tmp_path, make_entry("a", "A", "catalog", models, ["a.gguf"], verified=True, sha256={}))
+    held: list[str] = []
+    real = models_delete.env_lock
+
+    @contextmanager
+    def spy(path: Path) -> Iterator[None]:
+        with real(path):
+            held.append(path.name)
+            yield
+            held.remove(path.name)
+
+    monkeypatch.setattr(models_delete, "env_lock", spy)
+    seen: list[list[str]] = []
+
+    class Manager:
+        def status(self) -> dict[str, object]:
+            seen.append(list(held))
+            return {"chat": None}
+
+    assert models_delete.delete(tmp_path, "a", Manager()) [0] == 200  # type: ignore[arg-type]
+    assert seen and all(h == [] for h in seen)
+
+
+def _three_parts(tmp_path: Path) -> tuple[Path, list[str]]:
+    models = tmp_path / "models"
+    names = ["g-00001-of-00002.gguf", "g-00002-of-00002.gguf"]
+    for n in (*names, "mmproj-g.gguf"):
+        gguf(models / n, 100)
+    save(tmp_path, make_entry("g", "G", "catalog", models, names, vision=part(models, "mmproj-g.gguf", "c" * 64), verified=True, sha256={}))
+    return models, names
+
+
+def test_a_failure_part_way_keeps_the_model_listed_so_a_retry_finishes_the_job(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    models, names = _three_parts(tmp_path)
+    real_unlink = Path.unlink
+    state = {"fail": True}
+
+    def flaky(self: Path, missing_ok: bool = False) -> None:
+        if state["fail"] and self.name == "mmproj-g.gguf":
+            raise PermissionError("locked")
+        real_unlink(self, missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", flaky)
+    code, answer = delete(tmp_path, "g")
+    assert code == 409 and answer["error"] == models_delete.STUCK_WORDS
+    assert (models / names[0]).exists() and [e["id"] for e in Manifest(tmp_path).entries()] == ["g"]  # the model file goes last, so it is still listed
+    state["fail"] = False
+    assert delete(tmp_path, "g")[0] == 200  # the retry skips what is gone and finishes
+    assert not any((models / n).exists() for n in (*names, "mmproj-g.gguf")) and Manifest(tmp_path).entries() == []
+
+
+def test_a_model_whose_first_file_another_model_lists_too_is_refused_up_front(tmp_path: Path) -> None:
+    models = tmp_path / "models"
+    for n in ("s1.gguf", "s2.gguf"):
+        gguf(models / n, 100)
+    save(tmp_path, make_entry("x", "X", "catalog", models, ["s1.gguf", "s2.gguf"], verified=True, sha256={}), make_entry("y", "Y", "catalog", models, ["s1.gguf"], verified=True, sha256={}))
+    code, answer = delete(tmp_path, "x")
+    assert code == 409 and answer["error"] == "Y still uses this file. Delete it first."
+    assert (models / "s2.gguf").exists() and len(Manifest(tmp_path).entries()) == 2
+
+
+def _shared(tmp_path: Path) -> Path:
+    models = tmp_path / "models"
+    gguf(models / "shared.gguf", 100)
+    (models / "b-link.gguf").symlink_to(models / "shared.gguf")
+    save(tmp_path, make_entry("a", "A", "catalog", models, ["shared.gguf"], verified=True, sha256={}), make_entry("b", "B", "found", models, ["b-link.gguf"]))
+    return models
+
+
+def test_a_downloaded_file_a_found_models_link_points_to_is_not_deleted_from_under_it(tmp_path: Path) -> None:
+    models = _shared(tmp_path)
+    code, answer = delete(tmp_path, "a")
+    assert code == 409 and answer["error"] == "B still uses this file. Delete it first."
+    assert (models / "shared.gguf").exists() and (models / "b-link.gguf").is_symlink() and len(Manifest(tmp_path).entries()) == 2
+
+
+def test_deleting_the_link_first_then_the_downloaded_model_leaves_nothing_behind(tmp_path: Path) -> None:
+    models = _shared(tmp_path)
+    assert delete(tmp_path, "b") == (200, {"freedBytes": 0})
+    assert (models / "shared.gguf").exists() and not (models / "b-link.gguf").is_symlink()  # only the link went
+    code, answer = delete(tmp_path, "a")
+    assert code == 200 and answer["freedBytes"] > 0 and not (models / "shared.gguf").exists() and Manifest(tmp_path).entries() == []
+
+
+def test_a_lock_that_cannot_be_taken_or_a_list_that_cannot_be_saved_is_said_in_words(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    models = tmp_path / "models"
+    gguf(models / "a.gguf", 100)
+    save(tmp_path, make_entry("a", "A", "catalog", models, ["a.gguf"], verified=True, sha256={}))
+    real = models_delete.env_lock
+
+    @contextmanager
+    def broken(path: Path) -> Iterator[None]:
+        raise TimeoutError("busy")
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(models_delete, "env_lock", broken)
+    code, answer = delete(tmp_path, "a")
+    assert code == 409 and answer["error"] == models_delete.BUSY_WORDS and (models / "a.gguf").exists()
+    monkeypatch.setattr(models_delete, "env_lock", real)
+
+    def cannot_save(self: Manifest, entries: list[Entry]) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Manifest, "save", cannot_save)
+    code, answer = delete(tmp_path, "a")
+    assert code == 409 and answer["error"] == models_delete.LIST_WORDS and not (models / "a.gguf").exists()

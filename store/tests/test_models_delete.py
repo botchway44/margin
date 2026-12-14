@@ -151,11 +151,20 @@ def test_a_file_another_installed_model_also_lists_is_kept(tmp_path: Path) -> No
     active(tmp_path, QWEN)
     manifest = Manifest(tmp_path)
     entries = manifest.entries()
-    entries.append(make_entry("gemma-4-12b-b", "Gemma again", "catalog", tmp_path / "models", [SHARDS[0]], vision=part(tmp_path / "models", VISION), verified=True))
+    entries.append(make_entry("gemma-4-12b-b", "Gemma again", "catalog", tmp_path / "models", ["other.gguf"], vision=part(tmp_path / "models", VISION), verified=True))
     manifest.save(entries)
     assert delete(tmp_path, "gemma-4-12b")[0] == 200
-    assert (tmp_path / "models" / VISION).exists() and (tmp_path / "models" / SHARDS[0]).exists()  # the other model still has its files
+    assert (tmp_path / "models" / VISION).exists()  # the other model still has its vision file
     assert not (tmp_path / "models" / SHARDS[1]).exists()  # a part only the deleted model had is gone
+
+
+def test_a_model_file_another_installed_model_also_lists_is_refused_with_a_sentence(tmp_path: Path) -> None:
+    world(tmp_path)
+    active(tmp_path, QWEN)
+    manifest = Manifest(tmp_path)
+    manifest.save([*manifest.entries(), make_entry("gemma-4-12b-b", "Gemma again", "catalog", tmp_path / "models", [SHARDS[0]], verified=True)])
+    assert delete(tmp_path, "gemma-4-12b") == (409, {"error": "Gemma again still uses this file. Delete it first."})
+    assert (tmp_path / "models" / SHARDS[1]).exists()
 
 
 def test_an_unknown_id_and_a_bad_body_are_plain_refusals(tmp_path: Path) -> None:
