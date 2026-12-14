@@ -24,7 +24,7 @@ const { createServicesController, fromPage } = require('./services/controller');
 const { recoverAtStart } = require('./services/switch-recovery');
 const { createServiceKeeper, watchdogGaveUp, MODEL_GRACE_MS } = require('./store-keeper');
 const { dataDir } = require('./datadir');
-const { postWorkspace } = require('./store-token');
+const { postBrowserDownload, postWorkspace } = require('./store-token');
 const { linkFromArgv, parseLink } = require('./deeplink');
 const { goTo, showWindow } = require('./notify');
 const { expectedBuildId, restartFailureText, staleDialogOptions, verifiedModelPids } = require('./stale');
@@ -62,7 +62,9 @@ let staleAsked = false; // the "background service is older" question is asked o
 let expectedBuild; // the build id of the store source this app ships (computed on first use)
 
 // The in-app browser the model drives (desktop/browser/controller.js). Only the chat window may ask for it.
-const agentBrowser = createBrowserController({ parent: () => win, onLog: (line) => log(`browser: ${line}`), onWantPanel: () => win && !win.isDestroyed() && win.webContents.send('browser:open-panel'), onPinWords: (words) => win && !win.isDestroyed() && win.webContents.send('browser:pin-words', words), onAskWords: (payload) => win && !win.isDestroyed() && win.webContents.send('ask:words', payload), onAskShortcut: () => win && !win.isDestroyed() && win.webContents.send('ask:shortcut') });
+// Downloads are saved: staged in <data>/cache/downloads-in, then the store moves each one into its chat's work/downloads (browser/downloads.js, C-359).
+const browserOptions = { parent: () => win, onLog: (line) => log(`browser: ${line}`), onWantPanel: () => win && !win.isDestroyed() && win.webContents.send('browser:open-panel'), onPinWords: (words) => win && !win.isDestroyed() && win.webContents.send('browser:pin-words', words), onAskWords: (payload) => win && !win.isDestroyed() && win.webContents.send('ask:words', payload), onAskShortcut: () => win && !win.isDestroyed() && win.webContents.send('ask:shortcut'), dataDir: DATA, saveDownload: (chat, body) => postBrowserDownload(fetch, STORE_URL, UI_URL, chat, body) };
+const agentBrowser = createBrowserController(browserOptions);
 let storeKeeper = null; // start the chat store / the chat model when nothing answers on its port, at open and while the app runs (store-keeper.js, C-187)
 let modelKeeper = null;
 let services = null; // the control panel behind Home > Systems (desktop/services/controller.js)
@@ -875,7 +877,7 @@ if (!single) {
 
 		if (startLink) pendingHash = parseLink(startLink); // the first load of the page starts on the item (a route set after the load loses to the app's own redirect to Home)
 		// For the end-to-end test only: lets a script drive the same functions the menu uses (set BEFORE the window starts up, which can wait for the model for minutes).
-		global.__desktop = { showChooseLink, chooseModel, keepers: () => ({ model: modelKeeper?.watching(), store: storeKeeper?.watching(), modelGaveUp: modelKeeper?.gaveUp() }), openLink, checkStoreBuild, agentBrowser, computerControl, scheduleJobs, signedInBridge, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
+		global.__desktop = { makeBrowser: (extra) => (global.__testBrowser = createBrowserController({ ...browserOptions, ...extra })), showChooseLink, chooseModel, keepers: () => ({ model: modelKeeper?.watching(), store: storeKeeper?.watching(), modelGaveUp: modelKeeper?.gaveUp() }), openLink, checkStoreBuild, agentBrowser, computerControl, scheduleJobs, signedInBridge, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
 		await createWindow();
 		if (requested) await setWorkspace(requested).catch((e) => dialog.showErrorBox('Could not open that folder', String(e.message || e)));
 

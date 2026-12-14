@@ -17,6 +17,7 @@
 	import { addWholePage, commitPick } from '#lib/services/ask-pick.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
+	import { conversationsStore } from '#lib/stores/index.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { type CapturedPage,readCapture } from '#lib/utils/annotate/browser-surface.ts';
 	import { PICK_COVERED_TEXT, PICK_ENDED_TEXT, PICK_REFUSAL_TEXT, readPickEvent } from '#lib/utils/ask/pick.ts';
@@ -100,7 +101,10 @@
 		if (!bridge) return { error: 'This works in the desktop app.', ok: false };
 
 		try {
-			return await bridge.run(action, args);
+			// the chat this panel belongs to: a download from the person's own tab here is that chat's (desktop/browser/downloads.js)
+			const chat = conversationsStore.activeConversation?.id;
+
+			return await bridge.run(action, { ...args, chat: chat ?? null });
 		} catch (error) {
 			const text = describeError(error);
 

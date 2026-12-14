@@ -14,6 +14,7 @@ const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipb
 const { spawn } = require('node:child_process');
 const logins = require('./logins');
 const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText } = require('./host-guard');
+const { chatFor, createDownloads } = require('./downloads');
 const { createAsk, createAskScript, createPickScript, pictureCssSize, tabIdentity, wholePageClip } = require('./ask');
 const dns = require('node:dns').promises;
 const fs = require('node:fs');
@@ -139,7 +140,15 @@ async function urlAllowed(raw) {
 
 // ---- the controller ----------------------------------------------------------------------------------
 
-function createBrowserController({ parent = () => null, onLog = () => {}, onWantPanel = () => {}, onPinWords = () => {}, onAskWords = () => {}, onAskShortcut = () => {}, sessionFor = null } = {}) {
+/**
+ * `dataDir` + `saveDownload(chat, body)`: where downloads are staged and how the store is asked to keep them (browser/downloads.js). Without them a download is cancelled.
+ * `network` is for tests only: `{ allow(url), proxy: false }` replaces the public-internet check and the egress proxy so a spec can serve pages from a local fake server.
+ */
+function createBrowserController({ parent = () => null, onLog = () => {}, onWantPanel = () => {}, onPinWords = () => {}, onAskWords = () => {}, onAskShortcut = () => {}, sessionFor = null, dataDir = null, saveDownload = null, network = null } = {}) {
+	const downloads = dataDir && saveDownload ? createDownloads({ dataDir, saveTo: saveDownload, onLog }) : null;
+	const canReach = network?.allow ?? urlAllowed;
+	let openChat = null; // the chat open in the window the person is looking at: what the person does in the browser (a download he starts) belongs to it
+	let runs = 0;
 	let win = null;
 	let bar = null;
 	const tabs = new Map(); // id -> { id, view }
@@ -188,7 +197,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 	function guardSession() {
 		if (!guarded) {
-			guarded = startProxy().then(installGuards);
+			guarded = (network?.proxy === false ? Promise.resolve() : startProxy()).then(installGuards);
 			guarded.catch(() => (guarded = null)); // try again next time
 		}
 
@@ -199,13 +208,20 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		const s = ses();
 
 		s.webRequest.onBeforeRequest(async (details, callback) => {
-			const allowed = await urlAllowed(details.url);
+			const allowed = await canReach(details.url);
 
 			if (!allowed) onLog(`blocked ${details.url}`);
 			callback({ cancel: !allowed });
 		});
-		s.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
-		s.on('will-download', (event) => event.preventDefault());
+		// a page may start more than one download (a site's own "export all"); every other permission stays refused
+		s.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'automatic-downloads' && Boolean(downloads)));
+		// every download is saved (browser/downloads.js), to the chat that last drove the tab; with no store to hand it to, it is cancelled
+		s.on('will-download', (event, item, wc) => {
+			if (!downloads) return event.preventDefault();
+			const owner = [...tabs.values()].find((t) => t.view.webContents === wc);
+
+			downloads.handle(item, { chat: chatFor({ driving: owner?.driving?.chat ?? null, hidden: !owner || owner.hidden, active: Boolean(owner) && owner.id === active, openChat }), pageUrl: wc && !wc.isDestroyed() ? wc.getURL() : '' });
+		});
 	}
 
 	function state() {
@@ -412,7 +428,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (stage.contentView.children.length === 0) stage.close();
 	}
 
-	function addTab({ background = false, hidden = false } = {}) {
+	function addTab({ background = false, hidden = false, driving = null } = {}) {
 		if (tabs.size >= MAX_TABS) throw new Error(`${MAX_TABS} tabs are open: close some first`);
 		if (!hidden) ensureWindow(); // a job's tab needs no window: it must not pop one up
 		if (!hidden) onWantPanel(); // and the person's page belongs in the side panel: open it there
@@ -426,7 +442,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		wc.setWindowOpenHandler(({ url }) => {
 			if (paused || hidden || Date.now() - lastPopup < 1000) return { action: 'deny' }; // (a job's tab opens no popups)
 			lastPopup = Date.now();
-			urlAllowed(url).then((ok) => ok && openUrl(url, { background: true }).catch(() => {}));
+			const opener = tabs.get(id)?.driving ?? null; // a page an agent action opened is that action's too
+
+			canReach(url).then((ok) => ok && openUrl(url, { background: true, driving: opener }).catch(() => {}));
 
 			return { action: 'deny' };
 		});
@@ -440,7 +458,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			const add = (item) => menu.append(new MenuItem(item));
 
 			if (params.linkURL) {
-				add({ label: 'Open Link in New Tab', click: () => urlAllowed(params.linkURL).then((ok) => ok && openUrl(params.linkURL).catch(() => {})) });
+				add({ label: 'Open Link in New Tab', click: () => canReach(params.linkURL).then((ok) => ok && openUrl(params.linkURL).catch(() => {})) });
 				add({ label: 'Open Link in Default Browser', click: () => /^https?:/.test(params.linkURL) && shell.openExternal(params.linkURL) });
 				add({ label: 'Copy Link Address', click: () => clipboard.writeText(params.linkURL) });
 				add({ type: 'separator' });
@@ -465,7 +483,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			menu.popup({ window: win });
 		});
 		for (const event of ['page-title-updated', 'did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading']) wc.on(event, push);
-		tabs.set(id, { id, view, hidden });
+		tabs.set(id, { id, view, hidden, driving }); // `driving`: { chat, run } while an agent action of that chat is acting on this tab (browser/downloads.js, chatFor)
 		if (hidden) {
 			stageWindow().contentView.addChildView(view);
 			view.setBounds({ x: 0, y: 0, ...STAGE });
@@ -523,13 +541,13 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		return { url: wc.getURL(), title: wc.getTitle() };
 	}
 
-	async function openUrl(url, { background = false, hidden = false } = {}) {
-		if (!(await urlAllowed(url))) throw new Error(`blocked: ${url} is not a public web address (localhost, the local network and file: are not allowed here)`);
+	async function openUrl(url, { background = false, hidden = false, driving = null } = {}) {
+		if (!(await canReach(url))) throw new Error(`blocked: ${url} is not a public web address (localhost, the local network and file: are not allowed here)`);
 		await guardSession();
 		// a page opened while another is showing loads behind it and swaps in once it has loaded: showing it at once
 		// puts a blank page over the one you were reading, and closing it again swaps back (it reads as a flicker)
 		const swapWhenLoaded = !background && !hidden && Boolean(active && tabs.get(active));
-		const id = addTab({ background: background || swapWhenLoaded, hidden });
+		const id = addTab({ background: background || swapWhenLoaded, hidden, driving });
 		const wc = tabs.get(id).view.webContents;
 		let status = null;
 
@@ -692,8 +710,17 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		return { ok: true };
 	}
 
+	/** The chat a call came from (the page sends it with every call), or null. An id the store would not accept is no chat. */
+	const chatOf = (args) => (typeof args.chat === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(args.chat) ? args.chat : null);
+
+	// what a chat's model is told about downloads: only for a call it made (`report`), and a click is given a moment to start one
+	const QUIET = new Set(['logins', 'signout', 'signout-all', 'dock', 'undock', 'markupCapture', 'marksContext', 'markupRelease', 'askSelection', 'openChat', 'tabs', 'show-tab', 'snapshot', 'screenshot', 'scroll', 'close']);
+	const DOWNLOAD_WAIT_MS = Number(process.env.LLAMA_BROWSER_DOWNLOAD_WAIT_MS) || 20_000; // (the env override is for the test)
+
 	async function run(action, args = {}) {
 		let timer;
+		const startedAt = Date.now();
+		const run_ = args.report === true && chatOf(args) ? { chat: chatOf(args), id: ++runs } : null; // an agent call: its chat, for the downloads it causes
 		const limit = new Promise((resolve) => {
 			timer = setTimeout(() => {
 				const wc = tabs.get(Number(args.tab))?.view.webContents;
@@ -706,17 +733,32 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 				resolve({ ok: false, error: `${action} took more than ${ACTION_TIMEOUT_MS / 1000} seconds (the page may be stuck): its tab was closed` });
 			}, ACTION_TIMEOUT_MS);
 		});
+		let result;
 
 		try {
-			return await Promise.race([act(action, args), limit]);
+			result = await Promise.race([act(action, args, run_), limit]);
 		} finally {
 			clearTimeout(timer);
+		}
+		const chat = chatOf(args);
+
+		try {
+			if (!downloads || !chat || args.report !== true) return result;
+			const told = QUIET.has(action) ? downloads.take(chat) : await downloads.settle(chat, startedAt, { maxMs: DOWNLOAD_WAIT_MS });
+
+			return told.length ? { ...result, downloads: told } : result;
+		} finally {
+			if (run_) for (const t of tabs.values()) if (t.driving?.id === run_.id) t.driving = null; // the call is over: the person's own clicks are the open chat's again
 		}
 	}
 
 	const TAB_ACTIONS = new Set(['snapshot', 'screenshot', 'click', 'type', 'select', 'press', 'scroll', 'back', 'eval', 'close']);
 
-	async function act(action, args) {
+	async function act(action, args, agent = null) {
+		// the page sends the chat that is open with what the person does (and `openChat` when it changes, null for a new chat): a download the person starts belongs to it
+		// (`openChat` is answered here, before the unknown-action guard below: it is the downloads' own action, not a tab action)
+		if (!agent && (action === 'openChat' || 'chat' in args)) openChat = chatOf(args);
+		if (action === 'openChat') return { ok: true };
 		if (action === 'logins') return logins.listLogins(ses());
 		if (action === 'signout') return logins.signOut(ses(), args.site);
 		if (action === 'signout-all') return logins.signOutAll(ses());
@@ -756,9 +798,10 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			// the person typed an address in the side panel: load it in the tab they are looking at
 			const url = String(args.url ?? '');
 
-			if (!(await urlAllowed(url))) return { ok: false, error: 'only public web addresses open here' };
+			if (!(await canReach(url))) return { ok: false, error: 'only public web addresses open here' };
 			if (!active || !tabs.get(active)) return { ok: true, ...(await openUrl(url)) };
 			const wc = tabs.get(active).view.webContents;
+
 
 			await wc.loadURL(url).catch(() => {});
 
@@ -792,13 +835,15 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		}
 		try {
 			// approved for one site and the page ended up on another (a redirect): the tab is closed and nothing of it is handed back
-			if (action === 'open') return guardOpen(await openUrl(String(args.url), { hidden: args.hidden === true }), args.expectHost, closeTab);
+			if (action === 'open') return guardOpen(await openUrl(String(args.url), { hidden: args.hidden === true, driving: agent }), args.expectHost, closeTab);
 			// a name this build does not know (a page newer than the running app asks for one) is refused up front, never looked up as a tab
 			if (!TAB_ACTIONS.has(action)) return { ok: false, error: `unknown action ${action}` };
 			const wc = tab(args.tab);
 
 			// a call approved for one site never acts on another: the tab may have moved since the card was shown
 			if (action !== 'close' && movedAway(wc.getURL(), args.expectHost)) return { ok: false, error: movedText(wc.getURL(), args.expectHost) };
+
+			if (agent) tabs.get(Number(args.tab)).driving = agent; // an accepted agent call: a download it causes is its chat's, whatever chat is open
 
 			const check = () => guardInput(wc, args.expectHost);
 			// what was read counts only if the page is STILL on the approved site once it settled; an act that took the page elsewhere shows nothing of it
@@ -893,7 +938,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			if (!url) return;
 			await guardSession();
 			if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = `https://${url}`;
-			if (!(await urlAllowed(url))) return onLog(`address bar refused ${url}`);
+			if (!(await canReach(url))) return onLog(`address bar refused ${url}`);
 			if (active) tabs.get(active).view.webContents.loadURL(url).catch(() => {});
 			else openUrl(url).catch(() => {});
 		},

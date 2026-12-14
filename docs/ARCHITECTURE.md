@@ -17,6 +17,7 @@ We use it as a learning chat. Later it can be the front end for tools such as em
 - `desktop/` and `desktop.sh` are the Electron app. See [Desktop app](DESKTOP.md).
 - `run.sh` starts the store and llama-server together (with vision, the MTP drafter and the UI).
 - `browser/` holds the hidden browser's daemon and page script. See [Browsers and computer control](BROWSER-AND-COMPUTER.md).
+- Browser downloads: `desktop/browser/downloads.js` saves each one under a random name in `<data>/cache/downloads-in/`; the store (`browser_files.py`) moves it into the chat's `work/downloads/` (or `<data>/browser-downloads/` for a tab no chat drove).
 - `scripts/` holds `logs.py`, `memory.sh`, the release scripts (`release.sh`, `release_scan.py`), the type-check scripts (`typecheck.sh`, `typecheck-store.sh`) and `ci/` (license, secret and svelte-check gates).
 
 ## How the parts talk
