@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
-const fresh = () => ({ added: 0, areas: [] as { x: number; y: number; w: number; h: number }[], notes: [] as string[], opened: [] as string[] });
+const fresh = () => ({ added: 0, exits: 0, areas: [] as { x: number; y: number; w: number; h: number }[], notes: [] as string[], opened: [] as string[] });
 
 async function frame() {
 	const el = document.querySelector<HTMLElement>('[data-testid=harness]');
@@ -116,7 +116,7 @@ describe('Draw', () => {
 
 		let strokes: { x: number; y: number }[][] = [];
 
-		render(AskStageHarness, { log, mode: 'draw', strokes });
+		render(AskStageHarness, { log, mode: 'draw' });
 		const r = await frame();
 		const layer = document.querySelector<HTMLElement>('[data-testid=ask-layer]') as HTMLElement;
 
@@ -153,7 +153,7 @@ describe('Draw', () => {
 		expect(log.notes.some((n) => /most strokes for one drawing \(30\)/.test(n))).toBe(true);
 	});
 
-	it('Enter adds the drawing, Cmd+Z takes back a stroke, Escape throws the drawing away', async () => {
+	it('Enter adds the drawing, Cmd+Z takes back a stroke, Escape leaves the pen', async () => {
 		const log = fresh();
 
 		render(AskStageHarness, { log, mode: 'draw' });
@@ -172,7 +172,9 @@ describe('Draw', () => {
 		await userEvent.keyboard('{Enter}');
 		expect(log.added).toBe(1);
 		await userEvent.keyboard('{Escape}');
-		expect(document.querySelectorAll('[data-live-stroke]')).toHaveLength(0);
+		// Escape leaves the pen (the marks stay, they are added with Add to chat): the pill hears it as an exit
+		expect(log.exits).toBe(1);
+		expect(document.querySelectorAll('[data-live-stroke]')).toHaveLength(1);
 	});
 });
 

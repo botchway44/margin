@@ -31,9 +31,12 @@ export const ANNOTATE_OUTLINE = '#1c1c1e';
 export const ANNOTATE_KIND_LABEL = {
 	arrow: 'arrow',
 	box: 'box',
+	ellipse: 'ellipse',
 	highlight: 'highlight',
+	line: 'line',
 	note: 'note',
 	pen: 'pen',
+	step: 'step',
 	text: 'text'
 } as const;
 

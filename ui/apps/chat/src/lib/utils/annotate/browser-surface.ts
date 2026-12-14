@@ -5,7 +5,7 @@
  */
 import { isWebAddress } from '#lib/utils/ask/web.ts';
 import { type Surface, type SurfaceWords } from '#lib/stores/annotate.svelte.ts';
-import { type Mark, type Point } from '#lib/utils/annotate/model.ts';
+import { type Mark, type Point, pointsOf } from '#lib/utils/annotate/model.ts';
 
 /** The page's own size in CSS pixels, and whether the picture is what was on screen or the whole page. */
 export interface BrowserSize {
@@ -107,11 +107,11 @@ function bounds(points: Point[]) {
 export function contextRequest(marks: Mark[], size: BrowserSize): ContextRequest {
 	const px = (p: Point) => ({ x: p.x * size.cssWidth, y: p.y * size.cssHeight });
 	const out: AskedPoint[] = marks.map((m): AskedPoint => {
-		if (m.kind === 'note' || m.kind === 'text') return { id: m.id, kind: 'point', ...px(m.at) };
+		if (m.kind === 'note' || m.kind === 'step' || m.kind === 'text') return { id: m.id, kind: 'point', ...px(m.at) };
 
-		if (m.kind === 'arrow') return { id: m.id, kind: 'point', ...px(m.to) };
+		if (m.kind === 'arrow' || m.kind === 'line') return { id: m.id, kind: 'point', ...px(m.to) };
 
-		const b = bounds(m.kind === 'pen' ? m.points : [m.a, m.b]);
+		const b = bounds(pointsOf(m));
 
 		return { h: b.h * size.cssHeight, id: m.id, kind: 'box', w: b.w * size.cssWidth, x: b.x * size.cssWidth, y: b.y * size.cssHeight };
 	});

@@ -7,6 +7,8 @@ import { addAskItem } from '#lib/services/ask.service.ts';
 import type { AskBox, AskItem, AskStroke } from '#lib/types/index.ts';
 import { type PdfSource, pdfPictureItem } from '#lib/utils/ask/pdf.ts';
 import { cropPage, pageSizeOf, wordsOfPage } from '#lib/utils/ask/pdf-render.ts';
+import type { Mark } from '#lib/utils/annotate/model.ts';
+import { outlineStrokes } from '#lib/utils/ask/ink-outline.ts';
 import { drawingBox, strokesBox } from '#lib/utils/picture/crop.ts';
 import { pageWords, wordsInBox } from '#lib/utils/ask/pdf-words.ts';
 import type { PDFPageProxy } from 'pdfjs-dist';
@@ -21,8 +23,8 @@ export interface PdfAskInput {
 }
 
 /** What the card holds: the picture of the box (with strokes), the words under it. Says why when the page cannot be pictured. */
-async function item(input: PdfAskInput, kind: 'area' | 'drawing' | 'page', box: AskBox, strokes: readonly AskStroke[] = [], wordsBox: AskBox = box): Promise<AskItem | null> {
-	const [cropped, read] = await Promise.all([cropPage(input.page, box, input.dpi, strokes), wordsOfPage(input.page)]);
+async function item(input: PdfAskInput, kind: 'area' | 'drawing' | 'page', box: AskBox, strokes: readonly AskStroke[] = [], wordsBox: AskBox = box, marks: readonly Mark[] = []): Promise<AskItem | null> {
+	const [cropped, read] = await Promise.all([cropPage(input.page, box, input.dpi, strokes, marks), wordsOfPage(input.page)]);
 
 	if (!cropped.ok) {
 		toast.info(cropped.message);
@@ -51,12 +53,25 @@ export async function askAboutPdfPage(input: PdfAskInput): Promise<boolean> {
 export async function askAboutPdfDrawing(input: PdfAskInput, strokes: readonly AskStroke[]): Promise<boolean> {
 	if (strokes.length === 0) return false;
 
+	return addDrawn(input, strokes, []);
+}
+
+/** The Ask pill's shapes on a page (lines, arrows, rectangles, ellipses, steps, labels, pen) become one card: the shapes burned in with their own ink, their outline kept. */
+export async function askAboutPdfMarks(input: PdfAskInput, marks: readonly Mark[]): Promise<boolean> {
+	if (marks.length === 0) return false;
+
+	const size = pageSizeOf(input.page);
+
+	return addDrawn(input, outlineStrokes(marks, size.width, size.height), marks);
+}
+
+async function addDrawn(input: PdfAskInput, strokes: readonly AskStroke[], marks: readonly Mark[]): Promise<boolean> {
 	// the page's own size, so a quarter of its shorter side is the same on screen at any zoom
 	const size = pageSizeOf(input.page);
 	const box = drawingBox(strokes, size.width, size.height);
 
 	// the picture has room round the strokes, but what the person drew ABOUT is under the strokes: only those words are quoted
-	const made = await item(input, 'drawing', box, strokes, strokesBox(strokes) ?? box);
+	const made = await item(input, 'drawing', box, strokes, strokesBox(strokes) ?? box, marks);
 
 	return made ? addAskItem(made) : false;
 }

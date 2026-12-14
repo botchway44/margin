@@ -20,6 +20,7 @@
 	import { conversationsStore } from '#lib/stores/index.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { type CapturedPage,readCapture } from '#lib/utils/annotate/browser-surface.ts';
+	import { AskInk } from '#lib/utils/ask/ink.svelte.ts';
 	import { PICK_COVERED_TEXT, PICK_ENDED_TEXT, PICK_PARTIAL_TEXT, PICK_REFUSAL_TEXT, readPickEvent } from '#lib/utils/ask/pick.ts';
 	import { WEB_REFUSAL_TEXT } from '#lib/utils/ask/web.ts';
 	import { parseLogins, signedInSitesLabel } from '#lib/utils/browser-logins.ts';
@@ -35,6 +36,7 @@
 	import StarIcon from 'phosphor-svelte/lib/StarIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
 	import { onDestroy, onMount } from 'svelte';
+	import { toast } from 'svelte-sonner';
 
 	interface Tab {
 		tab: number;
@@ -68,6 +70,8 @@
 	/** why an Ask was not made, in one sentence (the page moved): beside the lock line, not a toast that goes away */
 	let askNote = $state('');
 	/** the page frozen into a picture (An area of the page, This whole page): the live view is hidden in place under it */
+	/** the marks on the frozen page, kept here so an Undo after Done (or after leaving the tab) can bring the page and its marks back */
+	const ink = new AskInk();
 	let frozen = $state<{ picture: Extract<CapturedPage, { kind: 'picture' }>; tab: number; startOn: 'area' | 'select' } | null>(null);
 	let askButton = $state<HTMLElement | null>(null);
 	/** Pick sections: the layer is on the live page; `pending` is a pick waiting for its comment, `editing` a card whose comment a bubble opened */
@@ -189,7 +193,7 @@
 	const LOCKED_TEXT = 'This page has a password box, so nothing was taken from it: no picture and no words.';
 
 	/** Ask > An area of the page / This whole page: freeze the page into a picture (the desktop app refuses on a page with a password box) and hide the live view in place. */
-	async function freeze(fullPage: boolean) {
+	async function freeze(fullPage: boolean, keepMarks = false) {
 		const tab = active;
 
 		if (tab === null || marking) return;
@@ -214,15 +218,55 @@
 				return;
 			}
 
+			if (!keepMarks) ink.reset();
+
 			frozen = { picture, startOn: fullPage ? 'select' : 'area', tab };
 		} finally {
 			marking = false;
 		}
 	}
 
-	/** Done, Escape, or leaving the tab: the live page comes back (hidden in place, so never moved and never reloaded). */
-	function unfreeze() {
+	/** The same picture, byte for byte: the page has not changed since it was frozen. */
+	async function samePicture(a: Blob, b: Blob): Promise<boolean> {
+		if (a.size !== b.size) return false;
+
+		const [x, y] = await Promise.all([a.arrayBuffer(), b.arrayBuffer()]);
+		const u = new Uint8Array(x);
+		const v = new Uint8Array(y);
+
+		return u.every((byte, i) => byte === v[i]);
+	}
+
+	/**
+	 * Done, Escape, or leaving the tab: the live page comes back (hidden in place, so never moved and never reloaded). Marks that were not added are dropped. After Done an Undo
+	 * freezes the page again and puts them back, but only on the SAME page: the same tab and the same picture. After the page moved or the person went to another tab the marks
+	 * go for good (`left`), with a line and no Undo, so they can never land on another page.
+	 */
+	function unfreeze(how: 'done' | 'left' = 'done') {
 		if (!frozen) return;
+
+		const was = frozen;
+
+		if (how === 'done') {
+			ink.dropForDone(async () => {
+				if (active !== was.tab) {
+					toast.info('That page is not on screen any more, so the marks could not come back.');
+					ink.reset();
+
+					return;
+				}
+
+				await freeze(was.startOn === 'select', true);
+
+				if (!frozen) return;
+
+				if (frozen.tab === was.tab && frozen.picture.url === was.picture.url && (await samePicture(frozen.picture.png, was.picture.png))) ink.undo();
+				else {
+					ink.reset();
+					toast.info('The page changed, so the marks could not come back.');
+				}
+			});
+		} else ink.discard();
 
 		frozen = null;
 		void call('markupRelease').then(() => place(true));
@@ -476,10 +520,12 @@
 
 	// the person went to another tab (the agent opened a page, or they picked one): a frozen picture of the old one goes away
 	$effect(() => {
-		if (frozen && active !== null && active !== frozen.tab) unfreeze();
+		if (frozen && active !== null && active !== frozen.tab) unfreeze('left');
 	});
 
 	onDestroy(() => {
+		ink.discard();
+
 		if (picking) void call('pickStop'); // the panel closed or changed tab while picking: the layer must not stay on the page
 
 		if (frozen) void call('markupRelease'); // the panel closed or changed tab while frozen: the live view must not stay hidden
@@ -572,7 +618,7 @@
 
 		{#if frozen}
 			{#key frozen.picture}
-				<AskBrowserFrozen bridge={{ run: call }} onchanged={() => { unfreeze(); askNote = WEB_REFUSAL_TEXT.changed; }} ondone={unfreeze} onpassword={() => (markNotice = LOCKED_TEXT)} picture={frozen.picture} startOn={frozen.startOn} tab={frozen.tab} />
+				<AskBrowserFrozen bridge={{ run: call }} {ink} onchanged={() => { unfreeze('left'); askNote = WEB_REFUSAL_TEXT.changed; }} ondone={unfreeze} onpassword={() => (markNotice = LOCKED_TEXT)} picture={frozen.picture} startOn={frozen.startOn} tab={frozen.tab} />
 			{/key}
 		{/if}
 	</div>

@@ -341,7 +341,9 @@ At most two builders at a time. The order S1, S2, then S3 with S5, then S4, S6, 
 
 **Changed:** one full-window layer becomes tools inside each panel; one composed picture becomes many selected things; numbered notes on a picture become a comment per card; text typed into the box becomes cards and a block the model reads; the PDF page picker is gone because each page area is its own card; ⇧⌘N becomes ⇧⌘A for every surface.
 
-**Dropped on purpose:** the Note badge, Text label, Highlight and Arrow tools (a comment per card and the pen cover them); Undo and Redo across marks (a card's × and **Remove all** with Undo replace them; Cmd+Z still undoes a stroke while drawing); the single-letter tool keys (`N`, `B`, `A`, `H`, `D`, `T`); `Cmd+Enter` inside the layer; the "Which pages" step; the never-built "Save a copy", window capture (replaced by the narrower S6) and `see_annotations` tool.
+**Back (C-372, [ask-pill](ask-pill.md)):** the Text label, Arrow, Step (a numbered badge) and Undo and Redo came back, in the one dark floating pill, with Line, Rectangle and Ellipse. Highlight and the Note badge stay dropped (a comment per card covers them).
+
+**Dropped on purpose:** Highlight and the Note badge; the single-letter tool keys (`N`, `B`, `A`, `H`, `D`, `T`); `Cmd+Enter` inside the layer; the "Which pages" step; the never-built "Save a copy", window capture (replaced by the narrower S6) and `see_annotations` tool.
 
 ## 10. Questions for the owner (the plan is not blocked on any of them)
 

@@ -69,8 +69,8 @@ describe('a drawing is never dropped while the page is drawn again (C-355)', () 
 
 		render(PdfViewer, { ask, bytes: async () => flood(5), markKey: 'k3' });
 
-		await until(() => document.querySelector('[data-testid=ask-pdf-tool-draw]') !== null);
-		document.querySelector<HTMLElement>('[data-testid=ask-pdf-tool-draw]')?.click();
+		await until(() => document.querySelector<HTMLButtonElement>('[data-testid=ask-tool-draw]')?.disabled === false);
+		document.querySelector<HTMLElement>('[data-testid=ask-tool-draw]')?.click();
 		await until(() => document.querySelector('[data-testid=ask-layer]') !== null);
 
 		const layer = document.querySelector<HTMLElement>('[data-testid=ask-layer]') as HTMLElement;
@@ -81,20 +81,20 @@ describe('a drawing is never dropped while the page is drawn again (C-355)', () 
 		fire('pointerdown', 20, 20);
 		fire('pointermove', 60, 60);
 		fire('pointerup', 100, 100);
-		await until(() => document.querySelector('[data-testid=ask-pdf-add-drawing]') !== null);
+		await until(() => document.querySelector('[data-testid=ask-draw-add]') !== null);
 
 		// zoom, and press Add drawing before the page has been drawn again
 		document.querySelector<HTMLElement>('[data-testid=markup-zoom-in]')?.click();
 		await tick();
-		document.querySelector<HTMLElement>('[data-testid=ask-pdf-add-drawing]')?.click();
+		document.querySelector<HTMLElement>('[data-testid=ask-draw-add]')?.click();
 		await tick();
 
 		expect(document.querySelector('[data-testid=pdf-text]')?.getAttribute('data-ask-page'), 'the page is being drawn again').toBeNull();
 		expect(cards()).toBe(before);
-		expect(document.querySelector('[data-testid=ask-pdf-add-drawing]')).not.toBeNull();
+		expect(document.querySelector('[data-testid=ask-draw-add]')).not.toBeNull();
 
 		await until(() => document.querySelector('[data-testid=pdf-text]')?.getAttribute('data-ask-page') !== null);
-		document.querySelector<HTMLElement>('[data-testid=ask-pdf-add-drawing]')?.click();
+		document.querySelector<HTMLElement>('[data-testid=ask-draw-add]')?.click();
 		await until(() => cards() === before + 1);
 	}, 60_000);
 });
