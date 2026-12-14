@@ -43,6 +43,7 @@ describe('reading the store answer', () => {
 		expect(data?.installed[1]).toMatchObject({ band: 'good', hasDrafter: false, hasVision: true, source: 'catalog' });
 		expect(data?.installed[1].files).toHaveLength(2);
 		expect(data?.installed[2].band).toBeNull();
+		expect(data?.installed.map((m) => m.verified)).toEqual(REAL.installed.map((m) => 'verified' in m && m.verified === true));
 		expect(data?.summary).toEqual({ file: 'gemma-4-E4B.gguf', present: true });
 	});
 
@@ -190,9 +191,12 @@ describe('the router-only screens and their flags are gone', () => {
 		expect(readFileSync(join(dir, 'ModelDetail.svelte'), 'utf8')).toMatch(/createLoadGate/);
 	});
 
-	it('Use this model is not shown before the switch exists (no button that does nothing)', () => {
-		const dir = join(ROOT, 'src/lib/components/app/models/installed');
+	it('Use this model is on the model page, and only as the real switch button (it asks the app; no button that does nothing)', () => {
+		const detail = readFileSync(join(ROOT, 'src/lib/components/app/models/installed/ModelDetail.svelte'), 'utf8');
+		const button = readFileSync(join(ROOT, 'src/lib/components/app/models/switch/UseModelButton.svelte'), 'utf8');
 
-		for (const name of readdirSync(dir)) expect(readFileSync(join(dir, name), 'utf8'), name).not.toMatch(/Use this model/);
+		expect(detail).toMatch(/<UseModelButton /);
+		expect(button).toMatch(/verb="Use this model"/);
+		expect(button).toMatch(/switchModel\(id\)/);
 	});
 });

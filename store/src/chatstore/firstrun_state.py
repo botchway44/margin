@@ -181,7 +181,7 @@ def _part(raw: object) -> dict[str, object] | None:
         return None
     if not all(safe_name(v) for v in verified):
         return None
-    return {"id": ident, "file": name, "source": source, "state": state, "verified": list(verified)}
+    return {"id": ident, "file": name, "source": source, "state": state, "verified": list(verified), **({"use": False} if raw.get("use") is False else {})}  # `use` False: a download from the Models screen (absent = true, so older files read the same)
 
 
 def _empty() -> dict[str, object]:
@@ -205,8 +205,8 @@ class FirstRun:
         if not isinstance(raw, dict) or raw.get("state") not in STATES:
             return _empty()
         chat, summary = _part(raw.get("chat")), _part(raw.get("summary"))
-        if raw["state"] != "choosing" and chat is None:
-            return _empty()  # "downloading" or "done" with no usable chat entry is a damaged file
+        if raw["state"] != "choosing" and chat is None and summary is None:
+            return _empty()  # "downloading" or "done" with no usable entry is a damaged file (a summary model fetched alone from Models has no chat entry)
         return {"state": raw["state"], "chat": chat, "summary": summary}
 
     def save(self, state: dict[str, object]) -> None:

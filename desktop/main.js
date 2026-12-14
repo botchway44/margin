@@ -20,6 +20,7 @@ const { createScheduleController } = require('./schedule/controller');
 const { createSignedInBridge } = require('./schedule/bridge');
 const { createGoogleController } = require('./google/controller');
 const { createServicesController, fromPage } = require('./services/controller');
+const { recoverAtStart } = require('./services/switch-recovery');
 const { createServiceKeeper, watchdogGaveUp, MODEL_GRACE_MS } = require('./store-keeper');
 const { dataDir } = require('./datadir');
 const { postWorkspace } = require('./store-token');
@@ -28,6 +29,7 @@ const { goTo, showWindow } = require('./notify');
 const { expectedBuildId, restartFailureText, staleDialogOptions, verifiedModelPids } = require('./stale');
 const { startRoute, modelPortAnswer, inApplications, shouldCheckHelpers } = require('./firstrun/gate');
 const { startFirstRun } = require('./firstrun/bridge');
+const { changeWindowOptions, closesChooser, useModelHash, useModelUrl } = require('./firstrun/change-window');
 const { killExplainFrame } = require('./explain-kill');
 const { fromChatPage, lockDownChatWindow } = require('./lock-down');
 const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, checkSetup } = require('./lib');
@@ -67,6 +69,8 @@ let googleConnect = null; // the Connect Google flow (desktop/google/controller.
 let signedInBridge = null; // lets scheduled jobs marked signed-in use the agent browser, while this app is open (desktop/schedule/bridge.js)
 let scheduleJobs = null; // scheduled jobs: approvals and updates (desktop/schedule/controller.js)
 let computerControl = null; // created when the app is ready (it registers a global shortcut)
+let changeWin = null; // the chooser opened from Models ("Get another model"): a modal child of the chat window (openChangeChooser)
+let changeChooser = null; // its handle (desktop/firstrun/bridge.js), only while that window is open
 let firstRun = null; // the model setup (desktop/firstrun/bridge.js), only while the first-run page is showing
 
 function log(line) {
@@ -272,16 +276,21 @@ function showChooseLink() {
 	win.webContents.executeJavaScript("document.getElementById('status-actions') && (document.getElementById('status-actions').hidden = false)").catch(() => {});
 }
 
-/** A start that failed: the starting page's failure view (its words, Try again and Choose another model) replaces the wait and stays. */
+/** The starting page's failure view (its words, Try again and Choose another model) replaces the wait and stays. `chooser: false` hides "Choose another model" (a model cannot help when the programs themselves could not be launched). */
+async function showFailedView(title, detail, { chooser = true } = {}) {
+	if (!win || win.isDestroyed()) return;
+	await win.loadFile(path.join(__dirname, 'starting.html'), { query: { view: 'failed' } });
+	await win.webContents
+		.executeJavaScript(`document.getElementById('failed-title').textContent = ${JSON.stringify(title)}; document.getElementById('failed-detail').textContent = ${JSON.stringify(detail)}; document.getElementById('failed-choose').hidden = ${!chooser}`)
+		.catch(() => {});
+}
+
+/** A start that failed: the failure view with the words for what happened. */
 async function showFailure(failure) {
 	const { title, detail } = failureText({ log: LOG, ...failure });
 
 	log(`start failed: ${title}`);
-	if (!win || win.isDestroyed()) return;
-	await win.loadFile(path.join(__dirname, 'starting.html'), { query: { view: 'failed' } });
-	await win.webContents
-		.executeJavaScript(`document.getElementById('failed-title').textContent = ${JSON.stringify(title)}; document.getElementById('failed-detail').textContent = ${JSON.stringify(detail)}; document.getElementById('failed-choose').hidden = ${failure.kind === 'cannot-start'}`) // a model cannot help when the programs themselves could not be launched
-		.catch(() => {});
+	await showFailedView(title, detail, { chooser: failure.kind !== 'cannot-start' });
 }
 
 /** The last line run.sh wrote to the log (it says why it stopped), or ''. */
@@ -500,6 +509,9 @@ async function startUp() {
 
 		return;
 	}
+	const unfinished = await recoverSwitch();
+
+	if (unfinished) { await showFailedView(unfinished.title, unfinished.detail, { chooser: false }); return; } // never the chat on top of a change that is still pending
 	const waited = await waitUntilReady();
 
 	if (waited === 'choose') return chooseModel('no-model'); // the store says there is no usable model file: the chooser, not a 15 minute wait
@@ -527,6 +539,54 @@ async function startChooser({ chooseAgain = false, canLeave = false } = {}) {
 		openLog: () => shell.openPath(path.join(DATA, 'logs', 'llama-server.log')),
 		onReady: openChat
 	});
+}
+
+/**
+ * "Get another model" on the Models page: the chooser in `change` mode, in a modal child window of the chat window (docs/plans/change-model.md 3.1). The chat stays open under
+ * it. The window's Close, Escape and "Not now" all end it; a download goes on in the store after it closes. It never starts a model and never names one in server.env.
+ * "Use this model" closes it and opens that model's own page in the chat window, where the one question (Switch or Cancel) is asked. Single flight.
+ */
+async function openChangeChooser() {
+	if (!win || win.isDestroyed()) return { ok: false, error: 'The window is not ready.' };
+	if (changeWin && !changeWin.isDestroyed()) { changeWin.focus(); return { ok: true }; }
+	const child = new BrowserWindow(changeWindowOptions(win, path.join(__dirname, 'preload.js'), process.platform));
+
+	changeWin = child;
+	lockDownChatWindow(child.webContents, child.webContents.session, { onOpenExternal: (url) => { if (isOpenableExternally(url) && !isInternalUrl(url, UI_URL)) shell.openExternal(url); } });
+	child.webContents.on('before-input-event', (event, input) => { if (closesChooser(input)) { event.preventDefault(); child.close(); } });
+	child.once('closed', () => {
+		changeChooser?.stop();
+		if (changeWin === child) { changeWin = null; changeChooser = null; }
+		log('chooser (from Models): closed');
+	});
+	storeKeeper.watch();
+	const close = () => { if (!child.isDestroyed()) child.close(); };
+	const handle = await startFirstRun({
+		mode: 'change', canLeave: true, onLeave: async () => close(),
+		win: child, dataDir: DATA, storeUrl: STORE_URL, uiUrl: UI_URL, app, dialog, packaged: isPackagedApp(app), log, modelTimeoutMs: READY_TIMEOUT_MS,
+		keepStore: () => storeKeeper.ensure(),
+		keepModel: async () => undefined, // a chooser from Models never starts the chat model
+		openLog: () => shell.openPath(path.join(DATA, 'logs', 'llama-server.log')),
+		onReady: async () => undefined,
+		onUseModel: async (id) => {
+			const address = useModelUrl(UI_URL, id);
+
+			if (!address) return { ok: false, error: 'not allowed' };
+			close();
+			if (win && !win.isDestroyed()) {
+				// the chat page is already open: change its hash (no reload, so a reply that is streaming is not cut off); a window showing something else loads the page
+				if (win.webContents.getURL().startsWith(UI_URL)) await win.webContents.executeJavaScript(`location.hash = ${JSON.stringify(useModelHash(id))}`);
+				else await win.loadURL(address);
+			}
+
+			return { ok: true };
+		}
+	});
+
+	if (changeWin === child) changeChooser = handle; else handle.stop();
+	log('chooser (from Models): opened');
+
+	return { ok: true };
 }
 
 /** Open the chooser because no model works (B4, B6, B8 of docs/plans/change-model.md). `why` is one of a fixed few words, only ever logged. */
@@ -570,6 +630,30 @@ async function leaveChooserOnce() {
 	if (!modelWasWatched) modelKeeper.stop();
 }
 
+/**
+ * A model change the app was closed in the middle of (switch.json is still `pending`): finished or rolled back BEFORE the chat opens, so the person is never left on a
+ * half-made switch. Needs the chat store (it holds the record), so that is started first when it is down. Never throws: the chat opens either way.
+ */
+async function recoverSwitch() {
+	return recoverAtStart({
+		pendingOnDisk: pendingSwitchOnDisk,
+		storeUp: () => ok(`${STORE_URL}/health`),
+		ensureStore: () => storeKeeper.ensure(),
+		isPaired: () => Boolean(signedInBridge?.isPaired()),
+		run: (action, args) => services.run(action, args),
+		log
+	});
+}
+
+/** switch.json says `pending`: the store wrote it before it changed server.env, and the app never got to commit or roll back. */
+function pendingSwitchOnDisk() {
+	try {
+		return JSON.parse(fs.readFileSync(path.join(process.env.MARGIN_DATA_DIR || DATA, 'switch.json'), 'utf8')).state === 'pending';
+	} catch {
+		return false;
+	}
+}
+
 /** The model and the store answer: show the chat. */
 async function openChat() {
 	await readState();
@@ -603,7 +687,12 @@ ipcMain.handle('desktop:open-folder', (event) => (fromChat(event) ? chooseFolder
 ipcMain.handle('desktop:pick-folder', (event, options) => (fromChat(event) ? pickFolder(options) : null));
 ipcMain.handle('desktop:workspace', (event) => (fromChat(event) ? workspace : null));
 // the model setup answers the first-run page only (the sender's address is checked in firstrun/bridge.js)
-ipcMain.handle('desktop:firstrun', (event, action, arg) => (firstRun ? firstRun.handle(event, String(action), arg) : null));
+// (the chooser opened from Models has its own handle and window; each answers only the page of its own window, the other answers null)
+ipcMain.handle('desktop:firstrun', async (event, action, arg) => {
+	const mine = changeChooser ? await changeChooser.handle(event, String(action), arg) : null;
+
+	return mine !== null || !firstRun ? mine : firstRun.handle(event, String(action), arg);
+});
 // "Set up a model" on the chat page opens the chooser (the first-run page, in this window). Only the chat page may ask, and only with one of these reasons.
 const CHOOSER_REASONS = ['no-model', 'missing-file', 'down'];
 
@@ -613,6 +702,7 @@ ipcMain.handle('desktop:models', async (event, action, args) => {
 	// never "will not start": the store's own retry countdown cannot tell the two apart, so the page asks here before it says so.
 	if (action === 'gaveUp') return { gaveUp: watchdogGaveUp({ keeper: modelKeeper, wanted: () => Boolean(services?.partWanted('model')), quitting }) };
 	if (action !== 'openChooser') return { ok: false, error: 'not allowed' };
+	if (args?.reason === 'change') return openChangeChooser(); // "Get another model" on Models: a child window, nothing replaces the chat
 	const reason = CHOOSER_REASONS.includes(args?.reason) ? args.reason : 'no-model';
 
 	await chooseModel(reason, { canLeave: true });
@@ -729,6 +819,15 @@ if (!single) {
 			uiUrl: UI_URL,
 			storeUrl: STORE_URL,
 			configFile: process.env.SERVER_ENV || path.join(DATA, 'server.env'), // run.sh reads the same variable
+			bridgeToken: () => signedInBridge?.token(), // the pairing token only this app holds: a model switch needs it, so a web page cannot start one
+			modelSwitchTimes: { readyTimeoutMs: READY_TIMEOUT_MS },
+			// a model switch (services/model-switch.js): the loading screen says what is happening, then the chat comes back by itself (the store keeps the sentence of a rollback for Home)
+			modelSwitchScreen: {
+				begin: (label) => { if (win) void win.loadFile(path.join(__dirname, 'starting.html')).then(() => showStatus(`Switching to ${label}`, 'Stopping the current model. Margin goes back to it if the new one does not start.')); },
+				progress: (title, detail) => showStatus(title, detail),
+				done: () => { if (win && !win.isDestroyed()) void win.loadURL(`${UI_URL}/#/home`); },
+				failed: (title, detail, options) => void showFailedView(title, detail, options)
+			},
 			openUrl: (url) => void shell.openExternal(url), // Phoenix's address, in the person's own browser
 			log,
 			// llama-server also serves the page: show the loading screen while it is away, and come back by itself

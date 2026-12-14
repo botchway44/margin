@@ -16,7 +16,7 @@ import json
 import os
 from pathlib import Path
 
-from . import models_protect, sourcelog
+from . import downloads_guard, models_protect, sourcelog
 from .downloads_api import DownloadManager
 from .firstrun_state import env_lock, safe_name
 from .models_installed import Entry, Manifest
@@ -27,7 +27,7 @@ NEXT_WORDS = "Margin will start this model the next time it opens. Choose anothe
 DOWNLOADING_WORDS = "This model is still downloading. Cancel the download first."
 NOT_FOUND_WORDS = "That model is not installed."
 PART_WORDS = "A file of this model is used by the model Margin is using. Switch to another one first."
-SWITCH_WORDS = "Margin is changing models right now. Try again when it has finished."
+SWITCH_WORDS = downloads_guard.SWITCH_WORDS  # the one sentence for a pending model change
 STUCK_WORDS = "Margin could not delete all of this model's files. Close anything that is using them and try again."
 UNKNOWN_WORDS = "Margin cannot tell which model is running right now. Try again in a moment."
 BUSY_WORDS = "Margin is busy with its model files right now. Try again in a moment."
@@ -39,31 +39,9 @@ def _downloading(manager: DownloadManager | None, ident: object) -> bool:
     """Asked BEFORE any file lock is taken: a finishing download holds the manager's lock and then waits for the file locks, so delete must never do it the other way round."""
     if manager is None:
         return False
-    chat = manager.status().get("chat")
-    return isinstance(chat, dict) and chat.get("id") == ident and chat.get("state") in ("queued", "downloading", "paused", "checking")
-
-
-def _switch_keys(data_dir: Path) -> tuple[set[str], list[str]]:
-    """The ids and file names of a switch that is still pending (switch.json, written by the model switch): the model it started from AND the one it goes to.
-    A failed switch puts the old file names back, so the old model must still be there until the switch has ended. Nothing pending gives nothing."""
-    try:
-        raw = json.loads((data_dir / "switch.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return set(), []
-    if not isinstance(raw, dict) or raw.get("state") != "pending":
-        return set(), []
-    ids: set[str] = set()
-    files: list[str] = []
-    for side in ("from", "to"):
-        part = raw.get(side)
-        if not isinstance(part, dict):
-            continue
-        if isinstance(part.get("id"), str):
-            ids.add(part["id"])
-        keys = part.get("keys")
-        if isinstance(keys, dict):
-            files.extend(v for v in keys.values() if isinstance(v, str) and v)
-    return ids, files
+    status = manager.status()  # the chat model's fields are at the top level, the summary helper's under `summary` (downloads_api.DownloadManager.status)
+    held = ("queued", "downloading", "paused", "checking")
+    return status.get("id") == ident and status.get("state") in held
 
 
 def _refusal(data_dir: Path, server_env: Path, entry: Entry, models: Path) -> str | None:
@@ -78,7 +56,7 @@ def _refusal(data_dir: Path, server_env: Path, entry: Entry, models: Path) -> st
     upcoming = models_protect.next_keys(server_env, models)
     if models_protect.uses(models, entry, upcoming):
         return NEXT_WORDS
-    ids, files = _switch_keys(data_dir)
+    ids, files = models_protect.pending_switch(data_dir)
     if entry["id"] in ids or models_protect.uses(models, entry, frozenset().union(*(models_protect.keys_of(models, f) for f in files))):
         return SWITCH_WORDS
     return None

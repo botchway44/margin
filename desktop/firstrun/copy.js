@@ -30,6 +30,15 @@
 	const button = (label, act, extra = {}) => ({ label, act, primary: false, disabled: false, ...extra });
 	const make = (title, over = {}) => ({ title, card: null, lines: [], buttons: [], rows: [], bar: null, dot: '', dotLabel: '', ...over });
 
+	/** What the model brings besides chat (its own files, downloaded and checked with it), or '' when it brings none. */
+	function extrasWords(d) {
+		const kinds = (d.extras || []).map((x) => x.kind);
+		const bytes = (d.extras || []).reduce((sum, x) => sum + x.bytes, 0);
+		const parts = [kinds.includes('drafter') ? 'a drafter for faster replies' : '', kinds.includes('vision') ? 'picture reading' : ''].filter(Boolean);
+
+		return parts.length ? `Also brings ${parts.join(' and ')} (${gb(bytes)}, downloaded with it).` : '';
+	}
+
 	function suggest(state) {
 		const d = state.data;
 		const memory = Math.round(d.ramBytes / GB);
@@ -37,9 +46,11 @@
 			? `Plus a ${gb(d.summaryBytes)} helper that writes chat summaries. ${gb(d.totalBytes)} in all; you have ${gb(d.freeDiskBytes, true)} free.`
 			: `${d.summarySkipped ? 'The summary model is skipped for now. ' : ''}You have ${gb(d.freeDiskBytes, true)} free.`;
 
+		const brings = extrasWords(d);
+
 		return make('Margin will set up a model for you', {
 			card: { label: d.chatLabel, line: d.fitNote ? `${d.chatShown}. ${d.fitNote}` : `${d.chatShown}, a good fit for this Mac's ${memory} GB of memory` },
-			lines: [line(second)],
+			lines: [line(second), ...(state.mode === 'change' && brings ? [line(brings)] : [])],
 			buttons: [button(`Download ${gb(d.totalBytes)}`, 'start', { primary: true }), button('Choose another', 'chooseAnother')]
 		});
 	}
@@ -184,7 +195,14 @@
 
 	const ready = () => make('Your model is ready', { lines: [line('Opening the chat.')], dot: 'ok' });
 
-	Object.assign(BUILDERS, { progress, checking, 'low-disk': lowDisk, failed, 'summary-failed': summaryFailed, starting, 'model-failed': modelFailed, ready });
+	/** From Models: the model is on this Mac and checked, but not in use. Nothing was started or switched; the current model keeps working. */
+	const changeReady = (state) => make(`${state.data.label} is ready`, {
+		lines: [line('It is installed but not in use yet. The model you are using keeps working until you choose this one.')],
+		dot: 'ok',
+		buttons: [button('Use this model', 'useModel', { primary: true }), button('Not now', 'notNow')]
+	});
+
+	Object.assign(BUILDERS, { progress, checking, 'low-disk': lowDisk, failed, 'summary-failed': summaryFailed, starting, 'model-failed': modelFailed, ready, 'change-ready': changeReady });
 
 	/** The question Cancel asks once. Delete cancels; "Keep downloading" is answered by the page itself. */
 	function confirmView(state) {
@@ -198,7 +216,9 @@
 	const DOT_LABEL = { failed: 'The download failed', paused: 'Download paused', starting: 'Starting', ok: 'Ready' };
 
 	function view(state, opts = {}) {
-		const v = opts.confirmCancel && state.actions.includes('cancel') ? confirmView(state) : (BUILDERS[state.screen] || HOLDING)(state);
+		const built = opts.confirmCancel && state.actions.includes('cancel') ? confirmView(state) : (BUILDERS[state.screen] || HOLDING)(state);
+		// from Models a model is never a file the person picks (that would name it in server.env): no row or button for it
+		const v = state.mode === 'change' ? { ...built, rows: built.rows.filter((r) => r.act !== 'pickFile'), buttons: built.buttons.filter((b) => b.act !== 'pickFile') } : built;
 
 		return v.dot && !v.dotLabel ? { ...v, dotLabel: DOT_LABEL[v.dot] || '' } : v;
 	}

@@ -30,7 +30,10 @@ function load() {
 	const data = JSON.parse(fs.readFileSync(catalogPath(), 'utf8'));
 	return data.entries.map((r) => {
 		const bytes = r.files.reduce((sum, f) => sum + f.bytes, 0);
-		return { ...r, bytes, shown: `${(bytes / 1e9).toFixed(1)} GB` };
+		// the model's own drafter and vision file are downloaded and checked WITH it: they count in the download and in the disk check, never in the fit rule (which is about the model)
+		const downloadBytes = bytes + (r.drafter ? r.drafter.bytes : 0) + (r.vision ? r.vision.bytes : 0);
+
+		return { ...r, bytes, downloadBytes, shown: `${(bytes / 1e9).toFixed(1)} GB` };
 	});
 }
 
@@ -55,9 +58,14 @@ function fitBand(entry, ramBytes) {
 	return entry.bytes + CACHE_ALLOWANCE <= TIGHT_SHARE * ramBytes ? 'tight' : 'too-big';
 }
 
+/** The band of a size in bytes (the switch knows the file's bytes, not a catalog entry). */
+function bandOf(sizeBytes, ramBytes) {
+	return fitBand({ bytes: sizeBytes }, ramBytes);
+}
+
 /** True when there is room for what is still to download plus the 2 GB margin, accounting for bytes already downloaded. */
 function hasRoom(entry, freeDiskBytes, alreadyHaveBytes = 0) {
-	return freeDiskBytes >= (entry.bytes - alreadyHaveBytes) + MARGIN;
+	return freeDiskBytes >= ((entry.downloadBytes ?? entry.bytes) - alreadyHaveBytes) + MARGIN;
 }
 
 /** Context window to use for a given amount of RAM. */
@@ -103,7 +111,7 @@ function choose({ ramBytes, freeDiskBytes, haveBytes = {}, arch } = {}) {
 	if (!candidates.length) return { ...none, reason: 'too-small' };
 
 	const helper = CATALOG.find((e) => e.role === 'summary') || null;
-	const remaining = (e) => e.bytes - (haveBytes[e.id] || 0);
+	const remaining = (e) => (e.downloadBytes ?? e.bytes) - (haveBytes[e.id] || 0);
 	const roomy = candidates.filter((e) => hasRoom(e, freeDiskBytes, haveBytes[e.id] || 0));
 	if (!roomy.length) {
 		const want = candidates[candidates.length - 1];
@@ -124,4 +132,4 @@ function choose({ ramBytes, freeDiskBytes, haveBytes = {}, arch } = {}) {
 	};
 }
 
-module.exports = { CATALOG, GB, MARGIN, TIGHT_WORDS, entryById, fits, fitBand, hasRoom, contextFor, wantsSummary, choose };
+module.exports = { CATALOG, GB, MARGIN, TIGHT_WORDS, bandOf, entryById, fits, fitBand, hasRoom, contextFor, wantsSummary, choose };

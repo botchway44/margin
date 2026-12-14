@@ -136,6 +136,18 @@ Only the desktop app runs a switch, because the restart is the desktop's job (`c
 11. **Logs:** `sourcelog` gets a new source `models` with events like `switch.start`, `switch.ok`, `switch.rollback`, `delete`, `manifest.rebuilt`. Each event carries ids, bytes, seconds and outcomes only. It never carries a path or a log line.
 12. `CONTEXT` and the other Configure settings are kept as they are. If a switch fails for memory, the rollback sentence adds "A smaller context (Systems > Chat model > Configure) may help."
 
+**As built in S4 (where it differs from the text above):**
+- `verified` means a downloaded (`catalog`) model passed its checksum. A model the person brought (`own`) or Margin found has no checksum, so it must be a GGUF file that is really there (otherwise the owner's own Qwen4, source `found`, could never be switched back to).
+- A paused download does not block a switch; one that is fetching or checking does (409).
+- The old values are saved in `switch.json` BEFORE `server.env` changes. A model with no `MODEL_FILE` in `server.env` (found by run.sh) is pinned by name for the way back, so going back never depends on how files sort.
+- The rollback reason is a code (`model_switch.REASONS`) chosen from the lines `llama-server` wrote during that start, not free text. `start-reason.js` shared with first run is not part of S4; the reasons live in `desktop/services/model-switch.js`.
+- Recovery at start: finished when the new model is the one answering (or still loading), otherwise rolled back; the old model is restarted only if it is not already answering.
+- Closing the window or quitting is the cancel: the next start recovers. There is no separate cancel button on the loading screen.
+- Going back is asked for with backoff (doubling, at most 30 s between tries) for up to 10 minutes, and the commit for up to 2 minutes, so a store that is only restarting costs nothing. If the store never takes the rollback the person sees the failure view (what happened, close and open Margin: the next start finishes going back), never the chat. The record stays `pending` until it does.
+- A switch holds only the MODEL's watchdog, never the store's: the store may crash while the new model loads and must come back for the switch to finish or go back. Restart and Stop of the model or the store are refused while a switch runs.
+- Recovery waits (up to 30 s) for the desktop app to pair with the store before it asks, and gives up on a surviving server that goes down.
+- The memory check counts the drafter and vision file that will be loaded, and a downloaded drafter or vision file that was never checked (or changed size) is left out. `prepare`, `commit` and `rollback` read and write `server.env` under its own lock.
+
 ### 3.7 "No usable model" in the main app (owner addition A)
 
 - **The store decides, never a guess.** New `GET /api/models/state` returns `{state: ok | loading | no-model | missing-file | failing | down, words}`. It is built from `active-model.json`, the existence of `MODEL_FILE` in `models/`, and `/api/model/health`. Retrying stays as it is (C-172).
@@ -305,12 +317,14 @@ Commands are in AGENTS.md section 3. Run `npx svelte-check` (0 errors) and `scri
 |---|---|---|
 | **S1. No model leads to "Set up a model"** (**built**, C-333: also the Tight band of 3.4, in both languages) | B4, B6 and B8 are no longer dead ends. Covers `/api/models/state`, `ModelSetupNotice`, `openChooser` (firstrun mode only), **Choose another model** on failure screens, `choose-again`, and `done` with missing files. Covers the `firstrun-bypass.mjs` rows that exist today. | HIGH (startup path), S–M, ~500 lines with tests |
 | **S2. Bound drafter and vision, manifest, active-model.json** (built, PR from `feature/model-manifest`; the Configure drafter control and `GET /api/models/catalog` are left to S3 and S5) | The catalog `drafter`/`vision` fields with values read from the API; `MTP_FILE`/`MMPROJ_FILE`; the blind search skipped when `MODEL_FILE` is set; `FILE_KEYS`; `models.json` with `found`/`own` recording. No visible UI. | HIGH (run.sh, server.env), M |
-| **S3. Models screen** (built, PR open; the delete route needs S1's `fit_band`) | Sidebar **Models**, the new `/models` and `/models/<id>`, delete, the Summary row, the router dead ends and the two settings removed, the selector to `/models`, Systems **Change model**, the B1 notice. "Use this model" is **not shown** until S4 (no stub). | MEDIUM, M–L (mostly deletions) |
-| **S4. Switch safely** | The switch, commit and rollback routes, the controller `switch-model` with the watchdog held, the health check route, pending recovery at start, **Use this model** on `/models/<id>` for installed models, and the rollback sentence. | HIGH, M |
+| **S3. Models screen** (built, merged) | Sidebar **Models**, the new `/models` and `/models/<id>`, delete, the Summary row, the router dead ends and the two settings removed, the selector to `/models`, Systems **Change model**, the B1 notice. "Use this model" came with S4 (it was not shown before, no stub). | MEDIUM, M–L (mostly deletions) |
+| **S4. Switch safely** (built, PR #658 from `feature/model-switch`; **Use this model** is on `/models/<id>`) | The switch, commit and rollback routes, the controller `switch-model` with the watchdog held, the health check route, pending recovery at start, **Use this model** on `/models/<id>` for installed models, and the rollback sentence. | HIGH, M |
 | **S5. Get another model inside the app** | The chooser in `change` mode in a child window, `use:false` downloads, the Tight band in both languages, "ready" leading to **Use this model** (S4's path), and the Summary model set up from Models (B3). Adds `docs/MODELS.md`. | HIGH (downloads), M |
 | S6. (later, only on owner go-ahead) Custom Hugging Face models | See section 9. | HIGH |
 
 **Status, 2026-12-13: S1 is built (C-333).** `GET /api/models/state`, `POST /api/downloads/choose-again`, a finished download whose file is gone restoring as failed, `ModelSetupNotice` on Home, New chat and the chat box, `desktop.models.openChooser`, **Choose another model** on the startup failure pages and the watchdog's status line, and `fit_band`/`fitBand` with the Tight line. S1 adds no `server.env` key, so Configure's keep list is unchanged. S2 to S6 are not started.
+
+**Status, S5 built (branch `feature/model-download`):** Get another model from Models (the chooser in `change` mode, a child window), downloads with `use:false`, download rows on Models, the summary model's page, `GET /api/models/catalog`, the drafter control, `docs/MODELS.md`. "Use this model" opens `#/models/<id>?use=1`; S4 asks the question there.
 
 **Ship S1 first.** It is the smallest change that unblocks a person who is stuck today (B4 especially: a model that will not load leaves only Try again). It needs none of the manifest or switch machinery.
 

@@ -8,11 +8,14 @@ const { describe } = require('./machine');
 const { postDownloads } = require('../store-token');
 
 /**
- * createFirstRun({ chooseAgain?, storeUrl, uiUrl, probe, fetch, startStore, startModel, modelHealth, pickFile, moveToApplications, isInApplications, openLog, onReady, log, now, modelTimeoutMs })
+ * createFirstRun({ mode?, onUseModel?, chooseAgain?, storeUrl, uiUrl, probe, fetch, startStore, startModel, modelHealth, pickFile, moveToApplications, isInApplications, openLog, onReady, log, now, modelTimeoutMs })
  *   probe()                 the readings of this Mac (probe.js)
  *   modelHealth()           'up' | 'alive' | 'down' for the chat model's port
  *   startStore()/startModel()  start that service alone (ONLY=store / ONLY=model run.sh)
  *   pickFile()              the native file dialog: a path or null
+ * mode: 'firstrun' (the default) or 'change' (opened from Models, docs/plans/change-model.md 3.1): a download is asked for with use:false (the store lists the model and never names it in server.env),
+ *   no model is ever started from here, "pick a file" is not offered, and the store is told to forget an old finished choice at open (a download that is still running is kept).
+ *   onUseModel(id): "Use this model" on the ready screen (main.js closes the window and opens that model's page, where S4's one question asks).
  * chooseAgain: true when the chooser is opened from a model that will not start (or is gone): the first time the store answers, it is told to go back to choosing (POST /api/downloads/choose-again), so an old "done" does not jump straight to "starting".
  * Returns { tick, state, run }. tick() looks again and acts (resume once at open, start the model); state() is the last look; run(action, arg) is the person's click.
  */
@@ -21,13 +24,14 @@ function createFirstRun(deps) {
 	const now = deps.now || Date.now;
 	const log = deps.log || (() => {});
 	const modelTimeoutMs = deps.modelTimeoutMs || 15 * 60 * 1000;
-	const ui = { inApplications: true, view: 'suggest', picked: null, summaryAck: false, modelHealth: 'down', modelFailed: false, modelReason: '', launchResumed: false, modelWaitedSeconds: 0, modelTimeoutSeconds: Math.round(modelTimeoutMs / 1000) };
+	const change = deps.mode === 'change';
+	const ui = { mode: change ? 'change' : 'firstrun', inApplications: true, view: 'suggest', picked: null, summaryAck: false, modelHealth: 'down', modelFailed: false, modelReason: '', launchResumed: false, modelWaitedSeconds: 0, modelTimeoutSeconds: Math.round(modelTimeoutMs / 1000) };
 	let last = null;
 	let modelStartedAt = null;
 	let storeAsked = false;
 	let modelEverStarted = false; // this app started a model already: starting again means replacing that one, not trusting a port that still answers
 	let readyFired = false;
-	let choseAgain = !deps.chooseAgain;
+	let choseAgain = !(deps.chooseAgain || change);
 	let busy = null;
 
 	async function readStore() {
@@ -99,7 +103,7 @@ function createFirstRun(deps) {
 			// a store that dies is brought back by the app's keeper (store-keeper.js: at most 3 restarts in 10 minutes, never while quitting), not from here
 			if (!store) ui.launchResumed = false; // when it comes back its downloads are paused: carry on where they stopped
 			ui.inApplications = deps.isInApplications ? deps.isInApplications() : true;
-			ui.modelHealth = modelStartedAt !== null || (store && store.state === 'done') ? await deps.modelHealth() : 'down';
+			ui.modelHealth = !change && (modelStartedAt !== null || (store && store.state === 'done')) ? await deps.modelHealth() : 'down'; // a chooser from Models never looks at (or starts) the chat model
 			let look = describe({ probe: deps.probe(), store, ui });
 
 			if (store && !ui.launchResumed) {
@@ -132,6 +136,8 @@ function createFirstRun(deps) {
 	function startWhatIsShown(look) {
 		const id = look.data.chatId || look.data.id;
 
+		if (change) return send('start', { id, use: false });
+
 		return send('start', look.data.summaryId ? { id, summary: look.data.summaryId } : { id });
 	}
 
@@ -161,6 +167,7 @@ function createFirstRun(deps) {
 				if (answer.ok) { Object.assign(ui, { picked: null, view: 'suggest', summaryAck: false, modelFailed: false }); modelStartedAt = null; } // the file is the model now: the list is done, the model starts (a replaced one is restarted)
 				break;
 			}
+			case 'useModel': answer = deps.onUseModel ? await deps.onUseModel(look.data.id) : { ok: false, error: 'not allowed' }; break;
 			case 'continue': ui.summaryAck = true; break;
 			case 'tryAgain': modelStartedAt = null; ui.modelFailed = false; ui.modelReason = ''; break;
 			case 'chooseAnother': case 'chooseSmaller': ui.view = 'choose'; break;

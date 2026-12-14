@@ -18,6 +18,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { dataDir } = require('../datadir');
 const { decideBuild, verifiedStorePids, verifiedModelPids, lsofPath } = require('../stale');
+const { pageToken: fetchPageToken } = require('../store-token');
+const { createModelSwitch, logFileIn } = require('./model-switch');
 
 // Phoenix (trace viewer): published on this Mac only. UI and OTLP/HTTP share the one port.
 const PHOENIX = { container: 'llama-phoenix', image: 'arizephoenix/phoenix:latest', port: 6026, inner: 6006 };
@@ -260,7 +262,7 @@ function valid(key, value) {
 	return Boolean(rule) && typeof value === 'string' && (rule.values ? rule.values.includes(value) : rule.test(value));
 }
 
-function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone, onModelBack, configFile, phoenixDir = path.join(dataDir(), 'phoenix'), searxngDir = path.join(dataDir(), 'searxng'), docker = findDocker(), openUrl = () => {}, log = () => {}, expectedBuild = () => null }) {
+function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone, onModelBack, modelSwitchScreen, bridgeToken = () => undefined, modelSwitchTimes = {}, configFile, phoenixDir = path.join(dataDir(), 'phoenix'), searxngDir = path.join(dataDir(), 'searxng'), docker = findDocker(), openUrl = () => {}, log = () => {}, expectedBuild = () => null }) {
 	const started = new Set(); // process groups this controller started, stopped with the app
 
 	const ok = async (url) => {
@@ -391,18 +393,28 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 	// restarting a part (it is down for a moment on purpose) the watchdog waits.
 	const stoppedByPerson = new Set();
 	let panelBusy = 0;
+	let modelHeld = 0; // a model switch is under way: the watchdog leaves the MODEL alone (it would restart a failing new model instead of letting the switch go back), never the store
 
 	function noteAction(name, action) {
 		if (action === 'stop') stoppedByPerson.add(name);
 		if (action === 'start' || action === 'restart') stoppedByPerson.delete(name);
 	}
 
+	const lastStart = new Map(); // part -> { exited, code } of the run.sh this controller started last (a model switch waits on it)
+
 	function startPart(only) {
 		fs.mkdirSync(logDir, { recursive: true });
 		const out = fs.openSync(path.join(logDir, 'desktop-services.log'), 'a');
 		const child = spawn('bash', [runSh], { cwd: path.dirname(runSh), env: { ...process.env, ONLY: only }, stdio: ['ignore', out, out], detached: true });
+		const record = { exited: false, code: null };
+		lastStart.set(only, record);
 		started.add(child.pid);
-		child.on('exit', () => started.delete(child.pid));
+		child.on('exit', (code) => {
+			started.delete(child.pid);
+			record.exited = true;
+			record.code = code;
+		});
+		fs.closeSync(out); // the child holds its own copy
 		log(`started ${only} (pid ${child.pid})`);
 	}
 
@@ -526,11 +538,46 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		throw new Error(`unknown: ${name} ${action}`);
 	}
 
+	// ---- changing the chat model (docs/plans/change-model.md 3.6, services/model-switch.js) ----
+	// The store decides and writes server.env; this controller restarts llama-server. Both of the store's tokens are sent: the page token (the app asks for it the way
+	// the page does) and the pairing token only this app holds, so a web page cannot start a switch by itself.
+	const storeCall = async (method, route, body) => {
+		try {
+			const paired = bridgeToken();
+			const headers = { 'x-margin-ui': await fetchPageToken(fetch, storeUrl, uiUrl), ...(paired ? { 'x-bridge-token': paired } : {}), ...(body ? { 'content-type': 'application/json' } : {}) };
+			const response = await fetch(`${storeUrl}${route}`, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000) });
+			const data = await response.json().catch(() => ({}));
+
+			return { ok: response.ok, status: response.status, data };
+		} catch {
+			return { ok: false, status: 0, data: { error: 'The chat store did not answer.' } };
+		}
+	};
+	const switcher = createModelSwitch({
+		post: (route, body) => storeCall('POST', route, body),
+		get: (route) => storeCall('GET', route),
+		probe: async () => {
+			const answer = await storeCall('POST', '/api/model/health/check', {});
+
+			return answer.ok && typeof answer.data.state === 'string' ? answer.data.state : 'unknown';
+		},
+		restartModel: () => act('model', 'restart', true),
+		modelProcess: () => lastStart.get('model') ?? null,
+		logFile: logFileIn(logDir),
+		hold: () => { modelHeld++; }, // for the WHOLE switch, the waiting included. Only the model: the store's watchdog keeps working, because the switch cannot finish or go back without the store
+		release: () => { modelHeld--; },
+		screen: modelSwitchScreen,
+		log,
+		...modelSwitchTimes
+	});
+
 	return {
 		async run(action, args = {}) {
 			try {
 				if (action === 'status') return { ok: true, ...(await status()) };
 				if (action === 'build') return { ok: true, state: await buildState() };
+				if (action === 'switch-model') return typeof args.id === 'string' && args.id ? await switcher.run(args.id) : { ok: false, error: 'Say which model to use.' };
+				if (action === 'recover-switch') return await switcher.recover({ rollbackWindowMs: Number.isFinite(args.rollbackWindowMs) && args.rollbackWindowMs > 0 ? args.rollbackWindowMs : undefined }); // a switch the app was closed in the middle of: finished or rolled back before the chat opens
 				if (action === 'config-get') return { ok: true, config: readConfig(configFile), choices: Object.fromEntries(Object.entries(CONFIG).map(([k, c]) => [k, c.values ?? null])) };
 				if (action === 'config-set') {
 					const changes = {};
@@ -549,6 +596,9 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 					log(`saved server settings: ${JSON.stringify(next)}`);
 					return { ok: true, config: next };
 				}
+				if (switcher.busy() && (args.name === 'model' || args.name === 'store') && ['start', 'stop', 'restart'].includes(String(action))) {
+					return { ok: false, error: 'Margin is changing the model. Wait until it has finished, then try again.' };
+				}
 				panelBusy++;
 				let result;
 				try {
@@ -564,7 +614,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		/** false after the person pressed Stop on that part, or while the panel is acting: the app's watchdog then leaves it alone */
 		/** start one part and wait for it (the watchdog's start): the same code as the panel's Start, without the full status report */
 		startPart: (name, quiet = false) => act(name, 'start', quiet),
-		partWanted: (name) => !stoppedByPerson.has(name) && panelBusy === 0,
+		partWanted: (name) => !stoppedByPerson.has(name) && panelBusy === 0 && !(name === 'model' && modelHeld > 0),
 		/** stop what this controller started (only called when the app also owns the servers it started) */
 		dispose() {
 			for (const pid of started) {

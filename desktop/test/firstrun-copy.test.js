@@ -76,12 +76,12 @@ test('screen A (the suggestion): the plan\'s words and EXACTLY two buttons, Down
 	const v = view(SCREENS.suggest);
 	assert.equal(v.title, 'Margin will set up a model for you');
 	assert.equal(v.buttons.length, 2);
-	assert.deepEqual(v.buttons.map((b) => b.label), ['Download 11.1 GB', 'Choose another']);
+	assert.deepEqual(v.buttons.map((b) => b.label), ['Download 11.5 GB', 'Choose another']);
 	assert.equal(v.buttons[0].primary, true);
 	assert.deepEqual(v.buttons.map((b) => b.act), ['start', 'chooseAnother']);
 	assert.equal(v.card.label, 'Gemma 4 12B');
 	assert.equal(v.card.line, "7.2 GB, a good fit for this Mac's 24 GB of memory");
-	assert.deepEqual(v.lines.map((l) => l.text), ['Plus a 3.9 GB helper that writes chat summaries. 11.1 GB in all; you have 212 GB free.']);
+	assert.deepEqual(v.lines.map((l) => l.text), ['Plus a 3.9 GB helper that writes chat summaries. 11.5 GB in all; you have 212 GB free.']);
 	assert.equal(v.rows.length, 0);
 });
 

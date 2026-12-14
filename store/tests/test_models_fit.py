@@ -43,3 +43,20 @@ def test_the_real_memory_of_this_machine_is_read(monkeypatch: pytest.MonkeyPatch
     assert ram is not None and ram > GB  # a positive control: the reader can report a value
 
 
+
+
+def test_a_host_without_a_readable_memory_size_is_unreadable_never_huge(monkeypatch: pytest.MonkeyPatch) -> None:
+    """On a host where the reading fails (no sysconf names, an OS error, a zero page size) ram_bytes() is None, and every guard that reads it REFUSES in words
+    (downloads_guard.UNREADABLE_WORDS): it never returns a big number that would let a model through on a Mac that cannot be read."""
+    monkeypatch.delenv(models_fit.RAM_TEST_ENV, raising=False)
+
+    def fail(error: Exception):
+        def read(name: str) -> int:
+            raise error
+        return read
+
+    for error in (OSError("no"), AttributeError("no sysconf"), ValueError("unknown name")):
+        monkeypatch.setattr("os.sysconf", fail(error))
+        assert models_fit.ram_bytes() is None
+    monkeypatch.setattr("os.sysconf", lambda name: 0)
+    assert models_fit.ram_bytes() is None

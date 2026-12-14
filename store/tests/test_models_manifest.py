@@ -243,7 +243,8 @@ def test_the_download_manager_records_a_finished_chat_model_and_unbinds_an_old_d
     assert fake.reported.wait(2)
     fake.release.set()
     manager.wait(2)
-    assert env_lines(tmp_path) == [f"MODEL_FILE={small.file}", "CONTEXT=8192"]  # first run downloads no drafter yet (S5), so none is bound
+    assert small.drafter is not None and small.vision is not None
+    assert sorted(env_lines(tmp_path)) == sorted([f"MODEL_FILE={small.file}", f"MTP_FILE={small.drafter.name}", f"MMPROJ_FILE={small.vision.name}", "CONTEXT=8192"])  # its own drafter and vision file came with it, and the old drafter is gone
     assert [e["id"] for e in Manifest(tmp_path).entries()] == ["small"]
 
 
@@ -320,7 +321,7 @@ def test_the_route_answers_with_names_only_and_brings_an_old_install_over(tmp_pa
 
 
 def test_the_route_with_nothing_installed_is_empty_not_an_error(tmp_path: Path) -> None:
-    assert models_routes.get(tmp_path, ["api", "models"]) == (200, {"active": None, "installed": [], "summary": None, "switch": None})
+    assert models_routes.get(tmp_path, ["api", "models"]) == (200, {"active": None, "installed": [], "summary": None, "switch": None, "replying": False})
 
 
 def test_the_route_is_served_by_the_real_server(tmp_path: Path) -> None:

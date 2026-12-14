@@ -55,7 +55,7 @@ Margin's memory is built like a good student's notebook. A student takes notes w
 
 **What the current release needs.** Margin 0.2.0 is the current release, and it needs nothing installed: llama-server and Python are inside the app, and your data lives in `~/.margin`. Download `Margin-0.2.0-mac-arm64.dmg` from the [Releases page](https://github.com/botchway44/margin/releases/tag/v0.2.0). It is unsigned and for Apple silicon only. [docs/INSTALL.md](docs/INSTALL.md) has the steps. If you are still on 0.1.0, it needs llama.cpp and uv from Homebrew and your own model file; installing 0.2.0 moves your data from `~/.llama-ui-lab` to `~/.margin`. Release notes: [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
-**You also need a model.** Margin does not ship one, because they are large. The models Margin can suggest are 4.6 GB to 32.9 GB, and it suggests the largest one that fits your Mac's memory. On first run it picks one and downloads it for you, or you can point it at a `.gguf` file you already have. [docs/INSTALL.md](docs/INSTALL.md) describes the screens.
+**You also need a model.** Margin does not ship one, because they are large. The models Margin can suggest are 4.6 GB to 32.9 GB, and it suggests the largest one that fits your Mac's memory. On first run it picks one and downloads it for you, or you can point it at a `.gguf` file you already have. [docs/INSTALL.md](docs/INSTALL.md) describes the screens, and [docs/MODELS.md](docs/MODELS.md) says how to get, switch and delete a model later.
 
 **Run from source** (for developers; needs Node 24, uv and llama.cpp):
 

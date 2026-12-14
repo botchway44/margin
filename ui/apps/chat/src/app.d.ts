@@ -142,9 +142,9 @@ declare global {
 			onPinWords?: (callback: (words: object) => void) => void;
 			/** the person chose Ask About Selection (Shift+Cmd+A) in the desktop menu: the page asks about its own selection (desktop/main.js) */
 			onAskShortcut?: (callback: () => void) => void;
-			/** Opens the model chooser (the first-run page) in this window when no model works: the notice's "Set up a model" button. */
+			/** Opens the model chooser (the first-run page): in this window when no model works (the notice's "Set up a model" button), or with reason `change` in a window over this one (Models > Get another model). */
 			models?: {
-				openChooser: (args: { reason: 'no-model' | 'missing-file' | 'down' }) => Promise<{ ok?: boolean; error?: string }>;
+				openChooser: (args: { reason: 'no-model' | 'missing-file' | 'down' | 'change' }) => Promise<{ ok?: boolean; error?: string }>;
 				/** the desktop watchdog gave up on a model the person wants running (never true for a model stopped on purpose) */
 				gaveUp: () => Promise<{ gaveUp: boolean }>;
 			};
