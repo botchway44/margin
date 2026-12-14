@@ -1,5 +1,5 @@
 // Select and ask S4 (docs/plans/select-and-ask.md 3.8) on the live browser's toolbar, in a real browser, with a fake desktop bridge (the real app is in
-// desktop/test/ask-browser.mjs): one Ask menu replaces Mark up, its three rows, words, a frozen page with Area and its words, Done, the password rule.
+// desktop/test/ask-browser.mjs): one Ask menu replaces Mark up, its four rows, words, a frozen page with Area and its words, Done, the password rule.
 import '../../src/app.css';
 import LiveBrowser from '#lib/components/app/side-panel/LiveBrowser.svelte';
 import type { AskItem } from '#lib/types/index.ts';
@@ -13,7 +13,8 @@ vi.mock('#lib/services/ask.service.ts', () => ({
 		added.push(item);
 
 		return true;
-	}
+	},
+	currentAskKey: () => 'chat-1'
 }));
 
 interface Call {
@@ -88,7 +89,7 @@ async function open() {
 }
 
 describe('the Ask menu replaces Mark up', () => {
-	it('is one button with three rows, each a label and one short line, and the two Mark up buttons are gone', async () => {
+	it('is one button with four rows, each a label and one short line, and the two Mark up buttons are gone', async () => {
 		await open();
 
 		expect(byId('markup-browser')).toBeNull();
@@ -98,10 +99,10 @@ describe('the Ask menu replaces Mark up', () => {
 		byId('ask-browser')!.click();
 		await until(() => byId('ask-menu') !== null);
 
-		const rows = ['ask-menu-words', 'ask-menu-area', 'ask-menu-page'].map((id) => byId(id)!);
+		const rows = ['ask-menu-pick', 'ask-menu-words', 'ask-menu-area', 'ask-menu-page'].map((id) => byId(id)!);
 
-		expect(rows.map((r) => r.querySelector('[data-testid="ask-menu-label"]')?.textContent?.trim())).toEqual(['Selected words', 'An area of the page', 'This whole page']);
-		expect(rows.map((r) => r.querySelector('[data-testid="ask-menu-line"]')?.textContent?.trim())).toEqual(['What you selected on this page', 'Drag a box or draw on a still picture', 'A picture of the whole page']);
+		expect(rows.map((r) => r.querySelector('[data-testid="ask-menu-label"]')?.textContent?.trim())).toEqual(['Pick sections', 'Selected words', 'An area of the page', 'This whole page']);
+		expect(rows.map((r) => r.querySelector('[data-testid="ask-menu-line"]')?.textContent?.trim())).toEqual(['Point at paragraphs, headings, rows on the page', 'What you selected on this page', 'Drag a box or draw on a still picture', 'The words of the whole page']);
 		expect(byId('ask-browser')!.getAttribute('aria-expanded')).toBe('true');
 		expect(rows.every((r) => r.getAttribute('role') === 'menuitem')).toBe(true);
 	});
@@ -172,49 +173,14 @@ describe('An area of the page', () => {
 		expect(byId('ask-menu')).toBeNull();
 	});
 
-	it('the whole page asks for the full page and opens on Select', async () => {
+	it('Draw and Area stay a still picture and say so', async () => {
 		await open();
 		byId('ask-browser')!.click();
-		await until(() => byId('ask-menu-page') !== null);
-		byId('ask-menu-page')!.click();
+		await until(() => byId('ask-menu-area') !== null);
+		byId('ask-menu-area')!.click();
 		await until(() => byId('ask-browser-frozen') !== null);
 
-		expect(calls.find((c) => c.action === 'markupCapture')?.args).toMatchObject({ fullPage: true });
-		expect(byId('ask-tool-select')!.getAttribute('aria-pressed')).toBe('true');
-		expect(byId('ask-picture-whole')!.textContent).toMatch(/whole page/i);
-	});
-
-	it('Ask about this whole page asks the page for ALL its words and makes a page card with a picture', async () => {
-		await open();
-		byId('ask-browser')!.click();
-		await until(() => byId('ask-menu-page') !== null);
-		byId('ask-menu-page')!.click();
-		await until(() => byId('ask-picture-img') !== null && !byId('ask-picture-whole')!.hasAttribute('disabled'));
-		await new Promise((r) => setTimeout(r, 300));
-		byId('ask-picture-whole')!.click();
-		await until(() => added.length === 1);
-
-		expect(added[0]).toMatchObject({ kind: 'page', quote: 'Total 1,240.00', source: { from: 'web', where: 'https://example.test/report' } });
-		expect(added[0].picture?.url).toMatch(/^data:image\/png/);
-
-		const ask = calls.find((c) => c.action === 'marksContext');
-
-		expect(ask?.args).toMatchObject({ max: 4000, origin: 'viewport', tab: 1 });
-		expect(ask?.args.marks).toEqual([{ h: 300, id: 'ask', kind: 'box', w: 400, x: 0, y: 0 }]);
-	});
-
-	it('a password box that shows up after the picture was taken: no card, the lock line', async () => {
-		await open();
-		byId('ask-browser')!.click();
-		await until(() => byId('ask-menu-page') !== null);
-		byId('ask-menu-page')!.click();
-		await until(() => byId('ask-picture-img') !== null && !byId('ask-picture-whole')!.hasAttribute('disabled'));
-		answers.marksContext = { ok: true, password: true, marks: [] };
-		await new Promise((r) => setTimeout(r, 300));
-		byId('ask-picture-whole')!.click();
-		await until(() => byId('ask-password-notice') !== null);
-
-		expect(added).toHaveLength(0);
+		expect(byId('ask-browser-title')!.textContent).toMatch(/a still picture/);
 	});
 
 	it('Done puts the live page back (released once, placed again), and Escape does the same', async () => {
@@ -262,26 +228,6 @@ describe('An area of the page', () => {
 		await until(() => count('markupRelease') > before);
 	});
 
-	it('a page that moved after the picture was taken: no card, the picture goes away, and one sentence says why', async () => {
-		await open();
-		byId('ask-browser')!.click();
-		await until(() => byId('ask-menu-page') !== null);
-		byId('ask-menu-page')!.click();
-		await until(() => byId('ask-picture-img') !== null && !byId('ask-picture-whole')!.hasAttribute('disabled'));
-		answers.marksContext = { error: 'The page changed while it was being captured', ok: false, reason: 'changed' };
-		await new Promise((r) => setTimeout(r, 300));
-
-		const before = count('markupRelease');
-
-		byId('ask-picture-whole')!.click();
-		await until(() => byId('ask-browser-frozen') === null);
-		await until(() => byId('ask-browser-note') !== null);
-
-		expect(added).toHaveLength(0);
-		expect(byId('ask-browser-note')!.textContent).toMatch(/changed/);
-		await until(() => count('markupRelease') > before);
-	});
-
 	it('a capture that names no web address (the page cannot be trusted with one) freezes nothing', async () => {
 		answers.markupCapture = { ...FROZEN(), url: 'chrome-error://chromewebdata/' };
 		await open();
@@ -313,5 +259,158 @@ describe('An area of the page', () => {
 
 		expect(added[0]).toMatchObject({ kind: 'area', quote: 'Total 1,240.00', source: { from: 'web', title: 'Quarterly report', where: 'https://example.test/report' } });
 		expect(calls.find((c) => c.action === 'marksContext')?.args.marks).toHaveLength(1);
+	});
+});
+
+describe('This whole page is words, not a picture', () => {
+	const WHOLE = { cut: false, ok: true, text: 'Quarterly report\nTotal 1,240.00', title: 'Quarterly report', url: 'https://example.test/report' };
+
+	it('makes a text card of the page words with the tab address and title, and takes no picture', async () => {
+		answers.pickWhole = WHOLE;
+		await open();
+		byId('ask-browser')!.click();
+		await until(() => byId('ask-menu-page') !== null);
+		byId('ask-menu-page')!.click();
+		await until(() => added.length === 1);
+
+		expect(added[0]).toMatchObject({ kind: 'page', quote: 'Quarterly report\nTotal 1,240.00', source: { from: 'web', title: 'Quarterly report', where: 'https://example.test/report' } });
+		expect(added[0].picture).toBeUndefined();
+		expect(count('markupCapture')).toBe(0);
+		expect(byId('ask-browser-frozen')).toBeNull();
+	});
+
+	it('a password page gives no card and the lock line', async () => {
+		answers.pickWhole = { ok: false, reason: 'password' };
+		await open();
+		byId('ask-browser')!.click();
+		await until(() => byId('ask-menu-page') !== null);
+		byId('ask-menu-page')!.click();
+		await until(() => byId('ask-password-notice') !== null);
+
+		expect(added).toHaveLength(0);
+	});
+
+	it('a page that moved while it answered gives no card and one sentence', async () => {
+		answers.pickWhole = { ok: false, reason: 'changed' };
+		await open();
+		byId('ask-browser')!.click();
+		await until(() => byId('ask-menu-page') !== null);
+		byId('ask-menu-page')!.click();
+		await until(() => byId('ask-browser-note') !== null);
+
+		expect(added).toHaveLength(0);
+		expect(byId('ask-browser-note')!.textContent).toMatch(/changed/);
+	});
+});
+
+describe('Pick sections', () => {
+	const PENDING = { count: 1, id: 'N-1', kind: 'paragraph', preview: 'Total 1,240.00', type: 'pending' };
+	const PICKED = { cut: false, heading: 'Report > Totals', kind: 'paragraph', ok: true, text: 'Total 1,240.00', title: 'Quarterly report', url: 'https://example.test/report' };
+
+	/** pickNext answers from a queue, then waits (like the real one) */
+	function queue(events: Record<string, unknown>[]) {
+		const rest = [...events];
+
+		(window as unknown as { desktop: { browser: { run: (a: string, b?: Record<string, unknown>) => Promise<Record<string, unknown>> } } }).desktop.browser.run = async (action, args = {}) => {
+			calls.push({ action, args });
+
+			if (action === 'pickNext') {
+				const next = rest.shift();
+
+				if (next) return next;
+
+				await new Promise((r) => setTimeout(r, 150));
+
+				return { type: 'idle' };
+			}
+
+			return answers[action] ?? { ok: true };
+		};
+	}
+
+	async function pick() {
+		await open();
+		byId('ask-browser')!.click();
+		await until(() => byId('ask-menu-pick') !== null);
+		byId('ask-menu-pick')!.click();
+	}
+
+	it('starts the layer, shows the strip bar, and the Ask button is off while picking', async () => {
+		answers.pickStart = { nonce: 'n', ok: true };
+		queue([]);
+		await pick();
+		await until(() => byId('ask-pick-bar') !== null);
+
+		expect(count('pickStart')).toBe(1);
+		expect(byId('ask-pick-bar')!.getAttribute('data-pick-mode')).toBe('idle');
+		expect(byId('ask-browser')!.hasAttribute('disabled')).toBe(true);
+	});
+
+	it('a page with a password box starts nothing and shows the lock line', async () => {
+		answers.pickStart = { ok: false, reason: 'password' };
+		await pick();
+		await until(() => byId('ask-password-notice') !== null);
+
+		expect(byId('ask-pick-bar')).toBeNull();
+	});
+
+	it('a pick asks for the comment in Margin own bar; Enter makes the card with that comment and the pick id; the comment is the typed one', async () => {
+		answers.pickStart = { nonce: 'n', ok: true };
+		answers.pickCommit = PICKED;
+		queue([PENDING]);
+		await pick();
+		await until(() => byId('ask-pick-input') !== null);
+
+		const input = byId('ask-pick-input') as HTMLInputElement;
+
+		input.value = 'make this shorter';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+		await until(() => added.length === 1);
+
+		expect(added[0]).toMatchObject({ at: { heading: 'Report > Totals' }, comment: 'make this shorter', id: 'N-1', kind: 'words', quote: 'Total 1,240.00', source: { from: 'web', title: 'Quarterly report' } });
+		expect(calls.find((c) => c.action === 'pickCommit')?.args).toEqual({ id: 'N-1' });
+	});
+
+	it('Escape on a pending pick drops it and makes no card', async () => {
+		answers.pickStart = { nonce: 'n', ok: true };
+		queue([PENDING]);
+		await pick();
+		await until(() => byId('ask-pick-input') !== null);
+		byId('ask-pick-bar')!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+		await until(() => count('pickDrop') === 1);
+
+		expect(added).toHaveLength(0);
+		expect(calls.find((c) => c.action === 'pickDrop')?.args).toEqual({ id: 'N-1' });
+	});
+
+	it('Stop picking removes the layer', async () => {
+		answers.pickStart = { nonce: 'n', ok: true };
+		queue([]);
+		await pick();
+		await until(() => byId('ask-pick-done') !== null);
+		byId('ask-pick-done')!.click();
+		await until(() => count('pickStop') === 1);
+		await until(() => byId('ask-pick-bar') === null);
+	});
+
+	it('a password box that appears mid-pick ends the mode with the lock line and no card', async () => {
+		answers.pickStart = { nonce: 'n', ok: true };
+		queue([{ type: 'password' }]);
+		await pick();
+		await until(() => byId('ask-password-notice') !== null);
+
+		expect(byId('ask-pick-bar')).toBeNull();
+		expect(added).toHaveLength(0);
+	});
+
+	it('the page keeps removing the picker: pick mode ends and says so', async () => {
+		answers.pickStart = { nonce: 'n', ok: true };
+		queue([{ type: 'ended', why: 'removed' }]);
+		await pick();
+		await until(() => byId('ask-browser-note') !== null);
+
+		expect(byId('ask-browser-note')!.textContent).toMatch(/keeps removing the picker/);
+		expect(byId('ask-pick-bar')).toBeNull();
 	});
 });
