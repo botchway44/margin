@@ -89,7 +89,7 @@ try {
 	};
 	const pngSize = (url) => { const b = Buffer.from(url.split(',')[1], 'base64'); return { w: b.readUInt32BE(16), h: b.readUInt32BE(20), bytes: b.length }; };
 
-	for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024]]) {
+	for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024]].filter(([w]) => !process.env.ASK_ONLY || process.env.ASK_ONLY.split(',').includes(String(w)))) {
 		await goChat(width, height, String(width));
 		await openFile(NAME, 'asktext-view');
 		const touch = width < 1000;
@@ -99,15 +99,21 @@ try {
 		check(`${width}: with Select there is no still over the words`, (await page.getByTestId('ask-panel-still').count()) === 0);
 
 		// ---- Area: a still of exactly the region, made of the panel's own pixels
-		const live = await region().boundingBox();
 		await page.getByTestId('ask-tool-area').click();
 		await page.getByTestId('ask-panel-still').waitFor({ timeout: 8000 });
+		// the toolbar keeps its final shape from here on (the drawing buttons hold their place), so the region is the size the still was taken at
+		const live = await region().boundingBox();
 		const still = await page.getByTestId('ask-panel-still').boundingBox();
 		const natural = await page.getByTestId('ask-panel-img').evaluate((i) => ({ w: i.naturalWidth, h: i.naturalHeight, src: i.src }));
 		check(`${width}: the still covers exactly the words (${Math.round(still.width)} x ${Math.round(still.height)} on ${Math.round(live.width)} x ${Math.round(live.height)})`, Math.abs(still.x - live.x) <= 1 && Math.abs(still.y - live.y) <= 1 && Math.abs(still.width - live.width) <= 1 && Math.abs(still.height - live.height) <= 1);
 		check(`${width}: its picture is the region's own size in the window's pixels (${natural.w} x ${natural.h})`, natural.w >= live.width - 1 && natural.h >= live.height - 1 && natural.w <= live.width * 4 && natural.h <= live.height * 4 && Math.abs(natural.w / natural.h - live.width / live.height) < 0.03);
+		// the words under the still, looked at with the still hidden for an instant
+		await page.getByTestId('ask-panel-still').evaluate((el) => { el.style.visibility = 'hidden'; });
 		const diff = await compare(natural.src, { x: live.x, y: live.y, width: live.width, height: live.height });
-		check(`${width}: it is what the panel shows (mean difference from a screenshot of the region ${diff.toFixed(1)} of 255)`, diff < 14);
+		// a control that must NOT match: the same picture against a region 3 lines lower (a picture of another place would be no worse than this)
+		const other = await compare(natural.src, { x: live.x, y: live.y + 60, width: live.width, height: live.height - 60 });
+		await page.getByTestId('ask-panel-still').evaluate((el) => { el.style.visibility = ''; });
+		check(`${width}: it is what the panel shows (mean difference from a screenshot of the region ${diff.toFixed(1)} of 255; against a region 60px lower ${other.toFixed(1)})`, diff < 25 && diff < other * 0.6);
 		check(`${width}: the hint says it is a still, and the page under it does not scroll while it is on`, (await page.getByTestId('ask-panel-hint').count()) === 1);
 		check(`${width}: Area is pressed and takes the touch only now`, (await page.getByTestId('ask-tool-area').getAttribute('aria-pressed')) === 'true' && (await page.getByTestId('ask-layer').evaluate((el) => getComputedStyle(el).touchAction)) === 'none');
 
@@ -134,12 +140,14 @@ try {
 		await page.mouse.move(c.x + 160, c.y + 18, { steps: 6 });
 		await page.mouse.move(c.x + 260, c.y + 4, { steps: 6 });
 		await page.mouse.up();
-		await page.getByTestId('ask-draw-add').click();
+		await page.getByTestId('ask-draw-add').click({ timeout: 8000 });
 		await waitCards(2);
 		check(`${width}: a drawing is a second card, its strokes stay on the still, and the area's marker is still there`, (await page.getByTestId('ask-card').count()) === 2 && (await page.locator('[data-testid=ask-stage] svg path, [data-testid=ask-stage] svg polyline').count()) >= 1 && (await page.getByTestId('ask-marker-box').count()) >= 1);
 		await page.screenshot({ path: path.join(SHOTS, `ask-panel-area-${width}.png`) });
 
 		// ---- Select: the words are back, scroll works, no layer
+		// the card's comment box opened by itself over the panel: close it, as a person would
+		await page.keyboard.press('Escape');
 		await page.getByTestId('ask-tool-select').click();
 		await page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-panel-still]').length === 0, null, { timeout: 5000 });
 		const before = await page.getByTestId('asktext-view').evaluate((el) => el.closest('.overflow-auto').scrollTop);
@@ -192,6 +200,11 @@ try {
 	await setViewport(app, page, 390, 844, 800);
 	check('390: no side panel and no Area or Draw tools, and nothing overflows', (await page.getByTestId('ask-tool-area').count()) === 0 && (await overflow()) <= 0);
 	await page.screenshot({ path: path.join(SHOTS, 'ask-panel-area-390.png') });
+} catch (error) {
+	const page = await app.firstWindow().catch(() => null);
+	if (page) await page.screenshot({ path: path.join(SHOTS, 'ask-panel-area-failed.png') }).catch(() => {});
+	console.log('FAILED with the window at', SHOTS);
+	throw error;
 } finally {
 	await app.close().catch(() => {});
 }
