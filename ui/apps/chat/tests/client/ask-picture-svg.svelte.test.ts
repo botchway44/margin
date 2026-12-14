@@ -188,3 +188,34 @@ describe('the picture shown is the tree that was checked', () => {
 		URL.revokeObjectURL(loaded.picture.url);
 	});
 });
+
+describe('a style element is read the way the browser builds its stylesheet (its own text only)', () => {
+	const BLUE = encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg'><filter id='f'><feFlood flood-color='blue'/></filter></svg>");
+	const style = (css: string) => `<svg ${NS} width="10" height="10"><style>${css}</style><rect width="5" height="5"/></svg>`;
+
+	it.each([
+		['a banned word split by an element inside a style (filter)', style(`rect{filter:ur<g>Q</g>l("data:image/svg+xml,${BLUE}#f")}`)],
+		['a banned word split by an element inside a style (mask-image)', style('rect{mask-image:ur<g>Q</g>l(data:image/svg+xml,x)}')],
+		['image-set split by an element inside a style', style('rect{background:image-se<g>Q</g>t("data:image/png;base64,AAAA" 1x)}')],
+		['any element at all inside a style', style('rect{fill:red}<g/>')]
+	])('refuses %s', (_name, svg) => {
+		expect(check(svg)).toEqual(unsafe);
+	});
+
+	it('a style made of several text and CDATA pieces is still read whole (and a plain one opens)', () => {
+		expect(check(style('rect{fill:red}<![CDATA[ g{stroke:blue} ]]>'))).toMatchObject({ ok: true });
+		expect(check(style('rect{fill:ur<![CDATA[l(data:image/png;base64,AAAA)]]>}'))).toEqual(unsafe);
+	});
+
+	it('data: is caught in every spelling, but not inside an ordinary word', () => {
+		for (const v of ['data:x', 'Data :x', 'DATA:x', ' data:x', 'x data:x', 'a-data:x']) expect(check(`<svg ${NS} width="10" height="10"><rect data-x="${v}"/></svg>`)).toEqual(unsafe);
+
+		for (const v of ['metadata: 5', 'xdata: 1', 'database: yes']) expect(check(`<svg ${NS} width="10" height="10"><rect data-x="${v}"/></svg>`)).toMatchObject({ ok: true });
+	});
+
+	it('nesting so deep that the parser itself gives up says "too complicated"', () => {
+		const deep = `<svg ${NS} width="10" height="10">${'<g>'.repeat(9000)}${'</g>'.repeat(9000)}</svg>`;
+
+		expect(check(deep, 100_000)).toEqual({ ok: false, reason: 'too-complex' });
+	});
+});

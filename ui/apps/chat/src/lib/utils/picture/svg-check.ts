@@ -67,7 +67,8 @@ function cssIsPlain(css: string, editors = false): boolean {
 
 /** One attribute value, decoded: an address is only ever `#...`, nothing is `data:`, CSS is plain. */
 function valueIsPlain(name: string, value: string, editors: boolean): boolean {
-	if (/data\s*:/i.test(value)) return false;
+	// a word boundary: "metadata: 5" is words, "data:", "Data :" and "a-data:" are not (an encoded one has been decoded by the parser already)
+	if (/\bdata\s*:/i.test(value)) return false;
 
 	if (name === 'href' && !value.trim().startsWith('#')) return false;
 
@@ -92,7 +93,14 @@ export function readSvg(text: string): PictureInfo | null {
 	const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
 	const root = doc.documentElement;
 
-	if (doc.getElementsByTagName('parsererror').length > 0) return /<svg[\s/>]/i.test(text) ? UNSAFE : null;
+	const failed = doc.getElementsByTagName('parsererror')[0];
+
+	if (failed) {
+		if (!/<svg[\s/>]/i.test(text)) return null;
+
+		// the parser's own limit on nesting is the same thing as ours, so it gets the same sentence
+		return /depth|nest/i.test(failed.textContent ?? '') ? COMPLEX : UNSAFE;
+	}
 
 	if (!root || root.localName !== 'svg') return null;
 
@@ -128,7 +136,16 @@ export function readSvg(text: string): PictureInfo | null {
 			if (!valueIsPlain(attr.localName, attr.value, attr.namespaceURI !== null && EDITOR_NS.includes(attr.namespaceURI))) return UNSAFE;
 		}
 
-		if (el.localName === 'style' && !cssIsPlain(el.textContent ?? '')) return UNSAFE;
+		if (el.localName === 'style') {
+			// the browser builds the stylesheet from the element's OWN text and CDATA only; text inside a child element is not applied but could split a word the check reads (`ur<g>Q</g>l(`), so a child element is refused and only the direct pieces are joined
+			if (el.children.length > 0) return UNSAFE;
+
+			let css = '';
+
+			for (const node of el.childNodes) if (node.nodeType === Node.TEXT_NODE || node.nodeType === Node.CDATA_SECTION_NODE) css += node.nodeValue ?? '';
+
+			if (!cssIsPlain(css)) return UNSAFE;
+		}
 	}
 
 	if (/(?:^|[;\s])(?:width|height)\s*:/i.test(root.getAttribute('style') ?? '')) return UNSAFE;
