@@ -184,7 +184,16 @@ try {
 		await page.waitForTimeout(800);
 		await openFile(NAME, 'asktext-view');
 		await page.getByTestId('ask-tool-area').click();
-		await page.getByTestId('ask-panel-still').waitFor({ timeout: 8000 });
+		// no still at all (the picture was refused or dropped) is a failure of this zoom, not the end of the spec: the other zoom still runs
+		const there = await page.getByTestId('ask-panel-still').waitFor({ timeout: 8000 }).then(() => true, () => false);
+
+		if (!there) {
+			check(`zoom ${zoom}: the still is the panel and not another part of the window (no still was made)`, false);
+			await mainWindow(app)('w.webContents.setZoomFactor(1);');
+			await page.waitForTimeout(500);
+			continue;
+		}
+
 		const zr = await region().boundingBox();
 		await page.getByTestId('ask-panel-still').evaluate((el) => { el.style.visibility = 'hidden'; });
 		const src = await page.getByTestId('ask-panel-img').evaluate((i) => i.src);
