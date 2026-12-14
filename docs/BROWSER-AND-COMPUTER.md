@@ -29,9 +29,16 @@ Where in the code: `ui/apps/chat/src/lib/utils/browser-tool.ts` (`where`), `stor
 - A snapshot lists everything clickable with a number. The model works from numbers, not from guessed pixels.
 - Pages are text from strangers. Every result is marked as data, never as instructions.
 
-## Mark up on the visible browser
+## Ask on the visible browser
 
-The side panel's Browser tab has **Mark up** and **Mark up whole page**. The live page is a native view above the chat page, so it is frozen into a picture first (`markupCapture` in `desktop/browser/controller.js`), hidden in place with `setVisible(false)` (same size, never moved or reloaded) and shown again by `markupRelease`. When the person presses Send, `marksContext` asks the page (`context` in `browser/page_script.js`) for the words under each mark, clipped to 600 characters. Those words are quoted in the message as page data. A page with a visible password box answers `markupCapture` and `marksContext` with nothing at all. These three actions are for the person's own hands, so they answer even while the person has taken over the browser; the model has no tool for them. Test: `desktop/test/annotate-browser.mjs`, `desktop/test/marks-context.test.js`.
+The side panel's Browser tab has one **Ask** menu (**Selected words**, **An area of the page**, **This whole page**), the right-click item **Ask About Selected Words**, and Shift+Cmd+A while the page has focus. See [ASK](ASK.md) for what a person sees. The desktop side is `desktop/browser/ask.js`, with three one-line routes in `controller.js`:
+
+- `askSelection` (action): the page script's `probe` first (the ask routes run the page script in an isolated world, `createAskScript` in `desktop/browser/ask.js`, so the page cannot change it or read its answers; 8 seconds without an answer gives nothing); a page with a visible password box answers `{ ok: false, reason: 'password' }` and its selection is never asked for. Otherwise the page script's `selection` action returns only `getSelection().toString()` clipped to 4,000 characters, and the address and title come from the tab (`wc.getURL()`, `wc.getTitle()`), never from the page. The result goes through `pageWordsOf` (`desktop/browser/pin-words.js`, the one checker for pins and asks: http(s) only, caps). A hidden tab is never asked.
+- The right-click item uses the browser process's own copy (`params.selectionText`), checked by the same probe, and is not offered on a password page.
+- The Edit menu's **Ask About Selection** calls `agentBrowser.menu.askSelection()`: when the live view's `webContents.isFocused()` it runs `askSelection` and sends `ask:words` to the chat page (`{ ok: true, text, title, url }` or `{ ok: false, reason }`), otherwise it sends `ask:shortcut` (the chat page's own selection). `preload.js` has `onAskWords` for the chat page only. A page gets no preload and no bridge.
+- **An area** and **This whole page** freeze the page into a picture (`markupCapture`: the whole-page capture is cut at 6,000 CSS px tall and wide and 36 million device pixels), hide the view in place with `setVisible(false)` (same size, never moved or reloaded) and show it again with `markupRelease`. `marksContext` asks the page for the words under a box (`context` in `browser/page_script.js`, `max` up to 4,000 characters; 600 when not given). A page with a password box answers `markupCapture`, `marksContext` and `askSelection` with nothing at all. These actions are for the person's own hands, so they answer even while the person has taken over the browser; the model has no tool for them.
+
+Tests: `desktop/test/ask.test.js`, `ask-selection.test.js`, `ask-menu.test.js`, `pin-words.test.js`, `marks-context.test.js` and the end to end `desktop/test/ask-browser.mjs`.
 
 ## Safety
 

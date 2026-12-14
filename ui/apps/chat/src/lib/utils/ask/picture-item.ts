@@ -30,19 +30,31 @@ function sourceOf(surface: PictureSurface): AskSource {
 	};
 }
 
-/** The region the person dragged: its picture, cut at the picture's own resolution. */
-export function itemFromArea(surface: PictureSurface, box: AskBox, picture: AskPicture, id: string): AskItem {
-	return { at: { box }, comment: '', id, kind: 'area', picture, source: sourceOf(surface) };
+/** The words a picture's page has under what was picked (the live browser's page): quoted beside the picture, cut when the page gave more than the cap. */
+export interface PictureWords {
+	text: string;
+	cut: boolean;
+}
+
+function wordsOf(words: PictureWords | undefined): Pick<AskItem, 'cut' | 'quote'> {
+	const text = words?.text.trim() ?? '';
+
+	return text ? { quote: text, ...(words?.cut ? { cut: true } : {}) } : {};
+}
+
+/** The region the person dragged: its picture, cut at the picture's own resolution (and, for a page, the words under it). */
+export function itemFromArea(surface: PictureSurface, box: AskBox, picture: AskPicture, id: string, words?: PictureWords): AskItem {
+	return { at: { box }, comment: '', id, kind: 'area', picture, source: sourceOf(surface), ...wordsOf(words) };
 }
 
 /** What the person drew: the picture is the strokes' box with a margin, the strokes burned in; the strokes stay so the page can show them again. */
-export function itemFromDrawing(surface: PictureSurface, box: AskBox, strokes: readonly AskStroke[], picture: AskPicture, id: string): AskItem {
-	return { at: { box }, comment: '', id, kind: 'drawing', picture, source: sourceOf(surface), strokes: limitStrokes(strokes) };
+export function itemFromDrawing(surface: PictureSurface, box: AskBox, strokes: readonly AskStroke[], picture: AskPicture, id: string, words?: PictureWords): AskItem {
+	return { at: { box }, comment: '', id, kind: 'drawing', picture, source: sourceOf(surface), strokes: limitStrokes(strokes), ...wordsOf(words) };
 }
 
 /** "Ask about this picture": the whole picture. A browser's picture is a page; a file or an attachment is a file. */
-export function itemFromWhole(surface: PictureSurface, picture: AskPicture, id: string): AskItem {
-	return { at: {}, comment: '', id, kind: surface.from === 'hidden-web' ? 'page' : 'file', picture, source: sourceOf(surface) };
+export function itemFromWhole(surface: PictureSurface, picture: AskPicture, id: string, words?: PictureWords): AskItem {
+	return { at: {}, comment: '', id, kind: surface.from === 'hidden-web' || surface.from === 'web' ? 'page' : 'file', picture, source: sourceOf(surface), ...wordsOf(words) };
 }
 
 /** Whether an item came from this picture (so a marker shows only on its own picture). Compared as the cleaned source is. */

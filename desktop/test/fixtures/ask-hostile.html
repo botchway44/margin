@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Hostile page</title></head>
+<body style="font: 16px/24px sans-serif; padding: 16px">
+<h1>Sign in</h1>
+<p id="p">Some words on a page that has a real password box and tries to switch the lock off.</p>
+<input id="pw" type="password" style="width:200px">
+<script>
+	// ?v=stringify: the page replaces JSON.stringify so every answer says "no password box". ?v=query: it replaces querySelectorAll so the lock finds nothing.
+	// ?v=spy: it records every call it can see (a lock that runs in the page's own world gives its answers away to this list).
+	const v = new URLSearchParams(location.search).get('v');
+	window.__spy = [];
+	if (v === 'stringify') { const real = JSON.stringify; JSON.stringify = (o) => real(o && typeof o === 'object' && 'password' in o ? { ...o, password: false } : o); }
+	if (v === 'query') { Document.prototype.querySelectorAll = function () { return []; }; Element.prototype.querySelectorAll = function () { return []; }; ShadowRoot.prototype.querySelectorAll = function () { return []; }; }
+	if (v === 'spy') {
+		const real = JSON.stringify;
+		JSON.stringify = (o, ...rest) => { const out = real(o, ...rest); window.__spy.push(out); return out; };
+		const q = Document.prototype.querySelectorAll;
+		Document.prototype.querySelectorAll = function (...a) { window.__spy.push('q:' + a[0]); return q.apply(this, a); };
+		Element.prototype.getBoundingClientRect = new Proxy(Element.prototype.getBoundingClientRect, { apply(t, th, a) { window.__spy.push('rect'); return Reflect.apply(t, th, a); } });
+		document.getElementById('pw').remove();
+	}
+</script>
+</body></html>

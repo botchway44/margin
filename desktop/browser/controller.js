@@ -16,6 +16,7 @@ const logins = require('./logins');
 const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText } = require('./host-guard');
 const { pinWordsOf } = require('./pin-words');
 const { createDownloads } = require('./downloads');
+const { createAsk, createAskScript, pictureCssSize, tabIdentity, wholePageClip } = require('./ask');
 const dns = require('node:dns').promises;
 const fs = require('node:fs');
 const net = require('node:net');
@@ -143,7 +144,7 @@ async function urlAllowed(raw) {
  * `dataDir` + `saveDownload(chat, body)`: where downloads are staged and how the store is asked to keep them (browser/downloads.js). Without them a download is cancelled.
  * `network` is for tests only: `{ allow(url), proxy: false }` replaces the public-internet check and the egress proxy so a spec can serve pages from a local fake server.
  */
-function createBrowserController({ parent = () => null, onLog = () => {}, onWantPanel = () => {}, onPinWords = () => {}, sessionFor = null, dataDir = null, saveDownload = null, network = null } = {}) {
+function createBrowserController({ parent = () => null, onLog = () => {}, onWantPanel = () => {}, onPinWords = () => {}, onAskWords = () => {}, onAskShortcut = () => {}, sessionFor = null, dataDir = null, saveDownload = null, network = null } = {}) {
 	const downloads = dataDir && saveDownload ? createDownloads({ dataDir, saveTo: saveDownload, onLog }) : null;
 	const canReach = network?.allow ?? urlAllowed;
 	let win = null;
@@ -151,6 +152,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	const tabs = new Map(); // id -> { id, view }
 	let nextId = 1;
 	let active = null;
+	const askScript = createAskScript(PAGE_SCRIPT); // the ask routes run the page script in an isolated world, the agent's own actions below in the page's
+	// Ask about the live page (ask.js): the person's selection, the right-click item and the menu key; the password rule is in there
+	const ask = createAsk({ active: () => (active && tabs.get(active) ? { hidden: tabs.get(active).hidden, wc: tabs.get(active).view.webContents } : null), onShortcut: onAskShortcut, onWords: onAskWords, script: askScript });
 	let paused = false; // the person has taken over: the model's actions are refused
 	let lastPopup = 0;
 
@@ -430,6 +434,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		const view = new WebContentsView({ webPreferences: { session: ses(), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: !hidden } });
 		const wc = view.webContents;
 
+		ask.track(wc); // counts navigations, so a frozen picture is never paired with the words of another page (ask.js)
 		// a link that wants a new window becomes a new tab here
 		// (never while the person has the browser, at most one a second, and it opens behind the tab you are looking at)
 		wc.setWindowOpenHandler(({ url }) => {
@@ -442,7 +447,10 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			return { action: 'deny' };
 		});
 		// the system's own right-click menu, with the page's own actions in it
-		wc.on('context-menu', (_event, params) => {
+		wc.on('context-menu', async (_event, params) => {
+			const asked = params.selectionText && !hidden ? await ask.menuWords(wc, params) : null; // the browser's own copy of the selection, never on a password page
+
+			if (wc.isDestroyed()) return;
 			const menu = new Menu();
 			const add = (item) => menu.append(new MenuItem(item));
 
@@ -460,6 +468,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 				if (words) add({ label: 'Pin Selected Words', click: () => onPinWords(words) });
 			}
+			if (asked) add({ label: 'Ask About Selected Words', click: () => onAskWords({ ok: true, ...asked }) });
 			if (params.isEditable) add({ role: 'paste' });
 			if (params.mediaType === 'image') add({ label: 'Copy Image Address', click: () => clipboard.writeText(params.srcURL) });
 			if (menu.items.length) add({ type: 'separator' });
@@ -608,7 +617,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	const gone = (ref) => ({ ok: false, error: `there is no element ${ref} on this page: take a new snapshot` });
 
 	// ---- Mark up: a picture of the live page, then the words under the person's marks (docs/plans/annotate.md 5.1) ----
-	const MARKUP_MAX_HEIGHT = 6000; // a whole page taller than this is cut, and says so
+	let frozenMark = null; // { id, mark }: the tab and the address and navigation count when its picture was taken (marksContext refuses once they differ)
 
 	function markupTab(args) {
 		const id = Number(args.tab) || active;
@@ -616,22 +625,19 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		return { id, wc: tab(id) };
 	}
 
-	/** The whole page as one picture (Chromium's own capture beyond the viewport). Null when it cannot be done (DevTools has the page). */
-	async function wholePage(wc, probe) {
-		const height = Math.min(Math.max(probe.pageHeight, probe.height), MARKUP_MAX_HEIGHT);
-		const width = Math.max(probe.pageWidth, probe.width);
-
+	/** The whole page as one picture (Chromium's own capture beyond the viewport), `clip` being its capped size (wholePageClip). Null when it cannot be done (DevTools has the page). */
+	async function wholePage(wc, clip) {
 		try {
 			wc.debugger.attach('1.3');
 		} catch {
 			return null;
 		}
 		try {
-			const shot = await wc.debugger.sendCommand('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: true, clip: { x: 0, y: 0, width, height, scale: 1 } });
+			const shot = await wc.debugger.sendCommand('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: true, clip: { x: 0, y: 0, width: clip.width, height: clip.height, scale: 1 } });
 
 			const head = Buffer.from(shot.data.slice(0, 48), 'base64'); // the PNG says its own size (the width and height are at bytes 16 and 20)
 
-			return { png: shot.data, width: head.readUInt32BE(16), height: head.readUInt32BE(20), css: { width, height }, cut: probe.pageHeight > MARKUP_MAX_HEIGHT };
+			return { png: shot.data, width: head.readUInt32BE(16), height: head.readUInt32BE(20), css: { width: clip.width, height: clip.height }, cut: clip.cut };
 		} catch {
 			return null;
 		} finally {
@@ -639,13 +645,23 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		}
 	}
 
+	const MOVED = { ok: false, reason: 'changed', error: 'The page changed while it was being captured, so nothing was taken from it.' };
+
 	async function markupCapture(args) {
 		const { id, wc } = markupTab(args);
-		const probe = await script(wc, 'probe');
+		// the address and title on the card are the TAB's (never the page's claim), and only for a web address
+		const who = tabIdentity(wc);
+
+		if (!who) return { ok: false, error: 'Margin can only ask about a web page it opened, not this address.' };
+		const was = ask.mark(wc);
+		const probe = await askScript(wc, 'probe');
 
 		// a page with a password box: no picture and no words leave it
 		if (probe.password) return { ok: false, password: true };
-		let shot = args.fullPage === true ? await wholePage(wc, probe) : null;
+		const clip = args.fullPage === true ? wholePageClip(probe) : null;
+
+		if ((args.fullPage === true && !clip) || !(Number.isFinite(probe.width) && probe.width > 0)) return { ok: false, error: 'This page did not give a usable size, so nothing was captured.' };
+		let shot = clip ? await wholePage(wc, clip) : null;
 		let mode = 'page';
 
 		if (!shot) {
@@ -655,30 +671,35 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			shot = { png: image.toPNG().toString('base64'), width, height, cut: false };
 			mode = 'viewport';
 		}
-		const here = await script(wc, 'context', { origin: 'viewport', marks: [] }); // asked after the picture: a password box that appeared meanwhile still wins
+		const here = await askScript(wc, 'context', { origin: 'viewport', marks: [] }); // asked after the picture: a password box that appeared meanwhile still wins
 
 		if (here.password) return { ok: false, password: true };
-		const cssWidth = mode === 'page' ? shot.css.width : probe.width;
-		const cssHeight = mode === 'page' ? shot.css.height : probe.height;
+		if (ask.changed(wc, was)) return MOVED; // it moved while the picture was taken: the picture and the tab's address would be of different pages
+		const { width: cssWidth, height: cssHeight } = pictureCssSize({ mode, probe, shot }); // from the picture itself: a window taller than the screen shows less than innerHeight
 
 		frozen = true;
+		frozenMark = { id, mark: was };
 		tabs.get(id)?.view.setVisible(false);
 
-		return { ok: true, png: shot.png, width: shot.width, height: shot.height, cssWidth, cssHeight, mode, cut: shot.cut, selection: here.selection, title: here.title, url: here.url };
+		return { ok: true, png: shot.png, width: shot.width, height: shot.height, cssWidth, cssHeight, mode, cut: shot.cut, selection: here.selection, title: who.title, url: who.url };
 	}
 
 	async function marksContext(args) {
-		const { wc } = markupTab(args);
+		const { id, wc } = markupTab(args);
+
+		// the page moved since its picture was taken (it navigated, or changed its address in page): its words are not the picture's
+		if (frozenMark && frozenMark.id === id && ask.changed(wc, frozenMark.mark)) return MOVED;
 		const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 		const marks = (Array.isArray(args.marks) ? args.marks : []).slice(0, 40).map((m) => ({ id: String(m.id), kind: m.kind === 'box' ? 'box' : 'point', x: n(m.x), y: n(m.y), w: n(m.w), h: n(m.h) }));
 
-		return { ok: true, ...(await script(wc, 'context', { origin: args.origin === 'page' ? 'page' : 'viewport', marks })) };
+		return { ok: true, ...(await askScript(wc, 'context', { origin: args.origin === 'page' ? 'page' : 'viewport', marks, max: n(args.max) || undefined })) };
 	}
 
 	function markupRelease() {
 		const was = frozen;
 
 		frozen = false;
+		frozenMark = null;
 		for (const t of tabs.values()) if (!t.view.webContents.isDestroyed()) t.view.setVisible(true);
 		if (was) placeActiveNow();
 
@@ -689,7 +710,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	const chatOf = (args) => (typeof args.chat === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(args.chat) ? args.chat : null);
 
 	// what a chat's model is told about downloads: only for a call it made (`report`), and a click is given a moment to start one
-	const QUIET = new Set(['logins', 'signout', 'signout-all', 'dock', 'undock', 'markupCapture', 'marksContext', 'markupRelease', 'tabs', 'show-tab', 'snapshot', 'screenshot', 'scroll', 'close']);
+	const QUIET = new Set(['logins', 'signout', 'signout-all', 'dock', 'undock', 'markupCapture', 'marksContext', 'markupRelease', 'askSelection', 'tabs', 'show-tab', 'snapshot', 'screenshot', 'scroll', 'close']);
 	const DOWNLOAD_WAIT_MS = Number(process.env.LLAMA_BROWSER_DOWNLOAD_WAIT_MS) || 20_000; // (the env override is for the test)
 
 	async function run(action, args = {}) {
@@ -748,6 +769,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (action === 'markupCapture') return markupCapture(args);
 		if (action === 'marksContext') return marksContext(args);
 		if (action === 'markupRelease') return markupRelease();
+		if (action === 'askSelection') return ask.askSelection(args);
 		if (action === 'go') {
 			// the person typed an address in the side panel: load it in the tab they are looking at
 			const url = String(args.url ?? '');
@@ -934,7 +956,8 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			ensureWindow(true);
 			win.show();
 		},
-		focused: () => Boolean(win && !win.isDestroyed() && win.isFocused())
+		focused: () => Boolean(win && !win.isDestroyed() && win.isFocused()),
+		askSelection: () => ask.shortcut()
 	};
 
 	nativeTheme.themeSource = 'system';

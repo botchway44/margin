@@ -8,6 +8,9 @@
 //   probe          whether a password box is on the page, and the page size in CSS pixels (Mark up asks this BEFORE it takes a picture)
 //   context <arg>  Mark up: for each mark ({id, kind: point|box, x, y, w, h} in CSS pixels; origin viewport|page) the words under it,
 //                  the page title and address, and the words the person had selected. A page with a password box answers with nothing.
+//                  `max` (default 600, at most 4000) is how many characters of words each mark may give back.
+//   selection      Ask about a selection: ONLY the words the person selected (clipped to 4,000), never the page's own address or title (the
+//                  desktop app takes those from the tab). A page with a password box answers with nothing.
 function (action, arg) {
 	var MAX_ELEMENTS = 80;
 	var MAX_TEXT = 6000;
@@ -103,12 +106,65 @@ function (action, arg) {
 		});
 	}
 
-	function hasPassword() {
-		var boxes = document.querySelectorAll('input[type=password]');
+	// A "password box" (docs/SECURITY.md): a visible input of type password, or one that says it is for a password (the "show password" eye flips the type to text,
+	// and a picture would then show it): autocomplete current-password, new-password or one-time-code, or a name, id, label or placeholder that says so. It is looked
+	// for in the page, in open shadow roots and in same-origin frames. Closed shadow roots and frames of another origin cannot be looked into (said in SECURITY.md).
+	// This script runs in an ISOLATED world for the ask routes (ask.js createAskScript), so the page cannot change the functions it uses or read what it answers.
+	function looksLikePassword(el) {
+		var type = String(el.type || el.getAttribute('type') || '').toLowerCase();
 
-		for (var i = 0; i < boxes.length; i++) if (visible(boxes[i])) return true;
+		if (type === 'password') return true;
+
+		var auto = String(el.getAttribute('autocomplete') || '').toLowerCase();
+
+		if (/(^|\s)(current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp|cc-exp-month|cc-exp-year)(\s|$)/.test(auto)) return true;
+
+		var labelText = '';
+
+		try {
+			var labels = el.labels || [];
+
+			for (var l = 0; l < labels.length && l < 5; l++) labelText += ' ' + String(labels[l].textContent || '');
+		} catch (e) {
+			/* no labels */
+		}
+
+		var hints = [el.name, el.id, el.getAttribute('aria-label'), el.getAttribute('placeholder'), labelText].join(' ');
+
+		if (/passw(or)?d|passcode|pwd|cvv|cvc/i.test(hints)) return true;
+
+		// a bare "pass" as a whole word of the name or id (user-pass, pass_confirm), never inside another word (passenger, compass)
+		return /(^|[-_])pass($|[-_])/i.test(String(el.name || '')) || /(^|[-_])pass($|[-_])/i.test(String(el.id || ''));
+	}
+
+	function hasPasswordIn(root, depth) {
+		if (depth > 6) return false;
+
+		var boxes = root.querySelectorAll('input');
+
+		for (var i = 0; i < boxes.length; i++) if (looksLikePassword(boxes[i]) && visible(boxes[i])) return true;
+
+		var every = root.querySelectorAll('*');
+
+		for (var j = 0; j < every.length && j < 20000; j++) if (every[j].shadowRoot && hasPasswordIn(every[j].shadowRoot, depth + 1)) return true;
+
+		var frames = root.querySelectorAll('iframe,frame');
+
+		for (var k = 0; k < frames.length; k++) {
+			try {
+				var inner = frames[k].contentDocument;
+
+				if (inner && hasPasswordIn(inner, depth + 1)) return true;
+			} catch (e) {
+				/* another origin: cannot be looked into */
+			}
+		}
 
 		return false;
+	}
+
+	function hasPassword() {
+		return hasPasswordIn(document, 0);
 	}
 
 	function ownText(el) {
@@ -131,10 +187,16 @@ function (action, arg) {
 		});
 	}
 
+	if (action === 'selection') {
+		if (hasPassword()) return JSON.stringify({ password: true, text: '' });
+
+		return JSON.stringify({ password: false, text: String(window.getSelection ? window.getSelection().toString() : '').slice(0, 4000) });
+	}
+
 	if (action === 'context') {
 		if (hasPassword()) return JSON.stringify({ password: true, title: '', url: '', selection: '', marks: [] });
 
-		var MAX_WORDS = 600;
+		var MAX_WORDS = Math.max(1, Math.min(4000, Number(arg && arg.max) || 600));
 		var wanted = arg && Array.isArray(arg.marks) ? arg.marks : [];
 		var pageMode = arg && arg.origin === 'page';
 		var startX = window.scrollX;

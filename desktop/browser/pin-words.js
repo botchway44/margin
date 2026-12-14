@@ -6,8 +6,8 @@ const MAX_WORDS = 4000;
 const MAX_URL = 2000;
 const MAX_TITLE = 300;
 
-/** { text, url, title } for a selection on a page, or null when there is nothing to keep (no words, or no web address). */
-function pinWordsOf(selection, url, title) {
+/** { text, url, title } for a selection on a page, or null when there is nothing to keep (no words, or no web address). One checker for pins and asks (ask.js). */
+function pageWordsOf(selection, url, title) {
 	const text = typeof selection === 'string' ? selection.trim().slice(0, MAX_WORDS) : '';
 	const address = typeof url === 'string' ? url : '';
 
@@ -16,4 +16,4 @@ function pinWordsOf(selection, url, title) {
 	return { text, title: typeof title === 'string' ? title.slice(0, MAX_TITLE) : '', url: address };
 }
 
-module.exports = { pinWordsOf };
+module.exports = { pageWordsOf, pinWordsOf: pageWordsOf };

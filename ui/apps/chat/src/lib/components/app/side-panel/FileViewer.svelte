@@ -2,6 +2,7 @@
 	/** One file the assistant made, shown in full: a picture as itself, text as text (nothing in it can run). */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import MarkUpButton from '#lib/components/app/annotate/MarkUpButton.svelte';
+	import AskDocxViewer from '#lib/components/app/ask/AskDocxViewer.svelte';
 	import AskPictureView from '#lib/components/app/ask/AskPictureView.svelte';
 	import AskFileButton from '#lib/components/app/ask/AskFileButton.svelte';
 	import AskTextView from '#lib/components/app/ask/AskTextView.svelte';
@@ -29,6 +30,8 @@
 	// a PDF is read page by page (PdfViewer); this is the page on screen, so Mark up opens on it
 	let pdfPage = $state(1);
 	const isPdf = $derived(file.name.toLowerCase().endsWith('.pdf'));
+	// a Word file is read by its own viewer (bytes, not text: read as text it is a zip's junk)
+	const isDocx = $derived(file.name.toLowerCase().endsWith('.docx'));
 
 	function read(path: string) {
 		text = null;
@@ -57,7 +60,7 @@
 		failed = false;
 		loading = true;
 
-		if (file.kind === 'image' || file.size > 1024 * 1024 || file.name.endsWith('.pdf')) {
+		if (file.kind === 'image' || file.size > 1024 * 1024 || isPdf || isDocx) {
 			loading = false;
 
 			return;
@@ -102,13 +105,13 @@
 		<Button aria-label="Open the file in a new window" onclick={() => window.open(artifactUrl(file.path), '_blank', 'noopener')} size="sm" variant="ghost"><ArrowSquareOutIcon size={16} /></Button>
 	</div>
 
-	{#if text !== null && !isPdf && file.kind !== 'image'}
+	{#if text !== null && !isPdf && !isDocx && file.kind !== 'image'}
 		<div class="flex items-center border-b border-border px-3 py-1">
 			<AskFileButton name={file.name} path={file.path} {text} version={`${file.modified}:${file.size}`} />
 		</div>
 	{/if}
 
-	<div class="min-h-0 flex-1 {isPdf ? '' : 'overflow-auto'}">
+	<div class="min-h-0 flex-1 {isPdf || isDocx ? '' : 'overflow-auto'}">
 		{#if isPdf}
 			{#key file.path}
 				<PdfViewer
@@ -117,6 +120,10 @@
 					markKey={`pdf:file:${file.path}`}
 					bind:page={pdfPage}
 				/>
+			{/key}
+		{:else if isDocx}
+			{#key file.path}
+				<AskDocxViewer {file} />
 			{/key}
 		{:else if file.kind === 'image'}
 			<AskPictureView alt={file.name} surface={{ from: 'image', title: file.name, version: `${file.modified}:${file.size}`, where: file.path }} url={artifactUrl(file.path)} />
