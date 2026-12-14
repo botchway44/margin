@@ -173,7 +173,7 @@
 	</svg>
 
 	{#if shown}
-		<div class="pointer-events-none absolute rounded-sm border-2 border-primary bg-primary/10" data-testid="ask-pdf-rubber" style="left:{shown.x * 100}%;top:{shown.y * 100}%;width:{shown.w * 100}%;height:{shown.h * 100}%"></div>
+		<div class="pointer-events-none absolute rounded-sm border-2 border-dashed border-primary" data-testid="ask-pdf-rubber" style="left:{shown.x * 100}%;top:{shown.y * 100}%;width:{shown.w * 100}%;height:{shown.h * 100}%"></div>
 	{/if}
 
 	{#if tool === 'area' && cross && !from}

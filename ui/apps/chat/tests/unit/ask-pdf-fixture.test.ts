@@ -3,8 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-// @ts-expect-error plain script, no types
-import { HOSTILE_LINES, makePdf } from '../stories/fixtures/make-ask-pdf.mjs';
+import { HOSTILE_LINES, makePdf } from '../stories/fixtures/make-ask-pdf.ts';
 
 const file = path.resolve(import.meta.dirname, '../stories/fixtures/assets/ask-report.pdf');
 

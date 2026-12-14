@@ -99,7 +99,7 @@
 		{@const box = item.at.box!}
 
 		<div
-			class="absolute rounded-sm border-2 {askStore.hovered === item.id ? 'border-primary bg-primary/15' : 'border-primary/70 bg-primary/5'}"
+			class="absolute rounded-sm border-2 {askStore.hovered === item.id ? 'border-primary border-[3px]' : 'border-primary'}"
 			data-box="{box.x.toFixed(4)},{box.y.toFixed(4)},{box.w.toFixed(4)},{box.h.toFixed(4)}"
 			data-kind={item.kind}
 			data-n={n}
@@ -108,7 +108,7 @@
 		>
 			<button
 				aria-label="Selected thing {n}, {item.kind === 'page' ? 'this page' : item.kind === 'drawing' ? 'a drawing' : 'an area'}. Open its comment."
-				class="pointer-events-auto absolute -left-0.5 -top-0.5 flex h-5 min-w-5 -translate-y-1/2 items-center justify-center rounded-full bg-primary px-1 text-[0.7rem] font-semibold text-primary-foreground before:absolute before:-inset-3 before:content-['']"
+				class="pointer-events-auto absolute -left-0.5 -top-0.5 flex h-5 min-w-5 -translate-y-1/2 items-center justify-center rounded-full bg-primary px-1 text-caption font-semibold text-primary-foreground before:absolute before:-inset-3 before:content-['']"
 				data-testid="ask-pdf-badge"
 				onclick={() => open(item.id)}
 				type="button"
@@ -121,7 +121,7 @@
 	{#each badges as b (b.id)}
 		<button
 			aria-label="Selected thing {b.n}, selected words. Open its comment."
-			class="pointer-events-auto absolute flex h-5 min-w-5 -translate-y-1/2 items-center justify-center rounded-full bg-primary px-1 text-[0.7rem] font-semibold text-primary-foreground before:absolute before:-inset-3 before:content-['']"
+			class="pointer-events-auto absolute flex h-5 min-w-5 -translate-y-1/2 items-center justify-center rounded-full bg-primary px-1 text-caption font-semibold text-primary-foreground before:absolute before:-inset-3 before:content-['']"
 			data-fx={(b.left / 100).toFixed(4)}
 			data-fy={(b.top / 100).toFixed(4)}
 			data-n={b.n}
