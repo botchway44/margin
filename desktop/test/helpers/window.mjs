@@ -29,6 +29,9 @@ export async function setViewport(app, page, width, height, settleMs = 500) {
 	await page.waitForTimeout(settleMs);
 }
 
+/** Content size of the other window whose URL contains `part` (a child window such as the model chooser). */
+export const setChildViewport = (app, part, width, height) => inApp(app, "const c = others.find((x) => x.webContents.getURL().includes(a[0])); c.setMinimumSize(300, 300); c.setContentSize(a[1], a[2]);", part, width, height);
+
 export const windowCounts = (app) => inApp(app, 'return { total: all.length, visible: all.filter((x) => x.isVisible()).length };');
 
 export const windowUrls = (app) => inApp(app, "return all.flatMap((x) => [x.webContents.getURL(), ...x.contentView.children.map((v) => v.webContents?.getURL() ?? '')]);");

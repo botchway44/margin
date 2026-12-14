@@ -12,7 +12,7 @@
 //   390   the summary model: Models says "Not set up", Get it downloads it (the chat stays open), and server.env gains only SUMMARY_FILE
 import { electron } from './helpers/launch.mjs';
 import { pageFor } from './helpers/page.mjs';
-import { inApp, setViewport } from './helpers/window.mjs';
+import { inApp, setChildViewport, setViewport } from './helpers/window.mjs';
 import { navKind as navKindOf, navOk } from './helpers/nav.mjs';
 import { startFakeHF } from './support/fake-hf.mjs';
 import { execFileSync, spawn } from 'node:child_process';
@@ -134,7 +134,7 @@ try {
 		await page.getByTestId('models-get').click();
 		const c = await wait(async () => chooserPage(), 20000);
 		if (!c) throw new Error('the chooser window did not open');
-		await inApp(app, "const c = others.find((x) => x.webContents.getURL().includes('firstrun')); c.setMinimumSize(300, 300); c.setContentSize(a[0], a[1]);", width, width === 390 ? 800 : 800);
+		await setChildViewport(app, 'firstrun', width, 800);
 		await c.waitForTimeout(500);
 		await c.locator('body[data-screen]').waitFor({ timeout: 20000 });
 		return c;

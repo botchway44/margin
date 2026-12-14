@@ -99,7 +99,7 @@ function progressScreen(item, role, steps) {
 }
 
 /** The screen for "nothing is downloading": A (the suggestion), B (the list), or why there is no suggestion. */
-/** @param {{ ramBytes: number, freeDiskBytes: number, arch: string }} probe @param {{ view: string, picked?: string | null }} ui */
+/** @param {{ ramBytes: number, freeDiskBytes: number, arch: string }} probe @param {{ view: string, mode?: string, picked?: string | null }} ui */
 function choosing(probe, ui) {
 	const change = ui.mode === CHANGE;
 	const picked = ui.picked ? CATALOG.find((e) => e.id === ui.picked && e.role === 'chat') : null;
@@ -146,6 +146,7 @@ function afterChat(store, ui) {
  *  store  the body of GET /api/downloads/status, or null when the store does not answer
  *  ui     { inApplications = true, view = 'suggest' | 'choose', picked, summaryAck, modelHealth = 'up' | 'alive' | 'down',
  *           modelFailed, modelReason (why the model could not be started, in words), modelWaitedSeconds, modelTimeoutSeconds, launchResumed }
+ * @param {{ probe: { ramBytes: number, freeDiskBytes: number, arch: string }, store: object, ui?: { mode?: string } }} args
  */
 function describe({ probe, store, ui = {} }) {
 	const mode = ui.mode === CHANGE ? CHANGE : 'firstrun';
@@ -153,6 +154,7 @@ function describe({ probe, store, ui = {} }) {
 	return { ...describeIn({ probe, store, ui }), mode };
 }
 
+/** @param {{ probe: { ramBytes: number, freeDiskBytes: number, arch: string }, store: object, ui?: { mode?: string } }} args */
 function describeIn({ probe, store, ui = {} }) {
 	/** @type {{ inApplications: boolean, view: string, mode?: string, picked?: string | null, summaryAck?: boolean, modelHealth?: string, modelFailed?: boolean, modelReason?: string, modelWaitedSeconds?: number, modelTimeoutSeconds?: number, launchResumed?: boolean }} */
 	const state = { inApplications: true, view: 'suggest', ...ui };

@@ -13,16 +13,23 @@ const SIZE = { width: 760, height: 720, minWidth: 360, minHeight: 480 }; // abou
  * @param {string} platform process.platform
  */
 function changeWindowOptions(parent, preload, platform) {
-	return {
+	/** @type {import('electron').BrowserWindowConstructorOptions} */
+	const options = {
 		...SIZE,
 		parent,
 		modal: true,
 		show: true,
 		title: 'Get another model',
 		backgroundColor: '#111111',
-		...(platform === 'darwin' ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 20 } } : {}),
 		webPreferences: { preload, contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true, sandbox: true }
 	};
+
+	if (platform === 'darwin') {
+		options.titleBarStyle = 'hidden';
+		options.trafficLightPosition = { x: 14, y: 20 };
+	}
+
+	return options;
 }
 
 /**
