@@ -43,7 +43,7 @@
 
 <button
 	aria-label="Models: {option?.name ?? 'no model yet'}. Open the Models page."
-	class="inline-flex cursor-pointer items-center gap-1.5 rounded-sm bg-background px-1.5 py-1 text-caption text-foreground shadow-(--elevation-key) transition hover:bg-muted-foreground/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 max-md:h-7 max-md:px-2.25 max-md:text-body-sm dark:bg-muted-foreground/15 {forceForegroundText ? 'dark:text-secondary-foreground' : ''}"
+	class="inline-flex cursor-pointer items-center gap-1.5 rounded-sm bg-background px-1.5 py-1 text-caption text-foreground shadow-(--elevation-key) transition hover:bg-muted-foreground/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-11 max-md:px-2.25 max-md:text-body-sm dark:bg-muted-foreground/15 {forceForegroundText ? 'dark:text-secondary-foreground' : ''}"
 	data-testid="models-selector"
 	disabled={disabled || modelsStore.updating}
 	onclick={open}

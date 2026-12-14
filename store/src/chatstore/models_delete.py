@@ -1,6 +1,7 @@
 """POST /api/models/delete {id}: take one installed model off this Mac (docs/plans/change-model.md 3.5).
 
-- Refused, with a sentence, for the model that is running (active-model.json), for the one server.env will start next (MODEL_FILE), and for one that is still downloading.
+- Refused, with a sentence, for the model that is running (active-model.json), for one that has ANY file the running model or server.env will start next (MODEL_FILE, MTP_FILE,
+  MMPROJ_FILE) uses (compared in every form of the name, models_protect.py), for either side of a switch that is still pending, and for one that is still downloading.
 - source `catalog`: every part of the model goes: its shards, its drafter and its vision file, except a file another installed model also lists.
 - source `own` or `found`: only the LINK in models/ goes. The person's own file is never touched; a plain file someone put into models/ by hand is refused (Margin does not
   delete what it did not download).
@@ -13,7 +14,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import model_env, sourcelog
+from . import models_protect, sourcelog
 from .downloads_api import DownloadManager
 from .firstrun_state import env_lock, safe_name
 from .models_installed import Entry, Manifest
@@ -23,28 +24,9 @@ ACTIVE_WORDS = "This is the model Margin is using. Switch to another one first."
 NEXT_WORDS = "Margin will start this model the next time it opens. Choose another model first."
 DOWNLOADING_WORDS = "This model is still downloading. Cancel the download first."
 NOT_FOUND_WORDS = "That model is not installed."
+PART_WORDS = "A file of this model is used by the model Margin is using. Switch to another one first."
+SWITCH_WORDS = "Margin is changing models right now. Try again when it has finished."
 MANUAL_WORDS = "Margin does not delete a file you put in its models folder yourself. Delete it in Finder, then reopen Models."
-
-
-def _names(entry: Entry) -> list[str]:
-    """Every file name an entry holds: its shards, then its drafter and vision file."""
-    files = entry["files"]
-    out: list[str] = [f for f in files if isinstance(f, str)] if isinstance(files, list) else []
-    for key in ("drafter", "vision"):
-        part = entry.get(key)
-        if isinstance(part, dict) and isinstance(part.get("name"), str):
-            out.append(part["name"])
-    return out
-
-
-def _running_file(data_dir: Path) -> str | None:
-    """The model file run.sh last started, from active-model.json; None when there is no record."""
-    try:
-        raw = json.loads((data_dir / "active-model.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    model = raw.get("model") if isinstance(raw, dict) else None
-    return Path(model).name if isinstance(model, str) else None
 
 
 def _downloading(manager: DownloadManager | None, entry: Entry) -> bool:
@@ -54,22 +36,52 @@ def _downloading(manager: DownloadManager | None, entry: Entry) -> bool:
     return isinstance(chat, dict) and chat.get("id") == entry["id"] and chat.get("state") in ("queued", "downloading", "paused", "checking")
 
 
-def _refusal(data_dir: Path, server_env: Path, manager: DownloadManager | None, entry: Entry) -> str | None:
-    first = entry["files"][0] if isinstance(entry["files"], list) and entry["files"] else None
-    if first == _running_file(data_dir):
+def _switch_keys(data_dir: Path) -> tuple[set[str], list[str]]:
+    """The ids and file names of a switch that is still pending (switch.json, written by the model switch): the model it started from AND the one it goes to.
+    A failed switch puts the old file names back, so the old model must still be there until the switch has ended. Nothing pending gives nothing."""
+    try:
+        raw = json.loads((data_dir / "switch.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set(), []
+    if not isinstance(raw, dict) or raw.get("state") != "pending":
+        return set(), []
+    ids: set[str] = set()
+    files: list[str] = []
+    for side in ("from", "to"):
+        part = raw.get(side)
+        if not isinstance(part, dict):
+            continue
+        if isinstance(part.get("id"), str):
+            ids.add(part["id"])
+        keys = part.get("keys")
+        if isinstance(keys, dict):
+            files.extend(v for v in keys.values() if isinstance(v, str) and v)
+    return ids, files
+
+
+def _refusal(data_dir: Path, server_env: Path, manager: DownloadManager | None, entry: Entry, models: Path) -> str | None:
+    """Why this model must stay, or None. A file is compared in every form it can be named in (models_protect.py), and ANY file of the entry that is protected stops the delete."""
+    running = models_protect.running_keys(data_dir, models)
+    if models_protect.holds(models, entry, running):
         return ACTIVE_WORDS
-    if first == model_env.read_keys(server_env, ("MODEL_FILE",)).get("MODEL_FILE"):
+    if models_protect.uses(models, entry, running):
+        return PART_WORDS
+    upcoming = models_protect.next_keys(server_env, models)
+    if models_protect.uses(models, entry, upcoming):
         return NEXT_WORDS
+    ids, files = _switch_keys(data_dir)
+    if entry["id"] in ids or models_protect.uses(models, entry, frozenset().union(*(models_protect.keys_of(models, f) for f in files))):
+        return SWITCH_WORDS
     if _downloading(manager, entry):
         return DOWNLOADING_WORDS
     return None
 
 
-def _remove_files(models: Path, entry: Entry, others: list[Entry]) -> tuple[int, str | None]:
+def remove_files(models: Path, entry: Entry, others: list[Entry]) -> tuple[int, str | None]:
     """Deletes what the entry owns. Returns (bytes freed, a refusal sentence or None). Nothing outside `models/` is ever touched."""
-    kept = {name for other in others for name in _names(other)}
+    kept = {name for other in others for name in models_protect.entry_names(other)}
     freed = 0
-    for name in _names(entry):
+    for name in models_protect.entry_names(entry):
         path = models / name
         if not safe_name(name) or name in kept or not (path.is_symlink() or path.exists()):
             continue
@@ -85,16 +97,18 @@ def _remove_files(models: Path, entry: Entry, others: list[Entry]) -> tuple[int,
 
 def delete(data_dir: Path, ident: str, manager: DownloadManager | None, server_env: Path | None = None) -> tuple[int, dict[str, object]]:
     manifest = Manifest(data_dir, server_env)
-    with env_lock(manifest.path):
+    # The same order the model switch takes its locks in (switch.json, then server.env, then models.json): the check and the unlink are ONE step, so a switch that
+    # starts a moment later finds the model gone or finds it refused, and a rollback never puts back the name of a file that was deleted in between.
+    with env_lock(data_dir / "switch.json"), env_lock(manifest.server_env), env_lock(manifest.path):
         entries = manifest.entries()
         entry = next((e for e in entries if e["id"] == ident), None)
         if entry is None:
             return 404, {"error": NOT_FOUND_WORDS}
-        refused = _refusal(data_dir, manifest.server_env, manager, entry)
+        refused = _refusal(data_dir, manifest.server_env, manager, entry, manifest.models)
         if refused is not None:
             sourcelog.write("models", "delete", id=ident, ok=0, why="in-use")
             return 409, {"error": refused}
-        freed, manual = _remove_files(manifest.models, entry, [e for e in entries if e["id"] != ident])
+        freed, manual = remove_files(manifest.models, entry, [e for e in entries if e["id"] != ident])
         if manual is not None:
             sourcelog.write("models", "delete", id=ident, ok=0, why="not-ours")
             return 409, {"error": manual}

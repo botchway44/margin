@@ -75,7 +75,7 @@ const ui = http.createServer((req, res) => {
 });
 await new Promise((resolve) => ui.listen(UI_PORT, '127.0.0.1', resolve));
 const storeLog = fs.openSync(path.join(tmp, 'store.out'), 'w');
-const store = spawn('uv', ['run', '-q', 'python', '-c', 'from chatstore.server import main; main()', '--port', String(STORE_PORT), '--db', path.join(data, 'chats.db'), '--schedule-dir', path.join(tmp, 'schedule'), '--no-sandbox', '--no-schedule', '--prefs-file', path.join(tmp, 'prefs.json'), '--log-dir', path.join(tmp, 'logs'), '--notebook-dir', path.join(tmp, 'notebooks'), '--chats-dir', path.join(tmp, 'chats'), '--notes-dir', path.join(tmp, 'notes'), '--episodes-dir', path.join(tmp, 'episodes'), '--summarizer-file', path.join(tmp, 'summarizer.json'), '--workspace-file', path.join(tmp, 'workspace.json'), '--memory-dir', path.join(tmp, 'memory'), '--traces-url', '', '--agent-url', UI, '--allow-origin', UI], { cwd: storeDir, stdio: ['ignore', storeLog, storeLog], env: { ...process.env, MARGIN_DATA_DIR: data, MARGIN_TEST: '1' } });
+const store = spawn('uv', ['run', '-q', 'python', '-c', 'from chatstore.server import main; main()', '--port', String(STORE_PORT), '--db', path.join(data, 'chats.db'), '--schedule-dir', path.join(tmp, 'schedule'), '--no-sandbox', '--no-schedule', '--prefs-file', path.join(tmp, 'prefs.json'), '--log-dir', path.join(tmp, 'logs'), '--notebook-dir', path.join(tmp, 'notebooks'), '--chats-dir', path.join(tmp, 'chats'), '--notes-dir', path.join(tmp, 'notes'), '--episodes-dir', path.join(tmp, 'episodes'), '--summarizer-file', path.join(tmp, 'summarizer.json'), '--workspace-file', path.join(tmp, 'workspace.json'), '--memory-dir', path.join(tmp, 'memory'), '--traces-url', '', '--agent-url', UI, '--allow-origin', UI], { cwd: storeDir, stdio: ['ignore', storeLog, storeLog], env: { ...process.env, MARGIN_DATA_DIR: data, MARGIN_RAM_BYTES: String(48 * GB), MARGIN_TEST: '1' } });
 await wait(async () => fetch(STORE + '/health').then((r) => r.ok).catch(() => false), 40000);
 
 const api = async () => (await fetch(`${STORE}/api/models`)).json();
@@ -84,6 +84,7 @@ const exists = (name) => { try { fs.lstatSync(path.join(models, name)); return t
 
 const state0 = await api();
 check('store: lists the five models, says Qwen4 is in use and that Margin found it (nobody chose it)', state0.installed.length === 5 && state0.active?.id === 'qwen4-35b-a3b' && state0.active.chosen === false);
+check('store: Qwen4 (32.9 GB) is a tight fit on a 48 GiB Mac, Gemma a good one', Object.fromEntries(state0.installed.map((m) => [m.id, m.band]))['qwen4-35b-a3b'] === 'tight' && state0.installed.find((m) => m.id === 'gemma-4-12b').band === 'good');
 check('store: no path leaves the store', !JSON.stringify(state0).includes(tmp));
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
@@ -105,7 +106,7 @@ try {
 	const openModelsFromNav = async (width) => {
 		if (width <= 430) {
 			// a phone's sidebar lists chats only (its destinations are reached from Home): Models is one tap from Systems ("Change model"), from the Home notice and from the chat form
-			await page.evaluate(() => { location.hash = '#/systems'; });
+			await page.getByTestId('home-systems-row').click(); // Home's Systems row, as a person taps it
 			await page.getByTestId('change-model').waitFor({ timeout: 25000 });
 			await page.getByTestId('change-model').click();
 			await page.getByTestId('models-page').waitFor({ timeout: 20000 });
@@ -157,7 +158,7 @@ try {
 		const inUse = await rows().evaluateAll((els) => els.filter((e) => e.getAttribute('data-in-use') === 'true').map((e) => e.getAttribute('data-model')));
 		check(`list@${width}: exactly one model is In use, and it is Qwen4 (read from data-in-use), with its status dot`, inUse.length === 1 && inUse[0] === 'qwen4-35b-a3b' && (await page.locator('[data-model=qwen4-35b-a3b] [data-testid=status-dot]').count()) === 1);
 		const line = await page.locator('[data-model=qwen4-35b-a3b]').innerText();
-		check(`list@${width}: Qwen4's line says its size and that it was found on this Mac (the fit band comes with the fit rule, S1)`, /32\.9 GB/.test(line) && /Found on this Mac/.test(line));
+		check(`list@${width}: Qwen4's line says its size, that it is a tight fit and that it was found on this Mac`, /32\.9 GB/.test(line) && /Tight: replies may be slow/.test(line) && /Found on this Mac/.test(line));
 		check(`list@${width}: nothing in the list offers Use this model (that comes with the switch)`, !(await page.getByTestId('models-page').innerText()).includes('Use this model'));
 		if (width <= 768) {
 			const targets = await heights(page.getByTestId('row-open'));
@@ -217,7 +218,8 @@ try {
 		const entryFiles = { 'gemma-4-12b': [...GEMMA, VISION], mine: ['mine.gguf'], 'extra-768': ['extra-768.gguf'], 'extra-390': ['extra-390.gguf'] }[id];
 		check(`delete@${width}: ${id} is gone from models.json, from the store's list and from the page (state, not text)`, !onDisk().includes(id) && !(await api()).installed.some((m) => m.id === id) && (await rows().count()) === expectedRows && (await page.locator(`[data-model=${id}]`).count()) === 0 && (await hash()) === '#/models');
 		check(`delete@${width}: ${own ? 'only the link went; the person\'s own file is untouched' : 'every file of it is gone from the models folder'}`, entryFiles.every((f) => !exists(f)) && (!own || fs.existsSync(path.join(data, 'mine', 'mine.gguf'))));
-		check(`delete@${width}: the note says what was freed`, /^Deleted .+\. Freed /.test(await page.getByTestId('models-note').innerText()));
+		const noteText = await page.getByTestId('models-note').innerText();
+		check(`delete@${width}: the note says ${own ? 'your file stays where it is' : 'what was freed'}`, own ? /^Deleted .+\. Your file stays where it is\.$/.test(noteText) : /^Deleted .+\. Freed /.test(noteText));
 		check(`delete@${width}: the model in use and the others are untouched`, exists(QWEN) && exists(MTP) && onDisk().includes('qwen4-35b-a3b'));
 		const o3 = await overflow();
 		check(`list after delete@${width}: no horizontal overflow (${o3.scroll}/${o3.client})`, o3.scroll <= o3.client);

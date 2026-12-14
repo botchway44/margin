@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import model_env, models_delete, models_fit, models_migrate
+from . import model_env, models_delete, models_fit, models_migrate, models_protect
 from .downloads_api import DownloadManager
 from .firstrun_state import FirstRun, safe_name
 from .models_installed import Entry, Manifest
@@ -38,13 +38,22 @@ def _active(data_dir: Path, installed: list[Entry], server_env: Path) -> dict[st
     if not isinstance(raw, dict) or not isinstance(raw.get("model"), str):
         return None
     name = Path(raw["model"]).name
-    entry = next((e for e in installed if isinstance(e["files"], list) and e["files"][0] == name), None)
+    models = data_dir / "models"
+    running = models_protect.keys_of(models, raw["model"])
+    entry = next((e for e in installed if models_protect.holds(models, e, running)), None)  # by every form of the file name: a found model's link may be named differently
     chosen = model_env.read_keys(server_env, ("MODEL_FILE",)).get("MODEL_FILE") == name
     out: dict[str, object] = {"id": entry["id"] if entry else None, "model": name, "chosen": chosen}
     for key in ("drafter", "vision"):
         value = raw.get(key)
         out[key] = Path(value).name if isinstance(value, str) else None
     return out
+
+
+def _next(data_dir: Path, installed: list[dict[str, object]], server_env: Path) -> list[dict[str, object]]:
+    """Each entry with `next`: true when server.env names a file of it for the next start (so the page does not offer Delete)."""
+    models = data_dir / "models"
+    upcoming = models_protect.next_keys(server_env, models)
+    return [{**e, "next": models_protect.uses(models, e, upcoming)} for e in installed]
 
 
 def get(data_dir: Path, parts: list[str]) -> tuple[int, dict]:
@@ -56,7 +65,7 @@ def get(data_dir: Path, parts: list[str]) -> tuple[int, dict]:
     summary = model_env.read_keys(env, ("SUMMARY_FILE",)).get("SUMMARY_FILE")
     return 200, {
         "active": _active(data_dir, installed, env),
-        "installed": models_fit.annotate(installed, models_fit.ram_bytes()),
+        "installed": _next(data_dir, models_fit.annotate(installed, models_fit.ram_bytes()), env),
         "summary": {"file": summary, "present": (data_dir / "models-summary" / summary).is_file()} if summary and safe_name(summary) else None,
         "switch": None,
     }

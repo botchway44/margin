@@ -5,12 +5,6 @@ export enum AddSheetPage {
 	TOOLS = 'tools'
 }
 
-/** Pages of the phone's model picker: the models in reach and all of them. */
-export enum ModelsSheetPage {
-	ALL = 'all',
-	ROOT = 'root'
-}
-
 /** Pages of the phone's settings sheet. */
 export enum SettingsSheetPage {
 	MCP_SERVERS = 'mcp-servers',

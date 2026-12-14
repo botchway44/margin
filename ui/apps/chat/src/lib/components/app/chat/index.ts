@@ -134,7 +134,7 @@ export { default as ChatAttachmentsPreviewCurrentItem } from './ChatAttachments/
  * - Composes ChatFormInput (a live-preview markdown editor), ChatFormActions,
  *   and ChatFormPickerMcpPrompts
  * - Manages file upload state via `uploadedFiles` bindable prop
- * - Integrates with ModelsSelectorDropdown for model selection in router mode
+ * - Integrates with ModelsSelector, the model button that opens the Models screen
  * - Communicates with parent via callbacks (onSubmit, onFilesAdd, onStop, etc.)
  *
  * **Input Handling:**
@@ -149,7 +149,7 @@ export { default as ChatAttachmentsPreviewCurrentItem } from './ChatAttachments/
  * - Audio recording with WAV conversion (when model supports audio)
  * - MCP prompt picker with search and argument forms
  * - MCP reource picker with component to list attached resources at the bottom of Chat Form
- * - Model selector integration (router mode)
+ * - Model button integration (opens the Models screen)
  * - Loading state with stop button, disabled state for errors
  *
  * **Exported API:**

@@ -102,9 +102,6 @@ export const VOICE_TRANSCRIPTION_MODEL_AUTO = '';
 export const VOICE_TRANSCRIPTION_ONLY_PATTERN =
 	/(^|[^a-z0-9])(asr|whisper|parakeet|canary|moonshine|sensevoice|stt)([^a-z0-9]|$)/i;
 
-
-
-
 /** What the recording bar shows for each state of the chat form's recording. */
 export const VOICE_RECORDING_BAR_STATUS: Record<ChatFormVoiceState, VoiceRecordingBarStatus> = {
 	[ChatFormVoiceState.IDLE]: VoiceRecordingBarStatus.RECORDING,

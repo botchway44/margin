@@ -11,7 +11,7 @@
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { modelsInstalled as store } from '#lib/stores/models-installed.svelte.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
-	import { DELETE_ACTIVE_WORDS, deleteConfirmWords, extrasWords, fitWords, IN_USE_WORDS, isActive, modelLine, sizeText, sourceWords } from '#lib/utils/models-installed.ts';
+	import { DELETE_ACTIVE_WORDS, DELETE_NEXT_WORDS, deletedWords, deleteConfirmWords, extrasWords, fitWords, IN_USE_WORDS, isActive, modelLine, sizeText, sourceWords } from '#lib/utils/models-installed.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
@@ -20,6 +20,7 @@
 
 	const model = $derived(store.data?.installed.find((m) => m.id === id));
 	const inUse = $derived(model ? isActive(model, store.data?.active ?? null) : false);
+	const next = $derived(model ? model.next && !inUse : false);
 	const extras = $derived(model ? extrasWords(model) : []);
 	const gate = createLoadGate(() => ({ count: store.data ? 1 : 0, failed: store.loadError !== '', loaded: store.loaded }));
 
@@ -34,7 +35,7 @@
 	async function remove() {
 		if (!model) return;
 
-		const label = model.label;
+		const shown = model;
 
 		confirming = false;
 		problem = '';
@@ -47,7 +48,7 @@
 			return;
 		}
 
-		store.note = `Deleted ${label}. Freed ${sizeText(result.freedBytes)}.`;
+		store.note = deletedWords(shown, result.freedBytes);
 		await goto(resolve(ROUTES.MODELS));
 	}
 </script>
@@ -93,9 +94,9 @@
 		</dl>
 
 		<div class="flex flex-col items-start gap-2">
-			<ActionButton busy={store.deleting} busyLabel="Deleting..." class="text-destructive" data-testid="model-delete" disabled={inUse || store.deleting} onclick={() => (confirming = true)} variant="ghost" verb="Delete" />
+			<ActionButton busy={store.deleting} busyLabel="Deleting..." class="text-destructive" data-testid="model-delete" disabled={inUse || next || store.deleting} onclick={() => (confirming = true)} variant="ghost" verb="Delete" />
 
-			{#if inUse}<p class="text-body-sm text-muted-foreground" data-testid="model-delete-blocked">{DELETE_ACTIVE_WORDS}</p>{/if}
+			{#if inUse || next}<p class="text-body-sm text-muted-foreground" data-testid="model-delete-blocked">{inUse ? DELETE_ACTIVE_WORDS : DELETE_NEXT_WORDS}</p>{/if}
 
 			{#if problem}<p class="text-body-sm text-destructive" data-testid="model-delete-problem" role="alert">{problem}</p>{/if}
 		</div>

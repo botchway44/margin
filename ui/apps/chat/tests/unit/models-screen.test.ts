@@ -4,7 +4,9 @@ import { SIDEBAR_ACTIONS_ITEMS, SIDEBAR_FOOTER_ITEMS } from '#lib/constants/ui.c
 import { SidebarAction } from '#lib/enums/ui.enums.ts';
 import {
 	DELETE_ACTIVE_WORDS,
+	DELETE_NEXT_WORDS,
 	deleteConfirmWords,
+	deletedWords,
 	extrasWords,
 	fitWords,
 	foundModelNotice,
@@ -91,6 +93,18 @@ describe('Delete says what it does', () => {
 		expect(deleteConfirmWords(gemma)).toContain('frees 8.1 GB');
 		expect(deleteConfirmWords(qwen)).toMatch(/keeps your file where it is/);
 		expect(deleteConfirmWords(qwen)).toMatch(/Nothing is deleted from your disk/);
+	});
+
+	it('says what a delete did: space freed for a downloaded model, "your file stays" for your own (never "Freed 0 B")', () => {
+		expect(deletedWords(gemma, 8_100_000_000)).toBe('Deleted Gemma 4 12B. Freed 8.1 GB.');
+		expect(deletedWords(qwen, 0)).toBe('Deleted Qwen4 35B A3B. Your file stays where it is.');
+		expect(deletedWords(gemma, 0)).toMatch(/Your file stays where it is/);
+	});
+
+	it('knows the model server.env will start next (the store says `next`), and says why Delete is off', () => {
+		const parsed = parseInstalledModels({ active: null, installed: [{ id: 'a', label: 'A', source: 'catalog', files: ['a.gguf'], bytes: 1, next: true }, { id: 'b', label: 'B', source: 'catalog', files: ['b.gguf'], bytes: 1 }], summary: null });
+		expect(parsed?.installed.map((m) => m.next)).toEqual([true, false]);
+		expect(DELETE_NEXT_WORDS).toBe('Margin will start this model the next time it opens. Choose another model first.');
 	});
 
 	it('tells why the model in use cannot go, in one sentence a person can act on', () => {

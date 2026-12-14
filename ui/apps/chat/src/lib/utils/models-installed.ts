@@ -19,6 +19,8 @@ export interface InstalledModel {
 	/** the drafter makes replies faster; vision lets the model read pictures */
 	hasDrafter: boolean;
 	hasVision: boolean;
+	/** server.env names this model for the next start (so it must not be deleted either) */
+	next: boolean;
 }
 
 export interface ActiveModel {
@@ -71,6 +73,7 @@ function parseEntry(raw: object): InstalledModel | null {
 		hasVision: 'vision' in raw && typeof raw.vision === 'object' && raw.vision !== null,
 		id: raw.id,
 		label: raw.label,
+		next: 'next' in raw && raw.next === true,
 		source: raw.source
 	};
 }
@@ -165,9 +168,19 @@ export function isActive(model: InstalledModel, active: ActiveModel | null): boo
 /** Why Delete is not offered for the model in use: one sentence, never a bare disabled button. */
 export const DELETE_ACTIVE_WORDS = 'This is the model Margin is using. Switch to another one first.';
 
+/** Why Delete is not offered for the model Margin will start next (server.env names it). */
+export const DELETE_NEXT_WORDS = 'Margin will start this model the next time it opens. Choose another model first.';
+
+/** The line after a delete: a model that was downloaded frees its space; your own file is never touched, so there is nothing freed to say. */
+export function deletedWords(model: InstalledModel, freedBytes: number): string {
+	if (model.source !== 'catalog' || freedBytes === 0) return `Deleted ${model.label}. Your file stays where it is.`;
+
+	return `Deleted ${model.label}. Freed ${sizeText(freedBytes)}.`;
+}
+
 /** What the confirm says: your own file is never deleted, only the link to it. */
 export function deleteConfirmWords(model: InstalledModel): string {
-	if (model.source === 'catalog') return `This frees ${sizeText(model.bytes)} on this Mac. You can download it again later.`;
+	if (model.source === 'catalog') return `This frees ${sizeText(model.bytes)} on this Mac.`;
 
 	return `This removes ${model.label} from Margin's list and keeps your file where it is. Nothing is deleted from your disk.`;
 }

@@ -1,5 +1,5 @@
 /**
- * The phone sheets (settings, add to chat, the model picker): their sizes and their text. They are
+ * The phone sheets (settings, add to chat): their sizes and their text. They are
  * built from @ggml-org/llama-ui/app/sheets.
  */
 

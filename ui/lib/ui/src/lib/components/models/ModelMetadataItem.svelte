@@ -1,4 +1,4 @@
-<!-- ui/apps/chat's ModelsDiscoverDetailsMetadataItem, under a name of its own: one fact about a model as a label | value chip -->
+<!-- one fact about a model as a label | value chip -->
 <script lang="ts">
 	interface Props {
 		label: string;
