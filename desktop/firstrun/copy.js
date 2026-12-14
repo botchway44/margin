@@ -38,7 +38,7 @@
 			: `${d.summarySkipped ? 'The summary model is skipped for now. ' : ''}You have ${gb(d.freeDiskBytes, true)} free.`;
 
 		return make('Margin will set up a model for you', {
-			card: { label: d.chatLabel, line: `${d.chatShown}, a good fit for this Mac's ${memory} GB of memory` },
+			card: { label: d.chatLabel, line: d.fitNote ? `${d.chatShown}. ${d.fitNote}` : `${d.chatShown}, a good fit for this Mac's ${memory} GB of memory` },
 			lines: [line(second)],
 			buttons: [button(`Download ${gb(d.totalBytes)}`, 'start', { primary: true }), button('Choose another', 'chooseAnother')]
 		});
@@ -47,7 +47,7 @@
 	function choose(state) {
 		const rows = state.data.rows.map((r) => ({
 			label: r.label,
-			line: r.enabled ? `${r.shown}, ${MODEL_LINE[r.id] || 'a model Margin can run'}` : `${r.shown}. ${r.note}`,
+			line: r.enabled && r.band !== 'tight' ? `${r.shown}, ${MODEL_LINE[r.id] || 'a model Margin can run'}` : `${r.shown}. ${r.note}`,
 			act: 'pick',
 			arg: r.id,
 			disabled: !r.enabled
@@ -153,6 +153,8 @@
 		disk: () => make('Not enough space', { lines: [line('Your Mac ran low on space. Free up 2 GB, then try again.', 'danger')], dot: 'failed', buttons: [button('Try again', 'start', { primary: true })] }),
 		other: () => make('The download did not finish', { lines: [line('Something went wrong with the download. Please try again.', 'danger')], dot: 'failed', buttons: TRY_OR_FILE })
 	};
+
+	FAILED.gone = () => make('The model file is gone', { lines: [line('Margin could not find the model file it set up. Download it again, or choose another model.', 'danger')], dot: 'failed', buttons: [button('Download again', 'start', { primary: true }), button('Choose another model', 'chooseAnother')] });
 
 	const failed = (state) => (FAILED[state.data.kind] || FAILED.other)(state.data);
 

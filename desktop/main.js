@@ -20,7 +20,7 @@ const { createScheduleController } = require('./schedule/controller');
 const { createSignedInBridge } = require('./schedule/bridge');
 const { createGoogleController } = require('./google/controller');
 const { createServicesController, fromPage } = require('./services/controller');
-const { createServiceKeeper } = require('./store-keeper');
+const { createServiceKeeper, watchdogGaveUp, MODEL_GRACE_MS } = require('./store-keeper');
 const { dataDir } = require('./datadir');
 const { postWorkspace } = require('./store-token');
 const { linkFromArgv, parseLink } = require('./deeplink');
@@ -31,7 +31,7 @@ const { startFirstRun } = require('./firstrun/bridge');
 const { killExplainFrame } = require('./explain-kill');
 const { fromChatPage, lockDownChatWindow } = require('./lock-down');
 const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, checkSetup } = require('./lib');
-const { startStatus, checkHelpers, lastLine, failureText, PRIVACY_SETTINGS_URL } = require('./startup');
+const { startStatus, checkHelpers, lastLine, failureText, needsChooser, PRIVACY_SETTINGS_URL } = require('./startup');
 
 const UI_URL = process.env.LLAMA_UI_URL || 'http://127.0.0.1:8123';
 const STORE_URL = process.env.LLAMA_STORE_URL || 'http://127.0.0.1:8124';
@@ -52,6 +52,7 @@ let child = null; // run.sh, only when this app started it
 /** @type {{ code: number | null } | null} */
 let runShEnded = null; // { code } once the run.sh this app started has exited on its own: the wait stops and the failure stays on screen
 let workspace = null;
+let waitRun = 0; // which wait for the model is the current one: opening the chooser (or starting up again) ends an older wait, so it can no longer paint over the page
 let recent = [];
 let quitting = false;
 let staleAsked = false; // the "background service is older" question is asked once per time the app is open
@@ -259,7 +260,13 @@ function showStatus(title, detail) {
 		.catch(() => {});
 }
 
-/** A start that failed: the starting page's failure view (its words, a Try again button) replaces the wait and stays. */
+/** The starting page's "Choose another model" link under the status line: shown once Margin has stopped restarting the model. */
+function showChooseLink() {
+	if (!win || win.isDestroyed()) return;
+	win.webContents.executeJavaScript("document.getElementById('status-actions') && (document.getElementById('status-actions').hidden = false)").catch(() => {});
+}
+
+/** A start that failed: the starting page's failure view (its words, Try again and Choose another model) replaces the wait and stays. */
 async function showFailure(failure) {
 	const { title, detail } = failureText({ log: LOG, ...failure });
 
@@ -267,7 +274,7 @@ async function showFailure(failure) {
 	if (!win || win.isDestroyed()) return;
 	await win.loadFile(path.join(__dirname, 'starting.html'), { query: { view: 'failed' } });
 	await win.webContents
-		.executeJavaScript(`document.getElementById('failed-title').textContent = ${JSON.stringify(title)}; document.getElementById('failed-detail').textContent = ${JSON.stringify(detail)}`)
+		.executeJavaScript(`document.getElementById('failed-title').textContent = ${JSON.stringify(title)}; document.getElementById('failed-detail').textContent = ${JSON.stringify(detail)}; document.getElementById('failed-choose').hidden = ${failure.kind === 'cannot-start'}`) // a model cannot help when the programs themselves could not be launched
 		.catch(() => {});
 }
 
@@ -287,7 +294,19 @@ function lastLogLine() {
 	}
 }
 
+/** GET /api/models/state from the store (models_state.py), or null. */
+async function storeModelsState() {
+	try {
+		const r = await fetch(`${STORE_URL}/api/models/state`, { signal: AbortSignal.timeout(2000) });
+
+		return r.ok ? await r.json() : null;
+	} catch {
+		return null;
+	}
+}
+
 async function waitUntilReady() {
+	const mine = ++waitRun;
 	runShEnded = null;
 	const started = Date.now();
 	let firstCheck = true;
@@ -295,12 +314,16 @@ async function waitUntilReady() {
 	let storeTries = 0; // a store that will not start is tried 3 times, not forever
 	const logs = `${LOG} and ${path.join(DATA, 'logs', 'desktop-services.log')}`;
 
-	while (!quitting && Date.now() - started < READY_TIMEOUT_MS) {
+	while (!quitting && mine === waitRun && Date.now() - started < READY_TIMEOUT_MS) {
 		const modelState = await probe(`${UI_URL}/health`); // 'alive' = llama-server answers 503 while it loads
 		const model = modelState === 'up';
 		const store = await ok(`${STORE_URL}/health`);
 
+		if (mine !== waitRun) return false; // the chooser (or a new start) took over while this look was in flight
 		if (model && store) return true;
+
+		// the store answers and no model does: it knows whether a model file exists at all. None means the chooser now, not a wait that cannot end well.
+		if (store && !model && modelState === 'down' && needsChooser(await storeModelsState())) return 'choose';
 
 		// run.sh (started here) has ended and the model does not answer: it will not come by itself. Say so and stop; Try again starts over.
 		if (runShEnded && modelState === 'down') {
@@ -335,7 +358,7 @@ async function waitUntilReady() {
 		await new Promise((resolve) => setTimeout(resolve, 2000));
 	}
 
-	if (!quitting) await showFailure({ kind: 'timeout', seconds: Math.round(READY_TIMEOUT_MS / 1000) });
+	if (!quitting && mine === waitRun) await showFailure({ kind: 'timeout', seconds: Math.round(READY_TIMEOUT_MS / 1000) });
 
 	return false;
 }
@@ -412,6 +435,12 @@ async function createWindow() {
 
 			return;
 		}
+		if (url === 'margin://choose') { // "Choose another model" on a failure screen: the first-run chooser, starting again from the choice (nothing from the page is used)
+			event.preventDefault();
+			void chooseModel('start-failed'); // (never rejects)
+
+			return;
+		}
 		if (url === 'margin://privacy') { // the "macOS blocked a helper" page: open System Settings at Privacy & Security (a fixed address, nothing from the page)
 			event.preventDefault();
 			void shell.openExternal(PRIVACY_SETTINGS_URL);
@@ -461,20 +490,78 @@ async function startUp() {
 	if (route === 'firstrun') {
 		// no model on this Mac yet: the store starts alone (it downloads), the first-run page shows the choice and the progress, and the model starts when it is downloaded
 		log('first run: no model file yet');
-		storeKeeper.watch(); // the store can die while the person waits: it comes back (and the downloads carry on) like in the chat
-		firstRun = await startFirstRun({
-			win, dataDir: DATA, storeUrl: STORE_URL, uiUrl: UI_URL, app, dialog, packaged: isPackagedApp(app), log, modelTimeoutMs: READY_TIMEOUT_MS,
-			keepStore: () => storeKeeper.ensure(),
-			// quiet: this app's first-run page stays up (the control panel's loading screen and its reload of the chat would replace it and load the chat twice)
-			keepModel: async () => modelPortAnswer({ here: await probe(`${UI_URL}/health`), port: new URL(UI_URL).port, listeners: (p) => verifiedModelPids(Number(p)), start: () => services.startPart('model', true) }), // a model that is still loading is never replaced or called a stranger
-			restartModel: () => services.run('restart', { name: 'model', quiet: true }), // a model this app started before is replaced, not kept; quiet: the first-run page stays (no loading screen, no second page load)
-			openLog: () => shell.openPath(path.join(DATA, 'logs', 'llama-server.log')),
-			onReady: openChat
-		});
+		await startChooser();
 
 		return;
 	}
-	if (await waitUntilReady()) await openChat();
+	const waited = await waitUntilReady();
+
+	if (waited === 'choose') return chooseModel('no-model'); // the store says there is no usable model file: the chooser, not a 15 minute wait
+	if (waited) await openChat();
+}
+
+/**
+ * The first-run page in the main window: the ONE chooser, for first run and for "Set up a model" / "Choose another model" when no model works.
+ * `chooseAgain`: the model that was set up will not start or its file is gone, so the store goes back to choosing first (files already downloaded stay).
+ */
+async function startChooser({ chooseAgain = false, canLeave = false } = {}) {
+	waitRun++; // an older wait for the model ends here
+	firstRun?.stop();
+	firstRun = null; // the page's first questions ("can I go back?") are answered by the NEW handle, never by the stopped one while it loads
+	storeKeeper.watch(); // the store can die while the person waits: it comes back (and the downloads carry on) like in the chat
+	if (chooseAgain) { modelWasWatched = modelKeeper.watching(); modelKeeper.stop(); } // a model that keeps failing is not restarted behind the chooser; openChat (or Back to Margin) watches again
+	firstRun = await startFirstRun({
+		chooseAgain,
+		canLeave, onLeave: leaveChooser,
+		win, dataDir: DATA, storeUrl: STORE_URL, uiUrl: UI_URL, app, dialog, packaged: isPackagedApp(app), log, modelTimeoutMs: READY_TIMEOUT_MS,
+		keepStore: () => storeKeeper.ensure(),
+		// quiet: this app's first-run page stays up (the control panel's loading screen and its reload of the chat would replace it and load the chat twice)
+		keepModel: async () => modelPortAnswer({ here: await probe(`${UI_URL}/health`), port: new URL(UI_URL).port, listeners: (p) => verifiedModelPids(Number(p)), start: () => services.startPart('model', true) }), // a model that is still loading is never replaced or called a stranger
+		restartModel: () => services.run('restart', { name: 'model', quiet: true }), // a model this app started before is replaced, not kept; quiet: the first-run page stays (no loading screen, no second page load)
+		openLog: () => shell.openPath(path.join(DATA, 'logs', 'llama-server.log')),
+		onReady: openChat
+	});
+}
+
+/** Open the chooser because no model works (B4, B6, B8 of docs/plans/change-model.md). `why` is one of a fixed few words, only ever logged. */
+let choosing = null;
+let modelWasWatched = true; // whether the model keeper was running when the chooser opened (Back to Margin puts it back the way it was)
+
+/** Single flight: a second click on "Choose another model" while the chooser is loading is the same open, not a second one (and never an unhandled rejection). */
+function chooseModel(why, { canLeave = false } = {}) {
+	if (!win || win.isDestroyed()) return Promise.resolve();
+	if (choosing) return choosing;
+	log(`chooser: opened (${why})`);
+	choosing = startChooser({ chooseAgain: true, canLeave }).catch((error) => log(`chooser: ${error?.message || error}`)).finally(() => { choosing = null; });
+
+	return choosing;
+}
+
+/** "Back to Margin" on a chooser that was opened from the chat: the chat again, with the model keeper as it was. Nothing in server.env or the model files changes. */
+let leaving = false;
+
+async function leaveChooser() {
+	if (!win || win.isDestroyed() || leaving) return;
+	leaving = true;
+	try {
+		await leaveChooserOnce();
+	} finally {
+		leaving = false;
+	}
+}
+
+async function leaveChooserOnce() {
+	log('chooser: back to the chat');
+	if ((await probe(`${UI_URL}/health`)) === 'down') {
+		if (services.partWanted('model')) { await startUp(); return; } // nothing serves the chat page: the normal start (its waiting and failure screens)
+		// the person stopped the model (Systems > Chat model > Stop): Back never starts it behind their back, it shows what the menu's Stop shows
+		await win.loadFile(path.join(__dirname, 'starting.html'));
+		showStatus('The model is stopped', 'Start it again from the menu: Services > Start the model.');
+
+		return;
+	}
+	await openChat();
+	if (!modelWasWatched) modelKeeper.stop();
 }
 
 /** The model and the store answer: show the chat. */
@@ -511,6 +598,21 @@ ipcMain.handle('desktop:pick-folder', (event, options) => (fromChat(event) ? pic
 ipcMain.handle('desktop:workspace', (event) => (fromChat(event) ? workspace : null));
 // the model setup answers the first-run page only (the sender's address is checked in firstrun/bridge.js)
 ipcMain.handle('desktop:firstrun', (event, action, arg) => (firstRun ? firstRun.handle(event, String(action), arg) : null));
+// "Set up a model" on the chat page opens the chooser (the first-run page, in this window). Only the chat page may ask, and only with one of these reasons.
+const CHOOSER_REASONS = ['no-model', 'missing-file', 'down'];
+
+ipcMain.handle('desktop:models', async (event, action, args) => {
+	if (!fromChat(event)) return { ok: false, error: 'not allowed' };
+	// Did the desktop watchdog stop restarting the model, AND is the model one the person wants running? A model stopped on purpose (Systems > Chat model > Stop) is
+	// never "will not start": the store's own retry countdown cannot tell the two apart, so the page asks here before it says so.
+	if (action === 'gaveUp') return { gaveUp: watchdogGaveUp({ keeper: modelKeeper, wanted: () => Boolean(services?.partWanted('model')), quitting }) };
+	if (action !== 'openChooser') return { ok: false, error: 'not allowed' };
+	const reason = CHOOSER_REASONS.includes(args?.reason) ? args.reason : 'no-model';
+
+	await chooseModel(reason, { canLeave: true });
+
+	return { ok: true };
+});
 const fromBar = (event) => agentBrowser.isBar(event.sender);
 
 ipcMain.handle('desktop:computer', (event, action, args) => (fromChat(event) && computerControl ? computerControl.run(String(action), args ?? {}) : { ok: false, error: 'not allowed' }));
@@ -630,7 +732,7 @@ if (!single) {
 			onModelBack: () => void waitForModel(),
 			expectedBuild: () => (expectedBuild === undefined ? (expectedBuild = expectedBuildId(ROOT)) : expectedBuild)
 		});
-		const keep = (name, label, url, graceMs, gaveUpDetail) =>
+		const keep = (name, label, url, graceMs, gaveUpDetail, chooser = false) =>
 			createServiceKeeper({
 				label,
 				probe: () => probe(`${url}/health`),
@@ -640,11 +742,14 @@ if (!single) {
 				wanted: () => !quitting && services.partWanted(name),
 				graceMs,
 				log,
-				onGiveUp: () => showStatus(`The ${label} keeps stopping`, gaveUpDetail)
+				onGiveUp: () => {
+					showStatus(`The ${label} keeps stopping`, gaveUpDetail);
+					if (chooser) showChooseLink(); // the way out that is not "wait": a model that keeps stopping may be one this Mac cannot run
+				}
 			});
 
 		storeKeeper = keep('store', 'chat store', STORE_URL, 0, `Margin restarted it 3 times in 10 minutes and will not try again for now. See ${path.join(DATA, 'logs', 'store.log')} and ${LOG}.`);
-		modelKeeper = keep('model', 'chat model', UI_URL, READY_TIMEOUT_MS, `Margin restarted it 3 times in 10 minutes and will not try again for now. See ${path.join(DATA, 'logs', 'llama-server.log')} and ${LOG}.`);
+		modelKeeper = keep('model', 'chat model', UI_URL, Math.min(READY_TIMEOUT_MS, MODEL_GRACE_MS), `Margin restarted it 3 times in 10 minutes and will not try again for now. See ${path.join(DATA, 'logs', 'llama-server.log')} and ${LOG}.`, true);
 		buildMenu();
 		await readState();
 		const requested = folderFromArgv(process.argv);
@@ -656,11 +761,11 @@ if (!single) {
 		const startLink = linkFromArgv(process.argv);
 
 		if (startLink) pendingHash = parseLink(startLink); // the first load of the page starts on the item (a route set after the load loses to the app's own redirect to Home)
+		// For the end-to-end test only: lets a script drive the same functions the menu uses (set BEFORE the window starts up, which can wait for the model for minutes).
+		global.__desktop = { showChooseLink, chooseModel, keepers: () => ({ model: modelKeeper?.watching(), store: storeKeeper?.watching(), modelGaveUp: modelKeeper?.gaveUp() }), openLink, checkStoreBuild, agentBrowser, computerControl, scheduleJobs, signedInBridge, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
 		await createWindow();
 		if (requested) await setWorkspace(requested).catch((e) => dialog.showErrorBox('Could not open that folder', String(e.message || e)));
 
-		// For the end-to-end test only: lets a script drive the same functions the menu uses.
-		global.__desktop = { openLink, checkStoreBuild, agentBrowser, computerControl, scheduleJobs, signedInBridge, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
 	});
 
 	app.on('before-quit', () => {

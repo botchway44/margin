@@ -47,6 +47,11 @@ function failureText({ kind, code, last = '', seconds = 0, message = '', log }) 
 	return { title: 'The model server stopped', detail: `${last ? `It said: ${/[.!?]$/.test(last) ? last : `${last}.`} ` : ''}It ended with code ${code}. What happened is written in ${log}.` };
 }
 
+/** The store's /api/models/state says there is no model file at all (none was ever set up, or the chosen one is gone): the app goes straight to the chooser instead of waiting out the model's start. */
+function needsChooser(body) {
+	return typeof body === 'object' && body !== null && (body.state === 'no-model' || body.state === 'missing-file');
+}
+
 /** macOS stopped the program: the kernel killed it (an unsigned or quarantined program) or refused to run it. A crash, a bad exit or a slow start is not that. */
 function isBlocked(result) {
 	if (result.timedOut) return false;
@@ -117,4 +122,4 @@ async function checkHelpers({ runtime, platform = process.platform, run = runPro
 /** Where the "Open Privacy & Security" button goes (System Settings, the page that lists a blocked program). Opened by the app, never by the page. */
 const PRIVACY_SETTINGS_URL = 'x-apple.systempreferences:com.apple.preference.security?Security';
 
-module.exports = { startStatus, lastLine, failureText, isBlocked, checkHelpers, runProgram, removeQuarantine, QUARANTINE_ARGS, PRIVACY_SETTINGS_URL };
+module.exports = { needsChooser, startStatus, lastLine, failureText, isBlocked, checkHelpers, runProgram, removeQuarantine, QUARANTINE_ARGS, PRIVACY_SETTINGS_URL };

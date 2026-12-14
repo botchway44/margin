@@ -82,7 +82,7 @@ button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .btn.primary:hover { opacity: 0.9; }
 .btn.danger { border-color: var(--danger); color: var(--danger); }
 
-#back { margin: 0 0 8px -10px; }
+#back, #leave { margin: 0 0 8px -10px; }
 #back:empty { display: none; }
 .quiet { min-height: 44px; padding: 10px 10px; border: 0; background: none; color: var(--muted); }
 .quiet:hover { color: var(--fg); }

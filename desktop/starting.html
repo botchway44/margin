@@ -11,6 +11,10 @@
 <main data-testid="starting">
 	<h1><span class="dot" role="img" aria-label="Starting" data-testid="starting-dot"></span><span id="status" data-testid="starting-title">Starting the model</span></h1>
 	<p id="detail" class="line" data-testid="starting-detail">Loading it into memory. This can take a minute.</p>
+	<!-- shown only when Margin has stopped restarting the model: the way out that is not "wait" -->
+	<div class="buttons" id="status-actions" hidden>
+		<a class="btn primary" id="status-choose" data-testid="status-choose-model" href="margin://choose">Choose another model</a>
+	</div>
 </main>
 <main data-testid="helper-blocked" id="blocked" hidden>
 	<h1 id="blocked-title">macOS stopped part of Margin from starting</h1>
@@ -30,6 +34,7 @@
 	<p id="failed-detail" class="line" data-testid="failed-detail"></p>
 	<div class="buttons">
 		<a class="btn primary" id="failed-retry" data-testid="failed-try-again" href="margin://retry">Try again</a>
+		<a class="btn" id="failed-choose" data-testid="failed-choose-model" href="margin://choose">Choose another model</a>
 	</div>
 </main>
 <script src="starting.js"></script>
