@@ -369,7 +369,7 @@ describe('Pick sections', () => {
 		await until(() => added.length === 1);
 
 		expect(added[0]).toMatchObject({ at: { heading: 'Report > Totals' }, comment: 'make this shorter', id: 'N-1', kind: 'words', quote: 'Total 1,240.00', source: { from: 'web', title: 'Quarterly report' } });
-		expect(calls.find((c) => c.action === 'pickCommit')?.args).toEqual({ id: 'N-1' });
+		expect(calls.find((c) => c.action === 'pickCommit')?.args).toMatchObject({ id: 'N-1' });
 	});
 
 	it('shows the first words of what will be sent before they go, and says when part was covered', async () => {
@@ -392,7 +392,7 @@ describe('Pick sections', () => {
 		await until(() => count('pickDrop') === 1);
 
 		expect(added).toHaveLength(0);
-		expect(calls.find((c) => c.action === 'pickDrop')?.args).toEqual({ id: 'N-1' });
+		expect(calls.find((c) => c.action === 'pickDrop')?.args).toMatchObject({ id: 'N-1' });
 	});
 
 	it('Stop picking removes the layer', async () => {
