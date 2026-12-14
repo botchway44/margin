@@ -13,6 +13,7 @@
 	import MarkShape from '#lib/components/app/annotate/MarkShape.svelte';
 	import AskMarks, { type AskMark } from '#lib/components/app/ask/AskMarks.svelte';
 	import { ASK_INK, ASK_PICTURE } from '#lib/constants/ask.constants.ts';
+	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import type { AskBox, AskPoint, AskStroke } from '#lib/types/index.ts';
 	import { type Bounds, type Mark, markBounds, nextStep, resizeMark, shiftMark } from '#lib/utils/annotate/model.ts';
 	import { type AskInk, type InkTool, isShapeTool, type ShapeTool } from '#lib/utils/ask/ink.svelte.ts';
@@ -294,6 +295,15 @@
 		return true;
 	}
 
+	/** Escape with nothing in progress leaves the tool; with a card's detail open it is the detail's Escape and is left to it */
+	function leave(event: KeyboardEvent) {
+		if (askStore.opened) return;
+
+		event.preventDefault();
+		event.stopPropagation();
+		onexit?.();
+	}
+
 	function keydown(event: KeyboardEvent) {
 		// the keys every tool shares: Cmd or Ctrl+Z (Shift: Redo) and Delete for the picked mark
 		if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
@@ -333,12 +343,12 @@
 				event.preventDefault();
 				onadd();
 			} else if (event.key === 'Escape') {
-				event.preventDefault();
-				event.stopPropagation();
-
 				// the stroke being made first, then the tool
-				if (live) live = null;
-				else onexit?.();
+				if (live) {
+					event.preventDefault();
+					event.stopPropagation();
+					live = null;
+				} else leave(event);
 			} else crossKey(event);
 
 			return;
@@ -350,11 +360,8 @@
 				cross ??= { x: width / 2, y: height / 2 };
 				if (mode === 'step') placeStep(cross);
 				else openText(cross);
-			} else if (event.key === 'Escape') {
-				event.preventDefault();
-				event.stopPropagation();
-				onexit?.();
-			} else crossKey(event);
+			} else if (event.key === 'Escape') leave(event);
+			else crossKey(event);
 
 			return;
 		}
@@ -391,12 +398,12 @@
 		}
 
 		if (event.key === 'Escape') {
-			event.preventDefault();
-			event.stopPropagation();
-
 			// a box or shape being made first, then the tool
-			if (kbStart || drag) cancel();
-			else onexit?.();
+			if (kbStart || drag) {
+				event.preventDefault();
+				event.stopPropagation();
+				cancel();
+			} else leave(event);
 
 			return;
 		}

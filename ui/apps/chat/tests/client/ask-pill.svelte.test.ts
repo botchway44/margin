@@ -61,7 +61,7 @@ describe('the pill', () => {
 		expect(names).toEqual(['Select element', 'Area', 'Pen', 'Shapes: Rectangle', 'Text note', 'Ink color', 'Line width', 'Undo', 'Redo', 'Delete', 'Add to chat', 'Done']);
 
 		// the tip is the same words, with a muted second line, and is hidden from a screen reader (the label has it)
-		const tip = q('ask-tool-select-tip');
+		const tip = document.querySelector('[data-tip="ask-tool-select"]');
 
 		expect(tip?.textContent).toContain('Select element');
 		expect(tip?.getAttribute('aria-hidden')).toBe('true');

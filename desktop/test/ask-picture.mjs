@@ -159,7 +159,7 @@ try {
 		ctx.drawImage(img, 0, 0);
 		const d = ctx.getImageData(0, 0, c.width, c.height).data;
 		let n = 0;
-		for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 0x4f) < 30 && Math.abs(d[i + 1] - 0x46) < 30 && Math.abs(d[i + 2] - 0xe5) < 30) n++;
+		for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 0xd4) < 12 && Math.abs(d[i + 1] - 0x66) < 12 && Math.abs(d[i + 2] - 0x3a) < 12) n++;
 
 		return n;
 	}, src);
@@ -218,13 +218,13 @@ try {
 		await openPicture(NAME);
 
 		// ---- the tools: Select, Area, Draw with an icon AND a word, above the picture and never over it
-		const toolsBox = await page.getByTestId('ask-picture-tools').boundingBox();
+		const pillBox = await page.getByTestId('ask-pill').boundingBox();
 		const imgBox = await page.getByTestId('ask-picture-img').boundingBox();
-		const toolNames = await page.getByTestId('ask-picture-tools').locator('[data-testid^=ask-tool-]').evaluateAll((els) => els.map((e) => ({ id: e.getAttribute('data-testid'), text: e.textContent.trim(), icon: e.querySelectorAll('svg').length, pressed: e.getAttribute('aria-pressed'), h: e.getBoundingClientRect().height })));
-		check(`${width}: three tools, each an icon AND a word (${toolNames.map((t) => t.text).join(', ')}), Select pressed`, toolNames.length === 3 && toolNames.every((t) => t.icon === 1 && t.text.length > 2) && toolNames[0].pressed === 'true' && toolNames[1].pressed === 'false');
-		check(`${width}: the tools sit above the picture and do not cover it (tools bottom ${Math.round(toolsBox.y + toolsBox.height)} <= picture top ${Math.round(imgBox.y)})`, toolsBox.y + toolsBox.height <= imgBox.y + 1);
+		const toolNames = await page.getByTestId('ask-pill').locator('[data-testid^=ask-tool-]').evaluateAll((els) => els.map((e) => ({ id: e.getAttribute('data-testid'), name: e.getAttribute('aria-label'), icon: e.querySelectorAll('svg').length, pressed: e.getAttribute('aria-pressed'), h: e.getBoundingClientRect().height })));
+		check(`${width}: the pill's tools (${toolNames.map((t) => t.name).join(', ')}) are icons with a name, Select pressed, and there is NO row of labelled tools above the picture`, toolNames.length === 5 && toolNames.every((t) => t.icon === 1 && t.name) && toolNames[0].pressed === 'true' && toolNames[1].pressed === 'false' && (await page.getByTestId('ask-pill').count()) === 0);
+		check(`${width}: the pill floats over the picture's bottom, inside the panel (pill ${Math.round(pillBox.y)}..${Math.round(pillBox.y + pillBox.height)}, picture ${Math.round(imgBox.y)}..${Math.round(imgBox.y + imgBox.height)})`, pillBox.y > imgBox.y && pillBox.y + pillBox.height <= imgBox.y + imgBox.height + 16);
 		check(`${width}: the picture is shown whole (${Math.round(imgBox.width)} x ${Math.round(imgBox.height)}) and is the file's own (natural ${NATIVE.w} x ${NATIVE.h})`, (await page.getByTestId('ask-picture-img').evaluate((i) => i.naturalWidth + 'x' + i.naturalHeight)) === `${NATIVE.w}x${NATIVE.h}` && imgBox.width > 100);
-		if (touch) check(`${width}: every tool is at least 44px tall (${toolNames.map((t) => Math.round(t.h)).join(', ')})`, toolNames.every((t) => t.h >= 43.5) && (await page.getByTestId('ask-picture-whole').boundingBox()).height >= 43.5);
+		if (touch) check(`${width}: every pill button is at least 44px (${toolNames.map((t) => Math.round(t.h)).join(', ')})`, toolNames.every((t) => t.h >= 43.5) && (await page.getByTestId('ask-picture-whole').boundingBox()).height >= 43.5);
 		check(`${width}: with Select nothing takes the pointer or the touch (no layer, the stage lets events through, touch-action auto)`, (await page.getByTestId('ask-layer').count()) === 0 && (await page.getByTestId('ask-stage').evaluate((el) => getComputedStyle(el).pointerEvents)) === 'none' && (await page.getByTestId('ask-picture-img').evaluate((el) => getComputedStyle(el).touchAction)) === 'auto');
 		check(`${width}: a drag with Select makes no card`, await (async () => { await drag(0.1, 0.1, 0.4, 0.4); return (await cards().count()) === 0; })());
 		const calledBefore = completions.length;
@@ -252,7 +252,7 @@ try {
 		await stroke([[0.55, 0.6], [0.7, 0.75], [0.9, 0.62]]);
 		await stroke([[0.6, 0.9], [0.85, 0.9]]);
 		await page.getByTestId('ask-draw-add').waitFor({ timeout: 5000 });
-		if (touch) check(`${width}: Add drawing, Undo and Cancel are at least 44px tall`, (await page.getByTestId('ask-draw-add').boundingBox()).height >= 43.5 && (await page.getByTestId('ask-draw-undo').boundingBox()).height >= 43.5 && (await page.getByTestId('ask-draw-cancel').boundingBox()).height >= 43.5);
+		if (touch) check(`${width}: Add to chat, Undo and the bin are at least 44px tall`, (await page.getByTestId('ask-draw-add').boundingBox()).height >= 43.5 && (await page.getByTestId('ask-undo').boundingBox()).height >= 43.5 && (await page.getByTestId('ask-bin').boundingBox()).height >= 43.5);
 		check(`${width}: nothing is a card yet (two strokes are drawn, not added), and a card is still 1`, (await cards().count()) === 1 && (await page.locator('[data-live-stroke]').count()) === 2);
 		await page.getByTestId('ask-draw-add').click();
 		await waitCards(2);
@@ -370,12 +370,12 @@ try {
 		await page.getByRole('button', { name: 'Back to the files' }).click();
 		await panel.getByTestId('side-file').filter({ hasText: BOMB }).first().click();
 		await page.getByTestId('ask-picture-refused').waitFor({ timeout: 15000 });
-		check('a picture that claims 60,000 x 60,000 pixels is refused with a plain line, no tools, no stage, and nothing to select', /too many pixels/.test(await page.getByTestId('ask-picture-refused').innerText()) && (await page.getByTestId('ask-picture-tools').count()) === 0 && (await page.getByTestId('ask-stage').count()) === 0 && (await cards().count()) === 0);
+		check('a picture that claims 60,000 x 60,000 pixels is refused with a plain line, no tools, no stage, and nothing to select', /too many pixels/.test(await page.getByTestId('ask-picture-refused').innerText()) && (await page.getByTestId('ask-pill').count()) === 0 && (await page.getByTestId('ask-stage').count()) === 0 && (await cards().count()) === 0);
 		check('a refused picture leaves NO <img> at all, so the browser never decodes it (the picture, the hidden browser\'s picture: none)', (await page.getByTestId('ask-picture-img').count()) === 0 && (await page.getByTestId('browser-shot').count()) === 0 && (await page.locator('[data-testid=ask-picture] img').count()) === 0);
 		await page.getByRole('button', { name: 'Back to the files' }).click();
 		await panel.getByTestId('side-file').filter({ hasText: CORRUPT }).first().click();
 		await page.getByTestId('ask-picture-refused').waitFor({ timeout: 15000 });
-		check('a picture with a readable size and a broken picture says "could not be read", leaves no broken picture, and the tools are off', /could not be read/.test(await page.getByTestId('ask-picture-refused').innerText()) && (await page.locator('[data-testid=ask-picture] img').count()) === 0 && (await page.getByTestId('ask-picture-tools').count()) === 0);
+		check('a picture with a readable size and a broken picture says "could not be read", leaves no broken picture, and the tools are off', /could not be read/.test(await page.getByTestId('ask-picture-refused').innerText()) && (await page.locator('[data-testid=ask-picture] img').count()) === 0 && (await page.getByTestId('ask-pill').count()) === 0);
 		await page.getByRole('button', { name: 'Back to the files' }).click();
 		await panel.getByTestId('side-file').filter({ hasText: 'notes.txt' }).first().click();
 		await page.getByTestId('asktext-view').waitFor({ timeout: 10000 });
@@ -421,7 +421,7 @@ try {
 		await page.getByTestId('open-in-side-panel').click();
 		await page.getByTestId('attachment-viewer').waitFor({ timeout: 10000 });
 		await page.getByTestId('ask-stage').waitFor({ timeout: 10000 });
-		check(`${width}: the image opens in the side panel's Files tab ("An attachment in this chat") with the picture tools, and the viewer dialog is closed`, (await page.getByTestId('side-panel').count()) === 1 && (await page.getByTestId('ask-picture-tools').count()) === 1 && /attachment in this chat/.test(await page.getByTestId('attachment-viewer').innerText()) && (await page.getByTestId('open-in-side-panel').count()) === 0);
+		check(`${width}: the image opens in the side panel's Files tab ("An attachment in this chat") with the picture tools, and the viewer dialog is closed`, (await page.getByTestId('side-panel').count()) === 1 && (await page.getByTestId('ask-pill').count()) === 1 && /attachment in this chat/.test(await page.getByTestId('attachment-viewer').innerText()) && (await page.getByTestId('open-in-side-panel').count()) === 0);
 		await page.getByTestId('ask-tool-area').click();
 		await drag(0.55, 0.55, 0.95, 0.95);
 		await waitCards(1);
@@ -500,7 +500,7 @@ try {
 		await setViewport(app, page, 390, 844, 800);
 		if (await page.getByTestId('app-main').evaluate((el) => getComputedStyle(el).pointerEvents === 'none' || el.className.includes('pointer-events-none'))) await page.keyboard.press('Meta+KeyB');
 		await page.waitForTimeout(600);
-		check('390: a phone has no side panel, no picture tools and no markers', (await page.getByTestId('side-panel').count()) === 0 && (await page.getByTestId('ask-picture-tools').count()) === 0 && (await page.locator('[data-bubble-of]').count()) === 0);
+		check('390: a phone has no side panel, no picture tools and no markers', (await page.getByTestId('side-panel').count()) === 0 && (await page.getByTestId('ask-pill').count()) === 0 && (await page.locator('[data-bubble-of]').count()) === 0);
 		check('390: the 3 cards are still above the message box', (await cards().count()) === 3);
 		const sideways = await page.getByTestId('ask-list').evaluate((el) => { const scroller = [...el.querySelectorAll('*')].find((e) => e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflowX !== 'visible'); return scroller ? scroller.scrollWidth - scroller.clientWidth : 0; });
 		check(`390: the cards scroll sideways (${sideways}px more than shown)`, sideways > 0);

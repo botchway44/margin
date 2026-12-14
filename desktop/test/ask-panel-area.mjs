@@ -104,8 +104,8 @@ try {
 		await openFile(NAME, 'asktext-view');
 		const touch = width < 1000;
 
-		check(`${width}: Select, Area and Draw are in the panel, and there is no "Ask about this picture" over words`, (await page.getByTestId('ask-tool-area').count()) === 1 && (await page.getByTestId('ask-tool-draw').count()) === 1 && (await page.getByTestId('ask-picture-whole').count()) === 0 && (await page.getByTestId('ask-file').count()) === 1);
-		if (touch) check(`${width}: every tool is at least 44px tall`, (await page.getByTestId('ask-picture-tools').locator('button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))).every((h) => h >= 43.5));
+		check(`${width}: the pill has Select and Area only (the drawing tools come with the still), no row of labelled tools, and there is no "Ask about this picture" over words`, (await page.getByTestId('ask-tool-area').count()) === 1 && (await page.getByTestId('ask-tool-select').count()) === 1 && (await page.getByTestId('ask-tool-draw').count()) === 0 && (await page.getByTestId('ask-picture-tools').count()) === 0 && (await page.getByTestId('ask-picture-whole').count()) === 0 && (await page.getByTestId('ask-file').count()) === 1);
+		if (touch) check(`${width}: every tool is at least 44px tall`, (await page.getByTestId('ask-pill').locator('button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))).every((h) => h >= 43.5));
 		check(`${width}: with Select there is no still over the words`, (await page.getByTestId('ask-panel-still').count()) === 0);
 
 		// ---- Area: a still of exactly the region, made of the panel's own pixels
@@ -119,12 +119,14 @@ try {
 		check(`${width}: its picture is the region's own size in the window's pixels (${natural.w} x ${natural.h})`, natural.w >= live.width - 1 && natural.h >= live.height - 1 && natural.w <= live.width * 4 && natural.h <= live.height * 4 && Math.abs(natural.w / natural.h - live.width / live.height) < 0.03);
 		// the words under the still, looked at with the still hidden for an instant
 		await page.getByTestId('ask-panel-still').evaluate((el) => { el.style.visibility = 'hidden'; });
+		await page.getByTestId('ask-pill-dock').evaluate((el) => { el.style.visibility = 'hidden'; });
 		const diff = await compare(natural.src, { x: live.x, y: live.y, width: live.width, height: live.height });
 		// a control that must NOT match: the same picture against a region 3 lines lower (a picture of another place would be no worse than this)
 		const other = await compare(natural.src, { x: live.x, y: live.y + 60, width: live.width, height: live.height - 60 });
 		await page.getByTestId('ask-panel-still').evaluate((el) => { el.style.visibility = ''; });
+		await page.getByTestId('ask-pill-dock').evaluate((el) => { el.style.visibility = ''; });
 		check(`${width}: it is what the panel shows (mean difference from a screenshot of the region ${diff.toFixed(1)} of 255; against a region 60px lower ${other.toFixed(1)})`, diff < 25 && diff < other * 0.6);
-		check(`${width}: the hint says it is a still, and the page under it does not scroll while it is on`, (await page.getByTestId('ask-panel-hint').count()) === 1);
+		check(`${width}: no caption row over the still; the pill now offers the drawing tools and Done`, (await page.getByTestId('ask-panel-hint').count()) === 0 && (await page.getByTestId('ask-tool-draw').count()) === 1 && (await page.getByTestId('ask-done').count()) === 1);
 		check(`${width}: Area is pressed and takes the touch only now`, (await page.getByTestId('ask-tool-area').getAttribute('aria-pressed')) === 'true' && (await page.getByTestId('ask-layer').evaluate((el) => getComputedStyle(el).touchAction)) === 'none');
 
 		const a = await line(3).boundingBox();
@@ -187,11 +189,13 @@ try {
 		await page.getByTestId('ask-panel-still').waitFor({ timeout: 8000 });
 		const zr = await region().boundingBox();
 		await page.getByTestId('ask-panel-still').evaluate((el) => { el.style.visibility = 'hidden'; });
+		await page.getByTestId('ask-pill-dock').evaluate((el) => { el.style.visibility = 'hidden'; });
 		const src = await page.getByTestId('ask-panel-img').evaluate((i) => i.src);
 		const truth = async (rect) => `data:image/png;base64,${await mainWindow(app)('const img = await w.webContents.capturePage({ x: Math.round(a[1].x * a[0]), y: Math.round(a[1].y * a[0]), width: Math.round(a[1].width * a[0]), height: Math.round(a[1].height * a[0]) }); return img.toPNG().toString("base64");', zoom, rect)}`;
 		const zd = await compareUrls(src, await truth({ x: zr.x, y: zr.y, width: zr.width, height: zr.height }));
 		const zo = await compareUrls(src, await truth({ x: zr.x, y: zr.y + 60, width: zr.width, height: zr.height - 60 }));
 		await page.getByTestId('ask-panel-still').evaluate((el) => { el.style.visibility = ''; });
+		await page.getByTestId('ask-pill-dock').evaluate((el) => { el.style.visibility = ''; });
 		check(`zoom ${zoom}: the still is the panel and not another part of the window (difference ${zd.toFixed(1)}, against a region 60px lower ${zo.toFixed(1)})`, zd < 25 && zd < zo * 0.6);
 		await page.getByTestId('ask-tool-select').click();
 		await mainWindow(app)('w.webContents.setZoomFactor(1);');

@@ -53,7 +53,7 @@
 		<span
 			aria-hidden="true"
 			class="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 w-max max-w-56 -translate-x-1/2 rounded-md bg-black px-2 py-1 text-center text-caption text-(--ask-pill-fg) opacity-0 shadow-(--elevation-raised) transition-opacity duration-100 group-focus-within/tip:opacity-100 group-hover/tip:opacity-100 max-lg:hidden"
-			data-testid="{testid}-tip"
+			data-tip={testid}
 			role="tooltip"
 		>
 			{label}

@@ -23,6 +23,7 @@
 	import TextTIcon from 'phosphor-svelte/lib/TextTIcon';
 	import TrashIcon from 'phosphor-svelte/lib/TrashIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
+	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	interface Props {
@@ -163,6 +164,25 @@
 		document.addEventListener('pointerdown', away, true);
 
 		return () => document.removeEventListener('pointerdown', away, true);
+	});
+
+	// a menu is kept inside its surface: it opens centred on (or left of) its button and is slid back in when that would put it past the surface's edge
+	$effect(() => {
+		if (!menu) return;
+
+		void tick().then(() => {
+			const el = bar?.querySelector<HTMLElement>('[data-testid$="-menu"]');
+			const dock = bar?.closest<HTMLElement>('[data-testid="ask-pill-dock"]');
+
+			if (!el || !dock) return;
+
+			el.style.translate = '0px';
+			const m = el.getBoundingClientRect();
+			const d = dock.getBoundingClientRect();
+			const shift = m.left < d.left ? d.left - m.left : m.right > d.right ? d.right - m.right : 0;
+
+			if (shift) el.style.translate = `${shift}px`;
+		});
 	});
 
 	// leaving the drawing tools (a text surface dropped its still) closes a menu that belongs to them

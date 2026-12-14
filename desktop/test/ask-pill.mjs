@@ -210,7 +210,7 @@ try {
 
 
 	const pillBox = () => page.getByTestId('ask-pill').boundingBox();
-	const inkNear = (src, rgb) => page.evaluate(async ([url, want]) => {
+	const inkNear = (src, rgb, tol = 10) => page.evaluate(async ([url, want, tol]) => {
 		const img = new Image();
 		img.src = url;
 		await img.decode();
@@ -221,10 +221,10 @@ try {
 		ctx.drawImage(img, 0, 0);
 		const d = ctx.getImageData(0, 0, c.width, c.height).data;
 		let n = 0;
-		for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - want[0]) < 30 && Math.abs(d[i + 1] - want[1]) < 30 && Math.abs(d[i + 2] - want[2]) < 30) n++;
+		for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - want[0]) < tol && Math.abs(d[i + 1] - want[1]) < tol && Math.abs(d[i + 2] - want[2]) < tol) n++;
 
 		return n;
-	}, [src, rgb]);
+	}, [src, rgb, tol]);
 	const TERRACOTTA = [0xd4, 0x66, 0x3a];
 	const BLUE = [0x3b, 0x6f, 0xd8];
 	const marksOnStage = () => page.evaluate(() => ({ strokes: document.querySelectorAll('[data-live-stroke]').length, shapes: [...document.querySelectorAll('[data-testid=ask-shapes] [data-mark-kind]')].map((g) => g.getAttribute('data-mark-kind')) }));
@@ -301,7 +301,8 @@ try {
 		st = await marksOnStage();
 		check(`${width}: Text keeps its words on the picture`, st.shapes.join() === 'box,step,step,text' && (await page.locator('[data-testid=ask-shapes] text').evaluateAll((els) => els.map((e) => e.textContent))).includes('door here'));
 
-		if (inkId === 'ask-ink') { await press('ask-ink'); await press('ask-ink-0'); }
+		await press(inkId);
+		await press('ask-ink-0');
 		await press('ask-tool-draw');
 		await stroke([[0.1, 0.8], [0.3, 0.9], [0.5, 0.82]]);
 		st = await marksOnStage();

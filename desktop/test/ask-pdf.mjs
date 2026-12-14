@@ -145,7 +145,7 @@ try {
 
 		const part = await page.getByTestId('pdf-text').evaluate((el) => ({ from: el.getAttribute('data-ask-from'), page: el.getAttribute('data-ask-page'), part: el.getAttribute('data-ask-part'), version: el.getAttribute('data-ask-version'), text: el.textContent }));
 		check(`${width}: page 1's text layer is ONE part (from pdf, page 1, ${part.part}) holding the PDF's own words`, part.from === 'pdf' && part.page === '1' && part.part === NAME && /^[\d.]+:\d+$/.test(part.version ?? '') && part.text.includes('Total 1,240.00') && part.text.includes('Quarterly report'));
-		check(`${width}: the tools Select, Area, Draw and Ask about this page are there, each with its word`, (await page.getByTestId('ask-pdf-tools').innerText()).replace(/\s+/g, ' ').includes('Select Area Draw') && /Ask about this page/.test(await page.getByTestId('ask-pdf-page').innerText()));
+		check(`${width}: the pill has Select, Area, Pen and Add to chat, and there is no labelled tools row above the page`, (await page.getByTestId('ask-pill').count()) === 1 && (await page.getByTestId('ask-tool-select').count()) === 1 && (await page.getByTestId('ask-tool-draw').count()) === 1 && (await page.getByTestId('ask-picture-whole').count()) === 1 && (await page.getByTestId('ask-pdf-tools').count()) === 0);
 		check(`${width}: no card, no pill before anything is picked`, (await cards().count()) === 0 && (await page.getByTestId('selection-ask').count()) === 0);
 
 		// ---- the PDF's link annotation (page 1, over "Total 1,240.00", to another site): a click on it does nothing at all
@@ -188,8 +188,8 @@ try {
 		// ---- page 2: an Area over "Utilities 310.50"
 		await gotoPdfPage(2);
 		check(`${width}: page 2 shows no marker of page 1 (a marker shows only on its own page)`, (await page.getByTestId('ask-mark').count()) === 0 && (await page.getByTestId('ask-bubble').count()) === 0);
-		await page.getByTestId('ask-pdf-tool-area').click();
-		check(`${width}: Area is pressed and the stage covers the page`, (await page.getByTestId('ask-pdf-tool-area').getAttribute('aria-pressed')) === 'true' && (await page.getByTestId('ask-layer').count()) === 1);
+		await page.getByTestId('ask-tool-area').click();
+		check(`${width}: Area is pressed and the stage covers the page`, (await page.getByTestId('ask-tool-area').getAttribute('aria-pressed')) === 'true' && (await page.getByTestId('ask-layer').count()) === 1);
 		const box2 = await pageBox();
 		// "Utilities 310.50" sits at 400pt from the bottom of a 792pt page, 14pt high: 0.477..0.5 from the top
 		await drag(at(box2, 0.08, 0.47), at(box2, 0.5, 0.515));
@@ -198,7 +198,7 @@ try {
 		check(`${width}: card 2 is "ask-report.pdf · page 2" with the words under the box (the PDF's own text)`, /^ask-report\.pdf · page 2$/.test((await labels())[1]) && /Utilities 310\.50/.test((await lines())[1]));
 		const area2 = await fractions('ask-mark', 2, 'area');
 		check(`${width}: the area is outlined where it was drawn (about 0.08,0.47 to 0.5,0.515: ${area2 ? [area2.x, area2.y, area2.w, area2.h].map((n) => n.toFixed(3)).join(',') : 'missing'})`, area2 !== null && Math.abs(area2.x - 0.08) < 0.03 && Math.abs(area2.y - 0.47) < 0.03 && Math.abs(area2.w - 0.42) < 0.04);
-		await page.getByTestId('ask-pdf-tool-select').click();
+		await page.getByTestId('ask-tool-select').click();
 		const widthB = (await pageBox()).width;
 		await page.getByTestId('markup-zoom-out').click();
 		await page.waitForFunction((w0) => document.querySelector('[data-testid=pdf-page]').getBoundingClientRect().width < w0 * 0.8, widthB, { timeout: 10000 });
@@ -209,7 +209,7 @@ try {
 		// ---- page 3: a scan (no text): Ask about this page; the hint says so
 		await gotoPdfPage(3);
 		check(`${width}: page 3 has no text, and the panel says so in one line`, (await page.getByTestId('ask-pdf-no-text').count()) === 1);
-		await page.getByTestId('ask-pdf-page').click();
+		await page.getByTestId('ask-picture-whole').click();
 		await waitCards(3);
 		await commentOn('what is this grey block');
 		check(`${width}: card 3 is the whole page 3: a picture and no words ("Picture of the page")`, /^ask-report\.pdf · page 3$/.test((await labels())[2]) && (await lines())[2] === 'Picture of the page');
@@ -217,7 +217,7 @@ try {
 
 		// ---- a drawing on page 2, added with the button
 		await gotoPdfPage(2);
-		await page.getByTestId('ask-pdf-tool-draw').click();
+		await page.getByTestId('ask-tool-draw').click();
 		const box2d = await pageBox();
 		const a = at(box2d, 0.2, 0.75);
 		await page.mouse.move(a.x, a.y);
@@ -225,18 +225,18 @@ try {
 		await page.mouse.move(a.x + 60, a.y + 20, { steps: 6 });
 		await page.mouse.move(a.x + 120, a.y - 10, { steps: 6 });
 		await page.mouse.up();
-		await page.getByTestId('ask-pdf-add-drawing').waitFor({ timeout: 5000 });
-		check(`${width}: Add drawing and Clear show while there are strokes, and no card is made before Add`, (await page.getByTestId('ask-pdf-clear-drawing').count()) === 1 && (await cards().count()) === 3);
-		await page.getByTestId('ask-pdf-add-drawing').click();
+		await page.getByTestId('ask-draw-add').waitFor({ timeout: 5000 });
+		check(`${width}: Add to chat and the bin are on while there are strokes, and no card is made before Add`, (await page.getByTestId('ask-bin').count()) === 1 && (await cards().count()) === 3);
+		await page.getByTestId('ask-draw-add').click();
 		await waitCards(4);
 		await commentOn('why is this circled');
 		check(`${width}: card 4 is a drawing on page 2, as a picture (${(await labels())[3]} | ${(await lines())[3]})`, /^ask-report\.pdf · page 2$/.test((await labels())[3]) && (await lines())[3] === 'Drawing' && (await page.getByTestId('ask-layer').count()) === 1);
-		await page.getByTestId('ask-pdf-tool-select').click();
+		await page.getByTestId('ask-tool-select').click();
 		check(`${width}: the drawing's pen strokes and number 4 are on page 2`, (await page.locator('[data-mark-stroke]').count()) === 1 && (await page.locator('[data-bubble-n="4"]').count()) === 1);
 
 		// ---- the hostile page 1, asked as a whole page
 		await gotoPdfPage(1);
-		await page.getByTestId('ask-pdf-page').click();
+		await page.getByTestId('ask-picture-whole').click();
 		await waitCards(5);
 		await commentOn('read page 1');
 		check(`${width}: five cards in the order they were made (page 1 words, page 2 area, page 3, page 2 drawing, page 1 whole)`, (await labels()).map((l) => l.replace('ask-report.pdf · ', '')).join() === 'page 1,page 2,page 3,page 2,page 1');
@@ -245,7 +245,7 @@ try {
 		// ---- layout
 		check(`${width}: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
 		if (width <= 768) {
-			const small = await page.evaluate(() => [...document.querySelectorAll('[data-testid^=ask-pdf-tool-], [data-testid=ask-pdf-page], [data-testid=markup-page-prev], [data-testid=markup-page-next], [data-testid=markup-zoom-in], [data-testid=markup-zoom-out], [data-testid=ask-card-open], [data-testid=ask-card-remove], [data-testid=ask-remove-all]')].filter((e) => { const r = e.getBoundingClientRect(); return r.height < 43.5 || (/remove$|zoom|prev|next/.test(e.getAttribute('data-testid')) && r.width < 43.5); }).map((e) => e.getAttribute('data-testid')));
+			const small = await page.evaluate(() => [...document.querySelectorAll('[data-testid^=ask-tool-], [data-testid=ask-picture-whole], [data-testid=markup-page-prev], [data-testid=markup-page-next], [data-testid=markup-zoom-in], [data-testid=markup-zoom-out], [data-testid=ask-card-open], [data-testid=ask-card-remove], [data-testid=ask-remove-all]')].filter((e) => { const r = e.getBoundingClientRect(); return r.height < 43.5 || (/remove$|zoom|prev|next/.test(e.getAttribute('data-testid')) && r.width < 43.5); }).map((e) => e.getAttribute('data-testid')));
 			check(`${width}: every tool, page and zoom button and card control is at least 44px (${small.length} too small ${small.join()})`, small.length === 0);
 		}
 		if (width === 1440) await page.screenshot({ path: path.join(SHOTS, `ask-pdf-${width}-cards.png`) });
@@ -254,7 +254,7 @@ try {
 		// ---- keyboard only: Area with the crosshair on page 2
 		if (width === 1440) {
 			await gotoPdfPage(2);
-			await page.getByTestId('ask-pdf-tool-area').click();
+			await page.getByTestId('ask-tool-area').click();
 			await page.getByTestId('ask-layer').focus();
 			await page.keyboard.press('Enter');
 			for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
@@ -267,7 +267,7 @@ try {
 			check(`${width}: Area from the keyboard alone (Enter, arrows, Enter) adds card 6 on page 2`, /page 2$/.test((await labels())[5]));
 			await page.getByTestId('ask-card-remove').nth(5).click();
 			await waitCards(5);
-			await page.getByTestId('ask-pdf-tool-select').click();
+			await page.getByTestId('ask-tool-select').click();
 		}
 
 		// ---- the model is called only on Send
@@ -311,7 +311,7 @@ try {
 		await openPdf('flood.pdf');
 		await page.getByTestId('ask-pdf-no-text').waitFor({ timeout: 15000 });
 		const spans = await page.getByTestId('pdf-text').evaluate((el) => el.querySelectorAll('span').length);
-		check(`1440: a page of 20,200 text runs builds no text layer (${spans} spans) and says "too much text"; Ask about this page still works`, spans === 0 && /too much text/.test(await page.getByTestId('ask-pdf-no-text').innerText()) && !(await page.getByTestId('ask-pdf-page').isDisabled()));
+		check(`1440: a page of 20,200 text runs builds no text layer (${spans} spans) and says "too much text"; Ask about this page still works`, spans === 0 && /too much text/.test(await page.getByTestId('ask-pdf-no-text').innerText()) && !(await page.getByTestId('ask-picture-whole').isDisabled()));
 	}
 
 	// ---- 390: a phone has no side panel; cards added at 1440 still show, scroll sideways and open as a sheet
@@ -322,14 +322,14 @@ try {
 		await drag({ x: t.x + 1, y: t.y + t.height / 2 }, { x: t.x + t.width - 1, y: t.y + t.height / 2 });
 		await page.getByTestId('selection-ask').click();
 		await commentOn('from the desktop');
-		await page.getByTestId('ask-pdf-page').click();
+		await page.getByTestId('ask-picture-whole').click();
 		await waitCards(2);
 		await page.keyboard.press('Escape');
 		await noComment();
 		await setViewport(app, page, 390, 844, 800);
 		if (await page.getByTestId('app-main').evaluate((el) => getComputedStyle(el).pointerEvents === 'none' || el.className.includes('pointer-events-none'))) await page.keyboard.press('Meta+KeyB');
 		await page.waitForTimeout(600);
-		check('390: a phone has no side panel, no PDF tools and no pill', (await page.getByTestId('side-panel').count()) === 0 && (await page.getByTestId('ask-pdf-tools').count()) === 0 && (await page.getByTestId('selection-ask').count()) === 0);
+		check('390: a phone has no side panel, no PDF tools and no pill', (await page.getByTestId('side-panel').count()) === 0 && (await page.getByTestId('ask-pill').count()) === 0 && (await page.getByTestId('selection-ask').count()) === 0);
 		check('390: the 2 cards are above the message box, and the picture card says "page 1"', (await cards().count()) === 2 && /page 1$/.test((await labels())[1]));
 		check(`390: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
 		const small = await page.evaluate(() => [...document.querySelectorAll('[data-testid=ask-card-open], [data-testid=ask-card-remove], [data-testid=ask-remove-all]')].filter((e) => { const r = e.getBoundingClientRect(); return r.height < 43.5 || (e.getAttribute('data-testid') === 'ask-card-remove' && r.width < 43.5); }).length);
