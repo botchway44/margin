@@ -9,9 +9,9 @@ import { LABELS } from '#lib/utils/ask/place.ts';
 import { limitStrokes } from '#lib/utils/picture/crop.ts';
 import { cpSlice, sanitizePinText } from '#lib/utils/pins-block.ts';
 
-/** Which picture something came from: an image file, a picture of a hidden browser's page, or an image attached in a chat and opened in the panel. */
+/** Which picture something came from: an image file, a picture of a browser's page (the hidden one, or a window's), or an image attached in a chat and opened in the panel. */
 export interface PictureSurface {
-	from: 'image' | 'hidden-web' | 'attachment';
+	from: 'image' | 'hidden-web' | 'web' | 'attachment';
 	/** the file name or page title */
 	title: string;
 	/** the file path, the page address, or '' */

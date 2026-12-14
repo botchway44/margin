@@ -1,0 +1,75 @@
+/**
+ * Opens a picture to ask about it (docs/plans/select-and-ask.md 3.6): fetched ONCE, looked at BEFORE it is decoded (utils/picture/image-header.ts), and handed to
+ * the page as an object URL of its own origin. Area and Draw cut from the very picture the person is looking at, never from a second fetch, and a canvas
+ * made from it is never tainted. A picture too big, with too many pixels, or not a picture is refused with a reason and nothing is decoded.
+ */
+import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
+import { checkPicture, type PictureInfo, type PictureRefusal } from '#lib/utils/picture/image-header.ts';
+
+export interface LoadedPicture {
+	/** an object URL of the picture's own bytes: show this and cut from this. Revoke it when the picture is closed. */
+	url: string;
+	info: PictureInfo;
+	animated: boolean;
+}
+
+export type LoadResult = { ok: true; picture: LoadedPicture } | { ok: false; reason: PictureRefusal | 'failed' };
+
+export interface LoadOptions {
+	/** for tests */
+	fetcher?: typeof fetch;
+}
+
+const HEAD_BYTES = 1_000_000;
+const FETCH_MS = 20_000;
+
+/** A data address is read in place; its length is checked first (base64 is 4 characters for 3 bytes), so a huge one is never decoded. */
+function blobOfDataUrl(url: string): Blob | null {
+	const comma = url.indexOf(',');
+
+	if (comma < 0) return null;
+
+	const head = url.slice(5, comma);
+	const base64 = head.includes(';base64');
+	const rest = url.length - comma - 1;
+
+	if ((base64 ? (rest * 3) / 4 : rest) > ASK_PICTURE.MAX_SOURCE_BYTES) return new Blob([new Uint8Array(ASK_PICTURE.MAX_SOURCE_BYTES + 1)]);
+
+	try {
+		const bytes = base64 ? Uint8Array.from(atob(url.slice(comma + 1)), (c) => c.charCodeAt(0)) : new TextEncoder().encode(decodeURIComponent(url.slice(comma + 1)));
+
+		return new Blob([bytes], { type: head.split(';')[0] });
+	} catch {
+		return null;
+	}
+}
+
+export async function loadPicture(url: string, options: LoadOptions = {}): Promise<LoadResult> {
+	let blob: Blob | null;
+
+	if (url.startsWith('data:')) {
+		blob = blobOfDataUrl(url);
+	} else {
+		try {
+			const response = await (options.fetcher ?? fetch)(url, { signal: AbortSignal.timeout(FETCH_MS) });
+
+			if (!response.ok) return { ok: false, reason: 'failed' };
+
+			// a file that says it is over the cap is refused before its body is read
+			if (Number(response.headers.get('content-length')) > ASK_PICTURE.MAX_SOURCE_BYTES) return { ok: false, reason: 'too-big' };
+
+			blob = await response.blob();
+		} catch {
+			return { ok: false, reason: 'failed' };
+		}
+	}
+
+	if (!blob) return { ok: false, reason: 'unreadable' };
+
+	const head = new Uint8Array(await blob.slice(0, HEAD_BYTES).arrayBuffer());
+	const verdict = checkPicture(head, blob.size);
+
+	if (!verdict.ok) return verdict;
+
+	return { ok: true, picture: { animated: verdict.info.animated, info: verdict.info, url: URL.createObjectURL(blob) } };
+}

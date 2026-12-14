@@ -98,21 +98,20 @@ function webp(b: Uint8Array): PictureInfo | null {
 
 /** What a picture file says it is, from its first bytes; null when it is not a picture this reads (or its size is 0). */
 export function readPictureInfo(head: Uint8Array): PictureInfo | null {
-	let info: PictureInfo | null = null;
+	const sized = (info: PictureInfo | null) => (info && info.width > 0 && info.height > 0 ? info : null);
 
-	if (head.length >= 8 && head[0] === 0x89 && ascii(head, 1, 'PNG')) info = png(head);
-	else if (head.length >= 4 && head[0] === 0xff && head[1] === 0xd8) info = jpeg(head);
-	else if (ascii(head, 0, 'GIF8')) info = gif(head);
-	else if (ascii(head, 0, 'RIFF') && ascii(head, 8, 'WEBP')) info = webp(head);
-	else {
-		const start = new TextDecoder().decode(head.slice(0, 600)).replace(/^﻿/, '').trimStart();
+	if (head.length >= 8 && head[0] === 0x89 && ascii(head, 1, 'PNG')) return sized(png(head));
 
-		if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>/]/i.test(start)) return { animated: false, height: 0, type: 'svg', width: 0 };
+	if (head.length >= 4 && head[0] === 0xff && head[1] === 0xd8) return sized(jpeg(head));
 
-		return null;
-	}
+	if (ascii(head, 0, 'GIF8')) return sized(gif(head));
 
-	return info && info.width > 0 && info.height > 0 ? info : null;
+	if (ascii(head, 0, 'RIFF') && ascii(head, 8, 'WEBP')) return sized(webp(head));
+
+	// the decoder drops a byte-order mark by itself
+	const start = new TextDecoder().decode(head.slice(0, 600)).trimStart();
+
+	return /^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>/]/i.test(start) ? { animated: false, height: 0, type: 'svg', width: 0 } : null;
 }
 
 /** The caps, before any decode: file size, then pixels (the count and the longest side). `size` is the whole file's bytes; `head` its first bytes. */

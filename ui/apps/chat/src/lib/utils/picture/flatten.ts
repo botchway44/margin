@@ -12,7 +12,7 @@ export interface Flattened {
 	scaled: boolean;
 }
 
-function draw(ctx: CanvasRenderingContext2D, p: Primitive, u: number): void {
+export function draw(ctx: CanvasRenderingContext2D, p: Primitive, u: number): void {
 	ctx.lineJoin = 'round';
 	ctx.lineCap = 'round';
 

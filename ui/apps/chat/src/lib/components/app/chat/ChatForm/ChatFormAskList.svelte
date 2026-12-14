@@ -9,6 +9,7 @@
 	import { ScrollCarousel } from '#lib/components/app/index.ts';
 	import { ScrollCarouselVariant } from '#lib/enums/index.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
+	import { modelsStore } from '#lib/stores/index.ts';
 	import { askTokens } from '#lib/utils/ask/list.ts';
 	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { page } from '$app/state';
@@ -25,6 +26,14 @@
 	const items = $derived(askStore.items(key));
 	const tokens = $derived(Math.round(askTokens(items) / 10) * 10);
 	let list = $state<HTMLElement>();
+	// whether the model can see pictures: false only when it is known (an unknown model is treated as able, as the request is built)
+	const vision = $derived.by(() => {
+		void modelsStore.props.cacheVersion;
+		const id = modelsStore.activeModelId;
+		const modalities = id ? modelsStore.props.getModelModalities(id) : null;
+
+		return modalities ? modalities.vision : undefined;
+	});
 
 	// a card just added opens its comment at once
 	$effect(() => {
@@ -129,6 +138,7 @@
 							onremove={() => removeOne(item.id)}
 							open={askStore.opened === item.id}
 							total={items.length}
+							{vision}
 						/>
 					</div>
 				{/each}

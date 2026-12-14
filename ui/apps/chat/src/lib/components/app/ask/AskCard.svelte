@@ -25,13 +25,15 @@
 		onmove?: (to: number) => void;
 		onremove?: () => void;
 		onhover?: (on: boolean) => void;
+		/** false when the model cannot see pictures (the detail says only the words go); undefined when that is not known or not asked */
+		vision?: boolean;
 	}
 
-	let { item, n, oncomment, onhover, onmove, onopen, onremove, open, readonly = false, total }: Props = $props();
+	let { item, n, oncomment, onhover, onmove, onopen, onremove, open, readonly = false, total, vision }: Props = $props();
 
 	const place = $derived(placeText({ ...item.at, heading: undefined }));
 	const label = $derived(`${item.source.title}${place ? ` · ${place}` : ''}`);
-	const line = $derived(item.quote ? item.quote.replace(/\s+/g, ' ').trim() : item.kind === 'drawing' ? 'Drawing' : item.kind === 'page' ? 'Picture of the page' : 'Picture of an area');
+	const line = $derived(item.quote ? item.quote.replace(/\s+/g, ' ').trim() : item.kind === 'drawing' ? 'Drawing' : item.kind === 'page' ? 'Picture of the page' : item.kind === 'file' ? 'The whole picture' : 'Picture of an area');
 	const spoken = $derived(`Selected ${n} of ${total}: ${item.source.title}${place ? `, ${place}` : ''}, "${line.slice(0, 80)}"${item.comment ? ', with a comment' : ''}`);
 
 	function onkeydown(e: KeyboardEvent) {
@@ -80,7 +82,7 @@
 
 				<Drawer.Description class="sr-only">Its words, where it came from and your comment.</Drawer.Description>
 
-				<AskCardDetail {item} {n} {oncomment} onclose={() => onopen(false)} {onmove} {onremove} {readonly} {total} />
+				<AskCardDetail {item} {n} {oncomment} onclose={() => onopen(false)} {onmove} {onremove} {readonly} {total} {vision} />
 			</Drawer.Content>
 		</Drawer.Root>
 	{:else}
@@ -90,7 +92,7 @@
 			</Popover.Trigger>
 
 			<Popover.Content align="start" class="w-[min(24rem,calc(100vw-1rem))] bg-popover" data-testid="ask-popover" side="top">
-				<AskCardDetail {item} {n} {oncomment} onclose={() => onopen(false)} {onmove} {onremove} {readonly} {total} />
+				<AskCardDetail {item} {n} {oncomment} onclose={() => onopen(false)} {onmove} {onremove} {readonly} {total} {vision} />
 			</Popover.Content>
 		</Popover.Root>
 	{/if}

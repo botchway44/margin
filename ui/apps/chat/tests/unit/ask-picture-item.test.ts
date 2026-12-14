@@ -3,7 +3,7 @@ import { ASK_LIMITS } from '#lib/constants/ask.constants.ts';
 import { buildAskParts, extraOfItem } from '#lib/services/ask-parts.ts';
 import type { AskItem } from '#lib/types/index.ts';
 import { addItem, pictureCount } from '#lib/utils/ask/list.ts';
-import { itemFromArea, itemFromDrawing, itemFromWhole, sameSurface, type PictureSurface } from '#lib/utils/ask/picture-item.ts';
+import { itemFromArea, itemFromDrawing, itemFromWhole, type PictureSurface,sameSurface } from '#lib/utils/ask/picture-item.ts';
 import { describe, expect, it } from 'vitest';
 
 const surface: PictureSurface = { from: 'image', title: 'floor-plan.png', where: '/work/floor-plan.png' };
@@ -63,7 +63,7 @@ describe('the list stops a seventh picture and says so in words', () => {
 
 		expect(pictureCount(items)).toBe(6);
 		expect(addItem(items, area('p6'))).toEqual({ ok: false, reason: 'pictures' });
-		expect(addItem(items, { ...area('w'), picture: undefined, quote: 'words', kind: 'words' }).ok).toBe(true);
+		expect(addItem(items, { ...area('w'), kind: 'words', picture: undefined, quote: 'words' }).ok).toBe(true);
 	});
 });
 

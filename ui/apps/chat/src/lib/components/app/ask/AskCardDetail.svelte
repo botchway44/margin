@@ -26,9 +26,11 @@
 		onremove?: () => void;
 		/** Enter in the comment, or a click on Done: closes the detail and keeps the card */
 		onclose: () => void;
+		/** false when the model cannot see pictures: the picture does not go, only the words */
+		vision?: boolean;
 	}
 
-	let { item, n, onclose, oncomment, onmove, onremove, readonly = false, total }: Props = $props();
+	let { item, n, onclose, oncomment, onmove, onremove, readonly = false, total, vision }: Props = $props();
 
 	const place = $derived(placeText(item.at));
 	const canShow = $derived(item.source.from === 'file' && Boolean(item.source.where));
@@ -56,7 +58,11 @@
 	{/if}
 
 	{#if item.picture}
-		<img alt="What you selected" class="max-h-48 rounded-md border border-border object-contain" src={item.picture.url} />
+		<img alt="What you selected" class="max-h-48 rounded-md border border-border object-contain" data-testid="ask-detail-picture" src={item.picture.url} />
+
+		{#if vision === false}
+			<p class="text-caption text-muted-foreground" data-testid="ask-detail-no-vision">This model can't see pictures. Only the words go.</p>
+		{/if}
 	{/if}
 
 	{#if readonly}
