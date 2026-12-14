@@ -187,21 +187,57 @@ describe('markers', () => {
 
 		render(AskStageHarness, { log, markers, mode: 'select' });
 		const r = await frame();
-		const box = document.querySelector<HTMLElement>('[data-marker="a"]')?.getBoundingClientRect();
+		const box = document.querySelector<HTMLElement>('[data-mark="a"]')?.getBoundingClientRect();
 
 		expect(box?.left).toBeCloseTo(r.left + 40, 0);
 		expect(box?.top).toBeCloseTo(r.top + 40, 0);
 		expect(box?.width).toBeCloseTo(100, 0);
-		expect(document.querySelector('[data-marker-stroke="b"]')).not.toBeNull();
-		expect(document.querySelectorAll('[data-testid=ask-marker]').length).toBe(2);
-		await page.getByRole('button', { name: 'Selected 2. Open its comment.' }).click();
+		expect(document.querySelector('[data-mark-stroke="b"]')).not.toBeNull();
+		expect(document.querySelectorAll('[data-testid=ask-bubble]').length).toBe(2);
+		await page.getByRole('button', { name: 'Comment on selected thing 2 of 2' }).click();
 		expect(log.opened).toEqual(['b']);
+	});
+
+	it('an area is one dashed blue box with a light fill; a drawing is solid strokes plus a dashed box with NO fill (what is sent)', async () => {
+		render(AskStageHarness, { log: fresh(), markers, mode: 'select' });
+		await frame();
+		const area = getComputedStyle(document.querySelector<HTMLElement>('[data-mark="a"]') as HTMLElement);
+		const cut = getComputedStyle(document.querySelector<HTMLElement>('[data-mark="b"]') as HTMLElement);
+
+		expect(area.borderTopStyle).toBe('dashed');
+		expect(area.backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+		expect(cut.borderTopStyle).toBe('dashed');
+		expect(cut.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+	});
+
+	it('a hot mark is outlined solid and the bubble sits at the right edge of the picture, level with the top of its mark', async () => {
+		render(AskStageHarness, { hot: 'a', log: fresh(), markers, mode: 'select' });
+		const r = await frame();
+		const bubble = document.querySelector<HTMLElement>('[data-bubble-of="a"]')?.getBoundingClientRect();
+
+		expect(getComputedStyle(document.querySelector<HTMLElement>('[data-mark="a"]') as HTMLElement).borderTopStyle).toBe('solid');
+		expect(r.right - (bubble?.right ?? 0)).toBeLessThan(8);
+		expect(bubble?.top).toBeCloseTo(r.top + 40, 0);
+	});
+
+	it('bubbles whose marks start close together are stacked so none covers another', async () => {
+		const close = [
+			{ box: { h: 0.2, w: 0.2, x: 0.1, y: 0.2 }, id: 'p', n: 1 },
+			{ box: { h: 0.2, w: 0.2, x: 0.5, y: 0.21 }, id: 'q', n: 2 }
+		];
+
+		render(AskStageHarness, { log: fresh(), markers: close, mode: 'select' });
+		await frame();
+		const a = document.querySelector<HTMLElement>('[data-bubble-of="p"]')?.getBoundingClientRect();
+		const b = document.querySelector<HTMLElement>('[data-bubble-of="q"]')?.getBoundingClientRect();
+
+		expect((b?.top ?? 0) - (a?.bottom ?? 0)).toBeGreaterThanOrEqual(0);
 	});
 
 	it('the number is a target of at least 44 pixels (the button and the space around it that takes the press)', async () => {
 		render(AskStageHarness, { log: fresh(), markers, mode: 'select' });
 		await frame();
-		const button = document.querySelector<HTMLElement>('[data-testid=ask-marker]') as HTMLElement;
+		const button = document.querySelector<HTMLElement>('[data-testid=ask-bubble]') as HTMLElement;
 		const rect = button.getBoundingClientRect();
 		const after = getComputedStyle(button, '::before');
 
@@ -213,7 +249,7 @@ describe('markers', () => {
 		render(AskStageHarness, { log: fresh(), markers, mode: 'area' });
 		await frame();
 
-		expect(document.querySelector<HTMLElement>('[data-testid=ask-marker]')?.className).toContain('invisible');
+		expect(document.querySelector<HTMLElement>('[data-testid=ask-bubble]')?.className).toContain('invisible');
 	});
 });
 

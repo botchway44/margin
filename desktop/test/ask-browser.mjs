@@ -268,7 +268,7 @@ try {
 		await page.mouse.up();
 		await waitCards(nCards + 1);
 		await commentOn('is this box right');
-		check(`${width}: the area made card ${nCards + 1} with the page's words under the box: exactly "${TOTAL}" (got ${JSON.stringify((await lines())[nCards])}), as a picture too`, (await lines())[nCards] === `“${TOTAL}”` && (await labels())[nCards] === 'Quarterly report' && (await page.getByTestId('ask-marker-box').count()) === 1);
+		check(`${width}: the area made card ${nCards + 1} with the page's words under the box: exactly "${TOTAL}" (got ${JSON.stringify((await lines())[nCards])}), as a picture too`, (await lines())[nCards] === `“${TOTAL}”` && (await labels())[nCards] === 'Quarterly report' && (await page.locator('[data-testid=ask-mark][data-kind=area]').count()) === 1);
 		await page.screenshot({ path: path.join(SHOTS, `ask-browser-${width}-area.png`) });
 		check(`${width}: no horizontal overflow on the page (${await overflow()}px)`, (await overflow()) <= 0);
 
