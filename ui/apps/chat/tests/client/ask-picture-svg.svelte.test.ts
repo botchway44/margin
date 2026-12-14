@@ -219,3 +219,31 @@ describe('a style element is read the way the browser builds its stylesheet (its
 		expect(check(deep, 100_000)).toEqual({ ok: false, reason: 'too-complex' });
 	});
 });
+
+describe('an event handler attribute never rides along (the picture is a same-origin blob: if it is opened on its own, a handler would run)', () => {
+	it.each([
+		['onload on the root', `<svg ${NS} width="20" height="20" onload="document.title=location.origin"/>`],
+		['onmouseover on a rect', `<svg ${NS} width="20" height="20"><rect width="20" height="20" onmouseover="alert(1)"/></svg>`],
+		['ONLOAD in capitals', `<svg ${NS} width="20" height="20" ONLOAD="alert(1)"/>`],
+		['a namespaced x:onload', `<svg ${NS} xmlns:x="urn:x" width="20" height="20" x:onload="alert(1)"/>`],
+		['onclick on a group', `<svg ${NS} width="20" height="20"><g onclick="alert(1)"/></svg>`],
+		['onfocusin', `<svg ${NS} width="20" height="20"><a href="#x" onfocusin="alert(1)"/></svg>`]
+	])('refuses %s', (_name, svg) => {
+		expect(check(svg)).toEqual(unsafe);
+	});
+
+	it('an ordinary SVG with normal attributes (including names that only contain "on") still opens', () => {
+		expect(check(`<svg ${NS} width="20" height="20" viewBox="0 0 20 20"><g id="a" class="b" transform="translate(1 1)"><rect x="1" y="1" width="5" height="5" fill="#f00" stroke-width="1" opacity="0.5"/><text x="1" y="9" font-size="4" text-anchor="start" direction="ltr">hi</text><path d="M0 0h5" stroke-linecap="round"/></g></svg>`)).toMatchObject({ ok: true });
+	});
+
+	it('the re-written picture holds no handler either', async () => {
+		const loaded = await loadPicture(`data:image/svg+xml;base64,${btoa(`<svg ${NS} width="20" height="20"><rect width="20" height="20" fill="#f00"/></svg>`)}`);
+
+		expect(loaded.ok).toBe(true);
+
+		if (loaded.ok) {
+			expect(await (await fetch(loaded.picture.url)).text()).not.toMatch(/\son[a-z]+=/i);
+			URL.revokeObjectURL(loaded.picture.url);
+		}
+	});
+});

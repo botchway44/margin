@@ -5,9 +5,9 @@
  * `ur<![CDATA[l(`, `u\72l(` all mean what they look like once decoded).
  *
  * Refused (the whole SVG): a parse error, a root that is not an svg in the SVG namespace, any element outside the list (image, feImage, foreignObject,
- * script, set, animate*, any processing instruction (an xml-stylesheet pulls CSS in), any element of a namespace that is not an editor's own, even inside metadata), an href that is not `#...`, any `data:`, any `url(` that
- * is not `url(#...)`, image-set() and the other CSS functions that fetch, a backslash (a CSS escape) or an `@` rule in a style, and a size set by style.
- * Text inside <text>, <title> and <desc> is drawn or ignored, never read as an address, so it is not searched.
+ * script, set, animate*), any processing instruction (an xml-stylesheet pulls CSS in), any element of a namespace that is not an editor's own (even inside
+ * metadata), any event-handler attribute (a name starting with `on`), an href that is not `#...`, any `data:`, any `url(` that is not `url(#...)`, image-set() and the other CSS functions that fetch, a backslash (a CSS escape) or an `@` rule in a style, and a size set by style.
+ * Text inside <text>, <title> and <desc> is drawn or ignored, never read as an address, so it is not searched. Attribute NAMES are only checked for handlers (`on...`); a full allow-list of attribute names is a follow-up (see docs/plans/select-and-ask.md).
  */
 import type { PictureInfo } from '#lib/utils/picture/image-header.ts';
 
@@ -67,7 +67,7 @@ function cssIsPlain(css: string, editors = false): boolean {
 
 /** One attribute value, decoded: an address is only ever `#...`, nothing is `data:`, CSS is plain. */
 function valueIsPlain(name: string, value: string, editors: boolean): boolean {
-	// a word boundary: "metadata: 5" is words, "data:", "Data :" and "a-data:" are not (an encoded one has been decoded by the parser already)
+	// a word boundary: "metadata: 5" is words, "data:", "Data :" and "a-data:" are not (an encoded one has been decoded by the parser already). A spelling split by a tab or newline (`da&#9;ta:`) is not caught here, which is harmless: every address position is already refused unless it is `#...`, so no data address can be used anywhere.
 	if (/\bdata\s*:/i.test(value)) return false;
 
 	if (name === 'href' && !value.trim().startsWith('#')) return false;
@@ -132,6 +132,9 @@ export function readSvg(text: string): PictureInfo | null {
 
 		for (const attr of el.attributes) {
 			if (attr.name === 'xmlns' || attr.name.startsWith('xmlns:')) continue;
+
+			// an event handler (onload, onmouseover, in any namespace or case) would run if the picture were ever opened on its own
+			if (/^on/i.test(attr.localName)) return UNSAFE;
 
 			if (!valueIsPlain(attr.localName, attr.value, attr.namespaceURI !== null && EDITOR_NS.includes(attr.namespaceURI))) return UNSAFE;
 		}

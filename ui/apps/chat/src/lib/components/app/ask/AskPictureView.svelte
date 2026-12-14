@@ -202,6 +202,7 @@
 					data-testid={imgTestid}
 					draggable="false"
 					onclick={onpicture}
+					oncontextmenu={(event) => event.preventDefault()}
 					onerror={() => refuse(FAILED_TEXT)}
 					onload={shown}
 					src={loaded.url}

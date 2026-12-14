@@ -58,7 +58,7 @@
 	{/if}
 
 	{#if item.picture}
-		<img alt="What you selected" class="max-h-48 rounded-md border border-border object-contain" data-testid="ask-detail-picture" src={item.picture.url} />
+		<img alt="What you selected" class="max-h-48 rounded-md border border-border object-contain" data-testid="ask-detail-picture" oncontextmenu={(event) => event.preventDefault()} src={item.picture.url} />
 
 		{#if vision === false}
 			<p class="text-caption text-muted-foreground" data-testid="ask-detail-no-vision">This model can't see pictures. Only the words go.</p>
