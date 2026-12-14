@@ -10,11 +10,13 @@
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
+	import { modelsDownloads } from '#lib/stores/models-downloads.svelte.ts';
 	import { modelsInstalled as store } from '#lib/stores/models-installed.svelte.ts';
+	import { isBeingDownloaded } from '#lib/utils/models-downloads.ts';
 	import UseModelButton from '#lib/components/app/models/switch/UseModelButton.svelte';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { autoAskFromHash, USE_IN_USE_WORDS, USE_UNCHECKED_WORDS } from '#lib/utils/model-switch.ts';
-	import { DELETE_ACTIVE_WORDS, DELETE_NEXT_WORDS, deletedWords, deleteConfirmWords, extrasWords, fitWords, IN_USE_WORDS, isActive, modelLine, sizeText, sourceWords } from '#lib/utils/models-installed.ts';
+	import { DELETE_ACTIVE_WORDS, DELETE_DOWNLOADING_WORDS, DELETE_NEXT_WORDS, deletedWords, deleteConfirmWords, extrasWords, fitWords, IN_USE_WORDS, isActive, modelLine, sizeText, sourceWords } from '#lib/utils/models-installed.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
@@ -27,6 +29,7 @@
 	const next = $derived(model ? model.next && !inUse : false);
 	const current = $derived(store.data?.installed.find((m) => m.id === store.data?.active?.id)?.label ?? store.data?.active?.model ?? 'the current model');
 	const useReason = $derived(inUse ? USE_IN_USE_WORDS : model && model.source === 'catalog' && !model.verified ? USE_UNCHECKED_WORDS : '');
+	const downloading = $derived(isBeingDownloaded(modelsDownloads.items, id));
 	const extras = $derived(model ? extrasWords(model) : []);
 	const gate = createLoadGate(() => ({ count: store.data ? 1 : 0, failed: store.loadError !== '', loaded: store.loaded }));
 
@@ -36,6 +39,9 @@
 	onMount(() => {
 		store.note = '';
 		void store.refresh();
+		modelsDownloads.start(); // a model that is being downloaded again cannot be deleted: the page knows before it asks
+
+		return () => modelsDownloads.stop();
 	});
 
 	async function remove() {
@@ -102,9 +108,9 @@
 		<UseModelButton {autoAsk} band={model.band ?? undefined} {current} id={model.id} label={model.label} reason={useReason} />
 
 		<div class="flex flex-col items-start gap-2">
-			<ActionButton busy={store.deleting} busyLabel="Deleting..." class="text-destructive" data-testid="model-delete" disabled={inUse || next || store.deleting} onclick={() => (confirming = true)} variant="ghost" verb="Delete" />
+			<ActionButton busy={store.deleting} busyLabel="Deleting..." class="text-destructive" data-testid="model-delete" disabled={inUse || next || downloading || store.deleting} onclick={() => (confirming = true)} variant="ghost" verb="Delete" />
 
-			{#if inUse || next}<p class="text-body-sm text-muted-foreground" data-testid="model-delete-blocked">{inUse ? DELETE_ACTIVE_WORDS : DELETE_NEXT_WORDS}</p>{/if}
+			{#if inUse || next || downloading}<p class="text-body-sm text-muted-foreground" data-testid="model-delete-blocked">{inUse ? DELETE_ACTIVE_WORDS : next ? DELETE_NEXT_WORDS : DELETE_DOWNLOADING_WORDS}</p>{/if}
 
 			{#if problem}<p class="text-body-sm text-destructive" data-testid="model-delete-problem" role="alert">{problem}</p>{/if}
 		</div>

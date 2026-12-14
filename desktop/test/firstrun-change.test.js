@@ -49,6 +49,17 @@ test('change mode, the picked model: its card shows what it brings and the Tight
 	assert.ok(v.lines.some((l) => /drafter/i.test(l.text) && /picture/i.test(l.text)), JSON.stringify(v.lines));
 });
 
+test('change mode: a finished FIRST-RUN chat item (use true) is not a "ready" screen, even while the summary model downloads or sits paused: the person can choose', () => {
+	const firstRun = (summary) => ({ ...item({ state: 'done', use: true, doneBytes: 7.6e9 }), summary, active: summary && summary.state === 'downloading' ? 'summary' : '' });
+
+	for (const summary of [null, { state: 'downloading', id: 'summary', label: 'Helper', use: true, doneBytes: 1, totalBytes: 5 }, { state: 'paused', id: 'summary', label: 'Helper', use: true, doneBytes: 1, totalBytes: 5 }]) {
+		const r = look(firstRun(summary));
+
+		assert.equal(r.screen, 'suggest', JSON.stringify(summary));
+		assert.deepEqual(r.actions, ['start', 'chooseAnother']);
+	}
+});
+
 test('change mode, the download is done: "ready" with Use this model and Not now; the model is NOT started and nothing is "starting"', () => {
 	const r = look({ ...item({ state: 'done', doneBytes: 7.6e9 }), summary: null, active: '' });
 	assert.equal(r.screen, 'change-ready');
@@ -168,6 +179,10 @@ test('Use this model goes to that model\'s own page (where one question asks), a
 	const { useModelUrl, closesChooser } = require('../firstrun/change-window');
 
 	assert.equal(useModelUrl('http://127.0.0.1:8123', 'medium'), 'http://127.0.0.1:8123/#/models/medium?use=1');
+	const { useModelHash } = require('../firstrun/change-window');
+
+	assert.equal(useModelHash('medium'), '#/models/medium?use=1'); // the chat window changes its hash (no reload: a reply that is streaming is not cut off)
+	for (const bad of ['', '../x', 'a/b', null, 5]) assert.equal(useModelHash(bad), null);
 	for (const bad of ['', '../x', 'a/b', 'a b', '<script>', null, undefined, 5, 'x'.repeat(200)]) assert.equal(useModelUrl('http://127.0.0.1:8123', bad), null, String(bad));
 	assert.equal(closesChooser({ type: 'keyDown', key: 'Escape' }), true);
 	assert.equal(closesChooser({ type: 'keyDown', key: 'a' }), false);

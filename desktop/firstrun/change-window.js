@@ -40,7 +40,10 @@ function useModelUrl(uiUrl, id) {
 	return typeof id === 'string' && SAFE_ID.test(id) ? `${uiUrl}/#/models/${encodeURIComponent(id)}?use=1` : null;
 }
 
+/** The hash route of that model's page with the question asked at once; null for an id that is not a plain model id. The chat window changes its hash: no reload, so a reply that is streaming is not cut off. */
+const useModelHash = (id) => (typeof id === 'string' && SAFE_ID.test(id) ? `#/models/${encodeURIComponent(id)}?use=1` : null);
+
 /** True for the key that closes the chooser. */
 const closesChooser = (input) => input && input.type === 'keyDown' && input.key === 'Escape';
 
-module.exports = { SAFE_ID, SIZE, changeWindowOptions, closesChooser, useModelUrl };
+module.exports = { SAFE_ID, SIZE, changeWindowOptions, closesChooser, useModelHash, useModelUrl };

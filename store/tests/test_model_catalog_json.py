@@ -202,3 +202,12 @@ def test_catalog_matches_the_hugging_face_tree_api() -> None:
         assert not meta.get("gated"), f"{e.id}: {e.repo} is gated now"
         licenses = [t.removeprefix("license:") for t in meta.get("tags", []) if t.startswith("license:")]
         assert licenses == [e.license.lower()], f"{e.id}: Hugging Face now lists the license as {licenses}"
+
+
+def test_every_catalog_file_name_including_drafters_and_vision_files_is_a_safe_file_name() -> None:
+    """A name that is not safe could not be written to server.env (model_env.bind refuses it): a download must never get as far as fetching it."""
+    from chatstore.firstrun_state import safe_name
+
+    for entry in model_catalog.CATALOG:
+        for f in (*entry.files, *(p for p in (entry.drafter, entry.vision) if p is not None)):
+            assert safe_name(f.name), (entry.id, f.name)

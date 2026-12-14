@@ -138,3 +138,8 @@ export function parseCatalogSummary(raw: object | null): CatalogSummary | null {
 
 	return { bytes: s.bytes, id: s.id, label: s.label, state: s.state, words: 'words' in s && typeof s.words === 'string' ? s.words : '' };
 }
+
+/** A download of this model is queued, running, paused or being checked: its files belong to the download, so the store refuses to delete them (models_delete.py). */
+export function isBeingDownloaded(items: DownloadItem[], id: string): boolean {
+	return items.some((i) => i.id === id && ['queued', 'downloading', 'paused', 'checking'].includes(i.state));
+}

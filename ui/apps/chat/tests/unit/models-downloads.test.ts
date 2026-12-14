@@ -67,3 +67,17 @@ describe('the summary model as the catalog route gives it', () => {
 		expect(parseCatalogSummary(null)).toBeNull();
 	});
 });
+
+describe('a model that is being downloaded again cannot be deleted from its page', () => {
+	const item = (over: object) => ({ role: 'chat' as const, id: 'medium', label: 'Gemma 4 12B', state: 'downloading' as const, doneBytes: 1, totalBytes: 2, secondsLeft: null, message: '', use: false, ...over });
+
+	it('holds the model for a queued, running, paused or checking download of that id only', async () => {
+		const { isBeingDownloaded } = await import('#lib/utils/models-downloads.ts');
+
+		for (const state of ['queued', 'downloading', 'paused', 'checking'] as const) expect(isBeingDownloaded([item({ state })], 'medium')).toBe(true);
+		expect(isBeingDownloaded([item({ state: 'done' })], 'medium')).toBe(false);
+		expect(isBeingDownloaded([item({ state: 'failed' })], 'medium')).toBe(false);
+		expect(isBeingDownloaded([item({})], 'other')).toBe(false);
+		expect(isBeingDownloaded([], 'medium')).toBe(false);
+	});
+});

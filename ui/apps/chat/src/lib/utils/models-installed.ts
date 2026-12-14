@@ -172,6 +172,7 @@ export function isActive(model: InstalledModel, active: ActiveModel | null): boo
 export const DELETE_ACTIVE_WORDS = 'This is the model Margin is using. Switch to another one first.';
 
 /** Why Delete is not offered for the model Margin will start next (server.env names it). */
+export const DELETE_DOWNLOADING_WORDS = 'This model is downloading. Cancel the download in Models first.';
 export const DELETE_NEXT_WORDS = 'Margin will start this model the next time it opens. Choose another model first.';
 
 /** The line after a delete: a model that was downloaded frees its space; your own file is never touched, so there is nothing freed to say. */

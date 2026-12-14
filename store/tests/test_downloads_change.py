@@ -18,6 +18,7 @@ import pytest
 
 from chatstore import downloads_guard, model_catalog, models_fit, sourcelog
 from chatstore.db import Store
+from chatstore import downloads_routes
 from chatstore.downloads_api import DownloadBusy, DownloadManager
 from chatstore.firstrun_state import FirstRun
 from chatstore.model_catalog import CatalogEntry, CatalogFile
@@ -219,6 +220,156 @@ def test_a_pending_change_is_looked_at_before_any_file_lock_is_taken(world: Worl
         with pytest.raises(DownloadBusy, match="changing the chat model"):
             call()
     assert not (world.root / "models.json").exists() and (world.root / "server.env").read_text() == before
+
+
+def test_choosing_while_the_summary_model_holds_the_queue_is_refused_in_words(world: World) -> None:
+    """The chooser shows its choices (desktop machine.js) and Download then gets the store's own sentence: it never silently drops the summary download."""
+    world.run_old_model()
+    m = world.manager()
+    m.start_summary("helper")
+    m.pause("summary")
+    with pytest.raises(DownloadBusy, match="already in progress"):
+        m.start("new-model", None, use=False)
+    with pytest.raises(DownloadBusy, match="already in progress"):
+        m.choose_again()
+    assert m.status()["summary"]["state"] == "paused"
+
+
+def test_download_again_after_choose_again_is_not_blocked_by_its_own_name_in_server_env(world: World) -> None:
+    """First run's 'gone' screen: MODEL_FILE still names the model's file, the same id is started again, and the sha256 check decides (it is not 'a file Margin is using')."""
+    m = world.manager()
+    m.start("new-model")
+    assert finish(m)["state"] == "done"
+    (world.models / "new-model.gguf").write_bytes(b"GGUF broken")  # a shard went bad or missing: the file is not what it was
+    m2 = world.manager()
+    assert m2.status()["state"] == "failed"  # "The model file is gone"
+    m2.choose_again()
+    m2.start("new-model")  # use:true: before, the next-start protection refused this with 'A file this model needs has the same name...'
+    status = finish(m2)
+    assert status["state"] == "done" and sha(( world.models / "new-model.gguf").read_bytes()) == sha(world.data["new-model.gguf"])
+
+
+def test_a_model_finished_before_its_extras_were_downloaded_with_it_is_still_finished_after_a_restart(world: World) -> None:
+    m = world.manager()
+    m.start("new-model")
+    assert finish(m)["state"] == "done"
+    for extra in ("mtp-new-model.gguf", "mmproj-new-model.gguf"):  # an install from before S5 never had them
+        (world.models / extra).unlink()
+    assert world.manager().status()["state"] == "done"
+
+
+# ---- every route that writes server.env or links a file is refused (409) while a model change is pending: the real HTTP handlers, not source text ----------------
+
+def _post(m: DownloadManager, action: str, body: dict) -> tuple[int, dict]:
+    return downloads_routes.post(m, action, json.dumps(body).encode())
+
+
+def _pending_file(world: World) -> None:
+    (world.root / "switch.json").write_text(json.dumps({"state": "pending", "from": {"id": "old-model", "keys": {"MODEL_FILE": "old-model.gguf"}}, "to": {"id": "x", "keys": {"MODEL_FILE": "x.gguf"}}}))
+
+
+@pytest.mark.parametrize("how", ["flag", "file"])
+def test_every_download_route_that_writes_server_env_or_links_a_file_is_a_409_while_a_switch_is_pending(world: World, how: str) -> None:
+    world.run_old_model()
+    mine = world.tmp / "mine.gguf"
+    mine.write_bytes(b"GGUF" + b"0" * 60)
+    m = world.manager()
+    paused = world.manager()
+    paused.start("new-model", None, use=False)
+    paused.pause()
+    before = world.env.read_bytes()
+    for manager in (m, paused):
+        if how == "flag":
+            manager.switching = lambda: True
+    if how == "file":
+        _pending_file(world)
+    for manager, action, body in ((m, "start", {"id": "new-model"}), (m, "start", {"id": "new-model", "use": False}), (m, "start-summary", {"id": "helper"}),
+                                  (m, "use-file", {"path": str(mine)}), (paused, "resume", {})):
+        status, answer = _post(manager, action, body)
+        assert status == 409 and "changing the chat model" in answer["error"], (how, action)
+    assert world.env.read_bytes() == before
+
+
+def test_a_model_from_models_never_brings_the_summary_helper_along(world: World) -> None:
+    world.run_old_model()
+    status, body = _post(world.manager(), "start", {"id": "new-model", "summary": "helper", "use": False})
+    assert status == 400 and "does not bring the summary helper" in body["error"]
+    assert world.hf.requests == [] and "SUMMARY_FILE" not in world.env.read_text()
+
+
+def test_the_summary_model_is_refused_below_16_gb_like_the_page_that_shows_the_button(world: World) -> None:
+    world.run_old_model()
+    world.ram = 8 * GIB
+    status, body = _post(world.manager(), "start-summary", {"id": "helper"})
+    assert status == 400 and "16 GB" in body["error"] and world.hf.requests == []
+
+
+# ---- the running model is pinned before a download lands beside it (run.sh would otherwise search and could pick the new file) --------------------------------
+
+def run_found_model(world: World, drafter: bool = False) -> None:
+    """A model found by run.sh's search: it is in models/, server.env names no MODEL_FILE, and active-model.json says how it was picked."""
+    world.models.mkdir(parents=True, exist_ok=True)
+    (world.models / "old-model.gguf").write_bytes(world.data["old-model.gguf"])
+    world.env.write_text("CONTEXT=8192\n")
+    record = {"model": str(world.models / "old-model.gguf"), "modelSource": "search", "drafter": None, "vision": None}
+    if drafter:
+        (world.models / "mtp-old-model.gguf").write_bytes(b"GGUF" + b"0" * 60)
+        record["drafter"] = str(world.models / "mtp-old-model.gguf")
+    (world.root / "active-model.json").write_text(json.dumps(record))
+
+
+def test_a_found_model_is_pinned_by_name_before_a_download_lands_beside_it(world: World) -> None:
+    run_found_model(world, drafter=True)
+    m = world.manager()
+    m.start("new-model", None, use=False)
+    assert finish(m)["state"] == "done"
+    pinned = dict(line.split("=", 1) for line in world.env.read_text().split())
+    assert pinned == {"CONTEXT": "8192", "MODEL_FILE": "old-model.gguf", "MTP_FILE": "mtp-old-model.gguf"}  # the new files are NOT what the next start loads
+
+
+def test_nothing_is_pinned_when_server_env_already_names_the_model(world: World) -> None:
+    world.run_old_model()
+    before = world.env.read_bytes()
+    m = world.manager()
+    m.start("new-model", None, use=False)
+    finish(m)
+    assert world.env.read_bytes() == before
+
+
+def test_nothing_is_pinned_when_no_model_is_running(world: World) -> None:
+    m = world.manager()
+    m.start("new-model", None, use=False)
+    finish(m)
+    assert not world.env.exists()
+
+
+def test_nothing_is_pinned_for_the_old_lm_studio_path_or_a_model_set_by_the_environment(world: World) -> None:
+    run_found_model(world)
+    for source in ("legacy", "env"):
+        (world.root / "active-model.json").write_text(json.dumps({"model": "/somewhere/else/Qwen4-00001-of-00003.gguf", "modelSource": source}))
+        world.env.write_text("CONTEXT=8192\n")
+        before = world.env.read_bytes()
+        m = world.manager()
+        m.start("new-model", None, use=False)
+        finish(m)
+        assert world.env.read_bytes() == before
+        for leftover in ("new-model.gguf", "mtp-new-model.gguf", "mmproj-new-model.gguf", "../models.json"):
+            (world.models / leftover).unlink(missing_ok=True)
+
+
+def test_a_download_is_refused_when_the_running_model_cannot_be_pinned(world: World) -> None:
+    run_found_model(world)
+    elsewhere = world.tmp / "lmstudio" / "other.gguf"
+    elsewhere.parent.mkdir(parents=True)
+    elsewhere.write_bytes(b"GGUF" + b"0" * 60)
+    (world.root / "active-model.json").write_text(json.dumps({"model": str(elsewhere), "modelSource": "search"}))
+    m = world.manager()
+    with pytest.raises(ValueError, match="not in Margin's models folder"):
+        m.start("new-model", None, use=False)
+    assert world.hf.requests == [] and world.env.read_text() == "CONTEXT=8192\n"
+    (world.root / "active-model.json").write_text("{not json")
+    with pytest.raises(ValueError, match="cannot tell which model is running"):
+        m.start("new-model", None, use=False)
 
 
 # ---- files that must not be touched ----------------------------------------------------------------------------------------------------

@@ -13,7 +13,7 @@ Margin runs one chat model at a time. This page says how to get another one, wha
 
 Margin checks every file against its published checksum before it counts the model as installed. A file that fails the check is not used.
 
-Margin will not start a download while a model change is in progress, and it will not change models while a download is being checked. It says so in a sentence. It also checks there is room on your disk first, and it never replaces a file that is running or about to run.
+Margin will not start a download while a model change is in progress, and it will not change models while any download is running. It says so in a sentence. It also checks there is room on your disk first, and it never replaces a file that is running or about to run.
 
 ## What "Tight" means
 
@@ -39,5 +39,5 @@ Open the model in **Models** and choose **Delete**. Margin will not delete the m
 
 - The models folder holds the `.gguf` files you downloaded. Half-finished downloads end in `.part` and are removed if you cancel and choose to delete.
 - A canceled download keeps nothing you did not ask it to keep.
-- `models.json` is the list of what is installed. `server.env` says which model runs. Downloading from Models does not edit `server.env`.
+- `models.json` is the list of what is installed. `server.env` says which model runs. Downloading from Models never changes which model runs. The one thing it may write to `server.env`: if you never chose a model and Margin found the one it runs by itself, it notes that model by name first, so the new file cannot take its place at the next start. (If that model is not in Margin's models folder, Margin says so and does not download.)
 - Margin never uploads a model or its files.

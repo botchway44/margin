@@ -175,7 +175,9 @@ function describeIn({ probe, store, ui = {} }) {
 		// "Choose a smaller model" after the model did not start: the list, then a suggestion for the picked one, while the old file stays
 		if (state.view === 'choose' || (state.picked && state.picked !== chat.id)) return choosing(probe, state);
 		// a model from Models is installed, not started: the person decides next (Use this model opens that model's page in the app)
-		if (change) return result('change-ready', { data: { id: chat.id, label: chat.label || (choose.entryById(chat.id) || {}).label || 'The model' }, actions: ['useModel', 'notNow'] });
+		// a finished chat item that first run (or the summary model's page) left behind is not the model just downloaded from Models: the person chooses
+		if (change && chat.use === false) return result('change-ready', { data: { id: chat.id, label: chat.label || (choose.entryById(chat.id) || {}).label || 'The model' }, actions: ['useModel', 'notNow'] });
+		if (change) return choosing(probe, state);
 
 		return auto(afterChat(store, state));
 	}

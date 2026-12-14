@@ -39,8 +39,9 @@ def _downloading(manager: DownloadManager | None, ident: object) -> bool:
     """Asked BEFORE any file lock is taken: a finishing download holds the manager's lock and then waits for the file locks, so delete must never do it the other way round."""
     if manager is None:
         return False
-    chat = manager.status().get("chat")
-    return isinstance(chat, dict) and chat.get("id") == ident and chat.get("state") in ("queued", "downloading", "paused", "checking")
+    status = manager.status()  # the chat model's fields are at the top level, the summary helper's under `summary` (downloads_api.DownloadManager.status)
+    held = ("queued", "downloading", "paused", "checking")
+    return status.get("id") == ident and status.get("state") in held
 
 
 def _refusal(data_dir: Path, server_env: Path, entry: Entry, models: Path) -> str | None:

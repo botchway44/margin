@@ -68,8 +68,9 @@ class Item:
         return got
 
     def on_disk(self) -> bool:
-        """Every file of the entry is there, whole (a finished item whose file was deleted or moved by hand is not)."""
-        return all((self.folder / f.name).is_file() and (self.folder / f.name).stat().st_size == f.bytes for f in self.files)
+        """Every MODEL file of the entry (its shards) is there, whole: a finished item whose file was deleted or moved by hand is not. The drafter and vision file are not asked for:
+        a model finished before they were downloaded with it (an install from before S5) is still a finished model, and a missing extra is only left out (model_switch.py)."""
+        return all((self.folder / f.name).is_file() and (self.folder / f.name).stat().st_size == f.bytes for f in self.entry.files)
 
     def remove_files(self, keep: frozenset[str] = frozenset()) -> None:
         """Delete every part and every finished file of this item (a cancelled download that is thrown away). A name in `keep` (a file the running model, the next start

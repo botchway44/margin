@@ -17,7 +17,7 @@ from . import models_fit, models_protect
 from .downloads_items import MARGIN, Item
 from .models_installed import Entry, Manifest
 
-SWITCH_WORDS = "Margin is changing the chat model. Try again when it has finished."  # the same sentence as downloads_api.SWITCH_WORDS (S4)
+SWITCH_WORDS = "Margin is changing the chat model. Try again when it has finished."  # the one sentence: downloads_api.SWITCH_WORDS reads it from here
 UNREADABLE_WORDS = "Margin could not read this Mac's memory, so it cannot tell whether this model fits."
 TOO_BIG_WORDS = "This model needs more memory than this Mac has."
 INSTALLED_WORDS = "That model is already on this Mac. Open it in Models to use it."
@@ -58,7 +58,10 @@ def collisions(data_dir: Path, server_env: Path, item: Item) -> tuple[str | None
     manifest = Manifest(data_dir, server_env)
     entries = manifest.entries()
     _, switch_files = models_protect.pending_switch(data_dir)
-    protected = models_protect.running_keys(data_dir, models) | models_protect.next_keys(server_env, models) | frozenset().union(*(models_protect.keys_of(models, f) for f in switch_files))
+    # first run and "Choose another model" name this model in server.env anyway: the file server.env still names (a model that did not start, a shard that went missing) is the
+    # SAME model's own, so it is not protected from its own download; the sha256 check decides what is kept. A running file, or one a pending switch holds, stays protected.
+    upcoming = models_protect.next_keys(server_env, models) if not item.use else frozenset()
+    protected = models_protect.running_keys(data_dir, models) | upcoming | frozenset().union(*(models_protect.keys_of(models, f) for f in switch_files))
     shared: set[str] = set()
     for f in present:
         listed = [e for e in entries if e["id"] != item.entry.id and f.name in models_protect.entry_names(e)]

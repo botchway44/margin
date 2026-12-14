@@ -340,6 +340,24 @@ try {
 			await page.getByTestId('models-page').waitFor({ timeout: 20000 });
 		}
 
+		// ---------------------------------------------------------------- 390: Configure's choice buttons (the drafter control among them) are tap targets
+		if (width === 390) {
+			await page.evaluate(() => { location.hash = '#/systems'; location.reload(); });
+			await page.getByTestId('systems-page').waitFor({ timeout: 20000 });
+			await page.getByRole('button', { name: 'Configure' }).waitFor({ timeout: 20000 });
+			await page.getByRole('button', { name: 'Configure' }).click({ timeout: 8000 }).catch(async (e) => { await shot(page, 'configure-missing'); console.log('  configure click:', e.message.split('\n').slice(0, 6).join(' | ')); throw e; });
+			await page.getByTestId('model-config').waitFor({ timeout: 15000 });
+			await page.waitForTimeout(600);
+			const pressed = await boxes(page.getByTestId('model-config').locator('button[aria-pressed]'));
+			check(`390: every choice button in Configure (the drafter control included) is at least 44px tall (${pressed.length} measured, smallest ${Math.min(...pressed.map((x) => x[1]))}px)`, pressed.length >= 2 && pressed.every((x) => x[1] >= 44));
+			o = await overflowOf(page);
+			check(`configure@390: no horizontal overflow (${o.scroll}/${o.client})`, o.scroll <= o.client);
+			await page.keyboard.press('Escape');
+			await page.getByTestId('model-config').waitFor({ state: 'detached', timeout: 5000 });
+			await goHome();
+			await openModelsFromNav(390);
+		}
+
 		// every width: what the page lists is what the store lists
 		await page.getByTestId('model-row').first().waitFor({ timeout: 20000 });
 		await page.waitForTimeout(500);

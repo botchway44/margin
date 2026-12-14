@@ -29,7 +29,7 @@ const { goTo, showWindow } = require('./notify');
 const { expectedBuildId, restartFailureText, staleDialogOptions, verifiedModelPids } = require('./stale');
 const { startRoute, modelPortAnswer, inApplications, shouldCheckHelpers } = require('./firstrun/gate');
 const { startFirstRun } = require('./firstrun/bridge');
-const { changeWindowOptions, closesChooser, useModelUrl } = require('./firstrun/change-window');
+const { changeWindowOptions, closesChooser, useModelHash, useModelUrl } = require('./firstrun/change-window');
 const { killExplainFrame } = require('./explain-kill');
 const { fromChatPage, lockDownChatWindow } = require('./lock-down');
 const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, checkSetup } = require('./lib');
@@ -567,7 +567,11 @@ async function openChangeChooser() {
 
 			if (!address) return { ok: false, error: 'not allowed' };
 			close();
-			if (win && !win.isDestroyed()) await win.loadURL(address);
+			if (win && !win.isDestroyed()) {
+				// the chat page is already open: change its hash (no reload, so a reply that is streaming is not cut off); a window showing something else loads the page
+				if (win.webContents.getURL().startsWith(UI_URL)) await win.webContents.executeJavaScript(`location.hash = ${JSON.stringify(useModelHash(id))}`);
+				else await win.loadURL(address);
+			}
 
 			return { ok: true };
 		}

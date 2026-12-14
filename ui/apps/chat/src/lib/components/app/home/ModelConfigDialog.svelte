@@ -107,7 +107,7 @@
 							{#if config?.choices[field.key] && isPair(field.key)}
 								<div class="flex shrink-0 rounded-lg bg-muted p-0.5">
 									{#each config.choices[field.key] ?? [] as choice (choice)}
-										<button aria-disabled={locked(field.key)} aria-pressed={draft[field.key] === choice} class="rounded-md px-3 py-1 text-body-sm {draft[field.key] === choice ? 'bg-background text-foreground' : 'text-muted-foreground'} {locked(field.key) ? 'cursor-not-allowed opacity-50' : ''}" disabled={locked(field.key)} name={field.key} onclick={() => (draft[field.key] = choice)} type="button">{field.show ? field.show(choice) : choice}</button>
+										<button aria-disabled={locked(field.key)} aria-pressed={draft[field.key] === choice} class="min-h-11 rounded-md px-3 py-1 text-body-sm md:min-h-0 {draft[field.key] === choice ? 'bg-background text-foreground' : 'text-muted-foreground'} {locked(field.key) ? 'cursor-not-allowed opacity-50' : ''}" disabled={locked(field.key)} name={field.key} onclick={() => (draft[field.key] = choice)} type="button">{field.show ? field.show(choice) : choice}</button>
 									{/each}
 								</div>
 							{:else if config?.choices[field.key]}
