@@ -69,6 +69,8 @@
 	let signedIn = $state(0);
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let signInTimer: ReturnType<typeof setInterval> | undefined;
+	let beat: ReturnType<typeof setInterval> | undefined;
+	const HEARTBEAT_MS = 1000;
 
 	function readBookmarks(): Bookmark[] {
 		try {
@@ -100,18 +102,22 @@
 		}
 	}
 
-	/** Put the live page exactly over the area below the toolbar. */
 	let last = '';
 	let frame = 0;
 
-	/** Put the live page exactly over the area below the toolbar: only the part of it that is on screen. */
+	/**
+	 * Put the live page exactly over the area below the toolbar: only the part of it that is on screen. The message carries the
+	 * size of the window's page (innerWidth/innerHeight) the rectangle was measured in, so the desktop app can tell a rectangle
+	 * measured in another window size or zoom (stale) from a current one, and hides the page instead of showing it in the wrong place.
+	 * `force` sends it even if it did not change: that is the heartbeat, and what answers "the window changed under you".
+	 */
 	function place(force = false) {
 		if (!area || sidePanel.covered > 0 || overlayOpen) return;
 
 		const r = area.getBoundingClientRect();
 		const top = Math.max(r.top, 0);
 		const bottom = Math.min(r.bottom, window.innerHeight);
-		const box = { height: Math.max(0, Math.round(bottom - top)), width: Math.round(r.width), x: Math.round(r.left), y: Math.round(top) };
+		const box = { height: Math.max(0, Math.round(bottom - top)), vh: window.innerHeight, vw: window.innerWidth, width: Math.round(r.width), x: Math.round(r.left), y: Math.round(top) };
 		const key = JSON.stringify(box);
 
 		if (!force && key === last) return;
@@ -126,6 +132,11 @@
 		place();
 		frame = requestAnimationFrame(follow);
 	}
+
+	/** Anything that can move the area without a frame of ours noticing it (a CSS transition ending, a scroll, the window or zoom changing): measure again now. */
+	const NUDGE = ['resize', 'scroll', 'transitionend', 'animationend', 'visibilitychange', 'focus', 'pageshow'] as const;
+	// after a long time hidden or minimized the rectangle is unchanged, so it would not be sent: these three SAY it again (the desktop app hides the page when it has not heard it for a few seconds)
+	const nudge = (event: Event) => place(event.type === 'visibilitychange' || event.type === 'focus' || event.type === 'pageshow');
 
 	async function refresh() {
 		const reply = await call('tabs');
@@ -265,6 +276,10 @@
 		void countSignIns();
 		signInTimer = setInterval(() => void countSignIns(), 20000);
 		frame = requestAnimationFrame(follow);
+		for (const name of NUDGE) window.addEventListener(name, nudge, { capture: true, passive: true });
+		window.visualViewport?.addEventListener('resize', nudge);
+		// the heartbeat: the desktop app hides the page when it has not heard the rectangle for a few seconds, so the rectangle is said again every second (a timer, not a frame: frames stop in a window that is not shown)
+		beat = setInterval(() => place(true), HEARTBEAT_MS);
 		// the chrome grows or shrinks (a note, the Ask menu, a wrapped row) or the area itself resizes: place the page before the next paint, not on a later frame
 		resizes = new ResizeObserver(() => place());
 		if (chrome) resizes.observe(chrome);
@@ -302,6 +317,9 @@
 		clearInterval(timer);
 		clearInterval(signInTimer);
 		cancelAnimationFrame(frame);
+		clearInterval(beat);
+		for (const name of NUDGE) window.removeEventListener(name, nudge, { capture: true });
+		window.visualViewport?.removeEventListener('resize', nudge);
 		overlays?.disconnect();
 		resizes?.disconnect();
 		void call('undock');
