@@ -131,7 +131,7 @@
 	}
 
 	function finishShape(tool: ShapeTool, a: AskPoint, b: AskPoint, moved: boolean): void {
-		if (drawn(a, b)) put(draftOf(tool, a, b));
+		if (drawn(a, b)) put({ ...draftOf(tool, a, b), id: id() });
 		else if (moved) onnote('Drag a bit further to draw it.');
 	}
 
