@@ -21,6 +21,12 @@ import type {
 /** The result of a tool call that did not run because the run was interrupted. */
 export const INTERRUPTED_TOOL_RESULT = "Tool execution was interrupted by a new user message.";
 
+/** The result of a tool call that was cut short because the run was stopped. */
+export const STOPPED_TOOL_RESULT = "Tool execution was stopped before it finished.";
+
+/** How long a tool call may take when the app does not say. */
+export const DEFAULT_TOOL_TIMEOUT_MS = 120_000;
+
 function emptyTotals(): LlmTotals {
   return { predicted_ms: 0, predicted_n: 0, prompt_ms: 0, prompt_n: 0 };
 }
@@ -66,7 +72,12 @@ async function* run(
   signal?: AbortSignal,
   options: RunOptions = {},
 ): AsyncGenerator<HarnessEvent> {
-  const { interrupted = () => false, maxTurns = Infinity, onTurnLimit } = options;
+  const {
+    interrupted = () => false,
+    maxTurns = Infinity,
+    onTurnLimit,
+    toolTimeoutMs = () => DEFAULT_TOOL_TIMEOUT_MS,
+  } = options;
   const history = [...messages];
   const definitions = tools.map((tool) => tool.definition);
   const toolsByName = new Map(tools.map((tool) => [tool.definition.function.name, tool]));
@@ -236,10 +247,25 @@ async function* run(
       tool_calls: toolCalls,
     });
 
+    // the run is over: every call that has no result yet gets one, so the saved chat never holds a call without it
+    const closeCalls = function* (calls: ToolCall[]): Generator<HarnessEvent> {
+      for (const call of calls) {
+        yield {
+          result: { content: STOPPED_TOOL_RESULT, isError: true },
+          skipped: true,
+          toolCall: call,
+          type: "tool_result",
+        };
+
+        history.push({ content: STOPPED_TOOL_RESULT, role: "tool", tool_call_id: call.id });
+      }
+    };
+
     for (let i = 0; i < toolCalls.length; i++) {
       const toolCall = toolCalls[i];
 
       if (signal?.aborted) {
+        yield* closeCalls(toolCalls.slice(i));
         yield done("aborted");
 
         return;
@@ -278,15 +304,49 @@ async function* run(
         // only the latest update matters, so a slow consumer skips the ones in between
         let pendingUpdate: string | undefined;
         let settled = false;
+        let stopped: "aborted" | "timeout" | undefined;
         let wake: (() => void) | undefined;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let paused = 0;
 
+        const limit = toolTimeoutMs(toolCall);
         const notify = () => {
           wake?.();
           wake = undefined;
         };
+        const startClock = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            stopped = "timeout";
+            notify();
+          }, limit);
+        };
+        const onAbort = () => {
+          stopped = "aborted";
+          notify();
+        };
+
+        startClock();
+        signal?.addEventListener("abort", onAbort, { once: true });
+
         const execution = Promise.resolve()
           .then(() =>
             tool.execute(toolCall, {
+              pauseTimeout: () => {
+                paused++;
+                clearTimeout(timer);
+
+                let resumed = false;
+
+                return () => {
+                  if (resumed) return;
+
+                  resumed = true;
+                  paused--;
+
+                  if (paused === 0 && !settled) startClock();
+                };
+              },
               signal,
               update: (updated) => {
                 pendingUpdate = updated;
@@ -302,29 +362,49 @@ async function* run(
         // the rejection is handled below, after the updates are drained
         execution.catch(() => {});
 
-        while (true) {
-          if (pendingUpdate !== undefined) {
-            const updated = pendingUpdate;
+        try {
+          while (true) {
+            if (pendingUpdate !== undefined) {
+              const updated = pendingUpdate;
 
-            pendingUpdate = undefined;
-            yield { content: updated, toolCall, type: "tool_update" };
-          } else if (settled) {
-            break;
-          } else {
-            await new Promise<void>((resolve) => (wake = resolve));
+              pendingUpdate = undefined;
+              yield { content: updated, toolCall, type: "tool_update" };
+            } else if (settled || stopped || signal?.aborted) {
+              break;
+            } else {
+              await new Promise<void>((resolve) => (wake = resolve));
+            }
           }
+        } finally {
+          clearTimeout(timer);
+          signal?.removeEventListener("abort", onAbort);
         }
 
-        try {
-          result = await execution;
-        } catch (error) {
-          if (isAbortError(error)) {
-            yield done("aborted");
+        if (!settled && (stopped === "aborted" || signal?.aborted)) {
+          yield* closeCalls(toolCalls.slice(i));
+          yield done("aborted");
 
-            return;
+          return;
+        }
+
+        if (!settled) {
+          result = {
+            content: `Error: the ${toolCall.function.name} tool did not answer in ${Math.round(limit / 1000)} s and was stopped.`,
+            isError: true,
+          };
+        } else {
+          try {
+            result = await execution;
+          } catch (error) {
+            if (isAbortError(error)) {
+              yield* closeCalls(toolCalls.slice(i));
+              yield done("aborted");
+
+              return;
+            }
+
+            result = { content: `Error: ${errorMessage(error)}`, isError: true };
           }
-
-          result = { content: `Error: ${errorMessage(error)}`, isError: true };
         }
       }
 
@@ -345,6 +425,7 @@ async function* run(
       stats.toolsMs += durationMs;
 
       if (signal?.aborted) {
+        yield* closeCalls(toolCalls.slice(i));
         yield done("aborted");
 
         return;

@@ -218,9 +218,83 @@ describe("createHarness", () => {
       }),
     ]);
 
-    expect(results(events)).toEqual([]);
+    // the call still gets a closing result, so no tool call is left without one
+    expect(results(events)).toMatchObject([{ result: { isError: true }, skipped: true }]);
     expect(last(events)).toMatchObject({ reason: "aborted" });
     expect(requests).toHaveLength(1);
+  });
+
+  it("stops waiting for a tool that ignores the signal, and closes every call", async () => {
+    const controller = new AbortController();
+    const { client, requests } = scriptedClient([[callEvent("hang", "after")], []]);
+    const events = await collect(
+      client,
+      [
+        tool("hang", () => {
+          setTimeout(() => controller.abort(), 5);
+
+          return new Promise<ToolResult>(() => {}); // never settles, never reads the signal
+        }),
+        tool("after"),
+      ],
+      undefined,
+      controller.signal,
+    );
+
+    expect(last(events)).toMatchObject({ reason: "aborted" });
+    expect(results(events).map((event) => event.toolCall.id)).toEqual(["call_0", "call_1"]);
+    expect(results(events).every((event) => event.result.isError)).toBe(true);
+    expect(requests).toHaveLength(1);
+  });
+
+  it("answers a tool that does not answer in time with an error and goes on", async () => {
+    const { client, requests } = scriptedClient([[callEvent("hang", "after")], []]);
+    const events = await collect(
+      client,
+      [tool("hang", () => new Promise<ToolResult>(() => {})), tool("after")],
+      { toolTimeoutMs: () => 20 },
+    );
+    const [first, second] = results(events);
+
+    expect(first).toMatchObject({ result: { isError: true }, skipped: false });
+    expect(first.type === "tool_result" && first.result.content).toContain("did not answer");
+    expect(second).toMatchObject({ result: { content: "after ran" } });
+    expect(requests).toHaveLength(2);
+    expect(last(events)).toMatchObject({ reason: "complete" });
+  });
+
+  it("does not count the time a tool has paused its clock", async () => {
+    const { client } = scriptedClient([[callEvent("gated")], []]);
+    const events = await collect(
+      client,
+      [
+        tool("gated", async (_call, context) => {
+          const resume = context.pauseTimeout();
+
+          await new Promise((resolve) => setTimeout(resolve, 60)); // longer than the limit: the person is deciding
+          resume();
+
+          return { content: "approved and ran" };
+        }),
+      ],
+      { toolTimeoutMs: () => 30 },
+    );
+
+    expect(results(events)).toMatchObject([{ result: { content: "approved and ran" } }]);
+  });
+
+  it("gives a tool the limit its name is given", async () => {
+    const limits: string[] = [];
+    const { client } = scriptedClient([[callEvent("read")], []]);
+
+    await collect(client, [tool("read")], {
+      toolTimeoutMs: (call) => {
+        limits.push(call.function.name);
+
+        return 1000;
+      },
+    });
+    expect(limits).toEqual(["read"]);
   });
 
   it("keeps the partial output when the signal aborts mid-stream", async () => {
