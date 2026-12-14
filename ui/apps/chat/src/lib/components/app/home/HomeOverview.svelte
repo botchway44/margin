@@ -16,6 +16,7 @@
 	import HomeSystemsRow from './HomeSystemsRow.svelte';
 	import HomeTopics from './HomeTopics.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
+	import ModelSetupNotice from '#lib/components/app/misc/ModelSetupNotice.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { type HomeSnapshot } from '#lib/services/home.service.ts';
@@ -207,6 +208,9 @@ import { type HomeOpenContext, openTopic as openTopicOf, openUpdate as openUpdat
 </script>
 
 <HomeBand>
+	<!-- no chat model works: one sentence and "Set up a model" above everything else (the store decides, models-state.service.ts) -->
+	<ModelSetupNotice />
+
 	<!-- a model Margin picked by itself (nobody chose it): said once, with a way to Models -->
 	<FoundModelNotice />
 

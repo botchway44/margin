@@ -12,13 +12,14 @@ const MOVES = ['continue', 'tryAgain', 'chooseAnother', 'chooseSmaller', 'back',
 const TICK_MS = 1500;
 
 /**
- * startFirstRun({ probe?, restartModel?, win, dataDir, storeUrl, uiUrl, keepStore, keepModel, dialog, app, packaged, openLog, onReady, log, modelTimeoutMs })
+ * startFirstRun({ chooseAgain?, canLeave?, onLeave?, probe?, restartModel?, win, dataDir, storeUrl, uiUrl, keepStore, keepModel, dialog, app, packaged, openLog, onReady, log, modelTimeoutMs })
  * keepStore()/keepModel(): start that service alone (ONLY=store / ONLY=model run.sh). onReady(): the chat model answers; main opens the chat.
  * Returns { handle(event, action, arg), stop() }.
  */
 async function startFirstRun(deps) {
 	const { win } = deps;
 	const driver = createFirstRun({
+		chooseAgain: deps.chooseAgain === true,
 		storeUrl: deps.storeUrl,
 		uiUrl: deps.uiUrl,
 		probe: deps.probe || (() => probe(deps.dataDir)),
@@ -49,7 +50,10 @@ async function startFirstRun(deps) {
 	});
 	let timer = null;
 
+	let stopped = false;
+
 	function stop() {
+		stopped = true; // a stopped handle answers nothing: the page that is loading now belongs to the newer one
 		if (timer) clearInterval(timer);
 		timer = null;
 	}
@@ -62,8 +66,16 @@ async function startFirstRun(deps) {
 		stop,
 		/** state, or one of the person's clicks. Anything that is not the first-run page in the app's window is refused. */
 		async handle(event, action, arg) {
-			if (win.isDestroyed() || event.sender !== win.webContents || !isFirstRunUrl(event.sender.getURL())) return null;
+			if (stopped || win.isDestroyed() || event.sender !== win.webContents || !isFirstRunUrl(event.sender.getURL())) return null;
 			if (action === 'state') return driver.state();
+			if (action === 'canLeave') return deps.canLeave === true && typeof deps.onLeave === 'function'; // only a chooser opened from the chat has a way back to it
+			if (action === 'leave') {
+				if (deps.canLeave !== true || typeof deps.onLeave !== 'function') return { ok: false, error: 'not allowed' };
+				stop();
+				await deps.onLeave();
+
+				return { ok: true };
+			}
 			if (!ACTIONS.includes(action) && !MOVES.includes(action)) return { ok: false, error: 'not allowed' };
 
 			return driver.run(action, typeof arg === 'string' ? arg : undefined);

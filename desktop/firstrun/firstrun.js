@@ -117,10 +117,39 @@ function render(state) {
 async function refresh() {
 	const b = bridge();
 
+	void askLeave();
+
 	if (!b || window.firstrunFreeze) return;
 	const state = await b.state();
 
 	if (state) render(state);
+}
+
+// "Back to Margin": only on a chooser that was opened from the chat (the main process says so); one plain control, no change to files.
+// The page can load before the main process has finished setting the bridge up (it answers null then): ask again until it answers true or false.
+let leaveKnown = false;
+
+async function askLeave() {
+	const b = bridge();
+
+	if (leaveKnown || !b) return;
+	const can = await b.go('canLeave');
+
+	if (can === null || can === undefined) return;
+	leaveKnown = true;
+	if (can !== true) return;
+	el('leave').hidden = false;
+	let leaving = false; // one click is enough; a second while it works does nothing
+	const button = el('leave-button');
+
+	button.addEventListener('click', async () => {
+		if (leaving) return;
+		leaving = true;
+		button.setAttribute('aria-disabled', 'true');
+		const result = await b.go('leave');
+
+		if (!result || result.ok !== true) { leaving = false; button.removeAttribute('aria-disabled'); } // it did not leave: the button works again
+	});
 }
 
 window.firstrunRender = render; // (and window.firstrunFreeze = true stops the refresh) lets a test draw a screen the machine cannot reach on this Mac (for example "move to Applications")

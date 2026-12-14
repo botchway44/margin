@@ -7,6 +7,7 @@
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { FOUND_MODEL_NOTICE_DISMISSED_KEY, ROUTES } from '#lib/constants/index.ts';
 	import { appStorage } from '#lib/services/app-storage.ts';
+	import { modelsStateStore } from '#lib/stores/models-state.svelte.ts';
 	import { modelsInstalled } from '#lib/stores/models-installed.svelte.ts';
 	import { foundModelNotice } from '#lib/utils/models-installed.ts';
 	import { goto } from '#lib/utils/navigation.ts';
@@ -20,7 +21,8 @@
 		if (!dismissed) void modelsInstalled.refresh();
 	});
 
-	const notice = $derived(dismissed ? null : foundModelNotice(modelsInstalled.data));
+	// one notice at a time: while Margin has no working model, the setup notice above is the only thing said
+	const notice = $derived(dismissed || modelsStateStore.reason ? null : foundModelNotice(modelsInstalled.data));
 
 	function dismiss() {
 		dismissed = true;
