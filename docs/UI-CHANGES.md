@@ -17,6 +17,7 @@ Sections:
 - [Folders and commands](#folders-and-commands)
 - [Projects](#projects)
 - [Home briefing](#home-briefing)
+- [Changing the chat model](#changing-the-chat-model)
 - [Fold chevrons](#fold-chevrons)
 - [Keyboard shortcuts and pinned chats](#keyboard-shortcuts-and-pinned-chats)
 - [Solid floating surfaces](#solid-floating-surfaces)
@@ -384,6 +385,10 @@ Home was cluttered ("briefing shouldn't be cluttered"). Before and after picture
 - **Home retries a failing chat model** (C-172, `model_retry.py`; the rule is in [AGENTS.md](../AGENTS.md) section 4): the Systems line counts the tries (5 s, 15 s, 45 s apart, each a fresh look, not the 30 s cache), then says "Down: ..." with one Restart button. Each step is a `retry.*` line in the Model health log. It never restarts anything itself. The Systems page still shows only "Running but failing" (no countdown yet). Tries advance only while Home or the Systems page is open.
 
 Code: `ui/apps/chat/src/lib/components/app/home/` (`HomeBrief`, `HomeForYou` with `ForYouCard`, `HomeTopics` with `TopicCard`, `HomeFold`, `HomeSystemsRow`), `.../app/systems/` (`SystemsPage`, `SystemsPanel`), rules in `lib/utils/home-brief.ts`. Test: `desktop/test/home-polish.mjs`.
+
+## Changing the chat model
+
+**Use this model** (a model's own page) asks one question, **Switch** or **Cancel**: what will happen, that Margin goes back to the old model if the new one does not start, that a reply being written is stopped, and "Tight fit: replies may be slow" when it is. Only the Margin app can restart the model, so in a browser the page says "Change the model from the Margin app." instead of showing a button. While it works the window shows its loading screen ("Switching to ..."), then Home, where one dismissible line says how it ended: "Margin is now using ..." or "... did not start, so Margin went back to .... <why>". The page never writes a file: the store checks and writes, the app restarts (plan: [change-model.md](plans/change-model.md) 3.6). The refusal sentences (already in use, not checked, too big, no disk room, a task or download running) come from the store.
 
 ## Fold chevrons
 

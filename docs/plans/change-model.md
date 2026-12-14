@@ -136,6 +136,14 @@ Only the desktop app runs a switch, because the restart is the desktop's job (`c
 11. **Logs:** `sourcelog` gets a new source `models` with events like `switch.start`, `switch.ok`, `switch.rollback`, `delete`, `manifest.rebuilt`. Each event carries ids, bytes, seconds and outcomes only. It never carries a path or a log line.
 12. `CONTEXT` and the other Configure settings are kept as they are. If a switch fails for memory, the rollback sentence adds "A smaller context (Systems > Chat model > Configure) may help."
 
+**As built in S4 (where it differs from the text above):**
+- `verified` means a downloaded (`catalog`) model passed its checksum. A model the person brought (`own`) or Margin found has no checksum, so it must be a GGUF file that is really there (otherwise the owner's own Qwen4, source `found`, could never be switched back to).
+- A paused download does not block a switch; one that is fetching or checking does (409).
+- The old values are saved in `switch.json` BEFORE `server.env` changes. A model with no `MODEL_FILE` in `server.env` (found by run.sh) is pinned by name for the way back, so going back never depends on how files sort.
+- The rollback reason is a code (`model_switch.REASONS`) chosen from the lines `llama-server` wrote during that start, not free text. `start-reason.js` shared with first run is not part of S4; the reasons live in `desktop/services/model-switch.js`.
+- Recovery at start: finished when the new model is the one answering (or still loading), otherwise rolled back; the old model is restarted only if it is not already answering.
+- Closing the window or quitting is the cancel: the next start recovers. There is no separate cancel button on the loading screen.
+
 ### 3.7 "No usable model" in the main app (owner addition A)
 
 - **The store decides, never a guess.** New `GET /api/models/state` returns `{state: ok | loading | no-model | missing-file | failing | down, words}`. It is built from `active-model.json`, the existence of `MODEL_FILE` in `models/`, and `/api/model/health`. Retrying stays as it is (C-172).
@@ -306,7 +314,7 @@ Commands are in AGENTS.md section 3. Run `npx svelte-check` (0 errors) and `scri
 | **S1. No model leads to "Set up a model"** | B4, B6 and B8 are no longer dead ends. Covers `/api/models/state`, `ModelSetupNotice`, `openChooser` (firstrun mode only), **Choose another model** on failure screens, `choose-again`, and `done` with missing files. Covers the `firstrun-bypass.mjs` rows that exist today. | HIGH (startup path), S–M, ~500 lines with tests |
 | **S2. Bound drafter and vision, manifest, active-model.json** (built, PR from `feature/model-manifest`; the Configure drafter control and `GET /api/models/catalog` are left to S3 and S5) | The catalog `drafter`/`vision` fields with values read from the API; `MTP_FILE`/`MMPROJ_FILE`; the blind search skipped when `MODEL_FILE` is set; `FILE_KEYS`; `models.json` with `found`/`own` recording. No visible UI. | HIGH (run.sh, server.env), M |
 | **S3. Models screen** | Sidebar **Models**, the new `/models` and `/models/<id>`, delete, the Summary row, the router dead ends and the two settings removed, the selector to `/models`, Systems **Change model**, the B1 notice. "Use this model" is **not shown** until S4 (no stub). | MEDIUM, M–L (mostly deletions) |
-| **S4. Switch safely** | The switch, commit and rollback routes, the controller `switch-model` with the watchdog held, the health check route, pending recovery at start, **Use this model** on `/models/<id>` for installed models, and the rollback sentence. | HIGH, M |
+| **S4. Switch safely** (built, PR #658 from `feature/model-switch`; **Use this model** on `/models/<id>` is added once S3 has merged) | The switch, commit and rollback routes, the controller `switch-model` with the watchdog held, the health check route, pending recovery at start, **Use this model** on `/models/<id>` for installed models, and the rollback sentence. | HIGH, M |
 | **S5. Get another model inside the app** | The chooser in `change` mode in a child window, `use:false` downloads, the Tight band in both languages, "ready" leading to **Use this model** (S4's path), and the Summary model set up from Models (B3). Adds `docs/MODELS.md`. | HIGH (downloads), M |
 | S6. (later, only on owner go-ahead) Custom Hugging Face models | See section 9. | HIGH |
 
