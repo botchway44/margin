@@ -26,7 +26,7 @@ from typing import BinaryIO
 
 from . import browser_file_kinds, browser_file_text, safefile, sourcelog
 from .browser_file_names import clean_name, numbered
-from .chatdirs import BadChatId, ChatDirs, check_id, real_dir
+from .chatdirs import OWN_NAMES, BadChatId, ChatDirs, check_id, real_dir
 
 MB = 1024 * 1024
 CAP_FILE = 100 * MB
@@ -73,33 +73,104 @@ def _refused(sentence: str) -> dict[str, object]:
     return {"ok": False, "refused": sentence}
 
 
-def _target_folder(dirs: ChatDirs, conv: str | None) -> Path | None:
-    """The downloads folder, made if it is not there; None when something is in the way (a link where a folder belongs)."""
-    if conv is None:
-        base = dirs.root
-        folder = base / APP_FOLDER
-    else:
-        chat = dirs.chat(conv)
-        if chat.is_symlink():
-            return None
-        work = dirs.work(conv)
-        if work.is_symlink() or not real_dir(work):
-            return None
-        folder = work / "downloads"
+# A test seam: called with ("chat" | "work" | "downloads", the path) right after that folder was opened, so a spec can swap the folder for a link at exactly the
+# moment a path-based writer would have been fooled. Nothing is ever read from the path again: every step below goes through the open descriptors.
+_after_open: Callable[[str, Path], None] | None = None
+_DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+
+
+def _seam(label: str, path: Path) -> None:
+    if _after_open is not None:
+        _after_open(label, path)
+
+
+class _Folder:
+    """An open downloads folder: its descriptor, the words to show for a file in it ("work/downloads/"), and its path (for display and for the model's read_file only)."""
+
+    def __init__(self, fd: int, prefix: str, path: Path) -> None:
+        self.fd = fd
+        self.prefix = prefix
+        self.path = path
+
+    def __enter__(self) -> _Folder:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        os.close(self.fd)
+
+
+def _legacy_chat(chat_fd: int) -> bool:
+    """ChatDirs.work's rule: a chat with no work/ folder that already holds files of its own works in its own folder."""
     try:
-        os.mkdir(folder, 0o700)
-    except FileExistsError:
-        pass
+        with os.scandir(chat_fd) as entries:
+            return any(e.name not in OWN_NAMES and not e.name.lower().startswith("pins.") for e in entries)
+    except OSError:
+        return False
+
+
+def _open_child(parent_fd: int, name: str, make: bool) -> int | None:
+    try:
+        return os.open(name, _DIR, dir_fd=parent_fd)
+    except FileNotFoundError:
+        if not make:
+            return None
+    except OSError:
+        return None  # a link, or a file, where a folder belongs
+    try:
+        os.mkdir(name, 0o700, dir_fd=parent_fd)
+        return os.open(name, _DIR, dir_fd=parent_fd)
     except OSError:
         return None
-    return folder if real_dir(folder) else None
 
 
-def _held(folder: Path) -> tuple[int, int]:
+def _open_downloads(dirs: ChatDirs, conv: str | None) -> _Folder | None:
+    """The chat's downloads folder (made when missing), opened ONE step at a time with O_NOFOLLOW and then used only through its descriptor; None when a link or a
+    file is in the way. A link swapped in after this returns can no longer redirect a write: the descriptor already names the real folder."""
+    try:
+        if conv is None:
+            base = dirs.root
+            os.makedirs(base, exist_ok=True)
+        else:
+            base = dirs.chat(conv)
+            os.makedirs(base, exist_ok=True)
+        root_fd = os.open(base, _DIR)
+    except OSError:
+        return None
+    opened = [root_fd]
+    try:
+        _seam("chat", base)
+        if conv is None:
+            parent_fd, prefix, shown = root_fd, f"{APP_FOLDER}/", base / APP_FOLDER
+            fd = _open_child(parent_fd, APP_FOLDER, True)
+        else:
+            work_fd = _open_child(root_fd, "work", False)
+            if work_fd is None and (base / "work").is_symlink():
+                return None
+            if work_fd is None and _legacy_chat(root_fd):
+                work_fd, work_path, work_prefix = os.dup(root_fd), base, ""
+            else:
+                work_fd = work_fd if work_fd is not None else _open_child(root_fd, "work", True)
+                work_path, work_prefix = base / "work", "work/"
+            if work_fd is None:
+                return None
+            opened.append(work_fd)
+            _seam("work", work_path)
+            fd = _open_child(work_fd, "downloads", True)
+            prefix, shown = f"{work_prefix}downloads/", work_path / "downloads"
+        if fd is None:
+            return None
+        _seam("downloads", shown)
+        return _Folder(fd, prefix, shown)
+    finally:
+        for each in opened:
+            os.close(each)
+
+
+def _held(fd: int) -> tuple[int, int]:
     """(files, bytes) in the folder: regular files only, never through a link; the sources file is not a download."""
     count = total = 0
     try:
-        with os.scandir(folder) as entries:
+        with os.scandir(fd) as entries:
             for entry in entries:
                 if entry.name == SOURCES:
                     continue
@@ -115,16 +186,15 @@ def _held(folder: Path) -> tuple[int, int]:
     return count, total
 
 
-def _place(folder: Path, name: str, source: BinaryIO) -> Path:
+def _place(fd: int, name: str, source: BinaryIO) -> str:
     """Make the file under `name`, or `name (2)` and so on when the name is taken (a file, a folder or any link). Never replaces anything."""
     number = 1
     while True:
         candidate = name if number == 1 else numbered(name, number)
-        target = folder / candidate
         try:
             source.seek(0)
-            safefile.write_new(target, source)
-            return target
+            safefile.write_new_at(fd, candidate, source)
+            return candidate
         except FileExistsError:
             number += 1
             if number > 1000:
@@ -160,19 +230,22 @@ def _log(conv: str | None, host: str, name: str, size: int, kind: str, outcome: 
     sourcelog.write("browser", "download", chat=conv or "app", host=host, name=name, bytes=size, type=kind, outcome=outcome)
 
 
-def _write_source(folder: Path, row: dict[str, object]) -> None:
+def _write_source(fd: int, row: dict[str, object]) -> None:
     try:
-        fd = os.open(folder / SOURCES, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(fd, "ab") as handle:
-            handle.write((json.dumps(row, separators=(",", ":")) + "\n").encode())
+        out = os.open(SOURCES, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600, dir_fd=fd)
     except OSError:
-        pass  # a link or a full disk: the file is saved, only its "from" label is lost
+        return  # a link or a full disk: the file is saved, only its "from" label is lost
+    with os.fdopen(out, "ab") as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+            return  # a second hard link to some other file: never append to it
+        handle.write((json.dumps(row, separators=(",", ":")) + "\n").encode())
 
 
-def sources_of(folder: Path) -> dict[str, dict[str, object]]:
-    """The newest source row of each file name in a downloads folder. Read defensively: the model's file tools can write there, so a row that is not shaped right is skipped."""
+def sources_of(folder: Path | int) -> dict[str, dict[str, object]]:
+    """The newest source row of each file name in a downloads folder (a path, or an open descriptor). Read defensively: the model's file tools can write there, so a row that is not shaped right is skipped."""
     try:
-        fd = os.open(folder / SOURCES, os.O_RDONLY | os.O_NOFOLLOW)
+        fd = os.open(SOURCES, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=folder) if isinstance(folder, int) else os.open(folder / SOURCES, os.O_RDONLY | os.O_NOFOLLOW)
     except OSError:
         return {}
     try:
@@ -193,12 +266,6 @@ def sources_of(folder: Path) -> dict[str, dict[str, object]]:
         if isinstance(row, dict) and isinstance(row.get("name"), str) and isinstance(row.get("host"), str):
             found[row["name"]] = row
     return found
-
-
-def _relative(dirs: ChatDirs, conv: str | None, target: Path) -> str:
-    if conv is None:
-        return f"{APP_FOLDER}/{target.name}"
-    return os.path.relpath(target, dirs.chat(conv)).replace(os.sep, "/")
 
 
 def save(
@@ -222,13 +289,12 @@ def save(
     shown_host = clean_host(host)
     cleaned = clean_name(name)
     try:
-        with source, _lock:
-            folder = _target_folder(dirs, chat)
-            refusal = "not saved: the downloads folder is not usable" if folder is None else _refusal(folder, chat, size, free_bytes)
-            if folder is None or refusal is not None:
-                _log(chat, shown_host, cleaned, size, "-", "refused")
-                return _refused(refusal or "not saved: the downloads folder is not usable")
-            return _store(dirs, chat, folder, source, size, cleaned, shown_host, content_type, quarantine)
+        with source:
+            with _lock:
+                found = _store(dirs, chat, source, size, cleaned, shown_host, content_type, free_bytes, quarantine)
+            if found.get("ok") and found.get("type") in ("xlsx", "docx"):
+                found.update(_text_copy(dirs, chat, str(found["name"]), str(found["type"]), size))  # the slow part: outside the lock, so no other download waits for it
+            return found
     except OSError:
         _log(chat, shown_host, cleaned, size, "-", "failed")
         return _refused("not saved: the file could not be written")
@@ -236,12 +302,12 @@ def save(
         _drop_staged(dirs, staged_name)
 
 
-def _refusal(folder: Path, conv: str | None, size: int, free_bytes: Callable[[Path], int]) -> str | None:
+def _refusal(fd: int, folder: Path, conv: str | None, size: int, free_bytes: Callable[[Path], int]) -> str | None:
     """The one sentence for the first cap this download breaks, or None."""
     if size > CAP_FILE:
         return "not saved: over 100 MB"
     whose = "the app" if conv is None else "this chat"
-    count, total = _held(folder)
+    count, total = _held(fd)
     if count >= CAP_CHAT_FILES:
         return f"not saved: {whose} already has {CAP_CHAT_FILES} downloads"
     if total + size > CAP_CHAT_BYTES:
@@ -254,22 +320,33 @@ def _refusal(folder: Path, conv: str | None, size: int, free_bytes: Callable[[Pa
     return None
 
 
-def _store(dirs: ChatDirs, conv: str | None, folder: Path, source: BinaryIO, size: int, cleaned: str, host: str, content_type: object, quarantine: Callable[[Path], object]) -> dict[str, object]:
-    target = _place(folder, cleaned, source)
-    kind, not_opened = browser_file_kinds.detect(target, target.name)
-    try:
-        quarantine(target)
-    except OSError:
-        pass  # the flag is a safeguard on top of "never opened": a failure to set it must not lose the file
-    result: dict[str, object] = {
-        "ok": True, "path": _relative(dirs, conv, target), "abs": str(target), "name": target.name, "size": size, "type": kind, "host": host, "notOpened": not_opened,
-    }
-    if kind in ("xlsx", "docx"):
-        result.update(_text_copy(dirs, conv, folder, target, kind, size))
-    row = {"name": target.name, "host": host, "at": int(time.time() * 1000), "type": kind, "size": size, "notOpened": not_opened, "contentType": _clip_type(content_type)}
-    _write_source(folder, row)
-    _log(conv, host, target.name, size, kind, "saved")
-    return result
+def _store(dirs: ChatDirs, conv: str | None, source: BinaryIO, size: int, cleaned: str, host: str, content_type: object, free_bytes: Callable[[Path], int], quarantine: Callable[[Path], object]) -> dict[str, object]:
+    folder = _open_downloads(dirs, conv)
+    if folder is None:
+        _log(conv, host, cleaned, size, "-", "refused")
+        return _refused("not saved: the downloads folder is not usable")
+    with folder:
+        refusal = _refusal(folder.fd, folder.path, conv, size, free_bytes)
+        if refusal is not None:
+            _log(conv, host, cleaned, size, "-", "refused")
+            return _refused(refusal)
+        placed = _place(folder.fd, cleaned, source)
+        with _open_placed(folder.fd, placed) as handle:
+            kind, not_opened = browser_file_kinds.detect(handle, placed)
+        try:
+            quarantine(folder.path / placed)
+        except OSError:
+            pass  # the flag is a safeguard on top of "never opened": a failure to set it must not lose the file
+        result: dict[str, object] = {
+            "ok": True, "path": f"{folder.prefix}{placed}", "abs": str(folder.path / placed), "name": placed, "size": size, "type": kind, "host": host, "notOpened": not_opened,
+        }
+        _write_source(folder.fd, {"name": placed, "host": host, "at": int(time.time() * 1000), "type": kind, "size": size, "notOpened": not_opened, "contentType": _clip_type(content_type)})
+        _log(conv, host, placed, size, kind, "saved")
+        return result
+
+
+def _open_placed(fd: int, name: str) -> BinaryIO:
+    return os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=fd), "rb")
 
 
 def _clip_type(value: object) -> str:
@@ -277,20 +354,30 @@ def _clip_type(value: object) -> str:
     return text[:80] if re.fullmatch(r"[a-z0-9.+-]+/[a-z0-9.+-]+", text) else ""
 
 
-def _text_copy(dirs: ChatDirs, conv: str | None, folder: Path, target: Path, kind: str, size: int) -> dict[str, object]:
-    try:
-        text = browser_file_text.text_copy(target, kind, target.name, size)
-    except browser_file_text.NoTextCopy as error:
-        return {"note": str(error), "textCopy": None}
-    count, total = _held(folder)
-    data = text.encode("utf-8")
-    if count >= CAP_CHAT_FILES or total + len(data) > CAP_CHAT_BYTES:
-        return {"note": "no text copy: this chat's downloads are full", "textCopy": None}
-    try:
-        placed = _place(folder, target.name + ".txt", io.BytesIO(data))
-    except OSError:
-        return {"note": "no text copy: it could not be written", "textCopy": None}
-    return {"textCopy": _relative(dirs, conv, placed)}
+def _text_copy(dirs: ChatDirs, conv: str | None, name: str, kind: str, size: int) -> dict[str, object]:
+    """The text copy of a saved .xlsx or .docx. The folder is opened again (a new descriptor, never a path remembered from before), the file read through it, and the
+    work done outside the store's lock."""
+    folder = _open_downloads(dirs, conv)
+    if folder is None:
+        return {"note": "no text copy: the downloads folder is not usable", "textCopy": None}
+    with folder:
+        try:
+            with _open_placed(folder.fd, name) as handle:
+                text = browser_file_text.text_copy(handle, kind, name, size)
+        except OSError:
+            return {"note": "no text copy: the file could not be read", "textCopy": None}
+        except browser_file_text.NoTextCopy as error:
+            return {"note": str(error), "textCopy": None}
+        data = text.encode("utf-8")
+        with _lock:
+            count, total = _held(folder.fd)
+            if count >= CAP_CHAT_FILES or total + len(data) > CAP_CHAT_BYTES:
+                return {"note": "no text copy: this chat's downloads are full", "textCopy": None}
+            try:
+                placed = _place(folder.fd, name + ".txt", io.BytesIO(data))
+            except OSError:
+                return {"note": "no text copy: it could not be written", "textCopy": None}
+        return {"textCopy": f"{folder.prefix}{placed}"}
 
 
 def save_text(dirs: ChatDirs, conv: object, *, name: object, text: object) -> dict[str, object]:
@@ -302,27 +389,28 @@ def save_text(dirs: ChatDirs, conv: object, *, name: object, text: object) -> di
     if not isinstance(name, str) or not isinstance(text, str) or clean_name(name) != name:
         raise BadRequest("that is not a saved download")
     with _lock:
-        folder = _target_folder(dirs, chat)
+        folder = _open_downloads(dirs, chat)
         if folder is None:
             return _refused("no text copy: the downloads folder is not usable")
-        row = sources_of(folder).get(name)
-        try:
-            info = os.lstat(folder / name)
-        except OSError as error:
-            raise BadRequest("that is not a saved download") from error
-        if not stat.S_ISREG(info.st_mode) or row is None or row.get("type") != "pdf":
-            raise BadRequest("that is not a saved PDF")
-        data = text.encode("utf-8")
-        if len(data) > MAX_PDF_TEXT:
-            data = data[:MAX_PDF_TEXT].decode("utf-8", "ignore").encode("utf-8") + b"\n[cut off: the text copy stops at 2 MB]\n"
-        count, total = _held(folder)
-        if count >= CAP_CHAT_FILES or total + len(data) > CAP_CHAT_BYTES:
-            return _refused("no text copy: this chat's downloads are full")
-        try:
-            placed = _place(folder, name + ".txt", io.BytesIO(data))
-        except OSError:
-            return _refused("no text copy: it could not be written")
-    return {"ok": True, "path": _relative(dirs, chat, placed), "abs": str(placed), "size": len(data)}
+        with folder:
+            row = sources_of(folder.fd).get(name)
+            try:
+                info = os.stat(name, dir_fd=folder.fd, follow_symlinks=False)
+            except OSError as error:
+                raise BadRequest("that is not a saved download") from error
+            if not stat.S_ISREG(info.st_mode) or row is None or row.get("type") != "pdf":
+                raise BadRequest("that is not a saved PDF")
+            data = text.encode("utf-8")
+            if len(data) > MAX_PDF_TEXT:
+                data = data[:MAX_PDF_TEXT].decode("utf-8", "ignore").encode("utf-8") + b"\n[cut off: the text copy stops at 2 MB]\n"
+            count, total = _held(folder.fd)
+            if count >= CAP_CHAT_FILES or total + len(data) > CAP_CHAT_BYTES:
+                return _refused("no text copy: this chat's downloads are full")
+            try:
+                placed = _place(folder.fd, name + ".txt", io.BytesIO(data))
+            except OSError:
+                return _refused("no text copy: it could not be written")
+            return {"ok": True, "path": f"{folder.prefix}{placed}", "abs": str(folder.path / placed), "size": len(data)}
 
 
 def listing(dirs: ChatDirs, conv: object) -> dict[str, dict[str, object]]:

@@ -67,6 +67,28 @@ def write_new(path: Path, source: BinaryIO, chunk: int = 1 << 20) -> None:
             pass
 
 
+def write_new_at(dir_fd: int, name: str, source: BinaryIO, chunk: int = 1 << 20) -> None:
+    """write_new, but inside an already open folder (`dir_fd`, opened with O_NOFOLLOW): every step goes through that descriptor, so a link put where the folder
+    used to be, after it was opened, is never followed. `name` is one plain name. FileExistsError when anything is at that name."""
+    temp = f".{secrets.token_hex(6)}.tmp"
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=dir_fd)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            while True:
+                block = source.read(chunk)
+                if not block:
+                    break
+                handle.write(block)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.link(temp, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd, follow_symlinks=False)
+    finally:
+        try:
+            os.unlink(temp, dir_fd=dir_fd)
+        except OSError:
+            pass
+
+
 def copy_private(source: Path, target: Path) -> None:
     """Copy a file (never reading through a link at the source either) with the same guarantees as write_private."""
     fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW)

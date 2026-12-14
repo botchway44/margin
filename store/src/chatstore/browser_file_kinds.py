@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 import zipfile
-from pathlib import Path
+from typing import BinaryIO
 
 HEAD = 8192
 SAFE_TYPES = frozenset({"pdf", "png", "jpeg", "gif", "xlsx", "docx", "csv", "tsv", "json", "md", "txt", "text", "empty"})
@@ -33,9 +33,10 @@ def _is_text(head: bytes) -> bool:
         return error.start >= len(head) - 3 and len(head) >= HEAD  # a cut at the read limit may end inside a character
 
 
-def _zip_kind(path: Path) -> str:
+def _zip_kind(handle: BinaryIO) -> str:
     try:
-        with zipfile.ZipFile(path) as archive:
+        handle.seek(0)
+        with zipfile.ZipFile(handle) as archive:
             names = {info.filename for info in archive.infolist()[:MAX_ZIP_NAMES]}
     except (zipfile.BadZipFile, OSError, ValueError, NotImplementedError):
         return "zip"
@@ -46,31 +47,31 @@ def _zip_kind(path: Path) -> str:
     return "zip"
 
 
-def _ends_like_a_disk_image(path: Path, size: int) -> bool:
+def _ends_like_a_disk_image(handle: BinaryIO, size: int) -> bool:
     if size < 512:
         return False
     try:
-        with path.open("rb") as handle:
-            handle.seek(size - 512)
-            return handle.read(4) == b"koly"
+        handle.seek(size - 512)
+        return handle.read(4) == b"koly"
     except OSError:
         return False
 
 
-def detect(path: Path, name: str) -> tuple[str, bool]:
-    """(type, not_opened) of the saved file at `path`. `name` is only a hint for text and for a binary the bytes do not name."""
+def detect(handle: BinaryIO, name: str) -> tuple[str, bool]:
+    """(type, not_opened) of the saved file, read through the handle that wrote it (never by a path another process could have swapped). `name` is only a hint for text and for a binary the bytes do not name."""
     try:
-        size = path.stat().st_size
-        with path.open("rb") as handle:
-            head = handle.read(HEAD)
+        handle.seek(0, 2)
+        size = handle.tell()
+        handle.seek(0)
+        head = handle.read(HEAD)
     except OSError:
         return "binary", True
     ext = os.path.splitext(name)[1].lower()
-    found = _from_bytes(path, head, size, ext)
+    found = _from_bytes(handle, head, size, ext)
     return found, found not in SAFE_TYPES
 
 
-def _from_bytes(path: Path, head: bytes, size: int, ext: str) -> str:
+def _from_bytes(handle: BinaryIO, head: bytes, size: int, ext: str) -> str:
     if size == 0:
         return "empty"
     if head.startswith(b"%PDF-"):
@@ -82,14 +83,14 @@ def _from_bytes(path: Path, head: bytes, size: int, ext: str) -> str:
     if head.startswith((b"GIF87a", b"GIF89a")):
         return "gif"
     if head.startswith((b"PK\x03\x04", b"PK\x05\x06")):
-        return _zip_kind(path)
+        return _zip_kind(handle)
     if head.startswith(b"MZ") or head.startswith(b"\x7fELF") or head.startswith(_MACHO):
         return "app"
     if head.startswith(b"xar!"):
         return "installer"
     if head.startswith(b"#!"):
         return "script"
-    if _ends_like_a_disk_image(path, size) or ext in _DISK_EXT:
+    if _ends_like_a_disk_image(handle, size) or ext in _DISK_EXT:
         return "disk image"
     if _is_text(head):
         if ext in _SCRIPT_EXT:
