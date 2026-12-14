@@ -10,16 +10,25 @@ import { LABELS } from '#lib/utils/ask/place.ts';
 import { isWebAddress, type WebRefusal } from '#lib/utils/ask/web.ts';
 import { cpLength, cpSlice, sanitizePinText } from '#lib/utils/pins-block.ts';
 
-export const PICK_REFUSAL_TEXT: Record<WebRefusal, string> = {
+export type PickRefusal = WebRefusal | 'unseen';
+
+export const PICK_REFUSAL_TEXT: Record<PickRefusal, string> = {
 	address: 'Margin can only pick on a web page it opened, not this address.',
 	changed: 'The page changed, so picking stopped. Pick again.',
 	empty: 'There are no words there to pick.',
 	failed: 'The page did not answer. Try again.',
-	password: 'This page has a password box, so nothing was taken from it.'
+	password: 'This page has a password box, so nothing was taken from it.',
+	unseen: 'Only what is on the screen can be picked. Scroll it into view and try again.'
 };
 
-/** Said when part of a pick was left out because something else is painted over it. */
-export const PICK_COVERED_TEXT = 'Part of that is covered by something else on the page, so those words were left out.';
+/** Said when nothing readable is painted where the words are (they are hidden, covered or the same colour as what is behind them). */
+export const PICK_COVERED_TEXT = 'Nothing readable is shown there (it is hidden or covered), so nothing was picked.';
+
+/** Said when only part of a pick could be checked against the screen. */
+export const PICK_PARTIAL_TEXT = 'Only the part of this that is on the screen was checked, so the rest was left out.';
+
+/** Said when a whole page could only be checked down to some height. */
+export const wholePartialText = (px: number) => `Only the first ${px} px of the page were checked, so the rest was left out.`;
 
 /** Why pick mode ended, in one line. */
 export const PICK_ENDED_TEXT = {
@@ -34,6 +43,10 @@ export const PICK_ENDED_TEXT = {
 export type PickEndedWhy = keyof typeof PICK_ENDED_TEXT;
 
 export interface Picked {
+	/** the page was longer than what could be checked against what is painted: the rest is left out */
+	partial?: boolean;
+	/** how far down the page (CSS px) was checked, for the whole page */
+	checkedHeight?: number;
 	text: string;
 	cut: boolean;
 	kind: string;
@@ -42,10 +55,10 @@ export interface Picked {
 	url: string;
 }
 
-export type PickedReply = { ok: true; picked: Picked } | { ok: false; reason: WebRefusal };
+export type PickedReply = { ok: true; picked: Picked } | { ok: false; reason: PickRefusal };
 
-const REASONS: readonly string[] = ['password', 'empty', 'address', 'failed', 'changed'];
-const isRefusal = (v: string): v is WebRefusal => REASONS.includes(v);
+const REASONS: readonly string[] = ['password', 'empty', 'address', 'failed', 'changed', 'unseen'];
+const isRefusal = (v: string): v is PickRefusal => REASONS.includes(v);
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const clean = (text: string, max: number) => cpSlice(sanitizePinText(text, max), max);
 
@@ -61,15 +74,15 @@ export function readPicked(reply: object): PickedReply {
 
 	if (!isWebAddress(r.url)) return { ok: false, reason: 'address' };
 
-	return { ok: true, picked: { cut: r.cut === true, heading: str(r.heading), kind: str(r.kind), text: r.text, title: str(r.title), url: r.url } };
+	return { ok: true, picked: { cut: r.cut === true, partial: r.partial === true, ...(typeof r.checkedHeight === 'number' ? { checkedHeight: r.checkedHeight } : {}), heading: str(r.heading), kind: str(r.kind), text: r.text, title: str(r.title), url: r.url } };
 }
 
 export type PickEvent =
 	| { type: 'idle' }
-	| { type: 'pending'; id: string; kind: string; preview: string; count: number }
+	| { type: 'pending'; id: string; kind: string; preview: string; count: number; partial: boolean }
 	| { type: 'bubble' | 'changed' | 'drop'; id: string }
 	| { type: 'exit' | 'password' }
-	| { type: 'note'; note: 'covered' }
+	| { type: 'note'; note: 'covered' | 'unseen' }
 	| { type: 'ended'; why: PickEndedWhy };
 
 const isWhy = (v: string): v is PickEndedWhy => v in PICK_ENDED_TEXT;
@@ -81,13 +94,13 @@ export function readPickEvent(reply: object): PickEvent {
 
 	switch (r.type) {
 		case 'pending':
-			return id ? { count: typeof r.count === 'number' ? r.count : 1, id, kind: str(r.kind), preview: str(r.preview).slice(0, 160), type: 'pending' } : { type: 'idle' };
+			return id ? { count: typeof r.count === 'number' ? r.count : 1, id, kind: str(r.kind), partial: r.partial === true, preview: str(r.preview).slice(0, 160), type: 'pending' } : { type: 'idle' };
 		case 'bubble':
 		case 'changed':
 		case 'drop':
 			return id ? { id, type: r.type } : { type: 'idle' };
 		case 'note':
-			return r.note === 'covered' ? { note: 'covered', type: 'note' } : { type: 'idle' };
+			return r.note === 'covered' || r.note === 'unseen' ? { note: r.note, type: 'note' } : { type: 'idle' };
 		case 'exit':
 		case 'password':
 			return { type: r.type };

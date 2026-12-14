@@ -10,7 +10,7 @@
 //
 // Every action answers in the same shape as browser/headless_daemon.py, so the model's tools do not care which one ran.
 const { createNotifier } = require('../notify');
-const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipboard, nativeTheme, session, shell } = require('electron');
+const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipboard, nativeImage, nativeTheme, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const logins = require('./logins');
 const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText } = require('./host-guard');
@@ -156,7 +156,25 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	let active = null;
 	const askScript = createAskScript(PAGE_SCRIPT); // the ask routes run the page script in an isolated world, the agent's own actions below in the page's
 	// Ask about the live page (ask.js): the person's selection, the right-click item and the menu key; the password rule is in there
-	const ask = createAsk({ active: () => (active && tabs.get(active) ? { hidden: tabs.get(active).hidden, wc: tabs.get(active).view.webContents } : null), onShortcut: onAskShortcut, onWords: onAskWords, pick: createPickScript(PICK_LAYER), script: askScript });
+	// what is PAINTED decides which words a pick or the whole page may give (browser/pixels.js): the pictures it looks at are the app's own captures of the page view
+	const capture = {
+		page: async (wc, clip) => {
+			const shot = await wholePage(wc, clip);
+
+			if (!shot) return null;
+			const image = nativeImage.createFromBuffer(Buffer.from(shot.png, 'base64'));
+			const { width, height } = image.getSize();
+
+			return { cssH: shot.css.height, cssW: shot.css.width, data: image.toBitmap(), height, width };
+		},
+		viewport: async (wc) => {
+			const image = await wc.capturePage();
+			const { width, height } = image.getSize();
+
+			return { data: image.toBitmap(), height, width };
+		}
+	};
+	const ask = createAsk({ active: () => (active && tabs.get(active) ? { hidden: tabs.get(active).hidden, wc: tabs.get(active).view.webContents } : null), capture, onShortcut: onAskShortcut, onWords: onAskWords, pick: createPickScript(PICK_LAYER), script: askScript });
 	let paused = false; // the person has taken over: the model's actions are refused
 	let lastPopup = 0;
 

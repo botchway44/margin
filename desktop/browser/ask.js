@@ -8,6 +8,7 @@
 //   shortcut       the Edit menu's Shift+Cmd+A (a focused live page swallows keys, a menu accelerator it cannot): the live view when it has focus, else the chat page
 // Nothing here takes a picture; the area and whole-page captures are the controller's own (markupCapture, hidden in place and never reloaded).
 const { pageWordsOf, pinWordsOf } = require('./pin-words');
+const { verifyParts } = require('./pixels');
 
 const ASK_WORLD = 7183; // the isolated world the ask routes run their page script in (a number of its own: not the page's world 0, not a preload's 999)
 const FRAME_TIMEOUT = 2000; // a frame of another origin that does not answer in this time is skipped (an ad frame must not lock every page)
@@ -91,7 +92,7 @@ async function frameHasPassword(wc, pageScript, timeout) {
  * `active()` is { wc, hidden } for the tab the person is looking at, or null; `script(wc, action, arg)` runs the page script and gives its parsed answer;
  * `onWords(payload)` tells the chat page what the live view gave ({ ok: true, text, title, url } or { ok: false, reason }); `onShortcut()` tells it to use its own selection.
  */
-function createAsk({ active, pick: runPick = null, pickIdleMs = PICK_IDLE_MS, script: run, onWords, onShortcut, timeout = ASK_TIMEOUT }) {
+function createAsk({ active, capture = null, pick: runPick = null, pickIdleMs = PICK_IDLE_MS, script: run, onWords, onShortcut, timeout = ASK_TIMEOUT }) {
 	const script = (wc, action, arg) => withTimeout(Promise.resolve().then(() => run(wc, action, arg)), timeout);
 	// Navigation tracking (review of #740 R2): a page that moves, or changes its address in page, between a mark and its answer must not have page A's picture
 	// or address paired with page B's words. `track` is called once for each tab; `mark` notes the address and the count; `changed` says if either moved.
@@ -317,10 +318,61 @@ function createAsk({ active, pick: runPick = null, pickIdleMs = PICK_IDLE_MS, sc
 		if (typeof st.idle.unref === 'function') st.idle.unref();
 	}
 
+	const PART_KINDS = new Set(['t', 'n', 'sp', 'lo', 'h']);
+	const MAX_PARTS = 40000;
+	const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+	/** The parts the layer sends (words with the boxes of their lines), retyped: known kinds, strings cut, numbers finite. */
+	function cleanParts(raw) {
+		const list = Array.isArray(raw) ? raw.slice(0, MAX_PARTS) : [];
+		const out = [];
+
+		for (const p of list) {
+			if (!p || typeof p !== 'object' || !PART_KINDS.has(p.k)) continue;
+
+			if (p.k === 't') {
+				if (typeof p.v !== 'string' || !Array.isArray(p.rects)) continue;
+				const rects = p.rects.slice(0, 400).flatMap((r) => (r && [num(r.l), num(r.t), num(r.r), num(r.b)].every((x) => x !== null) ? [{ b: r.b, l: r.l, r: r.r, t: r.t }] : []));
+
+				if (rects.length) out.push({ fx: p.fx === true, k: 't', rects, v: clean(p.v, PICK_QUOTE) });
+			} else if (p.k === 'h') {
+				if (typeof p.v === 'string') out.push({ k: 'h', v: clean(p.v, 255) });
+			} else out.push({ k: p.k });
+		}
+
+		return out;
+	}
+
 	function pickBlocks(raw) {
 		const list = Array.isArray(raw) ? raw.slice(0, PICK_BLOCKS) : [];
 
-		return list.flatMap((b) => (b && typeof b === 'object' && typeof b.text === 'string' && PICK_KINDS.has(b.kind) ? [{ kind: b.kind, text: clean(b.text, PICK_QUOTE) }] : []));
+		return list.flatMap((b) => (b && typeof b === 'object' && PICK_KINDS.has(b.kind) ? [{ kind: b.kind, parts: cleanParts(b.parts) }] : []));
+	}
+
+	/** The capture of the window as a frame for pixels.js, or null (no capture, or one that is not what it says it is: nothing is then verified). */
+	async function viewFrame(wc, vw, vh) {
+		if (!capture || !(vw > 0) || !(vh > 0)) return null;
+
+		try {
+			const shot = await capture.viewport(wc);
+
+			if (!shot || !(shot.width > 0) || !(shot.height > 0) || !shot.data || shot.data.length < shot.width * shot.height * 4) return null;
+
+			return { cssH: vh, cssW: vw, data: shot.data, height: shot.height, ox: 0, oy: 0, width: shot.width };
+		} catch {
+			return null;
+		}
+	}
+
+	/** Runs `fn` with the pick layer hidden (it must not be in the capture), showing it again whatever happens. The page can see its host switch. */
+	async function hidingLayer(st, fn) {
+		if (st) await pickRun(st.wc, 'hide').catch(() => {});
+
+		try {
+			return await fn();
+		} finally {
+			if (st && pickTab === st) await pickRun(st.wc, 'show').catch(() => {});
+		}
 	}
 
 	/** The next thing the layer says, retyped: { type: 'pending'|'drop'|'bubble'|'changed'|'exit'|'ended'|'password'|'idle', ... }. */
@@ -358,9 +410,26 @@ function createAsk({ active, pick: runPick = null, pickIdleMs = PICK_IDLE_MS, sc
 			const blocks = pickBlocks(ev.blocks);
 
 			if (!blocks.length) return { type: 'idle' };
-			st.pending.set(id, { blocks, heading: typeof ev.heading === 'string' ? clean(ev.heading, 200) : '' });
+			const parts = blocks.flatMap((b) => [...b.parts, { k: 'n' }]);
+			const vw = num(ev.vw);
+			const vh = num(ev.vh);
+			// WHAT IS PAINTED decides (pixels.js): the layer hides itself, the window is captured, and only runs whose boxes show something are kept
+			const frame = await hidingLayer(st, () => viewFrame(st.wc, vw, vh));
+			const seen = verifyParts(parts, { page: null, view: frame });
 
-			return { type: 'pending', id, kind: blocks.length > 1 ? 'sections' : blocks[0].kind, count: blocks.length, preview: clean(blocks.map((b) => b.text).join(' ').replace(/\s+/g, ' ').trim(), 160) };
+			if (pickTab !== st) return { type: 'ended', why: 'stopped' };
+
+			if (!seen.text.trim()) {
+				await pickRun(st.wc, 'drop', { id }).catch(() => {});
+
+				return { type: 'note', note: seen.unverified > 0 && seen.dropped === 0 ? 'unseen' : 'covered' };
+			}
+
+			const kinds = [...new Set(blocks.map((b) => b.kind))];
+
+			st.pending.set(id, { cut: seen.cut || blocks.length >= PICK_BLOCKS, heading: typeof ev.heading === 'string' ? clean(ev.heading, 200) : '', kind: kinds.length === 1 && blocks.length === 1 ? kinds[0] : 'sections', text: clean(seen.text, PICK_QUOTE) });
+
+			return { type: 'pending', id, kind: blocks.length > 1 ? 'sections' : blocks[0].kind, count: blocks.length, partial: seen.unverified > 0, preview: clean(seen.text.replace(/\s+/g, ' ').trim(), 160) };
 		}
 
 		if (ev.type === 'drop' && id) {
@@ -370,7 +439,6 @@ function createAsk({ active, pick: runPick = null, pickIdleMs = PICK_IDLE_MS, sc
 		}
 
 		if ((ev.type === 'bubble' || ev.type === 'changed') && id) return { type: ev.type, id };
-		if (ev.type === 'note') return ev.note === 'covered' ? { type: 'note', note: 'covered' } : { type: 'idle' };
 		if (ev.type === 'exit') return pickEnd('exit').then(() => ({ type: 'exit' }));
 		if (ev.type === 'ended') return pickEnd(ev.why === 'removed' ? 'removed' : 'stopped');
 
@@ -399,14 +467,12 @@ function createAsk({ active, pick: runPick = null, pickIdleMs = PICK_IDLE_MS, sc
 		const who = tabIdentity(st.wc);
 
 		if (!who) return { ok: false, reason: 'address' };
-		const full = one.blocks.map((b) => b.text).filter(Boolean).join('\n');
-		const text = clean(full, PICK_QUOTE).replace(/\n{3,}/g, '\n\n');
-		const kinds = [...new Set(one.blocks.map((b) => b.kind))];
+		const text = one.text.replace(/\n{3,}/g, '\n\n');
 
 		if (!text.trim()) return { ok: false, reason: 'empty' };
 		st.pending.delete(id);
 
-		return { ok: true, text, cut: Array.from(full).length > PICK_QUOTE || one.blocks.length >= PICK_BLOCKS, kind: kinds.length === 1 ? kinds[0] : 'sections', heading: one.heading, title: who.title, url: who.url };
+		return { ok: true, text, cut: one.cut || Array.from(one.text).length >= PICK_QUOTE, kind: one.kind, heading: one.heading, title: who.title, url: who.url };
 	}
 
 	async function pickMarks(args) {
@@ -456,18 +522,46 @@ function createAsk({ active, pick: runPick = null, pickIdleMs = PICK_IDLE_MS, sc
 		const was = mark(wc); // taken before the first wait: a page that moves while it answers is another page
 
 		try {
-			if ((await readable(wc)) === 'password') return { ok: false, reason: 'password' };
+			const probe = await script(wc, 'probe');
+
+			if (probe && probe.password === true) return { ok: false, reason: 'password' };
 			const reply = await pickRun(wc, 'whole', { max: PICK_QUOTE });
+			const parts = cleanParts(reply && reply.parts);
+			const vw = num(reply && reply.vw);
+			const vh = num(reply && reply.vh);
+			const sx = num(reply && reply.scrollX) ?? 0;
+			const sy = num(reply && reply.scrollY) ?? 0;
+			const clip = capture && capture.page ? wholePageClip(probe || {}) : null;
+			// WHAT IS PAINTED decides (pixels.js): the window and the page from the top are captured with the layer (if it is on) hidden
+			const frames = await hidingLayer(pickTab && pickTab.wc === wc ? pickTab : null, async () => {
+				const view = await viewFrame(wc, vw, vh);
+				let page = null;
+
+				if (clip) {
+					try {
+						const shot = await capture.page(wc, clip);
+
+						if (shot && shot.width > 0 && shot.height > 0 && shot.data && shot.data.length >= shot.width * shot.height * 4) page = { cssH: shot.cssH, cssW: shot.cssW, data: shot.data, height: shot.height, ox: 0, oy: 0, width: shot.width };
+					} catch {
+						page = null;
+					}
+				}
+
+				return { page, view };
+			});
 
 			if (!(await clearToRead(wc))) return { ok: false, reason: 'password' };
 			if (changed(wc, was)) return { ok: false, reason: 'changed' };
 			const who = tabIdentity(wc);
-			const text = reply && typeof reply.text === 'string' ? clean(reply.text, PICK_QUOTE) : '';
 
 			if (!who) return { ok: false, reason: 'address' };
-			if (!text.trim()) return { ok: false, reason: 'empty' };
+			const seen = verifyParts(parts, frames, { scrollX: sx, scrollY: sy });
+			const text = clean(seen.text, PICK_QUOTE);
 
-			return { ok: true, text, cut: Boolean(reply.cut) || Array.from(reply.text).length > PICK_QUOTE, title: who.title, url: who.url };
+			if (!text.trim()) return { ok: false, reason: seen.unverified > 0 && seen.dropped === 0 ? 'unseen' : 'empty' };
+			const checkedHeight = frames.page ? Math.round(frames.page.cssH) : Math.round(vh || 0);
+
+			return { ok: true, text, cut: seen.cut || Boolean(reply.cut) || Array.from(seen.text).length > PICK_QUOTE, partial: seen.unverified > 0, checkedHeight, title: who.title, url: who.url };
 		} catch {
 			return { ok: false, reason: 'failed' };
 		}

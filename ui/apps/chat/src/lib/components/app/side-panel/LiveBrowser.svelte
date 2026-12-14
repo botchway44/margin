@@ -20,7 +20,7 @@
 	import { conversationsStore } from '#lib/stores/index.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { type CapturedPage,readCapture } from '#lib/utils/annotate/browser-surface.ts';
-	import { PICK_COVERED_TEXT, PICK_ENDED_TEXT, PICK_REFUSAL_TEXT, readPickEvent } from '#lib/utils/ask/pick.ts';
+	import { PICK_COVERED_TEXT, PICK_ENDED_TEXT, PICK_PARTIAL_TEXT, PICK_REFUSAL_TEXT, readPickEvent } from '#lib/utils/ask/pick.ts';
 	import { WEB_REFUSAL_TEXT } from '#lib/utils/ask/web.ts';
 	import { parseLogins, signedInSitesLabel } from '#lib/utils/browser-logins.ts';
 	import { goto } from '#lib/utils/navigation.ts';
@@ -282,6 +282,9 @@
 
 			if (ev.type === 'pending') {
 				pending = { id: ev.id, label: ev.count > 1 ? `${ev.count} blocks` : ev.kind, preview: ev.preview };
+
+				if (ev.partial) askNote = PICK_PARTIAL_TEXT;
+
 				commenting = null;
 				typed = '';
 			} else if (ev.type === 'drop') {
@@ -295,7 +298,7 @@
 					typed = card.comment;
 				} else if (pending?.id === ev.id) commenting = null;
 			} else if (ev.type === 'changed') askStore.markStale(ev.id);
-			else if (ev.type === 'note') askNote = PICK_COVERED_TEXT;
+			else if (ev.type === 'note') askNote = ev.note === 'unseen' ? PICK_REFUSAL_TEXT.unseen : PICK_COVERED_TEXT;
 			else if (ev.type === 'password') {
 				endPicking();
 				markNotice = LOCKED_TEXT;

@@ -6,11 +6,10 @@
 import { addAskItem } from '#lib/services/ask.service.ts';
 import { askStore } from '#lib/stores/ask.svelte.ts';
 import type { BrowserBridge } from '#lib/utils/annotate/browser-surface.ts';
-import { itemFromPick, itemFromWholePage, readPicked } from '#lib/utils/ask/pick.ts';
-import { WEB_REFUSAL_TEXT, type WebRefusal } from '#lib/utils/ask/web.ts';
+import { itemFromPick, itemFromWholePage, PICK_REFUSAL_TEXT, type PickRefusal, readPicked, wholePartialText } from '#lib/utils/ask/pick.ts';
 import { toast } from 'svelte-sonner';
 
-export type PickOutcome = 'added' | 'not-added' | WebRefusal;
+export type PickOutcome = 'added' | 'not-added' | PickRefusal;
 
 /** Adds a card without the comment box opening by itself (the person is typing in the pick bar). */
 function addQuietly(item: Parameters<typeof addAskItem>[0]): Promise<boolean> {
@@ -27,7 +26,7 @@ export async function commitPick(bridge: BrowserBridge, id: string, comment: str
 	const read = readPicked(await bridge.run('pickCommit', { id }));
 
 	if (!read.ok) {
-		toast.info(WEB_REFUSAL_TEXT[read.reason]);
+		toast.info(PICK_REFUSAL_TEXT[read.reason]);
 
 		return read.reason;
 	}
@@ -40,10 +39,15 @@ export async function addWholePage(bridge: BrowserBridge): Promise<PickOutcome> 
 	const read = readPicked(await bridge.run('pickWhole'));
 
 	if (!read.ok) {
-		if (read.reason !== 'password') toast.info(WEB_REFUSAL_TEXT[read.reason]);
+		if (read.reason !== 'password') toast.info(PICK_REFUSAL_TEXT[read.reason]);
 
 		return read.reason;
 	}
 
-	return (await addAskItem(itemFromWholePage(read.picked, crypto.randomUUID()))) ? 'added' : 'not-added';
+	const added = await addAskItem(itemFromWholePage(read.picked, crypto.randomUUID()));
+
+	// better cut and checked than whole and unchecked: say how far it was checked
+	if (added && read.picked.partial) toast.info(wholePartialText(read.picked.checkedHeight ?? 0));
+
+	return added ? 'added' : 'not-added';
 }
