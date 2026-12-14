@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
@@ -562,3 +563,86 @@ def test_prepare_reads_and_writes_server_env_under_the_server_env_lock(world: Wo
     monkeypatch.setattr(model_env, "read_bound", watching)
     world.switch().prepare("new")
     assert held and all(held)
+
+
+# ---- lock order (Opus review 3): a finishing download holds the manager's lock and then writes server.env ---------------------------------------
+
+def test_prepare_does_not_ask_the_download_manager_while_holding_the_file_locks(tmp_path: Path) -> None:
+    """The ABBA that froze both sides for 10 s: prepare held the switch.json and server.env locks and then needed the manager's lock, while a download that was finishing held
+    the manager's lock and needed the server.env lock. prepare must ask first and lock after (as models_delete does)."""
+    from chatstore.downloads_api import DownloadManager
+
+    models = tmp_path / "models"
+    for name in ("a.gguf", "b.gguf", "c.gguf"):
+        gguf(models / name, b"GGUF" + b"x" * 10)
+    env = tmp_path / "server.env"
+    env.write_text("MODEL_FILE=a.gguf\n")
+    Manifest(tmp_path).save([make_entry("a", "A", "own", models, ["a.gguf"]), make_entry("b", "B", "own", models, ["b.gguf"])])
+    manager = DownloadManager(models)
+    asked, holding = threading.Event(), threading.Event()
+    out: dict[str, float | str] = {}
+
+    def downloading() -> bool:
+        asked.set()
+        holding.wait(5)  # the finishing download takes the manager's lock at this moment
+        return manager.running()
+
+    switch = ModelSwitch(tmp_path, server_env=env, downloading=downloading, ram=lambda: 64e9, free_disk=lambda _p: 500e9)
+
+    def finisher() -> None:
+        asked.wait(5)
+        with manager._lock:  # what a download does when it completes
+            holding.set()
+            began = time.monotonic()
+            model_env.bind(env, "c.gguf", None, None)
+            out["bind"] = time.monotonic() - began
+
+    def switcher() -> None:
+        began = time.monotonic()
+        try:
+            out["prepare"] = str(switch.prepare("b")["state"])
+        except SwitchRefused as error:
+            out["prepare"] = error.words
+        out["prepare_seconds"] = time.monotonic() - began
+
+    threads = [threading.Thread(target=switcher), threading.Thread(target=finisher)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert out["prepare"] == "pending", out
+    assert float(out["prepare_seconds"]) < 5 and float(out["bind"]) < 5, f"the two locks froze each other: {out}"
+    assert model_env.read_bound(env)["MODEL_FILE"] == "b.gguf"
+    record = json.loads((tmp_path / "switch.json").read_text())
+    assert record["from"]["keys"]["MODEL_FILE"] == "c.gguf", "the download's setting was seen, never silently overwritten"
+
+
+def test_a_download_cannot_start_resume_or_link_a_file_while_a_switch_is_pending(tmp_path: Path) -> None:
+    from chatstore.downloads_api import DownloadBusy, DownloadManager
+
+    chat_id = next(e.id for e in model_catalog.CATALOG if e.role == "chat")
+    manager = DownloadManager(tmp_path / "models")
+    manager.switching = lambda: True
+    for call in (lambda: manager.start(chat_id), lambda: manager.resume(), lambda: manager.use_existing_file(tmp_path / "x.gguf")):
+        with pytest.raises(DownloadBusy) as info:
+            call()
+        assert "changing the chat model" in str(info.value)
+    manager.switching = lambda: False
+    with pytest.raises(ValueError):  # not blocked any more: the usual answer for an id that is not a choice
+        manager.start("nope")
+
+
+def test_a_real_pending_switch_stops_the_download_manager(world: World) -> None:
+    from chatstore.downloads_api import DownloadBusy, DownloadManager
+
+    manager = DownloadManager(world.models)
+    switch = world.switch()
+    manager.switching = switch.pending
+    switch.prepare("new")
+    with pytest.raises(DownloadBusy):
+        manager.resume()
+
+
+def test_the_server_gives_the_download_manager_the_pending_switch() -> None:
+    source = (Path(__file__).parent.parent / "src/chatstore/server.py").read_text()
+    assert "model_downloads.switching = model_switch.pending" in source

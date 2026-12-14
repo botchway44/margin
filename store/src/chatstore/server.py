@@ -239,6 +239,7 @@ def make_server(
     bound_rules = store.rules
     model_downloads = downloads if downloads is not None else DownloadManager((data_root or data_dir()) / "models")
     model_switch = ModelSwitch(data_root or data_dir(), jobs_running=lambda: scheduler.running() if scheduler is not None else [], downloading=model_downloads.running)
+    model_downloads.switching = model_switch.pending  # no download starts, resumes or links a file while a switch is pending (it would rewrite server.env under it)
     if gate is not None:
         gate.switching = model_switch.pending  # background model work steps aside, and the retry countdown waits, while the model is being replaced
     models_state = ModelsState(data_root or data_dir(), model_downloads.server_env, gate.retry.answer, guard_home) if gate is not None else None  # is there a chat model at all (models_state.py)

@@ -116,6 +116,10 @@ class ModelSwitch:
     # ---- the way in -----------------------------------------------------------------------------------------------------------
     def prepare(self, model_id: object) -> View:
         """Refuse, or save the way back and write the new values. Returns the view (state `pending`) plus `band` (good or tight) and `warning`."""
+        # A download and the scheduler are asked BEFORE any file lock is taken, as models_delete.py does: a finishing download holds the manager's own lock and then waits for
+        # the server.env lock (to name its file there), so asking it while holding that file lock would be the same two locks in the opposite order (a 10 s freeze, then a
+        # stale-broken lock and a lost write). A download that starts after this look cannot change the outcome: downloads are refused while a switch is pending (downloads_api.py).
+        downloading, jobs = self.downloading(), self.jobs_running()
         with env_lock(self.path), env_lock(self.server_env):  # server.env is read AND written under its own lock, as the plan says: nothing can change it between the reads and the write
             if self.pending():
                 raise SwitchRefused(409, "Margin is already changing the model.")
@@ -131,9 +135,9 @@ class ModelSwitch:
             if old["keys"].get("MODEL_FILE") == files[0]:
                 raise SwitchRefused(409, f"{label} is already the model Margin is using.")
             keys, extra_bytes = self._usable(manifest, target)
-            if self.downloading():
+            if downloading:
                 raise SwitchRefused(409, "A model is downloading. Try again when it has finished.")
-            if self.jobs_running():
+            if jobs:
                 raise SwitchRefused(409, "A scheduled task is using the model. Try again when it finishes.")
             band = self._fits(target, extra_bytes)
             now = self.clock()
