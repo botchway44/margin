@@ -245,6 +245,8 @@ export interface AskRange {
 	end: number;
 	/** the part's whole text, so the place (lines, a heading) can be worked out from the offsets */
 	text: string;
+	/** a Word file's headings (`data-ask-heading` on a paragraph with `data-para`): the paragraph's number and its words, in order */
+	headings?: { at: number; text: string }[];
 	rect: PinRange['rect'];
 }
 
@@ -269,12 +271,17 @@ export function askRangeFromSelection(
 	if (!from) return { ok: false, reason: 'outside' };
 
 	const page = Number(element.getAttribute('data-ask-page'));
+	const headings =
+		from === 'docx'
+			? [...element.querySelectorAll('[data-ask-heading][data-para]')].map((h) => ({ at: Number(h.getAttribute('data-para')), text: h.textContent?.trim() ?? '' }))
+			: undefined;
 
 	return {
 		ok: true,
 		range: {
 			...rest,
 			...(Number.isInteger(page) && page >= 1 ? { page } : {}),
+			...(headings ? { headings } : {}),
 			from,
 			id,
 			text: element.textContent ?? '',

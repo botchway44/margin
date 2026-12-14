@@ -33,7 +33,7 @@
 	let { item, n, onclose, oncomment, onmove, onremove, readonly = false, total, vision }: Props = $props();
 
 	const place = $derived(placeText(item.at));
-	const canShow = $derived((item.source.from === 'file' || item.source.from === 'pdf') && Boolean(item.source.where));
+	const canShow = $derived((item.source.from === 'file' || item.source.from === 'pdf' || item.source.from === 'docx') && Boolean(item.source.where));
 
 	function showInPanel() {
 		sidePanel.show('files', item.source.where);

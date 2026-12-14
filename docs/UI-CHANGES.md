@@ -434,6 +434,8 @@ A **PDF** in the Files tab gets **Select** (words, with the same pill), **Area**
 
 A **live browser page** (slice 4) has one **Ask** button in the bar (it replaces **Mark up** and **Mark up whole page**) that opens a three-row menu in the panel: **Selected words**, **An area of the page** (the page is frozen in place into a picture that opens on **Area**, with **Select**, **Area**, **Draw** and **Done**; the card holds the picture of the box and the page's words under it) and **This whole page** (a picture of all of it with all its words). Words also come from **Ask About Selected Words** in the page's right-click menu and from Shift+Cmd+A while the page has focus. The page has no floating pill (a native view cannot be drawn over), and markers show only while it is frozen. **Done**, Escape or leaving the tab brings the live page back, not reloaded. A page with a password box gives nothing, and a line with a lock says so. A phone has no side panel, so no Browser tab.
 
+A **Word file** (.docx) in the Files tab is a numbered page of plain words you can select in (paragraph cursor with the keyboard), with **Ask about this file**; a card says "paragraphs 4-5" and its detail "paragraphs 4-5 under \"Budget\"". Pictures are not shown (the page says how many). See [ASK](ASK.md#word-files).
+
 ## Mark up
 
 Plan: [annotate](plans/annotate.md) (C-147, C-199). Mark up lets you draw on a picture, a page or a file and send it to the model.
