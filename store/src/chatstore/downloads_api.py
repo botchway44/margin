@@ -7,7 +7,7 @@ Item states (downloads_items.py): queued, downloading, paused, checking, done, f
 - The summary starts only after the chat model is `done`; a summary that fails, is skipped or is cancelled leaves the chat model `done` and chatting working.
 - Pause, resume and cancel work per item (`role`), skip is for the summary. Pause keeps the .part; cancel can delete it.
 - `firstrun.json` (firstrun_state.py) is saved at every change, so a store that was killed comes back "paused" with the bytes it had and `resume` continues, shard by shard.
-- MODEL_FILE (with MTP_FILE and MMPROJ_FILE, which a model without them has removed) and models.json are written when the chat item is `done`; SUMMARY_FILE when the summary is (first-run mode; change mode, S5 of docs/plans/change-model.md, will not write MODEL_FILE).
+- MODEL_FILE (with MTP_FILE and MMPROJ_FILE, which a model without them has removed) and models.json are written when the chat item is `done`; SUMMARY_FILE when the summary is. A download started from Models (`use: false`, docs/plans/change-model.md S5) only lists the model in models.json: it never writes MODEL_FILE, and never touches a file the running or next model, or a pending switch, uses.
 - A restored `done` item whose files are gone comes back `failed` ("The model file is gone"); choose_again() empties the queue so the person can choose again.
 - Before each item starts the store checks the room again (what is left plus 2 GB); low disk anywhere pauses and keeps the part.
 The fetch function, the clock and the free-space reading are injected so tests need no network and no sleeping.

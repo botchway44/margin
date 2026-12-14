@@ -5,7 +5,7 @@
 - `active`: `{id, model, drafter, vision, chosen}` for the model run.sh last started (it writes active-model.json just before llama-server), matched by file name; null when
   nothing is recorded yet. The store never infers it from a port. `chosen` is true when server.env's MODEL_FILE names it (the person chose it), false when run.sh found it.
 - `summary`: `{file, present}` for the one global summary model, or null when none is set.
-- `switch`: always null until the switch exists (S4).
+- `switch`: the pending model change (S4's switch.json), null when there is none. `GET /api/models/catalog` lists what can be downloaded (models_catalog_routes.py).
 Reading NEVER writes (no migration, no links, no repair): `refresh` runs at store start, and downloads record themselves. No path is returned, only file names.
 """
 

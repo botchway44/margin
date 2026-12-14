@@ -312,6 +312,8 @@ Commands are in AGENTS.md section 3. Run `npx svelte-check` (0 errors) and `scri
 
 **Status, 2026-12-13: S1 is built (C-333).** `GET /api/models/state`, `POST /api/downloads/choose-again`, a finished download whose file is gone restoring as failed, `ModelSetupNotice` on Home, New chat and the chat box, `desktop.models.openChooser`, **Choose another model** on the startup failure pages and the watchdog's status line, and `fit_band`/`fitBand` with the Tight line. S1 adds no `server.env` key, so Configure's keep list is unchanged. S2 to S6 are not started.
 
+**Status, S5 built (branch `feature/model-download`):** Get another model from Models (the chooser in `change` mode, a child window), downloads with `use:false`, download rows on Models, the summary model's page, `GET /api/models/catalog`, the drafter control, `docs/MODELS.md`. "Use this model" opens `#/models/<id>?use=1`; S4 asks the question there.
+
 **Ship S1 first.** It is the smallest change that unblocks a person who is stuck today (B4 especially: a model that will not load leaves only Try again). It needs none of the manifest or switch machinery.
 
 ## 8. Questions for the owner (the plan is not blocked on any of them)

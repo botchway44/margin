@@ -37,7 +37,7 @@ class CatalogEntry:
     id: str
     label: str
     role: str  # "chat" or "summary"
-    tier: str  # small / medium / large / xl (the default ladder), alt (screen B only), summary
+    tier: str  # small / medium / large / xl (the default ladder), alt (the full list only), summary
     repo: str
     license: str
     context: int
