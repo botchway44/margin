@@ -349,15 +349,11 @@ At most two builders at a time. The order S1, S2, then S3 with S5, then S4, S6, 
 - **Q4. Cards survive quitting?** Today drafts do not, so cards do not either. **Recommendation:** keep them for the session only, like drafts. If wanted later, drafts and cards would both be saved in the store.
 - **Q5. Word files without page numbers.** mammoth does not lay out pages, so a selection says "paragraphs 12-14 under 'Budget'" rather than "page 3". **Recommendation:** accept; true page layout needs a much heavier renderer.
 
-## Follow-up: attribute-name allow-list for SVG pictures
+## Follow-up: what is still open after the cleanup sweep
 
-`utils/picture/svg-check.ts` allow-lists ELEMENTS and checks attribute VALUES, and refuses any attribute named `on...` (event handlers). A full allow-list of attribute NAMES (presentation attributes, geometry, id, class, style, transform, viewBox, preserveAspectRatio, xml:space, `href` and `xlink:href` to `#...` only, and the editors' own namespaces) is the next hardening step: it would also drop any name the browser gives a meaning later. Until then a new script-capable attribute name would pass; nothing in an `<img>` runs, and the picture shown is the re-written tree, so the exposure is only if the blob address is opened on its own (the pictures have no context menu for that).
-
-## Follow-up: PDF openers that are not capped (found in the #663 re-check, for the board)
-
-- `utils/pdf-processing.ts` `convertPDFToImage` renders EVERY page of a chat attachment at once. It needs a page cap (and one page at a time) so a 10,000-page PDF cannot ask for 10,000 canvases. The 4 MB output cap does not apply there.
-- `utils/annotate/pdf-surface.ts` `openPdf` renders a page for Mark up with no pixel cap on the canvas, and never calls `doc.destroy()` (it keeps the document open across renders, so it needs a close hook from the surface, which is more than a one-line fix).
-- Fixed in #663: `convertPDFToText` and `convertPDFToImage` now destroy their document when done.
+- `utils/pdf-processing.ts` `convertPDFToImage` is capped (50 pages, one at a time, 36 MP a page) and `openPdf` is closed by Mark up and capped (done in the sweep; the attribute-name allow-list for SVG is done too). The Mark up code is removed by S7, not here.
+- Chat PDF attachments shown in the panel (C-353) is not done: it needs its own viewer route, not a patch.
+- Cross-origin frames: the password probe now runs in each such frame's own world (Electron 38 has no isolated world per frame), so a frame built to hide its own box is not found; `docs/SECURITY.md` says so.
 
 ## S4 built (live browser): where the code differs from the text above
 
@@ -367,6 +363,6 @@ At most two builders at a time. The order S1, S2, then S3 with S5, then S4, S6, 
 - The Edit menu item **Ask About Selection** now calls `agentBrowser.menu.askSelection()`: the focused live view is asked, anything else sends `ask:shortcut` as before. The answer to the chat page is `ask:words` (`{ ok: true, text, title, url }` or `{ ok: false, reason }`), read as data on the page (`utils/ask/web.ts`).
 - Words under a **drawing** are the words under its strokes (as for PDF), under an **area** the words under its box, under the **whole page** all of its words up to the quote cap. A password box that appears after the picture was taken refuses the Ask.
 
-## Follow-up: Word parsing in a Worker (from the #739 review)
+## Follow-up: Word parsing in a Worker (decided in the cleanup sweep)
 
-S5 reads a Word file on the main thread, held to caps that keep the worst accepted file well under a second (declared sizes, streaming inflate, 400,000 tags, 5,000 paragraphs, 5,000 cells). Moving `readDocxParts` and `parseDocx` into a Worker would remove even that; it needs the DOM parser, which a Worker does not have, so it would mean a different XML reader. Not done in S5.
+A Worker has no `DOMParser`, so the parse stays on the page's thread and is kept bounded instead: only opening tags count towards the element cap (400,000), and the worst accepted file parses in well under a second (pinned by a test). A different XML reader in a Worker is not worth a second parser to trust.

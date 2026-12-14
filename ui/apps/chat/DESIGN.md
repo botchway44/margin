@@ -109,6 +109,7 @@ colors:
   line-danger-soft: 'color-mix(in oklab, {colors.fill-danger} 34%, {colors.line-default})'
   line-info-soft: 'color-mix(in oklab, {colors.fill-info} 34%, {colors.line-default})'
   ask-mark: '{colors.blue-550}'
+  ask-bubble: '{colors.blue-650}'
   ask-mark-fill: 'color-mix(in oklab, {colors.ask-mark} 12%, transparent)'
   ask-mark-hot-fill: 'color-mix(in oklab, {colors.ask-mark} 22%, transparent)'
   edge-rest: '{colors.cool-gray-200}'
@@ -881,8 +882,9 @@ palette, buttons, fields, badges and shadows.
   `line-*-soft` hairlines to match. They are mixed in oklab so the hue holds over the page.
   Soft status badges are pills with a small dot in the status fill before the label.
 - **Ask marks:** `ask-mark` (blue-550, blue-450 in dark mode), `ask-mark-fill` and
-  `ask-mark-hot-fill` (see-through tints of it) draw the dashed outline, pale fill and numbered
-  bubble of a thing selected to ask about. It is the one blue outside status: maintainer,
+  `ask-mark-hot-fill` (see-through tints of it) draw the dashed outline and pale fill, and
+  `ask-bubble` (blue-650 in both modes: white digits reach 5:1 on it, but only 3:1 on blue-450)
+  fills the numbered bubble of a thing selected to ask about. It is the one blue outside status: maintainer,
   2026-12-14, "use this". It is not `fill-info`, and nothing else uses it.
 - **Status:** `fill-danger`, `fill-warning`, `fill-success` and `fill-info` are the
   lamp fills for error or stopped, loading or warning, ready or connected, and informational. A lamp adds

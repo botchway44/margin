@@ -74,3 +74,50 @@ describe('word marks', () => {
 		expect(getComputedStyle(boxes()[0]).borderTopStyle).toBe('solid');
 	});
 });
+
+// the colours must read in dark mode too (review of #745): the digit on the bubble, and the dashed outline against the page
+function channels(color: string): [number, number, number] {
+	const canvas = document.createElement('canvas');
+
+	canvas.width = canvas.height = 1;
+
+	const ctx = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+
+	ctx.fillStyle = color;
+	ctx.fillRect(0, 0, 1, 1);
+
+	const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+
+	return [r, g, b];
+}
+
+const luminance = ([r, g, b]: [number, number, number]) => {
+	const f = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+
+	return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+};
+const contrast = (a: string, b: string) => {
+	const [hi, lo] = [luminance(channels(a)), luminance(channels(b))].sort((x, y) => y - x);
+
+	return (hi + 0.05) / (lo + 0.05);
+};
+
+describe.each(['', 'dark'])('contrast of the ask colours (theme "%s")', (theme) => {
+	it('the number on the bubble is readable (4.5:1) and the dashed outline is visible on the page (3:1)', async () => {
+		document.documentElement.classList.toggle('dark', theme === 'dark');
+
+		try {
+			render(AskWordMarksHarness, { from: 0, to: 9 });
+			await settled();
+
+			const bubble = getComputedStyle(document.querySelector('[data-testid=ask-bubble]') as HTMLElement);
+			const edge = getComputedStyle(boxes()[0]).borderTopColor;
+			const page = getComputedStyle(document.body).backgroundColor;
+
+			expect(contrast(bubble.backgroundColor, bubble.color)).toBeGreaterThanOrEqual(4.5);
+			expect(contrast(edge, page === 'rgba(0, 0, 0, 0)' ? (theme === 'dark' ? '#0a0a0a' : '#ffffff') : page)).toBeGreaterThanOrEqual(3);
+		} finally {
+			document.documentElement.classList.remove('dark');
+		}
+	});
+});

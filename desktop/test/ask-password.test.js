@@ -39,7 +39,7 @@ function scope(children) {
 function run(children, action, extra = {}) {
 	const doc = scope(children);
 	const document = { ...doc, title: 'T', body: { children, getBoundingClientRect: () => ({ width: 800, height: 600 }) }, documentElement: { scrollHeight: 600, scrollWidth: 800 }, elementFromPoint: () => null, querySelectorAll: doc.querySelectorAll };
-	const window = { innerWidth: 800, innerHeight: 600, devicePixelRatio: 1, scrollX: 0, scrollY: 0, scrollTo() {}, getSelection: () => ({ toString: () => 'secret words' }) };
+	const window = { innerWidth: 800, innerHeight: 600, devicePixelRatio: 1, scrollX: 0, scrollY: 0, scrollTo(...a) { (extra.scrolled ??= []).push(a); }, getSelection: () => ({ toString: () => 'secret words' }) };
 	const fn = new Function('document', 'window', 'location', 'getComputedStyle', 'CSS', `return (${SOURCE});`)(document, window, { href: 'https://example.test/' }, () => ({ display: 'block', visibility: 'visible' }), { escape: (s) => s });
 
 	return JSON.parse(fn(action, { origin: 'viewport', marks: [], ...extra }));
@@ -108,4 +108,18 @@ test('round 2: a page that merely says "pass" or "password" in other ways is NOT
 	assert.ok(open([input({ type: 'text', name: 'passenger' }), input({ type: 'text', id: 'compass' }), input({ type: 'text', name: 'bypass_rules' })]));
 	assert.ok(open([input({ type: 'text', name: 'q', labels: [{ textContent: 'Search the help centre' }] })]));
 	assert.ok(open([input({ type: 'text', attrs: { autocomplete: 'cc-name' } }), input({ type: 'text', attrs: { autocomplete: 'email' } })]));
+});
+
+test('a point mark on the whole page is found WITHOUT scrolling the page (the page could watch the scroll and learn where the person pointed) (C-362)', () => {
+	const hit = node('p', { text: 'Rent is due' });
+
+	hit.rect = { left: 10, top: 1500, width: 200, height: 20, right: 210, bottom: 1520 };
+	hit.childNodes = [{ nodeType: 3, nodeValue: 'Rent is due' }];
+
+	const extra = { marks: [{ id: 'a', kind: 'point', x: 50, y: 1510 }], origin: 'page', scrolled: [] };
+	const out = run([hit], 'context', extra);
+
+	assert.deepEqual(extra.scrolled, [], 'the page was scrolled');
+	assert.equal(out.marks[0].text, 'Rent is due');
+	assert.equal(out.marks[0].tag, 'p');
 });

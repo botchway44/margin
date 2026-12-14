@@ -45,12 +45,21 @@ class Bad extends Error {}
 
 class TooBig extends Error {}
 
-/** True when the text holds more than `max` tags: counted with a plain scan, before the browser builds an element for each of them. */
+/**
+ * True when the text holds more than `max` ELEMENTS: counted with a plain scan of the opening tags (a closing tag `</`, a processing instruction `<?` and a
+ * comment or declaration `<!` build no element), before the browser builds an element for each of them. So a very long real document is cut and said so, not refused.
+ */
 function elementsOver(text: string, max: number): boolean {
 	let n = 0;
 
-	for (let at = text.indexOf('<'); at !== -1; at = text.indexOf('<', at + 1))
+	for (let at = text.indexOf('<'); at !== -1; at = text.indexOf('<', at + 1)) {
+		const next = text.charCodeAt(at + 1);
+
+		// '/' 47, '?' 63, '!' 33
+		if (next === 47 || next === 63 || next === 33) continue;
+
 		if (++n > max) return true;
+	}
 
 	return false;
 }

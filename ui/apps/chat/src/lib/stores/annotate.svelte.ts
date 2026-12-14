@@ -26,6 +26,8 @@ export interface PagedSource {
 	render: (page: number) => Promise<Loaded>;
 	/** the text under a mark on that page; '' for a scan */
 	textUnder: (page: number, mark: Mark) => Promise<string>;
+	/** lets the document go (pdf.js keeps the whole file in memory until it is told) */
+	close?: () => void;
 }
 
 export interface Surface {
@@ -41,6 +43,8 @@ export interface Surface {
 	load: () => Promise<Loaded>;
 	/** a file with pages: opens it so any page can be asked for */
 	openPages?: () => Promise<PagedSource>;
+	/** called when the layer closes: gives back what `openPages` opened */
+	close?: () => void;
 	/** the page to show first (1 when absent) */
 	startPage?: number;
 	/** asked once, at Send, for the words under the marks (a web page); never a picture-only surface */

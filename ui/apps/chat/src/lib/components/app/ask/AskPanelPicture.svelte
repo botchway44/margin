@@ -13,6 +13,7 @@
 	import type { AskBox, AskStroke } from '#lib/types/index.ts';
 	import { type PictureSurface, sameSurface } from '#lib/utils/ask/picture-item.ts';
 	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
+	import { touchesWords } from '#lib/utils/ask/words-changed.ts';
 	import { wordsUnder } from '#lib/utils/ask/words-under.ts';
 	import { type PanelRegion, panelRegion } from '#lib/utils/picture/panel.ts';
 	import { page } from '$app/state';
@@ -22,6 +23,7 @@
 	const FAILED = "Margin could not take a picture of this panel. Select the words instead, or try again.";
 	const CHANGED = 'The words moved or changed, so the still picture was dropped. Choose Area or Draw again.';
 	const RESIZED = 'The panel changed size, so the still picture was dropped. Choose Area or Draw again.';
+	const MOVED = 'The panel changed while the picture was being taken, so it was dropped. Choose Area or Draw again.';
 	const SIDE_PANEL = '[data-testid="side-panel"]';
 
 	interface Props {
@@ -64,6 +66,8 @@
 		return region ? panelRegion(region.getBoundingClientRect(), view()) : null;
 	}
 
+	const sameRegion = (a: PanelRegion, b: PanelRegion) => (['x', 'y', 'width', 'height'] as const).every((k) => Math.abs(a[k] - b[k]) <= 1);
+
 	function thaw() {
 		frozen = null;
 		strokes = [];
@@ -71,7 +75,7 @@
 	}
 
 	/** Takes the picture of what is on screen BEFORE the still is laid over it (so the still is not in the picture). */
-	async function freeze(): Promise<boolean> {
+	async function freeze(): Promise<boolean | 'moved'> {
 		const at = nowRegion();
 		const bridge = window.desktop?.capture;
 
@@ -82,6 +86,15 @@
 		const made = await bridge.panel({ ...at, ...(within ? { within } : {}) });
 
 		if (!made.ok || !made.url) return false;
+
+		// the region is measured again now the picture is back: a zoom or a resize in between means the picture is of another place than the one measured
+		const after = nowRegion();
+
+		if (!after || !sameRegion(after, at)) {
+			toast.info(MOVED);
+
+			return 'moved';
+		}
 
 		const img = new Image();
 
@@ -118,9 +131,12 @@
 			await new Promise<void>((done) => requestAnimationFrame(() => done()));
 
 			try {
-				if (!(await freeze())) {
+				const taken = await freeze();
+
+				if (taken !== true) {
 					tool = 'select';
-					toast.info(FAILED);
+
+					if (taken === false) toast.info(FAILED);
 				}
 			} finally {
 				busy = false;
@@ -189,7 +205,10 @@
 			tool = 'select';
 			toast.info(CHANGED);
 		};
-		const watch = new MutationObserver(gone);
+		// only the words count: a card removed below them, or a marker renumbered over them, does not move a word
+		const watch = new MutationObserver((records) => {
+			if (touchesWords(records)) gone();
+		});
 
 		watch.observe(words, { characterData: true, childList: true, subtree: true });
 		words.addEventListener('scroll', gone, { capture: true });

@@ -207,4 +207,30 @@ describe('search_chats service', () => {
 		expect((await DatabaseService.getConversationMessages('paris')).map((m) => m.content)).toContain('plan a weekend in Paris');
 		expect(await DatabaseService.getConversationMessages('paris')).toHaveLength(4);
 	});
+
+	it('stops when the run is stopped: an aborted signal reads nothing, and the signal reaches the store request (C-362 / #749)', async () => {
+		const stopped = new AbortController();
+
+		stopped.abort();
+		await expect(SearchChatsService.executeTool({ by_matches: ['%paris%'] }, 'paris', stopped.signal)).rejects.toMatchObject({ name: 'AbortError' });
+
+		const live = new AbortController();
+		const real = globalThis.fetch;
+		const signals: (AbortSignal | null | undefined)[] = [];
+
+		globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+			if (String(input).includes('/api/search/messages')) signals.push(init?.signal);
+
+			return real(input, init);
+		}) as typeof fetch;
+
+		try {
+			await SearchChatsService.executeTool({ by_matches: ['%paris%'] }, 'paris', live.signal);
+		} finally {
+			globalThis.fetch = real;
+		}
+
+		expect(signals.length).toBeGreaterThan(0);
+		expect(signals.every((s) => s === live.signal)).toBe(true);
+	});
 });

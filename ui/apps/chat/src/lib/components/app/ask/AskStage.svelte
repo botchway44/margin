@@ -6,7 +6,7 @@
 	 * `touch-action: none` and pointer capture exist only while Area or Draw is on.
 	 *
 	 * Keyboard (Area): Tab to the picture, the arrows move a cross (10 px, Shift 50), Enter starts a box there, the arrows grow it, Enter finishes it, Escape
-	 * cancels. Keyboard (Draw): Enter adds the drawing, Cmd or Ctrl+Z takes back the last stroke, Escape throws the drawing away; the pen itself needs a pointer.
+	 * cancels. Keyboard (Draw): the same cross; Space puts a point of a stroke down, Enter ends the stroke (with none being made, Enter adds the drawing), Cmd or Ctrl+Z takes back the last stroke, Escape drops the stroke being made and then the drawing.
 	 */
 	import AskMarks, { type AskMark } from '#lib/components/app/ask/AskMarks.svelte';
 	import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
@@ -167,16 +167,43 @@
 
 	function keydown(event: KeyboardEvent) {
 		if (mode === 'draw') {
-			if (event.key === 'Enter' && strokes.length > 0) {
+			cross ??= { x: width / 2, y: height / 2 };
+
+			if (event.key === ' ' && !event.metaKey && !event.ctrlKey) {
+				// a point of the stroke being made with the keys (the same cross as Area): the pen without a pointer
+				event.preventDefault();
+
+				if (!live && strokes.length >= maxStrokes) onnote(`That is the most strokes for one drawing (${maxStrokes}). Add the drawing first.`);
+				else if (totalPoints() < maxTotalPoints) live = [...(live ?? []), toFraction(cross)];
+
+				return;
+			}
+
+			if (event.key === 'Enter' && live) {
+				// Enter ends the stroke being made; the next Enter (with none being made) adds the drawing
+				event.preventDefault();
+				strokes = [...strokes, live.length === 1 ? [live[0], live[0]] : live];
+				live = null;
+			} else if (event.key === 'Enter' && strokes.length > 0) {
 				event.preventDefault();
 				onadd();
-			} else if (event.key === 'Escape' && strokes.length > 0) {
+			} else if (event.key === 'Escape' && (live || strokes.length > 0)) {
 				event.preventDefault();
 				event.stopPropagation();
-				strokes = [];
+
+				// the stroke being made first, then the drawing
+				if (live) live = null;
+				else strokes = [];
 			} else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && strokes.length > 0) {
 				event.preventDefault();
 				strokes = strokes.slice(0, -1);
+			} else {
+				const moved = moveCrosshair(cross, event.key, event.shiftKey, width, height);
+
+				if (moved) {
+					event.preventDefault();
+					cross = moved;
+				}
 			}
 
 			return;
@@ -243,7 +270,7 @@
 	const hint = $derived(
 		mode === 'area'
 			? `Area tool on ${label}. Arrow keys move the cross, Enter starts a box and Enter again finishes it, Escape cancels.`
-			: `Draw tool on ${label}. Draw with a mouse, a finger or a pen. Enter adds the drawing, Escape throws it away, Command Z takes back a stroke.`
+			: `Draw tool on ${label}. Draw with a mouse, a finger or a pen, or with the keys: arrow keys move the cross, Space puts a point down, Enter ends the stroke, Enter again adds the drawing. Escape drops the stroke or the drawing, Command Z takes back a stroke.`
 	);
 </script>
 
@@ -282,7 +309,7 @@
 		<div style:height={pct(rubber.h)} style:left={pct(rubber.x)} style:top={pct(rubber.y)} style:width={pct(rubber.w)} class="pointer-events-none absolute rounded-sm border-[1.5px] border-dashed border-ask-mark bg-ask-mark-fill" data-testid="ask-rubber"></div>
 	{/if}
 
-	{#if mode === 'area' && focused && cross}
+	{#if (mode === 'area' || mode === 'draw') && focused && cross}
 		<div style:left="{cross.x}px" aria-hidden="true" class="pointer-events-none absolute top-0 h-full w-px bg-primary" data-testid="ask-cross"></div>
 
 		<div style:top="{cross.y}px" aria-hidden="true" class="pointer-events-none absolute left-0 h-px w-full bg-primary"></div>
