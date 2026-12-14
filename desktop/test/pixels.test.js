@@ -186,6 +186,25 @@ test('very short runs (one or two characters) need only some ink, so a lone full
 	assert.equal(verifyParts([t('.', 100, 48, 106, 68)], { page: null, view: frame(b) }).text, '');
 });
 
+test('hidden words split into 2-character pieces are a decoy: neighbouring short runs each need real text ink, a dot or dotted underline does not make them readable', () => {
+	const b = bitmap(300, 100);
+
+	// each 2-character piece sits over a 1px dot (the decoy) in a white region
+	const pieces = ['SE', 'CR', 'ET', 'X'].map((v, k) => { b.paint(10 + k * 20 + 3, 20, 10 + k * 20 + 4, 21, 0); return t(v, 10 + k * 20, 8, 28 + k * 20, 28); });
+
+	assert.equal(verifyParts(pieces, { page: null, view: frame(b) }).text, '', 'dotted decoys: dropped');
+	// the same pieces with a break between them are lone short runs again (each is a line of its own): they keep the some-ink rule
+	const lines = [];
+
+	pieces.forEach((p, k) => { if (k) lines.push({ k: 'n' }); lines.push(p); });
+	assert.notEqual(verifyParts(lines, { page: null, view: frame(b) }).text, '', 'one per line: lone short runs keep the some-ink rule');
+	// real 2-character pieces drawn with text ink next to each other are kept
+	const real = bitmap(300, 100);
+
+	['SE', 'CR', 'ET'].forEach((v, k) => real.text(10 + k * 20, 8, 28 + k * 20, 28));
+	assert.equal(verifyParts(['SE', 'CR', 'ET'].map((v, k) => t(v, 10 + k * 20, 8, 28 + k * 20, 28)), { page: null, view: frame(real) }).text, 'SECRET', 'real text is kept');
+});
+
 test('links: the host is added only when some words of the link were kept', () => {
 	const b = bitmap(300, 100);
 

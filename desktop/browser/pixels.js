@@ -176,7 +176,12 @@ function verifyParts(parts, sets, opts = {}) {
 	let suspect = false;
 	const verdict = new Map();
 	const inside = (box, f) => box.l >= (f.ox || 0) - 0.5 && box.t >= (f.oy || 0) - 0.5 && box.r <= (f.ox || 0) + f.cssW + 0.5 && box.b <= (f.oy || 0) + f.cssH + 0.5;
-	const readable = (f, box, shift, p) => regionReadable(f, box, { mask: mask.map((m) => ({ b: m.b + shift.y, l: m.l + shift.x, r: m.r + shift.x, t: m.t + shift.y })), range, short: Array.from(p.v.trim()).length <= SHORT_RUN });
+	const isShort = (p) => p && p.k === 't' && Array.from(String(p.v).trim()).length <= SHORT_RUN;
+	// the text piece next to part i on the same line (no line break between), or null
+	const neighbour = (i, step) => { for (let j = i + step; j >= 0 && j < parts.length; j += step) { if (parts[j].k === 'n') return null; if (parts[j].k === 't') return parts[j]; } return null; };
+	// a LONE short run (a full stop after a link, a bullet) needs only some ink; a short run touching another short run is a decoy (hidden words split into 2-character spans with a dot or underline each) and takes the full test
+	const lone = (i) => isShort(parts[i]) && !isShort(neighbour(i, -1)) && !isShort(neighbour(i, 1));
+	const readable = (f, box, shift, p, i) => regionReadable(f, box, { mask: mask.map((m) => ({ b: m.b + shift.y, l: m.l + shift.x, r: m.r + shift.x, t: m.t + shift.y })), range, short: lone(i) });
 
 	parts.forEach((p, i) => {
 		if (p.k !== 't') return;
@@ -198,7 +203,7 @@ function verifyParts(parts, sets, opts = {}) {
 				if (!inside(box, main)) return fail('unverified');
 				if (checked >= maxRects) return fail('unverified');
 				checked++;
-				const mine = readable(main, box, shift, p);
+				const mine = readable(main, box, shift, p, i);
 
 				if (mine === null) return fail('unverified'); // under the layer's own artwork: cannot be judged
 				if (!mine) return fail('dropped');
@@ -209,7 +214,7 @@ function verifyParts(parts, sets, opts = {}) {
 
 					if (inside(wbox, set.view)) {
 						checked++;
-						const seenInWindow = readable(set.view, wbox, { x: 0, y: 0 }, p);
+						const seenInWindow = readable(set.view, wbox, { x: 0, y: 0 }, p, i);
 
 						if (seenInWindow === false) { suspect = true; return fail('dropped'); }
 						if (seenInWindow === null) return fail('unverified');
