@@ -199,8 +199,6 @@ function (action, arg) {
 		var MAX_WORDS = Math.max(1, Math.min(4000, Number(arg && arg.max) || 600));
 		var wanted = arg && Array.isArray(arg.marks) ? arg.marks : [];
 		var pageMode = arg && arg.origin === 'page';
-		var startX = window.scrollX;
-		var startY = window.scrollY;
 		var results = [];
 
 		// the nearest thing that has words of its own (not a big wrapper that happens to contain the whole page)
@@ -213,6 +211,25 @@ function (action, arg) {
 			}
 
 			return null;
+		}
+
+		// the smallest visible element whose box (in PAGE coordinates) holds the point, found by measuring and not by scrolling there
+		function elementAtPagePoint(x, y) {
+			var nodes = document.querySelectorAll('body *');
+			var best = null;
+			var bestArea = Infinity;
+
+			for (var i = 0; i < nodes.length && i < 20000; i++) {
+				var r = nodes[i].getBoundingClientRect();
+				var left = r.left + window.scrollX;
+				var top = r.top + window.scrollY;
+
+				if (x < left || x > left + r.width || y < top || y > top + r.height || r.width * r.height >= bestArea || !visible(nodes[i])) continue;
+				best = nodes[i];
+				bestArea = r.width * r.height;
+			}
+
+			return best;
 		}
 
 		function words(box) {
@@ -247,12 +264,7 @@ function (action, arg) {
 					var px = Number(m.x) || 0;
 					var py = Number(m.y) || 0;
 
-					if (pageMode) {
-						window.scrollTo({ left: startX, top: Math.max(0, py - window.innerHeight / 2), behavior: 'instant' });
-						px = px - window.scrollX;
-						py = py - window.scrollY;
-					}
-					var hit = document.elementFromPoint(px, py);
+					var hit = pageMode ? elementAtPagePoint(px, py) : document.elementFromPoint(px, py);
 					var found1 = meaningful(hit);
 
 					if (found1) {
@@ -266,7 +278,7 @@ function (action, arg) {
 				results.push(entry);
 			}
 		} finally {
-			if (pageMode) window.scrollTo({ left: startX, top: startY, behavior: 'instant' });
+			// nothing to put back: the page is never scrolled (a page could watch the scroll and learn where the person pointed)
 		}
 
 		return JSON.stringify({

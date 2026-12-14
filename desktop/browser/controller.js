@@ -14,7 +14,6 @@ const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipb
 const { spawn } = require('node:child_process');
 const logins = require('./logins');
 const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText } = require('./host-guard');
-const { pinWordsOf } = require('./pin-words');
 const { createAsk, createAskScript, pictureCssSize, tabIdentity, wholePageClip } = require('./ask');
 const dns = require('node:dns').promises;
 const fs = require('node:fs');
@@ -448,7 +447,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			// "Pin selected words" (docs/plans/pins.md, pin from the Browser): only the words the person selected, with the page's address and title. It is a
 			// press by the person, never made by the page or the model, and a hidden tab (a scheduled job's) has no menu.
 			if (params.selectionText && !hidden) {
-				const words = pinWordsOf(params.selectionText, wc.getURL(), wc.getTitle());
+				const words = await ask.pinWords(wc, params); // the same password probe as the Ask items
 
 				if (words) add({ label: 'Pin Selected Words', click: () => onPinWords(words) });
 			}
