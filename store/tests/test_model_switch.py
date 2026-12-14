@@ -283,8 +283,8 @@ def test_a_model_found_without_a_model_file_key_is_pinned_so_the_way_back_never_
 def test_an_unknown_reason_becomes_other_and_no_free_text_reaches_the_sentence(world: World) -> None:
     switch = world.switch()
     switch.prepare("new")
-    view = switch.rollback("/Users/someone/secret.gguf could not be read")
-    assert view["reason"] == "other" and "/Users" not in json.dumps(view)
+    view = switch.rollback("/data/someone/secret.gguf could not be read")
+    assert view["reason"] == "other" and "/data" not in json.dumps(view)
 
 
 def test_ack_marks_the_outcome_seen_once(world: World) -> None:
