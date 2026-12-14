@@ -238,6 +238,8 @@ export interface AskRange {
 	where: string;
 	/** a file's `${modified}:${size}` when the part was drawn */
 	version?: string;
+	/** a PDF's page (from 1), when the part is one page's text layer (`data-ask-page`) */
+	page?: number;
 	quoted: string;
 	start: number;
 	end: number;
@@ -266,10 +268,13 @@ export function askRangeFromSelection(
 
 	if (!from) return { ok: false, reason: 'outside' };
 
+	const page = Number(element.getAttribute('data-ask-page'));
+
 	return {
 		ok: true,
 		range: {
 			...rest,
+			...(Number.isInteger(page) && page >= 1 ? { page } : {}),
 			from,
 			id,
 			text: element.textContent ?? '',

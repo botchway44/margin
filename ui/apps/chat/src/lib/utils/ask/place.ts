@@ -56,8 +56,11 @@ export function itemFromRange(range: AskRange, id: string): AskItem {
 	const cut = cpLength(range.quoted) > ASK_LIMITS.MAX_QUOTE;
 	const title = cpSlice(sanitizePinText(range.title, ASK_LIMITS.MAX_TITLE), ASK_LIMITS.MAX_TITLE);
 
+	// a PDF page's text layer is a page, not lines: the place is the page and the offsets that put the marker back
+	const at: AskItem['at'] = range.page !== undefined ? { end: range.end, page: range.page, start: range.start } : { end: range.end, ...(heading ? { heading } : {}), lines, start: range.start };
+
 	return {
-		at: { end: range.end, ...(heading ? { heading } : {}), lines, start: range.start },
+		at,
 		comment: '',
 		id,
 		kind: 'words',
