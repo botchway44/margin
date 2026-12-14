@@ -122,7 +122,7 @@ import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import { COMPUTER_TOOLS, type ComputerToolName } from '#lib/utils/computer-tool.ts';
 import { type CallDecision, decideCall } from '#lib/utils/connector-permissions.ts';
 import { rememberStubs, stubbedKeysIn } from '#lib/utils/context-fit.ts';
-import { fenceDownloadResult, isDownloadRead, isDownloadShell, readPath } from '#lib/utils/download-fence.ts';
+import { fenceToolResult } from '#lib/utils/download-fence.ts';
 import { dataDir } from '#lib/utils/episodes-dir.ts';
 import { blockedPrivatePaths, outsidePaths } from '#lib/utils/folder-scope.ts';
 import { GOOGLE_TOOLS, type GoogleToolName } from '#lib/utils/google-tool.ts';
@@ -689,8 +689,9 @@ class AgenticStore {
 					(jobId) => backgroundTasksStore.attach(conversationId, toolCall.id, jobId)
 				);
 
-				// a command that names a downloads folder may print a stranger's file: that output is fenced as data too (utils/download-fence.ts)
-				return shell.isError || !isDownloadShell(toolName, args) ? shell : { ...shell, content: fenceDownloadResult(shell.content, await downloadHosts(conversationId, '', signal)) };
+
+				// the output may be a stranger's file (a download), whether or not the command failed: fenced as data (utils/download-fence.ts)
+				return await fenceToolResult(toolName, args, await this.cwdFor(conversationId), shell, (path) => downloadHosts(conversationId, path, signal));
 			} finally {
 				backgroundTasksStore.forget(toolCall.id);
 			}
@@ -701,12 +702,8 @@ class AgenticStore {
 			const cwd = await this.cwdFor(conversationId);
 			const read = await ToolsService.executeTool(toolName, args, signal, cwd, conversationId);
 
-			// a read of a downloaded file is a stranger's text: it comes back fenced as data (utils/download-fence.ts, C-359)
-			if (!read.isError && isDownloadShell(toolName, args)) return { ...read, content: fenceDownloadResult(read.content, await downloadHosts(conversationId, '', signal)) };
-
-			if (read.isError || !isDownloadRead(toolName, args, cwd)) return read;
-
-			return { ...read, content: fenceDownloadResult(read.content, await downloadHosts(conversationId, readPath(args), signal)) };
+			// a read of a downloaded file, and shell output that may hold one, is a stranger's text: it comes back fenced as data (utils/download-fence.ts, C-359)
+			return fenceToolResult(toolName, args, cwd, read, (path) => downloadHosts(conversationId, path, signal));
 		}
 
 		if (toolSource === ToolSource.BROWSER) {

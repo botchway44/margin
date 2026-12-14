@@ -14,6 +14,7 @@ import io
 import re
 import time
 import zipfile
+import zlib
 from typing import BinaryIO
 from xml.etree import ElementTree as ET
 
@@ -22,6 +23,10 @@ MAX_TEXT = 2 * 1024 * 1024
 MAX_SHEETS = 20
 MAX_MEMBERS = 5000
 MAX_SECONDS = 10.0
+MAX_EVENTS = 100_000  # start tags between two emptyings of the tree
+MAX_DEPTH = 64
+MAX_SMALL_PART = 1024 * 1024  # the workbook and its relations: a few lines in any real file
+_UNREADABLE = (zlib.error, NotImplementedError, RuntimeError, zipfile.BadZipFile, EOFError, RecursionError)
 MAX_STRINGS = 500_000
 MAX_STRING_CHARS = 8 * 1024 * 1024
 MAX_CELL_CHARS = 4000
@@ -46,6 +51,36 @@ class _Clock:
             raise NoTextCopy("no text copy: it took too long")
 
 
+class _Walk:
+    """Counts what a streamed part does: how deep it nests, how many tags since the tree was last emptied, and watches the clock. A tiny part that nests a million
+    levels or repeats a tag without end is refused instead of being built."""
+
+    def __init__(self, clock: _Clock) -> None:
+        self.clock = clock
+        self.depth = 0
+        self.since = 0
+        self.events = 0
+
+    def start(self) -> None:
+        self.depth += 1
+        self.since += 1
+        self._look()
+        if self.depth > MAX_DEPTH or self.since > MAX_EVENTS:
+            raise NoTextCopy("no text copy: the document is nested or repeated too much to read safely")
+
+    def end(self) -> None:
+        self.depth -= 1
+        self._look()
+
+    def emptied(self) -> None:
+        self.since = 0
+
+    def _look(self) -> None:
+        self.events += 1
+        if self.events % 1024 == 0:
+            self.clock.check()
+
+
 def _size_text(size: int) -> str:
     if size < 1024:
         return f"{size} bytes"
@@ -56,13 +91,21 @@ def _size_text(size: int) -> str:
 
 def _open(handle: BinaryIO) -> zipfile.ZipFile:
     try:
+        handle.seek(0, 2)
+        end = handle.tell()
+        handle.seek(max(0, end - 70_000))
+        if b"PK\x06\x07" in handle.read():  # a zip64 end-of-archive locator: sizes the reader below cannot trust
+            raise NoTextCopy("no text copy: the file is a kind of zip this copy does not read")
         handle.seek(0)
         archive = zipfile.ZipFile(handle)
     except (zipfile.BadZipFile, OSError, ValueError, NotImplementedError) as error:
         raise NoTextCopy("no text copy: the file could not be read as a document") from error
     infos = archive.infolist()
+    names = [info.filename for info in infos]
     if len(infos) > MAX_MEMBERS or sum(info.file_size for info in infos) > MAX_UNPACKED:
         raise NoTextCopy("no text copy: the file unpacks to over 50 MB")
+    if len(set(names)) != len(names) or any(info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) or info.flag_bits & 1 for info in infos):
+        raise NoTextCopy("no text copy: the file is not a plain document")  # two parts of one name, an odd compression, or an encrypted part
     return archive
 
 
@@ -72,8 +115,11 @@ def _member(archive: zipfile.ZipFile, name: str) -> bytes | None:
         info = archive.getinfo(name)
     except KeyError:
         return None
-    with archive.open(info) as part:
-        data = part.read(info.file_size + 1)
+    try:
+        with archive.open(info) as part:
+            data = part.read(info.file_size + 1)
+    except _UNREADABLE + (OSError,) as error:
+        raise NoTextCopy("no text copy: the file could not be read as a document") from error
     if len(data) > info.file_size or len(data) > MAX_UNPACKED:
         raise NoTextCopy("no text copy: the file unpacks to over 50 MB")  # a member that lies about its size
     _check_markup(data)
@@ -84,12 +130,16 @@ def _check_markup(data: bytes) -> None:
     body = data[3:] if data.startswith(b"\xef\xbb\xbf") else data
     if body[:64].lstrip()[:1] != b"<":
         raise NoTextCopy("no text copy: the document is not in a readable form")  # (UTF-16 and the like could hide a DOCTYPE from the check below)
+    if b"\x00" in body:
+        raise NoTextCopy("no text copy: the document is not in a readable form")  # (a UTF-16 part would hide a DOCTYPE from the byte search below)
     low = body.lower()
     if b"<!doctype" in low or b"<!entity" in low:
         raise NoTextCopy("no text copy: the document holds markup that is not allowed")
 
 
 def _xml(data: bytes) -> ET.Element:
+    if len(data) > MAX_SMALL_PART:
+        raise NoTextCopy("no text copy: a part of the document is too big for what it should hold")
     try:
         return ET.fromstring(data)
     except ET.ParseError as error:
@@ -110,14 +160,15 @@ def _shared(archive: zipfile.ZipFile, clock: _Clock) -> list[str]:
     strings: list[str] = []
     chars = 0
     root: ET.Element | None = None
+    walk = _Walk(clock)
     try:
-        for count, (event, element) in enumerate(ET.iterparse(io.BytesIO(data), events=("start", "end"))):
-            if count % 4096 == 0:
-                clock.check()
+        for event, element in ET.iterparse(io.BytesIO(data), events=("start", "end")):
             if event == "start":
+                walk.start()
                 if root is None:
                     root = element
                 continue
+            walk.end()
             if element.tag == f"{_NS_MAIN}si":
                 if len(strings) < MAX_STRINGS and chars < MAX_STRING_CHARS:
                     text = "".join(t.text or "" for t in element.iter(f"{_NS_MAIN}t"))[:MAX_CELL_CHARS]
@@ -125,6 +176,7 @@ def _shared(archive: zipfile.ZipFile, clock: _Clock) -> list[str]:
                     chars += len(text)
                 if root is not None:
                     root.clear()  # nothing already read is kept in the tree
+                walk.emptied()
     except ET.ParseError as error:
         raise NoTextCopy("no text copy: the document could not be read") from error
     return strings
@@ -169,19 +221,21 @@ def _rows(data: bytes, strings: list[str], budget: int, clock: _Clock) -> tuple[
     kept: list[list[str]] = []
     seen = widest = used = 0
     sheet: ET.Element | None = None
+    walk = _Walk(clock)
     try:
-        for count, (event, element) in enumerate(ET.iterparse(io.BytesIO(data), events=("start", "end"))):
-            if count % 2048 == 0:
-                clock.check()
+        for event, element in ET.iterparse(io.BytesIO(data), events=("start", "end")):
             if event == "start":
+                walk.start()
                 if element.tag == f"{_NS_MAIN}sheetData":
                     sheet = element
                 continue
+            walk.end()
             if element.tag != f"{_NS_MAIN}row":
                 continue
             cells = _cells_of(element, strings)
             if sheet is not None:
                 sheet.clear()
+            walk.emptied()
             if not cells:
                 continue
             seen += 1
@@ -229,14 +283,15 @@ def docx_text(handle: BinaryIO, name: str, size: int, clock: _Clock) -> str:
     lines: list[str] = []
     used = 0
     body: ET.Element | None = None
+    walk = _Walk(clock)
     try:
-        for count, (event, node) in enumerate(ET.iterparse(io.BytesIO(data), events=("start", "end"))):
-            if count % 4096 == 0:
-                clock.check()
+        for event, node in ET.iterparse(io.BytesIO(data), events=("start", "end")):
             if event == "start":
+                walk.start()
                 if node.tag == f"{_NS_W}body":
                     body = node
                 continue
+            walk.end()
             if node.tag != f"{_NS_W}p":
                 continue
             pieces: list[str] = []
@@ -252,6 +307,7 @@ def docx_text(handle: BinaryIO, name: str, size: int, clock: _Clock) -> str:
             used += len(line) + 1
             if body is not None:
                 body.clear()  # nothing already read is kept in the tree
+            walk.emptied()
             if used > MAX_TEXT:
                 break
     except ET.ParseError as error:
@@ -270,8 +326,11 @@ def text_copy(handle: BinaryIO, kind: str, name: str, size: int) -> str:
     """The text of an .xlsx or .docx, or NoTextCopy with a sentence."""
     clock = _Clock()
     clock.check()
-    if kind == "xlsx":
-        return xlsx_text(handle, name, size, clock)
-    if kind == "docx":
-        return docx_text(handle, name, size, clock)
+    try:
+        if kind == "xlsx":
+            return xlsx_text(handle, name, size, clock)
+        if kind == "docx":
+            return docx_text(handle, name, size, clock)
+    except _UNREADABLE as error:
+        raise NoTextCopy("no text copy: the file could not be read as a document") from error
     raise NoTextCopy("no text copy for this kind of file")

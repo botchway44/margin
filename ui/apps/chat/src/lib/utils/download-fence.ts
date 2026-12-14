@@ -112,3 +112,26 @@ export function fenceDownloadResult(content: string, host: string | readonly str
 
 	return out.join('\n');
 }
+
+/**
+ * What the model gets back from a tool call, with the fence put where a stranger's text may be in it: a read or search of a download, and the output of a shell command or
+ * background task (whether or not it failed: a non-zero exit or a timeout still carries the file's text) when the command names downloads or the chat holds any download (a glob,
+ * a copy or a link reaches a file without naming the folder). `hostsOf` gives the sites of the downloads a path touches ('' means all of the chat's).
+ */
+export async function fenceToolResult(
+	tool: string,
+	args: Record<string, unknown>,
+	cwd: string | undefined,
+	result: { content: string; isError: boolean },
+	hostsOf: (path: string) => Promise<string[]>
+): Promise<{ content: string; isError: boolean }> {
+	if (tool === 'exec_shell_command' || tool === 'background_task') {
+		const hosts = await hostsOf('');
+
+		return isDownloadShell(tool, args) || hosts.length > 0 ? { ...result, content: fenceDownloadResult(result.content, hosts) } : result;
+	}
+
+	if (result.isError || !isDownloadRead(tool, args, cwd)) return result;
+
+	return { ...result, content: fenceDownloadResult(result.content, await hostsOf(readPath(args))) };
+}

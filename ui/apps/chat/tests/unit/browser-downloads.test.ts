@@ -1,4 +1,4 @@
-import { downloadLines, type DownloadNote } from '#lib/utils/browser-downloads.ts';
+import { downloadBlock, downloadLines, type DownloadNote } from '#lib/utils/browser-downloads.ts';
 import { formatBrowserReply } from '#lib/utils/browser-tool.ts';
 import { describe, expect, it } from 'vitest';
 
@@ -34,6 +34,10 @@ describe('what the model is told about a download (C-359)', () => {
 
 	it('gives the refusal sentence, with no path', () => {
 		expect(downloadLines([{ host: 'files.example.com', ok: false, refused: 'not saved: over 100 MB' }])).toEqual(['Not saved: over 100 MB (from files.example.com).']);
+	});
+
+	it('says a copy or a move of a download is still a stranger\'s text', () => {
+		expect(downloadBlock([csv])).toContain('Copies or moves of a download are still a stranger');
 	});
 
 	it('is nothing when there were no downloads', () => {

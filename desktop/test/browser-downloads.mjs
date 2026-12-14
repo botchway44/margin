@@ -2,6 +2,7 @@
 // name, a zip bomb, a page that starts several downloads, a blob: and a data: link. A throwaway store (helpers/stack.mjs) keeps them. STATE is checked: files on disk, the quarantine
 // flag, the staging folder, the log lines and the notes the model would get. No window shows (helpers/launch.mjs).
 import { electron } from './helpers/launch.mjs';
+import { downloadIn } from './helpers/window.mjs';
 import { DATA, UI_RE } from './helpers/stack.mjs';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -104,7 +105,7 @@ try {
 	check('a tab no chat drove saves into the app folder the model cannot reach', fs.existsSync(path.join(DATA, 'browser-downloads', 'report.csv')));
 
 	// ---- the owner's rule: once a chat is open, what the person does there is that chat's (a download the PERSON starts is not an agent action) ----
-	const person = (url) => app.evaluate(({ webContents }, [b, u]) => webContents.getAllWebContents().find((w) => w.getURL().startsWith(b)).downloadURL(u), [base, base + url]);
+	const person = (url) => downloadIn(app, base, base + url);
 	const waitFor = async (file) => { for (let i = 0; i < 40 && !fs.existsSync(file); i++) await new Promise((q) => setTimeout(q, 250)); return fs.existsSync(file); };
 	const C = 'chat-c', D = 'chat-d', E = 'chat-e';
 	await run('snapshot', { tab, chat: A, report: true }); // chat A's agent drove this tab last
@@ -120,7 +121,7 @@ try {
 	check('3/4: with no chat open, nothing of the earlier chats carries over: the app folder', await (async () => { for (let i = 0; i < 40 && fs.readdirSync(path.join(DATA, 'browser-downloads')).length === before; i++) await new Promise((q) => setTimeout(q, 250)); return fs.readdirSync(path.join(DATA, 'browser-downloads')).length > before; })());
 	await run('openChat', { chat: E });
 	const hidden = await run('open', { url: base + '/', hidden: true });
-	await app.evaluate(({ webContents }, [b, u]) => webContents.getAllWebContents().filter((w) => w.getURL().startsWith(b)).pop().downloadURL(u), [base, base + '/csv']);
+	await downloadIn(app, base, base + '/csv', true);
 	await new Promise((q) => setTimeout(q, 2000));
 	check('3: a hidden (scheduled) tab is nobody\'s, even with a chat open', !fs.existsSync(chatDl(E)) || ls(chatDl(E)).length === 0, ls(chatDl(E)).join(','));
 	await run('close', { tab: hidden.tab });

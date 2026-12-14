@@ -492,7 +492,7 @@ def test_four_million_empty_shared_strings_do_not_use_a_gigabyte(dirs, tmp_path)
     before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     began = time.monotonic()
     save(dirs, data, name="strings.xlsx")
-    assert time.monotonic() - began < 10
+    assert time.monotonic() - began < 15  # the 10 second limit of the text copy is the bound
     grown = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before  # bytes on a Mac, KB on Linux
     assert grown * (1 if os.uname().sysname == "Darwin" else 1024) < 300 * MB
     assert (downloads(dirs) / "strings.xlsx").exists()
@@ -511,3 +511,154 @@ def test_a_slow_text_copy_gives_up_at_the_time_limit(dirs, tmp_path, monkeypatch
     monkeypatch.setattr(browser_file_text, "MAX_SECONDS", -1)
     got = save(dirs, zip_bytes(XLSX, tmp_path / "w.xlsx"), name="slow.xlsx")
     assert got["ok"] is True and got.get("textCopy") is None and "too long" in got["note"]
+
+
+# ---- review round 2 ---------------------------------------------------------------------------------------------
+
+def _within(seconds: float, call):
+    """Run `call` in a thread and fail the test (rather than hang it) when it does not return in time."""
+    import threading
+
+    box: dict[str, object] = {}
+
+    def run() -> None:
+        try:
+            box["value"] = call()
+        except BaseException as error:  # noqa: BLE001 - reported to the test
+            box["error"] = error
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    assert not thread.is_alive(), "the call hung (a FIFO was opened for blocking)"
+    if "error" in box:
+        raise box["error"]  # type: ignore[misc]
+    return box.get("value")
+
+
+def test_a_fifo_at_the_sources_file_does_not_hang_a_save_or_anyone_else(dirs):
+    folder = downloads(dirs)
+    folder.mkdir(parents=True)
+    os.mkfifo(folder / ".sources.jsonl")
+    got = _within(10, lambda: save(dirs, b"a,b\n"))
+    assert got["ok"] is True
+    other = _within(10, lambda: save(dirs, b"x,y\n", conv="chat-two"))  # the lock is free: another chat is not held up
+    assert other["ok"] is True
+    assert _within(10, lambda: browser_files.listing(dirs, CONV)) == {}
+
+
+def test_a_fifo_at_the_sources_file_does_not_hang_a_pdf_text_copy(dirs):
+    save(dirs, PDF, name="paper.pdf")
+    (downloads(dirs) / ".sources.jsonl").unlink()
+    os.mkfifo(downloads(dirs) / ".sources.jsonl")
+    with pytest.raises(browser_files.BadRequest):
+        _within(10, lambda: browser_files.save_text(dirs, CONV, name="paper.pdf", text="x"))
+
+
+def test_a_fifo_swapped_in_at_the_saved_files_name_does_not_hang_the_text_copy(dirs, tmp_path, monkeypatch):
+    def hook(label: str, path: Path) -> None:
+        if label == "text":
+            target = path.parent / path.name
+            target.unlink()
+            os.mkfifo(target)
+
+    monkeypatch.setattr(browser_files, "_after_open", hook)
+    got = _within(15, lambda: save(dirs, zip_bytes(DOCX, tmp_path / "w.docx"), name="memo.docx"))
+    assert got["ok"] is True and got.get("textCopy") is None
+
+
+def _patch(data: bytes, name: str, **fields: int) -> bytes:
+    """Change header fields of one member in both its local and its central header: compress_type, flags, crc, size."""
+    local = {"compress_type": (8, "<H"), "flags": (6, "<H"), "crc": (14, "<I"), "size": (22, "<I")}
+    central = {"compress_type": (10, "<H"), "flags": (8, "<H"), "crc": (16, "<I"), "size": (24, "<I")}
+    out = bytearray(data)
+    import struct
+
+    for signature, table in ((b"PK\x03\x04", local), (b"PK\x01\x02", central)):
+        at = 0
+        while (at := out.find(signature, at)) != -1:
+            length = struct.unpack_from("<H", out, at + (26 if signature == b"PK\x03\x04" else 28))[0]
+            start = at + (30 if signature == b"PK\x03\x04" else 46)
+            if bytes(out[start : start + length]) == name.encode():
+                for key, value in fields.items():
+                    offset, fmt = table[key]
+                    struct.pack_into(fmt, out, at + offset, value)
+            at += 4
+    return bytes(out)
+
+
+@pytest.mark.parametrize("how", ["corrupt", "method99", "encrypted", "short"])
+def test_a_crafted_docx_is_saved_and_answers_ok_with_no_text_copy(dirs, tmp_path, how):
+    good = zip_bytes(DOCX, tmp_path / "w.docx")
+    name = "word/document.xml"
+    if how == "corrupt":
+        at = good.find(b"PK\x03\x04", good.find(b"PK\x03\x04") + 4)  # the second member's local header
+        crafted = bytearray(good)
+        for i in range(at + 30 + len(name) + 2, at + 30 + len(name) + 14):
+            crafted[i] ^= 0xFF
+        data = bytes(crafted)
+    elif how == "method99":
+        data = _patch(good, name, compress_type=99)
+    elif how == "encrypted":
+        data = _patch(good, name, flags=1)
+    else:
+        data = _patch(good, name, size=3)
+    got = _within(15, lambda: save(dirs, data, name="odd.docx"))
+    assert got["ok"] is True and got.get("textCopy") is None and (downloads(dirs) / "odd.docx").exists()
+
+
+def test_a_docx_with_two_parts_of_one_name_gets_no_text_copy(dirs, tmp_path):
+    import warnings
+
+    path = tmp_path / "dup.docx"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("word/document.xml", DOCX["word/document.xml"])
+            z.writestr("word/document.xml", DOCX["word/document.xml"])
+    got = save(dirs, path.read_bytes(), name="dup.docx")
+    assert got["ok"] is True and got.get("textCopy") is None
+
+
+def test_a_utf16_part_with_a_doctype_is_refused(dirs, tmp_path):
+    evil = dict(DOCX)
+    evil["word/document.xml"] = '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE x [<!ENTITY a "aaaa">]><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>&a;</w:t></w:r></w:p></w:body></w:document>'.encode("utf-16-le")
+    got = save(dirs, zip_bytes(evil, tmp_path / "e.docx"), name="u16.docx")
+    assert got["ok"] is True and got.get("textCopy") is None
+
+
+def test_tiny_parts_that_nest_or_repeat_without_end_are_refused_fast(dirs, tmp_path):
+    import time
+
+    nested = dict(DOCX)
+    nested["word/document.xml"] = b'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' + b"<w:sdt>" * 200_000 + b"</w:sdt>" * 200_000 + b"</w:body></w:document>"
+    manycells = dict(XLSX)
+    manycells["xl/worksheets/sheet1.xml"] = b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row>' + b"<c/>" * 400_000 + b"</row></sheetData></worksheet>"
+    nestedsi = dict(XLSX)
+    nestedsi["xl/sharedStrings.xml"] = b'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + b"<si>" * 200_000 + b"</si>" * 200_000 + b"</sst>"
+    manyt = dict(XLSX)
+    manyt["xl/sharedStrings.xml"] = b'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si>' + b"<t>a</t>" * 300_000 + b"</si></sst>"
+    for index, (parts, name) in enumerate(((nested, "n.docx"), (manycells, "c.xlsx"), (nestedsi, "s.xlsx"), (manyt, "t.xlsx"))):
+        data = zip_bytes(parts, tmp_path / f"b{index}{name}")
+        began = time.monotonic()
+        got = _within(30, lambda: save(dirs, data, name=name))
+        assert time.monotonic() - began < 8, name
+        assert got["ok"] is True and got.get("textCopy") is None, name
+
+
+def test_the_quarantine_flag_is_set_through_the_open_file(dirs):
+    seen: list[int] = []
+    got = browser_files.save(dirs, CONV, staged=stage(dirs, b"a,b\n"), name="report.csv", host="docs.example.com", free_bytes=lambda _p: 50 * 1024 * MB, quarantine_fd=seen.append)
+    assert got["ok"] is True and len(seen) == 1 and isinstance(seen[0], int)
+
+
+def test_a_link_in_the_middle_of_a_chat_folders_path_is_refused(dirs, tmp_path):
+    outside = tmp_path / "outside"
+    (outside / "chat-one").mkdir(parents=True)
+    dirs.bind_workspaces(lambda conv: "alpha")
+    space = dirs.root / "workspaces" / "alpha"
+    space.mkdir(parents=True)
+    (space / "chats").symlink_to(outside)  # a link at `chats` (the same as at `jobs` of a run chat)
+    got = save(dirs, b"a,b\n")
+    assert got["ok"] is False
+    assert list(outside.rglob("*")) == [outside / "chat-one"]
