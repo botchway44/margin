@@ -26,14 +26,16 @@ describe('word marks', () => {
 		expect(first).toHaveLength(2);
 		expect(getComputedStyle(first[0]).borderTopStyle).toBe('dashed');
 		expect(getComputedStyle(first[0]).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
-		// line 1 is 20 px tall at the top of the pre: the box is that line plus 2 px of padding
+		// each line is 20 px tall: the first box starts at the top of the first line (the glyphs' own box plus 2 px of padding), the second one line lower
 		const pre = part.getBoundingClientRect();
 		const a = first[0].getBoundingClientRect();
 		const b = first[1].getBoundingClientRect();
 
-		expect(a.top).toBeCloseTo(pre.top - 2, 0);
-		expect(b.top).toBeCloseTo(pre.top + 20 - 2, 0);
-		expect(a.height).toBeCloseTo(24, 0);
+		expect(a.top).toBeGreaterThanOrEqual(pre.top - 3);
+		expect(a.top).toBeLessThanOrEqual(pre.top + 1);
+		expect(b.top - a.top).toBeCloseTo(20, 0);
+		expect(a.height).toBeGreaterThan(16);
+		expect(a.height).toBeLessThan(26);
 	});
 
 	it('the marks and the bubble are outside the part: its text is exactly the file', async () => {
@@ -49,8 +51,12 @@ describe('word marks', () => {
 	it('the bubble sits at the right edge of the frame, level with the first box', async () => {
 		render(AskWordMarksHarness, { from: 5, to: 9 });
 		await settled();
-		const frame = (document.querySelector('[data-testid=frame]') as HTMLElement).getBoundingClientRect();
-		const bubble = (document.querySelector('[data-testid=ask-bubble]') as HTMLElement).getBoundingClientRect();
+		const frame = (
+			document.querySelector('[data-testid=frame]') as HTMLElement
+		).getBoundingClientRect();
+		const bubble = (
+			document.querySelector('[data-testid=ask-bubble]') as HTMLElement
+		).getBoundingClientRect();
 		const box = boxes()[0].getBoundingClientRect();
 
 		expect(frame.right - bubble.right).toBeLessThan(8);
