@@ -550,12 +550,17 @@ test('recovery: the surviving server dies while it is being waited for: it is no
 	try {
 		assert.equal((await rig.store('POST', '/api/models/switch', { id: 'stuck' })).status, 200);
 		await rig.controller.run('restart', { name: 'model', quiet: true }); // the closed app had restarted it: the NEW files, loading for ever
+		// The stuck server must be LISTENING (503 = loading) before recovery looks, and the one to kill is recorded now: on a slow machine recovery would otherwise see "down", roll back at once,
+		// and the kill below would hit the OLD server (the CI flake of run 49189771735).
+		for (let i = 0; i < 300 && (await rig.health()) !== 503; i++) await new Promise((r) => setTimeout(r, 50));
+		assert.equal(await rig.health(), 503, 'the stuck server is up and loading');
+		const stuck = rig.starts().find((s) => s.model === 'stuck-never.gguf');
 		const fresh = rig.makeController({ modelSwitchTimes: { readyTimeoutMs: 25000, downGraceMs: 1000, pollMs: 100 } });
 		const began = Date.now();
 		const pending = fresh.run('recover-switch');
 
 		await new Promise((r) => setTimeout(r, 700));
-		process.kill(last(rig.starts()).pid, 'SIGKILL');
+		process.kill(stuck.pid, 'SIGKILL');
 		const answer = await pending;
 
 		assert.equal(answer.rolledBack, true, JSON.stringify(answer));

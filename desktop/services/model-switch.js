@@ -134,7 +134,6 @@ function createModelSwitch(deps) {
 		const began = now();
 		let failing = 0;
 		let wrong = 0;
-		let answered = 0;
 
 		for (;;) {
 			const waited = now() - began;
@@ -145,20 +144,12 @@ function createModelSwitch(deps) {
 			if (state === GOOD) {
 				const running = (await get('/api/models')).data?.active?.model;
 
-				// Two looks in a row, pollMs apart: one answer is not enough (the server it came from may be the one that is just dying)
-				if (running === file && !gone) {
-					answered += 1;
-					if (answered >= 2) return { ok: true };
-					await sleep(pollMs);
-					continue;
-				}
-				answered = 0;
+				if (running === file && !gone) return { ok: true };
 				if (gone) return { ok: false, reason: reasonFromLog(logSince(logFile, offset)) || 'exited' };
 				wrong = wrong === 0 ? now() : wrong; // something answers, but it is not the model asked for: the old server is still there, or another program
 				if (now() - wrong > downGraceMs) return { ok: false, reason: 'other' };
 			} else {
 				wrong = 0;
-				answered = 0;
 			}
 			if (gone && state !== LOADING) return { ok: false, reason: reasonFromLog(logSince(logFile, offset)) || 'exited' };
 			failing = state === 'failing' ? failing + 1 : 0;
