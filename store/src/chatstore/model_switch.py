@@ -148,9 +148,25 @@ class ModelSwitch:
             except (OSError, ValueError):
                 self.path.unlink(missing_ok=True)
                 raise SwitchRefused(409, "Margin could not save the new model setting, so nothing was changed.") from None
+        if self.downloading():  # a download that began between the first look and the record (downloads are refused from here on): asked with no file lock held, then the switch is withdrawn
+            self._withdraw(record)
+            raise SwitchRefused(409, "A model is downloading. Try again when it has finished.")
         sourcelog.write("models", "switch.start", id=str(target["id"]), bytes=int(str(target["bytes"])), band=band)
         view = self.view() or {}
         return {**view, "band": band, "warning": "Tight: replies may be slow" if band == "tight" else ""}
+
+    def _withdraw(self, record: dict) -> None:
+        """Take back a switch that was only just prepared (the one with this `at` and still pending): the old keys go back and the record goes, as if it had never started."""
+        with env_lock(self.path):
+            saved = self._read()
+            if saved is None or saved["state"] != PENDING or saved["at"] != record["at"]:
+                return
+            try:
+                model_env.restore(self.server_env, dict(record["from"]["keys"]))
+            except (OSError, ValueError):
+                self._save({**saved, "state": ROLLED_BACK, "reason": "cancelled", "seen": False})  # the old setting could not be written: say so on Home rather than leave it pending
+                return
+            self.path.unlink(missing_ok=True)
 
     def _current(self, manifest: Manifest, installed: list[Entry]) -> dict:
         """What the model is NOW, as the keys to go back to: server.env's own (MODEL_FILE must name a file that is there), else the model run.sh last loaded
