@@ -2,6 +2,7 @@
 	/** One file the assistant made, shown in full: a picture as itself, text as text (nothing in it can run). */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import MarkUpButton from '#lib/components/app/annotate/MarkUpButton.svelte';
+	import AskPictureView from '#lib/components/app/ask/AskPictureView.svelte';
 	import AskFileButton from '#lib/components/app/ask/AskFileButton.svelte';
 	import AskTextView from '#lib/components/app/ask/AskTextView.svelte';
 	import PdfViewer from '#lib/components/app/side-panel/PdfViewer.svelte';
@@ -113,7 +114,7 @@
 				<PdfViewer bytes={() => bytesFromUrl(artifactUrl(file.path))} markKey={`pdf:file:${file.path}`} bind:page={pdfPage} />
 			{/key}
 		{:else if file.kind === 'image'}
-			<img alt={file.name} class="mx-auto max-w-full p-3" src={artifactUrl(file.path)} />
+			<AskPictureView alt={file.name} surface={{ from: 'image', title: file.name, version: `${file.modified}:${file.size}`, where: file.path }} url={artifactUrl(file.path)} />
 		{:else if loading}
 			<SkeletonText class="p-3" lineClass="h-[1.1rem]" lines={8} />
 		{:else if failed}

@@ -1,5 +1,5 @@
 import { ANNOTATE_MAX_MP, ANNOTATE_MAX_SIDE } from '#lib/constants/annotate.constants.ts';
-import { flattenMarks } from '#lib/utils/annotate/flatten.ts';
+import { flattenMarks } from '#lib/utils/picture/flatten.ts';
 import type { Mark } from '#lib/utils/annotate/model.ts';
 import { describe, expect, it } from 'vitest';
 

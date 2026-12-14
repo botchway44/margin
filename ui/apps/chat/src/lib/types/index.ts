@@ -258,5 +258,7 @@ export type {
 	AskKind,
 	AskPicture,
 	AskPlace,
-	AskSource
+	AskPoint,
+	AskSource,
+	AskStroke
 } from './ask';

@@ -34,7 +34,8 @@ const SCRIMS: Record<string, string> = {
 	'DropImportOverlay.svelte': 'full-window drop scrim, the page is meant to show through'
 };
 /** a small label or button over a picture, not a surface that holds text from the page; keep this list short */
-const OVER_PICTURES = ['ChatAttachmentsListItemThumbnailImage.svelte'];
+// AskStage: the light tint over an area the person picked on a picture (the picture must show through it; it holds no text)
+const OVER_PICTURES = ['ChatAttachmentsListItemThumbnailImage.svelte', 'AskStage.svelte'];
 /** a form control's own fill (a radio dot), not a surface */
 const CONTROLS = ['radio-group-item.svelte'];
 const FLOATING_LINE = /\b(sticky|fixed|absolute)\b|\bz-(10|20|30|40|50)\b|matte-float|stickyClass|\bbg-popover\b/;

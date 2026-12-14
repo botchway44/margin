@@ -1,10 +1,12 @@
+import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
+
 /** Mark up (docs/plans/annotate.md): limits and the numbers a measured picture cost sets. */
 
 /** The biggest annotated picture sent, in megapixels. Applies only to marked-up pictures (the global `maxImageMPixels` stays as it is). */
-export const ANNOTATE_MAX_MP = 1.3;
+export const ANNOTATE_MAX_MP = ASK_PICTURE.MAX_MP;
 
 /** The longest side of an annotated picture, in pixels. */
-export const ANNOTATE_MAX_SIDE = 1568;
+export const ANNOTATE_MAX_SIDE = ASK_PICTURE.MAX_SIDE;
 
 /** At most this many marks on one picture, so a runaway stops. */
 export const ANNOTATE_MAX_MARKS = 30;

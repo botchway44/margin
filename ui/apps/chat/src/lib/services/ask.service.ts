@@ -4,6 +4,7 @@
  */
 import { ASK_REFUSAL_TEXT, ASK_SELECTION_REFUSAL } from '#lib/constants/ask.constants.ts';
 import { askStore } from '#lib/stores/ask.svelte.ts';
+import type { AskItem } from '#lib/types/index.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import { createOnce } from '#lib/utils/ask/once.ts';
 import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
@@ -14,10 +15,14 @@ import { page } from '$app/state';
 import { toast } from 'svelte-sonner';
 import { logEvent } from './runlog';
 
-/** Adds the selected words as a card in the chat on screen (or the new chat's). Returns whether it was added. */
-export async function askAboutRange(range: AskRange): Promise<boolean> {
-	const target = askTarget(chatIdOnPage(page.route.id, page.params.id), page.route.id);
-	const result = askStore.add(target.key, itemFromRange(range, crypto.randomUUID()));
+/**
+ * Adds a selected thing as a card in the chat on screen (or the new chat's): over a cap the person is told in plain words and nothing is added. One path for
+ * words, files and pictures. Returns whether it was added. Logs hold the kind and where it came from, never a word, an address, a comment or a picture.
+ */
+export async function addAskItem(item: AskItem): Promise<boolean> {
+	const chatId = chatIdOnPage(page.route.id, page.params.id);
+	const target = askTarget(chatId, page.route.id);
+	const result = askStore.add(target.key, item);
 
 	if (!result.ok) {
 		toast.info(ASK_REFUSAL_TEXT[result.reason]);
@@ -28,9 +33,14 @@ export async function askAboutRange(range: AskRange): Promise<boolean> {
 	// nothing is open to ask in: New chat opens (a history entry, so Back works) and the card waits in its box
 	if (target.openNewChat) await conversationsStore.openNewChat();
 
-	logEvent('ask.add', chatIdOnPage(page.route.id, page.params.id) ?? null, { from: range.from, kind: 'words' });
+	logEvent('ask.add', chatId ?? null, { from: item.source.from, kind: item.kind });
 
 	return true;
+}
+
+/** Adds the selected words as a card in the chat on screen (or the new chat's). Returns whether it was added. */
+export function askAboutRange(range: AskRange): Promise<boolean> {
+	return addAskItem(itemFromRange(range, crypto.randomUUID()));
 }
 
 const sayOnce = createOnce(600);
@@ -56,19 +66,6 @@ export function askAboutSelection(): false | undefined {
 }
 
 /** The whole text file as one thing ("Ask about this file"): its words up to the quote cap, `cut` when it is longer. */
-export async function askAboutFile(file: { name: string; path: string; text: string; version?: string }): Promise<boolean> {
-	const target = askTarget(chatIdOnPage(page.route.id, page.params.id), page.route.id);
-	const result = askStore.add(target.key, itemFromFile(file, crypto.randomUUID()));
-
-	if (!result.ok) {
-		toast.info(ASK_REFUSAL_TEXT[result.reason]);
-
-		return false;
-	}
-
-	if (target.openNewChat) await conversationsStore.openNewChat();
-
-	logEvent('ask.add', chatIdOnPage(page.route.id, page.params.id) ?? null, { from: 'file', kind: 'file' });
-
-	return true;
+export function askAboutFile(file: { name: string; path: string; text: string; version?: string }): Promise<boolean> {
+	return addAskItem(itemFromFile(file, crypto.randomUUID()));
 }

@@ -19,6 +19,39 @@ export const ASK_LIMITS = {
 	MAX_TOTAL: 24000
 } as const;
 
+/**
+ * Pictures (docs/plans/select-and-ask.md 3.6). What goes to the model stays at the measured caps (1,568 px longest side, 1.3 MP, about 1,280 tokens per megapixel,
+ * docs/PERFORMANCE.md); what is DECODED is capped first, from the file's own first bytes, so a small file that claims to be enormous is never opened.
+ */
+export const ASK_PICTURE = {
+	/** a drawing's box is its strokes plus this share of the page's shorter side, on every side, so the model sees what was drawn on */
+	DRAW_MARGIN: 0.25,
+	/** the longest side of a picture sent, in pixels */
+	MAX_SIDE: 1568,
+	/** the biggest picture sent, in megapixels */
+	MAX_MP: 1.3,
+	/** one picture as a PNG: over this it is scaled down again (a noisy picture can be far bigger than its pixels say) */
+	MAX_OUTPUT_BYTES: 4_000_000,
+	/** points kept in one stroke */
+	MAX_RAW_POINTS: 20_000,
+	MAX_POINTS: 200,
+	/** a picture file the app will open to cut from */
+	MAX_SOURCE_BYTES: 25_000_000,
+	/** pixels in a picture the app will decode (8,000 x 8,000) */
+	MAX_SOURCE_PIXELS: 64_000_000,
+	/** the longest side of a picture the app will decode */
+	MAX_SOURCE_SIDE: 20_000,
+	/** an SVG is text, and every byte of it is read */
+	MAX_SVG_BYTES: 2_000_000,
+	/** strokes kept in one drawing */
+	MAX_STROKES: 30,
+	/** a box smaller than this, in pixels of what is shown, is a click and not an area */
+	MIN_BOX_PX: 8,
+	/** how far an arrow key moves the crosshair, and with Shift */
+	STEP_PX: 10,
+	STEP_SHIFT_PX: 50
+} as const;
+
 export const ASK_REFUSAL_TEXT = {
 	characters: 'That is all the words one message can carry (24,000). Send these first.',
 	items: `That is the most for one message (${ASK_LIMITS.MAX_ITEMS}). Send these first.`,

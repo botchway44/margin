@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import '../app.css';
 	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
 	import MarkUpHost from '#lib/components/app/annotate/MarkUpHost.svelte';
@@ -92,6 +93,7 @@
 		const chat = conversationsStore.conversations.find((c) => c.id === id) ?? (conversationsStore.activeConversation?.id === id ? conversationsStore.activeConversation : undefined);
 
 		sidePanel.setRun(runPageRef(page.route.id, page.params.id, chat));
+		sidePanel.showingChat(askTarget(chatIdOnPage(page.route.id, page.params.id)).key);
 	});
 
 	// Keep the hook object intact: destructuring would read its getters once and freeze them

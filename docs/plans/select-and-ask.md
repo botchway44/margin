@@ -347,3 +347,7 @@ At most two builders at a time. The order S1, S2, then S3 with S5, then S4, S6, 
 - **Q3. ⇧⌘A instead of ⇧⌘X.** ⇧⌘X closes a tab in Margin. **Recommendation:** ⇧⌘A ("Ask").
 - **Q4. Cards survive quitting?** Today drafts do not, so cards do not either. **Recommendation:** keep them for the session only, like drafts. If wanted later, drafts and cards would both be saved in the store.
 - **Q5. Word files without page numbers.** mammoth does not lay out pages, so a selection says "paragraphs 12-14 under 'Budget'" rather than "page 3". **Recommendation:** accept; true page layout needs a much heavier renderer.
+
+## Follow-up: attribute-name allow-list for SVG pictures
+
+`utils/picture/svg-check.ts` allow-lists ELEMENTS and checks attribute VALUES, and refuses any attribute named `on...` (event handlers). A full allow-list of attribute NAMES (presentation attributes, geometry, id, class, style, transform, viewBox, preserveAspectRatio, xml:space, `href` and `xlink:href` to `#...` only, and the editors' own namespaces) is the next hardening step: it would also drop any name the browser gives a meaning later. Until then a new script-capable attribute name would pass; nothing in an `<img>` runs, and the picture shown is the re-written tree, so the exposure is only if the blob address is opened on its own (the pictures have no context menu for that).

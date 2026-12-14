@@ -44,3 +44,53 @@ describe('side panel width', () => {
 		expect(sidePanel.isOpen).toBe(false);
 	});
 });
+
+describe('a chat picture opened in the panel', () => {
+	it("belongs to its chat: chat A's picture is gone when chat B is shown, and stays while A is", () => {
+		sidePanel.openDoc({ chat: 'chat-a', kind: 'image', name: 'photo.png', url: 'data:image/png;base64,AAAA' });
+		sidePanel.showingChat('chat-a');
+		expect(sidePanel.doc?.name).toBe('photo.png');
+		sidePanel.showingChat('chat-b');
+		expect(sidePanel.doc).toBeNull();
+	});
+
+	const draft = () => sidePanel.openDoc({ chat: '__new_chat__', kind: 'image', name: 'photo.png', url: 'data:image/png;base64,AAAA' });
+
+	it('a picture opened on the new-chat page goes, by id, to the chat the first message makes', () => {
+		draft();
+		sidePanel.draftSending();
+		// the page re-runs while the chat is being made: still the draft
+		sidePanel.showingChat('__new_chat__');
+		expect(sidePanel.doc?.chat).toBe('__new_chat__');
+		sidePanel.draftBecame('chat-new');
+		sidePanel.showingChat('chat-new');
+		expect(sidePanel.doc).toMatchObject({ chat: 'chat-new', name: 'photo.png' });
+		sidePanel.showingChat('chat-other');
+		expect(sidePanel.doc).toBeNull();
+	});
+
+	it('the person opens chat B while the first message is still being made: the picture never lands in B, nor in the new chat', () => {
+		draft();
+		sidePanel.draftSending();
+		sidePanel.showingChat('chat-b');
+		expect(sidePanel.doc).toBeNull();
+		sidePanel.draftBecame('chat-new');
+		expect(sidePanel.doc).toBeNull();
+	});
+
+	it('a send that fails leaves nothing waiting: a later chat made from elsewhere does not take the picture', () => {
+		draft();
+		sidePanel.draftSending();
+		sidePanel.draftSettled();
+		sidePanel.draftBecame('chat-elsewhere');
+		expect(sidePanel.doc?.chat).toBe('__new_chat__');
+		sidePanel.showingChat('chat-x');
+		expect(sidePanel.doc).toBeNull();
+	});
+
+	it('with no send, a chat made does not take a picture from the draft', () => {
+		draft();
+		sidePanel.draftBecame('chat-new');
+		expect(sidePanel.doc?.chat).toBe('__new_chat__');
+	});
+});

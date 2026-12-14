@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** The panel on the right: Files, Browser, Tasks, Context (what is in the next prompt) and Logs tabs (Logs has one tab per log source, plus All), plus Runs on a scheduled run's own chat; drag its left edge to make it wider or narrower. */
+	import AttachmentDocViewer from './AttachmentDocViewer.svelte';
 	import BrowserPeek from './BrowserPeek.svelte';
 	import FileViewer from './FileViewer.svelte';
 	import LiveBrowser from './LiveBrowser.svelte';
@@ -113,7 +114,9 @@
 
 			<div class="min-h-0 flex-1">
 				{#if sidePanel.tab === 'files'}
-					{#if opened}
+					{#if sidePanel.doc}
+						<AttachmentDocViewer doc={sidePanel.doc} onback={() => (sidePanel.doc = null)} />
+					{:else if opened}
 						<FileViewer file={opened} onback={() => (sidePanel.file = null)} />
 					{:else}
 						<div class="h-full overflow-auto p-2" data-testid="side-files">
