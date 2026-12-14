@@ -37,7 +37,10 @@ class ModelsDownloadsStore {
 			const wasActive = before.some((i) => ACTIVE.includes(i.state));
 			const stillActive = next.some((i) => ACTIVE.includes(i.state));
 
-			if (wasActive && !stillActive) await Promise.all([modelsInstalled.refresh(), this.refreshSummary()]);
+			// ...or it finished while nobody was looking (the chooser window, a restart): a finished chat download the list does not have yet
+			const unlisted = next.some((i) => i.role === 'chat' && i.state === 'done' && !i.use && !(modelsInstalled.data?.installed.some((m) => m.id === i.id) ?? false));
+
+			if ((wasActive && !stillActive) || unlisted) await Promise.all([modelsInstalled.refresh(), this.refreshSummary()]);
 		} catch {
 			// the store is busy or restarting: the next look tries again, and what is shown stays
 		} finally {

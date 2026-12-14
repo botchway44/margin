@@ -162,7 +162,7 @@ try {
 		check(`list@${width}: nothing in the list offers Use this model (that comes with the switch)`, !(await page.getByTestId('models-page').innerText()).includes('Use this model'));
 		if (width <= 768) {
 			const targets = await heights(page.getByTestId('row-open'));
-			check(`list@${width}: every row is at least 44px tall (${targets.length} measured, smallest ${Math.min(...targets.map((t) => t[1]))}px)`, targets.length === expectedRows + 0 && targets.every((t) => t[1] >= 44));
+			check(`list@${width}: every row is at least 44px tall (${targets.length} measured, smallest ${Math.min(...targets.map((t) => t[1]))}px)`, targets.length === expectedRows + 1 && targets.every((t) => t[1] >= 44));
 		}
 		if (width === 1440 || width === 390) await shot(`list-${width}`);
 
