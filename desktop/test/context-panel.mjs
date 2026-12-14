@@ -12,6 +12,7 @@
 // being written, and the tab is counted again after it.
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack-scripted.mjs';
+import { fetchPageToken } from './helpers/page-token.mjs';
 import { setViewport } from './helpers/window.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -37,12 +38,27 @@ const USER = 'Explain how tides work. '.repeat(40);
 const ANSWER = 'Tides come from the pull of the moon and the sun on the sea. '.repeat(40);
 const REAL_PROMPT = 3000; // what the server says the last request held (prompt_n); the answer adds predicted_n
 const REAL_ANSWER = 600;
+// a folder with a git branch and a project instructions file, built at run time
+const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'ctx-proj-'));
+fs.mkdirSync(path.join(proj, '.git'));
+fs.writeFileSync(path.join(proj, '.git', 'HEAD'), 'ref: refs/heads/feature/ctx-demo\n');
+fs.writeFileSync(path.join(proj, 'AGENTS.md'), 'Run the tests before you finish.\n');
+fs.writeFileSync(path.join(proj, 'README.md'), '# Demo\n');
+// the folder belongs to the first chat's PROJECT (a chat has no folder of its own any more: workspaces/<ws>/, folders attached at the "always" level)
+const WS = 'ctxproj';
+
+fs.mkdirSync(path.join(DATA, 'workspaces', WS), { recursive: true });
+fs.writeFileSync(path.join(DATA, 'workspaces', WS, 'workspace.json'), JSON.stringify({ id: WS, name: 'Context project', project: true, created: 1, colour: null }, null, 1) + '\n');
+
 const root = { id: id(), convId, role: 'system', type: 'root', content: '', parent: null, children: [], timestamp: Date.now() - 5000 };
 const user = { id: id(), convId, role: 'user', type: 'text', content: USER, extra: [], parent: root.id, children: [], timestamp: Date.now() - 4000 };
 const answer = { id: id(), convId, role: 'assistant', type: 'text', content: ANSWER, extra: [], parent: user.id, children: [], model: 'scripted', timings: { prompt_n: REAL_PROMPT, cache_n: 0, predicted_n: REAL_ANSWER, predicted_ms: 1000, prompt_ms: 100 }, timestamp: Date.now() - 3000 };
 root.children = [user.id];
 user.children = [answer.id];
-await post('/api/conversations/put', { docs: [{ id: convId, name: 'zz-context-tab-test', lastModified: Date.now(), currNode: answer.id }] });
+await post('/api/conversations/put', { docs: [{ id: convId, name: 'zz-context-tab-test', lastModified: Date.now(), currNode: answer.id, workspaceId: WS }] });
+const attached = await fetch(STORE + '/api/workspaces/attach', { method: 'POST', headers: { 'content-type': 'application/json', 'x-margin-ui': await fetchPageToken(STORE, UI) }, body: JSON.stringify({ id: WS, path: proj, access: 'always' }) });
+
+if (!attached.ok) throw new Error(`could not attach the folder: ${attached.status}`);
 await post('/api/messages/put', { docs: [root, user, answer] });
 
 // the notes the model is given: yours (me/) and this chat's own (written into the throwaway data folder, as the store reads them)
@@ -84,13 +100,6 @@ c3.children = [u3.id];
 u3.children = [a3.id];
 await post('/api/conversations/put', { docs: [{ id: convId3, name: 'zz-context-tab-test-3', lastModified: Date.now(), currNode: a3.id }] });
 await post('/api/messages/put', { docs: [r3, c3, u3, a3] });
-
-// a folder with a git branch and a project instructions file, built at run time
-const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'ctx-proj-'));
-fs.mkdirSync(path.join(proj, '.git'));
-fs.writeFileSync(path.join(proj, '.git', 'HEAD'), 'ref: refs/heads/feature/ctx-demo\n');
-fs.writeFileSync(path.join(proj, 'AGENTS.md'), 'Run the tests before you finish.\n');
-fs.writeFileSync(path.join(proj, 'README.md'), '# Demo\n');
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });

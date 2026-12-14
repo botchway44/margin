@@ -19,6 +19,16 @@ export const ASK_LIMITS = {
 	MAX_TOTAL: 24000
 } as const;
 
+/** Files attached as text (C-346): the same fence as the selected things, with caps sized for whole files. */
+export const ATTACH_LIMITS = {
+	/** one file's words; longer is cut and the model is told */
+	MAX_FILE: 200_000,
+	/** files in one message */
+	MAX_FILES: 20,
+	/** the words of all files in one message */
+	MAX_TOTAL: 400_000
+} as const;
+
 /**
  * Pictures (docs/plans/select-and-ask.md 3.6). What goes to the model stays at the measured caps (1,568 px longest side, 1.3 MP, about 1,280 tokens per megapixel,
  * docs/PERFORMANCE.md); what is DECODED is capped first, from the file's own first bytes, so a small file that claims to be enormous is never opened.

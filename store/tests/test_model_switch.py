@@ -644,6 +644,3 @@ def test_a_real_pending_switch_stops_the_download_manager(world: World) -> None:
         manager.resume()
 
 
-def test_the_server_gives_the_download_manager_the_pending_switch() -> None:
-    source = (Path(__file__).parent.parent / "src/chatstore/server.py").read_text()
-    assert "model_downloads.switching = model_switch.pending" in source

@@ -48,7 +48,7 @@ const until = async (fn, ms, what) => {
 const FAKE_CONTEXT = 32768;
 const FAKE_MODEL = { id: 'scripted', object: 'model', owned_by: 'llamacpp', created: 0, in_cache: true, path: '/none/scripted.gguf', status: { value: 'loaded', args: [] } };
 
-function withFakeModel(publicPort, realPort) {
+function withFakeModel(publicPort, realPort, router = false) {
 	const server = http.createServer((req, res) => {
 		const pathname = new URL(req.url, 'http://x').pathname;
 
@@ -64,8 +64,11 @@ function withFakeModel(publicPort, realPort) {
 
 					props.default_generation_settings = { ...props.default_generation_settings, n_ctx: FAKE_CONTEXT };
 					// the real app runs llama-server on one model (run.sh: -m), so /props says role "model" with a model_path; the router shape would keep Send off on a chat opened directly
-					props.role = 'model';
-					props.model_path = FAKE_MODEL.path;
+					// (`router`: keep the router shape, for a spec that proves the page works against a router too, helpers/stack-router.mjs)
+					if (!router) {
+						props.role = 'model';
+						props.model_path = FAKE_MODEL.path;
+					}
 					// the scripted model can see pictures (a spec that sends a marked-up picture needs it); the router with no model reports none
 					props.modalities = { ...props.modalities, vision: true };
 					res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(props));
@@ -81,7 +84,7 @@ function withFakeModel(publicPort, realPort) {
 	return new Promise((resolve) => server.listen(publicPort, '127.0.0.1', () => resolve(server)));
 }
 
-export async function startStack({ storeArgs = [], tools = 'all', fakeModel = Boolean(process.env.MARGIN_STACK_FAKE_MODEL), sandbox = Boolean(process.env.MARGIN_STACK_SANDBOX) } = {}) {
+export async function startStack({ storeArgs = [], tools = 'all', fakeModel = Boolean(process.env.MARGIN_STACK_FAKE_MODEL), sandbox = Boolean(process.env.MARGIN_STACK_SANDBOX), router = Boolean(process.env.MARGIN_STACK_ROUTER) } = {}) {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'margin-stack-'));
 	const data = path.join(tmp, 'data');
 	const uiPort = await freePort();
@@ -107,7 +110,7 @@ export async function startStack({ storeArgs = [], tools = 'all', fakeModel = Bo
 
 	if (fakeModel) {
 		await until(() => healthy(`http://127.0.0.1:${modelPort}`), 60000, 'the chat page server');
-		front = await withFakeModel(uiPort, modelPort);
+		front = await withFakeModel(uiPort, modelPort, router);
 	}
 	for (const k of kids) k.unref(); // a spec that forgets process.exit still ends
 	const stop = () => {

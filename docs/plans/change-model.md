@@ -147,6 +147,7 @@ Only the desktop app runs a switch, because the restart is the desktop's job (`c
 - A switch holds only the MODEL's watchdog, never the store's: the store may crash while the new model loads and must come back for the switch to finish or go back. Restart and Stop of the model or the store are refused while a switch runs.
 - Recovery waits (up to 30 s) for the desktop app to pair with the store before it asks, and gives up on a surviving server that goes down.
 - The memory check counts the drafter and vision file that will be loaded, and a downloaded drafter or vision file that was never checked (or changed size) is left out. `prepare`, `commit` and `rollback` read and write `server.env` under its own lock.
+- **Lock order** (every writer): `switch.json`, then `server.env`, then `models.json`. The download manager and the scheduler are asked BEFORE any of these is taken, never while one is held (a finishing download holds the manager's own lock and then waits for `server.env`). `prepare` asks once before its locks and once more after the record is written (a download that began in between withdraws the switch, silently); `record_catalog` looks for the model's files under the `server.env` lock, the same lock a delete holds while it removes them, so a download that finished during a delete binds nothing; a delete compares file names without regard to letter case, as the Mac's disk does.
 
 ### 3.7 "No usable model" in the main app (owner addition A)
 

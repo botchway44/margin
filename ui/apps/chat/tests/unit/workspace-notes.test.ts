@@ -69,6 +69,36 @@ describe("a chat's folders", () => {
 		expect(m.learningFolders('B')[0]?.branch).toBeNull();
 	});
 
+	it("are read in the shape the store really sends: the folder's name is under `folder`, not `label` (the Context tab's Environment section)", async () => {
+		fakeStore({
+			'/api/defaults': json({ principles: '' }),
+			'conv=S': json({
+				folders: [
+					{
+						access: 'always',
+						attached: true,
+						branch: 'feature/x',
+						cut: false,
+						end: 10,
+						folder: 'proj',
+						guides: ['AGENTS.md'],
+						path: '/Users/me/proj',
+						scope: 'folder',
+						start: 0
+					}
+				],
+				text: ''
+			})
+		});
+		const m = await freshModule();
+
+		await m.ensureLearningMemory('S');
+
+		expect(m.learningFolders('S')).toEqual([
+			{ access: 'always', branch: 'feature/x', guides: ['AGENTS.md'], label: 'proj', path: '/Users/me/proj' }
+		]);
+	});
+
 	it('are empty for a chat with none, and for no chat at all', async () => {
 		fakeStore({ '/api/defaults': json({ principles: '' }), '/api/memory': json({ text: '' }) });
 		const m = await freshModule();
