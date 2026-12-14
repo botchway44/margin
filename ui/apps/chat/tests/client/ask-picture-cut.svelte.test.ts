@@ -175,13 +175,16 @@ describe('what is in the file is not in the picture sent', () => {
 		URL.revokeObjectURL(url);
 	});
 
-	it('an SVG with a script in it never runs the script, and can still be cut', async () => {
-		const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><script>window.__svgRan = true;</script><rect width="200" height="100" fill="#ff0000" onload="window.__svgRan = true"/></svg>';
-		const url = `data:image/svg+xml;base64,${btoa(svg)}`;
-		const img = await shown(url);
+	it('an SVG with a script in it is never opened (so the script never runs), and a plain SVG can be cut', async () => {
+		const scripted = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><script>window.__svgRan = true;</script><rect width="200" height="100" fill="#ff0000" onload="window.__svgRan = true"/></svg>';
+
+		expect(await loadPicture(`data:image/svg+xml;base64,${btoa(scripted)}`)).toEqual({ ok: false, reason: 'unsafe-svg' });
+		expect((window as unknown as { __svgRan?: boolean }).__svgRan).toBeUndefined();
+
+		const plain = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="#ff0000"/></svg>';
+		const img = await shown(`data:image/svg+xml;base64,${btoa(plain)}`);
 		const cut = await cutPicture(img, { box: { h: 1, w: 1, x: 0, y: 0 } });
 
-		expect((window as unknown as { __svgRan?: boolean }).__svgRan).toBeUndefined();
 		expect(near((await pixelsOf(cut.picture.url)).at(0.5, 0.5), [255, 0, 0])).toBe(true);
 	});
 });

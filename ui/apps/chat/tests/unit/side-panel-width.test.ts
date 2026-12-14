@@ -53,4 +53,21 @@ describe('a chat picture opened in the panel', () => {
 		sidePanel.showingChat('chat-b');
 		expect(sidePanel.doc).toBeNull();
 	});
+
+	it('a picture opened on the new-chat page goes with the first message to the chat it makes, and is not kept for any other chat', () => {
+		sidePanel.openDoc({ chat: '__new_chat__', kind: 'image', name: 'photo.png', url: 'data:image/png;base64,AAAA' });
+		// the page re-runs while the chat is being made: still the draft
+		sidePanel.draftSending();
+		sidePanel.showingChat('__new_chat__');
+		expect(sidePanel.doc?.chat).toBe('__new_chat__');
+		sidePanel.showingChat('chat-new');
+		expect(sidePanel.doc).toMatchObject({ chat: 'chat-new', name: 'photo.png' });
+		sidePanel.showingChat('chat-other');
+		expect(sidePanel.doc).toBeNull();
+
+		// no send: moving from the draft to some other chat drops it
+		sidePanel.openDoc({ chat: '__new_chat__', kind: 'image', name: 'photo.png', url: 'data:image/png;base64,AAAA' });
+		sidePanel.showingChat('chat-x');
+		expect(sidePanel.doc).toBeNull();
+	});
 });

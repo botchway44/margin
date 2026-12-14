@@ -69,7 +69,6 @@ describe('readPictureInfo: the size a picture says it has, from its first bytes'
 	});
 
 	it('knows an SVG by its start (no pixel size), and refuses text that is not one', () => {
-		expect(readPictureInfo(svg('  <?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>'))).toMatchObject({ type: 'svg', width: 0 });
 		expect(readPictureInfo(svg('<html><body>not a picture</body></html>'))).toBeNull();
 	});
 
@@ -112,8 +111,6 @@ describe('checkPicture: the caps before any decode', () => {
 
 	it('refuses what is not a picture, and an SVG over its own smaller byte cap', () => {
 		expect(checkPicture(svg('<html></html>'), 13)).toEqual({ ok: false, reason: 'unreadable' });
-		expect(checkPicture(svg('<svg xmlns="http://www.w3.org/2000/svg"/>'), ASK_PICTURE.MAX_SVG_BYTES + 1)).toEqual({ ok: false, reason: 'too-big' });
-		expect(checkPicture(svg('<svg xmlns="http://www.w3.org/2000/svg"/>'), 40)).toMatchObject({ ok: true });
 	});
 
 	it('says every refusal in plain words', () => {
@@ -203,22 +200,6 @@ describe('the same kind of lie in other formats', () => {
 	});
 });
 
-describe('SVG has pixels too', () => {
-	const svg = (attrs: string, inner = '') => new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" ${attrs}>${inner}</svg>`);
-
-	it('a declared size of 100,000 x 100,000 is refused, and so is one given only as a viewBox', () => {
-		expect(checkPicture(svg('width="100000" height="100000"'), 200)).toEqual({ ok: false, reason: 'too-many-pixels' });
-		expect(checkPicture(svg('viewBox="0 0 90000 90000"'), 200)).toEqual({ ok: false, reason: 'too-many-pixels' });
-		expect(checkPicture(svg('width="1200px" height="800px"'), 200)).toMatchObject({ ok: true });
-	});
-
-	it('an SVG that wraps a PNG which claims 60,000 x 60,000 pixels is refused (no embedded picture is opened at all)', () => {
-		const inner = Buffer.from(png(60000, 60000)).toString('base64');
-
-		expect(checkPicture(svg('width="10" height="10"', `<image href="data:image/png;base64,${inner}"/>`), 500)).toEqual({ ok: false, reason: 'unsafe-svg' });
-	});
-});
-
 describe('JPEG markers with no length (RST0-7 and TEM) are skipped, as libjpeg does', () => {
 	const sof = (w: number, h: number) => [0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1];
 
@@ -241,68 +222,5 @@ describe('JPEG markers with no length (RST0-7 and TEM) are skipped, as libjpeg d
 	it('fill bytes (FF FF FF) before a marker are skipped', () => {
 		expect(readPictureInfo(Uint8Array.from([0xff, 0xd8, 0xff, 0xff, 0xff, ...sof(300, 200)]))).toMatchObject({ height: 200, width: 300 });
 		expect(readPictureInfo(Uint8Array.from([0xff, 0xd8, 0xff, 0xd1, 0xff, 0xff, 0xff, ...sof(300, 200)]))).toMatchObject({ height: 200, width: 300 });
-	});
-});
-
-describe('an SVG cannot hide its size or its pictures', () => {
-	const text = (s: string) => new TextEncoder().encode(s);
-	const NS = 'xmlns="http://www.w3.org/2000/svg"';
-	const big = (s: string) => checkPicture(text(s), 400);
-
-	it('the root is the first real <svg>: one inside a comment, a CDATA block or a processing instruction is not it', () => {
-		expect(big(`<!-- <svg width="10" height="10"> --><svg ${NS} width="100000" height="100000"/>`)).toEqual({ ok: false, reason: 'too-many-pixels' });
-		expect(big(`<?x <svg width="10" height="10"> ?><svg ${NS} width="100000" height="100000"/>`)).toEqual({ ok: false, reason: 'too-many-pixels' });
-		expect(big(`<!DOCTYPE svg [ <!-- x --> ]><svg ${NS} width="100000" height="100000"/>`)).toEqual({ ok: false, reason: 'too-many-pixels' });
-		// a custom entity can hide anything, so it is not opened
-		expect(big(`<!DOCTYPE svg [ <!ENTITY a "<svg width='10' height='10'>"> ]><svg ${NS} width="100000" height="100000"/>`)).toEqual({ ok: false, reason: 'unsafe-svg' });
-	});
-
-	it('a ">" inside an attribute value does not end the root tag early', () => {
-		expect(big(`<svg viewBox="0 0 10 10" data-x=">" ${NS} width="100000" height="100000"/>`)).toEqual({ ok: false, reason: 'too-many-pixels' });
-		expect(big(`<svg viewBox='0 0 10 10' data-x='>' ${NS} width='100000' height='100000'/>`)).toEqual({ ok: false, reason: 'too-many-pixels' });
-	});
-
-	it('units are counted: mm, cm, in, pt, pc and exponents; a % falls back to the viewBox', () => {
-		expect(big(`<svg ${NS} width="9000mm" height="9000mm"/>`)).toEqual({ ok: false, reason: 'too-many-pixels' });
-		expect(big(`<svg ${NS} width="1e5" height="1e5"/>`)).toEqual({ ok: false, reason: 'too-many-pixels' });
-		expect(big(`<svg ${NS} width="9000pt" height="9000pt"/>`)).toEqual({ ok: false, reason: 'too-many-pixels' });
-		expect(big(`<svg ${NS} width="900in" height="900in"/>`)).toEqual({ ok: false, reason: 'too-many-pixels' });
-		expect(big(`<svg ${NS} width="100%" height="100%" viewBox="0 0 90000 90000"/>`)).toEqual({ ok: false, reason: 'too-many-pixels' });
-		expect(big(`<svg ${NS} width="10 parsecs" height="10"/>`)).toEqual({ ok: false, reason: 'unsafe-svg' });
-		expect(big(`<svg ${NS} width="20mm" height="10mm"/>`)).toMatchObject({ info: { height: 38, width: 76 }, ok: true });
-	});
-
-	it('a style on the root that sets the size is not trusted', () => {
-		expect(big(`<svg ${NS} width="10" height="10" style="width:100000px;height:100000px"/>`)).toEqual({ ok: false, reason: 'unsafe-svg' });
-	});
-
-	it('an SVG holding any embedded picture, foreignObject or outside address is refused whole, whatever the kind of picture', () => {
-		const tiny = Buffer.from(png(2, 2)).toString('base64');
-		const wrapped = (inner: string) => big(`<svg ${NS} width="10" height="10">${inner}</svg>`);
-
-		for (const inner of [
-			`<image href="data:image/png;base64,${tiny}"/>`,
-			`<image href="data:image/bmp;base64,${tiny}"/>`,
-			`<image href="data:image/avif;base64,${tiny}"/>`,
-			`<image href="data:image/x-icon;base64,${tiny}"/>`,
-			`<image href="data:image/svg+xml;base64,${tiny}"/>`,
-			`<image href="data:image/png;base64,\n${tiny.slice(0, 8)}\n${tiny.slice(8)}"/>`,
-			`<image xlink:href=" data:image/png;base64,${tiny}"/>`,
-			'<image href="https://example.test/a.png"/>',
-			'<image href="x.png"/>',
-			'<foreignObject><div/></foreignObject>',
-			'<rect style="fill:url(https://example.test/x.svg#a)"/>',
-			'<use href="other.svg#a"/>',
-			'<style>@import url(x.css);</style>',
-			...Array.from({ length: 25 }, (_, i) => `<image href="data:image/png;base64,${tiny}" id="${i}"/>`)
-		]) expect(wrapped(inner)).toEqual({ ok: false, reason: 'unsafe-svg' });
-	});
-
-	it('a plain SVG with gradients and inside links still opens', () => {
-		expect(big(`<svg ${NS} width="200" height="100"><defs><linearGradient id="g"/></defs><rect fill="url(#g)" width="200" height="100"/><use href="#g"/></svg>`)).toMatchObject({ ok: true });
-	});
-
-	it('the refusal has a plain sentence', () => {
-		expect(PICTURE_REFUSAL_TEXT['unsafe-svg']).toMatch(/SVG/);
 	});
 });

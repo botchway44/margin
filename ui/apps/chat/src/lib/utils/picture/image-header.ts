@@ -3,6 +3,7 @@
  * (PNG, JPEG, GIF, WebP) so a small file that claims to be tens of thousands of pixels wide (a decompression bomb) is refused without decoding a pixel. Pure:
  * bytes in, a verdict out, so every cap is tested without a page.
  */
+import { readSvg } from '#lib/utils/picture/svg-check.ts';
 import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
 
 export type PictureType = 'png' | 'jpeg' | 'gif' | 'webp' | 'svg';
@@ -23,7 +24,7 @@ export type PictureRefusal = 'too-big' | 'too-many-pixels' | 'unreadable' | 'uns
 export const PICTURE_REFUSAL_TEXT: Record<PictureRefusal, string> = {
 	'too-big': 'This picture is too big to ask about.',
 	'too-many-pixels': 'This picture has too many pixels to ask about.',
-	'unsafe-svg': 'This SVG holds pictures, outside links or a size Margin cannot check, so it is not opened.',
+	'unsafe-svg': 'This SVG is not plain drawing (it holds pictures, links or scripts, or it is not valid), so it is not opened.',
 	unreadable: 'This is not a picture Margin can read, or its size could not be found.'
 };
 
@@ -156,155 +157,6 @@ function webp(b: Uint8Array): PictureInfo | null {
 	return found ? { animated, height, type: 'webp', width } : null;
 }
 
-const LENGTH = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(px|pt|pc|in|cm|mm|em|ex|%)?\s*$/;
-const TO_PX: Record<string, number> = { cm: 96 / 2.54, em: 16, ex: 8, in: 96, mm: 96 / 25.4, pc: 16, pt: 4 / 3, px: 1 };
-
-/** A length in pixels: 0 for a percent (it follows the viewBox), null for anything this does not understand. */
-function lengthPx(value: string | undefined): number | null {
-	if (value === undefined) return 0;
-
-	const m = LENGTH.exec(value);
-
-	if (!m) return null;
-
-	if (m[2] === '%') return 0;
-
-	const n = Math.ceil(Math.abs(Number(m[1])) * (TO_PX[m[2] ?? 'px'] ?? 1));
-
-	return Number.isNaN(n) ? null : n;
-}
-
-const isSpace = (c: string | undefined) => c === ' ' || c === '\n' || c === '\t' || c === '\r' || c === '\f';
-
-/** The root <svg> tag's attributes, found the way an XML reader finds it: past the declaration, comments, processing instructions, CDATA and the DOCTYPE (with its quotes and brackets), and with quotes honoured inside the tag. null when the first real tag is not an svg. */
-function svgRoot(text: string): Record<string, string> | null {
-	let i = text.charCodeAt(0) === 0xfeff ? 1 : 0;
-
-	for (;;) {
-		while (isSpace(text[i])) i++;
-
-		if (text.startsWith('<?', i)) {
-			const j = text.indexOf('?>', i + 2);
-
-			if (j < 0) return null;
-
-			i = j + 2;
-		} else if (text.startsWith('<!--', i)) {
-			const j = text.indexOf('-->', i + 4);
-
-			if (j < 0) return null;
-
-			i = j + 3;
-		} else if (text.startsWith('<![CDATA[', i)) {
-			const j = text.indexOf(']]>', i);
-
-			if (j < 0) return null;
-
-			i = j + 3;
-		} else if (text.startsWith('<!', i)) {
-			let quote = '';
-			let subset = false;
-
-			for (i += 2; i < text.length; i++) {
-				const c = text[i];
-
-				if (quote) {
-					if (c === quote) quote = '';
-				} else if (c === '"' || c === "'") quote = c;
-				else if (c === '[') subset = true;
-				else if (c === ']') subset = false;
-				else if (c === '>' && !subset) break;
-			}
-
-			if (i >= text.length) return null;
-
-			i++;
-		} else break;
-	}
-
-	if (!/^<svg[\s/>]/i.test(text.slice(i, i + 5))) return null;
-
-	const attrs: Record<string, string> = {};
-
-	for (i += 4; i < text.length; ) {
-		while (isSpace(text[i])) i++;
-
-		if (text[i] === '>' || text.startsWith('/>', i)) return attrs;
-
-		const start = i;
-
-		while (i < text.length && !isSpace(text[i]) && text[i] !== '=' && text[i] !== '>' && text[i] !== '/') i++;
-
-		const name = text.slice(start, i).toLowerCase();
-
-		if (i === start) i++;
-
-		while (isSpace(text[i])) i++;
-
-		let value = '';
-
-		if (text[i] === '=') {
-			i++;
-
-			while (isSpace(text[i])) i++;
-
-			const q = text[i];
-
-			if (q === '"' || q === "'") {
-				const end = text.indexOf(q, i + 1);
-
-				if (end < 0) return null;
-
-				value = text.slice(i + 1, end);
-				i = end + 1;
-			} else {
-				const from = i;
-
-				while (i < text.length && !isSpace(text[i]) && text[i] !== '>') i++;
-
-				value = text.slice(from, i);
-			}
-		}
-
-		if (name && !(name in attrs)) attrs[name] = value;
-	}
-
-	return null;
-}
-
-/** Anything in an SVG that fetches or hides a picture: an embedded picture of any kind, an image or foreignObject element, an outside address, an @import, or a custom entity. */
-const SVG_OUTSIDE = /<image\b|<feImage\b|<foreignObject\b|data:|@import|<!ENTITY/i;
-
-function svgHoldsOutsideThings(text: string): boolean {
-	if (SVG_OUTSIDE.test(text)) return true;
-
-	// an address that is not "#something" in the same file (href, xlink:href, url())
-	for (const m of text.matchAll(/href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
-		const value = (m[1] ?? m[2] ?? m[3] ?? '').trim();
-
-		if (!value.startsWith('#') || value.includes('&')) return true;
-	}
-
-	return /url\(\s*(?!["']?\s*#)/i.test(text);
-}
-
-const UNSAFE: PictureInfo = { animated: false, height: 0, type: 'svg', unsafe: true, width: 0 };
-
-/** An SVG has no pixel size of its own, so what it says is read (width and height with their units, or its viewBox). One that holds pictures or outside links, or sets its size by style, is not opened (unsafe). */
-function svg(text: string, root: Record<string, string>): PictureInfo {
-	if (svgHoldsOutsideThings(text) || /(?:^|[;\s])(?:width|height)\s*:/i.test(root.style ?? '')) return UNSAFE;
-
-	const w = lengthPx(root.width);
-	const h = lengthPx(root.height);
-	const box = (root.viewbox ?? '').trim().split(/[\s,]+/).map(Number);
-
-	if (w === null || h === null) return UNSAFE;
-
-	const view = box.length === 4 && box.every(Number.isFinite);
-
-	return { animated: false, height: h || (view ? Math.abs(box[3]) : 0), type: 'svg', width: w || (view ? Math.abs(box[2]) : 0) };
-}
-
 /** What a picture file says it is, from its first bytes; null when it is not a picture this reads (or its size is 0). */
 export function readPictureInfo(head: Uint8Array): PictureInfo | null {
 	const sized = (info: PictureInfo | null) => (info && info.width > 0 && info.height > 0 ? info : null);
@@ -318,10 +170,7 @@ export function readPictureInfo(head: Uint8Array): PictureInfo | null {
 	if (ascii(head, 0, 'RIFF') && ascii(head, 8, 'WEBP')) return sized(webp(head));
 
 	// the decoder drops a byte-order mark by itself
-	const text = new TextDecoder().decode(head);
-	const root = svgRoot(text);
-
-	return root ? svg(text, root) : null;
+	return readSvg(new TextDecoder().decode(head));
 }
 
 /** The caps, before any decode: file size, then pixels (the count and the longest side). `size` is the whole file's bytes; `head` its first bytes. */

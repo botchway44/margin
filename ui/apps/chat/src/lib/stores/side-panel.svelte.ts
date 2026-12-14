@@ -4,6 +4,7 @@
  * the chat, instead of inside the page. Its width is dragged by its left edge; whether it is open and how wide are
  * kept with the other settings.
  */
+import { NEW_CHAT_DRAFT_KEY } from '#lib/constants/chat-form.constants.ts';
 import { appStorage } from '#lib/services/app-storage.ts';
 import type { ScheduledRunRef } from '#lib/types/database.d.ts';
 import { clampPanelWidth } from '#lib/utils/panel-width.ts';
@@ -40,6 +41,8 @@ export interface PanelDoc {
 class SidePanelStore {
 	/** How many dialogs are open over the window: the live browser page (a native view) steps aside while any is. */
 	covered = $state(0);
+	/** set when the draft chat's first message is sent, until the page shows the new chat */
+	private draftSent = false;
 	/** a chat attachment shown in the Files tab in place of the list, or null */
 	doc = $state<PanelDoc | null>(null);
 	/** the file shown in the Files tab (a path in the sandbox's /work), or null for the list */
@@ -107,7 +110,19 @@ class SidePanelStore {
 
 	/** Called with the chat the page shows: a picture opened from another chat is let go, so chat A's picture is never in chat B's Files tab. */
 	showingChat(key: string) {
-		if (this.doc && this.doc.chat !== key) this.doc = null;
+		if (this.doc && this.doc.chat !== key) {
+			// the first message of a new chat moves the page to the chat it made: the picture opened from the draft goes with it
+			if (this.doc.chat === NEW_CHAT_DRAFT_KEY && this.draftSent && key !== NEW_CHAT_DRAFT_KEY) this.doc = { ...this.doc, chat: key };
+			else this.doc = null;
+		}
+
+		// the page may re-run with the draft key while the chat is being made: the mark waits for the real chat
+		if (key !== NEW_CHAT_DRAFT_KEY) this.draftSent = false;
+	}
+
+	/** The new-chat page's first message is being sent: a picture opened from there belongs to the chat that is about to exist. */
+	draftSending() {
+		this.draftSent = this.doc?.chat === NEW_CHAT_DRAFT_KEY;
 	}
 
 	/** Called with the run the page shows (or null). Entering a run chat selects Runs; leaving it returns to the earlier tab. */
