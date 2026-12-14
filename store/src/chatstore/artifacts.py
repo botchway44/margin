@@ -10,7 +10,7 @@ that is the only place the assistant can write. This module only READS that fold
   or is over 10 MB.
 
 Serving rules (the server applies them): images are served as images; SVG as an image but under a CSP that runs
-no script; everything else, HTML included, as plain text. So a file the model wrote can never run code at the
+no script; a PDF and a Word file (.docx) with their own types (the app's viewers read their bytes; a browser runs nothing from either); everything else, HTML included, as plain text. So a file the model wrote can never run code at the
 store's address, which would let it call the store's API.
 """
 
@@ -28,12 +28,17 @@ PREVIEW_CHARS = 400
 KINDS = {
     "image": {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"},
     "code": {".py", ".js", ".ts", ".tsx", ".jsx", ".sh", ".go", ".rs", ".c", ".cpp", ".h", ".java", ".rb", ".swift", ".sql", ".css"},
-    "document": {".md", ".txt", ".rst", ".pdf", ".log"},
+    "document": {".md", ".txt", ".rst", ".pdf", ".docx", ".log"},
     "data": {".csv", ".tsv", ".json", ".jsonl", ".yaml", ".yml", ".toml", ".xml"},
     "web": {".html", ".htm"},
 }
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml"}
 TEXT_KINDS = {"code", "document", "data", "web"}
+# Documents that are not text: served with their own type (a viewer in the app reads them), never previewed as text. Their content types run nothing in a browser.
+BINARY_DOCUMENT_TYPES = {
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
 
 
 class ArtifactError(ValueError):
@@ -49,7 +54,7 @@ def kind_of(name: str) -> str:
 
 
 def _preview(path: Path, kind: str) -> str:
-    if kind not in TEXT_KINDS or path.suffix.lower() == ".pdf":
+    if kind not in TEXT_KINDS or path.suffix.lower() in BINARY_DOCUMENT_TYPES:
         return ""
     try:
         with path.open("rb") as f:
@@ -124,5 +129,5 @@ def open_file(root: Path, rel: str) -> tuple[bytes, str]:
     target = resolve(root, rel)
     content_type = IMAGE_TYPES.get(target.suffix.lower())
     if content_type is None:
-        content_type = "application/pdf" if target.suffix.lower() == ".pdf" else "text/plain; charset=utf-8"
+        content_type = BINARY_DOCUMENT_TYPES.get(target.suffix.lower(), "text/plain; charset=utf-8")
     return target.read_bytes(), content_type

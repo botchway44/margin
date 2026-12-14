@@ -66,6 +66,6 @@ export function askAboutSelection(): false | undefined {
 }
 
 /** The whole text file as one thing ("Ask about this file"): its words up to the quote cap, `cut` when it is longer. */
-export function askAboutFile(file: { name: string; path: string; text: string; version?: string }): Promise<boolean> {
+export function askAboutFile(file: { name: string; path: string; text: string; version?: string; from?: 'file' | 'docx' }): Promise<boolean> {
 	return addAskItem(itemFromFile(file, crypto.randomUUID()));
 }

@@ -432,6 +432,8 @@ Pictures (slice 2): an image file, the hidden browser's picture and an image att
 
 A **PDF** in the Files tab gets **Select** (words, with the same pill), **Area** and **Draw** (a picture of exactly that part of the page with the PDF's own words under it) and **Ask about this page**, one card each, across pages, with numbered markers that stay on their place when the zoom changes (positions are fractions of the page). Touch targets are 44 px below 1024 px wide. See [ASK](ASK.md#pdf-files).
 
+A **Word file** (.docx) in the Files tab is a numbered page of plain words you can select in (paragraph cursor with the keyboard), with **Ask about this file**; a card says "paragraphs 4-5" and its detail "paragraphs 4-5 under \"Budget\"". Pictures are not shown (the page says how many). See [ASK](ASK.md#word-files).
+
 ## Mark up
 
 Plan: [annotate](plans/annotate.md) (C-147, C-199). Mark up lets you draw on a picture, a page or a file and send it to the model.

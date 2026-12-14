@@ -103,7 +103,7 @@ The store (`store/`, Python 3.12) has no third-party runtime dependencies: it us
 | clsx | 2.1.1 | MIT | Luke Edwards | https://github.com/lukeed/clsx | Class-name helper | yes |
 | dexie | 4.4.3 | Apache-2.0 | David Fahlander | https://dexie.org | Browser-side storage (IndexedDB) helper | yes |
 | dompurify | 3.4.17 | MPL-2.0 OR Apache-2.0 (used under Apache-2.0) | Cure53 and DOMPurify contributors | https://github.com/cure53/DOMPurify | Sanitises rendered HTML/Markdown | yes |
-| fflate | 0.8.3 | MIT | 2026 Arjun Barrett | https://101arrowz.github.io/fflate | Compression (zip) of exports | yes |
+| fflate | 0.8.3 | MIT | 2026 Arjun Barrett | https://101arrowz.github.io/fflate | Compression (zip) of exports; reads the two parts of a Word file the viewer needs | yes |
 | highlight.js | 11.11.1 | BSD-3-Clause | Ivan Sagalaev (2006) | https://highlightjs.org/ | Code highlighting (themes and grammar) | yes |
 | katex | 0.19.0 | MIT | 2013-2020 Khan Academy and other contributors | https://katex.org | Math rendering (CSS and fonts bundled with rehype-katex output) | yes |
 | liveline | 0.0.7 | MIT | 2025-2026 Benji Taylor | https://github.com/benjitaylor/liveline#readme | Live charts | yes |
