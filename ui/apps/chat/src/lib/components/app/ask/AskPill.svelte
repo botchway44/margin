@@ -99,7 +99,7 @@
 	const tier = $derived.by<Tier>(() => {
 		const s = touch ? 44 : 36;
 		const addText = touch ? 108 : 100;
-		const chrome = 10;
+		const chrome = 8;
 		const full = 8 * s + addText + 16 + chrome;
 		const small = 8 * s + 14 + chrome;
 
@@ -110,6 +110,8 @@
 	const shapeOn = $derived(isShapeTool(ink.tool) || ink.tool === 'step');
 	const inkName = $derived(INK_NAMES[ASK_INK.palette.findIndex((c) => c === ink.colour)] ?? 'Ink');
 	const hasMarks = $derived(ink.has);
+	/** the tool in hand has a button on the bar (Area and Text sit in More at the narrowest step); when it has not, More is the one tab stop of the bar */
+	const onBar = $derived(ink.tool === 'select' || (ink.tool === 'area' && (tier !== 'tiny' || !draw)) || (draw && (ink.tool === 'draw' || shapeOn || (ink.tool === 'text' && tier !== 'tiny'))));
 	const widthNow = $derived(WIDTHS.find((w) => w.id === ink.thick));
 	/** the add button: with marks it adds them (one card), with none it asks about all of it; off while an add is in flight */
 	const addOff = $derived(!ready || ink.adding || (!hasMarks && !onwhole));
@@ -290,7 +292,7 @@
 		data-tier={tier}
 	>
 		<div bind:this={bar} aria-label="Marking tools" class="contents" onkeydown={keydown} role="toolbar" tabindex="-1">
-			<AskPillButton active={ink.tool === 'select'} label="Select element" pressed={ink.tool === 'select'} sub={selectHint} onclick={() => pick('select')} testid="ask-tool-select" tabindex={ink.tool === 'select' ? 0 : -1} edge="start">
+			<AskPillButton active={ink.tool === 'select'} label="Select element" pressed={ink.tool === 'select'} sub={selectHint} onclick={() => pick('select')} testid="ask-tool-select" tabindex={ink.tool === 'select' || (!onBar && !draw) ? 0 : -1} edge="start">
 				<CursorIcon aria-hidden="true" size={18} />
 			</AskPillButton>
 
@@ -334,7 +336,7 @@
 						</AskPillButton>
 
 						{#if menu === 'style'}
-							<div class="{MENU} left-1/2 -translate-x-1/2" aria-label="Ink color and line width" data-testid="ask-style-menu" role="group">
+							<div class="{MENU} left-1/2 -translate-x-1/2" aria-label="Ink color and line width" data-testid="ask-style-menu" role="menu">
 								{@render swatches()}
 								{@render widths()}
 							</div>
@@ -343,18 +345,18 @@
 				{/if}
 
 				<span class="relative inline-flex">
-					<AskPillButton expanded={menu === 'more'} haspopup label="More" quiet={menu === 'more'} sub={tier === 'full' ? 'Undo, redo, delete' : 'Tools, ink, undo, redo, delete'} onclick={() => toggle('more')} testid="ask-more" tabindex={-1} edge="end">
+					<AskPillButton expanded={menu === 'more'} haspopup label="More" quiet={menu === 'more'} sub={tier === 'full' ? 'Undo, redo, delete' : 'Tools, ink, undo, redo, delete'} onclick={() => toggle('more')} testid="ask-more" tabindex={onBar ? -1 : 0} edge="end">
 						<DotsThreeIcon aria-hidden="true" size={18} weight="bold" />
 					</AskPillButton>
 
 					{#if menu === 'more'}
-						<div class="{MENU} right-0 min-w-44" aria-label="More" data-testid="ask-more-menu" role="group">
+						<div class="{MENU} right-0 min-w-44" aria-label="More" data-testid="ask-more-menu" role="menu">
 							{#if tier === 'tiny'}
 								{#if area}
-									<button class="{ROW} {ink.tool === 'area' ? 'bg-(--ask-pill-active)' : ''}" data-testid="ask-tool-area" disabled={!ready} onclick={() => pick('area')} type="button"><SelectionIcon aria-hidden="true" size={18} />Area</button>
+									<button aria-checked={ink.tool === 'area'} class="{ROW} {ink.tool === 'area' ? 'bg-(--ask-pill-active)' : ''}" data-testid="ask-tool-area" disabled={!ready} onclick={() => pick('area')} role="menuitemradio" type="button"><SelectionIcon aria-hidden="true" size={18} />Area</button>
 								{/if}
 
-								<button class="{ROW} {ink.tool === 'text' ? 'bg-(--ask-pill-active)' : ''}" data-testid="ask-tool-text" disabled={!ready} onclick={() => pick('text')} type="button"><TextTIcon aria-hidden="true" size={18} />Text note</button>
+								<button aria-checked={ink.tool === 'text'} class="{ROW} {ink.tool === 'text' ? 'bg-(--ask-pill-active)' : ''}" data-testid="ask-tool-text" disabled={!ready} onclick={() => pick('text')} role="menuitemradio" type="button"><TextTIcon aria-hidden="true" size={18} />Text note</button>
 							{/if}
 
 							{#if tier !== 'full'}
@@ -362,9 +364,9 @@
 								{@render widths()}
 							{/if}
 
-							<button class={ROW} data-testid="ask-undo" disabled={!ink.canUndo} onclick={() => ink.undo()} type="button"><ArrowUUpLeftIcon aria-hidden="true" size={18} />Undo<span class="ml-auto text-(--ask-pill-muted)">⌘Z</span></button>
-							<button class={ROW} data-testid="ask-redo" disabled={!ink.canRedo} onclick={() => ink.redo()} type="button"><ArrowUUpRightIcon aria-hidden="true" size={18} />Redo<span class="ml-auto text-(--ask-pill-muted)">⇧⌘Z</span></button>
-							<button class={ROW} data-testid="ask-bin" disabled={!hasMarks} onclick={bin} type="button"><TrashIcon aria-hidden="true" size={18} />{ink.selected ? 'Delete the picked mark' : 'Clear all marks'}</button>
+							<button class={ROW} data-testid="ask-undo" role="menuitem" disabled={!ink.canUndo} onclick={() => ink.undo()} type="button"><ArrowUUpLeftIcon aria-hidden="true" size={18} />Undo<span class="ml-auto text-(--ask-pill-muted)">⌘Z</span></button>
+							<button class={ROW} data-testid="ask-redo" role="menuitem" disabled={!ink.canRedo} onclick={() => ink.redo()} type="button"><ArrowUUpRightIcon aria-hidden="true" size={18} />Redo<span class="ml-auto text-(--ask-pill-muted)">⇧⌘Z</span></button>
+							<button class={ROW} data-testid="ask-bin" role="menuitem" disabled={!hasMarks} onclick={bin} type="button"><TrashIcon aria-hidden="true" size={18} />{ink.selected ? 'Delete the picked mark' : 'Clear all marks'}</button>
 						</div>
 					{/if}
 				</span>
@@ -392,9 +394,9 @@
 </div>
 
 {#snippet swatches()}
-	<div class="flex items-center gap-1 p-1" role="radiogroup" aria-label="Ink">
+	<div class="flex items-center gap-1 p-1" role="group" aria-label="Ink">
 		{#each ASK_INK.palette as c, i (c)}
-			<button aria-checked={ink.colour === c} aria-label={INK_NAMES[i]} class="grid size-8 place-items-center rounded-full outline-none hover:bg-(--ask-pill-hover) focus-visible:ring-2 focus-visible:ring-white/70 max-lg:size-11" data-testid="ask-ink-{i}" onclick={() => { ink.restyle({ colour: c }); menu = null; }} role="radio" type="button">
+			<button aria-checked={ink.colour === c} aria-label={INK_NAMES[i]} class="grid size-8 place-items-center rounded-full outline-none hover:bg-(--ask-pill-hover) focus-visible:ring-2 focus-visible:ring-white/70 max-lg:size-11" data-testid="ask-ink-{i}" onclick={() => { ink.restyle({ colour: c }); menu = null; }} role="menuitemradio" type="button">
 				<span class="size-5 rounded-full border {ink.colour === c ? 'border-white ring-2 ring-white/60' : 'border-white/30'}" style:background={c}></span>
 			</button>
 		{/each}
@@ -402,9 +404,9 @@
 {/snippet}
 
 {#snippet widths()}
-	<div class="flex flex-col" role="radiogroup" aria-label="Line width">
+	<div class="flex flex-col" role="group" aria-label="Line width">
 		{#each WIDTHS as w (w.id)}
-			<button aria-checked={ink.thick === w.id} class="{ROW} {ink.thick === w.id ? 'bg-(--ask-pill-active)' : ''}" data-testid="ask-width-{w.id}" onclick={() => { ink.restyle({ thick: w.id }); menu = null; }} role="radio" type="button">
+			<button aria-checked={ink.thick === w.id} class="{ROW} {ink.thick === w.id ? 'bg-(--ask-pill-active)' : ''}" data-testid="ask-width-{w.id}" onclick={() => { ink.restyle({ thick: w.id }); menu = null; }} role="menuitemradio" type="button">
 				<span class="w-6 rounded-full bg-current" style:height="{w.bar}px"></span>{w.label}
 			</button>
 		{/each}

@@ -114,7 +114,8 @@
 
 	<div class="min-h-0 flex-1 {isPdf || isDocx ? '' : 'overflow-auto'}">
 		{#if isPdf}
-			{#key file.path}
+			<!-- a PDF rewritten while it is open is opened again (its marks and cards belong to the version they were made on) -->
+			{#key `${file.path}|${file.modified}:${file.size}`}
 				<PdfViewer
 					bind:page={pdfPage}
 					ask={{ dpi: clampPdfDpi(settingsStore.config.pdfDpi), name: file.name, path: file.path, size: file.size, version: `${file.modified}:${file.size}` }}

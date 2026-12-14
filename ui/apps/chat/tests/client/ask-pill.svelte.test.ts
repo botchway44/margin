@@ -6,7 +6,8 @@ import { ASK_INK } from '#lib/constants/ask.constants.ts';
 import type { Mark } from '#lib/utils/annotate/model.ts';
 import { AskInk, type InkTool } from '#lib/utils/ask/ink.svelte.ts';
 import { tick } from 'svelte';
-import { describe, expect, it } from 'vitest';
+import { toast } from 'svelte-sonner';
+import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
@@ -184,6 +185,62 @@ describe('the pill', () => {
 	});
 });
 
+describe('marks that are dropped are never dropped silently', () => {
+	it('discard() says how many were dropped, offers no Undo, and leaves nothing to bring back', () => {
+		const spy = vi.spyOn(toast, 'info');
+		const ink = new AskInk();
+
+		ink.add({ at: { x: 0.2, y: 0.2 }, id: 'a', kind: 'step', n: 1, note: '', page: 1 });
+		ink.add({ at: { x: 0.4, y: 0.4 }, id: 'b', kind: 'step', n: 2, note: '', page: 1 });
+		expect(ink.discard()).toBe(2);
+		expect(String(spy.mock.calls[0][0])).toMatch(/2 marks that were not added to the chat were dropped/);
+		expect((spy.mock.calls[0][1] as { action?: unknown } | undefined)?.action).toBeUndefined();
+		expect(ink.has).toBe(false);
+		expect(ink.canUndo).toBe(false);
+		// nothing to drop, nothing said
+		spy.mockClear();
+		expect(ink.discard()).toBe(0);
+		expect(spy).not.toHaveBeenCalled();
+		spy.mockRestore();
+	});
+});
+
+describe('the toolbar can be reached with Tab', () => {
+	it('exactly one bar button is a tab stop, in every step, whichever tool is in hand (Area or Text chosen from More too)', async () => {
+		for (const [room, pickFrom] of [[900, null], [330, null], [280, 'ask-tool-area'], [280, 'ask-tool-text']] as const) {
+			const ink = new AskInk();
+			const view = render(AskPillHarness, { ink, log: fresh(), room });
+
+			await frame();
+
+			if (pickFrom) {
+				await click('ask-more');
+				await click(pickFrom);
+			}
+
+			const stops = [...(q('ask-pill')?.querySelectorAll('button[data-testid]') ?? [])].filter((b) => !b.closest('[data-testid$="-menu"]') && (b as HTMLButtonElement).tabIndex === 0);
+
+			expect(stops.length, `room ${room} ${pickFrom ?? ''}: ${stops.map((b) => b.getAttribute('data-testid')).join()}`).toBe(1);
+
+			if (pickFrom) expect(stops[0].getAttribute('data-testid'), 'the tool is in More, so More is the stop').toBe('ask-more');
+
+			view.unmount();
+		}
+	});
+
+	it('in the tiny step the tools inside More say which one is in hand', async () => {
+		const ink = new AskInk();
+
+		render(AskPillHarness, { ink, log: fresh(), room: 280 });
+		await frame();
+		await click('ask-more');
+		await click('ask-tool-text');
+		await click('ask-more');
+		expect(q('ask-tool-text')?.getAttribute('aria-checked')).toBe('true');
+		expect(q('ask-tool-area')?.getAttribute('aria-checked')).toBe('false');
+	});
+});
+
 describe('the menus', () => {
 	it('Shapes opens ONE small menu above the pill with Line, Arrow, Rectangle, Ellipse and Step; the current one is checked', async () => {
 		const log = fresh();
@@ -238,7 +295,7 @@ describe('the menus', () => {
 		expect(ink.colour).toBe(ASK_INK.palette[0]);
 		expect(getComputedStyle(q('ask-ink-swatch') as HTMLElement).backgroundColor).toBe('rgb(212, 102, 58)');
 		await click('ask-style');
-		expect(q('ask-style-menu')?.querySelectorAll('[data-testid^=ask-ink-][role=radio]').length).toBe(6);
+		expect(q('ask-style-menu')?.querySelectorAll('[data-testid^=ask-ink-][role=menuitemradio]').length).toBe(6);
 		expect([...(q('ask-style-menu')?.querySelectorAll('[data-testid^=ask-width-]') ?? [])].map((b) => b.textContent?.trim())).toEqual(['Thin', 'Medium', 'Thick']);
 		await click('ask-ink-2');
 		expect(ink.colour).toBe(ASK_INK.palette[2]);

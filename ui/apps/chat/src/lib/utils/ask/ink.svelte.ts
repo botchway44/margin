@@ -124,6 +124,18 @@ export class AskInk {
 		toast.info(`${gone} ${gone === 1 ? 'mark' : 'marks'} that ${gone === 1 ? 'was' : 'were'} not added to the chat ${gone === 1 ? 'was' : 'were'} dropped.`, { action: { label: 'Undo', onClick: () => void (restore ? restore() : this.undo()) } });
 	}
 
+	/** the marks go for good, and a line says so (a picture or page that is no longer the one they were drawn on: no Undo, it could put them on the wrong one) */
+	discard(): number {
+		this.#live = null;
+		const gone = this.has ? this.marks.length : 0;
+
+		this.reset();
+
+		if (gone > 0) toast.info(`${gone} ${gone === 1 ? 'mark' : 'marks'} that ${gone === 1 ? 'was' : 'were'} not added to the chat ${gone === 1 ? 'was' : 'were'} dropped.`);
+
+		return gone;
+	}
+
 	/** the in-flight guard of Add to chat: runs `add` once at a time; a second press while it runs does nothing */
 	async guard<T>(add: () => Promise<T>): Promise<T | undefined> {
 		if (this.adding) return undefined;

@@ -34,7 +34,7 @@
 	import { stripInvisible } from '#lib/utils/pins-block.ts';
 	import { page as route } from '$app/state';
 	import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	interface Props {
@@ -197,10 +197,25 @@
 		ink.tool = 'select';
 	}
 
+	// another chat: the marks were made for the cards of the one before, so marks not added are dropped, with a line
+	let lastChat: string | null = null;
+
+	$effect(() => {
+		const now = chatKey;
+
+		untrack(() => {
+			if (lastChat !== null && lastChat !== now) ink.discard();
+
+			lastChat = now;
+		});
+	});
+
 	onMount(() => {
 		open();
 
 		return () => {
+			// another file or the panel closed: marks not added are dropped, with a line
+			ink.discard();
 			gone = true;
 			slot.close();
 		};

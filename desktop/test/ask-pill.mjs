@@ -64,6 +64,7 @@ const CORRUPT = 'corrupt.png';
 const WORK = path.join(DATA, 'sandbox', 'work');
 fs.mkdirSync(WORK, { recursive: true });
 fs.writeFileSync(path.join(WORK, NAME), PICTURE);
+fs.writeFileSync(path.join(WORK, 'other.png'), PICTURE);
 fs.writeFileSync(path.join(WORK, HOSTILE_NAME), PICTURE);
 // 60 KB of bytes that say they are 60,000 x 60,000 pixels: a decompression bomb the page must refuse without decoding
 fs.writeFileSync(path.join(WORK, BOMB), png(8, 8, 60000, 60000));
@@ -246,6 +247,7 @@ try {
 
 	for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024]].filter(([w]) => !process.env.ASK_WIDTHS || process.env.ASK_WIDTHS.split(',').includes(String(w)))) {
 		const touch = width <= 768;
+		await seed(`other-${width}`);
 		await goChat(width, height, String(width));
 		await openPicture(NAME);
 
@@ -294,7 +296,7 @@ try {
 		check(`${width}: Escape closes the menu (and the tool is still Select)`, (await page.getByTestId('ask-shape-menu').count()) === 0 && (await page.getByTestId('ask-tool-select').getAttribute('aria-pressed')) === 'true');
 		const inkId = (await page.getByTestId('ask-style').count()) ? 'ask-style' : 'ask-more';
 		await press(inkId);
-		check(`${width}: the ink menu has six colours and three widths, and opening it closed nothing else open`, (await page.locator('[data-testid^=ask-ink-][role=radio]').count()) === 6 && (await page.locator('[data-testid^=ask-width-]').allInnerTexts()).map((t) => t.trim()).join() === 'Thin,Medium,Thick' && (await page.getByTestId('ask-shape-menu').count()) === 0);
+		check(`${width}: the ink menu has six colours and three widths, and opening it closed nothing else open`, (await page.locator('[data-testid^=ask-ink-][role=menuitemradio]').count()) === 6 && (await page.locator('[data-testid^=ask-width-]').allInnerTexts()).map((t) => t.trim()).join() === 'Thin,Medium,Thick' && (await page.getByTestId('ask-shape-menu').count()) === 0);
 		check(`${width}: focus moved into the opened menu`, await page.evaluate(() => !!document.activeElement?.closest('[data-testid$=-menu]')));
 		if (width === 1440) await page.waitForTimeout(700);
 		if (width === 1440) await page.screenshot({ path: path.join(SHOTS, 'ask-pill-1440-ink.png'), clip: { x: panelBox.x, y: panelBox.y, width: panelBox.width, height: panelBox.height } });
@@ -421,6 +423,32 @@ try {
 		check(`${width}: its toast says so and has Undo`, (await page.getByText(/not added to the chat/).count()) >= 1 && (await page.getByRole('button', { name: 'Undo' }).count()) >= 1);
 		await page.getByRole('button', { name: 'Undo' }).first().click();
 		check(`${width}: Undo in the toast brings the stroke back`, (await marksOnStage()).strokes === 1);
+
+		// ---- the toolbar has one tab stop whatever tool is in hand (at the narrowest step Area and Text live in More)
+		await tool('ask-tool-text');
+		const stops = await page.getByTestId('ask-pill').evaluate((el) => [...el.querySelectorAll('button[data-testid]')].filter((b) => !b.closest('[data-testid$=-menu]') && b.tabIndex === 0).map((b) => b.getAttribute('data-testid')));
+		check(`${width}: the bar has exactly ONE tab stop with the Text tool in hand (${stops.join()})`, stops.length === 1 && (await page.getByTestId('ask-tool-text').count() === 0 ? stops[0] === 'ask-more' : stops[0] === 'ask-tool-text'));
+		await page.keyboard.press('Escape');
+
+		// ---- another file: marks that were not added are dropped, with a line (never silently)
+		await openPicture('other.png');
+		await page.waitForTimeout(500);
+		check(`${width}: opening another picture drops the marks that were not added, and says so`, (await marksOnStage()).strokes === 0 && (await page.getByText(/not added to the chat/).count()) >= 1);
+
+		// ---- another chat: the same
+		await press('ask-tool-draw');
+		await stroke([[0.1, 0.5], [0.3, 0.6], [0.5, 0.52]]);
+		check(`${width}: a stroke is on the other picture`, (await marksOnStage()).strokes === 1);
+		// (at 768 the chat list is a drawer, not on screen: the chat switch is checked where the list is)
+		if (width >= 1024) {
+			await page.waitForFunction(() => !document.body.innerText.includes('not added to the chat'), null, { timeout: 8000 }).catch(() => {});
+			const seen0 = await page.getByText(/not added to the chat/).count();
+			await page.evaluate(() => { window.__toasts = []; new MutationObserver(() => { const t = [...document.querySelectorAll('[data-sonner-toast]')].map((e) => e.textContent); for (const x of t) if (!window.__toasts.includes(x)) window.__toasts.push(x); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
+			await page.getByText(`zz-ask-picture-other-${width}`).first().click();
+			await page.waitForTimeout(1500);
+			const raised = await page.evaluate(() => window.__toasts);
+			check(`${width}: going to another chat says the marks that were not added were dropped (toasts raised: ${JSON.stringify(raised)})`, raised.some((t) => /not added to the chat/.test(t)));
+		}
 		await page.getByTestId('ask-remove-all').click().catch(() => {});
 		await page.waitForTimeout(300);
 	}

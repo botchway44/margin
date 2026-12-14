@@ -6,6 +6,7 @@
 	 * closes or switches tabs.
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import { toast } from 'svelte-sonner';
 	import { AskInk } from '#lib/utils/ask/ink.svelte.ts';
 	import AskBrowserFrozen from '#lib/components/app/ask/AskBrowserFrozen.svelte';
 	import AskBrowserMenu, { type AskBrowserChoice } from '#lib/components/app/ask/AskBrowserMenu.svelte';
@@ -213,18 +214,48 @@
 		}
 	}
 
-	/** Done, Escape, or leaving the tab: the live page comes back (hidden in place, so never moved and never reloaded). */
-	function unfreeze() {
+	/** The same picture, byte for byte: the page has not changed since it was frozen. */
+	async function samePicture(a: Blob, b: Blob): Promise<boolean> {
+		if (a.size !== b.size) return false;
+
+		const [x, y] = await Promise.all([a.arrayBuffer(), b.arrayBuffer()]);
+		const u = new Uint8Array(x);
+		const v = new Uint8Array(y);
+
+		return u.every((byte, i) => byte === v[i]);
+	}
+
+	/**
+	 * Done, Escape, or leaving the tab: the live page comes back (hidden in place, so never moved and never reloaded). Marks that were not added are dropped. After Done an Undo
+	 * freezes the page again and puts them back, but only on the SAME page: the same tab and the same picture. After the page moved or the person went to another tab the marks
+	 * go for good (`left`), with a line and no Undo, so they can never land on another page.
+	 */
+	function unfreeze(how: 'done' | 'left' = 'done') {
 		if (!frozen) return;
 
 		const was = frozen;
 
-		// marks that were not added are dropped, with an Undo that freezes the page again and puts them back
-		ink.dropForDone(async () => {
-			await freeze(was.startOn === 'select', true);
+		if (how === 'done') {
+			ink.dropForDone(async () => {
+				if (active !== was.tab) {
+					toast.info('That page is not on screen any more, so the marks could not come back.');
+					ink.reset();
 
-			if (frozen) ink.undo();
-		});
+					return;
+				}
+
+				await freeze(was.startOn === 'select', true);
+
+				if (!frozen) return;
+
+				if (frozen.tab === was.tab && frozen.picture.url === was.picture.url && (await samePicture(frozen.picture.png, was.picture.png))) ink.undo();
+				else {
+					ink.reset();
+					toast.info('The page changed, so the marks could not come back.');
+				}
+			});
+		} else ink.discard();
+
 		frozen = null;
 		void call('markupRelease').then(() => place(true));
 	}
@@ -321,10 +352,12 @@
 
 	// the person went to another tab (the agent opened a page, or they picked one): a frozen picture of the old one goes away
 	$effect(() => {
-		if (frozen && active !== null && active !== frozen.tab) unfreeze();
+		if (frozen && active !== null && active !== frozen.tab) unfreeze('left');
 	});
 
 	onDestroy(() => {
+		ink.discard();
+
 		if (frozen) void call('markupRelease'); // the panel closed or changed tab while frozen: the live view must not stay hidden
 
 		clearInterval(timer);
@@ -415,7 +448,7 @@
 
 		{#if frozen}
 			{#key frozen.picture}
-				<AskBrowserFrozen bridge={{ run: call }} {ink} onchanged={() => { unfreeze(); askNote = WEB_REFUSAL_TEXT.changed; }} ondone={unfreeze} onpassword={() => (markNotice = LOCKED_TEXT)} picture={frozen.picture} startOn={frozen.startOn} tab={frozen.tab} />
+				<AskBrowserFrozen bridge={{ run: call }} {ink} onchanged={() => { unfreeze('left'); askNote = WEB_REFUSAL_TEXT.changed; }} ondone={unfreeze} onpassword={() => (markNotice = LOCKED_TEXT)} picture={frozen.picture} startOn={frozen.startOn} tab={frozen.tab} />
 			{/key}
 		{/if}
 	</div>

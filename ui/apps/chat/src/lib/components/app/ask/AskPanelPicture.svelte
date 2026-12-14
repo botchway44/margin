@@ -80,7 +80,7 @@
 	/** the still goes and the marks with it: they were made on a picture that is no longer true */
 	function drop() {
 		thaw();
-		ink.reset();
+		ink.discard();
 	}
 
 	/** Takes the picture of what is on screen BEFORE the still is laid over it (so the still is not in the picture). */
@@ -282,6 +282,19 @@
 		watch.observe(region);
 
 		return () => watch.disconnect();
+	});
+
+	// another chat: the marks were made for the cards of the one before, so marks not added are dropped, with a line
+	let lastChat: string | null = null;
+
+	$effect(() => {
+		const now = key;
+
+		untrack(() => {
+			if (lastChat !== null && lastChat !== now) ink.discard();
+
+			lastChat = now;
+		});
 	});
 
 	onDestroy(drop);

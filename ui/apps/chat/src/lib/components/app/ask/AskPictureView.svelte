@@ -111,7 +111,8 @@
 			baseline = null;
 
 			// a holder that keeps the marks across views (the live browser) hands them back on the first view
-			if (!(first && inkProp)) ink.reset();
+			// switching to another file or page: marks not added are dropped, with a line (never silently)
+			if (!(first && inkProp)) ink.discard();
 
 			first = false;
 		});
@@ -160,7 +161,25 @@
 		};
 	});
 
-	onDestroy(() => release(null));
+	// another chat: the marks were made for the cards of the one before, so marks not added are dropped, with a line
+	let lastChat: string | null = null;
+
+	$effect(() => {
+		const now = key;
+
+		untrack(() => {
+			if (lastChat !== null && lastChat !== now) ink.discard();
+
+			lastChat = now;
+		});
+	});
+
+	onDestroy(() => {
+		release(null);
+
+		// the view goes (another chat, the panel closed): a holder that keeps the marks (the live browser) says so itself
+		if (!inkProp) ink.discard();
+	});
 
 	/** the new picture is on screen: the old object address can go */
 	function shown() {
