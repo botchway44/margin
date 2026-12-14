@@ -424,21 +424,21 @@ def test_an_older_file_that_already_says_browser_eval_allow_is_not_the_new_level
 
 # ---- the one switch: Always allow everything in the signed-in browser ---------------------------------------------------------
 
-ALL_TOOLS = ("browser_snapshot", "browser_click", "browser_open", CODE)
+SWITCH_TOOLS = ("browser_snapshot", "browser_click", "browser_open", CODE)
 
 
 def test_the_switch_allows_reading_acting_and_running_code_and_is_kept_across_a_restart(served):
     perms, _catalog, send = served
-    assert all(perms.setting(SRC, t, "no") == ASK for t in ALL_TOOLS)  # off: today's behaviour
+    assert all(perms.setting(SRC, t, "no") == ASK for t in SWITCH_TOOLS)  # off: today's behaviour
     status, body = send("PUT", PATH, {"everything": True})
     assert status == 200 and body["everything"] is True and body["canEverything"] is True
-    assert all(perms.setting(SRC, t, "no") == ALLOW for t in ALL_TOOLS)
+    assert all(perms.setting(SRC, t, "no") == ALLOW for t in SWITCH_TOOLS)
     assert json.loads(perms.path.read_text())["connectors"][SRC]["everything"] is True
     fresh = ConnectorPermissions(perms.path)  # a restart, and so a new chat: the store file is the only memory
     declare(fresh, default_registry(signed_in=SignedInBrowser()))
-    assert all(fresh.setting(SRC, t, "no") == ALLOW for t in ALL_TOOLS)
+    assert all(fresh.setting(SRC, t, "no") == ALLOW for t in SWITCH_TOOLS)
     send("PUT", PATH, {"everything": False})
-    assert all(perms.setting(SRC, t, "no") == ASK for t in ALL_TOOLS)
+    assert all(perms.setting(SRC, t, "no") == ASK for t in SWITCH_TOOLS)
     assert "everything" not in json.loads(perms.path.read_text())["connectors"][SRC]
 
 
