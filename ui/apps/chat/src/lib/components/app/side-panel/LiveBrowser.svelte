@@ -13,9 +13,10 @@
 	import { appStorage } from '#lib/services/app-storage.ts';
 	import { askSelectedWords } from '#lib/services/ask-browser.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
+	import { conversationsStore } from '#lib/stores/index.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import { type CapturedPage,readCapture } from '#lib/utils/annotate/browser-surface.ts';
 	import { WEB_REFUSAL_TEXT } from '#lib/utils/ask/web.ts';
-	import { readCapture, type CapturedPage } from '#lib/utils/annotate/browser-surface.ts';
 	import { parseLogins, signedInSitesLabel } from '#lib/utils/browser-logins.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
@@ -88,7 +89,10 @@
 		if (!bridge) return { error: 'This works in the desktop app.', ok: false };
 
 		try {
-			return await bridge.run(action, args);
+			// the chat this panel belongs to: a download from the person's own tab here is that chat's (desktop/browser/downloads.js)
+			const chat = conversationsStore.activeConversation?.id;
+
+			return await bridge.run(action, { ...args, chat: chat ?? null });
 		} catch (error) {
 			const text = describeError(error);
 
@@ -294,6 +298,7 @@
 
 	onDestroy(() => {
 		if (frozen) void call('markupRelease'); // the panel closed or changed tab while frozen: the live view must not stay hidden
+
 		clearInterval(timer);
 		clearInterval(signInTimer);
 		cancelAnimationFrame(frame);
@@ -379,7 +384,7 @@
 
 		{#if frozen}
 			{#key frozen.picture}
-				<AskBrowserFrozen bridge={{ run: call }} ondone={unfreeze} onchanged={() => { unfreeze(); askNote = WEB_REFUSAL_TEXT.changed; }} onpassword={() => (markNotice = LOCKED_TEXT)} picture={frozen.picture} startOn={frozen.startOn} tab={frozen.tab} />
+				<AskBrowserFrozen bridge={{ run: call }} onchanged={() => { unfreeze(); askNote = WEB_REFUSAL_TEXT.changed; }} ondone={unfreeze} onpassword={() => (markNotice = LOCKED_TEXT)} picture={frozen.picture} startOn={frozen.startOn} tab={frozen.tab} />
 			{/key}
 		{/if}
 	</div>

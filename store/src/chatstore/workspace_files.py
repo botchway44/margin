@@ -9,6 +9,7 @@ Only the chats of THIS project are read, so another project's files can never sh
 
 from __future__ import annotations
 
+from . import browser_files
 from .chatdirs import ChatDirs
 from .db import Store
 from .files_page import files as made_files
@@ -58,11 +59,32 @@ def _made(dirs: ChatDirs, chat: dict) -> list[dict[str, object]]:
     except (BadRequest, NotFound, OSError):
         return []
     rows: list[dict[str, object]] = []
+    sources: dict[str, dict[str, dict[str, object]]] = {}  # a downloads folder's "from" rows, read once per folder
     for item in found if isinstance(found, list) else []:
         if isinstance(item, dict) and item.get("present"):
-            rows.append({"kind": "made", "name": str(item["path"]), "type": "FILE", "size": int(item.get("size") or 0), "when": int(item.get("modified") or 0),
-                         "chatId": chat["id"], "chatName": str(chat.get("name") or ""), "messageId": ""})
+            row: dict[str, object] = {"kind": "made", "name": str(item["path"]), "type": "FILE", "size": int(item.get("size") or 0), "when": int(item.get("modified") or 0),
+                                      "chatId": chat["id"], "chatName": str(chat.get("name") or ""), "messageId": ""}
+            row.update(_download_facts(dirs, chat["id"], str(item["path"]), sources))
+            rows.append(row)
     return rows
+
+
+def _download_facts(dirs: ChatDirs, conv: str, path: str, cache: dict[str, dict[str, dict[str, object]]]) -> dict[str, object]:
+    """For a file the app browser downloaded (a direct child of a `downloads/` folder with a source row): where it came from and whether it was left unopened."""
+    parts = path.split("/")
+    if len(parts) < 2 or parts[-2] != "downloads":
+        return {}
+    folder = parts[:-1]
+    key = "/".join(folder)
+    if key not in cache:
+        try:
+            cache[key] = browser_files.sources_of(dirs.chat(conv).joinpath(*folder))
+        except (OSError, ValueError):
+            cache[key] = {}
+    found = cache[key].get(parts[-1])
+    if found is None:
+        return {}
+    return {"host": str(found["host"]), "notOpened": found.get("notOpened") is True}
 
 
 def project_files(store: Store, dirs: ChatDirs, chats: list[dict], limit: int) -> dict[str, object]:

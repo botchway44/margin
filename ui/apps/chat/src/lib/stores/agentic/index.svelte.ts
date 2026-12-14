@@ -48,6 +48,7 @@ import { appTabUrl, executeBrowserTool } from '#lib/services/browser.service.ts'
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { executeComputerTool } from '#lib/services/computer.service.ts';
 import { putPermissions } from '#lib/services/connector-permissions.service.ts';
+import { downloadHosts } from '#lib/services/download-sources.service.ts';
 import {
 	allowFolder,
 	checkToolCall,
@@ -121,6 +122,7 @@ import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import { COMPUTER_TOOLS, type ComputerToolName } from '#lib/utils/computer-tool.ts';
 import { type CallDecision, decideCall } from '#lib/utils/connector-permissions.ts';
 import { rememberStubs, stubbedKeysIn } from '#lib/utils/context-fit.ts';
+import { fenceToolResult } from '#lib/utils/download-fence.ts';
 import { dataDir } from '#lib/utils/episodes-dir.ts';
 import { blockedPrivatePaths, outsidePaths } from '#lib/utils/folder-scope.ts';
 import { GOOGLE_TOOLS, type GoogleToolName } from '#lib/utils/google-tool.ts';
@@ -670,7 +672,7 @@ class AgenticStore {
 			let live = '';
 
 			try {
-				return await ShellService.executeShell(
+				const shell = await ShellService.executeShell(
 					{
 						background: args.background === true ? true : undefined,
 						command: typeof args.command === 'string' ? args.command : '',
@@ -687,6 +689,10 @@ class AgenticStore {
 					// the command is running: its row can now move it to the background
 					(jobId) => backgroundTasksStore.attach(conversationId, toolCall.id, jobId)
 				);
+
+
+				// the output may be a stranger's file (a download), whether or not the command failed: fenced as data (utils/download-fence.ts)
+				return await fenceToolResult(toolName, args, await this.cwdFor(conversationId), shell, (path) => downloadHosts(conversationId, path, signal));
 			} finally {
 				backgroundTasksStore.forget(toolCall.id);
 			}
@@ -695,8 +701,10 @@ class AgenticStore {
 		if (toolSource === ToolSource.SERVER) {
 			const args = this.parseToolArguments(toolCall.function.arguments);
 			const cwd = await this.cwdFor(conversationId);
+			const read = await ToolsService.executeTool(toolName, args, signal, cwd, conversationId);
 
-			return ToolsService.executeTool(toolName, args, signal, cwd, conversationId);
+			// a read of a downloaded file, and shell output that may hold one, is a stranger's text: it comes back fenced as data (utils/download-fence.ts, C-359)
+			return fenceToolResult(toolName, args, cwd, read, (path) => downloadHosts(conversationId, path, signal));
 		}
 
 		if (toolSource === ToolSource.BROWSER) {

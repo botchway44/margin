@@ -34,6 +34,18 @@ Everything lives in `~/.margin`. It was `~/.llama-ui-lab`: Margin moves it once 
 - A file with a second hard link is refused a write anywhere in the folder, but not a read (only the shell can make a hard link).
 - A chat or workspace folder that is a link is not trusted as the chat's own.
 
+### Browser downloads
+
+- Every download of the visible browser is saved (no prompt). It lands first in `<data>/cache/downloads-in/` (a random `.part` name; swept at start; 2 GB of disk kept free), then the store moves it into the chat's `work/downloads/`.
+- **Whose it is** is decided when the download starts, from the chat id the page sends over the app's own channel (never from the web page): a download an agent call causes is the chat whose tool call made it; otherwise it is the chat that is open, but only from the ACTIVE, visible tab. A tab or popup behind it, a hidden, background or scheduled tab, and a window with no chat open all save to `<data>/browser-downloads/`. Nothing carries over from an earlier chat.
+- **The app folder** (`browser-downloads/`) and the staging folder are unreachable by a model: they are not in a chat's allowed places, and `browser-downloads` is read-denied in the file tools' profile like `cache/`.
+- The page's file name is untrusted: only its last part is kept, control, invisible and direction characters and `/ \ :` and leading dots go, 120 characters at most. Nothing is overwritten.
+- **Links and FIFOs.** The shell can make links and FIFOs in `work/`. The store opens the chat folder, `work` and `downloads` one step at a time from the data folder with `O_NOFOLLOW`, and does every write, read and rename through those open descriptors (a link swapped in later changes nothing). Every file it opens is opened non-blocking and checked to be a regular file, so a FIFO cannot hold the store.
+- Caps: 100 MB a file, 500 MB and 200 files a chat, 3 at a time. A refusal is one plain sentence, with no path.
+- The type comes from the first bytes. A program, installer, script, disk image, archive or unknown binary is saved and marked **not opened**; nothing is ever opened, run or unpacked, except that an `.xlsx` or `.docx` gets a capped text copy (50 MB unpacked, 2 MB of text, 20 sheets, 10 seconds, 64 levels of nesting; a part with a DOCTYPE, a NUL byte, an odd compression, an encrypted or duplicate part is refused; any failure leaves the file saved with no copy) and a PDF a text copy made by the page. Every saved file gets `com.apple.quarantine` on a Mac, set through the open file.
+- **Reading a download is fenced** (random token, `| ` on every line, caps, labelled with the site): `read_file` and `grep_search` of the downloads folder, and the output of a shell command or background task for any chat that holds downloads, whether or not the command failed (a glob, a copy or a link reaches a file without naming the folder). If the store cannot say what was downloaded, the page fences anyway. One log line per download in `browser.log` (chat, host, name, size, type, outcome; no address or query string).
+- Accepted by the owner: a page can make the model download anything; private data from a signed-in site reaches the model; a file may hold instructions (it is fenced).
+
 ### Scheduled jobs
 
 - The live list is `schedule/jobs.json`. Each job also has a folder with its own `job.json` (mode 0600), in its chat's `jobs/<job>/` or in `me/jobs/<job>/`. A restore trusts only the signed text.
