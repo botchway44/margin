@@ -11,26 +11,29 @@
 	 */
 	import MarkShape from '#lib/components/app/annotate/MarkShape.svelte';
 	import MarkUpPages from '#lib/components/app/annotate/MarkUpPages.svelte';
-	import AskPdfMarkers from '#lib/components/app/ask/AskPdfMarkers.svelte';
-	import AskStage, { type StageMarker } from '#lib/components/app/ask/AskStage.svelte';
+	import type { AskMark } from '#lib/components/app/ask/AskMarks.svelte';
 	import AskPdfTools, { type PdfTool } from '#lib/components/app/ask/AskPdfTools.svelte';
+	import AskStage, { type StageMarker } from '#lib/components/app/ask/AskStage.svelte';
+	import AskWordMarks from '#lib/components/app/ask/AskWordMarks.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import { ASK_PDF } from '#lib/constants/ask-pdf.constants.ts';
 	import { askAboutPdfArea, askAboutPdfDrawing, askAboutPdfPage } from '#lib/services/ask-pdf.service.ts';
 	import { annotateStore } from '#lib/stores/annotate.svelte.ts';
-	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import type { AskItem, AskStroke } from '#lib/types/index.ts';
 	import { numbered } from '#lib/utils/annotate/model.ts';
-	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
-	import { ASK_PDF } from '#lib/constants/ask-pdf.constants.ts';
-	import type { AskStroke } from '#lib/types/index.ts';
+	import { rangeAtOffsets } from '#lib/utils/ask/offset-range.ts';
 	import { textLayerAllowed, viewScale } from '#lib/utils/ask/pdf.ts';
 	import { createRealPdfSlot, overByteCap, PdfClosed, PdfTooBig } from '#lib/utils/ask/pdf-open.ts';
+	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { loadPdfjs } from '#lib/utils/pdf-processing.ts';
+	import { PictureCutError } from '#lib/utils/picture/png.ts';
+	import { stripInvisible } from '#lib/utils/pins-block.ts';
 	import { page as route } from '$app/state';
 	import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 	import { onMount } from 'svelte';
-	import { PictureCutError } from '#lib/utils/picture/png.ts';
 	import { toast } from 'svelte-sonner';
 
 	interface Props {
@@ -85,6 +88,20 @@
 	const stageMarkers = $derived<StageMarker[]>(
 		here_ask.flatMap(({ item, n }) => (item.kind !== 'words' && item.at.box ? [{ box: item.at.box, id: item.id, n, ...(item.strokes ? { strokes: item.strokes } : {}) }] : []))
 	);
+
+	// the words of this page that are still where they were selected (the page was drawn again or the text moved: the mark is hidden and the card stays)
+	const wordItems = $derived(here_ask.filter(({ item }) => item.kind === 'words'));
+	let wordMarks = $state<AskMark[]>([]);
+
+	function wordsRange(item: AskItem): Range | null {
+		const { end, start } = item.at;
+
+		if (!textLayer || start === undefined || end === undefined || !item.quote) return null;
+
+		const now = stripInvisible((textLayer.textContent ?? '').slice(start, end)).trim();
+
+		return (item.cut ? now.startsWith(item.quote) : now === item.quote) ? rangeAtOffsets(textLayer, start, end) : null;
+	}
 
 	// the marks come from the layer's store; they are read again whenever the layer closes
 	const marks = $derived.by(() => {
@@ -333,7 +350,7 @@
 			</svg>
 
 			{#if ask}
-				<AskPdfMarkers drawn={rendered} host={pageBox} marks={here_ask} {textLayer} />
+				<AskWordMarks bind:marks={wordMarks} drawn={rendered} frame={pageBox} items={wordItems} rangeFor={wordsRange} show={false} />
 
 				{#if drawnPage === page}
 					<AskStage
@@ -347,6 +364,7 @@
 						onarea={(box) => void capture((i) => askAboutPdfArea(i, box))}
 						onnote={(text) => toast.info(text)}
 						onopen={(id) => (askStore.opened = id)}
+						words={wordMarks}
 					/>
 				{/if}
 			{/if}

@@ -3,7 +3,7 @@
 // Build the page first (cd ui/apps/chat && npm run build). At 1440, 1024 and 768 wide the whole flow runs; at 390 (a phone has no side panel) cards added at 1440
 // must still show, scroll sideways and open as a bottom sheet. It asserts STATE, never page text alone:
 //   - the pill says "Ask about this" with the key, is solid and at least 44px tall; pressing it adds card 1 and its comment popover opens with the cursor in the comment;
-//   - a drag and Shift+Cmd+A add card 2; the keyboard alone (Up/Down, Enter) adds card 3; each selection keeps its number in the panel (badge and tint);
+//   - a drag and Shift+Cmd+A add card 2; the keyboard alone (Up/Down, Enter) adds card 3; each selection keeps its number in the panel (dashed boxes and a bubble);
 //   - a card is reordered (the popover's Move earlier, Alt+Left), a comment changes where the card is, a card is removed with its x; the numbers follow at once;
 //   - the model was NOT called before Send; Send gives the model ONE user message: first text part the fenced block (cards in the new order, comments outside the fence,
 //     every quoted line starting "| ", hostile words only inside the fence), the person's own question as the last text part, no system message carrying the words;
@@ -84,8 +84,27 @@ try {
 	const cards = () => page.getByTestId('ask-card');
 	const lines = () => page.getByTestId('ask-card-line').allInnerTexts();
 	const focusedTestId = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? '');
-	const badges = () => page.getByTestId('asktext-view').locator('[data-badge]').evaluateAll((els) => els.flatMap((e) => e.getAttribute('data-badge').split(',')).sort().join());
-	const marked = () => page.evaluate(() => (CSS.highlights.get('ask-mark')?.size ?? 0) + (CSS.highlights.get('ask-mark-hot')?.size ?? 0));
+	// the bubbles beside the selected words (their numbers), and the dashed boxes drawn for them (one per visual line)
+	const badges = () => page.getByTestId('ask-bubble').evaluateAll((els) => els.map((e) => e.getAttribute('data-bubble-n')).sort().join());
+	const marked = () => page.getByTestId('ask-mark').count();
+	// how the marks look and where they sit: dashed, blue, filled, inside the part's width, and the bubble at the frame's right edge
+	const markLook = () => page.evaluate(() => {
+		const marks = [...document.querySelectorAll('[data-testid=ask-mark]')];
+		const part = document.querySelector('[data-testid=asktext-view]').getBoundingClientRect();
+		const bubble = document.querySelector('[data-testid=ask-bubble]');
+		const frame = bubble.parentElement.parentElement.getBoundingClientRect();
+		const b = bubble.getBoundingClientRect();
+		const cs = getComputedStyle(marks[0]);
+
+		return {
+			dashed: marks.every((m) => getComputedStyle(m).borderTopStyle === 'dashed'),
+			blue: cs.borderTopColor !== getComputedStyle(document.body).color && /^(oklab|oklch|color|rgb)/.test(cs.borderTopColor),
+			filled: cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent',
+			inside: marks.every((m) => { const r = m.getBoundingClientRect(); return r.left >= part.left - 4 && r.right <= part.right + 4; }),
+			edge: frame.right - b.right,
+			size: Math.round(b.width),
+		};
+	});
 	const askCount = () => cards().count();
 	const noComment = () => page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-comment]').length === 0, null, { timeout: 5000 });
 	// an earlier message is edited while cards wait: the card list shows ONCE (above the main box), never again inside the edit box
@@ -147,7 +166,11 @@ try {
 		await noComment();
 		check(`${width}: Enter closes the comment and keeps the card, which now shows a comment mark`, (await askCount()) === 1 && (await page.getByTestId('ask-card-commented').count()) === 1);
 		check(`${width}: the card is "[1] plan.md · line 4" with ONE short line holding the words`, /^plan\.md · line 4$/.test(await page.getByTestId('ask-card-label').first().innerText()) && (await lines())[0] === '“Rent: 1,240.00”');
-		check(`${width}: the card's number is 1, and its words keep the number in the panel (badge, and a highlight on the words)`, (await badges()) === '1' && (await marked()) >= 1);
+		check(`${width}: the card's number is 1, and its words keep the number in the panel (a bubble 1 and a dashed box on the words)`, (await badges()) === '1' && (await marked()) >= 1);
+		const look = await markLook();
+		check(`${width}: the mark is a dashed blue box with a light fill inside the text column, and the bubble sits at the right edge (${JSON.stringify(look)})`, look.dashed && look.blue && look.filled && look.inside && look.edge >= 0 && look.edge < 12 && look.size === 28);
+		const hit = await page.getByTestId('ask-bubble').first().evaluate((el) => { const r = el.getBoundingClientRect(); const a = getComputedStyle(el, '::before'); return r.width + Math.abs(parseFloat(a.left)) * 2; });
+		check(`${width}: the bubble's press area is at least 44px (${Math.round(hit)}px)`, hit >= 43.5);
 		check(`${width}: the count line says 1 selected with tokens`, /^1 selected · about \d+ tokens$/.test(await page.getByTestId('ask-count').innerText()));
 		check(`${width}: asking did not call the model`, completions.length === calledBefore);
 
@@ -178,7 +201,7 @@ try {
 		await page.keyboard.press('Enter');
 		await noComment();
 		check(`${width}: keyboard only: Up/Down then Enter adds card 3 ("Notes for later")`, (await lines())[2] === '“Notes for later”');
-		check(`${width}: all three keep their numbers on the page (badges 1,2,3) and the highlight has three ranges`, (await badges()) === '1,2,3' && (await marked()) === 3);
+		check(`${width}: all three keep their numbers on the page (bubbles 1,2,3) and each has a dashed box`, (await badges()) === '1,2,3' && (await marked()) >= 3);
 		check(`${width}: the count line says 3 selected`, /^3 selected /.test(await page.getByTestId('ask-count').innerText()));
 
 		// ---- layout: no overflow, big targets, the picture of the state
@@ -203,7 +226,7 @@ try {
 		await page.keyboard.press('Alt+ArrowLeft');
 		await page.waitForTimeout(300);
 		check(`${width}: Alt+Left moves the focused card first`, (await lines())[0] === '“Notes for later”' && (await focusedTestId()) === 'ask-card-open');
-		check(`${width}: the numbers in the panel follow the move (Notes is 1)`, (await page.getByTestId('asktext-view').locator('[data-line="6"]').getAttribute('data-badge')) === '1');
+		check(`${width}: the numbers in the panel follow the move (Notes is 1)`, (await page.evaluate(() => { const l = document.querySelector('[data-testid=asktext-view] [data-line="6"]').getBoundingClientRect(); const m = [...document.querySelectorAll('[data-testid=ask-mark]')].find((e) => { const r = e.getBoundingClientRect(); return r.top < l.bottom && r.bottom > l.top; }); return m?.getAttribute('data-n') ?? ''; })) === '1');
 
 		// ---- remove card with its x: Rent goes, the others renumber
 		await page.getByTestId('ask-card-remove').nth(1).click();

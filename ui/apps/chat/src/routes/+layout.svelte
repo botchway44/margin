@@ -35,6 +35,7 @@
 	import { useDropImport } from '#lib/hooks/use-drop-import.svelte.ts';
 	import { usePwa } from '#lib/hooks/use-pwa.svelte.ts';
 	import { useSidebarReveal } from '#lib/hooks/use-sidebar-reveal.svelte.ts';
+	import { askWebWords } from '#lib/services/ask-browser.service.ts';
 	import { askAboutSelection } from '#lib/services/ask.service.ts';
 	import { pinWebPayload } from '#lib/services/pin-hand.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
@@ -312,6 +313,8 @@
 		window.desktop?.onPinWords?.((words) => void pinWebPayload(words));
 		// the person chose Ask About Selection (Shift+Cmd+A) in the desktop menu, which a focused page cannot swallow: the same handler as the key (services/ask.service.ts)
 		window.desktop?.onAskShortcut?.(() => void askAboutSelection());
+		// words selected on the live browser page (the right-click item, or the same key with the page focused): checked again, then a card (services/ask-browser.service.ts)
+		window.desktop?.onAskWords?.((words) => void askWebWords(words));
 
 		startHuggingFace();
 		void checkStoreBuild(); // so a 400 from a store older than this app can be explained

@@ -6,8 +6,8 @@
 import { addAskItem } from '#lib/services/ask.service.ts';
 import type { AskBox, AskStroke } from '#lib/types/index.ts';
 import { withWordsUnder } from '#lib/utils/ask/panel-item.ts';
-import { itemFromArea, itemFromDrawing, itemFromWhole, type PictureSurface } from '#lib/utils/ask/picture-item.ts';
-import { drawingBox } from '#lib/utils/picture/crop.ts';
+import { itemFromArea, itemFromDrawing, itemFromWhole, type PictureSurface, type PictureWords } from '#lib/utils/ask/picture-item.ts';
+import { drawingBox, strokesBox } from '#lib/utils/picture/crop.ts';
 import { cutPicture, PictureCutError } from '#lib/utils/picture/cut.ts';
 import type { AskRange } from '#lib/utils/selection/text-range.ts';
 import { toast } from 'svelte-sonner';
@@ -32,8 +32,18 @@ export interface PictureAsk {
 	img: HTMLImageElement;
 	/** more than one frame in the file */
 	animated?: boolean;
-	/** a picture of Margin's own panel over text (S6): the words under a box, read from the page, which the card carries with the picture */
+	/** a picture of Margin's own panel over text (S6): the words under a box, read from the page, with the lines or paragraphs they are on */
 	under?: (box: AskBox) => AskRange | null;
+	/**
+	 * The words a page has under a box of this picture (the live browser's frozen page). Null means the Ask is refused (the person was told); a picture of a file has none.
+	 * A drawing asks for the box of its strokes, the whole picture for the whole box.
+	 */
+	words?: (box: AskBox) => Promise<PictureWords | null>;
+}
+
+/** The words for a box: undefined when the picture has no page behind it, null when refused. */
+async function wordsFor(ask: PictureAsk, box: AskBox): Promise<PictureWords | null | undefined> {
+	return ask.words ? ask.words(box) : undefined;
 }
 
 function said(animated: boolean | undefined): void {
@@ -42,12 +52,15 @@ function said(animated: boolean | undefined): void {
 
 /** The box the person dragged. */
 export async function askAboutArea(ask: PictureAsk, box: AskBox): Promise<boolean> {
-	const words = ask.under?.(box) ?? null;
+	const words = await wordsFor(ask, box);
+
+	if (words === null) return false;
+
 	const made = await cut(ask.img, box);
 
 	if (!made) return false;
 
-	const added = await addAskItem(withWordsUnder(itemFromArea(ask.surface, box, made.picture, crypto.randomUUID()), words));
+	const added = await addAskItem(withWordsUnder(itemFromArea(ask.surface, box, made.picture, crypto.randomUUID(), words), ask.under?.(box) ?? null));
 
 	if (added) said(ask.animated);
 
@@ -59,12 +72,16 @@ export async function askAboutDrawing(ask: PictureAsk, strokes: AskStroke[]): Pr
 	if (strokes.length === 0) return false;
 
 	const box = drawingBox(strokes, ask.img.naturalWidth, ask.img.naturalHeight);
-	const words = ask.under?.(box) ?? null;
+	// the picture has room round the strokes, but what the person drew ABOUT is under the strokes: only those words are quoted
+	const words = await wordsFor(ask, strokesBox(strokes) ?? box);
+
+	if (words === null) return false;
+
 	const made = await cut(ask.img, box, strokes);
 
 	if (!made) return false;
 
-	const added = await addAskItem(withWordsUnder(itemFromDrawing(ask.surface, box, strokes, made.picture, crypto.randomUUID()), words));
+	const added = await addAskItem(withWordsUnder(itemFromDrawing(ask.surface, box, strokes, made.picture, crypto.randomUUID(), words), ask.under?.(strokesBox(strokes) ?? box) ?? null));
 
 	if (added) said(ask.animated);
 
@@ -73,11 +90,15 @@ export async function askAboutDrawing(ask: PictureAsk, strokes: AskStroke[]): Pr
 
 /** "Ask about this picture": all of it, scaled to the caps. */
 export async function askAboutPicture(ask: PictureAsk): Promise<boolean> {
+	const words = await wordsFor(ask, WHOLE);
+
+	if (words === null) return false;
+
 	const made = await cut(ask.img, WHOLE);
 
 	if (!made) return false;
 
-	const added = await addAskItem(itemFromWhole(ask.surface, made.picture, crypto.randomUUID()));
+	const added = await addAskItem(itemFromWhole(ask.surface, made.picture, crypto.randomUUID(), words));
 
 	if (added) said(ask.animated);
 

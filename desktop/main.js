@@ -62,7 +62,7 @@ let staleAsked = false; // the "background service is older" question is asked o
 let expectedBuild; // the build id of the store source this app ships (computed on first use)
 
 // The in-app browser the model drives (desktop/browser/controller.js). Only the chat window may ask for it.
-const agentBrowser = createBrowserController({ parent: () => win, onLog: (line) => log(`browser: ${line}`), onWantPanel: () => win && !win.isDestroyed() && win.webContents.send('browser:open-panel'), onPinWords: (words) => win && !win.isDestroyed() && win.webContents.send('browser:pin-words', words) });
+const agentBrowser = createBrowserController({ parent: () => win, onLog: (line) => log(`browser: ${line}`), onWantPanel: () => win && !win.isDestroyed() && win.webContents.send('browser:open-panel'), onPinWords: (words) => win && !win.isDestroyed() && win.webContents.send('browser:pin-words', words), onAskWords: (payload) => win && !win.isDestroyed() && win.webContents.send('ask:words', payload), onAskShortcut: () => win && !win.isDestroyed() && win.webContents.send('ask:shortcut') });
 let storeKeeper = null; // start the chat store / the chat model when nothing answers on its port, at open and while the app runs (store-keeper.js, C-187)
 let modelKeeper = null;
 let services = null; // the control panel behind Home > Systems (desktop/services/controller.js)
@@ -233,7 +233,7 @@ function buildMenu() {
 	const edit = menu.items.find((item) => String(item.role).toLowerCase() === 'editmenu' || item.label === 'Edit');
 
 	edit?.submenu?.append(new MenuItem({ type: 'separator' }));
-	edit?.submenu?.append(new MenuItem({ label: 'Ask About Selection', accelerator: 'CmdOrCtrl+Shift+A', click: () => win && !win.isDestroyed() && win.webContents.send('ask:shortcut') }));
+	edit?.submenu?.append(new MenuItem({ label: 'Ask About Selection', accelerator: 'CmdOrCtrl+Shift+A', click: () => void agentBrowser.menu.askSelection() }));
 	Menu.setApplicationMenu(menu);
 }
 

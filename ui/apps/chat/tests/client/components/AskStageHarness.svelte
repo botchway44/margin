@@ -5,6 +5,7 @@
 
 	interface Props {
 		mode: 'select' | 'area' | 'draw';
+		hot?: string | null;
 		markers?: StageMarker[];
 		log: { areas: AskBox[]; added: number; notes: string[]; opened: string[] };
 		strokes?: AskStroke[];
@@ -14,12 +15,13 @@
 		maxTotalPoints?: number;
 	}
 
-	let { log, markers = [], maxStrokes, maxTotalPoints, minBoxFraction, minBoxPx, mode, strokes = $bindable([]) }: Props = $props();
+	let { hot = null, log, markers = [], maxStrokes, maxTotalPoints, minBoxFraction, minBoxPx, mode, strokes = $bindable([]) }: Props = $props();
 </script>
 
 <div class="relative" data-testid="harness" style="width: 400px; height: 200px; background: #ddd">
 	<AskStage
 		bind:strokes
+		{hot}
 		label="plan.png"
 		{markers}
 		{maxStrokes}

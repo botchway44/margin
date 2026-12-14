@@ -13,6 +13,9 @@ function el(tag, rect, text, extra = {}) {
 	const node = {
 		tagName: tag.toUpperCase(),
 		parentElement: null,
+		shadowRoot: null,
+		name: '',
+		id: '',
 		children: [],
 		attrs: extra.attrs ?? {},
 		innerText: text,
@@ -43,7 +46,7 @@ function el(tag, rect, text, extra = {}) {
 }
 
 function matches(n, selector) {
-	return selector.split(',').some((s) => (s.trim() === 'a[href]' ? n.tagName === 'A' && 'href' in n.attrs : s.trim() === 'input[type=password]' ? n.tagName === 'INPUT' && n.type === 'password' : false));
+	return selector.split(',').some((s) => ({ 'a[href]': n.tagName === 'A' && 'href' in n.attrs, input: n.tagName === 'INPUT', 'input[type=password]': n.tagName === 'INPUT' && n.type === 'password', '*': true, iframe: n.tagName === 'IFRAME', frame: n.tagName === 'FRAME' })[s.trim()] === true);
 }
 
 const env = { scrollY: 0, scrollX: 0, selection: '' };

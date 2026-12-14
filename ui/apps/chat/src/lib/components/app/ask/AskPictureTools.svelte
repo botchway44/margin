@@ -26,13 +26,15 @@
 		onundo: () => void;
 		oncancel: () => void;
 		onwhole?: () => void;
-		/** show "Ask about this picture" (a text surface has "Ask about this file" instead) */
+		/** the words of the "ask about all of it" button (default "Ask about this picture"; a page says "Ask about this whole page") */
+		wholeLabel?: string;
+		/** show "Ask about all of it" (a text surface has "Ask about this file" instead) */
 		whole?: boolean;
 		/** over words (S6): the drawing buttons take their place whenever Area or Draw is on, and are only hidden until there is a drawing, so the toolbar never changes height (a still picture of the panel is of one size) */
 		steady?: boolean;
 	}
 
-	let { drawn, onadd, oncancel, ontool, onundo, onwhole, ready, steady = false, tool, whole = true }: Props = $props();
+	let { drawn, onadd, oncancel, ontool, onundo, onwhole, ready, steady = false, tool, whole = true, wholeLabel = 'Ask about this picture' }: Props = $props();
 
 	const TOOLS: { id: PictureTool; label: string; hint: string; icon: typeof CursorIcon }[] = [
 		{ hint: 'Look at the picture and scroll as usual', icon: CursorIcon, id: 'select', label: 'Select' },
@@ -87,8 +89,8 @@
 	<span class="flex-1"></span>
 
 	{#if whole}
-		<Button class={BIG} data-testid="ask-picture-whole" disabled={!ready} onclick={onwhole} size="sm" title="Ask about the whole picture" variant="ghost">
-			<ChatCircleTextIcon aria-hidden="true" size={16} />Ask about this picture
+		<Button class={BIG} data-testid="ask-picture-whole" disabled={!ready} onclick={onwhole} size="sm" title="Ask about all of it" variant="ghost">
+			<ChatCircleTextIcon aria-hidden="true" size={16} />{wholeLabel}
 		</Button>
 	{/if}
 </div>
