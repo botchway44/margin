@@ -45,6 +45,9 @@
 	const bridge = typeof window !== 'undefined' ? window.desktop?.browser : undefined;
 
 	let area: HTMLDivElement | undefined = $state();
+	/** everything above the page (address row, Ask row, tabs, notes, the Ask menu): when its height changes the page moves with it */
+	let chrome: HTMLDivElement | undefined = $state();
+	let tabStrip: HTMLDivElement | undefined = $state();
 	let tabs = $state<Tab[]>([]);
 	let active = $state<number | null>(null);
 	let canBack = $state(false);
@@ -110,7 +113,8 @@
 		if (!force && key === last) return;
 
 		last = key;
-		void call('dock', box);
+		// a refused or failed placement is tried again on the next change, never remembered as done
+		void call('dock', box).then((reply) => { if (reply.ok !== true && last === key) last = ''; });
 	}
 
 	/** While docked, follow the area on every frame: a scroll, a resize or anything moving the panel moves the page too. */
@@ -247,6 +251,7 @@
 	}
 
 	let overlays: MutationObserver | undefined;
+	let resizes: ResizeObserver | undefined;
 
 	onMount(() => {
 		overlays = watchOverlays();
@@ -256,6 +261,17 @@
 		void countSignIns();
 		signInTimer = setInterval(() => void countSignIns(), 20000);
 		frame = requestAnimationFrame(follow);
+		// the chrome grows or shrinks (a note, the Ask menu, a wrapped row) or the area itself resizes: place the page before the next paint, not on a later frame
+		resizes = new ResizeObserver(() => place());
+		if (chrome) resizes.observe(chrome);
+		if (area) resizes.observe(area);
+	});
+
+	// the active tab is always in view in the one-row strip
+	$effect(() => {
+		void active;
+		void tabs.length;
+		tabStrip?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 	});
 
 	// the panel's width changes by dragging: follow it; a dialog over the window: step aside until it closes
@@ -282,12 +298,13 @@
 		clearInterval(signInTimer);
 		cancelAnimationFrame(frame);
 		overlays?.disconnect();
+		resizes?.disconnect();
 		void call('undock');
 	});
 </script>
 
 <div class="flex h-full min-h-0 flex-col" data-testid="live-browser">
-	<div class="space-y-1.5 border-b border-border px-2 py-1.5">
+	<div bind:this={chrome} class="space-y-1.5 border-b border-border px-2 py-1.5" data-testid="live-chrome">
 		<div class="flex items-center gap-1">
 			<Button aria-label="Back" disabled={!canBack} onclick={() => call('nav', { to: 'back' }).then(refresh)} size="sm" variant="ghost"><ArrowLeftIcon size={16} /></Button>
 
@@ -308,7 +325,7 @@
 			</Button>
 		</div>
 
-		<div class="flex flex-wrap items-center justify-end gap-x-1 gap-y-1">
+		<div class="flex items-center gap-1" data-testid="live-actions">
 			<Button aria-expanded={askOpen} aria-haspopup="menu" class="max-lg:min-h-11" data-testid="ask-browser" disabled={!canAsk} onclick={() => (askOpen = !askOpen)} bind:ref={askButton} size="sm" variant={askOpen ? 'secondary' : 'ghost'}><ChatCircleTextIcon aria-hidden="true" size={16} />Ask</Button>
 
 			<span class="min-w-0 flex-1"></span>
@@ -327,19 +344,19 @@
 		{/if}
 
 		{#if tabs.length > 1 || bookmarks.length}
-			<div class="flex flex-wrap items-center gap-1">
+			<div bind:this={tabStrip} class="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-testid="live-tabs">
 				{#each tabs as t (t.tab)}
-					<span class="flex max-w-44 items-center rounded-md text-caption {t.tab === active ? 'bg-muted text-foreground' : 'text-muted-foreground'}">
+					<span class="flex max-w-44 shrink-0 items-center rounded-md text-caption {t.tab === active ? 'bg-muted text-foreground' : 'text-muted-foreground'}" data-active={t.tab === active}>
 						<button class="min-w-0 truncate py-0.5 pl-2 pr-1" onclick={() => call('show-tab', { tab: t.tab }).then(refresh)} title={t.url} type="button">{t.title || t.url || 'New tab'}</button>
 
 						<button aria-label="Close the tab {t.title}" class="pr-1.5 hover:text-foreground" onclick={() => call('close', { tab: t.tab }).then(refresh)} type="button"><XIcon size={11} /></button>
 					</span>
 				{/each}
 
-				{#if tabs.length > 1 && bookmarks.length}<span class="mx-1 h-3 w-px bg-border"></span>{/if}
+				{#if tabs.length > 1 && bookmarks.length}<span class="mx-1 h-3 w-px shrink-0 bg-border"></span>{/if}
 
 				{#each bookmarks as b (b.url)}
-					<button class="max-w-36 truncate rounded-full bg-muted px-2 py-0.5 text-caption hover:text-foreground" data-testid="bookmark" onclick={() => go(b.url)} title={b.url} type="button">{b.title}</button>
+					<button class="max-w-36 shrink-0 truncate rounded-full bg-muted px-2 py-0.5 text-caption hover:text-foreground" data-testid="bookmark" onclick={() => go(b.url)} title={b.url} type="button">{b.title}</button>
 				{/each}
 			</div>
 		{/if}

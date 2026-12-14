@@ -5,7 +5,7 @@
  * model (the card waits above the message box). Logs hold the kind only, never a word or an address.
  */
 import { addAskItem } from '#lib/services/ask.service.ts';
-import { OLDER_APP_TEXT, type BrowserBridge, type BrowserSize } from '#lib/utils/annotate/browser-surface.ts';
+import { isOlderAppError, OLDER_APP_TEXT, type BrowserBridge, type BrowserSize } from '#lib/utils/annotate/browser-surface.ts';
 import type { AskBox } from '#lib/types/index.ts';
 import type { PictureWords } from '#lib/utils/ask/picture-item.ts';
 import { boxWordsRequest, itemFromWebWords, readBoxWords, readWebWords, WEB_REFUSAL_TEXT, type WebRefusal } from '#lib/utils/ask/web.ts';
@@ -33,7 +33,9 @@ export async function askSelectedWords(bridge: BrowserBridge): Promise<'added' |
 	if (reply.ok !== true && typeof reply.reason !== 'string') {
 		const error = typeof reply.error === 'string' ? reply.error : '';
 
-		toast.info(/^unknown action/i.test(error) ? OLDER_APP_TEXT : error || WEB_REFUSAL_TEXT.failed);
+		// the desktop app's error text is written for the model; the person gets our own words
+		// one toast with a fixed id: repeated tries replace it instead of stacking
+		toast.info(isOlderAppError(error) ? OLDER_APP_TEXT : WEB_REFUSAL_TEXT.failed, { id: 'older-app' });
 
 		return 'failed';
 	}
