@@ -7,7 +7,7 @@
 	 * of the text). It takes no pointer event except a click on a bubble, and nothing moves: marks and bubbles appear without motion.
 	 */
 	import AskBubble from '#lib/components/app/ask/AskBubble.svelte';
-	import { askStore } from '#lib/stores/ask.svelte.ts';
+	import { openAskEditor } from '#lib/stores/ask-float.svelte.ts';
 	import type { AskBox, AskStroke } from '#lib/types/index.ts';
 	import { bubbleTops, type Rect } from '#lib/utils/ask/line-rects.ts';
 
@@ -31,7 +31,7 @@
 		/** the frame's height when it is not the marks' own box (a frame that scrolls inside a taller one) */
 	}
 
-	let { marks, onopen = (id: string) => (askStore.opened = id), quiet = false }: Props = $props();
+	let { marks, onopen = openAskEditor, quiet = false }: Props = $props();
 	let width = $state(0);
 	let height = $state(0);
 	const BUBBLE = 28;

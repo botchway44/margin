@@ -81,15 +81,6 @@ describe('the ask store keeps selected things per chat for the session', () => {
 		expect(extra.changed).toBeUndefined();
 	});
 
-	it('remembers the card that was just added, so its comment can open', () => {
-		askStore.add('c', item('1'));
-
-		expect(askStore.justAdded).toEqual({ id: '1', key: 'c' });
-
-		askStore.settle();
-
-		expect(askStore.justAdded).toBeNull();
-	});
 });
 
 describe('Undo puts things back without losing newer ones (review of #662)', () => {

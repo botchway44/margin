@@ -11,6 +11,7 @@
 	import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
 	import { askAboutArea, askAboutMarks, askAboutPicture, type PictureAsk } from '#lib/services/ask-picture.service.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
+	import { openAskEditor } from '#lib/stores/ask-float.svelte.ts';
 	import type { AskBox } from '#lib/types/index.ts';
 	import { AskInk, type InkTool } from '#lib/utils/ask/ink.svelte.ts';
 	import { type PictureSurface,sameSurface } from '#lib/utils/ask/picture-item.ts';
@@ -253,7 +254,7 @@
 				/>
 
 				{#if decoded}
-					<AskStage hot={askStore.hovered} {ink} label={alt} {markers} mode={ink.tool} onadd={() => void addMarks()} onarea={(box) => void area(box)} onexit={() => (ink.tool = 'select')} onnote={said} onopen={(id) => (askStore.opened = id)} />
+					<AskStage hot={askStore.hovered} {ink} label={alt} {markers} mode={ink.tool} onadd={() => void addMarks()} onarea={(box) => void area(box)} onexit={() => (ink.tool = 'select')} onnote={said} onopen={openAskEditor} />
 				{/if}
 			</div>
 		{/if}

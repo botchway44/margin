@@ -2,7 +2,7 @@
 	/**
 	 * The things the person selected in the side panel, above the message box (docs/plans/select-and-ask.md 3.4). One line says how many and about how many tokens
 	 * (with Remove all, which has an Undo), then one card each, scrolling sideways at every width. A card is edited where it is: press it to comment, move or
-	 * remove it. A card just added opens its comment by itself; Enter or a click elsewhere closes it and keeps the card. Drag a card, or Alt+Left and Alt+Right,
+	 * remove it. A card's comment is the same one the floating box at its selection edits (only one is open at a time). Drag a card, or Alt+Left and Alt+Right,
 	 * to reorder. The model is not called until the person presses Send.
 	 */
 	import AskCard from '#lib/components/app/ask/AskCard.svelte';
@@ -33,16 +33,6 @@
 		const modalities = id ? modelsStore.props.getModelModalities(id) : null;
 
 		return modalities ? modalities.vision : undefined;
-	});
-
-	// a card just added opens its comment at once
-	$effect(() => {
-		const added = askStore.justAdded;
-
-		if (!added || added.key !== key) return;
-
-		askStore.opened = added.id;
-		askStore.settle();
 	});
 
 	// the card that held the focus keeps it when it moves, so Alt+Arrow can go on

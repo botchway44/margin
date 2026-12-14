@@ -4,9 +4,11 @@
  */
 import { logEvent } from './runlog';
 import { ASK_REFUSAL_TEXT, ASK_SELECTION_REFUSAL } from '#lib/constants/ask.constants.ts';
+import { askFloat, unionRect } from '#lib/stores/ask-float.svelte.ts';
 import { askStore } from '#lib/stores/ask.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import type { AskItem } from '#lib/types/index.ts';
+import { type EdgeRect, textRects } from '#lib/utils/ask/line-rects.ts';
 import { createOnce } from '#lib/utils/ask/once.ts';
 import { itemFromFile, itemFromRange } from '#lib/utils/ask/place.ts';
 import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
@@ -50,20 +52,39 @@ export function askAboutRange(range: AskRange): Promise<boolean> {
 
 const sayOnce = createOnce(600);
 
-/** The key (⇧⌘A and the desktop menu item): asks about the current selection, or says why not. Returns false when there is no selection (the key is not ours then). */
+/**
+ * Offers a selected thing for a comment (docs/plans/floating-ask-input.md 2): the small popover opens at `anchor`, and the card is added only when the person
+ * presses Enter or the check (an empty comment is fine). Nothing is sent. Returns true: it was offered.
+ */
+export function proposeAskItem(item: AskItem, where: { anchor: () => EdgeRect | null; boxes?: () => EdgeRect[]; onadded?: (id: string) => void; restore?: () => void }): boolean {
+	askFloat.show({ ...where, item, kind: 'new', opener: document.activeElement instanceof HTMLElement ? document.activeElement : null });
+
+	return true;
+}
+
+/** The key (⇧⌘A, the pill and the desktop menu item): offers the current selection for a comment, or says why not. Returns false when there is no selection (the key is not ours then). */
 export function askAboutSelection(): false | undefined {
-	const found = askRangeFromSelection(window.getSelection());
+	const selection = window.getSelection();
+	const found = askRangeFromSelection(selection);
 
-	if (found.ok) {
-		const taken = found.range;
+	if (found.ok && selection && selection.rangeCount > 0) {
+		// the live selection goes (the popover draws the pending words itself, and its field takes the focus); Esc puts it back
+		const dom = selection.getRangeAt(0).cloneRange();
 
-		window.getSelection()?.removeAllRanges();
-		void askAboutRange(taken);
+		selection.removeAllRanges();
+		proposeAskItem(itemFromRange(found.range, crypto.randomUUID()), {
+			anchor: () => unionRect(textRects(dom)),
+			boxes: () => textRects(dom),
+			restore: () => {
+				selection.removeAllRanges();
+				selection.addRange(dom);
+			}
+		});
 
 		return undefined;
 	}
 
-	if (found.reason === 'empty') return false;
+	if (found.ok || found.reason === 'empty') return false;
 
 	if (sayOnce(found.reason)) toast.info(ASK_SELECTION_REFUSAL[found.reason]);
 

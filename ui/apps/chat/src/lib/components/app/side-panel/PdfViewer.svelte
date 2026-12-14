@@ -21,6 +21,7 @@
 	import { askAboutPdfArea, askAboutPdfMarks, askAboutPdfPage } from '#lib/services/ask-pdf.service.ts';
 	import { annotateStore } from '#lib/stores/annotate.svelte.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
+	import { openAskEditor } from '#lib/stores/ask-float.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import type { AskItem } from '#lib/types/index.ts';
 	import { AskInk, type InkTool } from '#lib/utils/ask/ink.svelte.ts';
@@ -158,7 +159,7 @@
 		return ask && d ? { ask, d } : null;
 	});
 
-	async function capture<T>(run: (i: { n: number; page: Awaited<ReturnType<PDFDocumentProxy['getPage']>>; dpi: number; source: { path: string; title: string; version?: string } }) => Promise<T>): Promise<T | undefined> {
+	async function capture<T>(run: (i: { n: number; page: Awaited<ReturnType<PDFDocumentProxy['getPage']>>; dpi: number; frame: () => Element | undefined; source: { path: string; title: string; version?: string } }) => Promise<T>): Promise<T | undefined> {
 		const now = input;
 
 		if (!now) return undefined;
@@ -169,7 +170,7 @@
 		if (n < 1 || n !== page) return undefined;
 
 		try {
-			return await run({ dpi: now.ask.dpi, n, page: await now.d.getPage(n), source: { path: now.ask.path, title: now.ask.name, version: now.ask.version } });
+			return await run({ dpi: now.ask.dpi, frame: () => pageBox, n, page: await now.d.getPage(n), source: { path: now.ask.path, title: now.ask.name, version: now.ask.version } });
 		} catch (e) {
 			// a picture that could not be made says why in plain words; anything else is said plainly too, never a silent failure
 			toast.info(e instanceof PictureCutError ? e.message : 'Margin could not read this page to ask about it.');
@@ -388,7 +389,7 @@
 						onarea={(box) => void capture((i) => askAboutPdfArea(i, box))}
 						onexit={() => (ink.tool = 'select')}
 						onnote={(text) => toast.info(text)}
-						onopen={(id) => (askStore.opened = id)}
+						onopen={openAskEditor}
 						words={wordMarks}
 					/>
 				{/if}

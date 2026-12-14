@@ -11,11 +11,10 @@ import { toast } from 'svelte-sonner';
 
 export type PickOutcome = 'added' | 'not-added' | PickRefusal;
 
-/** Adds a card without the comment box opening by itself (the person is typing in the pick bar). */
+/** Adds a card with no editor opening (the person typed the comment in the pick bar). */
 function addQuietly(item: Parameters<typeof addAskItem>[0]): Promise<boolean> {
 	const added = addAskItem(item);
 
-	askStore.settle(); // the card was put in the list synchronously: its comment popover must not open over the bar
 	askStore.opened = null;
 
 	return added;
