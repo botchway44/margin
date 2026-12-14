@@ -85,8 +85,27 @@ try {
 	};
 	const overflow = () => page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
 	const home = async () => { await page.evaluate(() => { location.hash = '#/home'; }); await page.waitForTimeout(800); };
-	/** Ask the app to switch (what "Use this model" does), without waiting: the window is replaced while it works. */
-	const switchTo = (id) => { void page.evaluate((x) => window.desktop.services.run('switch-model', { id: x }), id).catch(() => undefined); };
+	const SHOT_DIR = process.env.SHOTS || path.join(os.tmpdir(), 'margin-switch-shots');
+	fs.mkdirSync(SHOT_DIR, { recursive: true });
+	const shot = async (name) => page.screenshot({ path: path.join(SHOT_DIR, `${name}.png`) }).catch(() => undefined);
+	const modelPage = async (id) => { await page.evaluate((x) => { location.hash = `#/models/${x}`; }, id); await page.getByTestId('model-use').waitFor({ timeout: 30000 }); await page.waitForTimeout(300); };
+	/** What "Use this model" does for a person: open the model's page, press the button, read the question, press Switch. The window is replaced while the app works. */
+	const switchTo = async (id, tag) => {
+		await modelPage(id);
+		await page.getByTestId('model-use-button').click();
+		const dialog = page.getByRole('alertdialog');
+
+		await dialog.waitFor({ timeout: 10000 });
+		const words = await dialog.innerText();
+
+		await page.waitForTimeout(500); // the dialog has finished fading in
+		await shot(`confirm-${tag}`);
+		const buttons = await dialog.getByRole('button').all();
+
+		await dialog.getByRole('button', { name: 'Switch' }).click();
+
+		return { words, buttons: buttons.length };
+	};
 	/** The change is over: the record is no longer pending, the model answers, and the window is back on the chat page. */
 	const settled = async (previous) => until(async () => record() && record().state !== 'pending' && record().at !== previous && (await health()) === 200 && page.url().startsWith(UI), 90000);
 
@@ -102,7 +121,20 @@ try {
 		const lastAt = record()?.at ?? 0;
 
 		// ---- success -------------------------------------------------------------------------------------------------------
-		switchTo(target.id);
+		await modelPage(target.id);
+		check(`${tag}: the model's page has Use this model, enabled, with no reason against it`, (await page.getByTestId('model-use-button').isEnabled()) && (await page.getByTestId('model-use-blocked').count()) === 0);
+		const box = await page.getByTestId('model-use-button').boundingBox();
+
+		check(`${tag}: the button is a tap target of at least 44px on touch widths`, width >= 1024 || box.height >= 44);
+		const o0 = await overflow();
+
+		check(`${tag}: no horizontal overflow on the model's page (${o0.scroll} <= ${o0.client})`, o0.scroll <= o0.client);
+		check(`${tag}: the right nav is there on the model's page`, navOk(await navKind(page), width));
+		await shot(`model-${tag}`);
+		const asked = await switchTo(target.id, tag);
+
+		check(`${tag}: the question says what will happen, that it can take minutes, and that Margin goes back to ${current.label}`, asked.words.includes(`stop the chat model and load ${target.label}`) && /a minute or more/.test(asked.words) && asked.words.includes(`goes back to ${current.label}`));
+		check(`${tag}: one decision: Cancel and Switch only`, asked.buttons === 2);
 		check(`${tag}: the switch to ${target.label} finished (committed)`, Boolean(await settled(lastAt)) && record().state === 'done');
 		check(`${tag}: server.env points at the new model`, envKey('MODEL_FILE') === target.file);
 		check(`${tag}: ...and its drafter, or none (a key the new model has no file for is removed)`, target.drafter ? envKey('MTP_FILE') === target.drafter : !env().includes('MTP_FILE='));
@@ -130,7 +162,7 @@ try {
 		const startsBefore = starts().length;
 		const at = record().at;
 
-		switchTo(BAD.id);
+		await switchTo(BAD.id, `${tag}-bad`);
 		check(`${tag}: the switch to a model this llama.cpp cannot load went back`, Boolean(await settled(at)) && record().state === 'rolled-back');
 		check(`${tag}: server.env is as it was before`, env() === envBefore);
 		check(`${tag}: the model that answers is the old one again, with its drafter, started once more`, starts().length === startsBefore + 2 && starts().at(-1)?.model === current.file && starts().at(-1)?.drafter === (current.drafter ?? null) && starts().at(-2)?.model === BAD.file);
@@ -146,6 +178,13 @@ try {
 		await page.getByTestId('model-switch-close').click();
 		check(`${tag}: the failed change can be closed too`, (await page.getByTestId('model-switch-notice').count()) === 0);
 	}
+
+	// ---- the page says why it cannot switch ------------------------------------------------------------------------------------
+	await size(1440, 900);
+	await home();
+	await modelPage(current.id);
+	check('the model in use: the button is disabled and says why', !(await page.getByTestId('model-use-button').isEnabled()) && (await page.getByTestId('model-use-blocked').innerText()) === 'This is the model Margin is chatting with now.');
+	await shot('model-in-use-1440');
 
 	// ---- a page with only its page token cannot start a switch ------------------------------------------------------------------
 	const frozen = env();

@@ -146,7 +146,7 @@ class ModelSwitch:
                 raise SwitchRefused(409, "Margin could not save the new model setting, so nothing was changed.") from None
         sourcelog.write("models", "switch.start", id=str(target["id"]), bytes=int(str(target["bytes"])), band=band)
         view = self.view() or {}
-        return {**view, "band": band, "warning": "Tight fit: replies may be slow." if band == "tight" else ""}
+        return {**view, "band": band, "warning": "Tight: replies may be slow" if band == "tight" else ""}
 
     def _current(self, manifest: Manifest, installed: list[Entry]) -> dict:
         """What the model is NOW, as the keys to go back to: server.env's own (MODEL_FILE must name a file that is there), else the model run.sh last loaded

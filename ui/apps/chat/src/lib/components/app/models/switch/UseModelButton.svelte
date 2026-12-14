@@ -19,9 +19,11 @@
 		current: string;
 		id: string;
 		label: string;
+		/** a plain reason this model cannot be used right now (in use, not checked): the button is then disabled and the sentence says why */
+		reason?: string;
 	}
 
-	let { band, current, id, label }: Props = $props();
+	let { band, current, id, label, reason = '' }: Props = $props();
 
 	let asking = $state(false);
 	let busy = $state(false);
@@ -53,9 +55,9 @@
 	{#if !inApp}
 		<p class="text-body-sm text-muted-foreground" data-testid="model-use-browser">Change the model from the Margin app.</p>
 	{:else}
-		<ActionButton {busy} busyLabel="Switching..." data-testid="model-use-button" disabled={busy || changing || tooBig} onclick={() => void ask()} variant="default" verb="Use this model" />
+		<ActionButton {busy} busyLabel="Switching..." data-testid="model-use-button" disabled={busy || changing || tooBig || reason !== ''} onclick={() => void ask()} variant="default" verb="Use this model" />
 
-		{#if tooBig}<p class="text-body-sm text-muted-foreground" data-testid="model-use-blocked">This model needs more memory than this Mac has.</p>{/if}
+		{#if reason}<p class="text-body-sm text-muted-foreground" data-testid="model-use-blocked">{reason}</p>{:else if tooBig}<p class="text-body-sm text-muted-foreground" data-testid="model-use-blocked">This model needs more memory than this Mac has.</p>{/if}
 
 		{#if changing}<p class="text-body-sm text-muted-foreground" data-testid="model-use-pending">Margin is already changing the model.</p>{/if}
 

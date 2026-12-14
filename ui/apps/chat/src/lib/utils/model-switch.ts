@@ -72,12 +72,14 @@ export interface SwitchAsk {
 	band?: string;
 }
 
-export const TIGHT_WORDS = 'Tight fit: replies may be slow.';
+export const TIGHT_WORDS = 'Tight: replies may be slow';
+export const USE_IN_USE_WORDS = 'This is the model Margin is chatting with now.';
+export const USE_UNCHECKED_WORDS = 'Margin has not checked this model yet, so it cannot switch to it.';
 export const REPLYING_WORDS = 'A reply is being written. Switching stops it.';
 
 /** The one question before a switch: what will happen, and that Margin goes back if it fails. One decision (Switch or Cancel); nothing else on the screen. */
 export function switchConfirmWords({ band, current, label, replying }: SwitchAsk): string {
-	const parts = [`Margin will restart the chat model with ${label}. This takes a minute or more, and longer for a big model.`, `If ${label} does not start, Margin goes back to ${current}.`];
+	const parts = [`Margin will stop the chat model and load ${label}. This takes a minute or more, and longer for a big model.`, `If ${label} does not start, Margin goes back to ${current}.`];
 
 	if (replying) parts.push(REPLYING_WORDS);
 

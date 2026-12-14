@@ -209,7 +209,7 @@ def test_a_target_with_no_drafter_turns_the_drafter_off_cleanly(world: World) ->
 
 def test_a_tight_fit_is_allowed_with_the_warning_wording(world: World) -> None:
     view = world.switch().prepare("tight")  # 33 GB on a 48 GiB Mac: the owner's own case
-    assert view["band"] == "tight" and view["warning"] == "Tight fit: replies may be slow."
+    assert view["band"] == "tight" and view["warning"] == "Tight: replies may be slow"
     assert world.keys()["MODEL_FILE"] == "tight.gguf"
 
 

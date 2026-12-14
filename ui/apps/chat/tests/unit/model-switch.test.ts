@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseModelSwitch, REPLYING_WORDS, switchConfirmWords, switchNotice, switchProblem, TIGHT_WORDS } from '#lib/utils/model-switch.ts';
+import { parseModelSwitch, REPLYING_WORDS, switchConfirmWords, switchNotice, switchProblem, TIGHT_WORDS, USE_IN_USE_WORDS, USE_UNCHECKED_WORDS } from '#lib/utils/model-switch.ts';
 
 // C-333 S4: the page only reads what the store wrote (GET /api/models, field `switch`) and words the one question before a switch.
 // The fixture has the shape of the store's real answer (store/src/chatstore/model_switch.py view()).
@@ -48,7 +48,7 @@ describe('the question before a switch', () => {
 	const ask = { current: 'Qwen4 35B A3B', label: 'Gemma 4 12B', replying: false };
 
 	it('says what will happen and that Margin goes back if it fails: one decision', () => {
-		expect(switchConfirmWords(ask)).toBe('Margin will restart the chat model with Gemma 4 12B. This takes a minute or more, and longer for a big model. If Gemma 4 12B does not start, Margin goes back to Qwen4 35B A3B.');
+		expect(switchConfirmWords(ask)).toBe('Margin will stop the chat model and load Gemma 4 12B. This takes a minute or more, and longer for a big model. If Gemma 4 12B does not start, Margin goes back to Qwen4 35B A3B.');
 	});
 
 	it('adds that a reply is being written, and the tight-fit warning, only when they are true', () => {
@@ -64,5 +64,16 @@ describe("the app's answer", () => {
 		expect(switchProblem({ ok: true, switched: true })).toBeNull();
 		expect(switchProblem({ error: 'A scheduled task is using the model. Try again when it finishes.', ok: false })).toBe('A scheduled task is using the model. Try again when it finishes.');
 		expect(switchProblem({ ok: false })).toBe('Margin could not change the model. Nothing was lost.');
+	});
+});
+
+describe('the reasons the button gives when it is off, and the words match the other screens', () => {
+	it('are plain sentences', () => {
+		expect(USE_IN_USE_WORDS).toBe('This is the model Margin is chatting with now.');
+		expect(USE_UNCHECKED_WORDS).toMatch(/has not checked this model yet/);
+	});
+
+	it('use the same tight wording as Models and first run', () => {
+		expect(TIGHT_WORDS).toBe('Tight: replies may be slow');
 	});
 });
