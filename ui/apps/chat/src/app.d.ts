@@ -151,6 +151,10 @@ declare global {
 			services?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			browser?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			/** Ends the process of one interactive drawing's frame (by its name); only the app's own page can call it. */
+			/** A picture of a region of this window's own side panel (desktop/capture.js: the main window only, no screen). `within` is the side panel's box as the page sees it; `width` and `height` are the picture's own size. */
+			capture?: {
+				panel: (rect: { x: number; y: number; width: number; height: number; within?: { x: number; y: number; width: number; height: number } }) => Promise<{ ok: boolean; url?: string; width?: number; height?: number; error?: string }>;
+			};
 			explain?: { killFrame: (name: string) => Promise<boolean> };
 			pickFolder?: (options?: { title?: string }) => Promise<string | null>;
 			/** The native "open a folder" dialog for the whole app: sets the opened folder and reloads the page. */

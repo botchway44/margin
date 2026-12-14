@@ -5,9 +5,11 @@
  */
 import { addAskItem } from '#lib/services/ask.service.ts';
 import type { AskBox, AskStroke } from '#lib/types/index.ts';
+import { withWordsUnder } from '#lib/utils/ask/panel-item.ts';
 import { itemFromArea, itemFromDrawing, itemFromWhole, type PictureSurface } from '#lib/utils/ask/picture-item.ts';
 import { drawingBox } from '#lib/utils/picture/crop.ts';
 import { cutPicture, PictureCutError } from '#lib/utils/picture/cut.ts';
+import type { AskRange } from '#lib/utils/selection/text-range.ts';
 import { toast } from 'svelte-sonner';
 
 const WHOLE: AskBox = { h: 1, w: 1, x: 0, y: 0 };
@@ -30,6 +32,8 @@ export interface PictureAsk {
 	img: HTMLImageElement;
 	/** more than one frame in the file */
 	animated?: boolean;
+	/** a picture of Margin's own panel over text (S6): the words under a box, read from the page, which the card carries with the picture */
+	under?: (box: AskBox) => AskRange | null;
 }
 
 function said(animated: boolean | undefined): void {
@@ -38,11 +42,12 @@ function said(animated: boolean | undefined): void {
 
 /** The box the person dragged. */
 export async function askAboutArea(ask: PictureAsk, box: AskBox): Promise<boolean> {
+	const words = ask.under?.(box) ?? null;
 	const made = await cut(ask.img, box);
 
 	if (!made) return false;
 
-	const added = await addAskItem(itemFromArea(ask.surface, box, made.picture, crypto.randomUUID()));
+	const added = await addAskItem(withWordsUnder(itemFromArea(ask.surface, box, made.picture, crypto.randomUUID()), words));
 
 	if (added) said(ask.animated);
 
@@ -54,11 +59,12 @@ export async function askAboutDrawing(ask: PictureAsk, strokes: AskStroke[]): Pr
 	if (strokes.length === 0) return false;
 
 	const box = drawingBox(strokes, ask.img.naturalWidth, ask.img.naturalHeight);
+	const words = ask.under?.(box) ?? null;
 	const made = await cut(ask.img, box, strokes);
 
 	if (!made) return false;
 
-	const added = await addAskItem(itemFromDrawing(ask.surface, box, strokes, made.picture, crypto.randomUUID()));
+	const added = await addAskItem(withWordsUnder(itemFromDrawing(ask.surface, box, strokes, made.picture, crypto.randomUUID()), words));
 
 	if (added) said(ask.animated);
 

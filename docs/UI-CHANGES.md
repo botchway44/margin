@@ -434,6 +434,8 @@ A **PDF** in the Files tab gets **Select** (words, with the same pill), **Area**
 
 A **Word file** (.docx) in the Files tab is a numbered page of plain words you can select in (paragraph cursor with the keyboard), with **Ask about this file**; a card says "paragraphs 4-5" and its detail "paragraphs 4-5 under \"Budget\"". Pictures are not shown (the page says how many). See [ASK](ASK.md#word-files).
 
+**Area and Draw over words** (slice 6): a text, markdown, code or log view and a Word file have **Select**, **Area** and **Draw** above the words (desktop app only). Area or Draw lays a still picture of the panel over the words ("A still of what you see. Choose Select to read and scroll again."); drag a box or draw, and the card carries the picture and the words under it. Select brings the words back. The still is dropped if the panel changes size. Over words there is no "Ask about this picture" (it is **Ask about this file**). The drawing buttons (Add drawing, Undo, Cancel) keep their place and are only hidden until there is a drawing, so the panel never changes size under the still. Code: `AskPanelPicture.svelte`, `utils/ask/words-under.ts`, `utils/picture/panel.ts`, `desktop/capture.js`. Guide: [ASK](ASK.md#area-and-draw-over-words).
+
 ## Mark up
 
 Plan: [annotate](plans/annotate.md) (C-147, C-199). Mark up lets you draw on a picture, a page or a file and send it to the model.

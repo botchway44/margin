@@ -1,0 +1,73 @@
+'use strict';
+// A picture of a region of MARGIN'S OWN main window (docs/plans/select-and-ask.md 3.9, S6): what the person sees in the side panel, so Area and Draw
+// work on text, Word files and logs, which are words in the page and not a picture. It asks the main window's own web contents for its own pixels
+// (`capturePage`), so it needs no Screen Recording permission and can see nothing that is not Margin's window: no `desktopCapturer`, no `screen`, no
+// other window, no whole-screen picture. Only the main window's chat page may ask (lock-down.js: a frame inside the page never can), the region is cut
+// back to the side panel the page reports and to the window itself, and a side is capped. test/capture.test.js asserts all of it.
+const { fromChatPage } = require('./lock-down');
+
+/** The longest side asked for, in window pixels (a side panel is far smaller; this only stops a request for a huge picture). */
+const MAX_SIDE = 4096;
+/** Smaller than this either way is not a region someone is looking at. */
+const MIN_SIDE = 8;
+
+const whole = (n) => Number.isFinite(n);
+
+/** `{ x, y, width, height }` of finite numbers, or null. */
+function rectOf(value) {
+	if (!value || typeof value !== 'object') return null;
+
+	const { x, y, width, height } = value;
+
+	return [x, y, width, height].every((n) => typeof n === 'number' && whole(n)) ? { x, y, width, height } : null;
+}
+
+/**
+ * The region cut back to the panel the page reports (`within`, when it gives one) and to the window's own content size, in whole pixels, with each side
+ * capped. null when nothing is left or what is left is tiny.
+ */
+function clampRect(rect, within, content) {
+	const panel = within === undefined ? null : rectOf(within);
+
+	if (within !== undefined && !panel) return null;
+
+	const left = Math.max(rect.x, panel ? panel.x : 0, 0);
+	const top = Math.max(rect.y, panel ? panel.y : 0, 0);
+	const right = Math.min(rect.x + rect.width, panel ? panel.x + panel.width : Infinity, content[0]);
+	const bottom = Math.min(rect.y + rect.height, panel ? panel.y + panel.height : Infinity, content[1]);
+	const x = Math.round(left);
+	const y = Math.round(top);
+	const width = Math.min(MAX_SIDE, Math.round(right) - x);
+	const height = Math.min(MAX_SIDE, Math.round(bottom) - y);
+
+	return width >= MIN_SIDE && height >= MIN_SIDE ? { x, y, width, height } : null;
+}
+
+/** @param {() => (import('electron').BrowserWindow | null)} getWindow the main window, looked up each time */
+function createCapture(getWindow) {
+	return {
+		/** `args` is `{ x, y, width, height, within? }` in the page's own pixels. Answers `{ ok, url, width, height }` (the picture's own size) or `{ ok: false, error }`. */
+		async panel(event, args) {
+			const win = getWindow();
+
+			if (!fromChatPage(win, event)) return { ok: false, error: 'not allowed' };
+
+			const rect = rectOf(args);
+			const content = win.getContentSize();
+			const region = rect && clampRect(rect, args.within, content);
+
+			if (!region) return { ok: false, error: 'nothing to picture there' };
+
+			try {
+				const image = await win.webContents.capturePage(region);
+				const size = image.getSize();
+
+				return { ok: true, url: `data:image/png;base64,${image.toPNG().toString('base64')}`, width: size.width, height: size.height };
+			} catch {
+				return { ok: false, error: 'the picture could not be taken' };
+			}
+		}
+	};
+}
+
+module.exports = { createCapture, clampRect, MAX_SIDE };

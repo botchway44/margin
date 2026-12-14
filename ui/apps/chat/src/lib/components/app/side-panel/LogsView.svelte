@@ -5,10 +5,11 @@
 	 * upwards, and Follow asks only for what was written since (never the whole file again).
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import AskPanelPicture from '#lib/components/app/ask/AskPanelPicture.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonText from '#lib/components/app/misc/SkeletonText.svelte';
 	import { STORE_URL } from '#lib/services/remote-db.ts';
-	import { applyRefresh, prependLines, tabsFor, tailUrl, type LogPage, type LogSource, type TailQuery } from '#lib/utils/log-sources.ts';
+	import { applyRefresh, type LogPage, type LogSource, prependLines, tabsFor, type TailQuery,tailUrl } from '#lib/utils/log-sources.ts';
 	import { LOAD_TIMEOUT_MS } from '#lib/utils/store-timeout.ts';
 	import FolderOpenIcon from 'phosphor-svelte/lib/FolderOpenIcon';
 	import { onDestroy, onMount, tick } from 'svelte';
@@ -33,7 +34,7 @@
 
 		if (!response.ok) throw new Error(String(data.error ?? response.status));
 
-		return { lines: data.lines ?? [], before: data.before ?? null, end: data.end ?? 0, reset: data.reset, name: data.name };
+		return { before: data.before ?? null, end: data.end ?? 0, lines: data.lines ?? [], name: data.name, reset: data.reset };
 	}
 
 	async function loadSources() {
@@ -80,7 +81,7 @@
 		const id = file;
 
 		try {
-			const page = await fetchPage(merged ? { file: id } : { file: id, after: end });
+			const page = await fetchPage(merged ? { file: id } : { after: end, file: id });
 
 			if (file !== id || lines === null) return;
 
@@ -111,7 +112,7 @@
 		const height = box?.scrollHeight ?? 0;
 
 		try {
-			const page = await fetchPage({ file: id, before });
+			const page = await fetchPage({ before, file: id });
 
 			if (file !== id || lines === null) return;
 
@@ -169,7 +170,9 @@
 				<button class="border-b border-border px-3 py-1.5 text-left text-caption text-muted-foreground hover:text-foreground" data-testid="logs-earlier" onclick={() => void loadEarlier()} type="button">Show earlier lines</button>
 			{/if}
 
-			<pre bind:this={box} class="min-h-0 flex-1 overflow-auto p-3 font-mono text-caption-sm leading-relaxed whitespace-pre-wrap" data-ask-from="log" data-ask-part={lines.length ? `log:${file}` : undefined} data-ask-title="Log: {file}" data-testid="logs-lines" data-source={file}>{lines.length ? lines.join('\n') : merged ? 'Nothing written yet in the logs that carry a time. Open a tab to read the others.' : 'Nothing written yet.'}</pre>
+			<AskPanelPicture surface={{ from: 'log', title: `Log: ${file}`, where: file }}>
+				<pre bind:this={box} class="min-h-0 flex-1 overflow-auto p-3 font-mono text-caption-sm leading-relaxed whitespace-pre-wrap" data-ask-from="log" data-ask-part={lines.length ? `log:${file}` : undefined} data-ask-title="Log: {file}" data-source={file} data-testid="logs-lines">{lines.length ? lines.join('\n') : merged ? 'Nothing written yet in the logs that carry a time. Open a tab to read the others.' : 'Nothing written yet.'}</pre>
+			</AskPanelPicture>
 		</div>
 	{/if}
 </div>

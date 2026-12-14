@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('desktop', {
 	titlebar: process.platform === 'darwin',
 	// ends the process of an interactive drawing's frame by its name (desktop/explain-kill.js checks who asks and what)
 	explain: { killFrame: (name) => ipcRenderer.invoke('desktop:explain-kill', name).then((r) => r.ok === true) },
+	// a picture of a region of this window's own side panel, for Area and Draw on text (desktop/capture.js): capture.panel({ x, y, width, height, within })
+	capture: { panel: (rect) => ipcRenderer.invoke('desktop:capture-panel', rect) },
 	openFolder: () => ipcRenderer.invoke('desktop:open-folder'),
 	pickFolder: (options) => ipcRenderer.invoke('desktop:pick-folder', options),
 	workspace: () => ipcRenderer.invoke('desktop:workspace'),

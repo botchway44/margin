@@ -8,7 +8,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createCapture, clampRect, MAX_SIDE } = require('../capture');
 
-const source = fs.readFileSync(path.resolve(__dirname, '../capture.js'), 'utf8');
+const file = fs.readFileSync(path.resolve(__dirname, '../capture.js'), 'utf8');
+// the code, not the comments that say what it must never do
+const source = file.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
 const main = fs.readFileSync(path.resolve(__dirname, '../main.js'), 'utf8');
 const preload = fs.readFileSync(path.resolve(__dirname, '../preload.js'), 'utf8');
 
@@ -27,6 +29,7 @@ const fromMain = (win) => ({ sender: win.webContents, senderFrame: win.webConten
 
 test('it never imports desktopCapturer or touches the screen', () => {
 	assert.ok(!/desktopCapturer/.test(source));
+	assert.ok(!/require\('electron'\)/.test(source), 'no electron import at all: the window is handed in');
 	assert.ok(!/\bscreen\b\s*\./.test(source));
 	assert.ok(!/BrowserWindow\.getAllWindows|webContents\.getAllWebContents|getFocusedWindow/.test(source));
 });

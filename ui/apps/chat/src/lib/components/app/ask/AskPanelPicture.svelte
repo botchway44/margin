@@ -1,0 +1,229 @@
+<script lang="ts">
+	/**
+	 * Area and Draw over words (docs/plans/select-and-ask.md 3.9, S6): wraps a text file, a Word file or a log in the side panel. Choosing Area or Draw takes a
+	 * picture of exactly what the person sees of the panel (the desktop app pictures its OWN window's region: desktop/capture.js, never the screen), lays it
+	 * over the words as a still, and puts the same stage on it as on any picture. Select puts the words back and the page scrolls and selects as usual. A card
+	 * carries the picture cut from the still (the same caps and cut as every picture) AND the words under the box, read from the page itself. Outside the
+	 * desktop app there is no picture to take, so the tools are not shown.
+	 */
+	import AskPictureTools, { type PictureTool } from '#lib/components/app/ask/AskPictureTools.svelte';
+	import AskStage, { type StageMarker } from '#lib/components/app/ask/AskStage.svelte';
+	import { askAboutArea, askAboutDrawing } from '#lib/services/ask-picture.service.ts';
+	import { askStore } from '#lib/stores/ask.svelte.ts';
+	import type { AskBox, AskStroke } from '#lib/types/index.ts';
+	import { type PictureSurface, sameSurface } from '#lib/utils/ask/picture-item.ts';
+	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
+	import { wordsUnder } from '#lib/utils/ask/words-under.ts';
+	import { type PanelRegion, panelRegion } from '#lib/utils/picture/panel.ts';
+	import { page } from '$app/state';
+	import { onDestroy, type Snippet, tick, untrack } from 'svelte';
+	import { toast } from 'svelte-sonner';
+
+	const FAILED = "Margin could not take a picture of this panel. Select the words instead, or try again.";
+	const RESIZED = 'The panel changed size, so the still picture was dropped. Choose Area or Draw again.';
+	const SIDE_PANEL = '[data-testid="side-panel"]';
+
+	interface Props {
+		surface: PictureSurface;
+		children: Snippet;
+	}
+
+	let { children, surface }: Props = $props();
+	/** only the desktop app can picture its own window */
+	const available = typeof window !== 'undefined' && Boolean(window.desktop?.capture);
+	let region = $state<HTMLElement>();
+	let shield = $state<HTMLElement>();
+	let tool = $state<PictureTool>('select');
+	let busy = $state(false);
+	let strokes = $state<AskStroke[]>([]);
+	let note = $state('');
+	/** the still on the words: the decoded picture and the size of the region it shows */
+	let frozen = $state<{ img: HTMLImageElement; width: number; height: number } | null>(null);
+	/** the cards made over this still (their markers show on it; a new still starts clean, because the words may have scrolled) */
+	let mine = $state<string[]>([]);
+
+	const key = $derived(askTarget(chatIdOnPage(page.route.id, page.params.id)).key);
+	const surfaceKey = $derived(`${surface.from}|${surface.where}|${surface.title}`);
+	const markers = $derived<StageMarker[]>(
+		frozen
+			? askStore
+					.items(key)
+					.flatMap((item, i) => (item.at.box && mine.includes(item.id) && sameSurface(item, surface) ? [{ box: item.at.box, id: item.id, n: i + 1, strokes: item.kind === 'drawing' ? item.strokes : undefined }] : []))
+			: []
+	);
+
+	const view = () => ({ height: window.innerHeight, width: window.innerWidth });
+
+	/** where the region is now, in the window's pixels */
+	function nowRegion(): PanelRegion | null {
+		return region ? panelRegion(region.getBoundingClientRect(), view()) : null;
+	}
+
+	function thaw() {
+		frozen = null;
+		strokes = [];
+		mine = [];
+	}
+
+	/** Takes the picture of what is on screen BEFORE the still is laid over it (so the still is not in the picture). */
+	async function freeze(): Promise<boolean> {
+		const at = nowRegion();
+		const bridge = window.desktop?.capture;
+
+		if (!at || !bridge) return false;
+
+		const panel = region?.closest(SIDE_PANEL);
+		const within = panel ? (panelRegion(panel.getBoundingClientRect(), view()) ?? undefined) : undefined;
+		const made = await bridge.panel({ ...at, ...(within ? { within } : {}) });
+
+		if (!made.ok || !made.url) return false;
+
+		const img = new Image();
+
+		try {
+			img.src = made.url;
+			await img.decode();
+		} catch {
+			return false;
+		}
+
+		frozen = { height: at.height, img, width: at.width };
+
+		return true;
+	}
+
+	async function settle(next: PictureTool) {
+		if (busy) return;
+
+		// switching away from Draw adds what was drawn (the plan: a drawing ends with Add drawing, Enter or switching tool)
+		if (tool === 'draw' && next !== 'draw' && strokes.length > 0) await addDrawing();
+
+		if (next === 'select') {
+			thaw();
+			tool = next;
+
+			return;
+		}
+
+		if (!frozen) {
+			busy = true;
+			// the toolbar takes its final shape BEFORE the picture is taken, so the panel is the size it stays while the still is on
+			tool = next;
+			await tick();
+			await new Promise<void>((done) => requestAnimationFrame(() => done()));
+
+			try {
+				if (!(await freeze())) {
+					tool = 'select';
+					toast.info(FAILED);
+				}
+			} finally {
+				busy = false;
+			}
+
+			return;
+		}
+
+		tool = next;
+	}
+
+	/** the cards made by this call are the ones whose markers show on the still */
+	async function remember(add: () => Promise<boolean>): Promise<boolean> {
+		const before = new Set(askStore.items(key).map((i) => i.id));
+		const added = await add();
+
+		mine = [...mine, ...askStore.items(key).filter((i) => !before.has(i.id)).map((i) => i.id)];
+
+		return added;
+	}
+
+	function ask() {
+		const live = nowRegion();
+
+		return frozen && live ? { img: frozen.img, surface, under: (box: AskBox) => wordsUnder(box, live, shield ?? null) } : null;
+	}
+
+	async function addDrawing() {
+		const target = ask();
+		const drawn = strokes;
+
+		if (!target || drawn.length === 0) return;
+
+		strokes = [];
+
+		if (!(await remember(() => askAboutDrawing(target, drawn)))) strokes = drawn;
+	}
+
+	async function area(box: AskBox) {
+		const target = ask();
+
+		if (target) await remember(() => askAboutArea(target, box));
+	}
+
+	function said(text: string) {
+		note = text;
+		toast.info(text);
+	}
+
+	// another file or log starts from nothing
+	$effect(() => {
+		void surfaceKey;
+		untrack(() => {
+			thaw();
+			tool = 'select';
+		});
+	});
+
+	// a still is a picture of one size: when the panel is another size the words are not where the still says
+	$effect(() => {
+		if (!region || typeof ResizeObserver === 'undefined') return;
+
+		const watch = new ResizeObserver(() => {
+			const at = nowRegion();
+
+			if (frozen && (!at || Math.abs(at.width - frozen.width) > 1 || Math.abs(at.height - frozen.height) > 1)) {
+				thaw();
+				tool = 'select';
+				toast.info(RESIZED);
+			}
+		});
+
+		watch.observe(region);
+
+		return () => watch.disconnect();
+	});
+
+	onDestroy(thaw);
+</script>
+
+<div class="flex h-full min-h-0 flex-1 flex-col" data-testid="ask-panel">
+	{#if available}
+		<AskPictureTools
+			drawn={strokes.length}
+			onadd={() => void addDrawing()}
+			oncancel={() => (strokes = [])}
+			ontool={(next) => void settle(next)}
+			onundo={() => (strokes = strokes.slice(0, -1))}
+			ready={!busy}
+			steady
+			{tool}
+			whole={false}
+		/>
+	{/if}
+
+	<div bind:this={region} class="relative flex min-h-0 flex-1 flex-col" data-testid="ask-panel-region">
+		{@render children()}
+
+		{#if frozen}
+			<div bind:this={shield} class="absolute inset-0 z-10 bg-background" data-testid="ask-panel-still">
+				<img alt="A still of the panel" class="block size-full select-none" data-testid="ask-panel-img" draggable="false" src={frozen.img.src} />
+				<!-- over the still, never beside it: a line in the flow would change the panel's size, and the still is of exactly one size -->
+				<p class="pointer-events-none absolute inset-x-2 bottom-2 z-10 w-fit rounded-md border border-border bg-background px-2 py-1 text-caption text-muted-foreground" data-testid="ask-panel-hint">A still of what you see. Choose Select to read and scroll again.</p>
+
+				<AskStage bind:strokes hot={askStore.hovered} label="The panel" {markers} mode={tool} onadd={() => void addDrawing()} onarea={(box) => void area(box)} onnote={said} onopen={(id) => (askStore.opened = id)} />
+			</div>
+		{/if}
+	</div>
+
+	<p aria-live="polite" class="sr-only" role="status">{note}</p>
+</div>
