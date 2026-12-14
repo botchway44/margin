@@ -207,7 +207,8 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			if (!allowed) onLog(`blocked ${details.url}`);
 			callback({ cancel: !allowed });
 		});
-		s.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+		// a page may start more than one download (a site's own "export all"); every other permission stays refused
+		s.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'automatic-downloads' && Boolean(downloads)));
 		// every download is saved (browser/downloads.js), to the chat that last drove the tab; with no store to hand it to, it is cancelled
 		s.on('will-download', (event, item, wc) => {
 			if (!downloads) return event.preventDefault();

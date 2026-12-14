@@ -137,7 +137,7 @@ function createDownloads({ dataDir, saveTo, onLog = () => {}, capBytes = CAP_FIL
 	 * After a browser action by `chat` that began at `since`: give a click a moment to start a download, wait (at most maxMs) for this chat's downloads that began since,
 	 * then hand over everything this chat has not been told. A download still running is told in the next result.
 	 */
-	async function settle(chat, since, { graceMs = 250, maxMs = 20_000 } = {}) {
+	async function settle(chat, since, { graceMs = 1500, maxMs = 20_000 } = {}) {
 		const key = keyOf(chat);
 
 		await new Promise((r) => setTimeout(r, graceMs));
