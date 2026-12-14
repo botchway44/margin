@@ -35,3 +35,6 @@ export const setChildViewport = (app, part, width, height) => inApp(app, "const 
 export const windowCounts = (app) => inApp(app, 'return { total: all.length, visible: all.filter((x) => x.isVisible()).length };');
 
 export const windowUrls = (app) => inApp(app, "return all.flatMap((x) => [x.webContents.getURL(), ...x.contentView.children.map((v) => v.webContents?.getURL() ?? '')]);");
+
+/** Starts a download the way a person's click does (no agent call is in flight): of `url`, in the page whose address starts with `base` (the newest such page when `newest`). */
+export const downloadIn = (app, base, url, newest = false) => inApp(app, 'const pages = webContents.getAllWebContents().filter((x) => x.getURL().startsWith(a[0])); pages[a[2] ? pages.length - 1 : 0].downloadURL(a[1]);', base, url, newest);

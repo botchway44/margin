@@ -12,7 +12,7 @@ folders, the devices and the named project folders (the open folder, the recent 
 1. everything is allowed except writes (`(deny file-write*)`), and writes are allowed back only under the temp folders, the devices and the named project folders above;
 2. every write inside the data folder (and every alias of it, `~/.llama-ui-lab`) is refused, then the names the file tools may write are allowed back with
    ONE regex per name (`writable_regex`, a mirror of what `jobguard.py` lets a chat write; `jobguard` still refuses the finer cases);
-3. reads of the store's private files are refused (database, settings, `server.env`, `schedule/`, `index/`, `cache/`, `trash/`, `migrations/`, and every
+3. reads of the store's private files are refused (database, settings, `server.env`, `schedule/`, `index/`, `cache/`, `trash/`, `migrations/`, `browser-downloads/`, and every
    `job.json`, which holds the approval signature);
 4. last, so nothing above allows them back: writes to the login files and other files that run commands or hold keys, the launch-agent folders, Margin's
    code folders and the llama.cpp binary folder, and `file-write-unlink` (the source side of a rename) on every folder ABOVE those: a deny names a path, so
@@ -46,7 +46,7 @@ HOME_FOLDERS = (  # launch agents, keys, shell and git config, and the places in
 WRITABLE_ALWAYS = (Path("/private/tmp"), Path("/private/var/folders"), Path("/private/var/tmp"), Path("/dev"))  # temp and devices; everything else is a named folder
 GIT_NEVER = "^(.*/)?\\.[gG][iI][tT](/.*)?$"  # a repository's `.git` (config and hooks run commands: core.hooksPath, core.fsmonitor), in any case: no write in it, none that moves, replaces or makes one
 LAUNCH_FOLDERS = (Path("/Library/LaunchAgents"), Path("/Library/LaunchDaemons"))
-PRIVATE_FOLDERS = ("schedule", "index", "cache", "trash", "migrations")
+PRIVATE_FOLDERS = ("schedule", "index", "cache", "trash", "migrations", "browser-downloads")  # (browser-downloads: what the app browser saved for no chat; no model reads it)
 PRIVATE_FILES = ("prefs.json", "server.env", "chats.db", "chats.db-wal", "chats.db-shm", "chats.db-journal")
 CHAT = "(workspaces/[^/]+/chats/[^/]+|chats/[^/]+)"  # a chat's folder, in a workspace or not moved yet
 WRITABLE_BELOW_DATA = (  # relative to the data folder: what the file tools may write

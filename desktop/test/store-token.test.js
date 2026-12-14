@@ -27,3 +27,16 @@ test('a store that will not give the token stops the call before any workspace r
 	await assert.rejects(postWorkspace(refuse, 'http://s.test', 'http://u.test', '/p'), /no/);
 	assert.equal(calls.length, 1);
 });
+
+test('a browser download goes to its chat with the token, or to the app folder when no chat drove the tab (C-359)', async () => {
+	const { postBrowserDownload } = require('../store-token');
+	const calls = [];
+	const saved = await postBrowserDownload(fakeFetch(calls), 'http://store.test:1', 'http://ui.test:2', 'chat-9', { staged: 'a.part', name: 'x.csv', host: 'h.example.com' });
+
+	assert.equal(calls[1].url, 'http://store.test:1/api/chats/chat-9/browser-downloads');
+	assert.equal(calls[1].init.headers['x-margin-ui'], 'tok-9');
+	assert.deepEqual(saved, { path: '/p' });
+	await postBrowserDownload(fakeFetch(calls), 'http://store.test:1', 'http://ui.test:2', null, { staged: 'a.part', name: 'x.csv', host: 'h.example.com' });
+	assert.equal(calls[3].url, 'http://store.test:1/api/browser-downloads');
+	await assert.rejects(postBrowserDownload(async (url) => (url.endsWith('ui-token') ? { ok: true, json: async () => ({ token: 't' }) } : { ok: false, status: 400, json: async () => ({ error: 'that is not a chat' }) }), 'http://s.test', 'http://u.test', 'x', {}), /not a chat/);
+});

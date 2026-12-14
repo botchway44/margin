@@ -103,6 +103,24 @@ export function alwaysLabel(kind: SignedInKind): string {
 	return kind === 'read' ? 'Always allow reading on all sites' : kind === 'code' ? 'Always allow running code on all sites' : 'Always allow acting as you on all sites';
 }
 
+/** The card's top menu entry, and the label of the one switch in Signed-in sites (one text). */
+export const EVERYTHING_LABEL = 'Always allow everything in the signed-in browser';
+export const EVERYTHING_SWITCH_LABEL = 'Always allow everything in my signed-in browser (reading, acting, running code): never ask';
+/** The one honest line under the switch. */
+export const EVERYTHING_SWITCH_LINE = 'The assistant can then read and send anything you can on sites you are signed in to. A level set to Blocked stays blocked.';
+
+/** One plain line on the card: WHY it asked (each kind is a separate permission, so an Always allow for another kind does not cover this one). */
+export function signedInWhy(kind: SignedInKind): string {
+	switch (kind) {
+		case 'code':
+			return 'Running code is a separate permission from reading and acting.';
+		case 'read':
+			return 'Reading is a separate permission from acting and running code.';
+		default:
+			return 'Acting as you is a separate permission from reading and running code.';
+	}
+}
+
 /** What "Always allow" saves: reading only for a read card; opening and acting also allow reading (acting includes it); running code ONLY its own level. Never more. */
 export function alwaysChange(kind: SignedInKind): { groups?: { reads?: 'allow'; changes?: 'allow' }; tools?: Record<string, 'allow'> } {
 	return kind === 'read' ? { groups: { reads: 'allow' } } : kind === 'code' ? { tools: { [CODE_TOOL]: 'allow' } } : { groups: { changes: 'allow', reads: 'allow' } };

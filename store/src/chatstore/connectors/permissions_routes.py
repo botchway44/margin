@@ -64,7 +64,7 @@ def detail(perms: ConnectorPermissions | None, catalog: ToolCatalog | None, conn
     rows = [_row(t, BLOCKED if damaged else effective(entry, t.name, perms.label(source.id, t.name, t.read_only)), t.name in entry.tools or t.name in entry.levels, perms.label(source.id, t.name, t.read_only), t.name in entry.no_allow) for t in listing.tools]
     groups = {g: {"title": GROUP_TEXT[g], "count": sum(1 for r in rows if r["group"] == g), "setting": ("blocked" if damaged else group_setting(entry, labels, g))} for g in GROUPS}
     return 200, {"id": connector_id, "sourceId": source.id, "label": source.label, "ok": listing.ok, "reason": listing.reason, "damaged": damaged,
-                 "damagedText": perms.damaged_note() if damaged else "", "claimed": source.results_untrusted, "defaults": entry.defaults, "groups": groups, "tools": rows}
+                 "damagedText": perms.damaged_note() if damaged else "", "claimed": source.results_untrusted, "defaults": entry.defaults, "everything": entry.everything, "canEverything": entry.can_everything, "groups": groups, "tools": rows}
 
 
 def tool_detail(perms: ConnectorPermissions | None, catalog: ToolCatalog | None, connector_id: str, name: str) -> Reply:
@@ -84,7 +84,7 @@ def tool_detail(perms: ConnectorPermissions | None, catalog: ToolCatalog | None,
 def put(perms: ConnectorPermissions | None, catalog: ToolCatalog | None, connector_id: str, body: object) -> Reply:
     if perms is None or catalog is None:
         return OFF
-    if not isinstance(body, dict) or set(body) - {"groups", "tools", "reset"}:
+    if not isinstance(body, dict) or set(body) - {"groups", "tools", "reset", "everything"}:
         return 400, {"error": "Send groups and/or tools, each with a setting."}
     source = resolve_source(catalog, connector_id)
     if source is None:
@@ -100,10 +100,11 @@ def put(perms: ConnectorPermissions | None, catalog: ToolCatalog | None, connect
     listing = _listing(catalog, source)
     known = {t.name: perms.label(source.id, t.name, t.read_only) for t in listing.tools}
     asked = body.get("tools")
+    everything = body.get("everything")
     if not listing.ok and isinstance(asked, dict) and any(n not in perms.get(source.id).tools for n in asked):
         return 409, {"error": "This connector's tools could not be listed just now, so they cannot be changed. Try again in a moment."}
     try:
-        perms.update(source.id, known, body.get("groups"), body.get("tools"))
+        perms.update(source.id, known, body.get("groups"), body.get("tools"), everything)
     except PermissionsError as error:
         return 400, {"error": str(error)}
     return detail(perms, catalog, connector_id)
