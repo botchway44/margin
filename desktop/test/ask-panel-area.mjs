@@ -198,6 +198,26 @@ try {
 		await page.waitForTimeout(500);
 	}
 
+	// ---- a stale first frame: the page has laid out a change (the toolbar wrapping) but the window has not painted it yet, so the first picture is of where the
+	// words WERE (seen flaky at every width and zoom, a picture about one toolbar row too high). The spec makes the window answer its first capture from a region
+	// one row higher (the stale frame) and then truthfully; the still must still be the panel as it is, because a picture is only kept once two in a row agree.
+	{
+		await goChat(1440, 900, 'stale');
+		await openFile(NAME, 'asktext-view');
+		await mainWindow(app)('const orig = w.webContents.capturePage.bind(w.webContents); let n = 0; globalThis.__orig = w.webContents.capturePage; w.webContents.capturePage = (r) => (n++ === 0 ? orig({ ...r, y: Math.max(0, r.y - 36) }) : orig(r));');
+		await page.getByTestId('ask-tool-area').click();
+		await page.getByTestId('ask-panel-still').waitFor({ timeout: 8000 });
+		await mainWindow(app)('w.webContents.capturePage = globalThis.__orig; delete globalThis.__orig;');
+		const sl = await region().boundingBox();
+		const ssrc = await page.getByTestId('ask-panel-img').evaluate((i) => i.src);
+		await page.getByTestId('ask-panel-still').evaluate((el) => { el.style.visibility = 'hidden'; });
+		const sd = await compare(ssrc, { x: sl.x, y: sl.y, width: sl.width, height: sl.height });
+		const so = await compare(ssrc, { x: sl.x, y: sl.y + 36, width: sl.width, height: sl.height - 36 });
+		await page.getByTestId('ask-panel-still').evaluate((el) => { el.style.visibility = ''; });
+		check(`stale frame: the still is the panel as it is now, not the stale first picture (difference ${sd.toFixed(1)}, against a region 36px lower ${so.toFixed(1)})`, sd < 5 && sd < so * 0.5);
+		await page.getByTestId('ask-tool-select').click();
+	}
+
 	// ---- a log that follows itself: the still and the words stay one moment
 	await goChat(1440, 900, 'log');
 	if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
