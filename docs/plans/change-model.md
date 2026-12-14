@@ -143,6 +143,10 @@ Only the desktop app runs a switch, because the restart is the desktop's job (`c
 - The rollback reason is a code (`model_switch.REASONS`) chosen from the lines `llama-server` wrote during that start, not free text. `start-reason.js` shared with first run is not part of S4; the reasons live in `desktop/services/model-switch.js`.
 - Recovery at start: finished when the new model is the one answering (or still loading), otherwise rolled back; the old model is restarted only if it is not already answering.
 - Closing the window or quitting is the cancel: the next start recovers. There is no separate cancel button on the loading screen.
+- Going back is asked for with backoff (doubling, at most 30 s between tries) for up to 10 minutes, and the commit for up to 2 minutes, so a store that is only restarting costs nothing. If the store never takes the rollback the person sees the failure view (what happened, close and open Margin: the next start finishes going back), never the chat. The record stays `pending` until it does.
+- A switch holds only the MODEL's watchdog, never the store's: the store may crash while the new model loads and must come back for the switch to finish or go back. Restart and Stop of the model or the store are refused while a switch runs.
+- Recovery waits (up to 30 s) for the desktop app to pair with the store before it asks, and gives up on a surviving server that goes down.
+- The memory check counts the drafter and vision file that will be loaded, and a downloaded drafter or vision file that was never checked (or changed size) is left out. `prepare`, `commit` and `rollback` read and write `server.env` under its own lock.
 
 ### 3.7 "No usable model" in the main app (owner addition A)
 
