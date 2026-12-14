@@ -16,6 +16,7 @@
                           ?parent= keeps only that chat's jobs; `recoverable` counts job folders that have no entry when the list is empty) and what their runs did; POST /api/schedule/
                           create|update|approve|run|stop|delete|rebuild  (rebuild needs x-margin-ui, and puts back the jobs that have a folder but no entry, never overwriting one, jobfolders.py; schedule.py: a job runs only after the person approves it; create takes an optional `parent` chat id, checked by jobparent.py)
     POST /api/models/switch {id} | switch/commit | switch/rollback {reason} | switch/ack   change the chat model safely (model_switch.py, model_switch_routes.py): the first three need the page token AND the desktop app's pairing token (x-bridge-token); ack needs x-margin-ui
+    POST /api/models/delete {id} -> {freedBytes}   remove one installed model; refused (409, with a sentence) for the running one, the one MODEL_FILE names and one still downloading, any file the running or next model uses, and either side of a pending switch; an own or found file loses only its link; needs x-margin-ui (models_delete.py)
     POST /api/model/health/check   probe the chat model now (the desktop app's pairing token), the answer of GET /api/model/health
     GET  /api/models/state   {state: ok|loading|no-model|missing-file|failing|down, words, gaveUp, retry}: is there a chat model Margin can use at all (models_state.py)
     GET  /api/models   the models installed on this Mac (models.json), which one is running (active-model.json), the summary model; read only (models_routes.py)
@@ -114,7 +115,7 @@ from . import changes_routes
 from .changes import ChangeBook
 from .google import CHANGE_TOOLS, MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, downloads_routes, model_switch_routes, models_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tasks_routes, tree_routes, updates_routes, workspace_routes
+from . import catchup_routes, downloads_routes, model_switch_routes, models_delete, models_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tasks_routes, tree_routes, updates_routes, workspace_routes
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
@@ -694,6 +695,8 @@ def make_server(
                 return self._bridge_post(parts[2])
             if len(parts) == 4 and parts[:3] == ["api", "schedule", "approver"] and parts[3] in ("challenge", "replace"):
                 return self._approver_replace(parts[3])
+            if len(parts) == 3 and parts[:2] == ["api", "models"] and parts[2] == "delete":
+                return self._ui_post(models_delete.MAX_BODY, lambda raw: models_routes.post(data_root or data_dir(), parts[2], raw, model_downloads, model_downloads.server_env))
             if len(parts) == 3 and parts[:2] == ["api", "downloads"] and parts[2] in downloads_routes.ACTIONS:
                 return self._ui_post(downloads_routes.MAX_BODY, lambda raw: downloads_routes.post(model_downloads, parts[2], raw))
             if parts[:2] == ["api", "catchup"]:

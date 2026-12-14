@@ -110,6 +110,10 @@ If you already have a chat model as a `.gguf` file (for example from LM Studio),
 
 Open **Models**, open a model that is already on this Mac, and press **Use this model**. Margin asks once, then restarts the chat model with that file (a big model takes minutes to load, and the window says so). If the new model does not start, or loads but cannot answer, Margin goes back to the model you had and says why in one sentence on Home, for example "Gemma 4 12B did not start, so Margin went back to Qwen4 35B A3B." Nothing is deleted and no file is moved: only `server.env` changes, and it is put back by itself. A model switches only when it is checked (downloaded models are checked against their checksum; a file you brought yourself or Margin found must be a model file that is really there), it fits this Mac's memory (a **tight** fit, up to 70%, works and says replies may be slow; a model that needs more memory than the Mac has is refused), the disk has room, and nothing else is changing the model. It also waits while a scheduled task or a download is running. The change only works in the Margin app, because only the app can restart the model. If you close Margin in the middle of a change, the next start finishes it or goes back before the chat opens.
 
+### See and delete your models later
+
+Open **Models** in the sidebar (Shift-Command-M). It lists the models on your Mac with their size, how well each fits your Mac's memory ("Fits this Mac", "Tight: replies may be slow", "Needs more memory than this Mac has") and which one is **In use**. Open one to see its details. **Delete** frees its disk space after you confirm. The model Margin is using cannot be deleted: the page says "This is the model Margin is using. Switch to another one first." Deleting a model you chose yourself ("Your own file") removes only Margin's link; your file stays where it is. On a phone-sized window the sidebar lists chats only: reach Models from **Systems > Change model**, from the notice on Home, or by tapping the model name in a chat.
+
 ## 5. Quit and uninstall
 
 - **Quit:** Margin menu > **Quit Margin** (or Command-Q).

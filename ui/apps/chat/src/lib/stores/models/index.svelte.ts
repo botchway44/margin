@@ -11,8 +11,6 @@ import {
 	FAVORITE_MODELS_LOCALSTORAGE_KEY,
 	HIDDEN_MODELS_LOCALSTORAGE_KEY,
 	MODEL_GROUP_OPEN_LOCALSTORAGE_KEY,
-	MODEL_REMOVE_BLOCKED_FALLBACK,
-	MODEL_REMOVE_BLOCKED_REASONS,
 	RECENT_MODEL_LIMIT,
 	RECENT_MODELS_LOCALSTORAGE_KEY
 } from '#lib/constants/index.ts';
@@ -426,23 +424,6 @@ class ModelsStore implements ModelPropsHost, ModelStatusHost {
 	/** Loaded, or sleeping, and not mid-operation: what a row shows as running. */
 	isModelRunning(modelId: string): boolean {
 		return this.isModelLoaded(modelId) && !this._status.isOperationInProgress(modelId);
-	}
-
-	/**
-	 * Why the router would refuse to delete a model from disk, or null when it can.
-	 * Only a model from the HF cache is removable; a server that does not report
-	 * `can_remove` is let through and answers for itself.
-	 */
-	removeBlockedReason(modelId: string): string | null {
-		const model = this.routerModels.find((m) => m.id === modelId);
-
-		if (!model || model.can_remove !== false) return null;
-
-		if (model.source && model.source !== ServerModelSource.CACHE) {
-			return MODEL_REMOVE_BLOCKED_REASONS[model.source];
-		}
-
-		return MODEL_REMOVE_BLOCKED_FALLBACK;
 	}
 
 	/**

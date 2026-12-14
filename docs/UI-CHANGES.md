@@ -476,3 +476,9 @@ Everything you may need to look at leaves a line in `~/.margin/logs`. `sourcelog
 ## The code preview is locked
 
 The eye button on an ` ```html ` block opens the page full screen. The page runs in the same locked box as an interactive drawing: its own style, scripts and data images work, and buttons with `onclick=` still respond, but nothing is loaded from the internet (no CDN script, font, style sheet, image or frame, no network calls). When a page asks for something, a one-line note at the bottom says "This preview can't load things from the internet." The close button now has a 44 px touch area. Plan: [code-preview-csp.md](plans/code-preview-csp.md).
+
+## Models
+
+**Models** is in the sidebar after Systems (Shift-Command-M), always shown. `/models` lists the installed models: name, size, how well it fits this Mac, "In use" on the one Margin is using, then the Summary model. `/models/<id>` is one model: its facts and **Delete**. Delete asks first, frees the disk space (a model's parts, drafter and vision file go together; a file you chose is only unlinked), and is refused for the model in use with a sentence saying why. The page never touches files: it asks the store (`POST /api/models/delete`), which updates the model list. Systems > Chat model has **Change model**, the model button of the chat form opens Models, and Home says when Margin picked a model by itself ("found on this Mac"). Nothing offers "Use this model" yet (the switch is a later step). Plan: [change-model.md](plans/change-model.md).
+
+Removed, because they only worked with several models loaded at once: the Models manager, the Discover Models dialog, the model picker menu and sheet, and the two settings **Models manager in the sidebar** and **Discover models**. A saved value of those settings is ignored.

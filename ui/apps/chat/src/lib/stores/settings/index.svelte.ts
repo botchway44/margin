@@ -210,8 +210,6 @@ class SettingsStore {
 		// Restore user overrides (derived state — may be stale if server defaults differ)
 		this.userOverrides = new Set(data.userOverrides ?? []);
 
-		this.enforceDiscoverCoupling();
-
 		// Persist to localStorage
 		this.saveConfig();
 
@@ -238,7 +236,6 @@ class SettingsStore {
 			}
 
 			this.migrateLegacyTheme();
-			this.enforceDiscoverCoupling();
 			// the page takes the saved colour mode (saveConfig does it for every later change)
 			this.applyTheme();
 			this.isInitialized = true;
@@ -262,7 +259,6 @@ class SettingsStore {
 	resetConfig() {
 		this.config = { ...SETTING_CONFIG_DEFAULT };
 
-		this.enforceDiscoverCoupling();
 		this.saveConfig();
 	}
 
@@ -430,23 +426,6 @@ class SettingsStore {
 		const saved = this.config[SETTINGS_KEYS.THEME];
 
 		setMode(Object.values(ColorMode).find((mode) => mode === saved) ?? ColorMode.SYSTEM);
-	}
-
-	/**
-	 * Discover needs the hub metadata reads and opens from the Models page, so a
-	 * checked Discover Models keeps the hub setting and Models on; call wherever
-	 * stored or reset state may disagree.
-	 */
-	private enforceDiscoverCoupling(): void {
-		if (
-			this.config[SETTINGS_KEYS.ENABLE_DISCOVER_MODELS] &&
-			(!this.config[SETTINGS_KEYS.USE_HUGGING_FACE_HUB] ||
-				!this.config[SETTINGS_KEYS.SHOW_MODELS_MANAGER])
-		) {
-			setConfigValue(this.config, SETTINGS_KEYS.USE_HUGGING_FACE_HUB, true);
-			setConfigValue(this.config, SETTINGS_KEYS.SHOW_MODELS_MANAGER, true);
-			this.saveConfig();
-		}
 	}
 
 	/**

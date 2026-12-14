@@ -1,6 +1,7 @@
 import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
 import ArrowCounterClockwiseIcon from 'phosphor-svelte/lib/ArrowCounterClockwiseIcon';
 import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon';
+import ArrowsLeftRightIcon from 'phosphor-svelte/lib/ArrowsLeftRightIcon';
 import ClockCounterClockwiseIcon from 'phosphor-svelte/lib/ClockCounterClockwiseIcon';
 import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon';
 import PlayIcon from 'phosphor-svelte/lib/PlayIcon';
@@ -26,6 +27,7 @@ export type ActionIcon = Component<{
  */
 export const ACTION_ICONS: Readonly<Record<string, ActionIcon>> = {
 	'add another account': PlusIcon,
+	'change model': ArrowsLeftRightIcon,
 	configure: SlidersIcon,
 	delete: TrashIcon,
 	disconnect: SignOutIcon,

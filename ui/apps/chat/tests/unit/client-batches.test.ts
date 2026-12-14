@@ -63,9 +63,9 @@ describe('splitIntoBatches', () => {
 });
 
 describe('listClientTests', () => {
-	it('returns 87 or more files', () => {
+	it('returns 80 or more files', () => {
 		const files = listClientTests('tests/client');
-		expect(files.length).toBeGreaterThanOrEqual(87);
+		expect(files.length).toBeGreaterThanOrEqual(80);
 	});
 
 	it('every path ends with .test.ts or .spec.ts', () => {

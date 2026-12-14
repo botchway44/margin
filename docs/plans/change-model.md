@@ -81,7 +81,7 @@ This plan replaces section 5 of [zero-setup-first-run.md](zero-setup-first-run.m
 ### 3.4 Fit: three bands, the same in both languages
 
 - **Good fit:** `fits()` as today (bytes at most 55% of RAM). Only these can be the suggestion.
-- **Tight:** bytes plus `CACHE_ALLOWANCE` at most **70%** of RAM. These can be chosen and used, and the row line says "Tight fit: replies may be slow."
+- **Tight:** bytes plus `CACHE_ALLOWANCE` at most **70%** of RAM. These can be chosen and used, and the row line says "Tight: replies may be slow."
 - **Too big:** above that. The model can be neither downloaded nor switched to. The row line says "Needs more memory than this Mac has."
 - On a 48 GiB Mac, the owner's Qwen4 (32.9 GB) is Tight (limit 36.1 GB), so it stays usable. Without this band the new screens would refuse the model the owner uses every day. See owner question Q1.
 - The disk check is unchanged: what is still to download plus 2 GB (`has_room`).
@@ -317,7 +317,7 @@ Commands are in AGENTS.md section 3. Run `npx svelte-check` (0 errors) and `scri
 |---|---|---|
 | **S1. No model leads to "Set up a model"** (**built**, C-333: also the Tight band of 3.4, in both languages) | B4, B6 and B8 are no longer dead ends. Covers `/api/models/state`, `ModelSetupNotice`, `openChooser` (firstrun mode only), **Choose another model** on failure screens, `choose-again`, and `done` with missing files. Covers the `firstrun-bypass.mjs` rows that exist today. | HIGH (startup path), S–M, ~500 lines with tests |
 | **S2. Bound drafter and vision, manifest, active-model.json** (built, PR from `feature/model-manifest`; the Configure drafter control and `GET /api/models/catalog` are left to S3 and S5) | The catalog `drafter`/`vision` fields with values read from the API; `MTP_FILE`/`MMPROJ_FILE`; the blind search skipped when `MODEL_FILE` is set; `FILE_KEYS`; `models.json` with `found`/`own` recording. No visible UI. | HIGH (run.sh, server.env), M |
-| **S3. Models screen** | Sidebar **Models**, the new `/models` and `/models/<id>`, delete, the Summary row, the router dead ends and the two settings removed, the selector to `/models`, Systems **Change model**, the B1 notice. "Use this model" is **not shown** until S4 (no stub). | MEDIUM, M–L (mostly deletions) |
+| **S3. Models screen** (built, PR open; the delete route needs S1's `fit_band`) | Sidebar **Models**, the new `/models` and `/models/<id>`, delete, the Summary row, the router dead ends and the two settings removed, the selector to `/models`, Systems **Change model**, the B1 notice. "Use this model" is **not shown** until S4 (no stub). | MEDIUM, M–L (mostly deletions) |
 | **S4. Switch safely** (built, PR #658 from `feature/model-switch`; **Use this model** on `/models/<id>` is added once S3 has merged) | The switch, commit and rollback routes, the controller `switch-model` with the watchdog held, the health check route, pending recovery at start, **Use this model** on `/models/<id>` for installed models, and the rollback sentence. | HIGH, M |
 | **S5. Get another model inside the app** | The chooser in `change` mode in a child window, `use:false` downloads, the Tight band in both languages, "ready" leading to **Use this model** (S4's path), and the Summary model set up from Models (B3). Adds `docs/MODELS.md`. | HIGH (downloads), M |
 | S6. (later, only on owner go-ahead) Custom Hugging Face models | See section 9. | HIGH |

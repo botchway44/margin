@@ -268,18 +268,11 @@
 {/snippet}
 
 {#snippet switchRow(field: SettingsFieldConfig)}
-	{@const locked = fieldDefaults.isLocked(field.key)}
-
-	<InsetListRow
-		as="label"
-		bodyClass={['gap-4', field.dependsOn && 'pl-4']}
-		class={locked ? 'cursor-default opacity-60' : undefined}
-	>
+	<InsetListRow as="label" bodyClass={['gap-4', field.dependsOn && 'pl-4']}>
 		{@render rowLabel(field)}
 
 		<Switch
 			checked={Boolean(localConfig[field.key])}
-			disabled={locked}
 			onCheckedChange={(checked) => onConfigChange(field.key, checked)}
 			size="lg"
 		/>

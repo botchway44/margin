@@ -60,8 +60,10 @@ export const ROUTES = {
 	MEMORY_VERSION: '/memory/chat/[id]/version/[n]/[...path]',
 	/** One thing remembered in a chat, as plain text. */
 	MEMORY_NOTE: '/memory/chat/[id]/note/[key]',
-	/** Models manager. */
+	/** Models: the models installed on this Mac. */
 	MODELS: '/models',
+	/** One installed model: its details and Delete. */
+	MODEL: '/models/[id]',
 	/** Projects: the workspaces with a folder, a name or two chats. */
 	PROJECTS: '/projects',
 	/** One project: its chats and its folders. */

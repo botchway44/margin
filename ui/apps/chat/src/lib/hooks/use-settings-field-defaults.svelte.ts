@@ -23,9 +23,6 @@ export function useSettingsFieldDefaults(getConfig: () => SettingsConfigType) {
 
 		return (serverStore.defaultParams ?? {}) as Record<string, unknown>;
 	});
-	// discover needs the hub metadata reads, and opens from the Models page, so both are read-only while it is on
-	const discoverOn = $derived(Boolean(getConfig()[SETTINGS_KEYS.ENABLE_DISCOVER_MODELS]));
-
 	return {
 		/** A value set apart from the server's default for the loaded model. */
 		isCustom(field: Pick<SettingsFieldConfig, 'key' | 'type'>): boolean {
@@ -41,12 +38,6 @@ export function useSettingsFieldDefaults(getConfig: () => SettingsConfigType) {
 			return (
 				(isNaN(numeric) ? String(value) : normalizeFloatingPoint(numeric)) !==
 				normalizeFloatingPoint(serverDefault)
-			);
-		},
-		isLocked(key: string): boolean {
-			return (
-				discoverOn &&
-				(key === SETTINGS_KEYS.USE_HUGGING_FACE_HUB || key === SETTINGS_KEYS.SHOW_MODELS_MANAGER)
 			);
 		},
 		get serverDefaults() {

@@ -36,7 +36,7 @@ describe('no chevron before a title', () => {
 	});
 
 	it('the chat blocks and fold headers use the one DisclosureChevron icon', () => {
-		const need = ['content/CollapsibleContentBlock.svelte', 'content/CollapsibleTerminalBlock.svelte', 'misc/CollapsibleSection.svelte', 'navigation/SidebarNavigation/SidebarNavigationSectionHeading.svelte', 'home/HomeFold.svelte', 'models/ModelsManager/ModelsManagerRepoRow.svelte'];
+		const need = ['content/CollapsibleContentBlock.svelte', 'content/CollapsibleTerminalBlock.svelte', 'misc/CollapsibleSection.svelte', 'navigation/SidebarNavigation/SidebarNavigationSectionHeading.svelte', 'home/HomeFold.svelte'];
 
 		for (const file of need) {
 			const text = readFileSync(join(SRC, 'lib/components/app', file), 'utf8');

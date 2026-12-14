@@ -298,18 +298,13 @@
 					<Checkbox
 						checked={Boolean(localConfig[field.key])}
 						class="mt-1"
-						disabled={fieldDefaults.isLocked(field.key)}
 						id={field.key}
 						onCheckedChange={(checked) => onConfigChange(field.key, checked)}
 					/>
 
 					<div class="space-y-1">
 						<label
-							class="flex items-center gap-1.5 pt-1 pb-0.5 text-label leading-none {fieldDefaults.isLocked(
-								field.key
-							)
-								? 'cursor-default opacity-80'
-								: 'cursor-pointer'}"
+							class="flex cursor-pointer items-center gap-1.5 pt-1 pb-0.5 text-label leading-none"
 							for={field.key}
 						>
 							{field.label}

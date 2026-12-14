@@ -8,12 +8,10 @@
 		DialogConversationDelete,
 		DialogConversationRename,
 		DialogConversationShare,
-		DialogDiscoverModels,
 		DialogMcpServers,
 		DialogSearch,
 		DialogSettingsChat,
 		Logo,
-		ModelsManagerModelDrawer,
 		SettingsSheet,
 		SidebarNavigationActions,
 		SidebarNavigationConversationList,
@@ -590,7 +588,7 @@
 
 				break;
 			case SidebarAction.MANAGE_MODELS:
-				openDialog(() => uiStore.openModelsManager());
+				navigateBehind(() => goto(resolve(ROUTES.MODELS)));
 
 				break;
 			// a dialog on a desktop or tablet; on a phone, a sheet
@@ -870,14 +868,10 @@
 
 <DialogMcpServers bind:open={uiStore.mcpServersOpen} />
 
-<DialogDiscoverModels bind:open={uiStore.discoverModelsOpen} />
-
 <ProjectMakeDialog />
 <ProjectPickerDialog />
 
 <DialogConversationShare />
-
-<ModelsManagerModelDrawer />
 
 <style>
 	aside {

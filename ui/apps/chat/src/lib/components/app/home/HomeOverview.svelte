@@ -8,6 +8,7 @@
 	import ArtifactShelf from './ArtifactShelf.svelte';
 	import HomeBand from './HomeBand.svelte';
 	import HomeBrief from './HomeBrief.svelte';
+	import FoundModelNotice from './FoundModelNotice.svelte';
 	import HomeFold from './HomeFold.svelte';
 	import HomeForYou from './HomeForYou.svelte';
 	import HomeProjects from './HomeProjects.svelte';
@@ -212,6 +213,9 @@ import { type HomeOpenContext, openTopic as openTopicOf, openUpdate as openUpdat
 	<ModelSetupNotice />
 	<!-- how the last change of the chat model ended (a switch reloads the window, so this is where the person learns of it): said once -->
 	<ModelSwitchNotice />
+
+	<!-- a model Margin picked by itself (nobody chose it): said once, with a way to Models -->
+	<FoundModelNotice />
 
 	<HomeBrief failed={gate.view === 'error'} {loaded} needs={snap?.needs?.total ?? 0} {notice} onapprove={approveCatchup} onopenrun={openCatchupRun} onrefresh={checkNow} {pill} todos={forYou.length} topics={topics.length} />
 

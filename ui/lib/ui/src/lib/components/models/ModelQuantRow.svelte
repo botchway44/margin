@@ -1,6 +1,6 @@
 <!--
 	One bit depth of a model: its label ("4-bit"), the memory its quants need, and their chips. The props-in version of
-	ui/apps/chat's ModelsDiscoverDetailsDownloadOptionsRow: the chips come in as children, and a `command` snippet, when
+	One row of the download choices: the chips come in as children, and a `command` snippet, when
 	given, opens under the row from its label, the way the app shows the command for that quant.
 -->
 <script lang="ts">

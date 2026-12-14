@@ -6,12 +6,15 @@
 	import ModelActivityDialog from '#lib/components/app/home/ModelActivityDialog.svelte';
 	import ModelConfigDialog from '#lib/components/app/home/ModelConfigDialog.svelte';
 	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
+	import { ROUTES } from '#lib/constants/index.ts';
 	import type { HomeSnapshot } from '#lib/services/home.service.ts';
 	import { getServerConfig, type PartAction, type PartName, type ServerConfig, setServerConfig, systemsAct, type SystemsState } from '#lib/services/systems.service.ts';
 	import { modelActivity } from '#lib/stores/model-activity.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { runningHint } from '#lib/utils/home-summary.ts';
 	import { FAILING_REASON, modelHealthOf, modelStatus } from '#lib/utils/model-health.ts';
+	import { goto } from '#lib/utils/navigation.ts';
+	import { resolve } from '$app/paths';
 	import ArrowsOutSimpleIcon from 'phosphor-svelte/lib/ArrowsOutSimpleIcon';
 	import CpuIcon from 'phosphor-svelte/lib/CpuIcon';
 	import CubeIcon from 'phosphor-svelte/lib/CubeIcon';
@@ -103,6 +106,8 @@
 						{@render partButtons('model', systems?.model.actions ?? [])}
 
 						{#if systems?.desktop}<ActionButton onclick={() => openConfigure()} variant="ghost" verb="Configure" />{/if}
+
+						<ActionButton data-testid="change-model" onclick={() => void goto(resolve(ROUTES.MODELS))} variant="ghost" verb="Change model" />
 					{/snippet}
 
 				</HomeRow>

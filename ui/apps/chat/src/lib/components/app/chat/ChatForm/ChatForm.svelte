@@ -426,7 +426,7 @@
 		].join(' ')
 	);
 
-	// the message box and its model picker answer their keys while they are on screen (registry: constants/shortcut-registry.ts)
+	// the message box and its model button answer their keys while they are on screen (registry: constants/shortcut-registry.ts)
 	onMount(() => {
 		const unbindKeys = [
 			onShortcut('focus-message', () => inputRef?.focus()),

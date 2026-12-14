@@ -178,13 +178,12 @@
 		{/if}
 
 		{#if showModelSelector}
-			<!-- the reasoning effort sits in the model picker, under the models -->
+			<!-- the reasoning effort sits beside the model button -->
 			<ModelsSelector
 				bind:this={selectorModelRef}
 				{disabled}
 				forceForegroundText
 				showReasoning
-				useGlobalSelection
 			/>
 		{/if}
 	</div>

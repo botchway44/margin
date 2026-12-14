@@ -70,16 +70,6 @@ describe('prepareConfigUpdate', () => {
 		expect(prepareConfigUpdate(SETTINGS_KEYS.CUSTOM_JSON, '{"a":1}', fields).ok).toBe(true);
 		expect(prepareConfigUpdate(SETTINGS_KEYS.CUSTOM_JSON, '', fields).ok).toBe(true);
 	});
-
-	it('turns the hub on and Models on with Discover, and the hub off with it', () => {
-		const on = prepareConfigUpdate(SETTINGS_KEYS.ENABLE_DISCOVER_MODELS, true, fields);
-		const off = prepareConfigUpdate(SETTINGS_KEYS.ENABLE_DISCOVER_MODELS, false, fields);
-
-		expect(on.ok && on.updates[SETTINGS_KEYS.USE_HUGGING_FACE_HUB]).toBe(true);
-		expect(on.ok && on.updates[SETTINGS_KEYS.SHOW_MODELS_MANAGER]).toBe(true);
-		expect(off.ok && off.updates[SETTINGS_KEYS.USE_HUGGING_FACE_HUB]).toBe(false);
-		expect(off.ok && SETTINGS_KEYS.SHOW_MODELS_MANAGER in off.updates).toBe(false);
-	});
 });
 
 describe('changedKeys (what the unsaved bar counts)', () => {
