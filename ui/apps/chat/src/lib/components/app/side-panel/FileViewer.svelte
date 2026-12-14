@@ -110,7 +110,12 @@
 	<div class="min-h-0 flex-1 {isPdf ? '' : 'overflow-auto'}">
 		{#if isPdf}
 			{#key file.path}
-				<PdfViewer bytes={() => bytesFromUrl(artifactUrl(file.path))} markKey={`pdf:file:${file.path}`} bind:page={pdfPage} />
+				<PdfViewer
+					ask={{ dpi: clampPdfDpi(settingsStore.config.pdfDpi), name: file.name, path: file.path, version: `${file.modified}:${file.size}` }}
+					bytes={() => bytesFromUrl(artifactUrl(file.path))}
+					markKey={`pdf:file:${file.path}`}
+					bind:page={pdfPage}
+				/>
 			{/key}
 		{:else if file.kind === 'image'}
 			<img alt={file.name} class="mx-auto max-w-full p-3" src={artifactUrl(file.path)} />
