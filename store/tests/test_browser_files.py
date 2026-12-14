@@ -5,6 +5,7 @@ read from the first bytes, and .xlsx / .docx get a capped text copy. Everything 
 """
 
 import json
+import os
 import stat
 import zipfile
 from pathlib import Path
@@ -381,3 +382,132 @@ def test_sources_of_reads_the_newest_rows_defensively(dirs):
     found = browser_files.sources_of(folder)
     assert found["report.csv"]["host"] == "docs.example.com" and 5 not in found
 
+
+
+# ---- review round: a link swapped in after the check must write nothing outside (R1) ----------------------
+
+def _swap(folder: Path, outside: Path) -> None:
+    """What the shell in the sandbox can do: move the real folder away and put a link to somewhere else at its name."""
+    moved = folder.with_name(folder.name + "-moved")
+    folder.rename(moved)
+    folder.symlink_to(outside)
+
+
+def test_downloads_swapped_for_a_link_after_the_check_writes_nothing_outside(dirs, tmp_path, monkeypatch):
+    outside = tmp_path / "LaunchAgents"
+    outside.mkdir()
+    seen: list[str] = []
+
+    def hook(label: str, path: Path) -> None:
+        seen.append(label)
+        if label == "downloads":
+            _swap(path, outside)
+
+    monkeypatch.setattr(browser_files, "_after_open", hook)
+    got = save(dirs, b"a,b\n")
+    assert "downloads" in seen
+    assert list(outside.iterdir()) == []  # neither the file nor .sources.jsonl
+    assert got["ok"] is True and (downloads(dirs).with_name("downloads-moved") / "report.csv").exists()
+
+
+def test_work_swapped_for_a_link_after_the_check_writes_nothing_outside(dirs, tmp_path, monkeypatch):
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+
+    def hook(label: str, path: Path) -> None:
+        if label == "work":
+            _swap(path, outside)
+
+    monkeypatch.setattr(browser_files, "_after_open", hook)
+    save(dirs, b"a,b\n")
+    assert list(outside.rglob("*")) == []
+
+
+def test_the_text_copy_is_not_written_through_a_swapped_link(dirs, tmp_path, monkeypatch):
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    state = {"n": 0}
+
+    def hook(label: str, path: Path) -> None:
+        if label == "downloads":
+            state["n"] += 1
+            if state["n"] == 2:  # the second look is the text copy's
+                _swap(path, outside)
+
+    monkeypatch.setattr(browser_files, "_after_open", hook)
+    save(dirs, zip_bytes(DOCX, tmp_path / "w.docx"), name="memo.docx")
+    assert list(outside.rglob("*")) == []
+
+
+def test_a_pdf_text_copy_is_not_written_through_a_swapped_link(dirs, tmp_path, monkeypatch):
+    save(dirs, PDF, name="paper.pdf")
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+
+    def hook(label: str, path: Path) -> None:
+        if label == "downloads":
+            _swap(path, outside)
+
+    monkeypatch.setattr(browser_files, "_after_open", hook)
+    try:
+        browser_files.save_text(dirs, CONV, name="paper.pdf", text="words")
+    except browser_files.BadRequest:
+        pass
+    assert list(outside.rglob("*")) == []
+
+
+def test_a_sources_file_that_is_a_second_link_to_something_is_not_appended_to(dirs, tmp_path):
+    victim = tmp_path / "victim.txt"
+    victim.write_text("mine")
+    folder = downloads(dirs)
+    folder.mkdir(parents=True)
+    os.link(victim, folder / ".sources.jsonl")
+    got = save(dirs, b"a,b\n")
+    assert got["ok"] is True and victim.read_text() == "mine"
+
+
+# ---- review round: a tiny spreadsheet cannot stall the store (R2, b, c) ---------------------------------------
+
+def test_a_tiny_xlsx_with_many_far_cells_is_copied_fast_and_does_not_hold_the_lock(dirs, tmp_path):
+    import time
+
+    rows = "".join('<row><c r="XFD1"/></row>' for _ in range(20000))
+    wide = dict(XLSX)
+    wide["xl/worksheets/sheet1.xml"] = f'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{rows}</sheetData></worksheet>'.encode()
+    data = zip_bytes(wide, tmp_path / "w.xlsx")
+    assert len(data) < 5000
+    began = time.monotonic()
+    got = save(dirs, data, name="wide.xlsx")
+    assert time.monotonic() - began < 5
+    assert got["ok"] is True
+
+
+def test_four_million_empty_shared_strings_do_not_use_a_gigabyte(dirs, tmp_path):
+    import resource
+    import time
+
+    big = dict(XLSX)
+    big["xl/sharedStrings.xml"] = b'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + b"<si/>" * 4_000_000 + b"</sst>"
+    data = zip_bytes(big, tmp_path / "s.xlsx")
+    before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    began = time.monotonic()
+    save(dirs, data, name="strings.xlsx")
+    assert time.monotonic() - began < 10
+    grown = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before  # bytes on a Mac, KB on Linux
+    assert grown * (1 if os.uname().sysname == "Darwin" else 1024) < 300 * MB
+    assert (downloads(dirs) / "strings.xlsx").exists()
+
+
+def test_a_doctype_after_4096_bytes_is_still_refused(dirs, tmp_path):
+    evil = dict(DOCX)
+    evil["word/document.xml"] = b'<?xml version="1.0"?>' + b" " * 6000 + b'<!DOCTYPE x [<!ENTITY a "aaaa">]><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>&a;</w:t></w:r></w:p></w:body></w:document>'
+    got = save(dirs, zip_bytes(evil, tmp_path / "e.docx"), name="late.docx")
+    assert got["ok"] is True and got.get("textCopy") is None and not (downloads(dirs) / "late.docx.txt").exists()
+
+
+def test_a_slow_text_copy_gives_up_at_the_time_limit(dirs, tmp_path, monkeypatch):
+    from chatstore import browser_file_text
+
+    monkeypatch.setattr(browser_file_text, "MAX_SECONDS", -1)
+    got = save(dirs, zip_bytes(XLSX, tmp_path / "w.xlsx"), name="slow.xlsx")
+    assert got["ok"] is True and got.get("textCopy") is None and "too long" in got["note"]
