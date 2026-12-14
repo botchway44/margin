@@ -222,6 +222,8 @@ K7Q2
 
 ### 3.8 The live browser in detail (S4)
 
+> S4b ([pick-on-live-page](pick-on-live-page.md)) supersedes "nothing can be drawn over a native view" for marks: **Pick sections** draws real outlines and bubbles on the live page from a layer in the page's isolated world, and **This whole page** is text. Area and Draw below are unchanged (a still picture).
+
 - New desktop module `desktop/browser/ask.js` (the controller is 914 lines; it gets three one-line routes only):
   - `askSelection({tab})`: runs the page script's `probe`; a password box gives `{ok: false, password: true}` and nothing else. Otherwise `page_script.js` gains action `selection`, which returns only `getSelection().toString()` clipped to 4,000 characters. The tab's address and title come from the tab, not the page. The result goes through `pinWordsOf` (renamed `pageWordsOf`, one checker for pins and asks: http(s) only, caps).
   - The right-click menu gets **Ask About Selected Words** next to **Pin Selected Words**, built the same way from `params.selectionText` (the browser process's own copy), never on a hidden tab. It also refuses on a page with a password box.
