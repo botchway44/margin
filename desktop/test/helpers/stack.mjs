@@ -63,6 +63,9 @@ function withFakeModel(publicPort, realPort) {
 					const props = JSON.parse(text || '{}');
 
 					props.default_generation_settings = { ...props.default_generation_settings, n_ctx: FAKE_CONTEXT };
+					// the real app runs llama-server on one model (run.sh: -m), so /props says role "model" with a model_path; the router shape would keep Send off on a chat opened directly
+					props.role = 'model';
+					props.model_path = FAKE_MODEL.path;
 					// the scripted model can see pictures (a spec that sends a marked-up picture needs it); the router with no model reports none
 					props.modalities = { ...props.modalities, vision: true };
 					res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(props));
@@ -90,6 +93,7 @@ export async function startStack({ storeArgs = [], tools = 'all', fakeModel = Bo
 
 	fs.mkdirSync(data, { recursive: true });
 	fs.mkdirSync(path.join(tmp, 'models'));
+	fs.mkdirSync(path.join(tmp, 'home')); // the store's own throwaway HOME: model folders on this machine (~/.lmstudio/models, ...) must not change a spec
 	pageCopy(path.join(tmp, 'dist'), STORE);
 	const env = { ...process.env, MARGIN_DATA_DIR: data, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE };
 
@@ -97,7 +101,7 @@ export async function startStack({ storeArgs = [], tools = 'all', fakeModel = Bo
 	fs.mkdirSync(path.join(data, 'logs'), { recursive: true });
 	const storeLog = fs.openSync(path.join(data, 'logs', 'store.log'), 'a');
 
-	kids.push(spawn('uv', ['run', '-q', 'chatstore', '--port', String(storePort), ...(sandbox ? [] : ['--no-sandbox']), '--traces-url', '', '--agent-url', UI, '--allow-origin', UI, '--allow-origin', `http://localhost:${uiPort}`, ...storeArgs, ...(process.env.MARGIN_STACK_STORE_ARGS ? JSON.parse(process.env.MARGIN_STACK_STORE_ARGS) : [])], { cwd: path.join(root, 'store'), env, stdio: ['ignore', storeLog, storeLog] }));
+	kids.push(spawn('uv', ['run', '-q', 'chatstore', '--port', String(storePort), ...(sandbox ? [] : ['--no-sandbox']), '--traces-url', '', '--agent-url', UI, '--allow-origin', UI, '--allow-origin', `http://localhost:${uiPort}`, ...storeArgs, ...(process.env.MARGIN_STACK_STORE_ARGS ? JSON.parse(process.env.MARGIN_STACK_STORE_ARGS) : [])], { cwd: path.join(root, 'store'), env: { ...env, HOME: path.join(tmp, 'home'), UV_CACHE_DIR: process.env.UV_CACHE_DIR ?? path.join(os.homedir(), '.cache/uv') }, stdio: ['ignore', storeLog, storeLog] }));
 	kids.push(spawn('llama-server', ['--models-dir', path.join(tmp, 'models'), '--path', path.join(tmp, 'dist'), '--port', String(modelPort), '--tools', tools], { env, stdio: 'ignore' }));
 	let front = null;
 
