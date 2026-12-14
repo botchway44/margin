@@ -99,6 +99,8 @@
 		isLoading?: boolean;
 		placeholder?: string;
 		showAddButton?: boolean;
+		/** The selected things waiting for the next message, above the box. Only the main message box shows them: an edit box never sends them. */
+		showAskList?: boolean;
 		/** List the conversation's background tasks under the form; one form on the page does. */
 		showBackgroundTasks?: boolean;
 		showModelSelector?: boolean;
@@ -135,6 +137,7 @@
 		onValueChange,
 		placeholder = 'Type a message...',
 		showAddButton = true,
+		showAskList = true,
 		showBackgroundTasks = false,
 		showModelSelector = true,
 		singleRow = false,
@@ -310,7 +313,7 @@
 		(attachments && attachments.length > 0) || (uploadedFiles && uploadedFiles.length > 0)
 	);
 	// the things selected in the side panel wait above the box; with only them, Send still works (select and ask)
-	let askCount = $derived(askStore.count(askTarget(chatIdOnPage(page.route.id, page.params.id)).key));
+	let askCount = $derived(showAskList && !systemMode ? askStore.count(askTarget(chatIdOnPage(page.route.id, page.params.id)).key) : 0);
 	let canSubmit = $derived(value.trim().length > 0 || hasAttachments || askCount > 0);
 	// while a voice message records, what is being said shows in the empty message box; once
 	// it stops, the text goes with the clip, as its transcript
@@ -957,7 +960,9 @@
 				placeholder={voicePlaceholder ?? placeholder}
 			/>
 
-			<ChatFormAskList class="mb-3" />
+			{#if showAskList && !systemMode}
+				<ChatFormAskList class="mb-3" />
+			{/if}
 
 			{#if mcpStore.resources.hasAttachments}
 				<ChatFormMcpResourcesList

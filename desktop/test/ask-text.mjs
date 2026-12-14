@@ -88,6 +88,20 @@ try {
 	const marked = () => page.evaluate(() => (CSS.highlights.get('ask-mark')?.size ?? 0) + (CSS.highlights.get('ask-mark-hot')?.size ?? 0));
 	const askCount = () => cards().count();
 	const noComment = () => page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-comment]').length === 0, null, { timeout: 5000 });
+	// an earlier message is edited while cards wait: the card list shows ONCE (above the main box), never again inside the edit box
+	const editWhileCardsWait = async (label, expected) => {
+		await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+		await page.waitForFunction(() => [...document.querySelectorAll('.cm-content')].some((c) => (c.closest('[data-slot=input-area]')?.textContent ?? '').includes('Edit your message') || c.getAttribute('aria-placeholder') === 'Edit your message...' || c.parentElement?.textContent?.includes('Edit your message')), null, { timeout: 8000 }).catch(() => {});
+		await page.waitForTimeout(400);
+		const lists = await page.locator('[data-testid=ask-list]').count();
+		const cards = await page.locator('[data-testid=ask-card]').count();
+		const inEdit = await page.evaluate(() => [...document.querySelectorAll('[data-testid=ask-list]')].filter((l) => l.closest('.max-w-4\\/5')).length);
+		check(`${label}: editing an earlier message with cards waiting shows the card list once (${lists} list, ${cards} cards, ${inEdit} inside the edit box)`, lists === 1 && cards === expected && inEdit === 0);
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(400);
+		check(`${label}: the cards are still waiting after the edit is cancelled`, (await page.locator('[data-testid=ask-card]').count()) === expected);
+	};
+
 	const waitCards = (n) => page.waitForFunction((k) => document.querySelectorAll('[data-testid=ask-card]').length === k, n, { timeout: 8000 });
 	const openFile = async () => {
 		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
@@ -218,6 +232,9 @@ try {
 		await page.getByTestId('ask-card-remove').nth(2).click();
 		await waitCards(2);
 
+		// ---- edit an earlier message while cards wait
+		await editWhileCardsWait(String(width), 2);
+
 		// ---- Send: type the question, press Send
 		const box = page.locator('.cm-content').last();
 		await box.click();
@@ -299,6 +316,7 @@ try {
 		await page.getByTestId('ask-card-remove').first().click();
 		await waitCards(2);
 		check('390: x removes a card on the phone too', (await askCount()) === 2);
+		await editWhileCardsWait('390', 2);
 		await setViewport(app, page, 1440, 900, 500);
 	}
 } finally {

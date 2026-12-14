@@ -11,7 +11,7 @@
 	import { chatStore, conversationsStore, deviceStore, settingsStore } from '#lib/stores/index.ts';
 	import { runTaskStore } from '#lib/stores/run-task.svelte.ts';
 	import { mergeMessage } from '#lib/utils/annotate/send-plan.ts';
-	import { askTarget } from '#lib/utils/ask/target.ts';
+	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { hapticTap, shouldTypeToFocus } from '#lib/utils/index.ts';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -114,7 +114,7 @@
 	async function handleSubmit() {
 		if (isSystemMode) return handleSystemSubmit();
 
-		if ((!message.trim() && uploadedFiles.length === 0 && askStore.count(askTarget(page.params.id).key) === 0) || disabled || hasLoadingAttachments)
+		if ((!message.trim() && uploadedFiles.length === 0 && askStore.count(askTarget(chatIdOnPage(page.route.id, page.params.id)).key) === 0) || disabled || hasLoadingAttachments)
 			return;
 
 		if (!chatFormRef?.checkModelSelected()) return;

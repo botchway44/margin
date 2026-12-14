@@ -17,6 +17,7 @@ export function chatIdOnPage(routeId: string | null, id: string | undefined): st
 	return routeId === ROUTES.CHAT && id ? id : undefined;
 }
 
-export function askTarget(chatId: string | undefined): AskTarget {
-	return chatId ? { key: chatId, openNewChat: false } : { key: NEW_CHAT_DRAFT_KEY, openNewChat: true };
+export function askTarget(chatId: string | undefined, routeId?: string | null): AskTarget {
+	// on the new-chat page already, opening it again would only add a history entry for every card
+	return chatId ? { key: chatId, openNewChat: false } : { key: NEW_CHAT_DRAFT_KEY, openNewChat: routeId !== ROUTES.START };
 }

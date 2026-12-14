@@ -10,4 +10,9 @@ describe('where an asked-about thing goes', () => {
 	it('anywhere else it goes to the new-chat composer and New chat opens', () => {
 		expect(askTarget(undefined)).toEqual({ key: NEW_CHAT_DRAFT_KEY, openNewChat: true });
 	});
+
+	it('already on the new-chat page, New chat is not opened again (it would add a history entry per card)', () => {
+		expect(askTarget(undefined, '/(chat)')).toEqual({ key: NEW_CHAT_DRAFT_KEY, openNewChat: false });
+		expect(askTarget(undefined, '/projects/[id]')).toEqual({ key: NEW_CHAT_DRAFT_KEY, openNewChat: true });
+	});
 });

@@ -11,6 +11,7 @@
 		isLoading?: boolean;
 		onStop?: () => void;
 		onSubmit?: () => void;
+		showAskList?: boolean;
 		singleRow?: boolean;
 		systemMode?: boolean;
 	}
@@ -21,6 +22,7 @@
 		isLoading = false,
 		onStop,
 		onSubmit,
+		showAskList = true,
 		singleRow = false,
 		systemMode = false
 	}: Props = $props();
@@ -41,6 +43,7 @@
 		{isLoading}
 		{onStop}
 		{onSubmit}
+		{showAskList}
 		{singleRow}
 		{systemMode}
 	/>

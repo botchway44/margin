@@ -16,7 +16,7 @@ import { logEvent } from './runlog';
 
 /** Adds the selected words as a card in the chat on screen (or the new chat's). Returns whether it was added. */
 export async function askAboutRange(range: AskRange): Promise<boolean> {
-	const target = askTarget(chatIdOnPage(page.route.id, page.params.id));
+	const target = askTarget(chatIdOnPage(page.route.id, page.params.id), page.route.id);
 	const result = askStore.add(target.key, itemFromRange(range, crypto.randomUUID()));
 
 	if (!result.ok) {
@@ -57,7 +57,7 @@ export function askAboutSelection(): false | undefined {
 
 /** The whole text file as one thing ("Ask about this file"): its words up to the quote cap, `cut` when it is longer. */
 export async function askAboutFile(file: { name: string; path: string; text: string; version?: string }): Promise<boolean> {
-	const target = askTarget(chatIdOnPage(page.route.id, page.params.id));
+	const target = askTarget(chatIdOnPage(page.route.id, page.params.id), page.route.id);
 	const result = askStore.add(target.key, itemFromFile(file, crypto.randomUUID()));
 
 	if (!result.ok) {
