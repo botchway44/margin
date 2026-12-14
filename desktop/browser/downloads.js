@@ -38,6 +38,15 @@ function hostOf(item, pageUrl) {
 /** A name that is safe to put in a log line: plain characters, clipped. The real name is the store's. */
 const logName = (raw) => String(raw ?? '').split(/[\\/]/).pop().replace(/[^A-Za-z0-9._() -]/g, '_').replace(/^\.+/, '').slice(0, 60) || '-';
 
+/**
+ * Who a download belongs to (the owner: "once a chat is opened, anything I do there goes into the same chat"). An agent action that causes it: the chat whose tool call
+ * made it. Otherwise (the person clicked): the chat that is open in the window. A hidden or scheduled tab, or no chat open (a new chat not started yet): nobody, and the
+ * file goes to the app's own folder, which no model can reach. Nothing carries over from an earlier chat.
+ */
+function chatFor({ driving = null, hidden = false, openChat = null } = {}) {
+	return driving ?? (hidden ? null : openChat) ?? null;
+}
+
 function createDownloads({ dataDir, saveTo, onLog = () => {}, freeBytes = freeOn, capBytes = CAP_FILE, maxAtOnce = MAX_AT_ONCE, randomName = () => crypto.randomBytes(8).toString('hex') }) {
 	const staging = path.join(dataDir, 'cache', 'downloads-in');
 	const notices = new Map(); // chat (or '') -> what was saved or refused, told in the next browser result
@@ -162,4 +171,4 @@ function createDownloads({ dataDir, saveTo, onLog = () => {}, freeBytes = freeOn
 	return { handle, take, settle, stagingDir: staging };
 }
 
-module.exports = { createDownloads, hostOf, CAP_FILE, MAX_AT_ONCE };
+module.exports = { chatFor, createDownloads, hostOf, CAP_FILE, MAX_AT_ONCE };

@@ -15,8 +15,8 @@
 	import { describeError } from '#lib/services/store-error.ts';
 	import { conversationsStore } from '#lib/stores/index.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import { type CapturedPage,readCapture } from '#lib/utils/annotate/browser-surface.ts';
 	import { WEB_REFUSAL_TEXT } from '#lib/utils/ask/web.ts';
-	import { readCapture, type CapturedPage } from '#lib/utils/annotate/browser-surface.ts';
 	import { parseLogins, signedInSitesLabel } from '#lib/utils/browser-logins.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
@@ -89,7 +89,7 @@
 			// the chat this panel belongs to: a download from the person's own tab here is that chat's (desktop/browser/downloads.js)
 			const chat = conversationsStore.activeConversation?.id;
 
-			return await bridge.run(action, chat ? { ...args, chat } : args);
+			return await bridge.run(action, { ...args, chat: chat ?? null });
 		} catch (error) {
 			const text = describeError(error);
 
@@ -282,6 +282,7 @@
 
 	onDestroy(() => {
 		if (frozen) void call('markupRelease'); // the panel closed or changed tab while frozen: the live view must not stay hidden
+
 		clearInterval(timer);
 		clearInterval(signInTimer);
 		cancelAnimationFrame(frame);
@@ -313,7 +314,7 @@
 		</div>
 
 		<div class="flex flex-wrap items-center justify-end gap-x-1 gap-y-1">
-			<Button aria-expanded={askOpen} aria-haspopup="menu" class="max-lg:min-h-11" data-testid="ask-browser" disabled={!canAsk} onclick={() => (askOpen = !askOpen)} bind:ref={askButton} size="sm" variant={askOpen ? 'secondary' : 'ghost'}><ChatCircleTextIcon aria-hidden="true" size={16} />Ask</Button>
+			<Button bind:ref={askButton} aria-expanded={askOpen} aria-haspopup="menu" class="max-lg:min-h-11" data-testid="ask-browser" disabled={!canAsk} onclick={() => (askOpen = !askOpen)} size="sm" variant={askOpen ? 'secondary' : 'ghost'}><ChatCircleTextIcon aria-hidden="true" size={16} />Ask</Button>
 
 			<span class="min-w-0 flex-1"></span>
 
@@ -366,7 +367,7 @@
 
 		{#if frozen}
 			{#key frozen.picture}
-				<AskBrowserFrozen bridge={{ run: call }} ondone={unfreeze} onchanged={() => { unfreeze(); askNote = WEB_REFUSAL_TEXT.changed; }} onpassword={() => (markNotice = LOCKED_TEXT)} picture={frozen.picture} startOn={frozen.startOn} tab={frozen.tab} />
+				<AskBrowserFrozen bridge={{ run: call }} onchanged={() => { unfreeze(); askNote = WEB_REFUSAL_TEXT.changed; }} ondone={unfreeze} onpassword={() => (markNotice = LOCKED_TEXT)} picture={frozen.picture} startOn={frozen.startOn} tab={frozen.tab} />
 			{/key}
 		{/if}
 	</div>

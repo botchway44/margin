@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import '../app.css';
 	import * as Tooltip from '@ggml-org/llama-ui/ui/tooltip';
 	import MarkUpHost from '#lib/components/app/annotate/MarkUpHost.svelte';
@@ -35,8 +34,8 @@
 	import { useDropImport } from '#lib/hooks/use-drop-import.svelte.ts';
 	import { usePwa } from '#lib/hooks/use-pwa.svelte.ts';
 	import { useSidebarReveal } from '#lib/hooks/use-sidebar-reveal.svelte.ts';
-	import { askWebWords } from '#lib/services/ask-browser.service.ts';
 	import { askAboutSelection } from '#lib/services/ask.service.ts';
+	import { askWebWords } from '#lib/services/ask-browser.service.ts';
 	import { pinWebPayload } from '#lib/services/pin-hand.service.ts';
 	import { RouterService } from '#lib/services/router.service.ts';
 	import { checkStoreBuild } from '#lib/services/store-stale.ts';
@@ -57,6 +56,7 @@
 	import { initStores } from '#lib/stores/init.ts';
 	import { navHistory } from '#lib/stores/nav-history.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { resolveTabTarget, resolveWindowCloseTab } from '#lib/utils/chat-tabs.ts';
 	import { hapticTap } from '#lib/utils/index.ts';
 	import { goto, syncLinkHistoryMode } from '#lib/utils/navigation.ts';
@@ -336,6 +336,13 @@
 		void deviceStore.systemTheme.isDark;
 
 		updateFavicon();
+	});
+
+	// the chat that is open: what the person does in the app browser (a download he starts) belongs to it; a new chat that is not started yet has none (desktop/browser/controller.js)
+	$effect(() => {
+		const chat = conversationsStore.activeConversation?.id ?? null;
+
+		void window.desktop?.browser?.run('openChat', { chat })?.catch(() => undefined);
 	});
 
 	// an installed app replaces history on link clicks too, see #lib/utils/navigation.ts

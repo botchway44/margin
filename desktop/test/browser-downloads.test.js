@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createDownloads, hostOf } = require('../browser/downloads');
+const { chatFor, createDownloads, hostOf } = require('../browser/downloads');
 
 const MB = 1024 * 1024;
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'dl-unit-'));
@@ -255,4 +255,13 @@ test('settle does not wait for a download of another chat, and gives up at the l
 	mine.finish();
 	await tick();
 	assert.equal(dl.take('chat-1').length, 1);
+});
+
+// the owner's rule: "once a chat is opened, anything I do there goes into the same chat unless I want to start a new chat"
+test('who a download belongs to: the chat whose tool call made it, else the chat that is open, never a hidden tab\'s guess', () => {
+	assert.equal(chatFor({ driving: 'chat-a', hidden: false, openChat: 'chat-b' }), 'chat-a'); // an agent action is its own chat's, whatever is open
+	assert.equal(chatFor({ driving: null, hidden: false, openChat: 'chat-b' }), 'chat-b'); // the person clicks: the chat open in the window
+	assert.equal(chatFor({ driving: null, hidden: false, openChat: null }), null); // no chat open (a new chat not started yet): the app folder
+	assert.equal(chatFor({ driving: null, hidden: true, openChat: 'chat-b' }), null); // a hidden or scheduled tab is nobody's
+	assert.equal(chatFor({ driving: 'chat-a', hidden: true, openChat: 'chat-b' }), 'chat-a');
 });

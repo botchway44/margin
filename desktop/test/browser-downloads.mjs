@@ -103,6 +103,29 @@ try {
 	for (let i = 0; i < 40 && !fs.existsSync(path.join(DATA, 'browser-downloads', 'report.csv')); i++) await new Promise((r2) => setTimeout(r2, 250));
 	check('a tab no chat drove saves into the app folder the model cannot reach', fs.existsSync(path.join(DATA, 'browser-downloads', 'report.csv')));
 
+	// ---- the owner's rule: once a chat is open, what the person does there is that chat's (a download the PERSON starts is not an agent action) ----
+	const person = (url) => app.evaluate(({ webContents }, [b, u]) => webContents.getAllWebContents().find((w) => w.getURL().startsWith(b)).downloadURL(u), [base, base + url]);
+	const waitFor = async (file) => { for (let i = 0; i < 40 && !fs.existsSync(file); i++) await new Promise((q) => setTimeout(q, 250)); return fs.existsSync(file); };
+	const C = 'chat-c', D = 'chat-d', E = 'chat-e';
+	await run('snapshot', { tab, chat: A, report: true }); // chat A's agent drove this tab last
+	await run('openChat', { chat: C }); // then the person opened chat C
+	await person('/csv');
+	check('1: a download the person starts goes to the chat that is open, not the chat that drove the tab last', await waitFor(path.join(chatDl(C), 'report.csv')));
+	await run('openChat', { chat: D });
+	r = await click('Download csv', A);
+	check('2: a download an agent action causes belongs to the chat whose call made it, whatever is open', r.downloads?.[0]?.ok === true && fs.existsSync(path.join(chatDl(A), 'report (3).csv')) && !fs.existsSync(path.join(chatDl(D), 'report.csv')), JSON.stringify(r.downloads));
+	await run('openChat', { chat: null }); // a new chat that is not started yet
+	const before = fs.readdirSync(path.join(DATA, 'browser-downloads')).length;
+	await person('/csv');
+	check('3/4: with no chat open, nothing of the earlier chats carries over: the app folder', await (async () => { for (let i = 0; i < 40 && fs.readdirSync(path.join(DATA, 'browser-downloads')).length === before; i++) await new Promise((q) => setTimeout(q, 250)); return fs.readdirSync(path.join(DATA, 'browser-downloads')).length > before; })());
+	await run('openChat', { chat: E });
+	const hidden = await run('open', { url: base + '/', hidden: true });
+	await app.evaluate(({ webContents }, [b, u]) => webContents.getAllWebContents().filter((w) => w.getURL().startsWith(b)).pop().downloadURL(u), [base, base + '/csv']);
+	await new Promise((q) => setTimeout(q, 2000));
+	check('3: a hidden (scheduled) tab is nobody\'s, even with a chat open', !fs.existsSync(chatDl(E)) || ls(chatDl(E)).length === 0, ls(chatDl(E)).join(','));
+	await run('close', { tab: hidden.tab });
+	await run('openChat', { chat: null });
+
 	const log = (await lines()).filter((l) => l.startsWith('download '));
 	check('one log line per download, with no query string, token or address', log.length >= 10 && log.every((l) => /^download chat=\S+ host=\S+ name=.+ bytes=\d+ type=.+ outcome=\S+$/.test(l) && !/\?|zzz|secret|https?:/.test(l)), log.join('\n'));
 	check('the sources file records the host', JSON.parse(fs.readFileSync(path.join(chatDl(A), '.sources.jsonl'), 'utf8').split('\n')[0]).host.startsWith('127.0.0.1'));
