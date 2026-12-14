@@ -62,13 +62,13 @@ try {
 
 		await box.click();
 		await box.fill(`direct ${width}`);
-		const send = page.getByRole('button', { name: 'Send' });
+		const send = page.locator('button[type=submit]');
 
 		await send.waitFor({ timeout: 10000 });
 		await page.waitForTimeout(1500);
 		check(`${width}: a chat opened directly on a router can send (Send is enabled)`, await send.isEnabled());
 		check(`${width}: no horizontal overflow`, await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
-		await send.click();
+		if (await send.isEnabled()) await send.click();
 		const sent = await (async () => { for (let t = 0; t < 15000; t += 250) { if (requests.some((r) => JSON.stringify(r.messages).includes(`direct ${width}`))) return true; await page.waitForTimeout(250); } return false; })();
 
 		check(`${width}: the message reached the model`, sent);
