@@ -168,7 +168,14 @@ try {
 	store.kill('SIGKILL');
 	fs.rmSync(tmp, { recursive: true, force: true });
 }
-const portsFree = await Promise.all([UI_PORT, STORE_PORT].map((p) => new Promise((r) => net.connect(p, '127.0.0.1').on('connect', function () { this.destroy(); r(false); }).on('error', () => r(true)))));
+const isFree = (p) => new Promise((r) => net.connect(p, '127.0.0.1').on('connect', function () { this.destroy(); r(false); }).on('error', () => r(true)));
+let portsFree = [false];
+
+// SIGKILL is asked, not instant: give the system up to 5 s to release the ports (a process that really stayed up still fails this)
+for (let i = 0; i < 50 && !portsFree.every(Boolean); i++) {
+	portsFree = await Promise.all([UI_PORT, STORE_PORT].map(isFree));
+	if (!portsFree.every(Boolean)) await new Promise((r) => setTimeout(r, 100));
+}
 
 check('the spec stopped everything it started (its ports are free)', portsFree.every(Boolean));
 console.log(`${results.filter(Boolean).length}/${results.length} checks passed`);
