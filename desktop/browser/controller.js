@@ -15,6 +15,7 @@ const { spawn } = require('node:child_process');
 const logins = require('./logins');
 const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText } = require('./host-guard');
 const { pinWordsOf } = require('./pin-words');
+const { createDownloads } = require('./downloads');
 const dns = require('node:dns').promises;
 const fs = require('node:fs');
 const net = require('node:net');
@@ -138,7 +139,13 @@ async function urlAllowed(raw) {
 
 // ---- the controller ----------------------------------------------------------------------------------
 
-function createBrowserController({ parent = () => null, onLog = () => {}, onWantPanel = () => {}, onPinWords = () => {}, sessionFor = null } = {}) {
+/**
+ * `dataDir` + `saveDownload(chat, body)`: where downloads are staged and how the store is asked to keep them (browser/downloads.js). Without them a download is cancelled.
+ * `network` is for tests only: `{ allow(url), proxy: false }` replaces the public-internet check and the egress proxy so a spec can serve pages from a local fake server.
+ */
+function createBrowserController({ parent = () => null, onLog = () => {}, onWantPanel = () => {}, onPinWords = () => {}, sessionFor = null, dataDir = null, saveDownload = null, network = null } = {}) {
+	const downloads = dataDir && saveDownload ? createDownloads({ dataDir, saveTo: saveDownload, onLog }) : null;
+	const canReach = network?.allow ?? urlAllowed;
 	let win = null;
 	let bar = null;
 	const tabs = new Map(); // id -> { id, view }
@@ -184,7 +191,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 	function guardSession() {
 		if (!guarded) {
-			guarded = startProxy().then(installGuards);
+			guarded = (network?.proxy === false ? Promise.resolve() : startProxy()).then(installGuards);
 			guarded.catch(() => (guarded = null)); // try again next time
 		}
 
@@ -195,13 +202,19 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		const s = ses();
 
 		s.webRequest.onBeforeRequest(async (details, callback) => {
-			const allowed = await urlAllowed(details.url);
+			const allowed = await canReach(details.url);
 
 			if (!allowed) onLog(`blocked ${details.url}`);
 			callback({ cancel: !allowed });
 		});
 		s.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
-		s.on('will-download', (event) => event.preventDefault());
+		// every download is saved (browser/downloads.js), to the chat that last drove the tab; with no store to hand it to, it is cancelled
+		s.on('will-download', (event, item, wc) => {
+			if (!downloads) return event.preventDefault();
+			const owner = [...tabs.values()].find((t) => t.view.webContents === wc);
+
+			downloads.handle(item, { chat: owner?.chat ?? null, pageUrl: wc && !wc.isDestroyed() ? wc.getURL() : '' });
+		});
 	}
 
 	function state() {
@@ -408,7 +421,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (stage.contentView.children.length === 0) stage.close();
 	}
 
-	function addTab({ background = false, hidden = false } = {}) {
+	function addTab({ background = false, hidden = false, chat = null } = {}) {
 		if (tabs.size >= MAX_TABS) throw new Error(`${MAX_TABS} tabs are open: close some first`);
 		if (!hidden) ensureWindow(); // a job's tab needs no window: it must not pop one up
 		if (!hidden) onWantPanel(); // and the person's page belongs in the side panel: open it there
@@ -421,7 +434,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		wc.setWindowOpenHandler(({ url }) => {
 			if (paused || hidden || Date.now() - lastPopup < 1000) return { action: 'deny' }; // (a job's tab opens no popups)
 			lastPopup = Date.now();
-			urlAllowed(url).then((ok) => ok && openUrl(url, { background: true }).catch(() => {}));
+			const opener = tabs.get(id)?.chat ?? null; // a page it opened belongs to the same chat
+
+			canReach(url).then((ok) => ok && openUrl(url, { background: true, chat: opener }).catch(() => {}));
 
 			return { action: 'deny' };
 		});
@@ -431,7 +446,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			const add = (item) => menu.append(new MenuItem(item));
 
 			if (params.linkURL) {
-				add({ label: 'Open Link in New Tab', click: () => urlAllowed(params.linkURL).then((ok) => ok && openUrl(params.linkURL).catch(() => {})) });
+				add({ label: 'Open Link in New Tab', click: () => canReach(params.linkURL).then((ok) => ok && openUrl(params.linkURL).catch(() => {})) });
 				add({ label: 'Open Link in Default Browser', click: () => /^https?:/.test(params.linkURL) && shell.openExternal(params.linkURL) });
 				add({ label: 'Copy Link Address', click: () => clipboard.writeText(params.linkURL) });
 				add({ type: 'separator' });
@@ -455,7 +470,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			menu.popup({ window: win });
 		});
 		for (const event of ['page-title-updated', 'did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading']) wc.on(event, push);
-		tabs.set(id, { id, view, hidden });
+		tabs.set(id, { id, view, hidden, chat }); // `chat`: the chat that last drove this tab, which a download from it belongs to (browser/downloads.js)
 		if (hidden) {
 			stageWindow().contentView.addChildView(view);
 			view.setBounds({ x: 0, y: 0, ...STAGE });
@@ -512,13 +527,13 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		return { url: wc.getURL(), title: wc.getTitle() };
 	}
 
-	async function openUrl(url, { background = false, hidden = false } = {}) {
-		if (!(await urlAllowed(url))) throw new Error(`blocked: ${url} is not a public web address (localhost, the local network and file: are not allowed here)`);
+	async function openUrl(url, { background = false, hidden = false, chat = null } = {}) {
+		if (!(await canReach(url))) throw new Error(`blocked: ${url} is not a public web address (localhost, the local network and file: are not allowed here)`);
 		await guardSession();
 		// a page opened while another is showing loads behind it and swaps in once it has loaded: showing it at once
 		// puts a blank page over the one you were reading, and closing it again swaps back (it reads as a flicker)
 		const swapWhenLoaded = !background && !hidden && Boolean(active && tabs.get(active));
-		const id = addTab({ background: background || swapWhenLoaded, hidden });
+		const id = addTab({ background: background || swapWhenLoaded, hidden, chat });
 		const wc = tabs.get(id).view.webContents;
 		let status = null;
 
@@ -669,8 +684,16 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		return { ok: true };
 	}
 
+	/** The chat a call came from (the page sends it with every call), or null. An id the store would not accept is no chat. */
+	const chatOf = (args) => (typeof args.chat === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(args.chat) ? args.chat : null);
+
+	// what a chat's model is told about downloads: only for a call it made (`report`), and a click is given a moment to start one
+	const QUIET = new Set(['logins', 'signout', 'signout-all', 'dock', 'undock', 'markupCapture', 'marksContext', 'markupRelease', 'tabs', 'show-tab', 'snapshot', 'screenshot', 'scroll', 'close']);
+	const DOWNLOAD_WAIT_MS = Number(process.env.LLAMA_BROWSER_DOWNLOAD_WAIT_MS) || 20_000; // (the env override is for the test)
+
 	async function run(action, args = {}) {
 		let timer;
+		const startedAt = Date.now();
 		const limit = new Promise((resolve) => {
 			timer = setTimeout(() => {
 				const wc = tabs.get(Number(args.tab))?.view.webContents;
@@ -683,12 +706,19 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 				resolve({ ok: false, error: `${action} took more than ${ACTION_TIMEOUT_MS / 1000} seconds (the page may be stuck): its tab was closed` });
 			}, ACTION_TIMEOUT_MS);
 		});
+		let result;
 
 		try {
-			return await Promise.race([act(action, args), limit]);
+			result = await Promise.race([act(action, args), limit]);
 		} finally {
 			clearTimeout(timer);
 		}
+		const chat = chatOf(args);
+
+		if (!downloads || !chat || args.report !== true) return result;
+		const told = QUIET.has(action) ? downloads.take(chat) : await downloads.settle(chat, startedAt, { maxMs: DOWNLOAD_WAIT_MS });
+
+		return told.length ? { ...result, downloads: told } : result;
 	}
 
 	async function act(action, args) {
@@ -700,6 +730,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 			dock = { x: n(args.x), y: n(args.y), width: Math.max(50, n(args.width)), height: Math.max(50, n(args.height)) };
 			docks += 1;
+			if (active && tabs.get(active) && chatOf(args)) tabs.get(active).chat = chatOf(args); // the person's tab in this chat's panel belongs to this chat
 			placeActive();
 			watchDock();
 
@@ -720,9 +751,11 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			// the person typed an address in the side panel: load it in the tab they are looking at
 			const url = String(args.url ?? '');
 
-			if (!(await urlAllowed(url))) return { ok: false, error: 'only public web addresses open here' };
-			if (!active || !tabs.get(active)) return { ok: true, ...(await openUrl(url)) };
+			if (!(await canReach(url))) return { ok: false, error: 'only public web addresses open here' };
+			if (!active || !tabs.get(active)) return { ok: true, ...(await openUrl(url, { chat: chatOf(args) })) };
 			const wc = tabs.get(active).view.webContents;
+
+			if (chatOf(args)) tabs.get(active).chat = chatOf(args);
 
 			await wc.loadURL(url).catch(() => {});
 
@@ -732,6 +765,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			const wc = active && tabs.get(active)?.view.webContents;
 
 			if (!wc) return { ok: false, error: 'no page is open' };
+			if (chatOf(args)) tabs.get(active).chat = chatOf(args);
 			if (args.to === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
 			else if (args.to === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
 			else if (args.to === 'reload') wc.reload();
@@ -740,6 +774,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		}
 		if (action === 'show-tab') {
 			if (!tabs.get(Number(args.tab))) return { ok: false, error: 'no such tab' };
+			if (chatOf(args)) tabs.get(Number(args.tab)).chat = chatOf(args);
 			showTab(Number(args.tab));
 
 			return { ok: true };
@@ -756,11 +791,13 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		}
 		try {
 			// approved for one site and the page ended up on another (a redirect): the tab is closed and nothing of it is handed back
-			if (action === 'open') return guardOpen(await openUrl(String(args.url), { hidden: args.hidden === true }), args.expectHost, closeTab);
+			if (action === 'open') return guardOpen(await openUrl(String(args.url), { hidden: args.hidden === true, chat: chatOf(args) }), args.expectHost, closeTab);
 			const wc = tab(args.tab);
 
 			// a call approved for one site never acts on another: the tab may have moved since the card was shown
 			if (action !== 'close' && movedAway(wc.getURL(), args.expectHost)) return { ok: false, error: movedText(wc.getURL(), args.expectHost) };
+
+			if (chatOf(args)) tabs.get(Number(args.tab)).chat = chatOf(args); // an accepted call: this chat drives the tab now, so a download from it is this chat's
 
 			const check = () => guardInput(wc, args.expectHost);
 			// what was read counts only if the page is STILL on the approved site once it settled; an act that took the page elsewhere shows nothing of it
@@ -855,7 +892,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			if (!url) return;
 			await guardSession();
 			if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = `https://${url}`;
-			if (!(await urlAllowed(url))) return onLog(`address bar refused ${url}`);
+			if (!(await canReach(url))) return onLog(`address bar refused ${url}`);
 			if (active) tabs.get(active).view.webContents.loadURL(url).catch(() => {});
 			else openUrl(url).catch(() => {});
 		},
