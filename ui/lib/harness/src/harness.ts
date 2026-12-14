@@ -320,7 +320,7 @@ async function* run(
         let lastUpdate: string | undefined;
         // told to stop when the call times out; the run's signal still reaches it too
         const callController = new AbortController();
-        const callSignal = signal ? AbortSignal.any([signal, callController.signal]) : callController.signal;
+        const callSignal = callController.signal;
 
         const limit = toolTimeoutMs(toolCall);
         const notify = () => {
@@ -340,8 +340,13 @@ async function* run(
           notify();
         };
 
+        // the run's abort reaches the call through its own controller (AbortSignal.any needs Safari 17.4)
+        const forwardAbort = () => callController.abort(signal?.reason);
+
         startClock();
         signal?.addEventListener("abort", onAbort, { once: true });
+        signal?.addEventListener("abort", forwardAbort, { once: true });
+        if (signal?.aborted) forwardAbort();
 
         const execution = Promise.resolve()
           .then(() =>
@@ -394,10 +399,19 @@ async function* run(
           finished = true;
           clearTimeout(timer);
           signal?.removeEventListener("abort", onAbort);
+          signal?.removeEventListener("abort", forwardAbort);
         }
 
-        // a tool that returns in the same breath as the abort has finished: give its result a few ticks to land
-        for (let tick = 0; tick < 10 && !settled && signal?.aborted; tick++) await Promise.resolve();
+        // a tool that returns in the same breath as the abort has finished: give its result one macrotask to land
+        if (!settled && signal?.aborted) {
+          let tick: ReturnType<typeof setTimeout> | undefined;
+
+          await Promise.race([
+            execution.catch(() => {}),
+            new Promise<void>((resolve) => (tick = setTimeout(resolve, 0))),
+          ]);
+          clearTimeout(tick);
+        }
 
         if (!settled && (stopped === "aborted" || signal?.aborted)) {
           yield* closeCalls(toolCalls.slice(i), lastUpdate);

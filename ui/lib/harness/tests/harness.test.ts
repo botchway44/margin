@@ -404,6 +404,123 @@ describe("createHarness", () => {
     }
   });
 
+  it("works where AbortSignal.any does not exist", async () => {
+    const original = AbortSignal.any;
+
+    // @ts-expect-error older browsers (Safari before 17.4) have no AbortSignal.any
+    delete AbortSignal.any;
+
+    try {
+      const controller = new AbortController();
+      const added: string[] = [];
+      const removed: string[] = [];
+      const add = controller.signal.addEventListener.bind(controller.signal);
+      const remove = controller.signal.removeEventListener.bind(controller.signal);
+
+      controller.signal.addEventListener = ((type: string, ...rest: [never]) => {
+        added.push(type);
+        add(type, ...rest);
+      }) as typeof add;
+      controller.signal.removeEventListener = ((type: string, ...rest: [never]) => {
+        removed.push(type);
+        remove(type, ...rest);
+      }) as typeof remove;
+
+      // 1. the tool runs, and the run's abort reaches it
+      const seen: AbortSignal[] = [];
+      const first = scriptedClient([[callEvent("read")], []]);
+      const ran = await collect(
+        first.client,
+        [
+          tool("read", async (_call, context) => {
+            seen.push(context.signal as AbortSignal);
+
+            return { content: "ok" };
+          }),
+        ],
+        undefined,
+        controller.signal,
+      );
+
+      expect(results(ran)).toMatchObject([{ result: { content: "ok" } }]);
+      expect(added.length).toBe(removed.length); // no listener is left on the run signal
+
+      const second = scriptedClient([[callEvent("hang")], []]);
+      const stopped = collect(
+        second.client,
+        [
+          tool("hang", (_call, context) => {
+            seen.push(context.signal as AbortSignal);
+            setTimeout(() => controller.abort(), 5);
+
+            return new Promise<ToolResult>(() => {});
+          }),
+        ],
+        undefined,
+        controller.signal,
+      );
+
+      expect(last(await stopped)).toMatchObject({ reason: "aborted" });
+      expect(seen[1].aborted).toBe(true);
+
+      // 2. a timeout aborts only the call's own signal
+      const runSignal = new AbortController();
+      const third = scriptedClient([[callEvent("hang")], []]);
+
+      await collect(
+        third.client,
+        [
+          tool("hang", (_call, context) => {
+            seen.push(context.signal as AbortSignal);
+
+            return new Promise<ToolResult>(() => {});
+          }),
+        ],
+        { toolTimeoutMs: () => 20 },
+        runSignal.signal,
+      );
+      expect(seen[2].aborted).toBe(true);
+      expect(runSignal.signal.aborted).toBe(false);
+
+      // 3. a run signal that is already aborted ends the run without running the tool
+      const already = AbortSignal.abort();
+      const fourth = scriptedClient([[callEvent("read")], []]);
+      const calls: string[] = [];
+      const ended = await collect(
+        fourth.client,
+        [tool("read", async () => (calls.push("read"), { content: "x" }))],
+        undefined,
+        already,
+      );
+
+      expect(calls).toEqual([]);
+      expect(last(ended)).toMatchObject({ reason: "aborted" });
+    } finally {
+      AbortSignal.any = original;
+    }
+  });
+
+  it("keeps the result of a tool that finishes many awaits after the abort", async () => {
+    const controller = new AbortController();
+    const { client } = scriptedClient([[callEvent("slowish")], []]);
+    const events = await collect(
+      client,
+      [
+        tool("slowish", async () => {
+          controller.abort();
+
+          for (let i = 0; i < 25; i++) await Promise.resolve();
+
+          return { content: "finished anyway" };
+        }),
+      ],
+      undefined,
+      controller.signal,
+    );
+
+    expect(results(events)).toMatchObject([{ result: { content: "finished anyway" }, skipped: false }]);
+  });
+
   it("gives a tool the limit its name is given", async () => {
     const limits: string[] = [];
     const { client } = scriptedClient([[callEvent("read")], []]);
