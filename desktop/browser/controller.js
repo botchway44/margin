@@ -15,7 +15,7 @@ const { spawn } = require('node:child_process');
 const logins = require('./logins');
 const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText } = require('./host-guard');
 const { pinWordsOf } = require('./pin-words');
-const { createAsk } = require('./ask');
+const { createAsk, pictureCssSize } = require('./ask');
 const dns = require('node:dns').promises;
 const fs = require('node:fs');
 const net = require('node:net');
@@ -649,8 +649,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		const here = await script(wc, 'context', { origin: 'viewport', marks: [] }); // asked after the picture: a password box that appeared meanwhile still wins
 
 		if (here.password) return { ok: false, password: true };
-		const cssWidth = mode === 'page' ? shot.css.width : probe.width;
-		const cssHeight = mode === 'page' ? shot.css.height : probe.height;
+		const { width: cssWidth, height: cssHeight } = pictureCssSize({ mode, probe, shot }); // from the picture itself: a window taller than the screen shows less than innerHeight
 
 		frozen = true;
 		tabs.get(id)?.view.setVisible(false);

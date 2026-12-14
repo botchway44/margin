@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createAsk } = require('../browser/ask');
+const { createAsk, pictureCssSize } = require('../browser/ask');
 
 /** A fake tab: the address and title the BROWSER knows, and a page script that answers like page_script.js (and may lie about its own address and title). */
 function tab({ password = false, selection = '', url = 'https://example.test/report', title = 'Quarterly report', focused = false, fail = false } = {}) {
@@ -140,4 +140,13 @@ test('ask.js never takes a picture of the screen', () => {
 	const source = fs.readFileSync(path.resolve(__dirname, '../browser/ask.js'), 'utf8');
 
 	assert.ok(!/desktopCapturer|screencapture/.test(source));
+});
+
+test('a viewport picture that shows less than the page innerHeight is measured from the picture, so a box lands on the same part of the page', () => {
+	// 2x display: the picture is 766 x 848 device pixels, but the page says innerHeight 588 (the window is taller than the screen)
+	assert.deepEqual(pictureCssSize({ mode: 'viewport', probe: { width: 383, height: 588 }, shot: { width: 766, height: 848 } }), { width: 383, height: 424 });
+	// the same window fully shown: the picture is the whole viewport
+	assert.deepEqual(pictureCssSize({ mode: 'viewport', probe: { width: 383, height: 588 }, shot: { width: 766, height: 1176 } }), { width: 383, height: 588 });
+	// a whole-page capture is drawn at scale 1 from a clip: its size is the clip
+	assert.deepEqual(pictureCssSize({ mode: 'page', probe: { width: 800, height: 600 }, shot: { css: { width: 800, height: 3000 }, width: 800, height: 3000 } }), { width: 800, height: 3000 });
 });

@@ -70,6 +70,38 @@ const loginEval = (js) => inView(onLogin, 'return wc.executeJavaScript(a[0]);', 
 /** select every word of an element of the live page, as a person dragging over it would */
 const selectOnPage = (sel) => pageEval(`(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector(${JSON.stringify(sel)})); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return s.toString(); })()`);
 
+/**
+ * Right-click on a live page with `selectionText` selected. The system menu cannot be driven, so the page's real `context-menu` handler is run with the event, Menu.popup
+ * is replaced by a recorder for that one call, and the menu it built is read (and its Ask item pressed when `click` is true). Gives { built, labels }.
+ */
+async function rightClickOn(match, selectionText, click) {
+	await app.evaluate(({ Menu }) => {
+		globalThis.__askReal = Menu.prototype.popup;
+		globalThis.__askBuilt = null;
+		Menu.prototype.popup = function () { globalThis.__askBuilt = this; };
+	});
+	try {
+		await inView(match, 'wc.emit("context-menu", {}, { selectionText: a[0], x: 5, y: 5, mediaType: "none", linkURL: "", isEditable: false }); return 1;', selectionText);
+		for (let i = 0; i < 60; i++) {
+			if (await app.evaluate(() => globalThis.__askBuilt !== null)) break;
+			await new Promise((r) => setTimeout(r, 50));
+		}
+
+		return await app.evaluate((_, press) => {
+			const built = globalThis.__askBuilt;
+
+			if (!built) return { built: false, labels: [] };
+			const item = built.items.find((i) => i.label === 'Ask About Selected Words');
+
+			if (press && item) item.click();
+
+			return { built: true, labels: built.items.map((i) => i.label) };
+		}, click);
+	} finally {
+		await app.evaluate(({ Menu }) => { Menu.prototype.popup = globalThis.__askReal; });
+	}
+}
+
 try {
 	const page = await app.firstWindow();
 	await page.waitForURL(UI_RE, { timeout: 60000 });
@@ -103,8 +135,15 @@ try {
 		await page.keyboard.press('Escape');
 		await noComment();
 	};
-	/** where something of the live page sits, as fractions of the page's CSS size (the frozen picture is that page) */
-	const fractions = (sel) => pageEval(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { l: r.left / innerWidth, t: r.top / innerHeight, r: r.right / innerWidth, b: r.bottom / innerHeight }; })()`);
+	/**
+	 * Where something of the live page sits, as fractions of the frozen PICTURE. The picture is what the window really showed: when the window is taller than the
+	 * screen it is shorter than the page's innerHeight, so the fractions come from the picture's own size (its width is the page's innerWidth, at the display's scale).
+	 */
+	const fractions = async (sel) => {
+		const nat = await panel.getByTestId('ask-picture-img').evaluate((i) => ({ h: i.naturalHeight, w: i.naturalWidth }));
+
+		return pageEval(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); const k = ${nat.w} / innerWidth; return { l: r.left * k / ${nat.w}, t: r.top * k / ${nat.h}, r: r.right * k / ${nat.w}, b: r.bottom * k / ${nat.h} }; })()`);
+	};
 	const openAsk = async (row) => {
 		await panel.getByTestId('ask-browser').click();
 		await panel.getByTestId('ask-menu').waitFor({ timeout: 5000 });
@@ -112,7 +151,7 @@ try {
 	};
 	const edit = (label) => app.evaluate(({ Menu }, l) => Menu.getApplicationMenu().items.find((i) => i.label === 'Edit').submenu.items.find((i) => i.label === l).click(), label);
 
-	for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844]]) {
+	for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844]].filter(([w]) => !process.env.ASK_ONLY || process.env.ASK_ONLY.split(',').includes(String(w)))) {
 		const touch = width <= 768;
 		const calledBefore = completions.length;
 		const conv = await seed(String(width));
@@ -175,21 +214,8 @@ try {
 		// ---- 2. the right-click item: the browser process's own copy of the selection. The system menu cannot be driven, so the real handler is run with the event
 		// and the menu it builds is read (Menu.popup is replaced by a recorder for this one call).
 		await selectOnPage('#bad');
-		const rightClick = (selectionText) => inView(onPage, `
-			const { Menu } = require('electron');
-			const real = Menu.prototype.popup;
-			let built = null;
-			Menu.prototype.popup = function () { built = this; };
-			try {
-				wc.emit('context-menu', {}, { selectionText: a[0], x: 5, y: 5, mediaType: 'none', linkURL: '', isEditable: false });
-				for (let i = 0; i < 60 && !built; i++) await new Promise((r) => setTimeout(r, 50));
-			} finally { Menu.prototype.popup = real; }
-			if (!built) return { built: false };
-			const labels = built.items.map((i) => i.label);
-			const item = built.items.find((i) => i.label === 'Ask About Selected Words');
-			if (a[1] && item) item.click();
-			return { built: true, labels };`, selectionText, true);
-		const menu = await rightClick(HOSTILE);
+		const rightClick = (match, selectionText, click) => rightClickOn(match, selectionText, click);
+		const menu = await rightClick(onPage, HOSTILE, true);
 		await waitCards(2);
 		await commentOn('can I trust this');
 		check(`${width}: the right-click menu has Ask About Selected Words beside Pin Selected Words (${(menu.labels ?? []).filter(Boolean).join(' | ')})`, menu.built === true && menu.labels.includes('Ask About Selected Words') && menu.labels.includes('Pin Selected Words') && menu.labels.indexOf('Ask About Selected Words') === menu.labels.indexOf('Pin Selected Words') + 1);
@@ -199,18 +225,15 @@ try {
 		await selectOnPage('#link');
 		await inView(onPage, 'wc.focus();');
 		await page.waitForTimeout(400);
-		const focused = await inView(onPage, 'return wc.isFocused();');
+		// the harness's windows are off screen and never activated (test-mode.js), so Electron never reports the live view as focused; the routing is the real code, with
+		// `isFocused` answering what it would on a person's screen (the real OS focus is the one thing this run cannot show)
+		const reallyFocused = await inView(onPage, 'return wc.isFocused();');
+		await inView(onPage, 'wc.isFocused = () => true; return 1;');
 		await edit('Ask About Selection');
-		const viaKey = focused === true;
-		if (viaKey) {
-			await waitCards(3);
-			await skipComment();
-			check(`${width}: Shift+Cmd+A with the live page focused asked the PAGE: card 3 is "${LINK}", not the chat's selection`, (await lines())[2] === `“${LINK}”`);
-		} else {
-			blocked.push(`${width}: the live page could not take focus in this harness, so the focused-page route of the key was not driven`);
-			console.log(`BLOCKED ${width}: wc.isFocused() stayed false`);
-			await waitCards(2);
-		}
+		await inView(onPage, 'delete wc.isFocused; return 1;');
+		await waitCards(3);
+		await skipComment();
+		check(`${width}: Shift+Cmd+A with the live page focused asked the PAGE: card 3 is "${LINK}", not the chat's selection${reallyFocused ? '' : ' (focus reported by the routing, not the OS: off-screen harness)'}`, (await lines())[2] === `“${LINK}”`);
 		// with the chat page focused instead the same menu item uses the chat's own selection: there is none, so nothing is added
 		await page.bringToFront();
 		await page.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => {});
@@ -234,6 +257,7 @@ try {
 		const frozenFractions = totalF ?? (await (async () => { await panel.getByTestId('ask-browser-done').click(); return null; })());
 		check(`${width}: the page's own fractions were readable while it was frozen`, frozenFractions !== null);
 		const pic = await panel.getByTestId('ask-picture-img').boundingBox();
+		if (process.env.ASK_DEBUG) console.log('area debug', JSON.stringify({ pic, area, frozenBox, totalF, view: await pageEval('({ w: innerWidth, h: innerHeight, h1: document.getElementById("t").getBoundingClientRect().toJSON(), tot: document.getElementById("total").getBoundingClientRect().toJSON() })'), nat: await panel.getByTestId('ask-picture-img').evaluate((i) => [i.naturalWidth, i.naturalHeight]) }));
 		const inset = 0.004;
 		await page.mouse.move(pic.x + pic.width * (totalF.l + inset), pic.y + pic.height * (totalF.t + inset));
 		await page.mouse.down();
@@ -242,7 +266,7 @@ try {
 		await page.mouse.up();
 		await waitCards(nCards + 1);
 		await commentOn('is this box right');
-		check(`${width}: the area made card ${nCards + 1} with the page's words under the box: exactly "${TOTAL}", as a picture too`, (await lines())[nCards] === `“${TOTAL}”` && (await labels())[nCards] === 'Quarterly report' && (await page.getByTestId('ask-marker-box').count()) === 1);
+		check(`${width}: the area made card ${nCards + 1} with the page's words under the box: exactly "${TOTAL}" (got ${JSON.stringify((await lines())[nCards])}), as a picture too`, (await lines())[nCards] === `“${TOTAL}”` && (await labels())[nCards] === 'Quarterly report' && (await page.getByTestId('ask-marker-box').count()) === 1);
 		await page.screenshot({ path: path.join(SHOTS, `ask-browser-${width}-area.png`) });
 		check(`${width}: no horizontal overflow on the page (${await overflow()}px)`, (await overflow()) <= 0);
 
@@ -328,18 +352,62 @@ try {
 			const ctx = await page.evaluate((t) => window.desktop.browser.run('marksContext', { tab: t, origin: 'viewport', marks: [{ id: 'a', kind: 'point', x: 30, y: 40 }], max: 4000 }), loginTab);
 			const sel = await page.evaluate(() => window.desktop.browser.run('askSelection'));
 			check('1440: the desktop app itself gives no picture, no words and no selection from a password page', direct.password === true && !direct.png && ctx.password === true && ctx.marks.length === 0 && ctx.selection === '' && sel.ok === false && sel.reason === 'password' && !JSON.stringify([direct, ctx, sel]).includes('Welcome back') && !JSON.stringify(sel).includes('"text"'));
-			const loginMenu = await inView(onLogin, `
-				const { Menu } = require('electron');
-				const real = Menu.prototype.popup;
-				let built = null;
-				Menu.prototype.popup = function () { built = this; };
-				try { wc.emit('context-menu', {}, { selectionText: 'Welcome back', x: 5, y: 5, mediaType: 'none', linkURL: '', isEditable: false }); for (let i = 0; i < 40 && !built; i++) await new Promise((r) => setTimeout(r, 50)); } finally { Menu.prototype.popup = real; }
-				return { built: Boolean(built), labels: built ? built.items.map((i) => i.label) : [] };`);
+			const loginMenu = await rightClickOn(onLogin, 'Welcome back', false);
 			check('1440: the right-click menu of a password page has no Ask item (and the menu itself still opens)', loginMenu.built === true && !loginMenu.labels.includes('Ask About Selected Words'));
 			check('1440: the page is still visible (nothing was frozen)', (await inView(onLogin, 'return v.getVisible ? v.getVisible() : null;')) === true);
 			await page.screenshot({ path: path.join(SHOTS, 'ask-browser-1440-password.png') });
 		}
 		check(`${width}: no horizontal overflow at the end (${await overflow()}px)`, (await overflow()) <= 0);
+	}
+	// ---- 390: a phone has no side panel; the cards made at 1440 still show, scroll sideways and open as a sheet
+	{
+		const conv = await seed('phone');
+		await setViewport(app, page, 1440, 900, 600);
+		await page.evaluate((hash) => { location.hash = hash; location.reload(); }, `#/chat/${conv}`);
+		await page.getByText('Thanks, tell me what to look at.').first().waitFor({ timeout: 60000 });
+		await page.waitForTimeout(1200);
+		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
+		await panel.getByRole('tab', { name: 'Browser' }).click();
+		await panel.getByTestId('live-browser').waitFor({ timeout: 10000 });
+		await page.evaluate(() => window.desktop.browser.run('open', { url: 'about:blank' }));
+		await page.waitForTimeout(2500);
+		await inView('c.webContents.getURL() === "about:blank"', 'wc.session.webRequest.onBeforeRequest(null); await wc.session.setProxy({ mode: "direct" }); await wc.loadURL(a[0]);', PAGE_URL);
+		await page.waitForTimeout(2200);
+		await openAsk('page');
+		await panel.getByTestId('ask-browser-frozen').waitFor({ timeout: 20000 });
+		await page.waitForFunction(() => { const i = document.querySelector('[data-testid=ask-picture-img]'); return i && i.naturalWidth > 0; }, null, { timeout: 10000 });
+		await page.waitForTimeout(400);
+		await page.screenshot({ path: path.join(SHOTS, 'ask-browser-1440-frozen.png') });
+		await panel.getByTestId('ask-picture-whole').click();
+		await waitCards(1);
+		await commentOn('from the desktop');
+		await panel.getByTestId('ask-browser-done').click();
+		await panel.getByTestId('ask-browser-frozen').waitFor({ state: 'detached', timeout: 5000 });
+		await page.waitForTimeout(500);
+		await selectOnPage('#total');
+		await openAsk('words');
+		await waitCards(2);
+		await page.keyboard.press('Escape');
+		await noComment();
+		await page.screenshot({ path: path.join(SHOTS, 'ask-browser-1440-cards.png') });
+		await setViewport(app, page, 390, 844, 800);
+		// a phone opens with the sidebar over the chat: close it (the same way ask-pdf.mjs does)
+		if (await page.getByTestId('app-main').evaluate((el) => getComputedStyle(el).pointerEvents === 'none' || el.className.includes('pointer-events-none'))) await page.keyboard.press('Meta+KeyB');
+		await page.waitForTimeout(600);
+		check('390: a phone has no side panel, no Ask button and no pill', (await page.getByTestId('side-panel').count()) === 0 && (await page.getByTestId('ask-browser').count()) === 0 && (await page.getByTestId('selection-ask').count()) === 0);
+		check('390: the 2 cards made at 1440 are above the message box: the page, and the words', (await cards().count()) === 2 && (await labels())[1] === 'Quarterly report' && (await lines())[1] === `“${TOTAL}”` && (await lines())[0].includes(TOTAL));
+		check(`390: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
+		const small = await page.evaluate(() => [...document.querySelectorAll('[data-testid=ask-card-open], [data-testid=ask-card-remove], [data-testid=ask-remove-all]')].filter((e) => { const r = e.getBoundingClientRect(); return r.height < 43.5 || (e.getAttribute('data-testid') === 'ask-card-remove' && r.width < 43.5); }).length);
+		check(`390: every card, remove button and Remove all is at least 44px (${small} too small)`, small === 0);
+		await page.screenshot({ path: path.join(SHOTS, 'ask-browser-390-cards.png') });
+		await page.getByTestId('ask-card-open').nth(0).click();
+		await page.getByTestId('ask-comment').waitFor({ timeout: 5000 });
+		await page.waitForTimeout(900);
+		const picture = await page.locator('[data-slot=drawer-content] img').count();
+		check(`390: pressing the page card opens a bottom sheet with its picture (${picture}) and a comment field`, picture === 1 && (await overflow()) <= 0);
+		await page.screenshot({ path: path.join(SHOTS, 'ask-browser-390-sheet.png') });
+		await page.keyboard.press('Escape');
+		await setViewport(app, page, 1440, 900, 500);
 	}
 } finally {
 	await app.close();

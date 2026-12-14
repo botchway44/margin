@@ -65,4 +65,17 @@ function createAsk({ active, script, onWords, onShortcut }) {
 	return { askSelection, menuWords, shortcut };
 }
 
-module.exports = { createAsk };
+/**
+ * The page's size in CSS pixels that a captured picture shows, so a box on the picture (a fraction of it) lands on the same part of the page. A whole-page capture is
+ * drawn at scale 1, so its size is the clip. A viewport capture is the part of the view the window really shows: when the window is taller than the screen the
+ * picture is shorter than the page's own `innerHeight`, so the height is taken from the picture (at the width's scale), never assumed.
+ */
+function pictureCssSize({ mode, shot, probe }) {
+	if (mode === 'page') return { width: shot.css.width, height: shot.css.height };
+
+	const width = probe.width;
+
+	return { width, height: Math.round((shot.height * width) / shot.width) };
+}
+
+module.exports = { createAsk, pictureCssSize };
