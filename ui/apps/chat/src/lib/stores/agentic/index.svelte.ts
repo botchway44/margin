@@ -1222,9 +1222,11 @@ class AgenticStore {
 						? 'tool.signed_in_rejected'
 						: permission === ToolPermissionDecision.ALWAYS
 							? 'tool.signed_in_always'
-							: permission === ToolPermissionDecision.ALLOW_CHAT
-								? 'tool.signed_in_chat'
-								: 'tool.signed_in_once',
+							: permission === ToolPermissionDecision.ALWAYS_EVERYTHING
+								? 'tool.signed_in_everything'
+								: permission === ToolPermissionDecision.ALLOW_CHAT
+									? 'tool.signed_in_chat'
+									: 'tool.signed_in_once',
 					conversationId,
 					{ host: signedIn.host, kind: signedIn.kind, tool: toolName }
 				);
@@ -1255,6 +1257,18 @@ class AgenticStore {
 							sites
 						});
 						signedInHow = 'chat';
+					}
+				} else if (permission === ToolPermissionDecision.ALWAYS_EVERYTHING) {
+					permission = ToolPermissionDecision.ONCE;
+					signedInHow = 'always';
+
+					// the one switch: reading, acting and running code on every signed-in site, until the person turns it off
+					try {
+						await putPermissions(SIGNED_IN_SOURCE, { everything: true }, context.signal);
+						void connectorPermissions.refresh();
+					} catch (error) {
+						toast.warning(`Allowed this time only. ${describeError(error)}`);
+						signedInHow = 'once';
 					}
 				} else if (permission === ToolPermissionDecision.ALWAYS) {
 					permission = ToolPermissionDecision.ONCE;

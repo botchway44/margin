@@ -14,7 +14,8 @@
 	import { describeError } from '#lib/services/store-error.ts';
 	import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 	import type { PermissionGroup, PermissionSetting, PermissionsDetail } from '#lib/utils/connector-permissions.ts';
-	import { CODE_TOOL, SIGNED_IN_SOURCE } from '#lib/utils/signed-in-access.ts';
+	import { Switch } from '@ggml-org/llama-ui/ui/switch';
+	import { CODE_TOOL, EVERYTHING_SWITCH_LABEL, EVERYTHING_SWITCH_LINE, SIGNED_IN_SOURCE } from '#lib/utils/signed-in-access.ts';
 	import { onMount } from 'svelte';
 
 	const JOBS = 'Jobs that have it in their Access tab use it without asking.';
@@ -72,6 +73,22 @@
 		}
 	}
 
+	async function setEverything(next: boolean): Promise<void> {
+		saving = true;
+
+		try {
+			detail = await putPermissions(SIGNED_IN_SOURCE, { everything: next });
+			note = 'Saved.';
+			noteIsError = false;
+			void connectorPermissions.refresh();
+		} catch (failure) {
+			note = describeError(failure);
+			noteIsError = true;
+		} finally {
+			saving = false;
+		}
+	}
+
 	function choose(level: Level, next: PermissionSetting): void {
 		if (level.key === 'code' && next === 'allow') {
 			confirming = true;
@@ -112,6 +129,18 @@
 
 			{#if detail.damaged}
 				<DamagedReset id={SIGNED_IN_SOURCE} onreset={() => void load()} text={detail.damagedText} />
+			{/if}
+
+			{#if detail.canEverything}
+				<div class="flex items-center justify-between gap-3" data-testid="signedin-access-everything">
+					<div class="min-w-0">
+						<h3 class="text-body-sm" id="signedin-everything-label">{EVERYTHING_SWITCH_LABEL}</h3>
+
+						<p class="text-caption text-muted-foreground" data-testid="signedin-access-everything-line">{EVERYTHING_SWITCH_LINE}</p>
+					</div>
+
+					<Switch aria-labelledby="signedin-everything-label" checked={detail.everything} data-testid="signedin-access-everything-switch" disabled={saving || detail.damaged} onCheckedChange={(next) => void setEverything(next)} />
+				</div>
 			{/if}
 
 			{#each LEVELS as level (level.key)}

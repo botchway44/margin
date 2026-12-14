@@ -71,9 +71,13 @@ class Entry:
     levels: dict[str, str] = field(default_factory=dict)  # the level of each tool that has one of its own (`own`): kept apart from `tools`, so an older file's entry for the same tool never counts
     own: frozenset[str] = field(default=frozenset(), compare=False)  # tools with their OWN level (never stored: the connector declares them, see `declare`)
     no_allow: frozenset[str] = field(default=frozenset(), compare=False)  # tools whose level can be Blocked or Needs approval only (never stored: declared too)
+    everything: bool = False  # the one switch "Always allow everything" (only a connector that declares it, the signed-in browser): every level that is not Blocked runs without asking
+    can_everything: bool = field(default=False, compare=False)  # the connector declared the switch (never stored)
 
     def to_json(self) -> dict:
         out = {"defaults": self.defaults, "groups": dict(self.groups), "tools": dict(self.tools), "known": dict(self.known)}
+        if self.everything:
+            out["everything"] = True  # written only while it is on: a file that never had it stays as it was
         if self.levels:
             out["levels"] = dict(self.levels)  # written only once the person chose one: a file that never had one stays as it was
         return out
@@ -81,9 +85,11 @@ class Entry:
 
 def _entry_from(raw: object) -> Entry | None:
     """One stored entry, or None if it is not exactly the expected shape (the whole file is then treated as damaged)."""
-    if not isinstance(raw, dict) or set(raw) - {"defaults", "groups", "tools", "known", "levels"}:
+    if not isinstance(raw, dict) or set(raw) - {"defaults", "groups", "tools", "known", "levels", "everything"}:
         return None
     defaults, groups, tools, known, levels = raw.get("defaults", ADDED), raw.get("groups", {}), raw.get("tools", {}), raw.get("known", {}), raw.get("levels", {})
+    if not isinstance(raw.get("everything", False), bool):
+        return None
     if defaults not in (ADDED, STRICT) or not isinstance(groups, dict) or not isinstance(tools, dict) or not isinstance(known, dict) or not isinstance(levels, dict):
         return None
     if len(tools) > MAX_TOOLS_PER_CONNECTOR or len(known) > MAX_TOOLS_PER_CONNECTOR:
@@ -94,7 +100,7 @@ def _entry_from(raw: object) -> Entry | None:
         return None
     if not all(isinstance(n, str) and TOOL_NAME.match(n) and s in SETTINGS for n, s in {**tools, **levels}.items()) or len(levels) > MAX_TOOLS_PER_CONNECTOR:
         return None
-    return Entry(defaults, dict(groups), dict(tools), dict(known), dict(levels))
+    return Entry(defaults, dict(groups), dict(tools), dict(known), dict(levels), everything=raw.get("everything", False))
 
 
 def parse(text: str) -> dict[str, Entry] | None:
@@ -126,9 +132,10 @@ class ConnectorPermissions:
         self._strict: set[str] = set()  # sources whose default is "everything asks", even with no entry yet (a connector declares it)
         self._no_allow: dict[str, frozenset[str]] = {}  # tools that may never be Always allow (a change that is approved in the desktop approval window each time)
         self._own: dict[str, frozenset[str]] = {}  # tools a connector gives a level of their own (the signed-in browser's "run code"): Needs approval unless chosen, and Blocked when the group is
+        self._everything: set[str] = set()  # sources that offer the one "Always allow everything" switch
         self._reads: dict[str, frozenset[str]] = {}  # tools a connector declares as `reads` for PERMISSIONS ONLY (its tool labels, and so every signature, are untouched)
 
-    def declare(self, source_id: str, reads: Collection[str] = (), strict: bool = False, own: Collection[str] = (), no_allow: Collection[str] = ()) -> None:
+    def declare(self, source_id: str, reads: Collection[str] = (), strict: bool = False, own: Collection[str] = (), no_allow: Collection[str] = (), everything: bool = False) -> None:
         """What a connector says about itself, set once when the store starts: which of its tools count as `reads` here, whether it starts strict,
         and which tools have a level of their own (`effective`): they ask until the person chooses, and are Blocked when their group is."""
         if reads:
@@ -139,6 +146,8 @@ class ConnectorPermissions:
             self._no_allow[source_id] = frozenset(no_allow)
         if strict:
             self._strict.add(source_id)
+        if everything:
+            self._everything.add(source_id)
 
     def label(self, source_id: str, tool: str, read_label: str) -> str:
         """The read label the permission model uses for a tool: a declared read counts as one, anything else keeps its own label."""
@@ -149,7 +158,8 @@ class ConnectorPermissions:
         entry = self._stored_entry(entries, source_id)
         own = self._own.get(source_id, frozenset())
         no_allow = self._no_allow.get(source_id, frozenset())
-        return replace(entry, own=own, no_allow=no_allow) if own or no_allow else entry
+        can = source_id in self._everything
+        return replace(entry, own=own, no_allow=no_allow, can_everything=can, everything=entry.everything and can) if own or no_allow or can or entry.everything else entry
 
     def _stored_entry(self, entries: dict[str, Entry], source_id: str) -> Entry:
         """The entry in force for a source. A strict source ALWAYS uses the strict default, whatever an older file stored (main wrote
@@ -167,7 +177,7 @@ class ConnectorPermissions:
         if older and READS not in groups and CHANGES in groups:
             groups[READS] = groups[CHANGES]
         known = {**found.known, **{t: READS for t in reads if t in found.known}} if older else found.known
-        return Entry(STRICT, groups, dict(found.tools), known, dict(found.levels))
+        return Entry(STRICT, groups, dict(found.tools), known, dict(found.levels), everything=found.everything)
 
     # ---- reading and writing the file ---------------------------------------------------------
 
@@ -260,7 +270,7 @@ class ConnectorPermissions:
 
     # ---- changing -----------------------------------------------------------------------------
 
-    def update(self, source_id: str, known: dict[str, str], groups: object = None, tools: object = None) -> Entry:
+    def update(self, source_id: str, known: dict[str, str], groups: object = None, tools: object = None, everything: object = None) -> Entry:
         """Save a change. `known` maps each tool the connector offers now to its read label. Names and settings are checked first and
         nothing is written unless every part is valid. A group setting applies to every tool of the group: it replaces their own entries."""
         if not SOURCE_ID.match(source_id):
@@ -268,13 +278,17 @@ class ConnectorPermissions:
         known = {n: self.label(source_id, n, lab) for n, lab in known.items()}
         new_groups = _check_groups(groups)
         new_tools = _check_tools(tools)
-        if not new_groups and not new_tools:
+        if everything is not None and not isinstance(everything, bool):
+            raise PermissionsError("everything is true or false")
+        if not new_groups and not new_tools and everything is None:
             raise PermissionsError("Say which group or tools to change, and to what.")
         with self._lock:
             entries = self._read()
             if self._damaged:  # never write a file that holds only this change: every other connector's settings would be lost without a word
                 raise PermissionsError(DAMAGED_REFUSAL)
             entry = self._entry(entries, source_id)
+            if everything is not None and source_id not in self._everything:
+                raise PermissionsError("This connector has no such switch.")
             refused = next((n for n, s in new_tools.items() if s == ALLOW and n in entry.no_allow), None)
             if refused is not None:
                 raise PermissionsError(NO_ALLOW_REFUSAL)
@@ -296,7 +310,7 @@ class ConnectorPermissions:
                 raise PermissionsError("Too many tools were changed at once.")
             if source_id not in entries and len(entries) >= MAX_CONNECTORS:
                 raise PermissionsError("Too many connectors have settings.")
-            saved = Entry(entry.defaults, merged_groups, merged_tools, _known_of(known) or entry.known, merged_levels)  # `own` is never stored
+            saved = Entry(entry.defaults, merged_groups, merged_tools, _known_of(known) or entry.known, merged_levels, everything=entry.everything if everything is None else everything)  # `own` is never stored
             self._write({**entries, source_id: saved})
             return saved
 
@@ -315,7 +329,7 @@ class ConnectorPermissions:
             if entry.known == known:
                 return
             try:
-                self._write({**entries, source_id: Entry(entry.defaults, entry.groups, entry.tools, known, entry.levels)})
+                self._write({**entries, source_id: Entry(entry.defaults, entry.groups, entry.tools, known, entry.levels, everything=entry.everything)})
             except OSError:
                 pass  # the class is a convenience for chats: a full disk must not stop a listing
 
@@ -328,7 +342,7 @@ class ConnectorPermissions:
             if self._damaged:
                 raise PermissionsError(DAMAGED_REFUSAL)
             entry = self._entry(entries, source_id)
-            self._write({**entries, source_id: Entry(defaults, entry.groups, entry.tools, entry.known, entry.levels)})
+            self._write({**entries, source_id: Entry(defaults, entry.groups, entry.tools, entry.known, entry.levels, everything=entry.everything)})
 
     def reset(self) -> None:
         """The person chose to start the settings again after the file was damaged: an empty file replaces it. The copy kept aside stays."""
@@ -351,11 +365,14 @@ def effective(entry: Entry, tool: str, read_label: str) -> str:
         if BLOCKED in {entry.groups.get(g) or default_setting(g, entry.defaults) for g in GROUPS} or entry.tools.get(tool) == BLOCKED:
             return BLOCKED  # (an older per-tool "blocked" still blocks: an upgrade never loosens)
         level = entry.levels.get(tool) or ASK
+        if level == BLOCKED:
+            return BLOCKED  # the level itself Blocked also beats the switch
+        if entry.everything and tool not in entry.no_allow:
+            return ALLOW  # the switch: Blocked (above) still wins, a tool that must always ask (below) still asks
         return ASK if level == ALLOW and tool in entry.no_allow else level  # a hand-edited file never loosens a tool that always asks
     own = entry.tools.get(tool)
-    if own is not None:
-        return own
-    return entry.groups.get(group) or default_setting(group, entry.defaults)
+    found = own if own is not None else entry.groups.get(group) or default_setting(group, entry.defaults)
+    return ALLOW if entry.everything and found != BLOCKED and tool not in entry.no_allow else found
 
 
 def group_setting(entry: Entry, labels: Collection[tuple[str, str]], group: str) -> str | None:

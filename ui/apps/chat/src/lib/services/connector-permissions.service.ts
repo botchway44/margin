@@ -44,6 +44,8 @@ export async function getToolFull(connectorId: string, name: string, signal?: Ab
 export interface PermissionChange {
 	groups?: Partial<Record<PermissionGroup, PermissionSetting>>;
 	tools?: Record<string, PermissionSetting>;
+	/** the one switch "Always allow everything" (the signed-in browser) */
+	everything?: boolean;
 	/** start again after a damaged settings file: sent alone, only on the person's click */
 	reset?: boolean;
 }
