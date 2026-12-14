@@ -487,6 +487,7 @@ function (action, arg) {
 	var st = S;
 	var host = document.createElement('div');
 	var root = host.attachShadow({ mode: 'closed' });
+	st.root = root; // kept in the isolated world's own state (the page cannot see it): the desktop test reads the marks from it
 	var forced = {
 		all: 'initial', animation: 'none', background: 'transparent', border: '0', bottom: '0', clip: 'auto', 'clip-path': 'none', color: 'initial', cursor: 'crosshair', display: 'block', filter: 'none',
 		height: '100vh', inset: '0', left: '0', margin: '0', 'max-height': 'none', 'max-width': 'none', opacity: '1', outline: '0', overflow: 'hidden', padding: '0', 'pointer-events': 'auto',
@@ -736,6 +737,7 @@ function (action, arg) {
 			}
 
 			frameBox.style.display = 'none';
+			var t0 = performance.now();
 			var block = el ? blockOf(el, { alt: last.alt }) : null;
 			var box = block ? boxOf(block.els) : null;
 
@@ -747,6 +749,7 @@ function (action, arg) {
 
 			place(hoverBox, box);
 			hoverBox.style.display = 'block';
+			st.hoverMs = performance.now() - t0;
 		});
 	}
 
