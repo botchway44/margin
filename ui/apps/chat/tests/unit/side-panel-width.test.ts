@@ -44,3 +44,13 @@ describe('side panel width', () => {
 		expect(sidePanel.isOpen).toBe(false);
 	});
 });
+
+describe('a chat picture opened in the panel', () => {
+	it("belongs to its chat: chat A's picture is gone when chat B is shown, and stays while A is", () => {
+		sidePanel.openDoc({ chat: 'chat-a', kind: 'image', name: 'photo.png', url: 'data:image/png;base64,AAAA' });
+		sidePanel.showingChat('chat-a');
+		expect(sidePanel.doc?.name).toBe('photo.png');
+		sidePanel.showingChat('chat-b');
+		expect(sidePanel.doc).toBeNull();
+	});
+});

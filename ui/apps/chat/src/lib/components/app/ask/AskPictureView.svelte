@@ -8,6 +8,7 @@
 	import AskPictureTools, { type PictureTool } from '#lib/components/app/ask/AskPictureTools.svelte';
 	import AskStage, { type StageMarker } from '#lib/components/app/ask/AskStage.svelte';
 	import SkeletonText from '#lib/components/app/misc/SkeletonText.svelte';
+	import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
 	import { askAboutArea, askAboutDrawing, askAboutPicture } from '#lib/services/ask-picture.service.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import type { AskBox, AskStroke } from '#lib/types/index.ts';
@@ -123,6 +124,13 @@
 
 	/** the new picture is on screen: the old object address can go */
 	function shown() {
+		// what the browser really made of it is held to the caps too (an SVG's own style or a stylesheet can set a size the header never said)
+		if (img && (img.naturalWidth > ASK_PICTURE.MAX_SOURCE_SIDE || img.naturalHeight > ASK_PICTURE.MAX_SOURCE_SIDE || img.naturalWidth * img.naturalHeight > ASK_PICTURE.MAX_SOURCE_PIXELS)) {
+			refuse(PICTURE_REFUSAL_TEXT['too-many-pixels']);
+
+			return;
+		}
+
 		decoded = true;
 		release(loaded?.url ?? null);
 	}

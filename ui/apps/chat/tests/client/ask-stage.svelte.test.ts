@@ -278,4 +278,38 @@ describe('review of #664', () => {
 		expect(points).toBeLessThanOrEqual(8 + 2);
 		expect(log.notes.some((n) => /most strokes for one drawing \(2\)/.test(n))).toBe(true);
 	});
+
+	it("a second finger's cancel does not cancel the first finger's stroke", async () => {
+		const log = fresh();
+
+		render(AskStageHarness, { log, mode: 'draw' });
+		const r = await frame();
+		const layer = document.querySelector<HTMLElement>('[data-testid=ask-layer]') as HTMLElement;
+
+		pointer('pointerdown', r.left + 40, r.top + 20, 1);
+		pointer('pointermove', r.left + 100, r.top + 40, 1);
+		layer.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 2 }));
+		pointer('pointermove', r.left + 160, r.top + 60, 1);
+		pointer('pointerup', r.left + 160, r.top + 60, 1);
+		await tick();
+
+		expect(document.querySelectorAll('[data-live-stroke]')).toHaveLength(1);
+		expect((document.querySelector('[data-live-stroke]')?.getAttribute('points') ?? '').split(' ').length).toBeGreaterThanOrEqual(3);
+	});
+
+	it('changing the tool in the middle of a drag does not lock the stage: the next drag works', async () => {
+		const log = fresh();
+		const view = render(AskStageHarness, { log, mode: 'area' });
+		const r = await frame();
+
+		pointer('pointerdown', r.left + 50, r.top + 50, 1);
+		pointer('pointermove', r.left + 90, r.top + 90, 1);
+		await view.rerender({ log, mode: 'draw' });
+		await view.rerender({ log, mode: 'area' });
+		pointer('pointerdown', r.left + 100, r.top + 40, 3);
+		pointer('pointermove', r.left + 200, r.top + 120, 3);
+		pointer('pointerup', r.left + 200, r.top + 120, 3);
+
+		expect(log.areas).toHaveLength(1);
+	});
 });

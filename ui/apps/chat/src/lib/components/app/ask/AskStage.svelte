@@ -8,6 +8,7 @@
 	 * Keyboard (Area): Tab to the picture, the arrows move a cross (10 px, Shift 50), Enter starts a box there, the arrows grow it, Enter finishes it, Escape
 	 * cancels. Keyboard (Draw): Enter adds the drawing, Cmd or Ctrl+Z takes back the last stroke, Escape throws the drawing away; the pen itself needs a pointer.
 	 */
+	import { untrack } from 'svelte';
 	import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
 	import type { AskBox, AskPoint, AskStroke } from '#lib/types/index.ts';
 	import { BADGE_PX, badgeSpots } from '#lib/utils/picture/badges.ts';
@@ -152,7 +153,10 @@
 		}
 	}
 
-	function cancel() {
+	function cancel(event?: PointerEvent) {
+		// a second finger's cancel is not the first finger's
+		if (event && event.pointerId !== activePointer) return;
+
 		activePointer = null;
 		drag = null;
 		live = null;
@@ -217,6 +221,10 @@
 
 	// leaving the tool drops half-made things
 	$effect(() => {
+		// a tool change in the middle of a drag lets go of the pointer, or the stage would wait for it forever
+		void mode;
+		untrack(() => (activePointer = null));
+
 		if (mode !== 'area') {
 			drag = null;
 			kbStart = null;
@@ -302,6 +310,7 @@
 			onblur={() => (focused = false)}
 			onfocus={() => (focused = true)}
 			onkeydown={keydown}
+			onlostpointercapture={cancel}
 			onpointercancel={cancel}
 			onpointerdown={down}
 			onpointermove={move}

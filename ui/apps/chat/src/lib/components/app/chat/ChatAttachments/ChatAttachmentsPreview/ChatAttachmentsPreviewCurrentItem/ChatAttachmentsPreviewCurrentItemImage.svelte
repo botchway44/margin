@@ -3,6 +3,8 @@
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { deviceStore } from '#lib/stores/device.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
+	import { page } from '$app/state';
 	import SidebarSimpleIcon from 'phosphor-svelte/lib/SidebarSimpleIcon';
 
 	interface Props {
@@ -17,7 +19,7 @@
 		if (!displayPreview) return;
 
 		document.dispatchEvent(new CustomEvent('chat-attachments-close'));
-		sidePanel.openDoc({ kind: 'image', name: currentItem?.name || 'picture', url: displayPreview });
+		sidePanel.openDoc({ chat: askTarget(chatIdOnPage(page.route.id, page.params.id)).key, kind: 'image', name: currentItem?.name || 'picture', url: displayPreview });
 	}
 </script>
 

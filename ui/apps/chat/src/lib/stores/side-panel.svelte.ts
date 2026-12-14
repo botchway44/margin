@@ -33,6 +33,8 @@ export interface PanelDoc {
 	name: string;
 	/** a data or object address of the picture */
 	url: string;
+	/** the chat it was opened from (its ask key): it is shown only there */
+	chat: string;
 }
 
 class SidePanelStore {
@@ -101,6 +103,11 @@ class SidePanelStore {
 	openDoc(doc: PanelDoc) {
 		this.show('files');
 		this.doc = doc;
+	}
+
+	/** Called with the chat the page shows: a picture opened from another chat is let go, so chat A's picture is never in chat B's Files tab. */
+	showingChat(key: string) {
+		if (this.doc && this.doc.chat !== key) this.doc = null;
 	}
 
 	/** Called with the run the page shows (or null). Entering a run chat selects Runs; leaving it returns to the earlier tab. */

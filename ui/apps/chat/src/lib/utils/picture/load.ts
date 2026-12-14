@@ -36,7 +36,7 @@ function fingerprint(bytes: Uint8Array): string {
 }
 
 /** A data address is read in place; its length is checked first (base64 is 4 characters for 3 bytes), so a huge one is never decoded. */
-function blobOfDataUrl(url: string): Blob | null {
+function blobOfDataUrl(url: string): Blob | 'too-big' | null {
 	const comma = url.indexOf(',');
 
 	if (comma < 0) return null;
@@ -45,7 +45,7 @@ function blobOfDataUrl(url: string): Blob | null {
 	const base64 = head.includes(';base64');
 	const rest = url.length - comma - 1;
 
-	if ((base64 ? (rest * 3) / 4 : rest) > ASK_PICTURE.MAX_SOURCE_BYTES) return new Blob([new Uint8Array(ASK_PICTURE.MAX_SOURCE_BYTES + 1)]);
+	if ((base64 ? (rest * 3) / 4 : rest) > ASK_PICTURE.MAX_SOURCE_BYTES) return 'too-big';
 
 	try {
 		const bytes = base64 ? Uint8Array.from(atob(url.slice(comma + 1)), (c) => c.charCodeAt(0)) : new TextEncoder().encode(decodeURIComponent(url.slice(comma + 1)));
@@ -93,7 +93,11 @@ export async function loadPicture(url: string, options: LoadOptions = {}): Promi
 	let blob: Blob | null;
 
 	if (url.startsWith('data:')) {
-		blob = blobOfDataUrl(url);
+		const made = blobOfDataUrl(url);
+
+		if (made === 'too-big') return { ok: false, reason: 'too-big' };
+
+		blob = made;
 	} else {
 		try {
 			const response = await (options.fetcher ?? fetch)(url, { signal: AbortSignal.timeout(FETCH_MS) });
