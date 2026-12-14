@@ -35,7 +35,7 @@
 		{ hint: 'Drag a box around a part of the picture', icon: BoundingBoxIcon, id: 'area', label: 'Area' },
 		{ hint: 'Draw on the picture with a mouse, finger or pen', icon: PencilSimpleLineIcon, id: 'draw', label: 'Draw' }
 	];
-	const BIG = 'min-h-8 gap-1.5 px-2 text-body-sm max-[768px]:min-h-11';
+	const BIG = 'min-h-8 gap-1.5 px-2 text-body-sm max-lg:min-h-11';
 
 	// one stop in the toolbar: Left and Right move between the tools
 	function keydown(event: KeyboardEvent) {

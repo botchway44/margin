@@ -103,7 +103,7 @@ Where in the code: the file named in each box.
 
 ## Selecting and asking
 
-Cards live in `stores/ask.svelte.ts`, one list for each chat (a new-chat draft key until the chat exists); the pure list rules are in `utils/ask/list.ts`. A surface (a file view, a log) marks its text with `data-ask-part`, `data-ask-from`, `data-ask-title` and `data-ask-where`; `utils/selection/text-range.ts` turns a selection into an exact range, and `services/ask.service.ts` adds the card. Send takes the cards once (`services/ask-send.ts`, called by the chat screen, not by resends) and the request builder turns them into the fenced block in `services/ask-parts.ts`. See [ASK](ASK.md) and [SECURITY](SECURITY.md).
+Cards live in `stores/ask.svelte.ts`, one list for each chat (a new-chat draft key until the chat exists); the pure list rules are in `utils/ask/list.ts`. A surface (a file view, a log) marks its text with `data-ask-part`, `data-ask-from`, `data-ask-title` and `data-ask-where`; `utils/selection/text-range.ts` turns a selection into an exact range, and `services/ask.service.ts` adds the card. Send takes the cards once (`services/ask-send.ts`, called by the chat screen, not by resends) and the request builder turns them into the fenced block in `services/ask-parts.ts`. Pictures: `components/app/ask/AskPictureView.svelte` opens a picture once (`utils/picture/load.ts`, caps from its first bytes in `image-header.ts`), `AskStage.svelte` takes Area and Draw as fractions (`utils/picture/crop.ts`), `utils/picture/cut.ts` makes the PNG from the picture's own pixels, and `services/ask-picture.service.ts` adds the card through the same `addAskItem` as words. See [ASK](ASK.md) and [SECURITY](SECURITY.md).
 
 ## More
 

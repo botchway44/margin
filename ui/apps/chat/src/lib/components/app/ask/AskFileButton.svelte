@@ -15,7 +15,7 @@
 </script>
 
 <Button
-	class="min-h-8 max-[768px]:min-h-11 gap-1.5 px-2 text-body-sm"
+	class="min-h-8 max-lg:min-h-11 gap-1.5 px-2 text-body-sm"
 	data-testid="ask-file"
 	disabled={!text.trim()}
 	onclick={() => void askAboutFile({ name, path, text, version })}

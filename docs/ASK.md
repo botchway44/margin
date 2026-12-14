@@ -1,6 +1,6 @@
 # Ask about something in the side panel
 
-Plan: [select-and-ask](plans/select-and-ask.md). This page says what is built. Slice 1 covers text files, logs and whole files; drawing, areas, PDF, the browser and Word come in later slices.
+Plan: [select-and-ask](plans/select-and-ask.md). This page says what is built. Slice 1 covers text files, logs and whole files; slice 2 adds pictures (Area and Draw); PDF, the browser and Word come in later slices.
 
 ## How to use it
 
@@ -27,6 +27,19 @@ One text part before your own words, then one picture part for each picture. Sel
 
 The "about N tokens" figure counts the quote and the comment, and a picture at its real size (see `estimateMessageTokens`).
 
+## Pictures: Area and Draw
+
+Open an image file, a picture of a browser tab (Browser tab, Hidden browser) or an image attached in a chat (its viewer has **Open in side panel**). Above the picture are three tools, each an icon and a word:
+
+- **Select** (the default): nothing is captured. The picture scrolls, zooms and, for the hidden browser, still takes clicks.
+- **Area**: drag a box. It becomes a card with a picture of exactly that region, cut from the picture's own pixels (not from what is shown, and the file is not fetched again), scaled down only to fit the caps (1,568 px longest side, 1.3 megapixels). Keyboard: Tab to the picture, arrows move a cross (10 px, Shift 50), Enter starts a box, arrows grow it, Enter finishes, Escape cancels.
+- **Draw**: draw strokes with a mouse, finger or pen, then **Add drawing** (or Enter, or switch tool). The card's picture is the strokes with a margin of a quarter of the picture's shorter side, strokes burned in. Cmd+Z or **Undo** takes back a stroke, Escape or **Cancel** throws the drawing away. At most 30 strokes of 200 points. Touch scrolling is only blocked while Area or Draw is on.
+- **Ask about this picture** adds the whole picture.
+
+Each card keeps a number and an outline (a drawing: its strokes) on the picture. Pointing at a card lights its marker; pressing a number opens its card. Cards are reordered and removed in the chat as before, and the numbers follow at once. A model that cannot see pictures gets the words only: the card says "This model can't see pictures. Only the words go." and the block says the picture is not attached.
+
+Limits, checked before the picture is decoded (so a small file that claims to be huge is never opened): 25 MB a file (2 MB for an SVG), 64 megapixels, 20,000 px a side; a picture over them shows with one line and no tools. A picture sent is always a new PNG made on this page, so location data and other metadata in the file never go, a moving picture goes as one still, and an SVG is only ever shown as an image (its scripts do not run). A cut over 4 MB is scaled down again.
+
 ## Not covered yet
 
-Areas, drawing, PDF, the browser and Word are later slices. The old **Add note** on text files is gone (this replaces it); the rest of Mark up keeps working until slice 7.
+PDF, the browser's live page and Word are later slices; Area and Draw on text files too. The old **Add note** on text files is gone (this replaces it); the rest of Mark up keeps working until slice 7.

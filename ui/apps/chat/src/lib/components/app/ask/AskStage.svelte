@@ -10,7 +10,8 @@
 	 */
 	import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
 	import type { AskBox, AskPoint, AskStroke } from '#lib/types/index.ts';
-	import { boxFromPoints, boxTooSmall, moveCrosshair } from '#lib/utils/picture/crop.ts';
+	import { BADGE_PX, badgeSpots } from '#lib/utils/picture/badges.ts';
+	import { boxFromPoints, boxTooSmall, moveCrosshair, strokesBox } from '#lib/utils/picture/crop.ts';
 
 	export interface StageMarker {
 		id: string;
@@ -199,6 +200,18 @@
 		if (mode !== 'draw') live = null;
 	});
 
+	// where each number goes: the top left of what it marks (a drawing: of its strokes), moved clear of the numbers before it
+	const spots = $derived(
+		badgeSpots(
+			markers.map((m) => {
+				const at = (m.strokes && strokesBox(m.strokes)) || m.box;
+
+				return { x: at.x * width - BADGE_PX / 4, y: at.y * height - BADGE_PX / 4 };
+			}),
+			width,
+			height
+		)
+	);
 	const points = (s: AskStroke) => s.map((p) => `${p.x},${p.y}`).join(' ');
 	const pct = (n: number) => `${n * 100}%`;
 	const hint = $derived(
@@ -227,28 +240,29 @@
 		{/each}
 	</svg>
 
-	<!-- an outline and a number for each thing already asked about (colour AND a shape: never red, never amber) -->
+	<!-- an outline for each area already asked about, and a number for each thing (colour AND a shape: never red, never amber) -->
 	{#each markers as m (m.id)}
-		{#if mode === 'select' || !m.strokes}
-			<div style:height={pct(m.box.h)} style:left={pct(m.box.x)} style:top={pct(m.box.y)} style:width={pct(m.box.w)} class="pointer-events-none absolute" data-marker={m.id} data-marker-n={m.n}>
-				{#if !m.strokes}
-					<div class="absolute inset-0 rounded-sm border-primary bg-primary/10 {hot === m.id ? 'border-[3px]' : 'border-2'}" data-testid="ask-marker-box"></div>
-				{/if}
-
-				<button
-					aria-label="Selected {m.n}. Open its comment."
-					class="pointer-events-auto absolute -top-2 -left-2 flex size-7 items-center justify-center rounded-full border border-background bg-primary text-caption font-semibold text-primary-foreground before:absolute before:-inset-2 before:content-[''] {mode === 'select' ? '' : 'invisible'}"
-					data-testid="ask-marker"
-					onclick={() => onopen(m.id)}
-					tabindex={mode === 'select' ? 0 : -1}
-					type="button"
-				>
-					{m.n}
-				</button>
-			</div>
+		{#if !m.strokes}
+			<div style:height={pct(m.box.h)} style:left={pct(m.box.x)} style:top={pct(m.box.y)} style:width={pct(m.box.w)} class="pointer-events-none absolute rounded-sm border-primary bg-primary/10 {hot === m.id ? 'border-[3px]' : 'border-2'}" data-marker={m.id} data-marker-n={m.n} data-testid="ask-marker-box"></div>
 		{/if}
 	{/each}
 
+	{#each markers as m, i (m.id)}
+		<button
+			style:left="{spots[i]?.x ?? 0}px"
+			style:top="{spots[i]?.y ?? 0}px"
+			aria-label="Selected {m.n}. Open its comment."
+			class="pointer-events-auto absolute flex size-7 items-center justify-center rounded-full border border-background bg-primary text-caption font-semibold text-primary-foreground before:absolute before:-inset-2 before:content-[''] {mode === 'select' ? '' : 'invisible'}"
+			data-badge-n={m.n}
+			data-badge-of={m.id}
+			data-testid="ask-marker"
+			onclick={() => onopen(m.id)}
+			tabindex={mode === 'select' ? 0 : -1}
+			type="button"
+		>
+			{m.n}
+		</button>
+	{/each}
 
 	{#if mode !== 'select'}
 		<!-- an application region on purpose: it takes the pen and the arrow keys (Area and Draw), which the page's own keys must not -->
