@@ -164,9 +164,11 @@ class ModelSwitch:
             try:
                 model_env.restore(self.server_env, dict(record["from"]["keys"]))
             except (OSError, ValueError):
-                self._save({**saved, "state": ROLLED_BACK, "reason": "cancelled", "seen": False})  # the old setting could not be written: say so on Home rather than leave it pending
+                # server.env may still name the NEW model: never record "rolled back" over that. The record stays pending, and the usual recovery puts the old values back.
+                sourcelog.write("models", "switch.withdraw_failed", id=record["to"]["id"])
                 return
             self.path.unlink(missing_ok=True)
+        sourcelog.write("models", "switch.withdrawn", id=record["to"]["id"])
 
     def _current(self, manifest: Manifest, installed: list[Entry]) -> dict:
         """What the model is NOW, as the keys to go back to: server.env's own (MODEL_FILE must name a file that is there), else the model run.sh last loaded

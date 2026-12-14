@@ -1,7 +1,7 @@
 // C-348: a chat opened DIRECTLY (a link, a reload) while llama-server is a router. The chat page reads the model list itself, so Send is on and a message goes out;
 // before, the form said "Selected model is not available" and Send stayed off. REAL Electron app, THROWAWAY stack (helpers/stack-router.mjs: /props role "router",
 // one loaded model listed); never :8123 / :8124 / ~/.margin. Build the page first (cd ui/apps/chat && npm run build).
-// It asserts STATE: the Send button's enabled state, and the request the scripted model received. At 1440 and 390.
+// It asserts STATE: the Send button's enabled state, and the request the scripted model received. At 1440, 1024, 768 and 390.
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack-router.mjs';
 import { setViewport } from './helpers/window.mjs';
@@ -52,7 +52,7 @@ try {
 
 	check('the stack is a router (/props role)', props.role === 'router');
 
-	for (const [width, height] of [[1440, 900], [390, 844]]) {
+	for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844]]) {
 		const conv = await seed(String(width));
 
 		await setViewport(app, page, width, height, 600);
@@ -62,7 +62,7 @@ try {
 
 		await box.click();
 		await box.fill(`direct ${width}`);
-		const send = page.locator('button[type=submit]');
+		const send = page.getByTestId('chat-send');
 
 		await send.waitFor({ timeout: 10000 });
 		await page.waitForTimeout(1500);

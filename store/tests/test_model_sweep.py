@@ -106,3 +106,36 @@ def test_over_http_a_download_start_resume_summary_or_own_file_is_409_while_a_sw
     assert world.env.read_bytes() == env_before
     served.send("POST", "/api/models/switch/rollback", {"reason": "exited"}, page=True, desktop=True)
     assert post(served, "/api/downloads/start", {"id": "nope"})[0] == 400  # not blocked any more: the usual answer for an id that is not a choice
+
+
+# ---- review follow-ups -------------------------------------------------------------------------------------------------------------
+
+def test_record_catalog_says_whether_it_recorded(tmp_path: Path) -> None:
+    (tmp_path / "models").mkdir()
+    assert models_migrate.record_catalog(tmp_path, entry_of("m.gguf")) is False
+    gguf(tmp_path / "models" / "m.gguf")
+    assert models_migrate.record_catalog(tmp_path, entry_of("m.gguf")) is True
+
+
+def test_a_models_screen_download_whose_file_is_gone_is_a_failure_not_a_success(tmp_path: Path) -> None:
+    from chatstore.downloads_api import DownloadManager, Item
+
+    manager = DownloadManager(tmp_path / "models")
+    item = Item("chat", entry_of("m.gguf"), tmp_path / "models", use=False)
+    assert manager._name_the_file(item) is False  # m.gguf is not there
+
+
+def test_a_withdraw_that_cannot_restore_server_env_leaves_the_switch_pending(world: World, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    answers = iter([False, True])
+
+    def broken(path: Path, values: dict) -> None:
+        raise OSError("disk")
+
+    monkeypatch.setattr(model_env, "restore", broken)
+    switch = world.switch(downloading=lambda: next(answers))
+    with pytest.raises(SwitchRefused):
+        switch.prepare("new")
+    assert switch.pending() is True  # server.env still names the new model: never "rolled back" over it
+    monkeypatch.undo()
+    assert switch.rollback("cancelled")["state"] == "rolled-back"  # the usual recovery puts the old values back
+    assert model_env.read_bound(world.env)["MODEL_FILE"] == "old.gguf"

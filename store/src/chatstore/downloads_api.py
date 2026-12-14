@@ -146,7 +146,8 @@ class DownloadManager:
             if not safe_name(name):
                 return False
             if item.role == "chat":  # MODEL_FILE, MTP_FILE and MMPROJ_FILE together, and models.json (models_migrate.py): a key the model lacks is removed
-                models_migrate.record_catalog(self._state.data_dir, item.entry, self._state.server_env, bind=item.use, verified=set(item.verified))
+                if not models_migrate.record_catalog(self._state.data_dir, item.entry, self._state.server_env, bind=item.use, verified=set(item.verified)):
+                    return False  # a file of the model is gone (deleted meanwhile): nothing was recorded
             else:
                 self._state.set_server_env(ENV_KEYS[1], name)
         except (OSError, ValueError):

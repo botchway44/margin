@@ -357,7 +357,7 @@ export class ChatService {
 		const fileBlock = buildFileParts([
 			...textFiles,
 			...legacyContextFiles,
-			...readPdfs.map((pdf) => ({
+			...readPdfs.map((pdf: DatabaseMessageExtraPdfFile) => ({
 				content: pdf.content,
 				label: AttachmentLabel.PDF_FILE,
 				name: pdf.name
@@ -365,6 +365,33 @@ export class ChatService {
 		]);
 
 		if (fileBlock) contentParts.push({ text: fileBlock, type: ContentPartType.TEXT });
+
+		const mcpPrompts = message.extra.filter(
+			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraMcpPrompt =>
+				extra.type === AttachmentType.MCP_PROMPT
+		);
+		// prompts and resources come from servers the person connected, but their words are still somebody else's: the same fence as a file
+		const mcpResources = message.extra.filter(
+			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraMcpResource =>
+				extra.type === AttachmentType.MCP_RESOURCE
+		);
+		const mcpBlock = buildFileParts(
+			[
+				...mcpPrompts.map((m: DatabaseMessageExtraMcpPrompt) => ({
+					content: m.content,
+					label: AttachmentLabel.MCP_PROMPT,
+					name: m.serverName ? `${m.name} (${m.serverName})` : m.name
+				})),
+				...mcpResources.map((m: DatabaseMessageExtraMcpResource) => ({
+					content: m.content,
+					label: AttachmentLabel.MCP_RESOURCE,
+					name: m.serverName ? `${m.name} (${m.serverName})` : m.name
+				}))
+			],
+			{ noun: 'item' }
+		);
+
+		if (mcpBlock) contentParts.push({ text: mcpBlock, type: ContentPartType.TEXT });
 
 		// the things the person selected in the side panel: ONE fenced block before their own words, then their pictures (services/ask-parts.ts)
 		contentParts.push(...askContentParts(message.extra, options.visionInput));
@@ -443,40 +470,6 @@ export class ChatService {
 					});
 				}
 			}
-		}
-
-		const mcpPrompts = message.extra.filter(
-			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraMcpPrompt =>
-				extra.type === AttachmentType.MCP_PROMPT
-		);
-
-		for (const mcpPrompt of mcpPrompts) {
-			contentParts.push({
-				text: formatAttachmentText(
-					AttachmentLabel.MCP_PROMPT,
-					mcpPrompt.name,
-					mcpPrompt.content,
-					mcpPrompt.serverName
-				),
-				type: ContentPartType.TEXT
-			});
-		}
-
-		const mcpResources = message.extra.filter(
-			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraMcpResource =>
-				extra.type === AttachmentType.MCP_RESOURCE
-		);
-
-		for (const mcpResource of mcpResources) {
-			contentParts.push({
-				text: formatAttachmentText(
-					AttachmentLabel.MCP_RESOURCE,
-					mcpResource.name,
-					mcpResource.content,
-					mcpResource.serverName
-				),
-				type: ContentPartType.TEXT
-			});
 		}
 
 		const result: ApiChatMessageData = {
