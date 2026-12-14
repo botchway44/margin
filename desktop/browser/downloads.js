@@ -40,11 +40,11 @@ const logName = (raw) => String(raw ?? '').split(/[\\/]/).pop().replace(/[^A-Za-
 
 /**
  * Who a download belongs to (the owner: "once a chat is opened, anything I do there goes into the same chat"). An agent action that causes it: the chat whose tool call
- * made it. Otherwise (the person clicked): the chat that is open in the window. A hidden or scheduled tab, or no chat open (a new chat not started yet): nobody, and the
- * file goes to the app's own folder, which no model can reach. Nothing carries over from an earlier chat.
+ * made it. Otherwise it is the chat that is open, but only when it comes from the ACTIVE, visible tab (the one the person is looking at, docked in that chat). Everything else
+ * (a tab or popup behind it, a hidden or scheduled tab, no chat open) belongs to nobody: the app's own folder, which no model can reach. Nothing carries over from an earlier chat.
  */
-function chatFor({ driving = null, hidden = false, openChat = null } = {}) {
-	return driving ?? (hidden ? null : openChat) ?? null;
+function chatFor({ driving = null, hidden = false, active = false, openChat = null } = {}) {
+	return driving ?? (!hidden && active ? openChat : null) ?? null;
 }
 
 function createDownloads({ dataDir, saveTo, onLog = () => {}, freeBytes = freeOn, capBytes = CAP_FILE, maxAtOnce = MAX_AT_ONCE, randomName = () => crypto.randomBytes(8).toString('hex') }) {

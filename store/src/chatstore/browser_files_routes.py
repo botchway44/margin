@@ -25,7 +25,7 @@ def get(dirs: ChatDirs | None, conv: str) -> tuple[int, dict]:
     if dirs is None:
         return 404, {"error": "Downloads are not enabled."}
     try:
-        return 200, {"files": browser_files.listing(dirs, conv)}
+        return 200, browser_files.listing(dirs, conv)
     except browser_files.BadRequest as error:
         return 400, {"error": str(error)}
 

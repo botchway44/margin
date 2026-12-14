@@ -220,7 +220,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			if (!downloads) return event.preventDefault();
 			const owner = [...tabs.values()].find((t) => t.view.webContents === wc);
 
-			downloads.handle(item, { chat: chatFor({ driving: owner?.driving?.chat ?? null, hidden: !owner || owner.hidden, openChat }), pageUrl: wc && !wc.isDestroyed() ? wc.getURL() : '' });
+			downloads.handle(item, { chat: chatFor({ driving: owner?.driving?.chat ?? null, hidden: !owner || owner.hidden, active: Boolean(owner) && owner.id === active, openChat }), pageUrl: wc && !wc.isDestroyed() ? wc.getURL() : '' });
 		});
 	}
 

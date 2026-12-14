@@ -378,8 +378,8 @@ def _store(dirs: ChatDirs, conv: str | None, source: BinaryIO, size: int, cleane
                     quarantine(folder.path / placed)
                 else:
                     flag_fd(handle.fileno())
-            except OSError:
-                pass  # the flag is a safeguard on top of "never opened": a failure to set it must not lose the file
+            except Exception:  # noqa: BLE001 - the flag is a safeguard on top of "never opened": no failure to set it may lose the file
+                pass
         result: dict[str, object] = {
             "ok": True, "path": f"{folder.prefix}{placed}", "abs": str(folder.path / placed), "name": placed, "size": size, "type": kind, "host": host, "notOpened": not_opened,
         }
@@ -408,10 +408,10 @@ def _text_copy(dirs: ChatDirs, conv: str | None, name: str, kind: str, size: int
         try:
             with _open_placed(folder.fd, name) as handle:
                 text = browser_file_text.text_copy(handle, kind, name, size)
-        except OSError:
-            return {"note": "no text copy: the file could not be read", "textCopy": None}
         except browser_file_text.NoTextCopy as error:
             return {"note": str(error), "textCopy": None}
+        except Exception:  # noqa: BLE001 - a hostile file may break the reader in any way (and a swapped name may not open): the file stays saved, only its text copy is lost
+            return {"note": "no text copy: the file could not be read as a document", "textCopy": None}
         data = text.encode("utf-8")
         with _lock:
             count, total = _held(folder.fd)
@@ -457,17 +457,25 @@ def save_text(dirs: ChatDirs, conv: object, *, name: object, text: object) -> di
             return {"ok": True, "path": f"{folder.prefix}{placed}", "abs": str(folder.path / placed), "size": len(data)}
 
 
-def listing(dirs: ChatDirs, conv: object) -> dict[str, dict[str, object]]:
-    """{name: {host, type, notOpened}} for the files in a chat's downloads folder (nothing is made by looking)."""
+def listing(dirs: ChatDirs, conv: object) -> dict[str, object]:
+    """{"files": {name: {host, type, notOpened}}, "count": n} for a chat's downloads folder (nothing is made by looking). `count` is every regular file there, so a missing
+    or unreadable sources file still tells the page that downloads exist (it fences by that)."""
     try:
         chat = check_id(conv)
     except BadChatId as error:
         raise BadRequest("that is not a chat") from error
-    work = dirs.chat(chat) / "work"
-    candidates = [work / "downloads", dirs.chat(chat) / "downloads"]
     found: dict[str, dict[str, object]] = {}
-    for folder in candidates:
+    count = 0
+    for folder in (dirs.chat(chat) / "work" / "downloads", dirs.chat(chat) / "downloads"):
         if real_dir(folder) and not dirs.chat(chat).is_symlink():
-            for name, row in sources_of(folder).items():
-                found[name] = {"host": row.get("host"), "type": row.get("type") if isinstance(row.get("type"), str) else "", "notOpened": row.get("notOpened") is True}
-    return found
+            try:
+                fd = os.open(folder, _DIR)
+            except OSError:
+                continue
+            try:
+                count += _held(fd)[0]
+                for name, row in sources_of(fd).items():
+                    found[name] = {"host": row.get("host"), "type": row.get("type") if isinstance(row.get("type"), str) else "", "notOpened": row.get("notOpened") is True}
+            finally:
+                os.close(fd)
+    return {"files": found, "count": count}

@@ -123,15 +123,16 @@ export async function fenceToolResult(
 	args: Record<string, unknown>,
 	cwd: string | undefined,
 	result: { content: string; isError: boolean },
-	hostsOf: (path: string) => Promise<string[]>
+	hostsOf: (path: string) => Promise<string[] | null>
 ): Promise<{ content: string; isError: boolean }> {
 	if (tool === 'exec_shell_command' || tool === 'background_task') {
 		const hosts = await hostsOf('');
 
-		return isDownloadShell(tool, args) || hosts.length > 0 ? { ...result, content: fenceDownloadResult(result.content, hosts) } : result;
+		// a lookup that failed (null) fences too: not knowing is never a reason to show a stranger's text raw
+		return isDownloadShell(tool, args) || hosts === null || hosts.length > 0 ? { ...result, content: fenceDownloadResult(result.content, hosts ?? []) } : result;
 	}
 
 	if (result.isError || !isDownloadRead(tool, args, cwd)) return result;
 
-	return { ...result, content: fenceDownloadResult(result.content, await hostsOf(readPath(args))) };
+	return { ...result, content: fenceDownloadResult(result.content, (await hostsOf(readPath(args))) ?? []) };
 }

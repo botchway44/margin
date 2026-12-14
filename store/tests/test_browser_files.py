@@ -544,7 +544,7 @@ def test_a_fifo_at_the_sources_file_does_not_hang_a_save_or_anyone_else(dirs):
     assert got["ok"] is True
     other = _within(10, lambda: save(dirs, b"x,y\n", conv="chat-two"))  # the lock is free: another chat is not held up
     assert other["ok"] is True
-    assert _within(10, lambda: browser_files.listing(dirs, CONV)) == {}
+    assert _within(10, lambda: browser_files.listing(dirs, CONV)) == {"files": {}, "count": 1}
 
 
 def test_a_fifo_at_the_sources_file_does_not_hang_a_pdf_text_copy(dirs):
@@ -701,7 +701,7 @@ def test_random_damage_to_an_xlsx_or_a_docx_never_fails_the_save(dirs, tmp_path)
         broken = bytearray(data)
         for _ in range(rng.randint(1, 6)):
             broken[rng.randrange(len(broken))] = rng.randrange(256)
-        got = save(dirs, bytes(broken), name=name)
+        got = save(dirs, bytes(broken), name=name, conv=f"fuzz-{round_ // 50}")  # (a chat holds at most 200 downloads)
         assert got["ok"] is True, round_
 
 

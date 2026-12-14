@@ -105,7 +105,9 @@ try {
 	check('a tab no chat drove saves into the app folder the model cannot reach', fs.existsSync(path.join(DATA, 'browser-downloads', 'report.csv')));
 
 	// ---- the owner's rule: once a chat is open, what the person does there is that chat's (a download the PERSON starts is not an agent action) ----
-	const person = (url) => downloadIn(app, base, base + url);
+	const own = await run('open', { url: base + '/?own=1', chat: A, report: true }); // the tab the person is looking at
+	await run('show-tab', { tab: own.tab });
+	const person = (url, page = '/?own=1') => downloadIn(app, base + page, base + url);
 	const waitFor = async (file) => { for (let i = 0; i < 40 && !fs.existsSync(file); i++) await new Promise((q) => setTimeout(q, 250)); return fs.existsSync(file); };
 	const C = 'chat-c', D = 'chat-d', E = 'chat-e';
 	await run('snapshot', { tab, chat: A, report: true }); // chat A's agent drove this tab last
@@ -115,8 +117,15 @@ try {
 	await run('openChat', { chat: D });
 	r = await click('Download csv', A);
 	check('2: a download an agent action causes belongs to the chat whose call made it, whatever is open', r.downloads?.[0]?.ok === true && fs.existsSync(path.join(chatDl(A), 'report (3).csv')) && !fs.existsSync(path.join(chatDl(D), 'report.csv')), JSON.stringify(r.downloads));
+	// a tab or a popup BEHIND the one the person is looking at is nobody's, even with a chat open
+	await run('open', { url: base + '/?behind=1', chat: A, report: true });
+	await run('show-tab', { tab: own.tab });
+	const appCount = () => fs.readdirSync(path.join(DATA, 'browser-downloads')).length;
+	const was = appCount();
+	await person('/csv', '/?behind=1');
+	check('2b: a download from a tab behind the one the person looks at goes to the app folder, not the open chat', await (async () => { for (let i = 0; i < 40 && appCount() === was; i++) await new Promise((q) => setTimeout(q, 250)); return appCount() > was; })() && !fs.existsSync(path.join(chatDl(D), 'report.csv')));
 	await run('openChat', { chat: null }); // a new chat that is not started yet
-	const before = fs.readdirSync(path.join(DATA, 'browser-downloads')).length;
+	const before = appCount();
 	await person('/csv');
 	check('3/4: with no chat open, nothing of the earlier chats carries over: the app folder', await (async () => { for (let i = 0; i < 40 && fs.readdirSync(path.join(DATA, 'browser-downloads')).length === before; i++) await new Promise((q) => setTimeout(q, 250)); return fs.readdirSync(path.join(DATA, 'browser-downloads')).length > before; })());
 	await run('openChat', { chat: E });

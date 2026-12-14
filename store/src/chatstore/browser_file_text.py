@@ -26,7 +26,7 @@ MAX_SECONDS = 10.0
 MAX_EVENTS = 100_000  # start tags between two emptyings of the tree
 MAX_DEPTH = 64
 MAX_SMALL_PART = 1024 * 1024  # the workbook and its relations: a few lines in any real file
-_UNREADABLE = (zlib.error, NotImplementedError, RuntimeError, zipfile.BadZipFile, EOFError, RecursionError)
+_UNREADABLE = (zlib.error, NotImplementedError, RuntimeError, zipfile.BadZipFile, EOFError, RecursionError, ValueError, OverflowError, KeyError, IndexError)  # ValueError also covers UnicodeDecodeError
 MAX_STRINGS = 500_000
 MAX_STRING_CHARS = 8 * 1024 * 1024
 MAX_CELL_CHARS = 4000
@@ -34,7 +34,7 @@ _NS_MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 _NS_REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 _NS_PKG = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 _NS_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-_CELL = re.compile(r"([A-Z]+)(\d+)")
+_CELL = re.compile(r"([A-Z]{1,3})(\d{1,7})")  # XFD1 is the last cell of a sheet: anything longer is not a cell
 CUT = "\n[cut off: the text copy stops at 2 MB]\n"
 
 
@@ -199,15 +199,20 @@ def _sheet_targets(archive: zipfile.ZipFile) -> list[tuple[str, str]]:
 def _cells_of(row: ET.Element, strings: list[str]) -> dict[int, str]:
     cells: dict[int, str] = {}
     for position, cell in enumerate(row.iter(f"{_NS_MAIN}c")):
-        match = _CELL.fullmatch(cell.get("r", ""))
+        ref = cell.get("r", "")
+        match = _CELL.fullmatch(ref) if len(ref) <= 12 else None
+        if ref and match is None:
+            raise NoTextCopy("no text copy: a cell has an address that is not one")
         index = _column(match.group(1)) if match else position
         kind = cell.get("t", "")
         value = cell.find(f"{_NS_MAIN}v")
         if kind == "inlineStr":
             text = "".join(t.text or "" for t in cell.iter(f"{_NS_MAIN}t"))
-        elif kind == "s" and value is not None and (value.text or "").isdigit():
+        elif kind == "s" and value is not None and (value.text or "").isdecimal() and (value.text or "").isascii() and len(value.text or "") <= 9:
             at = int(value.text or "0")
             text = strings[at] if at < len(strings) else ""
+        elif kind == "s":
+            text = ""  # not a number a string can be found by
         else:
             text = (value.text or "") if value is not None else ""
         if index < 16384:
@@ -221,11 +226,14 @@ def _rows(data: bytes, strings: list[str], budget: int, clock: _Clock) -> tuple[
     kept: list[list[str]] = []
     seen = widest = used = 0
     sheet: ET.Element | None = None
+    root: ET.Element | None = None
     walk = _Walk(clock)
     try:
         for event, element in ET.iterparse(io.BytesIO(data), events=("start", "end")):
             if event == "start":
                 walk.start()
+                if root is None:
+                    root = element
                 if element.tag == f"{_NS_MAIN}sheetData":
                     sheet = element
                 continue
@@ -233,8 +241,9 @@ def _rows(data: bytes, strings: list[str], budget: int, clock: _Clock) -> tuple[
             if element.tag != f"{_NS_MAIN}row":
                 continue
             cells = _cells_of(element, strings)
-            if sheet is not None:
-                sheet.clear()
+            anchor = sheet if sheet is not None else root  # rows outside sheetData are emptied away too: memory stays flat
+            if anchor is not None:
+                anchor.clear()
             walk.emptied()
             if not cells:
                 continue
@@ -283,11 +292,14 @@ def docx_text(handle: BinaryIO, name: str, size: int, clock: _Clock) -> str:
     lines: list[str] = []
     used = 0
     body: ET.Element | None = None
+    root: ET.Element | None = None
     walk = _Walk(clock)
     try:
         for event, node in ET.iterparse(io.BytesIO(data), events=("start", "end")):
             if event == "start":
                 walk.start()
+                if root is None:
+                    root = node
                 if node.tag == f"{_NS_W}body":
                     body = node
                 continue
@@ -305,8 +317,9 @@ def docx_text(handle: BinaryIO, name: str, size: int, clock: _Clock) -> str:
             line = "".join(pieces)
             lines.append(line)
             used += len(line) + 1
-            if body is not None:
-                body.clear()  # nothing already read is kept in the tree
+            anchor = body if body is not None else root
+            if anchor is not None:
+                anchor.clear()  # nothing already read is kept in the tree (a paragraph outside body is emptied away too)
             walk.emptied()
             if used > MAX_TEXT:
                 break
