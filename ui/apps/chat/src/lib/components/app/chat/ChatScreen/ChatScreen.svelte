@@ -53,6 +53,7 @@
 	import { parseFilesToMessageExtras } from '#lib/utils/browser-only.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
 	import { disableScrollHandling, onNavigate } from '$app/navigation';
+	import { chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { page } from '$app/state';
 	import { onMount, tick, untrack } from 'svelte';
 	import { fade } from 'svelte/transition';
@@ -178,7 +179,7 @@
 		stick.glideToBottom();
 
 		// the things the person selected in the side panel go with this message, once (docs/plans/select-and-ask.md 3.5)
-		const asked = takeAskExtras(conversationsStore.activeConversation?.id);
+		const asked = takeAskExtras(chatIdOnPage(page.route.id, page.params.id));
 
 		await chatStore.sendMessage(message, asked.length > 0 ? [...(result?.extras ?? []), ...asked] : result?.extras);
 

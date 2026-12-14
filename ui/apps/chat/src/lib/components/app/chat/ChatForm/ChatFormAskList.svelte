@@ -10,7 +10,7 @@
 	import { ScrollCarouselVariant } from '#lib/enums/index.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { askTokens } from '#lib/utils/ask/list.ts';
-	import { askTarget } from '#lib/utils/ask/target.ts';
+	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { page } from '$app/state';
 	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -21,7 +21,7 @@
 
 	let { class: className }: Props = $props();
 
-	const key = $derived(askTarget(page.params.id).key);
+	const key = $derived(askTarget(chatIdOnPage(page.route.id, page.params.id)).key);
 	const items = $derived(askStore.items(key));
 	const tokens = $derived(Math.round(askTokens(items) / 10) * 10);
 	let list = $state<HTMLElement>();
@@ -41,6 +41,17 @@
 		askStore.move(key, id, to);
 		await tick();
 		list?.querySelector<HTMLElement>(`[data-ask-id="${CSS.escape(id)}"] [data-testid="ask-card-open"]`)?.focus();
+	}
+
+	// one card removed (its cross, the Delete key, the sheet's Remove): Undo puts it back where it was
+	function removeOne(id: string) {
+		const at = items.findIndex((i) => i.id === id);
+		const gone = items[at];
+
+		if (!gone) return;
+
+		askStore.remove(key, id);
+		toast('Removed a selected thing', { action: { label: 'Undo', onClick: () => askStore.restoreOne(key, gone, at) } });
 	}
 
 	function removeAll() {
@@ -115,7 +126,7 @@
 							onhover={(on) => (askStore.hovered = on ? item.id : null)}
 							onmove={(to) => void move(item.id, to)}
 							onopen={(open) => (askStore.opened = open ? item.id : askStore.opened === item.id ? null : askStore.opened)}
-							onremove={() => askStore.remove(key, item.id)}
+							onremove={() => removeOne(item.id)}
 							open={askStore.opened === item.id}
 							total={items.length}
 						/>

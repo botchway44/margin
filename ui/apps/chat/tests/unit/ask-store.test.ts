@@ -91,3 +91,31 @@ describe('the ask store keeps selected things per chat for the session', () => {
 		expect(askStore.justAdded).toBeNull();
 	});
 });
+
+describe('Undo puts things back without losing newer ones (review of #662)', () => {
+	it('Undo after Remove all keeps what was added since', () => {
+		askStore.add('c', item('1'));
+		askStore.add('c', item('2'));
+
+		const gone = askStore.clear('c');
+
+		askStore.add('c', item('3'));
+		askStore.restore('c', gone);
+
+		expect(askStore.items('c').map((i) => i.id)).toEqual(['1', '2', '3']);
+	});
+
+	it('Undo of one removal puts it back where it was', () => {
+		askStore.add('c', item('1'));
+		askStore.add('c', item('2'));
+		askStore.add('c', item('3'));
+
+		const at = askStore.items('c').findIndex((i) => i.id === '2');
+		const gone = askStore.items('c')[at];
+
+		askStore.remove('c', '2');
+		askStore.restoreOne('c', gone, at);
+
+		expect(askStore.items('c').map((i) => i.id)).toEqual(['1', '2', '3']);
+	});
+});

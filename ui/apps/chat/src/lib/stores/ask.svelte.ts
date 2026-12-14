@@ -3,6 +3,7 @@
  * them; quitting drops them (owner question Q4). `__new_chat__` holds the ones asked before a chat exists. The lists are decided by utils/ask/list.ts; this
  * store only keeps them and hands them to Send as the extras a message stores. Nothing here reads a quote aloud or logs one.
  */
+import { ASK_LIMITS } from '#lib/constants/ask.constants.ts';
 import type { DatabaseMessageExtraSelection, AskItem, AskSource } from '#lib/types/index.ts';
 import { extraOfItem } from '#lib/services/ask-parts.ts';
 import { type AddResult, addItem, moveItem, removeItem, setComment } from '#lib/utils/ask/list.ts';
@@ -70,8 +71,21 @@ class AskStore {
 		return gone;
 	}
 
+	/** Undo of Remove all: what was removed comes back first, and what was added since stays after it. */
 	restore(key: string, items: AskItem[]): void {
-		this.set(key, items);
+		const have = new Set(items.map((i) => i.id));
+
+		this.set(key, [...items, ...this.items(key).filter((i) => !have.has(i.id))].slice(0, ASK_LIMITS.MAX_ITEMS));
+	}
+
+	/** Undo of one removal: it goes back to the place it had (or the end when the list is shorter now). */
+	restoreOne(key: string, item: AskItem, at: number): void {
+		const now = this.items(key).filter((i) => i.id !== item.id);
+
+		if (now.length >= ASK_LIMITS.MAX_ITEMS) return;
+
+		now.splice(Math.min(at, now.length), 0, item);
+		this.set(key, now);
 	}
 
 	settle(): void {

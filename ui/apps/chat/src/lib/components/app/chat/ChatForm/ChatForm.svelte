@@ -48,7 +48,7 @@
 	import { signalInteractive } from '#lib/services/model-interactive.ts';
 	import { autoPinsCommand } from '#lib/services/pin-auto.service.ts';
 	import { onShortcut } from '#lib/shortcuts.ts';
-	import { askTarget } from '#lib/utils/ask/target.ts';
+	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { page } from '$app/state';
 	import {
 		chatStore,
@@ -310,7 +310,7 @@
 		(attachments && attachments.length > 0) || (uploadedFiles && uploadedFiles.length > 0)
 	);
 	// the things selected in the side panel wait above the box; with only them, Send still works (select and ask)
-	let askCount = $derived(askStore.count(askTarget(page.params.id).key));
+	let askCount = $derived(askStore.count(askTarget(chatIdOnPage(page.route.id, page.params.id)).key));
 	let canSubmit = $derived(value.trim().length > 0 || hasAttachments || askCount > 0);
 	// while a voice message records, what is being said shows in the empty message box; once
 	// it stops, the text goes with the clip, as its transcript

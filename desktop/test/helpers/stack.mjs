@@ -61,8 +61,6 @@ function withFakeModel(publicPort, realPort) {
 				r.on('data', (d) => { text += d; });
 				r.on('end', () => {
 					const props = JSON.parse(text || '{}');
-					// a newer llama-server answers /props?model=<unknown> with an error object; the scripted model is "loaded", so the error is dropped (else the page treats it as unusable)
-					delete props.error;
 
 					props.default_generation_settings = { ...props.default_generation_settings, n_ctx: FAKE_CONTEXT };
 					// the scripted model can see pictures (a spec that sends a marked-up picture needs it); the router with no model reports none

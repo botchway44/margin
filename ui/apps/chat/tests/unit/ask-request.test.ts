@@ -51,3 +51,16 @@ describe('a message with selected things, as the request carries it', () => {
 		expect(parts[0].text).not.toContain('Which one is cheaper?');
 	});
 });
+
+describe('the words of a selected thing count as the message\'s text (review of #662)', () => {
+	it('messageText counts a selection\'s quote and comment', async () => {
+		const { messageText } = await import('#lib/utils/message-text.ts');
+		const message = {
+			content: 'hi',
+			extra: [{ at: {}, comment: 'why', kind: 'words', name: 'a', quote: 'q'.repeat(4000), source: { from: 'file', label: 'x', title: 'a', where: 'a' }, type: 'SELECTION' }],
+			role: 'user'
+		} as unknown as import('#lib/types/index.ts').DatabaseMessage;
+
+		expect(messageText(message).text.length).toBeGreaterThan(4000);
+	});
+});

@@ -10,7 +10,7 @@
 	 */
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { askAboutSelection } from '#lib/services/ask.service.ts';
-	import { askTarget } from '#lib/utils/ask/target.ts';
+	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { stripInvisible } from '#lib/utils/pins-block.ts';
 	import { page } from '$app/state';
 	import { onDestroy } from 'svelte';
@@ -42,7 +42,7 @@
 
 		return out;
 	});
-	const key = $derived(askTarget(page.params.id).key);
+	const key = $derived(askTarget(chatIdOnPage(page.route.id, page.params.id)).key);
 	const marks = $derived(
 		askStore
 			.items(key)

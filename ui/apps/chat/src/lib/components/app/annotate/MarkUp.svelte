@@ -31,6 +31,7 @@
 	import { buildPagedSend } from '#lib/utils/annotate/pdf-send.ts';
 	import { pagesWithMarks, tickedByDefault } from '#lib/utils/annotate/pdf-pages.ts';
 	import { deliver, pictureToUpload } from '#lib/utils/annotate/send.ts';
+	import { chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { page } from '$app/state';
 	import NoteIcon from 'phosphor-svelte/lib/NoteIcon';
 	import PaperPlaneTiltIcon from 'phosphor-svelte/lib/PaperPlaneTiltIcon';
@@ -189,7 +190,7 @@
 			if (source) {
 				const sent = await buildPagedSend(surface, source, marks, picking ? ticked : withMarks, withPicture);
 
-				await deliver(page.params.id, sent.message, sent.files);
+				await deliver(chatIdOnPage(page.route.id, page.params.id), sent.message, sent.files);
 				annotateStore.close();
 
 				return;
@@ -214,7 +215,7 @@
 				files.push(await pictureToUpload(flat.png, `${base} (marked up).png`));
 			}
 
-			await deliver(page.params.id, message, files);
+			await deliver(chatIdOnPage(page.route.id, page.params.id), message, files);
 			annotateStore.close();
 		} catch (error) {
 			toast.error(
