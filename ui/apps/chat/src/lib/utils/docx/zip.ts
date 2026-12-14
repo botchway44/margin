@@ -10,7 +10,9 @@
 import { ASK_DOCX } from '#lib/constants/ask-docx.constants.ts';
 import { strFromU8, unzipSync } from 'fflate';
 
-export type DocxParts = { ok: true; document: string; rels: string } | { ok: false; reason: 'not-docx' | 'too-big' | 'bad' };
+export type DocxParts =
+	| { ok: true; document: string; rels: string }
+	| { ok: false; reason: 'not-docx' | 'too-big' | 'bad' };
 
 const DOCUMENT = 'word/document.xml';
 const RELS = 'word/_rels/document.xml.rels';
@@ -27,12 +29,14 @@ interface Entry {
 /** The parts the zip lists (name, declared size, declared CRC), or null when its central directory cannot be read. Bounded: at most `MAX_ENTRIES + 1` are read. */
 function listParts(bytes: Uint8Array): { entries: Entry[]; many: boolean } | null {
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
 	let eocd = -1;
 
 	// the end-of-directory record is in the last 22 + 65,535 bytes
 	for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 65535); i--) {
 		if (view.getUint32(i, true) === EOCD) {
 			eocd = i;
+
 			break;
 		}
 	}
@@ -40,7 +44,9 @@ function listParts(bytes: Uint8Array): { entries: Entry[]; many: boolean } | nul
 	if (eocd < 0) return null;
 
 	const count = view.getUint16(eocd + 10, true);
+
 	let at = view.getUint32(eocd + 16, true);
+
 	const entries: Entry[] = [];
 	const decoder = new TextDecoder();
 
@@ -50,11 +56,16 @@ function listParts(bytes: Uint8Array): { entries: Entry[]; many: boolean } | nul
 		if (at + 46 > bytes.length || view.getUint32(at, true) !== CENTRAL) return null;
 
 		const nameLength = view.getUint16(at + 28, true);
-		const next = at + 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+		const next =
+			at + 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
 
 		if (next > bytes.length) return null;
 
-		entries.push({ crc: view.getUint32(at + 16, true), name: decoder.decode(bytes.subarray(at + 46, at + 46 + nameLength)), size: view.getUint32(at + 24, true) });
+		entries.push({
+			crc: view.getUint32(at + 16, true),
+			name: decoder.decode(bytes.subarray(at + 46, at + 46 + nameLength)),
+			size: view.getUint32(at + 24, true)
+		});
 		at = next;
 	}
 
@@ -98,12 +109,19 @@ export function readDocxParts(bytes: Uint8Array): DocxParts {
 
 	if (!document) return { ok: false, reason: 'not-docx' };
 
-	if (document.size === ZIP64 || document.size > ASK_DOCX.MAX_XML_BYTES || (rels && (rels.size === ZIP64 || rels.size > ASK_DOCX.MAX_RELS_BYTES))) return { ok: false, reason: 'too-big' };
+	if (
+		document.size === ZIP64 ||
+		document.size > ASK_DOCX.MAX_XML_BYTES ||
+		(rels && (rels.size === ZIP64 || rels.size > ASK_DOCX.MAX_RELS_BYTES))
+	)
+		return { ok: false, reason: 'too-big' };
 
 	let files: Record<string, Uint8Array>;
 
 	try {
-		files = unzipSync(bytes, { filter: (f) => f.name === DOCUMENT || (rels !== undefined && f.name === RELS) });
+		files = unzipSync(bytes, {
+			filter: (f) => f.name === DOCUMENT || (rels !== undefined && f.name === RELS)
+		});
 	} catch {
 		return { ok: false, reason: 'bad' };
 	}
@@ -112,9 +130,11 @@ export function readDocxParts(bytes: Uint8Array): DocxParts {
 	const links = rels ? files[RELS] : new Uint8Array(0);
 
 	// a zip that declared a smaller size than the part really has is cut short: its CRC is not the declared one
-	if (!words || words.length !== document.size || crc32(words) !== document.crc) return { ok: false, reason: 'bad' };
+	if (!words || words.length !== document.size || crc32(words) !== document.crc)
+		return { ok: false, reason: 'bad' };
 
-	if (rels && (!links || links.length !== rels.size || crc32(links) !== rels.crc)) return { ok: false, reason: 'bad' };
+	if (rels && (!links || links.length !== rels.size || crc32(links) !== rels.crc))
+		return { ok: false, reason: 'bad' };
 
 	return { document: strFromU8(words), ok: true, rels: strFromU8(links ?? new Uint8Array(0)) };
 }

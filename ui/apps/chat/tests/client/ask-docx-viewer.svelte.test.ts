@@ -1,6 +1,7 @@
 // The Word viewer in a real browser (docs/plans/select-and-ask.md 3.7, S5): a hostile file shows as plain words, with no script, no live link, no style from the
 // file, no picture and no request; and the words a person selects come out as "paragraphs N-M under '<heading>'".
 import '../../src/app.css';
+import { docx, letter, link, p, rels } from './components/docx-fixture';
 import AskDocxViewer from '#lib/components/app/ask/AskDocxViewer.svelte';
 import { placeText } from '#lib/services/ask-parts.ts';
 import { itemFromRange } from '#lib/utils/ask/place.ts';
@@ -8,11 +9,18 @@ import { askRangeFromSelection } from '#lib/utils/selection/text-range.ts';
 import { zipSync } from 'fflate';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { docx, letter, link, p, rels } from './components/docx-fixture';
 
 const file = { modified: 1, name: 'plan.docx', path: 'work/plan.docx', size: 1000 };
 const serve = (bytes: Uint8Array) =>
-	vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(bytes.slice().buffer, { headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' } }));
+	vi
+		.spyOn(globalThis, 'fetch')
+		.mockResolvedValue(
+			new Response(bytes.slice().buffer, {
+				headers: {
+					'content-type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+				}
+			})
+		);
 
 async function until(check: () => boolean, ms = 10_000): Promise<void> {
 	const end = Date.now() + ms;
@@ -46,16 +54,24 @@ describe('a letter', () => {
 
 		expect(part.getAttribute('data-ask-part')).toBe('work/plan.docx');
 		expect(part.getAttribute('data-ask-from')).toBe('docx');
-		expect([...part.querySelectorAll('[data-para]')].map((e) => e.getAttribute('data-para'))).toEqual(['1', '2', '3', '4', '5', '6', '7']);
-		expect([...part.querySelectorAll('[data-ask-heading]')].map((e) => e.textContent?.trim())).toEqual(['Plan', 'Budget', 'Later']);
+		expect(
+			[...part.querySelectorAll('[data-para]')].map((e) => e.getAttribute('data-para'))
+		).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+		expect(
+			[...part.querySelectorAll('[data-ask-heading]')].map((e) => e.textContent?.trim())
+		).toEqual(['Plan', 'Budget', 'Later']);
 		// the part's text is the paragraphs, one per line: the offsets of a selection are in this text
-		expect(part.textContent).toBe('Plan\nThis is the introduction.\nBudget\nRent: 1,240.00\nUtilities: 310.50\nLater\nThe end.\n');
+		expect(part.textContent).toBe(
+			'Plan\nThis is the introduction.\nBudget\nRent: 1,240.00\nUtilities: 310.50\nLater\nThe end.\n'
+		);
 	});
 
 	it('gives the paragraphs and the heading for two paragraphs selected', async () => {
 		await open(letter());
 
-		const [rent, utilities] = [...view()!.querySelectorAll('[data-para="4"], [data-para="5"]')].map((e) => e.firstChild!);
+		const [rent, utilities] = [...view()!.querySelectorAll('[data-para="4"], [data-para="5"]')].map(
+			(e) => e.firstChild!
+		);
 		const range = document.createRange();
 
 		range.setStart(rent, 0);
@@ -72,7 +88,11 @@ describe('a letter', () => {
 		const item = itemFromRange(found.range, 'x');
 
 		expect(item.quote).toBe('Rent: 1,240.00\nUtilities: 310.50');
-		expect(item.source).toMatchObject({ from: 'docx', title: 'plan.docx', where: 'work/plan.docx' });
+		expect(item.source).toMatchObject({
+			from: 'docx',
+			title: 'plan.docx',
+			where: 'work/plan.docx'
+		});
 		expect(placeText(item.at)).toBe('paragraphs 4-5 under "Budget"');
 	});
 
@@ -92,12 +112,20 @@ describe('a hostile file', () => {
 			'<w:p><w:r><w:drawing/></w:r></w:p>' +
 			p('after', 'Heading1'),
 		{
-			extra: { 'word/media/image1.png': new Uint8Array([1, 2, 3]), 'word/vbaProject.bin': new Uint8Array([1, 2, 3]) },
+			extra: {
+				'word/media/image1.png': new Uint8Array([1, 2, 3]),
+				'word/vbaProject.bin': new Uint8Array([1, 2, 3])
+			},
 			rels: rels([
 				{ external: true, id: 'rId1', target: 'https://evil.example/track?x=1', type: 'hyperlink' },
 				{ external: true, id: 'rId2', target: 'javascript:window.__pwned=4', type: 'hyperlink' },
 				{ external: true, id: 'rId3', target: 'https://evil.example/pixel.png', type: 'image' },
-				{ external: true, id: 'rId4', target: 'https://evil.example/template.dotm', type: 'attachedTemplate' }
+				{
+					external: true,
+					id: 'rId4',
+					target: 'https://evil.example/template.dotm',
+					type: 'attachedTemplate'
+				}
 			])
 		}
 	);
@@ -111,9 +139,29 @@ describe('a hostile file', () => {
 		expect(part.textContent).toContain('onerror="window.__pwned=2"');
 		expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
 
-		for (const tag of ['script', 'img', 'a', 'iframe', 'object', 'embed', 'form', 'input', 'svg', 'video', 'audio', 'link', 'style', 'b']) expect(part.querySelector(tag), tag).toBeNull();
+		for (const tag of [
+			'script',
+			'img',
+			'a',
+			'iframe',
+			'object',
+			'embed',
+			'form',
+			'input',
+			'svg',
+			'video',
+			'audio',
+			'link',
+			'style',
+			'b'
+		])
+			expect(part.querySelector(tag), tag).toBeNull();
 
-		for (const el of part.querySelectorAll('*')) for (const name of el.getAttributeNames()) expect(/^(on|href$|src$|style$|srcdoc$|xlink)/i.test(name), `${el.tagName} ${name}`).toBe(false);
+		for (const el of part.querySelectorAll('*'))
+			for (const name of el.getAttributeNames())
+				expect(/^(on|href$|src$|style$|srcdoc$|xlink)/i.test(name), `${el.tagName} ${name}`).toBe(
+					false
+				);
 	});
 
 	it('makes a link its words and its address as text, a script address as words only', async () => {
@@ -134,7 +182,11 @@ describe('a hostile file', () => {
 
 		expect(fetched).toHaveBeenCalledTimes(1);
 		expect(decodeURIComponent(String(fetched.mock.calls[0][0]))).toContain('work/plan.docx');
-		expect(document.querySelector('[data-testid=askdocx]')!.querySelectorAll('img, iframe, link, script, a, object, embed').length).toBe(0);
+		expect(
+			document
+				.querySelector('[data-testid=askdocx]')!
+				.querySelectorAll('img, iframe, link, script, a, object, embed').length
+		).toBe(0);
 	});
 
 	it('says how many pictures it did not draw, outside the selectable words', async () => {

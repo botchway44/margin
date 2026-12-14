@@ -16,6 +16,7 @@
 	import { stripInvisible } from '#lib/utils/pins-block.ts';
 	import { page } from '$app/state';
 	import { onDestroy } from 'svelte';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
 	interface Props {
 		doc: DocxDoc;
@@ -36,6 +37,7 @@
 	const text = $derived(paragraphs.map((p) => `${p.text}\n`).join(''));
 	const starts = $derived.by(() => {
 		const out: number[] = [];
+
 		let at = 0;
 
 		for (const p of paragraphs) {
@@ -50,11 +52,16 @@
 		askStore
 			.items(key)
 			.map((item, i) => ({ item, n: i + 1 }))
-			.filter(({ item }) => item.source.from === 'docx' && item.source.where === path && still(item.at.start, item.at.end, item.quote, item.cut))
+			.filter(
+				({ item }) =>
+					item.source.from === 'docx' &&
+					item.source.where === path &&
+					still(item.at.start, item.at.end, item.quote, item.cut)
+			)
 	);
 	// where each number sits: the paragraph a selection ends in carries its badge
 	const badges = $derived.by(() => {
-		const out = new Map<number, number[]>();
+		const out = new SvelteMap<number, number[]>();
 
 		for (const { item, n } of marks) {
 			const at = indexOf(Math.max(item.at.start ?? 0, (item.at.end ?? 1) - 1)) + 1;
@@ -67,17 +74,28 @@
 	const highlights = typeof CSS !== 'undefined' && 'highlights' in CSS;
 	// no Highlight API: the paragraphs of a selection are tinted instead
 	const tinted = $derived.by(() => {
-		const out = new Set<number>();
+		const out = new SvelteSet<number>();
 
 		if (highlights) return out;
 
-		for (const { item } of marks) for (let n = indexOf(item.at.start ?? 0) + 1; n <= indexOf(Math.max(item.at.start ?? 0, (item.at.end ?? 1) - 1)) + 1; n++) out.add(n);
+		for (const { item } of marks)
+			for (
+				let n = indexOf(item.at.start ?? 0) + 1;
+				n <= indexOf(Math.max(item.at.start ?? 0, (item.at.end ?? 1) - 1)) + 1;
+				n++
+			)
+				out.add(n);
 
 		return out;
 	});
 
 	/** True while the words are still where they were selected (the file changed: the marker is hidden, the card stays). */
-	function still(start: number | undefined, end: number | undefined, quote: string | undefined, cut: boolean | undefined): boolean {
+	function still(
+		start: number | undefined,
+		end: number | undefined,
+		quote: string | undefined,
+		cut: boolean | undefined
+	): boolean {
 		if (start === undefined || end === undefined || !quote) return false;
 
 		const now = stripInvisible(text.slice(start, end)).trim();
@@ -131,7 +149,9 @@
 
 		const end = last.textContent ?? '';
 
-		window.getSelection()?.setBaseAndExtent(first, 0, last, end.endsWith('\n') ? end.length - 1 : end.length);
+		window
+			.getSelection()
+			?.setBaseAndExtent(first, 0, last, end.endsWith('\n') ? end.length - 1 : end.length);
 	}
 
 	function onkeydown(e: KeyboardEvent) {
@@ -140,7 +160,14 @@
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 			e.preventDefault();
 
-			const next = Math.min(paragraphs.length - 1, Math.max(0, (cursor ?? (e.key === 'ArrowDown' ? -1 : paragraphs.length)) + (e.key === 'ArrowDown' ? 1 : -1)));
+			const next = Math.min(
+				paragraphs.length - 1,
+				Math.max(
+					0,
+					(cursor ?? (e.key === 'ArrowDown' ? -1 : paragraphs.length)) +
+						(e.key === 'ArrowDown' ? 1 : -1)
+				)
+			);
 
 			if (!e.shiftKey || cursor === null) anchor = next;
 
@@ -164,7 +191,9 @@
 
 	/** A click on a paragraph's number badge opens that card's comment (the number is a pseudo-element, so the click is read by where it lands). */
 	function onclick(e: MouseEvent) {
-		const target = (e.target instanceof Element ? e.target : null)?.closest<HTMLElement>('[data-badge]');
+		const target = (e.target instanceof Element ? e.target : null)?.closest<HTMLElement>(
+			'[data-badge]'
+		);
 
 		if (!target) return;
 
@@ -179,44 +208,68 @@
 {#snippet para(x: DocxPara)}
 	<svelte:element
 		this={x.level ? `h${x.level}` : 'p'}
-		class="docx-para"
 		class:docx-cursor={cursor === x.n - 1}
 		class:docx-list={x.list}
 		class:docx-tinted={tinted.has(x.n)}
+		class="docx-para"
 		data-ask-heading={x.level ? '' : undefined}
 		data-badge={badges.get(x.n)?.join(',') || undefined}
 		data-n={x.n}
-		data-para={x.n}>{`${x.text}\n`}</svelte:element>
+		data-para={x.n}>{`${x.text}\n`}</svelte:element
+	>
 {/snippet}
 
 <div class="h-full overflow-auto bg-muted/30 p-3 max-lg:p-2" data-testid="askdocx-scroll">
 	{#if doc.pictures > 0}
-		<p class="mx-auto mb-2 max-w-[46rem] text-caption text-muted-foreground" data-testid="askdocx-pictures">
-			{doc.pictures === 1 ? '1 picture or drawing is' : `${doc.pictures} pictures and drawings are`} in this file and not shown here.
+		<p
+			class="mx-auto mb-2 max-w-[46rem] text-caption text-muted-foreground"
+			data-testid="askdocx-pictures"
+		>
+			{doc.pictures === 1 ? '1 picture or drawing is' : `${doc.pictures} pictures and drawings are`} in
+			this file and not shown here.
 		</p>
 	{/if}
 
 	{#if doc.cut}
-		<p class="mx-auto mb-2 max-w-[46rem] text-caption text-muted-foreground" data-testid="askdocx-cut">This file is very long. Only the first part is shown here, and only that part can be asked about.</p>
+		<p
+			class="mx-auto mb-2 max-w-[46rem] text-caption text-muted-foreground"
+			data-testid="askdocx-cut"
+		>
+			This file is very long. Only the first part is shown here, and only that part can be asked
+			about.
+		</p>
 	{/if}
 
 	<!-- the page is one part: its text is the paragraphs, a line each, character for character -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 	<div
 		bind:this={view}
-		class="docx-page mx-auto max-w-[46rem] rounded-md border border-border bg-card p-6 text-body-sm text-card-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring max-lg:p-4"
 		aria-label="The text of {name}. Up and Down move between paragraphs, Shift with them selects paragraphs, Enter asks about them."
+		class="docx-page mx-auto max-w-[46rem] rounded-md border border-border bg-card p-6 text-body-sm text-card-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring max-lg:p-4"
 		data-ask-from="docx"
 		data-ask-part={path}
 		data-ask-title={name}
 		data-ask-version={version}
 		data-ask-where={path}
 		data-testid="askdocx-view"
+		onblur={() => (cursor = null)}
 		{onclick}
 		{onkeydown}
-		onblur={() => (cursor = null)}
 		role="group"
-		tabindex="0">{#each doc.blocks as block, i (i)}{#if block.kind === 'p'}{@render para(block.para)}{:else}<table class="docx-table"><tbody>{#each block.rows as row, r (r)}<tr>{#each row as cell, c (c)}<td>{#each cell as x (x.n)}{@render para(x)}{/each}</td>{/each}</tr>{/each}</tbody></table>{/if}{/each}</div>
+		tabindex="0"
+	>
+		{#each doc.blocks as block, i (i)}{#if block.kind === 'p'}{@render para(
+					block.para
+				)}{:else}<table class="docx-table">
+					<tbody
+						>{#each block.rows as row, r (r)}<tr
+								>{#each row as cell, c (c)}<td
+										>{#each cell as x (x.n)}{@render para(x)}{/each}</td
+									>{/each}</tr
+							>{/each}</tbody
+					>
+				</table>{/if}{/each}
+	</div>
 </div>
 
 <style>

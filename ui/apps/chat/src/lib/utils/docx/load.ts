@@ -15,6 +15,7 @@ export async function readDocxBytes(response: Response): Promise<Uint8Array | nu
 
 	const reader = response.body.getReader();
 	const parts: Uint8Array[] = [];
+
 	let size = 0;
 
 	for (;;) {
@@ -34,6 +35,7 @@ export async function readDocxBytes(response: Response): Promise<Uint8Array | nu
 	}
 
 	const out = new Uint8Array(size);
+
 	let at = 0;
 
 	for (const part of parts) {

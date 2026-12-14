@@ -15,10 +15,10 @@ export const ASK_DOCX = {
 	MAX_PARAGRAPH_CHARS: 20_000,
 	/** paragraphs drawn (a 100-page report has about 2,000) */
 	MAX_PARAGRAPHS: 5000,
-	/** every paragraph's words together */
-	MAX_TEXT_CHARS: 1_500_000,
 	/** word/_rels/document.xml.rels, inflated */
 	MAX_RELS_BYTES: 1_000_000,
+	/** every paragraph's words together */
+	MAX_TEXT_CHARS: 1_500_000,
 	/** word/document.xml, inflated: the words of a 100-page report are about 2 MB of it */
 	MAX_XML_BYTES: 8_000_000
 } as const;

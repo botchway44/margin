@@ -76,9 +76,18 @@
 {#if loading}
 	<SkeletonText class="p-3" lineClass="h-[1.1rem]" lines={8} />
 {:else if failed}
-	<div class="p-3"><LoadError back={false} onretry={() => read(file.path, file.size)} testid="askdocx-load" what="this file" /></div>
+	<div class="p-3">
+		<LoadError
+			back={false}
+			onretry={() => read(file.path, file.size)}
+			testid="askdocx-load"
+			what="this file"
+		/>
+	</div>
 {:else if refused}
-	<p class="p-3 text-body-sm text-muted-foreground" data-testid="askdocx-error" role="alert">{SAY[refused]} Use the button at the top right to open it.</p>
+	<p class="p-3 text-body-sm text-muted-foreground" data-testid="askdocx-error" role="alert">
+		{SAY[refused]} Use the button at the top right to open it.
+	</p>
 {:else if doc}
 	<div class="flex h-full min-h-0 flex-col" data-testid="askdocx">
 		<div class="flex items-center border-b border-border px-3 py-1">

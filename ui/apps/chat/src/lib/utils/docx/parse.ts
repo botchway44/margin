@@ -37,7 +37,9 @@ export interface DocxDoc {
 	cut: boolean;
 }
 
-export type DocxResult = { ok: true; doc: DocxDoc } | { ok: false; reason: 'not-docx' | 'too-big' | 'bad' };
+export type DocxResult =
+	| { ok: true; doc: DocxDoc }
+	| { ok: false; reason: 'not-docx' | 'too-big' | 'bad' };
 
 class Bad extends Error {}
 
@@ -50,7 +52,8 @@ interface Ctx {
 }
 
 const isW = (el: Element, name: string) => el.namespaceURI === W && el.localName === name;
-const valOf = (el: Element | undefined) => el?.getAttributeNS(W, 'val') ?? el?.getAttribute('w:val') ?? '';
+const valOf = (el: Element | undefined) =>
+	el?.getAttributeNS(W, 'val') ?? el?.getAttribute('w:val') ?? '';
 const kids = (el: Element, name: string) => [...el.children].filter((c) => isW(c, name));
 
 function parseXml(text: string): Element {
@@ -73,7 +76,11 @@ function readLinks(rels: string): Map<string, string> {
 	for (const rel of parseXml(rels).getElementsByTagName('Relationship')) {
 		const target = rel.getAttribute('Target') ?? '';
 
-		if (rel.getAttribute('TargetMode') === 'External' && /\/hyperlink$/.test(rel.getAttribute('Type') ?? '') && WEB_OR_MAIL.test(target)) {
+		if (
+			rel.getAttribute('TargetMode') === 'External' &&
+			/\/hyperlink$/.test(rel.getAttribute('Type') ?? '') &&
+			WEB_OR_MAIL.test(target)
+		) {
 			const id = rel.getAttribute('Id');
 
 			if (id) out.set(id, sanitizePinText(target, ASK_DOCX.MAX_ADDRESS));
@@ -91,6 +98,7 @@ function inline(el: Element, ctx: Ctx, depth: number): string {
 	for (const child of el.children) {
 		if (child.localName === 'AlternateContent') {
 			ctx.pictures++;
+
 			continue;
 		}
 
@@ -99,25 +107,30 @@ function inline(el: Element, ctx: Ctx, depth: number): string {
 		switch (child.localName) {
 			case 't':
 				out += child.textContent ?? '';
+
 				break;
 			case 'tab':
 			case 'br':
 			case 'cr':
 				out += ' ';
+
 				break;
 			case 'noBreakHyphen':
 				out += '-';
+
 				break;
 			case 'drawing':
 			case 'pict':
 			case 'object':
 				ctx.pictures++;
+
 				break;
 			case 'hyperlink': {
 				const words = inline(child, ctx, depth + 1);
 				const address = ctx.links.get(child.getAttributeNS(R, 'id') ?? '');
 
 				out += address && words.trim() !== address ? `${words} [${address}]` : words;
+
 				break;
 			}
 			case 'r':
@@ -127,6 +140,7 @@ function inline(el: Element, ctx: Ctx, depth: number): string {
 			case 'fldSimple':
 			case 'sdtContent':
 				out += inline(child, ctx, depth + 1);
+
 				break;
 			case 'sdt':
 				for (const content of kids(child, 'sdtContent')) out += inline(content, ctx, depth + 1);
@@ -193,14 +207,20 @@ function addParagraph(p: Element, ctx: Ctx, depth: number): DocxPara | null {
 	if (tooLong) ctx.cut = true;
 
 	const level = levelOf(p);
-	const para: DocxPara = { n: ctx.paragraphs.length + 1, text, ...(level ? { level } : {}), ...(isListItem(p) ? { list: true } : {}) };
+	const para: DocxPara = {
+		n: ctx.paragraphs.length + 1,
+		text,
+		...(level ? { level } : {}),
+		...(isListItem(p) ? { list: true } : {})
+	};
 
 	ctx.paragraphs.push(para);
 
 	return para;
 }
 
-const flat = (blocks: DocxBlock[]): DocxPara[] => blocks.flatMap((b) => (b.kind === 'p' ? [b.para] : b.rows.flat(2)));
+const flat = (blocks: DocxBlock[]): DocxPara[] =>
+	blocks.flatMap((b) => (b.kind === 'p' ? [b.para] : b.rows.flat(2)));
 
 function walk(parent: Element, ctx: Ctx, depth: number): DocxBlock[] {
 	if (depth > ASK_DOCX.MAX_DEPTH) throw new Bad();
@@ -217,12 +237,20 @@ function walk(parent: Element, ctx: Ctx, depth: number): DocxBlock[] {
 
 			if (para) out.push({ kind: 'p', para });
 		} else if (isW(el, 'tbl')) {
-			const rows = kids(el, 'tr').map((tr) => kids(tr, 'tc').map((tc) => flat(walk(tc, ctx, depth + 1))));
+			const rows = kids(el, 'tr').map((tr) =>
+				kids(tr, 'tc').map((tc) => flat(walk(tc, ctx, depth + 1)))
+			);
 
 			if (rows.some((r) => r.some((c) => c.length > 0))) out.push({ kind: 'table', rows });
 		} else if (isW(el, 'sdt')) {
 			for (const content of kids(el, 'sdtContent')) out.push(...walk(content, ctx, depth + 1));
-		} else if (isW(el, 'sdtContent') || isW(el, 'ins') || isW(el, 'moveTo') || isW(el, 'customXml') || isW(el, 'smartTag')) {
+		} else if (
+			isW(el, 'sdtContent') ||
+			isW(el, 'ins') ||
+			isW(el, 'moveTo') ||
+			isW(el, 'customXml') ||
+			isW(el, 'smartTag')
+		) {
 			out.push(...walk(el, ctx, depth + 1));
 		}
 	}
@@ -242,10 +270,19 @@ export function parseDocx(bytes: Uint8Array): DocxResult {
 
 		if (!body) return { ok: false, reason: 'bad' };
 
-		const ctx: Ctx = { chars: 0, cut: false, links: readLinks(parts.rels), paragraphs: [], pictures: 0 };
+		const ctx: Ctx = {
+			chars: 0,
+			cut: false,
+			links: readLinks(parts.rels),
+			paragraphs: [],
+			pictures: 0
+		};
 		const blocks = walk(body, ctx, 0);
 
-		return { doc: { blocks, cut: ctx.cut, paragraphs: ctx.paragraphs, pictures: ctx.pictures }, ok: true };
+		return {
+			doc: { blocks, cut: ctx.cut, paragraphs: ctx.paragraphs, pictures: ctx.pictures },
+			ok: true
+		};
 	} catch {
 		// a refusal (`Bad`), or a part the browser could not read: either way the file is not shown
 		return { ok: false, reason: 'bad' };

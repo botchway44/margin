@@ -5,18 +5,37 @@ import { itemFromFile, itemFromRange } from '#lib/utils/ask/place.ts';
 import type { AskRange } from '#lib/utils/selection/text-range.ts';
 import { describe, expect, it } from 'vitest';
 
-const PARAS = ['Plan', 'This is the introduction.', 'Budget', 'Rent: 1,240.00', 'Utilities: 310.50', 'Later', 'The end.'];
+const PARAS = [
+	'Plan',
+	'This is the introduction.',
+	'Budget',
+	'Rent: 1,240.00',
+	'Utilities: 310.50',
+	'Later',
+	'The end.'
+];
 const TEXT = PARAS.map((x) => `${x}\n`).join('');
 const HEADINGS = [
 	{ at: 1, text: 'Plan' },
 	{ at: 3, text: 'Budget' },
 	{ at: 6, text: 'Later' }
 ];
-
 const range = (quoted: string, extra: Partial<AskRange> = {}): AskRange => {
 	const start = TEXT.indexOf(quoted);
 
-	return { end: start + quoted.length, from: 'docx', headings: HEADINGS, id: 'work/plan.docx', quoted, rect: { bottom: 0, left: 0, right: 0, top: 0 }, start, text: TEXT, title: 'plan.docx', where: 'work/plan.docx', ...extra };
+	return {
+		end: start + quoted.length,
+		from: 'docx',
+		headings: HEADINGS,
+		id: 'work/plan.docx',
+		quoted,
+		rect: { bottom: 0, left: 0, right: 0, top: 0 },
+		start,
+		text: TEXT,
+		title: 'plan.docx',
+		where: 'work/plan.docx',
+		...extra
+	};
 };
 
 describe('words in a Word file', () => {
@@ -25,12 +44,19 @@ describe('words in a Word file', () => {
 
 		expect(item.at).toMatchObject({ heading: 'Budget', paragraphs: [4, 5] });
 		expect(item.at.lines).toBeUndefined();
-		expect(item.source).toMatchObject({ from: 'docx', label: 'a file in Margin', title: 'plan.docx', where: 'work/plan.docx' });
+		expect(item.source).toMatchObject({
+			from: 'docx',
+			label: 'a file in Margin',
+			title: 'plan.docx',
+			where: 'work/plan.docx'
+		});
 		expect(placeText(item.at)).toBe('paragraphs 4-5 under "Budget"');
 	});
 
 	it('say one paragraph by its number, and a heading that is itself the first paragraph is its own place', () => {
-		expect(placeText(itemFromRange(range('This is the introduction.'), 'a').at)).toBe('paragraph 2 under "Plan"');
+		expect(placeText(itemFromRange(range('This is the introduction.'), 'a').at)).toBe(
+			'paragraph 2 under "Plan"'
+		);
 		expect(placeText(itemFromRange(range('Budget'), 'b').at)).toBe('paragraph 3 under "Budget"');
 	});
 
@@ -42,7 +68,10 @@ describe('words in a Word file', () => {
 	});
 
 	it('keep the offsets so the marker can be put back, and clip a long heading', () => {
-		const item = itemFromRange(range('Rent: 1,240.00', { headings: [{ at: 1, text: 'h'.repeat(500) }] }), 'a');
+		const item = itemFromRange(
+			range('Rent: 1,240.00', { headings: [{ at: 1, text: 'h'.repeat(500) }] }),
+			'a'
+		);
 
 		expect(item.at.start).toBe(TEXT.indexOf('Rent'));
 		expect(item.at.heading).toHaveLength(120);
@@ -50,7 +79,10 @@ describe('words in a Word file', () => {
 
 	it('a range that ends right after a paragraph break stays on that paragraph', () => {
 		const start = TEXT.indexOf('Rent');
-		const item = itemFromRange(range('Rent: 1,240.00', { end: start + 'Rent: 1,240.00\n'.length }), 'a');
+		const item = itemFromRange(
+			range('Rent: 1,240.00', { end: start + 'Rent: 1,240.00\n'.length }),
+			'a'
+		);
 
 		expect(item.at.paragraphs).toEqual([4, 4]);
 	});
@@ -58,7 +90,10 @@ describe('words in a Word file', () => {
 
 describe('a whole Word file', () => {
 	it('is one file card covering every paragraph, from docx', () => {
-		const item = itemFromFile({ from: 'docx', name: 'plan.docx', path: 'work/plan.docx', text: TEXT, version: '1:2' }, 'f');
+		const item = itemFromFile(
+			{ from: 'docx', name: 'plan.docx', path: 'work/plan.docx', text: TEXT, version: '1:2' },
+			'f'
+		);
 
 		expect(item.kind).toBe('file');
 		expect(item.at).toEqual({ paragraphs: [1, 7] });

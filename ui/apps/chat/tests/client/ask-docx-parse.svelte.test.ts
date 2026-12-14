@@ -1,10 +1,10 @@
 // Reading a Word file's words (docs/plans/select-and-ask.md 3.7, S5): what is kept (text, headings, list items, table cells, link addresses as text) and what is
 // never read or drawn (pictures, embedded objects, text boxes, deleted text, fields, macros), and the files it refuses. Real browser: it uses the browser's own XML parser.
+import { docx, letter, link, p, rels } from './components/docx-fixture';
 import { ASK_DOCX } from '#lib/constants/ask-docx.constants.ts';
 import { parseDocx } from '#lib/utils/docx/parse.ts';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { docx, letter, link, p, rels } from './components/docx-fixture';
 
 const parsed = (bytes: Uint8Array) => {
 	const result = parseDocx(bytes);
@@ -37,7 +37,8 @@ describe('the words of a letter', () => {
 	});
 
 	it('join the runs of a paragraph, take tabs and line breaks as spaces and fold spacing', () => {
-		const body = '<w:p><w:r><w:t>Hel</w:t></w:r><w:r><w:t>lo</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>there</w:t></w:r><w:r><w:br/></w:r><w:r><w:t>   you</w:t></w:r></w:p>';
+		const body =
+			'<w:p><w:r><w:t>Hel</w:t></w:r><w:r><w:t>lo</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>there</w:t></w:r><w:r><w:br/></w:r><w:r><w:t>   you</w:t></w:r></w:p>';
 
 		expect(paras(docx(body))).toEqual(['Hello there you']);
 	});
@@ -50,7 +51,12 @@ describe('the words of a letter', () => {
 			'<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>D</w:t></w:r></w:p>';
 		const doc = parsed(docx(body));
 
-		expect(doc.paragraphs.map((x) => [x.level ?? 0, Boolean(x.list)])).toEqual([[3, false], [1, false], [2, false], [0, true]]);
+		expect(doc.paragraphs.map((x) => [x.level ?? 0, Boolean(x.list)])).toEqual([
+			[3, false],
+			[1, false],
+			[2, false],
+			[0, true]
+		]);
 	});
 
 	it('keep inserted text, drop deleted text, and read inside content controls', () => {
@@ -63,14 +69,22 @@ describe('the words of a letter', () => {
 
 	it('read table cells as paragraphs in order, in a table block', () => {
 		const cell = (t: string) => `<w:tc>${p(t)}</w:tc>`;
-		const body = p('before') + `<w:tbl><w:tr>${cell('a1')}${cell('b1')}</w:tr><w:tr>${cell('a2')}${cell('b2')}</w:tr></w:tbl>` + p('after');
+		const body =
+			p('before') +
+			`<w:tbl><w:tr>${cell('a1')}${cell('b1')}</w:tr><w:tr>${cell('a2')}${cell('b2')}</w:tr></w:tbl>` +
+			p('after');
 		const doc = parsed(docx(body));
 
 		expect(doc.paragraphs.map((x) => x.text)).toEqual(['before', 'a1', 'b1', 'a2', 'b2', 'after']);
 
 		const table = doc.blocks.find((b) => b.kind === 'table');
 
-		expect(table?.kind === 'table' && table.rows.map((r) => r.map((c) => c.map((x) => x.n)))).toEqual([[[2], [3]], [[4], [5]]]);
+		expect(
+			table?.kind === 'table' && table.rows.map((r) => r.map((c) => c.map((x) => x.n)))
+		).toEqual([
+			[[2], [3]],
+			[[4], [5]]
+		]);
 	});
 });
 
@@ -88,14 +102,18 @@ describe('what a Word file holds that is never drawn', () => {
 	});
 
 	it('is not text: field codes, instructions and deleted text', () => {
-		const body = '<w:p><w:r><w:t>total </w:t></w:r><w:r><w:instrText>HYPERLINK "http://evil.example"</w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
+		const body =
+			'<w:p><w:r><w:t>total </w:t></w:r><w:r><w:instrText>HYPERLINK "http://evil.example"</w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
 
 		expect(paras(docx(body))).toEqual(['total']);
 	});
 });
 
 describe('links', () => {
-	const doc = (target: string, external = true) => docx(link('rId1', 'the page'), { rels: rels([{ external, id: 'rId1', target, type: 'hyperlink' }]) });
+	const doc = (target: string, external = true) =>
+		docx(link('rId1', 'the page'), {
+			rels: rels([{ external, id: 'rId1', target, type: 'hyperlink' }])
+		});
 
 	it('are text: the words, then the address in brackets, for a web or mail address only', () => {
 		expect(paras(doc('https://example.com/a'))).toEqual(['the page [https://example.com/a]']);
@@ -103,7 +121,14 @@ describe('links', () => {
 	});
 
 	it('show only the words for any other kind of address (a script, a file, a data address, a local path), and for one the file does not define', () => {
-		for (const target of ['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,x', 'C:\\Windows\\x.exe', '\\\\server\\share', '#bookmark']) {
+		for (const target of [
+			'javascript:alert(1)',
+			'file:///etc/passwd',
+			'data:text/html,x',
+			'C:\\Windows\\x.exe',
+			'\\\\server\\share',
+			'#bookmark'
+		]) {
 			expect(paras(doc(target))).toEqual(['the page']);
 		}
 
@@ -117,13 +142,22 @@ describe('links', () => {
 	});
 
 	it('say the address once when the words already are the address', () => {
-		expect(paras(docx(link('rId1', 'https://example.com'), { rels: rels([{ external: true, id: 'rId1', target: 'https://example.com', type: 'hyperlink' }]) }))).toEqual(['https://example.com']);
+		expect(
+			paras(
+				docx(link('rId1', 'https://example.com'), {
+					rels: rels([
+						{ external: true, id: 'rId1', target: 'https://example.com', type: 'hyperlink' }
+					])
+				})
+			)
+		).toEqual(['https://example.com']);
 	});
 });
 
 describe('text that tries to be something else', () => {
 	it('stays text: markup, scripts and event handlers are just words', () => {
-		const hostile = '<script>window.__pwned=1</script><img src=x onerror="window.__pwned=2"> <a href="javascript:1">x</a>';
+		const hostile =
+			'<script>window.__pwned=1</script><img src=x onerror="window.__pwned=2"> <a href="javascript:1">x</a>';
 
 		expect(paras(docx(p(hostile)))).toEqual([hostile]);
 	});
@@ -136,7 +170,8 @@ describe('text that tries to be something else', () => {
 
 describe('files that are refused', () => {
 	it('a document with a DOCTYPE or an entity (the way a small XML file grows into a huge one)', () => {
-		const bomb = '<?xml version="1.0"?><!DOCTYPE w [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;">]><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>&b;</w:t></w:r></w:p></w:body></w:document>';
+		const bomb =
+			'<?xml version="1.0"?><!DOCTYPE w [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;">]><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>&b;</w:t></w:r></w:p></w:body></w:document>';
 		const bytes = zipSync({ 'word/document.xml': strToU8(bomb) });
 
 		expect(parseDocx(bytes)).toEqual({ ok: false, reason: 'bad' });
@@ -144,14 +179,19 @@ describe('files that are refused', () => {
 
 	it('XML that does not parse, a root that is not a Word document, and bytes that are not a Word file', () => {
 		expect(parseDocx(docxRaw('<w:document><w:body>'))).toEqual({ ok: false, reason: 'bad' });
-		expect(parseDocx(docxRaw('<html><body><p>hi</p></body></html>'))).toEqual({ ok: false, reason: 'bad' });
+		expect(parseDocx(docxRaw('<html><body><p>hi</p></body></html>'))).toEqual({
+			ok: false,
+			reason: 'bad'
+		});
 		expect(parseDocx(strToU8('plain'))).toEqual({ ok: false, reason: 'not-docx' });
 	});
 });
 
 describe('very large documents', () => {
 	it('stop at the paragraph cap and say the rest was cut', () => {
-		const body = Array.from({ length: ASK_DOCX.MAX_PARAGRAPHS + 500 }, (_, i) => p(`paragraph ${i + 1}`)).join('');
+		const body = Array.from({ length: ASK_DOCX.MAX_PARAGRAPHS + 500 }, (_, i) =>
+			p(`paragraph ${i + 1}`)
+		).join('');
 		const doc = parsed(docx(body));
 
 		expect(doc.paragraphs).toHaveLength(ASK_DOCX.MAX_PARAGRAPHS);
@@ -164,16 +204,21 @@ describe('very large documents', () => {
 		expect(one.paragraphs[0].text.length).toBeLessThanOrEqual(ASK_DOCX.MAX_PARAGRAPH_CHARS);
 		expect(one.cut).toBe(true);
 
-		const many = parsed(docx(Array.from({ length: 200 }, () => p('x'.repeat(ASK_DOCX.MAX_PARAGRAPH_CHARS))).join('')));
+		const many = parsed(
+			docx(Array.from({ length: 200 }, () => p('x'.repeat(ASK_DOCX.MAX_PARAGRAPH_CHARS))).join(''))
+		);
 
-		expect(many.paragraphs.reduce((n, x) => n + x.text.length, 0)).toBeLessThanOrEqual(ASK_DOCX.MAX_TEXT_CHARS);
+		expect(many.paragraphs.reduce((n, x) => n + x.text.length, 0)).toBeLessThanOrEqual(
+			ASK_DOCX.MAX_TEXT_CHARS
+		);
 		expect(many.cut).toBe(true);
 	});
 
 	it('refuse nesting that is far deeper than any real document (tables in tables)', () => {
 		let body = p('deep');
 
-		for (let i = 0; i < ASK_DOCX.MAX_DEPTH + 20; i++) body = `<w:tbl><w:tr><w:tc>${body}</w:tc></w:tr></w:tbl>`;
+		for (let i = 0; i < ASK_DOCX.MAX_DEPTH + 20; i++)
+			body = `<w:tbl><w:tr><w:tc>${body}</w:tc></w:tr></w:tbl>`;
 
 		expect(parseDocx(docx(body))).toEqual({ ok: false, reason: 'bad' });
 	});
