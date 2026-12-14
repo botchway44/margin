@@ -20,18 +20,23 @@
 	import { toast } from 'svelte-sonner';
 
 	const FAILED = "Margin could not take a picture of this panel. Select the words instead, or try again.";
+	const CHANGED = 'The words moved or changed, so the still picture was dropped. Choose Area or Draw again.';
 	const RESIZED = 'The panel changed size, so the still picture was dropped. Choose Area or Draw again.';
 	const SIDE_PANEL = '[data-testid="side-panel"]';
 
 	interface Props {
 		surface: PictureSurface;
 		children: Snippet;
+		/** told when a still goes on or off, so a view that reloads by itself (a log that follows) can wait */
+		onstill?: (on: boolean) => void;
 	}
 
-	let { children, surface }: Props = $props();
+	let { children, onstill, surface }: Props = $props();
 	/** only the desktop app can picture its own window */
 	const available = typeof window !== 'undefined' && Boolean(window.desktop?.capture);
 	let region = $state<HTMLElement>();
+	/** the words themselves (not the still): watched for a change while the still is on */
+	let words = $state<HTMLElement>();
 	let shield = $state<HTMLElement>();
 	let tool = $state<PictureTool>('select');
 	let busy = $state(false);
@@ -43,7 +48,7 @@
 	let mine = $state<string[]>([]);
 
 	const key = $derived(askTarget(chatIdOnPage(page.route.id, page.params.id)).key);
-	const surfaceKey = $derived(`${surface.from}|${surface.where}|${surface.title}`);
+	const surfaceKey = $derived(`${surface.from}|${surface.where}|${surface.title}|${surface.version ?? ''}`);
 	const markers = $derived<StageMarker[]>(
 		frozen
 			? askStore
@@ -175,6 +180,30 @@
 	});
 
 	// a still is a picture of one size: when the panel is another size the words are not where the still says
+	// the still is a picture of one moment and the words under a box are read live: the moment the words scroll or change, the two no longer agree, so the still goes
+	$effect(() => {
+		if (!frozen || !words) return;
+
+		const gone = () => {
+			thaw();
+			tool = 'select';
+			toast.info(CHANGED);
+		};
+		const watch = new MutationObserver(gone);
+
+		watch.observe(words, { characterData: true, childList: true, subtree: true });
+		words.addEventListener('scroll', gone, { capture: true });
+
+		return () => {
+			watch.disconnect();
+			words?.removeEventListener('scroll', gone, { capture: true });
+		};
+	});
+
+	$effect(() => {
+		onstill?.(frozen !== null);
+	});
+
 	$effect(() => {
 		if (!region || typeof ResizeObserver === 'undefined') return;
 
@@ -212,7 +241,9 @@
 	{/if}
 
 	<div bind:this={region} class="relative flex min-h-0 flex-1 flex-col" data-testid="ask-panel-region">
-		{@render children()}
+		<div bind:this={words} class="flex min-h-0 flex-1 flex-col" data-testid="ask-panel-words">
+			{@render children()}
+		</div>
 
 		{#if frozen}
 			<div bind:this={shield} class="absolute inset-0 z-10 bg-background" data-testid="ask-panel-still">

@@ -22,6 +22,8 @@
 	let name = $state<string | undefined>();
 	let error = $state('');
 	let follow = $state(true);
+	/** a still picture of the log is on: it is not read again or scrolled until it is gone, so the picture and the words stay the same moment */
+	let stilled = $state(false);
 	let box: HTMLPreElement | undefined = $state();
 	let timer: ReturnType<typeof setInterval> | undefined;
 	const desktop = typeof window !== 'undefined' ? window.desktop : undefined;
@@ -130,6 +132,8 @@
 		void loadSources();
 		void open('all');
 		timer = setInterval(() => {
+			if (stilled) return;
+
 			void refresh();
 			void loadSources();
 		}, 3000);
@@ -170,7 +174,7 @@
 				<button class="border-b border-border px-3 py-1.5 text-left text-caption text-muted-foreground hover:text-foreground" data-testid="logs-earlier" onclick={() => void loadEarlier()} type="button">Show earlier lines</button>
 			{/if}
 
-			<AskPanelPicture surface={{ from: 'log', title: `Log: ${file}`, where: file }}>
+			<AskPanelPicture onstill={(on) => (stilled = on)} surface={{ from: 'log', title: `Log: ${file}`, where: file }}>
 				<pre bind:this={box} class="min-h-0 flex-1 overflow-auto p-3 font-mono text-caption-sm leading-relaxed whitespace-pre-wrap" data-ask-from="log" data-ask-part={lines.length ? `log:${file}` : undefined} data-ask-title="Log: {file}" data-source={file} data-testid="logs-lines">{lines.length ? lines.join('\n') : merged ? 'Nothing written yet in the logs that carry a time. Open a tab to read the others.' : 'Nothing written yet.'}</pre>
 			</AskPanelPicture>
 		</div>

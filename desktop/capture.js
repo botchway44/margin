@@ -45,6 +45,9 @@ function clampRect(rect, within, content) {
 
 /** @param {() => (import('electron').BrowserWindow | null)} getWindow the main window, looked up each time */
 function createCapture(getWindow) {
+	// one capture at a time for the window: a page that asks again before the last one is back is told no (a picture of the whole window is not cheap)
+	let busy = false;
+
 	return {
 		/** `args` is `{ x, y, width, height, within? }` in the page's own pixels. Answers `{ ok, url, width, height }` (the picture's own size) or `{ ok: false, error }`. */
 		async panel(event, args) {
@@ -52,11 +55,21 @@ function createCapture(getWindow) {
 
 			if (!fromChatPage(win, event)) return { ok: false, error: 'not allowed' };
 
-			const rect = rectOf(args);
-			const content = win.getContentSize();
-			const region = rect && clampRect(rect, args.within, content);
+			// The page measures in CSS pixels (getBoundingClientRect, innerWidth). capturePage and getContentSize count the WINDOW's pixels, which are the
+			// page's zoom factor times bigger (View > Zoom In / Out). Without this a zoomed page is pictured from another part of the window. The display's
+			// own scale (Retina) is not in this: Electron's rect is in device-independent pixels, and the picture comes back at the device's size.
+			const zoom = win.webContents.getZoomFactor();
+			const scale = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+			const grow = (r) => (r && typeof r === 'object' && ['x', 'y', 'width', 'height'].every((k) => typeof r[k] === 'number') ? { x: r.x * scale, y: r.y * scale, width: r.width * scale, height: r.height * scale } : r);
+			const rect = rectOf(grow(args));
+			const within = args && args.within !== undefined ? grow(args.within) : undefined;
+			const region = rect && clampRect(rect, within, win.getContentSize());
 
 			if (!region) return { ok: false, error: 'nothing to picture there' };
+
+			if (busy) return { ok: false, error: 'a picture is already being taken' };
+
+			busy = true;
 
 			try {
 				const image = await win.webContents.capturePage(region);
@@ -65,6 +78,8 @@ function createCapture(getWindow) {
 				return { ok: true, url: `data:image/png;base64,${image.toPNG().toString('base64')}`, width: size.width, height: size.height };
 			} catch {
 				return { ok: false, error: 'the picture could not be taken' };
+			} finally {
+				busy = false;
 			}
 		}
 	};

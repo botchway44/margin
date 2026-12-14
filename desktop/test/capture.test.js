@@ -16,9 +16,9 @@ const preload = fs.readFileSync(path.resolve(__dirname, '../preload.js'), 'utf8'
 
 const PNG = Buffer.from('89504e470d0a1a0a', 'hex');
 
-function windowOf(content = [1000, 700]) {
+function windowOf(content = [1000, 700], zoom = 1) {
 	const calls = [];
-	const webContents = { mainFrame: { id: 'main' } };
+	const webContents = { mainFrame: { id: 'main' }, getZoomFactor: () => zoom };
 
 	webContents.capturePage = async (rect) => (calls.push(rect), { toPNG: () => PNG, getSize: () => ({ width: rect.width * 2, height: rect.height * 2 }) });
 
@@ -112,4 +112,50 @@ test('a failed capture is an answer, not a thrown error', async () => {
 test('main.js answers it only for the chat page, and the preload gives the page one call', () => {
 	assert.match(main, /ipcMain\.handle\('desktop:capture-panel', \(event, args\) => \(fromChat\(event\) \? capture\.panel\(event, args\) : \{ ok: false/);
 	assert.match(preload, /capture: \{ panel: \(rect\) => ipcRenderer\.invoke\('desktop:capture-panel', rect\) \}/);
+});
+
+// the page measures in CSS pixels; capturePage and getContentSize count the window's own pixels, which are zoom times bigger (View > Zoom In)
+test('at a page zoom the CSS region is turned into window pixels, so the picture is of the same place', async () => {
+	const win = windowOf([1000, 700], 1.5);
+	const got = await createCapture(() => win).panel(fromMain(win), { x: 400, y: 40, width: 200, height: 300, within: { x: 400, y: 20, width: 260, height: 440 } });
+
+	assert.equal(got.ok, true);
+	assert.deepEqual(win.calls, [{ x: 600, y: 60, width: 300, height: 450 }]);
+});
+
+test('below 100 percent the region grows to window pixels and is still cut to the window', async () => {
+	const win = windowOf([1000, 700], 0.8);
+
+	await createCapture(() => win).panel(fromMain(win), { x: 1000, y: 400, width: 400, height: 400 });
+
+	assert.deepEqual(win.calls, [{ x: 800, y: 320, width: 200, height: 320 }]);
+});
+
+test('a zoom that is not a number is taken as 100 percent', async () => {
+	const win = windowOf([1000, 700], Number.NaN);
+
+	await createCapture(() => win).panel(fromMain(win), { x: 10, y: 10, width: 100, height: 100 });
+
+	assert.deepEqual(win.calls, [{ x: 10, y: 10, width: 100, height: 100 }]);
+});
+
+test('only one capture is in flight for a window: a second asked at once is refused', async () => {
+	const win = windowOf();
+	let release;
+
+	win.webContents.capturePage = (rect) => new Promise((done) => { release = () => done({ toPNG: () => PNG, getSize: () => ({ width: rect.width, height: rect.height }) }); });
+
+	const capture = createCapture(() => win);
+	const first = capture.panel(fromMain(win), { x: 0, y: 0, width: 100, height: 100 });
+	const second = await capture.panel(fromMain(win), { x: 0, y: 0, width: 100, height: 100 });
+
+	assert.equal(second.ok, false);
+	release();
+	assert.equal((await first).ok, true);
+
+	// and once it is done the next one is answered
+	const third = capture.panel(fromMain(win), { x: 0, y: 0, width: 100, height: 100 });
+
+	release();
+	assert.equal((await third).ok, true);
 });

@@ -6,7 +6,7 @@
 // the still is dropped when the panel changes size, no horizontal overflow, 44px tools on touch widths, and the window's own capture bridge refuses what it must.
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
-import { setViewport } from './helpers/window.mjs';
+import { mainWindow, setViewport } from './helpers/window.mjs';
 import { letter } from './helpers/docx.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -87,6 +87,16 @@ try {
 			return sum / (one.length * 0.75);
 		}, [url, shot]);
 	};
+	// the same, for two pictures already in hand (a screenshot of the page is not zoom aware, so under a page zoom the ground truth is the window's own capture, asked for here by the spec with the zoom applied by the spec)
+	const compareUrls = (a, b) => page.evaluate(async ([x, y]) => {
+		const load = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+		const small = (img) => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; c.getContext('2d').drawImage(img, 0, 0, 64, 64); return c.getContext('2d').getImageData(0, 0, 64, 64).data; };
+		const [one, two] = [small(await load(x)), small(await load(y))];
+		let sum = 0;
+		for (let i = 0; i < one.length; i++) if (i % 4 !== 3) sum += Math.abs(one[i] - two[i]);
+
+		return sum / (one.length * 0.75);
+	}, [a, b]);
 	const pngSize = (url) => { const b = Buffer.from(url.split(',')[1], 'base64'); return { w: b.readUInt32BE(16), h: b.readUInt32BE(20), bytes: b.length }; };
 
 	for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024]].filter(([w]) => !process.env.ASK_ONLY || process.env.ASK_ONLY.split(',').includes(String(w)))) {
@@ -121,7 +131,7 @@ try {
 		const b = await line(4).boundingBox();
 		await drag({ x: a.x + 60, y: a.y + 3 }, { x: b.x + 200, y: b.y + b.height - 3 });
 		await waitCards(1);
-		check(`${width}: dragging over lines 4 and 5 makes ONE card at once, and its marker shows on the still`, (await page.getByTestId('ask-card').count()) === 1 && (await page.getByTestId('ask-marker-box').count()) === 1);
+		check(`${width}: dragging over lines 4 and 5 makes ONE card at once, and its marker (the shared AskMarks look) shows on the still`, (await page.getByTestId('ask-card').count()) === 1 && (await page.locator('[data-testid=ask-mark][data-n="1"]').count()) === 1);
 		await page.getByTestId('ask-card-open').first().click();
 		await page.getByTestId('ask-detail').waitFor({ timeout: 5000 });
 		const pic = await page.getByTestId('ask-detail-picture').getAttribute('src');
@@ -134,7 +144,8 @@ try {
 
 		// ---- Draw on the same still
 		await page.getByTestId('ask-tool-draw').click();
-		const c = await line(10).boundingBox();
+		await page.waitForTimeout(400);
+		const c = await line(7).boundingBox();
 		await page.mouse.move(c.x + 40, c.y + 4);
 		await page.mouse.down();
 		await page.mouse.move(c.x + 160, c.y + 18, { steps: 6 });
@@ -142,7 +153,7 @@ try {
 		await page.mouse.up();
 		await page.getByTestId('ask-draw-add').click({ timeout: 8000 });
 		await waitCards(2);
-		check(`${width}: a drawing is a second card, its strokes stay on the still, and the area's marker is still there`, (await page.getByTestId('ask-card').count()) === 2 && (await page.locator('[data-testid=ask-stage] svg path, [data-testid=ask-stage] svg polyline').count()) >= 1 && (await page.getByTestId('ask-marker-box').count()) >= 1);
+		check(`${width}: a drawing is a second card, its strokes stay on the still, and the area's marker is still there`, (await page.getByTestId('ask-card').count()) === 2 && (await page.locator('[data-testid=ask-mark][data-n="2"]').count()) >= 1 && (await page.locator('[data-testid=ask-mark][data-n="1"]').count()) >= 1);
 		await page.screenshot({ path: path.join(SHOTS, `ask-panel-area-${width}.png`) });
 
 		// ---- Select: the words are back, scroll works, no layer
@@ -165,6 +176,55 @@ try {
 		await setViewport(app, page, width, height, 500);
 		check(`${width}: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
 	}
+
+	// ---- a page zoom: the picture must be of the same place the words are (the page measures in CSS pixels, the window in its own)
+	for (const zoom of [1.5, 0.8]) {
+		await goChat(1440, 900, `zoom${zoom}`);
+		await mainWindow(app)('w.webContents.setZoomFactor(a[0]);', zoom);
+		await page.waitForTimeout(800);
+		await openFile(NAME, 'asktext-view');
+		await page.getByTestId('ask-tool-area').click();
+		await page.getByTestId('ask-panel-still').waitFor({ timeout: 8000 });
+		const zr = await region().boundingBox();
+		await page.getByTestId('ask-panel-still').evaluate((el) => { el.style.visibility = 'hidden'; });
+		const src = await page.getByTestId('ask-panel-img').evaluate((i) => i.src);
+		const truth = async (rect) => `data:image/png;base64,${await mainWindow(app)('const img = await w.webContents.capturePage({ x: Math.round(a[1].x * a[0]), y: Math.round(a[1].y * a[0]), width: Math.round(a[1].width * a[0]), height: Math.round(a[1].height * a[0]) }); return img.toPNG().toString("base64");', zoom, rect)}`;
+		const zd = await compareUrls(src, await truth({ x: zr.x, y: zr.y, width: zr.width, height: zr.height }));
+		const zo = await compareUrls(src, await truth({ x: zr.x, y: zr.y + 60, width: zr.width, height: zr.height - 60 }));
+		await page.getByTestId('ask-panel-still').evaluate((el) => { el.style.visibility = ''; });
+		check(`zoom ${zoom}: the still is the panel and not another part of the window (difference ${zd.toFixed(1)}, against a region 60px lower ${zo.toFixed(1)})`, zd < 25 && zd < zo * 0.6);
+		await page.getByTestId('ask-tool-select').click();
+		await mainWindow(app)('w.webContents.setZoomFactor(1);');
+		await page.waitForTimeout(500);
+	}
+
+	// ---- a log that follows itself: the still and the words stay one moment
+	await goChat(1440, 900, 'log');
+	if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
+	await page.getByTestId('side-tab-logs').click();
+	await page.getByTestId('logs-lines').waitFor({ timeout: 15000 });
+	await page.waitForFunction(() => (document.querySelector('[data-testid=logs-lines]')?.textContent ?? '').length > 40, null, { timeout: 15000 });
+	check('log: Follow is on and the log is one part of words', (await page.locator('[data-testid=logs-view] input[type=checkbox]').isChecked()) && (await page.getByTestId('logs-lines').getAttribute('data-ask-from')) === 'log');
+	await page.getByTestId('ask-tool-area').click();
+	await page.getByTestId('ask-panel-still').waitFor({ timeout: 8000 });
+	const logText = () => page.getByTestId('logs-lines').evaluate((el) => el.textContent);
+	const logTop = () => page.getByTestId('logs-lines').evaluate((el) => el.scrollTop);
+	const t0 = await logText();
+	const s0 = await logTop();
+	await page.waitForTimeout(7000);
+	check('log: with the still on, the log is not read again or scrolled for two refresh periods, and the still stays', (await logText()) === t0 && (await logTop()) === s0 && (await page.getByTestId('ask-panel-still').count()) === 1);
+	const lg = await page.getByTestId('ask-panel-still').boundingBox();
+	await drag({ x: lg.x + 30, y: lg.y + 40 }, { x: lg.x + lg.width - 30, y: lg.y + 70 });
+	await waitCards(1);
+	await page.getByTestId('ask-card-open').first().click();
+	await page.getByTestId('ask-detail').waitFor({ timeout: 5000 });
+	const lq = await page.getByTestId('ask-detail-quote').innerText().catch(() => '');
+	check(`log: the card has the picture and words that are in the log (${JSON.stringify(lq.slice(0, 30))})`, lq.length > 0 && t0.replace(/\s+/g, ' ').includes(lq.replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ')) && (await page.getByTestId('ask-detail-picture').count()) === 1);
+	await page.keyboard.press('Escape');
+	// the words change under the still (a log written to): the still is dropped, never kept beside other words
+	await page.getByTestId('logs-lines').evaluate((el) => { el.append(document.createTextNode('\nnew line written')); });
+	await page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-panel-still]').length === 0, null, { timeout: 5000 });
+	check('log: when the words change under the still, the still is dropped and Select is back', (await page.getByTestId('ask-tool-select').getAttribute('aria-pressed')) === 'true');
 
 	// ---- a Word file
 	await goChat(1440, 900, 'docx');
