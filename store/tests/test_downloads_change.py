@@ -372,6 +372,59 @@ def test_a_download_is_refused_when_the_running_model_cannot_be_pinned(world: Wo
         m.start("new-model", None, use=False)
 
 
+def _drafter_of(args: str) -> str:
+    return "mtp-old-model.gguf" if "mtp-old-model.gguf" in args else "mtp-new-model.gguf" if "mtp-new-model.gguf" in args else ""
+
+
+def test_with_a_models_json_that_does_not_list_the_running_model_the_next_start_still_loads_it_and_its_own_drafter(world: World) -> None:
+    """Against the REAL run.sh: models.json exists but does not list the running model (run.sh's decide() would say legacy and search for a drafter beside it)."""
+    from test_run_sh_model_files import model_arg, run
+
+    run_found_model(world, drafter=True)
+    (world.root / "models.json").write_text(json.dumps({"version": 1, "entries": []}))
+    m = world.manager()
+    m.start("new-model", None, use=False)
+    assert finish(m)["state"] == "done"
+    args, err, _ = run(world.tmp, world.env.read_text())
+    assert model_arg(args) == str(world.models / "old-model.gguf"), err
+    assert _drafter_of(args) == "mtp-old-model.gguf", args  # not the NEW model's drafter
+
+
+def test_a_model_file_that_names_a_missing_file_is_replaced_by_the_pin_of_the_model_that_really_runs(world: World) -> None:
+    """run.sh ignores a MODEL_FILE whose file is gone and searches: the pin is decided by how the model was really found (active-model.json), not by 'MODEL_FILE is set'."""
+    from test_run_sh_model_files import model_arg, run
+
+    run_found_model(world, drafter=True)
+    world.env.write_text("MODEL_FILE=gone.gguf\nCONTEXT=8192\n")
+    m = world.manager()
+    m.start("new-model", None, use=False)
+    assert finish(m)["state"] == "done"
+    args, err, _ = run(world.tmp, world.env.read_text())
+    assert model_arg(args) == str(world.models / "old-model.gguf"), err
+    assert _drafter_of(args) == "mtp-old-model.gguf"
+
+
+def test_a_model_in_a_folder_inside_models_gets_its_own_sentence(world: World) -> None:
+    run_found_model(world)
+    sub = world.models / "lmstudio" / "old.gguf"
+    sub.parent.mkdir()
+    sub.write_bytes(b"GGUF" + b"0" * 60)
+    (world.root / "active-model.json").write_text(json.dumps({"model": str(sub), "modelSource": "search"}))
+    with pytest.raises(ValueError, match="in a folder inside Margin's models folder"):
+        world.manager().start("new-model", None, use=False)
+
+
+def test_a_drafter_that_is_turned_off_keeps_its_name_in_server_env(world: World) -> None:
+    """DRAFTER=off makes run.sh record drafter:null; the pin keeps the MTP_FILE already there (when its file exists) so turning it back on finds it."""
+    run_found_model(world, drafter=True)
+    world.env.write_text("MODEL_FILE=old-model.gguf\nMTP_FILE=mtp-old-model.gguf\nCONTEXT=8192\n")
+    (world.root / "active-model.json").write_text(json.dumps({"model": str(world.models / "old-model.gguf"), "modelSource": "search", "drafter": None, "vision": None}))
+    m = world.manager()
+    m.start("new-model", None, use=False)
+    finish(m)
+    assert "MTP_FILE=mtp-old-model.gguf" in world.env.read_text()
+
+
 # ---- files that must not be touched ----------------------------------------------------------------------------------------------------
 
 def test_a_file_the_running_model_uses_is_never_overwritten_by_a_download_with_the_same_name(world: World) -> None:

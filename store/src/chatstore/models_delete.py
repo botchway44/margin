@@ -16,7 +16,7 @@ import json
 import os
 from pathlib import Path
 
-from . import models_protect, sourcelog
+from . import downloads_guard, models_protect, sourcelog
 from .downloads_api import DownloadManager
 from .firstrun_state import env_lock, safe_name
 from .models_installed import Entry, Manifest
@@ -27,7 +27,7 @@ NEXT_WORDS = "Margin will start this model the next time it opens. Choose anothe
 DOWNLOADING_WORDS = "This model is still downloading. Cancel the download first."
 NOT_FOUND_WORDS = "That model is not installed."
 PART_WORDS = "A file of this model is used by the model Margin is using. Switch to another one first."
-SWITCH_WORDS = "Margin is changing models right now. Try again when it has finished."
+SWITCH_WORDS = downloads_guard.SWITCH_WORDS  # the one sentence for a pending model change
 STUCK_WORDS = "Margin could not delete all of this model's files. Close anything that is using them and try again."
 UNKNOWN_WORDS = "Margin cannot tell which model is running right now. Try again in a moment."
 BUSY_WORDS = "Margin is busy with its model files right now. Try again in a moment."

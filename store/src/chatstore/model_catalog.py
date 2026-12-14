@@ -127,7 +127,7 @@ def fit_band(e: CatalogEntry, ram_bytes: float) -> str:
 
 
 def band_of_bytes(size_bytes: int, ram_bytes: float) -> str:
-    """`fit_band` for a size in bytes: the model switch knows the bytes of the files it will load (the drafter and vision file included), not a catalog entry."""
+    """`fit_band` for a size in bytes: the model switch knows the bytes of the files it will load (for a size the caller already measured), not a catalog entry. The size is the model's own bytes: the 2,000,000,000-byte allowance stands for its drafter, vision file and cache."""
     if size_bytes <= 0.55 * ram_bytes:
         return "good"
     return "tight" if size_bytes + CACHE_ALLOWANCE <= TIGHT_SHARE * ram_bytes else "too-big"
