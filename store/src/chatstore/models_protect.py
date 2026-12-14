@@ -76,3 +76,26 @@ def holds(models: Path, entry: Entry, keys: Keys) -> bool:
     """True when the entry's FIRST file (the one llama-server is started with) is one of `keys`: the entry is the one named."""
     names = entry_names(entry)
     return bool(names) and bool(keys_of(models, names[0]) & keys)
+
+
+def pending_switch(data_dir: Path) -> tuple[set[str], list[str]]:
+    """The ids and file names of a switch that is still pending (switch.json, written by the model switch): the model it started from AND the one it goes to.
+    A failed switch puts the old file names back, so the old model must still be there until the switch has ended. Nothing pending gives nothing."""
+    try:
+        raw = json.loads((data_dir / "switch.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set(), []
+    if not isinstance(raw, dict) or raw.get("state") != "pending":
+        return set(), []
+    ids: set[str] = set()
+    files: list[str] = []
+    for side in ("from", "to"):
+        part = raw.get(side)
+        if not isinstance(part, dict):
+            continue
+        if isinstance(part.get("id"), str):
+            ids.add(part["id"])
+        keys = part.get("keys")
+        if isinstance(keys, dict):
+            files.extend(v for v in keys.values() if isinstance(v, str) and v)
+    return ids, files

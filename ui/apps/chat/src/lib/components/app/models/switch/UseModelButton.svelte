@@ -9,7 +9,7 @@
 	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
 	import { canSwitchModel, switchModel } from '#lib/services/model-switch.service.ts';
 	import { modelSwitch } from '#lib/stores/model-switch.svelte.ts';
-	import { switchConfirmWords } from '#lib/utils/model-switch.ts';
+	import { canAskNow, switchConfirmWords } from '#lib/utils/model-switch.ts';
 	import { onMount } from 'svelte';
 
 	interface Props {
@@ -21,9 +21,11 @@
 		label: string;
 		/** a plain reason this model cannot be used right now (in use, not checked): the button is then disabled and the sentence says why */
 		reason?: string;
+		/** the page was opened with ?use=1 (the chooser's "is ready" screen): ask the question once the page has what it needs */
+		autoAsk?: boolean;
 	}
 
-	let { band, current, id, label, reason = '' }: Props = $props();
+	let { autoAsk = false, band, current, id, label, reason = '' }: Props = $props();
 
 	let asking = $state(false);
 	let busy = $state(false);
@@ -34,7 +36,10 @@
 	const tooBig = $derived(band === 'too-big');
 
 	onMount(() => {
-		void modelSwitch.refresh();
+		void modelSwitch.refresh().then(() => {
+			// the same disabled reasons as the button: in use, not checked, too big, a change already under way all leave it as it is, with the sentence that says why
+			if (autoAsk && canAskNow({ busy, changing, inApp, reason, tooBig })) void ask();
+		});
 	});
 
 	async function ask() {

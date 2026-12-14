@@ -172,6 +172,7 @@ export function isActive(model: InstalledModel, active: ActiveModel | null): boo
 export const DELETE_ACTIVE_WORDS = 'This is the model Margin is using. Switch to another one first.';
 
 /** Why Delete is not offered for the model Margin will start next (server.env names it). */
+export const DELETE_DOWNLOADING_WORDS = 'This model is downloading. Cancel the download in Models first.';
 export const DELETE_NEXT_WORDS = 'Margin will start this model the next time it opens. Choose another model first.';
 
 /** The line after a delete: a model that was downloaded frees its space; your own file is never touched, so there is nothing freed to say. */
@@ -195,4 +196,22 @@ export function foundModelNotice(data: InstalledModels | null): { label: string 
 	const entry = data.installed.find((m) => m.id === data.active?.id);
 
 	return entry && entry.source === 'found' ? { label: entry.label } : null;
+}
+
+/** Configure's "Speed-up drafter" control for a running model that has none. */
+export const NO_DRAFTER_WORDS = 'This model has no drafter';
+
+/**
+ * True when the model that is running is one Margin knows has NO drafter: a catalog model whose entry lists none, or a file the person brought (never paired with one). The
+ * manifest says it, never the DRAFTER switch itself (an "off" drafter also starts without one). A model Margin only found (its neighbours were searched, and an unrecorded one may
+ * have one) and a model the store has no record of never lock the control.
+ */
+export function hasNoDrafter(data: InstalledModels | null): boolean {
+	const id = data?.active?.id;
+
+	if (!data || !id) return false;
+
+	const entry = data.installed.find((m) => m.id === id);
+
+	return entry !== undefined && entry.source !== 'found' && !entry.hasDrafter;
 }

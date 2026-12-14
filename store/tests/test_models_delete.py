@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from chatstore import models_delete, models_routes, read_channel, sourcelog
+from chatstore import model_catalog, models_delete, models_routes, read_channel, sourcelog
 from chatstore.db import Store
 from chatstore.downloads_api import DownloadManager
 from chatstore.models_installed import Manifest, make_entry, part
@@ -106,18 +106,30 @@ def test_the_model_server_env_will_start_next_cannot_be_deleted_either(tmp_path:
 
 
 def test_a_model_that_is_still_downloading_cannot_be_deleted(tmp_path: Path) -> None:
-    world(tmp_path)
+    """Against the REAL DownloadManager (its status() puts the chat model's fields at the top level, the summary under `summary`): downloading it again counts."""
+    manifest = world(tmp_path)
+    catalog = model_catalog.entry("medium")
+    assert catalog is not None
+    names = [f.name for f in catalog.files]
+    for name in names:
+        gguf(tmp_path / "models" / name, 100)
+    manifest.upsert(make_entry("medium", "Gemma 4 12B (catalog)", "catalog", tmp_path / "models", names, verified=True, sha256={}))
     fake = Fake()
-    manager = DownloadManager(tmp_path / "models", fake, free_bytes=lambda: 10**13)
-
-    class Busy(DownloadManager):
-        def status(self) -> dict:  # a download of this very id is in flight
-            return {"chat": {"id": "gemma-4-12b", "state": "downloading"}}
-
-    busy = Busy(tmp_path / "models", fake, free_bytes=lambda: 10**13)
-    status, body = delete(tmp_path, "gemma-4-12b", busy)
-    assert status == 409 and body == {"error": models_delete.DOWNLOADING_WORDS}
-    assert delete(tmp_path, "gemma-4-12b", manager)[0] == 200  # an idle queue does not block it
+    manager = DownloadManager(tmp_path / "models", fake, free_bytes=lambda: 10**13, ram_bytes=lambda: 64 * GB)
+    try:
+        manager.start("medium")
+        assert fake.reported.wait(5) and manager.status()["state"] == "downloading"
+        status, body = delete(tmp_path, "medium", manager)
+        assert status == 409 and body == {"error": models_delete.DOWNLOADING_WORDS}
+        assert "medium" in ids(tmp_path)
+        assert delete(tmp_path, "mine", manager)[0] == 200  # another model is not held by it
+        manager.pause()
+        assert delete(tmp_path, "medium", manager)[0] == 409  # a paused download still owns its files
+    finally:
+        manager.cancel(True)
+        fake.release.set()
+        manager.wait(5)
+    assert delete(tmp_path, "medium", manager)[0] == 200  # an idle queue does not block it
 
 
 def test_deleting_your_own_file_removes_only_the_link(tmp_path: Path) -> None:

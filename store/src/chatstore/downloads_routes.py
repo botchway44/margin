@@ -1,6 +1,7 @@
 """GET /api/downloads/status, POST /api/downloads/{start,pause,resume,cancel,skip,use-file,choose-again} (downloads_api.py, firstrun_state.py).
 
-start {id, summary?}: the chat model, then the summary helper. pause, resume, cancel {role?, deleteFile?}: `role` is "chat" or "summary" (default: the one running).
+start {id, summary?, use?}: the chat model, then the summary helper. `use` defaults to true (first run: the model becomes the chat model); false (the Models screen) downloads and lists it without naming it in server.env, so the model that is running keeps running.
+start-summary {id}: the one global summary model, fetched alone (Models > Summary model > Get it). pause, resume, cancel {role?, deleteFile?}: `role` is "chat" or "summary" (default: the one running).
 skip: do without the summary helper for now. use-file {path}: link a .gguf the person already has.
 choose-again: forget the finished choice (files stay on disk) so the chooser starts again; for a model that will not start or whose file is gone.
 Each function returns (status, body). The POSTs need the page token (server.py checks it) and are refused on the read channel. A refusal is 400 or 409 with plain words.
@@ -14,7 +15,7 @@ from pathlib import Path
 from .downloads_api import DownloadBusy, DownloadManager
 from .firstrun_state import RefusedFile
 
-ACTIONS = ("start", "pause", "resume", "cancel", "skip", "use-file", "choose-again")
+ACTIONS = ("start", "start-summary", "pause", "resume", "cancel", "skip", "use-file", "choose-again")
 MAX_BODY = 4_000
 
 
@@ -45,7 +46,15 @@ def post(manager: DownloadManager | None, action: str, raw: bytes) -> tuple[int,
                 return 400, {"error": "Say which model to download."}
             if summary is not None and not isinstance(summary, str):
                 return 400, {"error": "summary must be the id of the summary helper."}
-            manager.start(model_id, summary or None)
+            use = body.get("use", True)
+            if not isinstance(use, bool):
+                return 400, {"error": "use must be true or false."}
+            manager.start(model_id, summary or None, use)
+        elif action == "start-summary":
+            summary_id = body.get("id")
+            if not isinstance(summary_id, str) or not summary_id:
+                return 400, {"error": "Say which summary model to download."}
+            manager.start_summary(summary_id)
         elif action == "pause":
             manager.pause(role)
         elif action == "resume":

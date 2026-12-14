@@ -104,7 +104,7 @@ try {
 			check(`screen A @${size[0]}: no list rows and the title has the focus`, f.rows.length === 0 && f.focusInPage === 'title');
 		}
 		const a = await page.evaluate(() => ({ title: document.getElementById('title').textContent, card: document.getElementById('card').innerText, lines: document.getElementById('lines').innerText, primary: document.querySelector('[data-testid="btn-start"]').textContent }));
-		check('screen A says the 12B model, its size, this Mac\'s memory and the helper', a.title === 'Margin will set up a model for you' && a.card.includes('Gemma 4 12B') && a.card.includes('24 GB of memory') && a.lines.includes('3.9 GB helper') && a.primary === 'Download 11.1 GB');
+		check('screen A says the 12B model, its size, this Mac\'s memory and the helper', a.title === 'Margin will set up a model for you' && a.card.includes('Gemma 4 12B') && a.card.includes('24 GB of memory') && a.lines.includes('3.9 GB helper') && a.primary === 'Download 11.5 GB');
 		for (const scheme of ['light', 'dark']) {
 			await page.emulateMedia({ colorScheme: scheme });
 			for (const size of [WIDTHS[0], WIDTHS[3]]) { await page.setViewportSize({ width: size[0], height: size[1] }); await sleep(250); await page.screenshot({ path: path.join(shots, `A-${scheme}-${size[0]}.png`) }); }

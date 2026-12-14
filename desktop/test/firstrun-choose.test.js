@@ -7,11 +7,11 @@ const { CATALOG, GB, MARGIN, fits, hasRoom, contextFor, choose, entryById, wants
 const mac = (ramGb, freeGb, extra = {}) => ({ ramBytes: ramGb * GB, freeDiskBytes: freeGb * GB, arch: 'arm64', ...extra });
 const ids = (r) => [r.pick && r.pick.id, r.summary && r.summary.id];
 
-test('the plan example: 12B 7.2 GB + helper 3.9 GB + 2.0 GB margin = 13.1 GB needed, 3.1 GB free, free up 10.0 GB', () => {
+test('the plan example: 12B 7.2 GB + its drafter and vision file 0.4 GB + helper 3.9 GB + 2.0 GB margin = 13.5 GB needed, 3.1 GB free, free up 10.4 GB (the extras are downloaded with the model, so they count)', () => {
 	const r = choose({ ramBytes: 24 * GB, freeDiskBytes: 3.1e9, arch: 'arm64' });
 	assert.equal(r.reason, 'no-room');
-	assert.equal((r.needMore / 1e9).toFixed(1), '10.0');
-	assert.equal(((r.needMore + 3.1e9) / 1e9).toFixed(1), '13.1');
+	assert.equal((r.needMore / 1e9).toFixed(1), '10.4');
+	assert.equal(((r.needMore + 3.1e9) / 1e9).toFixed(1), '13.5');
 });
 
 test('the catalog is read from the one shared file', () => {
@@ -89,9 +89,9 @@ test('no room: nothing picked, how much to free counts the suggested model plus 
 	assert.equal(r.pick, null);
 	assert.equal(r.reason, 'no-room');
 	// what the person would actually download: the suggested 12B plus the helper plus the 2 GB margin
-	assert.equal(r.needMore, entryById('medium').bytes + entryById('summary').bytes + 2e9 - 3 * GB);
+	assert.equal(r.needMore, entryById('medium').downloadBytes + entryById('summary').bytes + 2e9 - 3 * GB);
 	// a 16 GB Mac is not offered the helper, so it is not counted
-	assert.equal(choose(mac(16, 3)).needMore, entryById('medium').bytes + 2e9 - 3 * GB);
+	assert.equal(choose(mac(16, 3)).needMore, entryById('medium').downloadBytes + 2e9 - 3 * GB);
 	assert.equal(MARGIN, 2e9);
 });
 

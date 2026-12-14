@@ -19,7 +19,7 @@ from chatstore.server import make_server
 
 SMALL = model_catalog.entry("small")
 assert SMALL is not None
-TOTAL = SMALL.bytes
+TOTAL = SMALL.bytes + sum(f.bytes for f in (SMALL.drafter, SMALL.vision) if f is not None)  # the model, its drafter and its vision file are one download
 SMALL_FILE = SMALL.file
 
 
@@ -122,7 +122,7 @@ def test_pause_keeps_the_part_and_resume_continues(tmp_path: Path) -> None:
     fake.release.set()
     manager.resume()
     manager.wait(2)
-    assert manager.status()["state"] == "done" and fake.calls == 2
+    assert manager.status()["state"] == "done" and fake.calls == 4  # the paused model again, then its drafter and its vision file
 
 
 def test_cancel_can_delete_the_part_or_keep_it(tmp_path: Path) -> None:

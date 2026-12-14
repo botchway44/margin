@@ -94,3 +94,12 @@ export function switchProblem(answer: Record<string, unknown>): string | null {
 
 	return typeof answer.error === 'string' && answer.error ? answer.error : 'Margin could not change the model. Nothing was lost.';
 }
+
+/** The model page was opened from the chooser's "is ready" screen (#/models/<id>?use=1): ask the one question at once. */
+export const autoAskWanted = (search: { get: (name: string) => string | null }): boolean => search.get('use') === '1';
+
+/** The same rule the button's `disabled` uses: the question is asked only when the button would be enabled (and in the Margin app, where a switch can happen). */
+export const canAskNow = (state: { busy: boolean; changing: boolean; inApp: boolean; reason: string; tooBig: boolean }): boolean => state.inApp && !state.busy && !state.changing && !state.tooBig && state.reason === '';
+
+/** The same, read from `location.hash` (the app's routes are hash routes: `#/models/<id>?use=1`). */
+export const autoAskFromHash = (hash: string): boolean => autoAskWanted(new URLSearchParams(hash.split('?')[1] ?? ''));

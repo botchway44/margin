@@ -232,16 +232,17 @@ def test_a_downloaded_drafter_that_was_never_checked_or_changed_size_is_left_out
     assert "extra_unchecked" in (logs / "models.log").read_text()
 
 
-def test_the_memory_check_counts_the_drafter_and_vision_bytes(world: World) -> None:
+def test_the_memory_check_does_not_count_the_drafter_and_vision_bytes_again(world: World) -> None:
+    """One fit rule everywhere (docs/plans/change-model.md 3.4): the model's own bytes plus the 2,000,000,000-byte allowance, which already stands for the drafter, the
+    vision file and the context cache. Adding their bytes on top double-counted them, so a model the catalog and the download guard call Tight (the owner's Qwen4 35B on
+    48 GiB, with its drafter) was refused here as too big."""
     with open(world.models / "mtp-new.gguf", "wb") as handle:
         handle.truncate(3_000_000_000)  # sparse: a 3 GB drafter that takes no disk
     entry = next(e for e in world.manifest.entries() if e["id"] == "new")
     entry["drafter"] = part(world.models, "mtp-new.gguf", "d" * 64)
     world.manifest.upsert(entry)
-    before = world.env.read_bytes()
-    error = refused(world.switch(ram=lambda: 5.0 * GIB), "new")  # the model alone is tiny, with its drafter it does not fit
-    assert error.status == 400 and "needs more memory" in error.words
-    untouched(world, before)
+    view = world.switch(ram=lambda: 5.0 * GIB).prepare("new")  # the model alone is tiny: it fits, whatever its drafter weighs
+    assert view["state"] == "pending" and view["band"] == "good"
 
 
 def test_commit_finishes_and_a_second_commit_is_refused(world: World) -> None:

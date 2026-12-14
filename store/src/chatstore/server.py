@@ -20,7 +20,8 @@
     POST /api/model/health/check   probe the chat model now (the desktop app's pairing token), the answer of GET /api/model/health
     GET  /api/models/state   {state: ok|loading|no-model|missing-file|failing|down, words, gaveUp, retry}: is there a chat model Margin can use at all (models_state.py)
     GET  /api/models   the models installed on this Mac (models.json), which one is running (active-model.json), the summary model; read only (models_routes.py)
-    GET  /api/downloads/status | POST /api/downloads/start {id, summary?} | pause | resume | cancel {role?, deleteFile?} | skip | use-file {path} | choose-again   the chat model then the summary helper: state, bytes, speed, plain-words message per item; the POSTs need x-margin-ui (downloads_routes.py)
+    GET  /api/models/catalog   the chat models that can be downloaded, each with its fit band for this Mac, free-space check, the drafter and vision file it brings, and the one global summary model's state (models_catalog_routes.py)
+    GET  /api/downloads/status | POST /api/downloads/start {id, summary?, use?} (use false: from Models, listed but not named in server.env) | start-summary {id} | pause | resume | cancel {role?, deleteFile?} | skip | use-file {path} | choose-again   the chat model then the summary helper: state, bytes, speed, plain-words message per item; the POSTs need x-margin-ui (downloads_routes.py)
     GET  /api/catchup | POST /api/catchup/run|seen   the built-in 'Catch me up' task: Home's topics, when it last really ran, run it now (catchup.py)
     POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue; its scheduledRun holds parentConvId and its system message tells the model the job and the chat that made it (runchat.py; idempotent, 404 for an unknown job or run)
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
@@ -520,7 +521,7 @@ def make_server(
             if parts[:2] == ["api", "downloads"]:
                 return self._send(*downloads_routes.get(model_downloads, parts))
             if parts[:2] == ["api", "models"]:
-                return self._send(*models_routes.get(data_root or data_dir(), parts, model_switch, lambda: gate is not None and gate.slot_state() == "busy"))
+                return self._send(*models_routes.get(data_root or data_dir(), parts, model_switch, lambda: gate is not None and gate.slot_state() == "busy", model_downloads))
             if parts[:2] == ["api", "catchup"]:
                 return self._send(*catchup_routes.get(scheduler, parts))
             if parts == ["api", "tasks"]:

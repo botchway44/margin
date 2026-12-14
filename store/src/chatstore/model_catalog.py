@@ -37,7 +37,7 @@ class CatalogEntry:
     id: str
     label: str
     role: str  # "chat" or "summary"
-    tier: str  # small / medium / large / xl (the default ladder), alt (screen B only), summary
+    tier: str  # small / medium / large / xl (the default ladder), alt (the full list only), summary
     repo: str
     license: str
     context: int
@@ -48,6 +48,11 @@ class CatalogEntry:
     @property
     def bytes(self) -> int:
         return sum(f.bytes for f in self.files)
+
+    @property
+    def download_bytes(self) -> int:
+        """Everything one download fetches: the model and its own drafter and vision file (the fit rule uses `bytes`; the disk check uses this)."""
+        return self.bytes + sum(f.bytes for f in (self.drafter, self.vision) if f is not None)
 
     @property
     def file(self) -> str:
@@ -122,7 +127,7 @@ def fit_band(e: CatalogEntry, ram_bytes: float) -> str:
 
 
 def band_of_bytes(size_bytes: int, ram_bytes: float) -> str:
-    """`fit_band` for a size in bytes: the model switch knows the bytes of the files it will load (the drafter and vision file included), not a catalog entry."""
+    """`fit_band` for a size in bytes: the model switch knows the bytes of the files it will load (for a size the caller already measured), not a catalog entry. The size is the model's own bytes: the 2,000,000,000-byte allowance stands for its drafter, vision file and cache."""
     if size_bytes <= 0.55 * ram_bytes:
         return "good"
     return "tight" if size_bytes + CACHE_ALLOWANCE <= TIGHT_SHARE * ram_bytes else "too-big"
@@ -130,7 +135,7 @@ def band_of_bytes(size_bytes: int, ram_bytes: float) -> str:
 
 def has_room(e: CatalogEntry, free_disk_bytes: float, already_have: int = 0) -> bool:
     """True when there is room for what is still to download plus the 2 GB margin."""
-    return free_disk_bytes >= (e.bytes - already_have) + MARGIN
+    return free_disk_bytes >= (e.download_bytes - already_have) + MARGIN
 
 
 def context_for(ram_bytes: int) -> int:
@@ -192,7 +197,7 @@ def choose(ram_bytes: float | None, free_disk_bytes: float | None, have_bytes: d
     helper = next((e for e in CATALOG if e.role == "summary"), None)
 
     def remaining(e: CatalogEntry) -> float:
-        return e.bytes - have.get(e.id, 0)
+        return e.download_bytes - have.get(e.id, 0)
 
     roomy = [e for e in candidates if has_room(e, free_disk_bytes, have.get(e.id, 0))]
     if not roomy:

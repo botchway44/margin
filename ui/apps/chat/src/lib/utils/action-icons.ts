@@ -3,6 +3,8 @@ import ArrowCounterClockwiseIcon from 'phosphor-svelte/lib/ArrowCounterClockwise
 import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon';
 import ArrowsLeftRightIcon from 'phosphor-svelte/lib/ArrowsLeftRightIcon';
 import ClockCounterClockwiseIcon from 'phosphor-svelte/lib/ClockCounterClockwiseIcon';
+import DownloadSimpleIcon from 'phosphor-svelte/lib/DownloadSimpleIcon';
+import PauseIcon from 'phosphor-svelte/lib/PauseIcon';
 import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon';
 import PlayIcon from 'phosphor-svelte/lib/PlayIcon';
 import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
@@ -32,14 +34,18 @@ export const ACTION_ICONS: Readonly<Record<string, ActionIcon>> = {
 	delete: TrashIcon,
 	disconnect: SignOutIcon,
 	edit: PencilSimpleIcon,
+	'get another model': PlusIcon,
+	'get it': DownloadSimpleIcon,
 	'how to get it': QuestionIcon,
 	open: ArrowSquareOutIcon,
+	pause: PauseIcon,
 	'open docker': ArrowSquareOutIcon,
 	'recent restarts': ClockCounterClockwiseIcon,
 	reconnect: ArrowClockwiseIcon,
 	remove: TrashIcon,
 	reset: ArrowCounterClockwiseIcon,
 	restart: ArrowClockwiseIcon,
+	resume: PlayIcon,
 	retry: ArrowClockwiseIcon,
 	'run now': PlayIcon,
 	'sign out': SignOutIcon,

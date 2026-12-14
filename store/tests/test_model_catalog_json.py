@@ -149,9 +149,9 @@ def test_the_limits_sit_exactly_where_the_plan_says() -> None:
 
 def test_the_plan_example_for_not_enough_space() -> None:
     c = model_catalog.choose(24 * GB, int(3.1e9), arch="arm64")
-    assert c.reason == "no-room" and round(c.need_more / 1e9, 1) == 10.0 and round((c.need_more + 3.1e9) / 1e9, 1) == 13.1
+    assert c.reason == "no-room" and round(c.need_more / 1e9, 1) == 10.4 and round((c.need_more + 3.1e9) / 1e9, 1) == 13.5  # 7.2 GB model + 0.4 GB drafter and vision file + 3.9 GB helper + 2 GB
     tight = model_catalog.choose(16 * GB, int(3.1e9), arch="arm64")  # a 16 GB Mac is not offered the helper, so it is not counted
-    assert tight.reason == "no-room" and round((tight.need_more + 3.1e9) / 1e9, 1) == 9.2
+    assert tight.reason == "no-room" and round((tight.need_more + 3.1e9) / 1e9, 1) == 9.6
 
 
 def test_python_intel_is_refused() -> None:
@@ -202,3 +202,12 @@ def test_catalog_matches_the_hugging_face_tree_api() -> None:
         assert not meta.get("gated"), f"{e.id}: {e.repo} is gated now"
         licenses = [t.removeprefix("license:") for t in meta.get("tags", []) if t.startswith("license:")]
         assert licenses == [e.license.lower()], f"{e.id}: Hugging Face now lists the license as {licenses}"
+
+
+def test_every_catalog_file_name_including_drafters_and_vision_files_is_a_safe_file_name() -> None:
+    """A name that is not safe could not be written to server.env (model_env.bind refuses it): a download must never get as far as fetching it."""
+    from chatstore.firstrun_state import safe_name
+
+    for entry in model_catalog.CATALOG:
+        for f in (*entry.files, *(p for p in (entry.drafter, entry.vision) if p is not None)):
+            assert safe_name(f.name), (entry.id, f.name)

@@ -1,4 +1,4 @@
-"""GET /api/models: what is installed on this Mac and which model is running; POST /api/models/delete (docs/plans/change-model.md 3.9). The switch POSTs are in model_switch_routes.py.
+"""GET /api/models/catalog: what can be downloaded (models_catalog_routes.py). GET /api/models: what is installed on this Mac and which model is running; POST /api/models/delete (docs/plans/change-model.md 3.9). The switch POSTs are in model_switch_routes.py.
 
 `{active, installed: [entry...], summary, switch, replying}`:
 - `installed`: the entries of models.json (models_installed.py), each `{id, label, source, files, bytes, verified, drafter?, vision?, band}` (`band`: good, tight or too-big for this Mac's memory, null when it cannot be read; models_fit.py).
@@ -16,7 +16,7 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
-from . import model_env, models_delete, models_fit, models_migrate, models_protect
+from . import model_env, models_catalog_routes, models_delete, models_fit, models_migrate, models_protect
 from .downloads_api import DownloadManager
 from .firstrun_state import FirstRun, safe_name
 from .model_switch import ModelSwitch
@@ -59,7 +59,9 @@ def _next(data_dir: Path, installed: list[dict[str, object]], server_env: Path) 
     return [{**e, "next": models_protect.uses(models, e, upcoming)} for e in installed]
 
 
-def get(data_dir: Path, parts: list[str], switch: ModelSwitch | None = None, replying: Callable[[], bool] = lambda: False) -> tuple[int, dict]:
+def get(data_dir: Path, parts: list[str], switch: ModelSwitch | None = None, replying: Callable[[], bool] = lambda: False, manager: DownloadManager | None = None) -> tuple[int, dict]:
+    if parts == ["api", "models", "catalog"]:  # what can be downloaded, with its fit and what it brings (models_catalog_routes.py)
+        return models_catalog_routes.get(data_dir, manager)
     if parts != ["api", "models"]:
         return 404, {"error": "no such page"}
     env = FirstRun(data_dir).server_env
