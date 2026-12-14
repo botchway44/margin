@@ -8,7 +8,7 @@
 
 import { EXPLAIN_INSTRUCTIONS } from '../explain/instructions';
 import { dropIncompleteToolCalls } from '../utils/incomplete-tool-calls';
-import { askContentParts } from './ask-parts';
+import { askContentParts, buildFileParts } from './ask-parts';
 import { defaultPrinciplesText, learningFolderText, learningMemoryText } from './learning-memory';
 import { foldPinNotes, heldPinsBlock } from './pins.service';
 import { describeTail, logEvent } from './runlog';
@@ -40,6 +40,7 @@ import {
 	StreamConnectionState
 } from '#lib/enums/index.ts';
 import { appStorage } from '#lib/services/app-storage.ts';
+import { reportWait } from '#lib/services/systems.service.ts';
 import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
@@ -56,7 +57,6 @@ import type {
 	DatabaseMessageExtraMcpResource
 } from '#lib/types/index.ts';
 import type { OpenAIToolDefinition } from '#lib/types/mcp.js';
-import { reportWait } from '#lib/services/systems.service.ts';
 import { isAbortError } from '#lib/utils/abort.ts';
 import { ApiError } from '#lib/utils/api-fetch.ts';
 import { getAuthHeaders, getJsonHeaders } from '#lib/utils/api-headers.ts';
@@ -345,33 +345,29 @@ export class ChatService {
 			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraTextFile =>
 				extra.type === AttachmentType.TEXT
 		);
-
-		for (const textFile of textFiles) {
-			contentParts.push({
-				text: formatAttachmentText(AttachmentLabel.FILE, textFile.name, textFile.content),
-				type: ContentPartType.TEXT
-			});
-		}
-
-		// the things the person selected in the side panel: ONE fenced block before their own words, then their pictures (services/ask-parts.ts)
-		contentParts.push(...askContentParts(message.extra, options.visionInput));
-
-		// Handle legacy 'context' type from the old UI (pasted content)
+		// every file read as text is somebody else's words: ONE fenced block, before the person's own message (services/ask-parts.ts)
 		const legacyContextFiles = message.extra.filter(
 			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraLegacyContext =>
 				extra.type === AttachmentType.LEGACY_CONTEXT
 		);
+		const readPdfs = message.extra.filter(
+			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraPdfFile =>
+				extra.type === AttachmentType.PDF && !(extra.processedAsImages && extra.images)
+		);
+		const fileBlock = buildFileParts([
+			...textFiles,
+			...legacyContextFiles,
+			...readPdfs.map((pdf) => ({
+				content: pdf.content,
+				label: AttachmentLabel.PDF_FILE,
+				name: pdf.name
+			}))
+		]);
 
-		for (const legacyContextFile of legacyContextFiles) {
-			contentParts.push({
-				text: formatAttachmentText(
-					AttachmentLabel.FILE,
-					legacyContextFile.name,
-					legacyContextFile.content
-				),
-				type: ContentPartType.TEXT
-			});
-		}
+		if (fileBlock) contentParts.push({ text: fileBlock, type: ContentPartType.TEXT });
+
+		// the things the person selected in the side panel: ONE fenced block before their own words, then their pictures (services/ask-parts.ts)
+		contentParts.push(...askContentParts(message.extra, options.visionInput));
 
 		const imageFiles = message.extra.filter(
 			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraImageFile =>
@@ -446,11 +442,6 @@ export class ChatService {
 						type: ContentPartType.IMAGE_URL
 					});
 				}
-			} else {
-				contentParts.push({
-					text: formatAttachmentText(AttachmentLabel.PDF_FILE, pdfFile.name, pdfFile.content),
-					type: ContentPartType.TEXT
-				});
 			}
 		}
 
@@ -1354,7 +1345,9 @@ export class ChatService {
 		// times this request to its first visible word for Model activity (numbers only); the callers' own callbacks run unchanged
 		const probe = createWaitProbe(waitKind ?? 'other', () => performance.now(), reportWait);
 		const onChunk = callerOnChunk && ((chunk: string) => (probe.word(), callerOnChunk(chunk)));
-		const onReasoningChunk = callerOnReasoningChunk && ((chunk: string) => (probe.reasoning(), callerOnReasoningChunk(chunk)));
+		const onReasoningChunk =
+			callerOnReasoningChunk &&
+			((chunk: string) => (probe.reasoning(), callerOnReasoningChunk(chunk)));
 		const onComplete = (...args: Parameters<NonNullable<typeof callerOnComplete>>) => {
 			probe.done(args[2]);
 
