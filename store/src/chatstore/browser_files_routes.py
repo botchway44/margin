@@ -20,6 +20,16 @@ MAX_TEXT_BODY = 2_300_000
 ACTIONS = ("save", "text")
 
 
+def get(dirs: ChatDirs | None, conv: str) -> tuple[int, dict]:
+    """GET /api/chats/<chat>/browser-downloads: where each saved download came from, `{files: {name: {host, type, notOpened}}}` (the page reads the host for the fence label)."""
+    if dirs is None:
+        return 404, {"error": "Downloads are not enabled."}
+    try:
+        return 200, {"files": browser_files.listing(dirs, conv)}
+    except browser_files.BadRequest as error:
+        return 400, {"error": str(error)}
+
+
 def max_body(action: str) -> int:
     return MAX_TEXT_BODY if action == "text" else MAX_BODY
 

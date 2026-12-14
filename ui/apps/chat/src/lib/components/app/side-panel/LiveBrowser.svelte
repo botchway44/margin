@@ -11,6 +11,7 @@
 	import { appStorage } from '#lib/services/app-storage.ts';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { annotateStore } from '#lib/stores/annotate.svelte.ts';
+	import { conversationsStore } from '#lib/stores/index.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { browserSurface, readCapture } from '#lib/utils/annotate/browser-surface.ts';
 	import { parseLogins, signedInSitesLabel } from '#lib/utils/browser-logins.ts';
@@ -76,7 +77,10 @@
 		if (!bridge) return { error: 'This works in the desktop app.', ok: false };
 
 		try {
-			return await bridge.run(action, args);
+			// the chat this panel belongs to: a download from the person's own tab here is that chat's (desktop/browser/downloads.js)
+			const chat = conversationsStore.activeConversation?.id;
+
+			return await bridge.run(action, chat ? { ...args, chat } : args);
 		} catch (error) {
 			const text = describeError(error);
 

@@ -323,3 +323,19 @@ def save_text(dirs: ChatDirs, conv: object, *, name: object, text: object) -> di
         except OSError:
             return _refused("no text copy: it could not be written")
     return {"ok": True, "path": _relative(dirs, chat, placed), "abs": str(placed), "size": len(data)}
+
+
+def listing(dirs: ChatDirs, conv: object) -> dict[str, dict[str, object]]:
+    """{name: {host, type, notOpened}} for the files in a chat's downloads folder (nothing is made by looking)."""
+    try:
+        chat = check_id(conv)
+    except BadChatId as error:
+        raise BadRequest("that is not a chat") from error
+    work = dirs.chat(chat) / "work"
+    candidates = [work / "downloads", dirs.chat(chat) / "downloads"]
+    found: dict[str, dict[str, object]] = {}
+    for folder in candidates:
+        if real_dir(folder) and not dirs.chat(chat).is_symlink():
+            for name, row in sources_of(folder).items():
+                found[name] = {"host": row.get("host"), "type": row.get("type") if isinstance(row.get("type"), str) else "", "notOpened": row.get("notOpened") is True}
+    return found

@@ -159,3 +159,14 @@ def test_the_app_folder_and_the_staging_folder_are_outside_what_a_chats_tools_re
     reach = [str(p) for p in dirs.allowed_for(CONV)]
     for private in (dirs.root / "browser-downloads", dirs.cache / "downloads-in"):
         assert not any(str(private) == a or str(private).startswith(a.rstrip("/") + "/") for a in reach), private
+
+
+def test_the_page_can_ask_where_a_chats_downloads_came_from(env):
+    server, dirs = env
+    post(server, f"/api/chats/{CONV}/browser-downloads", {"staged": stage(dirs, b"a,b\n"), "name": "x.csv", "host": "docs.example.com"})
+    with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/api/chats/{CONV}/browser-downloads") as r:
+        got = json.loads(r.read())
+    assert got == {"files": {"x.csv": {"host": "docs.example.com", "type": "csv", "notOpened": False}}}
+    with pytest.raises(urllib.error.HTTPError) as bad:
+        urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/api/chats/{'x' * 200}/browser-downloads")
+    assert bad.value.code == 400

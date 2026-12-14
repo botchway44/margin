@@ -48,6 +48,7 @@ import { appTabUrl, executeBrowserTool } from '#lib/services/browser.service.ts'
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { executeComputerTool } from '#lib/services/computer.service.ts';
 import { putPermissions } from '#lib/services/connector-permissions.service.ts';
+import { downloadHosts } from '#lib/services/download-sources.service.ts';
 import {
 	allowFolder,
 	checkToolCall,
@@ -121,6 +122,7 @@ import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import { COMPUTER_TOOLS, type ComputerToolName } from '#lib/utils/computer-tool.ts';
 import { type CallDecision, decideCall } from '#lib/utils/connector-permissions.ts';
 import { rememberStubs, stubbedKeysIn } from '#lib/utils/context-fit.ts';
+import { fenceDownloadResult, isDownloadRead, readPath } from '#lib/utils/download-fence.ts';
 import { dataDir } from '#lib/utils/episodes-dir.ts';
 import { blockedPrivatePaths, outsidePaths } from '#lib/utils/folder-scope.ts';
 import { GOOGLE_TOOLS, type GoogleToolName } from '#lib/utils/google-tool.ts';
@@ -694,8 +696,12 @@ class AgenticStore {
 		if (toolSource === ToolSource.SERVER) {
 			const args = this.parseToolArguments(toolCall.function.arguments);
 			const cwd = await this.cwdFor(conversationId);
+			const read = await ToolsService.executeTool(toolName, args, signal, cwd, conversationId);
 
-			return ToolsService.executeTool(toolName, args, signal, cwd, conversationId);
+			// a read of a downloaded file is a stranger's text: it comes back fenced as data (utils/download-fence.ts, C-359)
+			if (read.isError || !isDownloadRead(toolName, args, cwd)) return read;
+
+			return { ...read, content: fenceDownloadResult(read.content, await downloadHosts(conversationId, readPath(args), signal)) };
 		}
 
 		if (toolSource === ToolSource.BROWSER) {

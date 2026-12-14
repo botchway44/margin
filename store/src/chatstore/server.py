@@ -426,6 +426,8 @@ def make_server(
                 return self._send(*tree_routes.node_get(chat_dirs, url.query))
             if parts == ["api", "pins"]:
                 return self._send(*pins_routes.get(pin_store, url.query, auto_pins))  # a chat's pins (pins.py); the first open moves the old pinnedFacts in
+            if len(parts) == 4 and parts[:2] == ["api", "chats"] and parts[3] == "browser-downloads":
+                return self._send(*browser_files_routes.get(chat_dirs, parts[2]))  # where each download of a chat came from (browser_files.py)
             if parts == ["api", "memory", "learned"]:
                 return self._send(*me_consolidate_routes.get(chat_dirs, scheduler, chat_names))  # what the scheduled consolidation changed in me/notes.md (me_consolidate_routes.py)
             if len(parts) == 3 and parts[:2] == ["api", "memory"] and parts[2] in ("about", "chats", "chat", "text", "part", "words", "files", "file", "version"):
