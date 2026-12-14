@@ -352,6 +352,47 @@ try {
 		check('1440: the page key listeners on window saw no key while the person typed', (await pageEval('window.__keys.length')) === 0);
 		await stopPicking();
 
+
+		// ---- 11a. page zoom: the browser process sees window pixels, the page looks up CSS pixels (review of #766)
+		await goTo('/main.html');
+		for (const zoom of [1.5, 0.8]) {
+			await inView(onLive, 'wc.setZoomFactor(a[0]); return 1;', zoom);
+			await sleep(500);
+			await openAsk('pick');
+			await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 8000 });
+			const at = await pageEval(`(() => { const r = document.getElementById("second").getBoundingClientRect(); return { x: Math.round(r.left + 60), y: Math.round(r.top + r.height / 2) }; })()`);
+			await mouse('mouseMove', Math.round(at.x * zoom), Math.round(at.y * zoom));
+			await sleep(300);
+			const under = await layerEval('(() => { const h = globalThis.__marginPick.root.querySelector(".box.hover"); return JSON.stringify({ top: parseFloat(h.style.top), h: parseFloat(h.style.height) }); })()').then(JSON.parse);
+			const want = await pageEval('(() => { const r = document.getElementById("second").getBoundingClientRect(); return { top: r.top, h: r.height }; })()');
+			check(`1440: at zoom ${zoom} the hovered outline is the block under the pointer (outline ${Math.round(under.top)}/${Math.round(under.h)}, block ${Math.round(want.top)}/${Math.round(want.h)})`, Math.abs(under.top - (want.top - 2)) <= 2 && Math.abs(under.h - (want.h + 4)) <= 3);
+			await mouse('mouseDown', Math.round(at.x * zoom), Math.round(at.y * zoom));
+			await mouse('mouseUp', Math.round(at.x * zoom), Math.round(at.y * zoom));
+			await waitMode('pending');
+			check(`1440: at zoom ${zoom} the click picked that paragraph (${await panel.getByTestId('ask-pick-preview').innerText()})`, (await panel.getByTestId('ask-pick-preview').innerText()).includes('Second paragraph about travel costs.'));
+			await key('Escape');
+			await stopPicking();
+			await inView(onLive, 'wc.setZoomFactor(1); return 1;');
+			await sleep(300);
+		}
+
+		// ---- 11b. the chat page reloads while picking: the page must get its mouse back (review of #766)
+		await openAsk('pick');
+		await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 8000 });
+		await page.evaluate(() => location.reload());
+		await page.getByText('Thanks, tell me what to look at.').first().waitFor({ timeout: 60000 });
+		await sleep(1500);
+		const sawClicks = await pageEval('window.__clicks');
+		const bc = await centerOf('#btn');
+		await mouse('mouseMove', bc.x, bc.y);
+		await mouse('mouseDown', bc.x, bc.y);
+		await mouse('mouseUp', bc.x, bc.y);
+		await sleep(500);
+		check('1440: after the chat page reloaded mid-pick the live page gets its clicks again and the layer is gone', (await pageEval('window.__btn || 0')) === 1 && (await pageEval('window.__clicks')) > sawClicks && (await hostCount()) === 0);
+		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
+		await panel.getByRole('tab', { name: 'Browser' }).click();
+		await panel.getByTestId('live-browser').waitFor({ timeout: 10000 });
+
 		// ---- 12. hostile text: fake "My comment" line and a fake fence stay words in ONE card; the comment is only the typed one
 		await goTo('/main.html');
 		await openAsk('pick');

@@ -17,13 +17,15 @@ function tab({ url = 'https://example.test/report', title = 'Quarterly report' }
 	wc.getTitle = () => title;
 	wc.isFocused = () => false;
 	wc.isDestroyed = () => false;
+	wc.zoom = 1;
+	wc.getZoomFactor = () => wc.zoom;
 	wc.navigate = (to) => { url = to; wc.emit('did-navigate'); };
 
 	return wc;
 }
 
 /** A fake page script (probe) and a fake layer whose events the test queues. */
-function rig({ password = false, probeFails = false, url, title } = {}) {
+function rig({ password = false, probeFails = false, url, title, idleMs } = {}) {
 	const wc = tab({ url, title });
 	const state = { password, probeFails, layer: [], layerCalls: [], probes: 0 };
 	const script = async (_wc, action) => {
@@ -42,7 +44,7 @@ function rig({ password = false, probeFails = false, url, title } = {}) {
 
 		throw new Error(`unexpected layer action ${action}`);
 	};
-	const ask = createAsk({ active: () => ({ hidden: false, wc }), onShortcut() {}, onWords() {}, pick, script });
+	const ask = createAsk({ active: () => ({ hidden: false, wc }), onShortcut() {}, onWords() {}, pick, pickIdleMs: idleMs, script });
 
 	ask.track(wc);
 
@@ -317,4 +319,93 @@ test('a layer that is not running (entry refused) takes no mouse', async () => {
 
 	await ask.pickStart();
 	assert.equal(wc.listenerCount('before-mouse-event'), 0);
+});
+
+// ---- review of #766: page zoom (the browser process sees window units; the page looks up CSS pixels)
+for (const zoom of [1.5, 0.8, 1]) {
+	test(`at page zoom ${zoom} the pointer and a click are sent to the layer in the page's own pixels`, async () => {
+		const { ask, state, wc } = rig();
+
+		wc.zoom = zoom;
+		await ask.pickStart();
+		mouse(wc, { type: 'mouseMove', x: 300, y: 150 });
+		mouse(wc, { type: 'mouseDown', x: 300, y: 150, button: 'left' });
+		mouse(wc, { type: 'mouseUp', x: 300, y: 150, button: 'left' });
+		await settle();
+
+		const near = (a, b) => Math.abs(a - b) < 0.01;
+		const hover = state.layerCalls.find((c) => c.action === 'hover').arg;
+		const click = state.layerCalls.find((c) => c.action === 'click').arg;
+
+		assert.ok(near(hover.x, 300 / zoom) && near(hover.y, 150 / zoom), JSON.stringify(hover));
+		assert.ok(near(click.x, 300 / zoom) && near(click.y, 150 / zoom), JSON.stringify(click));
+	});
+}
+
+test('a zoom factor that is not a positive number is taken as 1', async () => {
+	const { ask, state, wc } = rig();
+
+	wc.getZoomFactor = () => 0;
+	await ask.pickStart();
+	mouse(wc, { type: 'mouseMove', x: 40, y: 50 });
+	await settle();
+	assert.deepEqual(state.layerCalls.find((c) => c.action === 'hover').arg, { x: 40, y: 50, alt: false });
+});
+
+// ---- review of #766: pick mode must not outlive the person who is picking
+test('a watchdog ends pick mode when nothing asks for events any more (the chat page is gone), and the page gets its mouse back', async () => {
+	const { ask, state, wc } = rig({ idleMs: 40 });
+
+	await ask.pickStart();
+	assert.equal(wc.listenerCount('before-mouse-event'), 1);
+	await new Promise((r) => setTimeout(r, 120));
+	assert.ok(state.layerCalls.some((c) => c.action === 'stop'), 'the layer was not removed');
+	assert.equal(wc.listenerCount('before-mouse-event'), 0);
+	assert.equal(wc.listenerCount('before-input-event'), 0);
+	assert.equal(mouse(wc, { type: 'mouseDown', x: 1, y: 1, button: 'left' }).prevented, false);
+});
+
+test('the watchdog is held off while the chat page keeps asking, and while a next call is waiting', async () => {
+	const { ask, state } = rig({ idleMs: 60 });
+
+	await ask.pickStart();
+
+	for (let i = 0; i < 5; i++) {
+		await new Promise((r) => setTimeout(r, 30));
+		await ask.pickNext();
+	}
+
+	assert.ok(!state.layerCalls.some((c) => c.action === 'stop'), 'ended while it was being polled');
+	await new Promise((r) => setTimeout(r, 150));
+	assert.ok(state.layerCalls.some((c) => c.action === 'stop'), 'never ended after the polling stopped');
+});
+
+test('a stopped pick mode leaves no watchdog behind (the timer does not keep the process alive and stop is final)', async () => {
+	const { ask, state } = rig({ idleMs: 30 });
+
+	await ask.pickStart();
+	await ask.pickStop();
+	const stops = state.layerCalls.filter((c) => c.action === 'stop').length;
+
+	await new Promise((r) => setTimeout(r, 100));
+	assert.equal(state.layerCalls.filter((c) => c.action === 'stop').length, stops);
+});
+
+test('a note from the layer (covered words) is passed on by name only', async () => {
+	const { ask, state } = rig();
+
+	await ask.pickStart();
+	state.layer.push({ type: 'note', trusted: true, note: 'covered', extra: '<b>' }, { type: 'note', trusted: true, note: 'rm -rf' });
+	assert.deepEqual(await ask.pickNext(), { type: 'note', note: 'covered' });
+	assert.deepEqual(await ask.pickNext(), { type: 'idle' });
+});
+
+test('the pending preview is the start of the words that will be sent', async () => {
+	const { ask, state } = rig();
+
+	await ask.pickStart();
+	state.layer.push(pickEvent({ blocks: [block({ text: 'First line\nSecond line' }), block({ text: 'Third' })] }));
+	const out = await ask.pickNext();
+
+	assert.equal(out.preview, 'First line Second line Third');
 });
