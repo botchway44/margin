@@ -20,7 +20,7 @@ const { createScheduleController } = require('./schedule/controller');
 const { createSignedInBridge } = require('./schedule/bridge');
 const { createGoogleController } = require('./google/controller');
 const { createServicesController, fromPage } = require('./services/controller');
-const { createServiceKeeper, watchdogGaveUp } = require('./store-keeper');
+const { createServiceKeeper, watchdogGaveUp, MODEL_GRACE_MS } = require('./store-keeper');
 const { dataDir } = require('./datadir');
 const { postWorkspace } = require('./store-token');
 const { linkFromArgv, parseLink } = require('./deeplink');
@@ -507,6 +507,7 @@ async function startUp() {
 async function startChooser({ chooseAgain = false, canLeave = false } = {}) {
 	waitRun++; // an older wait for the model ends here
 	firstRun?.stop();
+	firstRun = null; // the page's first questions ("can I go back?") are answered by the NEW handle, never by the stopped one while it loads
 	storeKeeper.watch(); // the store can die while the person waits: it comes back (and the downloads carry on) like in the chat
 	if (chooseAgain) { modelWasWatched = modelKeeper.watching(); modelKeeper.stop(); } // a model that keeps failing is not restarted behind the chooser; openChat (or Back to Margin) watches again
 	firstRun = await startFirstRun({
@@ -537,10 +538,28 @@ function chooseModel(why, { canLeave = false } = {}) {
 }
 
 /** "Back to Margin" on a chooser that was opened from the chat: the chat again, with the model keeper as it was. Nothing in server.env or the model files changes. */
+let leaving = false;
+
 async function leaveChooser() {
-	if (!win || win.isDestroyed()) return;
+	if (!win || win.isDestroyed() || leaving) return;
+	leaving = true;
+	try {
+		await leaveChooserOnce();
+	} finally {
+		leaving = false;
+	}
+}
+
+async function leaveChooserOnce() {
 	log('chooser: back to the chat');
-	if ((await probe(`${UI_URL}/health`)) === 'down') { await startUp(); return; } // nothing serves the chat page: the normal start (its waiting and failure screens)
+	if ((await probe(`${UI_URL}/health`)) === 'down') {
+		if (services.partWanted('model')) { await startUp(); return; } // nothing serves the chat page: the normal start (its waiting and failure screens)
+		// the person stopped the model (Systems > Chat model > Stop): Back never starts it behind their back, it shows what the menu's Stop shows
+		await win.loadFile(path.join(__dirname, 'starting.html'));
+		showStatus('The model is stopped', 'Start it again from the menu: Services > Start the model.');
+
+		return;
+	}
 	await openChat();
 	if (!modelWasWatched) modelKeeper.stop();
 }
@@ -730,7 +749,7 @@ if (!single) {
 			});
 
 		storeKeeper = keep('store', 'chat store', STORE_URL, 0, `Margin restarted it 3 times in 10 minutes and will not try again for now. See ${path.join(DATA, 'logs', 'store.log')} and ${LOG}.`);
-		modelKeeper = keep('model', 'chat model', UI_URL, READY_TIMEOUT_MS, `Margin restarted it 3 times in 10 minutes and will not try again for now. See ${path.join(DATA, 'logs', 'llama-server.log')} and ${LOG}.`, true);
+		modelKeeper = keep('model', 'chat model', UI_URL, Math.min(READY_TIMEOUT_MS, MODEL_GRACE_MS), `Margin restarted it 3 times in 10 minutes and will not try again for now. See ${path.join(DATA, 'logs', 'llama-server.log')} and ${LOG}.`, true);
 		buildMenu();
 		await readState();
 		const requested = folderFromArgv(process.argv);

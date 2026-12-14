@@ -158,3 +158,30 @@ test('the model port: down starts it, up does nothing, a LOADING llama-server (5
 	assert.match(stranger.error, /Something else is answering/);
 	assert.equal(started.length, 1, 'nothing was started for any of the alive cases');
 });
+
+// C-333 review: the page's "can I go back?" is answered by the handle that owns the page, never by a stopped older one.
+test('a stopped first-run handle answers nothing; the newer one answers "can leave" for itself (first run, then "Set up a model" later; and the other way round)', async () => {
+	const url = 'file:///app/desktop/firstrun/firstrun.html';
+	const sender = { getURL: () => url };
+	const win = { isDestroyed: () => false, webContents: sender, loadFile: async () => {} };
+	const common = { win, dataDir: tmp(), storeUrl: 'http://127.0.0.1:1', uiUrl: 'http://127.0.0.1:1', probe: async () => ({ ramBytes: 24e9, freeDiskBytes: 200e9, arch: 'arm64', chip: 'x' }), keepStore: async () => {}, keepModel: async () => {}, onReady: async () => {}, log: () => {}, modelTimeoutMs: 1000, app: {}, dialog: {}, packaged: false };
+	const left = [];
+	const first = await startFirstRun({ ...common }); // first run: no way back
+	const event = { sender };
+
+	assert.equal(await first.handle(event, 'canLeave'), false);
+	first.stop();
+	const fromChat = await startFirstRun({ ...common, canLeave: true, onLeave: async () => { left.push('chat'); } }); // "Set up a model" from the chat
+	assert.equal(await first.handle(event, 'canLeave'), null, 'the stopped handle no longer answers');
+	assert.equal(await first.handle(event, 'state'), null);
+	assert.equal(await fromChat.handle(event, 'canLeave'), true);
+	fromChat.stop();
+	const again = await startFirstRun({ ...common }); // a later chooser that cannot go back
+
+	assert.equal(await fromChat.handle(event, 'canLeave'), null);
+	assert.equal(await fromChat.handle(event, 'leave'), null, 'a stopped handle cannot leave either');
+	assert.equal(await again.handle(event, 'canLeave'), false);
+	assert.deepEqual(await again.handle(event, 'leave'), { ok: false, error: 'not allowed' }, 'no way back from this one');
+	assert.deepEqual(left, []);
+	again.stop();
+});

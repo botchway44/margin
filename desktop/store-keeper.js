@@ -14,6 +14,10 @@ const FAILS_NEEDED = 3;
 const MAX_RESTARTS = 3;
 const WINDOW_MS = 10 * 60 * 1000;
 const INTERVAL_MS = 3000;
+// How long the CHAT MODEL's keeper waits after a start before it counts refused checks again. A model that is loading already answers 503 (that is 'alive',
+// never a failure), so this only covers the moment before the port is bound. It must stay well under WINDOW_MS / MAX_RESTARTS: with the model's old 15 minutes
+// "3 restarts in 10 minutes" could never happen and "will not start" never showed (C-333 review).
+const MODEL_GRACE_MS = 90 * 1000;
 
 function createServiceKeeper({ label, probe, start, wanted = () => true, log, onGiveUp = () => {}, now = Date.now, intervalMs = INTERVAL_MS, graceMs = 0 }) {
 	let fails = 0;
@@ -82,4 +86,4 @@ function watchdogGaveUp({ keeper, wanted, quitting = false }) {
 	return Boolean(keeper && !quitting && wanted() && keeper.gaveUp());
 }
 
-module.exports = { watchdogGaveUp, createServiceKeeper, FAILS_NEEDED, MAX_RESTARTS, WINDOW_MS };
+module.exports = { MODEL_GRACE_MS, watchdogGaveUp, createServiceKeeper, FAILS_NEEDED, MAX_RESTARTS, WINDOW_MS };

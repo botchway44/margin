@@ -139,7 +139,17 @@ async function askLeave() {
 	leaveKnown = true;
 	if (can !== true) return;
 	el('leave').hidden = false;
-	el('leave-button').addEventListener('click', () => void b.go('leave'));
+	let leaving = false; // one click is enough; a second while it works does nothing
+	const button = el('leave-button');
+
+	button.addEventListener('click', async () => {
+		if (leaving) return;
+		leaving = true;
+		button.setAttribute('aria-disabled', 'true');
+		const result = await b.go('leave');
+
+		if (!result || result.ok !== true) { leaving = false; button.removeAttribute('aria-disabled'); } // it did not leave: the button works again
+	});
 }
 
 window.firstrunRender = render; // (and window.firstrunFreeze = true stops the refresh) lets a test draw a screen the machine cannot reach on this Mac (for example "move to Applications")

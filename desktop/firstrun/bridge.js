@@ -50,7 +50,10 @@ async function startFirstRun(deps) {
 	});
 	let timer = null;
 
+	let stopped = false;
+
 	function stop() {
+		stopped = true; // a stopped handle answers nothing: the page that is loading now belongs to the newer one
 		if (timer) clearInterval(timer);
 		timer = null;
 	}
@@ -63,7 +66,7 @@ async function startFirstRun(deps) {
 		stop,
 		/** state, or one of the person's clicks. Anything that is not the first-run page in the app's window is refused. */
 		async handle(event, action, arg) {
-			if (win.isDestroyed() || event.sender !== win.webContents || !isFirstRunUrl(event.sender.getURL())) return null;
+			if (stopped || win.isDestroyed() || event.sender !== win.webContents || !isFirstRunUrl(event.sender.getURL())) return null;
 			if (action === 'state') return driver.state();
 			if (action === 'canLeave') return deps.canLeave === true && typeof deps.onLeave === 'function'; // only a chooser opened from the chat has a way back to it
 			if (action === 'leave') {

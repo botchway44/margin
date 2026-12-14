@@ -73,3 +73,21 @@ test('a model that comes back clears it, and the app quitting never says it', as
 	assert.equal(watchdogGaveUp({ keeper: w.keeper, wanted: () => true, quitting: true }), false);
 	assert.equal(watchdogGaveUp({ keeper: null, wanted: () => true }), false);
 });
+
+test('at the REAL model grace (MODEL_GRACE_MS) a model that keeps dying is given up on inside 10 minutes (the old 15 minute grace made this impossible)', async () => {
+	const { MODEL_GRACE_MS, WINDOW_MS } = require('../store-keeper');
+	const state = { t: 0, starts: 0 };
+	const keeper = createServiceKeeper({ label: 'chat model', probe: async () => 'down', start: async () => { state.starts++; }, wanted: () => true, log: () => {}, now: () => state.t, graceMs: MODEL_GRACE_MS });
+
+	assert.ok(MODEL_GRACE_MS * 3 < WINDOW_MS, 'three starts, each followed by its grace, fit in the window');
+	for (let i = 0; i < (WINDOW_MS / 3000); i++) { state.t += 3000; await keeper.tick(); }
+	assert.equal(state.starts, 3, 'restarted three times in ten minutes');
+	assert.equal(keeper.gaveUp(), true, 'and then gave up');
+	// the same keeper with the old 15 minute grace never would: the test fails for the right reason
+	const slow = { t: 0 };
+	const old = createServiceKeeper({ label: 'chat model', probe: async () => 'down', start: async () => {}, wanted: () => true, log: () => {}, now: () => slow.t, graceMs: 15 * 60 * 1000 });
+
+	await old.ensure();
+	for (let i = 0; i < (WINDOW_MS / 3000); i++) { slow.t += 3000; await old.tick(); }
+	assert.equal(old.gaveUp(), false, 'positive control: with a 15 minute grace it never gives up');
+});
