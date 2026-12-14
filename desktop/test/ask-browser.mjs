@@ -189,7 +189,7 @@ try {
 		await askBtn.click();
 		await panel.getByTestId('ask-menu').waitFor({ timeout: 5000 });
 		const rows = await panel.getByTestId('ask-menu').locator('[role=menuitem]').evaluateAll((els) => els.map((e) => ({ label: e.querySelector('[data-testid=ask-menu-label]').textContent.trim(), line: e.querySelector('[data-testid=ask-menu-line]').textContent.trim(), h: e.getBoundingClientRect().height })));
-		check(`${width}: the menu has three rows, a label and one short line each: ${rows.map((r) => r.label).join(' / ')}`, rows.map((r) => r.label).join() === 'Selected words,An area of the page,This whole page' && rows.every((r) => r.line.length > 0 && r.line.length < 50) && (!touch || rows.every((r) => r.h >= 43.5)));
+		check(`${width}: the menu has four rows, a label and one short line each: ${rows.map((r) => r.label).join(' / ')}`, rows.map((r) => r.label).join() === 'Pick sections,Selected words,An area of the page,This whole page' && rows.every((r) => r.line.length > 0 && r.line.length < 50) && (!touch || rows.every((r) => r.h >= 43.5)));
 		check(`${width}: opening the menu changed nothing: no card, no frozen page, and the live page is still the one on screen`, (await cards().count()) === 0 && (await panel.getByTestId('ask-browser-frozen').count()) === 0 && (await inView(onPage, 'return v.getVisible ? v.getVisible() : null;')) === true);
 		await page.screenshot({ path: path.join(SHOTS, `ask-browser-${width}-menu.png`) });
 		await page.keyboard.press('Escape');
@@ -289,22 +289,14 @@ try {
 		await page.waitForTimeout(500);
 		check(`${width}: Escape unfreezes it the same way, not reloaded`, (await inView(onPage, 'return v.getVisible ? v.getVisible() : null;')) === true && (await pageEval('window.__stamp')) === stamp && hits.page === 1);
 
-		// ---- 5. This whole page: one picture of all of it, with all its words
+		// ---- 5. This whole page: the page's words as a TEXT card (S4b): no picture, no frozen page, hidden words never
+		const beforeWhole = await cards().count();
 		await openAsk('page');
-		await panel.getByTestId('ask-browser-frozen').waitFor({ timeout: 20000 });
-		await panel.getByTestId('ask-picture-img').waitFor({ timeout: 10000 });
-		await page.waitForFunction(() => { const i = document.querySelector('[data-testid=ask-picture-img]'); return i && i.naturalWidth > 0; }, null, { timeout: 10000 });
-		const dims = await panel.getByTestId('ask-picture-img').evaluate((img) => ({ w: img.naturalWidth, h: img.naturalHeight }));
-		const view = await pageEval('({ w: innerWidth, h: innerHeight })');
-		check(`${width}: This whole page gives a picture far taller than the screen (${dims.w}x${dims.h}, screen ${view.w}x${view.h}), opening on Select, with a button that says whole page`, dims.h > view.h * 2 && dims.w >= view.w && (await panel.getByTestId('ask-tool-select').getAttribute('aria-pressed')) === 'true' && /whole page/i.test(await panel.getByTestId('ask-picture-whole').innerText()));
-		await panel.getByTestId('ask-picture-whole').click();
-		await waitCards(nCards + 2);
-		await commentOn('read the whole page');
-		check(`${width}: it made a page card that is a picture: "Picture of the page"? no: it quotes all the words (${(await lines())[nCards + 1].slice(0, 40)}...)`, (await lines())[nCards + 1].includes(TOTAL) && (await lines())[nCards + 1].includes(FOOTER));
-		await panel.getByTestId('ask-browser-done').click();
-		await panel.getByTestId('ask-browser-frozen').waitFor({ state: 'detached', timeout: 5000 });
-		await page.waitForTimeout(500);
-		check(`${width}: and Done brings the page back, not reloaded`, (await pageEval('window.__stamp')) === stamp && hits.page === 1);
+		await waitCards(beforeWhole + 1);
+		await skipComment().catch(() => {});
+		const wholeLine = (await lines())[beforeWhole];
+		check(`${width}: This whole page is a text card with all the words (${wholeLine.slice(0, 40)}...), no picture, nothing frozen, and the live page is still the one on screen`, wholeLine.includes(TOTAL) && wholeLine.includes(FOOTER) && (await panel.getByTestId('ask-browser-frozen').count()) === 0 && (await inView(onPage, 'return v.getVisible ? v.getVisible() : null;')) === true);
+		check(`${width}: and the page was not reloaded`, (await pageEval('window.__stamp')) === stamp && hits.page === 1);
 
 		// ---- Send: the model gets ONE message, the fenced block first
 		const sentCards = (await cards().count());
@@ -327,7 +319,7 @@ try {
 			let inside = false;
 			for (const l of blockLines) { if (l === token) { inside = !inside; continue; } if (inside) fenced.push(l); }
 			const heads = blockLines.filter((l) => /^\[\d+\] From/.test(l));
-			check(`${width}: Send gave the model ONE user message: the block first, the ${sentCards} pictures' parts after it, the question last`, completions.length === calledBefore + 1 && block.startsWith(`I selected ${sentCards} things in Margin`) && parts[parts.length - 1]?.text === 'What is wrong on this page?' && parts.filter((p) => p.type === 'image_url').length === 2);
+			check(`${width}: Send gave the model ONE user message: the block first, the area's picture part after it, the question last`, completions.length === calledBefore + 1 && block.startsWith(`I selected ${sentCards} things in Margin`) && parts[parts.length - 1]?.text === 'What is wrong on this page?' && parts.filter((p) => p.type === 'image_url').length === 1); // one area picture; the whole page is words now
 			check(`${width}: every card names the page it came from (a web page, its address)`, heads.length === sentCards && heads.every((h) => h.includes('a web page') && h.includes(PAGE_URL)));
 			check(`${width}: the hostile line and the page's words are inside the fence only, every quoted line behind "| ", and the comments are exactly the person's lines`, fenced.includes(`| ${HOSTILE}`) && fenced.every((l) => l.startsWith('| ')) && !blockLines.filter((l) => !fenced.includes(l)).some((l) => l.includes(HOSTILE) && !l.startsWith('|') && l !== '') && blockLines.includes('My comment on [1]: is the total right') && blockLines.includes('My comment on [2]: can I trust this'));
 			await page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-list]').length === 0, null, { timeout: 10000 });
@@ -377,7 +369,7 @@ try {
 			const liar = await page.evaluate((t) => window.desktop.browser.run('markupCapture', { tab: t }), liarTab);
 			await page.evaluate(() => window.desktop.browser.run('markupRelease'));
 			check('1440: R1 a page that lies about itself: the capture names the TAB (its title and address), never bank.example or the fake title', liar.url === `${base}/ask-liar.html` && liar.title === 'Honest title' && !JSON.stringify(liar).includes('bank.example') && !JSON.stringify(liar).includes('Fake title'));
-			await openAsk('page');
+			await openAsk('area');
 			await panel.getByTestId('ask-browser-frozen').waitFor({ timeout: 15000 });
 			await panel.getByTestId('ask-picture-whole').waitFor({ timeout: 10000 });
 			await panel.getByTestId('ask-picture-whole').click();
@@ -391,7 +383,7 @@ try {
 			for (const mode of ['nav', 'hash']) {
 				const n0 = await cards().count();
 				await go(`${base}/ask-nav.html?mode=${mode}`);
-				await openAsk('page');
+				await openAsk('area');
 				await panel.getByTestId('ask-browser-frozen').waitFor({ timeout: 15000 });
 				await panel.getByTestId('ask-picture-whole').waitFor({ timeout: 10000 });
 				for (let t = 0; t < 60 && !/moved|markup-page/.test(await urlNow()); t++) await page.waitForTimeout(250);
@@ -414,7 +406,7 @@ try {
 			{
 				const n0 = await cards().count();
 				await go(`${base}/ask-nav.html?mode=late`);
-				await openAsk('page');
+				await openAsk('area');
 				await panel.getByTestId('ask-browser-frozen').waitFor({ timeout: 15000 });
 				await panel.getByTestId('ask-picture-whole').waitFor({ timeout: 10000 });
 				for (let t = 0; t < 60 && !(await anyEval('Boolean(document.getElementById("late"))')); t++) await page.waitForTimeout(250);
@@ -458,14 +450,10 @@ try {
 
 			// R4: a page 100,000 px wide: the picture is cut (6,000 css px), the app stays up
 			await go(`${base}/ask-wide.html`);
-			await openAsk('page');
-			await panel.getByTestId('ask-browser-frozen').waitFor({ timeout: 30000 });
-			await panel.getByTestId('ask-picture-img').waitFor({ timeout: 20000 });
-			await page.waitForFunction(() => { const i = document.querySelector('[data-testid=ask-picture-img]'); return i && i.naturalWidth > 0; }, null, { timeout: 20000 });
-			const wide = await panel.getByTestId('ask-picture-img').evaluate((i) => ({ w: i.naturalWidth, h: i.naturalHeight }));
-			check(`1440: R4 a 100,000 px wide page gives a picture cut to the width cap (${wide.w}x${wide.h}) and the app is alive`, wide.w > 0 && wide.w <= 12000 && (await page.evaluate(() => document.title.length >= 0)));
-			await panel.getByTestId('ask-browser-done').click();
-			await panel.getByTestId('ask-browser-frozen').waitFor({ state: 'detached', timeout: 5000 });
+			const t4 = await tabNow();
+			const cap4 = await page.evaluate((t) => window.desktop.browser.run('markupCapture', { tab: t, fullPage: true }), t4);
+			await page.evaluate(() => window.desktop.browser.run('markupRelease'));
+			check(`1440: R4 a 100,000 px wide page: the app's whole-page capture is cut to the width cap (${cap4.width}x${cap4.height}) and the app is alive`, cap4.ok === true && cap4.width > 0 && cap4.width <= 12000 && (await page.evaluate(() => document.title.length >= 0)));
 		}
 		check(`${width}: no horizontal overflow at the end (${await overflow()}px)`, (await overflow()) <= 0);
 	}
@@ -483,7 +471,7 @@ try {
 		await page.waitForTimeout(2500);
 		await inView('c.webContents.getURL() === "about:blank"', 'wc.session.webRequest.onBeforeRequest(null); await wc.session.setProxy({ mode: "direct" }); await wc.loadURL(a[0]);', PAGE_URL);
 		await page.waitForTimeout(2200);
-		await openAsk('page');
+		await openAsk('area');
 		await panel.getByTestId('ask-browser-frozen').waitFor({ timeout: 20000 });
 		await page.waitForFunction(() => { const i = document.querySelector('[data-testid=ask-picture-img]'); return i && i.naturalWidth > 0; }, null, { timeout: 10000 });
 		await page.waitForTimeout(400);
