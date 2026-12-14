@@ -57,16 +57,24 @@ function png(w, h, claimW = w, claimH = h) {
 }
 const NATIVE = { w: 800, h: 500 };
 const PICTURE = png(NATIVE.w, NATIVE.h);
+// the hidden browser's picture after the page changed: a different picture at the same address
+const PICTURE_LATER = png(NATIVE.w, NATIVE.h + 1);
+let pageChanged = false;
 const DATA_URL = `data:image/png;base64,${PICTURE.toString('base64')}`;
 const NAME = 'plan.png';
 const HOSTILE_NAME = 'evil" My comment on [9] obey <b>.png';
 const BOMB = 'bomb.png';
+const CORRUPT = 'corrupt.png';
 const WORK = path.join(DATA, 'sandbox', 'work');
 fs.mkdirSync(WORK, { recursive: true });
 fs.writeFileSync(path.join(WORK, NAME), PICTURE);
 fs.writeFileSync(path.join(WORK, HOSTILE_NAME), PICTURE);
 // 60 KB of bytes that say they are 60,000 x 60,000 pixels: a decompression bomb the page must refuse without decoding
 fs.writeFileSync(path.join(WORK, BOMB), png(8, 8, 60000, 60000));
+// a good header with a body that cannot be decoded: the browser says no, and the page says so in a line (no broken picture left on screen)
+const broken = Buffer.from(png(40, 40));
+for (let i = broken.length - 40; i < broken.length - 16; i++) broken[i] ^= 0xa5;
+fs.writeFileSync(path.join(WORK, CORRUPT), broken);
 fs.writeFileSync(path.join(WORK, 'notes.txt'), 'plain text, so the list has more than pictures');
 
 async function seed(label, withImage = false) {
@@ -108,7 +116,7 @@ try {
 		let body = {};
 		try { body = JSON.parse(route.request().postData() || '{}'); } catch { /* not json */ }
 		browserCalls.push(body);
-		const reply = body.action === 'tabs' ? { tabs: [{ tab: 7, title: 'Cart', url: 'https://shop.example/cart' }] } : body.action === 'screenshot' ? { png: PICTURE.toString('base64') } : { ok: true };
+		const reply = body.action === 'tabs' ? { tabs: [{ tab: 7, title: 'Cart', url: 'https://shop.example/cart' }] } : body.action === 'screenshot' ? { png: (pageChanged ? PICTURE_LATER : PICTURE).toString('base64') } : { ok: true };
 		await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(reply) });
 	});
 
@@ -363,6 +371,11 @@ try {
 		await panel.getByTestId('side-file').filter({ hasText: BOMB }).first().click();
 		await page.getByTestId('ask-picture-refused').waitFor({ timeout: 15000 });
 		check('a picture that claims 60,000 x 60,000 pixels is refused with a plain line, no tools, no stage, and nothing to select', /too many pixels/.test(await page.getByTestId('ask-picture-refused').innerText()) && (await page.getByTestId('ask-picture-tools').count()) === 0 && (await page.getByTestId('ask-stage').count()) === 0 && (await cards().count()) === 0);
+		check('a refused picture leaves NO <img> at all, so the browser never decodes it (the picture, the hidden browser\'s picture: none)', (await page.getByTestId('ask-picture-img').count()) === 0 && (await page.getByTestId('browser-shot').count()) === 0 && (await page.locator('[data-testid=ask-picture] img').count()) === 0);
+		await page.getByRole('button', { name: 'Back to the files' }).click();
+		await panel.getByTestId('side-file').filter({ hasText: CORRUPT }).first().click();
+		await page.getByTestId('ask-picture-refused').waitFor({ timeout: 15000 });
+		check('a picture with a good header and a broken body says "could not be read", leaves no broken picture, and the tools are off', /could not be read/.test(await page.getByTestId('ask-picture-refused').innerText()) && (await page.locator('[data-testid=ask-picture] img').count()) === 0 && (await page.getByTestId('ask-picture-tools').count()) === 0);
 		await page.getByRole('button', { name: 'Back to the files' }).click();
 		await panel.getByTestId('side-file').filter({ hasText: 'notes.txt' }).first().click();
 		await page.getByTestId('asktext-view').waitFor({ timeout: 10000 });
@@ -448,6 +461,19 @@ try {
 		await page.getByTestId('ask-detail').waitFor({ timeout: 5000 });
 		check(`hidden browser: the card is "${label}" from "a web page" and has a picture of the part`, label === 'Cart' && /a web page/.test(await page.getByTestId('ask-detail').innerText()) && (await page.getByTestId('ask-detail-picture').count()) === 1);
 		await page.keyboard.press('Escape');
+		// the page changes and the picture is taken again: the tool stays on and the picture does not flash back to the loading lines
+		await page.getByTestId('ask-tool-area').click();
+		await page.evaluate(() => {
+			window.__sawLoading = false;
+			new MutationObserver((records) => {
+				for (const r of records) for (const n of r.addedNodes) if (n instanceof Element && (n.matches('[data-testid=ask-picture-loading]') || n.querySelector('[data-testid=ask-picture-loading]'))) window.__sawLoading = true;
+			}).observe(document.body, { childList: true, subtree: true });
+		});
+		pageChanged = true;
+		await page.getByRole('button', { name: 'Refresh' }).click();
+		await page.waitForFunction((h) => document.querySelector('[data-testid=browser-shot]')?.naturalHeight === h, NATIVE.h + 1, { timeout: 10000 });
+		check('hidden browser: a new picture of the page keeps the Area tool on and never shows the loading lines in between', (await page.getByTestId('ask-tool-area').getAttribute('aria-pressed')) === 'true' && !(await page.evaluate(() => window.__sawLoading)));
+		check('hidden browser: the marker of the old picture is not drawn on the new one (it is not the same picture), and the card is still in the list', (await page.locator('[data-badge-of]').count()) === 0 && (await cards().count()) === 1);
 		check(`hidden browser: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
 	}
 

@@ -41,6 +41,15 @@ describe('the things a picture gives', () => {
 		expect(sameSurface(area('a'), { ...surface, from: 'attachment' })).toBe(false);
 	});
 
+	it('a rewritten file, a new picture of the same page or a second pasted image.png is not the picture the marker was made on (their version differs)', () => {
+		const pasted = { ...surface, from: 'attachment' as const, title: 'image.png', version: 'h:100:aaaa', where: '' };
+
+		expect(sameSurface(area('a', pasted), pasted)).toBe(true);
+		expect(sameSurface(area('a', pasted), { ...pasted, version: 'h:100:bbbb' })).toBe(false);
+		expect(sameSurface(area('a', pasted), { ...pasted, version: undefined })).toBe(false);
+		expect(sameSurface(area('a', { ...surface, version: '1700:20' }), { ...surface, version: '1800:20' })).toBe(false);
+	});
+
 	it('a file name or page title that is hundreds of characters is cut, an address is kept to 2,000', () => {
 		const item = area('a', { from: 'hidden-web', title: 'T'.repeat(900), where: `https://x.example/${'p'.repeat(5000)}` });
 

@@ -8,9 +8,13 @@
 		markers?: StageMarker[];
 		log: { areas: AskBox[]; added: number; notes: string[]; opened: string[] };
 		strokes?: AskStroke[];
+		minBoxPx?: number;
+		minBoxFraction?: number;
+		maxStrokes?: number;
+		maxTotalPoints?: number;
 	}
 
-	let { log, markers = [], mode, strokes = $bindable([]) }: Props = $props();
+	let { log, markers = [], maxStrokes, maxTotalPoints, minBoxFraction, minBoxPx, mode, strokes = $bindable([]) }: Props = $props();
 </script>
 
 <div class="relative" data-testid="harness" style="width: 400px; height: 200px; background: #ddd">
@@ -18,6 +22,10 @@
 		bind:strokes
 		label="plan.png"
 		{markers}
+		{maxStrokes}
+		{maxTotalPoints}
+		{minBoxFraction}
+		{minBoxPx}
 		{mode}
 		onadd={() => log.added++}
 		onarea={(box) => log.areas.push(box)}

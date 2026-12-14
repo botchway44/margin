@@ -11,6 +11,8 @@ export interface LoadedPicture {
 	url: string;
 	info: PictureInfo;
 	animated: boolean;
+	/** a key of the picture's own bytes (`h:size:hash`): a new picture at the same address is a different one */
+	version: string;
 }
 
 export type LoadResult = { ok: true; picture: LoadedPicture } | { ok: false; reason: PictureRefusal | 'failed' };
@@ -20,8 +22,18 @@ export interface LoadOptions {
 	fetcher?: typeof fetch;
 }
 
-const HEAD_BYTES = 1_000_000;
+// an SVG is read whole to find its size, so the head is as long as the biggest SVG allowed
+const HEAD_BYTES = ASK_PICTURE.MAX_SVG_BYTES;
 const FETCH_MS = 20_000;
+
+/** FNV-1a of the bytes: not a secret, only a way to tell one picture from another. */
+function fingerprint(bytes: Uint8Array): string {
+	let h = 0x811c9dc5;
+
+	for (const b of bytes) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+
+	return h.toString(16);
+}
 
 /** A data address is read in place; its length is checked first (base64 is 4 characters for 3 bytes), so a huge one is never decoded. */
 function blobOfDataUrl(url: string): Blob | null {
@@ -44,6 +56,39 @@ function blobOfDataUrl(url: string): Blob | null {
 	}
 }
 
+/** The body, read in pieces and given up on the moment it is over the cap: a server that sends no Content-Length (or lies) cannot make the page hold it all. */
+async function readLimited(response: Response): Promise<Blob | null> {
+	const type = response.headers.get('content-type') ?? '';
+
+	if (!response.body) {
+		const whole = await response.blob();
+
+		return whole.size > ASK_PICTURE.MAX_SOURCE_BYTES ? null : whole;
+	}
+
+	const reader = response.body.getReader();
+	const parts: Uint8Array<ArrayBuffer>[] = [];
+	let size = 0;
+
+	for (;;) {
+		const { done, value } = await reader.read();
+
+		if (done) break;
+
+		size += value.length;
+
+		if (size > ASK_PICTURE.MAX_SOURCE_BYTES) {
+			await reader.cancel();
+
+			return null;
+		}
+
+		parts.push(new Uint8Array(value));
+	}
+
+	return new Blob(parts, { type });
+}
+
 export async function loadPicture(url: string, options: LoadOptions = {}): Promise<LoadResult> {
 	let blob: Blob | null;
 
@@ -58,10 +103,12 @@ export async function loadPicture(url: string, options: LoadOptions = {}): Promi
 			// a file that says it is over the cap is refused before its body is read
 			if (Number(response.headers.get('content-length')) > ASK_PICTURE.MAX_SOURCE_BYTES) return { ok: false, reason: 'too-big' };
 
-			blob = await response.blob();
+			blob = await readLimited(response);
 		} catch {
 			return { ok: false, reason: 'failed' };
 		}
+
+		if (!blob) return { ok: false, reason: 'too-big' };
 	}
 
 	if (!blob) return { ok: false, reason: 'unreadable' };
@@ -71,5 +118,5 @@ export async function loadPicture(url: string, options: LoadOptions = {}): Promi
 
 	if (!verdict.ok) return verdict;
 
-	return { ok: true, picture: { animated: verdict.info.animated, info: verdict.info, url: URL.createObjectURL(blob) } };
+	return { ok: true, picture: { animated: verdict.info.animated, info: verdict.info, url: URL.createObjectURL(blob), version: `h:${blob.size}:${fingerprint(head)}` } };
 }

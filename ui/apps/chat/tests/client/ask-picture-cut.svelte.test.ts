@@ -160,7 +160,7 @@ describe('what is in the file is not in the picture sent', () => {
 
 	it('a moving picture (a GIF of two frames) is known as moving, and the cut is one still PNG', async () => {
 		const head = [...'GIF89a'].map((c) => c.charCodeAt(0));
-		const screen = [1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff];
+		const screen = [1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff];
 		const frame = [0x21, 0xf9, 4, 0, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0];
 		const gif = Uint8Array.from([...head, ...screen, ...frame, ...frame, 0x3b]);
 		const url = URL.createObjectURL(new Blob([gif], { type: 'image/gif' }));
@@ -221,5 +221,58 @@ describe('the caps before anything is decoded', () => {
 		const fetcher = vi.fn(async () => ({ headers: new Headers(), ok: false, status: 404 }) as unknown as Response);
 
 		expect(await loadPicture('http://127.0.0.1:1/missing.png', { fetcher })).toEqual({ ok: false, reason: 'failed' });
+	});
+});
+
+
+describe('review of #664', () => {
+	it('a noisy picture that would be over 4 MB as a PNG is scaled down again, and ends under it', async () => {
+		const canvas = document.createElement('canvas');
+
+		canvas.width = 1500;
+		canvas.height = 860;
+		const ctx = canvas.getContext('2d');
+
+		if (!ctx) throw new Error('no 2d context');
+
+		const data = ctx.createImageData(1500, 860);
+
+		for (let at = 0; at < data.data.length; at += 65536) crypto.getRandomValues(data.data.subarray(at, Math.min(at + 65536, data.data.length)));
+		ctx.putImageData(data, 0, 0);
+		const bytes = await pngBytes(canvas);
+
+		// a positive control: the picture as it is, uncut, really is over the cap
+		expect(bytes.length).toBeGreaterThan(ASK_PICTURE.MAX_OUTPUT_BYTES);
+
+		const cut = await cutPicture(await shown(URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'image/png' }))), { box: { h: 1, w: 1, x: 0, y: 0 } });
+		const size = (cut.picture.url.length - cut.picture.url.indexOf(',') - 1) * 0.75;
+
+		expect(size).toBeLessThanOrEqual(ASK_PICTURE.MAX_OUTPUT_BYTES);
+		expect(cut.picture.width).toBeLessThan(1500);
+		expect(cut.scaled).toBe(true);
+	});
+
+	it('a picture whose decoded size is over the pixel cap is not cut (an SVG can say any size, a GIF can grow)', async () => {
+		const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="30000" height="30000"><rect width="10" height="10"/></svg>';
+		const img = new Image();
+
+		img.src = `data:image/svg+xml;base64,${btoa(svg)}`;
+		await img.decode();
+
+		await expect(cutPicture(img, { box: { h: 0.001, w: 0.001, x: 0, y: 0 } })).rejects.toThrow(/too many pixels/);
+	});
+
+	it('with no Content-Length the body is read with a limit: over the cap it stops reading and says too big', async () => {
+		let pulled = 0;
+		const body = new ReadableStream<Uint8Array>({
+			pull(controller) {
+				pulled++;
+				controller.enqueue(new Uint8Array(1_000_000));
+			}
+		});
+		const fetcher = vi.fn(async () => new Response(body, { status: 200 }));
+
+		expect(await loadPicture('http://127.0.0.1:1/huge.png', { fetcher })).toEqual({ ok: false, reason: 'too-big' });
+		expect(pulled).toBeLessThan(40);
 	});
 });

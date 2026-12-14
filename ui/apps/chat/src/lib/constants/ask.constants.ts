@@ -33,6 +33,7 @@ export const ASK_PICTURE = {
 	/** one picture as a PNG: over this it is scaled down again (a noisy picture can be far bigger than its pixels say) */
 	MAX_OUTPUT_BYTES: 4_000_000,
 	/** points kept in one stroke */
+	MAX_RAW_POINTS: 20_000,
 	MAX_POINTS: 200,
 	/** a picture file the app will open to cut from */
 	MAX_SOURCE_BYTES: 25_000_000,

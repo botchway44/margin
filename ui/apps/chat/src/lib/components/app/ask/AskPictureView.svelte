@@ -3,7 +3,7 @@
 	 * A picture in the side panel where the person can ask about all of it, an area of it, or a drawing on it (docs/plans/select-and-ask.md 3.6, 3.7). One
 	 * component for an image file, a hidden browser's picture and a chat image opened in the panel. The picture is fetched ONCE and looked at before it is
 	 * decoded (utils/picture/load.ts: too big, too many pixels, or not a picture is refused with a line); what is cut is cut from that same picture at its
-	 * own resolution. A picture that is refused is still shown as it was before, with the tools off and one line saying why.
+	 * own resolution. A picture that is refused, or that turns out broken, is not shown at all (the browser would decode it): the tools are off and one line says why.
 	 */
 	import AskPictureTools, { type PictureTool } from '#lib/components/app/ask/AskPictureTools.svelte';
 	import AskStage, { type StageMarker } from '#lib/components/app/ask/AskStage.svelte';
@@ -16,7 +16,10 @@
 	import { PICTURE_REFUSAL_TEXT } from '#lib/utils/picture/image-header.ts';
 	import { type LoadedPicture,loadPicture } from '#lib/utils/picture/load.ts';
 	import { page } from '$app/state';
+	import { onDestroy, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
+
+	const FAILED_TEXT = 'This picture could not be read.';
 
 	interface Props {
 		surface: PictureSurface;
@@ -43,27 +46,59 @@
 	let tool = $state<PictureTool>('select');
 	let strokes = $state<AskStroke[]>([]);
 	let note = $state('');
+	/** every object address made here, so none is left behind (not reactive: nothing reads it to draw) */
+	const made = new Set<string>();
 
+	/** this picture, with a key of its own bytes when its owner gave none */
+	const here = $derived<PictureSurface>(loaded ? { ...surface, version: surface.version ?? loaded.version } : surface);
 	const key = $derived(askTarget(chatIdOnPage(page.route.id, page.params.id)).key);
 	const markers = $derived<StageMarker[]>(
 		askStore
 			.items(key)
-			.flatMap((item, i) => (item.at.box && sameSurface(item, surface) ? [{ box: item.at.box, id: item.id, n: i + 1, strokes: item.kind === 'drawing' ? item.strokes : undefined }] : []))
+			.flatMap((item, i) => (item.at.box && sameSurface(item, here) ? [{ box: item.at.box, id: item.id, n: i + 1, strokes: item.kind === 'drawing' ? item.strokes : undefined }] : []))
 	);
 	const ready = $derived(phase === 'ready' && decoded);
+	const surfaceKey = $derived(`${surface.from}|${surface.where}|${surface.title}`);
 
-	// the picture is opened once for this address; a new address starts again, and the old object address is let go
-	$effect(() => {
-		const wanted = url;
+	function release(except: string | null) {
+		for (const made1 of [...made]) {
+			if (made1 !== except) {
+				URL.revokeObjectURL(made1);
+				made.delete(made1);
+			}
+		}
+	}
 
-		let mine: LoadedPicture | null = null;
-		let live = true;
-
+	function refuse(text: string) {
+		release(null);
 		loaded = null;
 		decoded = false;
-		phase = 'loading';
+		refusal = text;
+		phase = 'refused';
 		tool = 'select';
 		strokes = [];
+	}
+
+	// a different picture (another file or page) starts from nothing; the same one reloaded (the hidden browser after a click) keeps its tool and its strokes
+	$effect(() => {
+		void surfaceKey;
+		untrack(() => {
+			release(null);
+			loaded = null;
+			decoded = false;
+			phase = 'loading';
+			tool = 'select';
+			strokes = [];
+		});
+	});
+
+	// the picture is opened once for each address; the old one stays on screen until the new one is there (no flash), then its object address is let go
+	$effect(() => {
+		const wanted = url;
+		let live = true;
+
+		// a new picture of the same address, or the same address under a new name, loads again
+		void surfaceKey;
 
 		void loadPicture(wanted).then((result) => {
 			if (!live) {
@@ -73,23 +108,26 @@
 			}
 
 			if (result.ok) {
-				mine = result.picture;
+				made.add(result.picture.url);
 				loaded = result.picture;
 				phase = 'ready';
-			} else {
-				refusal = result.reason === 'failed' ? 'This picture could not be read.' : PICTURE_REFUSAL_TEXT[result.reason];
-				phase = 'refused';
-			}
+			} else refuse(result.reason === 'failed' ? FAILED_TEXT : PICTURE_REFUSAL_TEXT[result.reason]);
 		});
 
 		return () => {
 			live = false;
-
-			if (mine) URL.revokeObjectURL(mine.url);
 		};
 	});
 
-	const ask = () => (img ? { animated: loaded?.animated, img, surface } : null);
+	onDestroy(() => release(null));
+
+	/** the new picture is on screen: the old object address can go */
+	function shown() {
+		decoded = true;
+		release(loaded?.url ?? null);
+	}
+
+	const ask = () => (img ? { animated: loaded?.animated, img, surface: here } : null);
 
 	function settle(next: PictureTool) {
 		// switching away from Draw adds what was drawn (the plan: a drawing ends with Add drawing, Enter or switching tool)
@@ -142,12 +180,9 @@
 
 	<div class={className}>
 		{#if phase === 'loading'}
-			<SkeletonText lineClass="h-[1.1rem]" lines={4} />
+			<div data-testid="ask-picture-loading"><SkeletonText lineClass="h-[1.1rem]" lines={4} /></div>
 		{:else if phase === 'refused'}
-			<!-- shown as before (the browser decides what to do with it), but nothing can be selected from it -->
-			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-			<img {alt} class="mx-auto block max-w-full {fill ? 'w-full' : ''} {imgClass}" data-testid={imgTestid} onclick={onpicture} src={url} />
-
+			<!-- no picture at all: a refused one is never given to the browser to decode, only the line says why -->
 			<p class="mt-2 text-caption text-muted-foreground" data-testid="ask-picture-refused">{refusal}</p>
 		{:else if loaded}
 			<div class="relative mx-auto max-w-full {fill ? 'w-full' : 'w-fit'}" data-testid="ask-picture-frame">
@@ -159,7 +194,8 @@
 					data-testid={imgTestid}
 					draggable="false"
 					onclick={onpicture}
-					onload={() => (decoded = true)}
+					onerror={() => refuse(FAILED_TEXT)}
+					onload={shown}
 					src={loaded.url}
 				/>
 

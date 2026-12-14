@@ -20,12 +20,12 @@ async function frame() {
 	return el.getBoundingClientRect();
 }
 
-function pointer(type: string, x: number, y: number) {
+function pointer(type: string, x: number, y: number, pointerId = 1) {
 	const layer = document.querySelector<HTMLElement>('[data-testid=ask-layer]');
 
 	if (!layer) throw new Error('no layer');
 
-	layer.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y, isPrimary: true, pointerId: 1, pointerType: 'mouse' }));
+	layer.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y, isPrimary: pointerId === 1, pointerId, pointerType: 'mouse' }));
 }
 
 describe('Select leaves the picture alone', () => {
@@ -214,5 +214,68 @@ describe('markers', () => {
 		await frame();
 
 		expect(document.querySelector<HTMLElement>('[data-testid=ask-marker]')?.className).toContain('invisible');
+	});
+});
+
+
+describe('review of #664', () => {
+	it('a second finger does not mix into the stroke of the first (pointers are told apart)', async () => {
+		render(AskStageHarness, { log: fresh(), mode: 'draw' });
+		const r = await frame();
+
+		pointer('pointerdown', r.left + 40, r.top + 20, 1);
+		pointer('pointermove', r.left + 100, r.top + 40, 1);
+		pointer('pointerdown', r.left + 300, r.top + 150, 2);
+		pointer('pointermove', r.left + 320, r.top + 160, 2);
+		pointer('pointerup', r.left + 320, r.top + 160, 2);
+		pointer('pointermove', r.left + 160, r.top + 60, 1);
+		pointer('pointerup', r.left + 160, r.top + 60, 1);
+		await tick();
+
+		const strokes = [...document.querySelectorAll('[data-live-stroke]')].map((el) => (el.getAttribute('points') ?? '').split(' ').map((p) => Number(p.split(',')[0])));
+
+		expect(strokes).toHaveLength(1);
+		expect(Math.max(...strokes[0])).toBeLessThan(0.5);
+	});
+
+	it('the smallest box is a parameter: by default 8 px, and 1% of the picture when asked (a PDF page)', async () => {
+		const log = fresh();
+
+		render(AskStageHarness, { log, minBoxFraction: 0.01, minBoxPx: 0, mode: 'area' });
+		const r = await frame();
+
+		// 6 x 6 px of a 400 x 200 picture: over 1% either way, under the default 8 px
+		pointer('pointerdown', r.left + 50, r.top + 50);
+		pointer('pointermove', r.left + 56, r.top + 56);
+		pointer('pointerup', r.left + 56, r.top + 56);
+		// 3 x 3 px: under 1% of the width (4 px)
+		pointer('pointerdown', r.left + 150, r.top + 50);
+		pointer('pointermove', r.left + 153, r.top + 153);
+		pointer('pointerup', r.left + 153, r.top + 153);
+
+		expect(log.areas).toHaveLength(1);
+		expect(log.areas[0].w).toBeCloseTo(6 / 400, 3);
+	});
+
+	it('the most strokes and the most points are parameters too', async () => {
+		const log = fresh();
+
+		render(AskStageHarness, { log, maxStrokes: 2, maxTotalPoints: 8, mode: 'draw' });
+		const r = await frame();
+
+		for (let i = 0; i < 4; i++) {
+			pointer('pointerdown', r.left + 10 + i * 30, r.top + 10);
+
+			for (let k = 1; k <= 12; k++) pointer('pointermove', r.left + 10 + i * 30 + k * 2, r.top + 10 + k * 8);
+
+			pointer('pointerup', r.left + 30 + i * 30, r.top + 100);
+		}
+
+		await tick();
+		const points = [...document.querySelectorAll('[data-live-stroke]')].reduce((n, el) => n + (el.getAttribute('points') ?? '').split(' ').length, 0);
+
+		expect(document.querySelectorAll('[data-live-stroke]')).toHaveLength(2);
+		expect(points).toBeLessThanOrEqual(8 + 2);
+		expect(log.notes.some((n) => /most strokes for one drawing \(2\)/.test(n))).toBe(true);
 	});
 });

@@ -2,6 +2,7 @@
 // size in a few bytes (a decompression bomb) or is not a picture is refused with a plain line, and nothing is decoded. Every cap here has a case that goes red without it.
 import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
 import { checkPicture, PICTURE_REFUSAL_TEXT, readPictureInfo } from '#lib/utils/picture/image-header.ts';
+import { Buffer } from 'node:buffer';
 import { describe, expect, it } from 'vitest';
 
 const u32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
@@ -117,5 +118,103 @@ describe('checkPicture: the caps before any decode', () => {
 
 	it('says every refusal in plain words', () => {
 		for (const text of Object.values(PICTURE_REFUSAL_TEXT)) expect(text).toMatch(/^[A-Z].*\.$/);
+	});
+});
+
+
+// Review of #664: the size a file DECLARES is not always the size the browser makes. Every format below was checked for that kind of lie.
+const le32 = (n: number) => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
+
+/** a GIF whose screen says canvasW x canvasH, with optional extensions before the first frame (a comment, an application block) and a global colour table */
+function gifLying(canvasW: number, canvasH: number, frameW: number, frameH: number, options: { left?: number; top?: number; table?: boolean; extensions?: boolean } = {}): Uint8Array {
+	const table = options.table ?? false;
+	const extensions = options.extensions ? [0x21, 0xfe, 3, 65, 66, 67, 0, 0x21, 0xff, 11, ...ascii('NETSCAPE2.0'), 3, 1, 0, 0, 0] : [];
+
+	return Uint8Array.from([
+		...ascii('GIF89a'), ...le16(canvasW), ...le16(canvasH), table ? 0x80 : 0, 0, 0, ...(table ? [0, 0, 0, 255, 255, 255] : []),
+		...extensions,
+		0x21, 0xf9, 4, 0, 10, 0, 0, 0,
+		0x2c, ...le16(options.left ?? 0), ...le16(options.top ?? 0), ...le16(frameW), ...le16(frameH), 0, 2, 1, 0, 0, 0x3b
+	]);
+}
+
+describe('GIF: the browser grows the picture to fit its first frame', () => {
+	it('a canvas of 1 x 1 with a first frame 20,001 pixels wide is refused (over the side cap)', () => {
+		expect(checkPicture(gifLying(1, 1, 20001, 1), 100)).toEqual({ ok: false, reason: 'too-many-pixels' });
+	});
+
+	it('a canvas of 1 x 1 with a 9,000 x 9,000 first frame is refused (81 megapixels)', () => {
+		expect(checkPicture(gifLying(1, 1, 9000, 9000), 100)).toEqual({ ok: false, reason: 'too-many-pixels' });
+	});
+
+	it('the frame\'s offset counts too (a small frame placed far out)', () => {
+		expect(checkPicture(gifLying(10, 10, 10, 10, { left: 30000 }), 100)).toEqual({ ok: false, reason: 'too-many-pixels' });
+	});
+
+	it('walks past a colour table and extensions to the first frame, and a normal GIF still reads as its canvas', () => {
+		expect(readPictureInfo(gifLying(120, 90, 120, 90, { extensions: true, table: true }))).toMatchObject({ height: 90, type: 'gif', width: 120 });
+		expect(readPictureInfo(gifLying(120, 90, 50, 50, { extensions: true, table: true }))).toMatchObject({ height: 90, width: 120 });
+	});
+
+	it('a GIF with no frame in what was read is not a picture it can size', () => {
+		expect(readPictureInfo(Uint8Array.from([...ascii('GIF89a'), ...le16(5), ...le16(5), 0, 0, 0]))).toBeNull();
+	});
+});
+
+describe('the same kind of lie in other formats', () => {
+	it('APNG: a frame control chunk (fcTL) bigger than the header says counts', () => {
+		const fctl = chunk('fcTL', [...u32(0), ...u32(9000), ...u32(9000), ...u32(0), ...u32(0), 0, 1, 0, 10, 0, 0]);
+		const bytes = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, ...chunk('IHDR', [...u32(1), ...u32(1), 8, 6, 0, 0, 0]), ...chunk('acTL', [0, 0, 0, 2, 0, 0, 0, 0]), ...fctl, ...chunk('IDAT', [1])]);
+
+		expect(checkPicture(bytes, 200)).toEqual({ ok: false, reason: 'too-many-pixels' });
+	});
+
+	it('WebP: an animation frame (ANMF) bigger than the canvas counts, by size and by position', () => {
+		const anmf = (w: number, h: number, x = 0) => [...ascii('ANMF'), 16, 0, 0, 0, ...le24(x), ...le24(0), ...le24(w - 1), ...le24(h - 1), 10, 0, 0, 0, 0, 0, 0, 0];
+		const file = (frame: number[]) => Uint8Array.from([...ascii('RIFF'), 0, 0, 0, 0, ...ascii('WEBP'), ...ascii('VP8X'), 10, 0, 0, 0, 2, 0, 0, 0, ...le24(9), ...le24(9), ...frame]);
+
+		expect(checkPicture(file(anmf(70000, 1)), 200)).toEqual({ ok: false, reason: 'too-many-pixels' });
+		expect(checkPicture(file(anmf(9000, 9000)), 200)).toEqual({ ok: false, reason: 'too-many-pixels' });
+		expect(checkPicture(file(anmf(4, 4, 70000)), 200)).toEqual({ ok: false, reason: 'too-many-pixels' });
+		expect(checkPicture(file(anmf(10, 10)), 200)).toMatchObject({ ok: true });
+	});
+
+	it('WebP: a still picture whose bitstream is bigger than its canvas counts', () => {
+		const still = Uint8Array.from([...ascii('RIFF'), 0, 0, 0, 0, ...ascii('WEBP'), ...ascii('VP8X'), 10, 0, 0, 0, 0, 0, 0, 0, ...le24(0), ...le24(0), ...ascii('VP8L'), 5, 0, 0, 0, 0x2f, ...le32(((16383) & 0x3fff) | ((16383 & 0x3fff) << 14))]);
+
+		expect(checkPicture(still, 200)).toEqual({ ok: false, reason: 'too-many-pixels' });
+	});
+
+	it('JPEG: a progressive picture (SOF2) and an embedded thumbnail do not fool it: the size read is the main picture\'s', () => {
+		const thumb = [0xff, 0xc0, 0, 17, 8, 0, 4, 0, 4, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1];
+		const app1 = [0xff, 0xe1, 0, thumb.length + 2, ...thumb];
+		const sof2 = (w: number, h: number) => [0xff, 0xc2, 0, 17, 8, (h >> 8) & 255, h & 255, (w >> 8) & 255, w & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1];
+
+		expect(readPictureInfo(Uint8Array.from([0xff, 0xd8, ...app1, ...sof2(6000, 4000)]))).toMatchObject({ height: 4000, type: 'jpeg', width: 6000 });
+		expect(checkPicture(Uint8Array.from([0xff, 0xd8, ...app1, ...sof2(30000, 30000)]), 500)).toEqual({ ok: false, reason: 'too-many-pixels' });
+	});
+
+	it('JPEG: more than a megabyte of blocks before the size marker is still read when the whole head is given', () => {
+		const filler = (n: number) => [0xff, 0xe2, (n + 2) >> 8, (n + 2) & 255, ...new Array(n).fill(7)];
+		const blocks = Array.from({ length: 20 }, () => filler(65000)).flat();
+		const sof = [0xff, 0xc0, 0, 17, 8, 0x03, 0xe8, 0x07, 0xd0, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1];
+
+		expect(readPictureInfo(Uint8Array.from([0xff, 0xd8, ...blocks, ...sof]))).toMatchObject({ height: 1000, width: 2000 });
+	});
+});
+
+describe('SVG has pixels too', () => {
+	const svg = (attrs: string, inner = '') => new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" ${attrs}>${inner}</svg>`);
+
+	it('a declared size of 100,000 x 100,000 is refused, and so is one given only as a viewBox', () => {
+		expect(checkPicture(svg('width="100000" height="100000"'), 200)).toEqual({ ok: false, reason: 'too-many-pixels' });
+		expect(checkPicture(svg('viewBox="0 0 90000 90000"'), 200)).toEqual({ ok: false, reason: 'too-many-pixels' });
+		expect(checkPicture(svg('width="1200px" height="800px"'), 200)).toMatchObject({ ok: true });
+	});
+
+	it('an SVG that wraps a PNG which claims 60,000 x 60,000 pixels is refused', () => {
+		const inner = Buffer.from(png(60000, 60000)).toString('base64');
+
+		expect(checkPicture(svg('width="10" height="10"', `<image href="data:image/png;base64,${inner}"/>`), 500)).toEqual({ ok: false, reason: 'too-many-pixels' });
 	});
 });

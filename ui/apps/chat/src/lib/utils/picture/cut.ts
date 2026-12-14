@@ -69,6 +69,11 @@ export async function cutPicture(img: HTMLImageElement, options: CutOptions): Pr
 
 	if (!naturalWidth || !naturalHeight) throw new PictureCutError(READ_FAILED);
 
+	// an SVG says any size it likes, and a moving picture can grow: what the browser really decoded is held to the same caps as a file
+	if (naturalWidth > ASK_PICTURE.MAX_SOURCE_SIDE || naturalHeight > ASK_PICTURE.MAX_SOURCE_SIDE || naturalWidth * naturalHeight > ASK_PICTURE.MAX_SOURCE_PIXELS) {
+		throw new PictureCutError('This picture has too many pixels to cut.');
+	}
+
 	const rect = pixelRect(options.box, naturalWidth, naturalHeight);
 	const fit = fitSize(rect.sw, rect.sh);
 	const strokes = options.strokes ? strokesInBox(options.strokes, options.box) : [];

@@ -17,10 +17,20 @@ export function boxFromPoints(a: AskPoint, b: AskPoint, width: number, height: n
 	return { h: y2 - y1, w: x2 - x1, x: x1, y: y1 };
 }
 
-/** A box under 8 pixels either way, as shown, is a click and not an area. */
-export function boxTooSmall(box: AskBox, width: number, height: number): boolean {
+export interface SmallBoxLimits {
+	/** the smallest side in pixels as shown (default 8) */
+	minPx?: number;
+	/** the smallest side as a fraction of the picture (default 0; a PDF page uses 0.01) */
+	minFraction?: number;
+}
+
+/** A box under 8 pixels either way, as shown (or under the limits given), is a click and not an area. */
+export function boxTooSmall(box: AskBox, width: number, height: number, limits: SmallBoxLimits = {}): boolean {
+	const minPx = limits.minPx ?? ASK_PICTURE.MIN_BOX_PX;
+	const minFraction = limits.minFraction ?? 0;
+
 	// a little slack: 8 pixels of 200 is 0.04 and 0.04 x 200 is not exactly 8
-	return box.w * width < ASK_PICTURE.MIN_BOX_PX - 1e-6 || box.h * height < ASK_PICTURE.MIN_BOX_PX - 1e-6;
+	return box.w * width < minPx - 1e-6 || box.h * height < minPx - 1e-6 || box.w < minFraction - 1e-9 || box.h < minFraction - 1e-9;
 }
 
 /** The box in whole pixels of the picture's own size: never outside it, never empty. */
@@ -41,12 +51,12 @@ function thin(points: AskStroke, max: number): AskStroke {
 }
 
 /** A drawing's strokes as they are kept: at most 30, each at most 200 points, no point that is not a number, every point inside 0..1. */
-export function limitStrokes(strokes: readonly AskStroke[]): AskStroke[] {
+export function limitStrokes(strokes: readonly AskStroke[], limits: { maxStrokes?: number; maxPoints?: number } = {}): AskStroke[] {
 	return strokes
 		.map((s) => s.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y)).map((p) => ({ x: clamp01(p.x), y: clamp01(p.y) })))
 		.filter((s) => s.length > 0)
-		.slice(0, ASK_PICTURE.MAX_STROKES)
-		.map((s) => thin(s, ASK_PICTURE.MAX_POINTS));
+		.slice(0, limits.maxStrokes ?? ASK_PICTURE.MAX_STROKES)
+		.map((s) => thin(s, limits.maxPoints ?? ASK_PICTURE.MAX_POINTS));
 }
 
 /** The tight bounds of some strokes; null when there are none. */

@@ -16,7 +16,7 @@ export interface PictureSurface {
 	title: string;
 	/** the file path, the page address, or '' */
 	where: string;
-	/** a file: `${modified}:${size}` when selected */
+	/** a file: `${modified}:${size}`; any other picture: a key of its bytes (`h:size:hash`). A marker shows only on the same version. */
 	version?: string;
 }
 
@@ -49,5 +49,6 @@ export function itemFromWhole(surface: PictureSurface, picture: AskPicture, id: 
 export function sameSurface(item: AskItem, surface: PictureSurface): boolean {
 	const source = sourceOf(surface);
 
-	return item.source.from === source.from && item.source.where === source.where && item.source.title === source.title;
+	// the version tells a rewritten file, a new picture of the same page, or a second pasted `image.png` from the one the marker was made on
+	return item.source.from === source.from && item.source.where === source.where && item.source.title === source.title && (item.source.version ?? '') === (source.version ?? '');
 }

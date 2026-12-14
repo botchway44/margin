@@ -36,9 +36,21 @@
 		onopen: (id: string) => void;
 		/** a line for the person: a box too small, the most strokes */
 		onnote: (text: string) => void;
+		/** the smallest box side in pixels as shown (default 8) */
+		minBoxPx?: number;
+		/** the smallest box side as a fraction of the picture (default 0; a PDF page uses 0.01) */
+		minBoxFraction?: number;
+		/** the most strokes in one drawing (default 30) */
+		maxStrokes?: number;
+		/** the most points kept across the strokes being drawn (default 20,000) */
+		maxTotalPoints?: number;
 	}
 
-	let { hot = null, label, markers, mode, onadd, onarea, onnote, onopen, strokes = $bindable() }: Props = $props();
+	let { hot = null, label, markers, maxStrokes = ASK_PICTURE.MAX_STROKES, maxTotalPoints = ASK_PICTURE.MAX_RAW_POINTS, minBoxFraction = 0, minBoxPx = ASK_PICTURE.MIN_BOX_PX, mode, onadd, onarea, onnote, onopen, strokes = $bindable() }: Props = $props();
+	/** the one pointer being followed: a second finger is ignored until it lets go */
+	let activePointer: number | null = null;
+	const tooSmall = (box: AskBox) => boxTooSmall(box, width, height, { minFraction: minBoxFraction, minPx: minBoxPx });
+	const totalPoints = () => strokes.reduce((n, s) => n + s.length, 0) + (live?.length ?? 0);
 	let root = $state<HTMLElement>();
 	let width = $state(0);
 	let height = $state(0);
@@ -66,9 +78,15 @@
 	});
 
 	function down(event: PointerEvent) {
-		if (mode === 'select' || event.button !== 0) return;
+		if (mode === 'select' || event.button !== 0 || activePointer !== null) return;
 
-		root?.setPointerCapture(event.pointerId);
+		try {
+			root?.setPointerCapture(event.pointerId);
+		} catch {
+			// a pointer that already ended cannot be captured: the events still reach the layer
+		}
+
+		activePointer = event.pointerId;
 		const p = at(event);
 
 		if (mode === 'area') {
@@ -77,8 +95,9 @@
 			return;
 		}
 
-		if (strokes.length >= ASK_PICTURE.MAX_STROKES) {
-			onnote(`That is the most strokes for one drawing (${ASK_PICTURE.MAX_STROKES}). Add the drawing first.`);
+		if (strokes.length >= maxStrokes) {
+			activePointer = null;
+			onnote(`That is the most strokes for one drawing (${maxStrokes}). Add the drawing first.`);
 
 			return;
 		}
@@ -87,6 +106,8 @@
 	}
 
 	function move(event: PointerEvent) {
+		if (event.pointerId !== activePointer) return;
+
 		if (drag) {
 			const b = at(event);
 
@@ -96,11 +117,15 @@
 			const last = live[live.length - 1];
 
 			// a point closer than about a pixel adds nothing
-			if (Math.abs(next.x - last.x) * width + Math.abs(next.y - last.y) * height >= 1.5) live = [...live, next];
+			if (totalPoints() < maxTotalPoints && Math.abs(next.x - last.x) * width + Math.abs(next.y - last.y) * height >= 1.5) live = [...live, next];
 		}
 	}
 
 	function up(event: PointerEvent) {
+		if (event.pointerId !== activePointer) return;
+
+		activePointer = null;
+
 		if (drag) {
 			// the last position counts even when no move came with it (a quick flick)
 			const b = at(event);
@@ -109,7 +134,7 @@
 
 			drag = null;
 
-			if (boxTooSmall(box, width, height)) {
+			if (tooSmall(box)) {
 				if (moved) onnote('Drag a bigger box.');
 			} else onarea(box);
 
@@ -119,7 +144,7 @@
 		if (live) {
 			const last = toFraction(at(event));
 
-			if (live.length > 1 || last.x !== live[0].x || last.y !== live[0].y) live = [...live, last];
+			if (totalPoints() < maxTotalPoints && (live.length > 1 || last.x !== live[0].x || last.y !== live[0].y)) live = [...live, last];
 
 			// one tap is a dot: two equal points draw it with the round caps
 			strokes = [...strokes, live.length === 1 ? [live[0], live[0]] : live];
@@ -128,6 +153,7 @@
 	}
 
 	function cancel() {
+		activePointer = null;
 		drag = null;
 		live = null;
 		kbStart = null;
@@ -167,7 +193,7 @@
 
 			kbStart = null;
 
-			if (boxTooSmall(box, width, height)) onnote('Move the cross further to make a bigger box.');
+			if (tooSmall(box)) onnote('Move the cross further to make a bigger box.');
 			else onarea(box);
 
 			return;
