@@ -43,6 +43,19 @@ def test_lists_attachments_and_work_files_newest_first(app: App):
     assert whens == sorted(whens, reverse=True)
 
 
+def test_a_selection_is_not_a_file_the_person_has(app: App):
+    """Select and ask (docs/plans/select-and-ask.md 3.5): a SELECTION extra holds words picked in the side panel, never a file."""
+    app.chat(A, "Asks")
+    ws = project(app, "Asks", A)
+    message(app, A, "m1", 1000, [
+        {"type": "SELECTION", "name": "report.pdf, page 4", "kind": "words", "quote": "Total 1,240.00"},
+        {"type": "SELECTION", "name": "Cart", "kind": "area", "base64Url": "data:image/png;base64,AAAA"},
+        {"type": "TEXT", "name": "kept.txt", "size": 3, "content": "abc"},
+    ])
+    body = app.get(f"/api/workspaces/files?id={ws}")[1]
+    assert {f["name"] for f in body["files"] if f["kind"] == "attached"} == {"kept.txt"}
+
+
 def test_another_projects_files_never_show(app: App):
     app.chat(A, "Mine")
     app.chat(B, "Theirs")

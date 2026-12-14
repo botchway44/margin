@@ -16,7 +16,7 @@ from .memory_files import BadRequest, NotFound
 
 DEFAULT_LIMIT = 200
 MAX_LIMIT = 500
-SKIPPED = frozenset({"MCP_PROMPT", "MCP_RESOURCE"})  # prompts and resources a connector gave the chat are not files the person has
+SKIPPED = frozenset({"MCP_PROMPT", "MCP_RESOURCE", "SELECTION"})  # prompts and resources a connector gave the chat, and words picked in the side panel, are not files the person has
 
 
 def parse_limit(raw: str) -> int:

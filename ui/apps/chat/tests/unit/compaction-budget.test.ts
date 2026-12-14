@@ -34,6 +34,22 @@ describe('estimateMessageTokens', () => {
 	});
 });
 
+describe('estimateMessageTokens for a selected thing (docs/plans/select-and-ask.md 3.5)', () => {
+	it('counts its quote AND its picture, not one or the other', () => {
+		const words = { comment: '', name: 'a', quote: 'y'.repeat(K * 2), type: 'SELECTION' };
+		const area = { base64Url: 'data:image/png;base64,AAAA', comment: '', name: 'p', quote: 'y'.repeat(K), type: 'SELECTION' };
+
+		expect(estimateMessageTokens(msg('s', MessageRole.USER, 0, [words]))).toBe(2000);
+		expect(estimateMessageTokens(msg('t', MessageRole.USER, 0, [area]))).toBe(1000 + COMPACTION.TOKENS_PER_IMAGE);
+	});
+
+	it('counts the person\'s comment too', () => {
+		const commented = { comment: 'c'.repeat(K), name: 'a', quote: 'q', type: 'SELECTION' };
+
+		expect(estimateMessageTokens(msg('c', MessageRole.USER, 0, [commented]))).toBeGreaterThanOrEqual(1000);
+	});
+});
+
 describe('preserveWithinBudget', () => {
 	// The shape that filled the window: ten steps, each one a long answer.
 	const tenBigSteps = Array.from({ length: 10 }, (_, i) =>

@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { Card } from '@ggml-org/llama-ui/ui/card';
 	import { ChatAttachmentsList, MarkdownContent, MentionText } from '#lib/components/app/index.ts';
+	import AskSentCards from '#lib/components/app/ask/AskSentCards.svelte';
+	import { AttachmentType } from '#lib/enums/attachment.enums.ts';
 	import { settingsStore } from '#lib/stores/index.ts';
-	import type { DatabaseMessageExtra } from '#lib/types/database.js';
+	import type { DatabaseMessageExtra, DatabaseMessageExtraSelection } from '#lib/types/database.js';
 
 	interface Props {
 		content: string;
@@ -25,6 +27,9 @@
 		textColorClass = 'text-foreground'
 	}: Props = $props();
 
+	// the things the person selected in the side panel are cards (read only); every other attachment is as before
+	const selected = $derived(attachments.filter((a): a is DatabaseMessageExtraSelection => a.type === AttachmentType.SELECTION));
+	const files = $derived(attachments.filter((a) => a.type !== AttachmentType.SELECTION));
 	let isMultiline = $state(false);
 	let messageElement: HTMLElement | undefined = $state();
 	const currentConfig = settingsStore.config;
@@ -55,10 +60,16 @@
 	});
 </script>
 
-{#if attachments && attachments.length > 0}
+{#if selected.length > 0}
+	<div class="mb-2 max-w-4/5" data-testid="ask-sent">
+		<AskSentCards extras={selected} />
+	</div>
+{/if}
+
+{#if files.length > 0}
 	<div class="mb-2 max-w-4/5">
 		<ChatAttachmentsList
-			{attachments}
+			attachments={files}
 			conversationGallery
 			imageHeight="max-h-40"
 			imageWidth="w-auto max-w-full"

@@ -1,6 +1,6 @@
 /**
  * The ONE selection helper (docs/plans/pins.md section 4, docs/plans/annotate.md 3.1 / 5.4 / 8.1): it turns what the person selected in the page into
- * "these exact words, in this part of this message", or says why it cannot. Pins use it now; Mark up's "Add note" reuses it (it does not build a second one).
+ * "these exact words, in this part of this message", or says why it cannot. Pins use it now; Ask about this reuses it (it does not build a second one).
  *
  * A PART is one piece of text that has its own words: a message's text, one tool call's result. A surface marks a part with
  *
@@ -9,6 +9,7 @@
  * A selection must sit inside ONE part. One that starts in one part and ends in another is refused (the same rule as `source_of` in the store: a quote is
  * checked against one source), so a pin never mixes the person's words with a tool's. Offsets (`start`, `end`) count characters of the part's rendered text.
  */
+import type { AskFrom } from '#lib/types/index.ts';
 import { stripInvisible } from '#lib/utils/pins-block.ts';
 
 export const PIN_PART_SELECTOR = '[data-pin-part]';
@@ -185,7 +186,7 @@ export function rangeFromSelection(
 }
 
 /**
- * A text, markdown or code file's own text is marked with `data-note-part="<path>"` (Mark up, annotate.md 5.4). Pins never read these parts and notes
+ * A text, markdown or code file's own text is marked with `data-note-part="<path>"` (the old Add note, removed from the UI by select-and-ask S1; deleted in S7). Pins never read these parts and notes
  * never read a message's parts, so the two actions cannot take each other's words.
  */
 export const NOTE_PART_SELECTOR = '[data-note-part]';
@@ -212,4 +213,69 @@ export function noteRangeFromSelection(
 	const { element, ...rest } = result.found;
 
 	return { ok: true, range: { ...rest, file: element.getAttribute('data-note-part') ?? '' } };
+}
+
+/**
+ * Select and ask (docs/plans/select-and-ask.md 3.3): a surface in the side panel marks its text with
+ *
+ *   data-ask-part="<id>"  data-ask-from="<AskFrom>"  [data-ask-title]  [data-ask-where]  [data-ask-version]
+ *
+ * and the SAME `clampToPart` reads the selection inside it: one part, exact words, the offsets that equal the part's own text. Pins read
+ * `data-pin-part` and notes read `data-note-part`; none of the three reads another's parts.
+ */
+export const ASK_PART_SELECTOR = '[data-ask-part]';
+
+const ASK_FROMS: readonly AskFrom[] = ['file', 'pdf', 'docx', 'image', 'web', 'hidden-web', 'log', 'run', 'attachment'];
+
+export interface AskRange {
+	/** what kind of surface the part is */
+	from: AskFrom;
+	/** the part's id: a file's path, a log's name */
+	id: string;
+	/** a file name or a page title for the card and the block */
+	title: string;
+	/** a path or an address, '' when the title says it */
+	where: string;
+	/** a file's `${modified}:${size}` when the part was drawn */
+	version?: string;
+	quoted: string;
+	start: number;
+	end: number;
+	/** the part's whole text, so the place (lines, a heading) can be worked out from the offsets */
+	text: string;
+	rect: PinRange['rect'];
+}
+
+export type AskRangeResult = { ok: true; range: AskRange } | { ok: false; reason: Refusal };
+
+export function askRangeFromSelection(
+	selection: Selection | null,
+	doc: Document = document
+): AskRangeResult {
+	const result = clampToPart(selection, doc, ASK_PART_SELECTOR, (el) => {
+		const from = el.getAttribute('data-ask-from');
+
+		return Boolean(el.getAttribute('data-ask-part')) && ASK_FROMS.some((f) => f === from);
+	});
+
+	if (!result.ok) return result;
+
+	const { element, ...rest } = result.found;
+	const from = ASK_FROMS.find((f) => f === element.getAttribute('data-ask-from'));
+	const id = element.getAttribute('data-ask-part') ?? '';
+
+	if (!from) return { ok: false, reason: 'outside' };
+
+	return {
+		ok: true,
+		range: {
+			...rest,
+			from,
+			id,
+			text: element.textContent ?? '',
+			title: element.getAttribute('data-ask-title') || id,
+			version: element.getAttribute('data-ask-version') || undefined,
+			where: element.getAttribute('data-ask-where') ?? ''
+		}
+	};
 }

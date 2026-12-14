@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld('desktop', {
 	onShowBrowserPanel: (callback) => ipcRenderer.on('browser:open-panel', () => callback()),
 	// the person chose "Pin Selected Words" in the browser's right-click menu: { text, url, title } (desktop/browser/pin-words.js)
 	onPinWords: (callback) => ipcRenderer.on('browser:pin-words', (_event, words) => callback(words)),
+	// the person chose Ask About Selection (Shift+Cmd+A) in the Edit menu: the chat page asks about its own selection (main.js)
+	onAskShortcut: (callback) => ipcRenderer.on('ask:shortcut', () => callback()),
 	// the chat page asks for the model chooser (the same page first run shows) when there is no model that works: openChooser({ reason: 'no-model' | 'missing-file' | 'down' }). desktop/main.js checks who asks and what.
 	models: { openChooser: (args) => ipcRenderer.invoke('desktop:models', 'openChooser', args), gaveUp: () => ipcRenderer.invoke('desktop:models', 'gaveUp') },
 	// the control panel (desktop/services/controller.js): status, and start/stop/restart of the store, model, sandbox

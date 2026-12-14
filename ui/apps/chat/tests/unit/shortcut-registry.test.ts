@@ -95,6 +95,27 @@ describe('shortcut registry', () => {
 		expect(clash.filter((s) => s.id !== 'close-window').map((s) => s.id)).toEqual([]);
 	});
 
+	it('Ask about the selection is Shift+Cmd+A, bound, and a desktop menu item too; Shift+Cmd+N is gone (docs/plans/select-and-ask.md 3.3)', () => {
+		const ask = findShortcut('ask-selection');
+
+		expect(displayKeys(ask)).toEqual(['shift', 'cmd', 'a']);
+		expect(ask.desktopMenu).toBe(true);
+		expect(SHORTCUTS.some((s) => (s.id as string) === 'note-selection')).toBe(false);
+		expect(matchShortcut(press({ code: 'KeyA', shiftKey: true }))?.id).toBe('ask-selection');
+	});
+
+	it('a key flagged desktopMenu really is a menu accelerator in desktop/main.js', () => {
+		const menu = readFileSync(join(import.meta.dirname, '../../../../../desktop/main.js'), 'utf8');
+
+		for (const entry of SHORTCUTS.filter((s) => s.desktopMenu)) {
+			const accelerator = `CmdOrCtrl+${displayKeys(entry).includes('shift') ? 'Shift+' : ''}${displayKeys(entry).at(-1)?.toUpperCase()}`;
+
+			expect(menu, `${entry.id} is flagged desktopMenu but has no menu item`).toContain(`accelerator: '${accelerator}'`);
+		}
+
+		expect(menu).toContain("accelerator: 'CmdOrCtrl+Shift+A'");
+	});
+
 	it('matches a real key event to exactly one shortcut', () => {
 		expect(matchShortcut(press({ code: 'Digit1' }))?.id).toBe('go-home');
 		expect(matchShortcut(press({ code: 'KeyO', shiftKey: true }))?.id).toBe('new-chat');

@@ -7,7 +7,7 @@
 // If something already answers on a port (you started run.sh in Terminal; a model still loading) it only attaches and leaves it.
 // tests only: keep every window off screen and non-activating (desktop/test-mode.js; the shared launcher sets this)
 if (process.env.MARGIN_TEST_OFFSCREEN) require('./test-mode').install();
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, MenuItem, dialog, ipcMain, shell } = require('electron');
 
 app.setName('Margin'); // the app's name in the menu bar, the About box and notifications
 const { spawn } = require('node:child_process');
@@ -162,8 +162,7 @@ function buildMenu() {
 		? recent.map((folder) => ({ label: folder, click: () => setWorkspace(folder).catch((e) => dialog.showErrorBox('Could not open that folder', String(e.message || e))) }))
 		: [{ label: 'No recent folders', enabled: false }];
 
-	Menu.setApplicationMenu(
-		Menu.buildFromTemplate([
+	const menu = Menu.buildFromTemplate([
 			{ role: 'appMenu' },
 			{
 				label: 'File',
@@ -222,8 +221,15 @@ function buildMenu() {
 				submenu: [{ role: 'reload' }, { role: 'forceReload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }]
 			},
 			{ role: 'windowMenu' }
-		])
-	);
+		]);
+
+	// Ask About Selection sits in the Edit menu, after the system's own items: words selected in the side panel become a card in the chat
+	// (docs/plans/select-and-ask.md 3.3). It is a menu accelerator because a focused web page swallows keys but never a menu item.
+	const edit = menu.items.find((item) => item.role === 'editmenu' || item.label === 'Edit');
+
+	edit?.submenu?.append(new MenuItem({ type: 'separator' }));
+	edit?.submenu?.append(new MenuItem({ label: 'Ask About Selection', accelerator: 'CmdOrCtrl+Shift+A', click: () => win && !win.isDestroyed() && win.webContents.send('ask:shortcut') }));
+	Menu.setApplicationMenu(menu);
 }
 
 function startServers() {

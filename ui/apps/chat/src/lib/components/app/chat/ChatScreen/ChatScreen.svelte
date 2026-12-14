@@ -37,6 +37,7 @@
 	import { useChatScreenFileUpload } from '#lib/hooks/use-chat-screen-file-upload.svelte.ts';
 	import { useShowContextGauge } from '#lib/hooks/use-context-gauge.svelte.ts';
 	import { createStickToBottom } from '#lib/hooks/use-stick-to-bottom.svelte.ts';
+	import { takeAskExtras } from '#lib/services/ask-send.ts';
 	import { onShortcut } from '#lib/shortcuts.ts';
 	import { folderState } from '#lib/stores/folder-state.svelte.ts';
 	import {
@@ -176,7 +177,10 @@
 		// and the reply streams in under it.
 		stick.glideToBottom();
 
-		await chatStore.sendMessage(message, result?.extras);
+		// the things the person selected in the side panel go with this message, once (docs/plans/select-and-ask.md 3.5)
+		const asked = takeAskExtras(conversationsStore.activeConversation?.id);
+
+		await chatStore.sendMessage(message, asked.length > 0 ? [...(result?.extras ?? []), ...asked] : result?.extras);
 
 		return true;
 	}

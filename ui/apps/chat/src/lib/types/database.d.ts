@@ -1,4 +1,5 @@
 import { AttachmentType, ReasoningEffort, ToolSource } from '#lib/enums/index.ts';
+import type { AskKind, AskPlace, AskSource } from '#lib/types/ask.js';
 import type { ChatMessageTimings, ChatMessageType, ChatRole } from '#lib/types/chat.js';
 import type { MidRunRecord } from '#lib/utils/midrun-record.ts';
 
@@ -135,7 +136,26 @@ export interface DatabaseMessageExtraMcpResource {
 	mimeType?: string;
 }
 
+/** A selected thing sent with a message (docs/plans/select-and-ask.md 3.5): the model reads it as ONE fenced block (services/ask-parts.ts), never as a file. */
+export interface DatabaseMessageExtraSelection {
+	type: AttachmentType.SELECTION;
+	/** what the card is called: the file or page and where in it */
+	name: string;
+	kind: AskKind;
+	source: AskSource;
+	at: AskPlace;
+	quote?: string;
+	comment: string;
+	cut?: boolean;
+	changed?: boolean;
+	/** the picture, a data:image/png */
+	base64Url?: string;
+	width?: number;
+	height?: number;
+}
+
 export type DatabaseMessageExtra =
+	| DatabaseMessageExtraSelection
 	| DatabaseMessageExtraImageFile
 	| DatabaseMessageExtraTextFile
 	| DatabaseMessageExtraAudioFile

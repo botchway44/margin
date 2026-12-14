@@ -2,7 +2,8 @@
 	/** One file the assistant made, shown in full: a picture as itself, text as text (nothing in it can run). */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import MarkUpButton from '#lib/components/app/annotate/MarkUpButton.svelte';
-	import TextMark from '#lib/components/app/annotate/TextMark.svelte';
+	import AskFileButton from '#lib/components/app/ask/AskFileButton.svelte';
+	import AskTextView from '#lib/components/app/ask/AskTextView.svelte';
 	import PdfViewer from '#lib/components/app/side-panel/PdfViewer.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonText from '#lib/components/app/misc/SkeletonText.svelte';
@@ -100,6 +101,12 @@
 		<Button aria-label="Open the file in a new window" onclick={() => window.open(artifactUrl(file.path), '_blank', 'noopener')} size="sm" variant="ghost"><ArrowSquareOutIcon size={16} /></Button>
 	</div>
 
+	{#if text !== null && !isPdf && file.kind !== 'image'}
+		<div class="flex items-center border-b border-border px-3 py-1">
+			<AskFileButton name={file.name} path={file.path} {text} version={`${file.modified}:${file.size}`} />
+		</div>
+	{/if}
+
 	<div class="min-h-0 flex-1 {isPdf ? '' : 'overflow-auto'}">
 		{#if isPdf}
 			{#key file.path}
@@ -112,7 +119,7 @@
 		{:else if failed}
 			<div class="p-3"><LoadError back={false} onretry={() => read(file.path)} testid="file" what="this file" /></div>
 		{:else if text !== null}
-			<TextMark name={file.name} path={file.path} {text} />
+			<AskTextView name={file.name} path={file.path} {text} version={`${file.modified}:${file.size}`} />
 		{:else}
 			<p class="p-3 text-body-sm text-muted-foreground">This file is too big or not text. Use the button at the top right to open it.</p>
 		{/if}
