@@ -216,7 +216,7 @@ try {
 		check(`${width}: Escape dropped that pending pick (no card, no mark)`, (await cards().count()) === 0 && (await marks()).boxes.length === 0);
 
 		// a page that fakes input (click(), dispatchEvent, even a trusted-looking MouseEvent) picks nothing
-		await pageEval('document.getElementById("second").click(); document.getElementById("second").dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 30, clientY: 300 })); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); window.__keys.length = 0; 1');
+		await pageEval('document.getElementById("second").click(); document.getElementById("second").dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: (() => { const r = document.getElementById("second").getBoundingClientRect(); return r.left + 40; })(), clientY: (() => { const r = document.getElementById("second").getBoundingClientRect(); return r.top + r.height / 2; })() })); document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); window.__keys.length = 0; 1');
 		await sleep(500);
 		check(`${width}: a page's own click() and dispatchEvent pick nothing, and its fake Escape does not end the mode`, (await mode()) === 'idle' && (await marks()).boxes.length === 0 && (await hostCount()) === 1);
 
