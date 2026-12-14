@@ -183,7 +183,9 @@ function (action, arg) {
 			height: window.innerHeight,
 			pageWidth: document.documentElement.scrollWidth,
 			pageHeight: document.documentElement.scrollHeight,
-			scale: window.devicePixelRatio || 1
+			scale: window.devicePixelRatio || 1,
+			scrollX: Math.round(window.scrollX),
+			scrollY: Math.round(window.scrollY)
 		});
 	}
 

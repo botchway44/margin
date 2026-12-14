@@ -45,3 +45,12 @@ RED tests first:
 Opus review points: the comment never comes from the page process; `isTrusted` on every layer event; the password probe at entry, pick and add; nothing hidden or a field value reaches a quote; title and address from the tab; the layer cannot be reached from world 0.
 
 Docs in the same PR: `docs/ASK.md` (live browser section), `docs/BROWSER-AND-COMPUTER.md`, `docs/SECURITY.md` (pick mode, what the page can learn), a note in [select-and-ask](select-and-ask.md) 3.8 that S4b supersedes "nothing can be drawn over a native view" for marks.
+
+## Built (S4b, as merged)
+
+Deviations from the text above, found while building:
+- **The mouse does not go through the page at all.** The plan had the layer cover the viewport and take the clicks. A page's own `window` capture listeners run before anything inside the layer, so they would still see (and could stop) the events. The desktop app now takes every mouse event and Escape in the browser process (`before-mouse-event`, `before-input-event`, `preventDefault`), and the layer only draws and answers `hover`, `click` and `escape` commands. The layer is `pointer-events: none`; the wheel and other keys stay the page's. Shift and Alt are tracked from the key events (a mouse event carries none).
+- Bubbles are drawn by the layer and pressed through the same click path (28 px with an 8 px miss margin).
+- The pick's id is the card's id, so a bubble finds its card. Pending picks have a speech-bubble icon; cards are numbered by their place in the chat's list.
+- **Not built:** nothing from "Build first" or the follow-ups is left out. Keys other than Escape typed while picking reach the page. `ask-parts.ts` is unchanged, so the model's header for a page card says "a web page" and its heading path, and a card marked "the page changed" is a UI-only note (the model is not told).
+- The card's place is the heading path in `at.heading` ("under \"Report > Totals\""); the block kind is shown in the bar while the pick waits, not in the card.

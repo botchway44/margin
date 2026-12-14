@@ -10,12 +10,12 @@
 //
 // Every action answers in the same shape as browser/headless_daemon.py, so the model's tools do not care which one ran.
 const { createNotifier } = require('../notify');
-const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipboard, nativeTheme, session, shell } = require('electron');
+const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipboard, nativeImage, nativeTheme, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const logins = require('./logins');
 const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText } = require('./host-guard');
 const { chatFor, createDownloads } = require('./downloads');
-const { createAsk, createAskScript, pictureCssSize, tabIdentity, wholePageClip } = require('./ask');
+const { createAsk, createAskScript, createPickScript, pictureCssSize, tabIdentity, wholePageClip } = require('./ask');
 const dns = require('node:dns').promises;
 const fs = require('node:fs');
 const net = require('node:net');
@@ -25,6 +25,7 @@ const { isPackagedApp, resourceRoot } = require('../lib');
 
 const PARTITION = 'persist:agent-browser';
 const PAGE_SCRIPT = fs.readFileSync(path.join(resourceRoot({ packaged: isPackagedApp(app), resourcesPath: process.resourcesPath }), 'browser', 'page_script.js'), 'utf8');
+const PICK_LAYER = fs.readFileSync(path.join(resourceRoot({ packaged: isPackagedApp(app), resourcesPath: process.resourcesPath }), 'browser', 'pick_layer.js'), 'utf8');
 const BAR_HEIGHT = 84;
 const MAX_EVAL_CHARS = 4000;
 const MAX_TABS = 12;
@@ -155,7 +156,31 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	let active = null;
 	const askScript = createAskScript(PAGE_SCRIPT); // the ask routes run the page script in an isolated world, the agent's own actions below in the page's
 	// Ask about the live page (ask.js): the person's selection, the right-click item and the menu key; the password rule is in there
-	const ask = createAsk({ active: () => (active && tabs.get(active) ? { hidden: tabs.get(active).hidden, wc: tabs.get(active).view.webContents } : null), onShortcut: onAskShortcut, onWords: onAskWords, script: askScript });
+	// what is PAINTED decides which words a pick or the whole page may give (browser/pixels.js): the pictures it looks at are the app's own captures of the page view
+	const capture = {
+		page: async (wc, clip) => {
+			let shot = await wholePage(wc, clip);
+
+			// the debugger can be busy for a moment (another capture just ended): one more try before the page is taken as not capturable
+			if (!shot) {
+				await new Promise((r) => setTimeout(r, 200));
+				shot = await wholePage(wc, clip);
+			}
+
+			if (!shot) return null;
+			const image = nativeImage.createFromBuffer(Buffer.from(shot.png, 'base64'));
+			const { width, height } = image.getSize();
+
+			return { cssH: shot.css.height, cssW: shot.css.width, data: image.toBitmap(), height, width };
+		},
+		viewport: async (wc) => {
+			const image = await wc.capturePage();
+			const { width, height } = image.getSize();
+
+			return { data: image.toBitmap(), height, width };
+		}
+	};
+	const ask = createAsk({ active: () => (active && tabs.get(active) ? { hidden: tabs.get(active).hidden, wc: tabs.get(active).view.webContents } : null), capture, onShortcut: onAskShortcut, onWords: onAskWords, pick: createPickScript(PICK_LAYER), script: askScript });
 	let paused = false; // the person has taken over: the model's actions are refused
 	let lastPopup = 0;
 
@@ -843,6 +868,8 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			return { ok: true, active };
 		}
 		if (action === 'undock') {
+			// the chat page is leaving (a reload, a crash, a close) or the panel closed: pick mode must not outlive it, or the page would get no clicks. A step aside (a dialog, the divider) keeps it.
+			if (args.keepPick !== true) void ask.pickStop();
 			dock = null;
 			unhideStale();
 			stopWatchingDock();
@@ -855,6 +882,14 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (action === 'marksContext') return marksContext(args);
 		if (action === 'markupRelease') return markupRelease();
 		if (action === 'askSelection') return ask.askSelection(args);
+		// Pick sections (docs/plans/pick-on-live-page.md): person-driven like Mark up, so they answer while the person has the browser
+		if (action === 'pickStart') return ask.pickStart();
+		if (action === 'pickNext') return ask.pickNext();
+		if (action === 'pickCommit') return ask.pickCommit(args);
+		if (action === 'pickDrop') return ask.pickDrop(args);
+		if (action === 'pickMarks') return ask.pickMarks(args);
+		if (action === 'pickStop') return ask.pickStop();
+		if (action === 'pickWhole') return ask.pickWhole();
 		if (action === 'go') {
 			// the person typed an address in the side panel: load it in the tab they are looking at
 			const url = String(args.url ?? '');

@@ -473,7 +473,11 @@ async function createWindow() {
 	});
 	// The chat page sets its own title; keep ours so the opened folder stays visible.
 	win.on('page-title-updated', (event) => event.preventDefault());
-	win.on('closed', () => (win = null));
+	win.on('closed', () => {
+		win = null;
+		void agentBrowser.run('undock', {}); // pick mode must not outlive the chat window
+	});
+	win.webContents.on('render-process-gone', () => void agentBrowser.run('undock', {}));
 	// a docked browser page sits over the chat page; when the chat page itself reloads or leaves, take it back off
 	win.webContents.on('did-start-navigation', (details) => {
 		if (details.isMainFrame && !details.isSameDocument) void agentBrowser.run('undock', {});

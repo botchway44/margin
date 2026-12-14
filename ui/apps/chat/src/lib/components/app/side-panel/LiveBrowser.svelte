@@ -6,18 +6,22 @@
 	 * closes or switches tabs.
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
-	import { toast } from 'svelte-sonner';
-	import { AskInk } from '#lib/utils/ask/ink.svelte.ts';
 	import AskBrowserFrozen from '#lib/components/app/ask/AskBrowserFrozen.svelte';
 	import AskBrowserMenu, { type AskBrowserChoice } from '#lib/components/app/ask/AskBrowserMenu.svelte';
+	import AskPickBar from '#lib/components/app/ask/AskPickBar.svelte';
 	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { appStorage } from '#lib/services/app-storage.ts';
+	import { currentAskKey } from '#lib/services/ask.service.ts';
 	import { askSelectedWords } from '#lib/services/ask-browser.service.ts';
+	import { addWholePage, commitPick } from '#lib/services/ask-pick.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
+	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { conversationsStore } from '#lib/stores/index.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { type CapturedPage,readCapture } from '#lib/utils/annotate/browser-surface.ts';
+	import { AskInk } from '#lib/utils/ask/ink.svelte.ts';
+	import { PICK_COVERED_TEXT, PICK_ENDED_TEXT, PICK_PARTIAL_TEXT, PICK_REFUSAL_TEXT, readPickEvent } from '#lib/utils/ask/pick.ts';
 	import { WEB_REFUSAL_TEXT } from '#lib/utils/ask/web.ts';
 	import { parseLogins, signedInSitesLabel } from '#lib/utils/browser-logins.ts';
 	import { goto } from '#lib/utils/navigation.ts';
@@ -32,6 +36,7 @@
 	import StarIcon from 'phosphor-svelte/lib/StarIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
 	import { onDestroy, onMount } from 'svelte';
+	import { toast } from 'svelte-sonner';
 
 	interface Tab {
 		tab: number;
@@ -69,6 +74,13 @@
 	const ink = new AskInk();
 	let frozen = $state<{ picture: Extract<CapturedPage, { kind: 'picture' }>; tab: number; startOn: 'area' | 'select' } | null>(null);
 	let askButton = $state<HTMLElement | null>(null);
+	/** Pick sections: the layer is on the live page; `pending` is a pick waiting for its comment, `editing` a card whose comment a bubble opened */
+	let picking = $state(false);
+	let pending = $state<{ id: string; label: string; preview: string } | null>(null);
+	let commenting = $state<string | null>(null);
+	let typed = $state('');
+	/** ids of the cards made by picks on this page (their marks follow the list) */
+	let pickIds = $state<string[]>([]);
 	let bookmarks = $state<Bookmark[]>(readBookmarks());
 	let signedIn = $state(0);
 	let timer: ReturnType<typeof setInterval> | undefined;
@@ -273,16 +285,170 @@
 		if (outcome === 'changed') askNote = WEB_REFUSAL_TEXT.changed;
 	}
 
+	/** Pick sections: the layer goes on the page (never on a password page); events come back one at a time from the desktop app. */
+	async function startPicking() {
+		markNotice = '';
+		askNote = '';
+		note = '';
+		const reply = await call('pickStart');
+
+		if (reply.ok !== true) {
+			const reason = typeof reply.reason === 'string' ? reply.reason : 'failed';
+
+			if (reason === 'password') markNotice = LOCKED_TEXT;
+			else askNote = reason === 'address' || reason === 'changed' || reason === 'empty' ? PICK_REFUSAL_TEXT[reason] : typeof reply.error === 'string' && /^unknown action/i.test(reply.error) ? 'This needs the newer Margin app. Quit Margin, open it again, and try once more.' : PICK_REFUSAL_TEXT.failed;
+
+			return;
+		}
+
+		picking = true;
+		pending = null;
+		commenting = null;
+		typed = '';
+		void pickLoop();
+	}
+
+	function endPicking(line = '') {
+		picking = false;
+		pending = null;
+		commenting = null;
+		typed = '';
+
+		if (line) askNote = line;
+	}
+
+	async function stopPicking() {
+		if (!picking) return;
+
+		endPicking();
+		await call('pickStop');
+		place(true);
+	}
+
+	async function pickLoop() {
+		while (picking) {
+			const raw = await call('pickNext');
+
+			if (!picking) return;
+
+			if (raw.ok === false && typeof raw.error === 'string') return endPicking(PICK_REFUSAL_TEXT.failed);
+
+			const ev = readPickEvent(raw);
+
+			if (ev.type === 'pending') {
+				pending = { id: ev.id, label: ev.count > 1 ? `${ev.count} blocks` : ev.kind, preview: ev.preview };
+
+				if (ev.partial) askNote = PICK_PARTIAL_TEXT;
+
+				commenting = null;
+				typed = '';
+			} else if (ev.type === 'drop') {
+				if (pending?.id === ev.id) pending = null;
+			} else if (ev.type === 'bubble') {
+				const card = askStore.items(currentAskKey()).find((i) => i.id === ev.id);
+
+				if (card) {
+					pending = null;
+					commenting = card.id;
+					typed = card.comment;
+				} else if (pending?.id === ev.id) commenting = null;
+			} else if (ev.type === 'changed') askStore.markStale(ev.id);
+			else if (ev.type === 'note') askNote = ev.note === 'unseen' ? PICK_REFUSAL_TEXT.unseen : ev.note === 'changing' ? PICK_REFUSAL_TEXT.changing : PICK_COVERED_TEXT;
+			else if (ev.type === 'password') {
+				endPicking();
+				markNotice = LOCKED_TEXT;
+
+				return;
+			} else if (ev.type === 'exit') return endPicking();
+			else if (ev.type === 'ended') return endPicking(PICK_ENDED_TEXT[ev.why]);
+			else await new Promise((r) => setTimeout(r, 30));
+		}
+	}
+
+	/** Enter in the bar: a pending pick becomes a card with this comment (may be empty); an edit just closes. */
+	async function submitPick() {
+		if (pending) {
+			const id = pending.id;
+			const outcome = await commitPick({ run: call }, id, typed);
+
+			if (outcome === 'added') {
+				pickIds = [...pickIds, id];
+				pending = null;
+				typed = '';
+			} else if (outcome === 'password') {
+				endPicking();
+				markNotice = LOCKED_TEXT;
+			} else if (outcome === 'changed') endPicking(PICK_REFUSAL_TEXT.changed);
+
+			return;
+		}
+
+		commenting = null;
+		typed = '';
+	}
+
+	function typeInBar(value: string) {
+		typed = value;
+
+		if (commenting) askStore.setComment(currentAskKey(), commenting, value);
+	}
+
+	async function cancelPick() {
+		if (pending) {
+			const id = pending.id;
+
+			pending = null;
+			typed = '';
+			await call('pickDrop', { id });
+		} else {
+			commenting = null;
+			typed = '';
+		}
+	}
+
+	// the marks follow the cards: numbers by their place in the list, the lit one by the pointer on its card
+	$effect(() => {
+		if (!picking) return;
+
+		const marks = askStore.items(currentAskKey()).flatMap((item, i) => (pickIds.includes(item.id) ? [{ id: item.id, n: i + 1 }] : []));
+
+		void call('pickMarks', { hot: askStore.hovered, marks });
+	});
+
+	// the person went to another tab or moved away from this panel: picking ends
+	$effect(() => {
+		if (picking && active !== null && pickTab !== null && active !== pickTab) void stopPicking();
+	});
+
+	let pickTab: number | null = null;
+
 	function choose(choice: AskBrowserChoice) {
 		askOpen = false;
 		askButton?.focus();
 
-		if (choice === 'words') void askWords();
-		else void freeze(choice === 'page');
+		if (choice === 'pick') {
+			pickTab = active;
+			void startPicking();
+		} else if (choice === 'page') void askWholePage();
+		else if (choice === 'words') void askWords();
+		else void freeze(false);
+	}
+
+	/** Ask > This whole page: the page's visible words as a text card, never a picture. */
+	async function askWholePage() {
+		markNotice = '';
+		askNote = '';
+		note = '';
+
+		const outcome = await addWholePage({ run: call });
+
+		if (outcome === 'password') markNotice = LOCKED_TEXT;
+
+		if (outcome === 'changed') askNote = WEB_REFUSAL_TEXT.changed;
 	}
 
 	const current = $derived(tabs.find((t) => t.tab === active));
-	const canAsk = $derived(Boolean(current?.url) && current?.url !== 'about:blank' && !marking && frozen === null);
+	const canAsk = $derived(Boolean(current?.url) && current?.url !== 'about:blank' && !marking && frozen === null && !picking);
 	const isBookmarked = $derived(current ? bookmarks.some((b) => b.url === current.url) : false);
 
 	/** Any dialog or error box open in the chat page: the live page (a native layer above everything) steps aside. */
@@ -299,7 +465,7 @@
 
 			if (open) {
 				last = '';
-				void call('undock');
+				void call('undock', { keepPick: true });
 			} else place(true);
 		};
 		const observer = new MutationObserver(check);
@@ -326,7 +492,9 @@
 		beat = setInterval(() => place(true), HEARTBEAT_MS);
 		// the chrome grows or shrinks (a note, the Ask menu, a wrapped row) or the area itself resizes: place the page before the next paint, not on a later frame
 		resizes = new ResizeObserver(() => place());
+
 		if (chrome) resizes.observe(chrome);
+
 		if (area) resizes.observe(area);
 	});
 
@@ -345,7 +513,7 @@
 			// a dialog, or the divider being dragged: the page (a native view above the whole chat page) steps aside, once
 			if (last !== '') {
 				last = '';
-				void call('undock');
+				void call('undock', { keepPick: true });
 			}
 		} else place(true);
 	});
@@ -357,6 +525,8 @@
 
 	onDestroy(() => {
 		ink.discard();
+
+		if (picking) void call('pickStop'); // the panel closed or changed tab while picking: the layer must not stay on the page
 
 		if (frozen) void call('markupRelease'); // the panel closed or changed tab while frozen: the live view must not stay hidden
 
@@ -395,7 +565,7 @@
 		</div>
 
 		<div class="flex items-center gap-1" data-testid="live-actions">
-			<Button aria-expanded={askOpen} aria-haspopup="menu" class="max-lg:min-h-11" data-testid="ask-browser" disabled={!canAsk} onclick={() => (askOpen = !askOpen)} bind:ref={askButton} size="sm" variant={askOpen ? 'secondary' : 'ghost'}><ChatCircleTextIcon aria-hidden="true" size={16} />Ask</Button>
+			<Button bind:ref={askButton} aria-expanded={askOpen} aria-haspopup="menu" class="max-lg:min-h-11" data-testid="ask-browser" disabled={!canAsk} onclick={() => (askOpen = !askOpen)} size="sm" variant={askOpen ? 'secondary' : 'ghost'}><ChatCircleTextIcon aria-hidden="true" size={16} />Ask</Button>
 
 			<span class="min-w-0 flex-1"></span>
 
@@ -452,4 +622,8 @@
 			{/key}
 		{/if}
 	</div>
+
+	{#if picking}
+		<AskPickBar label={pending?.label ?? (commenting ? `Card ${askStore.items(currentAskKey()).findIndex((i) => i.id === commenting) + 1}` : '')} mode={pending ? 'pending' : commenting ? 'editing' : 'idle'} oncancel={cancelPick} ondone={stopPicking} oninput={typeInBar} onsubmit={submitPick} preview={pending?.preview ?? ''} value={typed} />
+	{/if}
 </div>
