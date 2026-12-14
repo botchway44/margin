@@ -59,6 +59,7 @@ describe('the words of a project file', () => {
 		expect([csv.lead, csv.chat, csv.tail]).toEqual(['CSV · 12 KB · from docs.example.com · ', 'Budget', ' · 60 min ago']);
 		expect(csv.origin).toBe('Downloaded');
 		expect(csv.hint).toBe('Downloaded from docs.example.com by the browser in this chat');
+		expect(exe.lead).toBe('EXE · 5 bytes · not opened · from files.example.com · ');
 		expect(exe.origin).toBe('Not opened');
 		expect(exe.hint).toBe('Downloaded from files.example.com and left alone: Margin never opens or runs a download');
 	});

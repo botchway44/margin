@@ -34,6 +34,15 @@ Everything lives in `~/.margin`. It was `~/.llama-ui-lab`: Margin moves it once 
 - A file with a second hard link is refused a write anywhere in the folder, but not a read (only the shell can make a hard link).
 - A chat or workspace folder that is a link is not trusted as the chat's own.
 
+### Browser downloads
+
+- Every download of the visible browser is saved (no prompt). It lands first in `<data>/cache/downloads-in/` (a random `.part` name; swept at start), then the store moves it into `work/downloads/` of the chat that last drove the tab, or `<data>/browser-downloads/` when no chat did (the model's tools cannot reach that one, nor the staging folder).
+- The page's file name is untrusted: only its last part is kept, control, invisible and direction characters and `/ \ :` and leading dots go, 120 characters at most. Nothing is overwritten; a link at the name or at `downloads/` is never written through (`safefile.write_new`).
+- Caps: 100 MB a file, 500 MB and 200 files a chat, 2 GB of free disk kept, 3 at a time. A refusal is one plain sentence, with no path.
+- The type comes from the first bytes. A program, installer, script, disk image, archive or unknown binary is saved and marked **not opened**; nothing is ever opened, run or unpacked, except that an `.xlsx` or `.docx` gets a capped text copy (50 MB unpacked, 2 MB of text, 20 sheets; a part with a DOCTYPE is refused) and a PDF a text copy made by the page. Every saved file gets `com.apple.quarantine` on a Mac.
+- Reading a download: `read_file` and `grep_search` results under `work/downloads/` are wrapped in the select-and-ask fence (random token, `| ` on every line, caps), labelled with the site. One log line per download in `browser.log` (chat, host, name, size, type, outcome; no address or query string).
+- Accepted by the owner: a page can make the model download anything; private data from a signed-in site reaches the model; a file may hold instructions (it is fenced).
+
 ### Scheduled jobs
 
 - The live list is `schedule/jobs.json`. Each job also has a folder with its own `job.json` (mode 0600), in its chat's `jobs/<job>/` or in `me/jobs/<job>/`. A restore trusts only the signed text.

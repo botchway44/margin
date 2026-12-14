@@ -77,7 +77,7 @@ export function fileParts(file: { kind: 'attached' | 'made'; name: string; type:
 	return {
 		chat: file.chatName || 'Untitled chat',
 		hint: hints[origin],
-		lead: `${fileKind(file).word} · ${sizeWords(file.size)} · ${from ? `${from.trim()} · ` : ''}`,
+		lead: `${fileKind(file).word} · ${sizeWords(file.size)} · ${from && file.notOpened ? 'not opened · ' : ''}${from ? `${from.trim()} · ` : ''}`,
 		origin,
 		tail: ` · ${agoText(file.when, now)}`
 	};

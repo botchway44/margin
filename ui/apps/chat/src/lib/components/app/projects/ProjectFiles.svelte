@@ -33,7 +33,7 @@
 
 			<HomeRow data={{ 'data-chat': file.chatId, 'data-file': file.name, 'data-from': file.host ?? '', 'data-kind': file.kind, 'data-not-opened': file.notOpened ? 'yes' : 'no' }} icon={ICONS[fileKind(file).icon]} onopen={() => goto(RouterService.chat(file.chatId))} status={{ hint: parts.hint, text: parts.origin, tone: 'quiet' }} statusFromMd testid="project-file-row" title={shownFileName(file.name)} wrapTitle>
 				{#snippet detail()}
-					<span class="flex min-w-0" data-testid="project-file-line"><span class="shrink-0 whitespace-pre">{parts.lead}</span><span class="min-w-0 truncate" data-testid="project-file-chat">{parts.chat}</span><span class="shrink-0 whitespace-pre">{parts.tail}</span></span>
+					<span class="flex min-w-0 flex-wrap" data-testid="project-file-line"><span class="shrink-0 whitespace-pre">{parts.lead}</span><span class="min-w-0 truncate" data-testid="project-file-chat">{parts.chat}</span><span class="shrink-0 whitespace-pre">{parts.tail}</span></span>
 				{/snippet}
 			</HomeRow>
 		{/each}
