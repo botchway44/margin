@@ -33,7 +33,8 @@ export async function askSelectedWords(bridge: BrowserBridge): Promise<'added' |
 	if (reply.ok !== true && typeof reply.reason !== 'string') {
 		const error = typeof reply.error === 'string' ? reply.error : '';
 
-		toast.info(/^unknown action/i.test(error) ? OLDER_APP_TEXT : error || WEB_REFUSAL_TEXT.failed);
+		// the desktop app's error text is written for the model; the person gets our own words
+		toast.info(/^unknown action/i.test(error) ? OLDER_APP_TEXT : WEB_REFUSAL_TEXT.failed);
 
 		return 'failed';
 	}

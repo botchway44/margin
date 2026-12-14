@@ -502,7 +502,8 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	function tab(id) {
 		const t = tabs.get(Number(id));
 
-		if (!t) throw new Error(`there is no tab ${id}; open one with action open`);
+		if (id === undefined || id === null || id === '' || Number.isNaN(Number(id))) throw new Error('No tab was given. Use browser_open first, or pass the tab id from the last result.');
+		if (!t) throw new Error(`Tab ${id} is not open. Use browser_tabs to see the open tabs, or browser_open to open one.`);
 		if (t.view.webContents.isDestroyed()) throw new Error(`tab ${id} was closed`);
 
 		return t.view.webContents;

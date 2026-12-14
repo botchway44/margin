@@ -147,6 +147,31 @@ try {
 	await page.waitForSelector('[data-testid="live-area"]', { timeout: 20000 });
 	await agrees(page, 'panel closed, window resized, panel reopened');
 	await dragCheck('after reopening the panel');
+	// the chrome above the page changes height: the page must follow it, and a crowd of tabs scrolls in ONE row instead of wrapping
+	for (const t of [1, 2, 3, 4, 5]) await page.evaluate((u) => window.desktop.browser.run('open', { url: u }), base);
+	for (const w of [1440, 1024, 768]) {
+		await setViewport(app, page, w, 900);
+		if (!(await page.getByTestId('live-area').count())) { console.log(`skip ${w}: no side panel at this width`); continue; }
+		await page.waitForTimeout(1800);
+		const strip = await page.getByTestId('live-tabs').evaluate((el) => { const c = el.firstElementChild.getBoundingClientRect(); const r = el.getBoundingClientRect(); return { oneRow: r.height < c.height * 1.8, noOverflowX: document.documentElement.scrollWidth <= document.documentElement.clientWidth, scrolls: el.scrollWidth >= el.clientWidth }; });
+
+		check(`${w}: six tabs stay in ONE row (the strip scrolls sideways)`, strip.oneRow && strip.scrolls, JSON.stringify(strip));
+		check(`${w}: the page has no horizontal overflow`, strip.noOverflowX);
+		await agrees(page, `${w}: page sits below the tab strip`);
+		const actions = await page.getByTestId('live-actions').evaluate((el) => { const a = el.querySelector('[data-testid="ask-browser"]').getBoundingClientRect(); const r = el.getBoundingClientRect(); return { askLeft: a.left - r.left < 40 }; });
+
+		check(`${w}: the Ask button sits at the left of its row`, actions.askLeft);
+		// anything above the page growing (a wrapped row, the Ask menu, a note) moves the page down in the same breath
+		await page.getByTestId('live-chrome').evaluate((el) => { const d = document.createElement('div'); d.id = 'probe-row'; d.style.height = '64px'; el.appendChild(d); });
+		await agrees(page, `${w}: page follows when the chrome grows by a row`);
+		await page.getByTestId('live-chrome').evaluate((el) => el.querySelector('#probe-row').remove());
+		await agrees(page, `${w}: page follows when the chrome shrinks again`);
+	}
+	await setViewport(app, page, 1440, 900);
+	// an action with no tab is an error for the MODEL (a tool result): plain words, no code names
+	const none = await page.evaluate(() => window.desktop.browser.run('snapshot', {}));
+
+	check('an action with no tab answers a plain instruction for the model', none.ok === false && none.error === 'No tab was given. Use browser_open first, or pass the tab id from the last result.', JSON.stringify(none));
 	// the Signed-in sites chip is not clipped at the narrowest panel
 	const chip = await page.getByTestId('signins-link').evaluate((el) => { const r = el.getBoundingClientRect(); const p = el.closest('[data-testid="live-browser"]').getBoundingClientRect(); return { fits: el.scrollWidth <= el.clientWidth + 1 && r.right <= p.right + 1 && r.left >= p.left - 1 }; });
 
