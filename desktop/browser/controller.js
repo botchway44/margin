@@ -785,13 +785,18 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (action === 'dock') {
 			const n = (v) => Math.max(0, Math.round(Number(v) || 0));
 
-			dock = { x: n(args.x), y: n(args.y), width: Math.max(50, n(args.width)), height: Math.max(50, n(args.height)), vw: n(args.vw), vh: n(args.vh) };
+			const next = { x: n(args.x), y: n(args.y), width: Math.max(50, n(args.width)), height: Math.max(50, n(args.height)), vw: n(args.vw), vh: n(args.vh) };
+			const same = dock !== null && Object.keys(next).every((k) => next[k] === dock[k]);
+
+			dock = next;
 			dockedAt = Date.now();
 			staleSince = 0;
-			docks += 1;
-			placeActive();
+			if (!same) {
+				docks += 1;
+				placeActive();
+			}
 			watchDock();
-			syncDock(); // a rectangle that arrives already out of step with the window hides the page at once, not a timer later
+			syncDock(); // a rectangle that arrives already out of step with the window hides the page at once, not a timer later (and one that is the same as before only says the page is alive)
 
 			return { ok: true, active };
 		}
