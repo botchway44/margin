@@ -6,7 +6,7 @@
 // REAL Electron app on a THROWAWAY stack (helpers/stack-scripted-sandbox.mjs: its own store, data folder, ports, a scripted model; never :8123 / :8124 / ~/.margin).
 // Build the page first (cd ui/apps/chat && npm run build). At 1440, 1024 and 768 the whole flow runs; at 390 (a phone has no side panel) cards added at 1440 still show.
 // It asserts STATE: the cards (order, place, comment), the markers, the request the scripted model received, no overflow, 44px targets, the canary's request count.
-import { bomb, hostile, letter, many } from './helpers/docx.mjs';
+import { bomb, hostile, letter, lying, many, wide } from './helpers/docx.mjs';
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { setViewport } from './helpers/window.mjs';
@@ -36,6 +36,8 @@ fs.writeFileSync(path.join(WORK, 'plan.docx'), letter());
 fs.writeFileSync(path.join(WORK, 'evil.docx'), hostile(CANARY));
 fs.writeFileSync(path.join(WORK, 'bomb.docx'), bomb());
 fs.writeFileSync(path.join(WORK, 'many.docx'), many());
+fs.writeFileSync(path.join(WORK, 'lie.docx'), lying());
+fs.writeFileSync(path.join(WORK, 'wide.docx'), wide());
 fs.writeFileSync(path.join(WORK, 'fake.docx'), 'this is only text, not a Word file');
 
 async function seed(label) {
@@ -75,6 +77,13 @@ try {
 		const chunk = (o) => `data: ${JSON.stringify(o)}\n\n`;
 		await route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: chunk({ choices: [{ index: 0, delta: { role: 'assistant', content: 'I read what you selected.' }, finish_reason: null }] }) + chunk({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], timings: { prompt_n: 10, predicted_n: 5 } }) + 'data: [DONE]\n\n' });
 	});
+
+	// positive control: the page CAN reach the canary server, so "0 requests" below means the Word files asked for nothing (not that something blocks the port)
+	await page.evaluate((u) => fetch(`${u}/control`, { mode: 'no-cors' }).catch(() => undefined), CANARY);
+	await page.waitForTimeout(500);
+	check(`control: the page itself reaching the canary is counted (${canaryHits.length} hit, ${outside.length} seen by the page)`, canaryHits.includes('/control') && outside.some((u) => u.endsWith('/control')));
+	canaryHits.length = 0;
+	outside.length = 0;
 
 	const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 	const panel = page.getByTestId('side-panel');
@@ -272,6 +281,11 @@ try {
 		check('bomb: the window still answers (a click works and there is no overflow)', (await page.evaluate(() => 1 + 1)) === 2 && (await overflow()) <= 0);
 		await openDoc('fake.docx', 'askdocx-error');
 		check('not Word: a text file named .docx says so in one line', /not a Word file/.test(await page.getByTestId('askdocx-error').innerText()));
+		await openDoc('lie.docx', 'askdocx-error');
+		const t1 = Date.now();
+		check('lying size: a zip that declares 150 bytes and holds 4 MB is refused in one line, and the window answers at once', /could not be read safely/.test(await page.getByTestId('askdocx-error').innerText()) && (await page.evaluate(() => 1 + 1)) === 2 && Date.now() - t1 < 2000);
+		await openDoc('wide.docx', 'askdocx-error');
+		check('wide table: 1,100,000 empty cells in a small file is refused in one line, and the window answers', /too big/.test(await page.getByTestId('askdocx-error').innerText()) && (await page.evaluate(() => 1 + 1)) === 2);
 		await openDoc('many.docx');
 		await page.getByTestId('askdocx-cut').waitFor({ timeout: 5000 });
 		check('long: 5,600 paragraphs draw 5,000, and the page says the rest is not shown', (await page.locator('[data-testid=askdocx-view] [data-para]').count()) === 5000);

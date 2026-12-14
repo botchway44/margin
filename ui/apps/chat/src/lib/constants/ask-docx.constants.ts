@@ -5,8 +5,14 @@
 export const ASK_DOCX = {
 	/** an address kept after a link's words */
 	MAX_ADDRESS: 200,
+	/** cells and rows drawn in all the tables together (a table of empty cells costs the page as much as one of words) */
+	MAX_CELLS: 5000,
+	/** columns kept in one row */
+	MAX_COLUMNS: 64,
 	/** nesting of tables in tables, content controls and the like: real files stay under ten */
 	MAX_DEPTH: 40,
+	/** elements in word/document.xml, counted before the browser builds them (a 100-page report has about 100,000) */
+	MAX_ELEMENTS: 400_000,
 	/** parts in the zip (a real document has about fifteen; pictures and fonts make a few hundred) */
 	MAX_ENTRIES: 2000,
 	/** the file as the store serves it (the store refuses more: `MAX_SERVE`) */

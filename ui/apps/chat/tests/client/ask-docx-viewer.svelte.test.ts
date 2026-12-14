@@ -12,15 +12,13 @@ import { render } from 'vitest-browser-svelte';
 
 const file = { modified: 1, name: 'plan.docx', path: 'work/plan.docx', size: 1000 };
 const serve = (bytes: Uint8Array) =>
-	vi
-		.spyOn(globalThis, 'fetch')
-		.mockResolvedValue(
-			new Response(bytes.slice().buffer, {
-				headers: {
-					'content-type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-				}
-			})
-		);
+	vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+		new Response(bytes.slice().buffer, {
+			headers: {
+				'content-type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+			}
+		})
+	);
 
 async function until(check: () => boolean, ms = 10_000): Promise<void> {
 	const end = Date.now() + ms;
@@ -231,4 +229,21 @@ describe('a very long document', () => {
 		expect(view()!.querySelectorAll('[data-para]').length).toBe(5000);
 		expect(document.querySelector('[data-testid=askdocx-cut]')).not.toBeNull();
 	}, 30_000);
+});
+
+describe('the paragraph cursor (review of #739)', () => {
+	it('is announced: the page names the paragraph the cursor is on', async () => {
+		await open(letter());
+
+		const part = view()!;
+
+		part.focus();
+		part.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowDown' }));
+		part.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowDown' }));
+		await until(() => part.getAttribute('aria-activedescendant') !== null);
+
+		const target = document.getElementById(part.getAttribute('aria-activedescendant')!);
+
+		expect(target?.getAttribute('data-para')).toBe('2');
+	});
 });

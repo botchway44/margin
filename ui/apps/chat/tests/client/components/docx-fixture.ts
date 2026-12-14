@@ -56,3 +56,103 @@ export const letter = () =>
 			p('Later', 'Heading2') +
 			p('The end.')
 	);
+
+let crcTable: Uint32Array | null = null;
+
+/** The CRC-32 a zip declares for a part. */
+export function crc32(data: Uint8Array): number {
+	if (!crcTable) {
+		crcTable = new Uint32Array(256).map((_, n) => {
+			let c = n;
+
+			for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+
+			return c >>> 0;
+		});
+	}
+
+	let c = 0xffffffff;
+
+	for (const b of data) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+
+	return (c ^ 0xffffffff) >>> 0;
+}
+
+export interface RawEntry {
+	name: string;
+	/** the bytes exactly as they sit in the file (already deflated for method 8) */
+	stored: Uint8Array;
+	method?: number;
+	/** the size the zip DECLARES (it may lie) */
+	size: number;
+	/** the CRC the zip declares (it may lie) */
+	crc: number;
+}
+
+/** A zip with every field under the test's control: lying sizes, two entries of one name, another method, a zip64 locator. */
+export function zipRaw(entries: RawEntry[], options: { zip64Locator?: boolean } = {}): Uint8Array {
+	const chunks: Uint8Array[] = [];
+	const central: Uint8Array[] = [];
+
+	let offset = 0;
+
+	const u16 = (v: DataView, at: number, n: number) => v.setUint16(at, n, true);
+	const u32 = (v: DataView, at: number, n: number) => v.setUint32(at, n, true);
+
+	for (const e of entries) {
+		const name = strToU8(e.name);
+		const method = e.method ?? 8;
+		const local = new Uint8Array(30 + name.length);
+		const lv = new DataView(local.buffer);
+
+		u32(lv, 0, 0x04034b50);
+		u16(lv, 4, 20);
+		u16(lv, 8, method);
+		u32(lv, 14, e.crc);
+		u32(lv, 18, e.stored.length);
+		u32(lv, 22, e.size);
+		u16(lv, 26, name.length);
+		local.set(name, 30);
+
+		const head = new Uint8Array(46 + name.length);
+		const cv = new DataView(head.buffer);
+
+		u32(cv, 0, 0x02014b50);
+		u16(cv, 4, 20);
+		u16(cv, 6, 20);
+		u16(cv, 10, method);
+		u32(cv, 16, e.crc);
+		u32(cv, 20, e.stored.length);
+		u32(cv, 24, e.size);
+		u16(cv, 28, name.length);
+		u32(cv, 42, offset);
+		head.set(name, 46);
+		chunks.push(local, e.stored);
+		central.push(head);
+		offset += local.length + e.stored.length;
+	}
+
+	const directory = central.reduce((n, c) => n + c.length, 0);
+	const locator = options.zip64Locator ? 20 : 0;
+	const end = new Uint8Array(locator + 22);
+	const ev = new DataView(end.buffer);
+
+	if (locator) u32(ev, 0, 0x07064b50);
+
+	u32(ev, locator, 0x06054b50);
+	u16(ev, locator + 8, entries.length);
+	u16(ev, locator + 10, entries.length);
+	u32(ev, locator + 12, directory);
+	u32(ev, locator + 16, offset);
+
+	const out = new Uint8Array(offset + directory + end.length);
+
+	let at = 0;
+
+	for (const part of [...chunks, ...central, end]) {
+		out.set(part, at);
+		at += part.length;
+	}
+
+	return out;
+}

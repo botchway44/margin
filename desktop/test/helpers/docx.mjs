@@ -112,5 +112,28 @@ export function hostile(canary) {
 /** A zip bomb: a few KB that inflate to 60 MB of document.xml. */
 export const bomb = () => zip({ 'word/document.xml': Buffer.alloc(60_000_000) });
 
+/** A zip that lies small: document.xml declares 150 bytes (with the CRC of 150 zero bytes, so the CRC "matches") but holds 4 MB of zeros. */
+export function lying() {
+	const file = zip({ 'word/document.xml': Buffer.alloc(4_000_000) });
+	const crc150 = crc32(Buffer.alloc(150));
+
+	for (let i = 0; i + 46 < file.length; i++) {
+		if (file.readUInt32LE(i) === 0x02014b50) {
+			file.writeUInt32LE(crc150, i + 16);
+			file.writeUInt32LE(150, i + 24);
+		}
+
+		if (file.readUInt32LE(i) === 0x04034b50) {
+			file.writeUInt32LE(crc150, i + 14);
+			file.writeUInt32LE(150, i + 22);
+		}
+	}
+
+	return file;
+}
+
+/** A wide empty table: one cell of text, then 1,100,000 empty cells (about 11 KB zipped). */
+export const wide = () => docx(`<w:tbl><w:tr><w:tc>${p('only text')}</w:tc>${'<w:tc/>'.repeat(1_100_000)}</w:tr></w:tbl>`);
+
 /** 5,600 paragraphs: over the 5,000 the viewer draws. */
 export const many = () => docx(Array.from({ length: 5600 }, (_, i) => p(`paragraph ${i + 1}`)).join(''));

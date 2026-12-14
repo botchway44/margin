@@ -43,11 +43,27 @@ export type DocxResult =
 
 class Bad extends Error {}
 
+class TooBig extends Error {}
+
+/** True when the text holds more than `max` tags: counted with a plain scan, before the browser builds an element for each of them. */
+function elementsOver(text: string, max: number): boolean {
+	let n = 0;
+
+	for (let at = text.indexOf('<'); at !== -1; at = text.indexOf('<', at + 1))
+		if (++n > max) return true;
+
+	return false;
+}
+
 interface Ctx {
 	paragraphs: DocxPara[];
 	chars: number;
 	pictures: number;
 	cut: boolean;
+	/** rows and cells met, against `MAX_CELLS` */
+	cells: number;
+	/** a row had more columns than are kept */
+	wide: boolean;
 	links: Map<string, string>;
 }
 
@@ -58,6 +74,8 @@ const kids = (el: Element, name: string) => [...el.children].filter((c) => isW(c
 
 function parseXml(text: string): Element {
 	if (/<!DOCTYPE|<!ENTITY/i.test(text)) throw new Bad();
+
+	if (elementsOver(text, ASK_DOCX.MAX_ELEMENTS)) throw new TooBig();
 
 	const xml = new DOMParser().parseFromString(text, 'application/xml');
 	const root = xml.documentElement;
@@ -219,6 +237,52 @@ function addParagraph(p: Element, ctx: Ctx, depth: number): DocxPara | null {
 	return para;
 }
 
+/** A table's rows: every row and every cell is counted against the budget, a row keeps at most `MAX_COLUMNS` cells, empty cells at its end and rows with nothing in them are dropped. */
+function tableRows(table: Element, ctx: Ctx, depth: number): DocxPara[][][] {
+	const rows: DocxPara[][][] = [];
+
+	for (const tr of table.children) {
+		if (ctx.cut) break;
+
+		if (!isW(tr, 'tr')) continue;
+
+		if (++ctx.cells > ASK_DOCX.MAX_CELLS) {
+			ctx.cut = true;
+
+			break;
+		}
+
+		const row: DocxPara[][] = [];
+
+		for (const tc of tr.children) {
+			if (ctx.cut) break;
+
+			if (!isW(tc, 'tc')) continue;
+
+			if (++ctx.cells > ASK_DOCX.MAX_CELLS) {
+				ctx.cut = true;
+
+				break;
+			}
+
+			if (row.length >= ASK_DOCX.MAX_COLUMNS) {
+				// the rest of this row is not shown; the rest of the document still is
+				ctx.wide = true;
+
+				break;
+			}
+
+			row.push(flat(walk(tc, ctx, depth + 1)));
+		}
+
+		while (row.length > 0 && row[row.length - 1].length === 0) row.pop();
+
+		if (row.length > 0) rows.push(row);
+	}
+
+	return rows;
+}
+
 const flat = (blocks: DocxBlock[]): DocxPara[] =>
 	blocks.flatMap((b) => (b.kind === 'p' ? [b.para] : b.rows.flat(2)));
 
@@ -237,11 +301,9 @@ function walk(parent: Element, ctx: Ctx, depth: number): DocxBlock[] {
 
 			if (para) out.push({ kind: 'p', para });
 		} else if (isW(el, 'tbl')) {
-			const rows = kids(el, 'tr').map((tr) =>
-				kids(tr, 'tc').map((tc) => flat(walk(tc, ctx, depth + 1)))
-			);
+			const rows = tableRows(el, ctx, depth);
 
-			if (rows.some((r) => r.some((c) => c.length > 0))) out.push({ kind: 'table', rows });
+			if (rows.length > 0) out.push({ kind: 'table', rows });
 		} else if (isW(el, 'sdt')) {
 			for (const content of kids(el, 'sdtContent')) out.push(...walk(content, ctx, depth + 1));
 		} else if (
@@ -271,20 +333,22 @@ export function parseDocx(bytes: Uint8Array): DocxResult {
 		if (!body) return { ok: false, reason: 'bad' };
 
 		const ctx: Ctx = {
+			cells: 0,
 			chars: 0,
 			cut: false,
 			links: readLinks(parts.rels),
 			paragraphs: [],
-			pictures: 0
+			pictures: 0,
+			wide: false
 		};
 		const blocks = walk(body, ctx, 0);
 
 		return {
-			doc: { blocks, cut: ctx.cut, paragraphs: ctx.paragraphs, pictures: ctx.pictures },
+			doc: { blocks, cut: ctx.cut || ctx.wide, paragraphs: ctx.paragraphs, pictures: ctx.pictures },
 			ok: true
 		};
-	} catch {
-		// a refusal (`Bad`), or a part the browser could not read: either way the file is not shown
-		return { ok: false, reason: 'bad' };
+	} catch (error) {
+		// a refusal (`Bad`, `TooBig`), or a part the browser could not read: either way the file is not shown
+		return { ok: false, reason: error instanceof TooBig ? 'too-big' : 'bad' };
 	}
 }

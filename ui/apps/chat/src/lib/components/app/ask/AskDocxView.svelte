@@ -215,7 +215,8 @@
 		data-ask-heading={x.level ? '' : undefined}
 		data-badge={badges.get(x.n)?.join(',') || undefined}
 		data-n={x.n}
-		data-para={x.n}>{`${x.text}\n`}</svelte:element
+		data-para={x.n}
+		id="docx-p-{x.n}">{`${x.text}\n`}</svelte:element
 	>
 {/snippet}
 
@@ -244,6 +245,7 @@
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 	<div
 		bind:this={view}
+		aria-activedescendant={cursor !== null ? `docx-p-${cursor + 1}` : undefined}
 		aria-label="The text of {name}. Up and Down move between paragraphs, Shift with them selects paragraphs, Enter asks about them."
 		class="docx-page mx-auto max-w-[46rem] rounded-md border border-border bg-card p-6 text-body-sm text-card-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring max-lg:p-4"
 		data-ask-from="docx"

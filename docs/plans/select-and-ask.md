@@ -357,3 +357,7 @@ At most two builders at a time. The order S1, S2, then S3 with S5, then S4, S6, 
 - `utils/pdf-processing.ts` `convertPDFToImage` renders EVERY page of a chat attachment at once. It needs a page cap (and one page at a time) so a 10,000-page PDF cannot ask for 10,000 canvases. The 4 MB output cap does not apply there.
 - `utils/annotate/pdf-surface.ts` `openPdf` renders a page for Mark up with no pixel cap on the canvas, and never calls `doc.destroy()` (it keeps the document open across renders, so it needs a close hook from the surface, which is more than a one-line fix).
 - Fixed in #663: `convertPDFToText` and `convertPDFToImage` now destroy their document when done.
+
+## Follow-up: Word parsing in a Worker (from the #739 review)
+
+S5 reads a Word file on the main thread, held to caps that keep the worst accepted file well under a second (declared sizes, streaming inflate, 400,000 tags, 5,000 paragraphs, 5,000 cells). Moving `readDocxParts` and `parseDocx` into a Worker would remove even that; it needs the DOM parser, which a Worker does not have, so it would mean a different XML reader. Not done in S5.

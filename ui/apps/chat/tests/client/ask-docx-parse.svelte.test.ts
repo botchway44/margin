@@ -227,3 +227,40 @@ describe('very large documents', () => {
 function docxRaw(documentText: string): Uint8Array {
 	return zipSync({ 'word/document.xml': strToU8(documentText) });
 }
+
+describe('tables with a flood of cells (review of #739)', () => {
+	const cells = (n: number) => '<w:tc/>'.repeat(n);
+	const table = (n: number) =>
+		`<w:tbl><w:tr><w:tc>${p('only text')}</w:tc>${cells(n)}</w:tr></w:tbl>`;
+
+	it('count every cell: 300,000 empty ones are cut to the cell budget, fast, and the page says so', () => {
+		const started = performance.now();
+		const doc = parsed(docx(table(300_000)));
+
+		expect(performance.now() - started).toBeLessThan(2000);
+		expect(doc.cut).toBe(true);
+
+		const t = doc.blocks.find((b) => b.kind === 'table');
+
+		expect(t?.kind === 'table' && t.rows.reduce((n, r) => n + r.length, 0)).toBeLessThanOrEqual(
+			ASK_DOCX.MAX_CELLS
+		);
+		expect(doc.paragraphs.map((x) => x.text)).toEqual(['only text']);
+	});
+
+	it('refuse a file with more elements than any document has (1,100,000 empty cells in 11 KB), without building them', () => {
+		const started = performance.now();
+
+		expect(parseDocx(docx(table(1_100_000)))).toEqual({ ok: false, reason: 'too-big' });
+		expect(performance.now() - started).toBeLessThan(1500);
+	});
+
+	it('keep at most 64 columns, drop empty cells at the end of a row and rows with nothing in them', () => {
+		const row = (n: number) => `<w:tr><w:tc>${p('a')}</w:tc>${cells(n)}</w:tr>`;
+		const doc = parsed(docx(`<w:tbl>${row(100)}<w:tr>${cells(3)}</w:tr>${row(0)}</w:tbl>`));
+		const t = doc.blocks.find((b) => b.kind === 'table');
+
+		expect(t?.kind === 'table' && t.rows.map((r) => r.length)).toEqual([1, 1]);
+		expect(doc.cut).toBe(true);
+	});
+});
