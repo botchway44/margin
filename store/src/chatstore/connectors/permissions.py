@@ -364,9 +364,11 @@ def effective(entry: Entry, tool: str, read_label: str) -> str:
         # It never follows an "Always allow" of a group, and an older file's per-tool Allow or Needs approval for it is not a choice of this level.
         if BLOCKED in {entry.groups.get(g) or default_setting(g, entry.defaults) for g in GROUPS} or entry.tools.get(tool) == BLOCKED:
             return BLOCKED  # (an older per-tool "blocked" still blocks: an upgrade never loosens)
+        level = entry.levels.get(tool) or ASK
+        if level == BLOCKED:
+            return BLOCKED  # the level itself Blocked also beats the switch
         if entry.everything and tool not in entry.no_allow:
             return ALLOW  # the switch: Blocked (above) still wins, a tool that must always ask (below) still asks
-        level = entry.levels.get(tool) or ASK
         return ASK if level == ALLOW and tool in entry.no_allow else level  # a hand-edited file never loosens a tool that always asks
     own = entry.tools.get(tool)
     found = own if own is not None else entry.groups.get(group) or default_setting(group, entry.defaults)

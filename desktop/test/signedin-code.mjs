@@ -272,6 +272,14 @@ try {
 	await wait(() => handed.length > before, 30000);
 	check('Blocked still wins over the switch: refused with no card', (await card.count()) === 0 && /blocked/i.test(handed[before]) && !/acting as you/.test(handed[before]));
 	await settle();
+	await put({ groups: { changes: 'ask' }, tools: { [CODE]: 'blocked' }, everything: true });
+	check('with the switch on, a Blocked running-code level stays Blocked in the store', (await levels()).code === 'blocked' && (await everything()));
+	await home();
+	before = handed.length;
+	await ask([evalOn(tabA)]);
+	await wait(() => handed.length > before, 30000);
+	check('so running code is refused with no card, and the code never ran', (await card.count()) === 0 && /blocked/i.test(handed[before]) && !/running code as you/.test(handed[before]));
+	await settle();
 	await reset();
 	await page.evaluate(() => { location.hash = '#/signins'; location.reload(); });
 	await page.getByTestId('signedin-access-everything-switch').waitFor({ timeout: 30000 });

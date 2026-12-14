@@ -78,7 +78,9 @@ export function effectiveSetting(stored: StoredPermissions, sourceId: string, to
 		// An older per-tool Allow or Needs approval is not a choice of this level.
 		const blocked = GROUPS.some((g) => (entry.groups[g] ?? defaultSetting(g, entry.defaults)) === 'blocked') || entry.tools[tool] === 'blocked';
 
-		return blocked ? 'blocked' : everything ? 'allow' : (entry.levels?.[tool] ?? 'ask');
+		const level = entry.levels?.[tool] ?? 'ask';
+
+		return blocked || level === 'blocked' ? 'blocked' : everything ? 'allow' : level;
 	}
 
 	const found = entry.tools[tool] ?? entry.groups[group] ?? defaultSetting(group, entry.defaults);

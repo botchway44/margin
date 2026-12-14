@@ -449,7 +449,7 @@ def test_a_blocked_level_still_wins_over_the_switch(served):
     assert perms.setting(SRC, "browser_click", "no") == BLOCKED
     assert perms.setting(SRC, CODE, "no") == BLOCKED  # blocked acting blocks running code too
     assert perms.setting(SRC, "browser_snapshot", "yes") == ALLOW  # reading was not blocked
-    send("PUT", PATH, {"groups": {"changes": ASK}, "tools": {}} if False else {"groups": {"changes": ALLOW}})
+    send("PUT", PATH, {"groups": {"changes": ALLOW}})
     send("PUT", PATH, {"groups": {"reads": BLOCKED}})
     assert perms.setting(SRC, "browser_snapshot", "yes") == BLOCKED and perms.setting(SRC, CODE, "no") == BLOCKED
 
@@ -467,3 +467,15 @@ def test_a_damaged_file_still_blocks_with_the_switch_on(tmp_path):
     perms = ConnectorPermissions(path)
     declare(perms, default_registry(signed_in=SignedInBrowser()))
     assert perms.setting(SRC, CODE, "no") == BLOCKED
+
+
+def test_a_blocked_running_code_level_still_wins_over_the_switch(served):
+    perms, _catalog, send = served
+    send("PUT", PATH, {"tools": {CODE: BLOCKED}})
+    status, body = send("PUT", PATH, {"everything": True})
+    assert status == 200
+    assert perms.setting(SRC, CODE, "no") == BLOCKED and perms.is_blocked(SRC, CODE, "no")
+    assert next(t for t in body["tools"] if t["name"] == CODE)["setting"] == BLOCKED  # the row stays Blocked, so it can be set back
+    assert perms.setting(SRC, "browser_click", "no") == ALLOW and perms.setting(SRC, "browser_snapshot", "yes") == ALLOW  # the others follow the switch
+    send("PUT", PATH, {"tools": {CODE: ASK}})
+    assert perms.setting(SRC, CODE, "no") == ALLOW  # unblocked: the switch applies again

@@ -222,6 +222,14 @@ describe('the one switch: Always allow everything in the signed-in browser', () 
 		expect(setting({ ...stored({ everything: true }), damaged: true }, CODE_TOOL, 'changes')).toBe('blocked');
 	});
 
+	it('a Blocked running-code level still refuses, whatever the switch says', () => {
+		const blockedCode = stored({ everything: true, levels: { [CODE_TOOL]: 'blocked' } });
+
+		expect(setting(blockedCode, CODE_TOOL, 'changes')).toBe('blocked');
+		expect(setting(blockedCode, 'browser_click', 'changes')).toBe('allow');
+		expect(setting(blockedCode, 'browser_snapshot', 'reads')).toBe('allow');
+	});
+
 	it('is kept when the store file is read again (a new chat or a restart reads the same file)', () => {
 		const raw = { connectors: { [SIGNED_IN_SOURCE]: { defaults: 'strict', everything: true, groups: {}, known: {}, tools: {} } }, damaged: false };
 		const parsed = parseStored(JSON.parse(JSON.stringify(raw)));
