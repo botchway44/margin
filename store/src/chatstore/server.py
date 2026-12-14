@@ -15,7 +15,9 @@
     GET  /api/schedule[?parent=CHAT] | /api/schedule/runs?job=ID    scheduled jobs (each with `parent`, the chat that made it, `parentTitle`, null once that chat is deleted, and `parentProject`, the name of the project that chat is in (null for a chat in no project);
                           ?parent= keeps only that chat's jobs; `recoverable` counts job folders that have no entry when the list is empty) and what their runs did; POST /api/schedule/
                           create|update|approve|run|stop|delete|rebuild  (rebuild needs x-margin-ui, and puts back the jobs that have a folder but no entry, never overwriting one, jobfolders.py; schedule.py: a job runs only after the person approves it; create takes an optional `parent` chat id, checked by jobparent.py)
+    POST /api/models/switch {id} | switch/commit | switch/rollback {reason} | switch/ack   change the chat model safely (model_switch.py, model_switch_routes.py): the first three need the page token AND the desktop app's pairing token (x-bridge-token); ack needs x-margin-ui
     POST /api/models/delete {id} -> {freedBytes}   remove one installed model; refused (409, with a sentence) for the running one, the one MODEL_FILE names and one still downloading, any file the running or next model uses, and either side of a pending switch; an own or found file loses only its link; needs x-margin-ui (models_delete.py)
+    POST /api/model/health/check   probe the chat model now (the desktop app's pairing token), the answer of GET /api/model/health
     GET  /api/models/state   {state: ok|loading|no-model|missing-file|failing|down, words, gaveUp, retry}: is there a chat model Margin can use at all (models_state.py)
     GET  /api/models   the models installed on this Mac (models.json), which one is running (active-model.json), the summary model; read only (models_routes.py)
     GET  /api/downloads/status | POST /api/downloads/start {id, summary?} | pause | resume | cancel {role?, deleteFile?} | skip | use-file {path} | choose-again   the chat model then the summary helper: state, bytes, speed, plain-words message per item; the POSTs need x-margin-ui (downloads_routes.py)
@@ -85,6 +87,7 @@ from .model_activity import ModelActivity
 from .model_first_word import FirstWords
 from .model_waits import ModelWaits
 from .model_gate import ModelGate
+from .model_switch import ModelSwitch
 from .models_state import ModelsState
 from .notebook import KEEP_MAIL_PREF, Notebook
 from . import limits, webtools
@@ -112,7 +115,7 @@ from . import changes_routes
 from .changes import ChangeBook
 from .google import CHANGE_TOOLS, MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import catchup_routes, downloads_routes, models_delete, models_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tasks_routes, tree_routes, updates_routes, workspace_routes
+from . import catchup_routes, downloads_routes, model_switch_routes, models_delete, models_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tasks_routes, tree_routes, updates_routes, workspace_routes
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
@@ -235,6 +238,10 @@ def make_server(
     pin_store = PinStore(chat_dirs, old_pins) if chat_dirs is not None else None
     bound_rules = store.rules
     model_downloads = downloads if downloads is not None else DownloadManager((data_root or data_dir()) / "models")
+    model_switch = ModelSwitch(data_root or data_dir(), jobs_running=lambda: scheduler.running() if scheduler is not None else [], downloading=model_downloads.running)
+    model_downloads.switching = model_switch.pending  # no download starts, resumes or links a file while a switch is pending (it would rewrite server.env under it)
+    if gate is not None:
+        gate.switching = model_switch.pending  # background model work steps aside, and the retry countdown waits, while the model is being replaced
     models_state = ModelsState(data_root or data_dir(), model_downloads.server_env, gate.retry.answer, guard_home) if gate is not None else None  # is there a chat model at all (models_state.py)
     ops = WorkspaceOps(store, Workspaces(chat_dirs, guard_home), bound_rules, chat_dirs) if chat_dirs is not None and isinstance(bound_rules, ConversationRules) else None
     if ops is not None:
@@ -328,6 +335,33 @@ def make_server(
                 except BridgeError:
                     pass
             return page, desktop
+
+        def _model_switch_post(self, action: str) -> None:
+            """POST /api/models/switch|switch/commit|switch/rollback|switch/ack (model_switch_routes.py): the page token, and for the first three the desktop app's pairing token too."""
+            if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                length = int(self.headers.get("content-length", 0))
+            except ValueError:
+                length = -1
+            if length < 0 or length > model_switch_routes.MAX_BODY:
+                return self._refuse_unread(413, {"error": "That request is too big."}, length)
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:
+                body = None
+            if not isinstance(body, dict):
+                return self._send(400, {"error": "send a JSON object"})
+            self._send(*model_switch_routes.post(model_switch, action, body, *self._caller()))
+
+        def _model_health_check(self) -> None:
+            """POST /api/model/health/check: a fresh look at the chat model, for the desktop app's wait after a switch (pairing token only)."""
+            _page, desktop = self._caller()
+            if not desktop:
+                return self._send(403, {"error": "this needs the desktop app's pairing token"})
+            if gate is None:
+                return self._send(404, {"error": "not tracked"})
+            self._send(200, gate.health.recheck())
 
         def _changes_post(self, action: str) -> None:
             """POST /api/changes/approve|deny|undo (changes_routes.py). Approving needs the desktop app's pairing token and its signature."""
@@ -486,7 +520,7 @@ def make_server(
             if parts[:2] == ["api", "downloads"]:
                 return self._send(*downloads_routes.get(model_downloads, parts))
             if parts[:2] == ["api", "models"]:
-                return self._send(*models_routes.get(data_root or data_dir(), parts))
+                return self._send(*models_routes.get(data_root or data_dir(), parts, model_switch, lambda: gate is not None and gate.slot_state() == "busy"))
             if parts[:2] == ["api", "catchup"]:
                 return self._send(*catchup_routes.get(scheduler, parts))
             if parts == ["api", "tasks"]:
@@ -648,6 +682,12 @@ def make_server(
                 return self._headless()
             if len(parts) == 3 and parts[:2] == ["api", "changes"] and parts[2] in ("approve", "deny", "undo"):
                 return self._changes_post(parts[2])
+            if len(parts) == 4 and parts[:3] == ["api", "models", "switch"] and parts[3] in ("commit", "rollback", "ack"):
+                return self._model_switch_post(parts[3])
+            if parts == ["api", "models", "switch"]:
+                return self._model_switch_post("switch")
+            if parts == ["api", "model", "health", "check"]:
+                return self._model_health_check()
             if len(parts) == 3 and parts[:2] == ["api", "google"] and parts[2] in ("exchange", "disconnect", "tool", "client"):
                 return self._google_post(parts[2])
             if parts == ["api", "google", "client", "remove"]:

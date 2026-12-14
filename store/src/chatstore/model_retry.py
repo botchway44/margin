@@ -37,10 +37,11 @@ class HealthSource(Protocol):
 
 
 class ModelRetry:
-    def __init__(self, health: HealthSource, clock: Callable[[], float], delays: tuple[float, ...] = DELAYS) -> None:
+    def __init__(self, health: HealthSource, clock: Callable[[], float], delays: tuple[float, ...] = DELAYS, paused: Callable[[], bool] = lambda: False) -> None:
         self.health = health
         self.clock = clock
         self.delays = delays
+        self.paused = paused  # True while a model switch is pending: the model is down on purpose, so no countdown starts and no try is used
         self._lock = threading.Lock()
         self._trying = threading.Lock()  # one try at a time: a try can take as long as a probe
         self._phase: Phase = "idle"
@@ -53,7 +54,7 @@ class ModelRetry:
         state = base["state"]
         if state == "ok":
             self._reset(base)
-        elif state == "loading":
+        elif state == "loading" or self.paused():
             pass  # a restart is loading it: no try is used, and `gave_up` stays (a restart that comes up failing must not start a new round)
         else:
             base = self._bad(base)

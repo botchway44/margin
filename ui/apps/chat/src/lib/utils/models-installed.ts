@@ -21,6 +21,8 @@ export interface InstalledModel {
 	hasVision: boolean;
 	/** server.env names this model for the next start (so it must not be deleted either) */
 	next: boolean;
+	/** a downloaded model passed its checksum (an own or found file has none: the store decides what it will switch to) */
+	verified: boolean;
 }
 
 export interface ActiveModel {
@@ -74,7 +76,8 @@ function parseEntry(raw: object): InstalledModel | null {
 		id: raw.id,
 		label: raw.label,
 		next: 'next' in raw && raw.next === true,
-		source: raw.source
+		source: raw.source,
+		verified: 'verified' in raw && raw.verified === true
 	};
 }
 

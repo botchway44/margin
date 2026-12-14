@@ -20,6 +20,7 @@ const { createScheduleController } = require('./schedule/controller');
 const { createSignedInBridge } = require('./schedule/bridge');
 const { createGoogleController } = require('./google/controller');
 const { createServicesController, fromPage } = require('./services/controller');
+const { recoverAtStart } = require('./services/switch-recovery');
 const { createServiceKeeper, watchdogGaveUp, MODEL_GRACE_MS } = require('./store-keeper');
 const { dataDir } = require('./datadir');
 const { postWorkspace } = require('./store-token');
@@ -266,16 +267,21 @@ function showChooseLink() {
 	win.webContents.executeJavaScript("document.getElementById('status-actions') && (document.getElementById('status-actions').hidden = false)").catch(() => {});
 }
 
-/** A start that failed: the starting page's failure view (its words, Try again and Choose another model) replaces the wait and stays. */
+/** The starting page's failure view (its words, Try again and Choose another model) replaces the wait and stays. `chooser: false` hides "Choose another model" (a model cannot help when the programs themselves could not be launched). */
+async function showFailedView(title, detail, { chooser = true } = {}) {
+	if (!win || win.isDestroyed()) return;
+	await win.loadFile(path.join(__dirname, 'starting.html'), { query: { view: 'failed' } });
+	await win.webContents
+		.executeJavaScript(`document.getElementById('failed-title').textContent = ${JSON.stringify(title)}; document.getElementById('failed-detail').textContent = ${JSON.stringify(detail)}; document.getElementById('failed-choose').hidden = ${!chooser}`)
+		.catch(() => {});
+}
+
+/** A start that failed: the failure view with the words for what happened. */
 async function showFailure(failure) {
 	const { title, detail } = failureText({ log: LOG, ...failure });
 
 	log(`start failed: ${title}`);
-	if (!win || win.isDestroyed()) return;
-	await win.loadFile(path.join(__dirname, 'starting.html'), { query: { view: 'failed' } });
-	await win.webContents
-		.executeJavaScript(`document.getElementById('failed-title').textContent = ${JSON.stringify(title)}; document.getElementById('failed-detail').textContent = ${JSON.stringify(detail)}; document.getElementById('failed-choose').hidden = ${failure.kind === 'cannot-start'}`) // a model cannot help when the programs themselves could not be launched
-		.catch(() => {});
+	await showFailedView(title, detail, { chooser: failure.kind !== 'cannot-start' });
 }
 
 /** The last line run.sh wrote to the log (it says why it stopped), or ''. */
@@ -494,6 +500,9 @@ async function startUp() {
 
 		return;
 	}
+	const unfinished = await recoverSwitch();
+
+	if (unfinished) { await showFailedView(unfinished.title, unfinished.detail, { chooser: false }); return; } // never the chat on top of a change that is still pending
 	const waited = await waitUntilReady();
 
 	if (waited === 'choose') return chooseModel('no-model'); // the store says there is no usable model file: the chooser, not a 15 minute wait
@@ -562,6 +571,30 @@ async function leaveChooserOnce() {
 	}
 	await openChat();
 	if (!modelWasWatched) modelKeeper.stop();
+}
+
+/**
+ * A model change the app was closed in the middle of (switch.json is still `pending`): finished or rolled back BEFORE the chat opens, so the person is never left on a
+ * half-made switch. Needs the chat store (it holds the record), so that is started first when it is down. Never throws: the chat opens either way.
+ */
+async function recoverSwitch() {
+	return recoverAtStart({
+		pendingOnDisk: pendingSwitchOnDisk,
+		storeUp: () => ok(`${STORE_URL}/health`),
+		ensureStore: () => storeKeeper.ensure(),
+		isPaired: () => Boolean(signedInBridge?.isPaired()),
+		run: (action, args) => services.run(action, args),
+		log
+	});
+}
+
+/** switch.json says `pending`: the store wrote it before it changed server.env, and the app never got to commit or roll back. */
+function pendingSwitchOnDisk() {
+	try {
+		return JSON.parse(fs.readFileSync(path.join(process.env.MARGIN_DATA_DIR || DATA, 'switch.json'), 'utf8')).state === 'pending';
+	} catch {
+		return false;
+	}
 }
 
 /** The model and the store answer: show the chat. */
@@ -723,6 +756,15 @@ if (!single) {
 			uiUrl: UI_URL,
 			storeUrl: STORE_URL,
 			configFile: process.env.SERVER_ENV || path.join(DATA, 'server.env'), // run.sh reads the same variable
+			bridgeToken: () => signedInBridge?.token(), // the pairing token only this app holds: a model switch needs it, so a web page cannot start one
+			modelSwitchTimes: { readyTimeoutMs: READY_TIMEOUT_MS },
+			// a model switch (services/model-switch.js): the loading screen says what is happening, then the chat comes back by itself (the store keeps the sentence of a rollback for Home)
+			modelSwitchScreen: {
+				begin: (label) => { if (win) void win.loadFile(path.join(__dirname, 'starting.html')).then(() => showStatus(`Switching to ${label}`, 'Stopping the current model. Margin goes back to it if the new one does not start.')); },
+				progress: (title, detail) => showStatus(title, detail),
+				done: () => { if (win && !win.isDestroyed()) void win.loadURL(`${UI_URL}/#/home`); },
+				failed: (title, detail, options) => void showFailedView(title, detail, options)
+			},
 			openUrl: (url) => void shell.openExternal(url), // Phoenix's address, in the person's own browser
 			log,
 			// llama-server also serves the page: show the loading screen while it is away, and come back by itself

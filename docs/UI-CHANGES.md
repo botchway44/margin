@@ -17,6 +17,7 @@ Sections:
 - [Folders and commands](#folders-and-commands)
 - [Projects](#projects)
 - [Home briefing](#home-briefing)
+- [Changing the chat model](#changing-the-chat-model)
 - [No model that works](#no-model-that-works)
 - [Fold chevrons](#fold-chevrons)
 - [Keyboard shortcuts and pinned chats](#keyboard-shortcuts-and-pinned-chats)
@@ -395,6 +396,10 @@ When Margin has no chat model it can use, a dead chat would be the worst answer.
 - The startup failure pages ("The model server stopped", "The model did not start") gain **Choose another model** next to **Try again**, and so does the starting page once the watchdog has stopped restarting the model.
 - In a browser (not the Margin app) the sentence says where to go and no dead button is drawn.
 - Plan: [plans/change-model.md](plans/change-model.md), slice S1.
+
+## Changing the chat model
+
+**Use this model** (a model's own page) asks one question, **Switch** or **Cancel**: what will happen, that Margin goes back to the old model if the new one does not start, that a reply being written is stopped, and "Tight: replies may be slow" when it is. Only the Margin app can restart the model, so in a browser the page says "Change the model from the Margin app." instead of showing a button. While it works the window shows its loading screen ("Switching to ..."), then Home, where one dismissible line says how it ended: "Margin is now using ..." or "... did not start, so Margin went back to .... <why>". The page never writes a file: the store checks and writes, the app restarts (plan: [change-model.md](plans/change-model.md) 3.6). The refusal sentences (already in use, not checked, too big, no disk room, a task or download running) come from the store.
 
 ## Fold chevrons
 

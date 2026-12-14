@@ -118,9 +118,14 @@ def fits(e: CatalogEntry, ram_bytes: float) -> bool:
 def fit_band(e: CatalogEntry, ram_bytes: float) -> str:
     """"good" (at most 55% of memory: the only band that can be suggested), "tight" (with the cache allowance at most 70%: can be chosen, replies may be slow)
     or "too-big". The twin of fitBand in desktop/firstrun/choose.js; test_model_fit_bands.py runs both against one table of machines."""
-    if fits(e, ram_bytes):
+    return band_of_bytes(e.bytes, ram_bytes)
+
+
+def band_of_bytes(size_bytes: int, ram_bytes: float) -> str:
+    """`fit_band` for a size in bytes: the model switch knows the bytes of the files it will load (the drafter and vision file included), not a catalog entry."""
+    if size_bytes <= 0.55 * ram_bytes:
         return "good"
-    return "tight" if e.bytes + CACHE_ALLOWANCE <= TIGHT_SHARE * ram_bytes else "too-big"
+    return "tight" if size_bytes + CACHE_ALLOWANCE <= TIGHT_SHARE * ram_bytes else "too-big"
 
 
 def has_room(e: CatalogEntry, free_disk_bytes: float, already_have: int = 0) -> bool:
@@ -162,6 +167,11 @@ def _reading(value: object, allow_zero: bool) -> bool:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         return False
     return value >= 0 if allow_zero else value > 0
+
+
+def usable_reading(value: object, allow_zero: bool) -> bool:
+    """A usable measurement (see _reading): public for the switch's memory and disk checks."""
+    return _reading(value, allow_zero)
 
 
 def choose(ram_bytes: float | None, free_disk_bytes: float | None, have_bytes: dict[str, int] | None = None, arch: str | None = None) -> Choice:

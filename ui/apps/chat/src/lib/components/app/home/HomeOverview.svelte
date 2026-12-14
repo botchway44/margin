@@ -14,6 +14,7 @@
 	import HomeProjects from './HomeProjects.svelte';
 	import HomeRow from './HomeRow.svelte';
 	import HomeSystemsRow from './HomeSystemsRow.svelte';
+	import ModelSwitchNotice from './ModelSwitchNotice.svelte';
 	import HomeTopics from './HomeTopics.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import ModelSetupNotice from '#lib/components/app/misc/ModelSetupNotice.svelte';
@@ -210,6 +211,8 @@ import { type HomeOpenContext, openTopic as openTopicOf, openUpdate as openUpdat
 <HomeBand>
 	<!-- no chat model works: one sentence and "Set up a model" above everything else (the store decides, models-state.service.ts) -->
 	<ModelSetupNotice />
+	<!-- how the last change of the chat model ended (a switch reloads the window, so this is where the person learns of it): said once -->
+	<ModelSwitchNotice />
 
 	<!-- a model Margin picked by itself (nobody chose it): said once, with a way to Models -->
 	<FoundModelNotice />
