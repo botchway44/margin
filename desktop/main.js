@@ -225,7 +225,7 @@ function buildMenu() {
 
 	// Ask About Selection sits in the Edit menu, after the system's own items: words selected in the side panel become a card in the chat
 	// (docs/plans/select-and-ask.md 3.3). It is a menu accelerator because a focused web page swallows keys but never a menu item.
-	const edit = menu.items.find((item) => item.role === 'editmenu' || item.label === 'Edit');
+	const edit = menu.items.find((item) => String(item.role).toLowerCase() === 'editmenu' || item.label === 'Edit');
 
 	edit?.submenu?.append(new MenuItem({ type: 'separator' }));
 	edit?.submenu?.append(new MenuItem({ label: 'Ask About Selection', accelerator: 'CmdOrCtrl+Shift+A', click: () => win && !win.isDestroyed() && win.webContents.send('ask:shortcut') }));

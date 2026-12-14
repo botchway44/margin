@@ -70,6 +70,6 @@ describe('a whole file', () => {
 		expect(item.kind).toBe('file');
 		expect(item.at.lines).toEqual([1, 9]);
 		expect(item.source.version).toBe('1.5:900');
-		expect(item.quote.startsWith('# Plan')).toBe(true);
+		expect(item.quote?.startsWith('# Plan')).toBe(true);
 	});
 });
