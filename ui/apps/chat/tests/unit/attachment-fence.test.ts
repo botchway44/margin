@@ -233,6 +233,35 @@ describe('more shapes', () => {
 		expect(promptText).not.toContain('| prompt text');
 	});
 
+	it('files and MCP resources of one message share ONE total, and a cut MCP item says item', async () => {
+		const big = 'word '.repeat(60_000); // 300,000 characters each
+		const message = {
+			children: [],
+			content: 'go',
+			convId: 'c',
+			extra: [
+				{ content: big, name: 'a.txt', type: AttachmentType.TEXT },
+				{ content: big, name: 'res', serverName: 'srv', type: AttachmentType.MCP_RESOURCE }
+			],
+			id: 'm',
+			parent: null,
+			role: MessageRole.USER,
+			timestamp: 0,
+			type: MessageType.TEXT
+		} as unknown as DatabaseMessage;
+		const out = await ChatService.convertDbMessageToApiChatMessageData(message, {});
+		const parts = Array.isArray(out.content) ? out.content : [];
+		const texts = parts.map((p) => ('text' in p ? (p.text ?? '') : ''));
+		const fenced = texts.slice(0, -1);
+		const quoted = fenced.flatMap((block) => block.split('\n').filter((l) => l.startsWith('| '))).join('\n').length;
+
+		expect(fenced.length).toBe(2);
+		// 400,000 characters for everything attached (each quoted line also carries its '| ' prefix, so allow for that)
+		expect(quoted).toBeLessThanOrEqual(400_000 * 1.05);
+		expect(fenced[1]).toContain('The item was cut to fit.');
+		expect(fenced[1]).not.toContain('The file was cut to fit.');
+	});
+
 	it('an MCP prompt sent alone with an empty message stays the person\'s own instruction, not data', async () => {
 		const message = {
 			children: [],

@@ -8,7 +8,7 @@
 
 import { EXPLAIN_INSTRUCTIONS } from '../explain/instructions';
 import { dropIncompleteToolCalls } from '../utils/incomplete-tool-calls';
-import { askContentParts, buildFileParts } from './ask-parts';
+import { askContentParts, buildFileParts, newAttachBudget } from './ask-parts';
 import { defaultPrinciplesText, learningFolderText, learningMemoryText } from './learning-memory';
 import { foldPinNotes, heldPinsBlock } from './pins.service';
 import { describeTail, logEvent } from './runlog';
@@ -354,15 +354,20 @@ export class ChatService {
 			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraPdfFile =>
 				extra.type === AttachmentType.PDF && !(extra.processedAsImages && extra.images)
 		);
-		const fileBlock = buildFileParts([
-			...textFiles,
-			...legacyContextFiles,
-			...readPdfs.map((pdf: DatabaseMessageExtraPdfFile) => ({
-				content: pdf.content,
-				label: AttachmentLabel.PDF_FILE,
-				name: pdf.name
-			}))
-		]);
+		// the files and the MCP resources of one message draw on ONE total
+		const budget = newAttachBudget();
+		const fileBlock = buildFileParts(
+			[
+				...textFiles,
+				...legacyContextFiles,
+				...readPdfs.map((pdf: DatabaseMessageExtraPdfFile) => ({
+					content: pdf.content,
+					label: AttachmentLabel.PDF_FILE,
+					name: pdf.name
+				}))
+			],
+			{ budget }
+		);
 
 		if (fileBlock) contentParts.push({ text: fileBlock, type: ContentPartType.TEXT });
 
@@ -391,7 +396,7 @@ export class ChatService {
 				label: AttachmentLabel.MCP_RESOURCE,
 				name: m.serverName ? `${m.name} (${m.serverName})` : m.name
 			})),
-			{ noun: 'item' }
+			{ budget, noun: 'item' }
 		);
 
 		if (mcpBlock) contentParts.push({ text: mcpBlock, type: ContentPartType.TEXT });

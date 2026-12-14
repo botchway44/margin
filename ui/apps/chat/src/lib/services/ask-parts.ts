@@ -193,6 +193,13 @@ function fitQuotes(items: readonly AskItem[]): { cut: boolean; lines: string[] }
 	});
 }
 
+/** What is left of a message's attached-text total: pass the same one to every block of the message so they share it. */
+export interface AttachBudget {
+	left: number;
+}
+
+export const newAttachBudget = (): AttachBudget => ({ left: ATTACH_LIMITS.MAX_TOTAL });
+
 /**
  * The files the person attached as text, as the model reads them (C-346). A file is somebody else's words, so it gets the same treatment as a selected thing: ONE text part
  * with a fresh random token (none of the names or lines contains it), the name on a line of its own in quotes, every file line prefixed "| " so a forged closing token, a forged
@@ -200,7 +207,7 @@ function fitQuotes(items: readonly AskItem[]): { cut: boolean; lines: string[] }
  */
 export function buildFileParts(
 	files: readonly { content: string; label?: string; name: string }[],
-	options: { next?: () => string; noun?: string } = {}
+	options: { budget?: AttachBudget; next?: () => string; noun?: string } = {}
 ): string {
 	const noun = options.noun ?? 'file';
 	const shown = files.slice(0, ATTACH_LIMITS.MAX_FILES);
@@ -208,7 +215,7 @@ export function buildFileParts(
 
 	if (shown.length === 0) return '';
 
-	let left: number = ATTACH_LIMITS.MAX_TOTAL;
+	let left: number = options.budget?.left ?? ATTACH_LIMITS.MAX_TOTAL;
 
 	const fits = shown.map((file) => {
 		const fit = fitText(file.content, ATTACH_LIMITS.MAX_FILE, left);
@@ -217,6 +224,9 @@ export function buildFileParts(
 
 		return fit;
 	});
+
+	// a message's files and its MCP resources draw on ONE total, so together they never pass it
+	if (options.budget) options.budget.left = left;
 	const token = freshToken(
 		[...shown.map((f) => f.name), ...fits.flatMap((f) => f.lines)],
 		options.next ?? randomToken
@@ -227,7 +237,7 @@ export function buildFileParts(
 
 	shown.forEach((file, i) => {
 		lines.push(
-			`[${i + 1}] ${file.label ?? 'File'}: ${oneLine(file.name, ASK_LIMITS.MAX_TITLE)}.${fits[i].cut ? ' The file was cut to fit.' : ''}`
+			`[${i + 1}] ${file.label ?? 'File'}: ${oneLine(file.name, ASK_LIMITS.MAX_TITLE)}.${fits[i].cut ? ` The ${noun} was cut to fit.` : ''}`
 		);
 
 		if (fits[i].lines.length) lines.push(token, ...fits[i].lines.map((l) => `| ${l}`), token);
