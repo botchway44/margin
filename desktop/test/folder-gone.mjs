@@ -126,7 +126,9 @@ try {
 	const after = await conv();
 	check('Open without a folder: the chat leaves the missing folder', after.cwd !== proj2);
 	check('the notice is gone and the chat is kept', await page.getByTestId('folder-gone-banner').waitFor({ state: 'detached', timeout: 10000 }).then(() => true, () => false) && (await messages()).length >= kept);
-	check('the chat has a folder of its own to work in', fs.existsSync(path.join(rig.tmp, 'chats', chat.id, 'work')));
+	// chats live in their workspace's folder (workspaces/<ws>/chats/<chat>, chatdirs.py), or at chats/<chat> until they are moved
+	const ownFolder = fs.readdirSync(rig.tmp, { recursive: true }).map(String).find((p) => p.split(path.sep).slice(-3).join('/') === `chats/${chat.id}/work`);
+	check('the chat has a folder of its own to work in', Boolean(ownFolder));
 
 	// app start with the opened folder still gone: the dialog comes back by itself; choose another
 	await page.evaluate(() => { location.hash = '#/'; location.reload(); }).catch(() => {});
