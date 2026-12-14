@@ -10,12 +10,13 @@ const path = require('node:path');
 
 const SOURCE = fs.readFileSync(path.resolve(__dirname, '../../browser/page_script.js'), 'utf8');
 
-function node(tag, { attrs = {}, type = '', name = '', id = '', children = [], shadow = null, frame, text = '' } = {}) {
+function node(tag, { attrs = {}, type = '', name = '', id = '', children = [], shadow = null, frame, text = '', labels = [] } = {}) {
 	const n = { tagName: tag.toUpperCase(), attrs, type, name, id, children, shadowRoot: shadow, parentElement: null, innerText: text, rect: { left: 0, top: 0, width: 100, height: 20, right: 100, bottom: 20 } };
 
 	n.getAttribute = (k) => (k in attrs ? attrs[k] : null);
 	n.getBoundingClientRect = () => ({ ...n.rect });
 	n.closest = () => null;
+	n.labels = labels;
 	Object.defineProperty(n, 'contentDocument', { get: () => { if (frame === 'cross') throw new Error('blocked a frame with another origin'); return frame ?? null; } });
 	for (const c of children) c.parentElement = n;
 
@@ -92,4 +93,19 @@ test('a locked page answers with nothing: no selection words, no title, no marks
 
 	assert.equal(ctx.title, '');
 	assert.equal(ctx.selection, '');
+});
+
+test('round 2: card and security-code boxes, a bare "pass" name, and a label that says password are one', () => {
+	for (const a of ['cc-number', 'cc-csc', 'cc-exp', 'cc-exp-month', 'cc-exp-year']) assert.ok(locked([input({ type: 'text', attrs: { autocomplete: a } })]), a);
+	assert.ok(locked([input({ type: 'text', name: 'pass' })]));
+	assert.ok(locked([input({ type: 'text', id: 'user-pass' })]));
+	assert.ok(locked([input({ type: 'text', name: 'pass_confirm' })]));
+	assert.ok(locked([input({ type: 'text', name: 'cvv' })]));
+	assert.ok(locked([input({ type: 'text', name: 'field1', labels: [{ textContent: 'Your password' }] })]));
+});
+
+test('round 2: a page that merely says "pass" or "password" in other ways is NOT refused', () => {
+	assert.ok(open([input({ type: 'text', name: 'passenger' }), input({ type: 'text', id: 'compass' }), input({ type: 'text', name: 'bypass_rules' })]));
+	assert.ok(open([input({ type: 'text', name: 'q', labels: [{ textContent: 'Search the help centre' }] })]));
+	assert.ok(open([input({ type: 'text', attrs: { autocomplete: 'cc-name' } }), input({ type: 'text', attrs: { autocomplete: 'email' } })]));
 });

@@ -15,7 +15,7 @@ const { spawn } = require('node:child_process');
 const logins = require('./logins');
 const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText } = require('./host-guard');
 const { pinWordsOf } = require('./pin-words');
-const { createAsk, pictureCssSize, tabIdentity, wholePageClip } = require('./ask');
+const { createAsk, createAskScript, pictureCssSize, tabIdentity, wholePageClip } = require('./ask');
 const dns = require('node:dns').promises;
 const fs = require('node:fs');
 const net = require('node:net');
@@ -145,8 +145,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	const tabs = new Map(); // id -> { id, view }
 	let nextId = 1;
 	let active = null;
+	const askScript = createAskScript(PAGE_SCRIPT); // the ask routes run the page script in an isolated world, the agent's own actions below in the page's
 	// Ask about the live page (ask.js): the person's selection, the right-click item and the menu key; the password rule is in there
-	const ask = createAsk({ active: () => (active && tabs.get(active) ? { hidden: tabs.get(active).hidden, wc: tabs.get(active).view.webContents } : null), onShortcut: onAskShortcut, onWords: onAskWords, script });
+	const ask = createAsk({ active: () => (active && tabs.get(active) ? { hidden: tabs.get(active).hidden, wc: tabs.get(active).view.webContents } : null), onShortcut: onAskShortcut, onWords: onAskWords, script: askScript });
 	let paused = false; // the person has taken over: the model's actions are refused
 	let lastPopup = 0;
 
@@ -637,7 +638,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 		if (!who) return { ok: false, error: 'Margin can only ask about a web page it opened, not this address.' };
 		const was = ask.mark(wc);
-		const probe = await script(wc, 'probe');
+		const probe = await askScript(wc, 'probe');
 
 		// a page with a password box: no picture and no words leave it
 		if (probe.password) return { ok: false, password: true };
@@ -654,7 +655,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			shot = { png: image.toPNG().toString('base64'), width, height, cut: false };
 			mode = 'viewport';
 		}
-		const here = await script(wc, 'context', { origin: 'viewport', marks: [] }); // asked after the picture: a password box that appeared meanwhile still wins
+		const here = await askScript(wc, 'context', { origin: 'viewport', marks: [] }); // asked after the picture: a password box that appeared meanwhile still wins
 
 		if (here.password) return { ok: false, password: true };
 		if (ask.changed(wc, was)) return MOVED; // it moved while the picture was taken: the picture and the tab's address would be of different pages
@@ -675,7 +676,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 		const marks = (Array.isArray(args.marks) ? args.marks : []).slice(0, 40).map((m) => ({ id: String(m.id), kind: m.kind === 'box' ? 'box' : 'point', x: n(m.x), y: n(m.y), w: n(m.w), h: n(m.h) }));
 
-		return { ok: true, ...(await script(wc, 'context', { origin: args.origin === 'page' ? 'page' : 'viewport', marks, max: n(args.max) || undefined })) };
+		return { ok: true, ...(await askScript(wc, 'context', { origin: args.origin === 'page' ? 'page' : 'viewport', marks, max: n(args.max) || undefined })) };
 	}
 
 	function markupRelease() {

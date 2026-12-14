@@ -109,6 +109,7 @@ function (action, arg) {
 	// A "password box" (docs/SECURITY.md): a visible input of type password, or one that says it is for a password (the "show password" eye flips the type to text,
 	// and a picture would then show it): autocomplete current-password, new-password or one-time-code, or a name, id, label or placeholder that says so. It is looked
 	// for in the page, in open shadow roots and in same-origin frames. Closed shadow roots and frames of another origin cannot be looked into (said in SECURITY.md).
+	// This script runs in an ISOLATED world for the ask routes (ask.js createAskScript), so the page cannot change the functions it uses or read what it answers.
 	function looksLikePassword(el) {
 		var type = String(el.type || el.getAttribute('type') || '').toLowerCase();
 
@@ -116,11 +117,24 @@ function (action, arg) {
 
 		var auto = String(el.getAttribute('autocomplete') || '').toLowerCase();
 
-		if (/(^|\s)(current-password|new-password|one-time-code)(\s|$)/.test(auto)) return true;
+		if (/(^|\s)(current-password|new-password|one-time-code|cc-number|cc-csc|cc-exp|cc-exp-month|cc-exp-year)(\s|$)/.test(auto)) return true;
 
-		var hints = [el.name, el.id, el.getAttribute('aria-label'), el.getAttribute('placeholder')].join(' ');
+		var labelText = '';
 
-		return /passw(or)?d|passcode|pwd/i.test(hints);
+		try {
+			var labels = el.labels || [];
+
+			for (var l = 0; l < labels.length && l < 5; l++) labelText += ' ' + String(labels[l].textContent || '');
+		} catch (e) {
+			/* no labels */
+		}
+
+		var hints = [el.name, el.id, el.getAttribute('aria-label'), el.getAttribute('placeholder'), labelText].join(' ');
+
+		if (/passw(or)?d|passcode|pwd|cvv|cvc/i.test(hints)) return true;
+
+		// a bare "pass" as a whole word of the name or id (user-pass, pass_confirm), never inside another word (passenger, compass)
+		return /(^|[-_])pass($|[-_])/i.test(String(el.name || '')) || /(^|[-_])pass($|[-_])/i.test(String(el.id || ''));
 	}
 
 	function hasPasswordIn(root, depth) {

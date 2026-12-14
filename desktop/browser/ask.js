@@ -8,11 +8,39 @@
 // Nothing here takes a picture; the area and whole-page captures are the controller's own (markupCapture, hidden in place and never reloaded).
 const { pageWordsOf } = require('./pin-words');
 
+const ASK_WORLD = 7183; // the isolated world the ask routes run their page script in (a number of its own: not the page's world 0, not a preload's 999)
+const ASK_TIMEOUT = 8000; // a page that does not answer in this time gives nothing (the lock fails closed)
+
+/** `promise`, or a rejection after `ms`: a page stuck in a loop must not make the lock look open. */
+function withTimeout(promise, ms) {
+	let timer;
+	const late = new Promise((_, reject) => {
+		timer = setTimeout(() => reject(new Error('timeout: the page did not answer')), ms);
+	});
+
+	return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * The runner of the page script for the ask routes (the probe, the selection, the context). It runs in an ISOLATED world: the page shares the DOM but not the
+ * JavaScript objects, so it cannot replace the script's `JSON.stringify` or `querySelectorAll` to switch the password lock off, and cannot see what the script
+ * answers. It rejects (so the caller reads nothing) on a timeout, an error, or an answer that is not JSON.
+ */
+function createAskScript(pageScript, { timeout = ASK_TIMEOUT } = {}) {
+	return async function askScript(wc, action, arg) {
+		const code = `(${pageScript})(${JSON.stringify(action)}, ${JSON.stringify(arg ?? null)})`;
+		const raw = await withTimeout(wc.executeJavaScriptInIsolatedWorld(ASK_WORLD, [{ code }]), timeout);
+
+		return JSON.parse(raw);
+	};
+}
+
 /**
  * `active()` is { wc, hidden } for the tab the person is looking at, or null; `script(wc, action, arg)` runs the page script and gives its parsed answer;
  * `onWords(payload)` tells the chat page what the live view gave ({ ok: true, text, title, url } or { ok: false, reason }); `onShortcut()` tells it to use its own selection.
  */
-function createAsk({ active, script, onWords, onShortcut }) {
+function createAsk({ active, script: run, onWords, onShortcut, timeout = ASK_TIMEOUT }) {
+	const script = (wc, action, arg) => withTimeout(Promise.resolve().then(() => run(wc, action, arg)), timeout);
 	// Navigation tracking (review of #740 R2): a page that moves, or changes its address in page, between a mark and its answer must not have page A's picture
 	// or address paired with page B's words. `track` is called once for each tab; `mark` notes the address and the count; `changed` says if either moved.
 	const navs = new WeakMap();
@@ -21,7 +49,7 @@ function createAsk({ active, script, onWords, onShortcut }) {
 		const bump = () => navs.set(wc, (navs.get(wc) ?? 0) + 1);
 
 		wc.on('did-navigate', bump);
-		wc.on('did-navigate-in-page', bump);
+		wc.on('did-navigate-in-page', (_event, _url, isMainFrame) => { if (isMainFrame !== false) bump(); }); // a hash change inside an embedded frame is not the page moving
 	}
 
 	const mark = (wc) => ({ n: navs.get(wc) ?? 0, url: wc.getURL() });
@@ -63,7 +91,7 @@ function createAsk({ active, script, onWords, onShortcut }) {
 	/** The words for the right-click item, or null (no words, not a web page, a password box, or the page did not answer). */
 	async function menuWords(wc, params) {
 		// a selection inside a frame is the frame's words, and the card would name the top page: only the main frame is asked about
-		if (params && params.frame && params.frame.parent) return null;
+		if (!params || !params.frame || params.frame.parent) return null;
 
 		const words = pageWordsOf(params && params.selectionText, wc.getURL(), wc.getTitle());
 
@@ -108,6 +136,7 @@ function tabIdentity(wc) {
 }
 
 const MARKUP_MAX_HEIGHT = 6000; // a whole page taller than this is cut, and says so
+const MARKUP_MAX_PIXELS = 36_000_000; // and the picture's own pixels (CSS size times the screen's scale, squared) never pass this: 6,000 x 6,000 at 2x would be 144 million
 const MARKUP_MAX_WIDTH = 6000; // and one wider than this (a page can say its scrollWidth is 100,000: Chromium would draw all of it in the app's process)
 
 /**
@@ -119,12 +148,14 @@ function wholePageClip(probe) {
 
 	if (!sizes.every((v) => typeof v === 'number' && Number.isFinite(v) && v > 0)) return null;
 
+	const scale = typeof probe.scale === 'number' && Number.isFinite(probe.scale) && probe.scale >= 1 ? Math.min(probe.scale, 8) : 1;
 	const wide = Math.max(probe.pageWidth, probe.width);
 	const high = Math.max(probe.pageHeight, probe.height);
-	const width = Math.min(wide, MARKUP_MAX_WIDTH);
-	const height = Math.min(high, MARKUP_MAX_HEIGHT);
+	const width = Math.max(1, Math.min(wide, MARKUP_MAX_WIDTH, Math.floor(16384 / scale))); // and no wider than one GPU texture in device pixels
+	const room = Math.floor(MARKUP_MAX_PIXELS / (scale * scale * width)); // the tallest picture that fits the pixel budget at this width
+	const tall = Math.max(1, Math.min(high, MARKUP_MAX_HEIGHT, room));
 
-	return { cut: wide > width || high > height, height, width };
+	return { cut: wide > width || high > tall, height: tall, width };
 }
 
-module.exports = { MARKUP_MAX_HEIGHT, MARKUP_MAX_WIDTH, createAsk, pictureCssSize, tabIdentity, wholePageClip };
+module.exports = { MARKUP_MAX_HEIGHT, MARKUP_MAX_PIXELS, MARKUP_MAX_WIDTH, createAsk, createAskScript, pictureCssSize, tabIdentity, wholePageClip };

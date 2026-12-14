@@ -32,7 +32,7 @@ const FOOTER = 'Page footer far down';
 const hits = { page: 0, login: 0 };
 const server = http.createServer((req, res) => {
 	const route = req.url.split('?')[0];
-	const file = route.startsWith('/login') ? 'markup-login.html' : route.startsWith('/markup-page') ? 'markup-page.html' : /^\/ask-(liar|nav|pw|wide)\.html$/.test(route) ? route.slice(1) : null;
+	const file = route.startsWith('/login') ? 'markup-login.html' : route.startsWith('/markup-page') ? 'markup-page.html' : /^\/ask-(liar|nav|pw|wide|hostile)\.html$/.test(route) ? route.slice(1) : null;
 
 	if (!file) return res.writeHead(404).end();
 	if (file === 'markup-login.html') hits.login += 1;
@@ -83,7 +83,7 @@ async function rightClickOn(match, selectionText, click) {
 		Menu.prototype.popup = function () { globalThis.__askBuilt = this; };
 	});
 	try {
-		await inView(match, 'wc.emit("context-menu", {}, { selectionText: a[0], x: 5, y: 5, mediaType: "none", linkURL: "", isEditable: false }); return 1;', selectionText);
+		await inView(match, 'wc.emit("context-menu", {}, { selectionText: a[0], x: 5, y: 5, mediaType: "none", linkURL: "", isEditable: false, frame: wc.mainFrame }); return 1;', selectionText);
 		for (let i = 0; i < 60; i++) {
 			if (await app.evaluate(() => globalThis.__askBuilt !== null)) break;
 			await new Promise((r) => setTimeout(r, 50));
@@ -439,6 +439,21 @@ try {
 				check(`1440: R3 a ${v} password box counts: no picture, no words, no card, the lock line`, dir7.password === true && !dir7.png && sel7.ok === false && sel7.reason === 'password' && (await cards().count()) === n0 && (await panel.getByTestId('ask-browser-frozen').count()) === 0);
 				const menu7 = await rightClickOn(onAny, 'Welcome back', false);
 				check(`1440: R3 and the right-click menu of the ${v} page has no Ask item`, menu7.built === true && !menu7.labels.includes('Ask About Selected Words'));
+			}
+
+			// round 2: a page that fights the lock. The probe runs in an isolated world, so a page that replaces JSON.stringify or querySelectorAll still has its
+			// password box found, and a spying page sees none of the probe's calls or answers
+			for (const v of ['stringify', 'query', 'spy']) {
+				await go(`${base}/ask-hostile.html?v=${v}`);
+				const tH = await tabNow();
+				await anyEval('(() => { const r = document.createRange(); r.selectNodeContents(document.getElementById("p")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return 1; })()');
+				const capH = await page.evaluate((t) => window.desktop.browser.run('markupCapture', { tab: t }), tH);
+				const selH = await page.evaluate(() => window.desktop.browser.run('askSelection'));
+				const ctxH = await page.evaluate((t) => window.desktop.browser.run('marksContext', { tab: t, origin: 'viewport', marks: [{ id: 'a', kind: 'point', x: 30, y: 40 }], max: 4000 }), tH);
+				await page.evaluate(() => window.desktop.browser.run('markupRelease'));
+				const spied = await anyEval('window.__spy.length');
+				if (v === 'spy') check('1440: round 2 a spying page (no password box) sees nothing of the probe: no stringify result, no querySelectorAll call, no rect read (spy list: ' + spied + ')', spied === 0 && Boolean(capH.png) && selH.ok === true);
+				else check(`1440: round 2 a page that replaces ${v === 'stringify' ? 'JSON.stringify' : 'querySelectorAll'} to switch the lock off is still a password page: no picture, no words, no selection`, capH.password === true && !capH.png && selH.ok === false && selH.reason === 'password' && ctxH.password === true && ctxH.marks.length === 0 && spied === 0);
 			}
 
 			// R4: a page 100,000 px wide: the picture is cut (6,000 css px), the app stays up

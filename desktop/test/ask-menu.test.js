@@ -49,3 +49,14 @@ test('review of #740: the capture takes the tab own address, refuses a moved pag
 	assert.match(controller, /wholePageClip\(probe\)/);
 	assert.match(controller, /ask\.track\(wc\)/);
 });
+
+test('round 2: the ask routes of the controller run the page script in the isolated world (askScript), never executeJavaScript', () => {
+	const src = fs.readFileSync(path.resolve(__dirname, '../browser/controller.js'), 'utf8');
+
+	assert.match(src, /const askScript = createAskScript\(PAGE_SCRIPT\)/);
+	assert.match(src, /await askScript\(wc, 'probe'\)/);
+	assert.match(src, /await askScript\(wc, 'context', \{ origin: 'viewport'/);
+	assert.match(src, /await askScript\(wc, 'context', \{ origin: args\.origin/);
+	assert.match(src, /script: askScript \}\)/);
+	assert.doesNotMatch(src, /await script\(wc, 'probe'\)|await script\(wc, 'context'/);
+});

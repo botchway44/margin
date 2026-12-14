@@ -90,17 +90,17 @@ test('a page that cannot answer gives a calm failure, not a throw', async () => 
 test('the right-click item uses the browser process copy of the selection, checks only the password probe, and refuses on a password page', async () => {
 	const t = tab({ selection: 'the page says this, a lie' });
 	const { ask } = make(t);
-	const words = await ask.menuWords(t.wc, { selectionText: 'what the browser selected' });
+	const words = await ask.menuWords(t.wc, { frame: { parent: null }, selectionText: 'what the browser selected' });
 
 	assert.deepEqual(words, { text: 'what the browser selected', title: 'Quarterly report', url: 'https://example.test/report' });
 	assert.deepEqual(t.calls, ['probe'], 'the page was asked for its own selection');
 
 	const locked = tab({ password: true });
 
-	assert.equal(await make(locked).ask.menuWords(locked.wc, { selectionText: 'secret' }), null);
-	assert.equal(await make(tab()).ask.menuWords(tab().wc, { selectionText: '   ' }), null);
-	assert.equal(await make(tab({ url: 'file:///x' })).ask.menuWords(tab({ url: 'file:///x' }).wc, { selectionText: 'w' }), null);
-	assert.equal(await make(tab({ fail: true })).ask.menuWords(tab({ fail: true }).wc, { selectionText: 'w' }), null);
+	assert.equal(await make(locked).ask.menuWords(locked.wc, { frame: { parent: null }, selectionText: 'secret' }), null);
+	assert.equal(await make(tab()).ask.menuWords(tab().wc, { frame: { parent: null }, selectionText: '   ' }), null);
+	assert.equal(await make(tab({ url: 'file:///x' })).ask.menuWords(tab({ url: 'file:///x' }).wc, { frame: { parent: null }, selectionText: 'w' }), null);
+	assert.equal(await make(tab({ fail: true })).ask.menuWords(tab({ fail: true }).wc, { frame: { parent: null }, selectionText: 'w' }), null);
 });
 
 test('the menu key: a focused live view asks the browser, anything else goes to the chat page', async () => {
@@ -221,7 +221,7 @@ test('R3: the right-click item is refused for a selection in a frame (the card w
 
 	assert.deepEqual(await ask.menuWords(t.wc, { selectionText: 'in a frame', frame: { parent: {} } }), null);
 	assert.equal((await ask.menuWords(t.wc, { selectionText: 'top page', frame: { parent: null } })).text, 'top page');
-	assert.equal((await ask.menuWords(t.wc, { selectionText: 'no frame info' })).text, 'no frame info');
+	assert.equal(await ask.menuWords(t.wc, { selectionText: 'no frame info' }), null); // a menu event without its frame is refused too (round 2)
 });
 
 test('R4: a whole-page capture is capped in width and height, and a lying size is refused', () => {
@@ -235,4 +235,75 @@ test('R4: a whole-page capture is capped in width and height, and a lying size i
 	for (const bad of [{ pageWidth: NaN }, { pageHeight: Infinity }, { width: -5 }, { height: 0 }, { pageWidth: 'big' }, { pageHeight: undefined }]) {
 		assert.equal(wholePageClip({ height: 600, pageHeight: 3000, pageWidth: 800, width: 800, ...bad }), null, JSON.stringify(bad));
 	}
+});
+
+// ---- round 2 of the review of #740: the probe runs in an ISOLATED world, fails closed, and the small fixes
+const { createAskScript } = require('../browser/ask');
+
+/** a fake web contents that records which of the two ways of running code was used */
+function worldTab(answer) {
+	const used = { main: 0, isolated: [] };
+	const wc = {
+		executeJavaScript: async () => { used.main += 1; return answer(); },
+		executeJavaScriptInIsolatedWorld: async (world, sources) => { used.isolated.push({ world, code: sources[0].code }); return answer(); },
+		isDestroyed: () => false
+	};
+
+	return { used, wc };
+}
+
+test('round 2: the page script runs in an isolated world, never in the page own world, and its answer is parsed', async () => {
+	const { used, wc } = worldTab(() => JSON.stringify({ password: false, text: 'x' }));
+	const run = createAskScript('function (a, b) { return a; }');
+	const out = await run(wc, 'selection', { n: 1 });
+
+	assert.deepEqual(out, { password: false, text: 'x' });
+	assert.equal(used.main, 0, 'the page world ran the probe');
+	assert.equal(used.isolated.length, 1);
+	assert.ok(Number.isInteger(used.isolated[0].world) && used.isolated[0].world > 999, 'a world of its own (not the page and not a preload)');
+	assert.ok(used.isolated[0].code.includes('"selection"') && used.isolated[0].code.includes('{"n":1}'));
+});
+
+test('round 2: a probe that never answers, throws or answers with rubbish fails closed (it rejects, so nothing is read)', async () => {
+	const hang = worldTab(() => new Promise(() => {}));
+
+	await assert.rejects(createAskScript('function () {}', { timeout: 40 })(hang.wc, 'probe'), /timeout/);
+	await assert.rejects(createAskScript('function () {}')(worldTab(() => { throw new Error('gone'); }).wc, 'probe'), /gone/);
+	await assert.rejects(createAskScript('function () {}')(worldTab(() => 'not json').wc, 'probe'));
+});
+
+test('round 2: Selected words and the right-click item fail closed when the page does not answer in time', async () => {
+	const t = tab({ selection: 'x' });
+	const never = () => new Promise(() => {});
+	const ask = createAsk({ active: () => ({ hidden: false, wc: t.wc }), onShortcut() {}, onWords() {}, script: never, timeout: 40 });
+
+	assert.deepEqual(await ask.askSelection({}), { ok: false, reason: 'failed' });
+	assert.equal(await ask.menuWords(t.wc, { selectionText: 'words', frame: { parent: null } }), null);
+});
+
+test('round 2: a frame hash change does not count as the page moving (only the main frame does)', () => {
+	const wc = movingTab();
+	const { mark, changed, track } = createAsk({ active: () => null, onShortcut() {}, onWords() {}, script: async () => ({}) });
+
+	track(wc);
+	const m = mark(wc);
+
+	wc.emit('did-navigate-in-page', {}, 'https://a.example/page#x', false); // inside an embedded frame
+	assert.equal(changed(wc, m), false);
+	wc.emit('did-navigate-in-page', {}, 'https://a.example/page#y', true);
+	assert.equal(changed(wc, m), true);
+});
+
+test('round 2: a whole-page picture is also capped in DEVICE pixels (36 megapixels), whatever the scale', () => {
+	const big = wholePageClip({ height: 600, pageHeight: 6000, pageWidth: 6000, scale: 2, width: 800 });
+
+	assert.ok(big.width * big.height * 4 <= 36_000_000, `${big.width}x${big.height} at 2x`);
+	assert.equal(big.cut, true);
+	assert.ok(big.height >= 600, 'never shorter than what the screen shows');
+
+	const small = wholePageClip({ height: 600, pageHeight: 3000, pageWidth: 800, scale: 2, width: 800 });
+
+	assert.deepEqual(small, { cut: false, height: 3000, width: 800 });
+	assert.ok(wholePageClip({ height: 600, pageHeight: 6000, pageWidth: 6000, scale: 'x', width: 800 }).height <= 6000, 'a lying scale is treated as 1');
+	assert.ok(wholePageClip({ height: 600, pageHeight: 6000, pageWidth: 6000, scale: 1e9, width: 800 }).width * 8 <= 6000 * 8);
 });
