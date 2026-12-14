@@ -22,9 +22,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
-from . import downloads, model_catalog, models_migrate, sourcelog
+from . import downloads, downloads_guard, model_catalog, models_fit, models_migrate, models_protect, sourcelog
 from .downloads import DownloadError, LowDisk, Paused
 from .downloads_items import HOLDING, MARGIN, ROLES, RUNNING, TERMINAL, WORDS, Item
+from . import model_env
 from .firstrun_state import ENV_KEYS, FirstRun, safe_name
 from .models_installed import shards_of
 
@@ -59,10 +60,11 @@ class DownloadManager:
     """Runs the chat model, then the summary helper, and reports their state."""
 
     def __init__(self, models_dir: Path, fetch: FetchFn = downloads.fetch, clock: Callable[[], float] = time.monotonic,
-                 free_bytes: Callable[[], int] | None = None, state: FirstRun | None = None, summary_dir: Path | None = None) -> None:
+                 free_bytes: Callable[[], int] | None = None, state: FirstRun | None = None, summary_dir: Path | None = None,
+                 ram_bytes: Callable[[], int | None] = models_fit.ram_bytes) -> None:
         self.models_dir = models_dir
         self.summary_dir = summary_dir or models_dir.parent / "models-summary"
-        self._fetch, self._clock = fetch, clock
+        self._fetch, self._clock, self._ram = fetch, clock, ram_bytes
         self._free = free_bytes or (lambda: _free_space(self.models_dir))
         self._state = state or FirstRun(models_dir.parent)
         self.server_env = self._state.server_env  # the file MODEL_FILE is written to (models_state.py reads the same one)
@@ -90,10 +92,10 @@ class DownloadManager:
             found = model_catalog.entry(str(part["id"]))
             if found is None or found.role != role or found.files[0].name != part["file"]:
                 continue
-            item = Item(role, found, self._folder(role), verified={str(v) for v in part["verified"]})
+            item = Item(role, found, self._folder(role), verified={str(v) for v in part["verified"]}, use=part.get("use") is not False)
             was = str(part["state"])
             chat = self._items.get("chat")
-            queued_behind_chat = was == "queued" and role == "summary" and (chat is None or chat.state != "done")
+            queued_behind_chat = was == "queued" and role == "summary" and chat is not None and chat.state != "done"
             item.state = was if was in TERMINAL or queued_behind_chat else "paused"
             if was == "done" and not item.on_disk():  # a model file deleted by hand: "done" would send first run straight to "starting" a model that cannot start
                 item.state, item.message, item.verified = "failed", WORDS["gone"], set()
@@ -111,6 +113,14 @@ class DownloadManager:
     def _persist(self) -> None:
         """Save firstrun.json. Caller holds the lock. A failed save is logged, never fatal: the download itself goes on."""
         chat, summary = self._items.get("chat"), self._items.get("summary")
+        if chat is None and summary is not None:  # the summary model fetched alone from Models
+            overall = "done" if summary.state in TERMINAL else "downloading"
+            body = {"state": overall, "chat": None, "summary": summary.saved()}
+            try:
+                self._state.save(body)
+            except OSError:
+                sourcelog.write("downloads", "state.failed")
+            return
         if chat is None or chat.state == "cancelled":
             overall = "choosing"
         elif chat.state == "done" and (summary is None or summary.state in TERMINAL):
@@ -123,23 +133,29 @@ class DownloadManager:
         except OSError:
             sourcelog.write("downloads", "state.failed")
 
-    def _name_the_file(self, item: Item) -> None:
-        """A finished item is named in server.env, where run.sh finds it. If that cannot be written run.sh still finds a chat model by its search of models/."""
+    def _name_the_file(self, item: Item) -> bool:
+        """A finished item is recorded. First-run mode names it in server.env too, where run.sh finds it (if that cannot be written run.sh still finds a chat model by its
+        search of models/). A model from the Models screen (`use` False) is only LISTED in models.json: server.env and the running model are not touched, and if it cannot be
+        listed it is not installed (False). Called WITHOUT the manager's lock: it waits on file locks, and no file lock may ever wait on the manager's."""
         name = item.entry.files[0].name
         try:
             if not safe_name(name):
-                return
+                return False
             if item.role == "chat":  # MODEL_FILE, MTP_FILE and MMPROJ_FILE together, and models.json (models_migrate.py): a key the model lacks is removed
-                models_migrate.record_catalog(self._state.data_dir, item.entry, self._state.server_env)
+                models_migrate.record_catalog(self._state.data_dir, item.entry, self._state.server_env, bind=item.use, verified=set(item.verified))
             else:
                 self._state.set_server_env(ENV_KEYS[1], name)
         except (OSError, ValueError):
             sourcelog.write("downloads", "env.failed", role=item.role)
+            return False
+        return True
 
     # ---- starting ------------------------------------------------------------------------------------------------------------------
 
-    def start(self, chat_id: str, summary_id: str | None = None) -> None:
-        """Queue the chat model and, if asked, the summary helper (an earlier .part is continued). ValueError for a bad id, DownloadBusy if a queue is active."""
+    def start(self, chat_id: str, summary_id: str | None = None, use: bool = True) -> None:
+        """Queue the chat model and, if asked, the summary helper (an earlier .part is continued). ValueError for a bad id or a refusal in plain words, DownloadBusy if a queue is
+        active or a model change is under way. `use` False (the Models screen, docs/plans/change-model.md 3.1): the model is downloaded and listed but never named in server.env,
+        so the model that is running keeps running."""
         chat = model_catalog.entry(chat_id)
         if chat is None:
             raise ValueError("That model is not one of the choices.")
@@ -152,19 +168,62 @@ class DownloadManager:
                 raise ValueError("That summary helper is not one of the choices.")
             if helper.role != "summary":
                 raise ValueError("That is a chat model, not the summary helper.")
+        self._record_what_is_there()
         with self._lock:
             if self._busy() and not self._same_and_paused(chat_id):
                 raise DownloadBusy("A download is already in progress. Pause or cancel it first.")
+            if downloads_guard.switch_pending(self._state.data_dir):
+                raise DownloadBusy(downloads_guard.SWITCH_WORDS)
+            first = Item("chat", chat, self._folder("chat"), use=use)
+            first.done = first.have()
+            problem, shared = downloads_guard.refusal(self._state.data_dir, self.server_env, first, self._ram(), self._free())
+            if problem is not None:
+                sourcelog.write("downloads", "start.refused", id=chat_id, use=int(use))
+                raise ValueError(problem)
+            first.verified |= shared
             self._own_file = ""
-            self._items = {"chat": Item("chat", chat, self._folder("chat"))}
+            self._items = {"chat": first}
             if helper is not None:
-                self._items["summary"] = Item("summary", helper, self._folder("summary"))
+                self._items["summary"] = Item("summary", helper, self._folder("summary"), use=use)
             for item in self._items.values():
                 item.done = item.have()
             self._persist()
-            first = self._items["chat"]
             if not self._running and self._begin(first):  # the answer to this request already says "downloading"
                 self._launch(first)
+
+    def _record_what_is_there(self) -> None:
+        """Before a download puts a drafter or vision file into models/: an older install's model and the files beside it are recorded first (models_migrate.py), or the old
+        search would take the NEW file for the old model's own. Takes file locks, so it runs before the manager's lock. A failure is logged and the download goes on."""
+        try:
+            models_migrate.migrate(self._state.data_dir, self.server_env)
+        except (OSError, ValueError):
+            sourcelog.write("downloads", "migrate.failed")
+
+    def start_summary(self, summary_id: str) -> None:
+        """Fetch the ONE global summary model on its own (Models > Summary model > Get it; docs/plans/change-model.md 3.3). The chat model's record is kept as it is."""
+        helper = model_catalog.entry(summary_id)
+        if helper is None or helper.role != "summary":
+            raise ValueError("That is not the summary model.")
+        self._record_what_is_there()
+        with self._lock:
+            if self._busy():
+                raise DownloadBusy("A download is already in progress. Pause or cancel it first.")
+            if downloads_guard.switch_pending(self._state.data_dir):
+                raise DownloadBusy(downloads_guard.SWITCH_WORDS)
+            current = model_env.read_keys(self.server_env, ("SUMMARY_FILE",)).get("SUMMARY_FILE")
+            if current and (self.summary_dir / current).is_file():
+                raise ValueError("The summary model is already set up.")
+            item = Item("summary", helper, self._folder("summary"), use=True)
+            item.done = item.have()
+            problem, _ = downloads_guard.refusal(self._state.data_dir, self.server_env, item, self._ram(), self._free())
+            if problem is not None:
+                sourcelog.write("downloads", "start.refused", id=summary_id, use=1)
+                raise ValueError(problem)
+            kept = self._items.get("chat")
+            self._items = {"chat": kept, "summary": item} if kept is not None and kept.state == "done" else {"summary": item}
+            self._persist()
+            if not self._running and self._begin(item):
+                self._launch(item)
 
     def _busy(self) -> bool:
         """An item still owns the queue. A summary waiting behind a chat model that failed or was cancelled does not: it can never start."""
@@ -235,7 +294,7 @@ class DownloadManager:
         began = self._clock()
         try:
             offset = 0
-            for f in item.entry.files:
+            for f in item.files:
                 dest = item.folder / f.name
                 if not (f.name in item.verified and dest.is_file() and dest.stat().st_size == f.bytes):
                     self._fetch(
@@ -259,13 +318,21 @@ class DownloadManager:
             outcome, words = "failed", "The file could not be saved. Check that there is room on this computer."
         except Exception:  # a worker thread must never die silently with the page still showing "downloading"
             outcome, words = "failed", "Something went wrong with the download. Please try again."
+        if outcome == "done":
+            with self._lock:
+                if stop is not item.stop or stop.is_set():
+                    return
+                item.state, item.message, item.finalizing, item.done = "checking", WORDS["checking"], True, item.total
+            recorded = self._name_the_file(item)  # file locks are taken here, never while holding the manager's lock
+            if not recorded and not item.use:
+                outcome, words = "failed", "The model was downloaded, but Margin could not add it to its list. Try again."
         with self._lock:
+            item.finalizing = False
             if stop is not item.stop or stop.is_set():
                 return
             item.state, item.message = outcome, words
             if outcome == "done":
                 item.done = item.total
-                self._name_the_file(item)
             sourcelog.write("downloads", f"item.{outcome}", role=item.role, id=item.entry.id, seconds=self._clock() - began)
             self._persist()
 
@@ -287,6 +354,8 @@ class DownloadManager:
             item = self._pick(role, ("downloading", "checking", "queued") if role else ("downloading", "checking"))
             if item is None:
                 raise DownloadBusy("There is no download to pause.")
+            if item.finalizing:
+                raise DownloadBusy("The model is being saved. Try again in a moment.")
             item.stop.set()
             item.state, item.message = "paused", WORDS["paused"]
             sourcelog.write("downloads", "item.paused", role=item.role, id=item.entry.id, why="person")
@@ -321,6 +390,8 @@ class DownloadManager:
             item = self._pick(role, HOLDING, active_first=False)
             if item is None:
                 raise DownloadBusy("There is no download to cancel.")
+            if item.finalizing:
+                raise DownloadBusy("The model is being saved. Try again in a moment.")
             gone = [item]
             if item.role == "chat" and "summary" in self._items and self._items["summary"].state in HOLDING:
                 gone.append(self._items["summary"])
@@ -335,7 +406,7 @@ class DownloadManager:
             thread.join()  # the fetch has stopped touching the part before it is deleted
         if delete_part:
             for each in gone:
-                each.remove_files()
+                each.remove_files(downloads_guard.keep_names(self._state.data_dir, self.server_env, each))
 
     def skip(self) -> None:
         """Do without the summary helper for now. Its parts are kept (resume(\"summary\") picks it up later). Raises DownloadBusy if there is none to skip."""

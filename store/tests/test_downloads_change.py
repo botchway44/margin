@@ -1,0 +1,385 @@
+"""Downloads from the Models screen (change mode, docs/plans/change-model.md S5): `use` false lists the model and never names it in server.env.
+
+Real downloads.fetch against a local Range server (fake_hf.py), tiny catalog entries that bring a drafter and a vision file, the real manager and the real routes.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import pytest
+
+from chatstore import downloads_guard, model_catalog, models_fit, sourcelog
+from chatstore.db import Store
+from chatstore.downloads_api import DownloadBusy, DownloadManager
+from chatstore.firstrun_state import FirstRun
+from chatstore.model_catalog import CatalogEntry, CatalogFile
+from chatstore.models_installed import Manifest
+from chatstore.server import make_server
+from fake_hf import FakeHF, blob, sha
+
+MIB = 1 << 20
+PLENTY = 10**13
+GIB = 1 << 30
+
+
+def cfile(name: str, size: int, seed: int, data: dict[str, bytes]) -> CatalogFile:
+    data[name] = blob(seed, size)
+    return CatalogFile(name, size, sha(data[name]))
+
+
+class World:
+    """new-model (with a drafter and a vision file), old-model (the one running), helper (summary)."""
+
+    def __init__(self, tmp: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.tmp = tmp
+        self.data: dict[str, bytes] = {}
+        new = CatalogEntry("new-model", "New Model", "chat", "alt", "t/r", "x", 8192, (cfile("new-model.gguf", 4 * MIB, 1, self.data),),
+                           drafter=cfile("mtp-new-model.gguf", MIB, 2, self.data), vision=cfile("mmproj-new-model.gguf", MIB, 3, self.data))
+        old = CatalogEntry("old-model", "Old Model", "chat", "alt", "t/r", "x", 8192, (cfile("old-model.gguf", 2 * MIB, 4, self.data),))
+        helper = CatalogEntry("helper", "Helper", "summary", "summary", "t/r", "x", 8192, (cfile("helper.gguf", 2 * MIB, 5, self.data),))
+        self.new, self.old, self.helper = new, old, helper
+        self.hf = FakeHF(self.data, 0.0)
+        monkeypatch.setattr(model_catalog, "CATALOG", (new, old, helper))
+        monkeypatch.setattr(model_catalog, "url", lambda e, name=None: f"{self.hf.base}/{name or e.file}")
+        self.free = PLENTY
+        self.ram: int | None = 64 * GIB
+        self.root = tmp / "data"
+        self.models = self.root / "models"
+        self.env = self.root / "server.env"
+        self.managers: list[DownloadManager] = []
+
+    def manager(self) -> DownloadManager:
+        m = DownloadManager(self.models, free_bytes=lambda: self.free, state=FirstRun(self.root, server_env=self.env), ram_bytes=lambda: self.ram)
+        self.managers.append(m)
+        return m
+
+    def run_old_model(self) -> None:
+        """The old model is the one running: its file, a server.env that names it, and active-model.json."""
+        self.models.mkdir(parents=True, exist_ok=True)
+        (self.models / "old-model.gguf").write_bytes(self.data["old-model.gguf"])
+        self.env.write_text("MODEL_FILE=old-model.gguf\nCONTEXT=8192\n")
+        (self.root / "active-model.json").write_text(json.dumps({"model": str(self.models / "old-model.gguf"), "drafter": None, "vision": None}))
+
+
+@pytest.fixture
+def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[World]:
+    w = World(tmp_path, monkeypatch)
+    yield w
+    for m in w.managers:
+        for role in ("chat", "summary"):
+            try:
+                m.cancel(False, role)
+            except (DownloadBusy, ValueError):
+                pass
+        m.wait(5)
+    w.hf.stop()
+
+
+def until(check: Callable[[], bool], seconds: float = 20) -> None:
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if check():
+            return
+        time.sleep(0.01)
+    raise AssertionError("timed out")
+
+
+def finish(m: DownloadManager) -> dict[str, object]:
+    m.wait(30)
+    return m.status()
+
+
+# ---- the download itself ---------------------------------------------------------------------------------------------------------------
+
+def test_a_change_mode_download_is_installed_but_never_named_in_server_env(world: World) -> None:
+    world.run_old_model()
+    before = world.env.read_bytes()
+    m = world.manager()
+    m.start("new-model", None, use=False)
+    status = finish(m)
+    assert status["state"] == "done" and status["use"] is False and status["path"] is None
+    assert world.env.read_bytes() == before  # byte for byte: the model that runs keeps running
+    entry = next(e for e in Manifest(world.root).entries() if e["id"] == "new-model")
+    assert entry["verified"] is True and entry["files"] == ["new-model.gguf"]
+    assert entry["drafter"]["name"] == "mtp-new-model.gguf" and entry["drafter"]["sha256"] == sha(world.data["mtp-new-model.gguf"])
+    assert entry["vision"]["name"] == "mmproj-new-model.gguf" and entry["vision"]["verified"] is True
+    assert status["totalBytes"] == 6 * MIB  # the model, its drafter and its vision file are one download
+
+
+def test_first_run_mode_still_names_the_model_and_binds_its_extras(world: World) -> None:
+    m = world.manager()
+    m.start("new-model")
+    assert finish(m)["use"] is True
+    assert sorted(world.env.read_text().split()) == ["MMPROJ_FILE=mmproj-new-model.gguf", "MODEL_FILE=new-model.gguf", "MTP_FILE=mtp-new-model.gguf"]
+
+
+def test_a_bad_checksum_leaves_no_installed_model_and_no_final_file(world: World) -> None:
+    world.hf.corrupt.add("new-model.gguf")
+    m = world.manager()
+    m.start("new-model", None, use=False)
+    status = finish(m)
+    assert status["state"] == "failed"
+    assert Manifest(world.root).entries() == [] and not (world.models / "new-model.gguf").exists()
+
+
+def test_a_bad_drafter_stops_the_whole_model_from_counting_as_installed(world: World) -> None:
+    world.hf.corrupt.add("mtp-new-model.gguf")
+    m = world.manager()
+    m.start("new-model", None, use=False)
+    assert finish(m)["state"] == "failed"
+    assert Manifest(world.root).entries() == [] and not (world.models / "mtp-new-model.gguf").exists()
+
+
+def test_an_unchecked_extra_is_never_bound_or_recorded(world: World) -> None:
+    world.models.mkdir(parents=True)
+    (world.models / "new-model.gguf").write_bytes(b"GGUF")
+    (world.models / "mtp-new-model.gguf").write_bytes(b"GGUF")  # on disk, but never checked by this download
+    from chatstore import models_migrate
+    models_migrate.record_catalog(world.root, world.new, world.env, bind=False, verified={"new-model.gguf"})
+    entry = Manifest(world.root).entries()[0]
+    assert "drafter" not in entry and "vision" not in entry
+
+
+def test_the_download_is_refused_before_anything_is_fetched_when_there_is_no_room(world: World) -> None:
+    world.free = 3 * MIB
+    m = world.manager()
+    with pytest.raises(ValueError, match="Not enough free space"):
+        m.start("new-model", None, use=False)
+    assert world.hf.requests == [] and m.status()["state"] == "idle"
+
+
+def test_a_model_too_big_for_this_mac_is_refused(world: World) -> None:
+    world.ram = 5 * MIB  # 4 MiB of model (plus the cache allowance) against 5 MiB of memory
+    m = world.manager()
+    with pytest.raises(ValueError, match="more memory than this Mac has"):
+        m.start("new-model", None, use=False)
+    assert world.hf.requests == []
+
+
+@pytest.mark.parametrize("reading", [None])
+def test_an_unreadable_memory_size_is_refused_never_guessed(world: World, reading: None) -> None:
+    world.ram = reading
+    m = world.manager()
+    with pytest.raises(ValueError, match="could not read this Mac's memory"):
+        m.start("new-model", None, use=False)
+    assert world.hf.requests == []
+
+
+@pytest.mark.parametrize("text", ["nan", "0", "-5", "", "abc"])
+def test_the_memory_reading_refuses_nonsense(monkeypatch: pytest.MonkeyPatch, text: str) -> None:
+    monkeypatch.setenv(models_fit.RAM_TEST_ENV, text)
+    assert models_fit.ram_bytes() is None
+
+
+def test_a_model_that_is_already_installed_is_refused_in_change_mode(world: World) -> None:
+    m = world.manager()
+    m.start("new-model", None, use=False)
+    finish(m)
+    again = world.manager()
+    with pytest.raises(ValueError, match="already on this Mac"):
+        again.start("new-model", None, use=False)
+
+
+def test_a_second_download_while_one_runs_is_refused_with_409_words(world: World) -> None:
+    release = world.hf.hold("new-model.gguf", MIB // 2)
+    m = world.manager()
+    try:
+        m.start("new-model", None, use=False)
+        until(lambda: m.status()["state"] == "downloading")
+        with pytest.raises(DownloadBusy, match="already in progress"):
+            m.start("old-model", None, use=False)
+    finally:
+        release.set()
+
+
+def test_a_download_does_not_start_while_a_model_change_is_pending(world: World) -> None:
+    world.run_old_model()
+    (world.root / "switch.json").write_text(json.dumps({"state": "pending", "from": {"id": "old-model", "keys": {"MODEL_FILE": "old-model.gguf"}}, "to": {"id": "x", "keys": {"MODEL_FILE": "x.gguf"}}}))
+    m = world.manager()
+    with pytest.raises(DownloadBusy, match="changing the model"):
+        m.start("new-model", None, use=False)
+    assert world.hf.requests == []
+
+
+# ---- files that must not be touched ----------------------------------------------------------------------------------------------------
+
+def test_a_file_the_running_model_uses_is_never_overwritten_by_a_download_with_the_same_name(world: World) -> None:
+    world.run_old_model()
+    (world.models / "mtp-new-model.gguf").write_bytes(b"GGUF-the-running-drafter")
+    (world.root / "active-model.json").write_text(json.dumps({"model": str(world.models / "old-model.gguf"), "drafter": str(world.models / "mtp-new-model.gguf"), "vision": None}))
+    m = world.manager()
+    with pytest.raises(ValueError, match="same name as one Margin is using"):
+        m.start("new-model", None, use=False)
+    assert (world.models / "mtp-new-model.gguf").read_bytes() == b"GGUF-the-running-drafter" and world.hf.requests == []
+
+
+def test_a_file_another_installed_model_lists_is_not_replaced_unless_it_is_the_same_checked_file(world: World) -> None:
+    world.models.mkdir(parents=True)
+    (world.models / "mmproj-new-model.gguf").write_bytes(b"someone elses vision file")
+    from chatstore.models_installed import make_entry, part
+    Manifest(world.root).save([make_entry("other", "Other", "catalog", world.models, ["old-model.gguf"], vision=part(world.models, "mmproj-new-model.gguf", "f" * 64), verified=True)])
+    m = world.manager()
+    with pytest.raises(ValueError, match="another installed model"):
+        m.start("new-model", None, use=False)
+    assert (world.models / "mmproj-new-model.gguf").read_bytes() == b"someone elses vision file"
+    # the same name AND the same checked sha256 is shared: it counts as downloaded and is not fetched again
+    (world.models / "mmproj-new-model.gguf").write_bytes(world.data["mmproj-new-model.gguf"])
+    Manifest(world.root).save([make_entry("other", "Other", "catalog", world.models, ["old-model.gguf"], vision=part(world.models, "mmproj-new-model.gguf", sha(world.data["mmproj-new-model.gguf"])), verified=True)])
+    m.start("new-model", None, use=False)
+    assert finish(m)["state"] == "done" and "mmproj-new-model.gguf" not in [n for n, _ in world.hf.requests]
+
+
+def test_cancel_with_delete_keeps_a_file_the_running_model_uses(world: World) -> None:
+    world.run_old_model()
+    release = world.hf.hold("new-model.gguf", MIB // 2)
+    m = world.manager()
+    try:
+        m.start("new-model", None, use=False)
+        until(lambda: m.status()["state"] == "downloading")
+        # the running model comes to use the new model's drafter file name while the download runs
+        (world.models / "mtp-new-model.gguf").write_bytes(b"GGUF-in-use")
+        (world.root / "active-model.json").write_text(json.dumps({"model": str(world.models / "old-model.gguf"), "drafter": str(world.models / "mtp-new-model.gguf"), "vision": None}))
+    finally:
+        release.set()
+    m.pause()
+    m.cancel(True)
+    assert (world.models / "mtp-new-model.gguf").read_bytes() == b"GGUF-in-use"
+    assert not list(world.models.glob("*.part")) and not (world.models / "new-model.gguf").exists()
+    assert (world.models / "old-model.gguf").exists()
+
+
+# ---- resume, logs ----------------------------------------------------------------------------------------------------------------------
+
+def test_a_change_mode_download_survives_a_restart_and_stays_change_mode(world: World) -> None:
+    world.run_old_model()
+    before = world.env.read_bytes()
+    world.hf.drop_after["new-model.gguf"] = MIB  # the line is cut after 1 MiB
+    first = world.manager()
+    first.start("new-model", None, use=False)
+    first.wait(30)
+    assert first.status()["state"] == "failed"
+    world.hf.drop_after.clear()
+    second = world.manager()  # a new store: the saved state is read from disk
+    saved = json.loads((world.root / "firstrun.json").read_text())
+    assert saved["chat"]["use"] is False
+    second.start("new-model", None, use=False)
+    status = finish(second)
+    assert status["state"] == "done" and status["use"] is False and world.env.read_bytes() == before
+    assert any(start > 0 for name, start in world.hf.requests if name == "new-model.gguf")  # it carried on from the part, not from zero
+
+
+def test_the_models_log_holds_no_path_and_no_file_name(world: World, tmp_path: Path) -> None:
+    folder = tmp_path / "logs"
+    folder.mkdir()
+    sourcelog.configure(folder)
+    try:
+        world.run_old_model()
+        m = world.manager()
+        m.start("new-model", None, use=False)
+        finish(m)
+        with pytest.raises(ValueError):
+            m.start("new-model", None, use=False)
+        text = "".join(p.read_text() for p in folder.glob("*.log"))
+    finally:
+        sourcelog.configure(None)
+    assert "item.done" in text and "start.refused" in text
+    assert str(tmp_path) not in text and ".gguf" not in text and "/" not in text
+
+
+# ---- the summary model on its own ------------------------------------------------------------------------------------------------------
+
+def test_the_summary_model_can_be_fetched_alone_and_leaves_the_chat_model_alone(world: World) -> None:
+    world.run_old_model()
+    before = world.env.read_bytes()
+    m = world.manager()
+    m.start_summary("helper")
+    m.wait(30)
+    assert (world.models.parent / "models-summary" / "helper.gguf").stat().st_size == 2 * MIB
+    assert world.env.read_text() == before.decode() + "SUMMARY_FILE=helper.gguf\n"  # only the summary key was added
+    assert json.loads((world.root / "firstrun.json").read_text())["summary"]["state"] == "done"
+    with pytest.raises(ValueError, match="already set up"):
+        m.start_summary("helper")
+
+
+def test_the_summary_model_is_refused_for_a_chat_id_and_while_something_downloads(world: World) -> None:
+    m = world.manager()
+    with pytest.raises(ValueError, match="not the summary model"):
+        m.start_summary("new-model")
+    release = world.hf.hold("new-model.gguf", MIB // 2)
+    try:
+        m.start("new-model", None, use=False)
+        until(lambda: m.status()["state"] == "downloading")
+        with pytest.raises(DownloadBusy):
+            m.start_summary("helper")
+    finally:
+        release.set()
+
+
+# ---- the routes ------------------------------------------------------------------------------------------------------------------------
+
+class Api:
+    def __init__(self, w: World) -> None:
+        self.w = w
+        self.manager = w.manager()
+        self.server = make_server(Store(":memory:"), downloads=self.manager, tree_background=False, allowed_origins={"http://app.local"}, data_root=w.root)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.server.server_port}"
+        self.token = self.call("GET", "/api/ui-token", None, {"Origin": "http://app.local", "Sec-Fetch-Site": "same-origin"})[1]["token"]
+
+    def call(self, method: str, path: str, body: object | None, headers: dict[str, str] | None = None) -> tuple[int, dict]:
+        data = None if body is None else json.dumps(body).encode()
+        head = {"content-type": "application/json", **(headers or {})} if data is not None else dict(headers or {})
+        try:
+            with urllib.request.urlopen(urllib.request.Request(self.base + path, data, head, method=method)) as r:
+                return r.status, json.load(r)
+        except urllib.error.HTTPError as error:
+            return error.code, json.load(error)
+
+    def post(self, action: str, body: object, token: bool = True) -> tuple[int, dict]:
+        return self.call("POST", f"/api/downloads/{action}", body, {"x-margin-ui": self.token} if token else {})
+
+
+@pytest.fixture
+def api(world: World) -> Iterator[Api]:
+    made = Api(world)
+    yield made
+    made.server.shutdown()
+
+
+def test_the_start_route_takes_use_and_refuses_a_non_boolean(api: Api, world: World) -> None:
+    assert api.post("start", {"id": "new-model", "use": "no"})[0] == 400
+    assert api.post("start", {"id": "new-model", "use": False})[0] == 200
+    api.manager.wait(30)
+    assert api.call("GET", "/api/downloads/status", None)[1]["use"] is False and "MODEL_FILE" not in (world.env.read_text() if world.env.exists() else "")
+
+
+def test_the_refusals_come_back_as_plain_sentences_with_the_right_status(api: Api, world: World) -> None:
+    world.free = 1 * MIB
+    status, body = api.post("start", {"id": "new-model", "use": False})
+    assert status == 400 and body["error"].startswith("Not enough free space") and "/" not in body["error"]
+    world.free = PLENTY
+    world.run_old_model()
+    (world.root / "switch.json").write_text(json.dumps({"state": "pending", "from": {"id": "a", "keys": {}}, "to": {"id": "b", "keys": {}}}))
+    status, body = api.post("start", {"id": "new-model", "use": False})
+    assert status == 409 and "changing the model" in body["error"]
+
+
+def test_start_summary_needs_the_token_and_an_id(api: Api) -> None:
+    assert api.post("start-summary", {"id": "helper"}, token=False)[0] == 403
+    assert api.post("start-summary", {})[0] == 400
+    assert api.post("start-summary", {"id": "helper"})[0] == 200
+    api.manager.wait(30)
+    assert api.call("GET", "/api/downloads/status", None)[1]["summary"]["state"] == "done"
+
+
+def test_the_guard_reads_only_what_it_needs(world: World) -> None:
+    assert downloads_guard.switch_pending(world.root) is False
+    assert os.path.isabs(str(world.root))

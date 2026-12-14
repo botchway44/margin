@@ -43,29 +43,6 @@ def _downloading(manager: DownloadManager | None, ident: object) -> bool:
     return isinstance(chat, dict) and chat.get("id") == ident and chat.get("state") in ("queued", "downloading", "paused", "checking")
 
 
-def _switch_keys(data_dir: Path) -> tuple[set[str], list[str]]:
-    """The ids and file names of a switch that is still pending (switch.json, written by the model switch): the model it started from AND the one it goes to.
-    A failed switch puts the old file names back, so the old model must still be there until the switch has ended. Nothing pending gives nothing."""
-    try:
-        raw = json.loads((data_dir / "switch.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return set(), []
-    if not isinstance(raw, dict) or raw.get("state") != "pending":
-        return set(), []
-    ids: set[str] = set()
-    files: list[str] = []
-    for side in ("from", "to"):
-        part = raw.get(side)
-        if not isinstance(part, dict):
-            continue
-        if isinstance(part.get("id"), str):
-            ids.add(part["id"])
-        keys = part.get("keys")
-        if isinstance(keys, dict):
-            files.extend(v for v in keys.values() if isinstance(v, str) and v)
-    return ids, files
-
-
 def _refusal(data_dir: Path, server_env: Path, entry: Entry, models: Path) -> str | None:
     """Why this model must stay, or None. A file is compared in every form it can be named in (models_protect.py), and ANY file of the entry that is protected stops the delete."""
     if models_protect.record_unreadable(data_dir):
@@ -78,7 +55,7 @@ def _refusal(data_dir: Path, server_env: Path, entry: Entry, models: Path) -> st
     upcoming = models_protect.next_keys(server_env, models)
     if models_protect.uses(models, entry, upcoming):
         return NEXT_WORDS
-    ids, files = _switch_keys(data_dir)
+    ids, files = models_protect.pending_switch(data_dir)
     if entry["id"] in ids or models_protect.uses(models, entry, frozenset().union(*(models_protect.keys_of(models, f) for f in files))):
         return SWITCH_WORDS
     return None
