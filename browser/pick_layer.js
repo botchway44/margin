@@ -75,24 +75,50 @@ function (action, arg) {
 		return { left: r.left + window.scrollX, top: r.top + window.scrollY, right: r.right + window.scrollX, bottom: r.bottom + window.scrollY };
 	}
 
-	// ---- what a person can SEE. Best effort, said plainly in docs/SECURITY.md: the checks below catch the cheap tricks; low-contrast colours, text drawn into pictures
-	// or canvases, and words covered by something outside the part of the page that is on screen are NOT caught.
+	// ---- what a person can SEE. Best effort, said plainly in docs/SECURITY.md ("What this does NOT catch"): the checks below catch the cheap tricks and are the
+	// LAST line of defence but one: the words are shown in the pick bar before the card is made, shown in full on the card in the chat, fenced and untrusted.
 
 	function tagOf(el) {
 		return String(el.tagName || '').toUpperCase();
 	}
 
-	/** A computed colour as { r, g, b, a } (rgb, rgba, color(srgb ...), transparent), or null when it cannot be read. */
+	var colorCtx = null;
+	var colorMemo = Object.create(null);
+
+	/** Any CSS colour (rgb, hsl, lab, oklch, color(display-p3 ...), keywords) as sRGB { r, g, b, a } through a 1x1 canvas; null when it cannot be read. */
 	function parseColor(str) {
-		str = String(str || '').trim().toLowerCase();
+		str = String(str || '').trim();
 
-		if (str === 'transparent') return { a: 0, b: 0, g: 0, r: 0 };
-		var m = /^rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)\s*(?:[,/]\s*([\d.]+)(%?))?\s*\)$/.exec(str);
+		if (!str) return null;
+		if (str in colorMemo) return colorMemo[str];
+		var out = null;
 
-		if (m) return { a: m[4] === undefined ? 1 : (m[5] ? Number(m[4]) / 100 : Number(m[4])), b: Number(m[3]), g: Number(m[2]), r: Number(m[1]) };
-		m = /^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*(?:\/\s*([\d.]+)(%?))?\s*\)$/.exec(str);
+		try {
+			if (!colorCtx) colorCtx = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+			colorCtx.clearRect(0, 0, 1, 1);
+			colorCtx.fillStyle = '#010203';
+			colorCtx.fillStyle = str;
 
-		return m ? { a: m[4] === undefined ? 1 : (m[5] ? Number(m[4]) / 100 : Number(m[4])), b: Number(m[3]) * 255, g: Number(m[2]) * 255, r: Number(m[1]) * 255 } : null;
+			// a colour the canvas cannot read leaves the sentinel behind
+			if (colorCtx.fillStyle !== '#010203' || /^(#010203|rgb\(1,\s*2,\s*3\))$/i.test(str)) {
+				colorCtx.fillRect(0, 0, 1, 1);
+				var d = colorCtx.getImageData(0, 0, 1, 1).data;
+
+				out = { a: d[3] / 255, b: d[2], g: d[1], r: d[0] };
+			}
+		} catch (e) {
+			out = null;
+		}
+
+		colorMemo[str] = out;
+
+		return out;
+	}
+
+	function px(v) {
+		var n = parseFloat(v);
+
+		return isFinite(n) ? n : 0;
 	}
 
 	function intersect(a, b) {
@@ -105,30 +131,88 @@ function (action, arg) {
 		return { bottom: Math.max(t, bo), left: l, right: Math.max(l, r), top: t };
 	}
 
-	/** `clip-path: inset(...)` that leaves nothing (top + bottom, or left + right, cover the box). */
-	function insetHidesAll(clipPath, rect) {
-		var m = /^inset\(\s*([^)]*?)\s*(?:round[^)]*)?\)$/.exec(String(clipPath).trim());
+	/** `clip-path` shapes that leave nothing: an inset that covers the box, a circle or ellipse of no radius, a polygon with no area. */
+	function clipPathHidesAll(cp, rect) {
+		cp = String(cp || '').trim();
 
-		if (!m) return false;
-		var v = m[1].split(/\s+/).filter(Boolean);
+		if (!cp || cp === 'none') return false;
+		var m = /^inset\(\s*([^)]*?)\s*(?:round[^)]*)?\)$/.exec(cp);
 
-		if (!v.length || v.length > 4) return false;
-		var amount = function (x, whole) {
-			var n = parseFloat(x);
+		if (m) {
+			var v = m[1].split(/\s+/).filter(Boolean);
 
-			if (!isFinite(n)) return 0;
+			if (!v.length || v.length > 4) return false;
+			var amount = function (x, whole) {
+				var n = parseFloat(x);
 
-			return /%$/.test(x) ? whole * n / 100 : n;
-		};
-		var top = amount(v[0], rect.height);
-		var right = amount(v[1] || v[0], rect.width);
-		var bottom = amount(v[2] || v[0], rect.height);
-		var left = amount(v[3] || v[1] || v[0], rect.width);
+				if (!isFinite(n)) return 0;
 
-		return top + bottom >= rect.height || left + right >= rect.width;
+				return /%$/.test(x) ? whole * n / 100 : n;
+			};
+			var top = amount(v[0], rect.height);
+			var right = amount(v[1] || v[0], rect.width);
+			var bottom = amount(v[2] || v[0], rect.height);
+			var left = amount(v[3] || v[1] || v[0], rect.width);
+
+			return top + bottom >= rect.height || left + right >= rect.width;
+		}
+
+		m = /^(?:circle|ellipse)\(\s*([^)]*)\)/.exec(cp);
+
+		if (m) {
+			var radii = m[1].split(/\s+at\s+/)[0].trim().split(/\s+/).filter(Boolean);
+
+			return radii.length > 0 && radii.every(function (x) { return isFinite(parseFloat(x)) && Math.abs(parseFloat(x)) <= 0.5; });
+		}
+
+		m = /^polygon\(\s*(?:(?:nonzero|evenodd)\s*,\s*)?([^)]*)\)/.exec(cp);
+
+		if (m) {
+			var pts = m[1].split(',').map(function (p) {
+				var xy = p.trim().split(/\s+/);
+				var at = function (x, whole) { return /%$/.test(x) ? whole * parseFloat(x) / 100 : parseFloat(x); };
+
+				return [at(xy[0], rect.width), at(xy[1], rect.height)];
+			});
+			var area = 0;
+
+			for (var i = 0; i < pts.length; i++) {
+				var a = pts[i];
+				var b = pts[(i + 1) % pts.length];
+
+				area += a[0] * b[1] - b[0] * a[1];
+			}
+
+			return !isFinite(area) || Math.abs(area / 2) < 1;
+		}
+
+		return false;
+	}
+
+	/** `clip: rect(t r b l)`: the box that stays visible, in the page, or null when the property is not a rect. */
+	function clipRect(cs, r) {
+		var m = /^rect\(\s*([^)]*)\)$/.exec(String(cs.clip || '').trim());
+
+		if (!m) return null;
+		var v = m[1].split(/[\s,]+/).filter(Boolean).map(function (x) { return x === 'auto' ? NaN : parseFloat(x); });
+
+		if (v.length !== 4) return null;
+
+		return { bottom: isNaN(v[2]) ? r.bottom : r.top + v[2], left: isNaN(v[3]) ? r.left : r.left + v[3], right: isNaN(v[1]) ? r.right : r.left + v[1], top: isNaN(v[0]) ? r.top : r.top + v[0] };
 	}
 
 	var darkScheme = false;
+
+	/** Whether an element makes a layer of its own (it paints above ordinary in-flow content, in z-index order). */
+	function layered(cs) {
+		return cs.position !== 'static' || cs.zIndex !== 'auto' || cs.transform !== 'none' || Number(cs.opacity) < 1 || (cs.filter && cs.filter !== 'none') || (cs.backdropFilter && cs.backdropFilter !== 'none') || cs.isolation === 'isolate' || cs.mixBlendMode !== 'normal';
+	}
+
+	function zOf(cs) {
+		var z = parseInt(cs.zIndex, 10);
+
+		return isNaN(z) ? 0 : z;
+	}
 
 	/**
 	 * The look of one ELEMENT given its parent's: null when the element and everything in it is something a person cannot see; otherwise the state its children
@@ -144,21 +228,38 @@ function (action, arg) {
 
 		if (f) op *= f[2] ? Number(f[1]) / 100 : Number(f[1]);
 		if (op < 0.1) return null;
+		var blur = /blur\(\s*([\d.]+)px\s*\)/.exec(cs.filter || '');
+
+		if (blur && Number(blur[1]) >= 6) return null;
 		var tag = tagOf(el);
-		var edge = tag === 'BODY' || tag === 'HTML'; // the viewport takes the page's overflow: these are never clipping boxes
+		var edge = tag === 'BODY' || tag === 'HTML';
+		var clip = parent.clip;
 		var r = null;
 
-		if (!edge && cs.display !== 'contents') {
+		if (edge) {
+			// the viewport takes the page's overflow: an unscrollable axis shows only what is in the window
+			var hx = cs.overflowX === 'hidden' || cs.overflowX === 'clip';
+			var hy = cs.overflowY === 'hidden' || cs.overflowY === 'clip';
+
+			if (hx || hy) clip = intersect(clip, { bottom: hy ? window.innerHeight : Infinity, left: hx ? 0 : -Infinity, right: hx ? window.innerWidth : Infinity, top: hy ? 0 : -Infinity });
+		} else if (cs.display !== 'contents') {
 			r = el.getBoundingClientRect();
 
 			// a "screen-reader only" box: 1px or less and clipped
 			if ((r.width <= 1 || r.height <= 1) && (cs.overflow !== 'visible' || (cs.clip && cs.clip !== 'auto') || (cs.clipPath && cs.clipPath !== 'none'))) return null;
-			if (cs.clipPath && cs.clipPath !== 'none' && insetHidesAll(cs.clipPath, r)) return null;
+			if (clipPathHidesAll(cs.clipPath, r)) return null;
+			var cr = clipRect(cs, r);
+
+			if (cr) {
+				if (cr.right - cr.left <= 1 || cr.bottom - cr.top <= 1) return null;
+				clip = intersect(cs.position === 'fixed' ? null : clip, cr);
+			}
+
+			// a fixed box is only ever where the window is
+			if (cs.position === 'fixed') clip = intersect(cr ? clip : null, { bottom: window.innerHeight, left: 0, right: window.innerWidth, top: 0 });
+			if ((cs.overflowX !== 'visible' || cs.overflowY !== 'visible') && !(el instanceof SVGElement)) clip = intersect(clip, { bottom: r.bottom, left: r.left, right: r.right, top: r.top });
 		}
 
-		var clip = cs.position === 'fixed' ? null : parent.clip;
-
-		if (r && (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') && !(el instanceof SVGElement)) clip = intersect(clip, { bottom: r.bottom, left: r.left, right: r.right, top: r.top });
 		var bg = parent.bg;
 		var bgc = parseColor(cs.backgroundColor);
 
@@ -186,136 +287,296 @@ function (action, arg) {
 		return st;
 	}
 
-	/** Whether the words of this text piece are drawn so that a person could read them (its element's colour, size and background). */
+	/** Whether the words of this text piece are drawn so that a person could read them: its ink, its size, its spacing and the background it sits on. */
 	function pieceReadable(parent, st) {
 		var cs = st.cs;
 
 		if (!cs) return true;
-		if (parseFloat(cs.fontSize) < 4 && !(parent instanceof SVGElement)) return false;
 		var svg = parent instanceof SVGElement;
-		var gradient = /text/.test(cs.webkitBackgroundClip || cs.backgroundClip || '');
-		var ink = svg ? (cs.fill === 'none' ? { a: 0 } : parseColor(cs.fill)) : parseColor(cs.color);
-		var fill = svg ? null : parseColor(cs.getPropertyValue('-webkit-text-fill-color'));
+		var size = parseFloat(cs.fontSize);
 
-		if (!gradient && ink && ink.a * st.op < 0.1) return false;
-		if (!gradient && fill && fill.a < 0.1) return false;
+		if (size < 4 && !svg) return false;
+		if (px(cs.letterSpacing) < -0.5 * (size || 16)) return false;
+		if (/text/.test(cs.webkitBackgroundClip || cs.backgroundClip || '')) return true; // gradient text: the ink is the background
+		var ink;
+
+		if (svg) {
+			if (cs.fill === 'none') return false;
+			if (/^url\(/.test(cs.fill)) return true;
+			ink = parseColor(cs.fill);
+		} else {
+			ink = parseColor(cs.getPropertyValue('-webkit-text-fill-color') || cs.color); // the fill is what is drawn; it follows `color` unless it was set
+		}
+
+		if (!ink) return false; // a colour that cannot be read is not trusted
+		if (ink.a * st.op < 0.1) return false;
 		var paper = st.bg === 'unknown' ? null : st.bg || (darkScheme ? null : { b: 255, g: 255, r: 255 });
 
-		if (!gradient && paper && ink && ink.a >= 0.1 && Math.abs(ink.r - paper.r) + Math.abs(ink.g - paper.g) + Math.abs(ink.b - paper.b) < 24) return false;
+		if (paper && Math.abs(ink.r - paper.r) + Math.abs(ink.g - paper.g) + Math.abs(ink.b - paper.b) < 24) return false;
 
 		return true;
 	}
 
-	/** The part of a text piece that is drawn: the first of its boxes that is on the page, inside every clipping ancestor and not absurdly far to the right; null if none. */
-	function pieceBox(node, st) {
+	/**
+	 * EVERY box of a text run (one for each line) must be drawn: on the page, inside every clipping ancestor, big enough to read and not absurdly far to the right.
+	 * Gives the boxes, or null when any one of them fails (the run is dropped whole: words that are only partly shown are not sent).
+	 */
+	function pieceRects(node, st) {
 		var range = document.createRange();
 
 		range.selectNodeContents(node);
 		var rects = range.getClientRects();
 		var far = Math.max(4 * window.innerWidth, 5000);
+		var out = [];
 
-		for (var i = 0; i < rects.length; i++) {
+		for (var i = 0; i < rects.length && i < 400; i++) {
 			var r = rects[i];
 
 			if (r.width <= 0 && r.height <= 0) continue;
+			if (r.width < 1) {
+				if (r.height < 4) return null;
+				continue; // a collapsed space at a line break
+			}
+
+			if (r.height < 4) return null;
 			var d = docRect(r);
 
-			if (d.right <= 0 || d.bottom <= 0 || d.left > far) continue;
+			if (d.right <= 0 || d.bottom <= 0 || d.left > far) return null;
 
 			if (st.clip) {
 				var x = intersect(st.clip, r);
-				var w = x.right - x.left;
-				var h = x.bottom - x.top;
 
-				if (w < 4 || h < 4 || (w * h) / Math.max(1, r.width * r.height) < 0.25) continue;
+				if ((x.right - x.left) * (x.bottom - x.top) / Math.max(1, r.width * r.height) < 0.9) return null;
 			}
 
-			return r;
+			out.push(r);
 		}
 
-		return null;
+		return out.length ? out : null;
 	}
 
-	function containsComposed(el, node) {
-		for (var n = node; n; n = n.parentNode && n.parentNode.nodeType === 11 && n.parentNode.host ? n.parentNode.host : n.parentNode) if (n === el) return true;
+	// ---- covered words. Nothing in the page is touched: the stacking order is worked out from computed styles, so no page code (a style observer, a custom
+	// element) can run in the middle of a read and no page rule can switch the check off.
 
-		return false;
+	var scope = null;
+	var SCAN_CAP = 400000;
+
+	function opaque(c) {
+		return Boolean(c) && c.a >= 0.8;
 	}
 
-	/** Something that paints over what is under it: an opaque background, a picture, a replaced element, generated content or words of its own. */
-	function paintsOver(el) {
-		var cs = getComputedStyle(el);
+	function whole(r) {
+		return { bottom: r.bottom, left: r.left, right: r.right, top: r.top };
+	}
 
-		if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.1) return false;
-		var tag = tagOf(el);
-
-		if (tag === 'IMG' || tag === 'VIDEO' || tag === 'CANVAS' || tag === 'SVG' || tag === 'IFRAME' || tag === 'OBJECT' || tag === 'EMBED' || tag === 'PICTURE') return true;
+	/** The parts of the page this box paints over with something opaque (its background, borders, inset shadow, a ring from a big outline or shadow). */
+	function paintRegions(cs, r) {
+		var out = [];
 		var bg = parseColor(cs.backgroundColor);
 
-		if ((bg && bg.a >= 0.5) || (cs.backgroundImage && cs.backgroundImage !== 'none')) return true;
+		if (!bg || bg.a >= 0.8 || (cs.backgroundImage && cs.backgroundImage !== 'none') || (cs.backdropFilter && cs.backdropFilter !== 'none') || (cs.webkitBackdropFilter && cs.webkitBackdropFilter !== 'none')) out.push(whole(r));
 
-		for (var k = 0; k < 2; k++) {
-			var c = getComputedStyle(el, k ? '::after' : '::before').content;
+		['Top', 'Right', 'Bottom', 'Left'].forEach(function (side) {
+			var w = px(cs['border' + side + 'Width']);
+			var style = cs['border' + side + 'Style'];
 
-			if (c && c !== 'none' && c !== 'normal' && c !== '""' && c !== "''") return true;
+			if (w <= 0 || style === 'none' || style === 'hidden' || !opaque(parseColor(cs['border' + side + 'Color']))) return;
+			var strip = whole(r);
+
+			if (side === 'Top') strip.bottom = r.top + w;
+			else if (side === 'Bottom') strip.top = r.bottom - w;
+			else if (side === 'Left') strip.right = r.left + w;
+			else strip.left = r.right - w;
+			out.push(strip);
+		});
+
+		var shadows = String(cs.boxShadow || '');
+
+		if (shadows && shadows !== 'none') {
+			shadows.split(/,(?![^(]*\))/).forEach(function (item) {
+				var inset = /\binset\b/.test(item);
+				var nums = (item.match(/-?[\d.]+px/g) || []).map(parseFloat);
+				var colour = parseColor(item.replace(/\binset\b/g, '').replace(/-?[\d.]+px/g, '').trim());
+				var blurPx = nums[2] || 0;
+				var spread = nums[3] || 0;
+
+				if (!opaque(colour)) return;
+
+				if (inset) {
+					if (spread + blurPx / 2 >= Math.min(r.right - r.left, r.bottom - r.top) / 2) out.push(whole(r));
+				} else if (spread > 0) {
+					var e = spread + Math.max(Math.abs(nums[0] || 0), Math.abs(nums[1] || 0));
+
+					out.push({ bottom: r.bottom + e, hole: whole(r), left: r.left - e, right: r.right + e, top: r.top - e });
+				}
+			});
 		}
 
-		for (var n = el.firstChild, i = 0; n && i < 20; n = n.nextSibling, i++) {
-			if (n.nodeType === 3 && n.nodeValue.trim()) {
-				var fill = parseColor(cs.color);
+		if (cs.outlineStyle !== 'none' && px(cs.outlineWidth) > 0 && opaque(parseColor(cs.outlineColor))) {
+			var o = px(cs.outlineWidth) + px(cs.outlineOffset);
 
-				return !fill || fill.a >= 0.1;
+			out.push({ bottom: r.bottom + o, hole: whole(r), left: r.left - o, right: r.right + o, top: r.top - o });
+		}
+
+		return out;
+	}
+
+	/** Every box on the screen that paints over something, found once for a read (light DOM and open shadow roots). Unreadable parts make the whole read fail closed. */
+	function scanPainters() {
+		var out = [];
+		var count = 0;
+		var vw = window.innerWidth;
+		var vh = window.innerHeight;
+		var vp = { bottom: vh, left: 0, right: vw, top: 0 };
+
+		function visit(root, depth) {
+			var els = root.querySelectorAll('*');
+
+			for (var i = 0; i < els.length; i++) {
+				if (++count > SCAN_CAP) {
+					scope.unverified = true;
+
+					return;
+				}
+
+				var el = els[i];
+
+				if (el.shadowRoot && depth < 6) visit(el.shadowRoot, depth + 1);
+				if (el === host) continue;
+				var r = el.getBoundingClientRect();
+				var cs = null;
+
+				// a box far off screen paints nothing on screen, unless a big outline or shadow reaches (those are rare: look only when it is near)
+				if (r.right < -400 || r.bottom < -400 || r.left > vw + 400 || r.top > vh + 400) continue;
+				cs = getComputedStyle(el);
+				if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.1) continue;
+				var own = tagOf(el) === 'IMG' || tagOf(el) === 'VIDEO' || tagOf(el) === 'CANVAS' || tagOf(el) === 'IFRAME' || tagOf(el) === 'OBJECT' || tagOf(el) === 'EMBED' ? [whole(r)] : paintRegions(cs, r);
+
+				if (own.length) out.push({ el: el, pseudo: null, ph: NaN, pw: NaN, regions: own, ppos: layered(cs), z: zOf(cs) });
+
+				['::before', '::after'].forEach(function (k) {
+					var pcs = getComputedStyle(el, k);
+					var c = pcs.content;
+
+					if (!c || c === 'none' || c === 'normal' || (pcs.position !== 'absolute' && pcs.position !== 'fixed')) return;
+					var regs = paintRegions(pcs, pcs.position === 'fixed' ? vp : r);
+
+					if (regs.length) out.push({ el: el, ph: px(pcs.height) || NaN, pseudo: k === '::after' ? 'after' : 'before', pw: px(pcs.width) || NaN, regions: regs, ppos: true, z: zOf(pcs) });
+				});
+			}
+		}
+
+		visit(document, 0);
+
+		return out;
+	}
+
+	function inRegion(g, x, y) {
+		if (x < g.left || x > g.right || y < g.top || y > g.bottom) return false;
+		var h = g.hole;
+
+		return !(h && x > h.left && x < h.right && y > h.top && y < h.bottom);
+	}
+
+	/** The outermost layered element from `el` up to (not including) `stop`: where this branch sits among the layers of the common ancestor. */
+	function layerOf(el, stop) {
+		var found = null;
+
+		for (var n = el, i = 0; n && n !== stop && n.nodeType === 1 && i < 80; n = parentOf(n), i++) {
+			var cs = getComputedStyle(n);
+
+			if (layered(cs)) found = { el: n, z: zOf(cs) };
+		}
+
+		return found;
+	}
+
+	/** Whether painter `p` is drawn above this text (CSS painting order: layers above in-flow content, then by z-index, then by tree order). */
+	function paintsAbove(p, node, ancestors) {
+		var textEl = node.parentElement;
+		var common = p.el;
+
+		if (!p.pseudo) {
+			for (var up = p.el; up && !ancestors.has(up); up = parentOf(up)) common = parentOf(up);
+
+			if (ancestors.has(p.el)) return false; // its own background is under its own words
+			common = common && ancestors.has(common) ? common : null;
+		}
+
+		if (!common) return true; // no common ancestor that can be found (another tree): fail closed
+		var tl = layerOf(textEl, common);
+		var pl = p.pseudo ? { el: null, z: p.z } : layerOf(p.el, common);
+
+		if (!pl) return false;
+		if (!tl) return pl.z >= 0;
+		if (pl.z !== tl.z) return pl.z > tl.z;
+		if (p.pseudo) return p.pseudo === 'after';
+
+		return (tl.el.compareDocumentPosition(pl.el) & 4) !== 0;
+	}
+
+	/** Whether something is painted over this text run: sampled at five places in each box that is on the screen. */
+	function runCovered(node, rects) {
+		var vw = window.innerWidth;
+		var vh = window.innerHeight;
+		var ancestors = null;
+
+		for (var i = 0; i < rects.length && i < 60; i++) {
+			var r = rects[i];
+			var l = Math.max(0, r.left);
+			var rr = Math.min(vw - 1, r.right);
+			var t = Math.max(0, r.top);
+			var b = Math.min(vh - 1, r.bottom);
+
+			if (rr <= l || b <= t) continue; // not on the screen: it cannot be tested
+			if (scope.unverified) return true;
+			if (!scope.list) scope.list = scanPainters();
+			if (scope.unverified) return true;
+
+			if (!ancestors) {
+				ancestors = new Set();
+
+				for (var a = node.parentElement, k = 0; a && k < 200; a = parentOf(a), k++) ancestors.add(a);
+			}
+
+			var y = (t + b) / 2;
+
+			for (var s = 0; s < 5; s++) {
+				var x = l + (rr - l) * (0.1 + s * 0.2);
+
+				for (var j = 0; j < scope.list.length; j++) {
+					var p = scope.list[j];
+
+					if (p.pseudo && ((isFinite(p.pw) && p.pw < 0.5 * (r.right - r.left)) || (isFinite(p.ph) && p.ph < 0.5 * (r.bottom - r.top)))) continue;
+					if (!p.regions.some(function (g) { return inRegion(g, x, y); })) continue;
+					if (paintsAbove(p, node, ancestors)) return true;
+				}
 			}
 		}
 
 		return false;
 	}
 
-	/** Whether something else is painted over the middle of this text box (an opaque cover, a picture, words of its own). Boxes off the screen cannot be tested: they count as clear. */
-	function coveredAt(node, r) {
-		var l = Math.max(0, r.left);
-		var t = Math.max(0, r.top);
-		var rr = Math.min(window.innerWidth - 1, r.right);
-		var bb = Math.min(window.innerHeight - 1, r.bottom);
-
-		if (rr <= l || bb <= t) return false;
-		var list = document.elementsFromPoint((l + rr) / 2, (t + bb) / 2);
-
-		for (var i = 0; i < list.length && i < 40; i++) {
-			var el = list[i];
-
-			if (el === host) continue;
-			if (containsComposed(el, node)) return false;
-			if (paintsOver(el)) return true;
-		}
-
-		return false;
-	}
-
-	/** Runs `fn` with the elements that switched off their own hit test (inline pointer-events) briefly switched back on, so the stacking order can be read. */
-	function hitTestable(fn) {
-		var list = Array.prototype.slice.call(document.querySelectorAll('[style*="pointer-events"]'), 0, 300);
-		var saved = list.map(function (el) { return el.getAttribute('style'); });
-
-		list.forEach(function (el) { el.style.setProperty('pointer-events', 'auto', 'important'); });
+	/** Runs `fn` with one scan of what is painted over what, shared by every text run of the read. Reads only. */
+	function coverScope(fn) {
+		scope = { list: null, unverified: false };
 
 		try {
 			return fn();
 		} finally {
-			list.forEach(function (el, i) { el.setAttribute('style', saved[i]); });
+			scope = null;
 		}
 	}
 
 	/**
 	 * The visible words of some elements, as lines (a new line where a block ends). Iterative (a hostile page can nest 100,000 deep), capped by nodes and characters.
 	 * Skips scripts, styles, templates, noscript, every field (input, textarea, select: their VALUES are never read), contenteditable, frames, a closed <details> body,
-	 * anything hidden (see elementState and pieceReadable) and, with `cover`, text that something else is painted over. A link adds its host in brackets; an image
-	 * adds its alt. Open shadow roots are entered. Gives { text, cut, covered }.
+	 * anything hidden (see elementState, pieceReadable and pieceRects) and, with `cover`, text that something else is painted over. A link adds its host in brackets;
+	 * an image adds its alt. Open shadow roots are entered. Gives { text, cut, covered }.
 	 */
 	function walkText(roots, opts) {
 		var charCap = opts.chars;
 		var nodeCap = opts.nodes;
-		var budget = opts.cover ? 1500 : 0;
 		var lines = [];
 		var cur = '';
 		var total = 0;
@@ -337,9 +598,9 @@ function (action, arg) {
 
 		for (var r = roots.length - 1; r >= 0; r--) {
 			var root = roots[r];
-			var above = root.nodeType === 1 ? parentState(root) : { bg: null, clip: null, cs: null, op: 1 };
+			var above0 = root.nodeType === 1 ? parentState(root) : { bg: null, clip: null, cs: null, op: 1 };
 
-			if (above) stack.push({ n: root, st: above });
+			if (above0) stack.push({ n: root, st: above0 });
 		}
 
 		while (stack.length) {
@@ -372,11 +633,11 @@ function (action, arg) {
 				}
 
 				if (!pieceReadable(n.parentElement, item.st)) continue;
-				var box = pieceBox(n, item.st);
+				var boxes = pieceRects(n, item.st);
 
-				if (!box) continue;
+				if (!boxes) continue;
 
-				if (opts.cover && coveredAt(n, box)) {
+				if (opts.cover && scope && runCovered(n, boxes)) {
 					covered++;
 					continue;
 				}
@@ -410,20 +671,20 @@ function (action, arg) {
 				}
 
 				var block = !INLINE_DISPLAY[cs.display];
-				var host = '';
+				var linkHost = '';
 
 				if (tag === 'A') {
 					try {
 						var u = new URL(n.href);
 
-						if (u.protocol === 'http:' || u.protocol === 'https:') host = u.host;
+						if (u.protocol === 'http:' || u.protocol === 'https:') linkHost = u.host;
 					} catch (e) {
-						host = '';
+						linkHost = '';
 					}
 				}
 
 				if (block) flush();
-				stack.push({ leave: { block: block, host: host } });
+				stack.push({ leave: { block: block, host: linkHost } });
 				var kids = tag === 'SLOT' ? n.assignedNodes({ flatten: true }) : (n.shadowRoot ? n.shadowRoot.childNodes : n.childNodes);
 				var closedDetails = tag === 'DETAILS' && !n.open;
 
@@ -452,9 +713,9 @@ function (action, arg) {
 		return walkText(els, { chars: WORD_CAP, nodes: NODE_CAP }).text;
 	}
 
-	/** The words a pick would send: the visible words, minus any piece something else is painted over. */
+	/** The words a pick would send: the visible words, minus any run something else is painted over. */
 	function pickText(els) {
-		return hitTestable(function () {
+		return coverScope(function () {
 			var out = walkText(els, { chars: WORD_CAP, cover: true, nodes: NODE_CAP });
 
 			return { covered: out.covered, cut: out.cut, text: out.text };
@@ -602,7 +863,7 @@ function (action, arg) {
 
 	/** The first block under the point that has words (or is an image): a transparent cover the page lays over its content is looked through. */
 	function blockAtPoint(x, y, altKey, words) {
-		var list = words ? hitTestable(function () { return document.elementsFromPoint(x, y); }) : document.elementsFromPoint(x, y);
+		var list = document.elementsFromPoint(x, y);
 		var seen = 0;
 
 		for (var i = 0; i < list.length && seen < 12; i++) {
@@ -632,7 +893,7 @@ function (action, arg) {
 
 	if (action === 'whole') {
 		var max = Math.max(1, Math.min(WORD_CAP, Number(arg && arg.max) || WORD_CAP));
-		var all = hitTestable(function () { return walkText([document.body], { chars: max, cover: true, nodes: WHOLE_NODE_CAP }); });
+		var all = coverScope(function () { return walkText([document.body], { chars: max, cover: true, nodes: WHOLE_NODE_CAP }); });
 
 		return JSON.stringify({ text: all.text, cut: all.cut });
 	}
