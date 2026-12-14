@@ -1,8 +1,8 @@
 /** The words of a project's Files tab (store: workspace_files.py). The same line for every file, attached or made; the details are in the chat the file belongs to. */
-import { FileTypeCategory } from '#lib/enums/index.ts';
-import { getFileTypeCategoryByExtension } from './file-type';
 import { getFileTypeLabel } from './file-preview';
+import { getFileTypeCategoryByExtension } from './file-type';
 import { agoText, projectLine } from './project-label';
+import { FileTypeCategory } from '#lib/enums/index.ts';
 
 export type FileIconKey = 'audio' | 'code' | 'csv' | 'file' | 'image' | 'pdf' | 'sheet' | 'text' | 'video';
 
@@ -48,6 +48,7 @@ export function sizeWords(bytes: number): string {
 	if (bytes < 1024) return `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}`;
 
 	const units = ['KB', 'MB', 'GB'];
+
 	let value = bytes / 1024;
 	let unit = 0;
 
@@ -61,13 +62,23 @@ export function sizeWords(bytes: number): string {
 
 /**
  * The second line of a row, in three pieces so the chat name can be the part that is cut at a narrow width and the kind, size and time never are:
- * `<lead>` "PDF · 2 KB · ", `<chat>`, `<tail>` " · 3 h ago". `origin` ("Attached" or "Made") is the small chip, the same shape for both kinds.
+ * `<lead>` "PDF · 2 KB · ", `<chat>`, `<tail>` " · 3 h ago". `origin` ("Attached", "Made", "Downloaded" or "Not opened") is the small chip, the same shape for every kind; a download's lead also says where it came from ("CSV · 12 KB · from docs.example.com · ").
  */
-export function fileParts(file: { kind: 'attached' | 'made'; name: string; type: string; size: number; chatName: string; when: number }, now = Date.now()) {
+export function fileParts(file: { kind: 'attached' | 'made'; name: string; type: string; size: number; chatName: string; when: number; host?: string; notOpened?: boolean }, now = Date.now()) {
+	const from = file.kind === 'made' && file.host ? ` from ${file.host}` : '';
+	const origin = from ? (file.notOpened ? 'Not opened' : 'Downloaded') : file.kind === 'made' ? 'Made' : 'Attached';
+	const hints: Record<string, string> = {
+		Attached: 'Attached to a message in this chat',
+		Downloaded: `Downloaded${from} by the browser in this chat`,
+		Made: 'Made by Margin in this chat',
+		'Not opened': `Downloaded${from} and left alone: Margin never opens or runs a download`
+	};
+
 	return {
 		chat: file.chatName || 'Untitled chat',
-		lead: `${fileKind(file).word} · ${sizeWords(file.size)} · `,
-		origin: file.kind === 'made' ? 'Made' : 'Attached',
+		hint: hints[origin],
+		lead: `${fileKind(file).word} · ${sizeWords(file.size)} · ${from && file.notOpened ? 'not opened · ' : ''}${from ? `${from.trim()} · ` : ''}`,
+		origin,
 		tail: ` · ${agoText(file.when, now)}`
 	};
 }

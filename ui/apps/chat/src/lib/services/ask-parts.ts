@@ -29,8 +29,9 @@ export interface AskPartsOptions {
 const TOKEN_TRIES = 8;
 // what every quoted line starts with
 const PREFIX = 2;
+
 // a line ends at a newline, a carriage return, NEL, or a line or paragraph separator
-const LINE_END = /\r\n|[\n\r\u0085\u2028\u2029]/;
+export const LINE_END = /\r\n|[\n\r\u0085\u2028\u2029]/;
 
 /** The item as the extra a message keeps. */
 export function extraOfItem(item: AskItem): DatabaseMessageExtraSelection {
@@ -100,7 +101,7 @@ function placeShort(at: AskPlace): string {
 const plain = (text: string) => text.replace(/my(\s+)comment/gi, 'my$1-comment');
 const oneLine = (text: string, max: number) => JSON.stringify(plain(sanitizePinText(text, max)));
 
-function freshToken(texts: readonly string[], next: () => string): string {
+export function freshToken(texts: readonly string[], next: () => string): string {
 	const clash = (token: string) => texts.some((t) => t.includes(token));
 
 	for (let i = 0; i < TOKEN_TRIES; i++) {
@@ -129,6 +130,7 @@ function fitQuotes(items: readonly AskItem[]): { cut: boolean; lines: string[] }
 		// line ends first (stripInvisible would swallow a NEL), then each line is cleaned
 		const clean = item.quote.split(LINE_END).map(stripInvisible).join('\n').trim();
 		const kept: string[] = [];
+
 		let words = 0;
 		let cut = false;
 
@@ -200,6 +202,7 @@ export function buildAskParts(
 		const title = oneLine(item.source.title, ASK_LIMITS.MAX_TITLE);
 		const where = item.source.where ? oneLine(item.source.where, ASK_LIMITS.MAX_TITLE) : '';
 		const place = placeText(item.at);
+
 		let head = `[${i + 1}] From ${title}${where && where !== title ? ` ${where}` : ''} (${plain(sanitizePinText(item.source.label, 60))})${place ? `, ${place}` : ''}.`;
 
 		if (item.picture) {

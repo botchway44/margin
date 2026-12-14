@@ -27,7 +27,7 @@ PATH = f"/api/connectors/{SRC}/permissions"
 
 def declare(perms, registry):
     for connector in registry.all():  # what server.py does once at start
-        perms.declare(connector.id, connector.permission_reads, connector.strict_default, connector.permission_own)
+        perms.declare(connector.id, connector.permission_reads, connector.strict_default, connector.permission_own, everything=connector.permission_everything)
 
 
 class Headless:
@@ -420,3 +420,62 @@ def test_an_older_file_that_already_says_browser_eval_allow_is_not_the_new_level
     perms.update(SRC, {CODE: "no", "browser_click": "no"}, tools={CODE: ALLOW})
     assert perms.setting(SRC, CODE, "no") == ALLOW  # a real choice works
     assert json.loads(path.read_text())["connectors"][SRC]["levels"] == {CODE: ALLOW}
+
+
+# ---- the one switch: Always allow everything in the signed-in browser ---------------------------------------------------------
+
+SWITCH_TOOLS = ("browser_snapshot", "browser_click", "browser_open", CODE)
+
+
+def test_the_switch_allows_reading_acting_and_running_code_and_is_kept_across_a_restart(served):
+    perms, _catalog, send = served
+    assert all(perms.setting(SRC, t, "no") == ASK for t in SWITCH_TOOLS)  # off: today's behaviour
+    status, body = send("PUT", PATH, {"everything": True})
+    assert status == 200 and body["everything"] is True and body["canEverything"] is True
+    assert all(perms.setting(SRC, t, "no") == ALLOW for t in SWITCH_TOOLS)
+    assert json.loads(perms.path.read_text())["connectors"][SRC]["everything"] is True
+    fresh = ConnectorPermissions(perms.path)  # a restart, and so a new chat: the store file is the only memory
+    declare(fresh, default_registry(signed_in=SignedInBrowser()))
+    assert all(fresh.setting(SRC, t, "no") == ALLOW for t in SWITCH_TOOLS)
+    send("PUT", PATH, {"everything": False})
+    assert all(perms.setting(SRC, t, "no") == ASK for t in SWITCH_TOOLS)
+    assert "everything" not in json.loads(perms.path.read_text())["connectors"][SRC]
+
+
+def test_a_blocked_level_still_wins_over_the_switch(served):
+    perms, _catalog, send = served
+    send("PUT", PATH, {"everything": True})
+    send("PUT", PATH, {"groups": {"changes": BLOCKED}})
+    assert perms.setting(SRC, "browser_click", "no") == BLOCKED
+    assert perms.setting(SRC, CODE, "no") == BLOCKED  # blocked acting blocks running code too
+    assert perms.setting(SRC, "browser_snapshot", "yes") == ALLOW  # reading was not blocked
+    send("PUT", PATH, {"groups": {"changes": ALLOW}})
+    send("PUT", PATH, {"groups": {"reads": BLOCKED}})
+    assert perms.setting(SRC, "browser_snapshot", "yes") == BLOCKED and perms.setting(SRC, CODE, "no") == BLOCKED
+
+
+def test_the_switch_is_only_for_a_connector_that_offers_it_and_only_true_or_false(served):
+    perms, _catalog, send = served
+    assert send("PUT", PATH, {"everything": "yes"})[0] == 400
+    assert send("PUT", "/api/connectors/google/permissions", {"everything": True})[0] in (400, 404)
+    assert perms.setting(SRC, CODE, "no") == ASK
+
+
+def test_a_damaged_file_still_blocks_with_the_switch_on(tmp_path):
+    path = tmp_path / "connector-permissions.json"
+    path.write_text("{ not json")
+    perms = ConnectorPermissions(path)
+    declare(perms, default_registry(signed_in=SignedInBrowser()))
+    assert perms.setting(SRC, CODE, "no") == BLOCKED
+
+
+def test_a_blocked_running_code_level_still_wins_over_the_switch(served):
+    perms, _catalog, send = served
+    send("PUT", PATH, {"tools": {CODE: BLOCKED}})
+    status, body = send("PUT", PATH, {"everything": True})
+    assert status == 200
+    assert perms.setting(SRC, CODE, "no") == BLOCKED and perms.is_blocked(SRC, CODE, "no")
+    assert next(t for t in body["tools"] if t["name"] == CODE)["setting"] == BLOCKED  # the row stays Blocked, so it can be set back
+    assert perms.setting(SRC, "browser_click", "no") == ALLOW and perms.setting(SRC, "browser_snapshot", "yes") == ALLOW  # the others follow the switch
+    send("PUT", PATH, {"tools": {CODE: ASK}})
+    assert perms.setting(SRC, CODE, "no") == ALLOW  # unblocked: the switch applies again

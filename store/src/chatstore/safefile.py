@@ -12,6 +12,7 @@ import os
 import secrets
 import stat
 from pathlib import Path
+from typing import BinaryIO
 
 
 def _temp(path: Path) -> Path:
@@ -41,6 +42,51 @@ def write_private(path: Path, data: bytes, unique: bool = False) -> None:
             except OSError:
                 pass
         raise
+
+
+def write_new(path: Path, source: BinaryIO, chunk: int = 1 << 20) -> None:
+    """Make `path` from the open file `source`, only if nothing is at that name (a file, a folder or a link, even a dangling one): FileExistsError otherwise.
+    The bytes go to a temp file first (owner-only, O_EXCL, O_NOFOLLOW, never through a link) and are linked into place, so the name is never partly written
+    and an existing name is never replaced."""
+    temp = path.with_name(f".{secrets.token_hex(6)}.tmp")
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            while True:
+                block = source.read(chunk)
+                if not block:
+                    break
+                handle.write(block)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.link(temp, path)  # fails when anything is at `path`, and never follows a link there
+    finally:
+        try:
+            os.unlink(temp)
+        except OSError:
+            pass
+
+
+def write_new_at(dir_fd: int, name: str, source: BinaryIO, chunk: int = 1 << 20) -> None:
+    """write_new, but inside an already open folder (`dir_fd`, opened with O_NOFOLLOW): every step goes through that descriptor, so a link put where the folder
+    used to be, after it was opened, is never followed. `name` is one plain name. FileExistsError when anything is at that name."""
+    temp = f".{secrets.token_hex(6)}.tmp"
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=dir_fd)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            while True:
+                block = source.read(chunk)
+                if not block:
+                    break
+                handle.write(block)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.link(temp, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd, follow_symlinks=False)
+    finally:
+        try:
+            os.unlink(temp, dir_fd=dir_fd)
+        except OSError:
+            pass
 
 
 def copy_private(source: Path, target: Path) -> None:

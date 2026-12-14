@@ -24,6 +24,8 @@
 	const CHANGED = 'The words moved or changed, so the still picture was dropped. Choose Area or Draw again.';
 	const RESIZED = 'The panel changed size, so the still picture was dropped. Choose Area or Draw again.';
 	const MOVED = 'The panel changed while the picture was being taken, so it was dropped. Choose Area or Draw again.';
+	/** how many more pictures are taken while the last two differ */
+	const STILL_RETRIES = 3;
 	const SIDE_PANEL = '[data-testid="side-panel"]';
 
 	interface Props {
@@ -83,7 +85,23 @@
 
 		const panel = region?.closest(SIDE_PANEL);
 		const within = panel ? (panelRegion(panel.getBoundingClientRect(), view()) ?? undefined) : undefined;
-		const made = await bridge.panel({ ...at, ...(within ? { within } : {}) });
+		const ask = () => bridge.panel({ ...at, ...(within ? { within } : {}) });
+		let made = await ask();
+
+		// The window hands back the last frame it PAINTED, and the page lays out (the toolbar wrapping to a second row) a moment before that frame is painted: a
+		// picture taken straight after the layout can be of where the words were (seen at every width and zoom, about one toolbar row too high). So a picture is
+		// kept only once the next one is the same; a panel that never settles keeps the last.
+		for (let again = 0; again < STILL_RETRIES && made.ok && made.url; again++) {
+			const next = await ask();
+
+			if (!next.ok || !next.url) return false;
+
+			const settled = next.url === made.url;
+
+			made = next;
+
+			if (settled) break;
+		}
 
 		if (!made.ok || !made.url) return false;
 

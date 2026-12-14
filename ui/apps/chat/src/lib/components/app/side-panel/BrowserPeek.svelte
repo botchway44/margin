@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { describeError } from '#lib/services/store-error.ts';
 	/**
 	 * The agent's browsers, and yours to drive: type an address (or pick a bookmark) and open it in the visible
 	 * window or the hidden browser the agent uses. The hidden browser's page is shown as a picture you can click and
@@ -10,6 +9,8 @@
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { appStorage } from '#lib/services/app-storage.ts';
 	import { STORE_URL } from '#lib/services/remote-db.ts';
+	import { describeError } from '#lib/services/store-error.ts';
+	import { conversationsStore } from '#lib/stores/index.ts';
 	import AppWindowIcon from 'phosphor-svelte/lib/AppWindowIcon';
 	import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
@@ -107,7 +108,7 @@
 		const full = /^[a-z]+:\/\//i.test(clean) ? clean : `https://${clean}`;
 
 		note = 'Opening...';
-		const reply = target === 'background' ? await background({ action: 'open', url: full }).catch(failed) : await (desktop?.browser?.run('open', { url: full }).catch(failed) ?? Promise.resolve(failed('The visible window only exists in the desktop app.')));
+		const reply = target === 'background' ? await background({ action: 'open', url: full }).catch(failed) : await (desktop?.browser?.run('open', { chat: conversationsStore.activeConversation?.id, url: full }).catch(failed) ?? Promise.resolve(failed('The visible window only exists in the desktop app.')));
 
 		if (reply.ok !== true) return void (note = `It did not open: ${String(reply.error ?? 'no reason was given')}`);
 

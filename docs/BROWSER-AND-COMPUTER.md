@@ -45,7 +45,8 @@ Tests: `desktop/test/ask.test.js`, `ask-selection.test.js`, `ask-menu.test.js`, 
 The visible browser:
 
 - has its own cookie jar (never yours) and no permissions;
-- allows no downloads and at most 12 tabs;
+- allows at most 12 tabs;
+- saves every download, with no prompt and no switch: into the folder `work/downloads/` of the chat that drove the tab (never your real Downloads folder), under a cleaned name, never over another file, 100 MB a file, 500 MB and 200 files a chat, 2 GB of disk kept free, 3 at a time. A download is never opened or run by Margin: a program, installer, script, disk image or unknown file is saved, marked **not opened**, and carries the macOS quarantine flag like every download. The model is told what was saved, reads text files with `read_file` (an `.xlsx`, `.docx` or PDF gets a text copy next to it), and every read of a download is fenced as data from a stranger. A tab no chat drove saves into `~/.margin/browser-downloads/`, which the model cannot reach. The hidden browser still has no downloads. See [Browser downloads](plans/browser-downloads.md);
 - has a 60 second limit per action (a stuck page is closed);
 - sends every request through the same egress proxy as the sandbox. The proxy connects to the address it checked, so DNS rebinding and tricks like `::ffff:7f00:1` get nowhere.
 
@@ -63,6 +64,10 @@ Computer control:
 - stops when you press **⌘⇧Esc**.
 
 The rules are in `desktop/computer/policy.js`. They are applied in the main process, whatever the chat's own tool-approval setting says.
+
+### The signed-in browser's one switch
+
+The signed-in browser asks before it reads, acts or runs code, and those are three separate permissions (running code is never covered by an Always allow for reading or acting). **Always allow everything in my signed-in browser** (Browser sign-ins, or the first entry of the run-code card's menu) turns all three on at once: the assistant can then read and send anything you can on every site you are signed in to, in every chat, without asking. It is your choice and it is off until you turn it on. A level you set to Blocked still wins over it, and turning it off returns to the three levels. See [Security](SECURITY.md) and [UI changes](UI-CHANGES.md), "Signed-in browser".
 
 ## The picture: computer control, the order of checks
 

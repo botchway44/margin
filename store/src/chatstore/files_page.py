@@ -18,6 +18,7 @@ from .memory_page import _conv
 from .version_hook import work_file
 from .versions import HISTORY, NoVersion, VersionError, Versions, parts_of
 
+SOURCES_FILE = ".sources.jsonl"  # browser_files.SOURCES (not imported: that module needs this one's folder rules, not the other way)
 MAX_FILES = 2000
 VIEW_BYTES = 200_000  # one file or version shown on a page; a longer one is cut and says so
 _OWN = frozenset(_fold(n) for n in OWN_NAMES)
@@ -47,8 +48,8 @@ def _walk(root: Path, top_ok: Callable[[str], bool]) -> list[tuple[str, int, flo
         except OSError:
             continue
         for entry in entries:
-            if _fold(entry.name) == HISTORY or (not names and not top_ok(entry.name)):
-                continue
+            if _fold(entry.name) == HISTORY or (not names and not top_ok(entry.name)) or entry.name == SOURCES_FILE:
+                continue  # (a downloads folder's `.sources.jsonl` is the store's own bookkeeping, not a file of the chat)
             try:
                 info = entry.stat(follow_symlinks=False)
             except OSError:

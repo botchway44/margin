@@ -9,6 +9,8 @@ export enum ToolPermissionDecision {
 	/** the signed-in browser's "Allow for this chat" (running code on one site, for this chat only): kept in memory by the agentic store */
 	ALLOW_CHAT = 'allow_chat',
 	ALWAYS = 'always',
+	/** the signed-in browser card's "Always allow everything in the signed-in browser": turns on the one switch in the store */
+	ALWAYS_EVERYTHING = 'always_everything',
 	ALWAYS_FOLDER = 'always_folder',
 	ALWAYS_SERVER = 'always_server',
 	DENY = 'deny',

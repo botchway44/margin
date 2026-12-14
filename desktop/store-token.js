@@ -29,4 +29,23 @@ async function postDownloads(fetchFn, storeUrl, uiUrl, action, body = {}) {
 	});
 }
 
-module.exports = { pageToken, postWorkspace, postDownloads };
+/**
+ * Asks the store to move a download the app browser saved (browser/downloads.js) into its chat's work/downloads (no chat: the app's own folder). The answer is the store's:
+ * {ok, path, name, size, type, host, notOpened, ...} or {ok: false, refused}. The page token is fetched here, in the main process.
+ */
+async function postBrowserDownload(fetchFn, storeUrl, uiUrl, chat, body) {
+	const where = chat ? `/api/chats/${encodeURIComponent(chat)}/browser-downloads` : '/api/browser-downloads';
+	const r = await fetchFn(`${storeUrl}${where}`, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json', 'x-margin-ui': await pageToken(fetchFn, storeUrl, uiUrl) },
+		body: JSON.stringify(body),
+		signal: AbortSignal.timeout(60000)
+	});
+	const answer = await r.json().catch(() => ({}));
+
+	if (!r.ok) throw new Error(answer.error || `store said ${r.status}`);
+
+	return answer;
+}
+
+module.exports = { pageToken, postWorkspace, postDownloads, postBrowserDownload };
