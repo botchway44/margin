@@ -21,6 +21,8 @@ Margin compares a model's size with your Mac's memory.
 
 - **Fits this Mac**: comfortable.
 - **Tight: replies may be slow**: it will run, but it uses most of your memory, so replies can be slow and other apps may feel it. It is still yours to download.
+How Margin decides, the same way when it lists a model, when it downloads it and when you switch to it: the model's own size must be at most 55% of your Mac's memory to fit comfortably; it is Tight when the size plus a 2 GB allowance is at most 70%. The 2 GB allowance already stands for the drafter, the picture-reading file and the memory a chat uses, so those files are not added to the size a second time. For example, the 35B Qwen model is Tight, still downloadable and still switchable, on a 48 GB Mac.
+
 - **Too big**: it would not run properly on this Mac. Margin does not offer it.
 
 ## Use another model

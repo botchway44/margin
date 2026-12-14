@@ -134,12 +134,12 @@ class ModelSwitch:
             assert isinstance(files, list)
             if old["keys"].get("MODEL_FILE") == files[0]:
                 raise SwitchRefused(409, f"{label} is already the model Margin is using.")
-            keys, extra_bytes = self._usable(manifest, target)
+            keys = self._usable(manifest, target)
             if downloading:
                 raise SwitchRefused(409, "A model is downloading. Try again when it has finished.")
             if jobs:
                 raise SwitchRefused(409, "A scheduled task is using the model. Try again when it finishes.")
-            band = self._fits(target, extra_bytes)
+            band = self._fits(target)
             now = self.clock()
             record = {"version": VERSION, "state": PENDING, "at": now, "from": old, "to": {"id": target["id"], "label": label, "keys": keys}, "reason": "", "seen": False}
             try:
@@ -173,10 +173,10 @@ class ModelSwitch:
                 keys[key] = str(extra["name"])
         return {"id": str(entry["id"]), "label": str(entry["label"]), "keys": keys}
 
-    def _usable(self, manifest: Manifest, target: Entry) -> tuple[Keys, int]:
+    def _usable(self, manifest: Manifest, target: Entry) -> Keys:
         """The keys for the target, after checking its files are all there. A model Margin downloaded must have passed its checksum (`verified`); one the person
         brought (`own`) or Margin found has no checksum to check, so it must be a GGUF file that is really there. A drafter or vision file that is gone is left out,
-        and so is a downloaded one that was never checked or is not the size it was. -> the keys, and the bytes of the extra files that were kept (they need memory too)."""
+        and so is a downloaded one that was never checked or is not the size it was. -> the keys."""
         label = str(target["label"])
         files = target["files"]
         assert isinstance(files, list)
@@ -190,7 +190,6 @@ class ModelSwitch:
         if target["source"] == "catalog" and size_of(manifest.models, [str(n) for n in files]) != target["bytes"]:
             raise SwitchRefused(400, f"{label} is not the size it was when it was checked. Download it again from Models.")
         keys: Keys = {"MODEL_FILE": str(files[0])}
-        extra_bytes = 0
         for key, field in (("MTP_FILE", "drafter"), ("MMPROJ_FILE", "vision")):
             extra = target.get(field)
             if isinstance(extra, dict):
@@ -202,11 +201,12 @@ class ModelSwitch:
                     sourcelog.write("models", "switch.extra_unchecked", id=str(target["id"]), part=field)
                 else:
                     keys[key] = name
-                    extra_bytes += size
-        return keys, extra_bytes
+        return keys
 
-    def _fits(self, target: Entry, extra_bytes: int = 0) -> str:
-        label, size = str(target["label"]), int(str(target["bytes"])) + extra_bytes
+    def _fits(self, target: Entry) -> str:
+        """The ONE fit rule (model_catalog.band_of_bytes, the same call the catalog, the download guard and the first-run chooser make): the model's own bytes, and the 2,000,000,000-byte
+        cache allowance inside it already stands for the drafter, the vision file and the context cache, so their bytes are NOT added again."""
+        label, size = str(target["label"]), int(str(target["bytes"]))
         ram, disk = self.ram(), self.free_disk(self.data_dir)
         if not model_catalog.usable_reading(ram, False) or not model_catalog.usable_reading(disk, True):
             raise SwitchRefused(400, model_catalog.UNREADABLE_WORDS)
