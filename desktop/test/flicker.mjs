@@ -2,7 +2,7 @@
 // re-attached or re-placed when only the chat text changes. Samples the window's child views every few ms while the
 // chat page streams text and the panel's tab list refreshes.
 import { electron } from './helpers/launch.mjs';
-import { inApp } from './helpers/window.mjs';
+import { inApp, setViewport } from './helpers/window.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,8 +15,9 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`] });
 try {
 	const page = await app.firstWindow();
-	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.waitForURL(UI_RE, { timeout: 60000 });
+	// the REAL window is resized (page.setViewportSize only emulates a size, so the page would measure in 1440 px inside a narrower window and the desktop app would rightly hide it: the spec then tested a page nobody could see)
+	await setViewport(app, page, 1440, 900);
 	await page.evaluate(() => { location.hash = '#/home'; location.reload(); });
 	await page.waitForTimeout(4000);
 	if (await page.getByTestId('side-panel-toggle').count()) await page.getByTestId('side-panel-toggle').click();
@@ -28,7 +29,7 @@ try {
 	await page.waitForTimeout(5000);
 	// sample in the main process every 4ms: how often the docked page leaves the window or changes bounds
 	await inApp(app, String.raw`
-		const log = { samples: 0, missing: 0, boundsChanges: 0, blank: 0, last: '' };
+		const log = { samples: 0, missing: 0, boundsChanges: 0, blank: 0, shown: 0, last: '' };
 		globalThis.__flick = log;
 		globalThis.__flickTimer = setInterval(() => {
 			const top = main.contentView.children[main.contentView.children.length - 1];
@@ -36,6 +37,7 @@ try {
 			const v = main.contentView.children.find((c) => /example\.com/.test(c.webContents.getURL()));
 			log.samples += 1;
 			if (!v) return void (log.missing += 1);
+			if (v.getVisible()) log.shown += 1;
 			const b = JSON.stringify(v.getBounds());
 			if (log.last && b !== log.last) log.boundsChanges += 1;
 			log.last = b;
@@ -79,6 +81,7 @@ try {
 	console.log('        model steps', JSON.stringify(steps));
 	const log = await app.evaluate(() => { clearInterval(globalThis.__flickTimer); return globalThis.__flick; });
 	console.log('        samples', JSON.stringify(log), 'docks', before.docks, '->', after.docks, 'attaches', before.attaches, '->', after.attaches);
+	check('0: the page was SHOWN while it was sampled (this spec is about a page you can see)', streamLog.shown >= (streamLog.samples - streamLog.missing) * 0.95 && streamLog.shown > 0);
 	check('1: the page never left the chat window while the text streamed', streamLog.missing === 0);
 	check('2: it was not re-attached', after.attaches === before.attaches);
 	check('3: it was not moved or resized', streamLog.boundsChanges === 0);

@@ -1,7 +1,7 @@
 // The live browser in the side panel: a real Chromium page placed over the panel (not pictures), following the
 // panel's size, and taken off when the panel closes. Run against a throwaway store (--prefs-file <temp>).
 import { electron } from './helpers/launch.mjs';
-import { inApp, mainWindow } from './helpers/window.mjs';
+import { inApp, mainWindow, setViewport } from './helpers/window.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,8 +16,9 @@ const app = await electron.launch({ executablePath: path.join(dir, 'node_modules
 const views = () => inApp(app, 'const other = others[0]; return { docked: main.contentView.children.map((v) => ({ url: v.webContents.getURL(), bounds: v.getBounds() })), browserWindowVisible: Boolean(other && other.isVisible()) };');
 try {
 	const page = await app.firstWindow();
-	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.waitForURL(UI_RE, { timeout: 60000 });
+	// the REAL window is resized (page.setViewportSize only emulates a size: the page would then measure in 1440 px while the window is narrower, which no person's window does)
+	await setViewport(app, page, 1440, 900);
 	await page.evaluate(() => { location.hash = '#/home'; location.reload(); });
 	await page.waitForTimeout(4000);
 	if (await page.getByTestId('side-panel-toggle').count()) await page.getByTestId('side-panel-toggle').click();
