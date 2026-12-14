@@ -5,13 +5,14 @@
 	 * decoded (utils/picture/load.ts: too big, too many pixels, or not a picture is refused with a line); what is cut is cut from that same picture at its
 	 * own resolution. A picture that is refused, or that turns out broken, is not shown at all (the browser would decode it): the tools are off and one line says why.
 	 */
-	import AskPictureTools, { type PictureTool } from '#lib/components/app/ask/AskPictureTools.svelte';
+	import AskPill from '#lib/components/app/ask/AskPill.svelte';
 	import AskStage, { type StageMarker } from '#lib/components/app/ask/AskStage.svelte';
 	import SkeletonText from '#lib/components/app/misc/SkeletonText.svelte';
 	import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
-	import { askAboutArea, askAboutDrawing, askAboutPicture, type PictureAsk } from '#lib/services/ask-picture.service.ts';
+	import { askAboutArea, askAboutMarks, askAboutPicture, type PictureAsk } from '#lib/services/ask-picture.service.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
-	import type { AskBox, AskStroke } from '#lib/types/index.ts';
+	import type { AskBox } from '#lib/types/index.ts';
+	import { AskInk, type InkTool } from '#lib/utils/ask/ink.svelte.ts';
 	import { type PictureSurface,sameSurface } from '#lib/utils/ask/picture-item.ts';
 	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { PICTURE_REFUSAL_TEXT } from '#lib/utils/picture/image-header.ts';
@@ -39,7 +40,7 @@
 		/** on the whole view (a page picture that scrolls under its tools sets its height here) */
 		rootClass?: string;
 		/** the tool the picture opens with (the live browser's "An area of the page" opens on Area) */
-		initialTool?: PictureTool;
+		initialTool?: InkTool;
 		/** the words a page has under a box of this picture (the live browser's frozen page); null refuses the Ask */
 		words?: PictureAsk['words'];
 		/** the words of "ask about all of it" */
@@ -52,9 +53,8 @@
 	let refusal = $state('');
 	let img = $state<HTMLImageElement>();
 	let decoded = $state(false);
-	// svelte-ignore state_referenced_locally
-	let tool = $state<PictureTool>(initialTool);
-	let strokes = $state<AskStroke[]>([]);
+	/** the marks being made on this picture, and the tool in hand */
+	const ink = new AskInk();
 	let note = $state('');
 	/** every object address made here, so none is left behind (not reactive: nothing reads it to draw) */
 	const made = new Set<string>();
@@ -85,8 +85,8 @@
 		decoded = false;
 		refusal = text;
 		phase = 'refused';
-		tool = initialTool;
-		strokes = [];
+		ink.tool = initialTool;
+		ink.reset();
 	}
 
 	// a different picture (another file or page) starts from nothing; the same one reloaded (the hidden browser after a click) keeps its tool and its strokes
@@ -97,8 +97,8 @@
 			loaded = null;
 			decoded = false;
 			phase = 'loading';
-			tool = initialTool;
-			strokes = [];
+			ink.tool = initialTool;
+			ink.reset();
 		});
 	});
 
@@ -146,23 +146,16 @@
 
 	const ask = (): PictureAsk | null => (img ? { animated: loaded?.animated, img, surface: here, words } : null);
 
-	function settle(next: PictureTool) {
-		// switching away from Draw adds what was drawn (the plan: a drawing ends with Add drawing, Enter or switching tool)
-		if (tool === 'draw' && next !== 'draw' && strokes.length > 0) void addDrawing();
-
-		tool = next;
-	}
-
-	async function addDrawing() {
+	async function addMarks() {
 		const target = ask();
-		const drawn = strokes;
+		const marks = ink.marks;
 
-		if (!target || drawn.length === 0) return;
+		if (!target || marks.length === 0) return;
 
-		strokes = [];
-
-		// the strokes stay on the page as the drawing's marker once it is a card; if it was refused they are back to be added again
-		if (!(await askAboutDrawing(target, drawn))) strokes = drawn;
+		// the marks stay on the page as the card's marker once it is a card; if it was refused they are still here to be added again
+		if (await askAboutMarks(target, marks)) {
+			ink.reset();
+		}
 	}
 
 	async function area(box: AskBox) {
@@ -178,24 +171,6 @@
 </script>
 
 <div class="flex min-h-0 flex-col {rootClass}" data-ask-picture={surface.where || surface.title} data-testid="ask-picture">
-	{#if phase !== 'refused'}
-		<AskPictureTools
-			drawn={strokes.length}
-			onadd={() => void addDrawing()}
-			oncancel={() => (strokes = [])}
-			ontool={settle}
-			onundo={() => (strokes = strokes.slice(0, -1))}
-			onwhole={() => {
-				const target = ask();
-
-				if (target) void askAboutPicture(target);
-			}}
-			{ready}
-			{tool}
-			{wholeLabel}
-		/>
-	{/if}
-
 	<div class={className}>
 		{#if phase === 'loading'}
 			<div data-testid="ask-picture-loading"><SkeletonText lineClass="h-[1.1rem]" lines={4} /></div>
@@ -219,11 +194,26 @@
 				/>
 
 				{#if decoded}
-					<AskStage bind:strokes hot={askStore.hovered} label={alt} {markers} mode={tool} onadd={() => void addDrawing()} onarea={(box) => void area(box)} onnote={said} onopen={(id) => (askStore.opened = id)} />
+					<AskStage hot={askStore.hovered} {ink} label={alt} {markers} mode={ink.tool} onadd={() => void addMarks()} onarea={(box) => void area(box)} onexit={() => (ink.tool = 'select')} onnote={said} onopen={(id) => (askStore.opened = id)} />
 				{/if}
 			</div>
 		{/if}
 
 		<p aria-live="polite" class="sr-only" role="status">{note}</p>
+
+		{#if phase === 'ready'}
+			<AskPill
+				{ink}
+				onadd={() => void addMarks()}
+				ontool={(next) => (ink.tool = next)}
+				onwhole={() => {
+					const target = ask();
+
+					if (target) void askAboutPicture(target);
+				}}
+				{ready}
+				{wholeLabel}
+			/>
+		{/if}
 	</div>
 </div>

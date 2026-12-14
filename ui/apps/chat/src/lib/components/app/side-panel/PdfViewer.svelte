@@ -12,17 +12,18 @@
 	import MarkShape from '#lib/components/app/annotate/MarkShape.svelte';
 	import MarkUpPages from '#lib/components/app/annotate/MarkUpPages.svelte';
 	import type { AskMark } from '#lib/components/app/ask/AskMarks.svelte';
-	import AskPdfTools, { type PdfTool } from '#lib/components/app/ask/AskPdfTools.svelte';
+	import AskPill from '#lib/components/app/ask/AskPill.svelte';
 	import AskStage, { type StageMarker } from '#lib/components/app/ask/AskStage.svelte';
 	import AskWordMarks from '#lib/components/app/ask/AskWordMarks.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { ASK_PDF } from '#lib/constants/ask-pdf.constants.ts';
-	import { askAboutPdfArea, askAboutPdfDrawing, askAboutPdfPage } from '#lib/services/ask-pdf.service.ts';
+	import { askAboutPdfArea, askAboutPdfMarks, askAboutPdfPage } from '#lib/services/ask-pdf.service.ts';
 	import { annotateStore } from '#lib/stores/annotate.svelte.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
-	import type { AskItem, AskStroke } from '#lib/types/index.ts';
+	import type { AskItem } from '#lib/types/index.ts';
+	import { AskInk, type InkTool } from '#lib/utils/ask/ink.svelte.ts';
 	import { numbered } from '#lib/utils/annotate/model.ts';
 	import { rangeAtOffsets } from '#lib/utils/ask/offset-range.ts';
 	import { textLayerAllowed, viewScale } from '#lib/utils/ask/pdf.ts';
@@ -59,8 +60,8 @@
 	let textLayer = $state<HTMLDivElement>();
 	let task: RenderTask | null = null;
 	let pageBox = $state<HTMLDivElement>();
-	let tool = $state<PdfTool>('select');
-	let strokes = $state<AskStroke[]>([]);
+	/** the marks being made on this page, and the tool in hand */
+	const ink = new AskInk();
 	// goes up each time a page's text layer was drawn (the markers are put back from it)
 	let rendered = $state(0);
 	let renders = 0;
@@ -141,16 +142,14 @@
 			});
 	}
 
-	/** The page and zoom the person chose, after what they were drawing on this page is added (strokes belong to one page). */
+	/** The page and zoom the person chose, after what they were drawing on this page is added (marks belong to one page). */
 	async function goPage(n: number) {
-		await addDrawing();
+		await addMarks();
 		page = n;
 	}
 
-	function setTool(next: PdfTool) {
-		if (tool === 'draw' && next !== 'draw') void addDrawing();
-
-		tool = next;
+	function setTool(next: InkTool) {
+		ink.tool = next;
 	}
 
 	const input = $derived.by(() => {
@@ -179,17 +178,15 @@
 		}
 	}
 
-	async function addDrawing() {
-		const drawn_ = strokes;
+	async function addMarks() {
+		const marks = ink.marks;
 
-		if (drawn_.length === 0) return;
+		if (marks.length === 0) return;
 
-		// mid re-render (zoom, resize) nothing can be captured: the drawing stays until the page is drawn again, it is never dropped silently
+		// mid re-render (zoom, resize) nothing can be captured: the marks stay until the page is drawn again, they are never dropped silently
 		if (drawnPage !== page) return;
 
-		strokes = [];
-
-		await capture((i) => askAboutPdfDrawing(i, drawn_));
+		if ((await capture((i) => askAboutPdfMarks(i, marks))) === true) ink.reset();
 	}
 
 	onMount(() => {
@@ -313,18 +310,8 @@
 		/>
 
 		{#if ask}
-			<AskPdfTools
-				onadd={() => void addDrawing()}
-				onclear={() => (strokes = [])}
-				onpage={() => void capture((i) => askAboutPdfPage(i))}
-				ontool={setTool}
-				ready={drawn.w > 0 && drawnPage === page}
-				strokes={strokes.length}
-				{tool}
-			/>
-
-			{#if tool === 'select' && noText}
-				<p class="border-b border-border bg-background px-3 py-1 text-caption text-muted-foreground" data-testid="ask-pdf-no-text">{tooMuch ? 'This page has too much text to select here.' : 'This page has no text to select.'} Use Area or Draw, or Ask about this page.</p>
+			{#if ink.tool === 'select' && noText}
+				<p class="border-b border-border bg-background px-3 py-1 text-caption text-muted-foreground" data-testid="ask-pdf-no-text">{tooMuch ? 'This page has too much text to select here.' : 'This page has no text to select.'} Use Area or Pen, or Add to chat for the whole page.</p>
 			{/if}
 		{/if}
 	{/if}
@@ -368,14 +355,15 @@
 
 				{#if drawnPage === page}
 					<AskStage
-						bind:strokes
 						hot={askStore.hovered}
+						{ink}
 						label={ask.name}
 						markers={stageMarkers}
 						minBoxFraction={ASK_PDF.MIN_BOX}
-						mode={tool}
-						onadd={() => void addDrawing()}
+						mode={ink.tool}
+						onadd={() => void addMarks()}
 						onarea={(box) => void capture((i) => askAboutPdfArea(i, box))}
+						onexit={() => (ink.tool = 'select')}
 						onnote={(text) => toast.info(text)}
 						onopen={(id) => (askStore.opened = id)}
 						words={wordMarks}
@@ -383,6 +371,10 @@
 				{/if}
 			{/if}
 		</div>
+
+		{#if ask}
+			<AskPill {ink} onadd={() => void addMarks()} ontool={setTool} onwhole={() => void capture((i) => askAboutPdfPage(i))} ready={drawn.w > 0 && drawnPage === page} selectHint="Select words, then Ask about this" wholeLabel="Ask about this page" />
+		{/if}
 	</div>
 </div>
 

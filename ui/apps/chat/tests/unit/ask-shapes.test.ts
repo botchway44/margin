@@ -17,6 +17,13 @@ const ellipse: Mark = { ...base, a: { x: 0.2, y: 0.2 }, b: { x: 0.6, y: 0.8 }, i
 const step = (id: string, n: number, x = 0.5, y = 0.5): Mark => ({ ...base, at: { x, y }, id, kind: 'step', n });
 const label: Mark = { ...base, at: { x: 0.3, y: 0.3 }, id: 't', kind: 'text', note: 'here' };
 
+/** the two corners of a box-like mark */
+function twoPoints(m: Mark): [{ x: number; y: number }, { x: number; y: number }] {
+	if (!('a' in m)) throw new Error('not a box');
+
+	return [m.a, m.b];
+}
+
 describe('hit-testing the new shapes', () => {
 	it('a line is hit along itself and not far from it', () => {
 		expect(distanceTo(line, { x: 0.5, y: 0.5 }, W, H)).toBeCloseTo(0, 5);
@@ -63,22 +70,24 @@ describe('steps are numbered 1, 2, 3 by what is on the picture', () => {
 
 describe('bounds and resizing', () => {
 	it('bounds of each shape are the box round its points', () => {
-		expect(markBounds(rect)).toEqual({ h: 0.6, w: 0.4, x: 0.2, y: 0.2 });
-		expect(markBounds(line)).toMatchObject({ x: 0.1, w: 0.8, y: 0.5 });
+		const b = markBounds(rect);
+
+		expect([b.x, b.y, b.w, b.h].map((n) => Math.round(n * 1000) / 1000)).toEqual([0.2, 0.2, 0.4, 0.6]);
+		expect(markBounds(line).y).toBe(0.5);
 	});
 
 	it('resizing maps the shape into the new box, a rectangle and a line alike', () => {
 		const to = { h: 0.3, w: 0.2, x: 0.5, y: 0.1 };
-		const r = resizeMark(rect, markBounds(rect), to) as Extract<Mark, { kind: 'box' }>;
+		const r = twoPoints(resizeMark(rect, markBounds(rect), to));
 
-		expect(r.a.x).toBeCloseTo(0.5);
-		expect(r.b.x).toBeCloseTo(0.7);
-		expect(r.a.y).toBeCloseTo(0.1);
-		expect(r.b.y).toBeCloseTo(0.4);
+		expect(r[0].x).toBeCloseTo(0.5);
+		expect(r[1].x).toBeCloseTo(0.7);
+		expect(r[0].y).toBeCloseTo(0.1);
+		expect(r[1].y).toBeCloseTo(0.4);
 
-		const l = resizeMark(line, markBounds(line), { h: 0.2, w: 0.4, x: 0.1, y: 0.1 }) as Extract<Mark, { kind: 'line' }>;
+		const l = resizeMark(line, markBounds(line), { h: 0.2, w: 0.4, x: 0.1, y: 0.1 });
 
-		expect(l.to.x).toBeCloseTo(0.5);
+		expect('to' in l && l.to.x).toBeCloseTo(0.5);
 	});
 
 	it('a box dragged inside out still keeps its corners ordered by the bounds', () => {

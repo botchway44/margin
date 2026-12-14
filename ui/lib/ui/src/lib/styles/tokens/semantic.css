@@ -73,6 +73,22 @@
 	--ask-mark-fill: color-mix(in oklab, var(--ask-mark) 12%, transparent);
 	--ask-mark-hot-fill: color-mix(in oklab, var(--ask-mark) 22%, transparent);
 
+	/* the Ask pill (docs/plans/ask-pill.md): a dark floating toolbar, and the six inks marks are drawn in. The same in both modes: the pill is always dark, and the
+	   inks are burned into the picture sent to the model, so they cannot follow the page's theme. Ink 1 (terracotta) is the default. Never red (failure) or amber (warning). */
+	--ask-ink-1: #d4663a;
+	--ask-ink-2: #3b6fd8;
+	--ask-ink-3: #2f9e5b;
+	--ask-ink-4: #7c5cd6;
+	--ask-ink-5: #1f9ab0;
+	--ask-ink-6: #2b2b2e;
+	--ask-pill-bg: #151517;
+	--ask-pill-edge: #ffffff1a;
+	--ask-pill-fg: #f4f4f5;
+	--ask-pill-muted: #a1a1aa;
+	--ask-pill-hover: #ffffff14;
+	--ask-pill-active: #ffffff29;
+	--ask-handle: #3b82f6;
+
 	/* edges: hairlines of matte surfaces. Each names the shade at the sides; matte-glass fades it towards the
 	   middle itself (see surfaces.css) */
 	--edge-rest: var(--cool-gray-200);

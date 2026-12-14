@@ -29,7 +29,24 @@ export function distanceTo(mark: Mark, p: Point, w: number, h: number): number {
 				? Math.hypot(dx, dy)
 				: Math.min(p.x * w - x1, x2 - p.x * w, p.y * h - y1, y2 - p.y * h);
 		}
+		case 'ellipse': {
+			// the outline: how far the point is from the ellipse, by the ray from its centre (close enough for a handful of pixels either way)
+			const cx = ((mark.a.x + mark.b.x) / 2) * w;
+			const cy = ((mark.a.y + mark.b.y) / 2) * h;
+			const rx = Math.max(0.5, (Math.abs(mark.b.x - mark.a.x) / 2) * w);
+			const ry = Math.max(0.5, (Math.abs(mark.b.y - mark.a.y) / 2) * h);
+			const dx = p.x * w - cx;
+			const dy = p.y * h - cy;
+			const d = Math.hypot(dx, dy);
+
+			if (d === 0) return Math.min(rx, ry);
+
+			const k = Math.hypot(dx / rx, dy / ry);
+
+			return Math.abs(d - d / k);
+		}
 		case 'arrow':
+		case 'line':
 			return segmentDistance(p, mark.from, mark.to, w, h);
 		case 'pen':
 			return mark.points.length < 2
@@ -38,6 +55,7 @@ export function distanceTo(mark: Mark, p: Point, w: number, h: number): number {
 						...mark.points.slice(1).map((q, i) => segmentDistance(p, mark.points[i], q, w, h))
 					);
 		case 'note':
+		case 'step':
 		case 'text':
 			return Math.hypot((p.x - mark.at.x) * w, (p.y - mark.at.y) * h);
 	}

@@ -22,7 +22,7 @@
 	{#each parts as p, i (i)}
 		{#if p.t === 'rect'}
 			{#if p.fill}
-				<rect fill={ANNOTATE_COLOUR} fill-opacity="0.3" height={p.h} width={p.w} x={p.x} y={p.y} />
+				<rect fill={p.colour ?? ANNOTATE_COLOUR} fill-opacity="0.3" height={p.h} width={p.w} x={p.x} y={p.y} />
 			{/if}
 
 			{#if p.width > 0}
@@ -39,13 +39,17 @@
 				<rect
 					fill="none"
 					height={p.h}
-					stroke={ANNOTATE_COLOUR}
+					stroke={p.colour ?? ANNOTATE_COLOUR}
 					stroke-width={p.width}
 					width={p.w}
 					x={p.x}
 					y={p.y}
 				/>
 			{/if}
+		{:else if p.t === 'ellipse'}
+			<ellipse cx={p.cx} cy={p.cy} fill="none" rx={p.rx} ry={p.ry} stroke={ANNOTATE_OUTLINE} stroke-width={p.width + outlineExtra} />
+
+			<ellipse cx={p.cx} cy={p.cy} fill="none" rx={p.rx} ry={p.ry} stroke={p.colour ?? ANNOTATE_COLOUR} stroke-width={p.width} />
 		{:else if p.t === 'poly'}
 			{@const pts = p.points.map(([x, y]) => `${x},${y}`).join(' ')}
 			<polyline
@@ -60,7 +64,7 @@
 			<polyline
 				fill="none"
 				points={pts}
-				stroke={ANNOTATE_COLOUR}
+				stroke={p.colour ?? ANNOTATE_COLOUR}
 				stroke-linecap="round"
 				stroke-linejoin="round"
 				stroke-width={p.width}
@@ -69,7 +73,7 @@
 			<circle
 				cx={p.x}
 				cy={p.y}
-				fill={ANNOTATE_COLOUR}
+				fill={p.colour ?? ANNOTATE_COLOUR}
 				r={p.r}
 				stroke={ANNOTATE_OUTLINE}
 				stroke-width={Math.max(1, outlineExtra / 2)}
@@ -87,7 +91,7 @@
 		{:else}
 			<text
 				dominant-baseline="hanging"
-				fill={ANNOTATE_COLOUR}
+				fill={p.colour ?? ANNOTATE_COLOUR}
 				font-size={p.size}
 				font-weight="600"
 				paint-order="stroke"

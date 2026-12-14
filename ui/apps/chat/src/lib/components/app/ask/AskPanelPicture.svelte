@@ -6,11 +6,12 @@
 	 * carries the picture cut from the still (the same caps and cut as every picture) AND the words under the box, read from the page itself. Outside the
 	 * desktop app there is no picture to take, so the tools are not shown.
 	 */
-	import AskPictureTools, { type PictureTool } from '#lib/components/app/ask/AskPictureTools.svelte';
+	import AskPill from '#lib/components/app/ask/AskPill.svelte';
 	import AskStage, { type StageMarker } from '#lib/components/app/ask/AskStage.svelte';
-	import { askAboutArea, askAboutDrawing } from '#lib/services/ask-picture.service.ts';
+	import { askAboutArea, askAboutMarks } from '#lib/services/ask-picture.service.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
-	import type { AskBox, AskStroke } from '#lib/types/index.ts';
+	import type { AskBox } from '#lib/types/index.ts';
+	import { AskInk, type InkTool } from '#lib/utils/ask/ink.svelte.ts';
 	import { type PictureSurface, sameSurface } from '#lib/utils/ask/picture-item.ts';
 	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { touchesWords } from '#lib/utils/ask/words-changed.ts';
@@ -40,9 +41,9 @@
 	/** the words themselves (not the still): watched for a change while the still is on */
 	let words = $state<HTMLElement>();
 	let shield = $state<HTMLElement>();
-	let tool = $state<PictureTool>('select');
+	/** the marks being made on the still, and the tool in hand */
+	const ink = new AskInk();
 	let busy = $state(false);
-	let strokes = $state<AskStroke[]>([]);
 	let note = $state('');
 	/** the still on the words: the decoded picture and the size of the region it shows */
 	let frozen = $state<{ img: HTMLImageElement; width: number; height: number } | null>(null);
@@ -70,7 +71,7 @@
 
 	function thaw() {
 		frozen = null;
-		strokes = [];
+		ink.reset();
 		mine = [];
 	}
 
@@ -110,23 +111,27 @@
 		return true;
 	}
 
-	async function settle(next: PictureTool) {
+	async function settle(next: InkTool) {
 		if (busy) return;
 
-		// switching away from Draw adds what was drawn (the plan: a drawing ends with Add drawing, Enter or switching tool)
-		if (tool === 'draw' && next !== 'draw' && strokes.length > 0) await addDrawing();
-
 		if (next === 'select') {
+			// with marks on the still, Select picks and moves them (the still stays; Done gives the words back); with none it is the words again
+			if (frozen && ink.has) {
+				ink.tool = next;
+
+				return;
+			}
+
 			thaw();
-			tool = next;
+			ink.tool = next;
 
 			return;
 		}
 
 		if (!frozen) {
 			busy = true;
-			// the toolbar takes its final shape BEFORE the picture is taken, so the panel is the size it stays while the still is on
-			tool = next;
+			// the pill is hidden BEFORE the picture is taken, so it is not in the picture, and the panel is the size it stays while the still is on
+			ink.tool = next;
 			await tick();
 			await new Promise<void>((done) => requestAnimationFrame(() => done()));
 
@@ -134,7 +139,7 @@
 				const taken = await freeze();
 
 				if (taken !== true) {
-					tool = 'select';
+					ink.tool = 'select';
 
 					if (taken === false) toast.info(FAILED);
 				}
@@ -145,7 +150,15 @@
 			return;
 		}
 
-		tool = next;
+		ink.tool = next;
+	}
+
+	/** Done: the still goes and the words are back; marks not added are dropped (and said) */
+	function done() {
+		if (ink.has) toast.info('The marks that were not added to the chat were dropped.');
+
+		thaw();
+		ink.tool = 'select';
 	}
 
 	/** the cards made by this call are the ones whose markers show on the still */
@@ -164,15 +177,13 @@
 		return frozen && live ? { img: frozen.img, surface, under: (box: AskBox) => wordsUnder(box, live, shield ?? null) } : null;
 	}
 
-	async function addDrawing() {
+	async function addMarks() {
 		const target = ask();
-		const drawn = strokes;
+		const marks = ink.marks;
 
-		if (!target || drawn.length === 0) return;
+		if (!target || marks.length === 0) return;
 
-		strokes = [];
-
-		if (!(await remember(() => askAboutDrawing(target, drawn)))) strokes = drawn;
+		if (await remember(() => askAboutMarks(target, marks))) ink.reset();
 	}
 
 	async function area(box: AskBox) {
@@ -191,7 +202,7 @@
 		void surfaceKey;
 		untrack(() => {
 			thaw();
-			tool = 'select';
+			ink.tool = 'select';
 		});
 	});
 
@@ -202,7 +213,7 @@
 
 		const gone = () => {
 			thaw();
-			tool = 'select';
+			ink.tool = 'select';
 			toast.info(CHANGED);
 		};
 		// only the words count: a card removed below them, or a marker renumbered over them, does not move a word
@@ -231,7 +242,7 @@
 
 			if (frozen && (!at || Math.abs(at.width - frozen.width) > 1 || Math.abs(at.height - frozen.height) > 1)) {
 				thaw();
-				tool = 'select';
+				ink.tool = 'select';
 				toast.info(RESIZED);
 			}
 		});
@@ -245,32 +256,22 @@
 </script>
 
 <div class="flex h-full min-h-0 flex-1 flex-col" data-testid="ask-panel">
-	{#if available}
-		<AskPictureTools
-			drawn={strokes.length}
-			onadd={() => void addDrawing()}
-			oncancel={() => (strokes = [])}
-			ontool={(next) => void settle(next)}
-			onundo={() => (strokes = strokes.slice(0, -1))}
-			ready={!busy}
-			steady
-			{tool}
-			whole={false}
-		/>
-	{/if}
-
 	<div bind:this={region} class="relative flex min-h-0 flex-1 flex-col" data-testid="ask-panel-region">
 		<div bind:this={words} class="flex min-h-0 flex-1 flex-col" data-testid="ask-panel-words">
 			{@render children()}
 		</div>
 
+		{#if available}
+			<AskPill draw={frozen !== null} float="fixed" hidden={busy} {ink} onadd={() => void addMarks()} ondone={done} ontool={(next) => void settle(next)} ready={!busy} selectHint="Read and select the words again" />
+		{/if}
+
 		{#if frozen}
 			<div bind:this={shield} class="absolute inset-0 z-10 bg-background" data-testid="ask-panel-still">
 				<img alt="A still of the panel" class="block size-full select-none" data-testid="ask-panel-img" draggable="false" src={frozen.img.src} />
 				<!-- over the still, never beside it: a line in the flow would change the panel's size, and the still is of exactly one size -->
-				<p class="pointer-events-none absolute inset-x-2 bottom-2 z-10 w-fit rounded-md border border-border bg-background px-2 py-1 text-caption text-muted-foreground" data-testid="ask-panel-hint">A still of what you see. Choose Select to read and scroll again.</p>
+				<p class="pointer-events-none absolute inset-x-2 top-2 z-10 w-fit rounded-md border border-border bg-background px-2 py-1 text-caption text-muted-foreground" data-testid="ask-panel-hint">A still of what you see. Choose Select to read and scroll again.</p>
 
-				<AskStage bind:strokes hot={askStore.hovered} label="The panel" {markers} mode={tool} onadd={() => void addDrawing()} onarea={(box) => void area(box)} onnote={said} onopen={(id) => (askStore.opened = id)} />
+				<AskStage hot={askStore.hovered} {ink} label="The panel" {markers} mode={ink.tool} onadd={() => void addMarks()} onarea={(box) => void area(box)} onexit={() => void settle('select')} onnote={said} onopen={(id) => (askStore.opened = id)} />
 			</div>
 		{/if}
 	</div>

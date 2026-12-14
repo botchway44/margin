@@ -5,6 +5,8 @@
  */
 import { addAskItem } from '#lib/services/ask.service.ts';
 import type { AskBox, AskStroke } from '#lib/types/index.ts';
+import type { Mark } from '#lib/utils/annotate/model.ts';
+import { outlineStrokes } from '#lib/utils/ask/ink-outline.ts';
 import { withWordsUnder } from '#lib/utils/ask/panel-item.ts';
 import { itemFromArea, itemFromDrawing, itemFromWhole, type PictureSurface, type PictureWords } from '#lib/utils/ask/picture-item.ts';
 import { drawingBox, strokesBox } from '#lib/utils/picture/crop.ts';
@@ -16,9 +18,9 @@ const WHOLE: AskBox = { h: 1, w: 1, x: 0, y: 0 };
 const MOVING = 'A moving picture goes as one still picture.';
 
 /** A picture cut, or the reason in words; never throws. */
-async function cut(img: HTMLImageElement, box: AskBox, strokes?: AskStroke[]) {
+async function cut(img: HTMLImageElement, box: AskBox, strokes?: AskStroke[], marks?: Mark[]) {
 	try {
-		return await cutPicture(img, { box, strokes });
+		return await cutPicture(img, { box, marks, strokes });
 	} catch (error) {
 		toast.info(error instanceof PictureCutError ? error.message : 'Margin could not cut this picture.');
 
@@ -68,7 +70,7 @@ export async function askAboutArea(ask: PictureAsk, box: AskBox): Promise<boolea
 }
 
 /** What the person drew: strokes in fractions of the whole picture. The picture is the strokes with a margin, the strokes burned in. */
-export async function askAboutDrawing(ask: PictureAsk, strokes: AskStroke[]): Promise<boolean> {
+export async function askAboutDrawing(ask: PictureAsk, strokes: AskStroke[], marks?: Mark[]): Promise<boolean> {
 	if (strokes.length === 0) return false;
 
 	const box = drawingBox(strokes, ask.img.naturalWidth, ask.img.naturalHeight);
@@ -77,7 +79,7 @@ export async function askAboutDrawing(ask: PictureAsk, strokes: AskStroke[]): Pr
 
 	if (words === null) return false;
 
-	const made = await cut(ask.img, box, strokes);
+	const made = await cut(ask.img, box, marks ? undefined : strokes, marks);
 
 	if (!made) return false;
 
@@ -86,6 +88,13 @@ export async function askAboutDrawing(ask: PictureAsk, strokes: AskStroke[]): Pr
 	if (added) said(ask.animated);
 
 	return added;
+}
+
+/** The Ask pill's shapes (lines, arrows, rectangles, ellipses, steps, labels and pen strokes) as ONE card: the shapes are burned into the picture with their own ink, their outline is kept so the page can show where they were. */
+export async function askAboutMarks(ask: PictureAsk, marks: Mark[]): Promise<boolean> {
+	if (marks.length === 0) return false;
+
+	return askAboutDrawing(ask, outlineStrokes(marks, ask.img.naturalWidth, ask.img.naturalHeight), marks);
 }
 
 /** "Ask about this picture": all of it, scaled to the caps. */
