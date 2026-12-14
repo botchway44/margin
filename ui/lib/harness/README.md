@@ -40,7 +40,7 @@ interface Harness {
 - **Events:** `turn_start`, `text`, `reasoning`, `tool_call_delta`, `timings`, `model`, `completion_id`, `message` (a turn's assistant message), `tool_call`, `tool_update` (a streaming tool's output so far), `tool_result`, `turn_end`, and last `done` or `error`. `run` never throws.
 - **The loop waits for you.** It does not go on until you ask for the next event, so you can store each message before the next step runs.
 - **It keeps nothing.** No conversation state, no storage: the app owns the history and passes it in.
-- **Stopping:** `signal` stops at once. `options.interrupted` ends the run at the next safe point, e.g. when the user sent a new message. `options.maxTurns` with `options.onTurnLimit` asks before it goes past a turn limit.
+- **Stopping:** `signal` stops at once. `options.interrupted` ends the run at the next safe point, e.g. when the user sent a new message. `options.toolTimeoutMs` gives each tool call a time limit (default 120 s): a tool that ignores the signal and never answers is left behind, the model gets an error result and the run goes on. Whenever a run is stopped, every call without a result gets a closing error result. `context.pauseTimeout()` stops a call's clock while it waits for the person. `options.maxTurns` with `options.onTurnLimit` asks before it goes past a turn limit.
 
 An app can put another loop behind the same `Harness` interface. What sits above the loop is the same for every loop: the tools, and whatever an app wraps around `execute`, such as a permission prompt.
 
