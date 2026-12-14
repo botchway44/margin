@@ -8,7 +8,7 @@ import { askStore } from '#lib/stores/ask.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import type { AskBox, AskItem } from '#lib/types/index.ts';
 import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
-import { type PdfSource, type Pt, drawingBox, pdfPictureItem } from '#lib/utils/ask/pdf.ts';
+import { type PdfSource, type Pt, boxOfPoints, drawingBox, pdfPictureItem } from '#lib/utils/ask/pdf.ts';
 import { cropPage, wordsOfPage } from '#lib/utils/ask/pdf-render.ts';
 import { pageWords, wordsInBox } from '#lib/utils/ask/pdf-words.ts';
 import { page as route } from '$app/state';
@@ -44,7 +44,7 @@ async function add(item: AskItem): Promise<boolean> {
 }
 
 /** What the card holds: the picture of the box (with strokes), the words under it. Says why when the page cannot be pictured. */
-async function item(input: PdfAskInput, kind: 'area' | 'drawing' | 'page', box: AskBox, strokes: readonly (readonly Pt[])[] = []): Promise<AskItem | null> {
+async function item(input: PdfAskInput, kind: 'area' | 'drawing' | 'page', box: AskBox, strokes: readonly (readonly Pt[])[] = [], wordsBox: AskBox = box): Promise<AskItem | null> {
 	const [cropped, read] = await Promise.all([cropPage(input.page, box, input.dpi, strokes), wordsOfPage(input.page)]);
 
 	if (!cropped.ok) {
@@ -53,7 +53,7 @@ async function item(input: PdfAskInput, kind: 'area' | 'drawing' | 'page', box: 
 		return null;
 	}
 
-	const words = kind === 'page' ? pageWords(read.words, read.size) : wordsInBox(read.words, read.size, box);
+	const words = kind === 'page' ? pageWords(read.words, read.size) : wordsInBox(read.words, read.size, wordsBox);
 
 	return pdfPictureItem({ box, cut: words.cut, id: crypto.randomUUID(), kind, page: input.n, picture: cropped.picture, quote: words.text, source: input.source });
 }
@@ -76,7 +76,8 @@ export async function askAboutPdfDrawing(input: PdfAskInput, strokes: readonly (
 
 	if (!box) return false;
 
-	const made = await item(input, 'drawing', box, strokes);
+	// the picture has room round the strokes, but what the person drew ABOUT is under the strokes: only those words are quoted
+	const made = await item(input, 'drawing', box, strokes, boxOfPoints(strokes.flat()) ?? box);
 
 	return made ? add(made) : false;
 }

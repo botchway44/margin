@@ -137,7 +137,8 @@ try {
 
 		// ---- card 1: words in the text layer on page 1
 		const total = await page.getByTestId('pdf-text').locator('span', { hasText: 'Total 1,240.00' }).first().boundingBox();
-		await drag({ x: total.x - 3, y: total.y + total.height / 2 }, { x: total.x + total.width + 3, y: total.y + total.height / 2 });
+		await drag({ x: total.x + 1, y: total.y + total.height / 2 }, { x: total.x + total.width - 1, y: total.y + total.height / 2 });
+		if (process.env.ASK_DEBUG) console.log('selection:', JSON.stringify(await page.evaluate(() => { const s = getSelection(); return { text: s.toString(), n: s.rangeCount, a: s.anchorNode?.nodeName, f: s.focusNode?.nodeName, collapsed: s.isCollapsed }; })), JSON.stringify(total));
 		await page.getByTestId('selection-ask').waitFor({ timeout: 5000 });
 		const pill = await page.getByTestId('selection-ask').boundingBox();
 		check(`${width}: the pill sits beside the words and does not cover them (pill ${Math.round(pill.y)}..${Math.round(pill.y + pill.height)}, words ${Math.round(total.y)}..${Math.round(total.y + total.height)}), 44px tall`, (pill.y + pill.height <= total.y + 1 || pill.y >= total.y + total.height - 1) && pill.height >= 43.5);
@@ -193,7 +194,7 @@ try {
 		await gotoPdfPage(2);
 		await page.getByTestId('ask-pdf-tool-draw').click();
 		const box2d = await pageBox();
-		const a = at(box2d, 0.2, 0.62);
+		const a = at(box2d, 0.2, 0.75);
 		await page.mouse.move(a.x, a.y);
 		await page.mouse.down();
 		await page.mouse.move(a.x + 60, a.y + 20, { steps: 6 });
@@ -204,7 +205,7 @@ try {
 		await page.getByTestId('ask-pdf-add-drawing').click();
 		await waitCards(4);
 		await commentOn('why is this circled');
-		check(`${width}: card 4 is a drawing on page 2, as a picture`, /^ask-report\.pdf · page 2$/.test((await labels())[3]) && (await lines())[3] === 'Drawing' && (await page.getByTestId('ask-pdf-stage').count()) === 1);
+		check(`${width}: card 4 is a drawing on page 2, as a picture (${(await labels())[3]} | ${(await lines())[3]})`, /^ask-report\.pdf · page 2$/.test((await labels())[3]) && (await lines())[3] === 'Drawing' && (await page.getByTestId('ask-pdf-stage').count()) === 1);
 		await page.getByTestId('ask-pdf-tool-select').click();
 		check(`${width}: the drawing's outline is on page 2 with number 4`, (await fractions('ask-pdf-outline', 4)) !== null);
 
@@ -284,7 +285,7 @@ try {
 		await goChat(1440, 900, 'phone');
 		await openPdf();
 		const t = await page.getByTestId('pdf-text').locator('span', { hasText: 'Total 1,240.00' }).first().boundingBox();
-		await drag({ x: t.x - 3, y: t.y + t.height / 2 }, { x: t.x + t.width + 3, y: t.y + t.height / 2 });
+		await drag({ x: t.x + 1, y: t.y + t.height / 2 }, { x: t.x + t.width - 1, y: t.y + t.height / 2 });
 		await page.getByTestId('selection-ask').click();
 		await commentOn('from the desktop');
 		await page.getByTestId('ask-pdf-page').click();

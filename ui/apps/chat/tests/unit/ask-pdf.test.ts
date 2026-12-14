@@ -131,11 +131,12 @@ describe('the words under a box, from the page\'s own text', () => {
 	});
 
 	it('only the first MAX_TEXT_ITEMS runs of a page are read (a page of millions of runs cannot hang the app) and it says so', () => {
-		const flood = Array.from({ length: ASK_PDF.MAX_TEXT_ITEMS + 50 }, () => word('x', 72, 700, 1));
-		const out = pageWords(flood);
+		const blanks = Array.from({ length: ASK_PDF.MAX_TEXT_ITEMS }, () => word(' ', 72, 700, 1));
+		const late = Array.from({ length: 50 }, () => word('BEYOND', 72, 650, 14));
+		const out = pageWords([...blanks, ...late]);
 
+		expect(out.text).not.toContain('BEYOND');
 		expect(out.cut).toBe(true);
-		expect(out.text.length).toBeLessThanOrEqual(ASK_PDF.MAX_TEXT_ITEMS);
 	});
 });
 

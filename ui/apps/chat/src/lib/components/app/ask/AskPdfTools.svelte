@@ -59,7 +59,7 @@
 		<Button
 			aria-label="{label}. {hint}"
 			aria-pressed={tool === id}
-			class="min-h-8 max-[768px]:min-h-11 gap-1.5 px-2 text-body-sm {tool === id ? 'bg-accent text-accent-foreground' : ''}"
+			class="min-h-8 max-lg:min-h-11 gap-1.5 px-2 text-body-sm {tool === id ? 'bg-accent text-accent-foreground' : ''}"
 			data-testid="ask-pdf-tool-{id}"
 			data-tool={id}
 			onclick={() => ontool(id)}
@@ -75,14 +75,14 @@
 	{/each}
 
 	{#if strokes > 0}
-		<Button class="min-h-8 max-[768px]:min-h-11 px-2 text-body-sm" data-testid="ask-pdf-add-drawing" onclick={onadd} size="sm" variant="default">Add drawing</Button>
+		<Button class="min-h-8 max-lg:min-h-11 px-2 text-body-sm" data-testid="ask-pdf-add-drawing" onclick={onadd} size="sm" variant="default">Add drawing</Button>
 
-		<Button class="min-h-8 max-[768px]:min-h-11 px-2 text-body-sm" data-testid="ask-pdf-clear-drawing" onclick={onclear} size="sm" variant="ghost">Clear</Button>
+		<Button class="min-h-8 max-lg:min-h-11 px-2 text-body-sm" data-testid="ask-pdf-clear-drawing" onclick={onclear} size="sm" variant="ghost">Clear</Button>
 	{/if}
 
 	<span class="flex-1"></span>
 
-	<Button class="min-h-8 max-[768px]:min-h-11 gap-1.5 px-2 text-body-sm" data-testid="ask-pdf-page" disabled={!ready} onclick={onpage} size="sm" variant="ghost">
+	<Button class="min-h-8 max-lg:min-h-11 gap-1.5 px-2 text-body-sm" data-testid="ask-pdf-page" disabled={!ready} onclick={onpage} size="sm" variant="ghost">
 		<ChatCircleTextIcon aria-hidden="true" size={16} />
 
 		Ask about this page

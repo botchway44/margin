@@ -3,6 +3,7 @@
 import { ASK_PDF } from '#lib/constants/ask-pdf.constants.ts';
 import { buildAskParts, extraOfItem } from '#lib/services/ask-parts.ts';
 import { pdfPictureItem } from '#lib/utils/ask/pdf.ts';
+import { rangeAtOffsets } from '#lib/utils/ask/offset-range.ts';
 import { openPdfForAsk, PdfTooBig } from '#lib/utils/ask/pdf-open.ts';
 import { cropPage, pageSizeOf, wordsOfPage } from '#lib/utils/ask/pdf-render.ts';
 import { pageWords, wordsInBox } from '#lib/utils/ask/pdf-words.ts';
@@ -188,5 +189,22 @@ describe('a hostile PDF cannot reach the model', () => {
 	it('a PDF cap exists for every number the app works from', () => {
 		expect(ASK_PDF.MAX_BYTES).toBeGreaterThan(0);
 		expect(ASK_PDF.MAX_PAGE_POINTS).toBe(14400);
+	});
+});
+
+describe('putting a marker back from character offsets', () => {
+	it('finds the words across several runs, and nothing when the text is shorter than the offsets', () => {
+		const layer = document.createElement('div');
+
+		layer.innerHTML = '<span>Total </span><span>1,240.00</span><br><span>Utilities</span>';
+		document.body.append(layer);
+
+		const range = rangeAtOffsets(layer, 0, 14);
+
+		expect(range?.toString()).toBe('Total 1,240.00');
+		expect(rangeAtOffsets(layer, 6, 14)?.toString()).toBe('1,240.00');
+		expect(rangeAtOffsets(layer, 0, 9999)).toBeNull();
+		expect(rangeAtOffsets(layer, 5, 5)).toBeNull();
+		layer.remove();
 	});
 });
