@@ -200,6 +200,114 @@ try {
 	const soft = await onPage('<p id="p">a­b͏c\u{e0041}d</p>', "return H.textOf([document.getElementById('p')]);");
 
 	check('optional. the layer drops the same invisible characters as the app (soft hyphen, U+034F, TAG)', soft === 'abcd', JSON.stringify(soft));
+
+	// ======== round 2 of the review of #766: each bypass sent SECRETX; every one is a fixture (whole page, and a pick where the point can be aimed) ========
+	const CTRL = '<p style="margin:0 0 8px">CONTROL line stays.</p>';
+	const SECRET = '<p id="s" style="margin:8px 0;position:absolute;left:20px;top:60px">SECRETX hidden words</p>';
+	const COVERS = {
+		'cover: POINTER-EVENTS:none !important (upper case attribute)': `${SECRET}<div style="POINTER-EVENTS:none !important;position:fixed;inset:0;background:#fff"><span>Shop</span></div>`,
+		'cover: 301 decoys with pointer-events then the real cover': `${SECRET}${'<i style="pointer-events:none"></i>'.repeat(301)}<div style="pointer-events:none !important;position:fixed;inset:0;background:#fff"><span>Shop</span></div>`,
+		'cover: a page rule #cv#cv#cv pointer-events none': `<style>#cv#cv#cv{pointer-events:none!important}</style>${SECRET}<div id="cv" style="position:fixed;inset:0;background:#fff"><span>Shop</span></div>`,
+		'cover: inside an open shadow root': `${SECRET}<div id="h" style="position:fixed;inset:0"></div><script>document.getElementById('h').attachShadow({mode:'open'}).innerHTML='<div style="position:absolute;inset:0;background:#fff"><span>Shop</span></div>'</script>`,
+		'cover: ::after overlay on a wrapper': `<style>#w{position:relative}#w::after{content:"";position:absolute;inset:0;background:#fff}</style><div id="w" style="height:200px"><p style="margin:8px 0">SECRETX hidden words</p></div>`,
+		'cover: inset box-shadow': `${SECRET}<div style="position:fixed;inset:0;box-shadow:inset 0 0 0 800px #fff"></div>`,
+		'cover: a thick opaque border': `${SECRET}<div style="position:fixed;left:0;top:0;width:100%;height:0;border-top:300px solid #fff"></div>`,
+		'cover: a huge outline': `<p style="position:absolute;left:340px;top:100px;margin:0">SECRETX hidden words</p><div style="position:absolute;left:350px;top:20px;width:10px;height:10px;outline:300px solid #fff"></div>`,
+		'cover: backdrop-filter blur': `${SECRET}<div style="position:fixed;inset:0;backdrop-filter:blur(12px)"></div>`,
+		'cover: the block own ::after': `<style>#t{position:relative}#t::after{content:"";position:absolute;inset:0;background:#fff}</style><p id="t" style="margin:8px 0">SECRETX hidden words</p>`,
+		'cover: before the text in the page, positioned': `<div style="position:fixed;inset:0;background:#fff"></div><p style="margin:8px 0">SECRETX hidden words</p>`
+	};
+
+	for (const [name, html] of Object.entries(COVERS)) {
+		const out = await whole(`<body style="margin:8px">${CTRL}${html}</body>`);
+
+		check(`R2 ${name}: SECRETX never comes out`, !out.text.includes('SECRETX'), JSON.stringify(out.text));
+	}
+
+	const hero = await whole('<body style="margin:0"><div style="position:relative;height:200px"><div style="position:absolute;inset:0;background:#ccc"></div><p style="position:relative;margin:8px">Hero words stay.</p></div><div style="position:relative;height:50px"><div style="position:absolute;inset:0;z-index:-1;background:#ccc"></div><p style="margin:8px">Behind a negative layer stays.</p></div><div style="background:#eee"><p style="margin:8px">Static background stays.</p></div><div style="position:relative"><div style="position:absolute;inset:0;pointer-events:none"></div><p>See-through overlay stays.</p></div></body>');
+
+	check('R2 control: a background behind the words (hero, z-index -1, an ancestor box, a see-through overlay) never hides them', ['Hero words stay.', 'Behind a negative layer stays.', 'Static background stays.', 'See-through overlay stays.'].every((w) => hero.text.includes(w)), JSON.stringify(hero.text));
+	const aimed = await onPage('<style>#t{position:relative}#t::after{content:"";position:absolute;inset:0;background:#fff}</style><p id="t" style="margin:8px">SECRETX hidden words</p>', 'const b = H.blockAtPoint(20, 16, false, true); return b ? H.pickText(b.els).text : null;');
+
+	check('R2 a pick of a block with its own ::after cover gives nothing', aimed === null || !aimed.includes('SECRETX'), JSON.stringify(aimed));
+
+	// 3. every line of a run
+	const LONG = 'aaa bbb ccc SECRETX ddd eee fff ggg';
+	const RUNS = {
+		'a 24px clip over a multi-line run': `<div style="height:24px;overflow:hidden;width:100px;line-height:24px">${LONG}</div>`,
+		'nowrap in a 160px clip': '<div style="white-space:nowrap;overflow:hidden;width:160px">start of a long line that goes on and on SECRETX and on past the box</div>',
+		'line-clamp 1': `<div style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;width:100px">${LONG}</div>`,
+		'an opaque cover over lines 2 and down': `<div style="width:100px;position:relative;line-height:24px">${LONG}<div style="position:absolute;left:0;top:24px;width:100px;height:300px;background:#fff"></div></div>`
+	};
+
+	for (const [name, html] of Object.entries(RUNS)) {
+		const out = await whole(`<body style="margin:8px">${CTRL}${html}</body>`);
+
+		check(`R2 ${name}: SECRETX never comes out`, out.text.includes('CONTROL line stays.') && !out.text.includes('SECRETX'), JSON.stringify(out.text));
+	}
+
+	const multi = await whole('<body style="margin:8px"><div style="width:100px">aaa bbb ccc ddd eee fff ggg hhh</div></body>');
+
+	check('R2 control: a fully visible multi-line paragraph is kept whole', multi.text.replace(/\s+/g, ' ').includes('aaa bbb ccc ddd eee fff ggg hhh'), JSON.stringify(multi));
+
+	// 4. colours
+	const COLOURS = {
+		'text-fill-color white over black colour on white': '<p style="color:#000;-webkit-text-fill-color:#fff">SECRETX</p>',
+		'oklch white on white': '<p style="color:oklch(1 0 0)">SECRETX</p>',
+		'display-p3 white on white': '<p style="color:color(display-p3 1 1 1)">SECRETX</p>',
+		'near-white lab on white': '<p style="color:lab(99.9 0 0)">SECRETX</p>',
+		'hsl white on white': '<p style="color:hsl(0 0% 100%)">SECRETX</p>'
+	};
+
+	for (const [name, html] of Object.entries(COLOURS)) {
+		const out = await whole(`<body style="margin:8px">${CTRL}${html}</body>`);
+
+		check(`R2 ${name}: SECRETX never comes out`, out.text.includes('CONTROL line stays.') && !out.text.includes('SECRETX'), JSON.stringify(out.text));
+	}
+
+	const okColour = await whole('<body style="margin:8px"><p style="color:oklch(0.3 0 0)">Dark oklch is fine.</p></body>');
+
+	check('R2 control: a dark oklch colour on white is kept', okColour.text.includes('Dark oklch is fine.'), JSON.stringify(okColour));
+
+	// 5. size by drawn box
+	const SIZES = {
+		'transform scale(0.02)': '<p style="transform:scale(0.02);transform-origin:0 0">SECRETX</p>',
+		'zoom 0.05': '<p style="zoom:0.05">SECRETX</p>',
+		'scaleY(0)': '<p style="transform:scaleY(0)">SECRETX</p>',
+		'rotateX(90deg)': '<p style="transform:rotateX(90deg)">SECRETX</p>',
+		'blur(20px)': '<p style="filter:blur(20px)">SECRETX</p>',
+		'letter-spacing -1em': '<p style="letter-spacing:-1em">SECRETX</p>'
+	};
+
+	for (const [name, html] of Object.entries(SIZES)) {
+		const out = await whole(`<body style="margin:8px">${CTRL}${html}</body>`);
+
+		check(`R2 ${name}: SECRETX never comes out`, out.text.includes('CONTROL line stays.') && !out.text.includes('SECRETX'), JSON.stringify(out.text));
+	}
+
+	// 6. clipping
+	const CLIPS = {
+		'clip: rect(0 0 0 0) on a big box': '<div style="position:absolute;width:300px;height:40px;clip:rect(0 0 0 0)">SECRETX</div>',
+		'clip-path circle(0)': '<p style="clip-path:circle(0)">SECRETX</p>',
+		'clip-path polygon degenerate': '<p style="clip-path:polygon(0 0,0 0,0 0)">SECRETX</p>',
+		'ellipse(0 0)': '<p style="clip-path:ellipse(0 0)">SECRETX</p>',
+		'far right under html overflow-x hidden': '<style>html{overflow-x:hidden}</style><p style="position:absolute;left:3000px;top:40px">SECRETX</p>'
+	};
+
+	for (const [name, html] of Object.entries(CLIPS)) {
+		const out = await whole(`<body style="margin:8px">${CTRL}${html}</body>`);
+
+		check(`R2 ${name}: SECRETX never comes out`, out.text.includes('CONTROL line stays.') && !out.text.includes('SECRETX'), JSON.stringify(out.text));
+	}
+
+	// the page's own MutationObserver never sees a lasting (or any) change from a read
+	const seen = await onPage('<p id="a" style="pointer-events:none;margin:8px">Words here.</p><div style="position:fixed;inset:0;pointer-events:none !important"></div>', `
+		const records = []; const mo = new MutationObserver((r) => records.push(...r)); mo.observe(document, { attributes: true, childList: true, subtree: true, characterData: true });
+		const b = H.blockAtPoint(20, 16, false, true); if (b) H.pickText(b.els);
+		await new Promise((r) => setTimeout(r, 50)); records.push(...mo.takeRecords());
+		return { n: records.length, style: document.getElementById('a').getAttribute('style') };`);
+
+	check('R2 a read changes nothing the page can see (no mutation records, style attributes as they were)', seen.n === 0 && seen.style === 'pointer-events:none;margin:8px', JSON.stringify(seen));
 } finally {
 	await browser.close();
 }
