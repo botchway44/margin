@@ -56,7 +56,7 @@ describe('the words of a project file', () => {
 		const csv = fileParts({ chatName: 'Budget', host: 'docs.example.com', kind: 'made', name: 'work/downloads/report.csv', notOpened: false, size: 12288, type: 'FILE', when: now - 3_600_000 }, now);
 		const exe = fileParts({ chatName: 'Budget', host: 'files.example.com', kind: 'made', name: 'work/downloads/setup.exe', notOpened: true, size: 5, type: 'FILE', when: now - 3_600_000 }, now);
 
-		expect([csv.lead, csv.chat, csv.tail]).toEqual(['CSV · 12 KB · from docs.example.com · ', 'Budget', ' · 1 h ago']);
+		expect([csv.lead, csv.chat, csv.tail]).toEqual(['CSV · 12 KB · from docs.example.com · ', 'Budget', ' · 60 min ago']);
 		expect(csv.origin).toBe('Downloaded');
 		expect(csv.hint).toBe('Downloaded from docs.example.com by the browser in this chat');
 		expect(exe.origin).toBe('Not opened');
