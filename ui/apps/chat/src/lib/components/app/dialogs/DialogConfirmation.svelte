@@ -72,9 +72,9 @@
 		{/if}
 
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel onclick={onCancel}>{cancelText}</AlertDialog.Cancel>
+			<AlertDialog.Cancel class="max-lg:min-h-11" onclick={onCancel}>{cancelText}</AlertDialog.Cancel>
 
-			<AlertDialog.Action onclick={onConfirm} {variant}>
+			<AlertDialog.Action class="max-lg:min-h-11" onclick={onConfirm} {variant}>
 				{confirmText}
 			</AlertDialog.Action>
 		</AlertDialog.Footer>
