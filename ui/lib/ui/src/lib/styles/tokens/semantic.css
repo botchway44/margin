@@ -66,6 +66,12 @@
 	--line-danger-soft: color-mix(in oklab, var(--fill-danger) var(--status-line-share), var(--line-default));
 	--line-info-soft: color-mix(in oklab, var(--fill-info) var(--status-line-share), var(--line-default));
 
+	/* ask marks: the one blue outside status ("use this", maintainer, 2026-12-14). The dashed outline, the pale fill
+	   of a selected thing (a see-through tint, so the words stay readable on any page) and the round bubble beside it. Not info: that colour is for status only */
+	--ask-mark: var(--blue-550);
+	--ask-mark-fill: color-mix(in oklab, var(--ask-mark) 12%, transparent);
+	--ask-mark-hot-fill: color-mix(in oklab, var(--ask-mark) 22%, transparent);
+
 	/* edges: hairlines of matte surfaces. Each names the shade at the sides; matte-glass fades it towards the
 	   middle itself (see surfaces.css) */
 	--edge-rest: var(--cool-gray-200);
@@ -173,6 +179,9 @@
 	--fill-info: var(--blue-450);
 	--status-surface-share: 16%;
 	--status-line-share: 38%;
+	--ask-mark: var(--blue-450);
+	--ask-mark-fill: color-mix(in oklab, var(--ask-mark) 16%, transparent);
+	--ask-mark-hot-fill: color-mix(in oklab, var(--ask-mark) 28%, transparent);
 
 	--edge-rest: var(--white-a6);
 	--edge-focus: var(--white-a18);
@@ -264,6 +273,11 @@
 	--background-color-fill-warning: var(--fill-warning);
 	--background-color-fill-danger: var(--fill-danger);
 	--background-color-fill-info: var(--fill-info);
+	--background-color-ask-mark: var(--ask-mark);
+	--background-color-ask-mark-fill: var(--ask-mark-fill);
+	--background-color-ask-mark-hot-fill: var(--ask-mark-hot-fill);
+	--border-color-ask-mark: var(--ask-mark);
+	--text-color-ask-mark: var(--ask-mark);
 	--text-color-fg-danger: var(--fg-danger);
 	--text-color-fg-success: var(--fg-success);
 	--text-color-fg-warning: var(--fg-warning);
