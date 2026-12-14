@@ -6,10 +6,8 @@
 	 * lets the live page come back, never reloaded. Markers show only while it is frozen: a native view cannot be drawn over.
 	 */
 	import AskPictureView from '#lib/components/app/ask/AskPictureView.svelte';
-	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { wordsUnderBox } from '#lib/services/ask-browser.service.ts';
 	import type { BrowserBridge, CapturedPage } from '#lib/utils/annotate/browser-surface.ts';
-	import CheckIcon from 'phosphor-svelte/lib/CheckIcon';
 	import { onDestroy, onMount } from 'svelte';
 
 	interface Props {
@@ -48,15 +46,5 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div bind:this={root} aria-label="{label}, frozen" class="absolute inset-0 z-10 flex min-h-0 flex-col bg-background outline-none" data-testid="ask-browser-frozen" {onkeydown} role="group" tabindex="-1">
-	<div class="flex items-center gap-2 border-b border-border px-3 py-1">
-		<p class="min-w-0 flex-1 truncate text-caption text-muted-foreground" data-testid="ask-browser-title">
-			{label} · a still picture{picture.cut ? ' (long page: scaled down)' : ''}
-		</p>
-
-		<Button class="min-h-8 gap-1.5 px-2 text-body-sm max-lg:min-h-11" data-testid="ask-browser-done" onclick={ondone} size="sm" variant="default">
-			<CheckIcon aria-hidden="true" size={16} />Done
-		</Button>
-	</div>
-
-	<AskPictureView alt={label} class="min-h-0 flex-1 overflow-auto p-2" fill imgTestid="ask-picture-img" initialTool={startOn} rootClass="min-h-0 flex-1" {surface} {url} wholeLabel="Ask about this whole page" {words} />
+	<AskPictureView alt={label} class="min-h-0 flex-1 overflow-auto p-2" fill imgTestid="ask-picture-img" initialTool={startOn} {ondone} pill="strip" rootClass="min-h-0 flex-1" {surface} {url} wholeLabel="Ask about this whole page" {words} />
 </div>

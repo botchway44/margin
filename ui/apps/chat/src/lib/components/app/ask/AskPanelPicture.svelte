@@ -268,9 +268,6 @@
 		{#if frozen}
 			<div bind:this={shield} class="absolute inset-0 z-10 bg-background" data-testid="ask-panel-still">
 				<img alt="A still of the panel" class="block size-full select-none" data-testid="ask-panel-img" draggable="false" src={frozen.img.src} />
-				<!-- over the still, never beside it: a line in the flow would change the panel's size, and the still is of exactly one size -->
-				<p class="pointer-events-none absolute inset-x-2 top-2 z-10 w-fit rounded-md border border-border bg-background px-2 py-1 text-caption text-muted-foreground" data-testid="ask-panel-hint">A still of what you see. Choose Select to read and scroll again.</p>
-
 				<AskStage hot={askStore.hovered} {ink} label="The panel" {markers} mode={ink.tool} onadd={() => void addMarks()} onarea={(box) => void area(box)} onexit={() => void settle('select')} onnote={said} onopen={(id) => (askStore.opened = id)} />
 			</div>
 		{/if}

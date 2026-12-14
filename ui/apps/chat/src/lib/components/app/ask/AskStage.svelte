@@ -77,6 +77,8 @@
 	let kbStart = $state<AskPoint | null>(null);
 	/** the Text field, open at a place (fractions of the picture) */
 	let typing = $state<{ at: AskPoint; value: string } | null>(null);
+	/** where the Text tool was pressed, until the pointer lets go */
+	let textAt: AskPoint | null = null;
 	let field = $state<HTMLInputElement>();
 	/** a mark being moved, or resized by one of its handles: where it was, and where the pointer went down */
 	let gesture = $state<{ id: string; orig: Mark; from: Bounds; handle: Handle | null; down: AskPoint; moved: boolean; pointer: number } | null>(null);
@@ -183,9 +185,9 @@
 		}
 
 		if (mode === 'text') {
-			activePointer = null;
+			// the field opens when the pointer lets go: the press itself would hand the focus to this layer and close the field again
 			ink.selected = null;
-			openText(p);
+			textAt = p;
 
 			return;
 		}
@@ -225,6 +227,15 @@
 
 		activePointer = null;
 
+		if (textAt) {
+			const where = textAt;
+
+			textAt = null;
+			openText(where);
+
+			return;
+		}
+
 		if (drag) {
 			// the last position counts even when no move came with it (a quick flick)
 			const b = at(event);
@@ -263,6 +274,7 @@
 		if (event && event.pointerId !== activePointer) return;
 
 		activePointer = null;
+		textAt = null;
 		drag = null;
 		live = null;
 		kbStart = null;

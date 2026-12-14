@@ -45,8 +45,8 @@
 		onwhole?: () => void;
 		/** Done (the X): by default the same as Select */
 		ondone?: () => void;
-		/** where it floats: `sticky` sits at the bottom of what scrolls with the picture (a picture, a page); `fixed` at the bottom of a surface that does not scroll */
-		float?: 'fixed' | 'sticky';
+		/** where it floats: `sticky` sits at the bottom of what scrolls with the picture (a picture, a page); `fixed` at the bottom of a surface that does not scroll; `strip` sits in a slim strip of its own under the surface (the live browser's still) */
+		float?: 'fixed' | 'sticky' | 'strip';
 		/** not shown (kept in place), while a picture of what is under it is taken */
 		hidden?: boolean;
 	}
@@ -174,7 +174,7 @@
 	const ROW = 'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-body-sm outline-none hover:bg-(--ask-pill-hover) focus-visible:ring-2 focus-visible:ring-white/70 max-lg:min-h-11';
 </script>
 
-<div class="pointer-events-none z-20 flex w-full justify-center px-2 {float === 'sticky' ? 'sticky bottom-3 h-0' : 'absolute inset-x-0 bottom-3'} {hidden ? 'invisible' : ''}" data-testid="ask-pill-dock">
+<div class="pointer-events-none z-20 flex w-full justify-center px-2 {float === 'sticky' ? 'sticky bottom-3 h-0' : float === 'strip' ? 'relative shrink-0 py-1.5' : 'absolute inset-x-0 bottom-3'} {hidden ? 'invisible' : ''}" data-testid="ask-pill-dock">
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div
 		bind:clientWidth={room}

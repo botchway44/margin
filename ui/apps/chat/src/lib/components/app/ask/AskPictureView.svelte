@@ -43,11 +43,15 @@
 		initialTool?: InkTool;
 		/** the words a page has under a box of this picture (the live browser's frozen page); null refuses the Ask */
 		words?: PictureAsk['words'];
+		/** the pill's place: floating over the picture (default), or a slim strip under it (the live browser's still) */
+		pill?: 'floating' | 'strip';
+		/** Done (the pill's X): the surface that holds this view closes it */
+		ondone?: () => void;
 		/** the words of "ask about all of it" */
 		wholeLabel?: string;
 	}
 
-	let { alt, class: className = 'p-3', fill = false, imgClass = '', imgTestid = 'ask-picture-img', initialTool = 'select', onpicture, rootClass = '', surface, url, wholeLabel, words }: Props = $props();
+	let { alt, class: className = 'p-3', fill = false, imgClass = '', imgTestid = 'ask-picture-img', initialTool = 'select', ondone, onpicture, pill = 'floating', rootClass = '', surface, url, wholeLabel, words }: Props = $props();
 	let loaded = $state<LoadedPicture | null>(null);
 	let phase = $state<'loading' | 'ready' | 'refused'>('loading');
 	let refusal = $state('');
@@ -201,7 +205,7 @@
 
 		<p aria-live="polite" class="sr-only" role="status">{note}</p>
 
-		{#if phase === 'ready'}
+		{#if phase === 'ready' && pill === 'floating'}
 			<AskPill
 				{ink}
 				onadd={() => void addMarks()}
@@ -216,4 +220,21 @@
 			/>
 		{/if}
 	</div>
+
+	{#if phase === 'ready' && pill === 'strip'}
+		<AskPill
+			float="strip"
+			{ink}
+			onadd={() => void addMarks()}
+			{ondone}
+			ontool={(next) => (ink.tool = next)}
+			onwhole={() => {
+				const target = ask();
+
+				if (target) void askAboutPicture(target);
+			}}
+			{ready}
+			{wholeLabel}
+		/>
+	{/if}
 </div>
