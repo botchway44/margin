@@ -145,8 +145,8 @@ try {
 	await sequence(page, '... window grown to 1500x900', () => setViewport(app, page, 1500, 900, 0));
 	await sequence(page, '... sidebar shown again', () => page.keyboard.press('Meta+b'));
 	await sequence(page, '... window shrunk to 1000x700', () => setViewport(app, page, 1000, 700, 0));
-	await sequence(page, 'window hidden, resized while hidden, then shown', async () => { await inApp(app, 'main.hide(); main.setContentSize(1400, 880); await new Promise((r) => setTimeout(r, 500)); main.showInactive();'); });
-	await sequence(page, 'window minimized, resized while minimized, then restored', async () => { await inApp(app, 'main.minimize(); await new Promise((r) => setTimeout(r, 400)); main.setContentSize(1100, 720); await new Promise((r) => setTimeout(r, 300)); main.restore();'); });
+	await sequence(page, 'window hidden, resized while hidden, then shown', async () => { await inApp(app, 'main.hide();'); await setViewport(app, page, 1400, 880, 400); await inApp(app, 'main.showInactive();'); });
+	await sequence(page, 'window minimized, resized while minimized, then restored', async () => { await inApp(app, 'main.minimize();'); await setViewport(app, page, 1100, 720, 300); await inApp(app, 'main.restore();'); });
 	await sequence(page, 'full screen entered with the panel maximized', () => inApp(app, 'main.setFullScreen(true); await new Promise((r) => setTimeout(r, 1200));'));
 	await sequence(page, 'sidebar toggled in full screen', () => page.keyboard.press('Meta+b'));
 	await sequence(page, 'full screen left', () => inApp(app, 'main.setFullScreen(false); await new Promise((r) => setTimeout(r, 1200));'));
