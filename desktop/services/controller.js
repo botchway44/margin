@@ -577,7 +577,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 				if (action === 'status') return { ok: true, ...(await status()) };
 				if (action === 'build') return { ok: true, state: await buildState() };
 				if (action === 'switch-model') return typeof args.id === 'string' && args.id ? await switcher.run(args.id) : { ok: false, error: 'Say which model to use.' };
-				if (action === 'recover-switch') return await switcher.recover(); // a switch the app was closed in the middle of: finished or rolled back before the chat opens
+				if (action === 'recover-switch') return await switcher.recover({ rollbackWindowMs: Number.isFinite(args.rollbackWindowMs) && args.rollbackWindowMs > 0 ? args.rollbackWindowMs : undefined }); // a switch the app was closed in the middle of: finished or rolled back before the chat opens
 				if (action === 'config-get') return { ok: true, config: readConfig(configFile), choices: Object.fromEntries(Object.entries(CONFIG).map(([k, c]) => [k, c.values ?? null])) };
 				if (action === 'config-set') {
 					const changes = {};

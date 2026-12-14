@@ -147,6 +147,7 @@ test('the old model will not come back either: server.env is still restored, not
 		assert.match(rig.env(), /MODEL_FILE=old-flaky\.gguf\n/);
 		assert.ok(fs.existsSync(path.join(rig.data, 'models', 'old-flaky.gguf')) && fs.existsSync(path.join(rig.data, 'models', 'bad-exit-arch.gguf')), 'no model file was deleted');
 		assert.ok(rig.screen.some((s) => s[0] === 'failed'), 'the failure screen is shown');
+		assert.deepEqual(rig.screen.find((s) => s[0] === 'failed')[3], { chooser: true }, 'the record is closed (rolled back): choosing another model is safe');
 		assert.equal(rig.controller.partWanted('model'), true, 'even then the watchdog is released');
 	} finally { await rig.stop(); }
 
@@ -232,6 +233,7 @@ test('the store never takes the rollback: the person sees a failure with what to
 
 		assert.equal(failed.length, 1, 'the failed view is shown');
 		assert.equal(failed[0][2], answer.error);
+		assert.deepEqual(failed[0][3], { chooser: false }, 'no "Choose another model": the record is still pending, a model chosen there would be undone by the next recovery');
 		assert.equal(rig.screen.some((s) => s[0] === 'done'), false, 'the chat is NOT opened as if nothing happened');
 		assert.ok(refusing.seen.calls >= 3, `it asked more than three times (${refusing.seen.calls})`);
 		assert.equal(rig.record().state, 'pending');
@@ -260,6 +262,131 @@ test('the store hiccups when the new model has answered: the commit is asked aga
 		assert.equal(rig.record().state, 'done');
 		assert.equal(rig.starts().length, 2, 'the new model was never restarted or replaced');
 	} finally { refusing.restore(); await rig.stop(); }
+});
+
+/** Runs `before(url, options)` ahead of the real fetch for the store's POSTs whose path is exactly `route`; it may answer instead (return a Response). */
+function storeIntercept(route, before) {
+	const real = globalThis.fetch;
+	let calls = 0;
+
+	globalThis.fetch = async (url, options) => {
+		if (options?.method === 'POST' && new URL(String(url)).pathname === route) {
+			calls++;
+			const instead = await before(calls, () => real(url, options));
+
+			if (instead) return instead;
+		}
+
+		return real(url, options);
+	};
+
+	return { calls: () => calls, restore: () => { globalThis.fetch = real; } };
+}
+const refusal503 = () => new Response(JSON.stringify({ error: 'The chat store did not answer.' }), { status: 503, headers: { 'content-type': 'application/json' } });
+
+test('the reply to the prepare is lost but the store did prepare: Margin carries on with the recorded switch (never leaves the new settings behind)', async () => {
+	const rig = await rigWith([NEW], { controllerOptions: { modelSwitchTimes: fast } });
+	const lost = storeIntercept('/api/models/switch', async (n, real) => { if (n === 1) { await real(); return refusal503(); } return null; });
+
+	try {
+		const answer = await rig.controller.run('switch-model', { id: 'new' });
+
+		assert.equal(answer.ok, true, JSON.stringify(answer));
+		assert.equal(rig.record().state, 'done');
+		assert.equal(rig.active(), 'new.gguf');
+	} finally { lost.restore(); await rig.stop(); }
+});
+
+test('the reply to the commit is lost but the store committed: the switch counts as done, never a rollback of a finished switch', async () => {
+	const rig = await rigWith([NEW], { controllerOptions: { modelSwitchTimes: fast } });
+	const lost = storeIntercept('/api/models/switch/commit', async (n, real) => { await real(); return refusal503(); });
+
+	try {
+		const answer = await rig.controller.run('switch-model', { id: 'new' });
+
+		assert.equal(answer.ok, true, JSON.stringify(answer));
+		assert.equal(rig.record().state, 'done');
+		assert.match(rig.env(), /MODEL_FILE=new\.gguf\n/);
+	} finally { lost.restore(); await rig.stop(); }
+});
+
+test('the new model dies while the store is away for the commit: it is checked again before the late commit, and Margin goes back instead of committing a dead model', async () => {
+	const rig = await rigWith([NEW], { controllerOptions: { modelSwitchTimes: fast } });
+	const hiccup = storeIntercept('/api/models/switch/commit', async (n) => {
+		if (n !== 1) return null;
+		process.kill(last(rig.starts()).pid, 'SIGKILL'); // the new server dies while the first commit is refused
+		await new Promise((r) => setTimeout(r, 300));
+
+		return refusal503();
+	});
+
+	try {
+		const answer = await rig.controller.run('switch-model', { id: 'new' });
+
+		assert.equal(answer.ok, false, JSON.stringify(answer));
+		assert.equal(answer.rolledBack, true);
+		assert.equal(rig.record().state, 'rolled-back');
+		assert.equal(hiccup.calls(), 1, 'the late commit was never sent for a dead model');
+		assert.equal(last(rig.starts()).model, 'old.gguf');
+		assert.equal(await rig.health(), 200);
+	} finally { hiccup.restore(); await rig.stop(); }
+});
+
+test('recovery: the new model answers and the store hiccups on the commit: it is asked again (not rolled back)', async () => {
+	const rig = await rigWith([NEW], { controllerOptions: { modelSwitchTimes: fast } });
+
+	try {
+		assert.equal((await rig.store('POST', '/api/models/switch', { id: 'new' })).status, 200);
+		await rig.controller.run('restart', { name: 'model', quiet: true });
+		await rig.waitHealthy();
+		const refusing = storeRefuses('/api/models/switch/commit', 3);
+
+		try {
+			const answer = await rig.makeController({ modelSwitchTimes: fast }).run('recover-switch');
+
+			assert.equal(refusing.seen.calls, 3);
+			assert.equal(answer.committed, true, JSON.stringify(answer));
+			assert.equal(rig.record().state, 'done');
+		} finally { refusing.restore(); }
+	} finally { await rig.stop(); }
+});
+
+test('recovery: the commit happened but its reply was lost, and the rollback is then told "already finished": it stops asking and reports the switch as finished (no false "could not go back")', async () => {
+	const rig = await rigWith([NEW], { controllerOptions: { modelSwitchTimes: fast } });
+
+	try {
+		assert.equal((await rig.store('POST', '/api/models/switch', { id: 'new' })).status, 200); // nothing answers the new model: recovery will try to go back
+		for (const st of rig.starts()) { try { process.kill(st.pid, 'SIGKILL'); } catch { /* gone */ } }
+		for (let i = 0; i < 100 && (await rig.health()) !== 0; i++) await new Promise((r) => setTimeout(r, 50));
+		const racing = storeIntercept('/api/models/switch/rollback', async (n) => { if (n === 1) assert.equal((await rig.store('POST', '/api/models/switch/commit', {})).status, 200); return null; });
+
+		try {
+			const began = Date.now();
+			const answer = await rig.makeController({ modelSwitchTimes: { ...fast, rollbackWindowMs: 60000 } }).run('recover-switch');
+
+			assert.equal(answer.ok, true, JSON.stringify(answer));
+			assert.equal(answer.committed, true);
+			assert.ok(Date.now() - began < 15000, 'it did not keep asking for the whole window');
+			assert.equal(racing.calls(), 1);
+			assert.equal(rig.record().state, 'done');
+		} finally { racing.restore(); }
+	} finally { await rig.stop(); }
+});
+
+test('recovery that cannot reach the store (not paired): a short window, then a failed answer the app shows instead of the chat', async () => {
+	const rig = await rigWith([NEW]);
+
+	try {
+		assert.equal((await rig.store('POST', '/api/models/switch', { id: 'new' })).status, 200);
+		const unpaired = rig.makeController({ bridgeToken: () => undefined, modelSwitchTimes: { ...fast, pollMs: 50 } });
+		const began = Date.now();
+		const answer = await unpaired.run('recover-switch', { rollbackWindowMs: 600 });
+
+		assert.equal(answer.pending, true);
+		assert.equal(answer.ok, false);
+		assert.ok(Date.now() - began < 8000, `gave up in ${Date.now() - began} ms, not after the 10 minute rollback window`);
+		assert.equal(rig.record().state, 'pending');
+	} finally { await rig.stop(); }
 });
 
 test('the STORE crashes while the new model loads: its watchdog (which a switch must not hold) brings it back, and the switch still finishes', async () => {

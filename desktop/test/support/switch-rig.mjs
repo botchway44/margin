@@ -88,7 +88,7 @@ export async function makeSwitchRig({ models, controllerOptions = {} }) {
 	rig.makeController = (over = {}) => createServicesController({
 		runSh: FAKE_RUN, logDir: logs, uiUrl, storeUrl, configFile: path.join(data, 'server.env'), docker: '/nonexistent',
 		bridgeToken: () => PAIR,
-		modelSwitchScreen: { begin: (label) => screen.push(['begin', label]), progress: (title, detail) => screen.push(['progress', title, detail]), done: () => screen.push(['done']), failed: (title, detail) => screen.push(['failed', title, detail]) },
+		modelSwitchScreen: { begin: (label) => screen.push(['begin', label]), progress: (title, detail) => screen.push(['progress', title, detail]), done: () => screen.push(['done']), failed: (title, detail, options) => screen.push(['failed', title, detail, options]) },
 		modelSwitchTimes: { readyTimeoutMs: 20000, downGraceMs: 6000, pollMs: 120 },
 		...controllerOptions, ...over
 	});

@@ -57,7 +57,8 @@ function logSince(file, offset) {
  *   modelProcess()           -> { exited: boolean, code } | null   the run.sh this app started last
  *   logFile                  path of llama-server.log
  *   hold(), release()        the watchdog must not touch the model between these
- *   screen: { begin(label), progress(title, detail), done(), failed(title, detail) }   what the window shows (optional)
+ *   screen: { begin(label), progress(title, detail), done(), failed(title, detail, { chooser }) }   what the window shows (optional). `chooser: false`: do not offer "Choose another model"
+ *                            (the switch record is still pending: a model chosen there would be silently undone by the next recovery)
  *   readyTimeoutMs, downGraceMs, pollMs, rollbackWindowMs, commitWindowMs, sleep, now, log
  */
 function createModelSwitch(deps) {
@@ -79,12 +80,12 @@ function createModelSwitch(deps) {
 	 * Ask the store until it accepts, backing off (pollMs, doubling, at most 30 s between tries) for up to `windowMs`. The store may be restarting (its own watchdog is running)
 	 * or the pairing may not be done yet; the going-back path must outlast that. `stop(answer)` ends it early on an answer that will not change.
 	 */
-	async function ask(route, body, windowMs, stop = () => false) {
+	async function ask(route, body, windowMs, stop = async () => false) {
 		const began = now();
 		let wait = pollMs;
 		let answer = await post(route, body);
 
-		while (!answer.ok && !stop(answer) && now() - began < windowMs) {
+		while (!answer.ok && !(await stop(answer)) && now() - began < windowMs) {
 			await sleep(wait);
 			wait = Math.min(wait * 2, 30000);
 			answer = await post(route, body);
@@ -93,11 +94,47 @@ function createModelSwitch(deps) {
 		return answer;
 	}
 
+	/** What the store has recorded for the switch (a reply can be lost although the store did the work), or null when it cannot be read. */
+	const recordedSwitch = async () => (await get('/api/models')).data?.switch ?? null;
+	const settledSwitch = async () => {
+		const record = await recordedSwitch();
+
+		return record && record.state !== 'pending' ? record : null;
+	};
+
+	/**
+	 * Commit the switch: the new model answered. A store that is only restarting must not cost the person a working model, so it is asked again for a while; before each
+	 * new try the model must STILL be answering (it may have died while the store was away), and a reply that was lost is found by looking at what the store recorded.
+	 * -> { ok: true } | { ok: false, reason }
+	 */
+	async function commitNow(view, expected) {
+		const began = now();
+		let wait = pollMs;
+		let retried = false;
+
+		for (;;) {
+			if (retried && !((await probe()) === GOOD && (await get('/api/models')).data?.active?.model === expected)) return { ok: false, reason: 'failing' };
+			const answer = await post('/api/models/switch/commit', {});
+
+			if (answer.ok) return { ok: true };
+			const record = await recordedSwitch();
+
+			if (record?.state === 'done' && record.to?.id === view.to.id) return { ok: true };
+			if (record && record.state !== 'pending') return { ok: false, reason: 'other' }; // already rolled back by someone else
+			log(`model switch: the store would not commit (${answer.status})`);
+			if ((answer.status >= 400 && answer.status < 500 && answer.status !== 403) || now() - began >= commitWindowMs) return { ok: false, reason: 'other' };
+			await sleep(wait);
+			wait = Math.min(wait * 2, 30000);
+			retried = true;
+		}
+	}
+
 	/** Wait until `file` is the model answering. -> { ok: true } | { ok: false, reason: <code> } */
 	async function waitFor(file, label, offset, { adopted = false } = {}) {
 		const began = now();
 		let failing = 0;
 		let wrong = 0;
+		let answered = 0;
 
 		for (;;) {
 			const waited = now() - began;
@@ -108,12 +145,20 @@ function createModelSwitch(deps) {
 			if (state === GOOD) {
 				const running = (await get('/api/models')).data?.active?.model;
 
-				if (running === file && !gone) return { ok: true };
+				// Two looks in a row, pollMs apart: one answer is not enough (the server it came from may be the one that is just dying)
+				if (running === file && !gone) {
+					answered += 1;
+					if (answered >= 2) return { ok: true };
+					await sleep(pollMs);
+					continue;
+				}
+				answered = 0;
 				if (gone) return { ok: false, reason: reasonFromLog(logSince(logFile, offset)) || 'exited' };
 				wrong = wrong === 0 ? now() : wrong; // something answers, but it is not the model asked for: the old server is still there, or another program
 				if (now() - wrong > downGraceMs) return { ok: false, reason: 'other' };
 			} else {
 				wrong = 0;
+				answered = 0;
 			}
 			if (gone && state !== LOADING) return { ok: false, reason: reasonFromLog(logSince(logFile, offset)) || 'exited' };
 			failing = state === 'failing' ? failing + 1 : 0;
@@ -126,11 +171,15 @@ function createModelSwitch(deps) {
 	}
 
 	/** Put the old model back: the store restores server.env, then (only if the old model is not already answering) the model is restarted and awaited. */
-	async function rollBack(view, reason, offset) {
+	async function rollBack(view, reason, offset, windowMs = rollbackWindowMs) {
 		screen.progress?.(`Going back to ${view.from.label}`, 'The new model did not start. Margin is putting the old one back.');
-		const answer = await ask('/api/models/switch/rollback', { reason }, rollbackWindowMs);
+		// Stop asking when the store says the switch is already finished (a commit whose reply was lost): going back is then wrong, and a "could not go back" would be false.
+		const answer = await ask('/api/models/switch/rollback', { reason }, windowMs, async (a) => a.status === 409 && (await settledSwitch()) !== null);
 
 		if (!answer.ok) {
+			const settled = await settledSwitch();
+
+			if (settled?.state === 'done') return { ok: false, committed: true, label: settled.to.label };
 			// The store would not put the setting back, however long it was asked. The record stays pending, so the next time Margin opens it finishes the job (recover()).
 			log(`model switch: the store did not accept the rollback (${answer.status})`);
 			return {
@@ -170,8 +219,14 @@ function createModelSwitch(deps) {
 		let shown = false;
 
 		try {
-			const prepared = await post('/api/models/switch', { id });
+			let prepared = await post('/api/models/switch', { id });
 
+			if (!prepared.ok && (prepared.status === 0 || prepared.status >= 500)) {
+				// The reply may have been lost although the store prepared the switch (server.env already names the new model): carry on with what it recorded, never leave that behind.
+				const record = await recordedSwitch();
+
+				if (record?.state === 'pending' && record.to?.id === id) prepared = { ok: true, status: 200, data: { switch: record } };
+			}
 			if (!prepared.ok) return { ok: false, refused: true, error: prepared.data?.error || `The store said ${prepared.status}.` };
 			const view = prepared.data.switch;
 			const expected = view.keys.to.MODEL_FILE;
@@ -190,23 +245,27 @@ function createModelSwitch(deps) {
 				outcome = { ok: false, reason: 'restart' };
 			}
 			if (outcome.ok) {
-				// A store that is only restarting must not cost the person a working model: ask for a while, and (when an answer was lost) look at what the store recorded.
-				const committed = await ask('/api/models/switch/commit', {}, commitWindowMs, (answer) => answer.status >= 400 && answer.status < 500 && answer.status !== 403);
-				const recorded = committed.ok ? null : (await get('/api/models')).data?.switch;
+				const committed = await commitNow(view, expected);
 
-				if (committed.ok || (recorded?.state === 'done' && recorded.to?.id === view.to.id)) {
+				if (committed.ok) {
 					log('model switch: done');
 					screen.done?.();
 
 					return { ok: true, switched: true, label: view.to.label, warning: view.warning || '' };
 				}
-				log(`model switch: the store would not commit (${committed.status})`);
-				outcome = { ok: false, reason: 'other' };
+				outcome = committed;
 			}
 			const result = await rollBack(view, outcome.reason, offset);
 
+			if (result.committed) {
+				screen.done?.();
+
+				return { ok: true, switched: true, label: result.label, warning: view.warning || '' };
+			}
+
 			// The chat comes back only when the old model really is back. Otherwise the person is told what is wrong and what to do, and never sent to a chat that cannot answer.
-			if (result.oldFailed || result.rolledBack !== true) screen.failed?.(result.rolledBack === true ? 'The model did not start' : 'Margin could not go back to the old model', result.error);
+			// "Choose another model" only when the record is closed (rolled back): while it is still pending, a model chosen there would be undone by the next start's recovery.
+			if (result.oldFailed || result.rolledBack !== true) screen.failed?.(result.rolledBack === true ? 'The model did not start' : 'Margin could not go back to the old model', result.error, { chooser: result.rolledBack === true });
 			else screen.done?.();
 
 			return result;
@@ -214,7 +273,7 @@ function createModelSwitch(deps) {
 			log(`model switch: ${error?.message || error}`);
 			const words = 'Margin could not change the model. Nothing was lost: the setting is saved with a way back, and the next time Margin opens it finishes going back.';
 
-			if (shown) screen.failed?.('The model change stopped', words); // never leave the window on "Switching to ..."
+			if (shown) screen.failed?.('The model change stopped', words, { chooser: false }); // never leave the window on "Switching to ..."
 
 			return { ok: false, error: words };
 		} finally {
@@ -228,7 +287,7 @@ function createModelSwitch(deps) {
 	 * otherwise rolled back, and the old model is started if it is not already there. -> { ok, pending: false } when nothing was pending.
 	 * It only shows the loading screen: the caller (the app's start) opens the chat itself afterwards, or shows its own failure.
 	 */
-	async function recover() {
+	async function recover({ rollbackWindowMs: windowMs = rollbackWindowMs } = {}) {
 		if (busy) return { ok: true, pending: false };
 		const listed = await get('/api/models');
 		const view = listed.data?.switch;
@@ -245,11 +304,11 @@ function createModelSwitch(deps) {
 			if (running === toFile && (state === GOOD || state === LOADING)) {
 				const waited = await waitFor(toFile, view.to.label, logSize(), { adopted: true });
 
-				if (waited.ok && (await post('/api/models/switch/commit', {})).ok) {
-					return { ok: true, pending: true, committed: true };
-				}
+				if (waited.ok && (await commitNow(view, toFile)).ok) return { ok: true, pending: true, committed: true };
 			}
-			const result = await rollBack(view, 'interrupted', logSize());
+			const result = await rollBack(view, 'interrupted', logSize(), windowMs);
+
+			if (result.committed) return { ok: true, pending: true, committed: true };
 
 			return { ...result, ok: result.rolledBack === true, pending: true, committed: false };
 		} catch (error) {

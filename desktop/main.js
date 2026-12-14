@@ -20,6 +20,7 @@ const { createScheduleController } = require('./schedule/controller');
 const { createSignedInBridge } = require('./schedule/bridge');
 const { createGoogleController } = require('./google/controller');
 const { createServicesController, fromPage } = require('./services/controller');
+const { recoverAtStart } = require('./services/switch-recovery');
 const { createServiceKeeper, watchdogGaveUp, MODEL_GRACE_MS } = require('./store-keeper');
 const { dataDir } = require('./datadir');
 const { postWorkspace } = require('./store-token');
@@ -499,7 +500,9 @@ async function startUp() {
 
 		return;
 	}
-	await recoverSwitch();
+	const unfinished = await recoverSwitch();
+
+	if (unfinished) { await showFailedView(unfinished.title, unfinished.detail, { chooser: false }); return; } // never the chat on top of a change that is still pending
 	const waited = await waitUntilReady();
 
 	if (waited === 'choose') return chooseModel('no-model'); // the store says there is no usable model file: the chooser, not a 15 minute wait
@@ -575,17 +578,14 @@ async function leaveChooserOnce() {
  * half-made switch. Needs the chat store (it holds the record), so that is started first when it is down. Never throws: the chat opens either way.
  */
 async function recoverSwitch() {
-	try {
-		if (!pendingSwitchOnDisk()) return; // the normal start: nothing to recover, and the store is not started early
-		if (!(await ok(`${STORE_URL}/health`))) await storeKeeper.ensure();
-		// The store only accepts a switch from this app once the bridge has paired with it (a few seconds after the store is up): wait for that, then go on either way
-		for (let waited = 0; waited < 30_000 && !signedInBridge?.isPaired(); waited += 250) await new Promise((resolve) => setTimeout(resolve, 250));
-		const answer = await services.run('recover-switch');
-
-		if (answer.pending) log(`model switch: recovered (${answer.committed ? 'finished' : 'rolled back'})`);
-	} catch (error) {
-		log(`model switch: recovery failed: ${error?.message || error}`);
-	}
+	return recoverAtStart({
+		pendingOnDisk: pendingSwitchOnDisk,
+		storeUp: () => ok(`${STORE_URL}/health`),
+		ensureStore: () => storeKeeper.ensure(),
+		isPaired: () => Boolean(signedInBridge?.isPaired()),
+		run: (action, args) => services.run(action, args),
+		log
+	});
 }
 
 /** switch.json says `pending`: the store wrote it before it changed server.env, and the app never got to commit or roll back. */
@@ -763,7 +763,7 @@ if (!single) {
 				begin: (label) => { if (win) void win.loadFile(path.join(__dirname, 'starting.html')).then(() => showStatus(`Switching to ${label}`, 'Stopping the current model. Margin goes back to it if the new one does not start.')); },
 				progress: (title, detail) => showStatus(title, detail),
 				done: () => { if (win && !win.isDestroyed()) void win.loadURL(`${UI_URL}/#/home`); },
-				failed: (title, detail) => void showFailedView(title, detail)
+				failed: (title, detail, options) => void showFailedView(title, detail, options)
 			},
 			openUrl: (url) => void shell.openExternal(url), // Phoenix's address, in the person's own browser
 			log,
