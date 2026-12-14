@@ -97,7 +97,7 @@ export async function convertPDFToText(file: File): Promise<string> {
 export async function convertPDFToImage(
 	file: File,
 	dpi: number = PDF_RENDERING.DEFAULT_DPI,
-	options: { maxPages?: number; onCapped?: (total: number, shown: number) => void } = {}
+	options: { maxPages?: number; maxTotalChars?: number; onCapped?: (total: number, shown: number) => void } = {}
 ): Promise<string[]> {
 	if (!browser) {
 		throw new Error('PDF processing is only available in the browser');
@@ -109,6 +109,10 @@ export async function convertPDFToImage(
 
 		try {
 			const images: string[] = [];
+
+			let chars = 0;
+			let budgetStop = false;
+
 			const scale = pdfDpiToScale(clampPdfDpi(dpi));
 			const shown = Math.min(doc.numPages, options.maxPages ?? PDF_RENDERING.MAX_IMAGE_PAGES);
 
@@ -127,12 +131,23 @@ export async function convertPDFToImage(
 				}
 
 				await page.render({ canvas: canvas, canvasContext: ctx, viewport: viewport }).promise;
-				images.push(canvas.toDataURL(MimeTypeImage.PNG));
+				const url = canvas.toDataURL(MimeTypeImage.PNG);
+
+				// the pages together stay under a budget too (50 pages of 36 MP could be gigabytes of text); the first page is always kept
+				if (images.length > 0 && chars + url.length > (options.maxTotalChars ?? PDF_RENDERING.MAX_IMAGE_TOTAL_CHARS)) {
+					canvas.width = canvas.height = 0;
+					budgetStop = true;
+
+					break;
+				}
+
+				chars += url.length;
+				images.push(url);
 				// the canvas is not kept: its memory is given back before the next page
 				canvas.width = canvas.height = 0;
 			}
 
-			if (shown < doc.numPages) options.onCapped?.(doc.numPages, shown);
+			if (budgetStop || shown < doc.numPages) options.onCapped?.(doc.numPages, images.length);
 
 			return images;
 		} finally {

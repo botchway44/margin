@@ -42,7 +42,7 @@ const ATTRIBUTES = new Set(
 		'fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset opacity color display visibility overflow clip clip-path clip-rule ' +
 		'mask filter marker marker-start marker-mid marker-end font font-family font-size font-size-adjust font-stretch font-style font-variant font-weight text-anchor text-decoration text-rendering text-overflow letter-spacing word-spacing ' +
 		'writing-mode direction unicode-bidi dominant-baseline alignment-baseline baseline-shift stop-color stop-opacity flood-color flood-opacity lighting-color color-interpolation color-interpolation-filters color-rendering ' +
-		'shape-rendering image-rendering paint-order vector-effect mix-blend-mode isolation pointer-events cursor white-space enable-background glyph-orientation-horizontal glyph-orientation-vertical kerning'
+		'mask-type shape-rendering image-rendering paint-order vector-effect mix-blend-mode isolation pointer-events cursor white-space enable-background glyph-orientation-horizontal glyph-orientation-vertical kerning'
 	).split(' ')
 );
 
@@ -72,7 +72,10 @@ const EDITOR_NS = [
 	'http://www.w3.org/1999/02/22-rdf-syntax-ns#',
 	'http://purl.org/dc/elements/1.1/',
 	'http://creativecommons.org/ns#',
-	'http://purl.org/dc/dcmitype/'
+	'http://purl.org/dc/dcmitype/',
+	// Affinity Designer (serif:id on groups) and Sketch (sketch:type)
+	'http://www.serif.com/',
+	'http://www.bohemiancoding.com/sketch/ns'
 ];
 
 const LENGTH = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(px|pt|pc|in|cm|mm|em|ex|%)?\s*$/;

@@ -82,6 +82,8 @@ export const PDF_RENDERING = {
 	MAX_IMAGE_PAGES: 50,
 	/** A page picture is never more than this many pixels (a huge MediaBox at a high DPI is scaled down to fit). */
 	MAX_IMAGE_PIXELS: 36_000_000,
+	/** All the page pictures of one PDF together, as data-URL text: past this the rest of the pages are left out and the person is told. */
+	MAX_IMAGE_TOTAL_CHARS: 200_000_000,
 	MIN_DPI: 72,
 	POINTS_PER_INCH: 72
 } as const;

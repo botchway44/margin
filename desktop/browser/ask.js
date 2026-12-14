@@ -67,9 +67,10 @@ async function frameHasPassword(wc, pageScript, timeout) {
 		}
 	};
 	const here = originOf(wc.getURL());
-	const code = `(${pageScript})("probe", null)`;
+	// the boolean is built INSIDE the frame and only `true` is accepted back: a hostile frame's reply is never parsed here, whatever its size or type
+	const code = `(function () { try { return JSON.parse((${pageScript})("probe", null)).password === true; } catch (e) { return false; } })()`;
 	const others = frames.filter((f) => f !== wc.mainFrame && typeof f.executeJavaScript === 'function' && (here === null || originOf(f.url) !== here)).slice(0, MAX_FRAMES);
-	const answers = await Promise.all(others.map((f) => withTimeout(Promise.resolve().then(() => f.executeJavaScript(code)), timeout).then((raw) => JSON.parse(raw).password === true, () => false)));
+	const answers = await Promise.all(others.map((f) => withTimeout(Promise.resolve().then(() => f.executeJavaScript(code)), timeout).then((raw) => raw === true, () => false)));
 
 	return answers.some(Boolean);
 }
@@ -128,7 +129,7 @@ function createAsk({ active, script: run, onWords, onShortcut, timeout = ASK_TIM
 	}
 
 	/** The words for the right-click item, or null (no words, not a web page, a password box, or the page did not answer). */
-	async function menuWords(wc, params) {
+	async function menuWords(wc, params, clear) {
 		// a selection inside a frame is the frame's words, and the card would name the top page: only the main frame is asked about
 		if (!params || !params.frame || params.frame.parent) return null;
 
@@ -136,27 +137,32 @@ function createAsk({ active, script: run, onWords, onShortcut, timeout = ASK_TIM
 
 		if (!words) return null;
 
+		return gate(wc, words, clear);
+	}
+
+	/** One probe for a right-click: true when nothing says password (a page that does not answer is not clear). Pass the answer to menuWords and pinWords. */
+	async function clearToRead(wc) {
 		try {
-			return (await readable(wc)) === 'password' ? null : words;
+			return (await readable(wc)) !== 'password';
 		} catch {
-			return null;
+			return false;
 		}
+	}
+
+	async function gate(wc, words, clear) {
+		if (clear !== undefined) return clear ? words : null;
+
+		return (await clearToRead(wc)) ? words : null;
 	}
 
 	/**
 	 * The words for the "Pin Selected Words" item (docs/plans/pins.md): the same password probe as the Ask items (a password page, or a page that does not answer,
 	 * gives nothing), without the frame rule pins have always had. The probe runs in the isolated world, so the page cannot switch it off.
 	 */
-	async function pinWords(wc, params) {
+	async function pinWords(wc, params, clear) {
 		const words = pinWordsOf(params && params.selectionText, wc.getURL(), wc.getTitle());
 
-		if (!words) return null;
-
-		try {
-			return (await readable(wc)) === 'password' ? null : words;
-		} catch {
-			return null;
-		}
+		return words ? gate(wc, words, clear) : null;
 	}
 
 	async function shortcut() {
@@ -167,7 +173,7 @@ function createAsk({ active, script: run, onWords, onShortcut, timeout = ASK_TIM
 		return onWords(await askSelection());
 	}
 
-	return { askSelection, menuWords, pinWords, shortcut, track, mark, changed };
+	return { askSelection, clearToRead, menuWords, pinWords, shortcut, track, mark, changed };
 }
 
 /**

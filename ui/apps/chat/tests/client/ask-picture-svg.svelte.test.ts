@@ -74,6 +74,28 @@ describe('attribute NAMES are an allow-list (C-355)', () => {
 	});
 });
 
+describe('more editors still open (review of #751)', () => {
+	const ok = (svg: string) => expect(check(svg)).toMatchObject({ ok: true });
+
+	it('Affinity Designer (serif:id on groups), Sketch (sketch:type) and mask-type="alpha"', () => {
+		ok(`<svg ${NS} xmlns:serif="http://www.serif.com/" width="20" height="20"><g serif:id="Layer 1"><rect width="5" height="5"/></g></svg>`);
+		ok(`<svg ${NS} xmlns:sketch="http://www.bohemiancoding.com/sketch/ns" width="20" height="20"><g sketch:type="MSPage"><rect width="5" height="5"/></g></svg>`);
+		ok(wrap('<mask id="m" mask-type="alpha"><rect width="5" height="5"/></mask>'));
+	});
+
+	it('a made-up namespace is still refused, and a serif: handler still is', () => {
+		expect(check(`<svg ${NS} xmlns:q="http://example.test/q" width="10" height="10"><g q:id="a"/></svg>`)).toEqual(unsafe);
+		expect(check(`<svg ${NS} xmlns:serif="http://www.serif.com/" width="10" height="10"><g serif:onload="x"/></svg>`)).toEqual(unsafe);
+	});
+
+	it('a huge viewBox with no width is refused by the pixel cap downstream (confirmed)', () => {
+		const out = check(`<svg ${NS} viewBox="0 0 1e30 1e30"/>`);
+
+		// the size checks downstream (checkPicture) refuse it with the pixel sentence
+		expect(out).toEqual({ ok: false, reason: 'too-many-pixels' });
+	});
+});
+
 describe('the SVGs people really have still open', () => {
 	const ok = (svg: string) => expect(check(svg)).toMatchObject({ ok: true });
 

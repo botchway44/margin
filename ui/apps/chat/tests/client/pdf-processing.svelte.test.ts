@@ -57,6 +57,15 @@ describe('pdf-processing', () => {
 		expect(all).not.toHaveBeenCalled();
 	});
 
+	it('a total budget across pages stops early and says how many fit (review of #751)', async () => {
+		const capped = vi.fn();
+		const pages = await convertPDFToImage(blankPdf(5), 72, { maxTotalChars: 1, onCapped: capped });
+
+		// the first page is always kept; the next would pass the budget
+		expect(pages).toHaveLength(1);
+		expect(capped).toHaveBeenCalledWith(5, 1);
+	});
+
 	it('the default cap is 50 pages', async () => {
 		const pages = await convertPDFToImage(blankPdf(52), 72);
 

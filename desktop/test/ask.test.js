@@ -343,7 +343,7 @@ function framed(main, frames, mainUrl = 'https://example.test/report') {
 
 test('a password box in a frame of ANOTHER origin locks the page: probe, selection and context all say password (C-362)', async () => {
 	const { createAskScript } = require('../browser/ask');
-	const t = framed(() => JSON.stringify({ password: false, text: 'words', marks: [] }), [{ answer: () => JSON.stringify({ password: true }), url: 'https://login.other.test/form' }]);
+	const t = framed(() => JSON.stringify({ password: false, text: 'words', marks: [] }), [{ answer: () => true, url: 'https://login.other.test/form' }]);
 	const run = createAskScript('function (a) { return a; }');
 
 	assert.equal((await run(t.wc, 'probe')).password, true);
@@ -355,8 +355,8 @@ test('a password box in a frame of ANOTHER origin locks the page: probe, selecti
 test('frames of the same origin are not asked again, a frame with no box leaves the page open, and a frame that does not answer in time is skipped (C-362)', async () => {
 	const { createAskScript } = require('../browser/ask');
 	const t = framed(() => JSON.stringify({ password: false }), [
-		{ answer: () => JSON.stringify({ password: true }), url: 'https://example.test/inner' },
-		{ answer: () => JSON.stringify({ password: false }), url: 'https://ads.other.test/x' },
+		{ answer: () => true, url: 'https://example.test/inner' },
+		{ answer: () => false, url: 'https://ads.other.test/x' },
 		{ answer: () => new Promise(() => {}), url: 'https://slow.other.test/x' }
 	]);
 	const out = await createAskScript('function () {}', { frameTimeout: 40 })(t.wc, 'probe');
@@ -367,9 +367,52 @@ test('frames of the same origin are not asked again, a frame with no box leaves 
 
 test('the frame probe is read-only: it only runs the page script probe action', async () => {
 	const { createAskScript } = require('../browser/ask');
-	const t = framed(() => JSON.stringify({ password: false }), [{ answer: () => JSON.stringify({ password: false }), url: 'https://other.test/' }]);
+	const t = framed(() => JSON.stringify({ password: false }), [{ answer: () => false, url: 'https://other.test/' }]);
 
 	await createAskScript('function (a) { return a; }')(t.wc, 'context', { marks: [{ id: '1', kind: 'point', x: 1, y: 1 }] });
 	assert.equal(t.ran.length, 1);
 	assert.ok(t.ran.every((r) => r.code.includes('"probe"') && !r.code.includes('marks')), 'a frame is never given the marks or asked for words');
+});
+
+test('a frame that answers with anything but the boolean true is never parsed and never locks or slows the page (C-362 review)', async () => {
+	const { createAskScript } = require('../browser/ask');
+	const huge = 'x'.repeat(300_000_000);
+	const real = JSON.parse;
+	let parsedBig = false;
+
+	JSON.parse = (v, ...r) => { if (typeof v === 'string' && v.length > 1_000_000) parsedBig = true; return real(v, ...r); };
+
+	try {
+		for (const answer of [() => huge, () => ({ password: true }), () => undefined, () => '{"password":true}', () => 1]) {
+			const t = framed(() => JSON.stringify({ password: false }), [{ answer, url: 'https://hostile.other.test/' }]);
+			const started = Date.now();
+			const out = await createAskScript('function () {}')(t.wc, 'probe');
+
+			assert.equal(out.password, false);
+			assert.ok(Date.now() - started < 500);
+		}
+	} finally {
+		JSON.parse = real;
+	}
+
+	assert.equal(parsedBig, false, 'the main process parsed a frame reply');
+});
+
+test('the frame probe code builds the boolean inside the frame', async () => {
+	const { createAskScript } = require('../browser/ask');
+	const t = framed(() => JSON.stringify({ password: false }), [{ answer: () => false, url: 'https://other.test/' }]);
+
+	await createAskScript('function (a) { return a; }')(t.wc, 'probe');
+	assert.match(t.ran[0].code, /password\s*===\s*true/);
+});
+
+test('one probe serves the Ask item and the Pin item of a right-click (C-362 review)', async () => {
+	const t = tab({ selection: 'x' });
+	const { ask } = make(t);
+	const clear = await ask.clearToRead(t.wc);
+
+	assert.equal(clear, true);
+	assert.ok(await ask.menuWords(t.wc, { frame: { parent: null }, selectionText: 'w' }, clear));
+	assert.ok(await ask.pinWords(t.wc, { selectionText: 'w' }, clear));
+	assert.deepEqual(t.calls, ['probe']);
 });
