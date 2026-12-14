@@ -70,6 +70,8 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`.
 
 ### 3.2 The floating bar (decision 2)
 
+> **Superseded (2026-12-14) by [floating-ask-input](floating-ask-input.md) (S9).** Owner, on the bottom bar: "I don't like that experience". A small pill and a one-line popover now sit next to the selection on every surface, and the live page uses a Margin-owned overlay view. The rest of 3.2 below stays as a record and is not built. Its rules still hold: Enter adds a card and never sends, the two-step Escape, and one editor per comment.
+
 **Recommendation:** the bar replaces the pill and the auto-opening card popover. It is the one place a comment is typed while looking at the document. It **never sends**.
 
 - **Component:** `UI/components/app/ask/AskBar.svelte` (~200 lines) with its state in `UI/stores/ask-bar.svelte.ts` (~90 lines): `idle | pending {range, surface} | editing {key, id}`. **One bar, mounted once in `SidePanel.svelte`'s content area**, so there is one per surface by construction (only one surface shows at a time) and it never appears over the chat.
