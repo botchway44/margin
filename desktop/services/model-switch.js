@@ -197,6 +197,7 @@ function createModelSwitch(deps) {
 	/**
 	 * A switch left pending (the app was closed or crashed in the middle). Finished when the new model is the one answering (or is still loading);
 	 * otherwise rolled back, and the old model is started if it is not already there. -> { ok, pending: false } when nothing was pending.
+	 * It only shows the loading screen: the caller (the app's start) opens the chat itself afterwards, or shows its own failure.
 	 */
 	async function recover() {
 		if (busy) return { ok: true, pending: false };
@@ -216,15 +217,10 @@ function createModelSwitch(deps) {
 				const waited = await waitFor(toFile, view.to.label, logSize(), { adopted: true });
 
 				if (waited.ok && (await post('/api/models/switch/commit', {})).ok) {
-					screen.done?.();
-
 					return { ok: true, pending: true, committed: true };
 				}
 			}
 			const result = await rollBack(view, 'interrupted', logSize());
-
-			if (result.oldFailed) screen.failed?.('The model did not start', result.error);
-			else screen.done?.();
 
 			return { ...result, ok: result.rolledBack === true, pending: true, committed: false };
 		} catch (error) {

@@ -13,6 +13,7 @@
 	import HomeProjects from './HomeProjects.svelte';
 	import HomeRow from './HomeRow.svelte';
 	import HomeSystemsRow from './HomeSystemsRow.svelte';
+	import ModelSwitchNotice from './ModelSwitchNotice.svelte';
 	import HomeTopics from './HomeTopics.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
@@ -206,6 +207,9 @@ import { type HomeOpenContext, openTopic as openTopicOf, openUpdate as openUpdat
 </script>
 
 <HomeBand>
+	<!-- how the last change of the chat model ended (a switch reloads the window, so this is where the person learns of it): said once -->
+	<ModelSwitchNotice />
+
 	<HomeBrief failed={gate.view === 'error'} {loaded} needs={snap?.needs?.total ?? 0} {notice} onapprove={approveCatchup} onopenrun={openCatchupRun} onrefresh={checkNow} {pill} todos={forYou.length} topics={topics.length} />
 
 	{#if note}<p class="-mt-6 text-caption text-muted-foreground" data-testid="home-note">{note}</p>{/if}

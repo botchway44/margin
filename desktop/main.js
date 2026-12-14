@@ -259,16 +259,21 @@ function showStatus(title, detail) {
 		.catch(() => {});
 }
 
-/** A start that failed: the starting page's failure view (its words, a Try again button) replaces the wait and stays. */
-async function showFailure(failure) {
-	const { title, detail } = failureText({ log: LOG, ...failure });
-
-	log(`start failed: ${title}`);
+/** The starting page's failure view (its words, a Try again button) replaces the wait and stays. */
+async function showFailedView(title, detail) {
 	if (!win || win.isDestroyed()) return;
 	await win.loadFile(path.join(__dirname, 'starting.html'), { query: { view: 'failed' } });
 	await win.webContents
 		.executeJavaScript(`document.getElementById('failed-title').textContent = ${JSON.stringify(title)}; document.getElementById('failed-detail').textContent = ${JSON.stringify(detail)}`)
 		.catch(() => {});
+}
+
+/** A start that failed: the starting page's failure view (its words, a Try again button) replaces the wait and stays. */
+async function showFailure(failure) {
+	const { title, detail } = failureText({ log: LOG, ...failure });
+
+	log(`start failed: ${title}`);
+	await showFailedView(title, detail);
 }
 
 /** The last line run.sh wrote to the log (it says why it stopped), or ''. */
@@ -474,7 +479,33 @@ async function startUp() {
 
 		return;
 	}
+	await recoverSwitch();
 	if (await waitUntilReady()) await openChat();
+}
+
+/**
+ * A model change the app was closed in the middle of (switch.json is still `pending`): finished or rolled back BEFORE the chat opens, so the person is never left on a
+ * half-made switch. Needs the chat store (it holds the record), so that is started first when it is down. Never throws: the chat opens either way.
+ */
+async function recoverSwitch() {
+	try {
+		if (!pendingSwitchOnDisk()) return; // the normal start: nothing to recover, and the store is not started early
+		if (!(await ok(`${STORE_URL}/health`))) await storeKeeper.ensure();
+		const answer = await services.run('recover-switch');
+
+		if (answer.pending) log(`model switch: recovered (${answer.committed ? 'finished' : 'rolled back'})`);
+	} catch (error) {
+		log(`model switch: recovery failed: ${error?.message || error}`);
+	}
+}
+
+/** switch.json says `pending`: the store wrote it before it changed server.env, and the app never got to commit or roll back. */
+function pendingSwitchOnDisk() {
+	try {
+		return JSON.parse(fs.readFileSync(path.join(process.env.MARGIN_DATA_DIR || DATA, 'switch.json'), 'utf8')).state === 'pending';
+	} catch {
+		return false;
+	}
 }
 
 /** The model and the store answer: show the chat. */
@@ -621,6 +652,15 @@ if (!single) {
 			uiUrl: UI_URL,
 			storeUrl: STORE_URL,
 			configFile: process.env.SERVER_ENV || path.join(DATA, 'server.env'), // run.sh reads the same variable
+			bridgeToken: () => signedInBridge?.token(), // the pairing token only this app holds: a model switch needs it, so a web page cannot start one
+			modelSwitchTimes: { readyTimeoutMs: READY_TIMEOUT_MS },
+			// a model switch (services/model-switch.js): the loading screen says what is happening, then the chat comes back by itself (the store keeps the sentence of a rollback for Home)
+			modelSwitchScreen: {
+				begin: (label) => { if (win) void win.loadFile(path.join(__dirname, 'starting.html')).then(() => showStatus(`Switching to ${label}`, 'Stopping the current model. Margin goes back to it if the new one does not start.')); },
+				progress: (title, detail) => showStatus(title, detail),
+				done: () => { if (win && !win.isDestroyed()) void win.loadURL(`${UI_URL}/#/home`); },
+				failed: (title, detail) => void showFailedView(title, detail)
+			},
 			openUrl: (url) => void shell.openExternal(url), // Phoenix's address, in the person's own browser
 			log,
 			// llama-server also serves the page: show the loading screen while it is away, and come back by itself
