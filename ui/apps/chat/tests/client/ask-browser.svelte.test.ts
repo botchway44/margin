@@ -39,7 +39,7 @@ function png(): string {
 	return canvas.toDataURL('image/png').split(',')[1];
 }
 
-const PAGE = { ok: true, tabs: [{ tab: 1, title: 'Quarterly report', url: 'https://example.test/report' }], active: 1, canGoBack: false, canGoForward: false };
+const PAGE = { active: 1, canGoBack: false, canGoForward: false, ok: true, tabs: [{ tab: 1, title: 'Quarterly report', url: 'https://example.test/report' }] };
 const FROZEN = () => ({ cssHeight: 300, cssWidth: 400, cut: false, height: 300, mode: 'viewport', ok: true, png: png(), selection: '', title: 'Quarterly report', url: 'https://example.test/report', width: 400 });
 
 beforeEach(() => {
@@ -47,9 +47,9 @@ beforeEach(() => {
 	calls = [];
 	answers = {
 		askSelection: { ok: true, text: 'Total 1,240.00', title: 'Quarterly report', url: 'https://example.test/report' },
-		logins: { ok: true, logins: [] },
-		markupCapture: FROZEN(),
+		logins: { logins: [], ok: true },
 		marksContext: { marks: [{ id: 'ask', text: 'Total 1,240.00' }], ok: true },
+		markupCapture: FROZEN(),
 		tabs: PAGE
 	};
 	Object.defineProperty(window, 'desktop', {
@@ -223,7 +223,7 @@ describe('An area of the page', () => {
 
 		const before = count('markupRelease');
 
-		answers.tabs = { ...PAGE, tabs: [{ tab: 2, title: 'Other', url: 'https://example.test/other' }], active: 2 };
+		answers.tabs = { ...PAGE, active: 2, tabs: [{ tab: 2, title: 'Other', url: 'https://example.test/other' }] };
 		await until(() => byId('ask-browser-frozen') === null, 10_000);
 		await until(() => count('markupRelease') > before);
 	});
@@ -250,7 +250,7 @@ describe('An area of the page', () => {
 
 		const layer = byId('ask-layer')!;
 		const r = layer.getBoundingClientRect();
-		const at = (fx: number, fy: number) => ({ clientX: r.left + r.width * fx, clientY: r.top + r.height * fy, pointerId: 7, bubbles: true, button: 0, buttons: 1, isPrimary: true, pointerType: 'mouse' });
+		const at = (fx: number, fy: number) => ({ bubbles: true, button: 0, buttons: 1, clientX: r.left + r.width * fx, clientY: r.top + r.height * fy, isPrimary: true, pointerId: 7, pointerType: 'mouse' });
 
 		layer.dispatchEvent(new PointerEvent('pointerdown', at(0.1, 0.1)));
 		layer.dispatchEvent(new PointerEvent('pointermove', at(0.5, 0.5)));

@@ -425,7 +425,9 @@
 		frame = requestAnimationFrame(follow);
 		// the chrome grows or shrinks (a note, the Ask menu, a wrapped row) or the area itself resizes: place the page before the next paint, not on a later frame
 		resizes = new ResizeObserver(() => place());
+
 		if (chrome) resizes.observe(chrome);
+
 		if (area) resizes.observe(area);
 	});
 
