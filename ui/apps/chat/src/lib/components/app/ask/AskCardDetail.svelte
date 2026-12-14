@@ -6,9 +6,10 @@
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { ASK_LIMITS } from '#lib/constants/ask.constants.ts';
+	import { placeText } from '#lib/services/ask-parts.ts';
+	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import type { AskItem } from '#lib/types/index.ts';
-	import { placeText } from '#lib/services/ask-parts.ts';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
 	import FolderOpenIcon from 'phosphor-svelte/lib/FolderOpenIcon';
@@ -46,7 +47,7 @@
 	<div class="min-w-0">
 		<div class="truncate text-body-sm font-medium" data-testid="ask-detail-title">[{n}] {item.source.title}{place ? ` · ${place}` : ''}</div>
 
-		<div class="truncate text-caption text-muted-foreground">{item.source.label}{item.changed ? ' · The file changed after you selected this' : ''}</div>
+		<div class="truncate text-caption text-muted-foreground">{item.source.label}{item.changed ? ' · The file changed after you selected this' : ''}{askStore.stale.includes(item.id) ? ' · The page changed since you picked this' : ''}</div>
 	</div>
 
 	{#if item.quote}

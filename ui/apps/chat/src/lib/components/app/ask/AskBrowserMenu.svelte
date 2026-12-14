@@ -6,10 +6,11 @@
 	 */
 	import BoundingBoxIcon from 'phosphor-svelte/lib/BoundingBoxIcon';
 	import ChatCircleTextIcon from 'phosphor-svelte/lib/ChatCircleTextIcon';
+	import CursorClickIcon from 'phosphor-svelte/lib/CursorClickIcon';
 	import TextAaIcon from 'phosphor-svelte/lib/TextAaIcon';
 	import { onMount } from 'svelte';
 
-	export type AskBrowserChoice = 'words' | 'area' | 'page';
+	export type AskBrowserChoice = 'pick' | 'words' | 'area' | 'page';
 
 	interface Props {
 		onchoose: (choice: AskBrowserChoice) => void;
@@ -20,9 +21,10 @@
 	let root = $state<HTMLElement>();
 
 	const ROWS: { id: AskBrowserChoice; label: string; line: string; icon: typeof TextAaIcon }[] = [
+		{ icon: CursorClickIcon, id: 'pick', label: 'Pick sections', line: 'Point at paragraphs, headings, rows on the page' },
 		{ icon: TextAaIcon, id: 'words', label: 'Selected words', line: 'What you selected on this page' },
 		{ icon: BoundingBoxIcon, id: 'area', label: 'An area of the page', line: 'Drag a box or draw on a still picture' },
-		{ icon: ChatCircleTextIcon, id: 'page', label: 'This whole page', line: 'A picture of the whole page' }
+		{ icon: ChatCircleTextIcon, id: 'page', label: 'This whole page', line: 'The words of the whole page' }
 	];
 
 	onMount(() => root?.querySelector<HTMLElement>('[role="menuitem"]')?.focus());

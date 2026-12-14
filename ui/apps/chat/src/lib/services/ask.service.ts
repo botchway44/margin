@@ -2,18 +2,18 @@
  * Select and ask (docs/plans/select-and-ask.md 3.2): turns the words the person selected in the side panel into a card above the message box.
  * It never calls the model: the cards wait and the person presses Send. Logs hold the kind and where it came from, never a word, an address or a comment.
  */
+import { logEvent } from './runlog';
 import { ASK_REFUSAL_TEXT, ASK_SELECTION_REFUSAL } from '#lib/constants/ask.constants.ts';
 import { askStore } from '#lib/stores/ask.svelte.ts';
-import type { AskItem } from '#lib/types/index.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
+import type { AskItem } from '#lib/types/index.ts';
 import { createOnce } from '#lib/utils/ask/once.ts';
-import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 import { itemFromFile, itemFromRange } from '#lib/utils/ask/place.ts';
+import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 import type { AskRange } from '#lib/utils/selection/text-range.ts';
 import { askRangeFromSelection } from '#lib/utils/selection/text-range.ts';
 import { page } from '$app/state';
 import { toast } from 'svelte-sonner';
-import { logEvent } from './runlog';
 
 /**
  * Adds a selected thing as a card in the chat on screen (or the new chat's): over a cap the person is told in plain words and nothing is added. One path for
@@ -36,6 +36,11 @@ export async function addAskItem(item: AskItem): Promise<boolean> {
 	logEvent('ask.add', chatId ?? null, { from: item.source.from, kind: item.kind });
 
 	return true;
+}
+
+/** The key the cards of the chat on screen are kept under (the same one addAskItem uses). */
+export function currentAskKey(): string {
+	return askTarget(chatIdOnPage(page.route.id, page.params.id), page.route.id).key;
 }
 
 /** Adds the selected words as a card in the chat on screen (or the new chat's). Returns whether it was added. */
