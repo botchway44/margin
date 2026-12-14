@@ -75,7 +75,7 @@ const ui = http.createServer((req, res) => {
 });
 await new Promise((resolve) => ui.listen(UI_PORT, '127.0.0.1', resolve));
 const storeLog = fs.openSync(path.join(tmp, 'store.out'), 'w');
-const store = spawn('uv', ['run', '-q', 'python', '-c', 'from chatstore.server import main; main()', '--port', String(STORE_PORT), '--db', path.join(data, 'chats.db'), '--schedule-dir', path.join(tmp, 'schedule'), '--no-sandbox', '--no-schedule', '--prefs-file', path.join(tmp, 'prefs.json'), '--log-dir', path.join(tmp, 'logs'), '--notebook-dir', path.join(tmp, 'notebooks'), '--chats-dir', path.join(tmp, 'chats'), '--notes-dir', path.join(tmp, 'notes'), '--episodes-dir', path.join(tmp, 'episodes'), '--summarizer-file', path.join(tmp, 'summarizer.json'), '--workspace-file', path.join(tmp, 'workspace.json'), '--memory-dir', path.join(tmp, 'memory'), '--traces-url', '', '--agent-url', UI, '--allow-origin', UI], { cwd: storeDir, stdio: ['ignore', storeLog, storeLog], env: { ...process.env, MARGIN_DATA_DIR: data, MARGIN_RAM_BYTES: String(48 * GB), MARGIN_TEST: '1' } });
+const store = spawn('uv', ['run', '-q', 'python', '-c', 'from chatstore.server import main; main()', '--port', String(STORE_PORT), '--db', path.join(data, 'chats.db'), '--schedule-dir', path.join(tmp, 'schedule'), '--no-sandbox', '--no-schedule', '--prefs-file', path.join(tmp, 'prefs.json'), '--log-dir', path.join(tmp, 'logs'), '--notebook-dir', path.join(tmp, 'notebooks'), '--chats-dir', path.join(tmp, 'chats'), '--notes-dir', path.join(tmp, 'notes'), '--episodes-dir', path.join(tmp, 'episodes'), '--summarizer-file', path.join(tmp, 'summarizer.json'), '--workspace-file', path.join(tmp, 'workspace.json'), '--memory-dir', path.join(tmp, 'memory'), '--traces-url', '', '--agent-url', UI, '--allow-origin', UI], { cwd: storeDir, stdio: ['ignore', storeLog, storeLog], env: { ...process.env, MARGIN_DATA_DIR: data, MARGIN_TEST: '1' } });
 await wait(async () => fetch(STORE + '/health').then((r) => r.ok).catch(() => false), 40000);
 
 const api = async () => (await fetch(`${STORE}/api/models`)).json();
@@ -84,7 +84,6 @@ const exists = (name) => { try { fs.lstatSync(path.join(models, name)); return t
 
 const state0 = await api();
 check('store: lists the five models, says Qwen4 is in use and that Margin found it (nobody chose it)', state0.installed.length === 5 && state0.active?.id === 'qwen4-35b-a3b' && state0.active.chosen === false);
-check('store: Qwen4 (32.9 GB) is a tight fit on a 48 GiB Mac, Gemma a good one', Object.fromEntries(state0.installed.map((m) => [m.id, m.band]))['qwen4-35b-a3b'] === 'tight' && state0.installed.find((m) => m.id === 'gemma-4-12b').band === 'good');
 check('store: no path leaves the store', !JSON.stringify(state0).includes(tmp));
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
@@ -158,7 +157,7 @@ try {
 		const inUse = await rows().evaluateAll((els) => els.filter((e) => e.getAttribute('data-in-use') === 'true').map((e) => e.getAttribute('data-model')));
 		check(`list@${width}: exactly one model is In use, and it is Qwen4 (read from data-in-use), with its status dot`, inUse.length === 1 && inUse[0] === 'qwen4-35b-a3b' && (await page.locator('[data-model=qwen4-35b-a3b] [data-testid=status-dot]').count()) === 1);
 		const line = await page.locator('[data-model=qwen4-35b-a3b]').innerText();
-		check(`list@${width}: Qwen4's line says its size, that it is a tight fit and that it was found on this Mac`, /32\.9 GB/.test(line) && /Tight fit/.test(line) && /Found on this Mac/.test(line));
+		check(`list@${width}: Qwen4's line says its size and that it was found on this Mac (the fit band comes with the fit rule, S1)`, /32\.9 GB/.test(line) && /Found on this Mac/.test(line));
 		check(`list@${width}: nothing in the list offers Use this model (that comes with the switch)`, !(await page.getByTestId('models-page').innerText()).includes('Use this model'));
 		if (width <= 768) {
 			const targets = await heights(page.getByTestId('row-open'));

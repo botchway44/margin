@@ -1,9 +1,9 @@
-"""GET /api/models: what is installed on this Mac and which model is running (docs/plans/change-model.md 3.9; later slices add the POSTs).
+"""GET /api/models: what is installed on this Mac and which model is running; POST /api/models/delete (docs/plans/change-model.md 3.9; later slices add the other POSTs).
 
 `{active, installed: [entry...], summary, switch}`:
 - `installed`: the entries of models.json (models_installed.py), each `{id, label, source, files, bytes, verified, drafter?, vision?}`.
-- `active`: `{id, model, drafter, vision}` for the model run.sh last started (it writes active-model.json just before llama-server), matched by file name; null when
-  nothing is recorded yet. The store never infers it from a port.
+- `active`: `{id, model, drafter, vision, chosen}` for the model run.sh last started (it writes active-model.json just before llama-server), matched by file name; null when
+  nothing is recorded yet. The store never infers it from a port. `chosen` is true when server.env's MODEL_FILE names it (the person chose it), false when run.sh found it.
 - `summary`: `{file, present}` for the one global summary model, or null when none is set.
 - `switch`: always null until the switch exists (S4).
 Reading NEVER writes (no migration, no links, no repair): `refresh` runs at store start, and downloads record themselves. No path is returned, only file names.
@@ -14,7 +14,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import model_env, models_migrate
+from . import model_env, models_delete, models_migrate
+from .downloads_api import DownloadManager
 from .firstrun_state import FirstRun, safe_name
 from .models_installed import Entry, Manifest
 
@@ -29,7 +30,7 @@ def refresh(data_dir: Path, server_env: Path | None = None) -> None:
         pass
 
 
-def _active(data_dir: Path, installed: list[Entry]) -> dict[str, object] | None:
+def _active(data_dir: Path, installed: list[Entry], server_env: Path) -> dict[str, object] | None:
     try:
         raw = json.loads((data_dir / "active-model.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -38,7 +39,8 @@ def _active(data_dir: Path, installed: list[Entry]) -> dict[str, object] | None:
         return None
     name = Path(raw["model"]).name
     entry = next((e for e in installed if isinstance(e["files"], list) and e["files"][0] == name), None)
-    out: dict[str, object] = {"id": entry["id"] if entry else None, "model": name}
+    chosen = model_env.read_keys(server_env, ("MODEL_FILE",)).get("MODEL_FILE") == name
+    out: dict[str, object] = {"id": entry["id"] if entry else None, "model": name, "chosen": chosen}
     for key in ("drafter", "vision"):
         value = raw.get(key)
         out[key] = Path(value).name if isinstance(value, str) else None
@@ -53,8 +55,13 @@ def get(data_dir: Path, parts: list[str]) -> tuple[int, dict]:
     installed = manifest.entries()
     summary = model_env.read_keys(env, ("SUMMARY_FILE",)).get("SUMMARY_FILE")
     return 200, {
-        "active": _active(data_dir, installed),
+        "active": _active(data_dir, installed, env),
         "installed": installed,
         "summary": {"file": summary, "present": (data_dir / "models-summary" / summary).is_file()} if summary and safe_name(summary) else None,
         "switch": None,
     }
+
+
+def post(data_dir: Path, action: str, raw: bytes, manager: DownloadManager | None, server_env: Path | None = None) -> tuple[int, dict]:
+    """POST /api/models/delete {id} (models_delete.py). The page token is checked by server.py, which also refuses it on the read channel."""
+    return models_delete.post(data_dir, action, raw, manager, server_env)
