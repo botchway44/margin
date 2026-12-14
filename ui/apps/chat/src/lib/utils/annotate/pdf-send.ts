@@ -1,7 +1,7 @@
 /** Builds what a marked-up PDF sends: only the chosen pages, each as one marked picture, and one message (docs/plans/annotate.md 5.2). */
 import type { PagedSource, Surface } from '#lib/stores/annotate.svelte.ts';
 import { composeMessage } from '#lib/utils/annotate/compose.ts';
-import { flattenMarks } from '#lib/utils/annotate/flatten.ts';
+import { flattenMarks } from '#lib/utils/picture/flatten.ts';
 import type { Mark } from '#lib/utils/annotate/model.ts';
 import { marksForPages } from '#lib/utils/annotate/pdf-pages.ts';
 import { pictureToUpload } from '#lib/utils/annotate/send.ts';

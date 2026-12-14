@@ -25,6 +25,14 @@ export interface AskBox {
 	h: number;
 }
 
+export interface AskPoint {
+	x: number;
+	y: number;
+}
+
+/** one pen stroke: points as fractions 0..1 of the page picture, so zoom and resize never move it */
+export type AskStroke = AskPoint[];
+
 export interface AskPlace {
 	/** text files and logs, counted from 1 */
 	lines?: [number, number];
@@ -55,6 +63,8 @@ export interface AskItem {
 	/** the exact words, invisible characters removed */
 	quote?: string;
 	picture?: AskPicture;
+	/** a drawing's pen strokes, fractions of the page picture (put back on the page as its marker) */
+	strokes?: AskStroke[];
 	/** the person's own words, may be empty */
 	comment: string;
 	/** the quote or the picture was cut to fit the caps */

@@ -2,7 +2,7 @@
 	/** THE "Mark up" button every picture viewer shows (one component, so every viewer says it the same way). */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { annotateStore, type Surface } from '#lib/stores/annotate.svelte.ts';
-	import { imageSurface, type ImageSurfaceInput } from '#lib/utils/annotate/surface-image.ts';
+	import { imageSurface, type ImageSurfaceInput } from '#lib/utils/picture/surface-image.ts';
 	import PencilSimpleLineIcon from 'phosphor-svelte/lib/PencilSimpleLineIcon';
 
 	interface Props {
