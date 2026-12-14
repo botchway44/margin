@@ -4,13 +4,13 @@ import '../../src/app.css';
 import AskPillHarness from './components/AskPillHarness.svelte';
 import { ASK_INK } from '#lib/constants/ask.constants.ts';
 import type { Mark } from '#lib/utils/annotate/model.ts';
-import { AskInk } from '#lib/utils/ask/ink.svelte.ts';
+import { AskInk, type InkTool } from '#lib/utils/ask/ink.svelte.ts';
 import { tick } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
-const fresh = () => ({ added: 0, addedMarks: 0, notes: [] as string[], tools: [] as string[], whole: 0 });
+const fresh = () => ({ added: 0, addedMarks: 0, notes: [] as string[], tools: [] as InkTool[], whole: 0 });
 const q = <T extends Element = HTMLElement>(testid: string) => document.querySelector<T>(`[data-testid="${testid}"]`);
 const click = async (testid: string) => {
 	const el = q(testid);
