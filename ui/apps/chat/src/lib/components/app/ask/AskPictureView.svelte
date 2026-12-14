@@ -9,7 +9,7 @@
 	import AskStage, { type StageMarker } from '#lib/components/app/ask/AskStage.svelte';
 	import SkeletonText from '#lib/components/app/misc/SkeletonText.svelte';
 	import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
-	import { askAboutArea, askAboutDrawing, askAboutPicture } from '#lib/services/ask-picture.service.ts';
+	import { askAboutArea, askAboutDrawing, askAboutPicture, type PictureAsk } from '#lib/services/ask-picture.service.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import type { AskBox, AskStroke } from '#lib/types/index.ts';
 	import { type PictureSurface,sameSurface } from '#lib/utils/ask/picture-item.ts';
@@ -36,15 +36,24 @@
 		imgClass?: string;
 		/** around the picture */
 		class?: string;
+		/** on the whole view (a page picture that scrolls under its tools sets its height here) */
+		rootClass?: string;
+		/** the tool the picture opens with (the live browser's "An area of the page" opens on Area) */
+		initialTool?: PictureTool;
+		/** the words a page has under a box of this picture (the live browser's frozen page); null refuses the Ask */
+		words?: PictureAsk['words'];
+		/** the words of "ask about all of it" */
+		wholeLabel?: string;
 	}
 
-	let { alt, class: className = 'p-3', fill = false, imgClass = '', imgTestid = 'ask-picture-img', onpicture, surface, url }: Props = $props();
+	let { alt, class: className = 'p-3', fill = false, imgClass = '', imgTestid = 'ask-picture-img', initialTool = 'select', onpicture, rootClass = '', surface, url, wholeLabel, words }: Props = $props();
 	let loaded = $state<LoadedPicture | null>(null);
 	let phase = $state<'loading' | 'ready' | 'refused'>('loading');
 	let refusal = $state('');
 	let img = $state<HTMLImageElement>();
 	let decoded = $state(false);
-	let tool = $state<PictureTool>('select');
+	// svelte-ignore state_referenced_locally
+	let tool = $state<PictureTool>(initialTool);
 	let strokes = $state<AskStroke[]>([]);
 	let note = $state('');
 	/** every object address made here, so none is left behind (not reactive: nothing reads it to draw) */
@@ -76,7 +85,7 @@
 		decoded = false;
 		refusal = text;
 		phase = 'refused';
-		tool = 'select';
+		tool = initialTool;
 		strokes = [];
 	}
 
@@ -88,7 +97,7 @@
 			loaded = null;
 			decoded = false;
 			phase = 'loading';
-			tool = 'select';
+			tool = initialTool;
 			strokes = [];
 		});
 	});
@@ -135,7 +144,7 @@
 		release(loaded?.url ?? null);
 	}
 
-	const ask = () => (img ? { animated: loaded?.animated, img, surface: here } : null);
+	const ask = (): PictureAsk | null => (img ? { animated: loaded?.animated, img, surface: here, words } : null);
 
 	function settle(next: PictureTool) {
 		// switching away from Draw adds what was drawn (the plan: a drawing ends with Add drawing, Enter or switching tool)
@@ -168,7 +177,7 @@
 	}
 </script>
 
-<div class="flex min-h-0 flex-col" data-ask-picture={surface.where || surface.title} data-testid="ask-picture">
+<div class="flex min-h-0 flex-col {rootClass}" data-ask-picture={surface.where || surface.title} data-testid="ask-picture">
 	{#if phase !== 'refused'}
 		<AskPictureTools
 			drawn={strokes.length}
@@ -183,6 +192,7 @@
 			}}
 			{ready}
 			{tool}
+			{wholeLabel}
 		/>
 	{/if}
 

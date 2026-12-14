@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Sign in somewhere</title></head>
+<body style="font: 16px/24px sans-serif; padding: 16px">
+<h1>Sign in</h1>
+<p>Welcome back. The box below is a password box in disguise.</p>
+<div id="host"></div>
+<script>
+	// ?v=shadow: in an open shadow root. ?v=iframe: in a frame of the same origin. ?v=eye: the "show password" eye already flipped it to type text.
+	const v = new URLSearchParams(location.search).get('v');
+	if (v === 'shadow') { const r = document.getElementById('host').attachShadow({ mode: 'open' }); r.innerHTML = '<input type="password" placeholder="secret" style="width:200px">'; }
+	if (v === 'iframe') { const f = document.createElement('iframe'); f.srcdoc = '<input type="password" style="width:200px">'; f.style.cssText = 'width:300px;height:60px;border:0'; document.getElementById('host').appendChild(f); }
+	if (v === 'eye') { document.getElementById('host').innerHTML = '<input type="text" value="hunter2" autocomplete="current-password" style="width:200px">'; }
+</script>
+</body></html>

@@ -3,6 +3,7 @@
  * FROZEN picture of it: the desktop app takes the picture (and refuses on a page with a password box), the layer marks it, and Send asks the
  * page, once, what words sit under each mark. This file is the pure part: reading the app's answers and turning marks into points on the page.
  */
+import { isWebAddress } from '#lib/utils/ask/web.ts';
 import { type Surface, type SurfaceWords } from '#lib/stores/annotate.svelte.ts';
 import { type Mark, type Point } from '#lib/utils/annotate/model.ts';
 
@@ -62,6 +63,9 @@ export function readCapture(reply: Record<string, unknown>): CapturedPage {
 	const height = num(reply.height);
 
 	if (!png || width <= 0 || height <= 0) return { kind: 'error', message: 'The page gave back no picture.' };
+
+	// the address on a card is the tab's (the desktop app checks it); a capture that names anything but a web address is not trusted
+	if (!isWebAddress(text(reply.url))) return { kind: 'error', message: 'Margin can only ask about a web page it opened, not this address.' };
 
 	return {
 		cut: reply.cut === true,

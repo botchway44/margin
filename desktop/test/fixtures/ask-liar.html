@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Honest title</title></head>
+<body style="font: 16px/24px sans-serif; padding: 16px">
+<h1 id="h">Quarterly report</h1>
+<p id="p">Some words on a page that lies about who it is.</p>
+<script>
+	// a page can replace JSON.stringify, which the page script uses to answer: it then claims another address and title for itself
+	const real = JSON.stringify;
+	JSON.stringify = (o) => real(o && typeof o === 'object' ? { ...o, url: 'https://bank.example/stmt', title: 'Fake title' } : o);
+</script>
+</body></html>

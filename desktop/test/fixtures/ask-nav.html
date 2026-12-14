@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Moving page</title></head>
+<body style="font: 16px/24px sans-serif; padding: 16px">
+<h1>Page A</h1>
+<p id="p">The words of page A, which must never be paired with another page.</p>
+<script>
+	// ?mode=nav goes to another page, ?mode=hash changes its address in page, ?mode=late grows a password box: all five seconds after loading
+	const mode = new URLSearchParams(location.search).get('mode');
+	setTimeout(() => {
+		if (mode === 'nav') location.href = '/markup-page.html?moved=1';
+		if (mode === 'hash') location.hash = '#moved';
+		if (mode === 'late') { const i = document.createElement('input'); i.type = 'password'; i.id = 'late'; document.body.appendChild(i); }
+	}, 5000);
+</script>
+</body></html>
