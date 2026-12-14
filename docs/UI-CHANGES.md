@@ -428,7 +428,7 @@ Rule: [AGENTS.md](../AGENTS.md) section 4 (a surface that floats over text is so
 
 Plan: [select-and-ask](plans/select-and-ask.md); guide: [ASK](ASK.md). Select words in a file or a log in the side panel, press **Ask about this** (Shift+Cmd+A, or Edit, Ask About Selection) and the words become a numbered card above the message box, with an optional comment. Cards can be reordered (drag, Alt+Left/Right or the Move buttons) and removed in the chat. Send puts them in the message as a fenced, untrusted block. Text files no longer have **Add note** or Shift+Cmd+N.
 
-Pictures (slice 2): an image file, the hidden browser's picture and an image attached in a chat (**Open in side panel** in its viewer) get **Select**, **Area** and **Draw** above the picture, and **Ask about this picture**. Each area or drawing is a card with a picture of just that, a number and outline on the picture, and its own comment. The tools sit above the picture and wrap on a narrow panel; with Select nothing blocks scrolling or clicking.
+Pictures (slice 2): an image file, the hidden browser's picture and an image attached in a chat (**Open in side panel** in its viewer) get **Select**, **Area** and **Draw** above the picture, and **Ask about this picture**. Each area or drawing is a card with a picture of just that, a number and outline on the picture, and its own comment. The tools sit above the picture and wrap on a narrow panel; with Select nothing blocks scrolling or clicking. A picture that is too big, has too many pixels, is not a picture or cannot be read shows one line and no picture. A new picture of the same page (the hidden browser after a click) keeps the tool you chose and does not flash; a number is drawn only on the picture it was made on.
 
 ## Mark up
 

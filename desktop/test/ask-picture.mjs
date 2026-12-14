@@ -73,7 +73,7 @@ fs.writeFileSync(path.join(WORK, HOSTILE_NAME), PICTURE);
 fs.writeFileSync(path.join(WORK, BOMB), png(8, 8, 60000, 60000));
 // a good header with a body that cannot be decoded: the browser says no, and the page says so in a line (no broken picture left on screen)
 const broken = Buffer.from(png(40, 40));
-for (let i = broken.length - 40; i < broken.length - 16; i++) broken[i] ^= 0xa5;
+broken[24] = 3; // a bit depth no PNG has: the size is readable, the picture is not
 fs.writeFileSync(path.join(WORK, CORRUPT), broken);
 fs.writeFileSync(path.join(WORK, 'notes.txt'), 'plain text, so the list has more than pictures');
 
@@ -375,7 +375,7 @@ try {
 		await page.getByRole('button', { name: 'Back to the files' }).click();
 		await panel.getByTestId('side-file').filter({ hasText: CORRUPT }).first().click();
 		await page.getByTestId('ask-picture-refused').waitFor({ timeout: 15000 });
-		check('a picture with a good header and a broken body says "could not be read", leaves no broken picture, and the tools are off', /could not be read/.test(await page.getByTestId('ask-picture-refused').innerText()) && (await page.locator('[data-testid=ask-picture] img').count()) === 0 && (await page.getByTestId('ask-picture-tools').count()) === 0);
+		check('a picture with a readable size and a broken picture says "could not be read", leaves no broken picture, and the tools are off', /could not be read/.test(await page.getByTestId('ask-picture-refused').innerText()) && (await page.locator('[data-testid=ask-picture] img').count()) === 0 && (await page.getByTestId('ask-picture-tools').count()) === 0);
 		await page.getByRole('button', { name: 'Back to the files' }).click();
 		await panel.getByTestId('side-file').filter({ hasText: 'notes.txt' }).first().click();
 		await page.getByTestId('asktext-view').waitFor({ timeout: 10000 });
