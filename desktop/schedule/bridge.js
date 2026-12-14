@@ -152,7 +152,7 @@ function createSignedInBridge({ storeUrl, browser, onLog = () => {}, fetchImpl =
 		for (const id of [...runs.keys()]) endRun(id).catch(() => {});
 	}
 
-	return { start, dispose, execute, pollOnce, runs, token: () => token };
+	return { start, dispose, execute, pollOnce, runs, token: () => token, isPaired: () => paired };
 }
 
 module.exports = { createSignedInBridge, MAX_TABS };

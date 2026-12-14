@@ -168,16 +168,141 @@ test('the watchdog is held for the whole switch (the waiting included) and relea
 		const seen = [];
 
 		try {
-			const watch = setInterval(() => seen.push(rig.controller.partWanted('model')), 25);
+			const seenStore = [];
+			const watch = setInterval(() => { seen.push(rig.controller.partWanted('model')); seenStore.push(rig.controller.partWanted('store')); }, 25);
 			const answer = await rig.controller.run('switch-model', { id: model ? model.id : 'nothing-like-this' });
 
 			clearInterval(watch);
 			assert.equal(answer.ok, name === 'ok', `${name}: ${JSON.stringify(answer)}`);
 			if (model) assert.ok(seen.length >= 4 && seen.every((w) => w === false), `${name}: the watchdog was held at every look (${seen.length} looks)`);
+			if (model) assert.ok(seenStore.length >= 4 && seenStore.every((w) => w === true), `${name}: the STORE's watchdog keeps working during the switch (the switch cannot finish or go back without the store)`);
 			assert.equal(rig.controller.partWanted('model'), true, `${name}: released`);
 			assert.equal(rig.controller.partWanted('store'), true, `${name}: the store keeper is not affected`);
 		} finally { await rig.stop(); }
 	}
+});
+
+/** The store answers 503 to the POSTs whose route contains `part`, `count` times (Infinity: always). Restores global fetch in restore(). */
+function storeRefuses(part, count) {
+	const real = globalThis.fetch;
+	const seen = { calls: 0 };
+
+	globalThis.fetch = async (url, options) => {
+		if (String(url).includes(part) && options?.method === 'POST' && seen.calls < count) {
+			seen.calls++;
+
+			return new Response(JSON.stringify({ error: 'The chat store did not answer.' }), { status: 503, headers: { 'content-type': 'application/json' } });
+		}
+
+		return real(url, options);
+	};
+
+	return { seen, restore: () => { globalThis.fetch = real; } };
+}
+const fast = { readyTimeoutMs: 20000, downGraceMs: 6000, pollMs: 60 };
+
+test('the store refuses the rollback several times and then recovers: Margin keeps asking and the old model comes back', async () => {
+	const rig = await rigWith([{ id: 'bad', label: 'Bad model', file: 'bad-exit-arch.gguf' }], { controllerOptions: { modelSwitchTimes: fast } });
+	const refusing = storeRefuses('/api/models/switch/rollback', 5);
+
+	try {
+		const answer = await rig.controller.run('switch-model', { id: 'bad' });
+
+		assert.equal(refusing.seen.calls, 5, 'it was refused five times, more than the old three tries');
+		assert.equal(answer.rolledBack, true, JSON.stringify(answer));
+		assert.equal(rig.record().state, 'rolled-back');
+		assert.match(rig.env(), /MODEL_FILE=old\.gguf\n/);
+		assert.equal(last(rig.starts()).model, 'old.gguf');
+		assert.equal(await rig.health(), 200);
+		assert.deepEqual(rig.screen.filter((s) => s[0] !== 'progress').map((s) => s[0]), ['begin', 'done']);
+	} finally { refusing.restore(); await rig.stop(); }
+});
+
+test('the store never takes the rollback: the person sees a failure with what to do (never the chat), the record stays pending, and the next start finishes going back', async () => {
+	const rig = await rigWith([{ id: 'bad', label: 'Bad model', file: 'bad-exit-arch.gguf' }], { controllerOptions: { modelSwitchTimes: { ...fast, rollbackWindowMs: 1200 } } });
+	const refusing = storeRefuses('/api/models/switch/rollback', Infinity);
+
+	try {
+		const answer = await rig.controller.run('switch-model', { id: 'bad' });
+
+		assert.equal(answer.ok, false);
+		assert.equal(answer.rolledBack, false);
+		assert.match(answer.error, /^Margin could not put Old model back\. Close Margin and open it again: it finishes going back to Old model when it starts\./);
+		const failed = rig.screen.filter((s) => s[0] === 'failed');
+
+		assert.equal(failed.length, 1, 'the failed view is shown');
+		assert.equal(failed[0][2], answer.error);
+		assert.equal(rig.screen.some((s) => s[0] === 'done'), false, 'the chat is NOT opened as if nothing happened');
+		assert.ok(refusing.seen.calls >= 3, `it asked more than three times (${refusing.seen.calls})`);
+		assert.equal(rig.record().state, 'pending');
+		assert.match(rig.env(), /MODEL_FILE=bad-exit-arch\.gguf\n/, 'nothing was invented: the store never wrote the old setting back');
+		assert.equal(rig.controller.partWanted('model'), true, 'the hold is released even then');
+		refusing.restore();
+		// the next start (recover-switch) finishes the job
+		const again = await rig.makeController().run('recover-switch');
+
+		assert.equal(again.ok, true, JSON.stringify(again));
+		assert.equal(rig.record().state, 'rolled-back');
+		assert.match(rig.env(), /MODEL_FILE=old\.gguf\n/);
+		assert.equal(await rig.health(), 200);
+	} finally { refusing.restore(); await rig.stop(); }
+});
+
+test('the store hiccups when the new model has answered: the commit is asked again and a working model is NOT rolled back', async () => {
+	const rig = await rigWith([NEW], { controllerOptions: { modelSwitchTimes: fast } });
+	const refusing = storeRefuses('/api/models/switch/commit', 3);
+
+	try {
+		const answer = await rig.controller.run('switch-model', { id: 'new' });
+
+		assert.equal(refusing.seen.calls, 3);
+		assert.equal(answer.ok, true, JSON.stringify(answer));
+		assert.equal(rig.record().state, 'done');
+		assert.equal(rig.starts().length, 2, 'the new model was never restarted or replaced');
+	} finally { refusing.restore(); await rig.stop(); }
+});
+
+test('the STORE crashes while the new model loads: its watchdog (which a switch must not hold) brings it back, and the switch still finishes', async () => {
+	const rig = await rigWith([{ id: 'slow', label: 'Slow model', file: 'big-slow.gguf' }], { controllerOptions: { modelSwitchTimes: { readyTimeoutMs: 9000, downGraceMs: 6000, pollMs: 100, rollbackWindowMs: 1500 } } });
+	let keeping = true;
+	// what the app's store keeper does: while the store is wanted and not answering, start it
+	const keeper = (async () => {
+		while (keeping) {
+			if (rig.controller.partWanted('store') && !(await fetch(`${rig.storeUrl}/health`).then((r) => r.ok, () => false))) await rig.startStore();
+			await new Promise((r) => setTimeout(r, 150));
+		}
+	})();
+
+	try {
+		const pending = rig.controller.run('switch-model', { id: 'slow' });
+
+		for (let i = 0; i < 100 && !rig.starts().some((st) => st.model === 'big-slow.gguf'); i++) await new Promise((r) => setTimeout(r, 30));
+		await rig.killStore();
+		const answer = await pending;
+
+		assert.equal(answer.ok, true, JSON.stringify(answer));
+		assert.equal(rig.record().state, 'done');
+		assert.equal(rig.active(), 'big-slow.gguf');
+	} finally { keeping = false; await keeper; await rig.stop(); }
+});
+
+test('Restart or Stop of the model or the store is refused while a switch is running', async () => {
+	const rig = await rigWith([{ id: 'slow', label: 'Slow model', file: 'big-slow.gguf' }]);
+
+	try {
+		const pending = rig.controller.run('switch-model', { id: 'slow' });
+
+		await new Promise((r) => setTimeout(r, 300));
+		for (const [name, action] of [['model', 'restart'], ['model', 'stop'], ['store', 'restart'], ['store', 'stop']]) {
+			const answer = await rig.controller.run(action, { name });
+
+			assert.equal(answer.ok, false, `${name} ${action}`);
+			assert.match(answer.error, /changing the model/);
+		}
+		assert.equal((await pending).ok, true);
+		assert.equal(rig.starts().length, 2, 'the refused clicks restarted nothing');
+		assert.equal((await rig.controller.run('status')).ok, true, 'and after the switch the panel works again');
+	} finally { await rig.stop(); }
 });
 
 test('a refusal happens before anything is touched: nothing restarted, server.env and switch.json unchanged', async () => {
@@ -286,6 +411,28 @@ test('recovery: closed in the middle and nothing is running: rolled back and the
 		const answer = await fresh.run('recover-switch');
 
 		assert.equal(answer.ok, true, JSON.stringify(answer));
+		assert.equal(rig.record().state, 'rolled-back');
+		assert.equal(last(rig.starts()).model, 'old.gguf');
+		assert.equal(await rig.health(), 200);
+	} finally { await rig.stop(); }
+});
+
+test('recovery: the surviving server dies while it is being waited for: it is not waited on for the whole time limit', async () => {
+	const rig = await rigWith([{ id: 'stuck', label: 'Stuck model', file: 'stuck-never.gguf' }]);
+
+	try {
+		assert.equal((await rig.store('POST', '/api/models/switch', { id: 'stuck' })).status, 200);
+		await rig.controller.run('restart', { name: 'model', quiet: true }); // the closed app had restarted it: the NEW files, loading for ever
+		const fresh = rig.makeController({ modelSwitchTimes: { readyTimeoutMs: 25000, downGraceMs: 1000, pollMs: 100 } });
+		const began = Date.now();
+		const pending = fresh.run('recover-switch');
+
+		await new Promise((r) => setTimeout(r, 700));
+		process.kill(last(rig.starts()).pid, 'SIGKILL');
+		const answer = await pending;
+
+		assert.equal(answer.rolledBack, true, JSON.stringify(answer));
+		assert.ok(Date.now() - began < 15000, `gave up in ${Date.now() - began} ms, not at the 25 s limit`);
 		assert.equal(rig.record().state, 'rolled-back');
 		assert.equal(last(rig.starts()).model, 'old.gguf');
 		assert.equal(await rig.health(), 200);

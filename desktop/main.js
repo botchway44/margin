@@ -491,6 +491,8 @@ async function recoverSwitch() {
 	try {
 		if (!pendingSwitchOnDisk()) return; // the normal start: nothing to recover, and the store is not started early
 		if (!(await ok(`${STORE_URL}/health`))) await storeKeeper.ensure();
+		// The store only accepts a switch from this app once the bridge has paired with it (a few seconds after the store is up): wait for that, then go on either way
+		for (let waited = 0; waited < 30_000 && !signedInBridge?.isPaired(); waited += 250) await new Promise((resolve) => setTimeout(resolve, 250));
 		const answer = await services.run('recover-switch');
 
 		if (answer.pending) log(`model switch: recovered (${answer.committed ? 'finished' : 'rolled back'})`);

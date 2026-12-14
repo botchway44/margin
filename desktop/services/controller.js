@@ -393,6 +393,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 	// restarting a part (it is down for a moment on purpose) the watchdog waits.
 	const stoppedByPerson = new Set();
 	let panelBusy = 0;
+	let modelHeld = 0; // a model switch is under way: the watchdog leaves the MODEL alone (it would restart a failing new model instead of letting the switch go back), never the store
 
 	function noteAction(name, action) {
 		if (action === 'stop') stoppedByPerson.add(name);
@@ -563,8 +564,8 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		restartModel: () => act('model', 'restart', true),
 		modelProcess: () => lastStart.get('model') ?? null,
 		logFile: logFileIn(logDir),
-		hold: () => { panelBusy++; }, // the watchdog stays away for the WHOLE switch, the waiting included: it would restart a failing new model instead of letting the switch go back
-		release: () => { panelBusy--; },
+		hold: () => { modelHeld++; }, // for the WHOLE switch, the waiting included. Only the model: the store's watchdog keeps working, because the switch cannot finish or go back without the store
+		release: () => { modelHeld--; },
 		screen: modelSwitchScreen,
 		log,
 		...modelSwitchTimes
@@ -595,6 +596,9 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 					log(`saved server settings: ${JSON.stringify(next)}`);
 					return { ok: true, config: next };
 				}
+				if (switcher.busy() && (args.name === 'model' || args.name === 'store') && ['start', 'stop', 'restart'].includes(String(action))) {
+					return { ok: false, error: 'Margin is changing the model. Wait until it has finished, then try again.' };
+				}
 				panelBusy++;
 				let result;
 				try {
@@ -610,7 +614,7 @@ function createServicesController({ runSh, logDir, uiUrl, storeUrl, onModelGone,
 		/** false after the person pressed Stop on that part, or while the panel is acting: the app's watchdog then leaves it alone */
 		/** start one part and wait for it (the watchdog's start): the same code as the panel's Start, without the full status report */
 		startPart: (name, quiet = false) => act(name, 'start', quiet),
-		partWanted: (name) => !stoppedByPerson.has(name) && panelBusy === 0,
+		partWanted: (name) => !stoppedByPerson.has(name) && panelBusy === 0 && !(name === 'model' && modelHeld > 0),
 		/** stop what this controller started (only called when the app also owns the servers it started) */
 		dispose() {
 			for (const pid of started) {

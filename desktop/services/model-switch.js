@@ -58,10 +58,11 @@ function logSince(file, offset) {
  *   logFile                  path of llama-server.log
  *   hold(), release()        the watchdog must not touch the model between these
  *   screen: { begin(label), progress(title, detail), done(), failed(title, detail) }   what the window shows (optional)
- *   readyTimeoutMs, downGraceMs, pollMs, sleep, now, log
+ *   readyTimeoutMs, downGraceMs, pollMs, rollbackWindowMs, commitWindowMs, sleep, now, log
  */
 function createModelSwitch(deps) {
-	const { post, get, probe, restartModel, modelProcess, logFile, hold, release, log = () => {}, screen = {}, readyTimeoutMs = 15 * 60 * 1000, downGraceMs = 60 * 1000, pollMs = 2000 } = deps;
+	const { post, get, probe, restartModel, modelProcess, logFile, hold, release, log = () => {}, screen = {}, readyTimeoutMs = 15 * 60 * 1000, downGraceMs = 60 * 1000, pollMs = 2000,
+		rollbackWindowMs = 10 * 60 * 1000, commitWindowMs = 2 * 60 * 1000 } = deps;
 	const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
 	const now = deps.now ?? Date.now;
 	let busy = false;
@@ -73,6 +74,24 @@ function createModelSwitch(deps) {
 			return 0;
 		}
 	};
+
+	/**
+	 * Ask the store until it accepts, backing off (pollMs, doubling, at most 30 s between tries) for up to `windowMs`. The store may be restarting (its own watchdog is running)
+	 * or the pairing may not be done yet; the going-back path must outlast that. `stop(answer)` ends it early on an answer that will not change.
+	 */
+	async function ask(route, body, windowMs, stop = () => false) {
+		const began = now();
+		let wait = pollMs;
+		let answer = await post(route, body);
+
+		while (!answer.ok && !stop(answer) && now() - began < windowMs) {
+			await sleep(wait);
+			wait = Math.min(wait * 2, 30000);
+			answer = await post(route, body);
+		}
+
+		return answer;
+	}
 
 	/** Wait until `file` is the model answering. -> { ok: true } | { ok: false, reason: <code> } */
 	async function waitFor(file, label, offset, { adopted = false } = {}) {
@@ -99,7 +118,7 @@ function createModelSwitch(deps) {
 			if (gone && state !== LOADING) return { ok: false, reason: reasonFromLog(logSince(logFile, offset)) || 'exited' };
 			failing = state === 'failing' ? failing + 1 : 0;
 			if (failing >= 2) return { ok: false, reason: reasonFromLog(logSince(logFile, offset)) || 'failing' };
-			if (state === 'down' && waited > downGraceMs && !adopted) return { ok: false, reason: reasonFromLog(logSince(logFile, offset)) || 'exited' };
+			if (state === 'down' && waited > downGraceMs) return { ok: false, reason: reasonFromLog(logSince(logFile, offset)) || 'exited' };
 			if (waited > readyTimeoutMs) return { ok: false, reason: reasonFromLog(logSince(logFile, offset)) || 'never-answered' };
 			screen.progress?.(`Switching to ${label}`, `${Math.round(waited / 1000)}s so far. Loading a large model can take several minutes. Margin goes back to the old model if this one does not start.`);
 			await sleep(pollMs);
@@ -108,16 +127,17 @@ function createModelSwitch(deps) {
 
 	/** Put the old model back: the store restores server.env, then (only if the old model is not already answering) the model is restarted and awaited. */
 	async function rollBack(view, reason, offset) {
-		let answer = null;
+		screen.progress?.(`Going back to ${view.from.label}`, 'The new model did not start. Margin is putting the old one back.');
+		const answer = await ask('/api/models/switch/rollback', { reason }, rollbackWindowMs);
 
-		for (let tries = 0; tries < 3 && !(answer?.ok); tries++) {
-			answer = await post('/api/models/switch/rollback', { reason });
-			if (!answer.ok) await sleep(pollMs);
-		}
-		if (!answer?.ok) {
-			// The store would not put the setting back. The record stays pending, so the next start finishes the job (recover()).
-			log(`model switch: the store did not accept the rollback (${answer?.status})`);
-			return { ok: false, rolledBack: false, error: `Margin could not put ${view.from.label} back. Open Systems > Chat model and check the setting, then restart the model.` };
+		if (!answer.ok) {
+			// The store would not put the setting back, however long it was asked. The record stays pending, so the next time Margin opens it finishes the job (recover()).
+			log(`model switch: the store did not accept the rollback (${answer.status})`);
+			return {
+				ok: false,
+				rolledBack: false,
+				error: `Margin could not put ${view.from.label} back. Close Margin and open it again: it finishes going back to ${view.from.label} when it starts. If that does not help, open Systems > Chat model and check the setting.`
+			};
 		}
 		const rolled = answer.data.switch;
 		const oldFile = rolled.keys.from.MODEL_FILE;
@@ -147,6 +167,8 @@ function createModelSwitch(deps) {
 		if (busy) return { ok: false, error: 'Margin is already changing the model.' };
 		busy = true;
 		hold();
+		let shown = false;
+
 		try {
 			const prepared = await post('/api/models/switch', { id });
 
@@ -157,6 +179,7 @@ function createModelSwitch(deps) {
 
 			log(`model switch: starting (${view.band})`);
 			screen.begin?.(view.to.label);
+			shown = true;
 			let outcome;
 
 			try {
@@ -167,9 +190,11 @@ function createModelSwitch(deps) {
 				outcome = { ok: false, reason: 'restart' };
 			}
 			if (outcome.ok) {
-				const committed = await post('/api/models/switch/commit', {});
+				// A store that is only restarting must not cost the person a working model: ask for a while, and (when an answer was lost) look at what the store recorded.
+				const committed = await ask('/api/models/switch/commit', {}, commitWindowMs, (answer) => answer.status >= 400 && answer.status < 500 && answer.status !== 403);
+				const recorded = committed.ok ? null : (await get('/api/models')).data?.switch;
 
-				if (committed.ok) {
+				if (committed.ok || (recorded?.state === 'done' && recorded.to?.id === view.to.id)) {
 					log('model switch: done');
 					screen.done?.();
 
@@ -180,14 +205,18 @@ function createModelSwitch(deps) {
 			}
 			const result = await rollBack(view, outcome.reason, offset);
 
-			if (result.oldFailed) screen.failed?.('The model did not start', result.error);
+			// The chat comes back only when the old model really is back. Otherwise the person is told what is wrong and what to do, and never sent to a chat that cannot answer.
+			if (result.oldFailed || result.rolledBack !== true) screen.failed?.(result.rolledBack === true ? 'The model did not start' : 'Margin could not go back to the old model', result.error);
 			else screen.done?.();
 
 			return result;
 		} catch (error) {
 			log(`model switch: ${error?.message || error}`);
+			const words = 'Margin could not change the model. Nothing was lost: the setting is saved with a way back, and the next time Margin opens it finishes going back.';
 
-			return { ok: false, error: 'Margin could not change the model. Nothing was lost: the setting is saved with a way back, and the next start finishes it.' };
+			if (shown) screen.failed?.('The model change stopped', words); // never leave the window on "Switching to ..."
+
+			return { ok: false, error: words };
 		} finally {
 			busy = false;
 			release();

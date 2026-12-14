@@ -27,7 +27,7 @@ from chatstore.models_installed import Manifest, make_entry, part
 data = Path(sys.argv[1])
 manifest = Manifest(data, data / 'server.env')
 for s in json.loads(sys.argv[2]):
-    entry = make_entry(s['id'], s['label'], s['source'], data / 'models', s['files'], part(data / 'models', s['drafter']) if s.get('drafter') else None, None, s['verified'])
+    entry = make_entry(s['id'], s['label'], s['source'], data / 'models', s['files'], part(data / 'models', s['drafter'], 'd' * 64 if s['verified'] else None) if s.get('drafter') else None, None, s['verified'])
     if s.get('size'):
         entry['bytes'] = s['size']
     manifest.upsert(entry)
