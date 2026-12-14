@@ -5,9 +5,11 @@
  */
 import { addAskItem } from '#lib/services/ask.service.ts';
 import type { AskBox, AskStroke } from '#lib/types/index.ts';
+import { withWordsUnder } from '#lib/utils/ask/panel-item.ts';
 import { itemFromArea, itemFromDrawing, itemFromWhole, type PictureSurface, type PictureWords } from '#lib/utils/ask/picture-item.ts';
 import { drawingBox, strokesBox } from '#lib/utils/picture/crop.ts';
 import { cutPicture, PictureCutError } from '#lib/utils/picture/cut.ts';
+import type { AskRange } from '#lib/utils/selection/text-range.ts';
 import { toast } from 'svelte-sonner';
 
 const WHOLE: AskBox = { h: 1, w: 1, x: 0, y: 0 };
@@ -30,6 +32,8 @@ export interface PictureAsk {
 	img: HTMLImageElement;
 	/** more than one frame in the file */
 	animated?: boolean;
+	/** a picture of Margin's own panel over text (S6): the words under a box, read from the page, with the lines or paragraphs they are on */
+	under?: (box: AskBox) => AskRange | null;
 	/**
 	 * The words a page has under a box of this picture (the live browser's frozen page). Null means the Ask is refused (the person was told); a picture of a file has none.
 	 * A drawing asks for the box of its strokes, the whole picture for the whole box.
@@ -56,7 +60,7 @@ export async function askAboutArea(ask: PictureAsk, box: AskBox): Promise<boolea
 
 	if (!made) return false;
 
-	const added = await addAskItem(itemFromArea(ask.surface, box, made.picture, crypto.randomUUID(), words));
+	const added = await addAskItem(withWordsUnder(itemFromArea(ask.surface, box, made.picture, crypto.randomUUID(), words), ask.under?.(box) ?? null));
 
 	if (added) said(ask.animated);
 
@@ -77,7 +81,7 @@ export async function askAboutDrawing(ask: PictureAsk, strokes: AskStroke[]): Pr
 
 	if (!made) return false;
 
-	const added = await addAskItem(itemFromDrawing(ask.surface, box, strokes, made.picture, crypto.randomUUID(), words));
+	const added = await addAskItem(withWordsUnder(itemFromDrawing(ask.surface, box, strokes, made.picture, crypto.randomUUID(), words), ask.under?.(strokesBox(strokes) ?? box) ?? null));
 
 	if (added) said(ask.animated);
 

@@ -15,6 +15,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createBrowserController } = require('./browser/controller');
+const { createCapture } = require('./capture');
 const { createComputerController } = require('./computer/controller');
 const { createScheduleController } = require('./schedule/controller');
 const { createSignedInBridge } = require('./schedule/bridge');
@@ -684,6 +685,9 @@ async function pickFolder(options) {
 const fromChat = (event) => fromChatPage(win, event);
 
 // the folder handlers answer the chat window only, like every other handler here
+// a picture of a region of THIS window's side panel for Area and Draw on text (capture.js: the main window only, no screen, no other window)
+const capture = createCapture(() => win);
+ipcMain.handle('desktop:capture-panel', (event, args) => (fromChat(event) ? capture.panel(event, args) : { ok: false, error: 'not allowed' }));
 ipcMain.handle('desktop:explain-kill', (event, name) => (fromChat(event) ? killExplainFrame(event, name) : { ok: false, reason: 'not the chat page' }));
 ipcMain.handle('desktop:open-folder', (event) => (fromChat(event) ? chooseFolder() : null));
 ipcMain.handle('desktop:pick-folder', (event, options) => (fromChat(event) ? pickFolder(options) : null));

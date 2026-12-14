@@ -3,12 +3,13 @@
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import MarkUpButton from '#lib/components/app/annotate/MarkUpButton.svelte';
 	import AskDocxViewer from '#lib/components/app/ask/AskDocxViewer.svelte';
-	import AskPictureView from '#lib/components/app/ask/AskPictureView.svelte';
 	import AskFileButton from '#lib/components/app/ask/AskFileButton.svelte';
+	import AskPanelPicture from '#lib/components/app/ask/AskPanelPicture.svelte';
+	import AskPictureView from '#lib/components/app/ask/AskPictureView.svelte';
 	import AskTextView from '#lib/components/app/ask/AskTextView.svelte';
-	import PdfViewer from '#lib/components/app/side-panel/PdfViewer.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonText from '#lib/components/app/misc/SkeletonText.svelte';
+	import PdfViewer from '#lib/components/app/side-panel/PdfViewer.svelte';
 	import { type ArtifactRow, artifactUrl } from '#lib/services/home.service.ts';
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 	import { bytesFromUrl, pdfSurface } from '#lib/utils/annotate/pdf-surface.ts';
@@ -115,10 +116,10 @@
 		{#if isPdf}
 			{#key file.path}
 				<PdfViewer
+					bind:page={pdfPage}
 					ask={{ dpi: clampPdfDpi(settingsStore.config.pdfDpi), name: file.name, path: file.path, size: file.size, version: `${file.modified}:${file.size}` }}
 					bytes={() => bytesFromUrl(artifactUrl(file.path))}
 					markKey={`pdf:file:${file.path}`}
-					bind:page={pdfPage}
 				/>
 			{/key}
 		{:else if isDocx}
@@ -132,7 +133,9 @@
 		{:else if failed}
 			<div class="p-3"><LoadError back={false} onretry={() => read(file.path)} testid="file" what="this file" /></div>
 		{:else if text !== null}
-			<AskTextView name={file.name} path={file.path} {text} version={`${file.modified}:${file.size}`} />
+			<AskPanelPicture surface={{ from: 'file', title: file.name, version: `${file.modified}:${file.size}`, where: file.path }}>
+				<AskTextView name={file.name} path={file.path} {text} version={`${file.modified}:${file.size}`} />
+			</AskPanelPicture>
 		{:else}
 			<p class="p-3 text-body-sm text-muted-foreground">This file is too big or not text. Use the button at the top right to open it.</p>
 		{/if}

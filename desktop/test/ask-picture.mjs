@@ -379,7 +379,7 @@ try {
 		await page.getByRole('button', { name: 'Back to the files' }).click();
 		await panel.getByTestId('side-file').filter({ hasText: 'notes.txt' }).first().click();
 		await page.getByTestId('asktext-view').waitFor({ timeout: 10000 });
-		check('the same panel still shows a text file as before (no picture tools on it)', (await page.getByTestId('asktext-view').count()) === 1 && (await page.getByTestId('ask-picture-tools').count()) === 0);
+		check('the same panel still shows a text file as words (S6: it has Area and Draw over the words, but no picture and no "Ask about this picture")', (await page.getByTestId('asktext-view').count()) === 1 && (await page.getByTestId('ask-picture').count()) === 0 && (await page.getByTestId('ask-picture-whole').count()) === 0);
 	}
 
 	// ---- 1440: vision off: the words stay, the picture does not go, and the card says so
@@ -430,6 +430,7 @@ try {
 		const pic = await cardPicture(0);
 		check(`${width}: an area of the chat image is a card from "an attachment in this chat" with a picture of its own (${pic.w} x ${pic.h})`, (await labels())[0] === 'photo.png' && Math.abs(pic.w - 320) <= 3 && Math.abs(pic.h - 200) <= 3);
 		await page.getByRole('button', { name: 'Back to the files' }).click();
+		await page.waitForFunction(() => document.querySelectorAll('[data-testid=side-file]').length >= 1, null, { timeout: 5000 }).catch(() => {});
 		check(`${width}: Back from the chat image shows the file list again`, (await page.getByTestId('attachment-viewer').count()) === 0 && (await page.getByTestId('side-file').count()) >= 1);
 		check(`${width}: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
 	}
