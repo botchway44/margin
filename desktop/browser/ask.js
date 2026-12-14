@@ -201,7 +201,10 @@ function createAsk({ active, pick: runPick = null, script: run, onWords, onShort
 		const st = pickTab;
 
 		pickTab = null;
-		if (st) await pickRun(st.wc, 'stop').catch(() => {});
+		if (st) {
+			st.off();
+			await pickRun(st.wc, 'stop').catch(() => {});
+		}
 
 		return { type: 'ended', why };
 	}
@@ -222,12 +225,80 @@ function createAsk({ active, pick: runPick = null, script: run, onWords, onShort
 			const out = await pickRun(wc, 'start', { nonce, look: PICK_LOOK });
 
 			if (!out || out.ok !== true) return { ok: false, reason: 'failed' };
-			pickTab = { wc, was, nonce, pending: new Map() };
+			pickTab = { wc, was, nonce, pending: new Map(), off: () => {} };
+			pickInput(pickTab);
 
 			return { ok: true, nonce };
 		} catch {
 			return { ok: false, reason: 'failed' };
 		}
+	}
+
+	/**
+	 * The mouse and Escape while picking are taken from the page in the BROWSER process (before-mouse-event, before-input-event): the page's own listeners get none of
+	 * them, so it cannot see, stop or fake a pick. Only real input from the browser process reaches the layer (a script's own click() or dispatchEvent never passes here).
+	 * The layer is told WHERE the pointer is and where a real left click ended; the wheel and every other key stay the page's own (it must still scroll).
+	 */
+	function pickInput(st) {
+		// a mouse event carries no keys: Shift and Alt are tracked from the key events the browser process sees (a lost key-up is cleared on blur)
+		const held = { alt: false, shift: false };
+		const forget = () => { held.alt = false; held.shift = false; };
+		let chain = Promise.resolve();
+		let hoverAt = null;
+		let down = false;
+		const send = (action, arg) => {
+			chain = chain.then(() => (pickTab === st ? pickRun(st.wc, action, arg) : null)).catch(() => {});
+		};
+		const onMouse = (event, m) => {
+			if (pickTab !== st || !m || typeof m.type !== 'string') return;
+
+			if (m.type === 'mouseWheel') return; // the page scrolls as it always does
+
+			event.preventDefault();
+
+			if (m.type === 'mouseMove') {
+				const waiting = hoverAt !== null;
+
+				hoverAt = { x: Number(m.x) || 0, y: Number(m.y) || 0, alt: held.alt }; // the latest position wins over one still waiting
+				if (!waiting) {
+					chain = chain.then(() => {
+						const at = hoverAt;
+
+						hoverAt = null;
+
+						return at && pickTab === st ? pickRun(st.wc, 'hover', at) : null;
+					}).catch(() => {});
+				}
+
+				return;
+			}
+
+			if (m.button !== 'left') return;
+
+			if (m.type === 'mouseDown') down = true;
+			else if (m.type === 'mouseUp' && down) {
+				down = false;
+				send('click', { x: Number(m.x) || 0, y: Number(m.y) || 0, shift: held.shift, alt: held.alt });
+			}
+		};
+		const onKey = (event, input) => {
+			if (pickTab !== st || !input) return;
+			held.shift = input.key === 'Shift' ? input.type === 'keyDown' : input.shift === true;
+			held.alt = input.key === 'Alt' ? input.type === 'keyDown' : input.alt === true;
+
+			if (input.type !== 'keyDown' || input.key !== 'Escape') return;
+			event.preventDefault();
+			send('escape', null);
+		};
+
+		st.wc.on('before-mouse-event', onMouse);
+		st.wc.on('before-input-event', onKey);
+		st.wc.on('blur', forget);
+		st.off = () => {
+			st.wc.removeListener('blur', forget);
+			st.wc.removeListener('before-mouse-event', onMouse);
+			st.wc.removeListener('before-input-event', onKey);
+		};
 	}
 
 	function pickBlocks(raw) {

@@ -11,9 +11,13 @@
 //   helpers                       the pure helpers below, for tests
 //
 // What it records: the KIND of a block, its VISIBLE words only, its heading path and a locator. Never HTML, an attribute, a script, hidden or off-screen text,
-// an input, textarea, select or contenteditable value. A link gives its words and its host. An image gives its alt. Every event the layer sends was started by a
-// TRUSTED (real) input event (event.isTrusted), so a page that fakes a click or a key can do nothing here. No text field is ever drawn: the comment is typed in
-// Margin's own bar, not in the page (a key typed in a page's renderer is seen by the page's own listeners).
+// an input, textarea, select or contenteditable value. A link gives its words and its host. An image gives its alt. The layer listens to NOTHING the page can
+// fake: the desktop app takes the mouse and Escape in the browser process (before-mouse-event, before-input-event: the page's own listeners get none of them) and
+// tells the layer where the pointer is (`hover`), where a real click ended (`click`) and that Escape was pressed (`escape`). A page's own click() or dispatchEvent
+// reaches no code here. No text field is ever drawn: the comment is typed in Margin's own bar, not in the page (a key typed in a page's renderer is seen by its listeners).
+//   hover    arg { x, y, alt }          outline the block under the pointer
+//   click    arg { x, y, shift, alt }   pick it (or press the bubble under the pointer)
+//   escape                              drop the pending pick, or ask to leave pick mode
 function (action, arg) {
 	'use strict';
 
@@ -383,10 +387,12 @@ function (action, arg) {
 	var S = G[KEY] || null;
 
 	function say(ev) {
-		if (!S) return;
-		ev.trusted = true; // the layer only says what a trusted input (or its own observer) started
-		if (S.waiters.length) S.waiters.shift()(ev);
-		else if (S.queue.length < 50) S.queue.push(ev);
+		var cur = G[KEY]; // each call of this script has its own `S`: the running layer is the one on the isolated world's global
+
+		if (!cur) return;
+		ev.trusted = true; // the layer only says what its own commands (from the desktop app's real input) or its own observers started
+		if (cur.waiters.length) cur.waiters.shift()(ev);
+		else if (cur.queue.length < 50) cur.queue.push(ev);
 	}
 
 	function stop() {
@@ -416,7 +422,14 @@ function (action, arg) {
 	}
 
 	if (action === 'next') {
-		if (!S) return JSON.stringify({ type: 'ended', trusted: true, why: 'stopped' });
+		if (!S) {
+			var why = G[KEY + 'End'] || 'stopped';
+
+			delete G[KEY + 'End'];
+
+			return JSON.stringify({ type: 'ended', trusted: true, why: why });
+		}
+
 		if (S.queue.length) return JSON.stringify(S.queue.shift());
 		var wait = Math.max(100, Math.min(30000, Number(arg && arg.wait) || 20000));
 
@@ -457,6 +470,17 @@ function (action, arg) {
 		return JSON.stringify({ ok: true });
 	}
 
+	if (action === 'hover' || action === 'click' || action === 'escape') {
+		if (!S) return JSON.stringify({ ok: false });
+		var a0 = arg || {};
+
+		if (action === 'hover') S.hover(Number(a0.x) || 0, Number(a0.y) || 0, Boolean(a0.alt));
+		else if (action === 'click') S.click(Number(a0.x) || 0, Number(a0.y) || 0, Boolean(a0.shift), Boolean(a0.alt));
+		else S.escape();
+
+		return JSON.stringify({ ok: true });
+	}
+
 	if (action === 'drop') {
 		if (S && S.pendingId && (!arg || arg.id === S.pendingId)) S.dropPending(false);
 
@@ -467,6 +491,7 @@ function (action, arg) {
 
 	// ---- start
 	stop();
+	delete G[KEY + 'End'];
 
 	if (!document.documentElement || typeof HTMLElement.prototype.showPopover !== 'function') return JSON.stringify({ ok: false, reason: 'unsupported' });
 
@@ -490,7 +515,7 @@ function (action, arg) {
 	st.root = root; // kept in the isolated world's own state (the page cannot see it): the desktop test reads the marks from it
 	var forced = {
 		all: 'initial', animation: 'none', background: 'transparent', border: '0', bottom: '0', clip: 'auto', 'clip-path': 'none', color: 'initial', cursor: 'crosshair', display: 'block', filter: 'none',
-		height: '100vh', inset: '0', left: '0', margin: '0', 'max-height': 'none', 'max-width': 'none', opacity: '1', outline: '0', overflow: 'hidden', padding: '0', 'pointer-events': 'auto',
+		height: '100vh', inset: '0', left: '0', margin: '0', 'max-height': 'none', 'max-width': 'none', opacity: '1', outline: '0', overflow: 'hidden', padding: '0', 'pointer-events': 'none',
 		position: 'fixed', right: '0', top: '0', transform: 'none', transition: 'none', visibility: 'visible', width: '100vw', 'z-index': '2147483647'
 	};
 
@@ -511,14 +536,14 @@ function (action, arg) {
 
 	css.textContent = [
 		':host { all: initial; }',
-		'.o { position: fixed; inset: 0; overflow: hidden; cursor: crosshair; }',
+		'.o { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }',
 		'.box { position: fixed; box-sizing: border-box; pointer-events: none; border: 1.5px dashed ' + LOOK.mark + '; background: ' + LOOK.fill + '; border-radius: 4px; }',
 		'.box.hot { border-style: solid; border-width: 2px; background: ' + LOOK.hotFill + '; }',
 		'.box.gone { opacity: 0.45; border-color: ' + LOOK.grey + '; background: transparent; }',
 		'.box.hover { background: ' + LOOK.fill + '; }',
 		'.box.frame { border-color: ' + LOOK.grey + '; background: rgba(107, 114, 128, 0.1); display: flex; align-items: flex-start; justify-content: center; }',
 		'.box.frame span { margin-top: 6px; padding: 2px 8px; border-radius: 9px; background: ' + LOOK.grey + '; color: #fff; font: 600 12px/18px system-ui, sans-serif; }',
-		'.b { position: fixed; width: 28px; height: 28px; margin: 0; padding: 0; border: 1px solid #fff; border-radius: 50%; background: ' + LOOK.bubble + '; color: #fff; font: 600 12px/26px system-ui, sans-serif; text-align: center; cursor: pointer; }',
+		'.b { position: fixed; width: 28px; height: 28px; margin: 0; padding: 0; border: 1px solid #fff; border-radius: 50%; background: ' + LOOK.bubble + '; color: #fff; font: 600 12px/26px system-ui, sans-serif; text-align: center; pointer-events: none; }',
 		'.b::before { content: ""; position: absolute; inset: -8px; }'
 	].join('\n');
 	root.appendChild(css);
@@ -631,17 +656,26 @@ function (action, arg) {
 		var bubbles = [];
 
 		marksBox.textContent = '';
+		st.bubbleIds = [];
 		st.entries.forEach(function (entry, id) {
-			var box = boxOf(entry.els);
+			var whole = boxOf(entry.els);
 
-			if (!box) return;
-			var div = document.createElement('div');
+			if (!whole) return;
 
-			div.className = 'box' + (st.hot === id ? ' hot' : '') + (entry.changed ? ' gone' : '');
-			place(div, box);
-			marksBox.appendChild(div);
+			// one outline for each picked block (a heading's section is one block)
+			entry.blocks.forEach(function (b) {
+				var box = boxOf(b.els) || b.last; // a block that has gone keeps the place it had, dimmed
 
-			if (box.bottom > 0 && box.top < vh) bubbles.push({ id: id, top: Math.max(4, Math.min(box.top, vh - 32)), n: entry.card ? entry.n : 0 });
+				if (!box) return;
+				b.last = box;
+				var div = document.createElement('div');
+
+				div.className = 'box' + (st.hot === id ? ' hot' : '') + (entry.changed ? ' gone' : '');
+				place(div, box);
+				marksBox.appendChild(div);
+			});
+
+			if (whole.bottom > 0 && whole.top < vh) bubbles.push({ id: id, top: Math.max(4, Math.min(whole.top, vh - 32)), n: entry.card ? entry.n : 0 });
 		});
 
 		bubbles.sort(function (a, b) { return a.top - b.top; });
@@ -660,15 +694,7 @@ function (action, arg) {
 			button.setAttribute('aria-label', bub.n ? 'Comment on picked thing ' + bub.n : 'Comment on this pick');
 			if (bub.n) button.textContent = String(bub.n);
 			else button.appendChild(speech());
-			button.addEventListener('click', function (e) {
-				if (!e.isTrusted) return;
-				e.preventDefault();
-				e.stopPropagation();
-				say({ type: 'bubble', id: bub.id });
-			});
-			button.addEventListener('pointerenter', function () {
-				if (st.hot !== bub.id) hoverBox.style.display = 'none';
-			});
+			button.setAttribute('data-id', bub.id);
 			marksBox.appendChild(button);
 		});
 	}
@@ -705,53 +731,62 @@ function (action, arg) {
 		return el && (el.tagName === 'IFRAME' || el.tagName === 'FRAME' || el.tagName === 'EMBED' || el.tagName === 'OBJECT');
 	}
 
-	function blockAtPoint(x, y, altKey) {
+	/** The first block under the point that has words (or is an image): a transparent cover the page lays over its content is looked through. */
+	function blockAtPoint(x, y, altKey, words) {
+		var list = document.elementsFromPoint(x, y);
+		var seen = 0;
+
+		for (var i = 0; i < list.length && seen < 12; i++) {
+			if (list[i] === host) continue;
+			seen++;
+			var el = list[i];
+
+			for (var d = 0; d < 6 && el.shadowRoot; d++) {
+				var inner = el.shadowRoot.elementsFromPoint(x, y)[0];
+
+				if (!inner || inner === el) break;
+				el = inner;
+			}
+
+			if (isFrameTag(el)) return null;
+			var block = blockOf(el, { alt: altKey });
+
+			if (block && (!words || block.kind === 'image' || textOf(block.els))) return block;
+		}
+
+		return null;
+	}
+
+	// The mouse never reaches this document: the desktop app takes every mouse event in the browser process (before-mouse-event, so the page's own listeners get
+	// none of them) and tells the layer WHERE the pointer is (`hover`) and where a real click happened (`click`). So nothing here listens to the page's events.
+	st.hover = function (x, y, alt) {
 		var el = topElementAt(x, y);
 
-		if (!el || isFrameTag(el)) return null;
+		if (isFrameTag(el)) {
+			var fr = el.getBoundingClientRect();
 
-		return blockOf(el, { alt: altKey });
-	}
+			place(frameBox, { left: fr.left, top: fr.top, right: fr.right, bottom: fr.bottom });
+			frameBox.style.display = 'flex';
+			hoverBox.style.display = 'none';
 
-	// ---- hover
-	var moveRaf = 0;
-	var last = null;
+			return;
+		}
 
-	function onMove(e) {
-		if (!e.isTrusted) return;
-		last = { x: e.clientX, y: e.clientY, alt: e.altKey };
-		if (moveRaf) return;
-		moveRaf = requestAnimationFrame(function () {
-			moveRaf = 0;
-			if (!last) return;
-			var el = topElementAt(last.x, last.y);
+		frameBox.style.display = 'none';
+		var t0 = performance.now();
+		var block = blockAtPoint(x, y, alt, false);
+		var box = block ? boxOf(block.els) : null;
 
-			if (isFrameTag(el)) {
-				var fr = el.getBoundingClientRect();
+		if (!box) {
+			hoverBox.style.display = 'none';
 
-				place(frameBox, { left: fr.left, top: fr.top, right: fr.right, bottom: fr.bottom });
-				frameBox.style.display = 'flex';
-				hoverBox.style.display = 'none';
+			return;
+		}
 
-				return;
-			}
-
-			frameBox.style.display = 'none';
-			var t0 = performance.now();
-			var block = el ? blockOf(el, { alt: last.alt }) : null;
-			var box = block ? boxOf(block.els) : null;
-
-			if (!box) {
-				hoverBox.style.display = 'none';
-
-				return;
-			}
-
-			place(hoverBox, box);
-			hoverBox.style.display = 'block';
-			st.hoverMs = performance.now() - t0;
-		});
-	}
+		place(hoverBox, box);
+		hoverBox.style.display = 'block';
+		st.hoverMs = performance.now() - t0;
+	};
 
 	// ---- picks
 	function dropPending(say_) {
@@ -784,6 +819,9 @@ function (action, arg) {
 			return back || el;
 		});
 
+		// the first block follows its element when the page re-rendered it in place (the outline moves to the new one, dimmed because its words differ)
+		if (entry.blocks[0] && entry.blocks[0].els.length === 1 && entry.els[0] && entry.blocks[0].els[0] !== entry.els[0] && entry.blocks.length === 1) entry.blocks[0].els = [entry.els[0]];
+
 		if (gone || fnv1a(textOf(entry.els)) !== entry.loc.hash) {
 			entry.changed = true;
 			say({ type: 'changed', id: entry.id });
@@ -815,18 +853,28 @@ function (action, arg) {
 		return a.els.length === b.els.length && a.els.every(function (el, i) { return el === b.els[i]; });
 	}
 
-	function onPick(e) {
-		if (!e.isTrusted || e.button !== 0) return;
-		e.preventDefault();
-		e.stopPropagation();
-		var block = blockAtPoint(e.clientX, e.clientY, e.altKey);
+	st.click = function (x, y, shift, alt) {
+		// a bubble was pressed (28 px, with the 8 px the person can miss by)
+		var bubbles = marksBox.querySelectorAll('.b');
+
+		for (var bi = 0; bi < bubbles.length; bi++) {
+			var br = bubbles[bi].getBoundingClientRect();
+
+			if (x >= br.left - 8 && x <= br.right + 8 && y >= br.top - 8 && y <= br.bottom + 8) {
+				say({ type: 'bubble', id: bubbles[bi].getAttribute('data-id') });
+
+				return;
+			}
+		}
+
+		var block = blockAtPoint(x, y, alt, true);
 
 		if (!block) return;
 
 		var pending = st.pendingId ? st.entries.get(st.pendingId) : null;
 		var blocks;
 
-		if (pending && e.shiftKey) {
+		if (pending && shift) {
 			// one more block in the same pick; a second click on one it has takes it out again
 			var at = pending.blocks.findIndex(function (b) { return sameBlock(b, block); });
 
@@ -867,60 +915,15 @@ function (action, arg) {
 		watch(entry);
 		st.draw();
 		say({
-			type: 'pick', id: id, add: Boolean(e.shiftKey), heading: headingPath(blocks[0].els[0]),
+			type: 'pick', id: id, add: Boolean(shift), heading: headingPath(blocks[0].els[0]),
 			blocks: words.map(function (w) { return { kind: w.kind, text: w.text, locator: w.loc }; })
 		});
-	}
+	};
 
-	function swallow(e) {
-		if (!e.isTrusted) return;
-		e.preventDefault();
-		e.stopPropagation();
-	}
-
-	function canScroll(el, dx, dy) {
-		var cs = getComputedStyle(el);
-		var y = /(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight && ((dy < 0 && el.scrollTop > 0) || (dy > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1));
-		var x = /(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth && ((dx < 0 && el.scrollLeft > 0) || (dx > 0 && el.scrollLeft + el.clientWidth < el.scrollWidth - 1));
-
-		return x || y;
-	}
-
-	// the wheel goes to the scrollable box under the pointer; the page itself scrolls by the browser's own default
-	function onWheel(e) {
-		if (!e.isTrusted) return;
-		var el = topElementAt(e.clientX, e.clientY);
-
-		for (var i = 0; el && i < 40; i++, el = parentOf(el)) {
-			if (el === document.documentElement || el === document.body) return;
-
-			if (canScroll(el, e.deltaX, e.deltaY)) {
-				e.preventDefault();
-				el.scrollBy({ left: e.deltaX, top: e.deltaY });
-
-				return;
-			}
-		}
-	}
-
-	function onKey(e) {
-		if (!e.isTrusted) return;
-		if (e.key !== 'Escape') return;
-		e.preventDefault();
-
+	st.escape = function () {
 		if (st.pendingId) dropPending(true);
 		else say({ type: 'exit' });
-	}
-
-	overlay.addEventListener('pointermove', onMove);
-	overlay.addEventListener('mousemove', onMove);
-	overlay.addEventListener('click', onPick);
-	['pointerdown', 'mousedown', 'mouseup', 'pointerup', 'dblclick', 'contextmenu', 'auxclick', 'dragstart', 'selectstart', 'touchstart', 'touchend'].forEach(function (name) {
-		overlay.addEventListener(name, swallow);
-	});
-	overlay.addEventListener('wheel', onWheel, { passive: false });
-	window.addEventListener('keydown', onKey, true);
-	st.cleanups.push(function () { window.removeEventListener('keydown', onKey, true); });
+	};
 
 	// ---- keep the marks where the blocks are
 	var redraw = function () { st.draw(); };
@@ -950,6 +953,7 @@ function (action, arg) {
 			st.removals.push(now);
 
 			if (st.removals.length >= 3) {
+				G[KEY + 'End'] = 'removed'; // kept for the next `next` (the person's side may not be waiting at this moment)
 				say({ type: 'ended', why: 'removed' });
 				stop();
 
@@ -990,12 +994,12 @@ function (action, arg) {
 	st.cleanups.push(function () { guard.disconnect(); });
 
 	host.addEventListener('toggle', function (e) {
-		if (e.newState === 'closed' && S === st && Date.now() > (st.ignoreToggle || 0) && trouble('removed')) reshow();
+		if (e.newState === 'closed' && G[KEY] === st && Date.now() > (st.ignoreToggle || 0) && trouble('removed')) reshow();
 	});
 
 	// another popover or a dialog opened by the page goes above ours: take the top again (at most 20 times in 10 s)
 	function above(e) {
-		if (e.target === host || S !== st) return;
+		if (e.target === host || G[KEY] !== st) return;
 		if (e.newState && e.newState !== 'open') return;
 		var now = Date.now();
 
