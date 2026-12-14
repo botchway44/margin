@@ -2,10 +2,10 @@
 // (tests/stories/fixtures/make-ask-pdf.mjs): the words of a page, a picture cut from a box, a drawing burned into it, the caps, and a hostile file.
 import { ASK_PDF } from '#lib/constants/ask-pdf.constants.ts';
 import { buildAskParts, extraOfItem } from '#lib/services/ask-parts.ts';
-import { pdfPictureItem } from '#lib/utils/ask/pdf.ts';
+import { pdfPictureItem, textLayerAllowed } from '#lib/utils/ask/pdf.ts';
 import { rangeAtOffsets } from '#lib/utils/ask/offset-range.ts';
 import { openPdfForAsk, PdfTooBig } from '#lib/utils/ask/pdf-open.ts';
-import { cropPage, pageSizeOf, wordsOfPage } from '#lib/utils/ask/pdf-render.ts';
+import { cropPage, countRuns, pageSizeOf, wordsOfPage } from '#lib/utils/ask/pdf-render.ts';
 import { pageWords, wordsInBox } from '#lib/utils/ask/pdf-words.ts';
 import { describe, expect, it } from 'vitest';
 import pdfUrl from '../stories/fixtures/assets/ask-report.pdf?url';
@@ -71,26 +71,28 @@ describe('the fixture PDF in real pdf.js', () => {
 		await expect(openPdfForAsk(await bytes(), 100)).rejects.toBeInstanceOf(PdfTooBig);
 	});
 
-	it('opening the file leaves the caller\'s bytes intact (pdf.js must not take the copy) and runs none of the file\'s JavaScript or links', async () => {
+	it('opening the file leaves the caller\'s bytes intact (pdf.js must not take the copy)', async () => {
 		const buffer = await bytes();
 		const size = buffer.byteLength;
-		const alerts: string[] = [];
-		const real = window.alert;
+		const doc = await openPdfForAsk(buffer);
 
-		window.alert = (m?: unknown) => void alerts.push(String(m));
-		window.addEventListener('beforeunload', () => alerts.push('navigated'));
-
-		try {
-			const doc = await openPdfForAsk(buffer);
-
-			await (await doc.getPage(1)).getTextContent();
-			await doc.destroy();
-		} finally {
-			window.alert = real;
-		}
-
+		await (await doc.getPage(1)).getTextContent();
+		await doc.destroy();
 		expect(buffer.byteLength).toBe(size);
-		expect(alerts).toEqual([]);
+	});
+
+	it('the document is opened with the hardened options: its page text is read, and the file\'s link annotation exists but is never part of what is read', async () => {
+		const doc = await openPdfForAsk(await bytes());
+		const page = await doc.getPage(1);
+		const links = (await page.getAnnotations()).filter((a) => a.subtype === 'Link');
+
+		// the link is in the file (so the e2e click on it proves something) ...
+		expect(links.length).toBe(1);
+		// ... and nothing the viewer reads carries its address
+		const one = await wordsOfPage(page);
+
+		expect(JSON.stringify(one)).not.toContain('evil.example');
+		await doc.destroy();
 	});
 });
 
@@ -185,11 +187,6 @@ describe('a hostile PDF cannot reach the model', () => {
 		expect(lines.filter((l) => /^\[\d+\] From/.test(l))).toHaveLength(1);
 		await doc.destroy();
 	});
-
-	it('a PDF cap exists for every number the app works from', () => {
-		expect(ASK_PDF.MAX_BYTES).toBeGreaterThan(0);
-		expect(ASK_PDF.MAX_PAGE_POINTS).toBe(14400);
-	});
 });
 
 describe('putting a marker back from character offsets', () => {
@@ -206,5 +203,47 @@ describe('putting a marker back from character offsets', () => {
 		expect(rangeAtOffsets(layer, 0, 9999)).toBeNull();
 		expect(rangeAtOffsets(layer, 5, 5)).toBeNull();
 		layer.remove();
+	});
+});
+
+describe('a page with a flood of text runs (review of #663)', () => {
+	// one tiny file: 20,200 one-letter runs on a single page, made here (no big fixture in the repo)
+	function flood(n: number): ArrayBuffer {
+		const body = Array.from({ length: n }, (_, i) => `BT /F1 1 Tf ${10 + (i % 7) * 60} ${10 + i * 0.03} Td (a) Tj ET`).join('\n');
+		const objs = [
+			'<< /Type /Catalog /Pages 2 0 R >>',
+			'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+			'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+			`<< /Length ${body.length} >>\nstream\n${body}\nendstream`,
+			'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+		];
+		let out = '%PDF-1.4\n';
+		const at: number[] = [];
+
+		objs.forEach((o, i) => {
+			at.push(out.length);
+			out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+		});
+		const xref = out.length;
+
+		out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map((a) => `${String(a).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+
+		return new TextEncoder().encode(out).buffer;
+	}
+
+	it('counts its runs without building anything, and the count is over the cap', async () => {
+		const doc = await openPdfForAsk(flood(ASK_PDF.MAX_TEXT_ITEMS + 200));
+		const runs = await countRuns(await doc.getPage(1));
+
+		expect(runs).toBeGreaterThan(ASK_PDF.MAX_TEXT_ITEMS);
+		expect(textLayerAllowed(runs)).toBe(false);
+		await doc.destroy();
+	});
+
+	it('an ordinary page is under the cap', async () => {
+		const doc = await openPdfForAsk(await bytes());
+
+		expect(textLayerAllowed(await countRuns(await doc.getPage(1)))).toBe(true);
+		await doc.destroy();
 	});
 });

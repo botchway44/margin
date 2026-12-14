@@ -136,3 +136,8 @@ export function pdfPictureItem(input: PdfPictureInput): AskItem {
 		...(input.cut ? { cut: true } : {})
 	};
 }
+
+/** True when a page's text layer may be built: more runs than the cap (a page of tens of thousands, built again on every zoom) is skipped, not drawn slowly. */
+export function textLayerAllowed(runs: number): boolean {
+	return runs <= ASK_PDF.MAX_TEXT_ITEMS;
+}

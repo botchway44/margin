@@ -6,7 +6,7 @@ import { buildAskParts, extraOfItem } from '#lib/services/ask-parts.ts';
 import type { AskItem } from '#lib/types/index.ts';
 import { addItem } from '#lib/utils/ask/list.ts';
 import { itemFromRange } from '#lib/utils/ask/place.ts';
-import { boxFromDrag, boxOfPoints, cropPlan, drawingBox, pdfPictureItem, viewScale } from '#lib/utils/ask/pdf.ts';
+import { boxFromDrag, boxOfPoints, cropPlan, drawingBox, pdfPictureItem, textLayerAllowed, viewScale } from '#lib/utils/ask/pdf.ts';
 import { type PdfWord, pageWords, wordsInBox } from '#lib/utils/ask/pdf-words.ts';
 import type { AskRange } from '#lib/utils/selection/text-range.ts';
 import { describe, expect, it } from 'vitest';
@@ -211,5 +211,14 @@ describe('hostile PDF text is data (it cannot forge the person\'s comment line o
 
 		expect(lines.filter((l) => l.startsWith('My comment on'))).toEqual(['My comment on [1]: mine']);
 		expect(block).not.toContain('‮');
+	});
+});
+
+describe('the text layer on screen (review of #663: it had no cap of its own)', () => {
+	it('is built for a page with an ordinary number of text runs and skipped above the cap, so a page of tens of thousands of runs cannot freeze the panel', () => {
+		expect(textLayerAllowed(0)).toBe(true);
+		expect(textLayerAllowed(ASK_PDF.MAX_TEXT_ITEMS)).toBe(true);
+		expect(textLayerAllowed(ASK_PDF.MAX_TEXT_ITEMS + 1)).toBe(false);
+		expect(textLayerAllowed(59_700)).toBe(false);
 	});
 });

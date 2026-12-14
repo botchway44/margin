@@ -18,11 +18,12 @@
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { askAboutPdfArea, askAboutPdfDrawing, askAboutPdfPage } from '#lib/services/ask-pdf.service.ts';
 	import { annotateStore } from '#lib/stores/annotate.svelte.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { numbered } from '#lib/utils/annotate/model.ts';
 	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
-	import { type Pt, viewScale } from '#lib/utils/ask/pdf.ts';
-	import { openPdfForAsk, PdfTooBig } from '#lib/utils/ask/pdf-open.ts';
+	import { type Pt, textLayerAllowed, viewScale } from '#lib/utils/ask/pdf.ts';
+	import { createRealPdfSlot, overByteCap, PdfClosed, PdfTooBig } from '#lib/utils/ask/pdf-open.ts';
 	import { loadPdfjs } from '#lib/utils/pdf-processing.ts';
 	import { page as route } from '$app/state';
 	import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
@@ -36,7 +37,7 @@
 		/** the page on screen: the parent reads it so Mark up opens on the same page */
 		page?: number;
 		/** the file as a surface for Ask about this: its name, path, `${modified}:${size}` and the picture dpi. Without it the viewer only reads. */
-		ask?: { name: string; path: string; version?: string; dpi: number };
+		ask?: { name: string; path: string; version?: string; dpi: number; size?: number };
 	}
 
 	let { ask, bytes, markKey, page = $bindable(1) }: Props = $props();
@@ -57,6 +58,12 @@
 	let rendered = $state(0);
 	let renders = 0;
 	let noText = $state(false);
+	let tooMuch = $state(false);
+	// the page the canvas and text layer on screen really show (0 while a page is being drawn): what a selection or a box names comes from here, never from `page`
+	let drawnPage = $state(0);
+	// the one PDF this viewer has: closed with the viewer, and before a Retry opens another
+	const slot = createRealPdfSlot();
+	let gone = false;
 	let tooBig = $state(false);
 
 	const chatKey = $derived(askTarget(chatIdOnPage(route.route.id, route.params.id)).key);
@@ -66,7 +73,7 @@
 			? askStore
 					.items(chatKey)
 					.map((item, i) => ({ item, n: i + 1 }))
-					.filter(({ item }) => item.source.from === 'pdf' && item.source.where === ask.path && item.at.page === page)
+					.filter(({ item }) => item.source.from === 'pdf' && item.source.where === ask.path && item.at.page === drawnPage && (!item.source.version || item.source.version === ask.version))
 			: []
 	);
 
@@ -83,10 +90,23 @@
 		failed = false;
 		tooBig = false;
 		doc = null;
+
+		// over the cap by its listed size: nothing is downloaded
+		if (overByteCap(ask?.size)) {
+			tooBig = true;
+			failed = true;
+
+			return;
+		}
+
 		bytes()
-			.then((b) => openPdfForAsk(b))
-			.then((d) => (doc = d))
+			.then((b) => (gone ? undefined : slot.open(b)))
+			.then((d) => {
+				if (d && !gone) doc = d;
+			})
 			.catch((e: unknown) => {
+				if (e instanceof PdfClosed || gone) return;
+
 				tooBig = e instanceof PdfTooBig;
 				failed = true;
 			});
@@ -115,7 +135,10 @@
 
 		if (!now) return undefined;
 
-		const n = page;
+		// the page the canvas really shows: while the next page is still being drawn nothing is asked about
+		const n = drawnPage;
+
+		if (n < 1 || n !== page) return undefined;
 
 		return run({ dpi: now.ask.dpi, n, page: await now.d.getPage(n), source: { path: now.ask.path, title: now.ask.name, version: now.ask.version } });
 	}
@@ -133,7 +156,20 @@
 	onMount(() => {
 		open();
 
-		return () => void doc?.destroy();
+		return () => {
+			gone = true;
+			slot.close();
+		};
+	});
+
+	// "Show in panel" on a PDF card asks for its page: taken once the file is open
+	$effect(() => {
+		const want = sidePanel.wantPage;
+
+		if (!doc || want === null) return;
+
+		sidePanel.wantPage = null;
+		void goPage(Math.min(Math.max(1, want), doc.numPages));
 	});
 
 	$effect(() => {
@@ -157,6 +193,8 @@
 
 		let stale = false;
 
+		drawnPage = 0;
+
 		void (async () => {
 			const pdfjs = await loadPdfjs();
 			const p = await d.getPage(n);
@@ -176,14 +214,18 @@
 			textLayer.replaceChildren();
 			textLayer.style.setProperty('--total-scale-factor', String(viewport.scale));
 
-			await new pdfjs.TextLayer({
-				container: textLayer,
-				textContentSource: p.streamTextContent(),
-				viewport
-			}).render();
+			// the runs are counted first: a page of tens of thousands would build as many elements on every zoom, so past the cap there is no text layer
+			const content = await p.getTextContent();
+
+			if (stale) return;
+
+			tooMuch = !textLayerAllowed(content.items.length);
+
+			if (!tooMuch) await new pdfjs.TextLayer({ container: textLayer, textContentSource: content, viewport }).render();
 
 			if (!stale) {
-				noText = !(textLayer.textContent ?? '').trim();
+				noText = tooMuch || !(textLayer.textContent ?? '').trim();
+				drawnPage = n;
 				rendered = ++renders;
 			}
 
@@ -226,13 +268,13 @@
 				onclear={() => (strokes = [])}
 				onpage={() => void capture((i) => askAboutPdfPage(i))}
 				ontool={setTool}
-				ready={drawn.w > 0}
+				ready={drawn.w > 0 && drawnPage === page}
 				strokes={strokes.length}
 				{tool}
 			/>
 
 			{#if tool === 'select' && noText}
-				<p class="border-b border-border bg-background px-3 py-1 text-caption text-muted-foreground" data-testid="ask-pdf-no-text">This page has no text to select. Use Area or Draw, or Ask about this page.</p>
+				<p class="border-b border-border bg-background px-3 py-1 text-caption text-muted-foreground" data-testid="ask-pdf-no-text">{tooMuch ? 'This page has too much text to select here.' : 'This page has no text to select.'} Use Area or Draw, or Ask about this page.</p>
 			{/if}
 		{/if}
 	{/if}
@@ -249,9 +291,9 @@
 			<div
 				bind:this={textLayer}
 				class="pdf-text-layer"
-				data-ask-from={ask ? 'pdf' : undefined}
-				data-ask-page={ask ? page : undefined}
-				data-ask-part={ask ? ask.path : undefined}
+				data-ask-from={ask && drawnPage ? 'pdf' : undefined}
+				data-ask-page={ask && drawnPage ? drawnPage : undefined}
+				data-ask-part={ask && drawnPage ? ask.path : undefined}
 				data-ask-title={ask ? ask.name : undefined}
 				data-ask-version={ask?.version}
 				data-ask-where={ask ? ask.path : undefined}
@@ -274,7 +316,7 @@
 			{#if ask}
 				<AskPdfMarkers drawn={rendered} host={pageBox} marks={here_ask} {textLayer} />
 
-				{#if tool !== 'select'}
+				{#if tool !== 'select' && drawnPage === page}
 					<AskPdfStage
 						height={drawn.h}
 						onadd={() => void addDrawing()}

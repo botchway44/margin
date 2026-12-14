@@ -18,6 +18,11 @@ export function pageSizeOf(page: PDFPageProxy): PageSize {
 	return { height: view.height, width: view.width };
 }
 
+/** How many text runs a page has (read, not drawn): the viewer builds the text layer only when this is under the cap. */
+export async function countRuns(page: PDFPageProxy): Promise<number> {
+	return (await page.getTextContent()).items.length;
+}
+
 /** The page's text runs placed on the page as seen, so a box over the screen reads the right words whatever the page's rotation. */
 export async function wordsOfPage(page: PDFPageProxy): Promise<{ size: PageSize; words: PdfWord[] }> {
 	const view = page.getViewport({ scale: 1 });

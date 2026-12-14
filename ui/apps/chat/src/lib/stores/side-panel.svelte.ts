@@ -30,6 +30,8 @@ function storedTab(): SidePanelTab {
 class SidePanelStore {
 	/** How many dialogs are open over the window: the live browser page (a native view) steps aside while any is. */
 	covered = $state(0);
+	/** a page of the PDF shown in the Files tab that was asked for ("Show in panel" on a card): the viewer takes it once it is open */
+	wantPage = $state<number | null>(null);
 	/** the file shown in the Files tab (a path in the sandbox's /work), or null for the list */
 	file = $state<string | null>(null);
 	// always closed when the app opens: the chat gets the whole window until you ask for the panel

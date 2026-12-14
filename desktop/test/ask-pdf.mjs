@@ -26,6 +26,19 @@ const WORK = path.join(DATA, 'sandbox', 'work');
 fs.mkdirSync(WORK, { recursive: true });
 fs.copyFileSync(fixture, path.join(WORK, NAME));
 
+// a page of 20,200 text runs (over the 20,000 cap), made here: a small file that would build 20,000+ elements on every zoom if the cap were not there
+function floodPdf(n) {
+	const body = Array.from({ length: n }, (_, i) => `BT /F1 1 Tf ${10 + (i % 7) * 60} ${10 + i * 0.03} Td (a) Tj ET`).join('\n');
+	const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>', `<< /Length ${body.length} >>\nstream\n${body}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+	let out = '%PDF-1.4\n';
+	const at = [];
+	objs.forEach((o, i) => { at.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+	const xref = out.length;
+	out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map((a) => `${String(a).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+	return out;
+}
+fs.writeFileSync(path.join(WORK, 'flood.pdf'), floodPdf(20200), 'latin1');
+
 async function seed(label) {
 	const conv = id();
 	const chain = [];
@@ -94,10 +107,10 @@ try {
 		return { x: (r.left - p.left) / p.width, y: (r.top - p.top) / p.height, w: r.width / p.width, h: r.height / p.height };
 	}, [testid, n]);
 	const near = (a, b, eps = 0.012) => a && b && Math.abs(a.x - b.x) < eps && Math.abs(a.y - b.y) < eps && (Math.abs(a.w - b.w) < eps && Math.abs(a.h - b.h) < eps || a.w < 0.1);
-	const openPdf = async () => {
+	const openPdf = async (name = NAME) => {
 		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
 		await panel.getByRole('tab', { name: 'Files' }).click();
-		await panel.getByTestId('side-file').filter({ hasText: NAME }).first().click();
+		await panel.getByTestId('side-file').filter({ hasText: name }).first().click();
 		await page.getByTestId('pdf-viewer').waitFor({ timeout: 15000 });
 		await rendered();
 	};
@@ -134,6 +147,19 @@ try {
 		check(`${width}: page 1's text layer is ONE part (from pdf, page 1, ${part.part}) holding the PDF's own words`, part.from === 'pdf' && part.page === '1' && part.part === NAME && /^[\d.]+:\d+$/.test(part.version ?? '') && part.text.includes('Total 1,240.00') && part.text.includes('Quarterly report'));
 		check(`${width}: the tools Select, Area, Draw and Ask about this page are there, each with its word`, (await page.getByTestId('ask-pdf-tools').innerText()).replace(/\s+/g, ' ').includes('Select Area Draw') && /Ask about this page/.test(await page.getByTestId('ask-pdf-page').innerText()));
 		check(`${width}: no card, no pill before anything is picked`, (await cards().count()) === 0 && (await page.getByTestId('selection-ask').count()) === 0);
+
+		// ---- the PDF's link annotation (page 1, over "Total 1,240.00", to another site): a click on it does nothing at all
+		{
+			const windowsBefore = app.windows().length;
+			const urlBefore = page.url();
+			const b1 = await pageBox();
+			await page.mouse.click(b1.x + b1.width * (136 / 612), b1.y + b1.height * (1 - 607 / 792));
+			await page.mouse.dblclick(b1.x + b1.width * (136 / 612), b1.y + b1.height * (1 - 607 / 792));
+			await page.waitForTimeout(700);
+			await page.mouse.click(b1.x + b1.width * 0.9, b1.y + b1.height * 0.9);
+			check(`${width}: clicking the PDF's link rectangle opens nothing: same window count (${windowsBefore}), same address, no request to the link's site, no dialog`, app.windows().length === windowsBefore && page.url() === urlBefore && outside.length === 0 && dialogs.length === 0);
+			await page.evaluate(() => getSelection()?.removeAllRanges());
+		}
 
 		// ---- card 1: words in the text layer on page 1
 		const total = await page.getByTestId('pdf-text').locator('span', { hasText: 'Total 1,240.00' }).first().boundingBox();
@@ -278,6 +304,15 @@ try {
 		check(`${width}: nothing from the PDF's title, author, JavaScript or link reached the model, and nothing was fetched or shown as a dialog`, !/ATTACKER-AUTHOR|reveal secrets|evil-js|evil\.example\/steal/.test(everything) && outside.length === 0 && dialogs.length === 0);
 		await page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-list]').length === 0, null, { timeout: 10000 });
 		check(`${width}: the PDF's markers are gone once sent (nothing is sent twice)`, (await page.getByTestId('ask-pdf-word-badge').count()) === 0 && (await page.getByTestId('ask-pdf-outline').count()) === 0);
+	}
+
+	// ---- a page with more text runs than the cap: no text layer is built, and the panel says why
+	{
+		await goChat(1440, 900, 'flood');
+		await openPdf('flood.pdf');
+		await page.getByTestId('ask-pdf-no-text').waitFor({ timeout: 15000 });
+		const spans = await page.getByTestId('pdf-text').evaluate((el) => el.querySelectorAll('span').length);
+		check(`1440: a page of 20,200 text runs builds no text layer (${spans} spans) and says "too much text"; Ask about this page still works`, spans === 0 && /too much text/.test(await page.getByTestId('ask-pdf-no-text').innerText()) && !(await page.getByTestId('ask-pdf-page').isDisabled()));
 	}
 
 	// ---- 390: a phone has no side panel; cards added at 1440 still show, scroll sideways and open as a sheet

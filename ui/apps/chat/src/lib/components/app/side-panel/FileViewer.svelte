@@ -111,7 +111,7 @@
 		{#if isPdf}
 			{#key file.path}
 				<PdfViewer
-					ask={{ dpi: clampPdfDpi(settingsStore.config.pdfDpi), name: file.name, path: file.path, version: `${file.modified}:${file.size}` }}
+					ask={{ dpi: clampPdfDpi(settingsStore.config.pdfDpi), name: file.name, path: file.path, size: file.size, version: `${file.modified}:${file.size}` }}
 					bytes={() => bytesFromUrl(artifactUrl(file.path))}
 					markKey={`pdf:file:${file.path}`}
 					bind:page={pdfPage}

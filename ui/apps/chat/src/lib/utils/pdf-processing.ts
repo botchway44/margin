@@ -6,6 +6,7 @@
 import { PDF_RENDERING } from '#lib/constants/index.ts';
 import { MimeTypeApplication, MimeTypeImage } from '#lib/enums/index.ts';
 import { clampPdfDpi, pdfDpiToScale } from '#lib/utils/pdf-dpi.ts';
+import { hardenedPdfOptions } from '#lib/utils/pdf-options.ts';
 import { browser } from '$app/env';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
@@ -61,7 +62,7 @@ export async function convertPDFToText(file: File): Promise<string> {
 
 	try {
 		const [pdfjs, buffer] = await Promise.all([loadPdfjs(), getFileAsBuffer(file)]);
-		const pdf = await pdfjs.getDocument({ data: buffer }).promise;
+		const pdf = await pdfjs.getDocument(hardenedPdfOptions(buffer)).promise;
 		const numPages = pdf.numPages;
 		const textContentPromises: Promise<TextContent>[] = [];
 
@@ -102,7 +103,7 @@ export async function convertPDFToImage(
 
 	try {
 		const [pdfjs, buffer] = await Promise.all([loadPdfjs(), getFileAsBuffer(file)]);
-		const doc = await pdfjs.getDocument({ data: buffer }).promise;
+		const doc = await pdfjs.getDocument(hardenedPdfOptions(buffer)).promise;
 		const pages: Promise<string>[] = [];
 		const scale = pdfDpiToScale(clampPdfDpi(dpi));
 
