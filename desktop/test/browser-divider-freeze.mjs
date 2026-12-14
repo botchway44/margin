@@ -94,7 +94,7 @@ try {
 		check(`${width}: a click without a move: no picture, and the page stayed on show`, (await page.evaluate(() => window.__pics)) === 0 && (await page.getByTestId('live-freeze').count()) === 0 && Boolean(duringClick?.shown) && (await desktop(page, 'tabs')).attaches === attachesBefore);
 
 		// ---- a real drag, wider: the picture appears with the page's pixels, the page steps aside
-		await inApp(app, `globalThis.__df = { back: 0 }; ${'const arm = () => { const v = main.contentView.children.find((c) => c.webContents && c.webContents.getURL().startsWith(a[0])); if (v && v.getVisible() && v.getBounds().width > 0 && globalThis.__df.aside) { globalThis.__df.back = Date.now(); clearInterval(globalThis.__df.timer); } else if (!v) globalThis.__df.aside = true; }; globalThis.__df.timer = setInterval(arm, 3);'}`, ORIGIN);
+		await inApp(app, `globalThis.__df = { back: 0 }; ${'const arm = () => { const v = main.contentView.children.find((c) => c.webContents && c.webContents.getURL().startsWith(a[0])); if (v && v.getVisible() && v.getBounds().width > 0 && globalThis.__df.aside) { globalThis.__df.back = Date.now(); clearInterval(globalThis.__df.timer); } else if (!v) globalThis.__df.aside = true; }; globalThis.__df.timer = setInterval(arm, 1);'}`, ORIGIN);
 		await page.mouse.move(hx, hy);
 		await page.mouse.down();
 		await page.mouse.move(hx - 70, hy, { steps: 8 });
@@ -133,7 +133,7 @@ try {
 		const z = after?.zoom ?? 1;
 
 		check(`${width}: on release the page is back on the panel body (within 1.5 px) and shown`, Boolean(after?.shown) && near(after.x, box.x * z) && near(after.y, box.y * z) && near(after.width, box.w * z) && near(after.height, box.h * z), JSON.stringify({ after, box }));
-		check(`${width}: the picture left only AFTER the page was back on screen (back at ${back - gone} ms from the picture going)`, back > 0 && back <= gone + 2, `back=${back} gone=${gone}`);
+		check(`${width}: the picture left only AFTER the page was back on screen (back at ${back - gone} ms from the picture going)`, back > 0 && back <= gone, `back=${back} gone=${gone}`);
 		check(`${width}: no picture is left`, (await page.getByTestId('live-freeze').count()) === 0);
 
 		// ---- a drag narrower: the picture is clipped to the (smaller) area, still the page's pixels
