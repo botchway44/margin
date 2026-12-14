@@ -1,4 +1,4 @@
-import { fenceDownloadResult, isDownloadRead } from '#lib/utils/download-fence.ts';
+import { fenceDownloadResult, isDownloadRead, isDownloadShell } from '#lib/utils/download-fence.ts';
 import { describe, expect, it } from 'vitest';
 
 const WORK = '/data/workspaces/ws/chats/c1/work';
@@ -107,5 +107,48 @@ describe('the label when a folder was searched', () => {
 		expect(fenceDownloadResult('x', ['a.example.com', 'b.example.com', 'a.example.com'], fixed()).split('\n')[0]).toContain('(from a.example.com, b.example.com)');
 		expect(fenceDownloadResult('x', ['a.example.com', 'b.example.com', 'c.example.com', 'd.example.com'], fixed()).split('\n')[0]).toContain('(from several sites)');
 		expect(fenceDownloadResult('x', [], fixed()).split('\n')[0]).toContain('(from an unknown site)');
+	});
+});
+
+describe('a search that reaches the downloads folder (review R3)', () => {
+	it('is fenced when the searched folder holds work/downloads, including no path at all', () => {
+		for (const [args, cwd] of [
+			[{ pattern: 'x' }, WORK],
+			[{ path: '.', pattern: 'x' }, WORK],
+			[{ path: WORK, pattern: 'x' }, WORK],
+			[{ path: 'work', pattern: 'x' }, CHAT],
+			[{ path: CHAT, pattern: 'x' }, WORK],
+			[{ path: '..', pattern: 'x' }, WORK],
+			[{ path: '/', pattern: 'x' }, WORK],
+			[{ pattern: 'x' }, CHAT]
+		] as const) {
+			expect(isDownloadRead('grep_search', { ...args }, cwd), `${JSON.stringify(args)} in ${cwd}`).toBe(true);
+		}
+	});
+
+	it('is not fenced when the searched folder cannot hold it', () => {
+		for (const [args, cwd] of [
+			[{ path: `${WORK}/notes`, pattern: 'x' }, WORK],
+			[{ path: '/etc', pattern: 'x' }, WORK],
+			[{ path: 'src', pattern: 'x' }, '/home/me/project']
+		] as const) {
+			expect(isDownloadRead('grep_search', { ...args }, cwd), `${JSON.stringify(args)} in ${cwd}`).toBe(false);
+		}
+
+		expect(isDownloadRead('read_file', {}, WORK)).toBe(false); // a read with no path names nothing
+	});
+});
+
+describe('a shell command that touches downloads (review a)', () => {
+	it('is fenced when the command names downloads, for the shell and for a background task', () => {
+		expect(isDownloadShell('exec_shell_command', { command: 'cat work/downloads/report.csv | head' })).toBe(true);
+		expect(isDownloadShell('exec_shell_command', { command: 'ls ~/Downloads' })).toBe(true);
+		expect(isDownloadShell('background_task', { command: 'grep -r x Downloads/' })).toBe(true);
+	});
+
+	it('is not fenced otherwise', () => {
+		expect(isDownloadShell('exec_shell_command', { command: 'ls -la' })).toBe(false);
+		expect(isDownloadShell('read_file', { command: 'downloads' })).toBe(false);
+		expect(isDownloadShell('exec_shell_command', {})).toBe(false);
 	});
 });

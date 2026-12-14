@@ -124,6 +124,22 @@ test('a stream that passes 100 MB is cancelled as soon as it does, and its .part
 	assert.equal(dl.take('chat-1')[0].refused, 'not saved: over 100 MB');
 });
 
+test('a download is refused before anything is staged when the disk is nearly full (review g)', async () => {
+	const { dl, staging } = setup({ options: { freeBytes: () => 2 * 1024 * MB } });
+	const item = fakeItem();
+
+	dl.handle(item, { chat: 'chat-1', pageUrl: '' });
+	await tick();
+	assert.ok(item.cancelled && item.savePath === null);
+	assert.equal(dl.take('chat-1')[0].refused, 'not saved: the disk is nearly full');
+	assert.ok(!fs.existsSync(staging) || fs.readdirSync(staging).length === 0);
+	const roomy = setup({ options: { freeBytes: () => 3 * 1024 * MB } });
+	const ok = fakeItem();
+
+	roomy.dl.handle(ok, { chat: 'chat-1', pageUrl: '' });
+	assert.ok(!ok.cancelled && ok.savePath);
+});
+
 test('a fourth download at once is refused with a sentence, and a slot frees when one ends', async () => {
 	const { dl } = setup();
 	const items = [1, 2, 3].map(() => fakeItem());

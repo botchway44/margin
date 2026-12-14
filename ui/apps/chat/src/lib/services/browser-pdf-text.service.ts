@@ -14,6 +14,7 @@ import { pdfTextCopy } from '#lib/utils/pdf-text-copy.ts';
 import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
 
 const MAX_PDF_BYTES = 25_000_000;
+const MAX_MS = 30_000;
 const uiToken = createUiToken(STORE_URL);
 
 function bytesOf(base64: string): Uint8Array {
@@ -67,11 +68,16 @@ export async function addPdfTextCopies(notes: DownloadNote[] | undefined, conver
 		if (!note.ok || note.type !== 'pdf' || note.textCopy) continue;
 
 		try {
-			await copyOne(note, conversationId, signal);
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const limit = new Promise<never>((_, reject) => {
+				timer = setTimeout(() => reject(new Error('too long')), MAX_MS);
+			});
+
+			await Promise.race([copyOne(note, conversationId, signal), limit]).finally(() => clearTimeout(timer));
 		} catch (error) {
 			if (error instanceof DOMException && error.name === 'AbortError') throw error;
 
-			note.note = 'no text copy: the PDF could not be read as text';
+			note.note = error instanceof Error && error.message === 'too long' ? 'no text copy: reading the PDF took too long' : 'no text copy: the PDF could not be read as text';
 		}
 	}
 }

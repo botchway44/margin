@@ -27,15 +27,17 @@ const TEXT_TYPES = new Set(['csv', 'tsv', 'json', 'md', 'txt', 'text']);
 const PICTURE_TYPES = new Set(['png', 'jpeg', 'gif']);
 const ONE_LINE = /[\p{Cc}\u0085\u2028\u2029]+/gu;
 const oneLine = (text: string) => text.replace(ONE_LINE, ' ').trim();
+/** A name or a path the page had a say in, as ONE quoted piece (a name cannot run into the words around it), at most 120 characters of it. */
+const quoted = (text: string) => JSON.stringify(oneLine(text).slice(0, 120));
 const folderOf = (abs: string) => abs.slice(0, abs.lastIndexOf('/') + 1);
 const lastPart = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
 function savedLine(note: DownloadNote): string {
-	const path = oneLine(note.path ?? note.name ?? 'a file');
+	const path = quoted(note.path ?? note.name ?? 'a file');
 	const type = oneLine(note.type ?? 'file');
 	const from = note.host && note.host !== 'unknown' ? `, from ${oneLine(note.host)}` : '';
 	const parts = [`Downloaded: ${path} (${sizeWords(note.size ?? 0)}, ${type}${from}).`];
-	const abs = note.abs ? oneLine(note.abs) : '';
+	const abs = note.abs ? quoted(note.abs) : '';
 
 	if (note.notOpened) {
 		parts.push('This file was not opened or run: Margin never opens a download, and it is not something to open or run for the person.');
@@ -48,7 +50,7 @@ function savedLine(note: DownloadNote): string {
 	if (note.textCopy) {
 		const copy = oneLine(note.textCopy);
 
-		parts.push(`Text copy: ${copy}.${abs ? ` Read it with read_file, path ${folderOf(abs)}${lastPart(copy)}.` : ''}`);
+		parts.push(`Text copy: ${quoted(copy)}.${abs && note.abs ? ` Read it with read_file, path ${quoted(folderOf(note.abs) + lastPart(copy))}.` : ''}`);
 	}
 
 	if (note.note) parts.push(oneLine(note.note).replace(/\.?$/, '.'));

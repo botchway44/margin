@@ -33,20 +33,38 @@ export function readPath(args: Record<string, unknown>): string {
 	return PATH_KEYS.map((k) => args[k]).find((v): v is string => typeof v === 'string' && v.trim() !== '')?.trim() ?? '';
 }
 
-/** Is this call a read of a file the app browser downloaded: under `work/downloads/`, or under `downloads/` of the folder the chat works in (an older chat's own folder). */
+/**
+ * Is this call a read of a file the app browser downloaded: under `work/downloads/`, or under `downloads/` of the folder the chat works in (an older chat's own folder).
+ * A search (`grep_search`) also counts when the folder it searches HOLDS the downloads folder, which includes a search with no path at all (it starts in the working folder).
+ */
 export function isDownloadRead(tool: string, args: Record<string, unknown>, cwd: string | undefined): boolean {
 	if (!READ_TOOLS.has(tool)) return false;
 
 	const raw = readPath(args);
+	const search = tool === 'grep_search';
 
-	if (raw === '') return false;
+	if (raw === '' && !search) return false;
 
-	const here = parts(raw, cwd ?? '');
 	const base = parts(cwd ?? '', '');
+	const here = raw === '' ? base : parts(raw, cwd ?? '');
 
 	for (let i = 0; i + 1 < here.length; i++) if (here[i] === 'work' && here[i + 1] === 'downloads') return true;
 
-	return base.length > 0 && here.length > base.length && base.every((p, i) => here[i] === p) && here[base.length] === 'downloads';
+	if (base.length > 0 && here.length > base.length && base.every((p, i) => here[i] === p) && here[base.length] === 'downloads') return true;
+
+	if (!search) return false;
+
+	// the searched folder lies above (or is) a downloads folder of this chat
+	const holds = (folder: string[]) => here.length <= folder.length && here.every((p, i) => folder[i] === p);
+
+	return base.length > 0 && (holds([...base, 'work', 'downloads']) || holds([...base, 'downloads']));
+}
+
+/** A shell command (or a background task) that names a downloads folder: what it prints may be a stranger's file, so its output is fenced too. */
+export function isDownloadShell(tool: string, args: Record<string, unknown>): boolean {
+	if (tool !== 'exec_shell_command' && tool !== 'background_task') return false;
+
+	return typeof args.command === 'string' && /downloads/i.test(args.command);
 }
 
 /** The site words of the label: one host, a short list of hosts (a folder was searched), or "an unknown site". The hosts are the store's, and still checked: a label is one plain line. */

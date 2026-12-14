@@ -20,7 +20,7 @@ describe('the browser tool and downloads', () => {
 		const result = await executeBrowserTool('browser_click', { ref: 3, tab: 'app-2' }, 'chat-7', new AbortController().signal);
 
 		expect(result.isError).toBe(false);
-		expect(result.content).toContain('Downloaded: work/downloads/report.csv (8 bytes, csv, from docs.example.com). Read it with read_file, path /d/chats/c1/work/downloads/report.csv.');
+		expect(result.content).toContain('Downloaded: "work/downloads/report.csv" (8 bytes, csv, from docs.example.com). Read it with read_file, path "/d/chats/c1/work/downloads/report.csv".');
 	});
 
 	it('still tells what was downloaded when the click itself failed', async () => {

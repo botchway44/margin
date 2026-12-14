@@ -16,6 +16,8 @@ const CAP_FILE = 100 * MB;
 const MAX_AT_ONCE = 3;
 const MAX_NOTICES = 50;
 const OVER = 'not saved: over 100 MB';
+const KEEP_FREE = 2048 * MB; // the store keeps 2 GB of disk free too: staging must not eat into it
+const freeOn = (dir) => { const f = fs.statfsSync(dir); return Number(f.bavail) * Number(f.bsize); };
 
 /** The site a download came from: the host of its address (the inner address of blob:, the page for data:). Never the path or the query. */
 function hostOf(item, pageUrl) {
@@ -36,7 +38,7 @@ function hostOf(item, pageUrl) {
 /** A name that is safe to put in a log line: plain characters, clipped. The real name is the store's. */
 const logName = (raw) => String(raw ?? '').split(/[\\/]/).pop().replace(/[^A-Za-z0-9._() -]/g, '_').replace(/^\.+/, '').slice(0, 60) || '-';
 
-function createDownloads({ dataDir, saveTo, onLog = () => {}, capBytes = CAP_FILE, maxAtOnce = MAX_AT_ONCE, randomName = () => crypto.randomBytes(8).toString('hex') }) {
+function createDownloads({ dataDir, saveTo, onLog = () => {}, freeBytes = freeOn, capBytes = CAP_FILE, maxAtOnce = MAX_AT_ONCE, randomName = () => crypto.randomBytes(8).toString('hex') }) {
 	const staging = path.join(dataDir, 'cache', 'downloads-in');
 	const notices = new Map(); // chat (or '') -> what was saved or refused, told in the next browser result
 	const inflight = new Set(); // { chat, started, done }
@@ -74,6 +76,10 @@ function createDownloads({ dataDir, saveTo, onLog = () => {}, capBytes = CAP_FIL
 
 		if (running >= maxAtOnce) return refuse(item, chat, host, `not saved: ${maxAtOnce} downloads are already running`);
 		if (item.getTotalBytes() > capBytes) return refuse(item, chat, host, OVER);
+		// the room the downloads already running may still take, plus this one, must leave the 2 GB free
+		try {
+			if (freeBytes(dataDir) - capBytes * (running + 1) < KEEP_FREE) return refuse(item, chat, host, 'not saved: the disk is nearly full');
+		} catch { /* the disk cannot be read: the store checks again before it keeps the file */ }
 		fs.mkdirSync(staging, { recursive: true, mode: 0o700 });
 		fs.chmodSync(staging, 0o700);
 		const file = path.join(staging, `${randomName()}.part`);
