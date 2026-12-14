@@ -24,7 +24,7 @@ export const FILTER_TRIGGER_CLASS = `
     ${INPUT_CLASSES}
 `;
 
-/** One filter toggle of the models manager toolbar: a 32px wide key in the 32px tall group. */
+/** One filter toggle of a filters bar: a 32px wide key in the 32px tall group. */
 export const FILTER_TOGGLE_ITEM_CLASS = 'w-8';
 
 export const ICON_CLASS_DEFAULT = 'size-icon-md';

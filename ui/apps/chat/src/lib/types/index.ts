@@ -38,9 +38,6 @@ export type {
 
 // HuggingFace types
 export type {
-	HfCatalogBuild,
-	HfCatalogEntry,
-	HfCatalogSize,
 	HfModelApiResponse,
 	HfModelCardData,
 	HfModelDetails,
@@ -116,16 +113,6 @@ export type {
 	ModelSidecarBadge,
 	ModalityCapabilities
 } from './models';
-
-// Models discover types
-export type {
-	ModelBitDepthRow,
-	ModelCompanionDraft,
-	ModelDownloadEntryState,
-	ModelQuantChip,
-	ModelQuantOption,
-	ModelSelectableFile
-} from './models-discover';
 
 // Settings types
 export type {

@@ -1,5 +1,5 @@
 /**
- * The phone sheets (settings, add to chat, the model picker): their sizes and their text. They are
+ * The phone sheets (settings, add to chat): their sizes and their text. They are
  * built from @ggml-org/llama-ui/app/sheets.
  */
 
@@ -15,35 +15,6 @@ export const SHEET_AUTO_HEIGHT_CLASS =
 
 /** A short sheet: as tall as its content, leaving the page visible above it. */
 export const SHEET_SHORT_HEIGHT_CLASS = 'data-[vaul-drawer-direction=bottom]:max-h-[85dvh]';
-
-/** How many models a phone's picker opens with, before its full list. */
-export const MODELS_SHEET_QUICK_COUNT = 6;
-
-/** Keys of the model picker's groups that are not a model family. */
-export const MODELS_SHEET_GROUP_KEYS = {
-	FAMILY_PREFIX: 'family-',
-	FAVORITES: 'favorites',
-	LOADED: 'loaded',
-	LOCAL: 'local'
-} as const;
-
-export const MODELS_SHEET_TEXT = {
-	ALL_MODELS: 'All models',
-	CANCEL_LOADING: 'Cancel loading',
-	DESCRIPTION: 'Pick the model for this chat.',
-	DICTATION: 'Dictation',
-	EMPTY: 'No models found.',
-	FAVORITES: 'Favorites',
-	IN_CHAT: 'In chat',
-	LOADED: 'Loaded',
-	LOCAL_MODELS: 'Local models',
-	MODEL_ACTIONS: 'Model actions',
-	MORE_DETAILS: 'More details',
-	NOT_AVAILABLE: 'Not available',
-	SEARCH_PLACEHOLDER: 'Search models',
-	SELECT_MODEL: 'Select model',
-	UNLOAD: 'Unload'
-} as const;
 
 export const SETTINGS_SHEET_TEXT = {
 	APP: 'App',

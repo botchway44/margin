@@ -1,6 +1,6 @@
 <!--
 	The panel a model's quant rows sit in: rounded, on the raised muted surface, one hairline between rows. The shell of
-	ui/apps/chat's ModelsDiscoverDetailsDownloadOptions, with the rows (ModelQuantRow) as children and an optional footer
+	The download choices of a model, with the rows (ModelQuantRow) as children and an optional footer
 	under them, where the app puts its draft-model pick.
 -->
 <script lang="ts">

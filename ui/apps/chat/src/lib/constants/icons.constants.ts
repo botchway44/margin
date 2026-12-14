@@ -5,7 +5,6 @@
 
 import { MODALITY_FLAG_KEYS, MODALITY_ORDER } from '@ggml-org/llama-ui/models';
 import LoadFailedIcon from '@lucide/svelte/icons/circle-alert';
-import DiscoverIcon from '@lucide/svelte/icons/compass';
 import UnloadIcon from '@lucide/svelte/icons/eject';
 import FileIcon from '@lucide/svelte/icons/file';
 // not a microphone: that one is for recording and dictation
@@ -51,9 +50,6 @@ export const SHARE_ICON = ShareIcon;
 
 /** What sharing a conversation looks like as an action, on a message and in every conversation menu. */
 export const SHARE_ACTION = { icon: SHARE_ICON, label: 'Share' } as const;
-
-/** The mark for the Discover Models surface and its entry points. */
-export const DISCOVER_ICON = DiscoverIcon;
 
 /** Boolean flag a modality drives on the ModelModalities type. */
 export type ModalityKey = (typeof MODALITY_FLAG_KEYS)[keyof typeof MODALITY_FLAG_KEYS];

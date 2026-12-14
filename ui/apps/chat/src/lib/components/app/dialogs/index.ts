@@ -89,7 +89,7 @@ export { default as DialogSearch } from './DialogSearch.svelte';
  * **DialogConfirmDownload** - Confirm a destructive download action
  *
  * Shared confirmation for stopping/cancelling an in-flight download or deleting
- * a downloaded model, used by the discover quant chips and the model selector's
+ * a downloaded model, used by the model's
  * download rows so both word the action identically. Owns the copy and the
  * default store removal; render one instance per surface keyed by the acted-on
  * repo:tag.
@@ -558,8 +558,6 @@ export { default as DialogMcpResourcePreview } from './DialogMcpResourcePreview.
  */
 export { default as DialogMermaidPreview } from './DialogMermaidPreview.svelte';
 
-/** **DialogDiscoverModels** - shell for the Hugging Face model discovery view. */
-export { default as DialogDiscoverModels } from './DialogDiscoverModels.svelte';
 
 /**
  * **DialogSystemMessageEdit** - Edit the conversation's system message

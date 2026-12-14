@@ -31,16 +31,9 @@
 
 	let { class: className, items = SIDEBAR_ACTIONS_ITEMS, onAction, onNavigate }: Props = $props();
 
-	// the models manager stays desktop-only: a phone picks its models in the selector; a phone
-	// reaches search from the round key at the top of the sidebar instead. Models and MCP
-	// wait behind their settings
+	// a phone reaches search from the round key at the top of the sidebar instead
 	const actions = $derived(
-		items.filter(
-			(item) =>
-				uiStore.isSidebarActionShown(item.action) &&
-				(!deviceStore.isMobile ||
-					(item.action !== SidebarAction.MANAGE_MODELS && item.action !== SidebarAction.SEARCH))
-		)
+		items.filter((item) => !deviceStore.isMobile || item.action !== SidebarAction.SEARCH)
 	);
 	let initialized = $state(false);
 	let showIcons = $state(false);

@@ -75,17 +75,12 @@ export {
 	ModelAuxSidecar,
 	ModelCapability,
 	ModelDraftSidecar,
-	ModelModality,
-	ModelSelectableFileKind
+	ModelModality
 } from './model.enums';
 
 export {
 	ModelDownloadConfirmAction,
-	ModelDownloadStopRequest,
-	ModelGroupKind,
-	ModelRowDownloadState,
-	ModelsTableGroupKind,
-	ModelsTableSortKey
+	ModelDownloadStopRequest
 } from './model.enums';
 
 export {
@@ -136,4 +131,4 @@ export { SplashOrientation } from './splash.enums';
 
 export { ChatFormVoiceState, VoiceInputMode, VoiceMode, VoiceModelRole } from './voice.enums';
 
-export { AddSheetPage, ModelsSheetPage, SettingsSheetPage } from './sheet.enums';
+export { AddSheetPage, SettingsSheetPage } from './sheet.enums';

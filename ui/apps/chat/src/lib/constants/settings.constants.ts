@@ -170,21 +170,7 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 			},
 			{
 				defaultValue: false,
-				help: 'Show Models in the sidebar and "Manage models" in the model selector, to see, load and configure the models on the server.',
-				key: SETTINGS_KEYS.SHOW_MODELS_MANAGER,
-				label: 'Show Models',
-				type: SettingsFieldType.CHECKBOX
-			},
-			{
-				defaultValue: false,
-				help: 'Show Discover Models on the Models page, to browse and download HuggingFace GGUF models. Turns Models and the Hugging Face Hub API on while it is enabled. Only available in router mode.',
-				key: SETTINGS_KEYS.ENABLE_DISCOVER_MODELS,
-				label: 'Enable Discover Models',
-				type: SettingsFieldType.CHECKBOX
-			},
-			{
-				defaultValue: false,
-				help: 'Fetch model display data (avatars, context length, chat template) and everything in the Discover Models view from the Hugging Face Hub API. Locked on while Discover Models is enabled; can be turned on alone for just the display data.',
+				help: 'Fetch model display data (avatars, context length, chat template) from the Hugging Face Hub API.',
 				key: SETTINGS_KEYS.USE_HUGGING_FACE_HUB,
 				label: 'Use the Hugging Face Hub API',
 				type: SettingsFieldType.CHECKBOX
@@ -413,7 +399,7 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 			},
 			{
 				defaultValue: true,
-				help: 'On desktop, keep a one-line message on the same row as the + button, the model selector and the send button. A second line, or a line too long for the row, brings back the two-row form.',
+				help: 'On desktop, keep a one-line message on the same row as the + button, the model button and the send button. A second line, or a line too long for the row, brings back the two-row form.',
 				key: SETTINGS_KEYS.SINGLE_ROW_CHAT_FORM,
 				label: 'Single-row chat form for short messages',
 				platform: SettingsPlatform.DESKTOP,
@@ -494,7 +480,7 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 			},
 			{
 				defaultValue: true,
-				help: 'Group models into families (e.g. "Qwen") in the model picker and the models manager. Turn it off to list every model on its own.',
+				help: 'Group models into families (e.g. "Qwen") in the model list. Turn it off to list every model on its own.',
 				key: SETTINGS_KEYS.GROUP_MODELS_BY_FAMILY,
 				label: 'Group models by family',
 				type: SettingsFieldType.CHECKBOX

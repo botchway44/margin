@@ -102,36 +102,6 @@ export const VOICE_TRANSCRIPTION_MODEL_AUTO = '';
 export const VOICE_TRANSCRIPTION_ONLY_PATTERN =
 	/(^|[^a-z0-9])(asr|whisper|parakeet|canary|moonshine|sensevoice|stt)([^a-z0-9]|$)/i;
 
-/** How the model picker and the Models manager name a kind of model with audio input. */
-export const VOICE_MODEL_ROLE_LABEL = {
-	transcription: 'Speech to text',
-	voice: 'Voice'
-} as const;
-
-/**
- * What the microphone on a model's row says: on the model that transcribes dictation for
- * chat models that cannot hear, whether it was chosen or picked automatically (a loaded
- * model with audio input), and on any other model that hears, that it can be the one.
- */
-export const VOICE_DICTATION_MODEL_LABEL = {
-	automatic: 'Transcribes dictation, picked automatically. Click to keep it',
-	chosen: 'Transcribes dictation. Click to pick automatically',
-	current: 'transcribes dictation',
-	/** The phone menu's keep on the model Automatic picked. */
-	keep: 'Keep for dictation',
-	/** The phone menu's way back from a chosen model to Automatic. */
-	pickAutomatically: 'Pick dictation model automatically',
-	use: 'Use for dictation'
-} as const;
-
-/** What each kind means, in the badge's tooltip. */
-export const VOICE_MODEL_ROLE_DESCRIPTION = {
-	transcription:
-		'A speech-to-text model: it writes down what is said, for dictation, and is not meant to chat.',
-	voice:
-		'Hears audio: as the chat model it gets your voice messages, and it can also transcribe dictation.'
-} as const;
-
 /** What the recording bar shows for each state of the chat form's recording. */
 export const VOICE_RECORDING_BAR_STATUS: Record<ChatFormVoiceState, VoiceRecordingBarStatus> = {
 	[ChatFormVoiceState.IDLE]: VoiceRecordingBarStatus.RECORDING,

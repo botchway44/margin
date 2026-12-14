@@ -313,7 +313,7 @@ def test_the_route_answers_with_names_only_and_brings_an_old_install_over(tmp_pa
     models_routes.refresh(tmp_path)  # what the store does once at start; a GET itself never writes
     status, body = models_routes.get(tmp_path, ["api", "models"])
     assert status == 200 and body["switch"] is None
-    assert body["active"] == {"id": "xl", "model": SHARDS[0], "drafter": DRAFTER, "vision": None}
+    assert body["active"] == {"id": "xl", "model": SHARDS[0], "drafter": DRAFTER, "vision": None, "chosen": True}
     assert [e["id"] for e in body["installed"]] == ["xl"] and body["summary"] == {"file": "s.gguf", "present": True}
     assert str(tmp_path) not in json.dumps(body)  # no path leaves the store
     assert models_routes.get(tmp_path, ["api", "models", "x"])[0] == 404

@@ -66,7 +66,6 @@ import {
 	MEGA_LABEL,
 	MEGABYTE,
 	MEGABYTE_LABEL,
-	MODELS_DISCOVER_CATALOG_URL,
 	MONTHS_AGO_LABEL,
 	MS_PER_DAY,
 	TODAY_LABEL,
@@ -78,7 +77,6 @@ import { MODEL_ID, type ModelSidecar } from '#lib/constants/index.ts';
 import { HfEntryType, HfModelSort, SidecarForm } from '#lib/enums/index.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import type {
-	HfCatalogEntry,
 	HfMmprojEncoders,
 	HfModelDetailInfo,
 	HfModelInfo,
@@ -494,18 +492,6 @@ export class HuggingFaceService {
 		});
 	}
 
-	static async getCatalog(): Promise<HfCatalogEntry[]> {
-		if (!HuggingFaceService.isEnabled()) return [];
-
-		const response = await fetch(MODELS_DISCOVER_CATALOG_URL);
-
-		if (!response.ok) throw new Error(`Failed to fetch catalog: ${response.status}`);
-
-		const entries = (await response.json()) as HfCatalogEntry[];
-
-		return entries.filter((entry) => !entry.decision);
-	}
-
 	static getDetails(modelId: string): Promise<HfModelDetailInfo | null> {
 		if (!HuggingFaceService.isEnabled()) return Promise.resolve(null);
 
@@ -762,7 +748,7 @@ export class HuggingFaceService {
 
 	/**
 	 * True when the UI may read from the Hugging Face Hub API: model display data
-	 * (avatars, context length, chat template) and the Discover Models view. With
+	 * (avatars, context length, chat template) and the model details. With
 	 * it off, callers only see what the server's /v1/models reports and the org
 	 * avatars stay hidden.
 	 */

@@ -106,6 +106,10 @@ Margin uses a second, small model to write summaries (it folds long chats and lo
 
 If you already have a chat model as a `.gguf` file (for example from LM Studio), press **Use a model file I already have** on the setup screen and pick it. Margin links to the file where it is and does not copy it. Margin also finds models in `~/.margin/models` and in `~/.lmstudio/models` by itself, and then does not show the setup screens at first. If that model cannot start, **Choose another model** (on the failure page) and **Set up a model** (in the app) open them. To point at one file anywhere, start Margin from Terminal with `MODEL=/full/path/to/model.gguf` in front (for example `MODEL=/full/path/to/model.gguf ./desktop.sh` from a source checkout). If that file does not exist, Margin does not look elsewhere. Margin opened from Finder does not see variables from your shell.
 
+### See and delete your models later
+
+Open **Models** in the sidebar (Shift-Command-M). It lists the models on your Mac with their size, how well each fits your Mac's memory ("Fits this Mac", "Tight: replies may be slow", "Needs more memory than this Mac has") and which one is **In use**. Open one to see its details. **Delete** frees its disk space after you confirm. The model Margin is using cannot be deleted: the page says "This is the model Margin is using. Switch to another one first." Deleting a model you chose yourself ("Your own file") removes only Margin's link; your file stays where it is. On a phone-sized window the sidebar lists chats only: reach Models from **Systems > Change model**, from the notice on Home, or by tapping the model name in a chat.
+
 ## 5. Quit and uninstall
 
 - **Quit:** Margin menu > **Quit Margin** (or Command-Q).

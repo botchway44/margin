@@ -4,7 +4,6 @@
 // group's, so its radius is the group's less the padding between their edges.
 import '../../src/app.css';
 import SidebarNavigationActions from '#lib/components/app/navigation/SidebarNavigation/SidebarNavigationActions.svelte';
-import SidebarNavigationFooter from '#lib/components/app/navigation/SidebarNavigation/SidebarNavigationFooter.svelte';
 import {
 	SETTINGS_KEYS,
 	SIDEBAR_ACTIONS_ITEMS,
@@ -19,11 +18,18 @@ function px(value: string): number {
 	return parseFloat(value);
 }
 
+// the footer has a lone row (Settings) and so no group around it; the group the rule is about is the one the footer draws
+// when it holds two or more rows, so it is drawn here with one more row, with the same classes the footer gives it
+const GROUP_ITEMS = [SIDEBAR_ACTIONS_ITEMS[0], ...SIDEBAR_FOOTER_ITEMS];
+
 async function renderFooter() {
-	const screen = render(SidebarNavigationFooter, {});
+	const screen = render(SidebarNavigationActions, {
+		class: 'inset-group-surface mx-2 mb-2 p-(--surface-group-padding)',
+		items: GROUP_ITEMS
+	});
 	const rows = () => [...screen.container.querySelectorAll<HTMLElement>('[data-slot="button"]')];
 
-	await vi.waitFor(() => expect(rows()).toHaveLength(SIDEBAR_FOOTER_ITEMS.length));
+	await vi.waitFor(() => expect(rows()).toHaveLength(GROUP_ITEMS.length));
 
 	const group = rows()[0].parentElement?.parentElement;
 
@@ -37,8 +43,7 @@ describe('nested surfaces', () => {
 	beforeEach(async () => {
 		await page.viewport(1280, 900);
 
-		// Models and MCP wait behind their settings: show them, so every footer row is measured
-		settingsStore.updateConfig(SETTINGS_KEYS.SHOW_MODELS_MANAGER, true);
+		// MCP waits behind its setting: show it, so every row is measured
 		settingsStore.updateConfig(SETTINGS_KEYS.ENABLE_MCP, true);
 	});
 
