@@ -69,6 +69,7 @@ export async function addPdfTextCopies(notes: DownloadNote[] | undefined, conver
 
 		try {
 			let timer: ReturnType<typeof setTimeout> | undefined;
+
 			const limit = new Promise<never>((_, reject) => {
 				timer = setTimeout(() => reject(new Error('too long')), MAX_MS);
 			});
