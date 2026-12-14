@@ -11,7 +11,8 @@ import { cpSlice, sanitizePinText } from '#lib/utils/pins-block.ts';
 
 /** Which picture something came from: an image file, a picture of a browser's page (the hidden one, or a window's), or an image attached in a chat and opened in the panel. */
 export interface PictureSurface {
-	from: 'image' | 'hidden-web' | 'web' | 'attachment';
+	/** `file`, `docx` and `log` are a picture of Margin's own panel over text (S6) */
+	from: 'image' | 'hidden-web' | 'web' | 'attachment' | 'file' | 'docx' | 'log';
 	/** the file name or page title */
 	title: string;
 	/** the file path, the page address, or '' */

@@ -6,6 +6,7 @@
 	 */
 	import AskDocxView from '#lib/components/app/ask/AskDocxView.svelte';
 	import AskFileButton from '#lib/components/app/ask/AskFileButton.svelte';
+	import AskPanelPicture from '#lib/components/app/ask/AskPanelPicture.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonText from '#lib/components/app/misc/SkeletonText.svelte';
 	import { ASK_DOCX } from '#lib/constants/ask-docx.constants.ts';
@@ -95,7 +96,9 @@
 		</div>
 
 		<div class="min-h-0 flex-1">
-			<AskDocxView {doc} name={file.name} path={file.path} {version} />
+			<AskPanelPicture surface={{ from: 'docx', title: file.name, version, where: file.path }}>
+				<AskDocxView {doc} name={file.name} path={file.path} {version} />
+			</AskPanelPicture>
 		</div>
 	</div>
 {/if}
