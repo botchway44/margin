@@ -48,6 +48,7 @@ export async function addWholePage(bridge: BrowserBridge): Promise<PickOutcome> 
 
 	// better cut and checked than whole and unchecked: say how far it was checked
 	if (added && read.picked.partial) toast.info(wholePartialText(read.picked.checkedHeight ?? 0));
+	else if (added && (read.picked.leftOut ?? 0) > 0) toast.info(leftOutText(read.picked.leftOut ?? 0));
 
 	return added ? 'added' : 'not-added';
 }

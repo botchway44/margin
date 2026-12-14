@@ -222,3 +222,29 @@ test('no capture at all (a failed one) drops everything and says so', () => {
 	assert.equal(out.text, '');
 	assert.equal(out.unverified, 1);
 });
+
+test('the page capture is not trusted once it disagrees with the window capture: a run it alone judged (below the window) is dropped', () => {
+	const view = bitmap(300, 100);
+	const pg = bitmap(300, 400);
+
+	pg.text(10, 8, 150, 28); // the page capture says there is text at the top (the window capture shows none: the page blanked it for the window)
+	pg.text(10, 308, 150, 328);
+	const parts = [t('Top', 10, 8, 150, 28), { k: 'n' }, t('Below', 10, 308, 150, 328)];
+	const out = verifyParts(parts, { page: frame(pg), view: frame(view) });
+
+	assert.equal(out.suspect, true);
+	assert.equal(out.text, '');
+});
+
+test('page and window captures that agree keep the words below the window', () => {
+	const view = bitmap(300, 100);
+	const pg = bitmap(300, 400);
+
+	view.text(10, 8, 150, 28);
+	pg.text(10, 8, 150, 28);
+	pg.text(10, 308, 150, 328);
+	const out = verifyParts([t('Top', 10, 8, 150, 28), { k: 'n' }, t('Below', 10, 308, 150, 328)], { page: frame(pg), view: frame(view) });
+
+	assert.equal(out.suspect, false);
+	assert.equal(out.text, 'Top\nBelow');
+});

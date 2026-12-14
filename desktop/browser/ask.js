@@ -92,7 +92,7 @@ async function frameHasPassword(wc, pageScript, timeout) {
  * `active()` is { wc, hidden } for the tab the person is looking at, or null; `script(wc, action, arg)` runs the page script and gives its parsed answer;
  * `onWords(payload)` tells the chat page what the live view gave ({ ok: true, text, title, url } or { ok: false, reason }); `onShortcut()` tells it to use its own selection.
  */
-function createAsk({ active, capture = null, pick: runPick = null, pickIdleMs = PICK_IDLE_MS, script: run, onWords, onShortcut, timeout = ASK_TIMEOUT }) {
+function createAsk({ active, capture = null, timing = null, pick: runPick = null, pickIdleMs = PICK_IDLE_MS, script: run, onWords, onShortcut, timeout = ASK_TIMEOUT }) {
 	const script = (wc, action, arg) => withTimeout(Promise.resolve().then(() => run(wc, action, arg)), timeout);
 	// Navigation tracking (review of #740 R2): a page that moves, or changes its address in page, between a mark and its answer must not have page A's picture
 	// or address paired with page B's words. `track` is called once for each tab; `mark` notes the address and the count; `changed` says if either moved.
@@ -349,30 +349,108 @@ function createAsk({ active, capture = null, pick: runPick = null, pickIdleMs = 
 		return list.flatMap((b) => (b && typeof b === 'object' && PICK_KINDS.has(b.kind) ? [{ kind: b.kind, parts: cleanParts(b.parts) }] : []));
 	}
 
-	/** The capture of the window as a frame for pixels.js, or null (no capture, or one that is not what it says it is: nothing is then verified). */
-	async function viewFrame(wc, vw, vh) {
-		if (!capture || !(vw > 0) || !(vh > 0)) return null;
+	// ---- the pixel read: what the page paints is captured TWICE, apart in time, after its layout has stopped changing, and a run must show text in both
+	const T = { gap: 300, settle: 200, settleCap: 1500, capture: 6000, ...(timing || {}) };
+	const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+	const sameMetrics = (a, b) => a && b && a.vw === b.vw && a.vh === b.vh && a.scale === b.scale && a.sx === b.sx && a.sy === b.sy;
 
+	/** The window as the page itself reports it now (its own size, scale and scroll), or null. */
+	async function metricsOf(wc) {
 		try {
-			const shot = await capture.viewport(wc);
+			const pr = await script(wc, 'probe');
+			const vw = num(pr && pr.width);
+			const vh = num(pr && pr.height);
 
-			if (!shot || !(shot.width > 0) || !(shot.height > 0) || !shot.data || shot.data.length < shot.width * shot.height * 4) return null;
+			if (!(vw > 0) || !(vh > 0)) return null;
 
-			return { cssH: vh, cssW: vw, data: shot.data, height: shot.height, ox: 0, oy: 0, width: shot.width };
+			return { scale: num(pr.scale) ?? 1, sx: num(pr.scrollX) ?? 0, sy: num(pr.scrollY) ?? 0, vh, vw };
 		} catch {
 			return null;
 		}
 	}
 
-	/** Runs `fn` with the pick layer hidden (it must not be in the capture), showing it again whatever happens. The page can see its host switch. */
-	async function hidingLayer(st, fn) {
-		if (st) await pickRun(st.wc, 'hide').catch(() => {});
+	/** Waits until the window has not changed its size, scale or scroll for a moment (a menu closing resizes the page): the metrics, or null if it never settles. */
+	async function settled(wc) {
+		const start = Date.now();
+		let last = await metricsOf(wc);
+		let since = Date.now();
+
+		while (last) {
+			if (Date.now() - since >= T.settle) return last;
+			if (Date.now() - start > T.settleCap) return null;
+			await sleep(Math.min(60, Math.max(5, T.settle / 3)));
+			const now = await metricsOf(wc);
+
+			if (!sameMetrics(last, now)) since = Date.now();
+			last = now;
+		}
+
+		return null;
+	}
+
+	/** The capture of the window as a frame for pixels.js, or null: no capture, a late one, or a bitmap that is not the window the page reported. */
+	async function viewFrame(wc, m) {
+		if (!capture || !m) return null;
 
 		try {
-			return await fn();
-		} finally {
-			if (st && pickTab === st) await pickRun(st.wc, 'show').catch(() => {});
+			const shot = await withTimeout(Promise.resolve(capture.viewport(wc)), T.capture);
+
+			if (!shot || !(shot.width > 0) || !(shot.height > 0) || !shot.data || shot.data.length < shot.width * shot.height * 4) return null;
+			const kx = shot.width / m.vw;
+			const ky = shot.height / m.vh;
+
+			if (Math.abs(kx - ky) / kx > 0.02) return null; // the picture is not of the window the page said it was
+
+			return { cssH: m.vh, cssW: m.vw, data: shot.data, height: shot.height, ox: 0, oy: 0, width: shot.width };
+		} catch {
+			return null;
 		}
+	}
+
+	/** The layer's own drawing (outlines, bubbles, the grey frame) in window CSS pixels: left out of what is judged. */
+	async function layerArt(st) {
+		if (!st || pickTab !== st) return [];
+
+		try {
+			const out = await pickRun(st.wc, 'art');
+
+			return Array.isArray(out && out.rects) ? out.rects.slice(0, 300).flatMap((r) => (r && [num(r.l), num(r.t), num(r.r), num(r.b)].every((x) => x !== null) ? [{ b: r.b, l: r.l, r: r.r, t: r.t }] : [])) : [];
+		} catch {
+			return [{ b: Infinity, l: -Infinity, r: Infinity, t: -Infinity }]; // cannot tell what it drew: all of it counts as covered
+		}
+	}
+
+	/**
+	 * Everything the pixel read needs, or a reason it cannot be done: the window settled, the layer's art, a first capture of the window, (for a whole page) a capture of the page,
+	 * a pause, a second capture, and the window checked again each time. { changing: true } when the page kept changing or the pictures do not match it.
+	 */
+	async function readFrames(wc, st, clip) {
+		const m0 = await settled(wc);
+
+		if (!m0) return { changing: true };
+		const art1 = await layerArt(st);
+		const first = await viewFrame(wc, m0);
+		let page = null;
+
+		if (clip && capture && capture.page && first) {
+			try {
+				const shot = await withTimeout(Promise.resolve(capture.page(wc, clip)), T.capture * 2);
+
+				if (shot && shot.width > 0 && shot.height > 0 && shot.data && shot.data.length >= shot.width * shot.height * 4) page = { cssH: shot.cssH, cssW: shot.cssW, data: shot.data, height: shot.height, ox: 0, oy: 0, width: shot.width };
+			} catch {
+				page = null;
+			}
+		}
+
+		if (!sameMetrics(m0, await metricsOf(wc))) return { changing: true };
+		await sleep(T.gap);
+		const second = await viewFrame(wc, m0);
+		const m2 = await metricsOf(wc);
+		const art2 = await layerArt(st);
+
+		if (!sameMetrics(m0, m2)) return { changing: true };
+
+		return { mask: [...art1, ...art2], metrics: m0, sets: [{ page, view: first }, { page, view: second }] };
 	}
 
 	/** The next thing the layer says, retyped: { type: 'pending'|'drop'|'bubble'|'changed'|'exit'|'ended'|'password'|'idle', ... }. */
@@ -411,13 +489,25 @@ function createAsk({ active, capture = null, pick: runPick = null, pickIdleMs = 
 
 			if (!blocks.length) return { type: 'idle' };
 			const parts = blocks.flatMap((b) => [...b.parts, { k: 'n' }]);
-			const vw = num(ev.vw);
-			const vh = num(ev.vh);
-			// WHAT IS PAINTED decides (pixels.js): the layer hides itself, the window is captured, and only runs whose boxes show something are kept
-			const frame = await hidingLayer(st, () => viewFrame(st.wc, vw, vh));
-			const seen = verifyParts(parts, { page: null, view: frame });
+			// WHAT IS PAINTED decides (pixels.js): the window is captured twice, with the layer showing (its own drawing is left out), and only runs that show text in both are kept
+			const read = await readFrames(st.wc, st, null);
 
 			if (pickTab !== st) return { type: 'ended', why: 'stopped' };
+
+			if (read.changing) {
+				await pickRun(st.wc, 'drop', { id }).catch(() => {});
+
+				return { type: 'note', note: 'changing' };
+			}
+
+			// the boxes were measured at the click: the window must still be the one they were measured in
+			if (num(ev.vw) !== read.metrics.vw || num(ev.vh) !== read.metrics.vh || (num(ev.scrollX) ?? 0) !== read.metrics.sx || (num(ev.scrollY) ?? 0) !== read.metrics.sy) {
+				await pickRun(st.wc, 'drop', { id }).catch(() => {});
+
+				return { type: 'note', note: 'changing' };
+			}
+
+			const seen = verifyParts(parts, read.sets, { mask: read.mask, scrollX: read.metrics.sx, scrollY: read.metrics.sy });
 
 			if (!seen.text.trim()) {
 				await pickRun(st.wc, 'drop', { id }).catch(() => {});
@@ -429,7 +519,7 @@ function createAsk({ active, capture = null, pick: runPick = null, pickIdleMs = 
 
 			st.pending.set(id, { cut: seen.cut || blocks.length >= PICK_BLOCKS, heading: typeof ev.heading === 'string' ? clean(ev.heading, 200) : '', kind: kinds.length === 1 && blocks.length === 1 ? kinds[0] : 'sections', text: clean(seen.text, PICK_QUOTE) });
 
-			return { type: 'pending', id, kind: blocks.length > 1 ? 'sections' : blocks[0].kind, count: blocks.length, partial: seen.unverified > 0, preview: clean(seen.text.replace(/\s+/g, ' ').trim(), 160) };
+			return { type: 'pending', id, kind: blocks.length > 1 ? 'sections' : blocks[0].kind, count: blocks.length, leftOut: seen.dropped + seen.unverified, partial: seen.unverified > 0, preview: clean(seen.text.replace(/\s+/g, ' ').trim(), 160) };
 		}
 
 		if (ev.type === 'drop' && id) {
@@ -525,43 +615,30 @@ function createAsk({ active, capture = null, pick: runPick = null, pickIdleMs = 
 			const probe = await script(wc, 'probe');
 
 			if (probe && probe.password === true) return { ok: false, reason: 'password' };
+			if (!(await settled(wc))) return { ok: false, reason: 'changing' }; // the layout (a menu closing, a resize) has stopped before the words are read
 			const reply = await pickRun(wc, 'whole', { max: PICK_QUOTE });
 			const parts = cleanParts(reply && reply.parts);
-			const vw = num(reply && reply.vw);
-			const vh = num(reply && reply.vh);
 			const sx = num(reply && reply.scrollX) ?? 0;
 			const sy = num(reply && reply.scrollY) ?? 0;
 			const clip = capture && capture.page ? wholePageClip(probe || {}) : null;
-			// WHAT IS PAINTED decides (pixels.js): the window and the page from the top are captured with the layer (if it is on) hidden
-			const frames = await hidingLayer(pickTab && pickTab.wc === wc ? pickTab : null, async () => {
-				const view = await viewFrame(wc, vw, vh);
-				let page = null;
+			// WHAT IS PAINTED decides (pixels.js): the window and the page from the top are captured (the window twice, apart in time) once the layout has settled
+			const read = await readFrames(wc, pickTab && pickTab.wc === wc ? pickTab : null, clip);
 
-				if (clip) {
-					try {
-						const shot = await capture.page(wc, clip);
-
-						if (shot && shot.width > 0 && shot.height > 0 && shot.data && shot.data.length >= shot.width * shot.height * 4) page = { cssH: shot.cssH, cssW: shot.cssW, data: shot.data, height: shot.height, ox: 0, oy: 0, width: shot.width };
-					} catch {
-						page = null;
-					}
-				}
-
-				return { page, view };
-			});
+			if (read.changing || num(reply && reply.vw) !== read.metrics.vw || num(reply && reply.vh) !== read.metrics.vh || sx !== read.metrics.sx || sy !== read.metrics.sy) return { ok: false, reason: 'changing' };
+			const frames = read.sets;
 
 			if (!(await clearToRead(wc))) return { ok: false, reason: 'password' };
 			if (changed(wc, was)) return { ok: false, reason: 'changed' };
 			const who = tabIdentity(wc);
 
 			if (!who) return { ok: false, reason: 'address' };
-			const seen = verifyParts(parts, frames, { scrollX: sx, scrollY: sy });
+			const seen = verifyParts(parts, frames, { mask: read.mask, scrollX: sx, scrollY: sy });
 			const text = clean(seen.text, PICK_QUOTE);
 
 			if (!text.trim()) return { ok: false, reason: seen.unverified > 0 && seen.dropped === 0 ? 'unseen' : 'empty' };
-			const checkedHeight = frames.page ? Math.round(frames.page.cssH) : Math.round(vh || 0);
+			const checkedHeight = frames[0].page ? Math.round(frames[0].page.cssH) : Math.round(read.metrics.vh || 0);
 
-			return { ok: true, text, cut: seen.cut || Boolean(reply.cut) || Array.from(seen.text).length > PICK_QUOTE, partial: seen.unverified > 0, checkedHeight, title: who.title, url: who.url };
+			return { ok: true, text, cut: seen.cut || Boolean(reply.cut) || Array.from(seen.text).length > PICK_QUOTE, leftOut: seen.dropped + seen.unverified, partial: seen.unverified > 0, checkedHeight, title: who.title, url: who.url };
 		} catch {
 			return { ok: false, reason: 'failed' };
 		}

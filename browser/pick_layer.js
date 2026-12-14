@@ -664,7 +664,7 @@ function (action, arg) {
 		// the text runs of the page with the boxes of their lines: the desktop app keeps the ones that are really painted (browser/pixels.js)
 		var all = walkParts([document.body], { nodes: WHOLE_NODE_CAP });
 
-		return JSON.stringify({ cut: all.cut, parts: all.parts, scrollX: window.scrollX, scrollY: window.scrollY, vh: window.innerHeight, vw: window.innerWidth });
+		return JSON.stringify({ cut: all.cut, parts: all.parts, scrollX: Math.round(window.scrollX), scrollY: Math.round(window.scrollY), vh: window.innerHeight, vw: window.innerWidth });
 	}
 
 	// ------------------------------------------------------------------ the layer
@@ -768,11 +768,34 @@ function (action, arg) {
 		return JSON.stringify({ ok: true });
 	}
 
-	// the desktop app captures the page to see what is really painted: the layer hides itself for that (the page can see its host switch), then shows itself again
-	if (action === 'hide' || action === 'show') {
-		if (!S || !S.setHidden) return JSON.stringify({ ok: true });
+	// the layer's own drawing (outlines, hover box, grey frame, bubbles), in window pixels: the desktop app leaves it out of what it judges in a capture (the layer stays visible
+	// during a capture: a page must not be able to tell when one is taken)
+	if (action === 'art') {
+		var rects = [];
 
-		return S.setHidden(action === 'hide');
+		if (S && S.root) {
+			var items = S.root.querySelectorAll('.box, .b, .box.frame span');
+
+			for (var q = 0; q < items.length && q < 300; q++) {
+				var node = items[q];
+
+				if (node.style.display === 'none' || (node.parentNode && node.parentNode.style && node.parentNode.style.display === 'none')) continue;
+				var rc = node.getBoundingClientRect();
+
+				if (rc.width <= 0 || rc.height <= 0) continue;
+
+				if (node.className === 'b' || node.tagName === 'SPAN') {
+					rects.push({ b: rc.bottom + 2, l: rc.left - 2, r: rc.right + 2, t: rc.top - 2 }); // a bubble and the label of the frame outline: all of it
+				} else {
+					// an outline box: its border (the fill is one even tint and changes nothing) as four thin strips
+					var w = 4;
+
+					rects.push({ b: rc.top + w, l: rc.left - 2, r: rc.right + 2, t: rc.top - 2 }, { b: rc.bottom + 2, l: rc.left - 2, r: rc.right + 2, t: rc.bottom - w }, { b: rc.bottom, l: rc.left - 2, r: rc.left + w, t: rc.top }, { b: rc.bottom, l: rc.right - w, r: rc.right + 2, t: rc.top });
+				}
+			}
+		}
+
+		return JSON.stringify({ rects: rects });
 	}
 
 	if (action === 'drop') {
@@ -1185,7 +1208,7 @@ function (action, arg) {
 		say({
 			type: 'pick', id: id, add: Boolean(shift), heading: headingPath(blocks[0].els[0]),
 			blocks: words.map(function (w) { return { kind: w.kind, parts: w.parts, locator: w.loc }; }),
-			vh: window.innerHeight, vw: window.innerWidth
+			scrollX: Math.round(window.scrollX), scrollY: Math.round(window.scrollY), vh: window.innerHeight, vw: window.innerWidth
 		});
 	};
 
@@ -1247,8 +1270,6 @@ function (action, arg) {
 	}
 
 	var guard = new MutationObserver(function () {
-		if (st.capturing) return; // hidden on purpose for a capture
-
 		if (!host.isConnected) {
 			if (trouble('removed')) reshow();
 
@@ -1260,31 +1281,6 @@ function (action, arg) {
 		if (bad && trouble('removed')) reshow();
 	});
 
-	st.setHidden = function (on) {
-		if (on) {
-			st.capturing = true;
-			host.style.setProperty('visibility', 'hidden', 'important');
-
-			// two frames for the page to be painted without it (a timer too: a window that is not shown may not run frames)
-			return new Promise(function (done) {
-				var finished = false;
-				var fin = function () {
-					if (finished) return;
-					finished = true;
-					done(JSON.stringify({ ok: true }));
-				};
-
-				requestAnimationFrame(function () { requestAnimationFrame(fin); });
-				setTimeout(fin, 250);
-			});
-		}
-
-		force();
-		guard.takeRecords();
-		st.capturing = false;
-
-		return JSON.stringify({ ok: true });
-	};
 	guard.observe(document.documentElement, { childList: true });
 	guard.observe(host, { attributes: true, attributeFilter: ['style', 'popover', 'hidden', 'class'] });
 	st.cleanups.push(function () { guard.disconnect(); });

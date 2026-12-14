@@ -10,11 +10,12 @@ import { LABELS } from '#lib/utils/ask/place.ts';
 import { isWebAddress, type WebRefusal } from '#lib/utils/ask/web.ts';
 import { cpLength, cpSlice, sanitizePinText } from '#lib/utils/pins-block.ts';
 
-export type PickRefusal = WebRefusal | 'unseen';
+export type PickRefusal = WebRefusal | 'unseen' | 'changing';
 
 export const PICK_REFUSAL_TEXT: Record<PickRefusal, string> = {
 	address: 'Margin can only pick on a web page it opened, not this address.',
 	changed: 'The page changed, so picking stopped. Pick again.',
+	changing: 'The page was changing while it was being read, so nothing was taken. Try again.',
 	empty: 'There are no words there to pick.',
 	failed: 'The page did not answer. Try again.',
 	password: 'This page has a password box, so nothing was taken from it.',
@@ -28,6 +29,9 @@ export const PICK_COVERED_TEXT = 'Nothing readable is shown there (it is hidden 
 export const PICK_PARTIAL_TEXT = 'Only the part of this that is on the screen was checked, so the rest was left out.';
 
 /** Said when a whole page could only be checked down to some height. */
+/** Said when some pieces of a page were left out because they could not be shown to be readable. */
+export const leftOutText = (n: number) => `${n} ${n === 1 ? 'piece' : 'pieces'} of the page ${n === 1 ? 'was' : 'were'} left out: hidden, covered or not possible to check.`;
+
 export const wholePartialText = (px: number) => `Only the first ${px} px of the page were checked, so the rest was left out.`;
 
 /** Why pick mode ended, in one line. */
@@ -45,6 +49,8 @@ export type PickEndedWhy = keyof typeof PICK_ENDED_TEXT;
 export interface Picked {
 	/** the page was longer than what could be checked against what is painted: the rest is left out */
 	partial?: boolean;
+	/** how many pieces of the page could not be shown to be readable and were left out (hidden, covered or not checkable) */
+	leftOut?: number;
 	/** how far down the page (CSS px) was checked, for the whole page */
 	checkedHeight?: number;
 	text: string;
@@ -57,7 +63,7 @@ export interface Picked {
 
 export type PickedReply = { ok: true; picked: Picked } | { ok: false; reason: PickRefusal };
 
-const REASONS: readonly string[] = ['password', 'empty', 'address', 'failed', 'changed', 'unseen'];
+const REASONS: readonly string[] = ['password', 'empty', 'address', 'failed', 'changed', 'unseen', 'changing'];
 const isRefusal = (v: string): v is PickRefusal => REASONS.includes(v);
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const clean = (text: string, max: number) => cpSlice(sanitizePinText(text, max), max);
@@ -74,7 +80,7 @@ export function readPicked(reply: object): PickedReply {
 
 	if (!isWebAddress(r.url)) return { ok: false, reason: 'address' };
 
-	return { ok: true, picked: { cut: r.cut === true, partial: r.partial === true, ...(typeof r.checkedHeight === 'number' ? { checkedHeight: r.checkedHeight } : {}), heading: str(r.heading), kind: str(r.kind), text: r.text, title: str(r.title), url: r.url } };
+	return { ok: true, picked: { cut: r.cut === true, partial: r.partial === true, ...(typeof r.leftOut === 'number' ? { leftOut: r.leftOut } : {}), ...(typeof r.checkedHeight === 'number' ? { checkedHeight: r.checkedHeight } : {}), heading: str(r.heading), kind: str(r.kind), text: r.text, title: str(r.title), url: r.url } };
 }
 
 export type PickEvent =
@@ -82,7 +88,7 @@ export type PickEvent =
 	| { type: 'pending'; id: string; kind: string; preview: string; count: number; partial: boolean }
 	| { type: 'bubble' | 'changed' | 'drop'; id: string }
 	| { type: 'exit' | 'password' }
-	| { type: 'note'; note: 'covered' | 'unseen' }
+	| { type: 'note'; note: 'covered' | 'unseen' | 'changing' }
 	| { type: 'ended'; why: PickEndedWhy };
 
 const isWhy = (v: string): v is PickEndedWhy => v in PICK_ENDED_TEXT;
@@ -100,7 +106,7 @@ export function readPickEvent(reply: object): PickEvent {
 		case 'drop':
 			return id ? { id, type: r.type } : { type: 'idle' };
 		case 'note':
-			return r.note === 'covered' || r.note === 'unseen' ? { note: r.note, type: 'note' } : { type: 'idle' };
+			return r.note === 'covered' || r.note === 'unseen' || r.note === 'changing' ? { note: r.note, type: 'note' } : { type: 'idle' };
 		case 'exit':
 		case 'password':
 			return { type: r.type };

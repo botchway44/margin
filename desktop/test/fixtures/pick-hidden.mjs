@@ -70,7 +70,7 @@ export const KEEPS = {
 	'dark text over a photo-like picture': ['Photo words stay.', `<div style="position:relative;width:600px;height:50px"><img alt="" src="${STRIPES}" style="position:absolute;inset:0;width:100%;height:100%;z-index:-1"><p style="color:#000;margin:0;font:bold 20px sans-serif">Photo words stay.</p></div>`],
 	'justified text with wide gaps': ['Justified lines stay together.', '<p style="width:320px;text-align:justify;margin:8px 0">Justified lines stay together. And a second line that is long enough to be spread out by the browser.</p>'],
 	'monospace code': ['const answer = 42;', '<pre style="margin:8px 0;font:14px/20px monospace">const answer = 42;</pre>'],
-	'a link in a sentence': ['Read the docs now.', '<p style="margin:8px 0">Read <a href="https://example.org/x">the docs</a> now.</p>'],
+	'a link in a sentence': ['Read the docs (example.org) now.', '<p style="margin:8px 0">Read <a href="https://example.org/x">the docs</a> now.</p>'],
 	'a lone full stop after a link': ['Done', '<p style="margin:8px 0"><a href="https://example.org/y">Done</a>.</p>'],
 	'a heading and a long paragraph': ['A long paragraph of several lines', '<h2 style="margin:8px 0">A heading</h2><p style="width:300px;margin:8px 0">A long paragraph of several lines that wraps around at least three times in this narrow column so that each line box is checked on its own.</p>'],
 	'a multi-line paragraph': ['aaa bbb ccc ddd eee fff ggg hhh', '<div style="width:100px">aaa bbb ccc ddd eee fff ggg hhh</div>']

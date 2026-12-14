@@ -136,7 +136,7 @@ try {
 	const waitCards = (n) => page.waitForFunction((k) => document.querySelectorAll('[data-testid=ask-card]').length === k, n, { timeout: 15000 });
 	const noComment = () => page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-comment]').length === 0, null, { timeout: 5000 });
 	const mode = () => panel.getByTestId('ask-pick-bar').getAttribute('data-pick-mode');
-	const waitMode = (m) => page.waitForFunction((x) => document.querySelector('[data-testid=ask-pick-bar]')?.getAttribute('data-pick-mode') === x, m, { timeout: 8000 });
+	const waitMode = (m) => page.waitForFunction((x) => document.querySelector('[data-testid=ask-pick-bar]')?.getAttribute('data-pick-mode') === x, m, { timeout: 8000 }).catch(async (e) => { console.log('NOTE:', await page.evaluate(() => document.querySelector('[data-testid=ask-browser-note]')?.textContent ?? 'none')); throw e; });
 	const openAsk = async (row) => {
 		await panel.getByTestId('ask-browser').click();
 		await panel.getByTestId('ask-menu').waitFor({ timeout: 5000 });

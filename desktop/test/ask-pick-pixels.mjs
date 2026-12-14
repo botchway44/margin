@@ -86,7 +86,7 @@ try {
 		const r = await whole();
 
 		// a cover over the whole window hides the control line as well: then nothing may come out at all
-		const full = /position:fixed;inset:0|position:fixed;left:0;top:0;width:100%|showModal|showPopover|fixed;inset:0|outline-offset:-300px/.test(LEAKS[name]);
+		const full = /position:fixed;inset:0|position:fixed;left:0;top:0;width:100%|showModal|showPopover|fixed;inset:0|outline-offset:-300px|outline:300px solid #fff"><\/div>/.test(LEAKS[name]);
 		const okShape = full ? !norm(r.text).includes('SECRETX') && (r.ok === true || r.reason === 'empty') : r.ok === true && norm(r.text).includes('CONTROL line stays.');
 
 		check(`leak: ${name}: SECRETX never comes out${full ? '' : ' (and the control line does)'} [${r.ms} ms]`, okShape && !norm(r.text).includes('SECRETX'), JSON.stringify(r).slice(0, 200));

@@ -33,13 +33,14 @@ function rig({ password = false, probeFails = false, url, title, idleMs, flat = 
 		state.probes += 1;
 		if (state.probeFails) throw new Error('the page did not answer');
 
-		return { password: state.password };
+		return { height: 300, password: state.password, scale: 1, scrollX: 0, scrollY: 0, width: state.widthAt ? state.widthAt(state.probes) : 400 };
 	};
 	const pick = async (_wc, action, arg) => {
 		state.layerCalls.push({ action, arg });
-		if (action === 'hide' || action === 'show') state.order.push(action);
+		if (action === 'art') state.order.push('art');
+		if (action === 'art') return { rects: state.art ?? [] };
 		if (action === 'start') return { ok: true };
-		if (['stop', 'marks', 'drop', 'hover', 'click', 'escape', 'hide', 'show'].includes(action)) return { ok: true };
+		if (['stop', 'marks', 'drop', 'hover', 'click', 'escape'].includes(action)) return { ok: true };
 		if (action === 'whole') return state.whole ?? { cut: false, parts: [run('Heading'), { k: 'n' }, run('Some words')], scrollX: 0, scrollY: 0, vh: 300, vw: 400 };
 		if (action === 'next') return state.layer.length ? state.layer.shift() : { type: 'idle' };
 
@@ -55,8 +56,8 @@ function rig({ password = false, probeFails = false, url, title, idleMs, flat = 
 
 		return { data, height: 300, width: 400 };
 	};
-	const capture = noCapture ? null : { page: async () => { state.pageShots += 1; return { ...shot(), cssH: 300, cssW: 400 }; }, viewport: async () => shot() };
-	const ask = createAsk({ active: () => ({ hidden: false, wc }), capture, onShortcut() {}, onWords() {}, pick, pickIdleMs: idleMs, script });
+	const capture = noCapture ? null : { page: async () => { state.pageShots += 1; return { ...shot(), cssH: 300, cssW: 400 }; }, viewport: async () => (state.hang ? new Promise(() => {}) : shot()) };
+	const ask = createAsk({ active: () => ({ hidden: false, wc }), capture, onShortcut() {}, onWords() {}, pick, pickIdleMs: idleMs, script, timing: { capture: 60, gap: 0, settle: 0, settleCap: 300 } });
 
 	ask.track(wc);
 
@@ -415,26 +416,58 @@ test('the pending preview is the start of the words that will be sent', async ()
 });
 
 // ---- the final design: WHAT IS PAINTED decides (browser/pixels.js). The layer hides itself, the window is captured, the layer shows itself again.
-test('a pick: the layer is hidden before the capture and shown again after it', async () => {
+test('a pick: the layer stays visible (never hidden), its own drawing is read before and after the captures, and the window is captured twice', async () => {
 	const { ask, state } = rig();
 
 	await ask.pickStart();
 	state.layer.push(pickEvent());
 	await ask.pickNext();
-	assert.deepEqual(state.order, ['hide', 'capture', 'show']);
+	assert.deepEqual(state.order, ['art', 'capture', 'capture', 'art']);
+	assert.ok(!state.layerCalls.some((c) => c.action === 'hide' || c.action === 'show'), 'the layer was switched');
 });
 
-test('the layer is shown again even when the capture fails; then nothing is verified and nothing is picked', async () => {
+test('a capture that never returns does not hang the read: nothing is picked and the pending pick is taken back', async () => {
+	const { ask, state } = rig();
+
+	await ask.pickStart();
+	state.hang = true;
+	state.layer.push(pickEvent());
+	const out = await ask.pickNext();
+
+	assert.deepEqual(out, { type: 'note', note: 'unseen' });
+	assert.ok(state.layerCalls.some((c) => c.action === 'drop'));
+});
+
+test('a failed capture is not taken for a clean page: nothing is picked', async () => {
 	const { ask, state } = rig();
 
 	await ask.pickStart();
 	state.shotFails = true;
 	state.layer.push(pickEvent());
-	const out = await ask.pickNext();
+	assert.deepEqual(await ask.pickNext(), { type: 'note', note: 'unseen' });
+});
 
-	assert.deepEqual(state.order, ['hide', 'capture', 'show']);
-	assert.deepEqual(out, { type: 'note', note: 'unseen' });
-	assert.ok(state.layerCalls.some((c) => c.action === 'drop'), 'the pending pick was not taken back');
+test('the layer own drawing is left out: a box wholly under a bubble cannot be judged and is not picked', async () => {
+	const { ask, state } = rig();
+
+	await ask.pickStart();
+	state.art = [{ b: 40, l: 0, r: 400, t: 0 }];
+	state.layer.push(pickEvent());
+	assert.deepEqual(await ask.pickNext(), { type: 'note', note: 'unseen' });
+});
+
+test('the page changes size between the click and the read (or while it is read): nothing is picked, "changing" is said', async () => {
+	const { ask, state } = rig();
+
+	await ask.pickStart();
+	state.layer.push(pickEvent({ vw: 380 })); // the boxes were measured in another window size
+	assert.deepEqual(await ask.pickNext(), { type: 'note', note: 'changing' });
+	const later = rig();
+
+	await later.ask.pickStart();
+	later.state.widthAt = (n) => (n > 3 ? 420 : 400);
+	later.state.layer.push(pickEvent());
+	assert.deepEqual(await later.ask.pickNext(), { type: 'note', note: 'changing' });
 });
 
 test('a block whose region is flat in the capture is not picked: the words never leave the page, the pick is taken back', async () => {
@@ -488,12 +521,19 @@ test('whole page: the window and the page are captured with the layer off, and o
 	const out = await ask.pickWhole();
 
 	assert.equal(out.ok, true);
-	assert.deepEqual(state.order.slice(0, 2), ['hide', 'capture']);
-	assert.equal(state.order.at(-1), 'show');
+	assert.ok(state.order.includes('capture'));
+	assert.ok(!state.layerCalls.some((c) => c.action === 'hide'));
 	const flat = rig({ flat: true });
 	const none = await flat.ask.pickWhole();
 
 	assert.deepEqual(none, { ok: false, reason: 'empty' });
+});
+
+test('whole page: a page that keeps changing size is not read ("changing"), and the words are read only after the layout has settled', async () => {
+	const r = rig();
+
+	r.state.widthAt = (n) => 400 + n; // never the same twice
+	assert.deepEqual(await r.ask.pickWhole(), { ok: false, reason: 'changing' });
 });
 
 test('whole page: with no capture nothing is returned (fail closed), and a failed capture is not taken for a clean page', async () => {

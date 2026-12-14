@@ -353,7 +353,7 @@
 					typed = card.comment;
 				} else if (pending?.id === ev.id) commenting = null;
 			} else if (ev.type === 'changed') askStore.markStale(ev.id);
-			else if (ev.type === 'note') askNote = ev.note === 'unseen' ? PICK_REFUSAL_TEXT.unseen : PICK_COVERED_TEXT;
+			else if (ev.type === 'note') askNote = ev.note === 'unseen' ? PICK_REFUSAL_TEXT.unseen : ev.note === 'changing' ? PICK_REFUSAL_TEXT.changing : PICK_COVERED_TEXT;
 			else if (ev.type === 'password') {
 				endPicking();
 				markNotice = LOCKED_TEXT;
