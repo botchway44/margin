@@ -68,6 +68,9 @@
 	let tooMuch = $state(false);
 	// the page the canvas and text layer on screen really show (0 while a page is being drawn): what a selection or a box names comes from here, never from `page`
 	let drawnPage = $state(0);
+	// pages found to hold more text runs than the cap (per open document): a zoom or a resize does not read them all again just to count them
+	let floodedPages: number[] = [];
+	let floodedDoc: PDFDocumentProxy | null = null;
 	// the one PDF this viewer has: closed with the viewer, and before a Retry opens another
 	const slot = createRealPdfSlot();
 	let gone = false;
@@ -251,13 +254,24 @@
 			textLayer.style.setProperty('--total-scale-factor', String(viewport.scale));
 
 			// the runs are counted first: a page of tens of thousands would build as many elements on every zoom, so past the cap there is no text layer
-			const content = await p.getTextContent();
+			if (floodedDoc !== d) {
+				floodedDoc = d;
+				floodedPages = [];
+			}
 
-			if (stale) return;
+			let content: Awaited<ReturnType<typeof p.getTextContent>> | null = null;
 
-			tooMuch = !textLayerAllowed(content.items.length);
+			if (!floodedPages.includes(n)) {
+				content = await p.getTextContent();
 
-			if (!tooMuch) await new pdfjs.TextLayer({ container: textLayer, textContentSource: content, viewport }).render();
+				if (stale) return;
+
+				if (!textLayerAllowed(content.items.length)) floodedPages.push(n);
+			}
+
+			tooMuch = content === null || !textLayerAllowed(content.items.length);
+
+			if (content !== null && !tooMuch) await new pdfjs.TextLayer({ container: textLayer, textContentSource: content, viewport }).render();
 
 			if (!stale) {
 				noText = tooMuch || !(textLayer.textContent ?? '').trim();

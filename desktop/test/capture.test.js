@@ -159,3 +159,40 @@ test('only one capture is in flight for a window: a second asked at once is refu
 	release();
 	assert.equal((await third).ok, true);
 });
+
+test('a zoom or a resize while the picture is being taken drops it, so it is never of another place than was measured (C-365)', async () => {
+	const win = windowOf([1000, 700], 1);
+	const real = win.webContents.capturePage;
+
+	win.webContents.capturePage = async (rect) => {
+		const out = await real(rect);
+
+		win.webContents.getZoomFactor = () => 1.5; // View > Zoom In while the picture was being made
+
+		return out;
+	};
+
+	const capture = createCapture(() => win);
+	const got = await capture.panel(fromMain(win), { x: 10, y: 10, width: 200, height: 200 });
+
+	assert.equal(got.ok, false);
+	assert.ok(!('url' in got), 'no picture is given');
+
+	const steady = windowOf([1000, 700], 1.5);
+
+	assert.equal((await createCapture(() => steady).panel(fromMain(steady), { x: 10, y: 10, width: 200, height: 200 })).ok, true);
+
+	const resized = windowOf([1000, 700], 1);
+	const realCapture = resized.webContents.capturePage;
+	let size = [1000, 700];
+
+	resized.getContentSize = () => size;
+	resized.webContents.capturePage = async (rect) => {
+		const out = await realCapture(rect);
+
+		size = [900, 700];
+
+		return out;
+	};
+	assert.equal((await createCapture(() => resized).panel(fromMain(resized), { x: 10, y: 10, width: 200, height: 200 })).ok, false);
+});

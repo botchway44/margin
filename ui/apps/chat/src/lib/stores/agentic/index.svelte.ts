@@ -707,7 +707,7 @@ class AgenticStore {
 			if (toolName === BuiltInTool.SERVER_GET_INFO) return executeBrowserInfoTool();
 
 			if (toolName === BuiltInTool.BROWSER_SEARCH_CHATS) {
-				return SearchChatsService.executeTool(args, conversationId);
+				return SearchChatsService.executeTool(args, conversationId, signal);
 			}
 
 			if (toolName === BuiltInTool.BROWSER_READ_MEDIA) {

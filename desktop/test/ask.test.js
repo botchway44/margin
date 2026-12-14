@@ -87,6 +87,21 @@ test('a page that cannot answer gives a calm failure, not a throw', async () => 
 	assert.equal(out.reason, 'failed');
 });
 
+test('the pin item runs the same password probe and refuses on a password page (C-362)', async () => {
+	const t = tab();
+	const { ask } = make(t);
+	const words = await ask.pinWords(t.wc, { selectionText: 'a few words' });
+
+	assert.deepEqual(words, { text: 'a few words', title: 'Quarterly report', url: 'https://example.test/report' });
+	assert.deepEqual(t.calls, ['probe']);
+
+	const locked = tab({ password: true });
+
+	assert.equal(await make(locked).ask.pinWords(locked.wc, { selectionText: 'secret' }), null);
+	assert.equal(await make(tab({ fail: true })).ask.pinWords(tab({ fail: true }).wc, { selectionText: 'w' }), null, 'a page that does not answer gives nothing');
+	assert.equal(await make(tab()).ask.pinWords(tab().wc, { selectionText: '   ' }), null);
+});
+
 test('the right-click item uses the browser process copy of the selection, checks only the password probe, and refuses on a password page', async () => {
 	const t = tab({ selection: 'the page says this, a lie' });
 	const { ask } = make(t);
@@ -305,5 +320,99 @@ test('round 2: a whole-page picture is also capped in DEVICE pixels (36 megapixe
 
 	assert.deepEqual(small, { cut: false, height: 3000, width: 800 });
 	assert.ok(wholePageClip({ height: 600, pageHeight: 6000, pageWidth: 6000, scale: 'x', width: 800 }).height <= 6000, 'a lying scale is treated as 1');
-	assert.ok(wholePageClip({ height: 600, pageHeight: 6000, pageWidth: 6000, scale: 1e9, width: 800 }).width * 8 <= 6000 * 8);
+	// above 8 the picture is refused, not drawn as if the scale were 8 (the 36 MP and 16,384 caps are only true at the REAL scale) (C-362)
+	assert.equal(wholePageClip({ height: 600, pageHeight: 6000, pageWidth: 6000, scale: 1e9, width: 800 }), null);
+	assert.equal(wholePageClip({ height: 600, pageHeight: 6000, pageWidth: 6000, scale: 8.01, width: 800 }), null);
+	const eight = wholePageClip({ height: 600, pageHeight: 6000, pageWidth: 6000, scale: 8, width: 800 });
+
+	assert.ok(eight.width * 8 <= 16384 && eight.width * eight.height * 64 <= 36_000_000);
+});
+
+// ---- frames of another origin (C-362): Electron 38 has no isolated world per frame, so the probe runs in the frame's own world: best effort, and said so in SECURITY.md
+
+/** a tab whose main page answers `main`, with frames: [{ url, answer }] where answer() is what the frame's own probe gives */
+function framed(main, frames, mainUrl = 'https://example.test/report') {
+	const ran = [];
+	const subs = frames.map((f) => ({ url: f.url, executeJavaScript: async (code) => { ran.push({ url: f.url, code }); return f.answer(); } }));
+	const top = { url: mainUrl, framesInSubtree: [] };
+
+	top.framesInSubtree = [top, ...subs];
+
+	return { ran, wc: { executeJavaScriptInIsolatedWorld: async () => main(), getURL: () => mainUrl, isDestroyed: () => false, mainFrame: top } };
+}
+
+test('a password box in a frame of ANOTHER origin locks the page: probe, selection and context all say password (C-362)', async () => {
+	const { createAskScript } = require('../browser/ask');
+	const t = framed(() => JSON.stringify({ password: false, text: 'words', marks: [] }), [{ answer: () => true, url: 'https://login.other.test/form' }]);
+	const run = createAskScript('function (a) { return a; }');
+
+	assert.equal((await run(t.wc, 'probe')).password, true);
+	assert.deepEqual(await run(t.wc, 'selection'), { password: true, text: '' });
+	assert.equal((await run(t.wc, 'context', { marks: [] })).password, true);
+	assert.equal(t.ran.length, 3, 'each route looked into the frame');
+});
+
+test('frames of the same origin are not asked again, a frame with no box leaves the page open, and a frame that does not answer in time is skipped (C-362)', async () => {
+	const { createAskScript } = require('../browser/ask');
+	const t = framed(() => JSON.stringify({ password: false }), [
+		{ answer: () => true, url: 'https://example.test/inner' },
+		{ answer: () => false, url: 'https://ads.other.test/x' },
+		{ answer: () => new Promise(() => {}), url: 'https://slow.other.test/x' }
+	]);
+	const out = await createAskScript('function () {}', { frameTimeout: 40 })(t.wc, 'probe');
+
+	assert.equal(out.password, false);
+	assert.deepEqual(t.ran.map((r) => r.url).sort(), ['https://ads.other.test/x', 'https://slow.other.test/x']);
+});
+
+test('the frame probe is read-only: it only runs the page script probe action', async () => {
+	const { createAskScript } = require('../browser/ask');
+	const t = framed(() => JSON.stringify({ password: false }), [{ answer: () => false, url: 'https://other.test/' }]);
+
+	await createAskScript('function (a) { return a; }')(t.wc, 'context', { marks: [{ id: '1', kind: 'point', x: 1, y: 1 }] });
+	assert.equal(t.ran.length, 1);
+	assert.ok(t.ran.every((r) => r.code.includes('"probe"') && !r.code.includes('marks')), 'a frame is never given the marks or asked for words');
+});
+
+test('a frame that answers with anything but the boolean true is never parsed and never locks or slows the page (C-362 review)', async () => {
+	const { createAskScript } = require('../browser/ask');
+	const huge = 'x'.repeat(300_000_000);
+	const real = JSON.parse;
+	let parsedBig = false;
+
+	JSON.parse = (v, ...r) => { if (typeof v === 'string' && v.length > 1_000_000) parsedBig = true; return real(v, ...r); };
+
+	try {
+		for (const answer of [() => huge, () => ({ password: true }), () => undefined, () => '{"password":true}', () => 1]) {
+			const t = framed(() => JSON.stringify({ password: false }), [{ answer, url: 'https://hostile.other.test/' }]);
+			const started = Date.now();
+			const out = await createAskScript('function () {}')(t.wc, 'probe');
+
+			assert.equal(out.password, false);
+			assert.ok(Date.now() - started < 500);
+		}
+	} finally {
+		JSON.parse = real;
+	}
+
+	assert.equal(parsedBig, false, 'the main process parsed a frame reply');
+});
+
+test('the frame probe code builds the boolean inside the frame', async () => {
+	const { createAskScript } = require('../browser/ask');
+	const t = framed(() => JSON.stringify({ password: false }), [{ answer: () => false, url: 'https://other.test/' }]);
+
+	await createAskScript('function (a) { return a; }')(t.wc, 'probe');
+	assert.match(t.ran[0].code, /password\s*===\s*true/);
+});
+
+test('one probe serves the Ask item and the Pin item of a right-click (C-362 review)', async () => {
+	const t = tab({ selection: 'x' });
+	const { ask } = make(t);
+	const clear = await ask.clearToRead(t.wc);
+
+	assert.equal(clear, true);
+	assert.ok(await ask.menuWords(t.wc, { frame: { parent: null }, selectionText: 'w' }, clear));
+	assert.ok(await ask.pinWords(t.wc, { selectionText: 'w' }, clear));
+	assert.deepEqual(t.calls, ['probe']);
 });

@@ -53,6 +53,49 @@ describe('what a browser reads is judged, not the raw text', () => {
 	});
 });
 
+describe('attribute NAMES are an allow-list (C-355)', () => {
+	it.each([
+		['a name nobody defined', wrap('<rect width="5" height="5" fooBar="x"/>')],
+		['a name the browser might give a meaning later', wrap('<rect width="5" height="5" formaction="x"/>')],
+		['xml:base, which would move every relative address', `<svg ${NS} width="10" height="10" xml:base="https://x.test/"/>`],
+		['a namespaced attribute from a namespace that is not an editor\'s', `<svg ${NS} xmlns:q="urn:q" width="10" height="10"><rect width="5" height="5" q:fill="red"/></svg>`],
+		['an attribute with an editor-looking prefix on a namespace that is not the editor\'s', `<svg ${NS} xmlns:inkscape="urn:fake" width="10" height="10"><rect width="5" height="5" inkscape:zoom="1"/></svg>`],
+		['an attribute that only looks like data-', wrap('<rect width="5" height="5" data="x"/>')],
+		['a srcset', wrap('<rect width="5" height="5" srcset="x"/>')]
+	])('refuses %s', (_name, svg) => {
+		expect(check(svg)).toEqual(unsafe);
+	});
+
+	it('the usual attributes of a drawing, an Illustrator export and an Inkscape file still open', () => {
+		const ok = (svg: string) => expect(check(svg)).toMatchObject({ ok: true });
+
+		ok(`<svg ${NS} ${XLINK} version="1.1" id="Layer_1" x="0px" y="0px" viewBox="0 0 20 20" style="enable-background:new 0 0 20 20;" xml:space="preserve" width="20" height="20" preserveAspectRatio="xMidYMid meet"><g id="a" data-name="Group 1" aria-label="x" role="img"><rect x="1" y="1" width="5" height="5" rx="1" fill="#f00" fill-opacity="0.5" stroke="#000" stroke-width="1" stroke-dasharray="1 2" opacity="0.5" clip-path="url(#c)" filter="url(#f)" mix-blend-mode="multiply"/><text x="1" y="9" font-family="Arial" font-size="4" font-weight="bold" text-anchor="start" xml:space="preserve">hi</text><use xlink:href="#a" href="#a" transform="rotate(5)"/></g><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" gradientTransform="scale(2)" x1="0" x2="1" spreadMethod="pad"><stop offset="0" stop-color="#fff" stop-opacity="1"/></linearGradient><clipPath id="c" clipPathUnits="userSpaceOnUse"><rect width="1" height="1"/></clipPath><filter id="f" x="0" width="1"><feGaussianBlur in="SourceGraphic" stdDeviation="2" result="b"/><feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter></defs></svg>`);
+		ok(`<svg ${NS} xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="20" height="20" inkscape:version="1.2" sodipodi:docname="a.svg"><g inkscape:groupmode="layer" inkscape:label="L"><path d="M0 0h10v10z" sodipodi:nodetypes="ccc"/></g></svg>`);
+	});
+});
+
+describe('more editors still open (review of #751)', () => {
+	const ok = (svg: string) => expect(check(svg)).toMatchObject({ ok: true });
+
+	it('Affinity Designer (serif:id on groups), Sketch (sketch:type) and mask-type="alpha"', () => {
+		ok(`<svg ${NS} xmlns:serif="http://www.serif.com/" width="20" height="20"><g serif:id="Layer 1"><rect width="5" height="5"/></g></svg>`);
+		ok(`<svg ${NS} xmlns:sketch="http://www.bohemiancoding.com/sketch/ns" width="20" height="20"><g sketch:type="MSPage"><rect width="5" height="5"/></g></svg>`);
+		ok(wrap('<mask id="m" mask-type="alpha"><rect width="5" height="5"/></mask>'));
+	});
+
+	it('a made-up namespace is still refused, and a serif: handler still is', () => {
+		expect(check(`<svg ${NS} xmlns:q="http://example.test/q" width="10" height="10"><g q:id="a"/></svg>`)).toEqual(unsafe);
+		expect(check(`<svg ${NS} xmlns:serif="http://www.serif.com/" width="10" height="10"><g serif:onload="x"/></svg>`)).toEqual(unsafe);
+	});
+
+	it('a huge viewBox with no width is refused by the pixel cap downstream (confirmed)', () => {
+		const out = check(`<svg ${NS} viewBox="0 0 1e30 1e30"/>`);
+
+		// the size checks downstream (checkPicture) refuse it with the pixel sentence
+		expect(out).toEqual({ ok: false, reason: 'too-many-pixels' });
+	});
+});
+
 describe('the SVGs people really have still open', () => {
 	const ok = (svg: string) => expect(check(svg)).toMatchObject({ ok: true });
 

@@ -24,7 +24,7 @@
 <button
 	style:top="{top}px"
 	aria-label="Comment on selected thing {n} of {of}"
-	class="pointer-events-auto absolute right-1 flex size-7 items-center justify-center rounded-full border border-background bg-ask-mark text-caption font-semibold text-white before:absolute before:-inset-2 before:content-[''] {quiet ? 'invisible' : ''}"
+	class="pointer-events-auto absolute right-1 flex size-7 items-center justify-center rounded-full border border-background bg-ask-bubble text-caption font-semibold text-white before:absolute before:-inset-2 before:content-[''] {quiet ? 'invisible' : ''}"
 	data-bubble-n={n}
 	data-bubble-of={id}
 	data-testid="ask-bubble"

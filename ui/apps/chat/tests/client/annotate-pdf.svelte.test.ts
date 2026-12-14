@@ -1,7 +1,8 @@
-import { openPdf } from '#lib/utils/annotate/pdf-surface.ts';
-import type { Mark } from '#lib/utils/annotate/model.ts';
-import { describe, expect, it } from 'vitest';
 import pdfUrl from '../stories/fixtures/assets/example.pdf?url';
+import { blankPdf } from './components/pdf-blank.ts';
+import type { Mark } from '#lib/utils/annotate/model.ts';
+import { openPdf } from '#lib/utils/annotate/pdf-surface.ts';
+import { describe, expect, it } from 'vitest';
 
 const titleBox = (page: number): Mark => ({
 	a: { x: 220 / 612, y: 1 - 690 / 792 },
@@ -37,4 +38,21 @@ describe('a PDF as a Mark up surface (real pdf.js, real canvas)', () => {
 		await openPdf(bytes, 108);
 		expect(bytes.byteLength).toBeGreaterThan(0);
 	});
+
+	it('lets the document go when closed (C-355)', async () => {
+		const source = await openPdf(await blankPdf(2).arrayBuffer(), 72);
+
+		await source.render(1);
+		source.close?.();
+
+		await expect(source.render(2)).rejects.toBeDefined();
+	});
+
+	it('draws a page that would be over the pixel cap smaller, not as a canvas the browser cannot make (C-355)', async () => {
+		const source = await openPdf(await blankPdf(1, 14_400).arrayBuffer(), 108);
+		const page = await source.render(1);
+
+		expect(page.width * page.height).toBeLessThanOrEqual(36_000_000);
+		expect(page.width).toBeGreaterThan(1000);
+	}, 60_000);
 });

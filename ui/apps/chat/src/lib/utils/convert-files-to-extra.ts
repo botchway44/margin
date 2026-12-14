@@ -1,4 +1,4 @@
-import { clampPdfDpi } from './pdf-dpi';
+import { clampPdfDpi, pdfPagesCappedSentence } from './pdf-dpi';
 import { convertPDFToImage, convertPDFToText } from './pdf-processing';
 import { isSvgMimeType, svgBase64UrlToPngDataURL } from './svg-to-png';
 import { isLikelyTextFile, readFileAsText } from './text-files';
@@ -153,13 +153,17 @@ export async function parseFilesToMessageExtras(
 				if (shouldProcessAsImages) {
 					// Process PDF as images (only for vision models)
 					try {
-						const images = await convertPDFToImage(file.file, clampPdfDpi(currentConfig.pdfDpi));
+						let capped = '';
+
+						const images = await convertPDFToImage(file.file, clampPdfDpi(currentConfig.pdfDpi), {
+							onCapped: (total, shown) => (capped = ` ${pdfPagesCappedSentence(total, shown)}`)
+						});
 						// kept for the preview's Text view; the model only receives the images
 						const content = file.textContent ?? (await convertPDFToText(file.file).catch(() => ''));
 
 						// Show success toast for PDF image processing
 						toast.success(
-							`PDF "${file.name}" processed as ${images.length} images for vision model.`,
+							`PDF "${file.name}" processed as ${images.length} images for vision model.${capped}`,
 							{
 								duration: 3000
 							}

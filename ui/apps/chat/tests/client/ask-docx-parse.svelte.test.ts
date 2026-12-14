@@ -255,6 +255,16 @@ describe('tables with a flood of cells (review of #739)', () => {
 		expect(performance.now() - started).toBeLessThan(1500);
 	});
 
+	it('the element cap counts OPENING tags only: a very long real document is shown cut, not refused as too big (C-360)', () => {
+		// 80,000 paragraphs = 320,000 elements but 640,000 "<" characters; closing tags, comments and processing instructions are not elements
+		const started = performance.now();
+		const doc = parsed(docx(`<!-- c -->${p('a').repeat(80_000)}`));
+
+		expect(doc.cut).toBe(true);
+		expect(doc.paragraphs.length).toBe(ASK_DOCX.MAX_PARAGRAPHS);
+		expect(performance.now() - started).toBeLessThan(4000);
+	});
+
 	it('keep at most 64 columns, drop empty cells at the end of a row and rows with nothing in them', () => {
 		const row = (n: number) => `<w:tr><w:tc>${p('a')}</w:tc>${cells(n)}</w:tr>`;
 		const doc = parsed(docx(`<w:tbl>${row(100)}<w:tr>${cells(3)}</w:tr>${row(0)}</w:tbl>`));

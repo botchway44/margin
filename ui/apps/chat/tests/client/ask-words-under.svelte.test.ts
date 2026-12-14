@@ -60,3 +60,64 @@ describe('wordsUnder', () => {
 		expect(window.getSelection()?.toString()).toBe('');
 	});
 });
+
+describe('wordsUnder in a table (C-365)', () => {
+	// a 3 x 3 table, cells 100 x 40 px from the top left of the root, each cell one paragraph: "r1c1" ... "r3c3"
+	function table(): void {
+		pre.remove();
+
+		const part = document.createElement('div');
+
+		part.setAttribute('data-ask-part', 'plan.docx');
+		part.setAttribute('data-ask-from', 'docx');
+		part.setAttribute('data-ask-title', 'plan.docx');
+		part.style.cssText = 'font:16px/20px monospace';
+
+		const t = document.createElement('table');
+
+		t.style.cssText = 'border-collapse:collapse;table-layout:fixed;width:300px';
+
+		for (let r = 1; r <= 3; r++) {
+			const tr = t.insertRow();
+
+			for (let c = 1; c <= 3; c++) {
+				const td = tr.insertCell();
+
+				td.style.cssText = 'width:100px;height:40px;padding:0;vertical-align:top';
+
+				const p = document.createElement('p');
+
+				p.style.margin = '0';
+				p.setAttribute('data-para', String((r - 1) * 3 + c));
+				p.textContent = `r${r}c${c}`;
+				td.append(p);
+			}
+		}
+
+		part.append(t);
+		root.append(part);
+	}
+
+	it('a narrow tall box over the third column gives the third column, not every cell between the two corners in page order', () => {
+		table();
+
+		// the box: x 210..290 of 300, y 5..75 of 200 (rows 1 and 2, third column)
+		const found = wordsUnder({ h: 0.35, w: 0.27, x: 0.7, y: 0.03 }, region(), null);
+
+		expect(found?.quoted).toContain('r1c3');
+		expect(found?.quoted).toContain('r2c3');
+		expect(found?.quoted).not.toContain('r2c1');
+		expect(found?.quoted).not.toContain('r2c2');
+		expect(found?.quoted).not.toContain('r3c3');
+	});
+
+	it('a box inside one cell is still the words of that cell only', () => {
+		table();
+
+		const found = wordsUnder({ h: 0.1, w: 0.2, x: 0.35, y: 0.03 }, region(), null);
+
+		expect(found?.quoted).toContain('r1c2');
+		expect(found?.quoted).not.toContain('r1c1');
+		expect(found?.quoted).not.toContain('r1c3');
+	});
+});
