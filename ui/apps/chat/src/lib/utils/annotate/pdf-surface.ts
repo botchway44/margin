@@ -2,7 +2,7 @@
 import { type Surface, type Loaded, type PagedSource } from '#lib/stores/annotate.svelte.ts';
 import { type Mark } from '#lib/utils/annotate/model.ts';
 import { type PdfTextItem, textUnderMark } from '#lib/utils/annotate/pdf-page.ts';
-import { pdfDpiToScale } from '#lib/utils/pdf-dpi.ts';
+import { cappedPdfScale, pdfDpiToScale } from '#lib/utils/pdf-dpi.ts';
 import { hardenedPdfOptions } from '#lib/utils/pdf-options.ts';
 import { loadPdfjs } from '#lib/utils/pdf-processing.ts';
 
@@ -18,6 +18,7 @@ export async function bytesFromUrl(url: string): Promise<ArrayBuffer> {
 export async function openPdf(bytes: ArrayBuffer, dpi: number): Promise<PagedSource> {
 	const pdfjs = await loadPdfjs();
 	const doc = await pdfjs.getDocument(hardenedPdfOptions(bytes)).promise;
+	let closed = false;
 	const texts = new Map<number, Promise<{ items: PdfTextItem[]; width: number; height: number }>>();
 
 	const text = (n: number) => {
@@ -43,10 +44,18 @@ export async function openPdf(bytes: ArrayBuffer, dpi: number): Promise<PagedSou
 	};
 
 	return {
+		close: () => {
+			closed = true;
+			void doc.destroy();
+		},
 		count: doc.numPages,
 		render: async (n): Promise<Loaded> => {
+			if (closed) throw new Error('This PDF was closed.');
+
 			const page = await doc.getPage(n);
-			const viewport = page.getViewport({ scale: pdfDpiToScale(dpi) });
+			// a huge page at a high dpi is drawn smaller, never asked of the browser as a canvas it cannot make
+			const one = page.getViewport({ scale: 1 });
+			const viewport = page.getViewport({ scale: cappedPdfScale(pdfDpiToScale(dpi), one.width, one.height) });
 			const canvas = document.createElement('canvas');
 
 			canvas.width = Math.round(viewport.width);
@@ -92,6 +101,12 @@ export function pdfSurface(input: PdfSurfaceInput): Surface {
 	return {
 		key: `pdf:${input.key}`,
 		kind: 'pdf',
+		close: () => {
+			const was = opened;
+
+			opened = undefined;
+			void was?.then((s) => s.close?.()).catch(() => undefined);
+		},
 		kindLabel: input.kindLabel,
 		load: async () => (await open()).render(input.startPage ?? 1),
 		openPages: open,

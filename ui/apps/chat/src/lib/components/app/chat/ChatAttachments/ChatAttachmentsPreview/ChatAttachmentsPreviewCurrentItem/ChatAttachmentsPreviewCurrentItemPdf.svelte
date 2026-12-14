@@ -11,7 +11,7 @@
 	import { convertPDFToImage, convertPDFToText } from '#lib/utils/browser-only.ts';
 	import { getLanguageFromFilename } from '#lib/utils/index.ts';
 	import { pdfSurface } from '#lib/utils/annotate/pdf-surface.ts';
-	import { clampPdfDpi } from '#lib/utils/pdf-dpi.ts';
+	import { clampPdfDpi, pdfPagesCappedSentence } from '#lib/utils/pdf-dpi.ts';
 
 	interface Props {
 		currentItem: ChatAttachmentDisplayItem | null;
@@ -27,6 +27,7 @@
 	let pdfViewMode = $state<PdfViewMode>(PdfViewMode.PAGES);
 	let pdfImages = $state<string[]>([]);
 	let pdfImagesLoading = $state(false);
+	let pdfImagesCapped = $state('');
 	// DPI the last fresh render (or failed attempt) used; stored attachment images are shown as-is
 	let pdfImagesDpi = $state<number | null>(null);
 	// a failure stays on screen: the effect does not retry while an error is set at the current DPI
@@ -123,7 +124,10 @@
 				throw new Error('No PDF file available for conversion');
 			}
 
-			pdfImages = await convertPDFToImage(file, dpi);
+			pdfImagesCapped = '';
+			pdfImages = await convertPDFToImage(file, dpi, {
+				onCapped: (total, shown) => (pdfImagesCapped = pdfPagesCappedSentence(total, shown))
+			});
 		} catch (error) {
 			pdfImagesError = error instanceof Error ? error.message : 'Failed to load PDF images';
 		} finally {
@@ -266,6 +270,10 @@
 
 		<div class="h-4"></div>
 	{/each}
+
+	{#if pdfImagesCapped}
+		<p class="mb-2 text-body-sm text-white/50" data-testid="pdf-pages-capped">{pdfImagesCapped}</p>
+	{/if}
 {:else}
 	{@render status('No PDF pages available')}
 {/if}
