@@ -6,7 +6,7 @@
 import { addAskItem } from '#lib/services/ask.service.ts';
 import { askStore } from '#lib/stores/ask.svelte.ts';
 import type { BrowserBridge } from '#lib/utils/annotate/browser-surface.ts';
-import { itemFromPick, itemFromWholePage, PICK_REFUSAL_TEXT, type PickRefusal, readPicked, wholePartialText } from '#lib/utils/ask/pick.ts';
+import { itemFromPick, itemFromWholePage, leftOutText, PICK_REFUSAL_TEXT, type PickRefusal, readPicked, wholePartialText } from '#lib/utils/ask/pick.ts';
 import { toast } from 'svelte-sonner';
 
 export type PickOutcome = 'added' | 'not-added' | PickRefusal;
