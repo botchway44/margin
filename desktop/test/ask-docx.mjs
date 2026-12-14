@@ -152,8 +152,15 @@ try {
 		await commentOn('are these right');
 		check(`${width}: card 1 reads "plan.docx · paragraphs 4-5" and holds both lines (${(await labels())[0]})`, (await labels())[0] === 'plan.docx · paragraphs 4-5' && /Rent: 1,240\.00/.test((await lines())[0]) && (await page.getByTestId('ask-card-commented').count()) === 1);
 		await page.waitForTimeout(300);
-		const mark = await page.evaluate(() => ({ badge: document.querySelector('[data-para="5"]')?.getAttribute('data-badge'), other: [...document.querySelectorAll('[data-badge]')].length, ranges: CSS.highlights.get('ask-mark')?.size ?? 0 }));
-		check(`${width}: the words keep number 1: a badge on paragraph 5 where they end (only there) and a tint over them`, mark.badge === '1' && mark.other === 1 && mark.ranges === 1);
+		const mark = await page.evaluate(() => {
+			const a = document.querySelector('[data-para="4"]').getBoundingClientRect();
+			const para = { top: a.top, bottom: document.querySelector('[data-para="5"]').getBoundingClientRect().bottom };
+			const boxes = [...document.querySelectorAll('[data-testid=ask-mark]')];
+			const on5 = boxes.filter((e) => { const r = e.getBoundingClientRect(); return r.top < para.bottom && r.bottom > para.top; });
+
+			return { badge: document.querySelector('[data-testid=ask-bubble]')?.getAttribute('data-bubble-n'), bubbles: document.querySelectorAll('[data-testid=ask-bubble]').length, other: boxes.length - on5.length, ranges: on5.length, dashed: on5.every((e) => getComputedStyle(e).borderTopStyle === 'dashed') };
+		});
+		check(`${width}: the words keep number 1: bubble 1 and dashed boxes on paragraphs 4-5 (only there)`, mark.badge === '1' && mark.bubbles === 1 && mark.other === 0 && mark.ranges >= 2 && mark.dashed);
 		if (width === 1440) await page.screenshot({ path: path.join(SHOTS, `ask-docx-${width}-words.png`) });
 
 		// ---- card 2: one paragraph, keyboard alone (Tab to the page, Down, Down, Enter)
@@ -218,7 +225,7 @@ try {
 		check(`${width}: the block names the places in order: paragraphs 4-5 under "Budget", paragraph 2 under "Plan", paragraphs 1-7 (${heads.map((h) => h.replace(/^.*\), /, '')).join(' | ')})`, heads.length === 3 && /paragraphs 4-5 under "Budget"/.test(heads[0]) && /paragraph 2 under "Plan"/.test(heads[1]) && /paragraphs 1-7/.test(heads[2]) && heads.every((h) => /From "plan\.docx" \(a file in Margin\)/.test(h)));
 		check(`${width}: the quoted words are inside the fence, each line behind "| ", and the comment is outside it`, fenced.includes('| Rent: 1,240.00') && fenced.includes('| Utilities: 310.50') && fenced.includes('| This is the introduction.') && fenced.every((l) => l.startsWith('| ')) && blockLines.includes('My comment on [1]: are these right'));
 		await page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-list]').length === 0, null, { timeout: 10000 });
-		check(`${width}: the markers are gone once sent (nothing is sent twice)`, (await page.locator('[data-badge]').count()) === 0);
+		check(`${width}: the markers are gone once sent (nothing is sent twice)`, (await page.getByTestId('ask-mark').count()) === 0 && (await page.getByTestId('ask-bubble').count()) === 0);
 	}
 
 	// ---- the hostile file

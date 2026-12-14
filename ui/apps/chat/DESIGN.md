@@ -108,6 +108,9 @@ colors:
   line-warning-soft: 'color-mix(in oklab, {colors.fill-warning} 34%, {colors.line-default})'
   line-danger-soft: 'color-mix(in oklab, {colors.fill-danger} 34%, {colors.line-default})'
   line-info-soft: 'color-mix(in oklab, {colors.fill-info} 34%, {colors.line-default})'
+  ask-mark: '{colors.blue-550}'
+  ask-mark-fill: 'color-mix(in oklab, {colors.ask-mark} 12%, transparent)'
+  ask-mark-hot-fill: 'color-mix(in oklab, {colors.ask-mark} 22%, transparent)'
   edge-rest: '{colors.cool-gray-200}'
   edge-focus: '{colors.cool-gray-400}'
   edge-ambient: '{colors.cool-gray-100}'
@@ -163,6 +166,9 @@ colors:
   line-warning-soft-dark: 'color-mix(in oklab, {colors.fill-warning-dark} 38%, {colors.line-default-dark})'
   line-danger-soft-dark: 'color-mix(in oklab, {colors.fill-danger-dark} 38%, {colors.line-default-dark})'
   line-info-soft-dark: 'color-mix(in oklab, {colors.fill-info-dark} 38%, {colors.line-default-dark})'
+  ask-mark-dark: '{colors.blue-450}'
+  ask-mark-fill-dark: 'color-mix(in oklab, {colors.ask-mark-dark} 16%, transparent)'
+  ask-mark-hot-fill-dark: 'color-mix(in oklab, {colors.ask-mark-dark} 28%, transparent)'
   edge-rest-dark: '{colors.white-a6}'
   edge-focus-dark: '{colors.white-a18}'
   edge-ambient-dark: '{colors.white-a4}'
@@ -874,6 +880,10 @@ palette, buttons, fields, badges and shadows.
   `surface-info` are soft tints of each status fill for alerts and soft badges, with
   `line-*-soft` hairlines to match. They are mixed in oklab so the hue holds over the page.
   Soft status badges are pills with a small dot in the status fill before the label.
+- **Ask marks:** `ask-mark` (blue-550, blue-450 in dark mode), `ask-mark-fill` and
+  `ask-mark-hot-fill` (see-through tints of it) draw the dashed outline, pale fill and numbered
+  bubble of a thing selected to ask about. It is the one blue outside status: maintainer,
+  2026-12-14, "use this". It is not `fill-info`, and nothing else uses it.
 - **Status:** `fill-danger`, `fill-warning`, `fill-success` and `fill-info` are the
   lamp fills for error or stopped, loading or warning, ready or connected, and informational. A lamp adds
   a lighter rim and a darker glyph, both mixed from its fill. Known gap: the glyph on the red lamp

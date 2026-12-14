@@ -8,11 +8,11 @@
 	 * Keyboard (Area): Tab to the picture, the arrows move a cross (10 px, Shift 50), Enter starts a box there, the arrows grow it, Enter finishes it, Escape
 	 * cancels. Keyboard (Draw): Enter adds the drawing, Cmd or Ctrl+Z takes back the last stroke, Escape throws the drawing away; the pen itself needs a pointer.
 	 */
-	import { untrack } from 'svelte';
+	import AskMarks, { type AskMark } from '#lib/components/app/ask/AskMarks.svelte';
 	import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
 	import type { AskBox, AskPoint, AskStroke } from '#lib/types/index.ts';
-	import { BADGE_PX, badgeSpots } from '#lib/utils/picture/badges.ts';
-	import { boxFromPoints, boxTooSmall, moveCrosshair, strokesBox } from '#lib/utils/picture/crop.ts';
+		import { boxFromPoints, boxTooSmall, moveCrosshair } from '#lib/utils/picture/crop.ts';
+	import { untrack } from 'svelte';
 
 	export interface StageMarker {
 		id: string;
@@ -25,6 +25,8 @@
 	interface Props {
 		mode: 'select' | 'area' | 'draw';
 		markers: StageMarker[];
+		/** marks of words on the same page, drawn in the same layer so no two bubbles overlap */
+		words?: AskMark[];
 		/** the marker of the card the pointer is on */
 		hot?: string | null;
 		/** the strokes drawn and not yet added */
@@ -47,7 +49,7 @@
 		maxTotalPoints?: number;
 	}
 
-	let { hot = null, label, markers, maxStrokes = ASK_PICTURE.MAX_STROKES, maxTotalPoints = ASK_PICTURE.MAX_RAW_POINTS, minBoxFraction = 0, minBoxPx = ASK_PICTURE.MIN_BOX_PX, mode, onadd, onarea, onnote, onopen, strokes = $bindable() }: Props = $props();
+	let { hot = null, label, markers, maxStrokes = ASK_PICTURE.MAX_STROKES, maxTotalPoints = ASK_PICTURE.MAX_RAW_POINTS, minBoxFraction = 0, minBoxPx = ASK_PICTURE.MIN_BOX_PX, mode, onadd, onarea, onnote, onopen, strokes = $bindable(), words = [] }: Props = $props();
 	/** the one pointer being followed: a second finger is ignored until it lets go */
 	let activePointer: number | null = null;
 	const tooSmall = (box: AskBox) => boxTooSmall(box, width, height, { minFraction: minBoxFraction, minPx: minBoxPx });
@@ -234,18 +236,8 @@
 		if (mode !== 'draw') live = null;
 	});
 
-	// where each number goes: the top left of what it marks (a drawing: of its strokes), moved clear of the numbers before it
-	const spots = $derived(
-		badgeSpots(
-			markers.map((m) => {
-				const at = (m.strokes && strokesBox(m.strokes)) || m.box;
-
-				return { x: at.x * width - BADGE_PX / 4, y: at.y * height - BADGE_PX / 4 };
-			}),
-			width,
-			height
-		)
-	);
+	// every selected thing on the picture, in the one look (AskMarks): an area or page is a dashed box, a drawing its strokes and the box that is sent
+	const marks = $derived<AskMark[]>([...words, ...markers.map((m) => ({ box: m.box, hot: hot === m.id, id: m.id, n: m.n, strokes: m.strokes }))]);
 	const points = (s: AskStroke) => s.map((p) => `${p.x},${p.y}`).join(' ');
 	const pct = (n: number) => `${n * 100}%`;
 	const hint = $derived(
@@ -257,46 +249,14 @@
 
 <!-- the stage fills the picture. Its markers never take an event except a click on a number; the layer that takes the pen and the keys exists only while Area or Draw is on, so with Select the picture under it keeps every click, scroll and zoom -->
 <div bind:clientHeight={height} bind:clientWidth={width} class="pointer-events-none absolute inset-0" data-mode={mode} data-testid="ask-stage">
-	<!-- strokes: one drawing description for the marker and for the live pen (fractions of the picture, so zoom never moves them) -->
+	<AskMarks {marks} onopen={onopen} quiet={mode !== 'select'} />
+
+	<!-- the pen's live strokes (fractions of the picture, so zoom never moves them); the marks of earlier things are drawn by AskMarks -->
 	<svg aria-hidden="true" class="absolute inset-0 size-full overflow-visible" preserveAspectRatio="none" viewBox="0 0 1 1">
-		{#each markers as m (m.id)}
-			{#each m.strokes ?? [] as s, i (i)}
-				<polyline fill="none" points={points(s)} stroke="#1c1c1e" stroke-linecap="round" stroke-linejoin="round" stroke-width={hot === m.id ? 7 : 5} vector-effect="non-scaling-stroke" />
-
-				<polyline data-marker-stroke={m.id} fill="none" points={points(s)} stroke="#4f46e5" stroke-linecap="round" stroke-linejoin="round" stroke-width={hot === m.id ? 4 : 3} vector-effect="non-scaling-stroke" />
-			{/each}
-		{/each}
-
 		{#each live ? [...strokes, live] : strokes as s, i (i)}
-			<polyline fill="none" points={points(s)} stroke="#1c1c1e" stroke-linecap="round" stroke-linejoin="round" stroke-width="5" vector-effect="non-scaling-stroke" />
-
-			<polyline data-live-stroke fill="none" points={points(s)} stroke="#4f46e5" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" vector-effect="non-scaling-stroke" />
+			<polyline data-live-stroke fill="none" points={points(s)} stroke="var(--ask-mark)" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" vector-effect="non-scaling-stroke" />
 		{/each}
 	</svg>
-
-	<!-- an outline for each area already asked about, and a number for each thing (colour AND a shape: never red, never amber) -->
-	{#each markers as m (m.id)}
-		{#if !m.strokes}
-			<div style:height={pct(m.box.h)} style:left={pct(m.box.x)} style:top={pct(m.box.y)} style:width={pct(m.box.w)} class="pointer-events-none absolute rounded-sm border-primary bg-primary/10 {hot === m.id ? 'border-[3px]' : 'border-2'}" data-marker={m.id} data-marker-n={m.n} data-testid="ask-marker-box"></div>
-		{/if}
-	{/each}
-
-	{#each markers as m, i (m.id)}
-		<button
-			style:left="{spots[i]?.x ?? 0}px"
-			style:top="{spots[i]?.y ?? 0}px"
-			aria-label="Selected {m.n}. Open its comment."
-			class="pointer-events-auto absolute flex size-7 items-center justify-center rounded-full border border-background bg-primary text-caption font-semibold text-primary-foreground before:absolute before:-inset-2 before:content-[''] {mode === 'select' ? '' : 'invisible'}"
-			data-badge-n={m.n}
-			data-badge-of={m.id}
-			data-testid="ask-marker"
-			onclick={() => onopen(m.id)}
-			tabindex={mode === 'select' ? 0 : -1}
-			type="button"
-		>
-			{m.n}
-		</button>
-	{/each}
 
 	{#if mode !== 'select'}
 		<!-- an application region on purpose: it takes the pen and the arrow keys (Area and Draw), which the page's own keys must not -->
@@ -319,7 +279,7 @@
 			tabindex="0"
 		>
 	{#if rubber}
-		<div style:height={pct(rubber.h)} style:left={pct(rubber.x)} style:top={pct(rubber.y)} style:width={pct(rubber.w)} class="pointer-events-none absolute rounded-sm border-2 border-dashed border-primary bg-primary/10" data-testid="ask-rubber"></div>
+		<div style:height={pct(rubber.h)} style:left={pct(rubber.x)} style:top={pct(rubber.y)} style:width={pct(rubber.w)} class="pointer-events-none absolute rounded-sm border-[1.5px] border-dashed border-ask-mark bg-ask-mark-fill" data-testid="ask-rubber"></div>
 	{/if}
 
 	{#if mode === 'area' && focused && cross}

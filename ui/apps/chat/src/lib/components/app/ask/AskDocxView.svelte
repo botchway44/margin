@@ -3,11 +3,12 @@
 	 * The words of a Word file as a page (docs/plans/select-and-ask.md 3.3, 3.7, S5). Every paragraph is a plain text node: nothing from the file is ever made
 	 * into HTML, so there is no script, no style, no picture, no live link and no handler to run. The whole page is ONE part (`data-ask-part`), a paragraph to a
 	 * line, so the ONE shared selection helper reads it (utils/selection/text-range.ts) and the offsets equal the part's own text. A paragraph's number is
-	 * generated content (never part of a selection); a selected thing keeps its number on the words: a tint (the CSS Custom Highlight API) and a badge on the
-	 * paragraph where it ends.
+	 * generated content (never part of a selection); a selected thing keeps its mark: one dashed blue box per line of the words and a numbered bubble at the
+	 * right edge (AskWordMarks, drawn beside the page and never in it).
 	 *
 	 * Keyboard only: Tab to the page, Up and Down move the paragraph cursor, Shift+Up and Shift+Down select whole paragraphs, Enter (or Shift+Cmd+A) asks.
 	 */
+	import AskWordMarks from '#lib/components/app/ask/AskWordMarks.svelte';
 	import { askAboutSelection } from '#lib/services/ask.service.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { rangeAtOffsets } from '#lib/utils/ask/offset-range.ts';
@@ -15,8 +16,6 @@
 	import type { DocxDoc, DocxPara } from '#lib/utils/docx/parse.ts';
 	import { stripInvisible } from '#lib/utils/pins-block.ts';
 	import { page } from '$app/state';
-	import { onDestroy } from 'svelte';
-	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
 	interface Props {
 		doc: DocxDoc;
@@ -29,6 +28,7 @@
 
 	let { doc, name, path, version }: Props = $props();
 	let view = $state<HTMLElement>();
+	let frame = $state<HTMLElement>();
 	let cursor = $state<number | null>(null);
 	let anchor = 0;
 
@@ -59,36 +59,6 @@
 					still(item.at.start, item.at.end, item.quote, item.cut)
 			)
 	);
-	// where each number sits: the paragraph a selection ends in carries its badge
-	const badges = $derived.by(() => {
-		const out = new SvelteMap<number, number[]>();
-
-		for (const { item, n } of marks) {
-			const at = indexOf(Math.max(item.at.start ?? 0, (item.at.end ?? 1) - 1)) + 1;
-
-			out.set(at, [...(out.get(at) ?? []), n]);
-		}
-
-		return out;
-	});
-	const highlights = typeof CSS !== 'undefined' && 'highlights' in CSS;
-	// no Highlight API: the paragraphs of a selection are tinted instead
-	const tinted = $derived.by(() => {
-		const out = new SvelteSet<number>();
-
-		if (highlights) return out;
-
-		for (const { item } of marks)
-			for (
-				let n = indexOf(item.at.start ?? 0) + 1;
-				n <= indexOf(Math.max(item.at.start ?? 0, (item.at.end ?? 1) - 1)) + 1;
-				n++
-			)
-				out.add(n);
-
-		return out;
-	});
-
 	/** True while the words are still where they were selected (the file changed: the marker is hidden, the card stays). */
 	function still(
 		start: number | undefined,
@@ -102,44 +72,6 @@
 
 		return cut ? now.startsWith(quote) : now === quote;
 	}
-
-	/** The paragraph (0-based) a character offset is in. */
-	function indexOf(offset: number): number {
-		let low = 0;
-		let high = starts.length - 1;
-
-		while (low < high) {
-			const mid = (low + high + 1) >> 1;
-
-			if (starts[mid] <= offset) low = mid;
-			else high = mid - 1;
-		}
-
-		return low;
-	}
-
-	$effect(() => {
-		if (!highlights || !view) return;
-
-		const all: Range[] = [];
-		const hot: Range[] = [];
-
-		for (const { item } of marks) {
-			const range = rangeAtOffsets(view, item.at.start ?? 0, item.at.end ?? 0);
-
-			if (range) (askStore.hovered === item.id ? hot : all).push(range);
-		}
-
-		CSS.highlights.set('ask-mark', new Highlight(...all));
-		CSS.highlights.set('ask-mark-hot', new Highlight(...hot));
-	});
-
-	onDestroy(() => {
-		if (!highlights) return;
-
-		CSS.highlights.delete('ask-mark');
-		CSS.highlights.delete('ask-mark-hot');
-	});
 
 	function selectParagraphs(from: number, to: number) {
 		const first = view?.querySelector(`[data-para="${Math.min(from, to) + 1}"]`)?.firstChild;
@@ -189,20 +121,6 @@
 		}
 	}
 
-	/** A click on a paragraph's number badge opens that card's comment (the number is a pseudo-element, so the click is read by where it lands). */
-	function onclick(e: MouseEvent) {
-		const target = (e.target instanceof Element ? e.target : null)?.closest<HTMLElement>(
-			'[data-badge]'
-		);
-
-		if (!target) return;
-
-		if (e.clientX < target.getBoundingClientRect().right - 36) return;
-
-		const item = askStore.items(key)[Number(target.getAttribute('data-badge')?.split(',')[0]) - 1];
-
-		if (item) askStore.opened = item.id;
-	}
 </script>
 
 {#snippet para(x: DocxPara)}
@@ -210,10 +128,8 @@
 		this={x.level ? `h${x.level}` : 'p'}
 		class:docx-cursor={cursor === x.n - 1}
 		class:docx-list={x.list}
-		class:docx-tinted={tinted.has(x.n)}
 		class="docx-para"
 		data-ask-heading={x.level ? '' : undefined}
-		data-badge={badges.get(x.n)?.join(',') || undefined}
 		data-n={x.n}
 		data-para={x.n}
 		id="docx-p-{x.n}">{`${x.text}\n`}</svelte:element
@@ -241,6 +157,7 @@
 		</p>
 	{/if}
 
+	<div bind:this={frame} class="relative mx-auto max-w-[46rem]">
 	<!-- the page is one part: its text is the paragraphs, a line each, character for character -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 	<div
@@ -255,7 +172,6 @@
 		data-ask-where={path}
 		data-testid="askdocx-view"
 		onblur={() => (cursor = null)}
-		{onclick}
 		{onkeydown}
 		role="group"
 		tabindex="0"
@@ -271,6 +187,9 @@
 							>{/each}</tbody
 					>
 				</table>{/if}{/each}
+	</div>
+
+	<AskWordMarks {frame} items={marks} rangeFor={(item) => (view ? rangeAtOffsets(view, item.at.start ?? 0, item.at.end ?? 0) : null)} />
 	</div>
 </div>
 
@@ -334,31 +253,6 @@
 		border: 1px solid var(--color-border);
 		vertical-align: top;
 		padding: 0.25rem 0.25rem 0 0.25rem;
-	}
-
-	.docx-tinted {
-		background: color-mix(in oklab, var(--color-primary) 14%, transparent);
-	}
-
-	/* the number badge of a selected thing sits on the paragraph where it ends: colour AND shape, accent colour, never red */
-	.docx-para[data-badge]::after {
-		content: attr(data-badge);
-		position: absolute;
-		right: 0.25rem;
-		top: 0.1rem;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-width: 1.25rem;
-		height: 1.25rem;
-		padding: 0 0.3rem;
-		border-radius: 9999px;
-		background: var(--color-primary);
-		color: var(--color-primary-foreground);
-		font-size: 0.7rem;
-		font-weight: 600;
-		user-select: none;
-		cursor: pointer;
 	}
 
 	.docx-cursor {
