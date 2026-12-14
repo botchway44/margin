@@ -56,6 +56,8 @@ export const KEEPS = {
 	'a hero with a background behind the words': ['Hero two stays.', '<div style="position:relative;height:60px"><div style="position:absolute;inset:0;background:#ccc"></div><p style="position:relative;margin:8px">Hero two stays.</p></div>'],
 	'a z-index:-1 layer behind the words': ['Behind a layer stays.', '<div style="position:relative;height:50px"><div style="position:absolute;inset:0;z-index:-1;background:#ccc"></div><p style="margin:8px">Behind a layer stays.</p></div>'],
 	'a see-through overlay': ['See-through stays.', '<div style="position:relative"><div style="position:absolute;inset:0;pointer-events:none"></div><p>See-through stays.</p></div>'],
+	'a footer far below the first screen (the page capture reaches it)': ['Footer far down stays.', '<div style="height:2400px"></div><p style="margin:0">Footer far down stays.</p>'],
+	'a fixed header with the page scrolled (checked in the window capture)': ['Fixed header stays.', '<div style="position:fixed;left:0;top:0;width:100%;background:#fff;padding:8px;z-index:5">Fixed header stays.</div><div style="height:2400px"></div><p>End of page.</p><script>window.scrollTo(0,500)</script>'],
 	'a multi-line paragraph': ['aaa bbb ccc ddd eee fff ggg hhh', '<div style="width:100px">aaa bbb ccc ddd eee fff ggg hhh</div>']
 };
 

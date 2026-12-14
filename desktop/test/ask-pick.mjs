@@ -414,8 +414,12 @@ try {
 		await openAsk('page');
 		await waitCards(nBefore + 1);
 		await page.keyboard.press('Escape').catch(() => {});
-		const whole = (await lines())[nBefore];
-		check(`1440: This whole page is a TEXT card with the headings and words in order, no picture, no hidden words (${whole.slice(0, 40)}...)`, whole.includes('Quarterly report') && whole.includes('Totals') && whole.includes('Page footer far down') && !whole.includes('HIDDEN-SR-WORDS') && !whole.includes('SECRET-FIELD-VALUE') && (await panel.getByTestId('ask-browser-frozen').count()) === 0);
+		await page.getByTestId('ask-card-open').nth(nBefore).click();
+		await page.getByTestId('ask-detail-quote').waitFor({ timeout: 5000 });
+		const whole = (await page.getByTestId('ask-detail-quote').innerText()).replace(/\s+/g, ' ');
+		await page.keyboard.press('Escape');
+		await noComment().catch(() => {});
+		check(`1440: This whole page is a TEXT card with the headings and words in order, no picture, no hidden words (${whole.slice(0, 40)}...)`, whole.includes('Quarterly report') && whole.includes('Totals') && whole.includes('Page footer far down') && !whole.includes('HIDDEN-SR-WORDS') && !whole.includes('SECRET-FIELD-VALUE') && (await panel.getByTestId('ask-browser-frozen').count()) === 0, `${whole.length}`);
 		await page.screenshot({ path: path.join(SHOTS, 'ask-pick-1440-cards.png') });
 
 		// ---- 14. a password page: no layer at all, one calm line; and a password box that appears mid-pick ends the mode
