@@ -134,7 +134,7 @@ try {
 	const markerNumbers = async () => {
 		const ids = await cardIds();
 
-		return page.evaluate((list) => list.map((i) => document.querySelector(`[data-badge-of="${i}"]`)?.getAttribute('data-badge-n') ?? '-').join(), ids);
+		return page.evaluate((list) => list.map((i) => document.querySelector(`[data-bubble-of="${i}"]`)?.getAttribute('data-bubble-n') ?? '-').join(), ids);
 	};
 	const dimsOfPng = (url) => { const b = Buffer.from(url.split(',')[1], 'base64'); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
 	// the size of the picture of card `i`, from its detail
@@ -240,7 +240,7 @@ try {
 		await page.keyboard.press('Enter');
 		await noComment();
 		const f1 = await frame();
-		const m1 = await page.locator('[data-marker-n="1"]').boundingBox();
+		const m1 = await page.locator('[data-testid=ask-mark][data-n="1"]').boundingBox();
 		check(`${width}: card 1 is "plan.png" with the line "Picture of an area", a comment mark, and its number 1 is on the picture where it was dragged (x ${((m1.x - f1.x) / f1.width).toFixed(2)}, y ${((m1.y - f1.y) / f1.height).toFixed(2)})`, (await labels())[0] === NAME && (await lines())[0] === 'Picture of an area' && (await page.getByTestId('ask-card-commented').count()) === 1 && Math.abs((m1.x - f1.x) / f1.width - 0.05) < 0.02 && Math.abs((m1.y - f1.y) / f1.height - 0.1) < 0.02 && Math.abs(m1.width / f1.width - 0.4) < 0.02);
 		const p1 = await cardPicture(0);
 		check(`${width}: its picture is cut at the file's own resolution (${p1.w} x ${p1.h} for 0.40 x 0.30 of ${NATIVE.w} x ${NATIVE.h} = 320 x 150)`, Math.abs(p1.w - 320) <= 3 && Math.abs(p1.h - 150) <= 3);
@@ -260,7 +260,7 @@ try {
 		await page.keyboard.type('circle around this');
 		await page.keyboard.press('Enter');
 		await noComment();
-		check(`${width}: Add drawing makes card 2, "Drawing", and the strokes stay on the picture as its marker`, (await lines())[1] === 'Drawing' && (await page.locator('[data-marker-stroke]').count()) === 2 && (await page.locator('[data-live-stroke]').count()) === 0);
+		check(`${width}: Add drawing makes card 2, "Drawing", and the strokes stay on the picture as its marker`, (await lines())[1] === 'Drawing' && (await page.locator('[data-mark-stroke]').count()) === 2 && (await page.locator('[data-live-stroke]').count()) === 0);
 		const p2 = await cardPicture(1);
 		const accent = await accentPixels(p2.src);
 		check(`${width}: the drawing's picture holds the strokes burned in (${accent} accent pixels) and context around them (${p2.w} x ${p2.h})`, accent > 200 && p2.w > 100 && p2.h > 80);
@@ -283,7 +283,7 @@ try {
 		await page.getByTestId('ask-comment').waitFor({ timeout: 5000 });
 		await page.keyboard.press('Escape');
 		await noComment();
-		const m3 = await page.locator('[data-marker-n="3"]').boundingBox();
+		const m3 = await page.locator('[data-testid=ask-mark][data-n="3"]').boundingBox();
 		check(`${width}: Area from the keyboard alone makes card 3 (box x ${((m3.x - f3.x) / f3.width).toFixed(2)} of ${(0.5 - 30 / f3.width).toFixed(2)}, width ${(m3.width / f3.width).toFixed(2)} of ${(50 / f3.width).toFixed(2)})`, Math.abs((m3.x - f3.x) / f3.width - (0.5 - 30 / f3.width)) < 0.03 && Math.abs(m3.width / f3.width - 50 / f3.width) < 0.03);
 		check(`${width}: Escape while making a box cancels it`, await (async () => { await page.getByTestId('ask-layer').focus(); await page.keyboard.press('Enter'); await page.keyboard.press('ArrowRight'); const shown = await page.getByTestId('ask-rubber').count(); await page.keyboard.press('Escape'); return shown === 1 && (await page.getByTestId('ask-rubber').count()) === 0 && (await cards().count()) === 3; })());
 		await page.getByTestId('ask-tool-select').click();
@@ -291,9 +291,9 @@ try {
 
 		// ---- hover lights the marker, a marker opens its card
 		await page.getByTestId('ask-card-open').nth(0).hover();
-		check(`${width}: pointing at a card lights its marker (outline 3px instead of 2px)`, (await page.locator('[data-marker-n="1"][data-testid=ask-marker-box]').evaluate((el) => getComputedStyle(el).borderTopWidth)) === '3px');
+		check(`${width}: pointing at a card lights its marker (the dashed outline turns solid)`, (await page.locator('[data-testid=ask-mark][data-n="1"]').evaluate((el) => getComputedStyle(el).borderTopStyle)) === 'solid');
 		await page.mouse.move(2, 2);
-		await page.locator('[data-badge-n="2"]').click();
+		await page.locator('[data-bubble-n="2"]').click();
 		await page.getByTestId('ask-detail').waitFor({ timeout: 5000 });
 		check(`${width}: pressing a number on the picture opens that card (its detail says [2])`, /^\[2\] /.test(await page.getByTestId('ask-detail-title').innerText()));
 		await page.keyboard.press('Escape');
@@ -321,13 +321,13 @@ try {
 		await page.waitForTimeout(250);
 		check(`${width}: Alt+Left twice puts the keyboard area first (its card number 1, and the picture's numbers follow: ${await markerNumbers()})`, (await markerNumbers()) === '1,2,3' && (await page.getByTestId('ask-card-line').first().innerText()) === 'Picture of an area' && (await focusedTestId()) === 'ask-card-open' && (await lines()).join() === 'Picture of an area,Picture of an area,Drawing');
 		const ids = await cardIds();
-		const firstMarker = await page.locator(`[data-marker="${ids[0]}"]`).boundingBox();
+		const firstMarker = await page.locator(`[data-mark="${ids[0]}"]`).boundingBox();
 		check(`${width}: the first card's marker is the small keyboard box (width ${(firstMarker.width / f3.width).toFixed(2)})`, Math.abs(firstMarker.width / f3.width - 50 / f3.width) < 0.03);
 
 		// ---- remove the dragged area (now card 2): the drawing becomes card 2 and keeps its strokes
 		await page.getByTestId('ask-card-remove').nth(1).click();
 		await waitCards(2);
-		check(`${width}: x removes card 2; the drawing is now 2, its strokes stay, and the numbers on the picture are 1,2 (${await markerNumbers()})`, (await markerNumbers()) === '1,2' && (await lines()).join() === 'Picture of an area,Drawing' && (await page.locator('[data-marker-stroke]').count()) === 2);
+		check(`${width}: x removes card 2; the drawing is now 2, its strokes stay, and the numbers on the picture are 1,2 (${await markerNumbers()})`, (await markerNumbers()) === '1,2' && (await lines()).join() === 'Picture of an area,Drawing' && (await page.locator('[data-mark-stroke]').count()) === 2);
 
 		// ---- Send: ONE user message, the block, TWO image parts in the order of the cards, then the question
 		const keyboardCard = await cardPicture(0);
@@ -342,7 +342,7 @@ try {
 		check(`${width}: nothing from the file's own bytes is in a part (no second fetch: the parts are made of the cut, not the file)`, images.every((i) => Math.max(...dimsOfPng(i.image_url.url)) <= 1568));
 		await page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-list]').length === 0, null, { timeout: 10000 });
 		await page.getByTestId('ask-sent').waitFor({ timeout: 10000 });
-		check(`${width}: the sent message shows the two cards read only, the markers on the picture are gone, and the picture is still there`, (await page.getByTestId('ask-sent').getByTestId('ask-card').count()) === 2 && (await page.locator('[data-badge-of]').count()) === 0 && (await page.getByTestId('ask-picture-img').count()) === 1);
+		check(`${width}: the sent message shows the two cards read only, the markers on the picture are gone, and the picture is still there`, (await page.getByTestId('ask-sent').getByTestId('ask-card').count()) === 2 && (await page.locator('[data-bubble-of]').count()) === 0 && (await page.getByTestId('ask-picture-img').count()) === 1);
 		check(`${width}: no horizontal overflow after Send (${await overflow()}px)`, (await overflow()) <= 0);
 		await page.waitForTimeout(500);
 	}
@@ -473,7 +473,7 @@ try {
 		await page.getByRole('button', { name: 'Refresh' }).click();
 		await page.waitForFunction((h) => document.querySelector('[data-testid=browser-shot]')?.naturalHeight === h, NATIVE.h + 1, { timeout: 10000 });
 		check('hidden browser: a new picture of the page keeps the Area tool on and never shows the loading lines in between', (await page.getByTestId('ask-tool-area').getAttribute('aria-pressed')) === 'true' && !(await page.evaluate(() => window.__sawLoading)));
-		check('hidden browser: the marker of the old picture is not drawn on the new one (it is not the same picture), and the card is still in the list', (await page.locator('[data-badge-of]').count()) === 0 && (await cards().count()) === 1);
+		check('hidden browser: the marker of the old picture is not drawn on the new one (it is not the same picture), and the card is still in the list', (await page.locator('[data-bubble-of]').count()) === 0 && (await cards().count()) === 1);
 		check(`hidden browser: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
 	}
 
@@ -499,7 +499,7 @@ try {
 		await setViewport(app, page, 390, 844, 800);
 		if (await page.getByTestId('app-main').evaluate((el) => getComputedStyle(el).pointerEvents === 'none' || el.className.includes('pointer-events-none'))) await page.keyboard.press('Meta+KeyB');
 		await page.waitForTimeout(600);
-		check('390: a phone has no side panel, no picture tools and no markers', (await page.getByTestId('side-panel').count()) === 0 && (await page.getByTestId('ask-picture-tools').count()) === 0 && (await page.locator('[data-badge-of]').count()) === 0);
+		check('390: a phone has no side panel, no picture tools and no markers', (await page.getByTestId('side-panel').count()) === 0 && (await page.getByTestId('ask-picture-tools').count()) === 0 && (await page.locator('[data-bubble-of]').count()) === 0);
 		check('390: the 3 cards are still above the message box', (await cards().count()) === 3);
 		const sideways = await page.getByTestId('ask-list').evaluate((el) => { const scroller = [...el.querySelectorAll('*')].find((e) => e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflowX !== 'visible'); return scroller ? scroller.scrollWidth - scroller.clientWidth : 0; });
 		check(`390: the cards scroll sideways (${sideways}px more than shown)`, sideways > 0);

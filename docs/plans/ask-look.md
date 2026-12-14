@@ -62,7 +62,7 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`.
 
 | Surface | Words | Boxes / strokes | Owner of the change |
 |---|---|---|---|
-| Text, markdown, code, logs, run steps | `AskMarks` rects from the stored offsets; the Highlight tint and `::after` badges are deleted | S6 later | S8a |
+| Text, markdown, code, logs, run steps | (S8a built: `AskWordMarks` measures into `AskMarks`) `AskMarks` rects from the stored offsets; the Highlight tint and `::after` badges are deleted | S6 later | S8a |
 | PDF | `AskMarks` rects over the text layer per page (replaces `AskPdfMarkers`' tint and badges) | `AskStage` uses `AskMarks` | S8a |
 | Image, hidden browser picture, chat picture | — | `AskStage` uses `AskMarks` | S8a |
 | Live browser (S4) | **None while live**: nothing can be drawn over a native view (select-and-ask 3.8). Its cards show in the chat only. | While frozen: `AskStage`, so the new look comes for free | S8a (no browser code) |

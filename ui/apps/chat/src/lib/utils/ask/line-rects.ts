@@ -32,7 +32,8 @@ export function textRects(range: Range): EdgeRect[] {
 		if (!range.intersectsNode(node)) continue;
 
 		const text = node.textContent ?? '';
-		let start = node === range.startContainer ? range.startOffset : 0;
+
+		const start = node === range.startContainer ? range.startOffset : 0;
 		let end = node === range.endContainer ? range.endOffset : text.length;
 
 		if (end > start && text[end - 1] === '\n') end--;
@@ -45,8 +46,6 @@ export function textRects(range: Range): EdgeRect[] {
 		part.setEnd(node, end);
 
 		for (const rect of part.getClientRects()) out.push({ bottom: rect.bottom, left: rect.left, right: rect.right, top: rect.top });
-
-		start = end;
 	}
 
 	return out;
@@ -77,6 +76,7 @@ export function mergeLineRects(rects: readonly EdgeRect[], origin: { left: numbe
 export function bubbleTops(wanted: readonly number[], size: number, gap: number, height: number): number[] {
 	const order = wanted.map((_, i) => i).sort((a, b) => wanted[a] - wanted[b] || a - b);
 	const placed: number[] = [];
+
 	let floor = -Infinity;
 
 	for (const i of order) {
@@ -87,6 +87,7 @@ export function bubbleTops(wanted: readonly number[], size: number, gap: number,
 	}
 
 	const limit = Math.max(0, height - size);
+
 	let ceiling = Infinity;
 
 	for (let k = placed.length - 1; k >= 0; k--) {

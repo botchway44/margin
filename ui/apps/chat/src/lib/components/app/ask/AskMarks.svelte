@@ -7,9 +7,9 @@
 	 * of the text). It takes no pointer event except a click on a bubble, and nothing moves: marks and bubbles appear without motion.
 	 */
 	import AskBubble from '#lib/components/app/ask/AskBubble.svelte';
+	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import type { AskBox, AskStroke } from '#lib/types/index.ts';
 	import { bubbleTops, type Rect } from '#lib/utils/ask/line-rects.ts';
-	import { askStore } from '#lib/stores/ask.svelte.ts';
 
 	export interface AskMark {
 		id: string;
