@@ -62,12 +62,17 @@ def _refusal(data_dir: Path, server_env: Path, entry: Entry, models: Path) -> st
     return None
 
 
+def _lists(entry: Entry, name: str) -> bool:
+    """Does the entry list this file name? Letter case does not count: on a Mac the disk treats Model.gguf and model.gguf as one file, so two entries that spell it differently still share it."""
+    return name.casefold() in {n.casefold() for n in models_protect.entry_names(entry)}
+
+
 def _still_uses(models: Path, entry: Entry, others: list[Entry], path: Path, name: str, first: bool) -> str | None:
     """The label of another entry that depends on this REAL file, or None. A link is not asked (removing a link never touches its target). A file another entry lists
     under the same name is that entry's own and is kept without a word; a link of another entry that points at this file would be left dangling, so it stops the delete."""
     for other in others:
         names = models_protect.entry_names(other)
-        if name in names:
+        if _lists(other, name):
             if first:
                 return str(other["label"])
             continue
@@ -90,7 +95,7 @@ def remove_files(models: Path, entry: Entry, others: list[Entry]) -> tuple[int, 
         if not safe_name(name) or not (path.is_symlink() or path.exists()):
             continue
         if path.is_symlink():
-            if any(name in models_protect.entry_names(o) for o in others):
+            if any(_lists(o, name) for o in others):
                 continue  # a link another entry lists too: theirs as much as ours
             plan.append((name, path, 0))
             continue
@@ -99,7 +104,7 @@ def remove_files(models: Path, entry: Entry, others: list[Entry]) -> tuple[int, 
         user = _still_uses(models, entry, others, path, name, index == 0)
         if user is not None:
             return 0, [], f"{user} still uses this file. Delete it first."
-        if any(name in models_protect.entry_names(o) for o in others):
+        if any(_lists(o, name) for o in others):
             continue
         plan.append((name, path, path.stat().st_size))
     plan.sort(key=lambda item: item[0] == names[0])  # the model file last

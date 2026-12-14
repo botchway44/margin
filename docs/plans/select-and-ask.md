@@ -60,7 +60,7 @@ What the owner dislikes, read from the code: the layer holds **one** surface at 
 | Fact | Where |
 |---|---|
 | A message's attachments are `extra` entries (`TEXT`, `IMAGE`, `PDF`, `MCP_RESOURCE`, ...). The store keeps them as opaque JSON with the message. | `UI/types/database.d.ts:60-136`; `UI/enums/attachment.enums.ts:4-13` |
-| At request time each `extra` becomes a content part. Text kinds use `formatAttachmentText`, which writes `--- File: name ---` and the content **with no fence**: a file whose text contains `--- File: x ---` can forge a header. | `UI/services/chat.service.ts:341-490`; `UI/utils/formatters.ts:201-210` |
+| At request time each `extra` becomes a content part. Text kinds use `formatAttachmentText`, which writes `--- File: name ---` and the content **with no fence**: a file whose text contains `--- File: x ---` can forge a header. (Fixed afterwards for attached text, pasted text and PDF words: `buildFileParts` in `ask-parts.ts`, docs/SECURITY.md.) | `UI/services/chat.service.ts:341-490`; `UI/utils/formatters.ts:201-210` |
 | `chat.service.ts` is 2,011 lines and `stores/chat/index.svelte.ts` 2,480. New logic must live in its own modules and be called from one line in each. | — |
 | MCP resources are a good pattern to copy: a list of chips above the box (`ChatFormMcpResourcesList.svelte`, a `ScrollCarousel`), turned into `extra`s at Send by `mcpStore.consumeResourceAttachmentsAsExtras()`. | `UI/components/app/chat/ChatForm/ChatForm.svelte:953-954`; `UI/stores/chat/index.svelte.ts:945-947`; `UI/stores/mcp/index.svelte.ts:311` |
 | `canSubmit` is text or attachments. | `ChatForm.svelte:305-308` |

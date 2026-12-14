@@ -30,6 +30,7 @@
 			showErrorState &&
 				'[--key-edge:var(--button-danger-edge)] bg-surface-danger text-fg-danger hover:bg-surface-danger/80 hover:text-fg-danger disabled:opacity-100'
 		]}
+		data-testid="chat-send"
 		disabled={isDisabled}
 		type="submit"
 		{...props}

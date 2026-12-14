@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 from . import model_catalog, model_env, sourcelog
-from .firstrun_state import SHARD, FirstRun, has_gguf_magic, safe_name
+from .firstrun_state import SHARD, FirstRun, env_lock, has_gguf_magic, safe_name
 from .models_installed import Entry, Manifest, make_entry, part, shards_of
 
 
@@ -128,11 +128,11 @@ def record_active(data_dir: Path, server_env: Path | None = None) -> None:
     sourcelog.write("models", "found.recorded", files=len(shards_of(name, manifest.models)), drafter=int(extras[0] is not None), vision=int(extras[1] is not None))
 
 
-def record_catalog(data_dir: Path, entry: model_catalog.CatalogEntry, server_env: Path | None = None, *, bind: bool = True, verified: set[str] | None = None) -> None:
+def record_catalog(data_dir: Path, entry: model_catalog.CatalogEntry, server_env: Path | None = None, *, bind: bool = True, verified: set[str] | None = None) -> bool:
     """A catalog download whose files all passed their sha256: installed, and (`bind`) named in server.env, the drafter and vision file only when they are on disk.
 
     `verified`: the names of the files that passed their sha256 in THIS download. When given, a drafter or vision file that is not in it is never recorded or bound (an
-    unchecked extra is never used). `bind=False` (a download from the Models screen) only lists the model: server.env and the running model are not touched."""
+    unchecked extra is never used). Returns False when a file of the model is not there (nothing is recorded or bound), True otherwise. `bind=False` (a download from the Models screen) only lists the model: server.env and the running model are not touched."""
     manifest = Manifest(data_dir, server_env)
     migrate(data_dir, server_env)  # before MODEL_FILE changes: an older install's binding is recorded first
     names = [f.name for f in entry.files]
@@ -140,12 +140,20 @@ def record_catalog(data_dir: Path, entry: model_catalog.CatalogEntry, server_env
     def usable(extra: model_catalog.CatalogFile | None) -> model_catalog.CatalogFile | None:
         return extra if extra is not None and (manifest.models / extra.name).is_file() and (verified is None or extra.name in verified) else None
 
-    drafter, vision = usable(entry.drafter), usable(entry.vision)
-    if bind:
-        model_env.bind(manifest.server_env, names[0], drafter.name if drafter else None, vision.name if vision else None)
-    manifest.upsert(make_entry(entry.id, entry.label, "catalog", manifest.models, names, part(manifest.models, drafter.name, drafter.sha256 if verified is not None else None) if drafter else None,
-                               part(manifest.models, vision.name, vision.sha256 if verified is not None else None) if vision else None, True, {f.name: f.sha256 for f in entry.files}))
+    manifest.server_env.parent.mkdir(parents=True, exist_ok=True)
+    # The files are looked at under server.env's lock, the lock a delete holds while it removes them (models_delete.py: switch.json, server.env, models.json, in that order; this
+    # takes the last two). A download that finished while a delete of the same model ran finds its file gone and records nothing, instead of naming a file that is not there.
+    with env_lock(manifest.server_env):
+        if not all((manifest.models / n).is_file() for n in names):
+            sourcelog.write("models", "catalog.files_missing", id=entry.id)
+            return False
+        drafter, vision = usable(entry.drafter), usable(entry.vision)
+        if bind:
+            model_env.restore_locked(manifest.server_env, {"MODEL_FILE": names[0], "MTP_FILE": drafter.name if drafter else None, "MMPROJ_FILE": vision.name if vision else None})
+        manifest.upsert(make_entry(entry.id, entry.label, "catalog", manifest.models, names, part(manifest.models, drafter.name, drafter.sha256 if verified is not None else None) if drafter else None,
+                                   part(manifest.models, vision.name, vision.sha256 if verified is not None else None) if vision else None, True, {f.name: f.sha256 for f in entry.files}))
     sourcelog.write("models", "catalog.recorded", id=entry.id, files=len(names))
+    return True
 
 
 def record_own(data_dir: Path, names: list[str], server_env: Path | None = None) -> None:
