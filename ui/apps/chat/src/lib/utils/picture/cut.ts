@@ -10,6 +10,7 @@ import { pixelRect, strokesInBox } from '#lib/utils/picture/crop.ts';
 import { draw } from '#lib/utils/picture/flatten.ts';
 import { fitSize } from '#lib/utils/picture/flatten-size.ts';
 import { primitives, unit } from '#lib/utils/picture/geometry.ts';
+import { PictureCutError, READ_FAILED, pngUnderCap } from '#lib/utils/picture/png.ts';
 
 export interface CutOptions {
 	box: AskBox;
@@ -23,12 +24,7 @@ export interface CutResult {
 	scaled: boolean;
 }
 
-/** The person-facing reason a cut could not be made. */
-export class PictureCutError extends Error {}
-
-const READ_FAILED = 'Margin could not read this picture to cut it.';
-const SHRINK = 0.75;
-const SHRINKS = 4;
+export { PictureCutError };
 
 function render(img: HTMLImageElement, rect: ReturnType<typeof pixelRect>, width: number, height: number, strokes: AskStroke[]): HTMLCanvasElement {
 	const canvas = document.createElement('canvas');
@@ -52,16 +48,6 @@ function render(img: HTMLImageElement, rect: ReturnType<typeof pixelRect>, width
 	return canvas;
 }
 
-const toPng = (canvas: HTMLCanvasElement) => new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new PictureCutError(READ_FAILED))), 'image/png'));
-const toDataUrl = (blob: Blob) =>
-	new Promise<string>((resolve, reject) => {
-		const reader = new FileReader();
-
-		reader.onload = () => resolve(String(reader.result));
-		reader.onerror = () => reject(new PictureCutError(READ_FAILED));
-		reader.readAsDataURL(blob);
-	});
-
 /** The picture of a box (and the strokes on it), as a data:image/png under the caps. `img` is the picture the person is looking at, already decoded. */
 export async function cutPicture(img: HTMLImageElement, options: CutOptions): Promise<CutResult> {
 	const naturalWidth = img.naturalWidth;
@@ -78,26 +64,7 @@ export async function cutPicture(img: HTMLImageElement, options: CutOptions): Pr
 	const fit = fitSize(rect.sw, rect.sh);
 	const strokes = options.strokes ? strokesInBox(options.strokes, options.box) : [];
 
-	let { height, width } = fit;
+	const { picture, shrunk } = await pngUnderCap((w, h) => render(img, rect, w, h, strokes), fit.width, fit.height);
 
-	try {
-		// a noisy picture can be far bigger as a PNG than its pixels say: scale down again, a few times, rather than send megabytes
-		for (let tries = 0; ; tries++) {
-			const blob = await toPng(render(img, rect, width, height, strokes));
-
-			if (blob.size <= ASK_PICTURE.MAX_OUTPUT_BYTES || tries >= SHRINKS) {
-				if (blob.size > ASK_PICTURE.MAX_OUTPUT_BYTES) throw new PictureCutError('This picture is too detailed to send. Try a smaller area.');
-
-				return { picture: { height, url: await toDataUrl(blob), width }, scaled: fit.scaled || width !== fit.width };
-			}
-
-			width = Math.max(1, Math.floor(width * SHRINK));
-			height = Math.max(1, Math.floor(height * SHRINK));
-		}
-	} catch (error) {
-		// a canvas that holds pixels from another origin refuses to be read: say it plainly
-		if (error instanceof PictureCutError) throw error;
-
-		throw new PictureCutError(READ_FAILED);
-	}
+	return { picture, scaled: fit.scaled || shrunk };
 }

@@ -3,16 +3,35 @@
 	 * A PDF read one page at a time (docs/plans/annotate.md 5.2): the page on a canvas at the zoom you chose, pdf.js's text layer over it so words can be
 	 * selected and copied, Previous / Next, zoom, and the marks already made on it (read-only here; the Mark up button in the header opens the layer).
 	 * Only the page on screen is drawn, so a 200-page file costs nothing until you move.
+	 *
+	 * Select and ask (docs/plans/select-and-ask.md 3.7): when `ask` is given the page is a surface. Words selected in the text layer (one page at a time: the
+	 * layer is the part, `data-ask-page` says which page) get the pill and Shift+Cmd+A; Area and Draw cut a picture from the page with the words under it;
+	 * Ask about this page takes the whole page. Each becomes a card with its own comment, and keeps its number on its page in FRACTIONS of the page, so zoom
+	 * and page changes never move it. The file is opened with nothing it asks for (utils/ask/pdf-open.ts): no PDF script, no links, no fetch.
 	 */
 	import MarkShape from '#lib/components/app/annotate/MarkShape.svelte';
 	import MarkUpPages from '#lib/components/app/annotate/MarkUpPages.svelte';
+	import AskPdfMarkers from '#lib/components/app/ask/AskPdfMarkers.svelte';
+	import AskStage, { type StageMarker } from '#lib/components/app/ask/AskStage.svelte';
+	import AskPdfTools, { type PdfTool } from '#lib/components/app/ask/AskPdfTools.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
+	import { askAboutPdfArea, askAboutPdfDrawing, askAboutPdfPage } from '#lib/services/ask-pdf.service.ts';
 	import { annotateStore } from '#lib/stores/annotate.svelte.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { numbered } from '#lib/utils/annotate/model.ts';
+	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
+	import { ASK_PDF } from '#lib/constants/ask-pdf.constants.ts';
+	import type { AskStroke } from '#lib/types/index.ts';
+	import { textLayerAllowed, viewScale } from '#lib/utils/ask/pdf.ts';
+	import { createRealPdfSlot, overByteCap, PdfClosed, PdfTooBig } from '#lib/utils/ask/pdf-open.ts';
 	import { loadPdfjs } from '#lib/utils/pdf-processing.ts';
+	import { page as route } from '$app/state';
 	import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 	import { onMount } from 'svelte';
+	import { PictureCutError } from '#lib/utils/picture/png.ts';
+	import { toast } from 'svelte-sonner';
 
 	interface Props {
 		/** the file's bytes (read again on Retry) */
@@ -21,9 +40,11 @@
 		markKey: string;
 		/** the page on screen: the parent reads it so Mark up opens on the same page */
 		page?: number;
+		/** the file as a surface for Ask about this: its name, path, `${modified}:${size}` and the picture dpi. Without it the viewer only reads. */
+		ask?: { name: string; path: string; version?: string; dpi: number; size?: number };
 	}
 
-	let { bytes, markKey, page = $bindable(1) }: Props = $props();
+	let { ask, bytes, markKey, page = $bindable(1) }: Props = $props();
 
 	let doc = $state.raw<PDFDocumentProxy | null>(null);
 	let failed = $state(false);
@@ -34,6 +55,36 @@
 	let canvas = $state<HTMLCanvasElement>();
 	let textLayer = $state<HTMLDivElement>();
 	let task: RenderTask | null = null;
+	let pageBox = $state<HTMLDivElement>();
+	let tool = $state<PdfTool>('select');
+	let strokes = $state<AskStroke[]>([]);
+	// goes up each time a page's text layer was drawn (the markers are put back from it)
+	let rendered = $state(0);
+	let renders = 0;
+	let noText = $state(false);
+	let tooMuch = $state(false);
+	// the page the canvas and text layer on screen really show (0 while a page is being drawn): what a selection or a box names comes from here, never from `page`
+	let drawnPage = $state(0);
+	// the one PDF this viewer has: closed with the viewer, and before a Retry opens another
+	const slot = createRealPdfSlot();
+	let gone = false;
+	let tooBig = $state(false);
+
+	const chatKey = $derived(askTarget(chatIdOnPage(route.route.id, route.params.id)).key);
+	// this file's selected things that sit on the page on screen, each with its number in the whole list
+	const here_ask = $derived(
+		ask
+			? askStore
+					.items(chatKey)
+					.map((item, i) => ({ item, n: i + 1 }))
+					.filter(({ item }) => item.source.from === 'pdf' && item.source.where === ask.path && item.at.page === drawnPage && (!item.source.version || item.source.version === ask.version))
+			: []
+	);
+
+	// the areas, drawings and pages of this file on the page on screen, as the stage draws them (fractions of the page)
+	const stageMarkers = $derived<StageMarker[]>(
+		here_ask.flatMap(({ item, n }) => (item.kind !== 'words' && item.at.box ? [{ box: item.at.box, id: item.id, n, ...(item.strokes ? { strokes: item.strokes } : {}) }] : []))
+	);
 
 	// the marks come from the layer's store; they are read again whenever the layer closes
 	const marks = $derived.by(() => {
@@ -46,17 +97,98 @@
 
 	function open() {
 		failed = false;
+		tooBig = false;
 		doc = null;
-		loadPdfjs()
-			.then(async (pdfjs) => pdfjs.getDocument({ data: new Uint8Array((await bytes()).slice(0)) }).promise)
-			.then((d) => (doc = d))
-			.catch(() => (failed = true));
+
+		// over the cap by its listed size: nothing is downloaded
+		if (overByteCap(ask?.size)) {
+			tooBig = true;
+			failed = true;
+
+			return;
+		}
+
+		bytes()
+			.then((b) => (gone ? undefined : slot.open(b)))
+			.then((d) => {
+				if (d && !gone) doc = d;
+			})
+			.catch((e: unknown) => {
+				if (e instanceof PdfClosed || gone) return;
+
+				tooBig = e instanceof PdfTooBig;
+				failed = true;
+			});
+	}
+
+	/** The page and zoom the person chose, after what they were drawing on this page is added (strokes belong to one page). */
+	async function goPage(n: number) {
+		await addDrawing();
+		page = n;
+	}
+
+	function setTool(next: PdfTool) {
+		if (tool === 'draw' && next !== 'draw') void addDrawing();
+
+		tool = next;
+	}
+
+	const input = $derived.by(() => {
+		const d = doc;
+
+		return ask && d ? { ask, d } : null;
+	});
+
+	async function capture<T>(run: (i: { n: number; page: Awaited<ReturnType<PDFDocumentProxy['getPage']>>; dpi: number; source: { path: string; title: string; version?: string } }) => Promise<T>): Promise<T | undefined> {
+		const now = input;
+
+		if (!now) return undefined;
+
+		// the page the canvas really shows: while the next page is still being drawn nothing is asked about
+		const n = drawnPage;
+
+		if (n < 1 || n !== page) return undefined;
+
+		try {
+			return await run({ dpi: now.ask.dpi, n, page: await now.d.getPage(n), source: { path: now.ask.path, title: now.ask.name, version: now.ask.version } });
+		} catch (e) {
+			// a picture that could not be made says why in plain words; anything else is said plainly too, never a silent failure
+			toast.info(e instanceof PictureCutError ? e.message : 'Margin could not read this page to ask about it.');
+
+			return undefined;
+		}
+	}
+
+	async function addDrawing() {
+		const drawn_ = strokes;
+
+		if (drawn_.length === 0) return;
+
+		// mid re-render (zoom, resize) nothing can be captured: the drawing stays until the page is drawn again, it is never dropped silently
+		if (drawnPage !== page) return;
+
+		strokes = [];
+
+		await capture((i) => askAboutPdfDrawing(i, drawn_));
 	}
 
 	onMount(() => {
 		open();
 
-		return () => void doc?.destroy();
+		return () => {
+			gone = true;
+			slot.close();
+		};
+	});
+
+	// "Show in panel" on a PDF card asks for its page: taken once the file is open
+	$effect(() => {
+		const want = sidePanel.wantPage;
+
+		if (!doc || want === null) return;
+
+		sidePanel.wantPage = null;
+		void goPage(Math.min(Math.max(1, want), doc.numPages));
 	});
 
 	$effect(() => {
@@ -80,12 +212,15 @@
 
 		let stale = false;
 
+		drawnPage = 0;
+
 		void (async () => {
 			const pdfjs = await loadPdfjs();
 			const p = await d.getPage(n);
 			const base = p.getViewport({ scale: 1 });
-			const viewport = p.getViewport({ scale: (w / base.width) * z });
 			const dpr = window.devicePixelRatio || 1;
+			// the page on screen never asks for a canvas bigger than the cap (a huge page, a big zoom)
+			const viewport = p.getViewport({ scale: viewScale(base, w, z, dpr) });
 			const ctx = canvas?.getContext('2d');
 
 			if (stale || !canvas || !textLayer || !ctx) return;
@@ -98,11 +233,21 @@
 			textLayer.replaceChildren();
 			textLayer.style.setProperty('--total-scale-factor', String(viewport.scale));
 
-			await new pdfjs.TextLayer({
-				container: textLayer,
-				textContentSource: p.streamTextContent(),
-				viewport
-			}).render();
+			// the runs are counted first: a page of tens of thousands would build as many elements on every zoom, so past the cap there is no text layer
+			const content = await p.getTextContent();
+
+			if (stale) return;
+
+			tooMuch = !textLayerAllowed(content.items.length);
+
+			if (!tooMuch) await new pdfjs.TextLayer({ container: textLayer, textContentSource: content, viewport }).render();
+
+			if (!stale) {
+				noText = tooMuch || !(textLayer.textContent ?? '').trim();
+				drawnPage = n;
+				rendered = ++renders;
+			}
+
 			await task.promise;
 		})().catch(() => {
 			// a render that was replaced by the next one is not an error
@@ -118,7 +263,11 @@
 <div class="flex h-full min-h-0 flex-col" data-testid="pdf-viewer">
 	{#if failed}
 		<div class="p-3">
-			<LoadError back={false} onretry={open} testid="pdf" what="this PDF" />
+			{#if tooBig}
+				<p class="text-body-sm text-muted-foreground" data-testid="pdf-too-big">This PDF is too big to open here. Use the button at the top right to open it.</p>
+			{:else}
+				<LoadError back={false} onretry={open} testid="pdf" what="this PDF" />
+			{/if}
 		</div>
 	{:else if !doc}
 		<div class="p-3"><SkeletonBlock class="h-64 w-full" /></div>
@@ -126,22 +275,49 @@
 		<MarkUpPages
 			count={doc.numPages}
 			{here}
-			onpage={(n) => (page = n)}
+			onpage={(n) => void goPage(n)}
 			onzoom={(z) => (zoom = z)}
 			{page}
 			{zoom}
 		/>
+
+		{#if ask}
+			<AskPdfTools
+				onadd={() => void addDrawing()}
+				onclear={() => (strokes = [])}
+				onpage={() => void capture((i) => askAboutPdfPage(i))}
+				ontool={setTool}
+				ready={drawn.w > 0 && drawnPage === page}
+				strokes={strokes.length}
+				{tool}
+			/>
+
+			{#if tool === 'select' && noText}
+				<p class="border-b border-border bg-background px-3 py-1 text-caption text-muted-foreground" data-testid="ask-pdf-no-text">{tooMuch ? 'This page has too much text to select here.' : 'This page has no text to select.'} Use Area or Draw, or Ask about this page.</p>
+			{/if}
+		{/if}
 	{/if}
 
 	<div bind:this={holder} class="min-h-0 flex-1 overflow-auto bg-muted p-2" data-testid="pdf-scroll">
 		<div
+			bind:this={pageBox}
 			class="relative m-auto shadow-(--elevation-raised)"
 			data-testid="pdf-page"
 			style="width: {drawn.w}px; height: {drawn.h}px;"
 		>
 			<canvas bind:this={canvas} class="absolute inset-0 size-full bg-white" data-testid="pdf-canvas"></canvas>
 
-			<div bind:this={textLayer} class="pdf-text-layer" data-testid="pdf-text"></div>
+			<div
+				bind:this={textLayer}
+				class="pdf-text-layer"
+				data-ask-from={ask && drawnPage ? 'pdf' : undefined}
+				data-ask-page={ask && drawnPage ? drawnPage : undefined}
+				data-ask-part={ask && drawnPage ? ask.path : undefined}
+				data-ask-title={ask ? ask.name : undefined}
+				data-ask-version={ask?.version}
+				data-ask-where={ask ? ask.path : undefined}
+				data-testid="pdf-text"
+			></div>
 
 			<svg
 				aria-hidden="true"
@@ -155,6 +331,25 @@
 					{/if}
 				{/each}
 			</svg>
+
+			{#if ask}
+				<AskPdfMarkers drawn={rendered} host={pageBox} marks={here_ask} {textLayer} />
+
+				{#if drawnPage === page}
+					<AskStage
+						bind:strokes
+						hot={askStore.hovered}
+						label={ask.name}
+						markers={stageMarkers}
+						minBoxFraction={ASK_PDF.MIN_BOX}
+						mode={tool}
+						onadd={() => void addDrawing()}
+						onarea={(box) => void capture((i) => askAboutPdfArea(i, box))}
+						onnote={(text) => toast.info(text)}
+						onopen={(id) => (askStore.opened = id)}
+					/>
+				{/if}
+			{/if}
 		</div>
 	</div>
 </div>

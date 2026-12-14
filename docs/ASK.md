@@ -1,6 +1,6 @@
 # Ask about something in the side panel
 
-Plan: [select-and-ask](plans/select-and-ask.md). This page says what is built. Slice 1 covers text files, logs and whole files; slice 2 adds pictures (Area and Draw); PDF, the browser and Word come in later slices.
+Plan: [select-and-ask](plans/select-and-ask.md). This page says what is built. Slice 1 covers text files, logs and whole files; slice 2 adds pictures (Area and Draw); slice 3 adds PDF files in the Files tab; the browser and Word come in later slices.
 
 ## How to use it
 
@@ -14,6 +14,19 @@ Keyboard only: Tab to the text, Up/Down move a line cursor, Shift+Up/Down select
 Cards last until the app quits. They are held in memory per chat and are never written to disk before you send. Once sent they are part of the message.
 
 On a phone-sized window the side panel is not shown, so there is nothing to select; the cards that already exist can still be opened, commented, moved and removed.
+
+## PDF files
+
+A `.pdf` in the Files tab is read one page at a time. Above the page are **Select**, **Area** and **Draw**, and **Ask about this page**.
+
+- **Select** (the default): drag over words in the page. The same bar and Shift+Cmd+A as a text file. The card says "report.pdf, page 4". A selection cannot span pages (select on one page, go to the next, select again; that is two cards).
+- **Area**: drag a box on the page. The card holds a picture of exactly that box (cut at the PDF dpi setting, under the picture caps) and the words the PDF has under it. From the keyboard, Tab to the page area, press Enter to start at the crosshair, move with the arrow keys (Shift for bigger steps) and press Enter again.
+- **Draw**: draw with a pen, a finger or the mouse; **Add drawing** (or Enter, or choosing another tool or page) adds it. Cmd+Z removes the last stroke while drawing. The picture is the strokes plus room round them (a quarter of the page's shorter side) with the strokes drawn in; the words quoted are the ones under the strokes. Draw is a pointer tool; from the keyboard use Area or **Ask about this page**.
+- **Ask about this page**: the whole page as a picture, with all its words (up to the quote cap).
+
+Every card keeps its number on its page: a tint and a badge on words, an outline and a badge on an area, a drawing or a page. They are kept as fractions of the page and as character offsets in the page's text, so zoom, resize and coming back to a page put them back in the same place; a marker shows only on its own page. A scanned page has no text to select, and says so; Area, Draw and **Ask about this page** still work. Several cards from one PDF, across pages, are fine, one after another; each can have its own comment, and the message names each page.
+
+A PDF is a stranger's file. It is opened with nothing it asks for: no PDF JavaScript (pdf.js has no scripting here), no links on the page (no annotation layer, so a link inside the file is never a link on screen), no `eval`, no fetching, a cap on image and canvas size, and a 100 MB cap on the file. Its title, author, metadata, outline, links and form fields are never sent; only the words you selected or that lie under your area, quoted as data (see below). A page larger than the PDF format allows (200 inches a side) is not turned into a picture ("select its words instead"). Pages are drawn only when shown, so a 200-page file costs nothing until you move. A page with more than 20,000 text runs gets no text layer (it says "too much text to select here"); Area, Draw and **Ask about this page** still work. A file over 100 MB is refused from its listed size before anything is downloaded. Closing the viewer, choosing another file or pressing Retry closes the PDF that was loading (its pdf.js worker is destroyed). Every place that opens a PDF with pdf.js (this viewer, Mark up, a chat attachment's text and page pictures) uses one set of hardened options (`utils/pdf-options.ts`). **Show in panel** on a PDF card opens the file at that page. A marker for a PDF that was replaced after you selected from it (its listed size or time differs) is hidden; the card stays and says the file changed.
 
 ## What the model gets
 
@@ -42,4 +55,4 @@ Limits, checked from the file's first bytes before the picture is decoded: 25 MB
 
 ## Not covered yet
 
-PDF, the browser's live page and Word are later slices; Area and Draw on text files too. The old **Add note** on text files is gone (this replaces it); the rest of Mark up keeps working until slice 7.
+The browser's live page and Word are later slices; Area and Draw on text files too. A PDF attached to a chat is not yet openable in the side panel with these tools (the picture and image attachments are, from slice 2). The old **Add note** on text files is gone (this replaces it); the rest of Mark up keeps working until slice 7.

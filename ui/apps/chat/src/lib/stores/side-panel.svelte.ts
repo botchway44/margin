@@ -45,6 +45,8 @@ class SidePanelStore {
 	private draftSent = false;
 	/** a chat attachment shown in the Files tab in place of the list, or null */
 	doc = $state<PanelDoc | null>(null);
+	/** a page of the PDF shown in the Files tab that was asked for ("Show in panel" on a card): the viewer takes it once it is open */
+	wantPage = $state<number | null>(null);
 	/** the file shown in the Files tab (a path in the sandbox's /work), or null for the list */
 	file = $state<string | null>(null);
 	// always closed when the app opens: the chat gets the whole window until you ask for the panel
@@ -146,6 +148,8 @@ class SidePanelStore {
 
 	show(tab: SidePanelTab, file: string | null = null) {
 		this.tab = tab;
+		// a page asked for belongs to the one show() that set it right after: any other open lets it go, so a later PDF never jumps to it
+		this.wantPage = null;
 
 		if (tab === 'files') {
 			this.file = file;
