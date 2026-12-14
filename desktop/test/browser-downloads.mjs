@@ -139,6 +139,8 @@ try {
 	await run('close', { tab: hidden.tab });
 	await run('openChat', { chat: null });
 
+	const opened_ = await run('openChat', { chat: null });
+	check('the downloads\' own action openChat is not refused as an unknown action, and a made-up one still is', opened_.ok === true && (await run('nope', { tab: 1 })).error === 'unknown action nope', JSON.stringify(opened_));
 	const log = (await lines()).filter((l) => l.startsWith('download '));
 	check('one log line per download, with no query string, token or address', log.length >= 10 && log.every((l) => /^download chat=\S+ host=\S+ name=.+ bytes=\d+ type=.+ outcome=\S+$/.test(l) && !/\?|zzz|secret|https?:/.test(l)), log.join('\n'));
 	check('the sources file records the host', JSON.parse(fs.readFileSync(path.join(chatDl(A), '.sources.jsonl'), 'utf8').split('\n')[0]).host.startsWith('127.0.0.1'));

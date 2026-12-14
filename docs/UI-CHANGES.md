@@ -263,6 +263,12 @@ Code: `utils/request-shape.ts`. llama-server refuses a request when the last two
 
 The cache warm-up request after every turn builds from the same branch; its failures are written to the run log as `preencode_failed` with the request's shape (`request_failed` records every failed request's shape).
 
+### Browser panel chrome
+
+- The live page always sits exactly below the chrome above it. `LiveBrowser.svelte` watches the chrome (address row, Ask row, tabs, notes, the Ask menu) and the page area with a `ResizeObserver`, so any height change moves the page before the next paint; a placement the desktop app refused is retried, not remembered as done. `desktop/test/browser-bounds.mjs` grows the chrome by a row at 1440 and 1024 and checks the page rectangle against the panel body.
+- The tab strip is one row that scrolls sideways (the active tab scrolled into view), never a wrapped second row. The Ask button sits at the left of its row; Signed-in sites stays at the right.
+- The owner's toast ("there is no tab undefined; open one with action open") was a running Margin app OLDER than the page: it did not know `askSelection`, so the controller looked the unknown action up as a tab. The controller now refuses an unknown action first (`unknown action X`), and the page turns that (and the old text) into the one older-app sentence, shown once. A real no-tab call says "No tab was given. Use browser_open first, or pass the tab id from the last result." as a tool result.
+
 ### Signed-in browser
 
 Same three answers as every other tool (C-137, 2026-12-09).

@@ -520,7 +520,8 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	function tab(id) {
 		const t = tabs.get(Number(id));
 
-		if (!t) throw new Error(`there is no tab ${id}; open one with action open`);
+		if (id === undefined || id === null || id === '' || Number.isNaN(Number(id))) throw new Error('No tab was given. Use browser_open first, or pass the tab id from the last result.');
+		if (!t) throw new Error(`Tab ${id} is not open. Use browser_tabs to see the open tabs, or browser_open to open one.`);
 		if (t.view.webContents.isDestroyed()) throw new Error(`tab ${id} was closed`);
 
 		return t.view.webContents;
@@ -750,8 +751,11 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		}
 	}
 
+	const TAB_ACTIONS = new Set(['snapshot', 'screenshot', 'click', 'type', 'select', 'press', 'scroll', 'back', 'eval', 'close']);
+
 	async function act(action, args, agent = null) {
 		// the page sends the chat that is open with what the person does (and `openChat` when it changes, null for a new chat): a download the person starts belongs to it
+		// (`openChat` is answered here, before the unknown-action guard below: it is the downloads' own action, not a tab action)
 		if (!agent && (action === 'openChat' || 'chat' in args)) openChat = chatOf(args);
 		if (action === 'openChat') return { ok: true };
 		if (action === 'logins') return logins.listLogins(ses());
@@ -821,6 +825,8 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		try {
 			// approved for one site and the page ended up on another (a redirect): the tab is closed and nothing of it is handed back
 			if (action === 'open') return guardOpen(await openUrl(String(args.url), { hidden: args.hidden === true, driving: agent }), args.expectHost, closeTab);
+			// a name this build does not know (a page newer than the running app asks for one) is refused up front, never looked up as a tab
+			if (!TAB_ACTIONS.has(action)) return { ok: false, error: `unknown action ${action}` };
 			const wc = tab(args.tab);
 
 			// a call approved for one site never acts on another: the tab may have moved since the card was shown
