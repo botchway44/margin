@@ -95,7 +95,8 @@ class ModelSwitch:
         return record is not None and record["state"] == PENDING
 
     def view(self) -> View | None:
-        """The record for the page and the desktop app: ids, labels, the state, the reason code and the sentence. No file name."""
+        """The record for the page and the desktop app: ids, labels, the state, the reason code, the sentence and the plain file names (`keys`) that the desktop app
+        needs to tell which model is answering. No folder path, and nothing written by llama-server."""
         record = self._read()
         if record is None:
             return None
@@ -115,7 +116,7 @@ class ModelSwitch:
     # ---- the way in -----------------------------------------------------------------------------------------------------------
     def prepare(self, model_id: object) -> View:
         """Refuse, or save the way back and write the new values. Returns the view (state `pending`) plus `band` (good or tight) and `warning`."""
-        with env_lock(self.path):
+        with env_lock(self.path), env_lock(self.server_env):  # server.env is read AND written under its own lock, as the plan says: nothing can change it between the reads and the write
             if self.pending():
                 raise SwitchRefused(409, "Margin is already changing the model.")
             manifest = Manifest(self.data_dir, self.server_env)
@@ -129,17 +130,17 @@ class ModelSwitch:
             assert isinstance(files, list)
             if old["keys"].get("MODEL_FILE") == files[0]:
                 raise SwitchRefused(409, f"{label} is already the model Margin is using.")
-            keys = self._usable(manifest, target)
+            keys, extra_bytes = self._usable(manifest, target)
             if self.downloading():
                 raise SwitchRefused(409, "A model is downloading. Try again when it has finished.")
             if self.jobs_running():
                 raise SwitchRefused(409, "A scheduled task is using the model. Try again when it finishes.")
-            band = self._fits(target)
+            band = self._fits(target, extra_bytes)
             now = self.clock()
             record = {"version": VERSION, "state": PENDING, "at": now, "from": old, "to": {"id": target["id"], "label": label, "keys": keys}, "reason": "", "seen": False}
             try:
                 write_atomic(self.path, self._dump(record))  # the way back is on disk BEFORE anything else changes
-                model_env.restore(self.server_env, dict(keys))
+                model_env.restore_locked(self.server_env, dict(keys))
             except (OSError, ValueError):
                 self.path.unlink(missing_ok=True)
                 raise SwitchRefused(409, "Margin could not save the new model setting, so nothing was changed.") from None
@@ -168,9 +169,10 @@ class ModelSwitch:
                 keys[key] = str(extra["name"])
         return {"id": str(entry["id"]), "label": str(entry["label"]), "keys": keys}
 
-    def _usable(self, manifest: Manifest, target: Entry) -> Keys:
+    def _usable(self, manifest: Manifest, target: Entry) -> tuple[Keys, int]:
         """The keys for the target, after checking its files are all there. A model Margin downloaded must have passed its checksum (`verified`); one the person
-        brought (`own`) or Margin found has no checksum to check, so it must be a GGUF file that is really there. A drafter or vision file that is gone is left out."""
+        brought (`own`) or Margin found has no checksum to check, so it must be a GGUF file that is really there. A drafter or vision file that is gone is left out,
+        and so is a downloaded one that was never checked or is not the size it was. -> the keys, and the bytes of the extra files that were kept (they need memory too)."""
         label = str(target["label"])
         files = target["files"]
         assert isinstance(files, list)
@@ -184,17 +186,23 @@ class ModelSwitch:
         if target["source"] == "catalog" and size_of(manifest.models, [str(n) for n in files]) != target["bytes"]:
             raise SwitchRefused(400, f"{label} is not the size it was when it was checked. Download it again from Models.")
         keys: Keys = {"MODEL_FILE": str(files[0])}
+        extra_bytes = 0
         for key, field in (("MTP_FILE", "drafter"), ("MMPROJ_FILE", "vision")):
             extra = target.get(field)
             if isinstance(extra, dict):
-                if (manifest.models / str(extra["name"])).is_file():
-                    keys[key] = str(extra["name"])
-                else:
+                name = str(extra["name"])
+                size = size_of(manifest.models, [name])
+                if not (manifest.models / name).is_file():
                     sourcelog.write("models", "switch.extra_missing", id=str(target["id"]), part=field)
-        return keys
+                elif target["source"] == "catalog" and (extra.get("verified") is not True or size != extra["bytes"]):
+                    sourcelog.write("models", "switch.extra_unchecked", id=str(target["id"]), part=field)
+                else:
+                    keys[key] = name
+                    extra_bytes += size
+        return keys, extra_bytes
 
-    def _fits(self, target: Entry) -> str:
-        label, size = str(target["label"]), int(str(target["bytes"]))
+    def _fits(self, target: Entry, extra_bytes: int = 0) -> str:
+        label, size = str(target["label"]), int(str(target["bytes"])) + extra_bytes
         ram, disk = self.ram(), self.free_disk(self.data_dir)
         if not model_catalog.usable_reading(ram, False) or not model_catalog.usable_reading(disk, True):
             raise SwitchRefused(400, model_catalog.UNREADABLE_WORDS)
@@ -210,7 +218,7 @@ class ModelSwitch:
     # ---- the way out ----------------------------------------------------------------------------------------------------------
     def commit(self) -> View:
         """The new model answered: the switch is done. Refused unless it is pending AND server.env still holds the new values (something else changed them: do not claim success)."""
-        with env_lock(self.path):
+        with env_lock(self.path), env_lock(self.server_env):
             record = self._read()
             if record is None or record["state"] != PENDING:
                 raise SwitchRefused(409, "No model change is waiting to be finished.")
@@ -229,6 +237,8 @@ class ModelSwitch:
                 raise SwitchRefused(409, "No model change is waiting to be undone.")
             if record["state"] == DONE:
                 raise SwitchRefused(409, "The model change was already finished.")
+            if record["state"] == ROLLED_BACK:
+                return self.view() or {}  # already undone: no second write, and the first reason stays
             try:
                 model_env.restore(self.server_env, dict(record["from"]["keys"]))
             except (OSError, ValueError):

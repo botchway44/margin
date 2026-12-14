@@ -56,7 +56,8 @@ class World:
         self.running("old.gguf")
 
     def add(self, ident: str, label: str, source: str, files: list[str], drafter: str | None = None, vision: str | None = None, verified: bool = False, size: int | None = None) -> None:
-        entry = make_entry(ident, label, source, self.models, files, part(self.models, drafter) if drafter else None, part(self.models, vision) if vision else None, verified)
+        entry = make_entry(ident, label, source, self.models, files, part(self.models, drafter, "d" * 64 if verified else None) if drafter else None,
+                           part(self.models, vision, "v" * 64 if verified else None) if vision else None, verified)
         if size is not None:
             entry["bytes"] = size
         self.manifest.upsert(entry)
@@ -219,6 +220,29 @@ def test_a_drafter_file_that_is_gone_is_left_out_not_a_reason_to_refuse(world: W
     assert "extra_missing" in (logs / "models.log").read_text()
 
 
+def test_a_downloaded_drafter_that_was_never_checked_or_changed_size_is_left_out(world: World, logs: Path) -> None:
+    gguf(world.models / "unchecked.gguf")
+    world.add("unchecked", "Unchecked drafter", "catalog", ["unchecked.gguf"], verified=True)
+    entry = next(e for e in world.manifest.entries() if e["id"] == "unchecked")
+    entry["drafter"] = part(world.models, "mtp-new.gguf")  # no sha256: never checked
+    world.manifest.upsert(entry)
+    world.switch().prepare("unchecked")
+    assert world.keys() == {"MODEL_FILE": "unchecked.gguf"}
+    assert "extra_unchecked" in (logs / "models.log").read_text()
+
+
+def test_the_memory_check_counts_the_drafter_and_vision_bytes(world: World) -> None:
+    with open(world.models / "mtp-new.gguf", "wb") as handle:
+        handle.truncate(3_000_000_000)  # sparse: a 3 GB drafter that takes no disk
+    entry = next(e for e in world.manifest.entries() if e["id"] == "new")
+    entry["drafter"] = part(world.models, "mtp-new.gguf", "d" * 64)
+    world.manifest.upsert(entry)
+    before = world.env.read_bytes()
+    error = refused(world.switch(ram=lambda: 5.0 * GIB), "new")  # the model alone is tiny, with its drafter it does not fit
+    assert error.status == 400 and "needs more memory" in error.words
+    untouched(world, before)
+
+
 def test_commit_finishes_and_a_second_commit_is_refused(world: World) -> None:
     switch = world.switch()
     switch.prepare("new")
@@ -330,7 +354,7 @@ def test_a_failed_write_of_server_env_leaves_no_record_and_the_old_setting(world
     def boom(*_a: object, **_k: object) -> None:
         raise OSError("disk full")
 
-    monkeypatch.setattr(model_env, "restore", boom)
+    monkeypatch.setattr(model_env, "restore_locked", boom)
     error = refused(world.switch(), "new")
     assert error.status == 409 and "nothing was changed" in error.words
     untouched(world, before)
@@ -357,17 +381,17 @@ def test_a_pending_record_survives_a_new_process_and_can_be_committed(world: Wor
 def test_killed_after_the_record_but_before_server_env_changed_still_rolls_back_cleanly(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     """The record is written FIRST. If the process dies before the keys are written, the record is pending and server.env is still the old one: rollback is a no-op rewrite."""
     before = world.env.read_bytes()
-    real = model_env.restore
+    real = model_env.restore_locked
     calls: list[dict] = []
 
     def die(path: Path, values: dict) -> None:
         calls.append(values)
         raise KeyboardInterrupt  # not an OSError: nothing in prepare catches it, as a kill would not either
 
-    monkeypatch.setattr(model_env, "restore", die)
+    monkeypatch.setattr(model_env, "restore_locked", die)
     with pytest.raises(KeyboardInterrupt):
         world.switch().prepare("new")
-    monkeypatch.setattr(model_env, "restore", real)
+    monkeypatch.setattr(model_env, "restore_locked", real)
     assert calls and world.env.read_bytes() == before
     fresh = world.switch()
     assert fresh.pending()
@@ -514,3 +538,27 @@ def test_the_models_route_reports_replying_and_the_rolled_back_sentence(world: W
     assert status == 200 and body["replying"] is True
     assert body["switch"]["sentence"] == "New model did not start, so Margin went back to Old model. It needs a newer llama.cpp than the one Margin has."
     assert "/" not in json.dumps(body["switch"])  # no path in what the page receives
+
+
+def test_a_second_rollback_changes_nothing_and_keeps_the_first_reason(world: World) -> None:
+    switch = world.switch()
+    switch.prepare("new")
+    first = switch.rollback("memory")
+    model_env.restore(world.env, {"MODEL_FILE": "plain.gguf"})  # the person chose something else since: a late second rollback must not undo that
+    snapshot = (world.env.read_bytes(), (world.data / "switch.json").read_bytes())
+    again = switch.rollback("exited")
+    assert again == first and again["reason"] == "memory"
+    assert (world.env.read_bytes(), (world.data / "switch.json").read_bytes()) == snapshot
+
+
+def test_prepare_reads_and_writes_server_env_under_the_server_env_lock(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    held: list[bool] = []
+    real = model_env.read_bound
+
+    def watching(path: Path) -> dict[str, str]:
+        held.append(path.with_name(path.name + ".lock").exists())
+        return real(path)
+
+    monkeypatch.setattr(model_env, "read_bound", watching)
+    world.switch().prepare("new")
+    assert held and all(held)
