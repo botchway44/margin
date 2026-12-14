@@ -7,7 +7,8 @@
  * Refused (the whole SVG): a parse error, a root that is not an svg in the SVG namespace, any element outside the list (image, feImage, foreignObject,
  * script, set, animate*), any processing instruction (an xml-stylesheet pulls CSS in), any element of a namespace that is not an editor's own (even inside
  * metadata), any event-handler attribute (a name starting with `on`), an href that is not `#...`, any `data:`, any `url(` that is not `url(#...)`, image-set() and the other CSS functions that fetch, a backslash (a CSS escape) or an `@` rule in a style, and a size set by style.
- * Text inside <text>, <title> and <desc> is drawn or ignored, never read as an address, so it is not searched. Attribute NAMES are only checked for handlers (`on...`); a full allow-list of attribute names is a follow-up (see docs/plans/select-and-ask.md).
+ * Text inside <text>, <title> and <desc> is drawn or ignored, never read as an address, so it is not searched. Attribute NAMES are an allow-list too (ATTRIBUTES below: presentation, geometry, filter and paint-server
+ * attributes, `id`/`class`/`style`, `xlink:href`, `xml:space`/`xml:lang`, `data-*`/`aria-*` and an editor's own namespaces), so a name the browser gives a meaning later is refused until it is added here. Any name starting with `on` stays refused first.
  */
 import type { PictureInfo } from '#lib/utils/picture/image-header.ts';
 
@@ -22,6 +23,47 @@ const ELEMENTS = new Set(
 		'feGaussianBlur', 'feMerge', 'feMergeNode', 'feMorphology', 'feOffset', 'fePointLight', 'feSpecularLighting', 'feSpotLight', 'feTile', 'feTurbulence'
 	]
 );
+
+const XLINK_NS = 'http://www.w3.org/1999/xlink';
+const XML_NS = 'http://www.w3.org/XML/1998/namespace';
+
+/** Attribute names (no namespace) of plain drawing. An event handler is not here and is also refused by name before this list is read. */
+const ATTRIBUTES = new Set(
+	(
+		'id class style lang tabindex role version baseProfile href target media type title zoomAndPan systemLanguage requiredFeatures requiredExtensions externalResourcesRequired ' +
+		// geometry and text placement
+		'x y x1 y1 x2 y2 cx cy r rx ry fx fy fr width height d points pathLength viewBox preserveAspectRatio transform transform-origin transform-box patternTransform gradientTransform ' +
+		'gradientUnits patternUnits patternContentUnits spreadMethod offset markerWidth markerHeight markerUnits refX refY orient clipPathUnits maskUnits maskContentUnits primitiveUnits filterUnits filterRes ' +
+		'dx dy rotate textLength lengthAdjust startOffset method spacing side ' +
+		// filters
+		'in in2 result mode operator k1 k2 k3 k4 values tableValues slope intercept amplitude exponent order kernelMatrix divisor bias targetX targetY edgeMode kernelUnitLength preserveAlpha radius stdDeviation scale ' +
+		'xChannelSelector yChannelSelector surfaceScale diffuseConstant specularConstant specularExponent limitingConeAngle pointsAtX pointsAtY pointsAtZ z azimuth elevation baseFrequency numOctaves seed stitchTiles ' +
+		// presentation
+		'fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset opacity color display visibility overflow clip clip-path clip-rule ' +
+		'mask filter marker marker-start marker-mid marker-end font font-family font-size font-size-adjust font-stretch font-style font-variant font-weight text-anchor text-decoration text-rendering text-overflow letter-spacing word-spacing ' +
+		'writing-mode direction unicode-bidi dominant-baseline alignment-baseline baseline-shift stop-color stop-opacity flood-color flood-opacity lighting-color color-interpolation color-interpolation-filters color-rendering ' +
+		'shape-rendering image-rendering paint-order vector-effect mix-blend-mode isolation pointer-events cursor white-space enable-background glyph-orientation-horizontal glyph-orientation-vertical kerning'
+	).split(' ')
+);
+
+/** `data-*` (Illustrator, Figma) and `aria-*` hold words only; their VALUES are still read below like any other. */
+const OPEN_NAMES = /^(?:data|aria)-[a-z0-9_.-]+$/i;
+
+/** Namespaced attributes of plain drawing: xlink's references and labels, and xml:space and xml:lang. */
+const XLINK_NAMES = new Set(['actuate', 'arcrole', 'href', 'role', 'show', 'title', 'type']);
+
+/** Whether the attribute may stay: by its namespace (none, xlink, xml or an editor's own) and then its name. */
+function attributeAllowed(attr: Attr): boolean {
+	const ns = attr.namespaceURI;
+
+	if (ns === null) return ATTRIBUTES.has(attr.localName) || OPEN_NAMES.test(attr.localName);
+
+	if (ns === XLINK_NS) return XLINK_NAMES.has(attr.localName);
+
+	if (ns === XML_NS) return attr.localName === 'space' || attr.localName === 'lang';
+
+	return EDITOR_NS.includes(ns);
+}
 
 /** Namespaces an editor leaves in an SVG: never drawn, their values never read as addresses. */
 const EDITOR_NS = [
@@ -135,6 +177,8 @@ export function readSvg(text: string): PictureInfo | null {
 
 			// an event handler (onload, onmouseover, in any namespace or case) would run if the picture were ever opened on its own
 			if (/^on/i.test(attr.localName)) return UNSAFE;
+
+			if (!attributeAllowed(attr)) return UNSAFE;
 
 			if (!valueIsPlain(attr.localName, attr.value, attr.namespaceURI !== null && EDITOR_NS.includes(attr.namespaceURI))) return UNSAFE;
 		}
