@@ -18,6 +18,7 @@ Sections:
 - [Projects](#projects)
 - [Home briefing](#home-briefing)
 - [Changing the chat model](#changing-the-chat-model)
+- [No model that works](#no-model-that-works)
 - [Fold chevrons](#fold-chevrons)
 - [Keyboard shortcuts and pinned chats](#keyboard-shortcuts-and-pinned-chats)
 - [Solid floating surfaces](#solid-floating-surfaces)
@@ -385,6 +386,16 @@ Home was cluttered ("briefing shouldn't be cluttered"). Before and after picture
 - **Home retries a failing chat model** (C-172, `model_retry.py`; the rule is in [AGENTS.md](../AGENTS.md) section 4): the Systems line counts the tries (5 s, 15 s, 45 s apart, each a fresh look, not the 30 s cache), then says "Down: ..." with one Restart button. Each step is a `retry.*` line in the Model health log. It never restarts anything itself. The Systems page still shows only "Running but failing" (no countdown yet). Tries advance only while Home or the Systems page is open.
 
 Code: `ui/apps/chat/src/lib/components/app/home/` (`HomeBrief`, `HomeForYou` with `ForYouCard`, `HomeTopics` with `TopicCard`, `HomeFold`, `HomeSystemsRow`), `.../app/systems/` (`SystemsPage`, `SystemsPanel`), rules in `lib/utils/home-brief.ts`. Test: `desktop/test/home-polish.mjs`.
+
+## No model that works
+
+When Margin has no chat model it can use, a dead chat would be the worst answer. Home, New chat and the chat box show ONE sentence and ONE button, **Set up a model** (`ModelSetupNotice.svelte`), which opens the same chooser as first run (`desktop.models.openChooser`, the first-run page in the main window).
+
+- The store decides, never the page: `GET /api/models/state` (`models_state.py`). `no-model` and `missing-file` always show it. `down` shows it only after Margin has stopped retrying the model (`gaveUp`); `loading`, `failing` and a `down` that is still being retried keep Home's own line and Restart (C-172).
+- On New chat and in a chat the notice takes the chat box's place, and the page's own "Server unavailable" box is hidden so there is one message, not two.
+- The startup failure pages ("The model server stopped", "The model did not start") gain **Choose another model** next to **Try again**, and so does the starting page once the watchdog has stopped restarting the model.
+- In a browser (not the Margin app) the sentence says where to go and no dead button is drawn.
+- Plan: [plans/change-model.md](plans/change-model.md), slice S1.
 
 ## Changing the chat model
 

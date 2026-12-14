@@ -207,7 +207,7 @@ class ModelSwitch:
         if not model_catalog.usable_reading(ram, False) or not model_catalog.usable_reading(disk, True):
             raise SwitchRefused(400, model_catalog.UNREADABLE_WORDS)
         assert ram is not None and disk is not None
-        band = model_catalog.fit_band(size, ram)
+        band = model_catalog.band_of_bytes(size, ram)
         if band == "too-big":
             raise SwitchRefused(400, f"{label} needs more memory than this Mac has, so Margin did not switch.")
         if disk < model_catalog.MARGIN:

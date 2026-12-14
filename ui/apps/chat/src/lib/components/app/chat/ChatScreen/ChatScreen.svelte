@@ -16,6 +16,7 @@
 		ServerLoadingSplash
 	} from '#lib/components/app/index.ts';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
+	import ModelSetupNotice from '#lib/components/app/misc/ModelSetupNotice.svelte';
 	import SelectionBar from '#lib/components/app/selection/SelectionBar.svelte';
 	import {
 		CHAT_FORM_BOTTOM_OFFSET,
@@ -46,6 +47,7 @@
 		settingsStore,
 		uiStore
 	} from '#lib/stores/index.ts';
+	import { modelsStateStore } from '#lib/stores/models-state.svelte.ts';
 	import { openingChat } from '#lib/stores/opening-chat.svelte.ts';
 	import { parseFilesToMessageExtras } from '#lib/utils/browser-only.ts';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
@@ -107,8 +109,12 @@
 	const dragAndDrop = useChatScreenDragAndDrop({
 		onDrop: fileUpload.handleFileUpload
 	});
+	/** The store says no model can run (none set up, its file gone, or it will not start): the chat box is replaced by one sentence and "Set up a model". */
+	const noModel = $derived(modelsStateStore.reason !== null);
 	// the keys that act on THIS chat (registry: constants/shortcut-registry.ts)
 	onMount(() => {
+		modelsStateStore.start();
+
 		const unbind = [
 			onShortcut('delete-chat', () => {
 				if (conversationsStore.activeConversation) showDeleteDialog = true;
@@ -117,7 +123,10 @@
 			onShortcut('stop-generating', () => void chatStore.stopGeneration())
 		];
 
-		return () => unbind.forEach((off) => off());
+		return () => {
+			unbind.forEach((off) => off());
+			modelsStateStore.stop();
+		};
 	});
 
 	async function handleDeleteConfirm() {
@@ -409,13 +418,16 @@
 			]}
 			data-chat-form-lifted={isFormLifted || undefined}
 		>
-			<ChatScreenGreeting
-				faded={uiStore.isComposerExpanded}
-				instant={deviceStore.isMobile}
-				isEmpty={isFormLifted}
-			/>
+			{#if !noModel}
+				<ChatScreenGreeting
+					faded={uiStore.isComposerExpanded}
+					instant={deviceStore.isMobile}
+					isEmpty={isFormLifted}
+				/>
+			{/if}
 
-			<ChatScreenServerError />
+			<!-- with no model that can run, the notice below is the ONE message: the page's own "Server unavailable" would say the same thing a second time -->
+			{#if !noModel}<ChatScreenServerError />{/if}
 
 			{#if page.params.id}
 				<ChatScreenStreamResumeStatus />
@@ -427,17 +439,21 @@
 				{/if}
 			</div>
 
-			<ChatScreenForm
-				bind:this={chatScreenForm}
-				bind:uploadedFiles={fileUpload.uploadedFiles}
-				class="pointer-events-auto conversation-chat-form"
-				disabled={hasPropsError || chatStore.isEditing()}
-				isLoading={isCurrentConversationLoading}
-				onFileRemove={fileUpload.handleFileRemove}
-				onFileUpload={fileUpload.handleFileUpload}
-				onSend={handleSendMessage}
-				onStop={() => chatStore.stopGeneration()}
-			/>
+			{#if noModel}
+				<ModelSetupNotice class="mx-auto" />
+			{:else}
+				<ChatScreenForm
+					bind:this={chatScreenForm}
+					bind:uploadedFiles={fileUpload.uploadedFiles}
+					class="pointer-events-auto conversation-chat-form"
+					disabled={hasPropsError || chatStore.isEditing()}
+					isLoading={isCurrentConversationLoading}
+					onFileRemove={fileUpload.handleFileRemove}
+					onFileUpload={fileUpload.handleFileUpload}
+					onSend={handleSendMessage}
+					onStop={() => chatStore.stopGeneration()}
+				/>
+			{/if}
 
 			{#if isFormLifted && !deviceStore.isMobile}
 				<!-- hangs under the lifted form without changing its place; fades with the greeting when the editor expands -->

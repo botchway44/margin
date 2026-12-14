@@ -22,6 +22,7 @@ WORDS = {
     "done": "The model is ready.",
     "cancelled": "Cancelled.",
     "skipped": "Skipped for now. What was downloaded is kept.",
+    "gone": "The model file is gone. Download it again.",
     "restart": "The download stopped when Margin closed. It carries on where it stopped.",
     "incomplete": "The download did not finish. Try again to carry on where it stopped.",
     "low-disk": "Margin paused the download because this computer is almost out of space. Free some space and it will carry on where it stopped.",
@@ -58,6 +59,10 @@ class Item:
             elif self.part(f.name).is_file():
                 got += min(self.part(f.name).stat().st_size, f.bytes)
         return got
+
+    def on_disk(self) -> bool:
+        """Every file of the entry is there, whole (a finished item whose file was deleted or moved by hand is not)."""
+        return all((self.folder / f.name).is_file() and (self.folder / f.name).stat().st_size == f.bytes for f in self.entry.files)
 
     def remove_files(self) -> None:
         """Delete every part and every finished file of this item (a cancelled download that is thrown away)."""

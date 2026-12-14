@@ -431,7 +431,7 @@ def test_positive_control_a_path_in_the_log_would_be_seen(logs: Path) -> None:
     (48, 28, "good"), (48, 33, "tight"), (48, 37, "too-big"), (64, 37, "good"), (64, 42, "tight"), (64, 50, "too-big"),
 ])
 def test_fit_band_table(ram_gib: int, size_gb: float, band: str) -> None:
-    assert model_catalog.fit_band(int(size_gb * 1e9), ram_gib * GIB) == band
+    assert model_catalog.band_of_bytes(int(size_gb * 1e9), ram_gib * GIB) == band
 
 
 # ---- the routes and who may call them -------------------------------------------------------------------------------------------------

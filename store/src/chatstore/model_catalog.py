@@ -19,6 +19,8 @@ SUMMARY_MIN_RAM = 16 * GB
 # (macOS lets the GPU wire only about two thirds of a small Mac's memory). From here up the GPU limit leaves room, so the plain rule applies.
 SUMMARY_TIGHT_RAM = 20 * GB
 CACHE_ALLOWANCE = 2_000_000_000  # decimal bytes for the two context caches; file sizes are decimal bytes, memory is GiB bytes, both compared as plain bytes
+TIGHT_SHARE = 0.70  # a model plus its cache allowance may use up to this share of memory and still be chosen, with a warning (docs/plans/change-model.md 3.4)
+TIGHT_WORDS = "Tight: replies may be slow"
 UNREADABLE_WORDS = "Margin could not read this Mac's memory, disk or chip, so it cannot suggest a model."
 UNSUPPORTED_WORDS = "Margin needs a Mac with Apple silicon (M1 or newer). Intel Macs are not supported."
 
@@ -113,16 +115,14 @@ def fits(e: CatalogEntry, ram_bytes: float) -> bool:
     return e.bytes <= 0.55 * ram_bytes
 
 
-TIGHT_SHARE = 0.70  # a model plus its context caches may take up to this share of memory and still be used (change-model.md 3.4)
-BANDS = ("good", "tight", "too-big")
+def fit_band(e: CatalogEntry, ram_bytes: float) -> str:
+    """"good" (at most 55% of memory: the only band that can be suggested), "tight" (with the cache allowance at most 70%: can be chosen, replies may be slow)
+    or "too-big". The twin of fitBand in desktop/firstrun/choose.js; test_model_fit_bands.py runs both against one table of machines."""
+    return band_of_bytes(e.bytes, ram_bytes)
 
 
-def fit_band(size_bytes: int, ram_bytes: float) -> str:
-    """How a model of this size sits in this much memory (the twin of fitBand in desktop/firstrun/choose.js).
-
-    good     at most 55% of memory: the only band a model can be SUGGESTED from
-    tight    the bytes plus CACHE_ALLOWANCE at most 70% of memory: it can be chosen and used, replies may be slow
-    too-big  above that: it can be neither downloaded nor switched to"""
+def band_of_bytes(size_bytes: int, ram_bytes: float) -> str:
+    """`fit_band` for a size in bytes: the model switch knows the bytes of the files it will load (the drafter and vision file included), not a catalog entry."""
     if size_bytes <= 0.55 * ram_bytes:
         return "good"
     return "tight" if size_bytes + CACHE_ALLOWANCE <= TIGHT_SHARE * ram_bytes else "too-big"

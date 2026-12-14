@@ -3,7 +3,7 @@
 // No Electron, no network, no clock, no files: docs/plans/zero-setup-first-run.md sections 4 and 9 (step 3), C-90.
 //
 // Screens: move, unsupported, unreadable, too-small, no-space, preparing, suggest (plan screen A), choose (B), progress (C, step 1 or 2),
-// checking, low-disk, failed (kind: offline | line-cut | checksum | disk | other), summary-failed, starting, model-failed, ready.
+// checking, low-disk, failed (kind: offline | line-cut | checksum | disk | gone | other), summary-failed, starting, model-failed, ready.
 // Decisions made here that the plan leaves open:
 //   - The model is started when the chat model is `done` AND the summary helper has settled (done, or the person pressed Continue after it
 //     failed or was skipped), so the first start already uses both files (run.sh reads SUMMARY_FILE at start). Skip and Pause on the summary step
@@ -21,10 +21,10 @@ const ACTIVE = ['queued', 'downloading', 'paused', 'checking'];
 const rowsFor = (probe) =>
 	CATALOG.filter((e) => e.role === 'chat').map((e) => {
 		const room = choose.hasRoom(e, probe.freeDiskBytes);
-		const fitsRam = choose.fits(e, probe.ramBytes);
-		const note = !fitsRam ? 'Needs more memory than this Mac has.' : !room ? 'Not enough free space for this one.' : '';
+		const band = choose.fitBand(e, probe.ramBytes);
+		const note = band === 'too-big' ? 'Needs more memory than this Mac has.' : !room ? 'Not enough free space for this one.' : band === 'tight' ? choose.TIGHT_WORDS : '';
 
-		return { id: e.id, label: e.label, shown: e.shown, tier: e.tier, enabled: fitsRam && room, note };
+		return { id: e.id, label: e.label, shown: e.shown, tier: e.tier, band, enabled: band !== 'too-big' && room, note };
 	});
 
 /** What screen A offers when a given chat model is picked on screen B (the summary helper follows the same rules as the default). */
@@ -37,6 +37,8 @@ function suggestionFor(entry, probe) {
 }
 
 const suggestData = (s, probe) => ({
+	band: choose.fitBand(s.chat, probe.ramBytes),
+	fitNote: choose.fitBand(s.chat, probe.ramBytes) === 'tight' ? choose.TIGHT_WORDS : '',
 	chatId: s.chat.id,
 	chatLabel: s.chat.label,
 	chatShown: s.chat.shown,
@@ -56,11 +58,12 @@ function failureKind(message) {
 	if (/incomplete|connection dropped/i.test(text)) return 'line-cut';
 	if (/did not match|larger than expected/i.test(text)) return 'checksum';
 	if (/free space|room on this computer/i.test(text)) return 'disk';
+	if (/model file is gone/i.test(text)) return 'gone'; // a finished download whose file was deleted or moved (the store's own sentence, downloads_items.py WORDS["gone"])
 
 	return 'other';
 }
 
-const FAILED_ACTIONS = { offline: ['start', 'pickFile'], 'line-cut': ['resume'], checksum: ['start'], disk: ['start'], other: ['start', 'pickFile'] };
+const FAILED_ACTIONS = { offline: ['start', 'pickFile'], 'line-cut': ['resume'], checksum: ['start'], disk: ['start'], other: ['start', 'pickFile'], gone: ['start', 'chooseAnother'] };
 
 const result = (screen, extra = {}) => ({ screen, data: {}, actions: [], wantsModel: false, autoResume: false, ...extra });
 
@@ -96,7 +99,7 @@ function choosing(probe, ui) {
 	if (picked) {
 		const room = choose.hasRoom(picked, probe.freeDiskBytes);
 
-		if (choose.fits(picked, probe.ramBytes) && room) {
+		if (choose.fitBand(picked, probe.ramBytes) !== 'too-big' && room) {
 			return result('suggest', { data: suggestData(suggestionFor(picked, probe), probe), actions: ['start', 'chooseAnother'] });
 		}
 	}
@@ -154,6 +157,9 @@ function describe({ probe, store, ui = {} }) {
 	if (['queued', 'downloading', 'paused', 'checking'].includes(chat.state)) return auto(progressScreen(chat, 'chat', steps));
 	if (chat.state === 'failed') {
 		const kind = failureKind(chat.message);
+
+		// "Choose another model" after the file was found gone: the list, then a suggestion for the picked one (like "Choose a smaller model" after a model that did not start)
+		if (kind === 'gone' && (state.view === 'choose' || state.picked)) return choosing(probe, state);
 
 		return result('failed', { data: { kind, message: chat.message, doneBytes: chat.doneBytes, totalBytes: chat.totalBytes, id: chat.id, summaryId: hasSummaryItem ? store.summary.id : null }, actions: FAILED_ACTIONS[kind] });
 	}

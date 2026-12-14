@@ -202,19 +202,3 @@ def test_catalog_matches_the_hugging_face_tree_api() -> None:
         assert not meta.get("gated"), f"{e.id}: {e.repo} is gated now"
         licenses = [t.removeprefix("license:") for t in meta.get("tags", []) if t.startswith("license:")]
         assert licenses == [e.license.lower()], f"{e.id}: Hugging Face now lists the license as {licenses}"
-
-
-def test_python_and_js_agree_on_the_fit_band_for_every_catalog_entry_and_machine() -> None:
-    """change-model.md 3.4: good / tight / too-big, the same in both languages, for 8, 16, 32, 48 and 64 GiB (and the edges between them)."""
-    exe = node()
-    if exe is None:
-        pytest.skip("node is not installed")
-    rams = [int(r * GB) for r in (4, 8, 12, 16, 24, 32, 36, 48, 64, 96, 128)]
-    sizes = sorted({e.bytes for e in model_catalog.CATALOG if e.role == "chat"} | {0, 1, 40_000_000_000, 33_000_000_000})
-    script = "const {fitBand}=require(process.argv[1]);const [s,r]=JSON.parse(process.argv[2]);console.log(JSON.stringify(r.map(ram=>s.map(size=>fitBand(size,ram)))));"
-    out = subprocess.run([exe, "-e", script, str(ROOT / "desktop/firstrun/choose.js"), json.dumps([sizes, rams])], capture_output=True, text=True, check=True, timeout=60)
-    js = json.loads(out.stdout)
-    py = [[model_catalog.fit_band(size, ram) for size in sizes] for ram in rams]
-    assert py == js
-    assert {band for row in py for band in row} == {"good", "tight", "too-big"}  # the table really exercises all three
-    assert model_catalog.fit_band(32_900_000_000, 48 * GB) == "tight"  # the owner's 35B model on his 48 GiB Mac

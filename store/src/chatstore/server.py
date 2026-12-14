@@ -17,8 +17,9 @@
                           create|update|approve|run|stop|delete|rebuild  (rebuild needs x-margin-ui, and puts back the jobs that have a folder but no entry, never overwriting one, jobfolders.py; schedule.py: a job runs only after the person approves it; create takes an optional `parent` chat id, checked by jobparent.py)
     POST /api/models/switch {id} | switch/commit | switch/rollback {reason} | switch/ack   change the chat model safely (model_switch.py, model_switch_routes.py): the first three need the page token AND the desktop app's pairing token (x-bridge-token); ack needs x-margin-ui
     POST /api/model/health/check   probe the chat model now (the desktop app's pairing token), the answer of GET /api/model/health
+    GET  /api/models/state   {state: ok|loading|no-model|missing-file|failing|down, words, gaveUp, retry}: is there a chat model Margin can use at all (models_state.py)
     GET  /api/models   the models installed on this Mac (models.json), which one is running (active-model.json), the summary model; read only (models_routes.py)
-    GET  /api/downloads/status | POST /api/downloads/start {id, summary?} | pause | resume | cancel {role?, deleteFile?} | skip | use-file {path}   the chat model then the summary helper: state, bytes, speed, plain-words message per item; the POSTs need x-margin-ui (downloads_routes.py)
+    GET  /api/downloads/status | POST /api/downloads/start {id, summary?} | pause | resume | cancel {role?, deleteFile?} | skip | use-file {path} | choose-again   the chat model then the summary helper: state, bytes, speed, plain-words message per item; the POSTs need x-margin-ui (downloads_routes.py)
     GET  /api/catchup | POST /api/catchup/run|seen   the built-in 'Catch me up' task: Home's topics, when it last really ran, run it now (catchup.py)
     POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue; its scheduledRun holds parentConvId and its system message tells the model the job and the chat that made it (runchat.py; idempotent, 404 for an unknown job or run)
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
@@ -86,6 +87,7 @@ from .model_first_word import FirstWords
 from .model_waits import ModelWaits
 from .model_gate import ModelGate
 from .model_switch import ModelSwitch
+from .models_state import ModelsState
 from .notebook import KEEP_MAIL_PREF, Notebook
 from . import limits, webtools
 from .digest import CHAT_CLIP, READ_DEFAULT, OutputStore, configure as configure_outputs, output_read
@@ -238,6 +240,7 @@ def make_server(
     model_switch = ModelSwitch(data_root or data_dir(), jobs_running=lambda: scheduler.running() if scheduler is not None else [], downloading=model_downloads.running)
     if gate is not None:
         gate.switching = model_switch.pending  # background model work steps aside, and the retry countdown waits, while the model is being replaced
+    models_state = ModelsState(data_root or data_dir(), model_downloads.server_env, gate.retry.answer, guard_home) if gate is not None else None  # is there a chat model at all (models_state.py)
     ops = WorkspaceOps(store, Workspaces(chat_dirs, guard_home), bound_rules, chat_dirs) if chat_dirs is not None and isinstance(bound_rules, ConversationRules) else None
     if ops is not None:
         ops.recover()  # a move that was cut off is finished before the first request (workspace_ops.py)
@@ -439,6 +442,10 @@ def make_server(
                 if gate is None:
                     return self._send(404, {"error": "not tracked"})
                 return self._send(200, gate.retry.answer())
+            if parts == ["api", "models", "state"]:  # is there a chat model Margin can use at all: ok | loading | no-model | missing-file | failing | down (models_state.py)
+                if models_state is None:
+                    return self._send(404, {"error": "not tracked"})
+                return self._send(200, models_state.state())
             if parts == ["api", "model", "activity"]:  # the chat model's speed and context use over time (model_activity.py)
                 if activity is None:
                     return self._send(404, {"error": "not recorded"})

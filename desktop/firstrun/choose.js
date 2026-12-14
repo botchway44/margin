@@ -14,6 +14,8 @@ const SUMMARY_MIN_RAM = 16 * GB;
 // (macOS lets the GPU wire only about two thirds of a small Mac's memory). From here up the GPU limit leaves room, so the plain rule applies.
 const SUMMARY_TIGHT_RAM = 20 * GB;
 const CACHE_ALLOWANCE = 2e9; // decimal bytes for the two context caches; file sizes are decimal bytes, memory is GiB bytes, both compared as plain bytes
+const TIGHT_SHARE = 0.7; // a model plus its cache allowance may use up to this share of memory and still be chosen, with a warning (docs/plans/change-model.md 3.4)
+const TIGHT_WORDS = 'Tight: replies may be slow';
 const UNREADABLE = "Margin could not read this Mac's memory, disk or chip, so it cannot suggest a model.";
 const UNSUPPORTED = 'Margin needs a Mac with Apple silicon (M1 or newer). Intel Macs are not supported.';
 
@@ -43,15 +45,19 @@ function fits(entry, ramBytes) {
 	return entry.bytes <= 0.55 * ramBytes;
 }
 
-const TIGHT_SHARE = 0.7; // a model plus its context caches may take up to this share of memory and still be used (change-model.md 3.4)
-
 /**
- * How a model of this many bytes sits in this much memory (the twin of fit_band in store/src/chatstore/model_catalog.py):
- * 'good' (at most 55%: the only band a model can be SUGGESTED from), 'tight' (bytes + CACHE_ALLOWANCE at most 70%: usable, replies may be slow) or 'too-big'.
+ * 'good' (at most 55% of memory: the only band that can be suggested), 'tight' (with the cache allowance at most 70%: can be chosen, replies may be slow) or 'too-big'.
+ * The Python twin is fit_band in store/src/chatstore/model_catalog.py; a test runs both against one table of machines.
  */
-function fitBand(sizeBytes, ramBytes) {
-	if (sizeBytes <= 0.55 * ramBytes) return 'good';
-	return sizeBytes + CACHE_ALLOWANCE <= TIGHT_SHARE * ramBytes ? 'tight' : 'too-big';
+function fitBand(entry, ramBytes) {
+	if (fits(entry, ramBytes)) return 'good';
+
+	return entry.bytes + CACHE_ALLOWANCE <= TIGHT_SHARE * ramBytes ? 'tight' : 'too-big';
+}
+
+/** The band of a size in bytes (the switch knows the file's bytes, not a catalog entry). */
+function bandOf(sizeBytes, ramBytes) {
+	return fitBand({ bytes: sizeBytes }, ramBytes);
 }
 
 /** True when there is room for what is still to download plus the 2 GB margin, accounting for bytes already downloaded. */
@@ -123,4 +129,4 @@ function choose({ ramBytes, freeDiskBytes, haveBytes = {}, arch } = {}) {
 	};
 }
 
-module.exports = { CATALOG, GB, MARGIN, entryById, fits, fitBand, hasRoom, contextFor, wantsSummary, choose };
+module.exports = { CATALOG, GB, MARGIN, TIGHT_WORDS, bandOf, entryById, fits, fitBand, hasRoom, contextFor, wantsSummary, choose };
