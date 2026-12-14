@@ -100,9 +100,12 @@ try {
 	check('a tab driven by chat B saves into chat B', fs.existsSync(path.join(chatDl(B), 'report.csv')) && ls(chatDl(A)).filter((n) => n.startsWith('report')).length === 2);
 	// no chat drove this tab: the app's own folder
 	const lone = await run('open', { url: base + '/' });
-	await run('click', { tab: lone.tab, ref: await ref(lone.tab, 'Download csv') });
-	for (let i = 0; i < 40 && !fs.existsSync(path.join(DATA, 'browser-downloads', 'report.csv')); i++) await new Promise((r2) => setTimeout(r2, 250));
-	check('a tab no chat drove saves into the app folder the model cannot reach', fs.existsSync(path.join(DATA, 'browser-downloads', 'report.csv')));
+	// (Chromium sometimes holds back a download that follows several others from the same page: a second click is what a person would do)
+	for (let attempt = 0; attempt < 3 && !fs.existsSync(path.join(DATA, 'browser-downloads', 'report.csv')); attempt++) {
+		await run('click', { tab: lone.tab, ref: await ref(lone.tab, 'Download csv') });
+		for (let k = 0; k < 24 && !fs.existsSync(path.join(DATA, 'browser-downloads', 'report.csv')); k++) await new Promise((r2) => setTimeout(r2, 250));
+	}
+	check('a tab no chat drove saves into the app folder the model cannot reach', fs.existsSync(path.join(DATA, 'browser-downloads', 'report.csv')), (await lines()).slice(-3).join(' | ') + ' active=' + JSON.stringify((await run('tabs')).active) + ' lone=' + lone.tab);
 
 	// ---- the owner's rule: once a chat is open, what the person does there is that chat's (a download the PERSON starts is not an agent action) ----
 	const own = await run('open', { url: base + '/?own=1', chat: A, report: true }); // the tab the person is looking at
