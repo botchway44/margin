@@ -72,7 +72,7 @@ The model may read the two files and never write them (`jobguard.make_refuse`, b
 
 **One selection helper.** `UI/utils/selection/text-range.ts` turns a browser selection into `{ref, quoted, start, end}` inside one message part, never across two (the same rule as `source_of`; a selection across parts shows no bar, and the key says why). `SelectionBar.svelte` shows the actions.
 
-Pins ship the bar with one action. Annotate slice 4 adds "Add note" to the same bar and key path (annotate.md 8.1); it builds no second one. On touch (390 px) a long-press selects and the bar sits above it with 44 px targets.
+Pins ship the bar with one action. Select-and-ask adds "Ask about this" as the bar's second mode (`<SelectionBar mode="ask">`), replacing the annotate plan's "Add note"; it builds no second bar. On touch (390 px) a long-press selects and the bar sits above it with 44 px targets.
 
 **Shortening a long pin (checked, never invented).** Over 500 characters, code keeps whole lines of the selection: first those holding a code, number, path or URL (the ledger patterns), then the first line, in original order, joined with " [...] ", up to 500 characters. Every kept line is a verbatim substring of the quote (a test checks it).
 

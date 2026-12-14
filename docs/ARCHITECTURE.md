@@ -101,6 +101,10 @@ The model proposes and fixed code decides. Left of the bar is what gives the sam
 
 Where in the code: the file named in each box.
 
+## Selecting and asking
+
+Cards live in `stores/ask.svelte.ts`, one list for each chat (a new-chat draft key until the chat exists); the pure list rules are in `utils/ask/list.ts`. A surface (a file view, a log) marks its text with `data-ask-part`, `data-ask-from`, `data-ask-title` and `data-ask-where`; `utils/selection/text-range.ts` turns a selection into an exact range, and `services/ask.service.ts` adds the card. Send takes the cards once (`services/ask-send.ts`, called by the chat screen, not by resends) and the request builder turns them into the fenced block in `services/ask-parts.ts`. See [ASK](ASK.md) and [SECURITY](SECURITY.md).
+
 ## More
 
 - [Memory and compaction map](ARCHITECTURE-MEMORY.md): what Margin remembers, when, with which model, where it is stored, with code references.

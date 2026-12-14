@@ -27,6 +27,8 @@ export interface ShortcutDef {
 	destination?: SidebarAction;
 	/** Cmd on a Mac, Ctrl elsewhere and never the other (Ctrl+W deletes a word in a text field). */
 	platformKeyOnly?: boolean;
+	/** The desktop app ALSO has it as a menu accelerator (desktop/main.js), because a focused web page swallows keys but a menu item does not. The guard checks the menu really has it. */
+	desktopMenu?: boolean;
 }
 
 export const SHORTCUTS: ShortcutDef[] = [
@@ -47,7 +49,7 @@ export const SHORTCUTS: ShortcutDef[] = [
 
 	{ group: 'Chat', id: 'pin-chat', keys: ['shift', 'cmd', 'p'], label: 'Pin or unpin this chat', scope: 'chat' },
 	{ group: 'Chat', id: 'pin-selection', keys: ['shift', 'cmd', 'k'], label: 'Pin the selected words', scope: 'chat' },
-	{ group: 'Chat', id: 'note-selection', keys: ['shift', 'cmd', 'n'], label: 'Add a note on the selected words of a file', scope: 'global' },
+	{ desktopMenu: true, group: 'Chat', id: 'ask-selection', keys: ['shift', 'cmd', 'a'], label: 'Ask about the selection', scope: 'global' },
 	{ group: 'Chat', id: 'edit-chat', keys: ['shift', 'cmd', 'e'], label: 'Rename this chat', scope: 'chat' },
 	{ group: 'Chat', id: 'export-chat', keys: ['shift', 'cmd', 's'], label: 'Export this chat', scope: 'chat' },
 	{ group: 'Chat', id: 'delete-chat', keys: ['shift', 'cmd', 'd'], label: 'Delete this chat', scope: 'chat' },
@@ -60,7 +62,7 @@ export const SHORTCUTS: ShortcutDef[] = [
 	{ group: 'Chat', id: 'prev-tab', keys: ['alt', 'shift', 'cmd', '['], label: 'Previous tab', scope: 'global' },
 	{ group: 'Chat', id: 'next-tab', keys: ['alt', 'shift', 'cmd', ']'], label: 'Next tab', scope: 'global' },
 	{ group: 'Chat', id: 'close-tab', keys: ['shift', 'cmd', 'x'], label: 'Close tab', scope: 'global' },
-	{ group: 'Chat', id: 'close-window', keys: ['cmd', 'w'], label: 'Close tab, then the window', platformKeyOnly: true, scope: 'global' },
+	{ group: 'Chat', id: 'close-window', keys: ['cmd', 'w'], label: 'Close tab, then the window', desktopMenu: true, platformKeyOnly: true, scope: 'global' },
 
 	{ group: 'Side panel', id: 'toggle-panel', keys: ['cmd', 'j'], label: 'Open or close the side panel', scope: 'global' },
 	{ group: 'Side panel', id: 'panel-files', keys: ['alt', 'cmd', '1'], label: 'Files', scope: 'global' },

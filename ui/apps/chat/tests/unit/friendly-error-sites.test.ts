@@ -1,4 +1,4 @@
-// The two toasts that used to echo error.message (models status cancel, TextMark send) now go through describeError.
+// The two toasts that used to echo error.message (models status cancel, the Mark up send) now go through describeError.
 import { describe, expect, it } from 'vitest';
 
 import { describeError, GENERIC_TEXT, OFFLINE_TEXT } from '#lib/services/store-error.ts';

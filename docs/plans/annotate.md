@@ -1,3 +1,5 @@
+> Text-file notes (Add note, Shift+Cmd+N) are replaced by [select-and-ask](select-and-ask.md) slice 1; the rest is removed in slice 7.
+
 # Plan: annotate pages and documents and send them to the model (C-128)
 
 **Status: built, except slice 5.** Slices 1 (images), 2 (Browser), 3 (PDF, C-199) and 4 (text files) are merged. Not built: slice 5 (mark up Margin's own window, section 5.5), the "Save a copy" button (section 7) and the `see_annotations` tool (section 6, only if needed). What the person sees is in [UI-CHANGES](../UI-CHANGES.md#mark-up). The old tables, wireframes, slice list and the measuring brief are in [annotate history](../history/annotate-history.md). Written 2026-12-08.

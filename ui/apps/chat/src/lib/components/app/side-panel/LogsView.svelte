@@ -169,7 +169,7 @@
 				<button class="border-b border-border px-3 py-1.5 text-left text-caption text-muted-foreground hover:text-foreground" data-testid="logs-earlier" onclick={() => void loadEarlier()} type="button">Show earlier lines</button>
 			{/if}
 
-			<pre bind:this={box} class="min-h-0 flex-1 overflow-auto p-3 font-mono text-caption-sm leading-relaxed whitespace-pre-wrap" data-testid="logs-lines" data-source={file}>{lines.length ? lines.join('\n') : merged ? 'Nothing written yet in the logs that carry a time. Open a tab to read the others.' : 'Nothing written yet.'}</pre>
+			<pre bind:this={box} class="min-h-0 flex-1 overflow-auto p-3 font-mono text-caption-sm leading-relaxed whitespace-pre-wrap" data-ask-from="log" data-ask-part={lines.length ? `log:${file}` : undefined} data-ask-title="Log: {file}" data-testid="logs-lines" data-source={file}>{lines.length ? lines.join('\n') : merged ? 'Nothing written yet in the logs that carry a time. Open a tab to read the others.' : 'Nothing written yet.'}</pre>
 		</div>
 	{/if}
 </div>

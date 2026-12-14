@@ -94,6 +94,7 @@ export type {
 	DatabaseMessageExtraMcpPrompt,
 	DatabaseMessageExtraMcpResource,
 	DatabaseMessageExtraPdfFile,
+	DatabaseMessageExtraSelection,
 	DatabaseMessageExtraTextFile,
 	DatabaseMessageExtra,
 	DatabaseMessage,
@@ -248,3 +249,14 @@ export type { ReasoningEffortLevel } from './reasoning';
 
 // Splash
 export type { SplashDimensions } from './splash';
+
+// Selected things (select and ask)
+export type {
+	AskBox,
+	AskFrom,
+	AskItem,
+	AskKind,
+	AskPicture,
+	AskPlace,
+	AskSource
+} from './ask';

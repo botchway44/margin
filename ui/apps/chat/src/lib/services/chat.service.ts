@@ -8,6 +8,7 @@
 
 import { EXPLAIN_INSTRUCTIONS } from '../explain/instructions';
 import { dropIncompleteToolCalls } from '../utils/incomplete-tool-calls';
+import { askContentParts } from './ask-parts';
 import { defaultPrinciplesText, learningFolderText, learningMemoryText } from './learning-memory';
 import { foldPinNotes, heldPinsBlock } from './pins.service';
 import { describeTail, logEvent } from './runlog';
@@ -351,6 +352,9 @@ export class ChatService {
 				type: ContentPartType.TEXT
 			});
 		}
+
+		// the things the person selected in the side panel: ONE fenced block before their own words, then their pictures (services/ask-parts.ts)
+		contentParts.push(...askContentParts(message.extra, options.visionInput));
 
 		// Handle legacy 'context' type from the old UI (pasted content)
 		const legacyContextFiles = message.extra.filter(

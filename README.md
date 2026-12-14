@@ -12,6 +12,7 @@ Margin is a local-first agent harness for your Mac. It gives you chat, tools, a 
 - **See what needs you.** Home shows a "Needs you" row (urgent updates that stay until you handle them), a catch-up written from your updates, tasks and files, and your list of work waiting for review.
 - **Schedule jobs.** Ask for something on a timer, such as "every weekday at 9, summarise this page". A job does not run until you approve its exact text in a native Mac dialog.
 - **Group work in Projects.** A project holds chats and attached folders. Deleting a project keeps its chats.
+- **Ask about a selection.** Select words in a file in the side panel and ask about exactly those, with a comment on each. See [docs/ASK.md](docs/ASK.md).
 - **Mark up and annotate.** Draw on an image, a web page or a PDF, or add notes to a text file, then send the result to the model.
 - **Use a browser beside the chat.** A side-panel browser the model can use, with a hidden browser in a container for pages nobody needs to watch. Computer control of Mac apps is off by default.
 - **Connect Google.** Read-only by default; Sheets cells can be changed only after you approve each change in a window on your Mac. Gmail, Calendar, Drive (including every tab of a Google Sheet), Contacts and Tasks, with a Google client you create yourself.

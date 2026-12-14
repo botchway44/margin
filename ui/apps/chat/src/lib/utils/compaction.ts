@@ -1,5 +1,5 @@
 import { COMPACTION } from '#lib/constants/index.ts';
-import { MessageRole, MessageType } from '#lib/enums/index.ts';
+import { AttachmentType, MessageRole, MessageType } from '#lib/enums/index.ts';
 import type { DatabaseMessage } from '#lib/types/index.ts';
 import { episodesDir } from './episodes-dir';
 import { tokenScale } from './token-scale';
@@ -152,7 +152,12 @@ export function estimateMessageTokens(message: DatabaseMessage): number {
 	let images = 0;
 
 	for (const extra of message.extra ?? []) {
-		if ('content' in extra && typeof extra.content === 'string') chars += extra.content.length;
+		// a selected thing is its words AND its picture (both go to the model), plus the person's comment
+		if (extra.type === AttachmentType.SELECTION) {
+			chars += (extra.quote ?? '').length + extra.comment.length;
+
+			if (extra.base64Url) images += 1;
+		} else if ('content' in extra && typeof extra.content === 'string') chars += extra.content.length;
 		else if ('base64Url' in extra) images += 1;
 	}
 

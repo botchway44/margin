@@ -7,7 +7,9 @@ export function messageText(message: DatabaseMessage): { images: number; text: s
 
 	for (const extra of message.extra ?? []) {
 		if ('content' in extra && typeof extra.content === 'string') text += `\n${extra.content}`;
-		else if ('base64Url' in extra) images += 1;
+		else if ('quote' in extra || 'comment' in extra) text += `\n${'quote' in extra ? (extra.quote ?? '') : ''}\n${'comment' in extra ? (extra.comment ?? '') : ''}`;
+
+		if ('base64Url' in extra && !('content' in extra)) images += 1;
 	}
 
 	return { images, text };

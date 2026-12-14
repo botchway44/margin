@@ -140,6 +140,8 @@ declare global {
 			onShowBrowserPanel?: (callback: () => void) => void;
 			/** The person chose "Pin Selected Words" on a page in the app's Browser: what the main process sends is checked again by the page (`pinWebPayload`). */
 			onPinWords?: (callback: (words: object) => void) => void;
+			/** the person chose Ask About Selection (Shift+Cmd+A) in the desktop menu: the page asks about its own selection (desktop/main.js) */
+			onAskShortcut?: (callback: () => void) => void;
 			/** Opens the model chooser (the first-run page): in this window when no model works (the notice's "Set up a model" button), or with reason `change` in a window over this one (Models > Get another model). */
 			models?: {
 				openChooser: (args: { reason: 'no-model' | 'missing-file' | 'down' | 'change' }) => Promise<{ ok?: boolean; error?: string }>;

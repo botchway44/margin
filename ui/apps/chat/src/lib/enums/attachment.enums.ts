@@ -8,6 +8,8 @@ export enum AttachmentType {
 	MCP_PROMPT = 'MCP_PROMPT',
 	MCP_RESOURCE = 'MCP_RESOURCE',
 	PDF = 'PDF',
+	/** words, an area or a drawing the person selected in the side panel (docs/plans/select-and-ask.md 3.5) */
+	SELECTION = 'SELECTION',
 	TEXT = 'TEXT',
 	VIDEO = 'VIDEO'
 }

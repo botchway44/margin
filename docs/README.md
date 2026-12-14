@@ -38,6 +38,7 @@ This is the list of all the guides. Back to the [main README](../README.md).
 
 What we decided to build and why. Most plans start with a status line saying how much is built. These do not: chat-paging, model-matrix, job-folder and c23-background-presummary (the title says "no code yet" for c23). For those, the tag after the link is all there is.
 
+- [ASK](ASK.md): select things in the side panel and ask about them.
 - [plans/annotate](plans/annotate.md): mark up pages and documents and send them to the model (C-128).
 - [plans/c23-background-presummary](plans/c23-background-presummary.md): start the summary in the background at about 60% full, so the chat never waits (C-23; no code yet).
 - [plans/c269-chat-folder](plans/c269-chat-folder.md): the fenced shell starts in the chat's own folder (C-269; nothing built).

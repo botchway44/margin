@@ -8,6 +8,7 @@
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import ContextView from '#lib/components/app/context/ContextView.svelte';
 	import Loadable from '#lib/components/app/misc/Loadable.svelte';
+	import SelectionBar from '#lib/components/app/selection/SelectionBar.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import RunsTab from '#lib/components/app/scheduled/RunsTab.svelte';
 	import { LIST_ROW_CLASS } from '#lib/constants/css-classes.constants.ts';
@@ -81,6 +82,9 @@
 </script>
 
 {#if sidePanel.isOpen}
+	<!-- the pill for words selected in a file or a log in the panel: "Ask about this" (docs/plans/select-and-ask.md 3.3) -->
+	<SelectionBar mode="ask" />
+
 	<aside style:width="{sidePanel.clamp(sidePanel.width)}px" class="sticky top-(--titlebar-h) flex h-(--app-h) shrink-0 pt-[max(0px,calc(2.75rem-var(--titlebar-h)))] border-l border-border bg-background {dragging ? 'select-none' : ''}" data-testid="side-panel">
 		<PanelResizeHandle bind:this={handle} label="Resize the side panel" max={sidePanel.maxWidth()} min={SIDE_PANEL_MIN} ondrag={(on) => (on ? sidePanel.cover() : sidePanel.uncover())} onreset={() => sidePanel.resetWidth()} onresize={(w) => sidePanel.resize(w)} onsave={() => sidePanel.saveWidth()} testid="side-panel-handle" width={sidePanel.width} />
 
