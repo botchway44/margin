@@ -60,6 +60,9 @@ export interface ProjectFile {
 	chatName: string;
 	/** the message it was attached to; empty for a file the model made */
 	messageId: string;
+	/** a file the app browser downloaded: the site it came from, and whether it is one Margin leaves alone (a program, installer, script, disk image, archive or unknown binary) */
+	host?: string;
+	notOpened?: boolean;
 }
 
 /** `total` is every file there is; `files` is the newest of them (at most the limit), and `more` says the rest were left out. */

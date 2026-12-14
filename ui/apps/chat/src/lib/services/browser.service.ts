@@ -3,22 +3,23 @@
  * app-N lives in the desktop app's visible browser window (reached through the preload bridge, so it only exists
  * in the desktop app). A failure comes back as a tool error the model can read, never as a crash.
  */
+import { addPdfTextCopies } from './browser-pdf-text.service';
 import { STORE_URL } from './remote-db';
 import { logEvent } from './runlog';
+import { describeError } from './store-error';
 import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
+import { downloadBlock, type DownloadNote } from '#lib/utils/browser-downloads.ts';
 import {
-	formatBrowserReply,
-	tabName,
-	toRequest,
 	type BrowserToolName,
+	type BrowserWhere,
+	formatBrowserReply,
 	parseTab,
-	type BrowserWhere
-} from '#lib/utils/browser-tool.ts';
+	tabName,
+	toRequest} from '#lib/utils/browser-tool.ts';
 import { SIGNED_IN_SETTING_PLACE, SIGNED_IN_SOURCE, visibleTabs } from '#lib/utils/signed-in-access.ts';
-import { describeError } from './store-error';
 
-type Reply = Record<string, unknown> & { ok?: boolean; error?: string; tab?: number; tabs?: { tab: number; url: string; title: string }[] };
+type Reply = Record<string, unknown> & { ok?: boolean; error?: string; tab?: number; tabs?: { tab: number; url: string; title: string }[]; downloads?: DownloadNote[] };
 
 async function runBackground(request: Record<string, unknown>, signal?: AbortSignal): Promise<Reply> {
 	const response = await fetch(`${STORE_URL}/api/browser/run`, {
@@ -102,10 +103,14 @@ export async function executeBrowserTool(
 		}
 
 		const where = built.where as BrowserWhere;
-		const reply = where === 'app' ? await runApp(approvedHost === undefined ? built.request : { ...built.request, expectHost: approvedHost }, signal) : await runBackground(built.request, signal);
+		// the app browser is told which chat is asking: a download from a page this chat drives is saved in this chat's folder, and told in this result (browser/downloads.js)
+		const asked = { ...built.request, ...(approvedHost === undefined ? {} : { expectHost: approvedHost }), ...(conversationId ? { chat: conversationId, report: true } : {}) };
+		const reply = where === 'app' ? await runApp(asked, signal) : await runBackground(built.request, signal);
 
-		logEvent('browser.action', conversationId, { action: toolName, ok: reply.ok === true, where });
-		if (!reply.ok) return { content: `Browser error: ${reply.error ?? 'unknown'}`, isError: true };
+		logEvent('browser.action', conversationId, { action: toolName, downloads: reply.downloads?.length ?? 0, ok: reply.ok === true, where });
+		await addPdfTextCopies(reply.downloads, conversationId, signal);
+
+		if (!reply.ok) return { content: `Browser error: ${reply.error ?? 'unknown'}${reply.downloads?.length ? `\n${downloadBlock(reply.downloads)}` : ''}`, isError: true };
 
 		return { content: formatBrowserReply(toolName, reply, where), isError: false };
 	} catch (error) {

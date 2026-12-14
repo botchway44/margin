@@ -7,6 +7,7 @@
  * A tab is named by where it lives and a number: "bg-1", "app-2". Pages are strangers' text: everything read
  * from one is marked as data, never as an instruction.
  */
+import { downloadBlock, type DownloadNote } from './browser-downloads';
 import { JsonSchemaType, ToolCallType } from '#lib/enums/index.ts';
 import type { OpenAIToolDefinition } from '#lib/types/index.ts';
 
@@ -111,10 +112,19 @@ interface Reply {
 	result?: string;
 	tabs?: { tab: number; url: string; title: string }[];
 	paused?: boolean;
+	/** what the call (or an earlier one) made the app browser download: the store's answers, see utils/browser-downloads.ts */
+	downloads?: DownloadNote[];
 }
 
 /** What the model reads. A screenshot is a data URI on a line of its own: the chat turns that line into an image. */
 export function formatBrowserReply(tool: BrowserToolName, reply: Reply, where: BrowserWhere | null): string {
+	const body = formatBody(tool, reply, where);
+	const downloads = downloadBlock(reply.downloads);
+
+	return downloads ? `${body}\n${downloads}` : body;
+}
+
+function formatBody(tool: BrowserToolName, reply: Reply, where: BrowserWhere | null): string {
 	const at = (id?: number) => (where && id !== undefined ? tabName(where, id) : '');
 	const here = reply.url ? `${reply.title ? `"${reply.title}" ` : ''}${reply.url}` : '';
 
@@ -175,7 +185,7 @@ export function buildBrowserToolDefinitions(): OpenAIToolDefinition[] {
 	return [
 		tool(
 			'browser_open',
-			'Open a web page in a new browser tab. Two browsers: where="background" (default) is a hidden headless browser: use it to read pages, look things up, fill forms, scrape, anything nobody needs to watch. where="app" is the person\'s own browser in the desktop app (shown in the side panel\'s Browser tab, where they sign in to sites and open pages themselves): use it when the person asks to see or use the browser, or when they must take part (log in, CAPTCHA, payment). If the person says they opened or logged in to something (an email, a site), do NOT say you cannot see it: call browser_tabs first, then browser_snapshot the app-N tab; you can also click and type there on their behalf. Only public websites open (not localhost or the local network). Then read the page with browser_snapshot.',
+			'Open a web page in a new browser tab. Two browsers: where="background" (default) is a hidden headless browser: use it to read pages, look things up, fill forms, scrape, anything nobody needs to watch. where="app" is the person\'s own browser in the desktop app (shown in the side panel\'s Browser tab, where they sign in to sites and open pages themselves): use it when the person asks to see or use the browser, or when they must take part (log in, CAPTCHA, payment). If the person says they opened or logged in to something (an email, a site), do NOT say you cannot see it: call browser_tabs first, then browser_snapshot the app-N tab; you can also click and type there on their behalf. Only public websites open (not localhost or the local network). Downloads work in the app browser: a link, an export button or an address that is a file is saved in this chat\'s work/downloads folder, and the result says what was saved and how to read it. Nothing downloaded is ever opened or run. Then read the page with browser_snapshot.',
 			{
 				url: { description: 'The address, e.g. https://example.com', type: JsonSchemaType.STRING },
 				where: { description: '"background" (default) or "app"', type: JsonSchemaType.STRING }
