@@ -64,6 +64,10 @@ Computer control:
 
 The rules are in `desktop/computer/policy.js`. They are applied in the main process, whatever the chat's own tool-approval setting says.
 
+### The signed-in browser's one switch
+
+The signed-in browser asks before it reads, acts or runs code, and those are three separate permissions (an Always allow for one never covers another). **Always allow everything in my signed-in browser** (Browser sign-ins, or the first entry of the run-code card's menu) turns all three on at once: the assistant can then read and send anything you can on every site you are signed in to, in every chat, without asking. It is your choice and it is off until you turn it on. A level you set to Blocked still wins over it, and turning it off returns to the three levels. See [Security](SECURITY.md) and [UI changes](UI-CHANGES.md), "Signed-in browser".
+
 ## The picture: computer control, the order of checks
 
 [![The checks every computer control action passes](images/browser-02-computer-control.png)](images/browser-02-computer-control.svg)

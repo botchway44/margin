@@ -24,7 +24,8 @@ const detail = () => rig.get(`/api/connectors/${SOURCE}/permissions`);
 const put = (body) => fetch(`${rig.STORE}/api/connectors/${SOURCE}/permissions`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify(body) });
 const levels = async () => { const d = await detail(); return { reads: d.groups.reads.setting, changes: d.groups.changes.setting, code: d.tools.find((t) => t.name === CODE).setting }; };
 const stored = async () => ((await rig.get('/api/connectors/permissions')).connectors || {})[SOURCE];
-const reset = () => put({ groups: { reads: 'ask', changes: 'ask' }, tools: { [CODE]: 'ask' } });
+const reset = () => put({ groups: { reads: 'ask', changes: 'ask' }, tools: { [CODE]: 'ask' }, everything: false });
+const everything = async () => (await detail()).everything === true;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 let session;
@@ -97,11 +98,12 @@ try {
 	await ask([evalOn(tabA)]);
 	check('Needs approval: running code pauses on the card', await waitCard());
 	check('the card has Allow once, More allow options and Reject, and no loose Always allow button', (await page.getByTestId('permission-allow-once').count()) === 1 && (await page.getByRole('button', { name: 'More allow options' }).count()) === 1 && (await page.getByTestId('permission-deny').count()) === 1 && (await page.getByTestId('signedin-always').count()) === 0);
+	check('the card says in one line why it asked', /separate permission from reading and acting/.test(await page.getByTestId('signedin-why').innerText()));
 	check('the line names the site and says it can read and send anything', /a\.test/.test(await page.getByTestId('signedin-line').innerText()) && /read and send anything/.test(await page.getByTestId('signedin-line').innerText()));
 	await menu();
 	const chatText = await page.getByTestId('signedin-code-chat').innerText();
 	const alwaysText = await page.getByTestId('signedin-code-always').innerText();
-	check('the menu has exactly two options; the chat one names the site, the other says all sites', (await page.getByRole('menuitem').count()) === 2 && /this chat/i.test(chatText) && /a\.test/.test(chatText) && /all sites/i.test(alwaysText));
+	check('the menu has three options, the switch first; the chat one names the site, the other says all sites', (await page.getByRole('menuitem').count()) === 3 && /everything in the signed-in browser/i.test(await page.getByRole('menuitem').first().innerText()) && /this chat/i.test(chatText) && /a\.test/.test(chatText) && /all sites/i.test(alwaysText));
 	await page.screenshot({ path: path.join(shots, 'card-menu-1440.png') });
 
 	// ---- always allow asks first; Cancel changes nothing ----
@@ -237,6 +239,52 @@ try {
 	check('so it is refused too', (await card.count()) === 0 && /blocked/i.test(handed[before]));
 	await settle();
 
+	// ---- the one switch: Always allow everything in the signed-in browser ----
+	await reset();
+	await home();
+	check('the switch starts off in the store', !(await everything()));
+	before = handed.length;
+	await ask([evalOn(tabA)]);
+	await waitCard();
+	await menu();
+	await page.getByTestId('signedin-everything').click();
+	await wait(() => handed.length > before, 30000);
+	check('the card entry turned it on: the call ran and the store says so', (await card.count()) === 0 && (await everything()) && /always allowed \(now saved\): running code as you/.test(handed[before]));
+	check('reading, acting and code are all Always allow in the store', same(await levels(), { reads: 'allow', changes: 'allow', code: 'allow' }));
+	await settle();
+	for (const [what, call] of [['reading', readOn(tabB)], ['clicking', clickOn(tabB)], ['code', evalOn(tabB)]]) {
+		before = handed.length;
+		await ask([call]);
+		await wait(() => handed.length > before, 30000);
+		check(`switch on: ${what} on another site runs with no card`, (await card.count()) === 0 && /always allowed in your settings/.test(handed[before]));
+		await settle();
+	}
+	await home(); // a new chat keeps it
+	before = handed.length;
+	await ask([evalOn(tabA)]);
+	await wait(() => handed.length > before, 30000);
+	check('a NEW chat still runs code with no card', (await card.count()) === 0 && /always allowed in your settings/.test(handed[before]));
+	await settle();
+	await put({ groups: { changes: 'blocked' } });
+	await home();
+	before = handed.length;
+	await ask([clickOn(tabA)]);
+	await wait(() => handed.length > before, 30000);
+	check('Blocked still wins over the switch: refused with no card', (await card.count()) === 0 && /blocked/i.test(handed[before]) && !/acting as you/.test(handed[before]));
+	await settle();
+	await reset();
+	await page.evaluate(() => { location.hash = '#/signins'; location.reload(); });
+	await page.getByTestId('signedin-access-everything-switch').waitFor({ timeout: 30000 });
+	const sw = () => page.getByTestId('signedin-access-everything-switch').getAttribute('data-state');
+	check('Signed-in sites has the switch, off, with one honest line', (await sw()) === 'unchecked' && /read and send anything you can/.test(await page.getByTestId('signedin-access-everything-line').innerText()));
+	await page.getByTestId('signedin-access-everything-switch').click();
+	await wait(everything, 15000);
+	check('turning it on saves it, with no question, and the three rows follow', (await sw()) === 'checked' && (await page.getByTestId('signedin-code-confirm').count()) === 0 && same(await levels(), { reads: 'allow', changes: 'allow', code: 'allow' }));
+	await page.getByTestId('signedin-access-everything-switch').click();
+	await wait(async () => !(await everything()), 15000);
+	check('turning it off puts it back: everything asks again', (await sw()) === 'unchecked' && same(await levels(), { reads: 'ask', changes: 'ask', code: 'ask' }) );
+	await reset();
+
 	// ---- every width: the card, its menu, the confirmation and the Assistant access rows hold ----
 	for (const width of WIDTHS) {
 		await reset();
@@ -249,12 +297,12 @@ try {
 		await page.waitForTimeout(500); // the menu opens with a small zoom: measure after it
 		const geo = await page.evaluate(() => {
 			const r = (sel) => { const e = document.querySelector(sel); const b = e?.getBoundingClientRect(); return b && { h: b.height, left: b.left, right: b.right }; };
-			return { once: r('[data-testid="permission-allow-once"]'), trigger: r('[data-testid="signedin-code-menu"]'), deny: r('[data-testid="permission-deny"]'), chat: r('[data-testid="signedin-code-chat"]'), always: r('[data-testid="signedin-code-always"]'), card: r('[data-testid="signedin-card"]'), vw: window.innerWidth };
+			return { once: r('[data-testid="permission-allow-once"]'), trigger: r('[data-testid="signedin-code-menu"]'), deny: r('[data-testid="permission-deny"]'), chat: r('[data-testid="signedin-code-chat"]'), always: r('[data-testid="signedin-code-always"]'), every: r('[data-testid="signedin-everything"]'), card: r('[data-testid="signedin-card"]'), vw: window.innerWidth };
 		});
 		await page.screenshot({ path: path.join(shots, `card-menu-${width}.png`) });
 		check(`${width}: no horizontal overflow`, await noOverflow());
-		check(`${width}: the card, its buttons and both menu items are inside the screen`, [geo.card, geo.once, geo.trigger, geo.deny, geo.chat, geo.always].every((b) => inside(b, geo.vw)));
-		if (width < 768) check(`${width}: every tap target is at least 44px tall`, [geo.once, geo.trigger, geo.deny, geo.chat, geo.always].every((b) => b && b.h >= 43.5));
+		check(`${width}: the card, its buttons and both menu items are inside the screen`, [geo.card, geo.once, geo.trigger, geo.deny, geo.chat, geo.always, geo.every].every((b) => inside(b, geo.vw)));
+		if (width < 768) check(`${width}: every tap target is at least 44px tall`, [geo.once, geo.trigger, geo.deny, geo.chat, geo.always, geo.every].every((b) => b && b.h >= 43.5));
 		await page.getByTestId('signedin-code-always').click();
 		await page.getByTestId('signedin-code-confirm').waitFor({ timeout: 10000 });
 		await page.waitForTimeout(500);
@@ -278,6 +326,9 @@ try {
 			const r = (g) => { const b = document.querySelector(`[data-testid="signedin-access-${g}-setting"]`)?.getBoundingClientRect(); return b && { h: b.height, left: b.left, right: b.right }; };
 			return { rows: ['reads', 'changes', 'code'].map(r), vw: window.innerWidth };
 		});
+		const swGeo = await page.evaluate(() => { const b = document.querySelector('[data-testid="signedin-access-everything-switch"]')?.getBoundingClientRect(); return b && { h: b.height, left: b.left, right: b.right, vw: window.innerWidth }; });
+		check(`${width}: the switch is on screen and inside the width`, !!swGeo && inside(swGeo, swGeo.vw));
+		if (width < 768) check(`${width}: the switch row is a tap target of at least 44px`, !!swGeo && (await page.evaluate(() => document.querySelector('[data-testid="signedin-access-everything"]')?.getBoundingClientRect().height ?? 0)) >= 43.5);
 		check(`${width}: the three Assistant access rows are on screen with no overflow`, rows.rows.every((b) => inside(b, rows.vw)) && (await noOverflow()));
 		if (width < 768) check(`${width}: the three setting menus are 44px tap targets`, rows.rows.every((b) => b.h >= 43.5));
 		await page.screenshot({ path: path.join(shots, `access-${width}.png`) });
