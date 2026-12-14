@@ -17,6 +17,7 @@ class SignedInBrowser(BrowserConnector):
     legacy_keys = ("signedIn",)
     permission_reads = ("browser_snapshot",)  # reading a page as the person is its own level: acting is a separate setting, and is not covered by it
     permission_own = ("browser_eval",)  # running code as the person is its own level: Acting as you being Always allow never covers it
+    permission_everything = True  # the one switch for reading, acting and running code together; Blocked at any level still wins
     strict_default = True  # nothing is allowed without asking until the person says so
     scope_key = "run"  # the desktop app keeps tabs per run
     timed = True

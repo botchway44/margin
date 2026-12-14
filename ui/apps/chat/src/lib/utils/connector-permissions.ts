@@ -37,6 +37,8 @@ export interface StoredEntry {
 	levels?: Record<string, PermissionSetting>;
 	/** the class each tool had when the store last listed the connector (the store reads the server's hints; a chat may not hold them) */
 	known: Record<string, PermissionGroup>;
+	/** the one switch "Always allow everything" (the signed-in browser only; the store ignores it for any other connector) */
+	everything?: boolean;
 }
 
 export interface StoredPermissions {
@@ -68,16 +70,20 @@ export function effectiveSetting(stored: StoredPermissions, sourceId: string, to
 	// `strict`: a connector that acts as the person. With no entry yet it is "everything asks", never the default of a server added by hand (reads allowed)
 	const entry = stored.connectors[sourceId] ?? (strict ? STRICT_NONE : NONE);
 	const group = entry.known[tool] ?? unknown;
+	// the switch (signed-in browser only): everything that is not Blocked runs without asking; Blocked at any level still wins
+	const everything = entry.everything === true && sourceId === 'signed_in_browser';
 
 	if (OWN_LEVEL[sourceId]?.includes(tool)) {
 		// Blocked when Reading OR Acting is (running code can do both), or when an older file blocked this tool by itself; else its own level, else ask.
 		// An older per-tool Allow or Needs approval is not a choice of this level.
 		const blocked = GROUPS.some((g) => (entry.groups[g] ?? defaultSetting(g, entry.defaults)) === 'blocked') || entry.tools[tool] === 'blocked';
 
-		return blocked ? 'blocked' : (entry.levels?.[tool] ?? 'ask');
+		return blocked ? 'blocked' : everything ? 'allow' : (entry.levels?.[tool] ?? 'ask');
 	}
 
-	return entry.tools[tool] ?? entry.groups[group] ?? defaultSetting(group, entry.defaults);
+	const found = entry.tools[tool] ?? entry.groups[group] ?? defaultSetting(group, entry.defaults);
+
+	return everything && found !== 'blocked' ? 'allow' : found;
 }
 
 export function parseStored(raw: unknown): StoredPermissions {
@@ -109,7 +115,7 @@ export function parseStored(raw: unknown): StoredPermissions {
 
 		for (const [name, group] of Object.entries(isRecord(value.known) ? value.known : {})) if (group === 'reads' || group === 'changes') known[name] = group;
 
-		out.connectors[id] = { defaults: value.defaults === 'strict' ? 'strict' : 'added', groups, known, tools, ...(Object.keys(levels).length > 0 ? { levels } : {}) }; // `levels` only when the store sent some, as the store itself writes it
+		out.connectors[id] = { defaults: value.defaults === 'strict' ? 'strict' : 'added', groups, known, tools, ...(Object.keys(levels).length > 0 ? { levels } : {}), ...(value.everything === true ? { everything: true } : {}) }; // `levels` only when the store sent some, as the store itself writes it
 	}
 
 	return out;
@@ -169,6 +175,9 @@ export interface PermissionsDetail {
 	claimed: boolean;
 	groups: Record<PermissionGroup, GroupState>;
 	tools: PermissionTool[];
+	/** the connector offers the one "Always allow everything" switch, and whether it is on */
+	canEverything: boolean;
+	everything: boolean;
 }
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -200,9 +209,11 @@ export function parseDetail(raw: unknown): PermissionsDetail | null {
 	};
 
 	return {
+		canEverything: raw.canEverything === true,
 		claimed: raw.claimed === true,
 		damaged: raw.damaged === true,
 		damagedText: text(raw.damagedText),
+		everything: raw.everything === true,
 		groups: { changes: groupState('changes'), reads: groupState('reads') },
 		id: raw.id,
 		label: text(raw.label),
