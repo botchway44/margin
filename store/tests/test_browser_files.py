@@ -1,0 +1,383 @@
+"""A download the app browser made is moved into the chat's work/downloads folder (C-359, docs/plans/browser-downloads.md).
+
+The names are the page's (untrusted), nothing is overwritten, links are never followed, each cap refuses with one plain sentence, the type is
+read from the first bytes, and .xlsx / .docx get a capped text copy. Everything here is a temp folder and files made in the test (no real site).
+"""
+
+import json
+import stat
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from chatstore import browser_files
+from chatstore.browser_file_names import clean_name
+from chatstore.chatdirs import ChatDirs
+
+CONV = "chat-one"
+MB = 1024 * 1024
+
+
+@pytest.fixture
+def dirs(tmp_path: Path) -> ChatDirs:
+    return ChatDirs.at(tmp_path / "data")
+
+
+def stage(dirs: ChatDirs, data: bytes, name: str = "abc123.part", sparse: int = 0) -> str:
+    folder = dirs.cache / "downloads-in"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / name
+    path.write_bytes(data)
+    if sparse:
+        with path.open("r+b") as handle:
+            handle.truncate(sparse)
+    return name
+
+
+def save(dirs: ChatDirs, data: bytes, name: str = "report.csv", conv: str | None = CONV, host: str = "docs.example.com", **kw):
+    staged = stage(dirs, data, sparse=kw.pop("sparse", 0))
+    kw.setdefault("quarantine", lambda _path: None)
+    kw.setdefault("free_bytes", lambda _path: 50 * 1024 * MB)
+    return browser_files.save(dirs, conv, staged=staged, name=name, host=host, **kw)
+
+
+def downloads(dirs: ChatDirs, conv: str = CONV) -> Path:
+    return dirs.work(conv) / "downloads"
+
+
+# ---- names -------------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    ("raw", "want"),
+    [
+        ("../../x", "x"),
+        ("../../evil.sh", "evil.sh"),
+        ("a/b\\c.txt", "c.txt"),
+        (".bashrc", "bashrc"),
+        ("...hidden.csv", "hidden.csv"),
+        ("", "download"),
+        ("..", "download"),
+        ("   ", "download"),
+        ("re‮port‭.csv", "report.csv"),  # direction characters
+        ("a​b\u0000c\x07d.txt", "abcd.txt"),  # invisible and control characters
+        ("a:b.csv", "ab.csv"),
+        ("NUL\nname.csv", "NULname.csv"),
+    ],
+)
+def test_names_are_cleaned(raw, want):
+    assert clean_name(raw) == want
+
+
+def test_a_long_name_is_clipped_to_120_but_keeps_its_ending():
+    got = clean_name("x" * 400 + ".csv")
+    assert len(got) <= 120 and got.endswith(".csv")
+
+
+def test_a_name_with_nothing_left_is_download():
+    assert clean_name("‮​") == "download"
+
+
+# ---- where it lands, and never over something --------------------------------------------------------------
+
+def test_a_download_lands_in_the_chats_work_downloads_folder(dirs):
+    got = save(dirs, b"a,b\n1,2\n")
+    assert got["ok"] is True
+    assert got["path"] == "work/downloads/report.csv"
+    saved = downloads(dirs) / "report.csv"
+    assert saved.read_bytes() == b"a,b\n1,2\n"
+    assert got["size"] == 8 and got["type"] == "csv" and got["host"] == "docs.example.com" and got["notOpened"] is False
+    assert stat.S_IMODE(saved.stat().st_mode) == 0o600
+    assert list((dirs.cache / "downloads-in").iterdir()) == []  # the staged .part is gone
+
+
+def test_a_name_that_climbs_is_saved_inside_downloads(dirs, tmp_path):
+    got = save(dirs, b"echo hi\n", name="../../evil.sh")
+    assert got["path"] == "work/downloads/evil.sh"
+    assert not (tmp_path / "evil.sh").exists() and not (dirs.work(CONV) / "evil.sh").exists()
+    assert got["notOpened"] is True and got["type"] == "script"
+
+
+def test_nothing_is_overwritten(dirs):
+    names = [save(dirs, str(i).encode(), name="a.csv")["path"] for i in range(3)]
+    assert names == ["work/downloads/a.csv", "work/downloads/a (2).csv", "work/downloads/a (3).csv"]
+    assert (downloads(dirs) / "a.csv").read_bytes() == b"0"
+
+
+def test_a_link_planted_at_the_downloads_folder_is_refused(dirs, tmp_path):
+    target = tmp_path / "elsewhere"
+    target.mkdir()
+    work = dirs.work(CONV)
+    (work / "downloads").symlink_to(target)
+    got = save(dirs, b"x")
+    assert got["ok"] is False and "not saved" in got["refused"]
+    assert list(target.iterdir()) == []
+    assert str(tmp_path) not in got["refused"]
+
+
+def test_a_link_planted_at_the_name_is_never_written_through(dirs, tmp_path):
+    victim = tmp_path / "victim.txt"
+    victim.write_text("mine")
+    folder = downloads(dirs)
+    folder.mkdir(parents=True)
+    (folder / "report.csv").symlink_to(victim)
+    got = save(dirs, b"a,b\n")
+    assert got["path"] == "work/downloads/report (2).csv"
+    assert victim.read_text() == "mine"
+    (folder / "gone.csv").symlink_to(tmp_path / "does-not-exist")  # a dangling link at the name too
+    assert save(dirs, b"x,y\n", name="gone.csv")["path"] == "work/downloads/gone (2).csv"
+    assert not (tmp_path / "does-not-exist").exists()
+
+
+def test_a_staged_name_that_is_not_a_plain_name_is_refused(dirs, tmp_path):
+    for bad in ("../x.part", "a/b.part", "", ".", "..", "x" * 200):
+        with pytest.raises(browser_files.BadRequest):
+            browser_files.save(dirs, CONV, staged=bad, name="a.csv", host="h.example.com")
+
+
+def test_a_staged_link_is_refused(dirs, tmp_path):
+    secret = tmp_path / "secret.txt"
+    secret.write_text("private")
+    folder = dirs.cache / "downloads-in"
+    folder.mkdir(parents=True)
+    (folder / "x.part").symlink_to(secret)
+    with pytest.raises(browser_files.BadRequest):
+        browser_files.save(dirs, CONV, staged="x.part", name="a.txt", host="h.example.com")
+    assert not (downloads(dirs) / "a.txt").exists()
+
+
+def test_a_download_with_no_chat_goes_to_the_app_folder_the_model_cannot_reach(dirs):
+    got = save(dirs, b"a,b\n", conv=None)
+    assert got["ok"] is True
+    assert (dirs.root / "browser-downloads" / "report.csv").read_bytes() == b"a,b\n"
+    assert "path" in got and not got["path"].startswith("work/")
+    assert not any(dirs.chats.rglob("report.csv")) if dirs.chats.exists() else True
+
+
+def test_a_bad_chat_id_is_refused(dirs):
+    with pytest.raises(browser_files.BadRequest):
+        save(dirs, b"x", conv="../x")
+
+
+# ---- caps, each one plain sentence -------------------------------------------------------------------------
+
+def test_a_file_over_100_mb_is_refused_and_the_staged_copy_removed(dirs):
+    got = save(dirs, b"", sparse=101 * MB)
+    assert got == {"ok": False, "refused": "not saved: over 100 MB"}
+    assert not downloads(dirs).exists() or list(downloads(dirs).iterdir()) == []
+    assert list((dirs.cache / "downloads-in").iterdir()) == []
+
+
+def test_a_chat_that_holds_500_mb_refuses_the_next(dirs):
+    folder = downloads(dirs)
+    folder.mkdir(parents=True)
+    for i in range(5):
+        with (folder / f"big{i}.bin").open("wb") as h:
+            h.truncate(99 * MB)
+    got = save(dirs, b"", sparse=10 * MB)
+    assert got["ok"] is False and got["refused"] == "not saved: this chat's downloads are over 500 MB"
+
+
+def test_a_chat_with_200_files_refuses_the_next(dirs):
+    folder = downloads(dirs)
+    folder.mkdir(parents=True)
+    for i in range(200):
+        (folder / f"f{i}.txt").write_text("x")
+    got = save(dirs, b"hello")
+    assert got["ok"] is False and got["refused"] == "not saved: this chat already has 200 downloads"
+
+
+def test_the_sources_file_and_text_copies_do_not_hide_a_full_folder(dirs):
+    save(dirs, b"a,b\n")
+    assert (downloads(dirs) / ".sources.jsonl").exists()
+
+
+def test_two_gigabytes_of_disk_are_kept_free(dirs):
+    got = save(dirs, b"hello", free_bytes=lambda _p: 2 * 1024 * MB + 3)
+    assert got["ok"] is False and got["refused"] == "not saved: the disk is nearly full"
+    assert save(dirs, b"hello", free_bytes=lambda _p: 2 * 1024 * MB + 5)["ok"] is True
+
+
+def test_a_refusal_carries_no_path(dirs, tmp_path):
+    for got in (save(dirs, b"", sparse=101 * MB), save(dirs, b"x", free_bytes=lambda _p: 0)):
+        assert got["ok"] is False and "/" not in got["refused"] and str(tmp_path) not in got["refused"]
+
+
+# ---- the type is read from the first bytes -----------------------------------------------------------------
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 20
+PDF = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n"
+
+
+def zip_bytes(members: dict[str, bytes], path: Path) -> bytes:
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in members.items():
+            z.writestr(name, data)
+    return path.read_bytes()
+
+
+def test_a_csv_that_is_really_a_zip_is_a_zip(dirs, tmp_path):
+    got = save(dirs, zip_bytes({"a.txt": b"hello"}, tmp_path / "z.zip"), name="data.csv")
+    assert got["type"] == "zip" and got["notOpened"] is True
+
+
+@pytest.mark.parametrize(
+    ("data", "name", "type_", "not_opened"),
+    [
+        (PNG, "photo.txt", "png", False),
+        (b"\xff\xd8\xff\xe0" + b"\x00" * 10, "p.dat", "jpeg", False),
+        (b"GIF89a" + b"\x00" * 10, "p.gif", "gif", False),
+        (PDF, "paper.pdf", "pdf", False),
+        (b"MZ\x90\x00\x03" + b"\x00" * 30, "report.pdf", "app", True),  # a program that says it is a PDF
+        (b"\xcf\xfa\xed\xfe" + b"\x00" * 30, "tool", "app", True),  # a Mac program
+        (b"\x7fELF" + b"\x00" * 30, "tool", "app", True),
+        (b"#!/bin/sh\necho hi\n", "x.txt", "script", True),
+        (b"echo hi\n", "setup.command", "script", True),
+        (b"\x00\x01\x02binary", "thing.bin", "binary", True),
+        (b"xar!\x00\x1c" + b"\x00" * 30, "x.pkg", "installer", True),
+        (b"\x00" * 600, "disk.dmg", "disk image", True),
+        (b"hello world\n", "notes.txt", "txt", False),
+        (b"a\tb\n1\t2\n", "t.tsv", "tsv", False),
+        (b'{"a": 1}', "d.json", "json", False),
+        (b"# title\n", "r.md", "md", False),
+        (b"a,b\n1,2\n", "x", "text", False),
+        (b"", "empty.csv", "text", False),
+    ],
+)
+def test_the_type_comes_from_the_bytes(dirs, data, name, type_, not_opened):
+    got = save(dirs, data, name=name)
+    assert (got["type"], got["notOpened"]) == (type_, not_opened), got
+
+
+def test_the_content_type_is_recorded_but_never_trusted(dirs):
+    got = save(dirs, b"MZ\x90\x00" + b"\x00" * 30, name="a.csv", content_type="text/csv")
+    row = json.loads((downloads(dirs) / ".sources.jsonl").read_text().splitlines()[-1])
+    assert got["type"] == "app" and row["contentType"] == "text/csv" and row["type"] == "app"
+
+
+# ---- text copies of .xlsx and .docx ------------------------------------------------------------------------
+
+XLSX = {
+    "[Content_Types].xml": b"<Types/>",
+    "xl/workbook.xml": b'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sales" sheetId="1" r:id="rId1"/><sheet name="Notes" sheetId="2" r:id="rId2"/></sheets></workbook>',
+    "xl/_rels/workbook.xml.rels": b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>',
+    "xl/sharedStrings.xml": b'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Region</t></si><si><t>Total</t></si><si><t>North, East</t></si></sst>',
+    "xl/worksheets/sheet1.xml": b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>41.5</v></c></row></sheetData></worksheet>',
+    "xl/worksheets/sheet2.xml": b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>hello</t></is></c></row></sheetData></worksheet>',
+}
+DOCX = {
+    "[Content_Types].xml": b"<Types/>",
+    "word/document.xml": b'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>First line</w:t></w:r></w:p><w:p><w:r><w:t>Second</w:t></w:r><w:r><w:tab/><w:t>line</w:t></w:r></w:p></w:body></w:document>',
+}
+
+
+def test_an_xlsx_gets_a_text_copy_with_each_sheet_as_csv(dirs, tmp_path):
+    got = save(dirs, zip_bytes(XLSX, tmp_path / "w.xlsx"), name="sales.xlsx")
+    assert got["type"] == "xlsx" and got["notOpened"] is False
+    assert got["textCopy"] == "work/downloads/sales.xlsx.txt"
+    text = (downloads(dirs) / "sales.xlsx.txt").read_text()
+    assert text.startswith("Text copy of sales.xlsx")
+    assert "2 sheets" in text and 'Sheet "Sales": 2 rows, 2 columns' in text
+    assert "Region,Total" in text and '"North, East",41.5' in text and "hello" in text
+
+
+def test_a_docx_gets_a_text_copy(dirs, tmp_path):
+    got = save(dirs, zip_bytes(DOCX, tmp_path / "w.docx"), name="memo.docx")
+    assert got["type"] == "docx" and got["textCopy"] == "work/downloads/memo.docx.txt"
+    text = (downloads(dirs) / "memo.docx.txt").read_text()
+    assert "First line" in text and "Second\tline" in text
+
+
+def test_a_zip_bomb_is_saved_but_gets_no_text_copy(dirs, tmp_path):
+    bomb = dict(XLSX)
+    bomb["xl/worksheets/sheet1.xml"] = b"<worksheet>" + b"0" * (60 * MB) + b"</worksheet>"  # 60 MB unpacked, a few KB packed
+    data = zip_bytes(bomb, tmp_path / "bomb.xlsx")
+    assert len(data) < 200_000
+    got = save(dirs, data, name="bomb.xlsx")
+    assert got["ok"] is True and got.get("textCopy") is None
+    assert "50 MB" in got["note"] and not (downloads(dirs) / "bomb.xlsx.txt").exists()
+
+
+def test_a_text_copy_stops_at_2_mb_and_20_sheets(dirs, tmp_path):
+    many = dict(XLSX)
+    sheets = "".join(f'<sheet name="S{i}" sheetId="{i}" r:id="rId{i}"/>' for i in range(1, 31))
+    many["xl/workbook.xml"] = f'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>{sheets}</sheets></workbook>'.encode()
+    rels = "".join(f'<Relationship Id="rId{i}" Target="worksheets/sheet1.xml"/>' for i in range(1, 31))
+    many["xl/_rels/workbook.xml.rels"] = f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels}</Relationships>'.encode()
+    got = save(dirs, zip_bytes(many, tmp_path / "m.xlsx"), name="many.xlsx")
+    text = (downloads(dirs) / "many.xlsx.txt").read_text()
+    assert text.count('Sheet "S') == 20 and "30 sheets" in text and "first 20" in text
+    rows = "".join(f'<row r="{i}"><c r="A{i}" t="inlineStr"><is><t>{"x" * 90}</t></is></c></row>' for i in range(1, 30000))
+    big = dict(XLSX)
+    big["xl/worksheets/sheet1.xml"] = f'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>{rows}</sheetData></worksheet>'.encode()
+    save(dirs, zip_bytes(big, tmp_path / "b.xlsx"), name="big.xlsx")
+    assert (downloads(dirs) / "big.xlsx.txt").stat().st_size <= 2 * MB + 400
+    assert "cut off" in (downloads(dirs) / "big.xlsx.txt").read_text()
+    assert got["ok"]
+
+
+def test_an_xml_with_a_doctype_gets_no_text_copy(dirs, tmp_path):
+    evil = dict(DOCX)
+    evil["word/document.xml"] = b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>&a;</w:t></w:r></w:p></w:body></w:document>'
+    got = save(dirs, zip_bytes(evil, tmp_path / "e.docx"), name="evil.docx")
+    assert got["ok"] is True and got.get("textCopy") is None and not (downloads(dirs) / "evil.docx.txt").exists()
+
+
+# ---- the source row, the quarantine flag, the log ----------------------------------------------------------
+
+def test_a_source_row_is_written_with_the_host_only(dirs):
+    save(dirs, b"a,b\n", host="docs.example.com")
+    rows = [json.loads(line) for line in (downloads(dirs) / ".sources.jsonl").read_text().splitlines()]
+    assert rows[-1]["name"] == "report.csv" and rows[-1]["host"] == "docs.example.com" and rows[-1]["size"] == 4 and rows[-1]["type"] == "csv"
+    assert rows[-1]["notOpened"] is False and isinstance(rows[-1]["at"], int)
+    assert not any("http" in json.dumps(r) for r in rows)
+
+
+def test_a_host_that_is_not_a_host_is_recorded_as_unknown(dirs):
+    save(dirs, b"x", host="https://a.example.com/path?token=abc")
+    row = json.loads((downloads(dirs) / ".sources.jsonl").read_text().splitlines()[-1])
+    assert row["host"] == "unknown"
+
+
+def test_the_quarantine_flag_is_asked_for_on_every_saved_file(dirs):
+    seen: list[Path] = []
+    save(dirs, b"a,b\n", quarantine=seen.append)
+    assert [p.name for p in seen] == ["report.csv"]
+
+
+def test_the_quarantine_flag_command_is_a_no_op_off_a_mac(monkeypatch, tmp_path):
+    calls: list[list[str]] = []
+    target = tmp_path / "f.txt"
+    target.write_text("x")
+    browser_files.quarantine_file(target, platform="linux", run=lambda cmd: calls.append(cmd))
+    assert calls == []
+    browser_files.quarantine_file(target, platform="darwin", run=lambda cmd: calls.append(cmd))
+    assert len(calls) == 1 and calls[0][0].endswith("xattr") and "com.apple.quarantine" in calls[0] and str(target) in calls[0]
+    assert calls[0][calls[0].index("com.apple.quarantine") + 1].startswith("0081;")
+
+
+def test_a_failed_quarantine_does_not_lose_the_file(dirs):
+    def boom(_path):
+        raise OSError("no xattr")
+
+    got = save(dirs, b"a,b\n", quarantine=boom)
+    assert got["ok"] is True and (downloads(dirs) / "report.csv").exists()
+
+
+def test_the_listing_hides_the_sources_file(dirs):
+    from chatstore import files_page
+
+    save(dirs, b"a,b\n")
+    (dirs.chat(CONV) / "CHAT.md").write_text("x")
+    names = [row["path"] for row in files_page.files(dirs, CONV)["files"]]
+    assert "work/downloads/report.csv" in names and not any(n.endswith(".sources.jsonl") for n in names)
+
+
+def test_sources_of_reads_the_newest_rows_defensively(dirs):
+    save(dirs, b"a,b\n")
+    folder = downloads(dirs)
+    with (folder / ".sources.jsonl").open("a") as h:
+        h.write("not json\n[1,2]\n" + json.dumps({"name": 5, "host": ["x"]}) + "\n")
+    found = browser_files.sources_of(folder)
+    assert found["report.csv"]["host"] == "docs.example.com" and 5 not in found
+
