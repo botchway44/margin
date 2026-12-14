@@ -5,6 +5,7 @@
 	 * press ends (that is when the width is kept in the settings). A focusable separator is the ARIA pattern for this.
 	 */
 	import { panelWidthAfterKey } from '#lib/utils/panel-width.ts';
+	import { onDestroy } from 'svelte';
 
 	interface Props {
 		label: string;
@@ -52,6 +53,11 @@
 		ondrag?.(false);
 		onsave();
 	}
+
+	// the panel closed or this handle went away in the middle of a drag: the drag still ends, or the live page would stay stepped aside for good
+	onDestroy(() => {
+		if (dragging) ondrag?.(false);
+	});
 
 	function key(event: KeyboardEvent) {
 		const next = panelWidthAfterKey(event.key, width);

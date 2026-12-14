@@ -263,7 +263,31 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 	// Docked: the active tab is shown inside the chat window, over the side panel's browser area (a real page:
 	// scroll, type, sign in), instead of in the browser's own window. `dock` is that area, in the chat window.
-	let dock = null; // the area, in the chat page's own pixels (CSS px: what getBoundingClientRect answers)
+	let dock = null; // the area, in the chat page's own pixels (CSS px: what getBoundingClientRect answers), plus the page size it was measured in
+	let dockedAt = 0; // when the page last said the area (every second while docked): silence means the page is gone, hung or reloading
+	let staleSince = 0; // since when the area no longer fits the window (0 = it fits)
+	let staleHidden = false; // the docked page is hidden because the area is stale
+	const STALE_AFTER_MS = 150; // a window being dragged is out of step for a frame or two: only a mismatch that lasts hides the page
+	const SILENT_AFTER_MS = 5000; // the page says the area every second
+
+	/**
+	 * Is the area still the one for THIS window? The page reports the size of its own viewport (vw x vh, CSS px) with the area.
+	 * The window's content size divided by the zoom factor must be that size. When it is not, the area was measured in another
+	 * window size or zoom (the window moved on and the page has not said so yet): its numbers mean nothing here.
+	 */
+	function dockFits(main, f) {
+		if (!dock) return false;
+		if (!dock.vw || !dock.vh) return true; // an older page that does not say: trust it (the idle re-sync keeps it fresh)
+		const [cw, ch] = main.getContentSize();
+
+		return Math.abs(dock.vw * f - cw) <= Math.max(2, f * 2) && Math.abs(dock.vh * f - ch) <= Math.max(2, f * 2);
+	}
+
+	function zoomOf(main) {
+		const z = main && !main.isDestroyed() && !main.webContents.isDestroyed() ? main.webContents.getZoomFactor() : 1;
+
+		return Number.isFinite(z) && z > 0 ? z : 1;
+	}
 
 	/**
 	 * The area in WINDOW pixels, which is what a native view is placed in. The page measures in CSS px, and Cmd +/- (or
@@ -272,8 +296,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	 */
 	function dockBounds() {
 		const main = parent();
-		const z = main && !main.isDestroyed() && !main.webContents.isDestroyed() ? main.webContents.getZoomFactor() : 1;
-		const f = Number.isFinite(z) && z > 0 ? z : 1;
+		const f = zoomOf(main);
 		const [cw, ch] = main && !main.isDestroyed() ? main.getContentSize() : [Infinity, Infinity];
 		const x = Math.round(dock.x * f);
 		const y = Math.round(dock.y * f);
@@ -281,7 +304,10 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		return { x, y, width: Math.max(0, Math.min(Math.round(dock.width * f), cw - x)), height: Math.max(0, Math.min(Math.round(dock.height * f), ch - y)) };
 	}
 
-	/** The ONE place the docked page's rectangle is set: every trigger below calls it, and an idle timer repeats it, so it is never stale. */
+	/**
+	 * The ONE place the docked page's rectangle is set: every trigger below calls it, and an idle timer repeats it, so it is never stale.
+	 * A rectangle that does not fit the window, or that the page stopped repeating, HIDES the page: a missing page is better than one in the wrong place.
+	 */
 	function syncDock() {
 		const t = active && tabs.get(active);
 
@@ -289,10 +315,27 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		const main = parent();
 
 		if (!main || main.isDestroyed() || !main.contentView.children.includes(t.view)) return;
-		const next = dockBounds();
-		const now = t.view.getBounds();
+		const now = Date.now();
+		const stale = !dockFits(main, zoomOf(main)) || now - dockedAt > SILENT_AFTER_MS;
 
-		if (now.x !== next.x || now.y !== next.y || now.width !== next.width || now.height !== next.height) t.view.setBounds(next);
+		if (stale) {
+			staleSince ||= now;
+			if (now - staleSince >= STALE_AFTER_MS || now - dockedAt > SILENT_AFTER_MS) {
+				if (!staleHidden) t.view.setVisible(false);
+				staleHidden = true;
+			}
+
+			return;
+		}
+		staleSince = 0;
+		if (staleHidden) {
+			t.view.setVisible(true);
+			staleHidden = false;
+		}
+		const next = dockBounds();
+		const had = t.view.getBounds();
+
+		if (had.x !== next.x || had.y !== next.y || had.width !== next.width || had.height !== next.height) t.view.setBounds(next);
 	}
 
 	let syncTimer = null;
@@ -304,7 +347,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		const main = parent();
 
 		if (!syncTimer) {
-			syncTimer = setInterval(syncDock, 400);
+			syncTimer = setInterval(syncDock, 150);
 			syncTimer.unref?.();
 		}
 		if (!main || main.isDestroyed() || main === watched) return;
@@ -351,7 +394,25 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		placeActiveNow();
 	}
 
+	/** Every page visible again (the stale-area hide is over, or the page is being placed anew); a page hidden under Mark up stays hidden. */
+	function unhideStale() {
+		const was = staleHidden;
+
+		staleHidden = false;
+		if (was && !frozen) for (const t of tabs.values()) if (!t.view.webContents.isDestroyed()) t.view.setVisible(true);
+
+		return was;
+	}
+
 	function placeActiveNow() {
+		const wasHidden = unhideStale();
+
+		if (wasHidden && dock) staleSince = Date.now() - STALE_AFTER_MS; // placed anew while the area is still stale: hide again at once
+		placeActiveInner();
+		if (dock) syncDock();
+	}
+
+	function placeActiveInner() {
 		const main = parent();
 		const t0 = active && tabs.get(active);
 		const target0 = host();
@@ -728,8 +789,10 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 		frozen = false;
 		frozenMark = null;
+		staleHidden = false;
 		for (const t of tabs.values()) if (!t.view.webContents.isDestroyed()) t.view.setVisible(true);
 		if (was) placeActiveNow();
+		else if (dock) syncDock();
 
 		return { ok: true };
 	}
@@ -789,10 +852,18 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (action === 'dock') {
 			const n = (v) => Math.max(0, Math.round(Number(v) || 0));
 
-			dock = { x: n(args.x), y: n(args.y), width: Math.max(50, n(args.width)), height: Math.max(50, n(args.height)) };
-			docks += 1;
-			placeActive();
+			const next = { x: n(args.x), y: n(args.y), width: Math.max(50, n(args.width)), height: Math.max(50, n(args.height)), vw: n(args.vw), vh: n(args.vh) };
+			const same = dock !== null && Object.keys(next).every((k) => next[k] === dock[k]);
+
+			dock = next;
+			dockedAt = Date.now();
+			staleSince = 0;
+			if (!same) {
+				docks += 1;
+				placeActive();
+			}
 			watchDock();
+			syncDock(); // a rectangle that arrives already out of step with the window hides the page at once, not a timer later (and one that is the same as before only says the page is alive)
 
 			return { ok: true, active };
 		}
@@ -800,6 +871,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			// the chat page is leaving (a reload, a crash, a close) or the panel closed: pick mode must not outlive it, or the page would get no clicks. A step aside (a dialog, the divider) keeps it.
 			if (args.keepPick !== true) void ask.pickStop();
 			dock = null;
+			unhideStale();
 			stopWatchingDock();
 			placeActive();
 
