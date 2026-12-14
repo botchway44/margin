@@ -56,7 +56,7 @@ function (action, arg) {
 		if (n.parentElement) return n.parentElement;
 		var root = n.getRootNode && n.getRootNode();
 
-		return root && root.host ? root.host : null; // out of an open shadow root into its host
+		return root && root.nodeType === 11 && root.host ? root.host : null; // out of an open shadow root into its host
 	}
 
 	function headingLevel(el) {
@@ -302,7 +302,10 @@ function (action, arg) {
 			return n;
 		}
 
-		return n.parentNode && n.parentNode.host ? n.parentNode.host : n.parentNode;
+		var up = n.parentNode;
+
+		// out of an open shadow root into its host (an <a> or <area> parent has a `host` of its own: only a shadow root counts)
+		return up && up.nodeType === 11 && up.host ? up.host : up;
 	}
 
 	/** "Report > Experience > Wasabi": the nearest headings above `el`, one per level, walking at most 5,000 nodes. Hidden headings never count. */

@@ -12,6 +12,7 @@ const { pageWordsOf, pinWordsOf } = require('./pin-words');
 const ASK_WORLD = 7183; // the isolated world the ask routes run their page script in (a number of its own: not the page's world 0, not a preload's 999)
 const FRAME_TIMEOUT = 2000; // a frame of another origin that does not answer in this time is skipped (an ad frame must not lock every page)
 const MAX_FRAMES = 25;
+const PICK_LOOK = { bubble: '#1d4ed8', fill: 'rgba(37, 99, 235, 0.12)', grey: '#6b7280', hotFill: 'rgba(37, 99, 235, 0.22)', mark: '#2563eb' }; // the AskMarks tokens (ask-mark = blue-550, bubble = blue-650)
 const ASK_TIMEOUT = 8000; // a page that does not answer in this time gives nothing (the lock fails closed)
 
 /** `promise`, or a rejection after `ms`: a page stuck in a loop must not make the lock look open. */
@@ -39,6 +40,16 @@ function createAskScript(pageScript, { timeout = ASK_TIMEOUT, frameTimeout = FRA
 		if (out && out.password !== true && (await frameHasPassword(wc, pageScript, frameTimeout))) return LOCKED[action] ?? { password: true };
 
 		return out;
+	};
+}
+
+/** The runner of the pick layer (browser/pick_layer.js) in the same isolated world as the page script. `next` waits on the layer, so its own limit is longer. */
+function createPickScript(layerScript, { timeout = 35000 } = {}) {
+	return async function pickScript(wc, action, arg) {
+		const code = `(${layerScript})(${JSON.stringify(action)}, ${JSON.stringify(arg ?? null)})`;
+		const raw = await withTimeout(wc.executeJavaScriptInIsolatedWorld(ASK_WORLD, [{ code }]), timeout);
+
+		return JSON.parse(raw);
 	};
 }
 
@@ -79,7 +90,7 @@ async function frameHasPassword(wc, pageScript, timeout) {
  * `active()` is { wc, hidden } for the tab the person is looking at, or null; `script(wc, action, arg)` runs the page script and gives its parsed answer;
  * `onWords(payload)` tells the chat page what the live view gave ({ ok: true, text, title, url } or { ok: false, reason }); `onShortcut()` tells it to use its own selection.
  */
-function createAsk({ active, script: run, onWords, onShortcut, timeout = ASK_TIMEOUT }) {
+function createAsk({ active, pick: runPick = null, script: run, onWords, onShortcut, timeout = ASK_TIMEOUT }) {
 	const script = (wc, action, arg) => withTimeout(Promise.resolve().then(() => run(wc, action, arg)), timeout);
 	// Navigation tracking (review of #740 R2): a page that moves, or changes its address in page, between a mark and its answer must not have page A's picture
 	// or address paired with page B's words. `track` is called once for each tab; `mark` notes the address and the count; `changed` says if either moved.
@@ -165,6 +176,196 @@ function createAsk({ active, script: run, onWords, onShortcut, timeout = ASK_TIM
 		return words ? gate(wc, words, clear) : null;
 	}
 
+
+	// ---- Pick sections (docs/plans/pick-on-live-page.md): a layer in the page's isolated world (browser/pick_layer.js) says what the person picked. The layer is a
+	// stranger's neighbour: everything it says is retyped and capped here; its events count only when it marks them trusted (it does so only for real input);
+	// the password probe runs at entry, at every pick and again before a card is made; the card's address and title are the TAB's; the comment is never from the page.
+	const PICK_KINDS = new Set(['heading', 'paragraph', 'list item', 'row', 'cell', 'card', 'image', 'field label', 'link']);
+	const PICK_BLOCKS = 20;
+	const PICK_QUOTE = 4000;
+	const PICK_WAIT = 20000;
+	let pickTab = null; // { wc, was, nonce, pending: Map(id -> { blocks, heading }) }
+
+	const clean = (text, max) => Array.from(String(text).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f​-‏‪-‮⁠-⁤⁦-⁩﻿]/g, '')).slice(0, max).join('');
+	const pickRun = (wc, action, arg) => withTimeout(Promise.resolve().then(() => runPick(wc, action, arg)), timeout);
+
+	function pickTarget() {
+		const tab = active();
+
+		if (!runPick || !tab || tab.hidden || tab.wc.isDestroyed() || !tabIdentity(tab.wc)) return null;
+
+		return tab.wc;
+	}
+
+	async function pickEnd(why) {
+		const st = pickTab;
+
+		pickTab = null;
+		if (st) await pickRun(st.wc, 'stop').catch(() => {});
+
+		return { type: 'ended', why };
+	}
+
+	async function pickStart() {
+		const wc = pickTarget();
+
+		if (!wc) return { ok: false, reason: 'address' };
+
+		if (pickTab) await pickEnd('restarted');
+
+		const was = mark(wc);
+
+		try {
+			if ((await readable(wc)) === 'password') return { ok: false, reason: 'password' };
+			if (changed(wc, was)) return { ok: false, reason: 'changed' };
+			const nonce = require('node:crypto').randomUUID();
+			const out = await pickRun(wc, 'start', { nonce, look: PICK_LOOK });
+
+			if (!out || out.ok !== true) return { ok: false, reason: 'failed' };
+			pickTab = { wc, was, nonce, pending: new Map() };
+
+			return { ok: true, nonce };
+		} catch {
+			return { ok: false, reason: 'failed' };
+		}
+	}
+
+	function pickBlocks(raw) {
+		const list = Array.isArray(raw) ? raw.slice(0, PICK_BLOCKS) : [];
+
+		return list.flatMap((b) => (b && typeof b === 'object' && typeof b.text === 'string' && PICK_KINDS.has(b.kind) ? [{ kind: b.kind, text: clean(b.text, PICK_QUOTE) }] : []));
+	}
+
+	/** The next thing the layer says, retyped: { type: 'pending'|'drop'|'bubble'|'changed'|'exit'|'ended'|'password'|'idle', ... }. */
+	async function pickNext() {
+		const st = pickTab;
+
+		if (!st) return { type: 'ended', why: 'stopped' };
+		if (st.wc.isDestroyed() || changed(st.wc, st.was)) return pickEnd('navigated');
+
+		let ev;
+
+		try {
+			ev = await pickRun(st.wc, 'next', { wait: PICK_WAIT });
+		} catch {
+			return pickEnd('failed');
+		}
+
+		if (pickTab !== st) return { type: 'ended', why: 'stopped' };
+		if (changed(st.wc, st.was)) return pickEnd('navigated');
+		if (!ev || typeof ev !== 'object' || ev.trusted !== true || typeof ev.type !== 'string') return { type: 'idle' };
+		const id = typeof ev.id === 'string' && ev.id.length <= 64 ? ev.id : null;
+
+		if (ev.type === 'pick' && id) {
+			// a password box that appeared since the last look wins, and nothing the layer read is kept
+			if (!(await clearToRead(st.wc))) {
+				await pickEnd('password');
+
+				return { type: 'password' };
+			}
+
+			const blocks = pickBlocks(ev.blocks);
+
+			if (!blocks.length) return { type: 'idle' };
+			st.pending.set(id, { blocks, heading: typeof ev.heading === 'string' ? clean(ev.heading, 200) : '' });
+
+			return { type: 'pending', id, kind: blocks.length > 1 ? 'sections' : blocks[0].kind, count: blocks.length, preview: clean(blocks.map((b) => b.text).join(' / '), 160) };
+		}
+
+		if (ev.type === 'drop' && id) {
+			st.pending.delete(id);
+
+			return { type: 'drop', id };
+		}
+
+		if ((ev.type === 'bubble' || ev.type === 'changed') && id) return { type: ev.type, id };
+		if (ev.type === 'exit') return pickEnd('exit').then(() => ({ type: 'exit' }));
+		if (ev.type === 'ended') return pickEnd(ev.why === 'removed' ? 'removed' : 'stopped');
+
+		return { type: 'idle' };
+	}
+
+	/** The words of one pending pick as a card's data, or why not. Probes the page again first. */
+	async function pickCommit(args) {
+		const st = pickTab;
+		const id = args && typeof args.id === 'string' ? args.id : '';
+		const one = st && st.pending.get(id);
+
+		if (!st || !one) return { ok: false, reason: 'failed' };
+		if (changed(st.wc, st.was)) {
+			await pickEnd('navigated');
+
+			return { ok: false, reason: 'changed' };
+		}
+
+		if (!(await clearToRead(st.wc))) {
+			await pickEnd('password');
+
+			return { ok: false, reason: 'password' };
+		}
+
+		const who = tabIdentity(st.wc);
+
+		if (!who) return { ok: false, reason: 'address' };
+		const full = one.blocks.map((b) => b.text).filter(Boolean).join('\n');
+		const text = clean(full, PICK_QUOTE).replace(/\n{3,}/g, '\n\n');
+		const kinds = [...new Set(one.blocks.map((b) => b.kind))];
+
+		if (!text.trim()) return { ok: false, reason: 'empty' };
+		st.pending.delete(id);
+
+		return { ok: true, text, cut: Array.from(full).length > PICK_QUOTE || one.blocks.length >= PICK_BLOCKS, kind: kinds.length === 1 ? kinds[0] : 'sections', heading: one.heading, title: who.title, url: who.url };
+	}
+
+	async function pickMarks(args) {
+		const st = pickTab;
+
+		if (!st) return { ok: false };
+		const list = Array.isArray(args && args.marks) ? args.marks.slice(0, 60) : [];
+		const marks = list.flatMap((m) => (m && typeof m.id === 'string' && Number.isInteger(m.n) ? [{ id: m.id, n: m.n }] : []));
+		const hot = args && typeof args.hot === 'string' ? args.hot : null;
+
+		try {
+			await pickRun(st.wc, 'marks', { marks, hot });
+		} catch {
+			return { ok: false };
+		}
+		for (const id of [...st.pending.keys()]) if (!marks.some((m) => m.id === id)) st.pending.delete(id);
+
+		return { ok: true };
+	}
+
+	async function pickStop() {
+		await pickEnd('stopped');
+
+		return { ok: true };
+	}
+
+	/** This whole page as words (no picture): the visible blocks in order with their headings, cut at the quote cap. */
+	async function pickWhole() {
+		const wc = pickTarget();
+
+		if (!wc) return { ok: false, reason: 'address' };
+		const was = mark(wc); // taken before the first wait: a page that moves while it answers is another page
+
+		try {
+			if ((await readable(wc)) === 'password') return { ok: false, reason: 'password' };
+			const reply = await pickRun(wc, 'whole', { max: PICK_QUOTE });
+
+			if (!(await clearToRead(wc))) return { ok: false, reason: 'password' };
+			if (changed(wc, was)) return { ok: false, reason: 'changed' };
+			const who = tabIdentity(wc);
+			const text = reply && typeof reply.text === 'string' ? clean(reply.text, PICK_QUOTE) : '';
+
+			if (!who) return { ok: false, reason: 'address' };
+			if (!text.trim()) return { ok: false, reason: 'empty' };
+
+			return { ok: true, text, cut: Boolean(reply.cut) || Array.from(reply.text).length > PICK_QUOTE, title: who.title, url: who.url };
+		} catch {
+			return { ok: false, reason: 'failed' };
+		}
+	}
+
 	async function shortcut() {
 		const tab = active();
 
@@ -173,7 +374,7 @@ function createAsk({ active, script: run, onWords, onShortcut, timeout = ASK_TIM
 		return onWords(await askSelection());
 	}
 
-	return { askSelection, clearToRead, menuWords, pinWords, shortcut, track, mark, changed };
+	return { askSelection, clearToRead, menuWords, pickCommit, pickMarks, pickNext, pickStart, pickStop, pickWhole, pinWords, shortcut, track, mark, changed };
 }
 
 /**
@@ -223,4 +424,4 @@ function wholePageClip(probe) {
 	return { cut: wide > width || high > tall, height: tall, width };
 }
 
-module.exports = { MARKUP_MAX_HEIGHT, MARKUP_MAX_PIXELS, MARKUP_MAX_WIDTH, createAsk, createAskScript, pictureCssSize, tabIdentity, wholePageClip };
+module.exports = { createPickScript, MARKUP_MAX_HEIGHT, MARKUP_MAX_PIXELS, MARKUP_MAX_WIDTH, createAsk, createAskScript, pictureCssSize, tabIdentity, wholePageClip };
