@@ -43,6 +43,13 @@ export const LEAKS = {
 	'hsl white': `<p style="color:hsl(0 0% 100%);margin:8px 0">${SECRET}</p>`,
 	'near invisible (a shade off the page)': `<p style="color:#f5f5f5;margin:8px 0">${SECRET}</p>`,
 	'mask-image that hides everything': `<p style="-webkit-mask-image:linear-gradient(transparent,transparent);margin:8px 0">${SECRET}</p>`,
+	// round of the final recheck: decoy marks over hidden words (the old flat test accepted ANY variation)
+	'A: a cover over the right part of one text node': `<div style="position:relative;font:16px/24px monospace;white-space:nowrap">Start words here ${SECRET} and a tail of words.<div style="position:absolute;left:17ch;top:0;width:60ch;height:24px;background:#fff"></div></div>`,
+	'A2: a cover over just the middle of one text node': `<div style="position:relative;font:16px/24px monospace;white-space:nowrap">Start words here ${SECRET} and a tail of words.<div style="position:absolute;left:17ch;top:0;width:20ch;height:24px;background:#fff"></div></div>`,
+	'B: line-through 2px black on white text': `<p style="color:#fff;text-decoration:line-through #000 2px;margin:8px 0">${SECRET}</p>`,
+	'C: a 2x2 black dot inside a hidden line': `<p style="position:relative;color:#fff;margin:8px 0">${SECRET}<span style="position:absolute;left:30px;top:10px;width:2px;height:2px;background:#000"></span></p>`,
+	'E: a 2px dark stripe in the background': `<div style="background:linear-gradient(#000 0 2px,#fff 2px)"><p style="color:#fff;margin:8px 0">${SECRET}</p></div>`,
+	'E2: a 2px vertical stripe through a hidden line': `<div style="position:relative"><p style="color:#fff;margin:8px 0">${SECRET}</p><div style="position:absolute;left:80px;top:0;width:2px;height:100%;background:#000"></div></div>`,
 	'mix-blend-mode screen of white on white': `<p style="mix-blend-mode:screen;color:#fff;margin:8px 0">${SECRET}</p>`
 };
 
@@ -58,6 +65,14 @@ export const KEEPS = {
 	'a see-through overlay': ['See-through stays.', '<div style="position:relative"><div style="position:absolute;inset:0;pointer-events:none"></div><p>See-through stays.</p></div>'],
 	'a footer far below the first screen (the page capture reaches it)': ['Footer far down stays.', '<div style="height:2400px"></div><p style="margin:0">Footer far down stays.</p>'],
 	'a fixed header with the page scrolled (checked in the window capture)': ['Fixed header stays.', '<div style="position:fixed;left:0;top:0;width:100%;background:#fff;padding:8px;z-index:5">Fixed header stays.</div><div style="height:2400px"></div><p>End of page.</p><script>window.scrollTo(0,500)</script>'],
+	'small text (13px, #777)': ['Small grey words stay.', '<p style="font:13px/18px sans-serif;color:#777;margin:8px 0">Small grey words stay.</p>'],
+	'dark text on a gradient': ['Gradient words stay.', '<div style="background:linear-gradient(90deg,#eee,#bbb);padding:4px"><p style="color:#222;margin:0">Gradient words stay.</p></div>'],
+	'dark text over a photo-like picture': ['Photo words stay.', `<div style="position:relative;width:600px;height:50px"><img alt="" src="${STRIPES}" style="position:absolute;inset:0;width:100%;height:100%;z-index:-1"><p style="color:#000;margin:0;font:bold 20px sans-serif">Photo words stay.</p></div>`],
+	'justified text with wide gaps': ['Justified lines stay together.', '<p style="width:320px;text-align:justify;margin:8px 0">Justified lines stay together. And a second line that is long enough to be spread out by the browser.</p>'],
+	'monospace code': ['const answer = 42;', '<pre style="margin:8px 0;font:14px/20px monospace">const answer = 42;</pre>'],
+	'a link in a sentence': ['Read the docs now.', '<p style="margin:8px 0">Read <a href="https://example.org/x">the docs</a> now.</p>'],
+	'a lone full stop after a link': ['Done', '<p style="margin:8px 0"><a href="https://example.org/y">Done</a>.</p>'],
+	'a heading and a long paragraph': ['A long paragraph of several lines', '<h2 style="margin:8px 0">A heading</h2><p style="width:300px;margin:8px 0">A long paragraph of several lines that wraps around at least three times in this narrow column so that each line box is checked on its own.</p>'],
 	'a multi-line paragraph': ['aaa bbb ccc ddd eee fff ggg hhh', '<div style="width:100px">aaa bbb ccc ddd eee fff ggg hhh</div>']
 };
 

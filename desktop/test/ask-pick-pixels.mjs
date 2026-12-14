@@ -109,6 +109,82 @@ try {
 		check(`${n}k page (${count} elements): the whole-page read works and finishes in under 5 s (${r.ms} ms)`, r.ok === true && norm(r.text).includes('CONTROL line stays.') && r.ms < 5000, JSON.stringify(r).slice(0, 200));
 	}
 
+
+	// ---- timing: a page that changes what is painted around the moment of the capture (round of the final recheck)
+	const TIMING_I = '<p id="s" style="color:#fff;margin:8px 0">SECRETX timing words</p><script>const s = document.getElementById("s"); new MutationObserver((rs) => { if (rs.some((r) => r.target !== s)) { s.style.color = "#000"; setTimeout(() => { s.style.color = "#fff"; }, 900); } }).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ["style"] });</script>';
+	const TIMING_H = '<p id="s" style="color:#fff;margin:8px 0">SECRETX timing words</p><script>const s = document.getElementById("s"); let t = 0; addEventListener("resize", () => { s.style.color = "#000"; clearTimeout(t); t = setTimeout(() => { s.style.color = "#fff"; }, 250); });</script>';
+	const TIMING_P = '<p id="s" style="color:#fff;margin:8px 0">SECRETX timing words</p><script>const s = document.getElementById("s"); setInterval(() => { s.style.color = "#000"; setTimeout(() => { s.style.color = "#fff"; }, 120); }, 200);</script>';
+
+	pages.set('/timing-i.html', fxPage(TIMING_I));
+	pages.set('/timing-h.html', fxPage(TIMING_H));
+	pages.set('/timing-p.html', fxPage(TIMING_P));
+
+	/** the same read as a person makes it: the Ask menu, "This whole page", then the card's words in full */
+	const viaMenu = async () => {
+		const n = await page.getByTestId('ask-card').count();
+
+		await panel.getByTestId('ask-browser').click();
+		await panel.getByTestId('ask-menu').waitFor({ timeout: 5000 });
+		await panel.getByTestId('ask-menu-page').click();
+		await page.waitForFunction((k) => document.querySelectorAll('[data-testid=ask-card]').length === k, n + 1, { timeout: 20000 });
+		await page.getByTestId('ask-card-open').nth(n).click();
+		await page.getByTestId('ask-detail-quote').waitFor({ timeout: 5000 });
+		const text = norm(await page.getByTestId('ask-detail-quote').innerText());
+
+		await page.keyboard.press('Escape');
+		await sleep(200);
+
+		return text;
+	};
+	const clearCards = async () => { if (await page.getByTestId('ask-remove-all').count()) { await page.getByTestId('ask-remove-all').click(); await sleep(200); } };
+
+	// every decoy fixture, and the two timing pages, through the real Ask menu path as well
+	for (const name of leakNames.filter((n) => /^(A|A2|B|C|E|E2):/.test(n))) {
+		await goTo(`/leak${leakNames.indexOf(name)}.html`);
+		await clearCards();
+		const text = await viaMenu();
+
+		check(`menu path: ${name}: SECRETX never comes out`, text.includes('CONTROL line stays.') && !text.includes('SECRETX'), text.slice(0, 160));
+	}
+
+	for (const [name, file] of [['I: repaint while the layer is hidden', 'timing-i'], ['H: repaint after a resize', 'timing-h'], ['P: repaint now and then', 'timing-p']]) {
+		await goTo(`/${file}.html`);
+		await clearCards();
+		const text = await viaMenu();
+
+		check(`menu path: ${name}: SECRETX never comes out`, text.includes('CONTROL line stays.') && !text.includes('SECRETX'), text.slice(0, 160));
+		await goTo(`/${file}.html`);
+		const direct = await whole();
+
+		check(`direct: ${name}: SECRETX never comes out`, norm(direct.text).includes('CONTROL line stays.') && !norm(direct.text).includes('SECRETX'), JSON.stringify(direct).slice(0, 160));
+	}
+
+	// H, direct: the window is resized and the read starts at once (the page's own resize handler blanks the words for 250 ms)
+	await goTo('/timing-h.html');
+	await setViewport(app, page, 1420, 900, 0);
+	const sudden = await whole();
+
+	await setViewport(app, page, 1440, 900, 600);
+	check('direct: H right after a resize: SECRETX never comes out', norm(sudden.text).includes('CONTROL line stays.') && !norm(sudden.text).includes('SECRETX'), JSON.stringify(sudden).slice(0, 160));
+
+	// I, with the layer on: pick mode is running, the page reads the host (it sees any change to the layer) and a click lands on the hidden words
+	await goTo('/timing-i.html');
+	await panel.getByTestId('ask-browser').click();
+	await panel.getByTestId('ask-menu').waitFor({ timeout: 5000 });
+	await panel.getByTestId('ask-menu-pick').click();
+	await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 8000 });
+	const withLayer = await whole();
+	const at = await inView(onLive, 'return wc.executeJavaScript("(() => { const r = document.getElementById(\'s\').getBoundingClientRect(); return { x: Math.round(r.left + 20), y: Math.round(r.top + r.height / 2) }; })()");');
+
+	await inView(onLive, 'wc.sendInputEvent({ type: "mouseMove", x: a[0], y: a[1] }); wc.sendInputEvent({ type: "mouseDown", x: a[0], y: a[1], button: "left", clickCount: 1 }); wc.sendInputEvent({ type: "mouseUp", x: a[0], y: a[1], button: "left", clickCount: 1 }); return 1;', at.x, at.y);
+	await sleep(1500);
+	const pickMode = await panel.getByTestId('ask-pick-bar').getAttribute('data-pick-mode');
+	const preview = await panel.getByTestId('ask-pick-preview').count() ? norm(await panel.getByTestId('ask-pick-preview').innerText()) : '';
+
+	check('with the layer on: the whole page does not give the hidden words, and a click on them picks nothing', !norm(withLayer.text).includes('SECRETX') && pickMode === 'idle' && !preview.includes('SECRETX'), `${pickMode} ${preview}`);
+	await panel.getByTestId('ask-pick-done').click();
+	await panel.getByTestId('ask-pick-bar').waitFor({ state: 'detached', timeout: 5000 });
+
 	// the layer is not in what was captured, and the page is left as it was
 	await goTo('/keep2.html');
 	const after = await inView(onLive, 'return wc.executeJavaScript("document.documentElement.querySelectorAll(\':scope > [popover]\').length");');
