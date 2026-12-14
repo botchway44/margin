@@ -713,6 +713,8 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		}
 	}
 
+	const TAB_ACTIONS = new Set(['snapshot', 'screenshot', 'click', 'type', 'select', 'press', 'scroll', 'back', 'eval', 'close']);
+
 	async function act(action, args) {
 		if (action === 'logins') return logins.listLogins(ses());
 		if (action === 'signout') return logins.signOut(ses(), args.site);
@@ -780,6 +782,8 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		try {
 			// approved for one site and the page ended up on another (a redirect): the tab is closed and nothing of it is handed back
 			if (action === 'open') return guardOpen(await openUrl(String(args.url), { hidden: args.hidden === true }), args.expectHost, closeTab);
+			// a name this build does not know (a page newer than the running app asks for one) is refused up front, never looked up as a tab
+			if (!TAB_ACTIONS.has(action)) return { ok: false, error: `unknown action ${action}` };
 			const wc = tab(args.tab);
 
 			// a call approved for one site never acts on another: the tab may have moved since the card was shown

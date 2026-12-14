@@ -45,6 +45,9 @@ function bytes(base64: string): Blob {
 /** What to show when the open Margin app is older than this page. */
 export const OLDER_APP_TEXT = 'This needs the newer Margin app. Quit Margin, open it again, and try once more.';
 
+/** An error that means the running Margin app is older than this page: an unknown action, or the old "there is no tab undefined" a build before the up-front check gave for one. */
+export const isOlderAppError = (error: string): boolean => /^unknown action/i.test(error) || /there is no tab (undefined|NaN)/i.test(error);
+
 /** The desktop app's answer to "take a picture of this page" (controller.js, action markupCapture). */
 export function readCapture(reply: Record<string, unknown>): CapturedPage {
 	if (reply.password === true) return { kind: 'password' };
@@ -53,7 +56,7 @@ export function readCapture(reply: Record<string, unknown>): CapturedPage {
 		const error = text(reply.error);
 
 		// an older Margin app does not know this action yet: say what to do, not the code word
-		if (/^unknown action/i.test(error)) return { kind: 'error', message: OLDER_APP_TEXT };
+		if (isOlderAppError(error)) return { kind: 'error', message: OLDER_APP_TEXT };
 
 		return { kind: 'error', message: error || 'The page could not be captured.' };
 	}
