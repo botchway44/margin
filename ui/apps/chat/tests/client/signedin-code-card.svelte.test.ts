@@ -46,7 +46,7 @@ describe('the run-code card', () => {
 
 		expect(byId('signedin-code-chat')?.textContent).toContain('Allow for this chat: run code on bank.test');
 		expect(byId('signedin-code-always')?.textContent).toContain('Always allow running code on all sites');
-		expect(document.querySelectorAll('[role="menuitem"]').length).toBe(2);
+		expect(document.querySelectorAll('[role="menuitem"]').length).toBe(3); // everything, this chat, always (code)
 	});
 
 	it('Allow for this chat is one decision, with no confirmation', async () => {
@@ -132,5 +132,36 @@ describe('the confirmation on its own', () => {
 		await settle();
 
 		expect(byId('signedin-code-confirm')).toBeNull();
+	});
+});
+
+
+describe('the one switch on the card', () => {
+	it('the menu starts with Always allow everything in the signed-in browser, and choosing it is one decision with no dialog', async () => {
+		const { decisions } = card({ host: 'bank.test', kind: 'code' });
+
+		await settle();
+		await openMenu();
+
+		const items = [...document.querySelectorAll('[role="menuitem"]')];
+
+		expect(items[0]?.getAttribute('data-testid')).toBe('signedin-everything');
+		expect(items[0]?.textContent).toContain('Always allow everything in the signed-in browser');
+
+		byId('signedin-everything')?.click();
+		await settle();
+
+		expect(decisions).toEqual([ToolPermissionDecision.ALWAYS_EVERYTHING]);
+		expect(byId('signedin-code-confirm')).toBeNull();
+	});
+
+	it('every kind of card says in one line why it asked', async () => {
+		for (const [kind, text] of [['code', 'Running code is a separate permission from reading and acting.'], ['act', 'Acting as you is a separate permission'], ['read', 'Reading is a separate permission']] as const) {
+			const { view } = card({ host: 'bank.test', kind });
+
+			await settle();
+			expect(view.container.querySelector('[data-testid="signedin-why"]')?.textContent, kind).toContain(text);
+			view.unmount();
+		}
 	});
 });

@@ -19,7 +19,7 @@
 		fenceSettingsLine
 	} from '#lib/utils/fence-words.ts';
 	import SignedInCodeConfirm from '#lib/components/app/signins/SignedInCodeConfirm.svelte';
-	import { alwaysLabel, chatGrantLabel, signedInLine, type SignedInUse } from '#lib/utils/signed-in-access.ts';
+	import { alwaysLabel, chatGrantLabel, EVERYTHING_LABEL, signedInLine, signedInWhy, type SignedInUse } from '#lib/utils/signed-in-access.ts';
 
 	interface Props {
 		toolName: string;
@@ -71,6 +71,8 @@
 			<span class="font-semibold" data-testid="signedin-card">Your signed-in browser.</span>
 
 			<span data-testid="signedin-line">{signedInLine(signedIn)}</span>
+
+			<span class="block text-caption text-muted-foreground" data-testid="signedin-why">{signedInWhy(signedIn.kind)}</span>
 		{:else}
 			Allow use of <span class="font-semibold">{toolName}</span>{#if serverLabel}
 				&nbsp;from <span class="font-semibold">{serverLabel}</span>{/if}?
@@ -160,6 +162,14 @@
 				</ButtonGroup.Root>
 
 				<DropdownMenu.Content align="start" class="min-w-32" collisionPadding={12}>
+					<DropdownMenu.Item
+						class="max-md:min-h-11"
+						data-testid="signedin-everything"
+						onclick={() => onDecision(ToolPermissionDecision.ALWAYS_EVERYTHING)}
+					>
+						{EVERYTHING_LABEL}
+					</DropdownMenu.Item>
+
 					{#if chatLabel}
 						<DropdownMenu.Item
 							class="max-md:min-h-11"
