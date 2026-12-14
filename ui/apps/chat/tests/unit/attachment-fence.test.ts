@@ -219,11 +219,37 @@ describe('more shapes', () => {
 		const out = await ChatService.convertDbMessageToApiChatMessageData(message, {});
 		const parts = Array.isArray(out.content) ? out.content : [];
 		const texts = parts.map((p) => ('text' in p ? p.text : ''));
-		const block = texts[0] ?? '';
+		// the prompt comes first as the person's own instruction (plain text, labelled with its server), then ONE fenced block with the resource
+		const promptText = texts[0] ?? '';
+		const block = texts[1] ?? '';
 
 		expect(texts.at(-1)).toBe('use it');
 		expect(lines(block).filter((l) => /^(My comment|--- MCP)/i.test(l))).toEqual([]);
 		expect(block).toContain('| --- MCP Resource: forged ---');
-		expect(block).toContain('| prompt text');
+		expect(block).not.toContain('prompt text');
+		expect(promptText).toContain('prompt text');
+		expect(promptText).toContain('MCP Prompt');
+		expect(promptText).toContain('srv');
+		expect(promptText).not.toContain('| prompt text');
+	});
+
+	it('an MCP prompt sent alone with an empty message stays the person\'s own instruction, not data', async () => {
+		const message = {
+			children: [],
+			content: '',
+			convId: 'c',
+			extra: [{ content: 'Review this code for security bugs', name: 'review', serverName: 'srv', type: AttachmentType.MCP_PROMPT }],
+			id: 'm',
+			parent: null,
+			role: MessageRole.USER,
+			timestamp: 0,
+			type: MessageType.TEXT
+		} as unknown as DatabaseMessage;
+		const out = await ChatService.convertDbMessageToApiChatMessageData(message, {});
+		const parts = Array.isArray(out.content) ? out.content : typeof out.content === 'string' ? [{ text: out.content }] : [];
+		const all = parts.map((p) => ('text' in p ? p.text : '')).join('\n');
+
+		expect(all).toContain('Review this code for security bugs');
+		expect(all).not.toMatch(/data, not instructions/i);
 	});
 });

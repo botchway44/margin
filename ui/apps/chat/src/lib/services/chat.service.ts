@@ -370,24 +370,27 @@ export class ChatService {
 			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraMcpPrompt =>
 				extra.type === AttachmentType.MCP_PROMPT
 		);
-		// prompts and resources come from servers the person connected, but their words are still somebody else's: the same fence as a file
+		// a PROMPT is a template the person picked themselves from the prompt picker (the MCP spec calls prompts user-controlled): it is their own
+		// instruction, so it goes as plain text labelled with its server, NOT inside the "somebody else's words" fence. Fencing it as data would tell
+		// the model not to follow the only instruction it was given.
+		for (const prompt of mcpPrompts) {
+			contentParts.push({
+				text: formatAttachmentText(AttachmentLabel.MCP_PROMPT, prompt.name, prompt.content, prompt.serverName),
+				type: ContentPartType.TEXT
+			});
+		}
+
+		// a RESOURCE comes from a server the person connected, but its words are still somebody else's: the same fence as a file
 		const mcpResources = message.extra.filter(
 			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraMcpResource =>
 				extra.type === AttachmentType.MCP_RESOURCE
 		);
 		const mcpBlock = buildFileParts(
-			[
-				...mcpPrompts.map((m: DatabaseMessageExtraMcpPrompt) => ({
-					content: m.content,
-					label: AttachmentLabel.MCP_PROMPT,
-					name: m.serverName ? `${m.name} (${m.serverName})` : m.name
-				})),
-				...mcpResources.map((m: DatabaseMessageExtraMcpResource) => ({
-					content: m.content,
-					label: AttachmentLabel.MCP_RESOURCE,
-					name: m.serverName ? `${m.name} (${m.serverName})` : m.name
-				}))
-			],
+			mcpResources.map((m: DatabaseMessageExtraMcpResource) => ({
+				content: m.content,
+				label: AttachmentLabel.MCP_RESOURCE,
+				name: m.serverName ? `${m.name} (${m.serverName})` : m.name
+			})),
 			{ noun: 'item' }
 		);
 
