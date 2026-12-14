@@ -1,11 +1,11 @@
 <script lang="ts">
 	/**
-	 * The Ask pill (docs/plans/ask-pill.md): ONE compact, dark, floating toolbar for everything done on a picture, a PDF page, or a still of the panel. Left to right: Select,
-	 * Area, Pen, Shapes (a small menu above it: Line, Arrow, Rectangle, Ellipse, Step), Text, the ink, the line width, Undo, Redo, the bin, Add to chat and Done. It floats near
-	 * the bottom of the surface, over the content and never over the chat. Each menu (Shapes, ink, width) is one small menu at a time; Escape closes the menu, then leaves the tool.
-	 * The surface says what it can do: a text surface that has no still yet gets Select and Area only; the other tools come once the still is on. On a narrow surface the ink and
-	 * the width fold into one Style menu, and the pill wraps rather than grow wider than its surface. "Add to chat" adds the marks as ONE card; with no marks it asks about the whole
-	 * picture (or page) where the surface can, and is off where it cannot. Every button has a name for a screen reader and a tip; touch widths get 44 px targets.
+	 * The Ask pill (docs/plans/ask-pill.md): ONE compact, dark, floating toolbar, always ONE row, for everything done on a picture, a PDF page, or a still of the panel. It takes the
+	 * room its surface gives it (measured, not fixed breakpoints) and spends it in three steps: with room, Select, Area, Pen, Shapes, Text, Style (ink and line width), More (Undo, Redo,
+	 * Delete), Add to chat and Done; with less, Style moves into More and Add to chat is an icon; with the least (a phone-sized panel with 44 px buttons) Area and Text move into More as
+	 * well. Each menu (Shapes, Style, More) is one small menu at a time, reachable by keyboard (focus moves into it, the arrows walk it); Escape closes the menu, then leaves the tool.
+	 * The surface says what it can do: a text surface that has no still yet gets Select and Area only. "Add to chat" adds the marks as ONE card; with no marks it asks about the whole
+	 * picture (or page) where the surface can. Done drops marks that were not added, with a toast that has Undo (the surface decides how Undo brings them back). Every button has a name and a tip.
 	 */
 	import AskPillButton from '#lib/components/app/ask/AskPillButton.svelte';
 	import { ASK_INK } from '#lib/constants/ask.constants.ts';
@@ -22,6 +22,8 @@
 	import SelectionIcon from 'phosphor-svelte/lib/SelectionIcon';
 	import TextTIcon from 'phosphor-svelte/lib/TextTIcon';
 	import TrashIcon from 'phosphor-svelte/lib/TrashIcon';
+	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
+	import PaperPlaneTiltIcon from 'phosphor-svelte/lib/PaperPlaneTiltIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
 	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -32,7 +34,7 @@
 		ready: boolean;
 		/** Area is offered (a surface of words, a picture, a page) */
 		area?: boolean;
-		/** the drawing tools are offered: Pen, Shapes, Text, ink, width, Undo, Redo, bin, Done. False for a text surface that has no still yet. */
+		/** the drawing tools are offered: Pen, Shapes, Text, Style, More, Done. False for a text surface that has no still yet. */
 		draw?: boolean;
 		/** the surface can ask about all of it (Add to chat with no marks); the words say which: "Ask about this picture" */
 		wholeLabel?: string;
@@ -56,7 +58,8 @@
 
 	let { area = true, draw = true, float = 'sticky', hidden = false, donetestid = 'ask-done', ink, onadd, ondone, ontool, onwhole, ready, selectHint = 'Look at it and scroll as usual', wholeLabel }: Props = $props();
 
-	type Menu = 'colour' | 'shape' | 'style' | 'width';
+	type Menu = 'more' | 'shape' | 'style';
+	type Tier = 'full' | 'small' | 'tiny';
 
 	const INK_NAMES = ['Terracotta', 'Blue', 'Green', 'Violet', 'Teal', 'Charcoal'] as const;
 	const SHAPES: { id: ShapeTool | 'step'; label: string; Icon: typeof LineSegmentIcon }[] = [
@@ -71,22 +74,45 @@
 		{ bar: 4, id: 2, label: 'Medium' },
 		{ bar: 7, id: 3, label: 'Thick' }
 	];
-	const NARROW = 520;
 	/** the button each menu belongs to: focus goes back to it when Escape closes the menu */
-	const OWNER: Record<Menu, string> = { colour: 'ask-ink', shape: 'ask-tool-shape', style: 'ask-style', width: 'ask-width' };
+	const OWNER: Record<Menu, string> = { more: 'ask-more', shape: 'ask-tool-shape', style: 'ask-style' };
+	const MENU_SELECTOR = '[data-testid$="-menu"]';
 
 	let menu = $state<Menu | null>(null);
+	/** the width the surface gives the pill (its dock), measured */
 	let room = $state(0);
-	let tall = $state(0);
+	let touch = $state(false);
 	let bar = $state<HTMLElement>();
-	const compact = $derived(room > 0 && room < NARROW);
-	/** a pill that wraps into rows would cover a small picture: it then sits in the flow under it (as a slim strip) instead of floating over it */
-	const inFlow = $derived(float === 'strip' || (float === 'sticky' && tall > 56));
+
+	// 44 px buttons under 1024 (the `max-lg` rule of the buttons), 36 px above
+	$effect(() => {
+		const query = window.matchMedia('(max-width: 1023.98px)');
+		const set = () => (touch = query.matches);
+
+		set();
+		query.addEventListener('change', set);
+
+		return () => query.removeEventListener('change', set);
+	});
+
+	/** what each step needs in pixels: its buttons, the gaps between, the pill's padding and border, the dock's padding */
+	const tier = $derived.by<Tier>(() => {
+		const s = touch ? 44 : 36;
+		const addText = touch ? 108 : 100;
+		const chrome = 10;
+		const full = 8 * s + addText + 16 + chrome;
+		const small = 8 * s + 14 + chrome;
+
+		return room === 0 || room >= full ? 'full' : room >= small ? 'small' : 'tiny';
+	});
 	const shapeNow = $derived(SHAPES.find((s) => s.id === ink.shape) ?? SHAPES[2]);
 	const ShapeIcon = $derived(shapeNow.Icon);
 	const shapeOn = $derived(isShapeTool(ink.tool) || ink.tool === 'step');
 	const inkName = $derived(INK_NAMES[ASK_INK.palette.findIndex((c) => c === ink.colour)] ?? 'Ink');
 	const hasMarks = $derived(ink.has);
+	const widthNow = $derived(WIDTHS.find((w) => w.id === ink.thick));
+	/** the add button: with marks it adds them (one card), with none it asks about all of it; off while an add is in flight */
+	const addOff = $derived(!ready || ink.adding || (!hasMarks && !onwhole));
 
 	function pick(tool: InkTool) {
 		menu = null;
@@ -107,19 +133,38 @@
 		const had = ink.selected !== null;
 		const gone = ink.remove();
 
+		menu = null;
+
 		if (gone === 0) return;
 
 		toast.info(had ? 'Mark removed.' : `${gone} ${gone === 1 ? 'mark' : 'marks'} cleared.`, { action: { label: 'Undo', onClick: () => ink.undo() } });
 	}
 
+	/** Done: the surface says how (it may have a still to lift); by default marks not added are dropped with an Undo and the pill goes back to Select */
+	function done() {
+		menu = null;
+
+		if (ondone) return ondone();
+
+		ink.dropForDone();
+		pick('select');
+	}
+
 	function addToChat() {
 		menu = null;
+
+		if (ink.adding) return;
 
 		if (hasMarks) onadd();
 		else onwhole?.();
 	}
 
+	/** the buttons of the bar itself (not those inside an open menu) */
+	const barButtons = () => [...(bar?.querySelectorAll<HTMLButtonElement>('button[data-testid]:not(:disabled)') ?? [])].filter((b) => !b.closest(MENU_SELECTOR));
+
 	function keydown(event: KeyboardEvent) {
+		const inMenu = event.target instanceof Element ? event.target.closest(MENU_SELECTOR) : null;
+
 		if (event.key === 'Escape') {
 			// a menu first, then the tool: the surface (and the page) only hear an Escape the pill did not use
 			if (menu) {
@@ -146,10 +191,24 @@
 			return;
 		}
 
+		if (inMenu) {
+			// in a menu the arrows walk its items
+			const items = [...inMenu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+			const at = items.findIndex((b) => b === document.activeElement);
+			const next = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? at + 1 : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? at - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : null;
+
+			if (next === null || items.length === 0) return;
+
+			event.preventDefault();
+			items[(next + items.length) % items.length].focus();
+
+			return;
+		}
+
 		if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
 
 		// one stop in the toolbar: Left and Right move between the buttons
-		const buttons = [...(bar?.querySelectorAll<HTMLButtonElement>('button[data-testid]:not(:disabled):not([role^=menuitem]):not([role=radio])') ?? [])];
+		const buttons = barButtons();
 		const at = buttons.findIndex((b) => b === document.activeElement);
 
 		if (at === -1) return;
@@ -171,12 +230,12 @@
 		return () => document.removeEventListener('pointerdown', away, true);
 	});
 
-	// a menu is kept inside its surface: it opens centred on (or left of) its button and is slid back in when that would put it past the surface's edge
+	// an open menu: kept inside its surface (slid back in from an edge, opened below the pill when there is no room above), and the focus moves into it
 	$effect(() => {
 		if (!menu) return;
 
 		void tick().then(() => {
-			const el = bar?.querySelector<HTMLElement>('[data-testid$="-menu"]');
+			const el = bar?.querySelector<HTMLElement>(MENU_SELECTOR);
 			const dock = bar?.closest<HTMLElement>('[data-testid="ask-pill-dock"]');
 
 			if (!el || !dock) return;
@@ -204,6 +263,8 @@
 			const shift = m.left < d.left ? d.left - m.left : m.right > d.right ? d.right - m.right : 0;
 
 			if (shift) el.style.translate = `${shift}px`;
+
+			(el.querySelector('[aria-checked="true"]:not(:disabled), button:not(:disabled)') as HTMLElement | null)?.focus();
 		});
 	});
 
@@ -212,31 +273,35 @@
 		if (!draw) menu = null;
 	});
 
+	// a menu that belongs to a step the pill no longer shows closes with it
+	$effect(() => {
+		if (menu === 'style' && tier !== 'full') menu = null;
+	});
+
 	const MENU = 'absolute bottom-full z-30 mb-2 rounded-xl border border-(--ask-pill-edge) bg-(--ask-pill-bg) p-1 text-(--ask-pill-fg) shadow-(--elevation-raised) ask-pill-menu';
-	const ROW = 'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-body-sm outline-none hover:bg-(--ask-pill-hover) focus-visible:ring-2 focus-visible:ring-white/70 max-lg:min-h-11';
+	const ROW = 'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-body-sm outline-none hover:bg-(--ask-pill-hover) focus-visible:ring-2 focus-visible:ring-white/70 disabled:pointer-events-none disabled:opacity-40 max-lg:min-h-11';
 </script>
 
-<div class="pointer-events-none z-20 flex w-full items-start justify-center px-2 {inFlow ? 'relative shrink-0 py-1.5' : float === 'sticky' ? 'sticky bottom-3 h-0' : 'absolute inset-x-0 bottom-3'} {hidden ? 'invisible' : ''}" data-testid="ask-pill-dock">
+<div bind:clientWidth={room} class="pointer-events-none z-20 flex w-full items-start justify-center {float === 'strip' ? 'relative shrink-0 py-1.5' : float === 'sticky' ? 'sticky bottom-3 h-0' : 'absolute inset-x-0 bottom-3'} {hidden ? 'invisible' : ''}" data-testid="ask-pill-dock">
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div
-		bind:clientHeight={tall}
-		bind:clientWidth={room}
-		class="pointer-events-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-0.5 rounded-[1.375rem] border border-(--ask-pill-edge) bg-(--ask-pill-bg) p-1 shadow-(--elevation-raised) {float === 'sticky' && !inFlow ? '-translate-y-full' : ''}"
+		class="pointer-events-auto flex w-fit max-w-full flex-nowrap items-center justify-center gap-0.5 rounded-[1.375rem] border border-(--ask-pill-edge) bg-(--ask-pill-bg) p-1 shadow-(--elevation-raised) {float === 'sticky' ? '-translate-y-full' : ''}"
 		data-testid="ask-pill"
+		data-tier={tier}
 	>
 		<div bind:this={bar} aria-label="Marking tools" class="contents" onkeydown={keydown} role="toolbar" tabindex="-1">
-			<AskPillButton active={ink.tool === 'select'} label="Select element" pressed={ink.tool === 'select'} sub={selectHint} onclick={() => pick('select')} testid="ask-tool-select" tabindex={ink.tool === 'select' ? 0 : -1}>
+			<AskPillButton active={ink.tool === 'select'} label="Select element" pressed={ink.tool === 'select'} sub={selectHint} onclick={() => pick('select')} testid="ask-tool-select" tabindex={ink.tool === 'select' ? 0 : -1} edge="start">
 				<CursorIcon aria-hidden="true" size={18} />
 			</AskPillButton>
 
-			{#if area}
-				<AskPillButton active={ink.tool === 'area'} label="Area" pressed={ink.tool === 'area'} sub="Drag a box round a part to ask about it" onclick={() => pick('area')} testid="ask-tool-area" tabindex={ink.tool === 'area' ? 0 : -1} disabled={!ready}>
+			{#if area && (tier !== 'tiny' || !draw)}
+				<AskPillButton active={ink.tool === 'area'} label="Area" pressed={ink.tool === 'area'} sub="Drag a box round a part to ask about it" onclick={() => pick('area')} testid="ask-tool-area" tabindex={ink.tool === 'area' ? 0 : -1} disabled={!ready} edge="start">
 					<SelectionIcon aria-hidden="true" size={18} />
 				</AskPillButton>
 			{/if}
 
 			{#if draw}
-				<AskPillButton active={ink.tool === 'draw'} label="Pen" pressed={ink.tool === 'draw'} sub="Draw freehand" onclick={() => pick('draw')} testid="ask-tool-draw" tabindex={ink.tool === 'draw' ? 0 : -1} disabled={!ready}>
+				<AskPillButton active={ink.tool === 'draw'} label="Pen" pressed={ink.tool === 'draw'} sub="Draw freehand" onclick={() => pick('draw')} testid="ask-tool-draw" tabindex={ink.tool === 'draw' ? 0 : -1} disabled={!ready} edge={area && tier !== 'tiny' ? undefined : 'start'}>
 					<PenIcon aria-hidden="true" size={18} />
 				</AskPillButton>
 
@@ -256,70 +321,69 @@
 					{/if}
 				</span>
 
-				<AskPillButton active={ink.tool === 'text'} label="Text note" pressed={ink.tool === 'text'} sub="Type a short label on the picture" onclick={() => pick('text')} testid="ask-tool-text" tabindex={ink.tool === 'text' ? 0 : -1} disabled={!ready}>
-					<TextTIcon aria-hidden="true" size={18} />
-				</AskPillButton>
+				{#if tier !== 'tiny'}
+					<AskPillButton active={ink.tool === 'text'} label="Text note" pressed={ink.tool === 'text'} sub="Type a short label on the picture" onclick={() => pick('text')} testid="ask-tool-text" tabindex={ink.tool === 'text' ? 0 : -1} disabled={!ready}>
+						<TextTIcon aria-hidden="true" size={18} />
+					</AskPillButton>
+				{/if}
 
-				{#if compact}
+				{#if tier === 'full'}
 					<span class="relative inline-flex">
-						<AskPillButton expanded={menu === 'style'} haspopup label="Ink and line width" quiet={menu === 'style'} sub="Colour and thickness" onclick={() => toggle('style')} testid="ask-style" tabindex={-1}>
-							<span class="size-4 rounded-full border border-white/40" style:background={ink.colour}></span>
-						</AskPillButton>
-
-						{#if menu === 'style'}
-							<div class="{MENU} left-1/2 -translate-x-1/2" aria-label="Ink and line width" data-testid="ask-style-menu" role="group">
-								{@render swatches()}
-								{@render widths()}
-							</div>
-						{/if}
-					</span>
-				{:else}
-					<span class="relative inline-flex">
-						<AskPillButton expanded={menu === 'colour'} haspopup label="Ink color" quiet={menu === 'colour'} sub={inkName} onclick={() => toggle('colour')} testid="ask-ink" tabindex={-1}>
+						<AskPillButton expanded={menu === 'style'} haspopup label="Ink color and line width" quiet={menu === 'style'} sub="{inkName}, {widthNow?.label.toLowerCase()}" onclick={() => toggle('style')} testid="ask-style" tabindex={-1}>
 							<span class="size-4 rounded-full border border-white/40" data-testid="ask-ink-swatch" style:background={ink.colour}></span>
 						</AskPillButton>
 
-						{#if menu === 'colour'}
-							<div class="{MENU} left-1/2 -translate-x-1/2" aria-label="Ink color" data-testid="ask-ink-menu" role="group">
+						{#if menu === 'style'}
+							<div class="{MENU} left-1/2 -translate-x-1/2" aria-label="Ink color and line width" data-testid="ask-style-menu" role="group">
 								{@render swatches()}
-							</div>
-						{/if}
-					</span>
-
-					<span class="relative inline-flex">
-						<AskPillButton expanded={menu === 'width'} haspopup label="Line width" quiet={menu === 'width'} sub={WIDTHS.find((w) => w.id === ink.thick)?.label} onclick={() => toggle('width')} testid="ask-width" tabindex={-1}>
-							<span class="w-4 rounded-full bg-current" style:height="{WIDTHS.find((w) => w.id === ink.thick)?.bar ?? 4}px"></span>
-						</AskPillButton>
-
-						{#if menu === 'width'}
-							<div class="{MENU} left-1/2 -translate-x-1/2" aria-label="Line width" data-testid="ask-width-menu" role="group">
 								{@render widths()}
 							</div>
 						{/if}
 					</span>
 				{/if}
 
-				<AskPillButton disabled={!ink.canUndo} label="Undo" sub="Take back the last mark ⌘Z" onclick={() => ink.undo()} testid="ask-undo" tabindex={-1}>
-					<ArrowUUpLeftIcon aria-hidden="true" size={18} />
-				</AskPillButton>
+				<span class="relative inline-flex">
+					<AskPillButton expanded={menu === 'more'} haspopup label="More" quiet={menu === 'more'} sub={tier === 'full' ? 'Undo, redo, delete' : 'Tools, ink, undo, redo, delete'} onclick={() => toggle('more')} testid="ask-more" tabindex={-1} edge="end">
+						<DotsThreeIcon aria-hidden="true" size={18} weight="bold" />
+					</AskPillButton>
 
-				<AskPillButton disabled={!ink.canRedo} label="Redo" sub="Bring it back ⇧⌘Z" onclick={() => ink.redo()} testid="ask-redo" tabindex={-1}>
-					<ArrowUUpRightIcon aria-hidden="true" size={18} />
-				</AskPillButton>
+					{#if menu === 'more'}
+						<div class="{MENU} right-0 min-w-44" aria-label="More" data-testid="ask-more-menu" role="group">
+							{#if tier === 'tiny'}
+								{#if area}
+									<button class="{ROW} {ink.tool === 'area' ? 'bg-(--ask-pill-active)' : ''}" data-testid="ask-tool-area" disabled={!ready} onclick={() => pick('area')} type="button"><SelectionIcon aria-hidden="true" size={18} />Area</button>
+								{/if}
 
-				<AskPillButton disabled={!hasMarks} label="Delete" sub={ink.selected ? 'Delete the picked mark' : 'Clear all the marks'} onclick={bin} testid="ask-bin" tabindex={-1}>
-					<TrashIcon aria-hidden="true" size={18} />
-				</AskPillButton>
+								<button class="{ROW} {ink.tool === 'text' ? 'bg-(--ask-pill-active)' : ''}" data-testid="ask-tool-text" disabled={!ready} onclick={() => pick('text')} type="button"><TextTIcon aria-hidden="true" size={18} />Text note</button>
+							{/if}
+
+							{#if tier !== 'full'}
+								{@render swatches()}
+								{@render widths()}
+							{/if}
+
+							<button class={ROW} data-testid="ask-undo" disabled={!ink.canUndo} onclick={() => ink.undo()} type="button"><ArrowUUpLeftIcon aria-hidden="true" size={18} />Undo<span class="ml-auto text-(--ask-pill-muted)">⌘Z</span></button>
+							<button class={ROW} data-testid="ask-redo" disabled={!ink.canRedo} onclick={() => ink.redo()} type="button"><ArrowUUpRightIcon aria-hidden="true" size={18} />Redo<span class="ml-auto text-(--ask-pill-muted)">⇧⌘Z</span></button>
+							<button class={ROW} data-testid="ask-bin" disabled={!hasMarks} onclick={bin} type="button"><TrashIcon aria-hidden="true" size={18} />{ink.selected ? 'Delete the picked mark' : 'Clear all marks'}</button>
+						</div>
+					{/if}
+				</span>
 			{/if}
 
 			{#if draw || onwhole}
-				<AskPillButton disabled={!ready || (!hasMarks && !onwhole)} label="Add to chat" sub={hasMarks ? 'Add these marks as one card' : (wholeLabel ?? 'Ask about all of it')} onclick={addToChat} testid={hasMarks || !onwhole ? 'ask-draw-add' : 'ask-picture-whole'} tabindex={-1} wide>
-					Add to chat
-				</AskPillButton>
+				{#if tier === 'full'}
+					<AskPillButton disabled={addOff} label="Add to chat" sub={hasMarks ? 'Add these marks as one card' : (wholeLabel ?? 'Ask about all of it')} onclick={addToChat} testid={hasMarks || !onwhole ? 'ask-draw-add' : 'ask-picture-whole'} tabindex={-1} wide edge="end">
+						Add to chat
+					</AskPillButton>
+				{:else}
+					<AskPillButton disabled={addOff} label="Add to chat" sub={hasMarks ? 'Add these marks as one card' : (wholeLabel ?? 'Ask about all of it')} onclick={addToChat} testid={hasMarks || !onwhole ? 'ask-draw-add' : 'ask-picture-whole'} tabindex={-1} edge="end">
+						<PaperPlaneTiltIcon aria-hidden="true" size={18} />
+					</AskPillButton>
+				{/if}
 			{/if}
 
 			{#if draw}
-				<AskPillButton label="Done" sub="Stop marking and go back to Select" onclick={() => (ondone ? ondone() : pick('select'))} testid={donetestid} tabindex={-1}>
+				<AskPillButton label="Done" sub={hasMarks ? 'Stop marking. Marks not added are dropped (Undo brings them back)' : 'Stop marking and go back to Select'} onclick={done} testid={donetestid} tabindex={-1} edge="end">
 					<XIcon aria-hidden="true" size={18} />
 				</AskPillButton>
 			{/if}

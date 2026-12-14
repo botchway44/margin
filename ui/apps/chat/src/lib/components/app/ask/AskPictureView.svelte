@@ -49,16 +49,22 @@
 		ondone?: () => void;
 		/** the words of "ask about all of it" */
 		wholeLabel?: string;
+		/** the marks, when the holder keeps them across a closed view (the live browser's frozen page: Undo after Done brings them back) */
+		ink?: AskInk;
 	}
 
-	let { alt, class: className = 'p-3', fill = false, imgClass = '', imgTestid = 'ask-picture-img', initialTool = 'select', ondone, onpicture, pill = 'floating', rootClass = '', surface, url, wholeLabel, words }: Props = $props();
+	let { alt, class: className = 'p-3', fill = false, imgClass = '', imgTestid = 'ask-picture-img', ink: inkProp, initialTool = 'select', ondone, onpicture, pill = 'floating', rootClass = '', surface, url, wholeLabel, words }: Props = $props();
 	let loaded = $state<LoadedPicture | null>(null);
 	let phase = $state<'loading' | 'ready' | 'refused'>('loading');
 	let refusal = $state('');
 	let img = $state<HTMLImageElement>();
 	let decoded = $state(false);
 	/** the marks being made on this picture, and the tool in hand */
-	const ink = new AskInk();
+	// svelte-ignore state_referenced_locally
+	const ink = inkProp ?? new AskInk();
+	/** the picture's version the marks were made on (null until it has loaded) */
+	let baseline: string | null = null;
+	let first = true;
 	let note = $state('');
 	/** every object address made here, so none is left behind (not reactive: nothing reads it to draw) */
 	const made = new Set<string>();
@@ -102,7 +108,28 @@
 			decoded = false;
 			phase = 'loading';
 			ink.tool = initialTool;
-			ink.reset();
+			baseline = null;
+
+			// a holder that keeps the marks across views (the live browser) hands them back on the first view
+			if (!(first && inkProp)) ink.reset();
+
+			first = false;
+		});
+	});
+
+	// the same address now gives another picture (a page that changed, a rewritten file): the marks were made on the old one, so they go (cards compare the version the same way)
+	$effect(() => {
+		const version = here.version;
+
+		if (!version) return;
+
+		untrack(() => {
+			if (baseline !== null && baseline !== version && ink.has) {
+				ink.reset();
+				toast.info('The picture changed, so the marks on it were dropped.');
+			}
+
+			baseline = version;
 		});
 	});
 
@@ -151,15 +178,24 @@
 	const ask = (): PictureAsk | null => (img ? { animated: loaded?.animated, img, surface: here, words } : null);
 
 	async function addMarks() {
-		const target = ask();
-		const marks = ink.marks;
+		await ink.guard(async () => {
+			const target = ask();
+			const marks = ink.marks;
 
-		if (!target || marks.length === 0) return;
+			if (!target || marks.length === 0) return;
 
-		// the marks stay on the page as the card's marker once it is a card; if it was refused they are still here to be added again
-		if (await askAboutMarks(target, marks)) {
-			ink.reset();
-		}
+			// the marks stay on the page as the card's marker once it is a card; if it was refused they are still here to be added again
+			if (await askAboutMarks(target, marks)) ink.reset();
+		});
+	}
+
+	/** Done: marks that were not added are dropped (with an Undo), and the pill goes back to Select */
+	function done() {
+		// a holder that closes this view (the live browser) drops the marks itself, so its Undo can open the view again
+		if (ondone) return ondone();
+
+		ink.dropForDone();
+		ink.tool = 'select';
 	}
 
 	async function area(box: AskBox) {
@@ -208,12 +244,13 @@
 		{#if phase === 'ready' && pill === 'floating'}
 			<AskPill
 				{ink}
+				ondone={done}
 				onadd={() => void addMarks()}
 				ontool={(next) => (ink.tool = next)}
 				onwhole={() => {
 					const target = ask();
 
-					if (target) void askAboutPicture(target);
+					if (target) void ink.guard(() => askAboutPicture(target));
 				}}
 				{ready}
 				{wholeLabel}
@@ -227,12 +264,12 @@
 			float="strip"
 			{ink}
 			onadd={() => void addMarks()}
-			{ondone}
+			ondone={done}
 			ontool={(next) => (ink.tool = next)}
 			onwhole={() => {
 				const target = ask();
 
-				if (target) void askAboutPicture(target);
+				if (target) void ink.guard(() => askAboutPicture(target));
 			}}
 			{ready}
 			{wholeLabel}

@@ -6,6 +6,7 @@
 	 * closes or switches tabs.
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import { AskInk } from '#lib/utils/ask/ink.svelte.ts';
 	import AskBrowserFrozen from '#lib/components/app/ask/AskBrowserFrozen.svelte';
 	import AskBrowserMenu, { type AskBrowserChoice } from '#lib/components/app/ask/AskBrowserMenu.svelte';
 	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
@@ -63,6 +64,8 @@
 	/** why an Ask was not made, in one sentence (the page moved): beside the lock line, not a toast that goes away */
 	let askNote = $state('');
 	/** the page frozen into a picture (An area of the page, This whole page): the live view is hidden in place under it */
+	/** the marks on the frozen page, kept here so an Undo after Done (or after leaving the tab) can bring the page and its marks back */
+	const ink = new AskInk();
 	let frozen = $state<{ picture: Extract<CapturedPage, { kind: 'picture' }>; tab: number; startOn: 'area' | 'select' } | null>(null);
 	let askButton = $state<HTMLElement | null>(null);
 	let bookmarks = $state<Bookmark[]>(readBookmarks());
@@ -166,7 +169,7 @@
 	const LOCKED_TEXT = 'This page has a password box, so nothing was taken from it: no picture and no words.';
 
 	/** Ask > An area of the page / This whole page: freeze the page into a picture (the desktop app refuses on a page with a password box) and hide the live view in place. */
-	async function freeze(fullPage: boolean) {
+	async function freeze(fullPage: boolean, keepMarks = false) {
 		const tab = active;
 
 		if (tab === null || marking) return;
@@ -191,6 +194,8 @@
 				return;
 			}
 
+			if (!keepMarks) ink.reset();
+
 			frozen = { picture, startOn: fullPage ? 'select' : 'area', tab };
 		} finally {
 			marking = false;
@@ -201,6 +206,14 @@
 	function unfreeze() {
 		if (!frozen) return;
 
+		const was = frozen;
+
+		// marks that were not added are dropped, with an Undo that freezes the page again and puts them back
+		ink.dropForDone(async () => {
+			await freeze(was.startOn === 'select', true);
+
+			if (frozen) ink.undo();
+		});
 		frozen = null;
 		void call('markupRelease').then(() => place(true));
 	}
@@ -384,7 +397,7 @@
 
 		{#if frozen}
 			{#key frozen.picture}
-				<AskBrowserFrozen bridge={{ run: call }} onchanged={() => { unfreeze(); askNote = WEB_REFUSAL_TEXT.changed; }} ondone={unfreeze} onpassword={() => (markNotice = LOCKED_TEXT)} picture={frozen.picture} startOn={frozen.startOn} tab={frozen.tab} />
+				<AskBrowserFrozen bridge={{ run: call }} {ink} onchanged={() => { unfreeze(); askNote = WEB_REFUSAL_TEXT.changed; }} ondone={unfreeze} onpassword={() => (markNotice = LOCKED_TEXT)} picture={frozen.picture} startOn={frozen.startOn} tab={frozen.tab} />
 			{/key}
 		{/if}
 	</div>

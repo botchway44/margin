@@ -25,11 +25,13 @@
 		tabindex?: number;
 		onclick: () => void;
 		children: Snippet;
+		/** the first and last button of the pill: their tip lines up with the pill's edge, so it never reaches past its surface */
+		edge?: 'start' | 'end';
 		/** a text button (Add to chat) is wider and has its own words */
 		wide?: boolean;
 	}
 
-	let { active = false, children, disabled = false, expanded, haspopup = false, label, onclick, pressed, quiet = false, sub, tabindex = 0, testid, wide = false }: Props = $props();
+	let { active = false, children, disabled = false, expanded, haspopup = false, label, onclick, pressed, quiet = false, sub, tabindex = 0, testid, wide = false, edge }: Props = $props();
 </script>
 
 <span class="group/tip relative inline-flex">
@@ -38,7 +40,7 @@
 		aria-haspopup={haspopup ? 'menu' : undefined}
 		aria-label={label}
 		aria-pressed={pressed}
-		class="inline-flex items-center justify-center rounded-lg text-(--ask-pill-fg) transition-colors duration-100 outline-none hover:bg-(--ask-pill-hover) focus-visible:ring-2 focus-visible:ring-white/70 disabled:pointer-events-none disabled:opacity-40 {wide ? 'h-9 gap-1.5 rounded-full bg-(--ask-pill-hover) px-3.5 text-body-sm font-medium max-lg:h-11 max-lg:px-4' : 'size-9 max-lg:size-11'} {active ? 'bg-(--ask-pill-active)' : ''}"
+		class="inline-flex items-center justify-center rounded-lg text-(--ask-pill-fg) transition-colors duration-100 outline-none hover:bg-(--ask-pill-hover) focus-visible:ring-2 focus-visible:ring-white/70 disabled:pointer-events-none disabled:opacity-40 {wide ? 'h-9 gap-1.5 rounded-full bg-(--ask-pill-hover) px-3 text-body-sm font-medium max-lg:h-11 max-lg:px-4' : 'size-9 max-lg:size-11'} {active ? 'bg-(--ask-pill-active)' : ''}"
 		data-active={active ? '' : undefined}
 		data-testid={testid}
 		{disabled}
@@ -52,7 +54,7 @@
 	{#if !quiet}
 		<span
 			aria-hidden="true"
-			class="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 w-max max-w-56 -translate-x-1/2 rounded-md bg-black px-2 py-1 text-center text-caption text-(--ask-pill-fg) opacity-0 shadow-(--elevation-raised) transition-opacity duration-100 group-focus-within/tip:opacity-100 group-hover/tip:opacity-100 max-lg:hidden"
+			class="pointer-events-none absolute bottom-full z-30 mb-2 hidden w-max max-w-56 rounded-md {edge === 'start' ? 'left-0' : edge === 'end' ? 'right-0 text-right' : 'left-1/2 -translate-x-1/2'} bg-black px-2 py-1 text-center text-caption text-(--ask-pill-fg) shadow-(--elevation-raised) group-focus-within/tip:block group-hover/tip:block ask-pill-tip max-lg:!hidden"
 			data-tip={testid}
 			role="tooltip"
 		>
@@ -63,3 +65,22 @@
 		</span>
 	{/if}
 </span>
+
+<style>
+	/* a tip fades in over 100 ms (display toggles, so a hidden tip never adds to the width of what scrolls) */
+	.ask-pill-tip {
+		animation: ask-pill-tip-in 100ms ease-out;
+	}
+
+	@keyframes ask-pill-tip-in {
+		from {
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.ask-pill-tip {
+			animation: none;
+		}
+	}
+</style>

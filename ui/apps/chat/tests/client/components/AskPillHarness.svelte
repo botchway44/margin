@@ -10,9 +10,11 @@
 		room?: number;
 		draw?: boolean;
 		withWhole?: boolean;
+		/** the add takes a moment, as a cut does */
+		slow?: boolean;
 	}
 
-	let { draw = true, ink = new AskInk(), log, room = 700, withWhole = true }: Props = $props();
+	let { draw = true, ink = new AskInk(), log, room = 700, slow = false, withWhole = true }: Props = $props();
 </script>
 
 <div class="relative" data-testid="room" style="width: {room}px; height: 330px; background: #eee">
@@ -24,10 +26,13 @@
 		{draw}
 		float="fixed"
 		{ink}
-		onadd={() => {
-			log.added++;
-			log.addedMarks = ink.marks.length;
-		}}
+		onadd={() =>
+			void ink.guard(async () => {
+				if (slow) await new Promise((done) => setTimeout(done, 80));
+
+				log.added++;
+				log.addedMarks = ink.marks.length;
+			})}
 		ontool={(next) => {
 			ink.tool = next;
 			log.tools.push(next);

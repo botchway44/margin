@@ -4,7 +4,7 @@
  */
 import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
 import type { AskBox, AskPoint, AskStroke } from '#lib/types/index.ts';
-import { mapMark, type Mark } from '#lib/utils/annotate/model.ts';
+import { mapMark, type Mark, pointsOf } from '#lib/utils/annotate/model.ts';
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
@@ -93,9 +93,14 @@ export function strokesInBox(strokes: readonly AskStroke[], box: AskBox): AskStr
 	return strokes.map((s) => s.map((p) => ({ x: (p.x - box.x) / box.w, y: (p.y - box.y) / box.h })));
 }
 
+/** At most 30 marks, none with a point that is not a number: the limit does not depend on the screen that made them. */
+export function limitMarks(marks: readonly Mark[], max: number = ASK_PICTURE.MAX_STROKES): Mark[] {
+	return marks.filter((m) => pointsOf(m).every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))).slice(0, max);
+}
+
 /** The Ask pill's shapes in the box's own fractions: what is burned into the cut (with a shape's colour, width and number kept). */
 export function marksInBox(marks: readonly Mark[], box: AskBox): Mark[] {
-	return marks.map((m) => mapMark(m, (p) => ({ x: (p.x - box.x) / box.w, y: (p.y - box.y) / box.h })));
+	return limitMarks(marks).map((m) => mapMark(m, (p) => ({ x: (p.x - box.x) / box.w, y: (p.y - box.y) / box.h })));
 }
 
 /** The keyboard way to make an area: an arrow moves the crosshair 10 px (50 with Shift), kept inside the picture as shown; any other key gives null. */

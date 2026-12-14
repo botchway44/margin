@@ -179,14 +179,22 @@
 	}
 
 	async function addMarks() {
-		const marks = ink.marks;
+		await ink.guard(async () => {
+			const marks = ink.marks;
 
-		if (marks.length === 0) return;
+			if (marks.length === 0) return;
 
-		// mid re-render (zoom, resize) nothing can be captured: the marks stay until the page is drawn again, they are never dropped silently
-		if (drawnPage !== page) return;
+			// mid re-render (zoom, resize) nothing can be captured: the marks stay until the page is drawn again, they are never dropped silently
+			if (drawnPage !== page) return;
 
-		if ((await capture((i) => askAboutPdfMarks(i, marks))) === true) ink.reset();
+			if ((await capture((i) => askAboutPdfMarks(i, marks))) === true) ink.reset();
+		});
+	}
+
+	/** Done: marks that were not added are dropped (with an Undo), and the pill goes back to Select */
+	function done() {
+		ink.dropForDone();
+		ink.tool = 'select';
 	}
 
 	onMount(() => {
@@ -373,7 +381,7 @@
 		</div>
 
 		{#if ask}
-			<AskPill {ink} onadd={() => void addMarks()} ontool={setTool} onwhole={() => void capture((i) => askAboutPdfPage(i))} ready={drawn.w > 0 && drawnPage === page} selectHint="Select words, then Ask about this" wholeLabel="Ask about this page" />
+			<AskPill {ink} onadd={() => void addMarks()} ondone={done} ontool={setTool} onwhole={() => void ink.guard(() => capture((i) => askAboutPdfPage(i)))} ready={drawn.w > 0 && drawnPage === page} selectHint="Select words, then Ask about this" wholeLabel="Ask about this page" />
 		{/if}
 	</div>
 </div>

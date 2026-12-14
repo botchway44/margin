@@ -116,6 +116,20 @@ try {
 		await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(reply) });
 	});
 
+	// the Area / Text tool: at the narrowest step it lives in the More menu
+	const tool = async (id) => {
+		if (!(await page.getByTestId(id).count())) await page.getByTestId('ask-more').click();
+		await page.getByTestId(id).click();
+	};
+	const openMore = async () => { if (!(await page.getByTestId('ask-more-menu').count())) await page.getByTestId('ask-more').click(); };
+	// the pill's rows: the y of every button, and whether all are inside the dock the surface gave it
+	const rowOf = () => page.getByTestId('ask-pill').evaluate((el) => {
+		const dock = el.closest('[data-testid=ask-pill-dock]').getBoundingClientRect();
+		const own = [...el.querySelectorAll('button[data-testid]')].filter((b) => !b.closest('[data-testid$=-menu]')).map((b) => b.getBoundingClientRect());
+		const pill = el.getBoundingClientRect();
+
+		return { spread: Math.max(...own.map((r) => r.top)) - Math.min(...own.map((r) => r.top)), n: own.length, pillW: Math.round(pill.width), inside: pill.left >= dock.left - 0.5 && pill.right <= dock.right + 0.5, held: own.every((r) => r.bottom <= pill.bottom + 0.5 && r.top >= pill.top - 0.5), tier: el.getAttribute('data-tier') };
+	});
 	const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 	const panel = page.getByTestId('side-panel');
 	const cards = () => page.getByTestId('ask-card');
@@ -242,7 +256,23 @@ try {
 		check(`${width}: the pill is inside the side panel (pill ${Math.round(box.x)}..${Math.round(box.x + box.width)}, panel ${Math.round(panelBox.x)}..${Math.round(panelBox.x + panelBox.width)}), centred, and never wider than it`, box.x >= panelBox.x - 0.5 && box.x + box.width <= panelBox.x + panelBox.width + 0.5 && Math.abs(box.x + box.width / 2 - (panelBox.x + panelBox.width / 2)) < 24);
 		check(`${width}: it sits at the bottom of the picture, never over the chat: floating over the picture's foot, or (when it wraps into rows) in a strip directly under it (pill ${Math.round(box.y)}..${Math.round(box.y + box.height)}, picture ${Math.round(imgBox.y)}..${Math.round(imgBox.y + imgBox.height)}, panel bottom ${Math.round(panelBox.y + panelBox.height)})`, box.y + box.height <= panelBox.y + panelBox.height + 0.5 && box.y >= panelBox.y && ((box.y > imgBox.y && box.y + box.height <= imgBox.y + imgBox.height + 16) || (box.y >= imgBox.y + imgBox.height - 1 && box.y - (imgBox.y + imgBox.height) < 40)));
 		const names = await page.getByTestId('ask-pill').locator('button[data-testid]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
-		check(`${width}: buttons in order, each with a name (${names.join(' | ')})`, names.join('|') === 'Select element|Area|Pen|Shapes: Rectangle|Text note|Ink color|Line width|Undo|Redo|Delete|Add to chat|Done' || names.join('|') === 'Select element|Area|Pen|Shapes: Rectangle|Text note|Ink and line width|Undo|Redo|Delete|Add to chat|Done');
+		const tierNow = await page.getByTestId('ask-pill').getAttribute('data-tier');
+		const wantNames = { full: 'Select element|Area|Pen|Shapes: Rectangle|Text note|Ink color and line width|More|Add to chat|Done', small: 'Select element|Area|Pen|Shapes: Rectangle|Text note|More|Add to chat|Done', tiny: 'Select element|Pen|Shapes: Rectangle|More|Add to chat|Done' }[tierNow];
+		check(`${width}: buttons in order for the ${tierNow} step, each with a name (${names.join(' | ')})`, names.join('|') === wantNames);
+
+		// ---- ONE row at every width the panel could be: the dock is narrowed and widened, the pill picks its step by measuring it
+		const table = [];
+		for (const w of [300, 320, 360, 440, 520, 640]) {
+			await page.getByTestId('ask-pill-dock').evaluate((el, px) => { el.parentElement.style.width = px + 'px'; }, w);
+			await page.waitForTimeout(250);
+			const r = await rowOf();
+			table.push(`${w}px: ${r.tier}, ${r.n} buttons, spread ${r.spread.toFixed(1)}, pill ${r.pillW}`);
+			check(`${width}: with ${w}px for the pill it is ONE row (${r.n} buttons, y spread ${r.spread.toFixed(1)}px, step ${r.tier}), inside its surface and holding every button`, r.spread <= 2 && r.inside && r.held);
+		}
+		console.log('ROWS', width, table.join(' | '));
+		await page.getByTestId('ask-pill-dock').evaluate((el) => { el.parentElement.style.width = ''; for (let a = el.parentElement; a; a = a.parentElement) a.scrollLeft = 0; });
+		await page.waitForTimeout(250);
+
 		check(`${width}: the pill's dark body holds every button (no button hangs out of it)`, await page.getByTestId('ask-pill').evaluate((el) => { const r = el.getBoundingClientRect(); return [...el.querySelectorAll('button[data-testid]')].every((b) => { const q = b.getBoundingClientRect(); return q.top >= r.top - 0.5 && q.bottom <= r.bottom + 0.5 && q.left >= r.left - 0.5 && q.right <= r.right + 0.5; }); }));
 		check(`${width}: it is dark and rounded`, await page.getByTestId('ask-pill').evaluate((el) => { const s = getComputedStyle(el); return s.backgroundColor === 'rgb(21, 21, 23)' && parseFloat(s.borderTopLeftRadius) >= 16; }));
 		const sizes = await page.getByTestId('ask-pill').locator('button[data-testid]').evaluateAll((els) => els.map((e) => Math.round(Math.min(e.getBoundingClientRect().width, e.getBoundingClientRect().height))));
@@ -262,20 +292,14 @@ try {
 		if (width === 1440) await page.screenshot({ path: path.join(SHOTS, 'ask-pill-1440-shapes.png'), clip: { x: panelBox.x, y: panelBox.y, width: panelBox.width, height: panelBox.height } });
 		await page.keyboard.press('Escape');
 		check(`${width}: Escape closes the menu (and the tool is still Select)`, (await page.getByTestId('ask-shape-menu').count()) === 0 && (await page.getByTestId('ask-tool-select').getAttribute('aria-pressed')) === 'true');
-		const inkId = (await page.getByTestId('ask-ink').count()) ? 'ask-ink' : 'ask-style';
+		const inkId = (await page.getByTestId('ask-style').count()) ? 'ask-style' : 'ask-more';
 		await press(inkId);
-		check(`${width}: the ink menu has six colours, and opening it closed nothing else open`, (await page.locator('[data-testid^=ask-ink-][role=radio]').count()) === 6 && (await page.getByTestId('ask-shape-menu').count()) === 0);
+		check(`${width}: the ink menu has six colours and three widths, and opening it closed nothing else open`, (await page.locator('[data-testid^=ask-ink-][role=radio]').count()) === 6 && (await page.locator('[data-testid^=ask-width-]').allInnerTexts()).map((t) => t.trim()).join() === 'Thin,Medium,Thick' && (await page.getByTestId('ask-shape-menu').count()) === 0);
+		check(`${width}: focus moved into the opened menu`, await page.evaluate(() => !!document.activeElement?.closest('[data-testid$=-menu]')));
 		if (width === 1440) await page.waitForTimeout(700);
 		if (width === 1440) await page.screenshot({ path: path.join(SHOTS, 'ask-pill-1440-ink.png'), clip: { x: panelBox.x, y: panelBox.y, width: panelBox.width, height: panelBox.height } });
 		await page.keyboard.press('Escape');
-		check(`${width}: Escape closes the ink menu`, (await page.getByTestId('ask-ink-menu').count()) + (await page.getByTestId('ask-style-menu').count()) === 0);
-		if (inkId === 'ask-ink') {
-			await press('ask-width');
-			check(`${width}: the width menu has Thin, Medium, Thick`, (await page.getByTestId('ask-width-menu').locator('[role=radio]').allInnerTexts()).map((t) => t.trim()).join() === 'Thin,Medium,Thick');
-			if (width === 1440) await page.waitForTimeout(700);
-		if (width === 1440) await page.screenshot({ path: path.join(SHOTS, 'ask-pill-1440-width.png'), clip: { x: panelBox.x, y: panelBox.y, width: panelBox.width, height: panelBox.height } });
-			await page.keyboard.press('Escape');
-		}
+		check(`${width}: Escape closes the menu and gives the focus back to its button`, (await page.locator('[data-testid$=-menu]').count()) === 0 && (await focusedTestId()) === inkId);
 
 		// ---- a blue Rectangle (thick), a Step 1 and 2, a Text, then Pen in terracotta
 		await press(inkId);
@@ -298,7 +322,7 @@ try {
 		st = await marksOnStage();
 		check(`${width}: Step puts 1 and 2 (${st.shapes.join()}; digits ${await page.locator('[data-testid=ask-shapes] text').evaluateAll((els) => els.map((e) => e.textContent))})`, st.shapes.join() === 'box,step,step' && (await page.locator('[data-testid=ask-shapes] text').evaluateAll((els) => els.map((e) => e.textContent))).join() === '1,2');
 
-		await press('ask-tool-text');
+		await tool('ask-tool-text');
 		await page.mouse.click(f.x + f.width * 0.55, f.y + f.height * 0.6);
 		await page.getByTestId('ask-text-input').waitFor({ timeout: 3000 });
 		await page.keyboard.type('door here');
@@ -314,10 +338,12 @@ try {
 		check(`${width}: Pen makes a freehand stroke (strokes ${st.strokes})`, st.strokes === 1);
 
 		// ---- Undo, Redo, the bin
+		await openMore();
 		await press('ask-undo');
-		check(`${width}: Undo takes the stroke back and Redo is on`, (await marksOnStage()).strokes === 0 && !(await page.getByTestId('ask-redo').isDisabled()));
+		check(`${width}: Undo (in More) takes the stroke back and Redo is on`, (await marksOnStage()).strokes === 0 && !(await page.getByTestId('ask-redo').isDisabled()));
 		await press('ask-redo');
 		check(`${width}: Redo brings it back and is off again`, (await marksOnStage()).strokes === 1 && (await page.getByTestId('ask-redo').isDisabled()));
+		await page.keyboard.press('Escape');
 		await press('ask-tool-select');
 		check(`${width}: Select leaves the marks on the picture, the layer is gone and the marks can be picked`, (await page.getByTestId('ask-layer').count()) === 0 && (await page.locator('[data-testid=ask-hits] [data-hit]').count()) >= 3);
 
@@ -340,9 +366,12 @@ try {
 		if (width === 1440) await page.waitForTimeout(700);
 		if (width === 1440) await page.screenshot({ path: path.join(SHOTS, 'ask-pill-1440-marks.png'), clip: { x: panelBox.x, y: panelBox.y, width: panelBox.width, height: panelBox.height } });
 
+		await openMore();
 		await press('ask-bin');
 		check(`${width}: the bin takes the picked rectangle (shapes now ${(await marksOnStage()).shapes.join()}), and its toast has Undo`, (await marksOnStage()).shapes.join() === 'step,step,text' && (await page.getByRole('button', { name: 'Undo' }).count()) >= 1);
+		await openMore();
 		await press('ask-undo');
+		await page.keyboard.press('Escape');
 		check(`${width}: Undo brings the rectangle back`, (await marksOnStage()).shapes.join() === 'box,step,step,text');
 
 		// ---- Add to chat: ONE card, the shapes burned in
@@ -374,10 +403,51 @@ try {
 		await page.keyboard.press('Escape');
 		check(`${width}: Escape again leaves the tool (Select is back)`, (await page.getByTestId('ask-tool-select').getAttribute('aria-pressed')) === 'true' && (await page.getByTestId('ask-layer').count()) === 0);
 		check(`${width}: no horizontal overflow at the end (${await overflow()}px)`, (await overflow()) <= 0);
+		// ---- a double press on Add to chat makes ONE card
+		const before2 = await cards().count();
+		await press('ask-tool-draw');
+		await stroke([[0.1, 0.55], [0.3, 0.65], [0.5, 0.56]]);
+		await page.getByTestId('ask-draw-add').dblclick();
+		await page.waitForTimeout(1200);
+		check(`${width}: a double press on Add to chat made exactly ONE card (${before2} -> ${await cards().count()})`, (await cards().count()) === before2 + 1);
+		await page.keyboard.press('Escape');
+		await noComment();
+
+		// ---- Done: marks that were not added are dropped, with a toast that has Undo
+		await press('ask-tool-draw');
+		await stroke([[0.1, 0.55], [0.3, 0.65], [0.5, 0.56]]);
+		await press('ask-done');
+		check(`${width}: Done goes back to Select and drops the marks that were not added`, (await marksOnStage()).strokes === 0 && (await page.getByTestId('ask-layer').count()) === 0);
+		check(`${width}: its toast says so and has Undo`, (await page.getByText(/not added to the chat/).count()) >= 1 && (await page.getByRole('button', { name: 'Undo' }).count()) >= 1);
+		await page.getByRole('button', { name: 'Undo' }).first().click();
+		check(`${width}: Undo in the toast brings the stroke back`, (await marksOnStage()).strokes === 1);
 		await page.getByTestId('ask-remove-all').click().catch(() => {});
 		await page.waitForTimeout(300);
 	}
 
+
+	// ---- a picture that changed under the same address: the marks made on the old one are dropped, with a line (the hidden browser, a page that moved)
+	{
+		await goChat(1440, 900, 'browser');
+		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
+		await panel.getByRole('tab', { name: 'Browser' }).click();
+		await page.getByTestId('browser-mode').click();
+		await page.getByTestId('browser-tab').first().click();
+		await page.getByTestId('ask-stage').waitFor({ timeout: 15000 });
+		await page.waitForTimeout(600);
+		await press('ask-tool-draw');
+		await stroke([[0.2, 0.3], [0.4, 0.5], [0.6, 0.3]]);
+		check('same address, same picture: the marks are kept (a refresh that changed nothing)', (await marksOnStage()).strokes === 1);
+		await page.getByRole('button', { name: 'Refresh' }).click();
+		await page.waitForTimeout(1500);
+		check('a refresh of an UNCHANGED page keeps the marks', (await marksOnStage()).strokes === 1);
+		pageChanged = true;
+		await page.getByRole('button', { name: 'Refresh' }).click();
+		await page.waitForFunction(() => document.querySelectorAll('[data-live-stroke]').length === 0, null, { timeout: 8000 }).catch(() => {});
+		check('the page changed under the same address: the old marks are dropped, and a line says so', (await marksOnStage()).strokes === 0 && (await page.getByText(/The picture changed, so the marks/).count()) >= 1);
+		pageChanged = false;
+		await setViewport(app, page, 1440, 900, 500);
+	}
 	{
 		await goChat(390, 844, 'phone');
 		await page.waitForTimeout(600);

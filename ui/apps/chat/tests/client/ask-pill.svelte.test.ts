@@ -58,7 +58,7 @@ describe('the pill', () => {
 
 		const names = [...(q('ask-pill')?.querySelectorAll('button[data-testid]') ?? [])].map((b) => b.getAttribute('aria-label'));
 
-		expect(names).toEqual(['Select element', 'Area', 'Pen', 'Shapes: Rectangle', 'Text note', 'Ink color', 'Line width', 'Undo', 'Redo', 'Delete', 'Add to chat', 'Done']);
+		expect(names).toEqual(['Select element', 'Area', 'Pen', 'Shapes: Rectangle', 'Text note', 'Ink color and line width', 'More', 'Add to chat', 'Done']);
 
 		// the tip is the same words, with a muted second line, and is hidden from a screen reader (the label has it)
 		const tip = document.querySelector('[data-tip="ask-tool-select"]');
@@ -124,20 +124,63 @@ describe('the pill', () => {
 		expect(names).toEqual(['Select element', 'Area']);
 	});
 
-	it('never grows wider than its surface: on a narrow one it wraps and folds ink and width into one Style menu', async () => {
-		render(AskPillHarness, { log: fresh(), room: 280 });
+	it('is ONE row at every width the surface gives it, fully inside it, and spends the room in steps', async () => {
+		for (const room of [300, 340, 360, 440, 520, 640, 900]) {
+			const view = render(AskPillHarness, { log: fresh(), room });
+			await frame();
+			const box = (q('room') as HTMLElement).getBoundingClientRect();
+			const pill = (q('ask-pill') as HTMLElement).getBoundingClientRect();
+			const buttons = [...(q('ask-pill')?.querySelectorAll('button[data-testid]') ?? [])].map((b) => b.getBoundingClientRect());
+
+			expect(pill.left, `room ${room}`).toBeGreaterThanOrEqual(box.left - 0.5);
+			expect(pill.right, `room ${room}`).toBeLessThanOrEqual(box.right + 0.5);
+			expect(Math.max(...buttons.map((b) => b.top)) - Math.min(...buttons.map((b) => b.top)), `room ${room} is one row`).toBeLessThanOrEqual(2);
+			expect(Math.max(...buttons.map((b) => b.bottom)), `room ${room}`).toBeLessThanOrEqual(pill.bottom + 0.5);
+			view.unmount();
+		}
+	});
+
+	it('a wide surface shows Style and Add to chat in words; a narrow one folds Style into More and Add to chat into an icon; the narrowest also folds Area and Text', async () => {
+		const tiers = [] as string[];
+
+		for (const room of [900, 330, 280]) {
+			const view = render(AskPillHarness, { log: fresh(), room });
+			await frame();
+			tiers.push(q('ask-pill')?.getAttribute('data-tier') ?? '');
+			view.unmount();
+		}
+
+		expect(tiers[0]).toBe('full');
+		// the rule is measured: smaller rooms never give a bigger step
+		expect(['full', 'small', 'tiny'].indexOf(tiers[1])).toBeGreaterThanOrEqual(['full', 'small', 'tiny'].indexOf(tiers[0]));
+		expect(['full', 'small', 'tiny'].indexOf(tiers[2])).toBeGreaterThanOrEqual(['full', 'small', 'tiny'].indexOf(tiers[1]));
+
+		const view = render(AskPillHarness, { log: fresh(), room: 280 });
+
 		await frame();
-		const room = (q('room') as HTMLElement).getBoundingClientRect();
-		const pill = (q('ask-pill') as HTMLElement).getBoundingClientRect();
-
-		expect(pill.left).toBeGreaterThanOrEqual(room.left);
-		expect(pill.right).toBeLessThanOrEqual(room.right);
-		expect(q('ask-style')).not.toBeNull();
-		expect(q('ask-ink')).toBeNull();
-
-		await click('ask-style');
-		expect(q('ask-style-menu')?.querySelectorAll('[data-testid^=ask-ink-]').length).toBe(ASK_INK.palette.length);
+		expect(q('ask-pill')?.getAttribute('data-tier')).toBe('tiny');
+		expect(q('ask-style')).toBeNull();
+		expect(q('ask-tool-area')).toBeNull();
+		expect(q('ask-draw-add')?.textContent?.trim() ?? '').toBe('');
+		expect(q('ask-draw-add')?.getAttribute('aria-label') ?? q('ask-picture-whole')?.getAttribute('aria-label')).toBe('Add to chat');
+		await click('ask-more');
+		expect(q('ask-tool-area')).not.toBeNull();
+		expect(q('ask-tool-text')).not.toBeNull();
+		expect(q('ask-more-menu')?.querySelectorAll('[data-testid^=ask-ink-]').length).toBe(ASK_INK.palette.length);
 		expect(q('ask-width-3')).not.toBeNull();
+		view.unmount();
+	});
+
+	it('the step follows the surface when it widens again (it is measured from the dock, not from the pill)', async () => {
+		const view = render(AskPillHarness, { log: fresh(), room: 280 });
+
+		await frame();
+		expect(q('ask-pill')?.getAttribute('data-tier')).toBe('tiny');
+		(q('room') as HTMLElement).style.width = '900px';
+		await new Promise((r) => setTimeout(r, 120));
+		await tick();
+		expect(q('ask-pill')?.getAttribute('data-tier')).toBe('full');
+		view.unmount();
 	});
 });
 
@@ -173,13 +216,13 @@ describe('the menus', () => {
 		await click('ask-tool-draw');
 		await click('ask-tool-shape');
 		expect(q('ask-shape-menu')).not.toBeNull();
-		await click('ask-ink');
+		await click('ask-style');
 		expect(q('ask-shape-menu')).toBeNull();
-		expect(q('ask-ink-menu')).not.toBeNull();
+		expect(q('ask-style-menu')).not.toBeNull();
 
 		(q('ask-pill')?.querySelector('[role=toolbar]') as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
 		await tick();
-		expect(q('ask-ink-menu')).toBeNull();
+		expect(q('ask-style-menu')).toBeNull();
 		expect(ink.tool).toBe('draw');
 
 		(q('ask-pill')?.querySelector('[role=toolbar]') as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
@@ -187,30 +230,49 @@ describe('the menus', () => {
 		expect(ink.tool).toBe('select');
 	});
 
-	it('the ink menu has six colours, picking one sets the ink and closes the menu; the default is terracotta', async () => {
+	it('the Style menu has six colours and three widths; picking sets it and closes the menu; the default ink is terracotta', async () => {
 		const ink = new AskInk();
 
 		render(AskPillHarness, { ink, log: fresh() });
 		await frame();
 		expect(ink.colour).toBe(ASK_INK.palette[0]);
 		expect(getComputedStyle(q('ask-ink-swatch') as HTMLElement).backgroundColor).toBe('rgb(212, 102, 58)');
-		await click('ask-ink');
-		expect(q('ask-ink-menu')?.querySelectorAll('[role=radio]').length).toBe(6);
+		await click('ask-style');
+		expect(q('ask-style-menu')?.querySelectorAll('[data-testid^=ask-ink-][role=radio]').length).toBe(6);
+		expect([...(q('ask-style-menu')?.querySelectorAll('[data-testid^=ask-width-]') ?? [])].map((b) => b.textContent?.trim())).toEqual(['Thin', 'Medium', 'Thick']);
 		await click('ask-ink-2');
 		expect(ink.colour).toBe(ASK_INK.palette[2]);
-		expect(q('ask-ink-menu')).toBeNull();
-	});
-
-	it('the width menu has Thin, Medium and Thick', async () => {
-		const ink = new AskInk();
-
-		render(AskPillHarness, { ink, log: fresh() });
-		await frame();
-		await click('ask-width');
-		expect([...(q('ask-width-menu')?.querySelectorAll('[role=radio]') ?? [])].map((b) => b.textContent?.trim())).toEqual(['Thin', 'Medium', 'Thick']);
+		expect(q('ask-style-menu')).toBeNull();
+		await click('ask-style');
 		await click('ask-width-3');
 		expect(ink.thick).toBe(3);
-		expect(q('ask-width-menu')).toBeNull();
+		expect(q('ask-style-menu')).toBeNull();
+	});
+
+	it('a menu is reachable from the keyboard: focus moves into it, the arrows walk it, Escape gives the focus back to its button', async () => {
+		const ink = new AskInk();
+
+		ink.add({ at: { x: 0.5, y: 0.5 }, id: 'm1', kind: 'step', n: 1, note: '', page: 1 });
+		render(AskPillHarness, { ink, log: fresh() });
+		await frame();
+		await click('ask-more');
+		await new Promise((r) => setTimeout(r, 30));
+
+		const menu = q('ask-more-menu') as HTMLElement;
+
+		expect(menu.contains(document.activeElement), 'focus is inside the menu').toBe(true);
+
+		const toolbar = q('ask-pill')?.querySelector('[role=toolbar]') as HTMLElement;
+		const first = document.activeElement;
+		const press = (key: string) => (document.activeElement ?? toolbar).dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key }));
+
+		press('ArrowDown');
+		expect(document.activeElement).not.toBe(first);
+		expect(menu.contains(document.activeElement)).toBe(true);
+		press('Escape');
+		await tick();
+		expect(q('ask-more-menu')).toBeNull();
+		expect(document.activeElement).toBe(q('ask-more'));
 	});
 });
 
@@ -372,6 +434,7 @@ describe('picking, moving, resizing, taking back', () => {
 	it('Undo and Redo walk the history and Redo is off when there is nothing to redo', async () => {
 		const { ink } = await boxOnStage();
 
+		await click('ask-more');
 		expect(q<HTMLButtonElement>('ask-redo')?.disabled).toBe(true);
 		expect(q<HTMLButtonElement>('ask-undo')?.disabled).toBe(false);
 		await click('ask-undo');
@@ -386,8 +449,10 @@ describe('picking, moving, resizing, taking back', () => {
 		const { ink } = await boxOnStage();
 
 		ink.selected = ink.marks[0].id;
+		await click('ask-more');
 		await click('ask-bin');
 		expect(ink.marks).toHaveLength(0);
+		await click('ask-more');
 		expect(q<HTMLButtonElement>('ask-bin')?.disabled).toBe(true);
 		ink.undo();
 		expect(ink.marks).toHaveLength(1);
@@ -422,7 +487,7 @@ describe('Add to chat', () => {
 		expect(log.whole).toBe(1);
 	});
 
-	it('Done goes back to Select and keeps the marks', async () => {
+	it('Done goes back to Select and drops the marks that were not added; Undo brings them back', async () => {
 		const ink = new AskInk();
 
 		render(AskPillHarness, { ink, log: fresh() });
@@ -432,6 +497,51 @@ describe('Add to chat', () => {
 		await dragOn(r, [60, 150], [220, 170]);
 		await click('ask-done');
 		expect(ink.tool).toBe('select');
+		expect(ink.marks).toHaveLength(0);
+		expect(ink.canUndo).toBe(true);
+		ink.undo();
 		expect(ink.marks).toHaveLength(1);
+	});
+
+	it('a double press on Add to chat makes ONE card (the button is off while the add runs)', async () => {
+		const ink = new AskInk();
+		const log = fresh();
+
+		render(AskPillHarness, { ink, log, slow: true });
+		const r = await frame();
+
+		await click('ask-tool-draw');
+		await dragOn(r, [60, 150], [220, 170]);
+
+		const add = q<HTMLButtonElement>('ask-draw-add') as HTMLButtonElement;
+
+		add.click();
+		add.click();
+		await tick();
+		expect(add.disabled).toBe(true);
+		add.click();
+		await new Promise((done) => setTimeout(done, 200));
+		expect(log.added).toBe(1);
+	});
+
+	it('in Select a mark can be reached and removed from the keyboard', async () => {
+		const ink = new AskInk();
+
+		render(AskPillHarness, { ink, log: fresh() });
+		const r = await frame();
+
+		await click('ask-tool-shape');
+		await click('ask-shape-box');
+		await dragOn(r, [80, 40], [240, 140]);
+		await click('ask-tool-select');
+
+		const hit = document.querySelector<SVGElement>('[data-testid=ask-hits] [data-hit]') as SVGElement;
+
+		expect(hit.getAttribute('role')).toBe('button');
+		expect(hit.getAttribute('tabindex')).toBe('0');
+		expect(hit.getAttribute('aria-label')).toMatch(/Rectangle/);
+		hit.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Delete' }));
+		await tick();
+		expect(ink.marks).toHaveLength(0);
 	});
 });

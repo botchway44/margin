@@ -78,6 +78,12 @@ try {
 		await route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: chunk({ choices: [{ index: 0, delta: { role: 'assistant', content: 'I read what you selected.' }, finish_reason: null }] }) + chunk({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], timings: { prompt_n: 10, predicted_n: 5 } }) + 'data: [DONE]\n\n' });
 	});
 
+	// the Area / Text tool: at the narrowest step it lives in the More menu
+	const tool = async (id) => {
+		if (!(await page.getByTestId(id).count())) await page.getByTestId('ask-more').click();
+		await page.getByTestId(id).click();
+	};
+	const mode = () => page.getByTestId('ask-stage').getAttribute('data-mode');
 	const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 	const panel = page.getByTestId('side-panel');
 	const cards = () => page.getByTestId('ask-card');
@@ -188,8 +194,8 @@ try {
 		// ---- page 2: an Area over "Utilities 310.50"
 		await gotoPdfPage(2);
 		check(`${width}: page 2 shows no marker of page 1 (a marker shows only on its own page)`, (await page.getByTestId('ask-mark').count()) === 0 && (await page.getByTestId('ask-bubble').count()) === 0);
-		await page.getByTestId('ask-tool-area').click();
-		check(`${width}: Area is pressed and the stage covers the page`, (await page.getByTestId('ask-tool-area').getAttribute('aria-pressed')) === 'true' && (await page.getByTestId('ask-layer').count()) === 1);
+		await tool('ask-tool-area');
+		check(`${width}: Area is pressed and the stage covers the page`, (await mode()) === 'area' && (await page.getByTestId('ask-layer').count()) === 1);
 		const box2 = await pageBox();
 		// "Utilities 310.50" sits at 400pt from the bottom of a 792pt page, 14pt high: 0.477..0.5 from the top
 		await drag(at(box2, 0.08, 0.47), at(box2, 0.5, 0.515));
@@ -226,7 +232,7 @@ try {
 		await page.mouse.move(a.x + 120, a.y - 10, { steps: 6 });
 		await page.mouse.up();
 		await page.getByTestId('ask-draw-add').waitFor({ timeout: 5000 });
-		check(`${width}: Add to chat and the bin are on while there are strokes, and no card is made before Add`, (await page.getByTestId('ask-bin').count()) === 1 && (await cards().count()) === 3);
+		check(`${width}: Add to chat and More are on while there are strokes, and no card is made before Add`, (await page.getByTestId('ask-more').count()) === 1 && (await cards().count()) === 3);
 		await page.getByTestId('ask-draw-add').click();
 		await waitCards(4);
 		await commentOn('why is this circled');
@@ -254,7 +260,7 @@ try {
 		// ---- keyboard only: Area with the crosshair on page 2
 		if (width === 1440) {
 			await gotoPdfPage(2);
-			await page.getByTestId('ask-tool-area').click();
+			await tool('ask-tool-area');
 			await page.getByTestId('ask-layer').focus();
 			await page.keyboard.press('Enter');
 			for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');

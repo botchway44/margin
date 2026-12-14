@@ -71,10 +71,16 @@
 
 	const sameRegion = (a: PanelRegion, b: PanelRegion) => (['x', 'y', 'width', 'height'] as const).every((k) => Math.abs(a[k] - b[k]) <= 1);
 
+	/** the still goes (the marks stay, so Done can offer an Undo) */
 	function thaw() {
 		frozen = null;
-		ink.reset();
 		mine = [];
+	}
+
+	/** the still goes and the marks with it: they were made on a picture that is no longer true */
+	function drop() {
+		thaw();
+		ink.reset();
 	}
 
 	/** Takes the picture of what is on screen BEFORE the still is laid over it (so the still is not in the picture). */
@@ -129,7 +135,7 @@
 		return true;
 	}
 
-	async function settle(next: InkTool) {
+	async function settle(next: InkTool, keepMarks = false) {
 		if (busy) return;
 
 		if (next === 'select') {
@@ -140,13 +146,16 @@
 				return;
 			}
 
-			thaw();
+			drop();
 			ink.tool = next;
 
 			return;
 		}
 
 		if (!frozen) {
+			// a new still starts with no marks (what Done dropped is not brought back by Undo onto another picture), except the one Undo of Done
+			if (!keepMarks) ink.reset();
+
 			busy = true;
 			// the pill is hidden BEFORE the picture is taken, so it is not in the picture, and the panel is the size it stays while the still is on
 			ink.tool = next;
@@ -173,8 +182,11 @@
 
 	/** Done: the still goes and the words are back; marks not added are dropped (and said) */
 	function done() {
-		if (ink.has) toast.info('The marks that were not added to the chat were dropped.');
-
+		// the still goes and the words are back; marks that were not added are dropped, and Undo takes a new still and puts them back
+		ink.dropForDone(async () => {
+			await settle('draw', true);
+			ink.undo();
+		});
 		thaw();
 		ink.tool = 'select';
 	}
@@ -196,12 +208,14 @@
 	}
 
 	async function addMarks() {
-		const target = ask();
-		const marks = ink.marks;
+		await ink.guard(async () => {
+			const target = ask();
+			const marks = ink.marks;
 
-		if (!target || marks.length === 0) return;
+			if (!target || marks.length === 0) return;
 
-		if (await remember(() => askAboutMarks(target, marks))) ink.reset();
+			if (await remember(() => askAboutMarks(target, marks))) ink.reset();
+		});
 	}
 
 	async function area(box: AskBox) {
@@ -219,7 +233,7 @@
 	$effect(() => {
 		void surfaceKey;
 		untrack(() => {
-			thaw();
+			drop();
 			ink.tool = 'select';
 		});
 	});
@@ -230,7 +244,7 @@
 		if (!frozen || !words) return;
 
 		const gone = () => {
-			thaw();
+			drop();
 			ink.tool = 'select';
 			toast.info(CHANGED);
 		};
@@ -259,7 +273,7 @@
 			const at = nowRegion();
 
 			if (frozen && (!at || Math.abs(at.width - frozen.width) > 1 || Math.abs(at.height - frozen.height) > 1)) {
-				thaw();
+				drop();
 				ink.tool = 'select';
 				toast.info(RESIZED);
 			}
@@ -270,7 +284,7 @@
 		return () => watch.disconnect();
 	});
 
-	onDestroy(thaw);
+	onDestroy(drop);
 </script>
 
 <div class="flex h-full min-h-0 flex-1 flex-col" data-testid="ask-panel">

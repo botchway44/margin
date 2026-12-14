@@ -149,3 +149,15 @@ describe('the outline kept on the card (so the page can show where it was)', () 
 		expect(Math.max(...s.map((p) => p.y))).toBeCloseTo(0.8, 2);
 	});
 });
+
+describe('the cut holds the limits itself (not only the screen that made the marks)', () => {
+	it('at most 30 marks, and none with a point that is not a number', async () => {
+		const { limitMarks } = await import('#lib/utils/picture/crop.ts');
+		const many = Array.from({ length: 45 }, (_, i) => step(`s${i}`, i + 1));
+		const bad: Mark = { ...base, at: { x: Number.NaN, y: 0.5 }, id: 'bad', kind: 'step', n: 1 };
+		const far: Mark = { ...base, a: { x: 0.1, y: 0.1 }, b: { x: Number.POSITIVE_INFINITY, y: 0.5 }, id: 'far', kind: 'box' };
+
+		expect(limitMarks(many)).toHaveLength(30);
+		expect(limitMarks([bad, far, rect]).map((m) => m.id)).toEqual(['r']);
+	});
+});

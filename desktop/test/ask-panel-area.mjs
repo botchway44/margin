@@ -50,6 +50,12 @@ try {
 	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.waitForTimeout(3000);
 
+	// the Area / Text tool: at the narrowest step it lives in the More menu
+	const tool = async (id) => {
+		if (!(await page.getByTestId(id).count())) await page.getByTestId('ask-more').click();
+		await page.getByTestId(id).click();
+	};
+	const mode = () => page.getByTestId('ask-stage').getAttribute('data-mode');
 	const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 	const panel = page.getByTestId('side-panel');
 	const region = () => page.getByTestId('ask-panel-region');
@@ -109,7 +115,7 @@ try {
 		check(`${width}: with Select there is no still over the words`, (await page.getByTestId('ask-panel-still').count()) === 0);
 
 		// ---- Area: a still of exactly the region, made of the panel's own pixels
-		await page.getByTestId('ask-tool-area').click();
+		await tool('ask-tool-area');
 		await page.getByTestId('ask-panel-still').waitFor({ timeout: 8000 });
 		// the toolbar keeps its final shape from here on (the drawing buttons hold their place), so the region is the size the still was taken at
 		const live = await region().boundingBox();
@@ -127,7 +133,7 @@ try {
 		await page.getByTestId('ask-pill-dock').evaluate((el) => { el.style.visibility = ''; });
 		check(`${width}: it is what the panel shows (mean difference from a screenshot of the region ${diff.toFixed(1)} of 255; against a region 60px lower ${other.toFixed(1)})`, diff < 25 && diff < other * 0.6);
 		check(`${width}: no caption row over the still; the pill now offers the drawing tools and Done`, (await page.getByTestId('ask-panel-hint').count()) === 0 && (await page.getByTestId('ask-tool-draw').count()) === 1 && (await page.getByTestId('ask-done').count()) === 1);
-		check(`${width}: Area is pressed and takes the touch only now`, (await page.getByTestId('ask-tool-area').getAttribute('aria-pressed')) === 'true' && (await page.getByTestId('ask-layer').evaluate((el) => getComputedStyle(el).touchAction)) === 'none');
+		check(`${width}: Area is pressed and takes the touch only now`, (await mode()) === 'area' && (await page.getByTestId('ask-layer').evaluate((el) => getComputedStyle(el).touchAction)) === 'none');
 
 		const a = await line(3).boundingBox();
 		const b = await line(4).boundingBox();
@@ -171,7 +177,7 @@ try {
 		check(`${width}: with Select the still is gone and the words scroll again (${before} to ${after})`, (await page.getByTestId('ask-layer').count()) === 0 && after > before);
 
 		// ---- a different size drops the still
-		await page.getByTestId('ask-tool-area').click();
+		await tool('ask-tool-area');
 		await page.getByTestId('ask-panel-still').waitFor({ timeout: 8000 });
 		await setViewport(app, page, width, height - 120, 700);
 		check(`${width}: when the panel changes size the still is dropped (and Select is back)`, (await page.getByTestId('ask-panel-still').count()) === 0 && (await page.getByTestId('ask-tool-select').getAttribute('aria-pressed')) === 'true');
@@ -185,7 +191,7 @@ try {
 		await mainWindow(app)('w.webContents.setZoomFactor(a[0]);', zoom);
 		await page.waitForTimeout(800);
 		await openFile(NAME, 'asktext-view');
-		await page.getByTestId('ask-tool-area').click();
+		await tool('ask-tool-area');
 		// no still at all (the picture was refused or dropped) is a failure of this zoom, not the end of the spec: the other zoom still runs
 		const there = await page.getByTestId('ask-panel-still').waitFor({ timeout: 8000 }).then(() => true, () => false);
 
@@ -218,7 +224,7 @@ try {
 		await goChat(1440, 900, 'stale');
 		await openFile(NAME, 'asktext-view');
 		await mainWindow(app)('const orig = w.webContents.capturePage.bind(w.webContents); let n = 0; globalThis.__orig = w.webContents.capturePage; w.webContents.capturePage = (r) => (n++ === 0 ? orig({ ...r, y: Math.max(0, r.y - 36) }) : orig(r));');
-		await page.getByTestId('ask-tool-area').click();
+		await tool('ask-tool-area');
 		await page.getByTestId('ask-panel-still').waitFor({ timeout: 8000 });
 		await mainWindow(app)('w.webContents.capturePage = globalThis.__orig; delete globalThis.__orig;');
 		const sl = await region().boundingBox();
@@ -240,7 +246,7 @@ try {
 	await page.getByTestId('logs-lines').waitFor({ timeout: 15000 });
 	await page.waitForFunction(() => (document.querySelector('[data-testid=logs-lines]')?.textContent ?? '').length > 40, null, { timeout: 15000 });
 	check('log: Follow is on and the log is one part of words', (await page.locator('[data-testid=logs-view] input[type=checkbox]').isChecked()) && (await page.getByTestId('logs-lines').getAttribute('data-ask-from')) === 'log');
-	await page.getByTestId('ask-tool-area').click();
+	await tool('ask-tool-area');
 	await page.getByTestId('ask-panel-still').waitFor({ timeout: 8000 });
 	const logText = () => page.getByTestId('logs-lines').evaluate((el) => el.textContent);
 	const logTop = () => page.getByTestId('logs-lines').evaluate((el) => el.scrollTop);
@@ -264,7 +270,7 @@ try {
 	// ---- a Word file
 	await goChat(1440, 900, 'docx');
 	await openFile('plan.docx', 'askdocx-view');
-	await page.getByTestId('ask-tool-area').click();
+	await tool('ask-tool-area');
 	await page.getByTestId('ask-panel-still').waitFor({ timeout: 8000 });
 	const p2 = await page.getByTestId('askdocx-view').locator('[data-para="2"], p').nth(1).boundingBox();
 	await drag({ x: p2.x + 8, y: p2.y + 2 }, { x: p2.x + p2.width - 8, y: p2.y + p2.height - 2 });

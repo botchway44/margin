@@ -11,6 +11,19 @@ import { unit } from '#lib/utils/picture/geometry.ts';
 const ELLIPSE_POINTS = 32;
 const RING_POINTS = 14;
 
+let ruler: CanvasRenderingContext2D | null | undefined;
+
+/** The width of a label in pixels at `size`, measured (CJK and emoji are wider than a letter); an estimate where no canvas exists. */
+export function textWidth(text: string, size: number): number {
+	if (ruler === undefined) ruler = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+
+	if (!ruler) return text.length * size * 0.6;
+
+	ruler.font = `600 ${size}px sans-serif`;
+
+	return ruler.measureText(text).width;
+}
+
 const fit = (p: AskPoint): AskPoint => ({ x: clamp01(p.x), y: clamp01(p.y) });
 
 /** a ring of `r` pixels round a point, as fractions */
@@ -63,7 +76,7 @@ export function outlineOf(mark: Mark, w: number, h: number): AskStroke {
 			return ring(mark.at, u * 6, w, h);
 		case 'text': {
 			const size = u * 7;
-			const width = Math.max(size, mark.note.length * size * 0.55);
+			const width = Math.max(size, textWidth(mark.note, size));
 			const { at } = mark;
 			const right = { x: at.x + width / w, y: at.y };
 			const down = (p: AskPoint): AskPoint => ({ x: p.x, y: p.y + (size * 1.2) / h });

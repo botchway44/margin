@@ -120,6 +120,12 @@ try {
 		await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(reply) });
 	});
 
+	// the Area / Text tool: at the narrowest step it lives in the More menu
+	const tool = async (id) => {
+		if (!(await page.getByTestId(id).count())) await page.getByTestId('ask-more').click();
+		await page.getByTestId(id).click();
+	};
+	const mode = () => page.getByTestId('ask-stage').getAttribute('data-mode');
 	const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 	const panel = page.getByTestId('side-panel');
 	const cards = () => page.getByTestId('ask-card');
@@ -221,7 +227,7 @@ try {
 		const pillBox = await page.getByTestId('ask-pill').boundingBox();
 		const imgBox = await page.getByTestId('ask-picture-img').boundingBox();
 		const toolNames = await page.getByTestId('ask-pill').locator('[data-testid^=ask-tool-]').evaluateAll((els) => els.map((e) => ({ id: e.getAttribute('data-testid'), name: e.getAttribute('aria-label'), icon: e.querySelectorAll('svg').length, pressed: e.getAttribute('aria-pressed'), h: e.getBoundingClientRect().height })));
-		check(`${width}: the pill's tools (${toolNames.map((t) => t.name).join(', ')}) are icons with a name, Select pressed, and there is NO row of labelled tools above the picture`, toolNames.length === 5 && toolNames.every((t) => t.icon === 1 && t.name) && toolNames[0].pressed === 'true' && toolNames[1].pressed === 'false' && (await page.getByTestId('ask-picture-tools').count()) === 0);
+		check(`${width}: the pill's tools (${toolNames.map((t) => t.name).join(', ')}) are icons with a name, Select pressed, and there is NO row of labelled tools above the picture`, toolNames.length >= 3 && toolNames.every((t) => t.icon === 1 && t.name) && toolNames[0].pressed === 'true' && toolNames.slice(1).every((t) => t.pressed === 'false') && (await page.getByTestId('ask-picture-tools').count()) === 0);
 		check(`${width}: the pill is at the picture's foot, inside the panel and never over the chat: floating over it, or in a strip directly under it when it wraps (pill ${Math.round(pillBox.y)}..${Math.round(pillBox.y + pillBox.height)}, picture ${Math.round(imgBox.y)}..${Math.round(imgBox.y + imgBox.height)})`, (pillBox.y > imgBox.y && pillBox.y + pillBox.height <= imgBox.y + imgBox.height + 16) || (pillBox.y >= imgBox.y + imgBox.height - 1 && pillBox.y - (imgBox.y + imgBox.height) < 40));
 		check(`${width}: the picture is shown whole (${Math.round(imgBox.width)} x ${Math.round(imgBox.height)}) and is the file's own (natural ${NATIVE.w} x ${NATIVE.h})`, (await page.getByTestId('ask-picture-img').evaluate((i) => i.naturalWidth + 'x' + i.naturalHeight)) === `${NATIVE.w}x${NATIVE.h}` && imgBox.width > 100);
 		if (touch) check(`${width}: every pill button is at least 44px (${toolNames.map((t) => Math.round(t.h)).join(', ')})`, toolNames.every((t) => t.h >= 43.5) && (await page.getByTestId('ask-picture-whole').boundingBox()).height >= 43.5);
@@ -230,8 +236,8 @@ try {
 		const calledBefore = completions.length;
 
 		// ---- Area 1: a drag over the red quarter
-		await page.getByTestId('ask-tool-area').click();
-		check(`${width}: Area takes the touch only while it is on (layer present, touch-action none, Area pressed)`, (await page.getByTestId('ask-layer').evaluate((el) => getComputedStyle(el).touchAction)) === 'none' && (await page.getByTestId('ask-tool-area').getAttribute('aria-pressed')) === 'true');
+		await tool('ask-tool-area');
+		check(`${width}: Area takes the touch only while it is on (layer present, touch-action none, Area pressed)`, (await page.getByTestId('ask-layer').evaluate((el) => getComputedStyle(el).touchAction)) === 'none' && (await mode()) === 'area');
 		await drag(0.05, 0.1, 0.45, 0.4);
 		await waitCards(1);
 		await page.getByTestId('ask-comment').waitFor({ timeout: 5000 });
@@ -252,7 +258,7 @@ try {
 		await stroke([[0.55, 0.6], [0.7, 0.75], [0.9, 0.62]]);
 		await stroke([[0.6, 0.9], [0.85, 0.9]]);
 		await page.getByTestId('ask-draw-add').waitFor({ timeout: 5000 });
-		if (touch) check(`${width}: Add to chat, Undo and the bin are at least 44px tall`, (await page.getByTestId('ask-draw-add').boundingBox()).height >= 43.5 && (await page.getByTestId('ask-undo').boundingBox()).height >= 43.5 && (await page.getByTestId('ask-bin').boundingBox()).height >= 43.5);
+		if (touch) check(`${width}: Add to chat and More are at least 44px tall`, (await page.getByTestId('ask-draw-add').boundingBox()).height >= 43.5 && (await page.getByTestId('ask-more').boundingBox()).height >= 43.5);
 		check(`${width}: nothing is a card yet (two strokes are drawn, not added), and a card is still 1`, (await cards().count()) === 1 && (await page.locator('[data-live-stroke]').count()) === 2);
 		await page.getByTestId('ask-draw-add').click();
 		await waitCards(2);
@@ -266,7 +272,7 @@ try {
 		check(`${width}: the drawing's picture holds the strokes burned in (${accent} accent pixels) and context around them (${p2.w} x ${p2.h})`, accent > 200 && p2.w > 100 && p2.h > 80);
 
 		// ---- Area 3: the keyboard alone
-		await page.getByTestId('ask-tool-area').click();
+		await tool('ask-tool-area');
 		await page.getByTestId('ask-layer').focus();
 		const f3 = await frame();
 		await page.keyboard.press('ArrowLeft');
@@ -392,7 +398,7 @@ try {
 		});
 		await goChat(1440, 900, 'novision');
 		await openPicture(NAME);
-		await page.getByTestId('ask-tool-area').click();
+		await tool('ask-tool-area');
 		await drag(0.1, 0.1, 0.5, 0.5);
 		await waitCards(1);
 		await page.getByTestId('ask-comment').waitFor({ timeout: 5000 });
@@ -422,7 +428,7 @@ try {
 		await page.getByTestId('attachment-viewer').waitFor({ timeout: 10000 });
 		await page.getByTestId('ask-stage').waitFor({ timeout: 10000 });
 		check(`${width}: the image opens in the side panel's Files tab ("An attachment in this chat") with the picture tools, and the viewer dialog is closed`, (await page.getByTestId('side-panel').count()) === 1 && (await page.getByTestId('ask-pill').count()) === 1 && /attachment in this chat/.test(await page.getByTestId('attachment-viewer').innerText()) && (await page.getByTestId('open-in-side-panel').count()) === 0);
-		await page.getByTestId('ask-tool-area').click();
+		await tool('ask-tool-area');
 		await drag(0.55, 0.55, 0.95, 0.95);
 		await waitCards(1);
 		await page.keyboard.press('Escape');
@@ -451,7 +457,7 @@ try {
 		const clicks = browserCalls.filter((c) => c.action === 'click_at');
 		check(`hidden browser: with Select a click on the picture still clicks the page (click_at at ${clicks[0]?.x},${clicks[0]?.y}, about the middle of a 1280-wide page)`, clicks.length === 1 && Math.abs(clicks[0].x - 640) < 40);
 		browserCalls.length = 0;
-		await page.getByTestId('ask-tool-area').click();
+		await tool('ask-tool-area');
 		await drag(0.1, 0.1, 0.5, 0.5);
 		await waitCards(1);
 		await page.keyboard.press('Escape');
@@ -463,7 +469,7 @@ try {
 		check(`hidden browser: the card is "${label}" from "a web page" and has a picture of the part`, label === 'Cart' && /a web page/.test(await page.getByTestId('ask-detail').innerText()) && (await page.getByTestId('ask-detail-picture').count()) === 1);
 		await page.keyboard.press('Escape');
 		// the page changes and the picture is taken again: the tool stays on and the picture does not flash back to the loading lines
-		await page.getByTestId('ask-tool-area').click();
+		await tool('ask-tool-area');
 		await page.evaluate(() => {
 			window.__sawLoading = false;
 			new MutationObserver((records) => {
@@ -473,7 +479,7 @@ try {
 		pageChanged = true;
 		await page.getByRole('button', { name: 'Refresh' }).click();
 		await page.waitForFunction((h) => document.querySelector('[data-testid=browser-shot]')?.naturalHeight === h, NATIVE.h + 1, { timeout: 10000 });
-		check('hidden browser: a new picture of the page keeps the Area tool on and never shows the loading lines in between', (await page.getByTestId('ask-tool-area').getAttribute('aria-pressed')) === 'true' && !(await page.evaluate(() => window.__sawLoading)));
+		check('hidden browser: a new picture of the page keeps the Area tool on and never shows the loading lines in between', (await mode()) === 'area' && !(await page.evaluate(() => window.__sawLoading)));
 		check('hidden browser: the marker of the old picture is not drawn on the new one (it is not the same picture), and the card is still in the list', (await page.locator('[data-bubble-of]').count()) === 0 && (await cards().count()) === 1);
 		check(`hidden browser: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
 	}
@@ -482,7 +488,7 @@ try {
 	{
 		await goChat(1440, 900, 'phone');
 		await openPicture(NAME);
-		await page.getByTestId('ask-tool-area').click();
+		await tool('ask-tool-area');
 		await drag(0.05, 0.1, 0.45, 0.4);
 		await waitCards(1);
 		await page.keyboard.press('Escape');

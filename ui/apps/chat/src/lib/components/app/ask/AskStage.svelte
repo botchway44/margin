@@ -18,6 +18,7 @@
 	import { type Bounds, type Mark, markBounds, nextStep, resizeMark, shiftMark } from '#lib/utils/annotate/model.ts';
 	import { type AskInk, type InkTool, isShapeTool, type ShapeTool } from '#lib/utils/ask/ink.svelte.ts';
 	import { boxFromPoints, boxTooSmall, moveCrosshair } from '#lib/utils/picture/crop.ts';
+	import { textWidth } from '#lib/utils/ask/ink-outline.ts';
 	import { primitives } from '#lib/utils/picture/geometry.ts';
 	import { tick, untrack } from 'svelte';
 
@@ -522,7 +523,24 @@
 	);
 	/** a point that can be picked, as a transparent target the size of the mark's line plus a margin for a finger */
 	const REACH = 16;
-	const labelBox = (size: number, text: string) => ({ h: size * 1.4, w: Math.max(size, text.length * size * 0.6) });
+	const labelBox = (size: number, text: string) => ({ h: size * 1.4, w: Math.max(size, textWidth(text, size)) });
+	const KIND_NAME: Record<Mark['kind'], string> = { arrow: 'Arrow', box: 'Rectangle', ellipse: 'Ellipse', highlight: 'Highlight', line: 'Line', note: 'Note', pen: 'Pen stroke', step: 'Step', text: 'Text note' };
+
+	/** a mark picked and removed from the keyboard: Enter or Space picks it (it is picked when focused), Delete takes it away, Escape lets go */
+	function hitKey(event: KeyboardEvent, m: Mark) {
+		if (event.key === 'Enter' || event.key === ' ') {
+			event.preventDefault();
+			ink.selected = m.id;
+		} else if (event.key === 'Delete' || event.key === 'Backspace') {
+			event.preventDefault();
+			ink.selected = m.id;
+			ink.remove();
+		} else if (event.key === 'Escape' && ink.selected) {
+			event.preventDefault();
+			event.stopPropagation();
+			ink.selected = null;
+		}
+	}
 </script>
 
 <!-- the stage fills the picture. Its markers never take an event except a click on a number (and, with Select, a mark of its own); the layer that takes the pen and the keys exists only while a tool is on, so with Select the picture under it keeps every click, scroll and zoom -->
@@ -555,16 +573,16 @@
 			{#each ink.marks as m (m.id)}
 				{#each primitives(m, m.kind === 'step' ? m.n : null, width, height) as p, i (i)}
 					{#if p.t === 'poly'}
-						<polyline class="pointer-events-auto cursor-move" role="presentation" data-hit={m.id} fill="none" onpointerdown={(e) => grab(e, m, null)} onpointermove={dragMark} onpointerup={dropMark} onpointercancel={dropMark} pointer-events="stroke" points={p.points.map(([x, y]) => `${x},${y}`).join(' ')} stroke="transparent" stroke-width={p.width + REACH} />
+						<polyline class="pointer-events-auto cursor-move" aria-label="{KIND_NAME[m.kind]} (Delete removes it)" onfocus={() => (ink.selected = m.id)} onkeydown={(e) => hitKey(e, m)} role="button" tabindex="0" data-hit={m.id} fill="none" onpointerdown={(e) => grab(e, m, null)} onpointermove={dragMark} onpointerup={dropMark} onpointercancel={dropMark} pointer-events="stroke" points={p.points.map(([x, y]) => `${x},${y}`).join(' ')} stroke="transparent" stroke-width={p.width + REACH} />
 					{:else if p.t === 'rect'}
-						<rect class="pointer-events-auto cursor-move" role="presentation" data-hit={m.id} fill="none" height={p.h} onpointerdown={(e) => grab(e, m, null)} onpointermove={dragMark} onpointerup={dropMark} onpointercancel={dropMark} pointer-events="stroke" stroke="transparent" stroke-width={p.width + REACH} width={p.w} x={p.x} y={p.y} />
+						<rect class="pointer-events-auto cursor-move" aria-label="{KIND_NAME[m.kind]} (Delete removes it)" onfocus={() => (ink.selected = m.id)} onkeydown={(e) => hitKey(e, m)} role="button" tabindex="0" data-hit={m.id} fill="none" height={p.h} onpointerdown={(e) => grab(e, m, null)} onpointermove={dragMark} onpointerup={dropMark} onpointercancel={dropMark} pointer-events="stroke" stroke="transparent" stroke-width={p.width + REACH} width={p.w} x={p.x} y={p.y} />
 					{:else if p.t === 'ellipse'}
-						<ellipse class="pointer-events-auto cursor-move" role="presentation" cx={p.cx} cy={p.cy} data-hit={m.id} fill="none" onpointerdown={(e) => grab(e, m, null)} onpointermove={dragMark} onpointerup={dropMark} onpointercancel={dropMark} pointer-events="stroke" rx={p.rx} ry={p.ry} stroke="transparent" stroke-width={p.width + REACH} />
+						<ellipse class="pointer-events-auto cursor-move" aria-label="{KIND_NAME[m.kind]} (Delete removes it)" onfocus={() => (ink.selected = m.id)} onkeydown={(e) => hitKey(e, m)} role="button" tabindex="0" cx={p.cx} cy={p.cy} data-hit={m.id} fill="none" onpointerdown={(e) => grab(e, m, null)} onpointermove={dragMark} onpointerup={dropMark} onpointercancel={dropMark} pointer-events="stroke" rx={p.rx} ry={p.ry} stroke="transparent" stroke-width={p.width + REACH} />
 					{:else if p.t === 'badge'}
-						<circle class="pointer-events-auto cursor-move" role="presentation" cx={p.x} cy={p.y} data-hit={m.id} fill="transparent" onpointerdown={(e) => grab(e, m, null)} onpointermove={dragMark} onpointerup={dropMark} onpointercancel={dropMark} pointer-events="all" r={p.r + 6} />
+						<circle class="pointer-events-auto cursor-move" aria-label="{KIND_NAME[m.kind]} (Delete removes it)" onfocus={() => (ink.selected = m.id)} onkeydown={(e) => hitKey(e, m)} role="button" tabindex="0" cx={p.x} cy={p.y} data-hit={m.id} fill="transparent" onpointerdown={(e) => grab(e, m, null)} onpointermove={dragMark} onpointerup={dropMark} onpointercancel={dropMark} pointer-events="all" r={p.r + 6} />
 					{:else}
 						{@const box = labelBox(p.size, p.text)}
-						<rect class="pointer-events-auto cursor-move" role="presentation" data-hit={m.id} fill="transparent" height={box.h} onpointerdown={(e) => grab(e, m, null)} onpointermove={dragMark} onpointerup={dropMark} onpointercancel={dropMark} pointer-events="all" width={box.w} x={p.x} y={p.y} />
+						<rect class="pointer-events-auto cursor-move" aria-label="{KIND_NAME[m.kind]} (Delete removes it)" onfocus={() => (ink.selected = m.id)} onkeydown={(e) => hitKey(e, m)} role="button" tabindex="0" data-hit={m.id} fill="transparent" height={box.h} onpointerdown={(e) => grab(e, m, null)} onpointermove={dragMark} onpointerup={dropMark} onpointercancel={dropMark} pointer-events="all" width={box.w} x={p.x} y={p.y} />
 					{/if}
 				{/each}
 			{/each}

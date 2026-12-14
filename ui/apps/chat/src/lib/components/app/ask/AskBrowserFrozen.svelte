@@ -6,6 +6,7 @@
 	 * lets the live page come back, never reloaded. Markers show only while it is frozen: a native view cannot be drawn over.
 	 */
 	import AskPictureView from '#lib/components/app/ask/AskPictureView.svelte';
+	import type { AskInk } from '#lib/utils/ask/ink.svelte.ts';
 	import { wordsUnderBox } from '#lib/services/ask-browser.service.ts';
 	import type { BrowserBridge, CapturedPage } from '#lib/utils/annotate/browser-surface.ts';
 	import { onDestroy, onMount } from 'svelte';
@@ -21,9 +22,11 @@
 		/** the page moved after the picture was taken: nothing was taken, and the frozen picture is no longer of this page */
 		onchanged: () => void;
 		ondone: () => void;
+		/** the marks, kept by the live browser so an Undo after Done can bring them back */
+		ink: AskInk;
 	}
 
-	let { bridge, onchanged, ondone, onpassword, picture, startOn, tab }: Props = $props();
+	let { bridge, ink, onchanged, ondone, onpassword, picture, startOn, tab }: Props = $props();
 	let root = $state<HTMLElement>();
 	// one address for the picture (a new frozen picture is a new instance: LiveBrowser keys it); given back when this goes away
 	// svelte-ignore state_referenced_locally
@@ -46,5 +49,5 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div bind:this={root} aria-label="{label}, frozen" class="absolute inset-0 z-10 flex min-h-0 flex-col bg-background outline-none" data-testid="ask-browser-frozen" {onkeydown} role="group" tabindex="-1">
-	<AskPictureView alt={label} class="min-h-0 flex-1 overflow-auto p-2" fill imgTestid="ask-picture-img" initialTool={startOn} {ondone} pill="strip" rootClass="min-h-0 flex-1" {surface} {url} wholeLabel="Ask about this whole page" {words} />
+	<AskPictureView alt={label} {ink} class="min-h-0 flex-1 overflow-auto p-2" fill imgTestid="ask-picture-img" initialTool={startOn} {ondone} pill="strip" rootClass="min-h-0 flex-1" {surface} {url} wholeLabel="Ask about this whole page" {words} />
 </div>
