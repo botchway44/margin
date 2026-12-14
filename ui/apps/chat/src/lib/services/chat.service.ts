@@ -8,7 +8,7 @@
 
 import { EXPLAIN_INSTRUCTIONS } from '../explain/instructions';
 import { dropIncompleteToolCalls } from '../utils/incomplete-tool-calls';
-import { askContentParts } from './ask-parts';
+import { askContentParts, buildFileParts, newAttachBudget } from './ask-parts';
 import { defaultPrinciplesText, learningFolderText, learningMemoryText } from './learning-memory';
 import { foldPinNotes, heldPinsBlock } from './pins.service';
 import { describeTail, logEvent } from './runlog';
@@ -40,6 +40,7 @@ import {
 	StreamConnectionState
 } from '#lib/enums/index.ts';
 import { appStorage } from '#lib/services/app-storage.ts';
+import { reportWait } from '#lib/services/systems.service.ts';
 import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
@@ -56,7 +57,6 @@ import type {
 	DatabaseMessageExtraMcpResource
 } from '#lib/types/index.ts';
 import type { OpenAIToolDefinition } from '#lib/types/mcp.js';
-import { reportWait } from '#lib/services/systems.service.ts';
 import { isAbortError } from '#lib/utils/abort.ts';
 import { ApiError } from '#lib/utils/api-fetch.ts';
 import { getAuthHeaders, getJsonHeaders } from '#lib/utils/api-headers.ts';
@@ -345,33 +345,64 @@ export class ChatService {
 			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraTextFile =>
 				extra.type === AttachmentType.TEXT
 		);
-
-		for (const textFile of textFiles) {
-			contentParts.push({
-				text: formatAttachmentText(AttachmentLabel.FILE, textFile.name, textFile.content),
-				type: ContentPartType.TEXT
-			});
-		}
-
-		// the things the person selected in the side panel: ONE fenced block before their own words, then their pictures (services/ask-parts.ts)
-		contentParts.push(...askContentParts(message.extra, options.visionInput));
-
-		// Handle legacy 'context' type from the old UI (pasted content)
+		// every file read as text is somebody else's words: ONE fenced block, before the person's own message (services/ask-parts.ts)
 		const legacyContextFiles = message.extra.filter(
 			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraLegacyContext =>
 				extra.type === AttachmentType.LEGACY_CONTEXT
 		);
+		const readPdfs = message.extra.filter(
+			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraPdfFile =>
+				extra.type === AttachmentType.PDF && !(extra.processedAsImages && extra.images)
+		);
+		// the files and the MCP resources of one message draw on ONE total
+		const budget = newAttachBudget();
+		const fileBlock = buildFileParts(
+			[
+				...textFiles,
+				...legacyContextFiles,
+				...readPdfs.map((pdf: DatabaseMessageExtraPdfFile) => ({
+					content: pdf.content,
+					label: AttachmentLabel.PDF_FILE,
+					name: pdf.name
+				}))
+			],
+			{ budget }
+		);
 
-		for (const legacyContextFile of legacyContextFiles) {
+		if (fileBlock) contentParts.push({ text: fileBlock, type: ContentPartType.TEXT });
+
+		const mcpPrompts = message.extra.filter(
+			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraMcpPrompt =>
+				extra.type === AttachmentType.MCP_PROMPT
+		);
+		// a PROMPT is a template the person picked themselves from the prompt picker (the MCP spec calls prompts user-controlled): it is their own
+		// instruction, so it goes as plain text labelled with its server, NOT inside the "somebody else's words" fence. Fencing it as data would tell
+		// the model not to follow the only instruction it was given.
+		for (const prompt of mcpPrompts) {
 			contentParts.push({
-				text: formatAttachmentText(
-					AttachmentLabel.FILE,
-					legacyContextFile.name,
-					legacyContextFile.content
-				),
+				text: formatAttachmentText(AttachmentLabel.MCP_PROMPT, prompt.name, prompt.content, prompt.serverName),
 				type: ContentPartType.TEXT
 			});
 		}
+
+		// a RESOURCE comes from a server the person connected, but its words are still somebody else's: the same fence as a file
+		const mcpResources = message.extra.filter(
+			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraMcpResource =>
+				extra.type === AttachmentType.MCP_RESOURCE
+		);
+		const mcpBlock = buildFileParts(
+			mcpResources.map((m: DatabaseMessageExtraMcpResource) => ({
+				content: m.content,
+				label: AttachmentLabel.MCP_RESOURCE,
+				name: m.serverName ? `${m.name} (${m.serverName})` : m.name
+			})),
+			{ budget, noun: 'item' }
+		);
+
+		if (mcpBlock) contentParts.push({ text: mcpBlock, type: ContentPartType.TEXT });
+
+		// the things the person selected in the side panel: ONE fenced block before their own words, then their pictures (services/ask-parts.ts)
+		contentParts.push(...askContentParts(message.extra, options.visionInput));
 
 		const imageFiles = message.extra.filter(
 			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraImageFile =>
@@ -446,46 +477,7 @@ export class ChatService {
 						type: ContentPartType.IMAGE_URL
 					});
 				}
-			} else {
-				contentParts.push({
-					text: formatAttachmentText(AttachmentLabel.PDF_FILE, pdfFile.name, pdfFile.content),
-					type: ContentPartType.TEXT
-				});
 			}
-		}
-
-		const mcpPrompts = message.extra.filter(
-			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraMcpPrompt =>
-				extra.type === AttachmentType.MCP_PROMPT
-		);
-
-		for (const mcpPrompt of mcpPrompts) {
-			contentParts.push({
-				text: formatAttachmentText(
-					AttachmentLabel.MCP_PROMPT,
-					mcpPrompt.name,
-					mcpPrompt.content,
-					mcpPrompt.serverName
-				),
-				type: ContentPartType.TEXT
-			});
-		}
-
-		const mcpResources = message.extra.filter(
-			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraMcpResource =>
-				extra.type === AttachmentType.MCP_RESOURCE
-		);
-
-		for (const mcpResource of mcpResources) {
-			contentParts.push({
-				text: formatAttachmentText(
-					AttachmentLabel.MCP_RESOURCE,
-					mcpResource.name,
-					mcpResource.content,
-					mcpResource.serverName
-				),
-				type: ContentPartType.TEXT
-			});
 		}
 
 		const result: ApiChatMessageData = {
@@ -1354,7 +1346,9 @@ export class ChatService {
 		// times this request to its first visible word for Model activity (numbers only); the callers' own callbacks run unchanged
 		const probe = createWaitProbe(waitKind ?? 'other', () => performance.now(), reportWait);
 		const onChunk = callerOnChunk && ((chunk: string) => (probe.word(), callerOnChunk(chunk)));
-		const onReasoningChunk = callerOnReasoningChunk && ((chunk: string) => (probe.reasoning(), callerOnReasoningChunk(chunk)));
+		const onReasoningChunk =
+			callerOnReasoningChunk &&
+			((chunk: string) => (probe.reasoning(), callerOnReasoningChunk(chunk)));
 		const onComplete = (...args: Parameters<NonNullable<typeof callerOnComplete>>) => {
 			probe.done(args[2]);
 

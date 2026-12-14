@@ -146,14 +146,16 @@ try {
 	await page.waitForTimeout(2500);
 
 	// the job's folder is inside chat A, and describes itself (state)
-	const inChat = path.join(DATA, 'chats', chatA.id, 'jobs', job.id, 'job.json');
+	// chats live in their workspace's folder (workspaces/<ws>/chats/<chat>, chatdirs.py); 7b proves the finder can see a job there, 8a relies on that
+	const jobIn = (chat, id) => (fs.existsSync(path.join(DATA, 'workspaces')) ? fs.readdirSync(path.join(DATA, 'workspaces')) : []).map((ws) => path.join(DATA, 'workspaces', ws, 'chats', chat, 'jobs', id)).find((p) => fs.existsSync(p));
+	const inChat = path.join(jobIn(chatA.id, job.id) ?? path.join(DATA, 'no-such-folder'), 'job.json');
 	check('7b: the job lives inside its chat\'s folder with its own job.json (state)', fs.existsSync(inChat) && JSON.parse(fs.readFileSync(inChat, 'utf8')).parent === chatA.id);
 
 	// deleting chat A keeps the job: it moves to me/jobs and loses only the link
 	await post('/api/conversations/delete', { ids: [chatA.id] });
 	const kept = (await get('/api/schedule')).jobs.find((j) => j.id === job.id);
 	check('8: the job survives the delete, with no parent (state)', Boolean(kept) && kept.parent === null);
-	check('8a: its folder moved to me/jobs and left the chat (state)', fs.existsSync(path.join(DATA, 'me', 'jobs', job.id, 'job.json')) && !fs.existsSync(path.join(DATA, 'chats', chatA.id, 'jobs', job.id)));
+	check('8a: its folder moved to me/jobs and left the chat (state)', fs.existsSync(path.join(DATA, 'me', 'jobs', job.id, 'job.json')) && !jobIn(chatA.id, job.id));
 	for (const width of [1440, 390]) {
 		await setViewport(app, page, width, 900);
 		await go(`#/scheduled/${job.id}`);
