@@ -159,7 +159,13 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	// what is PAINTED decides which words a pick or the whole page may give (browser/pixels.js): the pictures it looks at are the app's own captures of the page view
 	const capture = {
 		page: async (wc, clip) => {
-			const shot = await wholePage(wc, clip);
+			let shot = await wholePage(wc, clip);
+
+			// the debugger can be busy for a moment (another capture just ended): one more try before the page is taken as not capturable
+			if (!shot) {
+				await new Promise((r) => setTimeout(r, 200));
+				shot = await wholePage(wc, clip);
+			}
 
 			if (!shot) return null;
 			const image = nativeImage.createFromBuffer(Buffer.from(shot.png, 'base64'));
