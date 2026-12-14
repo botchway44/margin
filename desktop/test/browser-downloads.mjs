@@ -95,7 +95,7 @@ try {
 	check('five at once: three are saved and two refused', notes.filter((n) => n.ok).length === 3 && notes.filter((n) => !n.ok && /already running/.test(n.refused)).length === 2, JSON.stringify(notes));
 
 	// attribution: the tab is chat B's after B drives it
-	await run('snapshot', { tab, chat: B });
+	await run('snapshot', { tab, chat: B, report: true });
 	r = await click('Download csv', B);
 	check('a tab driven by chat B saves into chat B', fs.existsSync(path.join(chatDl(B), 'report.csv')) && ls(chatDl(A)).filter((n) => n.startsWith('report')).length === 2);
 	// no chat drove this tab: the app's own folder
@@ -121,7 +121,7 @@ try {
 	check('3/4: with no chat open, nothing of the earlier chats carries over: the app folder', await (async () => { for (let i = 0; i < 40 && fs.readdirSync(path.join(DATA, 'browser-downloads')).length === before; i++) await new Promise((q) => setTimeout(q, 250)); return fs.readdirSync(path.join(DATA, 'browser-downloads')).length > before; })());
 	await run('openChat', { chat: E });
 	const hidden = await run('open', { url: base + '/', hidden: true });
-	await downloadIn(app, base, base + '/csv', true);
+	await run('eval', { tab: hidden.tab, js: "window.location.href = '/csv'; 1" }); // not an agent call of any chat: nothing says whose it is
 	await new Promise((q) => setTimeout(q, 2000));
 	check('3: a hidden (scheduled) tab is nobody\'s, even with a chat open', !fs.existsSync(chatDl(E)) || ls(chatDl(E)).length === 0, ls(chatDl(E)).join(','));
 	await run('close', { tab: hidden.tab });
