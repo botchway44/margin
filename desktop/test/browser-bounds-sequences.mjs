@@ -2,7 +2,7 @@
 // can put the window through, and when it cannot be, it must be HIDDEN (never shown at a stale rectangle).
 // Each sequence is measured twice: SOON (about two frames plus one round trip to the main process) and LATE (after the
 // slow safety nets). A sequence passes when, SOON, the native view either sits on the panel body within 1 px or is not
-// showing at all. The table at the end is what the pull request quotes.
+// showing at all, and LATE it sits on the panel body (hidden for good is a failure). The table at the end is what the pull request quotes.
 // Local page only (about:blank, the app refuses local addresses on purpose). Off screen, throwaway store and profile.
 import { electron } from './helpers/launch.mjs';
 import { inApp, setViewport } from './helpers/window.mjs';
@@ -15,7 +15,8 @@ const rows = [];
 const results = [];
 const check = (n, ok, extra = '') => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n, ok ? '' : extra));
 const app = await electron.launch({ args: [dir] });
-const NATIVE = `const v = main.contentView.children.find((c) => c.webContents && c.webContents.getURL().startsWith(a[0]));
+const NATIVE = `// the page on show is the last view attached to the chat window (a page still loading has no address yet, so it cannot be found by address)
+	const v = main.contentView.children.filter((c) => c.webContents).at(-1);
 	if (!v) return null;
 	const b = v.getBounds();
 	return { ...b, shown: typeof v.getVisible === 'function' ? v.getVisible() : true, zoom: main.webContents.getZoomFactor(), content: main.getContentSize(), fs: main.isFullScreen(), min: main.isMinimized() };`;
@@ -52,7 +53,8 @@ async function sequence(page, name, act) {
 	const late = await measure(page);
 
 	rows.push({ name, soon: soon.state, late: late.state });
-	check(`${name}`, soon.ok && late.ok, `soon=${soon.state} late=${late.state}`);
+	// soon: placed or (while it cannot be placed) hidden. late (1.5 s on): it must be PLACED. Hidden for good is a failure.
+	check(`${name}`, soon.ok && late.ok && late.state !== 'hidden', `soon=${soon.state} late=${late.state}`);
 }
 
 const open = (page) => page.evaluate((u) => window.desktop.browser.run('open', { url: u }), base).then(() => page.waitForSelector('[data-testid="live-area"]', { timeout: 20000 }));
@@ -150,10 +152,14 @@ try {
 	await sequence(page, 'full screen left', () => inApp(app, 'main.setFullScreen(false); await new Promise((r) => setTimeout(r, 1200));'));
 	// a rectangle measured in ANOTHER window size (what a stale one is): the page must hide, never show there
 	await setViewport(app, page, 1280, 800, 300);
-	await sequence(page, 'a rectangle from another window size reaches the desktop app (stale): hidden or corrected within 400 ms', async () => {
-		await desktop(page, 'dock', { x: 32, y: 590, width: 984, height: 300, vw: 1000, vh: 700 });
-		await page.waitForTimeout(280);
-	});
+	// (the page repeats the true rectangle every second, so one try can be corrected before it is looked at: six tries, each must hold)
+	for (const n of [1, 2, 3, 4, 5, 6]) {
+		await sequence(page, `a rectangle from another window size reaches the desktop app (stale, try ${n}): hidden or corrected within 400 ms`, async () => {
+			await desktop(page, 'dock', { x: 32, y: 590, width: 984, height: 300, vw: 1000, vh: 700 });
+			await page.waitForTimeout(230);
+		});
+		await page.waitForTimeout(137 * n);
+	}
 	// a hung page: nothing says the rectangle for 5 s, so the page is hidden, then comes back when the page answers again
 	const frozenPage = page.evaluate(() => { const end = Date.now() + 6500; while (Date.now() < end); return true; });
 	await page.waitForTimeout(5800);
