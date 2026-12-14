@@ -6,7 +6,7 @@ Owner: "this is what I meant when I asked you to do it. You have the tools, let'
 
 One dark pill, floating near the bottom of the surface being marked. No row of labelled buttons above any surface (not the Ask row, the Select / Area / Draw row, or the "a still picture" caption). In the live browser the native page cannot be drawn over, so the pill is in one slim strip under the frozen page, centred.
 
-Buttons, in order: Select element, Area, Pen, Shapes (Line, Arrow, Rectangle, Ellipse, Step), Text note, Ink color, Line width, Undo, Redo, Delete, Add to chat, Done. A text surface with no still yet shows Select and Area only.
+Buttons, in order: Select element, Area, Pen, Shapes (Line, Arrow, Rectangle, Ellipse, Step), Text note, Style (ink and width), More (Undo, Redo, Delete), Add to chat, Done. It is ONE row: the pill measures its dock and takes one of three steps (full, small, tiny). A text surface with no still yet shows Select and Area only.
 
 ## How it is built
 

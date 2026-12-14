@@ -227,7 +227,7 @@ try {
 		const pillBox = await page.getByTestId('ask-pill').boundingBox();
 		const imgBox = await page.getByTestId('ask-picture-img').boundingBox();
 		const toolNames = await page.getByTestId('ask-pill').locator('[data-testid^=ask-tool-]').evaluateAll((els) => els.map((e) => ({ id: e.getAttribute('data-testid'), name: e.getAttribute('aria-label'), icon: e.querySelectorAll('svg').length, pressed: e.getAttribute('aria-pressed'), h: e.getBoundingClientRect().height })));
-		check(`${width}: the pill's tools (${toolNames.map((t) => t.name).join(', ')}) are icons with a name, Select pressed, and there is NO row of labelled tools above the picture`, toolNames.length >= 3 && toolNames.every((t) => t.icon === 1 && t.name) && toolNames[0].pressed === 'true' && toolNames.slice(1).every((t) => t.pressed === 'false') && (await page.getByTestId('ask-picture-tools').count()) === 0);
+		check(`${width}: the pill's tools (${toolNames.map((t) => t.name).join(', ')}) are icons with a name, Select pressed, and there is NO row of labelled tools above the picture`, toolNames.length >= 3 && toolNames.every((t) => t.icon === 1 && t.name) && toolNames[0].pressed === 'true' && toolNames.slice(1).every((t) => t.pressed !== 'true') && (await page.getByTestId('ask-picture-tools').count()) === 0);
 		check(`${width}: the pill is at the picture's foot, inside the panel and never over the chat: floating over it, or in a strip directly under it when it wraps (pill ${Math.round(pillBox.y)}..${Math.round(pillBox.y + pillBox.height)}, picture ${Math.round(imgBox.y)}..${Math.round(imgBox.y + imgBox.height)})`, (pillBox.y > imgBox.y && pillBox.y + pillBox.height <= imgBox.y + imgBox.height + 16) || (pillBox.y >= imgBox.y + imgBox.height - 1 && pillBox.y - (imgBox.y + imgBox.height) < 40));
 		check(`${width}: the picture is shown whole (${Math.round(imgBox.width)} x ${Math.round(imgBox.height)}) and is the file's own (natural ${NATIVE.w} x ${NATIVE.h})`, (await page.getByTestId('ask-picture-img').evaluate((i) => i.naturalWidth + 'x' + i.naturalHeight)) === `${NATIVE.w}x${NATIVE.h}` && imgBox.width > 100);
 		if (touch) check(`${width}: every pill button is at least 44px (${toolNames.map((t) => Math.round(t.h)).join(', ')})`, toolNames.every((t) => t.h >= 43.5) && (await page.getByTestId('ask-picture-whole').boundingBox()).height >= 43.5);
@@ -256,7 +256,7 @@ try {
 		await page.getByTestId('ask-tool-draw').click();
 		check(`${width}: Draw is pressed and the layer takes the touch`, (await page.getByTestId('ask-tool-draw').getAttribute('aria-pressed')) === 'true' && (await page.getByTestId('ask-layer').evaluate((el) => getComputedStyle(el).touchAction)) === 'none');
 		await stroke([[0.55, 0.6], [0.7, 0.75], [0.9, 0.62]]);
-		await stroke([[0.6, 0.9], [0.85, 0.9]]);
+		await stroke([[0.6, 0.7], [0.85, 0.7]]);
 		await page.getByTestId('ask-draw-add').waitFor({ timeout: 5000 });
 		if (touch) check(`${width}: Add to chat and More are at least 44px tall`, (await page.getByTestId('ask-draw-add').boundingBox()).height >= 43.5 && (await page.getByTestId('ask-more').boundingBox()).height >= 43.5);
 		check(`${width}: nothing is a card yet (two strokes are drawn, not added), and a card is still 1`, (await cards().count()) === 1 && (await page.locator('[data-live-stroke]').count()) === 2);
