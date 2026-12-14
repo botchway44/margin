@@ -27,6 +27,10 @@ export const STOPPED_TOOL_RESULT = "Tool execution was stopped before it finishe
 /** How long a tool call may take when the app does not say. */
 export const DEFAULT_TOOL_TIMEOUT_MS = 120_000;
 
+function formatLimit(ms: number): string {
+  return ms < 1000 ? `${Math.round(ms)} ms` : `${Number((ms / 1000).toFixed(1))} s`;
+}
+
 function emptyTotals(): LlmTotals {
   return { predicted_ms: 0, predicted_n: 0, prompt_ms: 0, prompt_n: 0 };
 }
@@ -248,16 +252,20 @@ async function* run(
     });
 
     // the run is over: every call that has no result yet gets one, so the saved chat never holds a call without it
-    const closeCalls = function* (calls: ToolCall[]): Generator<HarnessEvent> {
-      for (const call of calls) {
+    // `partial` is what the first call had shown while it ran: it stays, with the note after it
+    const closeCalls = function* (calls: ToolCall[], partial?: string): Generator<HarnessEvent> {
+      for (const [index, call] of calls.entries()) {
+        const content =
+          index === 0 && partial ? `${partial}\n\n${STOPPED_TOOL_RESULT}` : STOPPED_TOOL_RESULT;
+
         yield {
-          result: { content: STOPPED_TOOL_RESULT, isError: true },
+          result: { content, isError: true },
           skipped: true,
           toolCall: call,
           type: "tool_result",
         };
 
-        history.push({ content: STOPPED_TOOL_RESULT, role: "tool", tool_call_id: call.id });
+        history.push({ content, role: "tool", tool_call_id: call.id });
       }
     };
 
@@ -308,6 +316,11 @@ async function* run(
         let wake: (() => void) | undefined;
         let timer: ReturnType<typeof setTimeout> | undefined;
         let paused = 0;
+        let finished = false;
+        let lastUpdate: string | undefined;
+        // told to stop when the call times out; the run's signal still reaches it too
+        const callController = new AbortController();
+        const callSignal = signal ? AbortSignal.any([signal, callController.signal]) : callController.signal;
 
         const limit = toolTimeoutMs(toolCall);
         const notify = () => {
@@ -318,6 +331,7 @@ async function* run(
           clearTimeout(timer);
           timer = setTimeout(() => {
             stopped = "timeout";
+            callController.abort();
             notify();
           }, limit);
         };
@@ -344,11 +358,12 @@ async function* run(
                   resumed = true;
                   paused--;
 
-                  if (paused === 0 && !settled) startClock();
+                  if (paused === 0 && !settled && !stopped && !finished) startClock();
                 };
               },
-              signal,
+              signal: callSignal,
               update: (updated) => {
+                lastUpdate = updated;
                 pendingUpdate = updated;
                 notify();
               },
@@ -376,28 +391,31 @@ async function* run(
             }
           }
         } finally {
+          finished = true;
           clearTimeout(timer);
           signal?.removeEventListener("abort", onAbort);
         }
 
+        // a tool that returns in the same breath as the abort has finished: give its result a few ticks to land
+        for (let tick = 0; tick < 10 && !settled && signal?.aborted; tick++) await Promise.resolve();
+
         if (!settled && (stopped === "aborted" || signal?.aborted)) {
-          yield* closeCalls(toolCalls.slice(i));
+          yield* closeCalls(toolCalls.slice(i), lastUpdate);
           yield done("aborted");
 
           return;
         }
 
         if (!settled) {
-          result = {
-            content: `Error: the ${toolCall.function.name} tool did not answer in ${Math.round(limit / 1000)} s and was stopped.`,
-            isError: true,
-          };
+          const note = `Error: the ${toolCall.function.name} tool did not answer in ${formatLimit(limit)}; it was told to stop and may still finish.`;
+
+          result = { content: lastUpdate ? `${lastUpdate}\n\n${note}` : note, isError: true };
         } else {
           try {
             result = await execution;
           } catch (error) {
             if (isAbortError(error)) {
-              yield* closeCalls(toolCalls.slice(i));
+              yield* closeCalls(toolCalls.slice(i), lastUpdate);
               yield done("aborted");
 
               return;
@@ -424,13 +442,7 @@ async function* run(
       stats.toolCalls.push(timing);
       stats.toolsMs += durationMs;
 
-      if (signal?.aborted) {
-        yield* closeCalls(toolCalls.slice(i));
-        yield done("aborted");
-
-        return;
-      }
-
+      // a call that finished keeps its real result, even when the run was stopped right after it
       yield { result, skipped: false, toolCall, type: "tool_result" };
 
       history.push({
@@ -440,6 +452,13 @@ async function* run(
         role: "tool",
         tool_call_id: toolCall.id,
       });
+
+      if (signal?.aborted) {
+        yield* closeCalls(toolCalls.slice(i + 1));
+        yield done("aborted");
+
+        return;
+      }
     }
 
     if (stats.toolCalls.length > 0) {

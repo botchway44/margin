@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createHarness,
   INTERRUPTED_TOOL_RESULT,
@@ -281,6 +281,127 @@ describe("createHarness", () => {
     );
 
     expect(results(events)).toMatchObject([{ result: { content: "approved and ran" } }]);
+  });
+
+  it("keeps what a streaming tool had shown when the run is stopped", async () => {
+    const controller = new AbortController();
+    const { client } = scriptedClient([[callEvent("shell")], []]);
+    const events = await collect(
+      client,
+      [
+        tool("shell", (_call, context) => {
+          context.update("partial output");
+          setTimeout(() => controller.abort(), 5);
+
+          return new Promise<ToolResult>(() => {});
+        }),
+      ],
+      undefined,
+      controller.signal,
+    );
+    const [closing] = results(events);
+
+    expect(closing.type === "tool_result" && closing.result.content).toMatch(
+      /^partial output\n\n.*stopped/,
+    );
+  });
+
+  it("keeps what a streaming tool had shown when it times out, and says it may still finish", async () => {
+    const { client } = scriptedClient([[callEvent("shell")], []]);
+    const events = await collect(
+      client,
+      [
+        tool("shell", (_call, context) => {
+          context.update("partial output");
+
+          return new Promise<ToolResult>(() => {});
+        }),
+      ],
+      { toolTimeoutMs: () => 20 },
+    );
+    const [first] = results(events);
+    const text = first.type === "tool_result" ? first.result.content : "";
+
+    expect(text).toMatch(/^partial output\n\n/);
+    expect(text).toContain("may still finish");
+    expect(text).toContain("20 ms");
+  });
+
+  it("tells a timed-out tool to stop through its own signal", async () => {
+    let toolSignal: AbortSignal | undefined;
+    const { client } = scriptedClient([[callEvent("hang")], []]);
+
+    await collect(
+      client,
+      [
+        tool("hang", (_call, context) => {
+          toolSignal = context.signal;
+
+          return new Promise<ToolResult>(() => {});
+        }),
+      ],
+      { toolTimeoutMs: () => 20 },
+      new AbortController().signal,
+    );
+    expect(toolSignal?.aborted).toBe(true);
+  });
+
+  it("keeps the real result of a call that finished when the run is stopped right after it", async () => {
+    const controller = new AbortController();
+    const { client } = scriptedClient([[callEvent("write", "next")], []]);
+    const events = await collect(
+      client,
+      [
+        tool("write", async () => {
+          controller.abort();
+
+          return { content: "wrote file OK" };
+        }),
+        tool("next"),
+      ],
+      undefined,
+      controller.signal,
+    );
+    const [first, second] = results(events);
+
+    expect(first).toMatchObject({ result: { content: "wrote file OK" }, skipped: false });
+    expect(second).toMatchObject({ result: { isError: true }, skipped: true });
+    expect(last(events)).toMatchObject({ reason: "aborted" });
+  });
+
+  it("leaves no timer behind when the run is stopped while a call waits for approval", async () => {
+    vi.useFakeTimers();
+
+    try {
+      const controller = new AbortController();
+      const { client } = scriptedClient([[callEvent("gated")], []]);
+      const run = collect(
+        client,
+        [
+          tool("gated", async (_call, context) => {
+            const resume = context.pauseTimeout();
+
+            try {
+              await new Promise((resolve) => setTimeout(resolve, 50)); // the card, answered by the abort
+            } finally {
+              resume();
+            }
+
+            throw new DOMException("Operation was aborted", "AbortError");
+          }),
+        ],
+        { toolTimeoutMs: () => 120_000 },
+        controller.signal,
+      );
+
+      await vi.advanceTimersByTimeAsync(10);
+      controller.abort();
+      await vi.advanceTimersByTimeAsync(100);
+      await run;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("gives a tool the limit its name is given", async () => {
