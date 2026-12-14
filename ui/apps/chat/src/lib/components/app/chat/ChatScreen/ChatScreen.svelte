@@ -48,6 +48,7 @@
 		settingsStore,
 		uiStore
 	} from '#lib/stores/index.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { modelsStateStore } from '#lib/stores/models-state.svelte.ts';
 	import { openingChat } from '#lib/stores/opening-chat.svelte.ts';
 	import { parseFilesToMessageExtras } from '#lib/utils/browser-only.ts';
@@ -181,7 +182,11 @@
 		// the things the person selected in the side panel go with this message, once (docs/plans/select-and-ask.md 3.5)
 		const asked = takeAskExtras(chatIdOnPage(page.route.id, page.params.id));
 
-		await chatStore.sendMessage(message, asked.length > 0 ? [...(result?.extras ?? []), ...asked] : result?.extras);
+		try {
+			await chatStore.sendMessage(message, asked.length > 0 ? [...(result?.extras ?? []), ...asked] : result?.extras);
+		} finally {
+			sidePanel.draftSettled();
+		}
 
 		return true;
 	}

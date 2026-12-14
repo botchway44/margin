@@ -5,7 +5,7 @@
  * `ur<![CDATA[l(`, `u\72l(` all mean what they look like once decoded).
  *
  * Refused (the whole SVG): a parse error, a root that is not an svg in the SVG namespace, any element outside the list (image, feImage, foreignObject,
- * script, set, animate*, an element of another namespace outside metadata and the editors' own), an href that is not `#...`, any `data:`, any `url(` that
+ * script, set, animate*, any processing instruction (an xml-stylesheet pulls CSS in), any element of a namespace that is not an editor's own, even inside metadata), an href that is not `#...`, any `data:`, any `url(` that
  * is not `url(#...)`, image-set() and the other CSS functions that fetch, a backslash (a CSS escape) or an `@` rule in a style, and a size set by style.
  * Text inside <text>, <title> and <desc> is drawn or ignored, never read as an address, so it is not searched.
  */
@@ -54,8 +54,9 @@ function lengthPx(value: string | null): number | null {
 }
 
 /** CSS (a style element, a style attribute or a presentation attribute), as the parser has decoded it: no way to name an address that is not in this file. */
-function cssIsPlain(css: string): boolean {
-	if (css.includes('\\') || css.includes('@') || FETCHING.test(css)) return false;
+function cssIsPlain(css: string, editors = false): boolean {
+	// an editor's own attributes (a file path with backslashes, "icon@2x.svg") are never CSS: only an address in them is still looked for
+	if (!editors && (css.includes('\\') || css.includes('@') || FETCHING.test(css))) return false;
 
 	for (const m of css.matchAll(/url\(/gi)) {
 		if (!/^\s*["']?\s*#/.test(css.slice((m.index ?? 0) + 4))) return false;
@@ -65,21 +66,20 @@ function cssIsPlain(css: string): boolean {
 }
 
 /** One attribute value, decoded: an address is only ever `#...`, nothing is `data:`, CSS is plain. */
-function valueIsPlain(name: string, value: string): boolean {
+function valueIsPlain(name: string, value: string, editors: boolean): boolean {
 	if (/data\s*:/i.test(value)) return false;
 
 	if (name === 'href' && !value.trim().startsWith('#')) return false;
 
-	return cssIsPlain(value);
+	return cssIsPlain(value, editors);
 }
 
-const inMetadata = (el: Element) => {
-	for (let up = el.parentElement; up; up = up.parentElement) if (up.namespaceURI === SVG_NS && up.localName === 'metadata') return true;
-
-	return false;
-};
+/** More than this, or nested deeper, is not checked: a plain sentence instead of a frozen page. */
+const MAX_ELEMENTS = 50_000;
+const MAX_DEPTH = 1_000;
 
 const UNSAFE: PictureInfo = { animated: false, height: 0, type: 'svg', unsafe: true, width: 0 };
+const COMPLEX: PictureInfo = { animated: false, height: 0, tooComplex: true, type: 'svg', width: 0 };
 
 /**
  * What an SVG says, or null when the text is not an SVG at all (so the caller says "not a picture"). An SVG that is, but is not plain drawing, comes back
@@ -98,12 +98,24 @@ export function readSvg(text: string): PictureInfo | null {
 
 	if (root.namespaceURI !== SVG_NS) return UNSAFE;
 
-	for (const el of doc.getElementsByTagName('*')) {
-		const meta = inMetadata(el);
+	// no processing instruction anywhere: an xml-stylesheet pulls CSS (and so fonts and pictures) in from a place no element check reads
+	if (doc.createNodeIterator(doc, NodeFilter.SHOW_PROCESSING_INSTRUCTION).nextNode()) return UNSAFE;
 
+	// one pass down the tree, in a loop (not a recursion), counting as it goes
+	let count = 0;
+
+	const stack: { depth: number; el: Element }[] = [{ depth: 1, el: root }];
+
+	for (let top = stack.pop(); top; top = stack.pop()) {
+		const { depth, el } = top;
+
+		if (++count > MAX_ELEMENTS || depth > MAX_DEPTH) return COMPLEX;
+
+		for (const child of el.children) stack.push({ depth: depth + 1, el: child });
+
+		// another namespace is never drawn, but it can hold style (an xhtml style or link): only an editor's own is allowed, wherever it sits
 		if (el.namespaceURI !== SVG_NS) {
-			// another namespace is never drawn; it is allowed only as metadata or an editor's own, and only if every SVG element under it is checked as usual
-			if (meta || (el.namespaceURI && EDITOR_NS.includes(el.namespaceURI))) continue;
+			if (el.namespaceURI && EDITOR_NS.includes(el.namespaceURI)) continue;
 
 			return UNSAFE;
 		}
@@ -113,7 +125,7 @@ export function readSvg(text: string): PictureInfo | null {
 		for (const attr of el.attributes) {
 			if (attr.name === 'xmlns' || attr.name.startsWith('xmlns:')) continue;
 
-			if (!valueIsPlain(attr.localName, attr.value)) return UNSAFE;
+			if (!valueIsPlain(attr.localName, attr.value, attr.namespaceURI !== null && EDITOR_NS.includes(attr.namespaceURI))) return UNSAFE;
 		}
 
 		if (el.localName === 'style' && !cssIsPlain(el.textContent ?? '')) return UNSAFE;
@@ -129,5 +141,10 @@ export function readSvg(text: string): PictureInfo | null {
 	const box = (root.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
 	const view = box.length === 4 && box.every(Number.isFinite);
 
-	return { animated: false, height: h || (view ? Math.abs(box[3]) : 0), type: 'svg', width: w || (view ? Math.abs(box[2]) : 0) };
+	// what is shown is what was checked: the tree written out again as UTF-8, with no encoding declaration to disagree, without the DOCTYPE and the editors' metadata
+	doc.doctype?.remove();
+
+	for (const meta of [...doc.getElementsByTagName('metadata')]) if (meta.namespaceURI === SVG_NS) meta.remove();
+
+	return { animated: false, clean: new XMLSerializer().serializeToString(doc).replace(/^\s*<\?xml[^>]*\?>\s*/, ''), height: h || (view ? Math.abs(box[3]) : 0), type: 'svg', width: w || (view ? Math.abs(box[2]) : 0) };
 }

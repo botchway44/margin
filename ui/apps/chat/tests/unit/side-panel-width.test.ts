@@ -54,20 +54,43 @@ describe('a chat picture opened in the panel', () => {
 		expect(sidePanel.doc).toBeNull();
 	});
 
-	it('a picture opened on the new-chat page goes with the first message to the chat it makes, and is not kept for any other chat', () => {
-		sidePanel.openDoc({ chat: '__new_chat__', kind: 'image', name: 'photo.png', url: 'data:image/png;base64,AAAA' });
-		// the page re-runs while the chat is being made: still the draft
+	const draft = () => sidePanel.openDoc({ chat: '__new_chat__', kind: 'image', name: 'photo.png', url: 'data:image/png;base64,AAAA' });
+
+	it('a picture opened on the new-chat page goes, by id, to the chat the first message makes', () => {
+		draft();
 		sidePanel.draftSending();
+		// the page re-runs while the chat is being made: still the draft
 		sidePanel.showingChat('__new_chat__');
 		expect(sidePanel.doc?.chat).toBe('__new_chat__');
+		sidePanel.draftBecame('chat-new');
 		sidePanel.showingChat('chat-new');
 		expect(sidePanel.doc).toMatchObject({ chat: 'chat-new', name: 'photo.png' });
 		sidePanel.showingChat('chat-other');
 		expect(sidePanel.doc).toBeNull();
+	});
 
-		// no send: moving from the draft to some other chat drops it
-		sidePanel.openDoc({ chat: '__new_chat__', kind: 'image', name: 'photo.png', url: 'data:image/png;base64,AAAA' });
+	it('the person opens chat B while the first message is still being made: the picture never lands in B, nor in the new chat', () => {
+		draft();
+		sidePanel.draftSending();
+		sidePanel.showingChat('chat-b');
+		expect(sidePanel.doc).toBeNull();
+		sidePanel.draftBecame('chat-new');
+		expect(sidePanel.doc).toBeNull();
+	});
+
+	it('a send that fails leaves nothing waiting: a later chat made from elsewhere does not take the picture', () => {
+		draft();
+		sidePanel.draftSending();
+		sidePanel.draftSettled();
+		sidePanel.draftBecame('chat-elsewhere');
+		expect(sidePanel.doc?.chat).toBe('__new_chat__');
 		sidePanel.showingChat('chat-x');
 		expect(sidePanel.doc).toBeNull();
+	});
+
+	it('with no send, a chat made does not take a picture from the draft', () => {
+		draft();
+		sidePanel.draftBecame('chat-new');
+		expect(sidePanel.doc?.chat).toBe('__new_chat__');
 	});
 });

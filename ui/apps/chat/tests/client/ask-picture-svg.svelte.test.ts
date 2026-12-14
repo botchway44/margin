@@ -3,6 +3,7 @@
 // case here; each was DRAWN by Chromium before it was refused. The ordinary SVGs a person actually has still open. Real Chromium: it is the parser that matters.
 import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
 import { checkPicture, PICTURE_REFUSAL_TEXT, readPictureInfo } from '#lib/utils/picture/image-header.ts';
+import { loadPicture } from '#lib/utils/picture/load.ts';
 import { describe, expect, it } from 'vitest';
 
 const NS = 'xmlns="http://www.w3.org/2000/svg"';
@@ -92,7 +93,8 @@ describe('the size an SVG says is read from the parsed root', () => {
 
 	it('the root is the first real <svg>: one inside a comment, a CDATA block or a processing instruction is not it', () => {
 		expect(check(`<!-- <svg width="10" height="10"> --><svg ${NS} width="100000" height="100000"/>`)).toEqual(big);
-		expect(check(`<?x <svg width="10" height="10"> ?><svg ${NS} width="100000" height="100000"/>`)).toEqual(big);
+		// a processing instruction is refused outright (see below), so this one is not a size lie but a refusal
+		expect(check(`<?x <svg width="10" height="10"> ?><svg ${NS} width="100000" height="100000"/>`)).toEqual(unsafe);
 		expect(check(`<!DOCTYPE svg [ <!-- x --> ]><svg ${NS} width="100000" height="100000"/>`)).toEqual(big);
 	});
 
@@ -113,5 +115,76 @@ describe('the size an SVG says is read from the parsed root', () => {
 
 	it('a size set by the root style is not trusted', () => {
 		expect(check(`<svg ${NS} width="10" height="10" style="width:100000px;height:100000px"/>`)).toEqual(unsafe);
+	});
+});
+
+describe('style from places the element check never read', () => {
+	const CSS = encodeURIComponent('@font-face{font-family:W;src:url(data:font/ttf;base64,AAAA)} text{font-family:W}');
+
+	it.each([
+		['an xml-stylesheet processing instruction before the root', `<?xml-stylesheet type="text/css" href="data:text/css,${CSS}"?><svg ${NS} width="10" height="10"/>`],
+		['any other processing instruction', `<svg ${NS} width="10" height="10"><?foo bar?></svg>`],
+		['an xhtml style element inside metadata', `<svg ${NS} width="10" height="10"><metadata><h:style xmlns:h="http://www.w3.org/1999/xhtml">@font-face{src:url(data:font/ttf;base64,AAAA)}</h:style></metadata></svg>`],
+		['an xhtml link inside metadata', `<svg ${NS} width="10" height="10"><metadata><h:link xmlns:h="http://www.w3.org/1999/xhtml" rel="stylesheet" href="data:text/css,${CSS}"/></metadata></svg>`],
+		['an element of an unknown namespace inside metadata', `<svg ${NS} width="10" height="10"><metadata><q:x xmlns:q="urn:q"/></metadata></svg>`]
+	])('refuses %s', (_name, svg) => {
+		expect(check(svg)).toEqual(unsafe);
+	});
+
+	it('an Inkscape file with a Windows path and an @ in its own attributes still opens', () => {
+		const svg = `<svg ${NS} xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="40" height="40" sodipodi:docname="icon@2x.svg" inkscape:export-filename="C:\\art\\icon.png"><path d="M0 0h10v10z"/></svg>`;
+
+		expect(check(svg)).toMatchObject({ ok: true });
+	});
+});
+
+describe('a huge or deeply nested SVG does not freeze the page', () => {
+	const nested = (depth: number, pad = '') => `<svg ${NS} width="10" height="10">${`<g ${pad}>`.repeat(depth)}${'</g>'.repeat(depth)}</svg>`;
+
+	it('nesting over the cap is refused with its own sentence, quickly', () => {
+		const started = performance.now();
+		const verdict = check(nested(3000));
+
+		expect(verdict).toEqual({ ok: false, reason: 'too-complex' });
+		expect(performance.now() - started).toBeLessThan(1000);
+		expect(PICTURE_REFUSAL_TEXT['too-complex']).toMatch(/SVG/);
+	});
+
+	it('more than 50,000 elements is refused', () => {
+		expect(check(`<svg ${NS} width="10" height="10">${'<rect/>'.repeat(50_001)}</svg>`, 400_000)).toEqual({ ok: false, reason: 'too-complex' });
+	});
+
+	it('a 2 MB file nested 900 deep is judged in well under a second', () => {
+		const svg = nested(900, `data-pad="${'x'.repeat(2000)}"`);
+		const started = performance.now();
+		const verdict = checkPicture(text(svg), svg.length);
+
+		expect(svg.length).toBeGreaterThan(1_700_000);
+		expect(verdict).toMatchObject({ ok: true });
+		expect(performance.now() - started).toBeLessThan(1000);
+	});
+});
+
+describe('the picture shown is the tree that was checked', () => {
+	it('an SVG that declares Shift_JIS and holds a stray 0x81 byte is shown as the text that was checked (UTF-8, the declaration gone), never re-read by the browser', async () => {
+		const head = new TextEncoder().encode(`<?xml version="1.0" encoding="Shift_JIS"?><svg ${NS} width="20" height="10"><text>`);
+		const tail = new TextEncoder().encode('</text><metadata><x:y xmlns:x="http://purl.org/dc/elements/1.1/">m</x:y></metadata></svg>');
+		const bytes = Uint8Array.from([...head, 0x81, ...tail]);
+		const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml; charset=Shift_JIS' }));
+		const loaded = await loadPicture(url);
+
+		expect(loaded.ok).toBe(true);
+
+		if (!loaded.ok) return;
+
+		const shown = await (await fetch(loaded.picture.url)).blob();
+		const body = await shown.text();
+
+		expect(shown.type).toBe('image/svg+xml;charset=utf-8');
+		expect(body).not.toContain('Shift_JIS');
+		expect(body).toContain('\uFFFD');
+		expect(body).not.toContain('metadata');
+		URL.revokeObjectURL(url);
+		URL.revokeObjectURL(loaded.picture.url);
 	});
 });

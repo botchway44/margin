@@ -110,19 +110,24 @@ class SidePanelStore {
 
 	/** Called with the chat the page shows: a picture opened from another chat is let go, so chat A's picture is never in chat B's Files tab. */
 	showingChat(key: string) {
-		if (this.doc && this.doc.chat !== key) {
-			// the first message of a new chat moves the page to the chat it made: the picture opened from the draft goes with it
-			if (this.doc.chat === NEW_CHAT_DRAFT_KEY && this.draftSent && key !== NEW_CHAT_DRAFT_KEY) this.doc = { ...this.doc, chat: key };
-			else this.doc = null;
-		}
-
-		// the page may re-run with the draft key while the chat is being made: the mark waits for the real chat
-		if (key !== NEW_CHAT_DRAFT_KEY) this.draftSent = false;
+		if (this.doc && this.doc.chat !== key) this.doc = null;
 	}
 
-	/** The new-chat page's first message is being sent: a picture opened from there belongs to the chat that is about to exist. */
+	/** The new-chat page's first message is being sent: a picture opened from there will belong to the chat that is made. */
 	draftSending() {
 		this.draftSent = this.doc?.chat === NEW_CHAT_DRAFT_KEY;
+	}
+
+	/** The chat the first message made exists (called before the page moves to it): the picture goes to THAT chat, by its id, and to no other. */
+	draftBecame(id: string) {
+		if (this.draftSent && this.doc?.chat === NEW_CHAT_DRAFT_KEY) this.doc = { ...this.doc, chat: id };
+
+		this.draftSent = false;
+	}
+
+	/** The send ended (or failed): nothing waits for a chat any more. */
+	draftSettled() {
+		this.draftSent = false;
 	}
 
 	/** Called with the run the page shows (or null). Entering a run chat selects Runs; leaving it returns to the earlier tab. */

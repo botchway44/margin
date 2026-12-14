@@ -17,12 +17,17 @@ export interface PictureInfo {
 	animated: boolean;
 	/** an SVG that holds pictures, links or a size set by style: not opened at all */
 	unsafe?: boolean;
+	/** an SVG with too many elements or nested too deep to be checked */
+	tooComplex?: boolean;
+	/** an SVG as it was checked, written out again: this is what is shown */
+	clean?: string;
 }
 
-export type PictureRefusal = 'too-big' | 'too-many-pixels' | 'unreadable' | 'unsafe-svg';
+export type PictureRefusal = 'too-big' | 'too-complex' | 'too-many-pixels' | 'unreadable' | 'unsafe-svg';
 
 export const PICTURE_REFUSAL_TEXT: Record<PictureRefusal, string> = {
 	'too-big': 'This picture is too big to ask about.',
+	'too-complex': 'This SVG is too complicated to check, so it is not opened.',
 	'too-many-pixels': 'This picture has too many pixels to ask about.',
 	'unsafe-svg': 'This SVG is not plain drawing (it holds pictures, links or scripts, or it is not valid), so it is not opened.',
 	unreadable: 'This is not a picture Margin can read, or its size could not be found.'
@@ -180,6 +185,8 @@ export function checkPicture(head: Uint8Array, size: number): { ok: true; info: 
 	if (!info) return { ok: false, reason: 'unreadable' };
 
 	if (info.unsafe) return { ok: false, reason: 'unsafe-svg' };
+
+	if (info.tooComplex) return { ok: false, reason: 'too-complex' };
 
 	if (size > (info.type === 'svg' ? ASK_PICTURE.MAX_SVG_BYTES : ASK_PICTURE.MAX_SOURCE_BYTES)) return { ok: false, reason: 'too-big' };
 

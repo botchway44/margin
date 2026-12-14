@@ -122,5 +122,12 @@ export async function loadPicture(url: string, options: LoadOptions = {}): Promi
 
 	if (!verdict.ok) return verdict;
 
+	// an SVG is shown as the tree that was checked (UTF-8, written out again), never as the bytes: a declared encoding cannot make the browser read other text
+	if (verdict.info.type === 'svg') {
+		if (verdict.info.clean === undefined) return { ok: false, reason: 'unreadable' };
+
+		blob = new Blob([verdict.info.clean], { type: 'image/svg+xml;charset=utf-8' });
+	}
+
 	return { ok: true, picture: { animated: verdict.info.animated, info: verdict.info, url: URL.createObjectURL(blob), version: `h:${blob.size}:${fingerprint(head)}` } };
 }
