@@ -4,12 +4,13 @@
  * and one image and one canvas have a size cap. pdf.js runs PDF JavaScript only through a scripting manager, which this app never creates. The copy of the
  * bytes keeps the caller's own buffer intact.
  */
+import { ASK_PDF } from '#lib/constants/ask-pdf.constants.ts';
 import type { DocumentInitParameters } from 'pdfjs-dist/types/src/display/api';
 
 /** the biggest single image pdf.js decodes (16 megapixels) */
 const MAX_IMAGE_PIXELS = 16 * 1024 * 1024;
-/** the biggest canvas it draws, in bytes (36 megapixels at 4 bytes) */
-const MAX_CANVAS_BYTES = 36_000_000 * 4;
+/** the biggest canvas it draws, in bytes (the view's pixel cap at 4 bytes) */
+const MAX_CANVAS_BYTES = ASK_PDF.MAX_VIEW_PIXELS * 4;
 
 export function hardenedPdfOptions(bytes: ArrayBuffer | Uint8Array): DocumentInitParameters {
 	return {

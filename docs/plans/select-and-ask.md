@@ -351,3 +351,9 @@ At most two builders at a time. The order S1, S2, then S3 with S5, then S4, S6, 
 ## Follow-up: attribute-name allow-list for SVG pictures
 
 `utils/picture/svg-check.ts` allow-lists ELEMENTS and checks attribute VALUES, and refuses any attribute named `on...` (event handlers). A full allow-list of attribute NAMES (presentation attributes, geometry, id, class, style, transform, viewBox, preserveAspectRatio, xml:space, `href` and `xlink:href` to `#...` only, and the editors' own namespaces) is the next hardening step: it would also drop any name the browser gives a meaning later. Until then a new script-capable attribute name would pass; nothing in an `<img>` runs, and the picture shown is the re-written tree, so the exposure is only if the blob address is opened on its own (the pictures have no context menu for that).
+
+## Follow-up: PDF openers that are not capped (found in the #663 re-check, for the board)
+
+- `utils/pdf-processing.ts` `convertPDFToImage` renders EVERY page of a chat attachment at once. It needs a page cap (and one page at a time) so a 10,000-page PDF cannot ask for 10,000 canvases. The 4 MB output cap does not apply there.
+- `utils/annotate/pdf-surface.ts` `openPdf` renders a page for Mark up with no pixel cap on the canvas, and never calls `doc.destroy()` (it keeps the document open across renders, so it needs a close hook from the surface, which is more than a one-line fix).
+- Fixed in #663: `convertPDFToText` and `convertPDFToImage` now destroy their document when done.

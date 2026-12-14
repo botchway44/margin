@@ -36,8 +36,8 @@
 	const canShow = $derived((item.source.from === 'file' || item.source.from === 'pdf') && Boolean(item.source.where));
 
 	function showInPanel() {
-		sidePanel.wantPage = item.source.from === 'pdf' ? (item.at.page ?? null) : null;
 		sidePanel.show('files', item.source.where);
+		sidePanel.wantPage = item.source.from === 'pdf' ? (item.at.page ?? null) : null;
 		onclose();
 	}
 </script>

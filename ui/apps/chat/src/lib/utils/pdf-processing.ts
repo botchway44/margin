@@ -71,7 +71,7 @@ export async function convertPDFToText(file: File): Promise<string> {
 			textContentPromises.push(pdf.getPage(i).then((page: any) => page.getTextContent()));
 		}
 
-		const textContents = await Promise.all(textContentPromises);
+		const textContents = await Promise.all(textContentPromises).finally(() => void pdf.destroy());
 		const textItems = textContents.flatMap((textContent: TextContent) =>
 			textContent.items.map((item) => item.str ?? '')
 		);
@@ -133,7 +133,7 @@ export async function convertPDFToImage(
 			);
 		}
 
-		return await Promise.all(pages);
+		return await Promise.all(pages).finally(() => void doc.destroy());
 	} catch (error) {
 		console.error('Error converting PDF to images:', error);
 

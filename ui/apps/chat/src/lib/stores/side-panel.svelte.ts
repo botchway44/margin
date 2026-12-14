@@ -148,6 +148,8 @@ class SidePanelStore {
 
 	show(tab: SidePanelTab, file: string | null = null) {
 		this.tab = tab;
+		// a page asked for belongs to the one show() that set it right after: any other open lets it go, so a later PDF never jumps to it
+		this.wantPage = null;
 
 		if (tab === 'files') {
 			this.file = file;

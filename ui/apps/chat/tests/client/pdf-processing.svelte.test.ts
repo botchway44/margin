@@ -1,7 +1,7 @@
 // pdf.js loads on first use, with its worker as a file of its own: extracting a PDF's text
 // and drawing its pages go through that load.
-import { convertPDFToImage, convertPDFToText } from '#lib/utils/pdf-processing.ts';
-import { describe, expect, it } from 'vitest';
+import { convertPDFToImage, convertPDFToText, loadPdfjs } from '#lib/utils/pdf-processing.ts';
+import { describe, expect, it, vi } from 'vitest';
 
 /** A one-page PDF that shows `text`, with a correct cross-reference table. */
 function pdfWithText(text: string): File {
@@ -82,5 +82,23 @@ describe('pdf-processing', () => {
 
 		// 10 DPI clamps to 72, the 1:1 scale
 		expect(size.width).toBe(612);
+	});
+});
+
+describe('the PDF is let go when the work is done (the worker would otherwise stay)', () => {
+	it('closes the document after its text and after its page pictures', async () => {
+		const pdfjs = await loadPdfjs();
+		const probe = await pdfjs.getDocument({ data: new Uint8Array(await pdfWithText('probe').arrayBuffer()) }).promise;
+		const destroy = vi.spyOn(Object.getPrototypeOf(probe), 'destroy');
+
+		await probe.destroy();
+		destroy.mockClear();
+
+		await convertPDFToText(pdfWithText('Hello'));
+		expect(destroy).toHaveBeenCalledTimes(1);
+
+		await convertPDFToImage(pdfWithText('Hello'));
+		expect(destroy).toHaveBeenCalledTimes(2);
+		destroy.mockRestore();
 	});
 });
