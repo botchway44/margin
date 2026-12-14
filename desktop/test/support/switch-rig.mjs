@@ -33,6 +33,16 @@ for s in json.loads(sys.argv[2]):
     manifest.upsert(entry)
 `;
 
+/** Fake model files (and a models.json shaped like the real one) in `data`; the first model is the one server.env names. Used by the rig and by the real-Electron spec. */
+export function seedModels(data, models) {
+	fs.mkdirSync(path.join(data, 'models'), { recursive: true });
+	for (const m of models) {
+		for (const name of [m.file, m.drafter].filter(Boolean)) fs.writeFileSync(path.join(data, 'models', name), `GGUF-fake-${name}`);
+	}
+	fs.writeFileSync(path.join(data, 'server.env'), `CONTEXT=65536\r\nSOMETHING_ELSE=kept\nMODEL_FILE=${models[0].file}\n${models[0].drafter ? `MTP_FILE=${models[0].drafter}\n` : ''}`);
+	execFileSync('python3', ['-s', '-c', MANIFEST, data, JSON.stringify(models.map((m) => ({ source: 'catalog', verified: true, ...m, files: [m.file] })))], { env: { ...process.env, PYTHONPATH: SRC, PYTHONDONTWRITEBYTECODE: '1' } });
+}
+
 export async function makeSwitchRig({ models, controllerOptions = {} }) {
 	const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'switch-rig-')));
 	const data = path.join(tmp, 'data');
@@ -45,13 +55,8 @@ export async function makeSwitchRig({ models, controllerOptions = {} }) {
 	const events = [];
 	let proc = null;
 
-	fs.mkdirSync(path.join(data, 'models'), { recursive: true });
 	fs.mkdirSync(path.join(tmp, 'home'));
-	for (const m of models) {
-		for (const name of [m.file, m.drafter].filter(Boolean)) fs.writeFileSync(path.join(data, 'models', name), `GGUF-fake-${name}`);
-	}
-	fs.writeFileSync(path.join(data, 'server.env'), `CONTEXT=65536\r\nSOMETHING_ELSE=kept\nMODEL_FILE=${models[0].file}\n${models[0].drafter ? `MTP_FILE=${models[0].drafter}\n` : ''}`);
-	execFileSync('python3', ['-s', '-c', MANIFEST, data, JSON.stringify(models.map((m) => ({ source: 'catalog', verified: true, ...m, files: [m.file] })))], { env: { ...process.env, PYTHONPATH: SRC, PYTHONDONTWRITEBYTECODE: '1' } });
+	seedModels(data, models);
 
 	for (const [k, v] of Object.entries({ FAKE_DATA: data, FAKE_PORT: String(modelPort), FAKE_BIN, FAKE_LOGDIR: logs, MARGIN_DATA_DIR: data })) { savedEnv[k] = process.env[k]; process.env[k] = v; }
 

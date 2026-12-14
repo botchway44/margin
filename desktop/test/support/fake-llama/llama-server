@@ -8,6 +8,7 @@
 //   fail        /health ok, but every completion is HTTP 500 "Compute error" (alive but failing)
 //   flaky       starts fine the first time it is run, exits at once from then on (the old model that will not come back)
 //   (anything else) loads for 0.3 s, then answers
+// With --path <folder> it also serves that folder (the built chat page), as the real llama-server does for the app.
 // Every start is one line in $FAKE_DATA/starts.jsonl: { pid, model, drafter, argv } so a test can see which model the server was really started with.
 'use strict';
 const fs = require('node:fs');
@@ -21,6 +22,8 @@ const drafter = at('--spec-draft-model') ? path.basename(at('--spec-draft-model'
 const port = Number(at('--port'));
 const data = process.env.FAKE_DATA;
 const has = (word) => model.includes(word);
+const dist = at('--path');
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm' };
 
 fs.appendFileSync(path.join(data, 'starts.jsonl'), `${JSON.stringify({ pid: process.pid, model, drafter, argv: args.map((a) => (a.startsWith('/') ? path.basename(a) : a)) })}\n`);
 if (has('flaky')) {
@@ -48,6 +51,15 @@ if (has('exit-arch') || has('exit-mem')) {
 		if (req.method === 'POST' && req.url === '/v1/chat/completions') {
 			req.resume();
 			return has('fail') ? json(res, 500, { error: { message: 'Compute error.' } }) : json(res, 200, { choices: [{ message: { content: 'hi' } }] });
+		}
+		if (dist && req.method === 'GET') {
+			const pathname = new URL(req.url, 'http://x').pathname;
+			const file = path.join(dist, pathname === '/' ? 'index.html' : pathname);
+
+			if (file.startsWith(dist) && fs.existsSync(file) && fs.statSync(file).isFile()) {
+				res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
+				return fs.createReadStream(file).pipe(res);
+			}
 		}
 		return json(res, 404, {});
 	}).listen(port, '127.0.0.1');
