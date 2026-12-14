@@ -13,6 +13,8 @@ export interface Flattened {
 }
 
 export function draw(ctx: CanvasRenderingContext2D, p: Primitive, u: number): void {
+	const ink = p.colour ?? ANNOTATE_COLOUR;
+
 	ctx.lineJoin = 'round';
 	ctx.lineCap = 'round';
 
@@ -20,7 +22,7 @@ export function draw(ctx: CanvasRenderingContext2D, p: Primitive, u: number): vo
 		case 'rect':
 			if (p.fill) {
 				ctx.globalAlpha = 0.3;
-				ctx.fillStyle = ANNOTATE_COLOUR;
+				ctx.fillStyle = ink;
 				ctx.fillRect(p.x, p.y, p.w, p.h);
 				ctx.globalAlpha = 1;
 			}
@@ -29,16 +31,29 @@ export function draw(ctx: CanvasRenderingContext2D, p: Primitive, u: number): vo
 				ctx.strokeStyle = ANNOTATE_OUTLINE;
 				ctx.lineWidth = p.width + u;
 				ctx.strokeRect(p.x, p.y, p.w, p.h);
-				ctx.strokeStyle = ANNOTATE_COLOUR;
+				ctx.strokeStyle = ink;
 				ctx.lineWidth = p.width;
 				ctx.strokeRect(p.x, p.y, p.w, p.h);
+			}
+
+			break;
+		case 'ellipse':
+			for (const [colour, width] of [
+				[ANNOTATE_OUTLINE, p.width + u],
+				[ink, p.width]
+			] as const) {
+				ctx.strokeStyle = colour;
+				ctx.lineWidth = width;
+				ctx.beginPath();
+				ctx.ellipse(p.cx, p.cy, Math.max(0.5, p.rx), Math.max(0.5, p.ry), 0, 0, Math.PI * 2);
+				ctx.stroke();
 			}
 
 			break;
 		case 'poly':
 			for (const [colour, width] of [
 				[ANNOTATE_OUTLINE, p.width + u],
-				[ANNOTATE_COLOUR, p.width]
+				[ink, p.width]
 			] as const) {
 				ctx.strokeStyle = colour;
 				ctx.lineWidth = width;
@@ -51,7 +66,7 @@ export function draw(ctx: CanvasRenderingContext2D, p: Primitive, u: number): vo
 		case 'badge':
 			ctx.beginPath();
 			ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-			ctx.fillStyle = ANNOTATE_COLOUR;
+			ctx.fillStyle = ink;
 			ctx.fill();
 			ctx.lineWidth = Math.max(1, u / 2);
 			ctx.strokeStyle = ANNOTATE_OUTLINE;
@@ -70,7 +85,7 @@ export function draw(ctx: CanvasRenderingContext2D, p: Primitive, u: number): vo
 			ctx.lineWidth = Math.max(2, p.size / 5);
 			ctx.strokeStyle = '#ffffff';
 			ctx.strokeText(p.text, p.x, p.y);
-			ctx.fillStyle = ANNOTATE_COLOUR;
+			ctx.fillStyle = ink;
 			ctx.fillText(p.text, p.x, p.y);
 
 			break;

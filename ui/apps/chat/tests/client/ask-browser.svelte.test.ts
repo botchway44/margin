@@ -5,6 +5,7 @@ import LiveBrowser from '#lib/components/app/side-panel/LiveBrowser.svelte';
 import type { AskItem } from '#lib/types/index.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { toast } from 'svelte-sonner';
 
 const added = vi.hoisted<AskItem[]>(() => []);
 
@@ -181,7 +182,7 @@ describe('An area of the page', () => {
 
 		expect(calls.find((c) => c.action === 'markupCapture')?.args).toMatchObject({ fullPage: true });
 		expect(byId('ask-tool-select')!.getAttribute('aria-pressed')).toBe('true');
-		expect(byId('ask-picture-whole')!.textContent).toMatch(/whole page/i);
+		expect(document.querySelector('[data-tip="ask-picture-whole"]')!.textContent).toMatch(/whole page/i);
 	});
 
 	it('Ask about this whole page asks the page for ALL its words and makes a page card with a picture', async () => {
@@ -313,5 +314,110 @@ describe('An area of the page', () => {
 
 		expect(added[0]).toMatchObject({ kind: 'area', quote: 'Total 1,240.00', source: { from: 'web', title: 'Quarterly report', where: 'https://example.test/report' } });
 		expect(calls.find((c) => c.action === 'marksContext')?.args.marks).toHaveLength(1);
+	});
+});
+
+
+describe('marks on a frozen page never come back onto another page', () => {
+	/** the toasts the pill raised: their words and, when there is one, the action */
+	function toasts() {
+		return vi.spyOn(toast, 'info');
+	}
+
+	async function freezeAndDraw() {
+		await open();
+		byId('ask-browser')!.click();
+		await until(() => byId('ask-menu-area') !== null);
+		byId('ask-menu-area')!.click();
+		await until(() => byId('ask-browser-frozen') !== null && byId('ask-layer') !== null);
+
+		const layer = byId('ask-layer')!;
+		const r = layer.getBoundingClientRect();
+		const fire = (type: string, x: number, y: number) => layer.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX: r.left + x, clientY: r.top + y, isPrimary: true, pointerId: 1, pointerType: 'mouse' }));
+
+		byId('ask-tool-draw')!.click();
+		await until(() => byId('ask-layer') !== null);
+		fire('pointerdown', 20, 20);
+		fire('pointermove', 60, 60);
+		fire('pointerup', 100, 100);
+		await until(() => document.querySelectorAll('[data-live-stroke]').length === 1);
+	}
+
+	it('Done offers an Undo that freezes the SAME page again and puts the marks back', async () => {
+		const spy = toasts();
+
+		await freezeAndDraw();
+		byId('ask-browser-done')!.click();
+		await until(() => byId('ask-browser-frozen') === null);
+
+		const offered = spy.mock.calls.find((c) => /not added/.test(String(c[0])));
+		const action = (offered?.[1] as { action?: { onClick: () => void } } | undefined)?.action;
+
+		expect(action).toBeDefined();
+		action!.onClick();
+		await until(() => byId('ask-browser-frozen') !== null);
+		await until(() => document.querySelectorAll('[data-live-stroke]').length === 1);
+		spy.mockRestore();
+	});
+
+	it('after leaving for another tab there is no Undo, and a new page never gets the old marks', async () => {
+		const spy = toasts();
+
+		await freezeAndDraw();
+		answers.tabs = { ...PAGE, tabs: [{ tab: 2, title: 'Other', url: 'https://example.test/other' }], active: 2 };
+		await until(() => byId('ask-browser-frozen') === null, 10_000);
+
+		const dropped = spy.mock.calls.find((c) => /dropped/.test(String(c[0])));
+
+		expect(dropped, 'a line says the marks were dropped').toBeDefined();
+		expect((dropped?.[1] as { action?: unknown } | undefined)?.action, 'and offers no Undo').toBeUndefined();
+
+		// a new freeze of the new page starts clean
+		const before = count('markupCapture');
+
+		byId('ask-browser')!.click();
+		await until(() => byId('ask-menu-area') !== null);
+		byId('ask-menu-area')!.click();
+		await until(() => count('markupCapture') > before && byId('ask-browser-frozen') !== null);
+		expect(document.querySelectorAll('[data-live-stroke]').length).toBe(0);
+		spy.mockRestore();
+	});
+
+	it('when the page changed under the picture there is no Undo either', async () => {
+		const spy = toasts();
+
+		await freezeAndDraw();
+		byId('ask-tool-select')!.click();
+		answers.marksContext = { error: 'The page changed while it was being captured', ok: false, reason: 'changed' };
+		// with marks the button adds them (a card from marks asks the page for its words); the page says it changed
+		byId('ask-draw-add')!.click();
+		await until(() => byId('ask-browser-frozen') === null, 10_000);
+		await until(() => byId('ask-browser-note') !== null);
+
+		const offered = spy.mock.calls.filter((c) => /dropped|not added/.test(String(c[0])));
+
+		for (const c of offered) expect((c[1] as { action?: unknown } | undefined)?.action).toBeUndefined();
+		spy.mockRestore();
+	});
+
+	it('Undo after Done, once another tab is the one on screen, brings nothing onto it', async () => {
+		const spy = toasts();
+
+		await freezeAndDraw();
+		byId('ask-browser-done')!.click();
+		await until(() => byId('ask-browser-frozen') === null);
+
+		const action = (spy.mock.calls.find((c) => /not added/.test(String(c[0])))?.[1] as { action?: { onClick: () => void } } | undefined)?.action;
+
+		answers.tabs = { ...PAGE, tabs: [{ tab: 2, title: 'Other', url: 'https://example.test/other' }], active: 2 };
+		await new Promise((r) => setTimeout(r, 1500));
+
+		const before = count('markupCapture');
+
+		action!.onClick();
+		await new Promise((r) => setTimeout(r, 400));
+		expect(count('markupCapture'), 'the other tab was not frozen').toBe(before);
+		expect(byId('ask-browser-frozen')).toBeNull();
+		spy.mockRestore();
 	});
 });

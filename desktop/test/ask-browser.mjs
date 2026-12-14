@@ -119,6 +119,12 @@ try {
 		await route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: chunk({ choices: [{ index: 0, delta: { role: 'assistant', content: 'I see what you selected.' }, finish_reason: null }] }) + chunk({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], timings: { prompt_n: 10, predicted_n: 5 } }) + 'data: [DONE]\n\n' });
 	});
 
+	// the Area / Text tool: at the narrowest step it lives in the More menu
+	const tool = async (id) => {
+		if (!(await page.getByTestId(id).count())) await page.getByTestId('ask-more').click();
+		await page.getByTestId(id).click();
+	};
+	const mode = () => page.getByTestId('ask-stage').getAttribute('data-mode');
 	const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 	const panel = page.getByTestId('side-panel');
 	const cards = () => page.getByTestId('ask-card');
@@ -254,7 +260,7 @@ try {
 		const hidden = await inView(onPage, 'return { visible: v.getVisible ? v.getVisible() : null, bounds: v.getBounds() };');
 		const frozenBox = await panel.getByTestId('ask-browser-frozen').boundingBox();
 		check(`${width}: the page is frozen in place: the live view is hidden, at the same bounds as its area, and a still picture covers exactly that area`, hidden.visible === false && Math.abs(hidden.bounds.width - area.width) <= 2 && Math.abs(hidden.bounds.x - area.x) <= 2 && Math.abs(frozenBox.x - area.x) <= 2 && Math.abs(frozenBox.width - area.width) <= 2 && Math.abs(frozenBox.height - area.height) <= 2);
-		check(`${width}: Area is the tool in use, with Select, Area and Draw and Done each a word${touch ? ' and 44px tall' : ''}`, (await panel.getByTestId('ask-tool-area').getAttribute('aria-pressed')) === 'true' && (await panel.getByTestId('ask-picture-tools').innerText()).replace(/\s+/g, ' ').includes('Select Area Draw') && (!touch || (await panel.locator('[data-testid^=ask-tool-], [data-testid=ask-browser-done], [data-testid=ask-picture-whole]').evaluateAll((bs) => bs.every((b) => b.getBoundingClientRect().height >= 43.5)))));
+		check(`${width}: Area is the tool in use, in the pill (no row of labelled tools) with Done${touch ? ' and 44px tall' : ''}`, (await mode()) === 'area' && (await panel.getByTestId('ask-picture-tools').count()) === 0 && (await panel.getByTestId('ask-pill').count()) === 1 && (await panel.getByTestId('ask-browser-done').count()) === 1 && (!touch || (await panel.locator('[data-testid^=ask-tool-], [data-testid=ask-browser-done], [data-testid=ask-picture-whole]').evaluateAll((bs) => bs.every((b) => b.getBoundingClientRect().height >= 43.5)))));
 		const totalF = await fractions('#total').catch(() => null);
 		const frozenFractions = totalF ?? (await (async () => { await panel.getByTestId('ask-browser-done').click(); return null; })());
 		check(`${width}: the page's own fractions were readable while it was frozen`, frozenFractions !== null);
@@ -296,7 +302,7 @@ try {
 		await page.waitForFunction(() => { const i = document.querySelector('[data-testid=ask-picture-img]'); return i && i.naturalWidth > 0; }, null, { timeout: 10000 });
 		const dims = await panel.getByTestId('ask-picture-img').evaluate((img) => ({ w: img.naturalWidth, h: img.naturalHeight }));
 		const view = await pageEval('({ w: innerWidth, h: innerHeight })');
-		check(`${width}: This whole page gives a picture far taller than the screen (${dims.w}x${dims.h}, screen ${view.w}x${view.h}), opening on Select, with a button that says whole page`, dims.h > view.h * 2 && dims.w >= view.w && (await panel.getByTestId('ask-tool-select').getAttribute('aria-pressed')) === 'true' && /whole page/i.test(await panel.getByTestId('ask-picture-whole').innerText()));
+		check(`${width}: This whole page gives a picture far taller than the screen (${dims.w}x${dims.h}, screen ${view.w}x${view.h}), opening on Select, with a button that says whole page`, dims.h > view.h * 2 && dims.w >= view.w && (await panel.getByTestId('ask-tool-select').getAttribute('aria-pressed')) === 'true' && /whole page/i.test(await panel.locator('[data-tip=ask-picture-whole]').evaluate((e) => e.textContent)));
 		await panel.getByTestId('ask-picture-whole').click();
 		await waitCards(nCards + 2);
 		await commentOn('read the whole page');

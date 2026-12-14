@@ -16,6 +16,7 @@ export interface Point {
 	y: number;
 }
 
+/** The marks the Mark up tools make. The Ask pill makes more (`Mark['kind']`: also line, ellipse and step). */
 export type MarkKind = 'arrow' | 'box' | 'highlight' | 'note' | 'pen' | 'text';
 
 interface MarkBase {
@@ -24,16 +25,20 @@ interface MarkBase {
 	page: number;
 	/** the text under the mark, set by a surface that can read it */
 	covered?: string;
+	/** the ink it is drawn in (the Ask pill: one of ASK_INK.palette); the Mark up tools leave it to the accent */
+	colour?: string;
+	/** how thick its line is: thin, medium (the default) or thick */
+	thick?: 1 | 2 | 3;
 }
 
 export interface BoxMark extends MarkBase {
-	kind: 'box' | 'highlight';
+	kind: 'box' | 'ellipse' | 'highlight';
 	a: Point;
 	b: Point;
 }
 
 export interface ArrowMark extends MarkBase {
-	kind: 'arrow';
+	kind: 'arrow' | 'line';
 	from: Point;
 	to: Point;
 }
@@ -53,7 +58,14 @@ export interface TextMark extends MarkBase {
 	at: Point;
 }
 
-export type Mark = ArrowMark | BoxMark | NoteMark | PenMark | TextMark;
+/** A circled number (the Ask pill's Step): each one added takes the next number, 1, 2, 3. */
+export interface StepMark extends MarkBase {
+	kind: 'step';
+	at: Point;
+	n: number;
+}
+
+export type Mark = ArrowMark | BoxMark | NoteMark | PenMark | StepMark | TextMark;
 
 export const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
 
@@ -92,13 +104,16 @@ export function shiftMark(m: Mark, dx: number, dy: number): Mark {
 
 	switch (m.kind) {
 		case 'box':
+		case 'ellipse':
 		case 'highlight':
 			return { ...m, a: shift(m.a, mx, my), b: shift(m.b, mx, my) };
 		case 'arrow':
+		case 'line':
 			return { ...m, from: shift(m.from, mx, my), to: shift(m.to, mx, my) };
 		case 'pen':
 			return { ...m, points: m.points.map((p) => shift(p, mx, my)) };
 		case 'note':
+		case 'step':
 		case 'text':
 			return { ...m, at: shift(m.at, mx, my) };
 	}
@@ -112,23 +127,76 @@ export function moveMark(marks: Mark[], id: string, dx: number, dy: number): Mar
 export function pointsOf(m: Mark): Point[] {
 	switch (m.kind) {
 		case 'box':
+		case 'ellipse':
 		case 'highlight':
 			return [m.a, m.b];
 		case 'arrow':
+		case 'line':
 			return [m.from, m.to];
 		case 'pen':
 			return m.points;
 		case 'note':
+		case 'step':
 		case 'text':
 			return [m.at];
 	}
+}
+
+/** The same mark with every point moved by `f` (a move, or a resize into another box). */
+export function mapMark(m: Mark, f: (p: Point) => Point): Mark {
+	switch (m.kind) {
+		case 'box':
+		case 'ellipse':
+		case 'highlight':
+			return { ...m, a: f(m.a), b: f(m.b) };
+		case 'arrow':
+		case 'line':
+			return { ...m, from: f(m.from), to: f(m.to) };
+		case 'pen':
+			return { ...m, points: m.points.map(f) };
+		case 'note':
+		case 'step':
+		case 'text':
+			return { ...m, at: f(m.at) };
+	}
+}
+
+export interface Bounds {
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+}
+
+/** The box round a mark's points, in fractions of the picture. */
+export function markBounds(m: Mark): Bounds {
+	const pts = pointsOf(m);
+	const xs = pts.map((p) => p.x);
+	const ys = pts.map((p) => p.y);
+	const x = Math.min(...xs);
+	const y = Math.min(...ys);
+
+	return { h: Math.max(...ys) - y, w: Math.max(...xs) - x, x, y };
+}
+
+/** A mark stretched from the box it fills into another box (the handles of a selected shape). A flat shape (a straight line) keeps its flat side. */
+export function resizeMark(m: Mark, from: Bounds, to: Bounds): Mark {
+	const fx = (v: number) => (from.w > 1e-9 ? to.x + ((v - from.x) / from.w) * to.w : to.x + to.w / 2);
+	const fy = (v: number) => (from.h > 1e-9 ? to.y + ((v - from.y) / from.h) * to.h : to.y + to.h / 2);
+
+	return mapMark(m, (p) => ({ x: clamp01(fx(p.x)), y: clamp01(fy(p.y)) }));
+}
+
+/** The number the next Step takes: one past the highest on the picture (so taking a step back gives its number back). */
+export function nextStep(marks: Mark[]): number {
+	return marks.reduce((n, m) => (m.kind === 'step' ? Math.max(n, m.n) : n), 0) + 1;
 }
 
 /** Marks in the order they were made; a text mark carries no number (it is its own label). */
 export function numbered(marks: Mark[]): { mark: Mark; n: number | null }[] {
 	let n = 0;
 
-	return marks.map((mark) => ({ mark, n: mark.kind === 'text' ? null : ++n }));
+	return marks.map((mark) => ({ mark, n: mark.kind === 'text' ? null : mark.kind === 'step' ? mark.n : ++n }));
 }
 
 /** A stroke cut to at most `max` points by even sampling; both ends are kept. */

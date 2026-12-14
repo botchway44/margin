@@ -5,13 +5,14 @@
 	 * decoded (utils/picture/load.ts: too big, too many pixels, or not a picture is refused with a line); what is cut is cut from that same picture at its
 	 * own resolution. A picture that is refused, or that turns out broken, is not shown at all (the browser would decode it): the tools are off and one line says why.
 	 */
-	import AskPictureTools, { type PictureTool } from '#lib/components/app/ask/AskPictureTools.svelte';
+	import AskPill from '#lib/components/app/ask/AskPill.svelte';
 	import AskStage, { type StageMarker } from '#lib/components/app/ask/AskStage.svelte';
 	import SkeletonText from '#lib/components/app/misc/SkeletonText.svelte';
 	import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
-	import { askAboutArea, askAboutDrawing, askAboutPicture, type PictureAsk } from '#lib/services/ask-picture.service.ts';
+	import { askAboutArea, askAboutMarks, askAboutPicture, type PictureAsk } from '#lib/services/ask-picture.service.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
-	import type { AskBox, AskStroke } from '#lib/types/index.ts';
+	import type { AskBox } from '#lib/types/index.ts';
+	import { AskInk, type InkTool } from '#lib/utils/ask/ink.svelte.ts';
 	import { type PictureSurface,sameSurface } from '#lib/utils/ask/picture-item.ts';
 	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { PICTURE_REFUSAL_TEXT } from '#lib/utils/picture/image-header.ts';
@@ -39,22 +40,31 @@
 		/** on the whole view (a page picture that scrolls under its tools sets its height here) */
 		rootClass?: string;
 		/** the tool the picture opens with (the live browser's "An area of the page" opens on Area) */
-		initialTool?: PictureTool;
+		initialTool?: InkTool;
 		/** the words a page has under a box of this picture (the live browser's frozen page); null refuses the Ask */
 		words?: PictureAsk['words'];
+		/** the pill's place: floating over the picture (default), or a slim strip under it (the live browser's still) */
+		pill?: 'floating' | 'strip';
+		/** Done (the pill's X): the surface that holds this view closes it */
+		ondone?: () => void;
 		/** the words of "ask about all of it" */
 		wholeLabel?: string;
+		/** the marks, when the holder keeps them across a closed view (the live browser's frozen page: Undo after Done brings them back) */
+		ink?: AskInk;
 	}
 
-	let { alt, class: className = 'p-3', fill = false, imgClass = '', imgTestid = 'ask-picture-img', initialTool = 'select', onpicture, rootClass = '', surface, url, wholeLabel, words }: Props = $props();
+	let { alt, class: className = 'p-3', fill = false, imgClass = '', imgTestid = 'ask-picture-img', ink: inkProp, initialTool = 'select', ondone, onpicture, pill = 'floating', rootClass = '', surface, url, wholeLabel, words }: Props = $props();
 	let loaded = $state<LoadedPicture | null>(null);
 	let phase = $state<'loading' | 'ready' | 'refused'>('loading');
 	let refusal = $state('');
 	let img = $state<HTMLImageElement>();
 	let decoded = $state(false);
+	/** the marks being made on this picture, and the tool in hand */
 	// svelte-ignore state_referenced_locally
-	let tool = $state<PictureTool>(initialTool);
-	let strokes = $state<AskStroke[]>([]);
+	const ink = inkProp ?? new AskInk();
+	/** the picture's version the marks were made on (null until it has loaded) */
+	let baseline: string | null = null;
+	let first = true;
 	let note = $state('');
 	/** every object address made here, so none is left behind (not reactive: nothing reads it to draw) */
 	const made = new Set<string>();
@@ -85,8 +95,8 @@
 		decoded = false;
 		refusal = text;
 		phase = 'refused';
-		tool = initialTool;
-		strokes = [];
+		ink.tool = initialTool;
+		ink.reset();
 	}
 
 	// a different picture (another file or page) starts from nothing; the same one reloaded (the hidden browser after a click) keeps its tool and its strokes
@@ -97,8 +107,30 @@
 			loaded = null;
 			decoded = false;
 			phase = 'loading';
-			tool = initialTool;
-			strokes = [];
+			ink.tool = initialTool;
+			baseline = null;
+
+			// a holder that keeps the marks across views (the live browser) hands them back on the first view
+			// switching to another file or page: marks not added are dropped, with a line (never silently)
+			if (!(first && inkProp)) ink.discard();
+
+			first = false;
+		});
+	});
+
+	// the same address now gives another picture (a page that changed, a rewritten file): the marks were made on the old one, so they go (cards compare the version the same way)
+	$effect(() => {
+		const version = here.version;
+
+		if (!version) return;
+
+		untrack(() => {
+			if (baseline !== null && baseline !== version && ink.has) {
+				ink.reset();
+				toast.info('The picture changed, so the marks on it were dropped.');
+			}
+
+			baseline = version;
 		});
 	});
 
@@ -129,7 +161,25 @@
 		};
 	});
 
-	onDestroy(() => release(null));
+	// another chat: the marks were made for the cards of the one before, so marks not added are dropped, with a line
+	let lastChat: string | null = null;
+
+	$effect(() => {
+		const now = key;
+
+		untrack(() => {
+			if (lastChat !== null && lastChat !== now) ink.discard();
+
+			lastChat = now;
+		});
+	});
+
+	onDestroy(() => {
+		release(null);
+
+		// the view goes (another chat, the panel closed): a holder that keeps the marks (the live browser) says so itself
+		if (!inkProp) ink.discard();
+	});
 
 	/** the new picture is on screen: the old object address can go */
 	function shown() {
@@ -146,23 +196,25 @@
 
 	const ask = (): PictureAsk | null => (img ? { animated: loaded?.animated, img, surface: here, words } : null);
 
-	function settle(next: PictureTool) {
-		// switching away from Draw adds what was drawn (the plan: a drawing ends with Add drawing, Enter or switching tool)
-		if (tool === 'draw' && next !== 'draw' && strokes.length > 0) void addDrawing();
+	async function addMarks() {
+		await ink.guard(async () => {
+			const target = ask();
+			const marks = ink.marks;
 
-		tool = next;
+			if (!target || marks.length === 0) return;
+
+			// the marks stay on the page as the card's marker once it is a card; if it was refused they are still here to be added again
+			if (await askAboutMarks(target, marks)) ink.reset();
+		});
 	}
 
-	async function addDrawing() {
-		const target = ask();
-		const drawn = strokes;
+	/** Done: marks that were not added are dropped (with an Undo), and the pill goes back to Select */
+	function done() {
+		// a holder that closes this view (the live browser) drops the marks itself, so its Undo can open the view again
+		if (ondone) return ondone();
 
-		if (!target || drawn.length === 0) return;
-
-		strokes = [];
-
-		// the strokes stay on the page as the drawing's marker once it is a card; if it was refused they are back to be added again
-		if (!(await askAboutDrawing(target, drawn))) strokes = drawn;
+		ink.dropForDone();
+		ink.tool = 'select';
 	}
 
 	async function area(box: AskBox) {
@@ -178,24 +230,6 @@
 </script>
 
 <div class="flex min-h-0 flex-col {rootClass}" data-ask-picture={surface.where || surface.title} data-testid="ask-picture">
-	{#if phase !== 'refused'}
-		<AskPictureTools
-			drawn={strokes.length}
-			onadd={() => void addDrawing()}
-			oncancel={() => (strokes = [])}
-			ontool={settle}
-			onundo={() => (strokes = strokes.slice(0, -1))}
-			onwhole={() => {
-				const target = ask();
-
-				if (target) void askAboutPicture(target);
-			}}
-			{ready}
-			{tool}
-			{wholeLabel}
-		/>
-	{/if}
-
 	<div class={className}>
 		{#if phase === 'loading'}
 			<div data-testid="ask-picture-loading"><SkeletonText lineClass="h-[1.1rem]" lines={4} /></div>
@@ -219,11 +253,45 @@
 				/>
 
 				{#if decoded}
-					<AskStage bind:strokes hot={askStore.hovered} label={alt} {markers} mode={tool} onadd={() => void addDrawing()} onarea={(box) => void area(box)} onnote={said} onopen={(id) => (askStore.opened = id)} />
+					<AskStage hot={askStore.hovered} {ink} label={alt} {markers} mode={ink.tool} onadd={() => void addMarks()} onarea={(box) => void area(box)} onexit={() => (ink.tool = 'select')} onnote={said} onopen={(id) => (askStore.opened = id)} />
 				{/if}
 			</div>
 		{/if}
 
 		<p aria-live="polite" class="sr-only" role="status">{note}</p>
+
+		{#if phase === 'ready' && pill === 'floating'}
+			<AskPill
+				{ink}
+				ondone={done}
+				onadd={() => void addMarks()}
+				ontool={(next) => (ink.tool = next)}
+				onwhole={() => {
+					const target = ask();
+
+					if (target) void ink.guard(() => askAboutPicture(target));
+				}}
+				{ready}
+				{wholeLabel}
+			/>
+		{/if}
 	</div>
+
+	{#if phase === 'ready' && pill === 'strip'}
+		<AskPill
+			donetestid="ask-browser-done"
+			float="strip"
+			{ink}
+			onadd={() => void addMarks()}
+			ondone={done}
+			ontool={(next) => (ink.tool = next)}
+			onwhole={() => {
+				const target = ask();
+
+				if (target) void ink.guard(() => askAboutPicture(target));
+			}}
+			{ready}
+			{wholeLabel}
+		/>
+	{/if}
 </div>

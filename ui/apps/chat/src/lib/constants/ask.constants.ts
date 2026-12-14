@@ -62,6 +62,16 @@ export const ASK_PICTURE = {
 	STEP_SHIFT_PX: 50
 } as const;
 
+/**
+ * The Ask pill's inks (docs/plans/ask-pill.md): marks are burned into the picture, so the colours are plain hex (the CSS tokens `--ask-ink-1..6` in
+ * semantic.css hold the same six for the pill's swatches). The first is the default. Never red (failure) and never amber (warning).
+ */
+export const ASK_INK = {
+	/** the longest label a Text mark carries, in characters */
+	MAX_TEXT: 60,
+	palette: ['#d4663a', '#3b6fd8', '#2f9e5b', '#7c5cd6', '#1f9ab0', '#2b2b2e']
+} as const;
+
 export const ASK_REFUSAL_TEXT = {
 	characters: 'That is all the words one message can carry (24,000). Send these first.',
 	items: `That is the most for one message (${ASK_LIMITS.MAX_ITEMS}). Send these first.`,

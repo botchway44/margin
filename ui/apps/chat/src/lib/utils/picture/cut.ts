@@ -6,7 +6,7 @@
 import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
 import type { AskBox, AskPicture, AskStroke } from '#lib/types/index.ts';
 import type { Mark } from '#lib/utils/annotate/model.ts';
-import { pixelRect, strokesInBox } from '#lib/utils/picture/crop.ts';
+import { marksInBox, pixelRect, strokesInBox } from '#lib/utils/picture/crop.ts';
 import { draw } from '#lib/utils/picture/flatten.ts';
 import { fitSize } from '#lib/utils/picture/flatten-size.ts';
 import { primitives, unit } from '#lib/utils/picture/geometry.ts';
@@ -16,6 +16,8 @@ export interface CutOptions {
 	box: AskBox;
 	/** pen strokes in fractions of the whole picture, burned into the cut */
 	strokes?: AskStroke[];
+	/** the shapes of the Ask pill (lines, arrows, rectangles, ellipses, steps, labels and pen strokes), in fractions of the whole picture, burned into the cut with their own ink */
+	marks?: Mark[];
 }
 
 export interface CutResult {
@@ -26,7 +28,7 @@ export interface CutResult {
 
 export { PictureCutError };
 
-function render(img: HTMLImageElement, rect: ReturnType<typeof pixelRect>, width: number, height: number, strokes: AskStroke[]): HTMLCanvasElement {
+function render(img: HTMLImageElement, rect: ReturnType<typeof pixelRect>, width: number, height: number, strokes: AskStroke[], marks: Mark[]): HTMLCanvasElement {
 	const canvas = document.createElement('canvas');
 
 	canvas.width = width;
@@ -44,6 +46,9 @@ function render(img: HTMLImageElement, rect: ReturnType<typeof pixelRect>, width
 		// no badge: a number on a stroke would read as a card's number
 		for (const p of primitives(mark, null, width, height)) draw(ctx, p, u);
 	});
+
+	// no badge on a shape either, except a Step: its number is the point of it
+	for (const mark of marks) for (const p of primitives(mark, mark.kind === 'step' ? mark.n : null, width, height)) draw(ctx, p, u);
 
 	return canvas;
 }
@@ -64,7 +69,9 @@ export async function cutPicture(img: HTMLImageElement, options: CutOptions): Pr
 	const fit = fitSize(rect.sw, rect.sh);
 	const strokes = options.strokes ? strokesInBox(options.strokes, options.box) : [];
 
-	const { picture, shrunk } = await pngUnderCap((w, h) => render(img, rect, w, h, strokes), fit.width, fit.height);
+	const marks = options.marks ? marksInBox(options.marks, options.box) : [];
+
+	const { picture, shrunk } = await pngUnderCap((w, h) => render(img, rect, w, h, strokes, marks), fit.width, fit.height);
 
 	return { picture, scaled: fit.scaled || shrunk };
 }
