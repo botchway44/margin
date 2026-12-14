@@ -30,6 +30,7 @@
 	import { page as route } from '$app/state';
 	import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 	import { onMount } from 'svelte';
+	import { PictureCutError } from '#lib/utils/picture/png.ts';
 	import { toast } from 'svelte-sonner';
 
 	interface Props {
@@ -148,15 +149,25 @@
 
 		if (n < 1 || n !== page) return undefined;
 
-		return run({ dpi: now.ask.dpi, n, page: await now.d.getPage(n), source: { path: now.ask.path, title: now.ask.name, version: now.ask.version } });
+		try {
+			return await run({ dpi: now.ask.dpi, n, page: await now.d.getPage(n), source: { path: now.ask.path, title: now.ask.name, version: now.ask.version } });
+		} catch (e) {
+			// a picture that could not be made says why in plain words; anything else is said plainly too, never a silent failure
+			toast.info(e instanceof PictureCutError ? e.message : 'Margin could not read this page to ask about it.');
+
+			return undefined;
+		}
 	}
 
 	async function addDrawing() {
 		const drawn_ = strokes;
 
-		strokes = [];
-
 		if (drawn_.length === 0) return;
+
+		// mid re-render (zoom, resize) nothing can be captured: the drawing stays until the page is drawn again, it is never dropped silently
+		if (drawnPage !== page) return;
+
+		strokes = [];
 
 		await capture((i) => askAboutPdfDrawing(i, drawn_));
 	}

@@ -10,6 +10,7 @@ import { type PageSize, cropPlan } from '#lib/utils/ask/pdf.ts';
 import { strokesInBox } from '#lib/utils/picture/crop.ts';
 import { draw } from '#lib/utils/picture/flatten.ts';
 import { primitives, unit } from '#lib/utils/picture/geometry.ts';
+import { pngUnderCap } from '#lib/utils/picture/png.ts';
 import type { PdfWord } from '#lib/utils/ask/pdf-words.ts';
 import type { PDFPageProxy } from 'pdfjs-dist';
 
@@ -18,11 +19,6 @@ export function pageSizeOf(page: PDFPageProxy): PageSize {
 	const view = page.getViewport({ scale: 1 });
 
 	return { height: view.height, width: view.width };
-}
-
-/** How many text runs a page has (read, not drawn): the viewer builds the text layer only when this is under the cap. */
-export async function countRuns(page: PDFPageProxy): Promise<number> {
-	return (await page.getTextContent()).items.length;
 }
 
 /** The page's text runs placed on the page as seen, so a box over the screen reads the right words whatever the page's rotation. */
@@ -83,9 +79,22 @@ export async function cropPage(page: PDFPageProxy, box: AskBox, dpi: number, str
 
 	if (strokes.length > 0) burn(ctx, strokes, box, plan.width, plan.height);
 
-	const url = canvas.toDataURL('image/png');
+	try {
+		// the page is drawn once; a smaller try (a noisy page over the output cap) is this canvas scaled down, never a second render of the page
+		const { picture, shrunk } = await pngUnderCap((w, h) => {
+			if (w === plan.width && h === plan.height) return canvas;
 
-	canvas.width = 0;
+			const small = document.createElement('canvas');
 
-	return { ok: true, picture: { height: plan.height, url, width: plan.width }, scaled: plan.scaled };
+			small.width = w;
+			small.height = h;
+			small.getContext('2d')?.drawImage(canvas, 0, 0, w, h);
+
+			return small;
+		}, plan.width, plan.height);
+
+		return { ok: true, picture, scaled: plan.scaled || shrunk };
+	} finally {
+		canvas.width = 0;
+	}
 }
