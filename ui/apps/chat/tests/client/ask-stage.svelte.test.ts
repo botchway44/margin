@@ -176,6 +176,43 @@ describe('Draw', () => {
 	});
 });
 
+describe('Draw with the keyboard (C-353)', () => {
+	it('the arrows move a cross, Space puts a point down, Enter finishes the stroke, a second Enter adds the drawing, Escape drops the stroke being made', async () => {
+		const log = fresh();
+
+		render(AskStageHarness, { log, mode: 'draw' });
+		await frame();
+		(document.querySelector('[data-testid=ask-layer]') as HTMLElement).focus();
+
+		// the cross starts in the middle (200, 100); Shift moves 50
+		await userEvent.keyboard(' ');
+		await userEvent.keyboard('{Shift>}{ArrowRight}{/Shift}');
+		await userEvent.keyboard(' ');
+		await userEvent.keyboard('{ArrowDown}{ArrowDown} ');
+		expect(document.querySelectorAll('[data-live-stroke]')).toHaveLength(1);
+
+		const points = document.querySelector('[data-live-stroke]')?.getAttribute('points')?.split(' ').map((p) => p.split(',').map(Number)) ?? [];
+
+		expect(points).toHaveLength(3);
+		expect(points[0][0]).toBeCloseTo(0.5, 2);
+		expect(points[1][0]).toBeCloseTo(0.625, 2);
+		expect(points[2][1]).toBeCloseTo(0.6, 2);
+
+		// Enter finishes the stroke (nothing is added yet), and the next Enter adds the drawing
+		await userEvent.keyboard('{Enter}');
+		expect(log.added).toBe(0);
+		expect(document.querySelectorAll('[data-live-stroke]')).toHaveLength(1);
+		await userEvent.keyboard('{Enter}');
+		expect(log.added).toBe(1);
+
+		// a stroke being made is dropped by Escape, and the drawing before it stays
+		await userEvent.keyboard(' {ArrowRight} ');
+		expect(document.querySelectorAll('[data-live-stroke]')).toHaveLength(2);
+		await userEvent.keyboard('{Escape}');
+		expect(document.querySelectorAll('[data-live-stroke]')).toHaveLength(1);
+	});
+});
+
 describe('markers', () => {
 	const markers = [
 		{ box: { h: 0.5, w: 0.25, x: 0.1, y: 0.2 }, id: 'a', n: 1 },
