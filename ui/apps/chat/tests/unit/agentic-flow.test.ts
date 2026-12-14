@@ -41,11 +41,11 @@ import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
 import { permissionsStore } from '#lib/stores/permissions.svelte.ts';
 import { toolsStore } from '#lib/stores/tools.svelte.ts';
-import { toolTimeoutMs } from '#lib/utils/tool-timeout.ts';
 import type { AgenticFlowCallbacks } from '#lib/types/agentic.js';
 import type { ApiChatMessageData } from '#lib/types/api.js';
 import type { ChatMessageTimings } from '#lib/types/chat.js';
 import type { DatabaseMessage } from '#lib/types/database.js';
+import { toolTimeoutMs } from '#lib/utils/tool-timeout.ts';
 
 const CONV_ID = 'conv-1';
 const USER_MESSAGES: ApiChatMessageData[] = [{ content: 'hi', role: MessageRole.USER }];

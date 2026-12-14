@@ -829,8 +829,6 @@ class AgenticStore {
 				this.gates.hasPendingSteeringMessage(conversationId) ||
 				this.loopStopped.has(conversationId),
 			maxTurns: agenticConfig.maxTurns,
-			toolTimeoutMs: (call) =>
-				toolTimeoutMs(call.function.name, toolsStore.getToolSource(call.function.name)),
 			onTurnLimit: async () => {
 				// Turn limit reached - ask user whether to continue
 				const shouldContinue = await this.gates.requestContinue(conversationId, signal);
@@ -839,7 +837,9 @@ class AgenticStore {
 				await new Promise((r) => setTimeout(r, 0));
 
 				return shouldContinue;
-			}
+			},
+			toolTimeoutMs: (call) =>
+				toolTimeoutMs(call.function.name, toolsStore.getToolSource(call.function.name))
 		});
 
 		let totalToolCallCount = 0;
@@ -1242,7 +1242,10 @@ class AgenticStore {
 						const sites = this.chatGrantsFor(conversationId) ?? new SvelteSet<string>();
 
 						sites.add(chatGrantKey(signedIn.host));
-						this.signedInChatGrants.set(conversationId, { epoch: connectorPermissions.codeEpoch, sites });
+						this.signedInChatGrants.set(conversationId, {
+							epoch: connectorPermissions.codeEpoch,
+							sites
+						});
 						signedInHow = 'chat';
 					}
 				} else if (permission === ToolPermissionDecision.ALWAYS) {

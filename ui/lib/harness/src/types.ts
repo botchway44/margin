@@ -74,7 +74,7 @@ export interface ToolResult {
 
 export interface Tool {
   definition: ToolDefinition;
-  /** Run the call. Reject with an AbortError to end the run, with any other error to report it to the model. */
+  /** Run the call. Reject with an AbortError to end the run, with any other error to report it to the model. The loop stops waiting on abort or after the call's time limit even if this never settles. */
   execute(call: ToolCall, context: ToolContext): Promise<ToolResult>;
 }
 
