@@ -2,7 +2,8 @@
 	/**
 	 * One installed model's own page (/models/<id>): its name, one line, what it needs and brings, and Delete. One decision on the page: delete or leave.
 	 * Delete asks first, says what it frees (or that your own file stays), and is never offered for the model in use: the page says why in one sentence.
-	 * The button that switches to a model is S4's (docs/plans/change-model.md): a finished download opens this page with ?use=1 so S4 can ask its one question; before S4 there is no button here that does nothing.
+	 * Use this model (S4, docs/plans/change-model.md 3.6) is the one other action: it asks once, then the Margin app switches; it says why when it cannot.
+	 * A finished download opens this page with ?use=1 (the "is ready" screen's Use this model): the same question is then asked at once.
 	 */
 	import DialogConfirmation from '#lib/components/app/dialogs/DialogConfirmation.svelte';
 	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
@@ -10,17 +11,22 @@
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { modelsInstalled as store } from '#lib/stores/models-installed.svelte.ts';
+	import UseModelButton from '#lib/components/app/models/switch/UseModelButton.svelte';
 	import { createLoadGate } from '#lib/utils/load-gate.svelte.ts';
+	import { autoAskFromHash, USE_IN_USE_WORDS, USE_UNCHECKED_WORDS } from '#lib/utils/model-switch.ts';
 	import { DELETE_ACTIVE_WORDS, DELETE_NEXT_WORDS, deletedWords, deleteConfirmWords, extrasWords, fitWords, IN_USE_WORDS, isActive, modelLine, sizeText, sourceWords } from '#lib/utils/models-installed.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 
 	let { id }: { id: string } = $props();
+	const autoAsk = autoAskFromHash(window.location.hash); // the app's routes are hash routes: #/models/<id>?use=1
 
 	const model = $derived(store.data?.installed.find((m) => m.id === id));
 	const inUse = $derived(model ? isActive(model, store.data?.active ?? null) : false);
 	const next = $derived(model ? model.next && !inUse : false);
+	const current = $derived(store.data?.installed.find((m) => m.id === store.data?.active?.id)?.label ?? store.data?.active?.model ?? 'the current model');
+	const useReason = $derived(inUse ? USE_IN_USE_WORDS : model && model.source === 'catalog' && !model.verified ? USE_UNCHECKED_WORDS : '');
 	const extras = $derived(model ? extrasWords(model) : []);
 	const gate = createLoadGate(() => ({ count: store.data ? 1 : 0, failed: store.loadError !== '', loaded: store.loaded }));
 
@@ -92,6 +98,8 @@
 
 			{#if extras.length}<div class="flex flex-wrap justify-between gap-x-4 gap-y-1 px-4 py-3"><dt class="text-muted-foreground">Also brings</dt><dd>{extras.join(', ')}</dd></div>{/if}
 		</dl>
+
+		<UseModelButton {autoAsk} band={model.band ?? undefined} {current} id={model.id} label={model.label} reason={useReason} />
 
 		<div class="flex flex-col items-start gap-2">
 			<ActionButton busy={store.deleting} busyLabel="Deleting..." class="text-destructive" data-testid="model-delete" disabled={inUse || next || store.deleting} onclick={() => (confirming = true)} variant="ghost" verb="Delete" />

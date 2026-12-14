@@ -16,7 +16,7 @@ GIB = 1 << 30
 
 
 def get(tmp: Path, manager: DownloadManager | None = None) -> dict:
-    status, body = models_routes.get(tmp, ["api", "models", "catalog"], manager)
+    status, body = models_routes.get(tmp, ["api", "models", "catalog"], manager=manager)
     assert status == 200
     return body
 

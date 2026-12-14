@@ -1,0 +1,66 @@
+#!/usr/bin/env node
+// A stand-in llama-server for the model-switch tests. Its path ends in `llama-server`, so the app's "is this really llama-server" check (stale.js verifiedModelPids) accepts it.
+// What it does depends on the NAME of the model file it is given with -m:
+//   exit-arch   writes llama.cpp's "unknown model architecture" line and exits at once (a model this llama.cpp cannot load)
+//   exit-mem    writes an out-of-memory line and exits
+//   never       listens, and answers /health 503 for ever (a model that never finishes loading)
+//   slow        answers /health 503 for 2.5 s, then ok (a big model that takes a while but is fine)
+//   fail        /health ok, but every completion is HTTP 500 "Compute error" (alive but failing)
+//   flaky       starts fine the first time it is run, exits at once from then on (the old model that will not come back)
+//   (anything else) loads for 0.3 s, then answers
+// With --path <folder> it also serves that folder (the built chat page), as the real llama-server does for the app.
+// Every start is one line in $FAKE_DATA/starts.jsonl: { pid, model, drafter, argv } so a test can see which model the server was really started with.
+'use strict';
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+
+const args = process.argv.slice(2);
+const at = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : null);
+const model = path.basename(at('-m') || '');
+const drafter = at('--spec-draft-model') ? path.basename(at('--spec-draft-model')) : null;
+const port = Number(at('--port'));
+const data = process.env.FAKE_DATA;
+const has = (word) => model.includes(word);
+const dist = at('--path');
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm' };
+
+fs.appendFileSync(path.join(data, 'starts.jsonl'), `${JSON.stringify({ pid: process.pid, model, drafter, argv: args.map((a) => (a.startsWith('/') ? path.basename(a) : a)) })}\n`);
+if (has('flaky')) {
+	const counter = path.join(data, 'flaky.count');
+	const n = (fs.existsSync(counter) ? Number(fs.readFileSync(counter, 'utf8')) : 0) + 1;
+
+	fs.writeFileSync(counter, String(n));
+	if (n > 1) {
+		console.error('llama_model_load: error loading model: failed to open GGUF file');
+		process.exit(1);
+	}
+}
+if (has('exit-arch') || has('exit-mem')) {
+	console.error(has('exit-arch') ? "llama_model_load: error loading model: unknown model architecture: 'qwen9'" : 'ggml_metal_buffer_init: failed to allocate buffer, out of memory');
+	setTimeout(() => process.exit(1), 150);
+} else {
+	const born = Date.now();
+	const loadMs = has('slow') ? 2500 : 300;
+	const ready = () => !has('never') && Date.now() - born >= loadMs;
+	const json = (res, status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+
+	http.createServer((req, res) => {
+		if (req.url === '/health') return ready() ? json(res, 200, { status: 'ok' }) : json(res, 503, { error: { message: 'Loading model', code: 503 } });
+		if (req.url === '/slots') return json(res, 200, [{ id: 0, is_processing: false }]);
+		if (req.method === 'POST' && req.url === '/v1/chat/completions') {
+			req.resume();
+			return has('fail') ? json(res, 500, { error: { message: 'Compute error.' } }) : json(res, 200, { choices: [{ message: { content: 'hi' } }] });
+		}
+		if (dist && req.method === 'GET') {
+			const pathname = new URL(req.url, 'http://x').pathname;
+			const file = path.join(dist, pathname === '/' ? 'index.html' : pathname);
+
+			if (file.startsWith(dist) && fs.existsSync(file) && fs.statSync(file).isFile()) {
+				res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
+				return fs.createReadStream(file).pipe(res);
+			}
+		}
+		return json(res, 404, {});
+	}).listen(port, '127.0.0.1');
+}

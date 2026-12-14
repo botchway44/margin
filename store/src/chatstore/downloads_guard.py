@@ -17,7 +17,7 @@ from . import models_fit, models_protect
 from .downloads_items import MARGIN, Item
 from .models_installed import Entry, Manifest
 
-SWITCH_WORDS = "Margin is changing the model right now. Download a model when it has finished."
+SWITCH_WORDS = "Margin is changing the chat model. Try again when it has finished."  # the same sentence as downloads_api.SWITCH_WORDS (S4)
 UNREADABLE_WORDS = "Margin could not read this Mac's memory, so it cannot tell whether this model fits."
 TOO_BIG_WORDS = "This model needs more memory than this Mac has."
 INSTALLED_WORDS = "That model is already on this Mac. Open it in Models to use it."

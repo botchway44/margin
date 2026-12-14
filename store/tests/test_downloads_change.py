@@ -204,9 +204,21 @@ def test_a_download_does_not_start_while_a_model_change_is_pending(world: World)
     world.run_old_model()
     (world.root / "switch.json").write_text(json.dumps({"state": "pending", "from": {"id": "old-model", "keys": {"MODEL_FILE": "old-model.gguf"}}, "to": {"id": "x", "keys": {"MODEL_FILE": "x.gguf"}}}))
     m = world.manager()
-    with pytest.raises(DownloadBusy, match="changing the model"):
+    with pytest.raises(DownloadBusy, match="changing the chat model"):
         m.start("new-model", None, use=False)
     assert world.hf.requests == []
+
+
+def test_a_pending_change_is_looked_at_before_any_file_lock_is_taken(world: World) -> None:
+    """The in-memory switch flag (S4) and switch.json are both read BEFORE the manager records what is on disk: nothing writes models.json or server.env mid-switch."""
+    world.run_old_model()
+    before = (world.root / "server.env").read_text()
+    m = world.manager()
+    m.switching = lambda: True
+    for call in (lambda: m.start("new-model", None, use=False), lambda: m.start_summary("helper")):
+        with pytest.raises(DownloadBusy, match="changing the chat model"):
+            call()
+    assert not (world.root / "models.json").exists() and (world.root / "server.env").read_text() == before
 
 
 # ---- files that must not be touched ----------------------------------------------------------------------------------------------------
@@ -369,7 +381,7 @@ def test_the_refusals_come_back_as_plain_sentences_with_the_right_status(api: Ap
     world.run_old_model()
     (world.root / "switch.json").write_text(json.dumps({"state": "pending", "from": {"id": "a", "keys": {}}, "to": {"id": "b", "keys": {}}}))
     status, body = api.post("start", {"id": "new-model", "use": False})
-    assert status == 409 and "changing the model" in body["error"]
+    assert status == 409 and "changing the chat model" in body["error"]
 
 
 def test_start_summary_needs_the_token_and_an_id(api: Api) -> None:

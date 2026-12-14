@@ -1,22 +1,25 @@
-"""GET /api/models/catalog: what can be downloaded (models_catalog_routes.py). GET /api/models: what is installed on this Mac and which model is running; POST /api/models/delete (docs/plans/change-model.md 3.9; later slices add the other POSTs).
+"""GET /api/models/catalog: what can be downloaded (models_catalog_routes.py). GET /api/models: what is installed on this Mac and which model is running; POST /api/models/delete (docs/plans/change-model.md 3.9). The switch POSTs are in model_switch_routes.py.
 
-`{active, installed: [entry...], summary, switch}`:
+`{active, installed: [entry...], summary, switch, replying}`:
 - `installed`: the entries of models.json (models_installed.py), each `{id, label, source, files, bytes, verified, drafter?, vision?, band}` (`band`: good, tight or too-big for this Mac's memory, null when it cannot be read; models_fit.py).
 - `active`: `{id, model, drafter, vision, chosen}` for the model run.sh last started (it writes active-model.json just before llama-server), matched by file name; null when
   nothing is recorded yet. The store never infers it from a port. `chosen` is true when server.env's MODEL_FILE names it (the person chose it), false when run.sh found it.
 - `summary`: `{file, present}` for the one global summary model, or null when none is set.
-- `switch`: the pending model change (S4's switch.json), null when there is none. `GET /api/models/catalog` lists what can be downloaded (models_catalog_routes.py).
+- `switch`: null, or `{state: pending|done|rolled-back, from, to, reason, sentence, seen}` of the last model change (model_switch.py).
+- `replying`: true while the chat model is writing a reply (a busy slot); the page says "Switching stops it" before it asks.
 Reading NEVER writes (no migration, no links, no repair): `refresh` runs at store start, and downloads record themselves. No path is returned, only file names.
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 from . import model_env, models_catalog_routes, models_delete, models_fit, models_migrate, models_protect
 from .downloads_api import DownloadManager
 from .firstrun_state import FirstRun, safe_name
+from .model_switch import ModelSwitch
 from .models_installed import Entry, Manifest
 
 
@@ -56,7 +59,7 @@ def _next(data_dir: Path, installed: list[dict[str, object]], server_env: Path) 
     return [{**e, "next": models_protect.uses(models, e, upcoming)} for e in installed]
 
 
-def get(data_dir: Path, parts: list[str], manager: DownloadManager | None = None) -> tuple[int, dict]:
+def get(data_dir: Path, parts: list[str], switch: ModelSwitch | None = None, replying: Callable[[], bool] = lambda: False, manager: DownloadManager | None = None) -> tuple[int, dict]:
     if parts == ["api", "models", "catalog"]:  # what can be downloaded, with its fit and what it brings (models_catalog_routes.py)
         return models_catalog_routes.get(data_dir, manager)
     if parts != ["api", "models"]:
@@ -69,7 +72,8 @@ def get(data_dir: Path, parts: list[str], manager: DownloadManager | None = None
         "active": _active(data_dir, installed, env),
         "installed": _next(data_dir, models_fit.annotate(installed, models_fit.ram_bytes()), env),
         "summary": {"file": summary, "present": (data_dir / "models-summary" / summary).is_file()} if summary and safe_name(summary) else None,
-        "switch": None,
+        "switch": switch.view() if switch is not None else None,
+        "replying": replying(),
     }
 
 

@@ -49,6 +49,9 @@ class DownloadBusy(Exception):
     """A download is already running or paused, or there is nothing to act on; the message is plain words."""
 
 
+SWITCH_WORDS = "Margin is changing the chat model. Try again when it has finished."
+
+
 def _free_space(folder: Path) -> int:
     probe = folder
     while not probe.exists() and probe != probe.parent:
@@ -69,6 +72,7 @@ class DownloadManager:
         self._state = state or FirstRun(models_dir.parent)
         self.server_env = self._state.server_env  # the file MODEL_FILE is written to (models_state.py reads the same one)
         self._lock = threading.Lock()
+        self.switching: Callable[[], bool] = lambda: False  # true while a model switch is pending (server.py): no download starts or links a file then, so none can rewrite server.env mid-switch
         self._thread: threading.Thread | None = None
         self._running = False
         self._current: Item | None = None
@@ -168,8 +172,11 @@ class DownloadManager:
                 raise ValueError("That summary helper is not one of the choices.")
             if helper.role != "summary":
                 raise ValueError("That is a chat model, not the summary helper.")
+        self._refuse_during_switch()
         self._record_what_is_there()
         with self._lock:
+            if self.switching():
+                raise DownloadBusy(SWITCH_WORDS)
             if self._busy() and not self._same_and_paused(chat_id):
                 raise DownloadBusy("A download is already in progress. Pause or cancel it first.")
             if downloads_guard.switch_pending(self._state.data_dir):
@@ -191,6 +198,11 @@ class DownloadManager:
             if not self._running and self._begin(first):  # the answer to this request already says "downloading"
                 self._launch(first)
 
+    def _refuse_during_switch(self) -> None:
+        """A model change is pending: nothing here may take a file lock first (the recording below writes models.json and server.env), so this looks BEFORE it, with no lock held."""
+        if self.switching() or downloads_guard.switch_pending(self._state.data_dir):
+            raise DownloadBusy(SWITCH_WORDS)
+
     def _record_what_is_there(self) -> None:
         """Before a download puts a drafter or vision file into models/: an older install's model and the files beside it are recorded first (models_migrate.py), or the old
         search would take the NEW file for the old model's own. Takes file locks, so it runs before the manager's lock. A failure is logged and the download goes on."""
@@ -204,8 +216,11 @@ class DownloadManager:
         helper = model_catalog.entry(summary_id)
         if helper is None or helper.role != "summary":
             raise ValueError("That is not the summary model.")
+        self._refuse_during_switch()
         self._record_what_is_there()
         with self._lock:
+            if self.switching():
+                raise DownloadBusy(SWITCH_WORDS)
             if self._busy():
                 raise DownloadBusy("A download is already in progress. Pause or cancel it first.")
             if downloads_guard.switch_pending(self._state.data_dir):
@@ -224,6 +239,13 @@ class DownloadManager:
             self._persist()
             if not self._running and self._begin(item):
                 self._launch(item)
+
+    def running(self) -> bool:
+        """True while a file is being fetched or checked (or an item waits for its turn behind one that is). A PAUSED download is not running: it holds only disk space.
+        A model switch waits for this to be False."""
+        with self._lock:
+            states = [i.state for i in self._items.values()]
+            return any(s in RUNNING for s in states) or ("queued" in states and "paused" not in states)
 
     def _busy(self) -> bool:
         """An item still owns the queue. A summary waiting behind a chat model that failed or was cancelled does not: it can never start."""
@@ -364,6 +386,8 @@ class DownloadManager:
     def resume(self, role: str | None = None) -> None:
         """Continue a paused item from the saved parts (a skipped or failed summary can be tried again). Raises DownloadBusy when nothing can resume."""
         with self._lock:
+            if self.switching():
+                raise DownloadBusy(SWITCH_WORDS)
             item = self._pick(role, ("paused", "skipped", "failed") if role == "summary" else ("paused",), active_first=False)
             if item is None:
                 raise DownloadBusy("There is no paused download to continue.")
@@ -422,6 +446,8 @@ class DownloadManager:
     def use_existing_file(self, source: Path) -> str:
         """The person's own .gguf, linked in models/ (firstrun_state.py). Refused while a download is active. Returns the name."""
         with self._lock:
+            if self.switching():
+                raise DownloadBusy(SWITCH_WORDS)
             if self._busy():
                 raise DownloadBusy("A download is already in progress. Pause or cancel it first.")
             models_migrate.migrate(self._state.data_dir, self._state.server_env)  # an older install's drafter is recorded before MODEL_FILE changes

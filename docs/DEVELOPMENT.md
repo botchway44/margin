@@ -45,6 +45,15 @@ Chats that already exist are skipped. They are never overwritten. (You can also 
     PREFS_FILE=<tmp>/prefs.json node desktop/test/prefs.mjs
     STORE_EXTRA_ARGS="--schedule-dir <tmp> --prefs-file <tmp>/prefs.json" node desktop/test/home-model.mjs
 
+## Changing the chat model
+
+The plan is [plans/change-model.md](plans/change-model.md) (3.6). The store decides and remembers, the desktop app restarts the model:
+
+- `store/src/chatstore/model_switch.py` (routes in `model_switch_routes.py`): `POST /api/models/switch {id}` refuses before touching anything (unknown, not verified, already in use, a switch, download or scheduled task running, too big for the memory, no disk room, no way back), saves `switch.json` with the OLD and the NEW values of `MODEL_FILE`, `MTP_FILE` and `MMPROJ_FILE`, then writes the new values in one locked write (`model_env.restore`; a key the new model has no file for is removed). `/switch/commit` runs only after the new model answered; `/switch/rollback {reason}` puts the old values back; `/switch/ack` closes the Home notice. The first three need the page token AND the app's pairing token (`x-bridge-token`): a web page alone cannot start a change. `POST /api/model/health/check` (pairing token) forces a fresh health probe.
+- `desktop/services/model-switch.js` (called by the control panel as the `switch-model` action, and `recover-switch` at start): holds the watchdog for the whole change (`panelBusy`), restarts the model, waits for the NEW model to answer (the store's health check, the model that answers is the one asked for, and the process the app started is still alive). `loading` is never a failure (a 33 GB model takes minutes); `down` for longer than a minute, `failing` twice, an exited process or the 15 minute limit are. Then it commits, or rolls back, restarts the old model and waits for it.
+- The reason is a code from `model_switch.REASONS`, picked from what llama-server wrote to its log during THIS start (`reasonFromLog`); the words are the store's, so a path or a log line never reaches a screen.
+- Tests: `store/tests/test_model_switch.py`; `desktop/test/model-switch.test.js` with a fake llama-server (`desktop/test/support/fake-llama/llama-server`, which does what the NAME of its model file says); `desktop/test/models-switch.mjs` is the real Electron e2e.
+
 ## First-run models and the summary helper
 
 The suggestion rule lives in `desktop/firstrun/choose.js`, with the same rule in `store/src/chatstore/model_catalog.py`; both read `store/src/chatstore/model_catalog.json` (name, file, size and licence of each model).

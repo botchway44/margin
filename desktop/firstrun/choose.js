@@ -58,6 +58,11 @@ function fitBand(entry, ramBytes) {
 	return entry.bytes + CACHE_ALLOWANCE <= TIGHT_SHARE * ramBytes ? 'tight' : 'too-big';
 }
 
+/** The band of a size in bytes (the switch knows the file's bytes, not a catalog entry). */
+function bandOf(sizeBytes, ramBytes) {
+	return fitBand({ bytes: sizeBytes }, ramBytes);
+}
+
 /** True when there is room for what is still to download plus the 2 GB margin, accounting for bytes already downloaded. */
 function hasRoom(entry, freeDiskBytes, alreadyHaveBytes = 0) {
 	return freeDiskBytes >= ((entry.downloadBytes ?? entry.bytes) - alreadyHaveBytes) + MARGIN;
@@ -127,4 +132,4 @@ function choose({ ramBytes, freeDiskBytes, haveBytes = {}, arch } = {}) {
 	};
 }
 
-module.exports = { CATALOG, GB, MARGIN, TIGHT_WORDS, entryById, fits, fitBand, hasRoom, contextFor, wantsSummary, choose };
+module.exports = { CATALOG, GB, MARGIN, TIGHT_WORDS, bandOf, entryById, fits, fitBand, hasRoom, contextFor, wantsSummary, choose };

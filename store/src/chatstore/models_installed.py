@@ -78,6 +78,23 @@ def part(folder: Path, name: str, sha256: str | None = None) -> dict[str, object
     return out
 
 
+def active_model(data_dir: Path, installed: list[Entry]) -> dict[str, object] | None:
+    """`{id, model, drafter, vision}` for the model run.sh last started (active-model.json, matched by file name), or None. Never inferred from a port."""
+    try:
+        raw = json.loads((data_dir / "active-model.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(raw, dict) or not isinstance(raw.get("model"), str):
+        return None
+    name = Path(raw["model"]).name
+    entry = next((e for e in installed if isinstance(e["files"], list) and e["files"][0] == name), None)
+    out: dict[str, object] = {"id": entry["id"] if entry else None, "model": name}
+    for key in ("drafter", "vision"):
+        value = raw.get(key)
+        out[key] = Path(value).name if isinstance(value, str) else None
+    return out
+
+
 class Manifest:
     """models.json of one data folder. Reading never writes; every write takes `models.json.lock` and re-reads inside it, so two writers cannot lose an entry."""
 

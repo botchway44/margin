@@ -242,13 +242,6 @@ try {
 			check('1440: a model that is already installed cannot be started again: the store refuses it in words', await (async () => { const r = await page.evaluate(async ([store]) => { const t = (await (await fetch(`${store}/api/ui-token`)).json()).token; const x = await fetch(`${store}/api/downloads/start`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-margin-ui': t }, body: JSON.stringify({ id: 'small', use: false }) }); return { status: x.status, body: await x.json() }; }, [STORE]); return r.status === 400 && /already on this Mac/.test(r.body.error); })());
 			await escape();
 			await chooserGone();
-			// Use this model: that model's own page opens in the chat window (S4's one question is asked there)
-			const fourth = await openChooser(1440);
-			await fourth.getByTestId('btn-chooseAnother').click();
-			await untilScreen(fourth, ['choose']);
-			await fourth.getByTestId('btn-back').click().catch(() => {});
-			await escape();
-			await chooserGone();
 		}
 
 		// ---------------------------------------------------------------- 1024: large, Cancel asks first and cleans up
@@ -319,7 +312,37 @@ try {
 			check('390: back on Models, the summary row says "Set up" (read from data-summary)', (await page.getByTestId('summary-row').getAttribute('data-summary')) === 'set-up');
 		}
 
+		// ---------------------------------------------------------------- 390: "Use this model" from the ready screen asks S4's one question at once
+		if (width === 390) {
+			const last = await openChooser(390);
+			await last.getByTestId('btn-chooseAnother').click();
+			await untilScreen(last, ['choose']);
+			await last.getByTestId('row-large').click();
+			await untilScreen(last, ['suggest']);
+			await last.getByTestId('btn-start').click();
+			await untilScreen(last, ['change-ready']);
+			await last.getByTestId('btn-useModel').click();
+			check('390: Use this model closes the chooser and opens that model\'s own page in the chat window with ?use=1', await chooserGone() && !!(await wait(async () => ((await hash().catch(() => '')) === '#/models/large?use=1' ? true : null), 30000)));
+			const dialog = page.getByRole('alertdialog');
+			await dialog.waitFor({ timeout: 15000 });
+			check('390: S4\'s own question is asked at once: "Use Gemma 4 26B A4B?" with Switch and Cancel, nothing has changed yet', (await dialog.innerText()).includes('Use Gemma 4 26B A4B?') && (await dialog.getByRole('button', { name: 'Switch' }).count()) === 1 && envNow().startsWith(ENV0) && (await api('/api/models')).active.model === RUNNING);
+			await shot(page, 'use-asked-390');
+			await dialog.getByRole('button', { name: 'Cancel' }).click();
+			await dialog.waitFor({ state: 'detached', timeout: 5000 });
+			check('390: Cancel leaves everything as it was: the page stays, the running model is still the one running', (await page.getByTestId('model-use-button').count()) === 1 && (await api('/api/models')).active.model === RUNNING && !fs.existsSync(path.join(data, 'switch.json')));
+			// the same disabled reasons: the model in use is never asked about
+			await page.evaluate(() => { location.hash = '#/models/running-model?use=1'; });
+			await page.getByTestId('model-use-blocked').waitFor({ timeout: 15000 });
+			await page.waitForTimeout(800);
+			check('390: for the model in use, ?use=1 asks nothing and the page says why', (await page.getByRole('alertdialog').count()) === 0 && (await page.getByTestId('model-use-button').isDisabled()));
+			installedBefore += 1;
+			await page.evaluate(() => { location.hash = '#/models'; });
+			await page.getByTestId('models-page').waitFor({ timeout: 20000 });
+		}
+
 		// every width: what the page lists is what the store lists
+		await page.getByTestId('model-row').first().waitFor({ timeout: 20000 });
+		await page.waitForTimeout(500);
 		const listed = await page.locator('[data-testid=model-row]').count();
 		check(`models@${width}: the list matches the store (${listed} rows, ${(await api('/api/models')).installed.length} installed)`, listed === (await api('/api/models')).installed.length);
 		o = await overflowOf(page);
