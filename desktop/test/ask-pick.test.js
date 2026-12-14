@@ -1,0 +1,237 @@
+'use strict';
+// Pick sections on the live page (docs/plans/pick-on-live-page.md, S4b): the main process side, desktop/browser/ask.js (pickStart, pickNext, pickCommit, pickWhole,
+// pickStop). The layer itself runs in the page's isolated world; here a fake layer answers, so the rules the main process keeps ALONE are pinned:
+//   - the password probe runs at entry, at every pick, and again before a card is made (and fails closed when the page does not answer)
+//   - only a TRUSTED event from the layer counts (a layer event without trusted:true is dropped)
+//   - what reaches the card is capped and typed; the address and title are the TAB's, never what the layer or page says
+//   - a navigation ends the mode; the layer asking to end (3 removals in 10 s) ends it
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const { createAsk } = require('../browser/ask');
+
+function tab({ url = 'https://example.test/report', title = 'Quarterly report' } = {}) {
+	const wc = new EventEmitter();
+
+	wc.getURL = () => url;
+	wc.getTitle = () => title;
+	wc.isFocused = () => false;
+	wc.isDestroyed = () => false;
+	wc.navigate = (to) => { url = to; wc.emit('did-navigate'); };
+
+	return wc;
+}
+
+/** A fake page script (probe) and a fake layer whose events the test queues. */
+function rig({ password = false, probeFails = false, url, title } = {}) {
+	const wc = tab({ url, title });
+	const state = { password, probeFails, layer: [], layerCalls: [], probes: 0 };
+	const script = async (_wc, action) => {
+		if (action !== 'probe') throw new Error(`unexpected ${action}`);
+		state.probes += 1;
+		if (state.probeFails) throw new Error('the page did not answer');
+
+		return { password: state.password };
+	};
+	const pick = async (_wc, action, arg) => {
+		state.layerCalls.push({ action, arg });
+		if (action === 'start') return { ok: true };
+		if (action === 'stop' || action === 'marks') return { ok: true };
+		if (action === 'whole') return state.whole ?? { text: 'Heading\nSome words', cut: false };
+		if (action === 'next') return state.layer.length ? state.layer.shift() : { type: 'idle' };
+
+		throw new Error(`unexpected layer action ${action}`);
+	};
+	const ask = createAsk({ active: () => ({ hidden: false, wc }), onShortcut() {}, onWords() {}, pick, script });
+
+	ask.track(wc);
+
+	return { ask, state, wc };
+}
+
+const block = (over = {}) => ({ kind: 'paragraph', text: 'Total 1,240.00', host: '', locator: { path: '#a > p:nth-of-type(1)', hash: 'abc12345' }, ...over });
+const pickEvent = (over = {}) => ({ type: 'pick', trusted: true, id: 'N-1', add: false, blocks: [block()], heading: 'Report > Totals', ...over });
+
+test('entry: a password page refuses and the layer is never started', async () => {
+	const { ask, state } = rig({ password: true });
+
+	assert.deepEqual(await ask.pickStart(), { ok: false, reason: 'password' });
+	assert.equal(state.layerCalls.length, 0);
+});
+
+test('entry fails closed: a page that does not answer the probe gives no layer', async () => {
+	const { ask, state } = rig({ probeFails: true });
+	const out = await ask.pickStart();
+
+	assert.equal(out.ok, false);
+	assert.equal(state.layerCalls.length, 0);
+});
+
+test('entry refuses an address that is not a web page, and a hidden tab', async () => {
+	assert.deepEqual(await rig({ url: 'file:///etc/passwd' }).ask.pickStart(), { ok: false, reason: 'address' });
+	const wc = tab();
+	const ask = createAsk({ active: () => ({ hidden: true, wc }), onShortcut() {}, onWords() {}, pick: async () => ({ ok: true }), script: async () => ({ password: false }) });
+
+	assert.deepEqual(await ask.pickStart(), { ok: false, reason: 'address' });
+});
+
+test('entry starts the layer with a fresh nonce and the look tokens', async () => {
+	const { ask, state } = rig();
+	const out = await ask.pickStart();
+
+	assert.equal(out.ok, true);
+	assert.match(out.nonce, /^[0-9a-f-]{8,}$/);
+	assert.equal(state.layerCalls[0].action, 'start');
+	assert.equal(state.layerCalls[0].arg.nonce, out.nonce);
+	assert.ok(state.layerCalls[0].arg.look && typeof state.layerCalls[0].arg.look.mark === 'string');
+});
+
+test('a pick is probed again; on a password page the mode ends and no words are returned', async () => {
+	const { ask, state } = rig();
+
+	await ask.pickStart();
+	state.layer.push(pickEvent({ blocks: [block({ text: 'secret words' })] }));
+	state.password = true; // a password box appeared since entry
+	const out = await ask.pickNext();
+
+	assert.equal(out.type, 'password');
+	assert.ok(!JSON.stringify(out).includes('secret'));
+	assert.ok(state.layerCalls.some((c) => c.action === 'stop'), 'the layer was not removed');
+});
+
+test('a pick gives a short preview and its kind, never the whole text, until it is committed', async () => {
+	const { ask, state } = rig();
+
+	await ask.pickStart();
+	state.layer.push(pickEvent({ blocks: [block({ text: 'x'.repeat(900) })] }));
+	const out = await ask.pickNext();
+
+	assert.equal(out.type, 'pending');
+	assert.equal(out.id, 'N-1');
+	assert.equal(out.kind, 'paragraph');
+	assert.ok(out.preview.length <= 160);
+	assert.ok(!('blocks' in out) && !('text' in out));
+});
+
+test('an event the layer did not mark trusted is dropped', async () => {
+	const { ask, state } = rig();
+
+	await ask.pickStart();
+	state.layer.push(pickEvent({ trusted: false }), { type: 'exit', trusted: false });
+	assert.deepEqual(await ask.pickNext(), { type: 'idle' });
+	assert.deepEqual(await ask.pickNext(), { type: 'idle' });
+	assert.ok(!state.layerCalls.some((c) => c.action === 'stop'));
+});
+
+test('commit: the card words come from the picked blocks, one per line; title and address are the tab own, not the layer', async () => {
+	const { ask, state } = rig({ title: 'Quarterly report' });
+
+	await ask.pickStart();
+	state.layer.push(pickEvent({ title: 'EVIL', url: 'https://evil.test/', blocks: [block({ text: 'First' }), block({ text: 'Second', locator: { path: 'p', hash: 'dd' } })] }));
+	await ask.pickNext();
+	const out = await ask.pickCommit({ id: 'N-1' });
+
+	assert.deepEqual({ ok: out.ok, text: out.text, heading: out.heading, title: out.title, url: out.url }, { ok: true, text: 'First\nSecond', heading: 'Report > Totals', title: 'Quarterly report', url: 'https://example.test/report' });
+});
+
+test('commit probes again: a password box that appeared since the pick gives nothing', async () => {
+	const { ask, state } = rig();
+
+	await ask.pickStart();
+	state.layer.push(pickEvent({ blocks: [block({ text: 'secret words' })] }));
+	await ask.pickNext();
+	state.password = true;
+	const out = await ask.pickCommit({ id: 'N-1' });
+
+	assert.deepEqual(out, { ok: false, reason: 'password' });
+});
+
+test('commit refuses an unknown pick, and a page that moved since the pick', async () => {
+	const { ask, state, wc } = rig();
+
+	await ask.pickStart();
+	assert.equal((await ask.pickCommit({ id: 'nope' })).ok, false);
+	state.layer.push(pickEvent());
+	await ask.pickNext();
+	wc.navigate('https://example.test/other');
+	assert.deepEqual(await ask.pickCommit({ id: 'N-1' }), { ok: false, reason: 'changed' });
+});
+
+test('what the layer sends is capped and typed: bad kinds, non-strings and a 20,000-character block cannot get through', async () => {
+	const { ask, state } = rig();
+
+	await ask.pickStart();
+	state.layer.push(pickEvent({ blocks: [block({ kind: '<script>', text: 'a' }), block({ text: 5 }), block({ text: 'y'.repeat(20000) }), ...Array.from({ length: 40 }, () => block({ text: 'z' }))] }));
+	await ask.pickNext();
+	const out = await ask.pickCommit({ id: 'N-1' });
+
+	assert.equal(out.ok, true);
+	assert.ok(Array.from(out.text).length <= 4000);
+	assert.equal(out.cut, true);
+	assert.ok(!out.text.includes('<script>'));
+});
+
+test('a navigation ends the mode, and the pending picks are forgotten', async () => {
+	const { ask, state, wc } = rig();
+
+	await ask.pickStart();
+	state.layer.push(pickEvent());
+	await ask.pickNext();
+	wc.navigate('https://example.test/next');
+	assert.deepEqual(await ask.pickNext(), { type: 'ended', why: 'navigated' });
+	assert.equal((await ask.pickCommit({ id: 'N-1' })).ok, false);
+});
+
+test('the layer ending itself (3 removals in 10 s) ends the mode and says why', async () => {
+	const { ask, state } = rig();
+
+	await ask.pickStart();
+	state.layer.push({ type: 'ended', trusted: true, why: 'removed' });
+	assert.deepEqual(await ask.pickNext(), { type: 'ended', why: 'removed' });
+});
+
+test('a bubble and a changed block are passed on by id only', async () => {
+	const { ask, state } = rig();
+
+	await ask.pickStart();
+	state.layer.push({ type: 'bubble', trusted: true, id: 'N-1', extra: 'ignored' }, { type: 'changed', trusted: true, id: 'N-1', text: 'ignored' });
+	assert.deepEqual(await ask.pickNext(), { type: 'bubble', id: 'N-1' });
+	assert.deepEqual(await ask.pickNext(), { type: 'changed', id: 'N-1' });
+});
+
+test('marks go to the layer as ids, numbers and the hot id only', async () => {
+	const { ask, state } = rig();
+
+	await ask.pickStart();
+	await ask.pickMarks({ marks: [{ id: 'N-1', n: 1, evil: '<b>' }], hot: 'N-1' });
+	const call = state.layerCalls.find((c) => c.action === 'marks');
+
+	assert.deepEqual(call.arg, { marks: [{ id: 'N-1', n: 1 }], hot: 'N-1' });
+});
+
+test('whole page: a text answer with the tab identity; a password page gives nothing; a page that moved gives nothing', async () => {
+	const ok = rig();
+	const out = await ok.ask.pickWhole();
+
+	assert.deepEqual({ ok: out.ok, text: out.text, cut: out.cut, title: out.title, url: out.url }, { ok: true, text: 'Heading\nSome words', cut: false, title: 'Quarterly report', url: 'https://example.test/report' });
+	const locked = rig({ password: true });
+
+	assert.deepEqual(await locked.ask.pickWhole(), { ok: false, reason: 'password' });
+	assert.ok(!locked.state.layerCalls.some((c) => c.action === 'whole'));
+	const moved = rig();
+
+	moved.state.whole = { text: 'words', cut: false };
+	const pick = moved.ask.pickWhole();
+
+	moved.wc.navigate('https://example.test/else');
+	assert.deepEqual(await pick, { ok: false, reason: 'changed' });
+});
+
+test('stop removes the layer and forgets the picks', async () => {
+	const { ask, state } = rig();
+
+	await ask.pickStart();
+	await ask.pickStop();
+	assert.ok(state.layerCalls.some((c) => c.action === 'stop'));
+	assert.equal((await ask.pickCommit({ id: 'N-1' })).ok, false);
+});
