@@ -1,5 +1,5 @@
 /** A PDF (a file in Margin, or one attached to a chat) as a Mark up surface (docs/plans/annotate.md 5.2). One page is rendered at a time. */
-import { type Surface, type Loaded, type PagedSource } from '#lib/stores/annotate.svelte.ts';
+import { type Loaded, type PagedSource,type Surface } from '#lib/stores/annotate.svelte.ts';
 import { type Mark } from '#lib/utils/annotate/model.ts';
 import { type PdfTextItem, textUnderMark } from '#lib/utils/annotate/pdf-page.ts';
 import { cappedPdfScale, pdfDpiToScale } from '#lib/utils/pdf-dpi.ts';
@@ -18,8 +18,9 @@ export async function bytesFromUrl(url: string): Promise<ArrayBuffer> {
 export async function openPdf(bytes: ArrayBuffer, dpi: number): Promise<PagedSource> {
 	const pdfjs = await loadPdfjs();
 	const doc = await pdfjs.getDocument(hardenedPdfOptions(bytes)).promise;
-	let closed = false;
 	const texts = new Map<number, Promise<{ items: PdfTextItem[]; width: number; height: number }>>();
+
+	let closed = false;
 
 	const text = (n: number) => {
 		let found = texts.get(n);
@@ -96,17 +97,18 @@ export interface PdfSurfaceInput {
 
 export function pdfSurface(input: PdfSurfaceInput): Surface {
 	let opened: Promise<PagedSource> | undefined;
+
 	const open = () => (opened ??= input.bytes().then((b) => openPdf(b, input.dpi)));
 
 	return {
-		key: `pdf:${input.key}`,
-		kind: 'pdf',
 		close: () => {
 			const was = opened;
 
 			opened = undefined;
 			void was?.then((s) => s.close?.()).catch(() => undefined);
 		},
+		key: `pdf:${input.key}`,
+		kind: 'pdf',
 		kindLabel: input.kindLabel,
 		load: async () => (await open()).render(input.startPage ?? 1),
 		openPages: open,

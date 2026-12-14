@@ -1,15 +1,15 @@
 // The side panel's PDF viewer in a real browser (review of #663): a page with a flood of text runs gets no text layer, and a drawing is never dropped
 // while the page is being drawn again.
 import '../../src/app.css';
+import { flood } from './components/pdf-flood.ts';
 import PdfViewer from '#lib/components/app/side-panel/PdfViewer.svelte';
 import { ASK_PDF } from '#lib/constants/ask-pdf.constants.ts';
 import { askStore } from '#lib/stores/ask.svelte.ts';
 import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 import * as pdfjs from 'pdfjs-dist';
-import { describe, expect, it, vi } from 'vitest';
 import { tick } from 'svelte';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { flood } from './components/pdf-flood.ts';
 
 const ask = { dpi: 150, name: 'flood.pdf', path: '/work/flood.pdf' };
 

@@ -1,8 +1,8 @@
 // pdf.js loads on first use, with its worker as a file of its own: extracting a PDF's text
 // and drawing its pages go through that load.
+import { blankPdf } from './components/pdf-blank.ts';
 import { convertPDFToImage, convertPDFToText, loadPdfjs } from '#lib/utils/pdf-processing.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { blankPdf } from './components/pdf-blank.ts';
 
 /** A one-page PDF that shows `text`, with a correct cross-reference table. */
 function pdfWithText(text: string): File {

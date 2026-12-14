@@ -32,7 +32,6 @@ function wordEdge(point: { node: Node; offset: number }, toward: 'start' | 'end'
 }
 
 const CELL = 'td,th';
-
 const cellOf = (node: Node): Element | null => (node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement)?.closest(CELL) ?? null;
 
 /**
@@ -85,7 +84,6 @@ export function wordsUnder(box: AskBox, region: PanelRegion, shield: HTMLElement
 
 		const first = wordEdge(from, 'start');
 		const last = wordEdge(to, 'end');
-
 		const cells = cellsUnder(first.node, last.node, screen, selection, doc);
 
 		if (cells) return cells;

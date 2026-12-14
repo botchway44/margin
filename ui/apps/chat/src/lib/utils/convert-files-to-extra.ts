@@ -154,6 +154,7 @@ export async function parseFilesToMessageExtras(
 					// Process PDF as images (only for vision models)
 					try {
 						let capped = '';
+
 						const images = await convertPDFToImage(file.file, clampPdfDpi(currentConfig.pdfDpi), {
 							onCapped: (total, shown) => (capped = ` ${pdfPagesCappedSentence(total, shown)}`)
 						});

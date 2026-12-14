@@ -1,8 +1,8 @@
-import { openPdf } from '#lib/utils/annotate/pdf-surface.ts';
-import type { Mark } from '#lib/utils/annotate/model.ts';
-import { describe, expect, it } from 'vitest';
-import { blankPdf } from './components/pdf-blank.ts';
 import pdfUrl from '../stories/fixtures/assets/example.pdf?url';
+import { blankPdf } from './components/pdf-blank.ts';
+import type { Mark } from '#lib/utils/annotate/model.ts';
+import { openPdf } from '#lib/utils/annotate/pdf-surface.ts';
+import { describe, expect, it } from 'vitest';
 
 const titleBox = (page: number): Mark => ({
 	a: { x: 220 / 612, y: 1 - 690 / 792 },

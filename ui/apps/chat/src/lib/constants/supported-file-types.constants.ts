@@ -78,10 +78,10 @@ export const IMAGE_FILE_TYPES = {
 export const PDF_RENDERING = {
 	DEFAULT_DPI: 108,
 	MAX_DPI: 600,
-	/** A page picture is never more than this many pixels (a huge MediaBox at a high DPI is scaled down to fit). */
-	MAX_IMAGE_PIXELS: 36_000_000,
 	/** A PDF sent as images renders at most this many pages, one at a time. */
 	MAX_IMAGE_PAGES: 50,
+	/** A page picture is never more than this many pixels (a huge MediaBox at a high DPI is scaled down to fit). */
+	MAX_IMAGE_PIXELS: 36_000_000,
 	MIN_DPI: 72,
 	POINTS_PER_INCH: 72
 } as const;

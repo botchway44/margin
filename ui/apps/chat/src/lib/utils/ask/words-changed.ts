@@ -4,9 +4,7 @@
  * A change counts when it happens inside a part, or adds or removes a part (or something holding one).
  */
 const PART = '[data-ask-part]';
-
 const elementOf = (node: Node | null): Element | null => (node === null ? null : node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement);
-
 const holdsPart = (node: Node): boolean => node.nodeType === Node.ELEMENT_NODE && ((node as Element).matches(PART) || (node as Element).querySelector(PART) !== null);
 
 export function touchesWords(records: readonly MutationRecord[]): boolean {
