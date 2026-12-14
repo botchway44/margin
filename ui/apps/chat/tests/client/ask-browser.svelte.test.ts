@@ -181,7 +181,7 @@ describe('An area of the page', () => {
 
 		expect(calls.find((c) => c.action === 'markupCapture')?.args).toMatchObject({ fullPage: true });
 		expect(byId('ask-tool-select')!.getAttribute('aria-pressed')).toBe('true');
-		expect(byId('ask-picture-whole')!.textContent).toMatch(/whole page/i);
+		expect(document.querySelector('[data-tip="ask-picture-whole"]')!.textContent).toMatch(/whole page/i);
 	});
 
 	it('Ask about this whole page asks the page for ALL its words and makes a page card with a picture', async () => {

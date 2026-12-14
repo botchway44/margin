@@ -44,6 +44,8 @@
 		onadd: () => void;
 		/** Add to chat with no marks: the whole picture */
 		onwhole?: () => void;
+		/** the test id of Done (the X) */
+		donetestid?: string;
 		/** Done (the X): by default the same as Select */
 		ondone?: () => void;
 		/** where it floats: `sticky` sits at the bottom of what scrolls with the picture (a picture, a page); `fixed` at the bottom of a surface that does not scroll; `strip` sits in a slim strip of its own under the surface (the live browser's still) */
@@ -52,7 +54,7 @@
 		hidden?: boolean;
 	}
 
-	let { area = true, draw = true, float = 'sticky', hidden = false, ink, onadd, ondone, ontool, onwhole, ready, selectHint = 'Look at it and scroll as usual', wholeLabel }: Props = $props();
+	let { area = true, draw = true, float = 'sticky', hidden = false, donetestid = 'ask-done', ink, onadd, ondone, ontool, onwhole, ready, selectHint = 'Look at it and scroll as usual', wholeLabel }: Props = $props();
 
 	type Menu = 'colour' | 'shape' | 'style' | 'width';
 
@@ -296,7 +298,7 @@
 			{/if}
 
 			{#if draw}
-				<AskPillButton label="Done" sub="Stop marking and go back to Select" onclick={() => (ondone ? ondone() : pick('select'))} testid="ask-done" tabindex={-1}>
+				<AskPillButton label="Done" sub="Stop marking and go back to Select" onclick={() => (ondone ? ondone() : pick('select'))} testid={donetestid} tabindex={-1}>
 					<XIcon aria-hidden="true" size={18} />
 				</AskPillButton>
 			{/if}

@@ -223,6 +223,7 @@
 
 	{#if phase === 'ready' && pill === 'strip'}
 		<AskPill
+			donetestid="ask-browser-done"
 			float="strip"
 			{ink}
 			onadd={() => void addMarks()}

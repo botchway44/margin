@@ -297,7 +297,7 @@
 
 	/** Escape with nothing in progress leaves the tool; with a card's detail open it is the detail's Escape and is left to it */
 	function leave(event: KeyboardEvent) {
-		if (askStore.opened) return;
+		if (askStore.opened || document.querySelector('[data-testid="ask-detail"]')) return;
 
 		event.preventDefault();
 		event.stopPropagation();
