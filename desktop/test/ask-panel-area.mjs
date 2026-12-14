@@ -224,9 +224,11 @@ try {
 		const sl = await region().boundingBox();
 		const ssrc = await page.getByTestId('ask-panel-img').evaluate((i) => i.src);
 		await page.getByTestId('ask-panel-still').evaluate((el) => { el.style.visibility = 'hidden'; });
+		await page.getByTestId('ask-pill-dock').evaluate((el) => { el.style.visibility = 'hidden'; });
 		const sd = await compare(ssrc, { x: sl.x, y: sl.y, width: sl.width, height: sl.height });
 		const so = await compare(ssrc, { x: sl.x, y: sl.y + 36, width: sl.width, height: sl.height - 36 });
 		await page.getByTestId('ask-panel-still').evaluate((el) => { el.style.visibility = ''; });
+		await page.getByTestId('ask-pill-dock').evaluate((el) => { el.style.visibility = ''; });
 		check(`stale frame: the still is the panel as it is now, not the stale first picture (difference ${sd.toFixed(1)}, against a region 36px lower ${so.toFixed(1)})`, sd < 5 && sd < so * 0.5);
 		await page.getByTestId('ask-tool-select').click();
 	}

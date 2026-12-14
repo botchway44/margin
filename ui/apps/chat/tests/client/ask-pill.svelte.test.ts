@@ -86,6 +86,19 @@ describe('the pill', () => {
 		expect(select.height).toBe(side);
 	});
 
+	it('its dark body holds every button, in the sticky dock too', async () => {
+		render(AskPillHarness, { log: fresh(), room: 700 });
+		await frame();
+		const body = (q('ask-pill') as HTMLElement).getBoundingClientRect();
+
+		for (const b of q('ask-pill')?.querySelectorAll('button[data-testid]') ?? []) {
+			const r = b.getBoundingClientRect();
+
+			expect(r.top).toBeGreaterThanOrEqual(body.top - 0.5);
+			expect(r.bottom).toBeLessThanOrEqual(body.bottom + 0.5);
+		}
+	});
+
 	it('the tool in use is pressed, and choosing another moves it', async () => {
 		const ink = new AskInk();
 

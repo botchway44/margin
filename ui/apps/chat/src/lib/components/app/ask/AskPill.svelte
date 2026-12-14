@@ -77,8 +77,11 @@
 
 	let menu = $state<Menu | null>(null);
 	let room = $state(0);
+	let tall = $state(0);
 	let bar = $state<HTMLElement>();
 	const compact = $derived(room > 0 && room < NARROW);
+	/** a pill that wraps into rows would cover a small picture: it then sits in the flow under it (as a slim strip) instead of floating over it */
+	const inFlow = $derived(float === 'strip' || (float === 'sticky' && tall > 56));
 	const shapeNow = $derived(SHAPES.find((s) => s.id === ink.shape) ?? SHAPES[2]);
 	const ShapeIcon = $derived(shapeNow.Icon);
 	const shapeOn = $derived(isShapeTool(ink.tool) || ink.tool === 'step');
@@ -179,6 +182,23 @@
 			if (!el || !dock) return;
 
 			el.style.translate = '0px';
+			el.style.top = '';
+			el.style.bottom = '';
+			el.style.marginTop = '';
+			el.style.marginBottom = '';
+
+			// no room above inside what clips it (a short panel): the menu opens below the pill instead
+			let clip: HTMLElement | null = dock.parentElement;
+
+			while (clip && !/(auto|scroll|hidden|clip)/.test(getComputedStyle(clip).overflowY)) clip = clip.parentElement;
+
+			if (clip && el.getBoundingClientRect().top < clip.getBoundingClientRect().top) {
+				el.style.bottom = 'auto';
+				el.style.top = '100%';
+				el.style.marginBottom = '0';
+				el.style.marginTop = '0.5rem';
+			}
+
 			const m = el.getBoundingClientRect();
 			const d = dock.getBoundingClientRect();
 			const shift = m.left < d.left ? d.left - m.left : m.right > d.right ? d.right - m.right : 0;
@@ -196,11 +216,12 @@
 	const ROW = 'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-body-sm outline-none hover:bg-(--ask-pill-hover) focus-visible:ring-2 focus-visible:ring-white/70 max-lg:min-h-11';
 </script>
 
-<div class="pointer-events-none z-20 flex w-full justify-center px-2 {float === 'sticky' ? 'sticky bottom-3 h-0' : float === 'strip' ? 'relative shrink-0 py-1.5' : 'absolute inset-x-0 bottom-3'} {hidden ? 'invisible' : ''}" data-testid="ask-pill-dock">
+<div class="pointer-events-none z-20 flex w-full items-start justify-center px-2 {inFlow ? 'relative shrink-0 py-1.5' : float === 'sticky' ? 'sticky bottom-3 h-0' : 'absolute inset-x-0 bottom-3'} {hidden ? 'invisible' : ''}" data-testid="ask-pill-dock">
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div
+		bind:clientHeight={tall}
 		bind:clientWidth={room}
-		class="pointer-events-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-0.5 rounded-[1.375rem] border border-(--ask-pill-edge) bg-(--ask-pill-bg) p-1 shadow-(--elevation-raised) {float === 'sticky' ? '-translate-y-full' : ''}"
+		class="pointer-events-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-0.5 rounded-[1.375rem] border border-(--ask-pill-edge) bg-(--ask-pill-bg) p-1 shadow-(--elevation-raised) {float === 'sticky' && !inFlow ? '-translate-y-full' : ''}"
 		data-testid="ask-pill"
 	>
 		<div bind:this={bar} aria-label="Marking tools" class="contents" onkeydown={keydown} role="toolbar" tabindex="-1">

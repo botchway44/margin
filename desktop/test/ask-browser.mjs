@@ -296,7 +296,7 @@ try {
 		await page.waitForFunction(() => { const i = document.querySelector('[data-testid=ask-picture-img]'); return i && i.naturalWidth > 0; }, null, { timeout: 10000 });
 		const dims = await panel.getByTestId('ask-picture-img').evaluate((img) => ({ w: img.naturalWidth, h: img.naturalHeight }));
 		const view = await pageEval('({ w: innerWidth, h: innerHeight })');
-		check(`${width}: This whole page gives a picture far taller than the screen (${dims.w}x${dims.h}, screen ${view.w}x${view.h}), opening on Select, with a button that says whole page`, dims.h > view.h * 2 && dims.w >= view.w && (await panel.getByTestId('ask-tool-select').getAttribute('aria-pressed')) === 'true' && /whole page/i.test(await panel.getByTestId('ask-picture-whole').innerText()));
+		check(`${width}: This whole page gives a picture far taller than the screen (${dims.w}x${dims.h}, screen ${view.w}x${view.h}), opening on Select, with a button that says whole page`, dims.h > view.h * 2 && dims.w >= view.w && (await panel.getByTestId('ask-tool-select').getAttribute('aria-pressed')) === 'true' && /whole page/i.test(await panel.locator('[data-tip=ask-picture-whole]').evaluate((e) => e.textContent)));
 		await panel.getByTestId('ask-picture-whole').click();
 		await waitCards(nCards + 2);
 		await commentOn('read the whole page');

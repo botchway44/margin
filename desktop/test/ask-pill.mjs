@@ -240,35 +240,40 @@ try {
 		const box = await pillBox();
 		const imgBox = await page.getByTestId('ask-picture-img').boundingBox();
 		check(`${width}: the pill is inside the side panel (pill ${Math.round(box.x)}..${Math.round(box.x + box.width)}, panel ${Math.round(panelBox.x)}..${Math.round(panelBox.x + panelBox.width)}), centred, and never wider than it`, box.x >= panelBox.x - 0.5 && box.x + box.width <= panelBox.x + panelBox.width + 0.5 && Math.abs(box.x + box.width / 2 - (panelBox.x + panelBox.width / 2)) < 24);
-		check(`${width}: it floats near the bottom of the picture, over it and not over the chat (pill bottom ${Math.round(box.y + box.height)}, picture bottom ${Math.round(imgBox.y + imgBox.height)}, panel bottom ${Math.round(panelBox.y + panelBox.height)})`, box.y + box.height <= panelBox.y + panelBox.height + 0.5 && box.y >= panelBox.y && box.y + box.height <= imgBox.y + imgBox.height + 16);
+		check(`${width}: it sits at the bottom of the picture, never over the chat: floating over the picture's foot, or (when it wraps into rows) in a strip directly under it (pill ${Math.round(box.y)}..${Math.round(box.y + box.height)}, picture ${Math.round(imgBox.y)}..${Math.round(imgBox.y + imgBox.height)}, panel bottom ${Math.round(panelBox.y + panelBox.height)})`, box.y + box.height <= panelBox.y + panelBox.height + 0.5 && box.y >= panelBox.y && ((box.y > imgBox.y && box.y + box.height <= imgBox.y + imgBox.height + 16) || (box.y >= imgBox.y + imgBox.height - 1 && box.y - (imgBox.y + imgBox.height) < 40)));
 		const names = await page.getByTestId('ask-pill').locator('button[data-testid]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
 		check(`${width}: buttons in order, each with a name (${names.join(' | ')})`, names.join('|') === 'Select element|Area|Pen|Shapes: Rectangle|Text note|Ink color|Line width|Undo|Redo|Delete|Add to chat|Done' || names.join('|') === 'Select element|Area|Pen|Shapes: Rectangle|Text note|Ink and line width|Undo|Redo|Delete|Add to chat|Done');
+		check(`${width}: the pill's dark body holds every button (no button hangs out of it)`, await page.getByTestId('ask-pill').evaluate((el) => { const r = el.getBoundingClientRect(); return [...el.querySelectorAll('button[data-testid]')].every((b) => { const q = b.getBoundingClientRect(); return q.top >= r.top - 0.5 && q.bottom <= r.bottom + 0.5 && q.left >= r.left - 0.5 && q.right <= r.right + 0.5; }); }));
 		check(`${width}: it is dark and rounded`, await page.getByTestId('ask-pill').evaluate((el) => { const s = getComputedStyle(el); return s.backgroundColor === 'rgb(21, 21, 23)' && parseFloat(s.borderTopLeftRadius) >= 16; }));
 		const sizes = await page.getByTestId('ask-pill').locator('button[data-testid]').evaluateAll((els) => els.map((e) => Math.round(Math.min(e.getBoundingClientRect().width, e.getBoundingClientRect().height))));
 		check(`${width}: buttons are ${touch ? 'at least 44' : '36'} px (${sizes.join(',')})`, touch ? sizes.every((s) => s >= 44) : sizes.every((s) => s >= 36 && s <= 38));
 		check(`${width}: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
 		check(`${width}: with Select nothing takes the pointer or the touch (no layer)`, (await page.getByTestId('ask-layer').count()) === 0);
+		if (width === 1440) await page.waitForTimeout(700);
 		if (width === 1440) await page.screenshot({ path: path.join(SHOTS, 'ask-pill-1440-pill.png'), clip: { x: panelBox.x, y: panelBox.y, width: panelBox.width, height: panelBox.height } });
 
 		// ---- the three menus, one at a time, above the pill
 		await press('ask-tool-shape');
 		const menu = await page.getByTestId('ask-shape-menu').boundingBox();
 		const shapeBtn = await page.getByTestId('ask-tool-shape').boundingBox();
-		check(`${width}: Shapes opens a menu ABOVE the pill with Line, Arrow, Rectangle, Ellipse, Step (rectangle checked)`, menu.y + menu.height <= shapeBtn.y + 0.5 && (await page.getByTestId('ask-shape-menu').locator('[role=menuitemradio]').allInnerTexts()).map((t) => t.trim()).join() === 'Line,Arrow,Rectangle,Ellipse,Step');
+		check(`${width}: Shapes opens a menu above the pill (below it only when a short panel has no room above) with Line, Arrow, Rectangle, Ellipse, Step (rectangle checked)`, (menu.y + menu.height <= shapeBtn.y + 0.5 || (width <= 768 && menu.y >= shapeBtn.y + shapeBtn.height - 0.5)) && (await page.getByTestId('ask-shape-menu').locator('[role=menuitemradio]').allInnerTexts()).map((t) => t.trim()).join() === 'Line,Arrow,Rectangle,Ellipse,Step');
 		check(`${width}: the menu stays inside the panel`, menu.x >= panelBox.x - 0.5 && menu.x + menu.width <= panelBox.x + panelBox.width + 0.5);
+		if (width === 1440) await page.waitForTimeout(700);
 		if (width === 1440) await page.screenshot({ path: path.join(SHOTS, 'ask-pill-1440-shapes.png'), clip: { x: panelBox.x, y: panelBox.y, width: panelBox.width, height: panelBox.height } });
 		await page.keyboard.press('Escape');
 		check(`${width}: Escape closes the menu (and the tool is still Select)`, (await page.getByTestId('ask-shape-menu').count()) === 0 && (await page.getByTestId('ask-tool-select').getAttribute('aria-pressed')) === 'true');
 		const inkId = (await page.getByTestId('ask-ink').count()) ? 'ask-ink' : 'ask-style';
 		await press(inkId);
 		check(`${width}: the ink menu has six colours, and opening it closed nothing else open`, (await page.locator('[data-testid^=ask-ink-][role=radio]').count()) === 6 && (await page.getByTestId('ask-shape-menu').count()) === 0);
+		if (width === 1440) await page.waitForTimeout(700);
 		if (width === 1440) await page.screenshot({ path: path.join(SHOTS, 'ask-pill-1440-ink.png'), clip: { x: panelBox.x, y: panelBox.y, width: panelBox.width, height: panelBox.height } });
 		await page.keyboard.press('Escape');
 		check(`${width}: Escape closes the ink menu`, (await page.getByTestId('ask-ink-menu').count()) + (await page.getByTestId('ask-style-menu').count()) === 0);
 		if (inkId === 'ask-ink') {
 			await press('ask-width');
 			check(`${width}: the width menu has Thin, Medium, Thick`, (await page.getByTestId('ask-width-menu').locator('[role=radio]').allInnerTexts()).map((t) => t.trim()).join() === 'Thin,Medium,Thick');
-			if (width === 1440) await page.screenshot({ path: path.join(SHOTS, 'ask-pill-1440-width.png'), clip: { x: panelBox.x, y: panelBox.y, width: panelBox.width, height: panelBox.height } });
+			if (width === 1440) await page.waitForTimeout(700);
+		if (width === 1440) await page.screenshot({ path: path.join(SHOTS, 'ask-pill-1440-width.png'), clip: { x: panelBox.x, y: panelBox.y, width: panelBox.width, height: panelBox.height } });
 			await page.keyboard.press('Escape');
 		}
 
@@ -294,7 +299,7 @@ try {
 		check(`${width}: Step puts 1 and 2 (${st.shapes.join()}; digits ${await page.locator('[data-testid=ask-shapes] text').evaluateAll((els) => els.map((e) => e.textContent))})`, st.shapes.join() === 'box,step,step' && (await page.locator('[data-testid=ask-shapes] text').evaluateAll((els) => els.map((e) => e.textContent))).join() === '1,2');
 
 		await press('ask-tool-text');
-		await page.mouse.click(f.x + f.width * 0.55, f.y + f.height * 0.7);
+		await page.mouse.click(f.x + f.width * 0.55, f.y + f.height * 0.6);
 		await page.getByTestId('ask-text-input').waitFor({ timeout: 3000 });
 		await page.keyboard.type('door here');
 		await page.keyboard.press('Enter');
@@ -304,7 +309,7 @@ try {
 		await press(inkId);
 		await press('ask-ink-0');
 		await press('ask-tool-draw');
-		await stroke([[0.1, 0.8], [0.3, 0.9], [0.5, 0.82]]);
+		await stroke([[0.1, 0.6], [0.3, 0.72], [0.5, 0.62]]);
 		st = await marksOnStage();
 		check(`${width}: Pen makes a freehand stroke (strokes ${st.strokes})`, st.strokes === 1);
 
@@ -332,6 +337,7 @@ try {
 		await page.mouse.up();
 		const wide = await page.locator('[data-testid=ask-shapes] [data-mark-kind=box]').boundingBox();
 		check(`${width}: the east handle widens it (${Math.round(wide.width - after.width)}px wider, left edge fixed)`, wide.width - after.width > 25 && Math.abs(wide.x - after.x) < 2);
+		if (width === 1440) await page.waitForTimeout(700);
 		if (width === 1440) await page.screenshot({ path: path.join(SHOTS, 'ask-pill-1440-marks.png'), clip: { x: panelBox.x, y: panelBox.y, width: panelBox.width, height: panelBox.height } });
 
 		await press('ask-bin');
