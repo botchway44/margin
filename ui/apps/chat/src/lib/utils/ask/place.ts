@@ -48,6 +48,13 @@ export function nearestHeading(text: string, line: number): string | undefined {
 	return undefined;
 }
 
+/** The nearest heading at or above paragraph `n` of a Word file, clipped; undefined when none lies above. */
+function docxHeading(headings: readonly { at: number; text: string }[] | undefined, n: number): string | undefined {
+	const above = (headings ?? []).filter((h) => h.at <= n).at(-1);
+
+	return above ? sanitizePinText(above.text, ASK_LIMITS.MAX_HEADING) || undefined : undefined;
+}
+
 /** The selected thing for words a person selected in a part (the quote is cut at its cap, and `cut` says so). */
 export function itemFromRange(range: AskRange, id: string): AskItem {
 	const lines = linesOf(range.text, range.start, range.end);
@@ -56,8 +63,16 @@ export function itemFromRange(range: AskRange, id: string): AskItem {
 	const cut = cpLength(range.quoted) > ASK_LIMITS.MAX_QUOTE;
 	const title = cpSlice(sanitizePinText(range.title, ASK_LIMITS.MAX_TITLE), ASK_LIMITS.MAX_TITLE);
 
+	// a Word file's text is one paragraph to a line: its place is paragraphs (it has no pages we can trust) and the heading above them
+	const docxHead = range.from === 'docx' ? docxHeading(range.headings, lines[0]) : undefined;
+
 	// a PDF page's text layer is a page, not lines: the place is the page and the offsets that put the marker back
-	const at: AskItem['at'] = range.page !== undefined ? { end: range.end, page: range.page, start: range.start } : { end: range.end, ...(heading ? { heading } : {}), lines, start: range.start };
+	const at: AskItem['at'] =
+		range.from === 'docx'
+			? { end: range.end, ...(docxHead ? { heading: docxHead } : {}), paragraphs: lines, start: range.start }
+			: range.page !== undefined
+				? { end: range.end, page: range.page, start: range.start }
+				: { end: range.end, ...(heading ? { heading } : {}), lines, start: range.start };
 
 	return {
 		at,
@@ -76,14 +91,15 @@ export function itemFromRange(range: AskRange, id: string): AskItem {
 	};
 }
 
-/** The whole text file as one thing: its words up to the quote cap (`cut` when longer), every line. */
+/** The whole text file (or Word file: `from: 'docx'`, a paragraph to a line) as one thing: its words up to the quote cap (`cut` when longer), every line. */
 export function itemFromFile(
-	file: { name: string; path: string; text: string; version?: string },
+	file: { name: string; path: string; text: string; version?: string; from?: 'file' | 'docx' },
 	id: string
 ): AskItem {
+	const from = file.from ?? 'file';
 	const range: AskRange = {
 		end: file.text.length,
-		from: 'file',
+		from,
 		id: file.path,
 		quoted: file.text.trim(),
 		rect: { bottom: 0, left: 0, right: 0, top: 0 },
@@ -95,5 +111,7 @@ export function itemFromFile(
 	};
 	const item = itemFromRange(range, id);
 
-	return { ...item, at: { lines: [1, file.text.split('\n').length] }, kind: 'file' };
+	const count = (from === 'docx' ? file.text.trimEnd() : file.text).split('\n').length;
+
+	return { ...item, at: from === 'docx' ? { paragraphs: [1, count] } : { lines: [1, count] }, kind: 'file' };
 }

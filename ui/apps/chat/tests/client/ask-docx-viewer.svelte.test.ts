@@ -134,7 +134,7 @@ describe('a hostile file', () => {
 
 		expect(fetched).toHaveBeenCalledTimes(1);
 		expect(decodeURIComponent(String(fetched.mock.calls[0][0]))).toContain('work/plan.docx');
-		expect(document.querySelectorAll('img, iframe, link, script').length).toBe(0);
+		expect(document.querySelector('[data-testid=askdocx]')!.querySelectorAll('img, iframe, link, script, a, object, embed').length).toBe(0);
 	});
 
 	it('says how many pictures it did not draw, outside the selectable words', async () => {

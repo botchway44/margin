@@ -9,16 +9,18 @@
 		path: string;
 		text: string;
 		version?: string;
+		/** a Word file's words are paragraphs, not lines */
+		from?: 'file' | 'docx';
 	}
 
-	let { name, path, text, version }: Props = $props();
+	let { from = 'file', name, path, text, version }: Props = $props();
 </script>
 
 <Button
 	class="min-h-8 max-lg:min-h-11 gap-1.5 px-2 text-body-sm"
 	data-testid="ask-file"
 	disabled={!text.trim()}
-	onclick={() => void askAboutFile({ name, path, text, version })}
+	onclick={() => void askAboutFile({ from, name, path, text, version })}
 	size="sm"
 	variant="ghost"
 >

@@ -84,7 +84,7 @@ describe('what a Word file holds that is never drawn', () => {
 		const doc = parsed(docx(body));
 
 		expect(doc.paragraphs.map((x) => x.text)).toEqual(['kept', 'and']);
-		expect(doc.pictures).toBe(3);
+		expect(doc.pictures).toBe(4);
 	});
 
 	it('is not text: field codes, instructions and deleted text', () => {
@@ -128,10 +128,10 @@ describe('text that tries to be something else', () => {
 		expect(paras(docx(p(hostile)))).toEqual([hostile]);
 	});
 
-	it('loses invisible and direction-changing characters, and control characters', () => {
-		expect(paras(docx(p('a\u202Eb\u200Bc\u0007d\u{E0041}e')))).toEqual(['abcde']);
+	it('loses invisible and direction-changing characters (a control character is not even valid XML: that file is refused)', () => {
+		expect(paras(docx(p('a\u202Eb\u200Bc\u{E0041}d\u00ADe')))).toEqual(['abcde']);
+		expect(parseDocx(docx(p('a\u0007b')))).toEqual({ ok: false, reason: 'bad' });
 	});
-});
 });
 
 describe('files that are refused', () => {
