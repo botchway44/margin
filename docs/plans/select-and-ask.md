@@ -357,3 +357,11 @@ At most two builders at a time. The order S1, S2, then S3 with S5, then S4, S6, 
 - `utils/pdf-processing.ts` `convertPDFToImage` renders EVERY page of a chat attachment at once. It needs a page cap (and one page at a time) so a 10,000-page PDF cannot ask for 10,000 canvases. The 4 MB output cap does not apply there.
 - `utils/annotate/pdf-surface.ts` `openPdf` renders a page for Mark up with no pixel cap on the canvas, and never calls `doc.destroy()` (it keeps the document open across renders, so it needs a close hook from the surface, which is more than a one-line fix).
 - Fixed in #663: `convertPDFToText` and `convertPDFToImage` now destroy their document when done.
+
+## S4 built (live browser): where the code differs from the text above
+
+- The **Ask** menu is shown **in the panel under the bar** (pushing the page down while open), not as a floating popup: the live page is a native view above the whole chat page, so a floating menu would be hidden behind it. Its rows are `role="menuitem"` with arrow keys and Escape.
+- **Mark up** is gone from the live browser's bar here (the plan says Ask replaces it), so `desktop/test/annotate-browser.mjs` is replaced by `ask-browser.mjs` in this slice; Mark up stays for pictures and PDFs until S7. `LiveBrowser.svelte` no longer opens the Mark up layer; the `[data-testid="markup"]` exemption stays for those.
+- `pinWordsOf` is now `pageWordsOf` (the old name stays exported as an alias until S7). The page script gains `selection`, and `context` gains `max` (default 600, at most 4,000) so the words under an area can reach the quote cap.
+- The Edit menu item **Ask About Selection** now calls `agentBrowser.menu.askSelection()`: the focused live view is asked, anything else sends `ask:shortcut` as before. The answer to the chat page is `ask:words` (`{ ok: true, text, title, url }` or `{ ok: false, reason }`), read as data on the page (`utils/ask/web.ts`).
+- Words under a **drawing** are the words under its strokes (as for PDF), under an **area** the words under its box, under the **whole page** all of its words up to the quote cap. A password box that appears after the picture was taken refuses the Ask.

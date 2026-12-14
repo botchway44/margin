@@ -663,7 +663,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 		const marks = (Array.isArray(args.marks) ? args.marks : []).slice(0, 40).map((m) => ({ id: String(m.id), kind: m.kind === 'box' ? 'box' : 'point', x: n(m.x), y: n(m.y), w: n(m.w), h: n(m.h) }));
 
-		return { ok: true, ...(await script(wc, 'context', { origin: args.origin === 'page' ? 'page' : 'viewport', marks })) };
+		return { ok: true, ...(await script(wc, 'context', { origin: args.origin === 'page' ? 'page' : 'viewport', marks, max: n(args.max) || undefined })) };
 	}
 
 	function markupRelease() {

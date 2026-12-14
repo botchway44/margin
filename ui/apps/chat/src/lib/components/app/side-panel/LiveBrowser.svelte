@@ -6,23 +6,25 @@
 	 * closes or switches tabs.
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import AskBrowserFrozen from '#lib/components/app/ask/AskBrowserFrozen.svelte';
+	import AskBrowserMenu, { type AskBrowserChoice } from '#lib/components/app/ask/AskBrowserMenu.svelte';
 	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { appStorage } from '#lib/services/app-storage.ts';
+	import { askSelectedWords } from '#lib/services/ask-browser.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
-	import { annotateStore } from '#lib/stores/annotate.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
-	import { browserSurface, readCapture } from '#lib/utils/annotate/browser-surface.ts';
+	import { readCapture, type CapturedPage } from '#lib/utils/annotate/browser-surface.ts';
 	import { parseLogins, signedInSitesLabel } from '#lib/utils/browser-logins.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
 	import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
+	import ChatCircleTextIcon from 'phosphor-svelte/lib/ChatCircleTextIcon';
 	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
 	import KeyIcon from 'phosphor-svelte/lib/KeyIcon';
 	import LockKeyIcon from 'phosphor-svelte/lib/LockKeyIcon';
-	import PencilSimpleLineIcon from 'phosphor-svelte/lib/PencilSimpleLineIcon';
 	import StarIcon from 'phosphor-svelte/lib/StarIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
 	import { onDestroy, onMount } from 'svelte';
@@ -49,9 +51,13 @@
 	let address = $state('');
 	let editing = $state(false);
 	let note = $state('');
-	/** Mark up could not start because of what the page is (a password box): a calm line, not an error */
+	/** Ask could not start because of what the page is (a password box): a calm line, not an error */
 	let markNotice = $state('');
 	let marking = $state(false);
+	let askOpen = $state(false);
+	/** the page frozen into a picture (An area of the page, This whole page): the live view is hidden in place under it */
+	let frozen = $state<{ picture: Extract<CapturedPage, { kind: 'picture' }>; tab: number; startOn: 'area' | 'select' } | null>(null);
+	let askButton = $state<HTMLElement | null>(null);
 	let bookmarks = $state<Bookmark[]>(readBookmarks());
 	let signedIn = $state(0);
 	let timer: ReturnType<typeof setInterval> | undefined;
@@ -146,8 +152,10 @@
 		void countSignIns();
 	}
 
-	/** Mark up: freeze the page into a picture (the desktop app refuses on a page with a password box), hide the live view under the layer, open the layer. */
-	async function markUp(fullPage: boolean) {
+	const LOCKED_TEXT = 'This page has a password box, so nothing was taken from it: no picture and no words.';
+
+	/** Ask > An area of the page / This whole page: freeze the page into a picture (the desktop app refuses on a page with a password box) and hide the live view in place. */
+	async function freeze(fullPage: boolean) {
 		const tab = active;
 
 		if (tab === null || marking) return;
@@ -160,26 +168,49 @@
 			const picture = readCapture(await call('markupCapture', { fullPage, tab }));
 
 			if (picture.kind === 'password') {
-				markNotice = 'This page has a password box, so nothing was captured: no picture and no words from it.';
+				markNotice = LOCKED_TEXT;
 
 				return;
 			}
 
 			if (picture.kind === 'error') {
-				note = `Mark up did not start: ${picture.message}`;
+				note = `Ask did not start: ${picture.message}`;
 
 				return;
 			}
 
-			// the layer covers the whole window; whichever way it closes, the live page comes back (hidden, never moved, never reloaded)
-			annotateStore.open(browserSurface(picture, tab, { run: call }, () => void call('markupRelease').then(() => place(true))));
+			frozen = { picture, startOn: fullPage ? 'select' : 'area', tab };
 		} finally {
 			marking = false;
 		}
 	}
 
+	/** Done, Escape, or leaving the tab: the live page comes back (hidden in place, so never moved and never reloaded). */
+	function unfreeze() {
+		if (!frozen) return;
+
+		frozen = null;
+		void call('markupRelease').then(() => place(true));
+	}
+
+	/** Ask > Selected words: what is selected on the live page, through the one path the right-click item and the key use. */
+	async function askWords() {
+		markNotice = '';
+		note = '';
+
+		if ((await askSelectedWords({ run: call })) === 'password') markNotice = LOCKED_TEXT;
+	}
+
+	function choose(choice: AskBrowserChoice) {
+		askOpen = false;
+		askButton?.focus();
+
+		if (choice === 'words') void askWords();
+		else void freeze(choice === 'page');
+	}
+
 	const current = $derived(tabs.find((t) => t.tab === active));
-	const canMark = $derived(Boolean(current?.url) && current?.url !== 'about:blank' && !marking);
+	const canAsk = $derived(Boolean(current?.url) && current?.url !== 'about:blank' && !marking && frozen === null);
 	const isBookmarked = $derived(current ? bookmarks.some((b) => b.url === current.url) : false);
 
 	/** Any dialog or error box open in the chat page: the live page (a native layer above everything) steps aside. */
@@ -187,7 +218,7 @@
 
 	function watchOverlays(): MutationObserver {
 		const check = () => {
-			// the Mark up layer is a dialog too, but the page is hidden under it in place (not moved): it must not step aside
+			// the Mark up layer (still used by pictures and PDFs) is a dialog too, but the page is hidden under it in place (not moved): it must not step aside
 			const open = Boolean(document.querySelector('[role="dialog"]:not([data-testid="markup"]), [role="alertdialog"]'));
 
 			if (open === overlayOpen) return;
@@ -210,7 +241,7 @@
 
 	onMount(() => {
 		overlays = watchOverlays();
-		void call('markupRelease'); // a page that was reloaded while a picture was being marked must not stay hidden
+		void call('markupRelease'); // a page that was reloaded while a picture was frozen must not stay hidden
 		void refresh().then(() => place(true));
 		timer = setInterval(() => void refresh(), 1500);
 		void countSignIns();
@@ -231,7 +262,13 @@
 		} else place(true);
 	});
 
+	// the person went to another tab (the agent opened a page, or they picked one): a frozen picture of the old one goes away
+	$effect(() => {
+		if (frozen && active !== null && active !== frozen.tab) unfreeze();
+	});
+
 	onDestroy(() => {
+		if (frozen) void call('markupRelease'); // the panel closed or changed tab while frozen: the live view must not stay hidden
 		clearInterval(timer);
 		clearInterval(signInTimer);
 		cancelAnimationFrame(frame);
@@ -263,9 +300,7 @@
 		</div>
 
 		<div class="flex flex-wrap items-center justify-end gap-x-1 gap-y-1">
-			<Button class="max-lg:min-h-11" data-testid="markup-browser" disabled={!canMark} onclick={() => markUp(false)} size="sm" variant="ghost"><PencilSimpleLineIcon size={16} />Mark up</Button>
-
-			<Button class="max-lg:min-h-11" data-testid="markup-browser-whole" disabled={!canMark} onclick={() => markUp(true)} size="sm" variant="ghost">Mark up whole page</Button>
+			<Button aria-expanded={askOpen} aria-haspopup="menu" class="max-lg:min-h-11" data-testid="ask-browser" disabled={!canAsk} onclick={() => (askOpen = !askOpen)} bind:ref={askButton} size="sm" variant={askOpen ? 'secondary' : 'ghost'}><ChatCircleTextIcon aria-hidden="true" size={16} />Ask</Button>
 
 			<span class="min-w-0 flex-1"></span>
 
@@ -277,6 +312,10 @@
 				{#if signedIn > 0}<CountBadge count={signedIn} data-testid="signins-count" label="{signedIn} signed-in sites" tone="quiet" />{/if}
 			</a>
 		</div>
+
+		{#if askOpen && canAsk}
+			<AskBrowserMenu onchoose={choose} onclose={() => { askOpen = false; askButton?.focus(); }} />
+		{/if}
 
 		{#if tabs.length > 1 || bookmarks.length}
 			<div class="flex flex-wrap items-center gap-1">
@@ -299,13 +338,19 @@
 		{#if note}<p class="px-1 text-caption text-destructive">{note}</p>{/if}
 
 		{#if markNotice}
-			<p class="flex items-start gap-1.5 px-1 text-caption text-muted-foreground" data-testid="markup-password-notice" role="status"><LockKeyIcon class="mt-0.5 shrink-0" size={14} />{markNotice}</p>
+			<p class="flex items-start gap-1.5 px-1 text-caption text-muted-foreground" data-testid="ask-password-notice" role="status"><LockKeyIcon class="mt-0.5 shrink-0" size={14} />{markNotice}</p>
 		{/if}
 	</div>
 	<!-- the live page is placed over this area by the desktop app -->
 	<div bind:this={area} class="relative min-h-0 flex-1" data-testid="live-area">
 		{#if tabs.length === 0}
 			<div class="flex h-full items-center justify-center p-6 text-center text-body-sm text-muted-foreground">Type an address above, or pick a bookmark. I can use this same page when you ask me to.</div>
+		{/if}
+
+		{#if frozen}
+			{#key frozen.picture}
+				<AskBrowserFrozen bridge={{ run: call }} ondone={unfreeze} onpassword={() => (markNotice = LOCKED_TEXT)} picture={frozen.picture} startOn={frozen.startOn} tab={frozen.tab} />
+			{/key}
 		{/if}
 	</div>
 </div>

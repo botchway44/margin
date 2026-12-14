@@ -26,9 +26,11 @@
 		onundo: () => void;
 		oncancel: () => void;
 		onwhole: () => void;
+		/** the words of the "ask about all of it" button (default "Ask about this picture"; a page says "Ask about this whole page") */
+		wholeLabel?: string;
 	}
 
-	let { drawn, onadd, oncancel, ontool, onundo, onwhole, ready, tool }: Props = $props();
+	let { drawn, onadd, oncancel, ontool, onundo, onwhole, ready, tool, wholeLabel = 'Ask about this picture' }: Props = $props();
 
 	const TOOLS: { id: PictureTool; label: string; hint: string; icon: typeof CursorIcon }[] = [
 		{ hint: 'Look at the picture and scroll as usual', icon: CursorIcon, id: 'select', label: 'Select' },
@@ -78,7 +80,7 @@
 
 	<span class="flex-1"></span>
 
-	<Button class={BIG} data-testid="ask-picture-whole" disabled={!ready} onclick={onwhole} size="sm" title="Ask about the whole picture" variant="ghost">
-		<ChatCircleTextIcon aria-hidden="true" size={16} />Ask about this picture
+	<Button class={BIG} data-testid="ask-picture-whole" disabled={!ready} onclick={onwhole} size="sm" title="Ask about all of it" variant="ghost">
+		<ChatCircleTextIcon aria-hidden="true" size={16} />{wholeLabel}
 	</Button>
 </div>
