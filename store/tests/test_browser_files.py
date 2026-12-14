@@ -662,3 +662,78 @@ def test_a_link_in_the_middle_of_a_chat_folders_path_is_refused(dirs, tmp_path):
     got = save(dirs, b"a,b\n")
     assert got["ok"] is False
     assert list(outside.rglob("*")) == [outside / "chat-one"]
+
+
+# ---- review round 3 ---------------------------------------------------------------------------------------------
+
+def _sheet(rows_xml: bytes, strings: bytes | None = None) -> dict[str, bytes]:
+    parts = dict(XLSX)
+    parts["xl/worksheets/sheet1.xml"] = b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + rows_xml + b"</sheetData></worksheet>"
+    if strings is not None:
+        parts["xl/sharedStrings.xml"] = strings
+    return parts
+
+
+def test_a_cell_value_that_looks_like_a_digit_but_is_not_one_does_not_fail_the_save(dirs, tmp_path):
+    for value in ("²".encode(), b"9" * 5000, b"-3", b"1e999"):
+        data = zip_bytes(_sheet(b'<row><c r="A1" t="s"><v>' + value + b"</v></c></row>"), tmp_path / "v.xlsx")
+        got = _within(20, lambda: save(dirs, data, name="v.xlsx"))
+        assert got["ok"] is True, value
+
+
+def test_a_cell_reference_of_a_million_letters_is_refused_fast(dirs, tmp_path):
+    import time
+
+    data = zip_bytes(_sheet(b'<row><c r="' + b"A" * 1_000_000 + b'1"/></row>'), tmp_path / "r.xlsx")
+    began = time.monotonic()
+    got = _within(30, lambda: save(dirs, data, name="r.xlsx"))
+    assert time.monotonic() - began < 5
+    assert got["ok"] is True and got.get("textCopy") is None
+
+
+def test_random_damage_to_an_xlsx_or_a_docx_never_fails_the_save(dirs, tmp_path):
+    import random
+
+    rng = random.Random(7)
+    originals = [(zip_bytes(XLSX, tmp_path / "a.xlsx"), "f.xlsx"), (zip_bytes(DOCX, tmp_path / "a.docx"), "f.docx")]
+    for round_ in range(500):
+        data, name = originals[round_ % 2]
+        broken = bytearray(data)
+        for _ in range(rng.randint(1, 6)):
+            broken[rng.randrange(len(broken))] = rng.randrange(256)
+        got = save(dirs, bytes(broken), name=name)
+        assert got["ok"] is True, round_
+
+
+def test_any_failure_of_the_text_copy_leaves_the_file_saved_and_the_answer_ok(dirs, tmp_path, monkeypatch):
+    from chatstore import browser_file_text
+
+    for boom in (ValueError("x"), RuntimeError("x"), KeyError("x"), OverflowError("x")):
+        def raiser(*_a, _boom=boom, **_k):
+            raise _boom
+
+        monkeypatch.setattr(browser_file_text, "text_copy", raiser)
+        got = save(dirs, zip_bytes(XLSX, tmp_path / "w.xlsx"), name="boom.xlsx")
+        assert got["ok"] is True and got.get("textCopy") is None
+
+
+def test_a_failing_quarantine_of_any_kind_does_not_fail_the_save(dirs):
+    def odd(_fd):
+        raise AttributeError("no fsetxattr")
+
+    got = browser_files.save(dirs, CONV, staged=stage(dirs, b"a,b\n"), name="report.csv", host="docs.example.com", free_bytes=lambda _p: 50 * 1024 * MB, quarantine_fd=odd)
+    assert got["ok"] is True and (downloads(dirs) / "report.csv").exists()
+
+
+def test_rows_and_paragraphs_outside_their_usual_parent_are_not_all_kept_in_memory(dirs, tmp_path):
+    import resource
+    import time
+
+    stray = dict(XLSX)
+    stray["xl/worksheets/sheet1.xml"] = b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + b"<row/>" * 3_000_000 + b"</worksheet>"
+    before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    began = time.monotonic()
+    got = _within(40, lambda: save(dirs, zip_bytes(stray, tmp_path / "x.xlsx"), name="stray.xlsx"))
+    assert got["ok"] is True and time.monotonic() - began < 20
+    grown = (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before) * (1 if os.uname().sysname == "Darwin" else 1024)
+    assert grown < 250 * MB

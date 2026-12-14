@@ -194,3 +194,14 @@ describe('the result of a tool call, as the model gets it (review round 2)', () 
 		expect((await fenceToolResult('write_file', { path: `${WORK}/downloads/a.csv` }, WORK, { content: 'ok', isError: false }, hosts(['h.example.com']))).content).toBe('ok');
 	});
 });
+
+describe('a store that cannot say what was downloaded (review round 3)', () => {
+	it('fences shell output when the lookup failed, and a read as from an unknown site', async () => {
+		const failed = async () => null;
+		const shell = await fenceToolResult('exec_shell_command', { command: 'ls' }, WORK, { content: 'a,b', isError: false }, failed);
+		const read = await fenceToolResult('read_file', { path: `${WORK}/downloads/a.csv` }, WORK, { content: 'a,b', isError: false }, failed);
+
+		expect(shell.content).toContain('| a,b');
+		expect(read.content.split('\n')[0]).toContain('(from an unknown site)');
+	});
+});

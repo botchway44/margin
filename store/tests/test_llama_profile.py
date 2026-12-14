@@ -107,7 +107,7 @@ def test_the_code_and_login_denies_come_last_among_file_rules_so_nothing_allows_
 def test_the_private_files_of_the_data_folder_are_read_denied_under_every_name() -> None:
     text = profile()
     for name in (DATA, ALIAS):
-        for sub in ("schedule", "index", "cache", "trash", "migrations"):
+        for sub in ("schedule", "index", "cache", "trash", "migrations", "browser-downloads"):
             assert f'(deny file-read* (subpath "{name / sub}"))' in lines(text), (name, sub)
         for leaf in ("prefs.json", "server.env", "chats.db", "chats.db-wal", "chats.db-shm", "chats.db-journal"):
             assert f'(deny file-read* (literal "{name / leaf}"))' in lines(text), (name, leaf)

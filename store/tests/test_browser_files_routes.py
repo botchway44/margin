@@ -166,7 +166,16 @@ def test_the_page_can_ask_where_a_chats_downloads_came_from(env):
     post(server, f"/api/chats/{CONV}/browser-downloads", {"staged": stage(dirs, b"a,b\n"), "name": "x.csv", "host": "docs.example.com"})
     with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/api/chats/{CONV}/browser-downloads") as r:
         got = json.loads(r.read())
-    assert got == {"files": {"x.csv": {"host": "docs.example.com", "type": "csv", "notOpened": False}}}
+    assert got == {"files": {"x.csv": {"host": "docs.example.com", "type": "csv", "notOpened": False}}, "count": 1}
     with pytest.raises(urllib.error.HTTPError) as bad:
         urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/api/chats/{'x' * 200}/browser-downloads")
     assert bad.value.code == 400
+
+
+def test_the_listing_counts_downloads_even_when_their_sources_are_gone(env):
+    server, dirs = env
+    post(server, f"/api/chats/{CONV}/browser-downloads", {"staged": stage(dirs, b"a,b\n"), "name": "x.csv", "host": "docs.example.com"})
+    (dirs.work(CONV) / "downloads" / ".sources.jsonl").unlink()
+    with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/api/chats/{CONV}/browser-downloads") as r:
+        got = json.loads(r.read())
+    assert got == {"files": {}, "count": 1}  # the page still fences: there ARE downloads
