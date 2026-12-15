@@ -356,7 +356,7 @@ At most two builders at a time. The order S1, S2, then S3 with S5, then S4, S6, 
 ## Follow-up: what is still open after the cleanup sweep
 
 - `utils/pdf-processing.ts` `convertPDFToImage` is capped (50 pages, one at a time, 36 MP a page) and `openPdf` is closed by Mark up and capped (done in the sweep; the attribute-name allow-list for SVG is done too). The Mark up code is removed by S7, not here.
-- Chat PDF attachments shown in the panel (C-353) is not done: it needs its own viewer route, not a patch.
+- Chat PDF attachments shown in the panel (C-353): done, see [chat-pdf-in-panel](chat-pdf-in-panel.md) (the same `PdfViewer` through the attachment doc, not a patch).
 - Cross-origin frames: the password probe now runs in each such frame's own world (Electron 38 has no isolated world per frame), so a frame built to hide its own box is not found; `docs/SECURITY.md` says so.
 
 ## S4 built (live browser): where the code differs from the text above

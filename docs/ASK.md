@@ -98,4 +98,4 @@ Unproven: a panel scrolled between two stills keeps no marker (by design for now
 
 ## Not covered yet
 
-A PDF attached to a chat is not yet openable in the side panel with these tools (the picture and image attachments are, from slice 2). The old **Add note** on text files is gone (this replaces it); the rest of Mark up keeps working until slice 7.
+Nothing attached to a chat is left out: a picture opens in the side panel from slice 2, and a PDF opens there the same way (the preview's **Open in side panel**; a phone has no panel). A PDF attachment's cards say "an attachment in this chat" and the page, and **Show in panel** is off for them (it would need the card to keep a way back to the message). Closing and reopening the panel behaves as it does for a picture (per-chat memory is [per-chat-panel](plans/per-chat-panel.md)). The old **Add note** on text files is gone (this replaces it); the rest of Mark up keeps working until slice 7.
