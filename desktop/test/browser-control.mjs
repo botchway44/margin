@@ -355,6 +355,16 @@ try {
 		r = await run('goto', { tab: g.tab, url: `${base}/b?other=1`, expectHost: 'bank.test' });
 		check(w('go to an address that is not the approved site closes the tab'), r.ok === false && !(await tabs()).tabs.some((t) => t.tab === g.tab), JSON.stringify(r));
 
+		// every tab action except close runs under the dialog guard (the controller counts them): `type` and `screenshot` have not run yet in this spec, so they run here
+		const form = await run('open', { url: `${base}/`, expectHost: SITE });
+
+		await run('type', { tab: form.tab, ref: await ref(form.tab, 'Field'), text: 'hi', expectHost: SITE }, 10_000);
+		await run('screenshot', { tab: form.tab, expectHost: SITE }, 10_000);
+		const stats = await app.evaluate(() => global.__testBrowser.stats());
+		const missing = stats.tabActions.filter((a) => !stats.unguarded.includes(a) && !(stats.guardedRuns[a] > 0));
+
+		check(w('every tab action except close went through the dialog guard'), missing.length === 0 && JSON.stringify(stats.unguarded) === '["close"]', `missing: ${missing.join(',')}`);
+		check(w('the debugger saw no alert, confirm or prompt event all spec long (the in-page shim answered them; only "leave this page?" comes through the debugger)'), stats.dialogEvents.alert === 0 && stats.dialogEvents.confirm === 0 && stats.dialogEvents.prompt === 0, JSON.stringify(stats.dialogEvents));
 		check(w('no horizontal overflow'), await noOverflow());
 		await closeAll();
 	}
@@ -454,7 +464,7 @@ try {
 			if (!e.isDirectory()) continue;
 			const p = path.join(dir, e.name);
 
-			if (e.name === 'work' && (!/^[A-Za-z0-9_-]{6,}$/.test(conv) || path.basename(dir) === conv)) return p; // (the page's address may not name the chat yet: then the only chat of this run is the one)
+			if (e.name === 'work' && path.basename(dir) === conv) return p;
 			const found = findWork(p, depth + 1);
 
 			if (found) return found;

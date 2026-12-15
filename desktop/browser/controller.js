@@ -15,7 +15,7 @@ const { spawn } = require('node:child_process');
 const logins = require('./logins');
 const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText, siteOf } = require('./host-guard');
 const { chatFor, createDownloads } = require('./downloads');
-const { MAX_DIALOGS, answerDialogs, attachFile, endDialogGuard, guarded: withDialogGuard, parseKey, privateCopy, sendKey, sweepCopies, waitMs } = require('./control');
+const { MAX_DIALOGS, answerDialogs, attachFile, dialogEventCounts, endDialogGuard, guarded: withDialogGuard, parseKey, privateCopy, sendKey, sweepCopies, waitMs } = require('./control');
 const { createCursor } = require('./cursor');
 const { createCursorPref } = require('./cursor-pref');
 const { createAsk, createAskScript, createPickScript, pictureCssSize, tabIdentity, wholePageClip } = require('./ask');
@@ -956,6 +956,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	// EVERY tab action runs under the dialog guard except `close` (the tab is going away, and closing it ends the guard): hover, scroll, select, upload, find, snapshot and the rest can all
 	// make a page open a dialog (a mouseover, a scroll or change handler, a timer), and a dialog nobody answers blocks the page and waits on the person's screen for an OK
 	const UNGUARDED_ACTIONS = new Set(['close']);
+	const guardedRuns = {}; // action -> how many times it ran under the dialog guard (stats(): the tests check that every action goes through it)
 	// A dialog can open a moment after the call that caused it has answered (a slow page, a timer). The listener stays on this long after each call, still dismissing, and the
 	// dialog is told in the NEXT answer for that tab (`late`). After that the debugger is let go: a dialog the page opens much later is the person's own.
 	const lingerEnv = process.env.LLAMA_BROWSER_DIALOG_LINGER_MS;
@@ -995,6 +996,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (!(await canReach(url))) return { ok: false, error: `blocked: ${url} is not a public web address (localhost, the local network and file: are not allowed here)` };
 		await guardSession();
 		if (agent) tabs.get(id).driving = agent;
+		guardedRuns.goto = (guardedRuns.goto ?? 0) + 1;
 		const answering = await dialogsFor(wc, id, 'dismiss'); // a page that asks "leave this page?" is answered: stay
 		const earlier = lateDialogs(id);
 		const before = wc.getURL();
@@ -1020,6 +1022,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		}
 		wc.off('did-navigate', onNavigate);
 		await settle(wc);
+		await answering.collect?.(); // what the page's shim kept during this call (a dialog of a page it navigated away from was answered but is gone with it)
 		const seen = answering.stop();
 		let asked = false;
 
@@ -1413,6 +1416,8 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 				return told.length ? { ...result, dialogs: told } : result;
 			}
 			// the dialogs the page opens during the call are answered and told (control.js guarded); the ones that opened after an earlier call are told now
+			guardedRuns[action] = (guardedRuns[action] ?? 0) + 1;
+
 			return await withDialogGuard(wc, { answer: args.dialog === 'accept' ? 'accept' : 'dismiss', earlier: () => lateDialogs(Number(args.tab)), open: (answer) => dialogsFor(wc, Number(args.tab), answer) }, () => tabStep(action, wc, args, step));
 		} catch (error) {
 			return { ok: false, error: String(error.message || error).split('\n')[0].slice(0, 300) };
@@ -1486,7 +1491,10 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		try { fs.rmSync(UPLOAD_COPIES, { force: true, recursive: true }); } catch { /* none made */ }
 	}
 
-	return { run, bar: bar_, menu, needPerson, state, dispose, isBar: (sender) => Boolean(bar && !bar.webContents.isDestroyed() && sender === bar.webContents), isOpen: () => Boolean(win && !win.isDestroyed()), close: () => win && !win.isDestroyed() && win.close() };
+	// for the tests: the debugger's dialog events by kind (alert, confirm and prompt stay 0 while the in-page shim answers them) and which actions ran under the dialog guard
+	const stats = () => ({ dialogEvents: dialogEventCounts(), guardedRuns: { ...guardedRuns }, tabActions: [...TAB_ACTIONS], unguarded: [...UNGUARDED_ACTIONS] });
+
+	return { run, bar: bar_, menu, needPerson, state, stats, dispose, isBar: (sender) => Boolean(bar && !bar.webContents.isDestroyed() && sender === bar.webContents), isOpen: () => Boolean(win && !win.isDestroyed()), close: () => win && !win.isDestroyed() && win.close() };
 }
 
 module.exports = { createBrowserController, isPrivateAddress, urlAllowed };
