@@ -1,5 +1,5 @@
 // Pick sections on the live page (docs/plans/pick-on-live-page.md, S4b), in the REAL Electron app on a THROWAWAY stack (never :8123 / :8124 / ~/.margin).
-// Ask > Pick sections puts a pick layer on the live page (a closed shadow root in the top layer, from the isolated world): hover outlines the block under the pointer, a
+// The arrow button (Select) puts a pick layer on the live page (a closed shadow root in the top layer, from the isolated world): hover outlines the block under the pointer, a
 // real click picks it, Shift-click adds more, Escape drops it, the layer takes the clicks so page scripts never get them, the page still scrolls. The comment is typed in
 // MARGIN'S OWN bar under the page, never in the page. Local fixture pages only (a throwaway 127.0.0.1 server), put into the tab from the main process.
 // Real input: the live view's webContents.sendInputEvent (trusted events; a page cannot make those). 1440, 1024 and 768 run the flow; 390 has no side panel (asserted).
@@ -135,22 +135,33 @@ try {
 	const lines = () => page.getByTestId('ask-card-line').allInnerTexts();
 	const waitCards = (n) => page.waitForFunction((k) => document.querySelectorAll('[data-testid=ask-card]').length === k, n, { timeout: 15000 });
 	const noComment = () => page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-comment]').length === 0, null, { timeout: 5000 });
-	const mode = () => panel.getByTestId('ask-pick-bar').getAttribute('data-pick-mode');
-	const waitMode = (m) => page.waitForFunction((x) => document.querySelector('[data-testid=ask-pick-bar]')?.getAttribute('data-pick-mode') === x, m, { timeout: 8000 }).catch(async (e) => { console.log('NOTE:', await page.evaluate(() => document.querySelector('[data-testid=ask-browser-note]')?.textContent ?? 'none')); throw e; });
+	// pick mode is read from the toolbar (it has no bottom bar while nothing is picked): data-picking, and data-pick-mode idle | pending | editing
+	const mode = () => panel.getByTestId('ask-live-strip').getAttribute('data-pick-mode');
+	const waitMode = (m) => page.waitForFunction((x) => document.querySelector('[data-testid=ask-live-strip]')?.getAttribute('data-pick-mode') === x, m, { timeout: 8000 }).catch(async (e) => { console.log('NOTE:', await page.evaluate(() => document.querySelector('[data-testid=ask-browser-note]')?.textContent ?? 'none')); throw e; });
+	/** the arrow button opens the toolbar and pick mode starts with it (`pick`); `page` presses Add to chat with nothing picked (the page's words); the toolbar stays open until its X */
 	const openAsk = async (row) => {
+		const strip = panel.getByTestId('ask-live-strip');
+
+		if (row === 'pick') {
+			await panel.getByTestId('ask-browser').click();
+			await strip.waitFor({ timeout: 5000 });
+
+			return;
+		}
+
 		await panel.getByTestId('ask-browser').click();
-		await panel.getByTestId('ask-menu').waitFor({ timeout: 5000 });
-		await panel.getByTestId(`ask-menu-${row}`).click();
+		await strip.waitFor({ timeout: 5000 });
+		await panel.getByTestId('ask-picture-whole').click();
 	};
 	const goTo = async (p) => {
 		await inView(onLive, 'await wc.loadURL(a[0]);', `${base}${p}`);
 		await page.waitForTimeout(1800);
 	};
 	const stopPicking = async () => {
-		if (!(await panel.getByTestId('ask-pick-bar').count())) return;
-		if ((await mode()) !== 'idle') { await panel.getByTestId('ask-pick-done').click(); await waitMode('idle'); }
-		await panel.getByTestId('ask-pick-done').click();
-		await panel.getByTestId('ask-pick-bar').waitFor({ state: 'detached', timeout: 5000 });
+		if (!(await panel.getByTestId('ask-live-strip').count())) return;
+		if ((await mode()) !== 'idle') { await panel.getByTestId('ask-pick-done').click(); await waitMode('idle'); } // Cancel drops the pending pick
+		await panel.getByTestId('ask-live-close').click(); // the toolbar's X stops picking
+		await panel.getByTestId('ask-live-strip').waitFor({ state: 'detached', timeout: 5000 });
 	};
 
 	for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844]].filter(([w]) => !process.env.ASK_ONLY || process.env.ASK_ONLY.split(',').includes(String(w)))) {
@@ -163,7 +174,7 @@ try {
 		await page.waitForTimeout(1200);
 
 		if (width <= 430) {
-			check(`${width}: a phone has no side panel, so no Browser tab, no Ask button and no pick bar`, (await page.getByTestId('side-panel').count()) === 0 && (await page.getByTestId('ask-browser').count()) === 0 && (await page.getByTestId('ask-pick-bar').count()) === 0);
+			check(`${width}: a phone has no side panel, so no Browser tab, no arrow button and no pick bar`, (await page.getByTestId('side-panel').count()) === 0 && (await page.getByTestId('ask-browser').count()) === 0 && (await page.getByTestId('ask-pick-bar').count()) === 0);
 			check(`${width}: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
 			continue;
 		}
@@ -178,23 +189,28 @@ try {
 		await page.waitForTimeout(2200);
 		check(`${width}: the local page is in the live browser`, Boolean(await pageEval('document.title === "Quarterly report"')));
 
-		// ---- the menu: Pick sections is the first row, a label and one short line
+		// ---- the arrow button: one press opens the toolbar (Select in hand, pick mode on), Escape closes it again
 		await panel.getByTestId('ask-browser').click();
-		await panel.getByTestId('ask-menu').waitFor({ timeout: 5000 });
-		const rows = await panel.getByTestId('ask-menu').locator('[role=menuitem]').evaluateAll((els) => els.map((e) => ({ label: e.querySelector('[data-testid=ask-menu-label]').textContent.trim(), line: e.querySelector('[data-testid=ask-menu-line]').textContent.trim(), h: e.getBoundingClientRect().height })));
-		check(`${width}: the menu starts with Pick sections, each row a label and one short line (${rows.map((r) => r.label).join(' / ')})`, rows[0]?.label === 'Pick sections' && rows.every((r) => r.line.length > 0 && r.line.length < 60) && (!touch || rows.every((r) => r.h >= 43.5)));
-		await page.keyboard.press('Escape');
-		await panel.getByTestId('ask-menu').waitFor({ state: 'detached', timeout: 5000 });
+		await panel.getByTestId('ask-live-strip').waitFor({ timeout: 5000 });
+		check(`${width}: the arrow button opens the toolbar with Select pressed${touch ? ' (44px targets)' : ''}`, (await panel.getByTestId('ask-browser').getAttribute('aria-pressed')) === 'true' && (await panel.getByTestId('ask-tool-select').getAttribute('aria-pressed')) === 'true' && (!touch || (await panel.getByTestId('ask-browser').boundingBox()).height >= 43.5));
+		await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { timeout: 8000 });
+		await stopPicking();
+		await panel.getByTestId('ask-live-strip').waitFor({ state: 'detached', timeout: 5000 });
 
 		// ---- 1. start picking: the layer is in the top layer, the strip bar is Margin's own, nothing was asked of the page's own world
 		const live = await panel.getByTestId('live-area').boundingBox();
 		await openAsk('pick');
-		await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 8000 });
+		await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { timeout: 8000 });
 		await page.waitForTimeout(500);
 		const areaAfter = await panel.getByTestId('live-area').boundingBox();
-		check(`${width}: the pick layer is one top-layer popover node and the bar says how to pick (page area shortened once: ${Math.round(live.height)} -> ${Math.round(areaAfter.height)})`, (await hostCount()) === 1 && (await pageEval('document.documentElement.querySelector(":scope > [popover]").matches(":popover-open")')) === true && areaAfter.height < live.height && (await panel.getByTestId('ask-pick-hint').count()) === 1);
+		check(`${width}: the pick layer is one top-layer popover node and the strip holds ONE hint line (page area shortened once: ${Math.round(live.height)} -> ${Math.round(areaAfter.height)})`, (await hostCount()) === 1 && (await pageEval('document.documentElement.querySelector(":scope > [popover]").matches(":popover-open")')) === true && areaAfter.height < live.height && (await panel.getByTestId('ask-live-strip').getByTestId('ask-pick-bar').count()) === 1 && (await panel.getByTestId('ask-pick-hint').isVisible()) && /Click a block/.test(await panel.getByTestId('ask-pick-hint').innerText()));
+		check(`${width}: no floating tip lies over the page (none exists: a button's tip is the strip's own line)`, (await page.locator('[role=tooltip]').count()) === 0);
+		await panel.getByTestId('ask-live-close').hover();
+		await page.waitForTimeout(250);
+		check(`${width}: hovering a tool says what it does in the strip's own line (${(await panel.getByTestId('ask-pick-hint').innerText()).slice(0, 30)}), visible and inside the strip`, /^Done/.test(await panel.getByTestId('ask-pick-hint').innerText()) && (await panel.getByTestId('ask-pick-hint').isVisible()) && (await page.locator('[role=tooltip]').count()) === 0);
+		await page.mouse.move(5, 5);
 		check(`${width}: the page cannot reach the layer: its root is closed and nothing is on window`, (await pageEval('document.documentElement.querySelector(":scope > [popover]").shadowRoot === null && !("__marginPick" in window)')) === true);
-		check(`${width}: the Ask button is off while picking`, await panel.getByTestId('ask-browser').isDisabled());
+		check(`${width}: the arrow button stays pressed (and pressable, to end picking) while picking`, (await panel.getByTestId('ask-browser').getAttribute('aria-pressed')) === 'true' && !(await panel.getByTestId('ask-browser').isDisabled()));
 
 		// ---- 2. hover outlines the block under the pointer (heading takes its section; a link in a paragraph picks the paragraph)
 		await hover('#second');
@@ -209,6 +225,8 @@ try {
 		const sawBefore = await pageEval('window.__clicks');
 		await clickOn('#total');
 		await waitMode('pending');
+		const areaPending = await panel.getByTestId('live-area').boundingBox();
+		check(`${width}: a pick does NOT resize the page: the area is ${Math.round(areaPending.height)} px, as at idle (${Math.round(areaAfter.height)})`, Math.abs(areaPending.height - areaAfter.height) <= 1);
 		m = await marks();
 		check(`${width}: a real click picks the paragraph: one dashed mark, the bar asks for a comment`, m.boxes.length === 1 && /dashed|box/.test(m.boxes[0].cls) && (await panel.getByTestId('ask-pick-input').count()) === 1);
 		check(`${width}: page listeners on window (capture) saw NO click, and a click on the button under the layer fires nothing`, (await pageEval('window.__clicks')) === sawBefore && (await (async () => { await clickOn('#btn'); await key('Escape'); await sleep(300); return (await pageEval('window.__btn || 0')) === 0 && (await pageEval('window.__clicks')) === sawBefore; })()));
@@ -227,6 +245,8 @@ try {
 		await page.keyboard.press('Enter');
 		await waitCards(1);
 		await noComment();
+		const areaAdded = await panel.getByTestId('live-area').boundingBox();
+		check(`${width}: after Add the area is still ${Math.round(areaAdded.height)} px (never resized per pick)`, Math.abs(areaAdded.height - areaAfter.height) <= 1);
 		const quote = (await lines())[0];
 		check(`${width}: card 1 holds exactly the visible words (${quote}), no hidden screen-reader words`, quote === `“${TOTAL}”`);
 		check(`${width}: the typed comment is on the card and the page saw no key while it was typed (${JSON.stringify(await pageEval('window.__keys'))})`, (await page.getByTestId('ask-card-commented').count()) === 1 && (await pageEval('window.__keys.length')) === 0);
@@ -304,15 +324,15 @@ try {
 
 		// ---- 10. Escape twice leaves pick mode; the layer is gone and the page is as it was
 		await key('Escape');
-		await page.waitForSelector('[data-testid=ask-pick-bar]', { state: 'detached', timeout: 8000 }).catch(() => {});
+		await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { state: 'detached', timeout: 8000 }).catch(() => {});
 		await sleep(300);
-		check(`${width}: Escape on the page leaves pick mode: the layer is removed, the Ask button is back`, (await hostCount()) === 0 && !(await panel.getByTestId('ask-browser').isDisabled()), `host ${await hostCount()} html ${(await pageEval('document.documentElement.querySelector(":scope > [popover]")?.outerHTML ?? "none"')).slice(0, 300)}`);
+		check(`${width}: Escape on the page leaves pick mode: the layer is removed, the toolbar closes and the arrow button is back`, (await hostCount()) === 0 && (await panel.getByTestId('ask-live-strip').count()) === 0 && (await panel.getByTestId('ask-browser').getAttribute('aria-pressed')) === 'false', `host ${await hostCount()} html ${(await pageEval('document.documentElement.querySelector(":scope > [popover]")?.outerHTML ?? "none"')).slice(0, 300)}`);
 		check(`${width}: the page itself was untouched: same page (not reloaded), the field value is still its own`, (await pageEval('document.getElementById("name").value')) === 'SECRET-FIELD-VALUE' && (await pageEval('window.__btn || 0')) === 0);
 		check(`${width}: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
 
 		if (touch) {
 			await openAsk('pick');
-			await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 8000 });
+			await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { timeout: 8000 });
 			await clickOn('#second');
 			await waitMode('pending');
 			const small = await panel.locator('[data-testid=ask-pick-add], [data-testid=ask-pick-done], [data-testid=ask-pick-input]').evaluateAll((bs) => bs.filter((b) => b.getBoundingClientRect().height < 43.5).length);
@@ -323,7 +343,7 @@ try {
 			await stopPicking();
 		} else {
 			await openAsk('pick');
-			await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 8000 });
+			await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { timeout: 8000 });
 			await clickOn('#total');
 			await waitMode('pending');
 			await page.screenshot({ path: path.join(SHOTS, `ask-pick-${width}-pending.png`) });
@@ -338,7 +358,7 @@ try {
 		// ---- 11. hostile page: CSS pointer-events none, a full-screen cover, a popover above, stopImmediatePropagation and key listeners
 		await goTo('/css.html');
 		await openAsk('pick');
-		await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 8000 });
+		await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { timeout: 8000 });
 		await page.waitForTimeout(500);
 		const top = await layerEval('(() => { const h = document.documentElement.querySelector(":scope > [popover]"); const r = h.getBoundingClientRect(); return JSON.stringify({ w: r.width, h: r.height, open: h.matches(":popover-open"), iw: innerWidth, ih: innerHeight }); })()').then(JSON.parse);
 		check('1440: against `* { pointer-events: none }`, a cover and a popover of its own, the layer is still open and fills the view', top.open && top.w === top.iw && top.h === top.ih, JSON.stringify(top));
@@ -359,7 +379,7 @@ try {
 			await inView(onLive, 'wc.setZoomFactor(a[0]); return 1;', zoom);
 			await sleep(500);
 			await openAsk('pick');
-			await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 8000 });
+			await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { timeout: 8000 });
 			const at = await pageEval(`(() => { const r = document.getElementById("second").getBoundingClientRect(); return { x: Math.round(r.left + 60), y: Math.round(r.top + r.height / 2) }; })()`);
 			await mouse('mouseMove', Math.round(at.x * zoom), Math.round(at.y * zoom));
 			await sleep(300);
@@ -378,7 +398,7 @@ try {
 
 		// ---- 11b. the chat page reloads while picking: the page must get its mouse back (review of #766)
 		await openAsk('pick');
-		await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 8000 });
+		await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { timeout: 8000 });
 		await page.evaluate(() => location.reload());
 		await page.getByText('Thanks, tell me what to look at.').first().waitFor({ timeout: 60000 });
 		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
@@ -396,7 +416,7 @@ try {
 		// ---- 12. hostile text: fake "My comment" line and a fake fence stay words in ONE card; the comment is only the typed one
 		await goTo('/main.html');
 		await openAsk('pick');
-		await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 8000 });
+		await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { timeout: 8000 });
 		const kept2 = await cards().count();
 		await clickOn('#hostile');
 		await waitMode('pending');
@@ -413,6 +433,8 @@ try {
 		const nBefore = await cards().count();
 		await openAsk('page');
 		await waitCards(nBefore + 1);
+		await panel.getByTestId('ask-live-close').click();
+		await panel.getByTestId('ask-live-strip').waitFor({ state: 'detached', timeout: 5000 });
 		await page.keyboard.press('Escape').catch(() => {});
 		await page.getByTestId('ask-card-open').nth(nBefore).click();
 		await page.getByTestId('ask-detail-quote').waitFor({ timeout: 5000 });
@@ -427,31 +449,31 @@ try {
 
 		// ---- 14. a password page: no layer at all, one calm line; and a password box that appears mid-pick ends the mode
 		await goTo('/pw.html');
-		await openAsk('pick');
+		await panel.getByTestId('ask-browser').click(); // refused: no toolbar stays open, only the lock line
 		await panel.getByTestId('ask-password-notice').waitFor({ timeout: 8000 });
 		check('1440: a password page gets no layer and the lock line (the row says why)', (await hostCount()) === 0 && (await panel.getByTestId('ask-pick-bar').count()) === 0);
 		await goTo('/later.html');
 		await openAsk('pick');
-		await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 8000 });
+		await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { timeout: 8000 });
 		await pageEval('window.addLogin(); 1');
 		const nowCards = await cards().count();
 		await clickOn('#one');
 		await panel.getByTestId('ask-password-notice').waitFor({ timeout: 8000 });
-		await page.waitForSelector('[data-testid=ask-pick-bar]', { state: 'detached', timeout: 8000 });
+		await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { state: 'detached', timeout: 8000 });
 		check('1440: a password box that appeared mid-pick: the pick is refused, no card, the layer is removed, the lock line shows', (await cards().count()) === nowCards && (await hostCount()) === 0);
 
 		// ---- 15. a page that removes the layer: it comes back, and after 3 removals in 10 s pick mode ends with a sentence
 		await goTo('/remover.html');
-		await openAsk('pick');
+		await panel.getByTestId('ask-browser').click(); // the page undoes the layer at once, so the toolbar may already be closed again
 		// the page undoes the layer at once, so the bar may be gone before it can be waited for
-		await page.waitForSelector('[data-testid=ask-pick-bar]', { state: 'detached', timeout: 15000 }).catch(() => {});
+		await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { state: 'detached', timeout: 15000 }).catch(() => {});
 		await page.getByTestId('ask-browser-note').waitFor({ timeout: 5000 }).catch(() => {});
 		check(`1440: a page that keeps removing the picker ends pick mode (removed ${await pageEval('window.__removed')} times), and says so`, /keeps removing the picker/i.test(await page.getByTestId('ask-browser-note').innerText()) && (await hostCount()) === 0, `bar ${await panel.getByTestId('ask-pick-bar').count()} host ${await hostCount()} note ${await page.getByTestId('ask-browser-note').count()} removed ${await pageEval('window.__removed')}`);
 
 		// ---- 16. an iframe: a grey outline "Can't pick inside an embedded frame", nothing picked
 		await goTo('/frames.html');
 		await openAsk('pick');
-		await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 8000 });
+		await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { timeout: 8000 });
 		await hover('#fr');
 		m = await marks();
 		check('1440: over an iframe a grey frame outline says it cannot be picked inside', m.frame === 1 && m.hover === 0);
@@ -464,7 +486,7 @@ try {
 		// ---- 17. a re-rendering page: the pick is kept as words, its mark dims; a removed block too
 		await goTo('/spa.html');
 		await openAsk('pick');
-		await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 8000 });
+		await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { timeout: 8000 });
 		await clickOn('#one');
 		await waitMode('pending');
 		await page.keyboard.press('Enter');
@@ -478,7 +500,7 @@ try {
 		await goTo('/big.html');
 		const nodes = await pageEval('window.__nodes');
 		await openAsk('pick');
-		await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 15000 });
+		await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { timeout: 15000 });
 		await hover('#target');
 		await hover('h1');
 		await hover('#target');

@@ -1,11 +1,11 @@
-// Select and ask, slice S4 (docs/plans/select-and-ask.md 3.8, 4): the live browser in the side panel. Words selected on the page become cards three ways (Ask >
-// Selected words, the right-click item, Shift+Cmd+A while the page has focus), an area of the page is cut from a frozen picture with the words under it, the
+// Select and ask, slice S4 (docs/plans/select-and-ask.md 3.8, 4): the live browser in the side panel. Words selected on the page become cards two ways (the right-click
+// item, Shift+Cmd+A while the page has focus; the Ask menu's Selected words row is gone with the Ask row, docs/plans/browser-top-bar.md), an area of the page is cut from a frozen picture with the words under it, the
 // whole page is one picture with all its words, Done brings the live page back as it was (NOT reloaded), a page with a password box gives nothing, and the
-// hostile line on the page reaches the model only inside the fence. Ported from annotate-browser.mjs (the live browser's Mark up buttons are replaced by Ask).
+// hostile line on the page reaches the model only inside the fence. Ported from annotate-browser.mjs (the live browser's Mark up buttons are replaced by the arrow button's toolbar).
 // REAL Electron app on a THROWAWAY stack (helpers/stack-scripted-sandbox.mjs: its own store, data folder, ports, a scripted model; never :8123 / :8124 / ~/.margin).
 // The pages are LOCAL fixtures (fixtures/markup-page.html and markup-login.html on a throwaway 127.0.0.1 server), never a real site; they are put into the tab from the
 // main process (the browser's own address guard refuses localhost, which stays so). Build the chat page first (cd ui/apps/chat && npm run build).
-// 1440, 1024 and 768 run the whole flow; at 390 a phone has no side panel, so there is no Browser tab (and no Ask button): that is asserted, not skipped.
+// 1440, 1024 and 768 run the whole flow; at 390 a phone has no side panel, so there is no Browser tab (and no arrow button): that is asserted, not skipped.
 // It asserts STATE (cards, their order and places, bounds, counters, the request the scripted model got), no overflow, and 44px targets on touch widths.
 import { commentFloat, waitCardsFor } from './helpers/ask-float.mjs';
 import { electron } from './helpers/launch.mjs';
@@ -67,6 +67,7 @@ const app = await electron.launch({ executablePath: path.join(dir, 'node_modules
 // the live page's own web contents (the view docked in the chat window), found by its address; `src` is a function body run in the app
 const inView = (match, src, ...args) => inApp(app, `const v = main.contentView.children.find((c) => c.webContents && ${match}); if (!v) return { missing: true }; const wc = v.webContents; ${src}`, ...args);
 const onPage = '/markup-page/.test(c.webContents.getURL())';
+const onLive = 'c.webContents.getURL().startsWith("http://127.0.0.1")';
 const onLogin = '/login/.test(c.webContents.getURL())';
 const pageEval = (js) => inView(onPage, 'return wc.executeJavaScript(a[0]);', js);
 const loginEval = (js) => inView(onLogin, 'return wc.executeJavaScript(a[0]);', js);
@@ -156,12 +157,31 @@ try {
 
 		return pageEval(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); const k = ${nat.w} / innerWidth; return { l: r.left * k / ${nat.w}, t: r.top * k / ${nat.h}, r: r.right * k / ${nat.w}, b: r.bottom * k / ${nat.h} }; })()`);
 	};
-	const openAsk = async (row) => {
-		await panel.getByTestId('ask-browser').click();
-		await panel.getByTestId('ask-menu').waitFor({ timeout: 5000 });
-		await panel.getByTestId(`ask-menu-${row}`).click();
-	};
 	const edit = (label) => app.evaluate(({ Menu }, l) => Menu.getApplicationMenu().items.find((i) => i.label === 'Edit').submenu.items.find((i) => i.label === l).click(), label);
+	const strip = () => panel.getByTestId('ask-live-strip');
+	/** the arrow button opens the ask toolbar (once; it stays open until its X), then the named thing is pressed: `area` is the Area tool, `page` is Add to chat with nothing picked */
+	const openAsk = async (what) => {
+		if (!(await strip().count())) {
+			await panel.getByTestId('ask-browser').click();
+			await strip().waitFor({ timeout: 5000 });
+		}
+
+		if (what === 'page') await panel.getByTestId('ask-picture-whole').click();
+		else await tool(`ask-tool-${what}`);
+	};
+	const closeAsk = async () => {
+		if (await strip().count()) {
+			await panel.getByTestId('ask-live-close').click();
+			await strip().waitFor({ state: 'detached', timeout: 5000 });
+		}
+	};
+	/** Selected words: Shift+Cmd+A with the live page focused (the Edit menu item is the key's handler; the harness's off-screen window never reports the view focused, so the routing answers what it would on a person's screen) */
+	const askWords = async () => {
+		await closeAsk();
+		await inView(onLive, 'wc.focus(); wc.isFocused = () => true; return 1;');
+		await edit('Ask About Selection');
+		await inView(onLive, 'delete wc.isFocused; return 1;');
+	};
 
 	for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844]].filter(([w]) => !process.env.ASK_ONLY || process.env.ASK_ONLY.split(',').includes(String(w)))) {
 		const touch = width <= 768;
@@ -193,17 +213,18 @@ try {
 		check(`${width}: the local page is in the live browser`, Boolean(await pageEval('document.title === "Quarterly report"')));
 
 		const askBtn = panel.getByTestId('ask-browser');
-		check(`${width}: the bar has ONE Ask button (${touch ? '44px tall, ' : ''}no Mark up buttons)`, (await askBtn.count()) === 1 && (await panel.getByTestId('markup-browser').count()) === 0 && (await panel.getByTestId('markup-browser-whole').count()) === 0 && (!touch || (await askBtn.boundingBox()).height >= 43.5));
+		const chromeText = await panel.getByTestId('live-chrome').innerText();
+		check(`${width}: the bar has ONE arrow button (${touch ? '44px tall, ' : ''}no Mark up buttons), no Ask row and no "Signed-in sites" text`, (await askBtn.count()) === 1 && (await panel.getByTestId('markup-browser').count()) === 0 && (await panel.getByTestId('markup-browser-whole').count()) === 0 && (await panel.getByTestId('live-actions').count()) === 0 && !/Signed-in sites|(^|\s)Ask(\s|$)/.test(chromeText) && (!touch || (await askBtn.boundingBox()).height >= 43.5));
 
-		// ---- the menu: three rows, each a label and one line; nothing is asked of the page by opening it
+		// ---- the arrow button: the toolbar opens as a strip under the page (pick mode on); nothing is asked of the page by opening it
 		await askBtn.click();
-		await panel.getByTestId('ask-menu').waitFor({ timeout: 5000 });
-		const rows = await panel.getByTestId('ask-menu').locator('[role=menuitem]').evaluateAll((els) => els.map((e) => ({ label: e.querySelector('[data-testid=ask-menu-label]').textContent.trim(), line: e.querySelector('[data-testid=ask-menu-line]').textContent.trim(), h: e.getBoundingClientRect().height })));
-		check(`${width}: the menu has four rows, a label and one short line each: ${rows.map((r) => r.label).join(' / ')}`, rows.map((r) => r.label).join() === 'Pick sections,Selected words,An area of the page,This whole page' && rows.every((r) => r.line.length > 0 && r.line.length < 50) && (!touch || rows.every((r) => r.h >= 43.5)));
-		check(`${width}: opening the menu changed nothing: no card, no frozen page, and the live page is still the one on screen`, (await cards().count()) === 0 && (await panel.getByTestId('ask-browser-frozen').count()) === 0 && (await inView(onPage, 'return v.getVisible ? v.getVisible() : null;')) === true);
-		await page.screenshot({ path: path.join(SHOTS, `ask-browser-${width}-menu.png`) });
+		await strip().waitFor({ timeout: 5000 });
+		check(`${width}: the arrow button is pressed and the toolbar is one strip (Select, Area, Pen, Shapes, Text, More, Add to chat, close)`, (await askBtn.getAttribute('aria-pressed')) === 'true' && (await panel.getByTestId('ask-tool-select').count()) === 1 && (await panel.getByTestId('ask-live-close').count()) === 1 && (await panel.getByTestId('ask-picture-whole').count()) === 1);
+		check(`${width}: opening the toolbar changed nothing: no card, no frozen page, and the live page is still the one on screen`, (await cards().count()) === 0 && (await panel.getByTestId('ask-browser-frozen').count()) === 0 && (await inView(onPage, 'return v.getVisible ? v.getVisible() : null;')) === true);
+		await page.screenshot({ path: path.join(SHOTS, `ask-browser-${width}-toolbar.png`) });
 		await page.keyboard.press('Escape');
-		await panel.getByTestId('ask-menu').waitFor({ state: 'detached', timeout: 5000 });
+		await strip().waitFor({ state: 'detached', timeout: 5000 });
+		check(`${width}: Escape closes the toolbar and the focus is back on the arrow button`, await askBtn.evaluate((el) => el === document.activeElement));
 
 		// ---- state of the live page before anything is asked
 		const stamp = await pageEval('window.__stamp');
@@ -213,12 +234,12 @@ try {
 		// ---- 1. Ask > Selected words: the total line
 		check(`${width}: nothing selected: Selected words adds no card and says so`, await (async () => {
 			await pageEval('getSelection().removeAllRanges(); 1');
-			await openAsk('words');
+			await askWords();
 			await page.waitForTimeout(700);
 			return (await cards().count()) === 0;
 		})());
 		check(`${width}: the page's selection is the total line`, (await selectOnPage('#total')) === TOTAL);
-		await openAsk('words');
+		await askWords();
 		await commentOn('is the total right');
 		await waitCards(1);
 		check(`${width}: card 1 is "Quarterly report" (the TAB's title) holding exactly "${TOTAL}", with a comment mark`, (await labels())[0] === 'Quarterly report' && (await lines())[0] === `“${TOTAL}”` && (await page.getByTestId('ask-card-commented').count()) === 1);
@@ -343,15 +364,14 @@ try {
 			const loginTab = (await page.evaluate(() => window.desktop.browser.run('tabs'))).active;
 			await loginEval('(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector("p")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return s.toString(); })()');
 			const before = await cards().count();
-			await openAsk('words');
+			await askWords();
+			await page.getByText(/password box, so nothing was taken/).first().waitFor({ timeout: 10000 }); // the words path (key, right-click) tells it in one toast
+			check('1440: Selected words (the key) on a password page: no card, and one calm line', (await cards().count()) === before);
+			// the arrow button on a password page: the page refuses to be picked, so the toolbar does not stay open (no tool of it could work), and the calm lock line says why
+			await panel.getByTestId('ask-browser').click();
 			await panel.getByTestId('ask-password-notice').waitFor({ timeout: 10000 });
-			check('1440: Selected words on a password page: no card, and the calm lock line', (await cards().count()) === before && /password box/.test(await panel.getByTestId('ask-password-notice').innerText()));
-			await openAsk('area');
-			await page.waitForTimeout(900);
-			check('1440: An area on a password page freezes nothing: no still picture, the page is still visible', (await panel.getByTestId('ask-browser-frozen').count()) === 0 && (await inView(onLogin, 'return v.getVisible ? v.getVisible() : null;')) === true);
-			await openAsk('page');
-			await page.waitForTimeout(900);
-			check('1440: nor does This whole page', (await panel.getByTestId('ask-browser-frozen').count()) === 0 && (await cards().count()) === before);
+			await page.waitForTimeout(600);
+			check('1440: the arrow button on a password page opens no toolbar, freezes nothing, adds no card, and the page is still visible', (await strip().count()) === 0 && (await panel.getByTestId('ask-browser-frozen').count()) === 0 && (await cards().count()) === before && (await inView(onLogin, 'return v.getVisible ? v.getVisible() : null;')) === true);
 			const direct = await page.evaluate((t) => window.desktop.browser.run('markupCapture', { tab: t }), loginTab);
 			const ctx = await page.evaluate((t) => window.desktop.browser.run('marksContext', { tab: t, origin: 'viewport', marks: [{ id: 'a', kind: 'point', x: 30, y: 40 }], max: 4000 }), loginTab);
 			const sel = await page.evaluate(() => window.desktop.browser.run('askSelection'));
@@ -436,8 +456,8 @@ try {
 				await anyEval('(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector("p")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return s.toString(); })()');
 				const dir7 = await page.evaluate((t) => window.desktop.browser.run('markupCapture', { tab: t }), t1);
 				const sel7 = await page.evaluate(() => window.desktop.browser.run('askSelection'));
-				await openAsk('words');
-				await panel.getByTestId('ask-password-notice').waitFor({ timeout: 10000 });
+				await askWords();
+				await page.getByText(/password box, so nothing was taken/).first().waitFor({ timeout: 10000 }); // the words path (key, right-click) tells it in one toast
 				check(`1440: R3 a ${v} password box counts: no picture, no words, no card, the lock line`, dir7.password === true && !dir7.png && sel7.ok === false && sel7.reason === 'password' && (await cards().count()) === n0 && (await panel.getByTestId('ask-browser-frozen').count()) === 0);
 				const menu7 = await rightClickOn(onAny, 'Welcome back', false);
 				check(`1440: R3 and the right-click menu of the ${v} page has no Ask item`, menu7.built === true && !menu7.labels.includes('Ask About Selected Words'));
@@ -502,7 +522,7 @@ try {
 		await panel.getByTestId('ask-browser-frozen').waitFor({ state: 'detached', timeout: 5000 });
 		await page.waitForTimeout(500);
 		await selectOnPage('#total');
-		await openAsk('words');
+		await askWords();
 		await waitCards(2);
 		await page.keyboard.press('Escape');
 		await noComment();

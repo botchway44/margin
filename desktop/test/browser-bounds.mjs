@@ -153,14 +153,26 @@ try {
 		await setViewport(app, page, w, 900);
 		if (!(await page.getByTestId('live-area').count())) { console.log(`skip ${w}: no side panel at this width`); continue; }
 		await page.waitForTimeout(1800);
-		const strip = await page.getByTestId('live-tabs').evaluate((el) => { const c = el.firstElementChild.getBoundingClientRect(); const r = el.getBoundingClientRect(); return { oneRow: r.height < c.height * 1.8, noOverflowX: document.documentElement.scrollWidth <= document.documentElement.clientWidth, scrolls: el.scrollWidth >= el.clientWidth }; });
+		const noOverflowX = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-		check(`${w}: six tabs stay in ONE row (the strip scrolls sideways)`, strip.oneRow && strip.scrolls, JSON.stringify(strip));
-		check(`${w}: the page has no horizontal overflow`, strip.noOverflowX);
-		await agrees(page, `${w}: page sits below the tab strip`);
-		const actions = await page.getByTestId('live-actions').evaluate((el) => { const a = el.querySelector('[data-testid="ask-browser"]').getBoundingClientRect(); const r = el.getBoundingClientRect(); return { askLeft: a.left - r.left < 40 }; });
+		if (w >= 1024) {
+			// the tabs row is ALWAYS there, in ONE row: a crowd of tabs scrolls sideways and the + stays pinned
+			const strip = await page.getByTestId('live-tabs').evaluate((el) => { const c = el.firstElementChild.getBoundingClientRect(); const r = el.getBoundingClientRect(); const plus = document.querySelector('[data-testid="live-tab-new"]').getBoundingClientRect(); return { oneRow: r.height < c.height * 1.8, scrolls: el.scrollWidth >= el.clientWidth, plusPinned: plus.left >= r.right - 1 && plus.right <= document.documentElement.clientWidth }; });
 
-		check(`${w}: the Ask button sits at the left of its row`, actions.askLeft);
+			check(`${w}: six tabs stay in ONE row (the strip scrolls sideways) and the + stays pinned`, strip.oneRow && strip.scrolls && strip.plusPinned, JSON.stringify(strip));
+		} else {
+			// under 1024 px the tabs are one button with their count, in the one row
+			const count = (await page.getByTestId('live-tabs-button').textContent()).trim();
+
+			const open = (await page.evaluate(() => window.desktop.browser.run('tabs'))).tabs.length;
+
+			check(`${w}: the tabs are ONE button with their count (${count} of ${open}), no strip`, count === String(open) && open >= 6 && (await page.getByTestId('live-tabs').count()) === 0);
+		}
+		check(`${w}: the page has no horizontal overflow`, noOverflowX);
+		await agrees(page, `${w}: page sits below the bar`);
+		const bar = await page.getByTestId('live-chrome').evaluate((el) => ({ rows: el.querySelectorAll('[data-testid="live-nav-row"]').length, askRow: Boolean(el.querySelector('[data-testid="live-actions"]')), height: Math.round(el.getBoundingClientRect().height), ask: Boolean(el.querySelector('[data-testid="ask-browser"]')) }));
+
+		check(`${w}: the bar is the one controls row with the arrow button, no Ask row (height ${bar.height})`, bar.rows === 1 && !bar.askRow && bar.ask && bar.height === (w >= 1024 ? 65 : 53), JSON.stringify(bar));
 		// anything above the page growing (a wrapped row, the Ask menu, a note) moves the page down in the same breath
 		await page.getByTestId('live-chrome').evaluate((el) => { const d = document.createElement('div'); d.id = 'probe-row'; d.style.height = '64px'; el.appendChild(d); });
 		await agrees(page, `${w}: page follows when the chrome grows by a row`);
@@ -175,10 +187,10 @@ try {
 
 	check('an action this app does not know is "unknown action", never a tab lookup', newer.ok === false && /^unknown action askSomethingNewer/.test(newer.error), JSON.stringify(newer));
 	check('an action with no tab answers a plain instruction for the model', none.ok === false && none.error === 'No tab was given. Use browser_open first, or pass the tab id from the last result.', JSON.stringify(none));
-	// the Signed-in sites chip is not clipped at the narrowest panel
-	const chip = await page.getByTestId('signins-link').evaluate((el) => { const r = el.getBoundingClientRect(); const p = el.closest('[data-testid="live-browser"]').getBoundingClientRect(); return { fits: el.scrollWidth <= el.clientWidth + 1 && r.right <= p.right + 1 && r.left >= p.left - 1 }; });
+	// More (the last button of the bar) is not clipped at the narrowest panel
+	const chip = await page.getByTestId('live-more').evaluate((el) => { const r = el.getBoundingClientRect(); const p = el.closest('[data-testid="live-browser"]').getBoundingClientRect(); return { fits: el.scrollWidth <= el.clientWidth + 1 && r.right <= p.right + 1 && r.left >= p.left - 1 }; });
 
-	check('Signed-in sites chip is not clipped', chip.fits);
+	check('More is not clipped', chip.fits);
 } catch (error) {
 	console.log('FAIL', error);
 	results.push(false);

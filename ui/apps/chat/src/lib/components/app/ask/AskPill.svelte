@@ -25,7 +25,7 @@
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import PaperPlaneTiltIcon from 'phosphor-svelte/lib/PaperPlaneTiltIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
-	import { tick } from 'svelte';
+	import { setContext, tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	interface Props {
@@ -54,9 +54,19 @@
 		float?: 'fixed' | 'sticky' | 'strip';
 		/** not shown (kept in place), while a picture of what is under it is taken */
 		hidden?: boolean;
+		/** the live page has a picked block waiting for its comment: the bin can drop it (a still has marks instead) */
+		pending?: boolean;
+		/** the bin with a picked block and no marks: drop the block */
+		ondrop?: () => void;
+		/** the live browser's strip: a button's tip is given here (its words, or null) to show in the strip's own line, because a tip above the pill would lie over the native page */
+		ontip?: (text: string | null) => void;
 	}
 
-	let { area = true, draw = true, float = 'sticky', hidden = false, donetestid = 'ask-done', ink, onadd, ondone, ontool, onwhole, ready, selectHint = 'Look at it and scroll as usual', wholeLabel }: Props = $props();
+	let { area = true, draw = true, float = 'sticky', hidden = false, donetestid = 'ask-done', ink, onadd, ondone, ondrop, ontip, ontool, onwhole, pending = false, ready, selectHint = 'Look at it and scroll as usual', wholeLabel }: Props = $props();
+
+	// a surface that has no room for a floating tip shows it itself (the buttons read this)
+	// svelte-ignore state_referenced_locally
+	if (ontip) setContext('ask-pill-tip-sink', ontip);
 
 	type Menu = 'more' | 'shape' | 'style';
 	type Tier = 'full' | 'small' | 'tiny';
@@ -132,10 +142,13 @@
 
 	/** the bin takes the picked mark, or all of them; one Undo brings them back */
 	function bin() {
+		menu = null;
+
+		// a picked block on the live page, no marks: the bin drops the block
+		if (!hasMarks && pending && ondrop) return ondrop();
+
 		const had = ink.selected !== null;
 		const gone = ink.remove();
-
-		menu = null;
 
 		if (gone === 0) return;
 
@@ -232,9 +245,20 @@
 		return () => document.removeEventListener('pointerdown', away, true);
 	});
 
+	/**
+	 * In the live browser's strip an open menu must NOT float over the page: the page is a native view above everything in the chat page, so it would cover the menu (and Area and
+	 * Text, which sit in More at narrow widths, could not be reached). The menu opens in the strip's own space instead: the dock grows by the menu's height, the page area shrinks
+	 * by the same (LiveBrowser's observer places the page again), and the menu sits above the pill inside that room.
+	 */
+	let menuRoom = $state(0);
+
 	// an open menu: kept inside its surface (slid back in from an edge, opened below the pill when there is no room above), and the focus moves into it
 	$effect(() => {
-		if (!menu) return;
+		if (!menu) {
+			menuRoom = 0;
+
+			return;
+		}
 
 		void tick().then(() => {
 			const el = bar?.querySelector<HTMLElement>(MENU_SELECTOR);
@@ -248,10 +272,12 @@
 			el.style.marginTop = '';
 			el.style.marginBottom = '';
 
-			// no room above inside what clips it (a short panel): the menu opens below the pill instead
-			let clip: HTMLElement | null = dock.parentElement;
+			// no room above inside what clips it (a short panel): the menu opens below the pill instead (the strip makes its own room above, below)
+			let clip: HTMLElement | null = float === 'strip' ? null : dock.parentElement;
 
 			while (clip && !/(auto|scroll|hidden|clip)/.test(getComputedStyle(clip).overflowY)) clip = clip.parentElement;
+
+			if (float === 'strip') menuRoom = Math.ceil(el.offsetHeight) + 8;
 
 			if (clip && el.getBoundingClientRect().top < clip.getBoundingClientRect().top) {
 				el.style.bottom = 'auto';
@@ -284,7 +310,7 @@
 	const ROW = 'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-body-sm outline-none hover:bg-(--ask-pill-hover) focus-visible:ring-2 focus-visible:ring-white/70 disabled:pointer-events-none disabled:opacity-40 max-lg:min-h-11';
 </script>
 
-<div bind:clientWidth={room} class="pointer-events-none z-20 flex w-full items-start justify-center {float === 'strip' ? 'relative shrink-0 py-1.5' : float === 'sticky' ? 'sticky bottom-3 h-0' : 'absolute inset-x-0 bottom-3'} {hidden ? 'invisible' : ''}" data-testid="ask-pill-dock">
+<div bind:clientWidth={room} class="pointer-events-none z-20 flex w-full items-start justify-center {float === 'strip' ? 'relative shrink-0 py-1.5' : float === 'sticky' ? 'sticky bottom-3 h-0' : 'absolute inset-x-0 bottom-3'} {hidden ? 'invisible' : ''}" data-testid="ask-pill-dock" style:padding-top={float === 'strip' && menuRoom > 0 ? `${menuRoom + 6}px` : undefined}>
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div
 		class="pointer-events-auto flex w-fit max-w-full flex-nowrap items-center justify-center gap-0.5 rounded-[1.375rem] border border-(--ask-pill-edge) bg-(--ask-pill-bg) p-1 shadow-(--elevation-raised) {float === 'sticky' ? '-translate-y-full' : ''}"
@@ -366,7 +392,7 @@
 
 							<button class={ROW} data-testid="ask-undo" role="menuitem" disabled={!ink.canUndo} onclick={() => ink.undo()} type="button"><ArrowUUpLeftIcon aria-hidden="true" size={18} />Undo<span class="ml-auto text-(--ask-pill-muted)">⌘Z</span></button>
 							<button class={ROW} data-testid="ask-redo" role="menuitem" disabled={!ink.canRedo} onclick={() => ink.redo()} type="button"><ArrowUUpRightIcon aria-hidden="true" size={18} />Redo<span class="ml-auto text-(--ask-pill-muted)">⇧⌘Z</span></button>
-							<button class={ROW} data-testid="ask-bin" role="menuitem" disabled={!hasMarks} onclick={bin} type="button"><TrashIcon aria-hidden="true" size={18} />{ink.selected ? 'Delete the picked mark' : 'Clear all marks'}</button>
+							<button class={ROW} data-testid="ask-bin" role="menuitem" disabled={!hasMarks && !pending} onclick={bin} type="button"><TrashIcon aria-hidden="true" size={18} />{ink.selected ? 'Delete the picked mark' : !hasMarks && pending ? 'Drop the picked block' : 'Clear all marks'}</button>
 						</div>
 					{/if}
 				</span>

@@ -1,0 +1,113 @@
+<script lang="ts">
+	/**
+	 * The live browser's More menu: Bookmarks, Downloads, and whatever a narrow panel moved out of the bar (Forward, the sign-ins). It opens INSIDE the bar and pushes the page down,
+	 * because the live page is a native view above everything in the chat page, so a floating menu would be hidden behind it. One question at a time: the first view is a short list; Bookmarks
+	 * opens its own list (with a way back), never both at once. Arrows walk the rows, Esc goes back, then closes (the button that opened it takes the focus back).
+	 */
+	import { ROUTES } from '#lib/constants/index.ts';
+	import type { ChromeLayout } from '#lib/utils/browser-chrome-layout.ts';
+	import { signedInSitesLabel } from '#lib/utils/browser-logins.ts';
+	import { memoryLinks } from '#lib/utils/memory-page.ts';
+	import { goto } from '#lib/utils/navigation.ts';
+	import { roving } from '#lib/utils/roving-focus.ts';
+	import { resolve } from '$app/paths';
+	import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
+	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
+	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
+	import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon';
+	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
+	import DownloadSimpleIcon from 'phosphor-svelte/lib/DownloadSimpleIcon';
+	import KeyIcon from 'phosphor-svelte/lib/KeyIcon';
+	import XIcon from 'phosphor-svelte/lib/XIcon';
+	import { onMount, tick } from 'svelte';
+
+	export interface BrowserBookmark {
+		title: string;
+		url: string;
+	}
+
+	interface Props {
+		layout: ChromeLayout;
+		canForward: boolean;
+		signedIn: number;
+		bookmarks: BrowserBookmark[];
+		/** the chat whose downloads folder the Downloads row opens (none: the row is off) */
+		chatId: string | null;
+		onforward: () => void;
+		onreload: () => void;
+		onopen: (url: string) => void;
+		onremove: (url: string) => void;
+		/** close the menu (the opener takes the focus back) */
+		onclose: () => void;
+	}
+
+	let { bookmarks, canForward, chatId, layout, onclose, onforward, onopen, onreload, onremove, signedIn }: Props = $props();
+	let view = $state<'root' | 'bookmarks'>('root');
+	let root = $state<HTMLElement>();
+
+	const ROW = 'flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-body-sm outline-none hover:bg-muted focus-visible:bg-muted disabled:pointer-events-none disabled:opacity-40 max-lg:min-h-11';
+
+	const focusFirst = () => void tick().then(() => (root?.querySelector<HTMLElement>('[data-testid="bookmark"] [data-roving]') ?? root?.querySelector<HTMLElement>('[data-roving]:not(:disabled)'))?.focus());
+
+	onMount(focusFirst);
+
+	function show(next: 'root' | 'bookmarks') {
+		view = next;
+		focusFirst();
+	}
+
+	// Esc: the bookmarks list goes back to the menu, the menu closes
+	function keydown(event: KeyboardEvent) {
+		if (event.key !== 'Escape') return;
+
+		event.preventDefault();
+		event.stopPropagation();
+
+		if (view === 'bookmarks') show('root');
+		else onclose();
+	}
+
+	/** Delete on a bookmark removes it (the x is for the pointer) */
+	function bookmarkKey(event: KeyboardEvent, url: string) {
+		if (event.key !== 'Delete' && event.key !== 'Backspace') return;
+
+		event.preventDefault();
+		onremove(url);
+		focusFirst();
+	}
+
+	const choose = (act: () => void) => () => {
+		act();
+		onclose();
+	};
+</script>
+
+<div bind:this={root} use:roving={{ orientation: 'vertical' }} aria-label={view === 'root' ? 'More' : 'Bookmarks'} class="mx-2 mb-1.5 flex max-h-60 flex-col overflow-y-auto rounded-lg border border-border bg-popover p-1" data-testid="live-more-menu" onkeydown={keydown} role="menu" tabindex="-1">
+	{#if view === 'root'}
+		{#if layout.forwardInMore}
+			<button class={ROW} data-roving data-testid="live-more-forward" disabled={!canForward} onclick={choose(onforward)} role="menuitem" type="button"><ArrowRightIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />Forward</button>
+		{/if}
+
+		{#if layout.reloadInMore}
+			<button class={ROW} data-roving data-testid="live-more-reload" onclick={choose(onreload)} role="menuitem" type="button"><ArrowClockwiseIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />Reload</button>
+		{/if}
+
+		<button class={ROW} data-roving data-testid="live-more-bookmarks" onclick={() => show('bookmarks')} role="menuitem" type="button"><BookmarkSimpleIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />Bookmarks<CaretRightIcon aria-hidden="true" class="ml-auto shrink-0 text-muted-foreground" size={12} /></button>
+
+		<button class={ROW} data-roving data-testid="live-more-downloads" disabled={!chatId} onclick={choose(() => chatId && void goto(memoryLinks.files(chatId)))} role="menuitem" type="button"><DownloadSimpleIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />Downloads</button>
+
+		<button class={ROW} data-roving data-testid="live-more-signins" onclick={choose(() => void goto(resolve(ROUTES.SIGNINS)))} role="menuitem" type="button"><KeyIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />{signedInSitesLabel(signedIn)}</button>
+	{:else}
+		<button class={ROW} data-roving data-testid="live-bookmarks-back" onclick={() => show('root')} role="menuitem" type="button"><ArrowLeftIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />Bookmarks</button>
+
+		{#each bookmarks as b (b.url)}
+			<div class="flex items-center rounded-md hover:bg-muted" data-testid="bookmark" onkeydown={(event) => bookmarkKey(event, b.url)} role="presentation">
+				<button class="{ROW} min-w-0 flex-1 hover:bg-transparent" data-roving onclick={choose(() => onopen(b.url))} role="menuitem" title={b.url} type="button"><span class="min-w-0 truncate">{b.title}</span></button>
+
+				<button aria-label="Remove the bookmark {b.title}" class="grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground hover:text-foreground max-lg:size-11" onclick={() => onremove(b.url)} tabindex="-1" type="button"><XIcon size={12} /></button>
+			</div>
+		{:else}
+			<p class="px-2.5 py-2 text-caption text-muted-foreground" data-testid="live-bookmarks-empty">No bookmarks yet. Press the star in the address box to keep a page here.</p>
+		{/each}
+	{/if}
+</div>
