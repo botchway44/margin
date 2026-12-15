@@ -509,3 +509,7 @@ Removed, because they only worked with several models loaded at once: the Models
 ## The Ask pill
 
 Pictures, PDF pages and stills of the panel are marked with one dark floating pill (Select, Area, Pen, Shapes, Text, ink, width, Undo, Redo, Delete, Add to chat, Done) instead of rows of labelled tools above the surface. See [ASK](ASK.md#the-ask-pill) and [the plan](plans/ask-pill.md).
+
+## Dragging the divider keeps the page on screen (C-384)
+
+Dragging the side panel's divider on the Browser tab used to blank the page until you let go (the live page is a native view that swallows the mouse, so it steps aside). Now a still picture of the page stays in the panel while you drag, and the live page comes back when you release. A plain click on the divider does nothing visible (the picture is taken while the pointer rests on the divider, and used once it has moved more than 3 px). If the picture cannot be taken (a slow page, the browser taken over, an Ask picture on show) it falls back to the old blank area. Code: `utils/divider-freeze.ts`, `LiveBrowser.svelte`, `PanelResizeHandle.svelte`, `freezeFrame` in `desktop/browser/controller.js`. Test: `desktop/test/browser-divider-freeze.mjs`.

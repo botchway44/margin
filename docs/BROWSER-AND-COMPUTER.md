@@ -29,6 +29,10 @@ Where in the code: `ui/apps/chat/src/lib/utils/browser-tool.ts` (`where`), `stor
 - A snapshot lists everything clickable with a number. The model works from numbers, not from guessed pixels.
 - Pages are text from strangers. Every result is marked as data, never as instructions.
 
+## The divider picture (`freezeFrame`)
+
+While the side panel's divider is dragged, the live page (a native view that swallows the mouse) steps aside. To keep the page looking as it was, the chat page asks the desktop app for `freezeFrame` ahead of time, while the pointer rests on the divider: a picture of the page on show (longer side at most 1600 px, JPEG, with the page's CSS size), shown in the panel body for the length of the drag and dropped on release. It is display only: it is never stored, never put in a chat and never sent to a model. It is a person-driven action, not a tab action: the real guarantee is that the fixed mapping from browser tools to actions has no `freezeFrame`; as a second line, a call carrying `report` (sent with agent calls that have a chat) is refused. It is also refused when no page is docked, when the page is hidden on purpose (an Ask picture, a stale rectangle) or when the person has taken the browser over, and it gives up after 1 second; in each case the page just steps aside as before.
+
 ## Ask on the visible browser
 
 The side panel's Browser tab has one **Ask** menu (**Pick sections**, **Selected words**, **An area of the page**, **This whole page**), the right-click item **Ask About Selected Words**, and Shift+Cmd+A while the page has focus. See [ASK](ASK.md) for what a person sees. The desktop side is `desktop/browser/ask.js`, with three one-line routes in `controller.js`:

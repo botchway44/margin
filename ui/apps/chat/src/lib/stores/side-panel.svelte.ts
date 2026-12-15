@@ -82,6 +82,31 @@ class SidePanelStore {
 		this.covered += 1;
 	}
 
+	/** The divider is held, and how far (px) the pointer has gone from where it went down. The live page reads these: it asks for its picture once the pointer has really moved (C-384). */
+	dragging = $state(false);
+	dragDistance = $state(0);
+
+	/** The pointer is over the divider: the live page takes its picture ahead of time, so a drag can show it at once (C-384). */
+	hovering = $state(false);
+
+	hoverOver(on: boolean) {
+		this.hovering = on;
+	}
+
+	dragStart() {
+		this.dragDistance = 0;
+		this.dragging = true;
+	}
+
+	dragReach(distance: number) {
+		if (distance > this.dragDistance) this.dragDistance = distance;
+	}
+
+	dragEnd() {
+		this.dragging = false;
+		this.dragDistance = 0;
+	}
+
 	/** The widest the panel may be in this window: never more than leaves the sidebar and the chat their room. */
 	maxWidth(): number {
 		return Math.min(1200, Math.max(SIDE_PANEL_MIN, this.windowWidth() - SIDEBAR_ROOM - CENTER_MIN));

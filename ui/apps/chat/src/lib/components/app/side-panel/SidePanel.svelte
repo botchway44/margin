@@ -87,7 +87,7 @@
 	<SelectionBar mode="ask" />
 
 	<aside style:width="{sidePanel.clamp(sidePanel.width)}px" class="sticky top-(--titlebar-h) flex h-(--app-h) shrink-0 pt-[max(0px,calc(2.75rem-var(--titlebar-h)))] border-l border-border bg-background {dragging ? 'select-none' : ''}" data-testid="side-panel">
-		<PanelResizeHandle bind:this={handle} label="Resize the side panel" max={sidePanel.maxWidth()} min={SIDE_PANEL_MIN} ondrag={(on) => (on ? sidePanel.cover() : sidePanel.uncover())} onreset={() => sidePanel.resetWidth()} onresize={(w) => sidePanel.resize(w)} onsave={() => sidePanel.saveWidth()} testid="side-panel-handle" width={sidePanel.width} />
+		<PanelResizeHandle bind:this={handle} label="Resize the side panel" max={sidePanel.maxWidth()} min={SIDE_PANEL_MIN} ondrag={(on) => (on ? sidePanel.dragStart() : sidePanel.dragEnd())} onhover={(on) => sidePanel.hoverOver(on)} onreach={(d) => sidePanel.dragReach(d)} onreset={() => sidePanel.resetWidth()} onresize={(w) => sidePanel.resize(w)} onsave={() => sidePanel.saveWidth()} testid="side-panel-handle" width={sidePanel.width} />
 
 		<div class="flex min-w-0 flex-1 flex-col">
 			<div class="flex items-center gap-1 border-b border-border px-2 py-1.5">
