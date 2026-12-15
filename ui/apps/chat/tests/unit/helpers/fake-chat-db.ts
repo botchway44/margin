@@ -144,8 +144,8 @@ export class FakeChatDb {
 		return out;
 	}
 
-	/** root -> [system] -> m1 ... m<count>, alternating user and assistant, the chat's current node the last one. */
-	seed(count: number, options: { system?: boolean; compactionAt?: number } = {}): void {
+	/** root -> [system] -> m1 ... m<count>, alternating user and assistant, the chat's current node the last one. `kept` sets how many steps the compaction node keeps as written. */
+	seed(count: number, options: { system?: boolean; compactionAt?: number; kept?: number } = {}): void {
 		const add = (
 			id: string,
 			parent: string | null,
@@ -188,6 +188,9 @@ export class FakeChatDb {
 				compaction ? 'compaction' : 'text',
 				compaction ? 'SUMMARY of everything before' : `text ${n} ${'x'.repeat(1500)}`
 			);
+
+			// how many of the last steps before it the summary keeps as written (the model sees them after the summary)
+			if (compaction && options.kept !== undefined) this.messages.get(id)!.kept = options.kept;
 			last = id;
 		}
 
