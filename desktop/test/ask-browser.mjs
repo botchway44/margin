@@ -367,12 +367,11 @@ try {
 			await askWords();
 			await page.getByText(/password box, so nothing was taken/).first().waitFor({ timeout: 10000 }); // the words path (key, right-click) tells it in one toast
 			check('1440: Selected words (the key) on a password page: no card, and one calm line', (await cards().count()) === before);
-			await openAsk('area');
-			await page.waitForTimeout(900);
-			check('1440: An area on a password page freezes nothing: no still picture, the page is still visible', (await panel.getByTestId('ask-browser-frozen').count()) === 0 && (await inView(onLogin, 'return v.getVisible ? v.getVisible() : null;')) === true);
-			await openAsk('page');
-			await page.waitForTimeout(900);
-			check('1440: nor does This whole page', (await panel.getByTestId('ask-browser-frozen').count()) === 0 && (await cards().count()) === before);
+			// the arrow button on a password page: the page refuses to be picked, so the toolbar does not stay open (no tool of it could work), and the calm lock line says why
+			await panel.getByTestId('ask-browser').click();
+			await panel.getByTestId('ask-password-notice').waitFor({ timeout: 10000 });
+			await page.waitForTimeout(600);
+			check('1440: the arrow button on a password page opens no toolbar, freezes nothing, adds no card, and the page is still visible', (await strip().count()) === 0 && (await panel.getByTestId('ask-browser-frozen').count()) === 0 && (await cards().count()) === before && (await inView(onLogin, 'return v.getVisible ? v.getVisible() : null;')) === true);
 			const direct = await page.evaluate((t) => window.desktop.browser.run('markupCapture', { tab: t }), loginTab);
 			const ctx = await page.evaluate((t) => window.desktop.browser.run('marksContext', { tab: t, origin: 'viewport', marks: [{ id: 'a', kind: 'point', x: 30, y: 40 }], max: 4000 }), loginTab);
 			const sel = await page.evaluate(() => window.desktop.browser.run('askSelection'));

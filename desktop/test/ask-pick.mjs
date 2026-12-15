@@ -454,7 +454,7 @@ try {
 
 		// ---- 15. a page that removes the layer: it comes back, and after 3 removals in 10 s pick mode ends with a sentence
 		await goTo('/remover.html');
-		await openAsk('pick');
+		await panel.getByTestId('ask-browser').click(); // the page undoes the layer at once, so the toolbar may already be closed again
 		// the page undoes the layer at once, so the bar may be gone before it can be waited for
 		await page.waitForSelector('[data-testid=ask-pick-bar]', { state: 'detached', timeout: 15000 }).catch(() => {});
 		await page.getByTestId('ask-browser-note').waitFor({ timeout: 5000 }).catch(() => {});
