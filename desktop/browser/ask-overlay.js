@@ -63,10 +63,28 @@
 	/** The whole content's box and where the toolbar (or the comment box) sits in it, in CSS px: the app places the view from this. */
 	function report() {
 		const target = wrap.querySelector(kind === 'toolbar' ? '.tb' : '.c');
+
+		wrap.style.transform = '';
 		const r = wrap.getBoundingClientRect();
 		const t = target ? target.getBoundingClientRect() : r;
-		const base = wrap.getBoundingClientRect();
-		const size = { w: Math.ceil(r.width), h: Math.ceil(r.height), tx: Math.round(t.left - base.left), ty: Math.round(t.top - base.top), tw: Math.ceil(t.width), th: Math.ceil(t.height) };
+		// a menu is drawn beside the toolbar, not inside its box: the view must hold it too, so the content box is everything drawn
+		let l = r.left;
+		let tp = r.top;
+		let rt = r.right;
+		let bt = r.bottom;
+
+		for (const m of wrap.querySelectorAll('.menu')) {
+			const mr = m.getBoundingClientRect();
+
+			l = Math.min(l, mr.left);
+			tp = Math.min(tp, mr.top);
+			rt = Math.max(rt, mr.right);
+			bt = Math.max(bt, mr.bottom);
+		}
+
+		// the whole content starts at the view's corner (a menu above the toolbar pushes everything down by its height)
+		wrap.style.transform = `translate(${Math.round(r.left - l)}px, ${Math.round(r.top - tp)}px)`;
+		const size = { w: Math.ceil(rt - l), h: Math.ceil(bt - tp), tx: Math.round(t.left - l), ty: Math.round(t.top - tp), tw: Math.ceil(t.width), th: Math.ceil(t.height) };
 		const key = JSON.stringify(size);
 
 		if (key === lastSize || size.w < 1 || size.h < 1) return;
@@ -78,16 +96,13 @@
 	// ---- the toolbar -------------------------------------------------------------------------------------
 	let drag = null; // { x0, y0, dx, dy, at }
 
-	function button(name, label, extra = {}) {
-		const b = el('button', { type: 'button', 'aria-label': label, title: label, 'data-testid': `ov-${name}`, ...extra }, [icon(name)]);
-
-		return b;
+	function button(name, label, extra = {}, shape = name) {
+		return el('button', { type: 'button', 'aria-label': label, title: label, 'data-testid': `ov-${name}`, ...extra }, [icon(shape)]);
 	}
 
 	function tool(name, label, pressed) {
-		const b = button(`tool-${name}`, label, { 'aria-pressed': pressed ? 'true' : 'false', 'data-roving': true });
+		const b = button(`tool-${name}`, label, { 'aria-pressed': pressed ? 'true' : 'false', 'data-roving': true }, name);
 
-		b.replaceChildren(icon(name));
 		b.addEventListener('click', () => {
 			closeMenu();
 			api.send('ask-toolbar:tool', { name });
@@ -112,7 +127,7 @@
 
 		document.documentElement.classList.toggle('touch', touch);
 		wrap.classList.toggle('down', menu !== null && side === 'down');
-		wrap.className = (menu !== null && side === 'down' ? 'down' : '') + (drag ? ' dragging' : '');
+		wrap.className = (menu !== null && side === 'down' ? 'down' : '') + (spec.layout && spec.layout.dragging ? ' dragging' : '');
 
 		const hint = el('p', { id: 'hint', 'data-testid': 'ov-hint', role: 'status', title: c.hint || '' });
 
@@ -242,7 +257,8 @@
 		const l = spec.layout || {};
 
 		if (l.dragging && l.x !== undefined) {
-			const at = drag ? drag.at : { x: l.x, y: l.y };
+			wrap.style.transform = '';
+			const at = drag && drag.at ? drag.at : { x: l.x, y: l.y };
 			const t = wrap.querySelector('.tb');
 			const base = t ? t.getBoundingClientRect().left - wrap.getBoundingClientRect().left : 0;
 			const top = t ? t.getBoundingClientRect().top - wrap.getBoundingClientRect().top : 0;
@@ -265,25 +281,27 @@
 		if (e.button !== 0) return;
 		e.preventDefault();
 		e.currentTarget.setPointerCapture(e.pointerId);
-		drag = { x0: e.screenX, y0: e.screenY, dx: 0, dy: 0, at: null, pointer: e.pointerId };
+		const t = wrap.querySelector('.tb').getBoundingClientRect();
+
+		// where the pointer holds the toolbar: the toolbar follows the pointer by this much, in whatever view the pointer is in (the view becomes the whole live area while it is held)
+		drag = { at: null, ox: e.clientX - t.left, oy: e.clientY - t.top, pointer: e.pointerId };
 		api.send('ask-toolbar:drag-start', {});
 	}
 
 	function gripMove(e) {
 		if (!drag) return;
-		drag.dx = e.screenX - drag.x0;
-		drag.dy = e.screenY - drag.y0;
+		drag.last = { x: e.clientX, y: e.clientY };
 		moveDrag();
 	}
 
 	function moveDrag() {
 		const l = spec.layout || {};
 
-		if (!drag || !l.dragging || l.x === undefined) return; // the app has not said where the toolbar is yet: the move is applied the moment it does
+		if (!drag || !drag.last || !l.dragging || l.x === undefined) return; // the app has not said the view is the whole live area yet: the move is applied the moment it does
 		const b = barBox();
 		const m = 8;
-		const x = Math.min(Math.max(l.x + drag.dx, m), Math.max(m, window.innerWidth - m - b.width));
-		const y = Math.min(Math.max(l.y + drag.dy, m), Math.max(m, window.innerHeight - m - b.height));
+		const x = Math.min(Math.max(drag.last.x - drag.ox, m), Math.max(m, window.innerWidth - m - b.width));
+		const y = Math.min(Math.max(drag.last.y - drag.oy, m), Math.max(m, window.innerHeight - m - b.height));
 
 		drag.at = { x, y };
 		position();
@@ -298,6 +316,13 @@
 		try {
 			e.currentTarget.releasePointerCapture(d.pointer);
 		} catch { /* already released */ }
+
+		if (e.type === 'pointerup' && typeof e.clientX === 'number') {
+			d.last = { x: e.clientX, y: e.clientY };
+			drag = d;
+			moveDrag();
+			drag = null;
+		}
 
 		const at = d.at || (spec.layout && spec.layout.x !== undefined ? { x: spec.layout.x, y: spec.layout.y } : null);
 
@@ -388,7 +413,15 @@
 		if (next.layout && next.layout.said) say(next.layout.said);
 
 		if (kind === 'toolbar') {
-			if (key !== current || dragChanged) {
+			// the toolbar is NOT rebuilt when a drag starts or ends: the grip under the pointer must stay the same element, or the pointer capture is lost
+			if (dragChanged) {
+				wrap.classList.toggle('dragging', Boolean(next.layout && next.layout.dragging));
+				if (next.layout && next.layout.dragging) {
+					menu = null;
+					for (const m of wrap.querySelectorAll('.menu')) m.remove();
+				}
+			}
+			if (key !== current) {
 				current = key;
 				const keep = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-testid');
 

@@ -95,9 +95,15 @@ function createOverlays(deps) {
 		view.webContents.on('devtools-opened', () => view.webContents.closeDevTools());
 		view.webContents.loadFile(file, { query: { kind } }).catch((error) => onLog(`overlay: ${String(error.message).split('\n')[0]}`));
 		view.setVisible(false);
-		const region = { bounds: null, id, key: '', kind, size: null, view, visible: false };
+		const region = { bounds: null, id, key: '', kind, loaded: false, size: null, view, visible: false };
 
 		regions.set(id, region);
+		// what is sent before its page has loaded is lost: it is drawn the moment the page is there
+		view.webContents.once('did-finish-load', () => {
+			region.loaded = true;
+			region.key = '';
+			sync();
+		});
 
 		return region;
 	}
@@ -120,6 +126,16 @@ function createOverlays(deps) {
 			if (alive(r)) r.view.webContents.close();
 		} catch {
 			/* gone already */
+		}
+	}
+
+	/** A region that has not said its size yet: shown out of sight (off the window, on it, so it lays out) with its content, until its page reports how big it is. */
+	function probe(r, content, layout, area) {
+		render(r, content, layout);
+		setBounds(r, { x: -20000, y: -20000, width: Math.max(300, Math.min(area.width, 1400)), height: 600 });
+		if (!r.visible) {
+			r.view.setVisible(true);
+			r.visible = true;
 		}
 	}
 
@@ -156,7 +172,7 @@ function createOverlays(deps) {
 	}
 
 	function render(r, content, layout) {
-		if (!alive(r)) return;
+		if (!alive(r) || !r.loaded) return;
 		const spec = { content, kind: r.kind, layout };
 		const key = JSON.stringify(spec);
 
@@ -207,7 +223,8 @@ function createOverlays(deps) {
 		r.view.webContents.setZoomFactor(f);
 
 		if (!r.size) {
-			hideRegion(r);
+			// not measured yet: it is drawn once, out of sight, so its page can say how big it is (a view that is not on a window does not lay out)
+			probe(r, { ...desired.toolbar, collapsed }, { avail: Math.round(area.width / f - 16), dragging: false, room: { above: 200, below: 0 }, touch }, area);
 
 			return null;
 		}
@@ -247,8 +264,11 @@ function createOverlays(deps) {
 		if (!c || drag.active()) return void hideRegion(r);
 		const reg = regionOf('comment', 'popover');
 
-		if (!alive(reg) || !reg.size || !anchor) return void hideRegion(reg);
+		if (!alive(reg) || !anchor) return void hideRegion(reg);
 		reg.view.webContents.setZoomFactor(f);
+
+		if (!reg.size) return void probe(reg, c, { focus: false, touch }, area);
+
 		const at = place.popoverPlace(area, anchor, { width: reg.size.w * f, height: reg.size.h * f }, bar, f);
 
 		if (!at) return void hideRegion(reg);
@@ -275,20 +295,20 @@ function createOverlays(deps) {
 	}
 
 	function afterShow(t) {
-		const now = Boolean(regions.get('toolbar')?.visible);
+		const now = Boolean(regions.get('toolbar')?.visible && regions.get('toolbar').size);
 
 		if (now && !wasOn) focusToolbar = true;
 		wasOn = now;
 		const bar = regions.get('toolbar');
 
-		if (focusToolbar && bar?.visible && alive(bar)) {
+		if (focusToolbar && bar?.visible && bar.size && alive(bar)) {
 			focusToolbar = false;
 			if (!hadFocus('comment')) bar.view.webContents.focus();
 		}
 
 		const c = regions.get('comment');
 
-		if (focusComment && c?.visible && alive(c)) {
+		if (focusComment && c?.visible && c.size && alive(c)) {
 			focusComment = false;
 			c.view.webContents.focus();
 		}
