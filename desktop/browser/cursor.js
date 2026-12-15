@@ -184,12 +184,16 @@ function createCursor(deps) {
 		view = null;
 	}
 
+	/** Would the pointer be drawn for this tab now? (so the caller does not do extra work for nothing) */
+	const wants = (tab) => Boolean(tab && enabled() && !tab.hidden && shown(tab));
+
 	return {
 		dispose,
 		glide,
 		hide,
 		pulse,
 		sync,
+		wants,
 		/** For the tests and the app's state(): the cursor view's own rectangle and whether it is on a window. */
 		state: () => ({ attached: Boolean(alive() && on && !on.isDestroyed() && on.contentView.children.includes(view)), bounds: alive() ? view.getBounds() : null, size: BOX, visible })
 	};

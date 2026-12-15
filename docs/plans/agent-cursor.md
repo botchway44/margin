@@ -32,7 +32,7 @@ Owner, 2026-12-14, asked whether the agent has a cursor that moves when it click
 - **The page view is off screen:** `frozen` (Mark up), `staleHidden` (#772), undocked, the panel closed, a tab switch, navigation, or the host window minimized or hidden. It is also hidden while pick mode is on, because the person's own pointer is in use.
 - **Z-order:** page < cursor < S9b ask popover. It is re-added after every `placeActiveInner` (`:415`).
 
-**5. Toggle: "Show the agent's pointer", on by default.** There is one desktop pref, with two places to change it: a checkbox in the Browser menu (`main.js` menu) and a row in `SettingsChatToolsTab.svelte`, under the browser tools. It is read in main for every action, so turning it off hides the cursor at once.
+**5. Toggle: "Show the agent's pointer", on by default.** One desktop pref (`browser-cursor.json`, `cursor-pref.js`) and ONE place to change it, a row in `SettingsChatToolsTab.svelte` (owner, 2026-12-14: not also in the Browser menu). It is read in main for every action, so turning it off hides the cursor at once.
 
 **6. Coordinates.** Window px = page CSS px × `wc.getZoomFactor()` + the page view's bounds (`dockBounds()` `:297`, or `layout()` in the browser's own window). The result is clamped inside the page view's bounds, and a target that is off the viewport is not drawn. The pure math goes in `desktop/browser/cursor-path.js`: `toWindow(rect, zoom, bounds)`, `glideMs(dist, reduced)` and `frames(from, to, ms)`.
 
@@ -45,7 +45,7 @@ Owner, 2026-12-14, asked whether the agent has a cursor that moves when it click
   - it is re-added on top after re-dock;
   - the glide is awaited before `check()`;
   - a failed view never fails the action.
-- **One real-Electron e2e** `desktop/test/browser-cursor.mjs` runs at 1440, 1024 and 768 in the side panel, and at 390 in the browser's own window, because there is no panel at that width. It asserts state through `state().cursor {visible, bounds}`:
+- **One real-Electron e2e** `desktop/test/agent-cursor.mjs` runs at 1440, 1024 and 768 in the side panel, and at 390 in the browser's own window, because there is no panel at that width. It asserts state through the person-side `cursorState` action ({attached, bounds, visible}):
   - after `browser_click`, the cursor's centre is within 2 px of the target rect's centre;
   - with the toggle off, no cursor view is a child of `host()`;
   - a hostile page sees nothing: `MutationObserver` records, the element count and `elementsFromPoint` at the target are the same as with no cursor;

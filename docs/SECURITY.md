@@ -135,6 +135,10 @@ The live browser page (Ask in the Browser tab) is a stranger too, and the part t
 
 **Sizes.** A whole-page picture is cut at 6,000 CSS pixels in height and in width and at 36 million device pixels in all (6,000 by 6,000 at 2x would be 144 million), no wider than 16,384 device pixels, and a size that is not a positive finite number is refused. The right-click item is offered only for a selection in the main frame (the menu event must carry its frame and the frame must have no parent): a selection inside a frame, or an event with no frame, is refused, because the card would name the top page. It uses the browser process's own copy of the selection (`params.selectionText`), so a page cannot change what it says; the other two routes ask the page for `getSelection()`, which can only lie about the page's own words. Selected HTML is never used. A hidden tab (a scheduled job's) is never asked. Nothing here takes a picture of the screen (no `desktopCapturer`), and asking never calls the model: the card waits until Send. Tests: `desktop/test/ask.test.js`, `ask-selection.test.js`, `ui/apps/chat/tests/unit/ask-web.test.ts`, `desktop/test/ask-browser.mjs`.
 
+### The agent's pointer
+
+The pointer the person sees where the model clicks (`desktop/browser/cursor.js`) is a native view of its own, never part of a page: a page cannot see, change or screenshot it (the model's `browser_screenshot` captures the page view alone), its static page has no preload, IPC, Node or network and a content-security policy, and it is only ever given finite, clamped numbers. It is 56 by 56 px, so it blocks no click elsewhere. The setting that turns it off is the person's: `cursorSet` refuses any call carrying `report`. The glide runs before the site check and the click, which still follow each other with nothing awaited between them.
+
 ## The shell fence
 
 The app's shell tool (`exec_shell_command`) does not run in llama-server on this Mac. It goes through the store (`POST /api/shell/run`, page token and `x-conversation-id` needed) and runs in a macOS sandbox. Why a sandbox and not a card alone: a command can build a path while it runs.

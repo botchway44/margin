@@ -10,12 +10,14 @@
 //
 // Every action answers in the same shape as browser/headless_daemon.py, so the model's tools do not care which one ran.
 const { createNotifier } = require('../notify');
-const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipboard, nativeImage, nativeTheme, session, shell } = require('electron');
+const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipboard, nativeImage, nativeTheme, session, shell, systemPreferences } = require('electron');
 const { spawn } = require('node:child_process');
 const logins = require('./logins');
 const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText, siteOf } = require('./host-guard');
 const { chatFor, createDownloads } = require('./downloads');
 const { MAX_DIALOGS, answerDialogs, attachFile, endDialogGuard, parseKey, privateCopy, sendKey, sweepCopies, waitMs } = require('./control');
+const { createCursor } = require('./cursor');
+const { createCursorPref } = require('./cursor-pref');
 const { createAsk, createAskScript, createPickScript, pictureCssSize, tabIdentity, wholePageClip } = require('./ask');
 const dns = require('node:dns').promises;
 const fs = require('node:fs');
@@ -183,6 +185,27 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		}
 	};
 	const ask = createAsk({ active: () => (active && tabs.get(active) ? { hidden: tabs.get(active).hidden, wc: tabs.get(active).view.webContents } : null), capture, onShortcut: onAskShortcut, onWords: onAskWords, pick: createPickScript(PICK_LAYER), script: askScript });
+	// The agent's pointer (browser/cursor.js): a small view of its own above the page, shown only while the page is on screen and the person is not in the way.
+	const cursorPref = createCursorPref(dataDir);
+	const windowOf = (t) => [win, parent()].find((w) => w && !w.isDestroyed() && w.contentView.children.includes(t.view)) ?? null;
+	const cursor = createCursor({
+		View: WebContentsView,
+		enabled: () => cursorPref.get(),
+		file: path.join(__dirname, 'cursor.html'),
+		host: windowOf,
+		onLog,
+		reduced: () => {
+			try { return systemPreferences.getAnimationSettings().prefersReducedMotion === true; } catch { return false; }
+		},
+		shown: (t) => {
+			const w = windowOf(t);
+
+			return Boolean(w && t.id === active && !t.hidden && !paused && !frozen && !staleHidden && !ask.picking() && t.view.getVisible() && w.isVisible() && !w.isMinimized() && !t.view.webContents.isDestroyed());
+		},
+		zoom: (t) => (t.view.webContents.getZoomFactor() > 0 ? t.view.webContents.getZoomFactor() : 1)
+	});
+	const cursorSync = () => cursor.sync(active ? tabs.get(active) : null);
+
 	let paused = false; // the person has taken over: the model's actions are refused
 	let lastPopup = 0;
 	const quietMenu = new WeakMap(); // a page (webContents) -> until when the system's right-click menu stays down because the model right-clicked
@@ -326,6 +349,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			if (now - staleSince >= STALE_AFTER_MS || now - dockedAt > SILENT_AFTER_MS) {
 				if (!staleHidden) t.view.setVisible(false);
 				staleHidden = true;
+				cursor.hide();
 			}
 
 			return;
@@ -338,7 +362,10 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		const next = dockBounds();
 		const had = t.view.getBounds();
 
-		if (had.x !== next.x || had.y !== next.y || had.width !== next.width || had.height !== next.height) t.view.setBounds(next);
+		if (had.x !== next.x || had.y !== next.y || had.width !== next.width || had.height !== next.height) {
+			t.view.setBounds(next);
+			cursor.hide(); // the page moved under the pointer
+		}
 	}
 
 	let syncTimer = null;
@@ -413,6 +440,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (wasHidden && dock) staleSince = Date.now() - STALE_AFTER_MS; // placed anew while the area is still stale: hide again at once
 		placeActiveInner();
 		if (dock) syncDock();
+		cursorSync(); // a re-dock puts the page above the pointer: lay it on top again
 	}
 
 	function placeActiveInner() {
@@ -582,6 +610,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			if (lastSite !== null && site !== lastSite) endDialogGuard(wc);
 			lastSite = site;
 		});
+		wc.on('did-start-navigation', (_event, _url, inPlace, isMainFrame) => isMainFrame && !inPlace && cursor.hide());
 		for (const event of ['page-title-updated', 'did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading']) wc.on(event, push);
 		tabs.set(id, { id, view, hidden, driving, late: [], lateMore: 0 }); // `driving`: { chat, run } while an agent action of that chat is acting on this tab (browser/downloads.js, chatFor)
 		if (hidden) {
@@ -596,6 +625,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	}
 
 	function showTab(id) {
+		cursor.hide();
 		active = id;
 		placeActive();
 		push();
@@ -610,6 +640,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		endDialogGuard(tab.view.webContents);
 		tab.view.webContents.close();
 		tabs.delete(id);
+		cursor.hide();
 		if (active === id) {
 			const rest = [...tabs.keys()];
 
@@ -789,6 +820,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		const { width: cssWidth, height: cssHeight } = pictureCssSize({ mode, probe, shot }); // from the picture itself: a window taller than the screen shows less than innerHeight
 
 		frozen = true;
+		cursor.hide();
 		frozenMark = { id, mark: was };
 		tabs.get(id)?.view.setVisible(false);
 
@@ -992,6 +1024,17 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		return all.length || answering.failed ? { ...reply, ...(answering.failed ? { dialogsNotWatched: true } : {}), ...(all.length ? { dialogs: all } : {}) } : reply;
 	}
 
+	/** The middle of the page's viewport, in the page's CSS px (where the agent's pointer stands while it scrolls). */
+	async function viewMiddle(wc) {
+		const t = [...tabs.values()].find((x) => x.view.webContents === wc);
+
+		if (!t || !cursor.wants(t)) return null;
+		const b = t.view.getBounds();
+		const f = wc.getZoomFactor() > 0 ? wc.getZoomFactor() : 1;
+
+		return { x: b.width / f / 2, y: b.height / f / 2 };
+	}
+
 	/** One of the model's actions on a tab, once the checks (not taken over, still on the approved site) have passed. */
 	async function tabStep(action, wc, args, { check, stayed, afterAct }) {
 		if (PICK_BLOCKED.has(action) && ask.picking()) return { ok: false, error: 'The person is picking sections of the page right now. Wait until they are done, then try again.' };
@@ -1006,6 +1049,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			const at = point ? { x: Math.max(0, Math.min(10_000, Number(args.x))), y: Math.max(0, Math.min(10_000, Number(args.y))) } : await script(wc, 'rect', args.ref);
 
 			if (!at) return gone(args.ref);
+			await cursor.glide(tabs.get(Number(args.tab)), at, point ? null : at); // the pointer goes first and only the glide is waited for; click() then checks and sends in one go (no gap after its check)
 			const right = args.button === 'right';
 
 			click(wc, at.x, at.y, check, { button: right ? 'right' : 'left', double: args.double === true });
@@ -1013,6 +1057,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 				await new Promise((r) => setTimeout(r, 250)); // the page's own menu event has come by now: the system menu may show again for the person's own right-click
 				quietMenu.delete(wc);
 			}
+			cursor.pulse(tabs.get(Number(args.tab)), 'click');
 
 			return afterAct(await where(wc));
 		}
@@ -1023,6 +1068,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			const at = await script(wc, 'rect', args.ref);
 
 			if (!at) return gone(args.ref);
+			await cursor.glide(tabs.get(Number(args.tab)), at, at); // once, before the first move: hover() then checks and sends, and the honesty check below waits as before
 			let over = false;
 
 			// the move is only believed when the page says the element is under the pointer now (one more try, a frame later)
@@ -1104,10 +1150,18 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 				if (at && at.type === 'password') return { ok: false, error: 'a password field: never type a password. Use hand_over with needs="input" and ask the person to log in.' };
 			}
 			if (!(await script(wc, 'focus', args.ref))) return gone(args.ref);
+			const field = tabs.get(Number(args.tab));
+
+			if (cursor.wants(field)) {
+				const spot = await script(wc, 'box', args.ref).catch(() => null); // where the field is now (focus() has scrolled it into view)
+
+				if (spot) await cursor.glide(field, spot, spot);
+			}
 			live();
 			check();
 			wc.focus();
 			await wc.insertText(String(args.text ?? '')); // focus() selected what was there, so this replaces it
+			cursor.pulse(field, 'type');
 			if (args.submit === true) key(wc, 'Enter', check);
 
 			return afterAct(await where(wc));
@@ -1137,6 +1191,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (action === 'scroll') {
 			let scroll;
 
+			await cursor.glide(tabs.get(Number(args.tab)), await viewMiddle(wc)); // the pointer stands in the middle of the page while it scrolls
 			if (args.ref !== undefined && args.ref !== null) {
 				if (!(await script(wc, 'rect', args.ref))) return gone(args.ref); // brings the element into view
 				scroll = await script(wc, 'position');
@@ -1210,9 +1265,20 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (action === 'marksContext') return marksContext(args);
 		if (action === 'markupRelease') return markupRelease();
 		if (action === 'freezeFrame') return agent || args.report === true ? { ok: false, error: 'not available to the agent' } : freezeFrame(args);
+		// "Show the agent's pointer" (Settings > Tools): the person's setting. The model never reaches it (the chat page sends `report` with every agent call).
+		if (action === 'cursorGet') return { ok: true, show: cursorPref.get() };
+		if (action === 'cursorSet') {
+			if (agent || args.report === true) return { ok: false, error: 'not available to the agent' };
+			const show = cursorPref.set(args.show === true);
+
+			if (!show) cursor.hide();
+
+			return { ok: true, show };
+		}
+		if (action === 'cursorState') return agent || args.report === true ? { ok: false, error: 'not available to the agent' } : { ok: true, ...cursor.state() };
 		if (action === 'askSelection') return ask.askSelection(args);
 		// Pick sections (docs/plans/pick-on-live-page.md): person-driven like Mark up, so they answer while the person has the browser
-		if (action === 'pickStart') return ask.pickStart();
+		if (action === 'pickStart') return ask.pickStart().finally(cursorSync);
 		if (action === 'pickNext') return ask.pickNext();
 		if (action === 'pickCommit') return ask.pickCommit(args);
 		if (action === 'pickDrop') return ask.pickDrop(args);
@@ -1332,6 +1398,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		reload: () => active && tabs.get(active).view.webContents.reload(),
 		setPaused: (value) => {
 			paused = value === true;
+			cursorSync();
 			if (paused) for (const t of tabs.values()) if (!t.view.webContents.isDestroyed()) endDialogGuard(t.view.webContents); // from now on a dialog is the person's: it is not answered, and the model is not told of it
 			push();
 		},
@@ -1362,6 +1429,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	nativeTheme.themeSource = 'system';
 
 	function dispose() {
+		cursor.dispose();
 		stopWatchingDock();
 		if (proxy) proxy.kill();
 		proxy = null;
