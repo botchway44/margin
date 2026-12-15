@@ -28,15 +28,30 @@ function storedTab(): SidePanelTab {
 	return TABS.find((t) => t === value) ?? 'files';
 }
 
-/** A picture opened in the Files tab from somewhere that is not a file in Margin: an image attached in a chat (docs/plans/select-and-ask.md 3.7). Held in memory only. */
-export interface PanelDoc {
-	kind: 'image';
+/** What a chat attachment opened in the Files tab holds: a picture or a PDF, both from an attachment in a chat (docs/plans/select-and-ask.md 3.7, docs/plans/chat-pdf-in-panel.md). Held in memory only. */
+interface PanelDocBase {
 	name: string;
-	/** a data or object address of the picture */
-	url: string;
 	/** the chat it was opened from (its ask key): it is shown only there */
 	chat: string;
 }
+
+export interface PanelImageDoc extends PanelDocBase {
+	kind: 'image';
+	/** a data or object address of the picture */
+	url: string;
+}
+
+export interface PanelPdfDoc extends PanelDocBase {
+	kind: 'pdf';
+	/** the file's bytes, read when the viewer opens it (no copy is made at open time) */
+	bytes: () => Promise<ArrayBuffer>;
+	/** the key its markers and cards are kept under: one attachment, even when two share a name */
+	key: string;
+	/** the size, when known, so a file over the cap is refused before anything is read */
+	size?: number;
+}
+
+export type PanelDoc = PanelImageDoc | PanelPdfDoc;
 
 class SidePanelStore {
 	/** How many dialogs are open over the window: the live browser page (a native view) steps aside while any is. */
@@ -135,17 +150,17 @@ class SidePanelStore {
 		this.doc = doc;
 	}
 
-	/** Called with the chat the page shows: a picture opened from another chat is let go, so chat A's picture is never in chat B's Files tab. */
+	/** Called with the chat the page shows: an attachment opened from another chat is let go, so chat A's picture or PDF is never in chat B's Files tab. */
 	showingChat(key: string) {
 		if (this.doc && this.doc.chat !== key) this.doc = null;
 	}
 
-	/** The new-chat page's first message is being sent: a picture opened from there will belong to the chat that is made. */
+	/** The new-chat page's first message is being sent: an attachment opened from there will belong to the chat that is made. */
 	draftSending() {
 		this.draftSent = this.doc?.chat === NEW_CHAT_DRAFT_KEY;
 	}
 
-	/** The chat the first message made exists (called before the page moves to it): the picture goes to THAT chat, by its id, and to no other. */
+	/** The chat the first message made exists (called before the page moves to it): the attachment goes to THAT chat, by its id, and to no other. */
 	draftBecame(id: string) {
 		if (this.draftSent && this.doc?.chat === NEW_CHAT_DRAFT_KEY) this.doc = { ...this.doc, chat: id };
 

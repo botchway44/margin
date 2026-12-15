@@ -49,6 +49,8 @@ export function viewScale(page: PageSize, room: number, zoom: number, dpr: numbe
 }
 
 export interface PdfSource {
+	/** where it came from: a file in Margin (the default) or a PDF attached in a chat */
+	from?: 'pdf' | 'attachment';
 	/** the file's name */
 	title: string;
 	/** the file's path in Margin */
@@ -86,8 +88,8 @@ export function pdfPictureItem(input: PdfPictureInput): AskItem {
 		...(quote ? { quote } : {}),
 		...(input.strokes && input.strokes.length > 0 ? { strokes: limitStrokes(input.strokes) } : {}),
 		source: {
-			from: 'pdf',
-			label: LABELS.pdf,
+			from: input.source.from ?? 'pdf',
+			label: LABELS[input.source.from ?? 'pdf'],
 			title: title || 'Untitled',
 			...(input.source.version ? { version: input.source.version } : {}),
 			where: cpSlice(sanitizePinText(input.source.path, 2000), 2000)
