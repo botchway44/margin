@@ -1,13 +1,13 @@
-// C-317: "Ask the model about these numbers" in the Model activity dialog opens a NEW CHAT whose first message holds the numbers on screen.
+// C-317: "Ask the model about these numbers" on the Model activity page opens a NEW CHAT whose first message holds the numbers on screen.
 // A REAL throwaway store (:8251) with seeded waits (numbers only) and a PRODUCTION build of the chat page (copy with the store address rewritten, :8252).
 // At 1440, 1024, 768 and 390 wide it checks, as state:
-//   the button is in the dialog AFTER the cards (below the last card, below the reading card) and is the only "ask" button;
+//   the button is on the page AFTER the cards (below the last card, below the reading card) and is the only "ask" button;
 //   no sideways scroll; at 390 the button is 44 px or more tall;
-//   pressing it closes the dialog and lands in a chat (#/chat/<id>) whose first message is the user's, holding the numbers on screen
+//   pressing it leaves the page and lands in a chat (#/chat/<id>) whose first message is the user's, holding the numbers on screen
 //   (typical first word, slowest 10%, fastest, slowest flagged paused, reading speed, writing speed, request counts, flagged count) and the
 //   instruction to say what cannot be known; no seeded "chat text" word appears in it;
 //   a range with no requests asks with "No requests recorded yet" in the message.
-// Screenshots (the dialog and the opened chat, at 1440 and 390) go to $ASK_SHOTS or a temp folder (never committed).
+// Screenshots (the page and the opened chat, at 1440 and 390) go to $ASK_SHOTS or a temp folder (never committed).
 // Run: cd ui/apps/chat && npm run build, then  node desktop/test/ask-numbers.mjs   (needs `uv` and the Playwright Chromium)
 import { launchChromium } from './helpers/launch.mjs';
 import { pageFor } from './helpers/page.mjs';
@@ -79,7 +79,7 @@ try {
 			await page.goto(`${UI}/#/systems`);
 			await page.getByTestId('glance-live').waitFor({ timeout: 30000 });
 			await page.getByTestId('activity-expand').click();
-			await page.getByTestId('model-activity-dialog').waitFor({ timeout: 10000 });
+			await page.getByTestId('model-activity-page').waitFor({ timeout: 10000 });
 			await page.getByRole('button', { name: '24h', exact: true }).click();
 			await page.locator('[data-testid="model-waits-card"]').first().waitFor({ timeout: 15000 });
 		};
@@ -121,14 +121,23 @@ try {
 		check(`1@${width}: one ask button, below the cards and the reading card (${geo.buttons}, below ${geo.below})`, geo.buttons === 1 && geo.below);
 		check(`2@${width}: its words are plain ("${(await ask.innerText()).trim()}")`, (await ask.innerText()).trim() === 'Ask the model about these numbers');
 		check(`3@${width}: no sideways scroll`, await overflow());
+		// one header, then the controls, the chart, the numbers: no two of these boxes overlap (bounding boxes, 1 px of slack)
+		const AREAS = ['model-activity-breadcrumb', 'model-activity-header', 'activity-range-trigger', 'model-activity-status', 'model-activity-wait-chip', 'model-activity-chart', 'model-activity-stats', 'model-waits-reading', 'model-activity-ask'];
+		const boxes = await page.evaluate((ids) => ids.map((id) => { const r = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect(); return { id, h: r?.height ?? 0, l: r?.left ?? 0, t: r?.top ?? 0, r: r?.right ?? 0, b: r?.bottom ?? 0 }; }), AREAS);
+		const missing = boxes.filter((b) => b.h === 0).map((b) => b.id);
+		const clashes = [];
+
+		for (const a of boxes) for (const b of boxes) if (a.id < b.id && a.h && b.h && a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) clashes.push(`${a.id}/${b.id}`);
+		check(`3b@${width}: every area is on the page and none overlaps another (missing: ${missing.join(',') || 'none'}; overlaps: ${clashes.join(',') || 'none'})`, missing.length === 0 && clashes.length === 0);
+		check(`3c@${width}: the back link to Systems is there and is 44 px tall on touch widths`, (await page.getByTestId('model-activity-back').count()) === 1 && (width > 768 || (await page.getByTestId('model-activity-back').evaluate((e) => e.getBoundingClientRect().height)) >= 44));
 		if (width === 390) check(`4@390: the button is ${Math.round(geo.height)} px tall (44 or more)`, geo.height >= 44);
 		await ask.scrollIntoViewIfNeeded();
 		await page.waitForTimeout(300);
-		if (width === 1440 || width === 390) await page.getByTestId('model-activity-dialog').screenshot({ path: path.join(SHOTS, `${width}-dialog.png`) });
+		if (width === 1440 || width === 390) await page.screenshot({ fullPage: true, path: path.join(SHOTS, `${width}-page.png`) });
 
 		await ask.click();
-		await page.getByTestId('model-activity-dialog').waitFor({ state: 'detached', timeout: 10000 });
-		check(`5@${width}: the dialog closed`, (await page.getByTestId('model-activity-dialog').count()) === 0);
+		await page.getByTestId('model-activity-page').waitFor({ state: 'detached', timeout: 10000 });
+		check(`5@${width}: the page was left for the chat`, (await page.getByTestId('model-activity-page').count()) === 0);
 		const landed = await wait(async () => /#\/chat\/[^/?#]+/.test(page.url()) && page.url());
 
 				check(`6@${width}: it landed in a new chat (${String(landed).replace(UI, '')})`, Boolean(landed));

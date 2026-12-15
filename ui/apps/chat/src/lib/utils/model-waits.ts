@@ -1,4 +1,4 @@
-/** The wait before the answer starts and the reading speed, as the store sends them (GET /api/model/waits) and as words for the Model activity dialog. */
+/** The wait before the answer starts and the reading speed, as the store sends them (GET /api/model/waits) and as words for the Model activity page. */
 
 export interface Slowest {
 	ms: number;

@@ -3,7 +3,7 @@
  * `document.body`, so watching the body's own children (not the whole tree) is enough and costs almost nothing.
  *
  * What it is for: a canvas chart that sits under the scrim keeps drawing sixty frames a second for nobody to see, and the whole
- * window repaints with it (2026-12-11: the window flickered while the Model activity dialog was open). Such a thing stops
+ * window repaints with it (2026-12-11: the window flickered while a dialog was open over the Model activity chart; the chart is a page now, and any modal opened over it stops it). Such a thing stops
  * while `modalOpen.open` is true.
  */
 const SCRIM = '[data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="drawer-overlay"]';
