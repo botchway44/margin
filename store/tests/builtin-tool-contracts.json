@@ -95,6 +95,10 @@
   "contract": "1",
   "schemaHash": "5e94dd3442553d6d586dce2b1bd1bb20dae8bec9c655d628eeffe7b5b0474f2d"
  },
+ "signed_in_browser/browser_upload": {
+  "contract": "1",
+  "schemaHash": "0ffc90577d09d9505d1d66a31f2c579c85e33b7ef43bb7ea3cf14359019f7ba0"
+ },
  "web/browser_back": {
   "contract": "1",
   "schemaHash": "39c7fdee4825a74fb187a7f58c275257910fd587985a32c1a64a0ae8df098820"

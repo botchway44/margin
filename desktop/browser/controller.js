@@ -531,7 +531,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			lastPopup = Date.now();
 			const opener = tabs.get(id)?.driving ?? null; // a page an agent action opened is that action's too
 
-			const opened = canReach(url).then((ok) => (ok ? openUrl(url, { background: true, driving: opener }) : null)).catch(() => null);
+			const opened = Promise.resolve(canReach(url)).then((ok) => (ok ? openUrl(url, { background: true, driving: opener }) : null)).catch(() => null);
 
 			opener?.popups?.push(opened); // the call that caused it says the new tab's name in its answer (run)
 
@@ -690,6 +690,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	function hover(wc, x, y, check) {
 		live();
 		if (check) check();
+		wc.focus();
+		// two moves, the first just off the point: a page that has had no pointer yet only sees "entered" on the second
+		wc.sendInputEvent({ type: 'mouseMove', x: Math.max(0, Math.round(x) - 3), y: Math.max(0, Math.round(y) - 3) });
 		wc.sendInputEvent({ type: 'mouseMove', x: Math.round(x), y: Math.round(y) });
 	}
 
