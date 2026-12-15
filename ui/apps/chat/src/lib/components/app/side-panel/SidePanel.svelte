@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * The panel on the right: one strip of tabs (browser pages, files you opened, and the views Files, Tasks, Context, Logs and Runs) over what the active tab shows; drag its left edge to make
-	 * it wider or narrower. The + and the views button open a plain menu under the strip, inside the panel (docs/plans/panel-tabs.md).
+	 * it wider or narrower. The + and the views button open a plain dark menu that floats over the page under the strip (docs/plans/panel-tabs.md).
 	 */
 	import PanelContent from './PanelContent.svelte';
 	import PanelMenuList from './PanelMenuList.svelte';
@@ -53,7 +53,7 @@
 		untrack(() => panelMenu.set(null));
 	});
 
-	/** A press anywhere outside the open menu and its opener closes it (a press on the native browser page never reaches this page: that is why the menus are in flow, not floating) */
+	/** A press anywhere outside the open menu and its opener closes it (over a browser tab the page is a still picture while a menu is open, so a press on it reaches this page too) */
 	function outside(event: PointerEvent) {
 		if (panelMenu.open === null || !(event.target instanceof Element)) return;
 
@@ -84,12 +84,19 @@
 		<div class="flex min-w-0 flex-1 flex-col">
 			<PanelStrip />
 
-			{#if panelMenu.open === 'new'}
-				<PanelMenuList label="New" onclose={() => void closeMenu('new')} rows={newRows()} testid="panel-new-menu" />
-			{:else if panelMenu.open === 'views'}
-				<PanelMenuList label="Views" onclose={() => void closeMenu('views')} openIds={sidePanel.items.flatMap((i) => (i.kind === 'view' ? [i.view] : []))} rows={viewRows(sidePanel.runRef !== null)} testid="panel-views-menu" />
-			{:else if panelMenu.open === 'tabs'}
-				<PanelTabsList active={sidePanel.activeId} doc={sidePanel.doc} items={sidePanel.items} onclose={(id) => sidePanel.closeTab(id)} ondismiss={() => void closeMenu('tabs')} onselect={(id) => { panelMenu.set(null); sidePanel.selectTab(id); }} pages={panelBrowser.tabs} />
+			<!-- the menus FLOAT over the page under the strip: nothing is pushed (the live page is shown as a still picture while one is open: utils/menu-still.ts) -->
+			{#if panelMenu.open !== null}
+				<div class="relative z-30 h-0" data-testid="panel-menu-anchor">
+					<div class="absolute top-1 right-2 {panelMenu.open === 'tabs' ? 'left-2' : ''}">
+						{#if panelMenu.open === 'new'}
+							<PanelMenuList label="New" onclose={() => void closeMenu('new')} rows={newRows()} testid="panel-new-menu" />
+						{:else if panelMenu.open === 'views'}
+							<PanelMenuList label="Views" onclose={() => void closeMenu('views')} openIds={sidePanel.items.flatMap((i) => (i.kind === 'view' ? [i.view] : []))} rows={viewRows(sidePanel.runRef !== null)} testid="panel-views-menu" />
+						{:else}
+							<PanelTabsList active={sidePanel.activeId} doc={sidePanel.doc} items={sidePanel.items} onclose={(id) => sidePanel.closeTab(id)} ondismiss={() => void closeMenu('tabs')} onselect={(id) => { panelMenu.set(null); sidePanel.selectTab(id); }} pages={panelBrowser.tabs} />
+						{/if}
+					</div>
+				</div>
 			{/if}
 
 			<div class="min-h-0 flex-1" data-testid="side-content" id="side-content" role={narrow.current || sidePanel.active === null ? undefined : 'tabpanel'}>

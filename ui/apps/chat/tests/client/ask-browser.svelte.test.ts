@@ -773,20 +773,55 @@ describe('marks on a frozen page never come back onto another page', () => {
 });
 
 describe('the panel strip\'s menus and the page', () => {
-	it('a menu of the strip opening or closing places the page again at once (it must never lie over the menu), not at the next heartbeat', async () => {
+	const dataUrl = () => `data:image/png;base64,${png()}`;
+	const box = () => byId('live-area')!.getBoundingClientRect().toJSON();
+
+	it('a menu of the strip floats: the page becomes a still and steps aside, the area keeps its rectangle, and the page is placed again when the menu closes', async () => {
 		await page.viewport(1280, 800);
+		answers.freezeFrame = { height: 300, ok: true, url: dataUrl(), width: 400 };
 		await open();
 
-		// stand just after a heartbeat so the next one is a second away
-		let seen = count('dock');
+		const rect = box();
+		const asked = count('freezeFrame');
+		const undocked = count('undock');
 
-		await until(() => count('dock') > seen, 3000);
-		seen = count('dock');
 		panelMenu.set('new');
-		await until(() => count('dock') > seen, 400);
-		seen = count('dock');
+		await until(() => count('freezeFrame') > asked && count('undock') > undocked);
+		await until(() => byId('live-menu-still') !== null);
+		expect(box(), 'a menu pushes nothing').toEqual(rect);
+
+		const docks = count('dock');
+
 		panelMenu.set(null);
-		await until(() => count('dock') > seen, 400);
+		await until(() => byId('live-menu-still') === null);
+		expect(count('dock'), 'the page is placed again').toBeGreaterThan(docks);
+		expect(box()).toEqual(rect);
+	});
+
+	it('the three-dots menu floats the same way, and a press outside it closes it', async () => {
+		await page.viewport(1280, 800);
+		answers.freezeFrame = { height: 300, ok: true, url: dataUrl(), width: 400 };
+		await open();
+
+		const rect = box();
+
+		byId('live-more')!.click();
+		await until(() => byId('live-more-menu') !== null && byId('live-menu-still') !== null);
+		expect(box()).toEqual(rect);
+		expect(getComputedStyle(byId('live-more-menu')!).position).toBe('absolute');
+		document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+		await until(() => byId('live-more-menu') === null && byId('live-menu-still') === null);
+	});
+
+	it('with no picture to be had the page is hidden only while the menu is open, and a line says so', async () => {
+		await page.viewport(1280, 800);
+		answers.freezeFrame = { error: 'busy', ok: false };
+		await open();
+		panelMenu.set('views');
+		await until(() => byId('live-menu-hidden') !== null);
+		expect(byId('live-menu-still')).toBeNull();
+		panelMenu.set(null);
+		await until(() => byId('live-menu-hidden') === null);
 	});
 
 	it('one menu at a time: the three-dots menu closes when a strip menu opens, and a strip menu closes when it opens', async () => {

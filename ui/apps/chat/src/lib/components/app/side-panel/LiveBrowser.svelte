@@ -26,6 +26,7 @@
 	import { chromeLayout } from '#lib/utils/browser-chrome-layout.ts';
 	import { parseLogins } from '#lib/utils/browser-logins.ts';
 	import { DividerFreeze, type FreezeShot, readFreezeShot } from '#lib/utils/divider-freeze.ts';
+	import { MenuStill } from '#lib/utils/menu-still.ts';
 	import LockKeyIcon from 'phosphor-svelte/lib/LockKeyIcon';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -80,7 +81,7 @@
 	 * `force` sends it even if it did not change: that is the heartbeat, and what answers "the window changed under you".
 	 */
 	function place(force = false): Promise<boolean> {
-		if (!area || sidePanel.covered > 0 || stepped || overlayOpen) return Promise.resolve(false);
+		if (!area || sidePanel.covered > 0 || stepped || menuAside || overlayOpen) return Promise.resolve(false);
 
 		const r = area.getBoundingClientRect();
 		const top = Math.max(r.top, 0);
@@ -394,18 +395,20 @@
 		if (panelMenu.open !== null) moreOpen = false;
 	});
 
-	// a menu of the panel's strip opened or closed (it pushes this page down): the page is placed again at once, never left lying over the menu
-	$effect(() => {
-		void panelMenu.rev;
+	// a press outside the three-dots menu closes it (the page is a picture while it is open, so a press on it reaches this page)
+	function outsideMore(event: PointerEvent) {
+		if (!moreOpen || !(event.target instanceof Element)) return;
 
-		untrack(() => void tick().then(() => place(true)));
-	});
+		if (event.target.closest('[data-testid="live-more-menu"], [data-testid="live-more"]')) return;
+
+		moreOpen = false;
+	}
 
 	// the panel's width changes by dragging: follow it; a dialog over the window: step aside until it closes
 	$effect(() => {
 		void sidePanel.width;
 
-		if (sidePanel.covered > 0 || stepped) {
+		if (sidePanel.covered > 0 || stepped || menuAside) {
 			// a dialog, or the divider being dragged (after its picture was taken): the page (a native view above the whole chat page) steps aside, once
 			if (last !== '') {
 				last = '';
@@ -419,6 +422,11 @@
 	let stepped = $state(false);
 	/** the picture of the page shown while it is aside */
 	let pic = $state<FreezeShot | null>(null);
+	/** a menu is open over the page (the panel's + / views / tab list, or the three-dots menu): the page is a still picture and steps aside, the menu floats above it (utils/menu-still.ts) */
+	let menuAside = $state(false);
+	let menuPic = $state<FreezeShot | null>(null);
+	/** no still could be had: the page is hidden while the menu is open, and a line says so */
+	let menuNote = $state(false);
 
 	/** What is on show: a picture is only ever used for this tab at this address. */
 	const pageKey = () => `${active ?? ''}|${current?.url ?? ''}`;
@@ -459,6 +467,29 @@
 		stepAside: () => (stepped = true)
 	});
 	let wasDragging = false;
+
+	const still = new MenuStill({
+		// placed (the desktop app answered) and drawn (one frame later): only then does the picture go
+		bringBack: async () => {
+			menuAside = false;
+			last = '';
+			await place(true);
+			await nextFrame();
+		},
+		capture: takePicture,
+		key: pageKey,
+		onfailed: (failed) => (menuNote = failed),
+		show: (shot) => (menuPic = shot),
+		stepAside: () => (menuAside = true)
+	});
+
+	// any menu over the page (the panel's +, views and tab list, or the three-dots menu): the page is a still and the menu floats above it. A frozen Ask picture is already a picture in place.
+	const menuUp = $derived((panelMenu.open !== null || moreOpen) && frozen === null);
+
+	$effect(() => {
+		if (menuUp) void still.open();
+		else void still.close();
+	});
 
 	// the divider is held: nothing is asked until the pointer has really moved; a release brings the page back, then the picture goes
 	$effect(() => {
@@ -515,6 +546,7 @@
 
 	onDestroy(() => {
 		divider.destroy();
+		still.destroy();
 		ink.discard();
 
 		if (pick.picking) void pick.dispose(); // the panel closed or changed tab while picking: the layer must not stay on the page
@@ -532,8 +564,10 @@
 	});
 </script>
 
+<svelte:window onpointerdowncapture={outsideMore} />
+
 <div class="flex h-full min-h-0 flex-col" data-testid="live-browser">
-	<div bind:clientWidth={panelWidth} bind:this={chrome} class="border-b border-border" data-layout={layout.compact ? 'compact' : 'wide'} data-testid="live-chrome">
+	<div bind:clientWidth={panelWidth} bind:this={chrome} class="relative border-b border-border" data-layout={layout.compact ? 'compact' : 'wide'} data-testid="live-chrome">
 		<BrowserBar
 			bind:address
 			bind:addressInput
@@ -598,6 +632,15 @@
 			<div aria-hidden="true" class="pointer-events-none absolute inset-0 select-none overflow-hidden bg-background" data-testid="live-freeze-layer">
 				<img style:height="{pic.height}px" style:width="{pic.width}px" alt="" class="absolute top-0 left-0 max-w-none" data-testid="live-freeze" draggable="false" src={pic.url} />
 			</div>
+		{/if}
+
+		{#if menuPic}
+			<!-- the page as it was when a menu opened over it: display only, never kept; the menu floats above this -->
+			<div aria-hidden="true" class="pointer-events-none absolute inset-0 select-none overflow-hidden bg-background" data-testid="live-menu-still">
+				<img style:height="{menuPic.height}px" style:width="{menuPic.width}px" alt="" class="absolute top-0 left-0 max-w-none" draggable="false" src={menuPic.url} />
+			</div>
+		{:else if menuAside && menuNote}
+			<div class="flex h-full items-center justify-center p-6 text-center text-body-sm text-muted-foreground" data-testid="live-menu-hidden" role="status">The page is hidden while this menu is open.</div>
 		{/if}
 
 		{#if frozen}

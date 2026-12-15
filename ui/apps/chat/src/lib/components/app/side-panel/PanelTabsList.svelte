@@ -1,7 +1,6 @@
 <script lang="ts">
 	/**
-	 * The tabs of a narrow window (under 1024 px, where the strip folds into one button with their count): a plain group of buttons (each row a button that shows its tab, with an x beside it), not a menu; the list opens INSIDE the panel and pushes the page down, because the live page is a
-	 * native view above everything in the chat page. Choose a tab, or Esc, and it closes. Delete closes the tab in hand (the x is for the pointer).
+	 * The tabs of a narrow window (under 1024 px, where the strip folds into one button with their count): a plain group of buttons (each row a button that shows its tab, with an x beside it), not a menu; the list FLOATS over the page (the live page is shown as a still while it is open). Choose a tab, or Esc, and it closes. Delete closes the tab in hand (the x is for the pointer).
 	 */
 	import type { BrowserPage } from '#lib/stores/panel-browser.svelte.ts';
 	import type { PanelDoc } from '#lib/stores/panel-doc.ts';
@@ -50,15 +49,15 @@
 </script>
 
 <div class="contents" onkeydown={keydown} role="presentation">
-<div bind:this={root} use:roving={{ orientation: 'vertical' }} aria-label="Open tabs" class="mx-2 my-1.5 flex max-h-60 shrink-0 flex-col overflow-y-auto rounded-lg border border-border bg-popover p-1" data-testid="side-tabs-menu" id="side-tabs-menu" role="group">
+<div bind:this={root} use:roving={{ orientation: 'vertical' }} aria-label="Open tabs" class="flex max-h-72 w-full flex-col overflow-y-auto rounded-xl border border-(--ask-pill-edge) bg-(--ask-pill-bg) p-1 text-(--ask-pill-fg) shadow-(--elevation-raised)" data-testid="side-tabs-menu" id="side-tabs-menu" role="group">
 	{#each items as item (item.id)}
 		{@const Icon = tabIcon(item, doc)}
 		{@const name = tabLabel(item, pages, doc)}
 
-		<div class="flex min-h-11 items-center rounded-md {item.id === active ? 'bg-muted' : ''}" data-testid="side-tab-row">
-			<button aria-current={item.id === active ? 'true' : undefined} class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 text-left text-body-sm outline-none focus-visible:bg-muted" data-roving data-tab={item.id} onclick={() => onselect(item.id)} type="button"><Icon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} /><span class="min-w-0 truncate">{name}</span></button>
+		<div class="flex min-h-11 items-center rounded-md {item.id === active ? 'bg-(--ask-pill-hover)' : ''}" data-testid="side-tab-row">
+			<button aria-current={item.id === active ? 'true' : undefined} class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 text-left text-body-sm outline-none hover:bg-(--ask-pill-hover) focus-visible:bg-(--ask-pill-hover)" data-roving data-tab={item.id} onclick={() => onselect(item.id)} type="button"><Icon aria-hidden="true" class="shrink-0 text-(--ask-pill-muted)" size={16} /><span class="min-w-0 truncate">{name}</span></button>
 
-			<button aria-label="Close {name}" class="grid size-11 shrink-0 place-items-center rounded-md text-muted-foreground hover:text-foreground" onclick={() => onclose(item.id)} tabindex="-1" type="button"><XIcon size={14} /></button>
+			<button aria-label="Close {name}" class="grid size-11 shrink-0 place-items-center rounded-md text-(--ask-pill-muted) hover:text-(--ask-pill-fg)" onclick={() => onclose(item.id)} tabindex="-1" type="button"><XIcon size={14} /></button>
 		</div>
 	{/each}
 </div>

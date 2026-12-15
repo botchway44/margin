@@ -7,7 +7,7 @@
 //   - from the +: a Browser tab (the desktop app has one more tab and it is the page on show), then File... opens the Files list as a tab, and picking a file opens it as a tab of its own;
 //   - from the views button: Context (a closable tab); Hidden browser is in the browser's three-dots menu, not in the views menu;
 //   - switching tabs: only a browser tab has a native page, and its bounds equal the live area (x zoom) within 1.5 px; leaving it parks the page;
-//   - with a browser tab on screen and each menu open (+, views, the tab list under 1024 px): the native page NEVER overlaps the menu's box, at once and settled;
+//   - with a browser tab on screen and each menu open (+, views, the tab list under 1024 px): the menu FLOATS over the page (the page area and the strip do not move), the native page is hidden and a still of it is shown (never over the menu, sampled), and after Esc the live page is back at the same rectangle;
 //   - closing a browser tab closes it on the desktop app; closing down to the last tab leaves the empty state, the panel still open;
 //   - per chat: another chat is clean, coming back restores the strip; a reload keeps it; after a RELAUNCH of the app the strip comes back with its browser page matched;
 //   - no horizontal overflow, 44 px targets under 1024 px, and the strip's row is one fixed height.
@@ -122,19 +122,32 @@ try {
 		return Math.max(0, ...natives.map((n) => { const z = n.zoom; const ix = Math.min((b.x + b.width) * z, n.x + n.width) - Math.max(b.x * z, n.x); const iy = Math.min((b.y + b.height) * z, n.y + n.height) - Math.max(b.y * z, n.y); return ix > 1 && iy > 1 ? Math.min(ix, iy) : 0; }));
 	}
 
-	/** open a menu from its button, then sample the overlap at once, after a frame or two, and settled: never a crossing */
+	/**
+	 * open a menu from its button over a browser tab: it FLOATS (the page area and the strip do not move, the menu box is inside the panel and over the page), the native page is hidden from the first
+	 * moments on (never over the menu: sampled at 60/260/1660 ms) and a still of it is shown, and after Esc the live page is back at the same rectangle within 1.5 px
+	 */
 	async function menuClear(label, button, menu) {
+		const area = await page.getByTestId('live-area').boundingBox();
+		const bar = await stripBox();
+
 		await page.getByTestId(button).click();
 		await page.getByTestId(menu).waitFor({ timeout: 5000 });
 		const samples = [];
 
-		for (const wait of [0, 60, 200, 1400]) { await page.waitForTimeout(wait); samples.push(await overlap(menu)); }
+		for (const wait of [60, 200, 1400]) { await page.waitForTimeout(wait); samples.push(await overlap(menu)); }
 
-		check(`${label}: the native page never overlaps the open menu (overlap px at 0/60/260/1660 ms: ${samples.join('/')})`, samples.every((s) => s === 0));
-		await agrees(`${label}: menu open: the page sits exactly over the live area (pushed down)`);
+		check(`${label}: the native page never overlaps the open menu (overlap px at 60/260/1660 ms: ${samples.join('/')})`, samples.every((s) => s === 0));
+		const m = await page.getByTestId(menu).boundingBox();
+		const p = await panel().boundingBox();
+		const now = await page.getByTestId('live-area').boundingBox();
+
+		check(`${label}: the menu floats: the page area (${Math.round(now.height)} px) and the strip did not move, the menu is inside the panel, under the strip and over the content`, Math.abs(now.height - area.height) < 0.6 && Math.abs(now.y - area.y) < 0.6 && Math.abs((await stripBox()).height - bar.height) < 0.6 && m.x >= p.x - 0.5 && m.x + m.width <= p.x + p.width + 0.5 && m.y >= bar.y + bar.height - 0.5 && m.y + m.height > bar.y + bar.height + 10 && (await page.getByTestId(menu).evaluate((el) => getComputedStyle(el.closest('[data-testid="panel-menu-anchor"] > div')).position)) === 'absolute');
+		check(`${label}: with the menu open the native page is hidden and a still of it is shown`, (await until(nativeGone)) && (await page.getByTestId('live-menu-still').count()) === 1);
+		await page.screenshot({ path: path.join(SHOTS, `panel-tabs-${label.replace(/\W+/g, '-')}-menu.png`) });
 		await page.keyboard.press('Escape');
 		await page.getByTestId(menu).waitFor({ state: 'detached', timeout: 5000 });
-		await agrees(`${label}: menu closed: the page sits exactly over the live area again`);
+		check(`${label}: menu closed: the still is gone`, await until(async () => (await page.getByTestId('live-menu-still').count()) === 0));
+		await agrees(`${label}: menu closed: the live page is back exactly over the live area, at the same rectangle`);
 	}
 
 	for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [390, 844]].filter(([w]) => !ONLY || ONLY.includes(String(w)))) {

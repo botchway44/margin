@@ -3,7 +3,7 @@
 	 * The panel's top row, ONE strip (docs/plans/panel-tabs.md): the open tabs (a row that scrolls sideways, the active tab kept in view), then + (something new), maximize, close and the
 	 * views button (Files, Tasks, Context, Logs, Runs). The row has a fixed height, so the page below never jumps when a tab opens. Tabs are a `tablist` with one tab stop: Left and Right
 	 * move between them, Delete closes the one in hand; the x on a tab is for the pointer. Under 1024 px the tabs fold into one button with their count, and the list opens under the row.
-	 * The menus open under this row (PanelMenuList, PanelTabsList), inside the panel.
+	 * The menus (PanelMenuList, PanelTabsList) float over the page under this row.
 	 */
 	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import { shortcutText } from '#lib/constants/shortcut-registry.ts';

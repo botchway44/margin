@@ -5,7 +5,7 @@
 // there is no Browser tab and no arrow button: that is asserted, not skipped. It asserts STATE and geometry, never page text:
 //   - the chrome has ONE fixed height (it does not move when a second and third tab open), no tabs row of its own, no Ask row and no "Signed-in sites" text;
 //   - no two controls overlap, no horizontal overflow, 44 px targets on touch widths, the strip's + is pinned at the end of the tabs;
-//   - the native page's bounds match the live area (x, y, right, bottom) within 1.5 px: at rest, with three tabs, with More open, with the toolbar open, and in the narrowest panel;
+//   - the native page's bounds match the live area (x, y, right, bottom) within 1.5 px: at rest, with three tabs, with More closed again, with the toolbar open, and in the narrowest panel;
 //   - the arrow button opens the ask toolbar as a strip under the page (the page area shortens by exactly its height), Add to chat with nothing picked adds one card, the X closes it;
 //   - in a narrow panel Forward (and Reload in the 44 px row) move into More; the sign-ins are a row of More at every width, and the address box keeps its room.
 // Run: node desktop/test/browser-top-bar.mjs   (TOPBAR_ONLY=1440 limits the widths; TOPBAR_SHOTS=dir keeps screenshots)
@@ -100,6 +100,10 @@ try {
 
 		return !(ix > 1 && iy > 1);
 	}
+
+	/** the native page is not on show (hidden or gone) */
+	const nativeGone = async () => { const n = await inApp(app, NATIVE, base); return !n || !n.shown || n.width === 0 || n.height === 0; };
+	const until = async (fn, ms = 5000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await page.waitForTimeout(150); } return false; };
 
 	/** every control of the bar: its box, and whether two of them cross */
 	const controls = () => page.getByTestId('live-nav-row').evaluate((row) => {
@@ -199,21 +203,25 @@ try {
 		if (touch) check(`${width}: tap targets are at least 44 px${c.small.length ? ` (${c.small.join(', ')})` : ''} and the star is 44 px (${Math.round(c.star)})`, c.small.length === 0 && c.star >= 43.5);
 		check(`${width}: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
 
-		// ---- More: opens INSIDE the bar and pushes the page down; the native page follows
+		// ---- More: a dark menu that FLOATS over the page (nothing moves); the live page is a still picture while it is open, and comes back at the same rectangle
 		const before = await areaBox();
 
 		await panel.getByTestId('live-more').click();
 		await panel.getByTestId('live-more-menu').waitFor({ timeout: 5000 });
+		await page.waitForTimeout(1300);
 		const grown = await chromeBox();
+		const menuBox = await panel.getByTestId('live-more-menu').boundingBox();
+		const panelBox = await panel.boundingBox();
 
-		check(`${width}: More opens inside the bar (the bar grew ${Math.round(grown.height - three.height)} px, the page area shrank by the same)`, grown.height > three.height + 20 && Math.abs((before.height - (await areaBox()).height) - (grown.height - three.height)) < 1.5);
+		check(`${width}: More floats: the bar (${Math.round(grown.height)} px) and the page area (${Math.round((await areaBox()).height)} px) did not move, the menu is inside the panel and over the page`, Math.abs(grown.height - three.height) < 0.6 && Math.abs((await areaBox()).height - before.height) < 0.6 && Math.abs((await areaBox()).y - before.y) < 0.6 && menuBox.x >= panelBox.x - 0.5 && menuBox.x + menuBox.width <= panelBox.x + panelBox.width + 0.5 && menuBox.y + menuBox.height > before.y + 20 && (await panel.getByTestId('live-more-menu').evaluate((el) => getComputedStyle(el).position)) === 'absolute');
+		check(`${width}: with More open the native page is hidden and a still of it is shown`, (await until(nativeGone)) && (await panel.getByTestId('live-menu-still').count()) === 1);
 		check(`${width}: More holds Bookmarks, Downloads, Hidden browser and Signed-in sites, in that order, one list at a time; there is no key icon in the bar`, JSON.stringify(await panel.getByTestId('live-more-menu').locator('[role=menuitem]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')).filter((t) => /bookmarks|downloads|hidden|signins/.test(t)))) === JSON.stringify(['live-more-bookmarks', 'live-more-downloads', 'live-more-hidden', 'live-more-signins']) && /^Signed-in sites/.test((await panel.getByTestId('live-more-signins').innerText()).trim()) && (await panel.getByTestId('signins-link').count()) === 0 && (await panel.getByTestId('bookmark').count()) === 0);
-		await agrees(`${width}: More open: the page sits exactly over the live area`);
 		await page.screenshot({ path: path.join(SHOTS, `top-bar-${width}-more.png`) });
 		await page.keyboard.press('Escape');
 		await panel.getByTestId('live-more-menu').waitFor({ state: 'detached', timeout: 5000 });
 		check(`${width}: Escape closes More and the focus is back on its button`, await panel.getByTestId('live-more').evaluate((el) => el === document.activeElement));
-		await agrees(`${width}: More closed: the page sits exactly over the live area`);
+		check(`${width}: More closed: the still is gone`, await until(async () => (await panel.getByTestId('live-menu-still').count()) === 0));
+		await agrees(`${width}: More closed: the page is back exactly over the live area, at the same rectangle`);
 
 		// ---- the arrow button: the toolbar is a strip under the page; the page area shrinks by exactly its height
 		const rest = await areaBox();
@@ -304,7 +312,7 @@ try {
 		await panel.getByTestId('live-more').click();
 		await panel.getByTestId('live-more-menu').waitFor({ timeout: 5000 });
 		check(`${width}: More holds Forward${wide ? '' : ', Reload'} and the sign-ins`, (await panel.getByTestId('live-more-forward').count()) === 1 && (await panel.getByTestId('live-more-signins').count()) === 1 && (wide || (await panel.getByTestId('live-more-reload').count()) === 1));
-		await agrees(`${width}: narrowest panel, More open: the page sits exactly over the live area`);
+		check(`${width}: narrowest panel, More open: the page is a still (the native page is hidden)`, await until(nativeGone));
 		await page.screenshot({ path: path.join(SHOTS, `top-bar-${width}-narrow.png`) });
 		await page.keyboard.press('Escape');
 		await drag(-700);
