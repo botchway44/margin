@@ -15,6 +15,7 @@ Owner, 2026-12-15: "in a chat I can start a drawing board for us to do system de
 ## 1. What the person does
 
 - The side panel gets a **Board** tab (beside Files, Browser, Tasks). A chat has at most one board. Opening the tab on a chat with no board shows an empty canvas; the first stroke creates it.
+- The Board tab is the `board` kind of the tab strip in docs/plans/panel-tabs.md, which merges first.
 - `/board` in the composer opens the tab too. `/interview <template>` opens it with a template (section 4); an empty board also offers "Start from a template".
 - Toolbar: select, box, ellipse, diamond, arrow (snaps to shapes), line, text, freehand pen, eraser, undo/redo, a few colours, export (PNG, SVG, JSON). That is Excalidraw's own toolbar, trimmed (section 2).
 - **Ask about the board**: one button under the canvas, "Get feedback". It adds a card to the composer ("Board: 6 shapes, 5 arrows") like an Ask card. The model then reads the board with `board_read`. The person can also just type "look at my diagram".
