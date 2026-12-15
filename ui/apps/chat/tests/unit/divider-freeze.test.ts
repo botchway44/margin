@@ -1,6 +1,6 @@
 import { executeBrowserTool } from '#lib/services/browser.service.ts';
 import { BROWSER_TOOLS, toRequest } from '#lib/utils/browser-tool.ts';
-import { DividerFreeze, FREEZE_WAIT_MS, type FreezeShot, readFreezeShot } from '#lib/utils/divider-freeze.ts';
+import { DividerFreeze, FREEZE_WAIT_MS, type FreezeShot, KEEP_MS, readFreezeShot, REFRESH_MS } from '#lib/utils/divider-freeze.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const SHOT: FreezeShot = { height: 600, url: 'data:image/jpeg;base64,AAAA', width: 700 };
@@ -13,54 +13,166 @@ function setup(capture: () => Promise<FreezeShot | null> = async () => SHOT) {
 	let placed: () => void = () => {};
 
 	const bringBack = vi.fn(() => new Promise<void>((resolve) => { placed = () => { log.push('placed'); resolve(); }; }));
-	const cap = vi.fn(async () => { log.push('capture');
-
- return capture(); });
+	const cap = vi.fn(async () => { log.push('capture'); return capture(); });
+	const key = { value: 'tab 1|https://a.example/' };
 	const machine = new DividerFreeze({
-		bringBack: () => { log.push('bringBack');
-
- return bringBack(); },
+		bringBack: () => { log.push('bringBack'); return bringBack(); },
 		capture: cap,
+		key: () => key.value,
 		show: (s) => { log.push(s ? 'show' : 'hide'); shown.push(s); },
 		stepAside: () => log.push('stepAside')
 	});
 
-	return { bringBack, cap, log, machine, placed: () => placed(), shown };
+	return { bringBack, cap, key, log, machine, placed: () => placed(), shown };
 }
 
 describe('the divider freeze: what the person sees while dragging', () => {
 	beforeEach(() => vi.useFakeTimers());
 	afterEach(() => vi.useRealTimers());
 
-	it('a press without a move asks for nothing and steps nothing aside', async () => {
+	it('a press without a move asks for nothing and steps nothing aside', () => {
 		const t = setup();
 
 		t.machine.down();
-		await t.machine.move(0);
-		await t.machine.move(3); // the slop is "more than 3"
-		await t.machine.up();
+		t.machine.move(0);
+		t.machine.move(3); // the slop is "more than 3"
+		void t.machine.up();
 		expect(t.cap).not.toHaveBeenCalled();
 		expect(t.log).toEqual([]);
 		expect(t.machine.state).toBe('idle');
 	});
 
-	it('asks once, on the first move past 3 px, BEFORE the page steps aside, then shows the picture first', async () => {
+	it('with a picture in hand (taken while hovering) it is shown and the page steps aside in the SAME tick, with no capture at all', async () => {
 		const t = setup();
 
+		t.machine.hover();
+		await vi.advanceTimersByTimeAsync(0);
+		t.log.length = 0;
 		t.machine.down();
-		await t.machine.move(4);
-		await t.machine.move(9);
-		await t.machine.move(40);
-		expect(t.cap).toHaveBeenCalledTimes(1);
-		expect(t.log).toEqual(['capture', 'show', 'stepAside']);
+		t.machine.move(4); // synchronous: nothing is awaited between the picture and the step aside
+		expect(t.log).toEqual(['show', 'stepAside']);
+		expect(t.shown.at(-1)).toEqual(SHOT);
+		expect(t.cap).toHaveBeenCalledTimes(1); // the one from hovering
 		expect(t.machine.state).toBe('aside');
+	});
+
+	it('with no picture in hand the page steps aside AT ONCE, never waits for the capture, and the picture is shown when it arrives', async () => {
+		let answer: (s: FreezeShot) => void = () => {};
+
+		const t = setup(() => new Promise<FreezeShot | null>((resolve) => { answer = resolve; }));
+
+		t.machine.down();
+		t.machine.move(10);
+		expect(t.log).toEqual(['capture', 'hide', 'stepAside']); // the request goes out first, then the page steps aside; no await between
+		expect(t.machine.state).toBe('aside');
+		answer(SHOT);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(t.log.slice(-1)).toEqual(['show']);
+	});
+
+	it('a late picture is not shown after the person let go', async () => {
+		let answer: (s: FreezeShot) => void = () => {};
+
+		const t = setup(() => new Promise<FreezeShot | null>((resolve) => { answer = resolve; }));
+
+		t.machine.down();
+		t.machine.move(10);
+
+		const up = t.machine.up();
+
+		t.placed();
+		await up;
+		answer(SHOT);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(t.log).not.toContain('show');
+	});
+
+	it('hovering again keeps one picture and takes a new one at most about once a second', async () => {
+		const t = setup();
+
+		t.machine.hover();
+		await vi.advanceTimersByTimeAsync(0);
+		t.machine.hover();
+		t.machine.hover();
+		expect(t.cap).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(REFRESH_MS + 10);
+		t.machine.hover();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(t.cap).toHaveBeenCalledTimes(2);
+	});
+
+	it('a picture in hand is dropped when the page changed (another address or tab), and a drag then steps aside with none', async () => {
+		const t = setup();
+
+		t.machine.hover();
+		await vi.advanceTimersByTimeAsync(0);
+		t.key.value = 'tab 2|https://other.example/';
+		t.machine.pageChanged(t.key.value);
+		t.log.length = 0;
+		t.machine.down();
+		t.machine.move(10);
+		expect(t.log[0]).toBe('capture'); // nothing in hand: asked afresh
+		expect(t.log).toContain('hide');
+	});
+
+	it('a picture in hand whose page changed without pageChanged being told is still not used', async () => {
+		const t = setup();
+
+		t.machine.hover();
+		await vi.advanceTimersByTimeAsync(0);
+		t.key.value = 'tab 1|https://other.example/';
+		t.log.length = 0;
+		t.machine.down();
+		t.machine.move(10);
+		expect(t.shown).not.toContain(SHOT);
+		expect(t.log[0]).toBe('capture');
+	});
+
+	it('leaving the divider drops the picture in hand after a moment, not at once', async () => {
+		const t = setup();
+
+		t.machine.hover();
+		await vi.advanceTimersByTimeAsync(0);
+		t.machine.leave();
+		await vi.advanceTimersByTimeAsync(KEEP_MS - 100);
+		t.machine.down();
+		t.machine.move(10);
+		expect(t.log.filter((l) => l === 'show')).toHaveLength(1); // still in hand
+
+		const u = setup();
+
+		u.machine.hover();
+		await vi.advanceTimersByTimeAsync(0);
+		u.machine.leave();
+		await vi.advanceTimersByTimeAsync(KEEP_MS + 100);
+		u.log.length = 0;
+		u.machine.down();
+		u.machine.move(10);
+		expect(u.log[0]).toBe('capture');
+	});
+
+	it('hovering again before the drop cancels it', async () => {
+		const t = setup();
+
+		t.machine.hover();
+		await vi.advanceTimersByTimeAsync(0);
+		t.machine.leave();
+		await vi.advanceTimersByTimeAsync(KEEP_MS - 100);
+		t.machine.hover();
+		await vi.advanceTimersByTimeAsync(KEEP_MS);
+		t.log.length = 0;
+		t.machine.down();
+		t.machine.move(10);
+		expect(t.log).toEqual(['show', 'stepAside']);
 	});
 
 	it('on release the picture goes only AFTER the page is placed', async () => {
 		const t = setup();
 
+		t.machine.hover();
+		await vi.advanceTimersByTimeAsync(0);
 		t.machine.down();
-		await t.machine.move(10);
+		t.machine.move(10);
 		const up = t.machine.up();
 
 		expect(t.log.at(-1)).toBe('bringBack');
@@ -71,90 +183,62 @@ describe('the divider freeze: what the person sees while dragging', () => {
 		expect(t.machine.state).toBe('idle');
 	});
 
-	it('a refused or failed picture falls back to today: the page steps aside, no picture', async () => {
-		for (const capture of [async () => null, async () => { throw new Error('boom'); }]) {
+	it('a refused, failed or slow picture leaves the page aside with no picture (today\'s blank area)', async () => {
+		for (const capture of [async () => null, async () => { throw new Error('boom'); }, () => new Promise<FreezeShot | null>(() => {})]) {
 			const t = setup(capture);
 
 			t.machine.down();
-			await t.machine.move(10);
+			t.machine.move(10);
+			await vi.advanceTimersByTimeAsync(FREEZE_WAIT_MS + 1);
 			expect(t.log).toEqual(['capture', 'hide', 'stepAside']);
-			expect(t.shown).toEqual([null]);
 			expect(t.machine.state).toBe('aside');
 		}
 	});
 
-	it('a picture that takes too long is given up on, and the page steps aside', async () => {
-		const t = setup(() => new Promise<FreezeShot | null>(() => {}));
-
-		t.machine.down();
-		const moved = t.machine.move(10);
-
-		await vi.advanceTimersByTimeAsync(FREEZE_WAIT_MS + 1);
-		await moved;
-		expect(t.log).toEqual(['capture', 'hide', 'stepAside']);
-	});
-
-	it('letting go while the picture is on its way drops it: the page never stepped aside', async () => {
-		let answer: (s: FreezeShot) => void = () => {};
-
-		const t = setup(() => new Promise<FreezeShot | null>((resolve) => { answer = resolve; }));
-
-		t.machine.down();
-		const moved = t.machine.move(10);
-
-		await t.machine.up();
-		answer(SHOT);
-		await moved;
-		expect(t.log).toEqual(['capture']);
-		expect(t.bringBack).not.toHaveBeenCalled();
-		expect(t.machine.state).toBe('idle');
-	});
-
-	it('the page changing under the picture drops the picture and keeps the page aside', async () => {
+	it('the page changing under the picture on screen drops it and keeps the page aside', () => {
 		const t = setup();
 
+		t.machine.hover();
 		t.machine.down();
-		await t.machine.move(10);
-		t.machine.dropPicture();
-		expect(t.log.slice(-1)).toEqual(['hide']);
-		expect(t.machine.state).toBe('aside');
+
+		return vi.advanceTimersByTimeAsync(0).then(() => {
+			t.machine.move(10);
+			t.key.value = 'tab 3|https://x/';
+			t.machine.pageChanged(t.key.value);
+			expect(t.log.slice(-1)).toEqual(['hide']);
+			expect(t.machine.state).toBe('aside');
+		});
 	});
 
-	it('the panel closing in the middle clears the picture and a late answer does nothing', async () => {
+	it('the panel closing clears the picture in hand and on screen, and a late answer does nothing', async () => {
 		let answer: (s: FreezeShot) => void = () => {};
 
 		const t = setup(() => new Promise<FreezeShot | null>((resolve) => { answer = resolve; }));
 
 		t.machine.down();
-		const moved = t.machine.move(10);
-
+		t.machine.move(10);
 		t.machine.destroy();
 		answer(SHOT);
-		await moved;
-		expect(t.log).toEqual(['capture', 'hide']);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(t.log).toEqual(['capture', 'hide', 'stepAside', 'hide']);
 		expect(t.machine.state).toBe('idle');
-
-		const u = setup();
-
-		u.machine.down();
-		await u.machine.move(10);
-		u.machine.destroy();
-		expect(u.log.at(-1)).toBe('hide');
 	});
 
 	it('a second drag right after the first starts clean', async () => {
 		const t = setup();
 
+		t.machine.hover();
+		await vi.advanceTimersByTimeAsync(0);
 		t.machine.down();
-		await t.machine.move(10);
+		t.machine.move(10);
 		const up = t.machine.up();
 
 		t.placed();
 		await up;
 		t.log.length = 0;
 		t.machine.down();
-		await t.machine.move(10);
-		expect(t.log).toEqual(['capture', 'show', 'stepAside']);
+		t.machine.move(10);
+		expect(t.log[0]).toBe('capture'); // the first picture was used up and is of a page of another size
 	});
 });
 

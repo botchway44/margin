@@ -36,7 +36,7 @@
 	import LockKeyIcon from 'phosphor-svelte/lib/LockKeyIcon';
 	import StarIcon from 'phosphor-svelte/lib/StarIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	interface Tab {
@@ -527,23 +527,29 @@
 	// the divider: a picture of the page stays in its place while it is dragged (C-384, desktop `freezeFrame`)
 	/** the page is off the screen for the length of a divider drag */
 	let stepped = $state(false);
-	/** the picture of the page shown while it is aside, and the tab and address it is of */
-	let pic = $state<(FreezeShot & { tab: number; address: string }) | null>(null);
+	/** the picture of the page shown while it is aside */
+	let pic = $state<FreezeShot | null>(null);
+
+	/** What is on show: a picture is only ever used for this tab at this address. */
+	const pageKey = () => `${active ?? ''}|${current?.url ?? ''}`;
 
 	async function takePicture(): Promise<FreezeShot | null> {
 		const tab = active;
 
 		if (tab === null) return null;
 
-		const of = { address: current?.url ?? '', tab };
 		const shot = readFreezeShot(await call('freezeFrame', { tab }));
 
-		if (shot) shotOf = of;
+		if (!shot) return null;
+
+		// decoded before it is handed over, so it is painted the moment it is shown (no blank frame before the page steps aside)
+		const decoded = new Image();
+
+		decoded.src = shot.url;
+		await decoded.decode().catch(() => {});
 
 		return shot;
 	}
-
-	let shotOf: { tab: number; address: string } | null = null;
 
 	function nextFrame(): Promise<void> {
 		return new Promise((resolve) => requestAnimationFrame(() => resolve()));
@@ -558,7 +564,8 @@
 			await nextFrame();
 		},
 		capture: takePicture,
-		show: (shot) => (pic = shot && shotOf ? { ...shot, ...shotOf } : null),
+		key: pageKey,
+		show: (shot) => (pic = shot),
 		stepAside: () => (stepped = true)
 	});
 	let wasDragging = false;
@@ -568,18 +575,37 @@
 		const on = sidePanel.dragging;
 		const distance = sidePanel.dragDistance;
 
-		if (on && !wasDragging) divider.down();
+		untrack(() => {
+			if (on && !wasDragging) divider.down();
 
-		if (on) void divider.move(distance);
+			if (on) divider.move(distance);
 
-		if (!on && wasDragging) void divider.up();
+			if (!on && wasDragging) void divider.up();
 
-		wasDragging = on;
+			wasDragging = on;
+		});
 	});
 
-	// the page changed under the picture (another tab, another address): the picture would be of the wrong page, so it goes
+	// the pointer is over the divider: the picture is taken ahead of time and refreshed now and then, so a drag can show it in the same frame the page steps aside
 	$effect(() => {
-		if (pic && (active !== pic.tab || (current?.url ?? '') !== pic.address)) divider.dropPicture();
+		if (!sidePanel.hovering) {
+			untrack(() => divider.leave());
+
+			return;
+		}
+
+		untrack(() => divider.hover());
+
+		const again = setInterval(() => divider.hover(), 1000);
+
+		return () => clearInterval(again);
+	});
+
+	// the page changed under a picture (another tab, another address): the picture would be of the wrong page, so it goes
+	$effect(() => {
+		const key = pageKey();
+
+		untrack(() => divider.pageChanged(key));
 	});
 
 	// the person went to another tab (the agent opened a page, or they picked one): a frozen picture of the old one goes away

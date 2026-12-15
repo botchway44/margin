@@ -13,6 +13,8 @@
 		min: number;
 		/** a drag began (true) or ended (false): the live page (a native view that swallows the mouse) steps aside meanwhile */
 		ondrag?: (on: boolean) => void;
+		/** the pointer is over the handle (true) or left it (false): the live page takes its picture ahead of time */
+		onhover?: (on: boolean) => void;
 		/** how far (px) the pointer is from where the drag began, reported as it grows: a press that never moves is a click */
 		onreach?: (distance: number) => void;
 		/** double-click on the handle: back to the standard width */
@@ -23,7 +25,7 @@
 		testid?: string;
 	}
 
-	let { label, max, min, ondrag, onreach, onreset, onresize, onsave, testid = 'panel-handle', width }: Props = $props();
+	let { label, max, min, ondrag, onhover, onreach, onreset, onresize, onsave, testid = 'panel-handle', width }: Props = $props();
 
 	let dragging = $state(false);
 	/** where the panel's right edge is: another panel may sit to its right, so it is read from the panel, not the window */
@@ -64,6 +66,8 @@
 	// the panel closed or this handle went away in the middle of a drag: the drag still ends, or the live page would stay stepped aside for good
 	onDestroy(() => {
 		if (dragging) ondrag?.(false);
+
+		onhover?.(false);
 	});
 
 	function key(event: KeyboardEvent) {
@@ -91,6 +95,8 @@
 	onkeydown={key}
 	onlostpointercapture={end}
 	onpointercancel={end}
+	onpointerenter={() => onhover?.(true)}
+	onpointerleave={() => onhover?.(false)}
 	onpointerdown={start}
 	onpointermove={move}
 	onpointerup={end}

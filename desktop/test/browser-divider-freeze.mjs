@@ -94,8 +94,11 @@ try {
 		check(`${width}: a click without a move: no picture, and the page stayed on show`, (await page.evaluate(() => window.__pics)) === 0 && (await page.getByTestId('live-freeze').count()) === 0 && Boolean(duringClick?.shown) && (await desktop(page, 'tabs')).attaches === attachesBefore);
 
 		// ---- a real drag, wider: the picture appears with the page's pixels, the page steps aside
-		await inApp(app, `globalThis.__df = { back: 0 }; ${'const arm = () => { const v = main.contentView.children.find((c) => c.webContents && c.webContents.getURL().startsWith(a[0])); if (v && v.getVisible() && v.getBounds().width > 0 && globalThis.__df.aside) { globalThis.__df.back = Date.now(); clearInterval(globalThis.__df.timer); } else if (!v) globalThis.__df.aside = true; }; globalThis.__df.timer = setInterval(arm, 1);'}`, ORIGIN);
+		await inApp(app, `globalThis.__df = { back: 0 }; ${'const arm = () => { const v = main.contentView.children.find((c) => c.webContents && c.webContents.getURL().startsWith(a[0])); if (v && v.getVisible() && v.getBounds().width > 0 && globalThis.__df.aside) { globalThis.__df.back = Date.now(); clearInterval(globalThis.__df.timer); } else if (!v) { if (!globalThis.__df.aside) globalThis.__df.asideAt = Date.now(); globalThis.__df.aside = true; } }; globalThis.__df.timer = setInterval(arm, 1);'}`, ORIGIN);
+		// the pointer rests on the divider first: the picture is taken ahead of time, so the drag shows it in the very tick the page steps aside
+		await page.evaluate(() => { window.__picAt = 0; new MutationObserver((l, o) => { for (const m of l) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.matches?.('[data-testid="live-freeze"]') || n.querySelector?.('[data-testid="live-freeze"]'))) { window.__picAt = Date.now(); o.disconnect(); } }).observe(document.body, { childList: true, subtree: true }); });
 		await page.mouse.move(hx, hy);
+		await page.waitForTimeout(1400);
 		await page.mouse.down();
 		await page.mouse.move(hx - 70, hy, { steps: 8 });
 		await page.getByTestId('live-freeze').waitFor({ timeout: 5000 });
@@ -104,6 +107,9 @@ try {
 		const layer = await page.getByTestId('live-freeze-layer').boundingBox();
 		const img = await page.getByTestId('live-freeze').evaluate((i) => { const r = i.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, nw: i.naturalWidth, nh: i.naturalHeight, src: i.src.slice(0, 22) }; });
 		const aside = await nativeView();
+		const order = { picAt: await page.evaluate(() => window.__picAt), asideAt: await inApp(app, 'return globalThis.__df.asideAt ?? 0;') };
+
+		check(`${width}: hover first: the picture was in the page BEFORE the native view left the window (${order.asideAt - order.picAt} ms before)`, order.picAt > 0 && order.asideAt > 0 && order.picAt <= order.asideAt + 1, JSON.stringify(order));
 		const diff = await picDiff(page, await page.getByTestId('live-freeze').evaluate((i) => i.src), reference);
 
 		if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `divider-freeze-${width}-during.png`) });
@@ -141,7 +147,7 @@ try {
 		const h2 = await page.getByTestId('side-panel-handle').boundingBox();
 
 		await page.mouse.move(h2.x + h2.width / 2, h2.y + 60);
-		await page.mouse.down();
+		await page.mouse.down(); // no rest on the divider: no picture in hand, the page steps aside at once and the picture follows
 		await page.mouse.move(h2.x + h2.width / 2 + 90, h2.y + 60, { steps: 8 });
 		await page.getByTestId('live-freeze').waitFor({ timeout: 5000 });
 		const narrow = await page.evaluate(() => { const l = document.querySelector('[data-testid="live-freeze-layer"]').getBoundingClientRect(); const i = document.querySelector('[data-testid="live-freeze"]').getBoundingClientRect(); const a = document.querySelector('[data-testid="live-area"]').getBoundingClientRect(); return { l: l.width, i: i.width, a: a.width, over: document.documentElement.scrollWidth > document.documentElement.clientWidth }; });

@@ -86,6 +86,13 @@ class SidePanelStore {
 	dragging = $state(false);
 	dragDistance = $state(0);
 
+	/** The pointer is over the divider: the live page takes its picture ahead of time, so a drag can show it at once (C-384). */
+	hovering = $state(false);
+
+	hoverOver(on: boolean) {
+		this.hovering = on;
+	}
+
 	dragStart() {
 		this.dragDistance = 0;
 		this.dragging = true;
