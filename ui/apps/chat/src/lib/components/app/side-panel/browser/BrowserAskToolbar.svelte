@@ -13,6 +13,9 @@
 		ink: AskInk;
 		placement?: AskToolbarPlacement;
 		ready: boolean;
+		/** pick mode is on the live page, and what the comment strip is doing (the state specs and tests read) */
+		picking: boolean;
+		pickMode: 'idle' | 'pending' | 'editing';
 		/** a picked block is waiting for its comment (the bin drops it) */
 		pending: boolean;
 		el?: HTMLElement | null;
@@ -23,7 +26,7 @@
 		onclose: () => void;
 	}
 
-	let { el = $bindable(null), ink, onadd, onclose, ondrop, ontool, onwhole, pending, placement = 'bottom', ready }: Props = $props();
+	let { el = $bindable(null), ink, onadd, onclose, ondrop, ontool, onwhole, pending, picking, pickMode, placement = 'bottom', ready }: Props = $props();
 
 	function keydown(event: KeyboardEvent) {
 		if (event.key !== 'Escape') return;
@@ -33,6 +36,6 @@
 	}
 </script>
 
-<div bind:this={el} data-placement={placement} data-testid="ask-live-strip" onkeydown={keydown} role="presentation">
-	<AskPill donetestid="ask-live-close" float="strip" {ink} onadd={onadd} ondone={onclose} ondrop={ondrop} ontool={ontool} onwhole={onwhole} {pending} {ready} selectHint="Point at paragraphs, headings, rows on the page" wholeLabel="Ask about this whole page" />
+<div bind:this={el} data-pick-mode={pickMode} data-picking={picking} data-placement={placement} data-testid="ask-live-strip" onkeydown={keydown} role="presentation">
+	<AskPill donetestid="ask-live-close" float="strip" {ink} onadd={onadd} ondone={onclose} ondrop={ondrop} ontool={ontool} onwhole={onwhole} {pending} {ready} selectHint="Click a block to pick it. Shift-click adds more. Esc stops." wholeLabel="Ask about this whole page" />
 </div>

@@ -7,15 +7,13 @@
 	 */
 	import AskBrowserFrozen from '#lib/components/app/ask/AskBrowserFrozen.svelte';
 	import AskPickBar from '#lib/components/app/ask/AskPickBar.svelte';
-		import BrowserAskToolbar from '#lib/components/app/side-panel/browser/BrowserAskToolbar.svelte';
+	import BrowserAskToolbar from '#lib/components/app/side-panel/browser/BrowserAskToolbar.svelte';
 	import BrowserBar from '#lib/components/app/side-panel/browser/BrowserBar.svelte';
 	import BrowserMoreMenu from '#lib/components/app/side-panel/browser/BrowserMoreMenu.svelte';
 	import BrowserTabList from '#lib/components/app/side-panel/browser/BrowserTabList.svelte';
 	import BrowserTabsRow, { type BrowserTab } from '#lib/components/app/side-panel/browser/BrowserTabsRow.svelte';
-	import { ROUTES } from '#lib/constants/index.ts';
-	import { appStorage } from '#lib/services/app-storage.ts';
 	import { currentAskKey } from '#lib/services/ask.service.ts';
-	import { addWholePage, commitPick } from '#lib/services/ask-pick.service.ts';
+	import { addWholePage } from '#lib/services/ask-pick.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { conversationsStore } from '#lib/stores/index.ts';
@@ -23,26 +21,18 @@
 	import { type CapturedPage,readCapture } from '#lib/utils/annotate/browser-surface.ts';
 	import type { InkTool } from '#lib/utils/ask/ink.svelte.ts';
 	import { AskInk } from '#lib/utils/ask/ink.svelte.ts';
-	import { PICK_COVERED_TEXT, PICK_ENDED_TEXT, PICK_PARTIAL_TEXT, PICK_REFUSAL_TEXT, readPickEvent } from '#lib/utils/ask/pick.ts';
+	import { LivePick } from '#lib/utils/ask/live-pick.svelte.ts';
 	import { WEB_REFUSAL_TEXT } from '#lib/utils/ask/web.ts';
+	import { Bookmarks } from '#lib/utils/browser-bookmarks.svelte.ts';
 	import { chromeLayout } from '#lib/utils/browser-chrome-layout.ts';
 	import { parseLogins } from '#lib/utils/browser-logins.ts';
 	import { DividerFreeze, type FreezeShot, readFreezeShot } from '#lib/utils/divider-freeze.ts';
-	import { memoryLinks } from '#lib/utils/memory-page.ts';
-	import { goto } from '#lib/utils/navigation.ts';
-	import { resolve } from '$app/paths';
 	import LockKeyIcon from 'phosphor-svelte/lib/LockKeyIcon';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	type Tab = BrowserTab;
 
-	interface Bookmark {
-		title: string;
-		url: string;
-	}
-
-	const BOOKMARKS_KEY = 'Margin.bookmarks';
 	const bridge = typeof window !== 'undefined' ? window.desktop?.browser : undefined;
 
 	let area: HTMLDivElement | undefined = $state();
@@ -78,34 +68,14 @@
 	let frozen = $state<{ picture: Extract<CapturedPage, { kind: 'picture' }>; tab: number; startOn: InkTool; full: boolean } | null>(null);
 	let askButton = $state<HTMLElement | null>(null);
 	let askStrip = $state<HTMLElement | null>(null);
-	/** Pick sections: the layer is on the live page; `pending` is a pick waiting for its comment, `editing` a card whose comment a bubble opened */
-	let picking = $state(false);
-	let pending = $state<{ id: string; label: string; preview: string } | null>(null);
-	let commenting = $state<string | null>(null);
-	let typed = $state('');
-	/** ids of the cards made by picks on this page (their marks follow the list) */
-	let pickIds = $state<string[]>([]);
-	let bookmarks = $state<Bookmark[]>(readBookmarks());
+	/** Pick sections (utils/ask/live-pick.svelte.ts): the layer on the live page, a pick waiting for its comment, a card's comment opened by a bubble */
+	const pick = new LivePick({ call, clear: () => { markNotice = ''; askNote = ''; note = ''; }, ended: () => (askOn = false), lock: () => (markNotice = LOCKED_TEXT), place: () => void place(true), say: (line) => (askNote = line) });
+	const bookmarks = new Bookmarks();
 	let signedIn = $state(0);
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let signInTimer: ReturnType<typeof setInterval> | undefined;
 	let beat: ReturnType<typeof setInterval> | undefined;
 	const HEARTBEAT_MS = 1000;
-
-	function readBookmarks(): Bookmark[] {
-		try {
-			const value: unknown = JSON.parse(appStorage.getItem(BOOKMARKS_KEY) ?? '[]');
-
-			return Array.isArray(value) ? value.flatMap((b) => (typeof b === 'object' && b !== null && 'url' in b && typeof b.url === 'string' ? [{ title: 'title' in b && typeof b.title === 'string' ? b.title : b.url, url: b.url }] : [])) : [];
-		} catch {
-			return [];
-		}
-	}
-
-	function saveBookmarks(next: Bookmark[]) {
-		bookmarks = next;
-		appStorage.setItem(BOOKMARKS_KEY, JSON.stringify(next));
-	}
 
 	let dockedChat: string | null | undefined;
 
@@ -292,150 +262,23 @@
 		void call('markupRelease').then(async () => {
 			await place(true);
 
-			if (how === 'done' && askOn && !picking && !frozen) await askTool('select');
+			if (how === 'done' && askOn && !pick.picking && !frozen) await askTool('select');
 		});
-	}
-
-	/** Pick sections: the layer goes on the page (never on a password page); events come back one at a time from the desktop app. */
-	async function startPicking() {
-		markNotice = '';
-		askNote = '';
-		note = '';
-		const reply = await call('pickStart');
-
-		if (reply.ok !== true) {
-			const reason = typeof reply.reason === 'string' ? reply.reason : 'failed';
-
-			if (reason === 'password') markNotice = LOCKED_TEXT;
-			else askNote = reason === 'address' || reason === 'changed' || reason === 'empty' ? PICK_REFUSAL_TEXT[reason] : typeof reply.error === 'string' && /^unknown action/i.test(reply.error) ? 'This needs the newer Margin app. Quit Margin, open it again, and try once more.' : PICK_REFUSAL_TEXT.failed;
-
-			return;
-		}
-
-		picking = true;
-		pending = null;
-		commenting = null;
-		typed = '';
-		void pickLoop();
-	}
-
-	function endPicking(line = '', keepToolbar = false) {
-		picking = false;
-
-		// the page's own Escape, a password page, a moved page: picking is over, so the toolbar goes too (Select would be in hand with nothing to select)
-		if (!keepToolbar) askOn = false;
-
-		pending = null;
-		commenting = null;
-		typed = '';
-
-		if (line) askNote = line;
-	}
-
-	async function stopPicking(keepToolbar = false) {
-		if (!picking) return;
-
-		endPicking('', keepToolbar);
-		await call('pickStop');
-		void place(true);
-	}
-
-	async function pickLoop() {
-		while (picking) {
-			const raw = await call('pickNext');
-
-			if (!picking) return;
-
-			if (raw.ok === false && typeof raw.error === 'string') return endPicking(PICK_REFUSAL_TEXT.failed);
-
-			const ev = readPickEvent(raw);
-
-			if (ev.type === 'pending') {
-				pending = { id: ev.id, label: ev.count > 1 ? `${ev.count} blocks` : ev.kind, preview: ev.preview };
-
-				if (ev.partial) askNote = PICK_PARTIAL_TEXT;
-
-				commenting = null;
-				typed = '';
-			} else if (ev.type === 'drop') {
-				if (pending?.id === ev.id) pending = null;
-			} else if (ev.type === 'bubble') {
-				const card = askStore.items(currentAskKey()).find((i) => i.id === ev.id);
-
-				if (card) {
-					pending = null;
-					commenting = card.id;
-					typed = card.comment;
-				} else if (pending?.id === ev.id) commenting = null;
-			} else if (ev.type === 'changed') askStore.markStale(ev.id);
-			else if (ev.type === 'note') askNote = ev.note === 'unseen' ? PICK_REFUSAL_TEXT.unseen : ev.note === 'changing' ? PICK_REFUSAL_TEXT.changing : PICK_COVERED_TEXT;
-			else if (ev.type === 'password') {
-				endPicking();
-				markNotice = LOCKED_TEXT;
-
-				return;
-			} else if (ev.type === 'exit') return endPicking();
-			else if (ev.type === 'ended') return endPicking(PICK_ENDED_TEXT[ev.why]);
-			else await new Promise((r) => setTimeout(r, 30));
-		}
-	}
-
-	/** Enter in the bar: a pending pick becomes a card with this comment (may be empty); an edit just closes. */
-	async function submitPick() {
-		if (pending) {
-			const id = pending.id;
-			const outcome = await commitPick({ run: call }, id, typed);
-
-			if (outcome === 'added') {
-				pickIds = [...pickIds, id];
-				pending = null;
-				typed = '';
-			} else if (outcome === 'password') {
-				endPicking();
-				markNotice = LOCKED_TEXT;
-			} else if (outcome === 'changed') endPicking(PICK_REFUSAL_TEXT.changed);
-
-			return;
-		}
-
-		commenting = null;
-		typed = '';
-	}
-
-	function typeInBar(value: string) {
-		typed = value;
-
-		if (commenting) askStore.setComment(currentAskKey(), commenting, value);
-	}
-
-	async function cancelPick() {
-		if (pending) {
-			const id = pending.id;
-
-			pending = null;
-			typed = '';
-			await call('pickDrop', { id });
-		} else {
-			commenting = null;
-			typed = '';
-		}
 	}
 
 	// the marks follow the cards: numbers by their place in the list, the lit one by the pointer on its card
 	$effect(() => {
-		if (!picking) return;
+		if (!pick.picking) return;
 
-		const marks = askStore.items(currentAskKey()).flatMap((item, i) => (pickIds.includes(item.id) ? [{ id: item.id, n: i + 1 }] : []));
+		const marks = askStore.items(currentAskKey()).flatMap((item, i) => (pick.ids.includes(item.id) ? [{ id: item.id, n: i + 1 }] : []));
 
 		void call('pickMarks', { hot: askStore.hovered, marks });
 	});
 
 	// the person went to another tab or moved away from this panel: picking ends
 	$effect(() => {
-		if (picking && active !== null && pickTab !== null && active !== pickTab) void stopPicking();
+		if (pick.picking && active !== null && pick.tab !== null && active !== pick.tab) void pick.stop();
 	});
-
-	let pickTab: number | null = null;
 
 	/** The arrow button: the toolbar opens with Select in hand (pick mode on the live page), or closes and ends picking. */
 	async function toggleAsk() {
@@ -443,11 +286,11 @@
 
 		closeMenus();
 		askOn = true;
-		pickTab = active;
-		await startPicking();
+		pick.tab = active;
+		await pick.start();
 
 		// the page refused (a password box, a blank address): the line says why, and the toolbar does not stay open with nothing to pick
-		if (!picking) {
+		if (!pick.picking) {
 			askOn = false;
 
 			return;
@@ -460,22 +303,22 @@
 	/** The toolbar's X, or Escape: picking ends, and the focus goes back to the arrow button. */
 	async function closeAsk() {
 		askOn = false;
-		await stopPicking(true);
+		await pick.stop(true);
 		askButton?.focus();
 	}
 
 	/** The toolbar's tools: Select picks on the live page; Area, Pen, shapes and Text freeze the page into a picture and go on there. */
 	async function askTool(tool: InkTool) {
 		if (tool === 'select') {
-			if (!picking) {
-				pickTab = active;
-				await startPicking();
+			if (!pick.picking) {
+				pick.tab = active;
+				await pick.start();
 			}
 
 			return;
 		}
 
-		await stopPicking(true);
+		await pick.stop(true);
 		await freeze(false, false, tool);
 	}
 
@@ -495,15 +338,7 @@
 	const current = $derived(tabs.find((t) => t.tab === active));
 	/** a page is open that can be asked about (not a blank tab, not mid-capture, not frozen) */
 	const askReady = $derived(Boolean(current?.url) && current?.url !== 'about:blank' && !marking && frozen === null);
-	const isBookmarked = $derived(current ? bookmarks.some((b) => b.url === current.url) : false);
-
-	function toggleBookmark() {
-		if (!current) return;
-
-		const url = current.url;
-
-		saveBookmarks(isBookmarked ? bookmarks.filter((b) => b.url !== url) : [...bookmarks, { title: current.title || url, url }]);
-	}
+	const isBookmarked = $derived(bookmarks.has(current?.url));
 
 	function closeMenus() {
 		moreOpen = false;
@@ -713,7 +548,7 @@
 		divider.destroy();
 		ink.discard();
 
-		if (picking) void call('pickStop'); // the panel closed or changed tab while picking: the layer must not stay on the page
+		if (pick.picking) void call('pickStop'); // the panel closed or changed tab while picking: the layer must not stay on the page
 
 		if (frozen) void call('markupRelease'); // the panel closed or changed tab while frozen: the live view must not stay hidden
 
@@ -755,7 +590,7 @@
 			onforward={() => void call('nav', { to: 'forward' }).then(refresh)}
 			onmore={toggleMore}
 			onreload={() => void call('nav', { to: 'reload' })}
-			onstar={toggleBookmark}
+			onstar={() => current && bookmarks.toggle(current)}
 			onsubmit={(value) => void go(value)}
 			ontabs={toggleTabs}
 			{signedIn}
@@ -769,19 +604,15 @@
 
 		{#if moreOpen}
 			<BrowserMoreMenu
-				{bookmarks}
+				bookmarks={bookmarks.list}
 				{canForward}
-				hasChat={Boolean(conversationsStore.activeConversation?.id)}
+				chatId={conversationsStore.activeConversation?.id ?? null}
 				{layout}
 				onclose={() => { moreOpen = false; moreButton?.focus(); }}
-				ondownloads={() => { const id = conversationsStore.activeConversation?.id;
-
- if (id) void goto(memoryLinks.files(id)); }}
 				onforward={() => void call('nav', { to: 'forward' }).then(refresh)}
 				onopen={(url) => void go(url)}
 				onreload={() => void call('nav', { to: 'reload' })}
-				onremove={(url) => saveBookmarks(bookmarks.filter((b) => b.url !== url))}
-				onsignins={() => void goto(resolve(ROUTES.SIGNINS))}
+				onremove={(url) => bookmarks.remove(url)}
 				{signedIn}
 			/>
 		{/if}
@@ -821,10 +652,10 @@
 	</div>
 
 	{#if askOn && !frozen}
-		<BrowserAskToolbar bind:el={askStrip} {ink} onadd={() => void freeze(false, true, 'select')} onclose={() => void closeAsk()} ondrop={() => void cancelPick()} ontool={(tool) => void askTool(tool)} onwhole={() => void askWholePage()} pending={pending !== null} ready={askReady} />
+		<BrowserAskToolbar bind:el={askStrip} {ink} onadd={() => void freeze(false, true, 'select')} onclose={() => void closeAsk()} ondrop={() => void pick.cancel()} ontool={(tool) => void askTool(tool)} onwhole={() => void askWholePage()} pending={pick.pending !== null} pickMode={pick.pending ? 'pending' : pick.commenting ? 'editing' : 'idle'} picking={pick.picking} ready={askReady} />
 	{/if}
 
-	{#if picking}
-		<AskPickBar label={pending?.label ?? (commenting ? `Card ${askStore.items(currentAskKey()).findIndex((i) => i.id === commenting) + 1}` : '')} mode={pending ? 'pending' : commenting ? 'editing' : 'idle'} oncancel={cancelPick} ondone={closeAsk} oninput={typeInBar} onsubmit={submitPick} preview={pending?.preview ?? ''} value={typed} />
+	{#if pick.pending || pick.commenting}
+		<AskPickBar label={pick.pending?.label ?? `Card ${askStore.items(currentAskKey()).findIndex((i) => i.id === pick.commenting) + 1}`} mode={pick.pending ? 'pending' : 'editing'} oncancel={() => pick.cancel()} oninput={(v: string) => pick.type(v)} onsubmit={() => pick.submit()} preview={pick.pending?.preview ?? ''} value={pick.typed} />
 	{/if}
 </div>

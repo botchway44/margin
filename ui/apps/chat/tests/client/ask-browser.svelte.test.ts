@@ -204,15 +204,18 @@ describe('the bar: two rows, one decision at a time', () => {
 		expect(document.activeElement).toBe(byId('live-more'));
 	});
 
-	it('a narrow panel puts Forward, then the key, into More', async () => {
+	it('a narrow panel puts Forward, then the key, into More; the key shows its count in the bar while it fits and in More after', async () => {
 		await page.viewport(1280, 800);
+		answers.logins = { ok: true, sites: [{ cookies: 2, hosts: 1, newest: 0, site: 'a.test' }, { cookies: 1, hosts: 1, newest: 0, site: 'b.test' }] };
 		await open();
+		await until(() => byId('signins-count') !== null);
 
 		const chrome = byId('live-chrome')!;
 
 		chrome.style.width = '400px';
 		await until(() => byId('live-forward') === null);
 		expect(byId('signins-link')).not.toBeNull();
+		expect(byId('signins-count')!.textContent?.trim()).toBe('2');
 		byId('live-more')!.click();
 		await until(() => byId('live-more-forward') !== null);
 		expect(byId('live-more-signins')).toBeNull();
@@ -221,7 +224,7 @@ describe('the bar: two rows, one decision at a time', () => {
 		await until(() => byId('signins-link') === null);
 		byId('live-more')!.click();
 		await until(() => byId('live-more-signins') !== null);
-		expect(byId('live-more-signins')!.textContent).toMatch(/Signed-in sites/);
+		expect(byId('live-more-signins')!.textContent?.trim()).toBe('Signed-in sites (2)');
 	});
 
 	it('under 1024 px: one row of 44 px buttons, and the tabs are one button with their count that opens a list', async () => {
@@ -239,6 +242,91 @@ describe('the bar: two rows, one decision at a time', () => {
 		byId('live-tabs-button')!.click();
 		await until(() => byId('live-tabs-menu') !== null);
 		expect(byId('live-tabs-menu')!.querySelectorAll('[data-testid="live-tab"]')).toHaveLength(2);
+	});
+});
+
+describe('menus and lists keep to the bar', () => {
+	const TABS3 = { ...PAGE, active: 2, tabs: [...PAGE.tabs, { tab: 2, title: 'Second', url: 'https://example.test/2' }, { tab: 3, title: 'Third', url: 'https://example.test/3' }] };
+
+	it('the tab list opens on the ACTIVE tab, and Delete closes the tab in hand', async () => {
+		await page.viewport(800, 900);
+		answers.tabs = TABS3;
+		await open();
+		await until(() => byId('live-tabs-button') !== null);
+		byId('live-tabs-button')!.click();
+		await until(() => byId('live-tabs-menu') !== null);
+		await until(() => document.activeElement?.getAttribute('aria-checked') === 'true');
+
+		expect((document.activeElement as HTMLElement).dataset.tab).toBe('2');
+		document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Delete' }));
+		await until(() => calls.some((c) => c.action === 'close' && c.args.tab === 2));
+	});
+
+	it('a bookmark is removed from the keyboard with Delete', async () => {
+		await page.viewport(1280, 800);
+		await open();
+
+		// the list is kept in storage between tests: star the page only when it is not kept already
+		if (byId('live-bookmark')!.getAttribute('aria-pressed') !== 'true') byId('live-bookmark')!.click();
+
+		byId('live-more')!.click();
+		await until(() => byId('live-more-bookmarks') !== null);
+		byId('live-more-bookmarks')!.click();
+		await until(() => byId('bookmark') !== null);
+		byId('bookmark')!.querySelector('button')!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Delete' }));
+		await until(() => byId('bookmark') === null);
+	});
+
+	it('a toolbar menu opens INSIDE the strip (its room is made in the strip), never over the page area', async () => {
+		await page.viewport(1280, 800);
+		await open();
+		byId('ask-browser')!.click();
+		await until(() => byId('ask-live-strip') !== null);
+
+		const before = byId('ask-live-strip')!.getBoundingClientRect().height;
+
+		byId('ask-tool-shape')!.click();
+		await until(() => byId('ask-shape-menu') !== null);
+		await until(() => byId('ask-live-strip')!.getBoundingClientRect().height > before + 40);
+
+		const strip = byId('ask-live-strip')!.getBoundingClientRect();
+		const menu = byId('ask-shape-menu')!.getBoundingClientRect();
+		const area = byId('live-area')!.getBoundingClientRect();
+
+		expect(menu.top).toBeGreaterThanOrEqual(strip.top - 0.5);
+		expect(menu.bottom).toBeLessThanOrEqual(strip.bottom + 0.5);
+		expect(menu.top).toBeGreaterThanOrEqual(area.bottom - 0.5);
+		byId('ask-shape-menu')!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+		await until(() => byId('ask-shape-menu') === null);
+		await until(() => Math.abs(byId('ask-live-strip')!.getBoundingClientRect().height - before) < 1);
+	});
+});
+
+describe('the arrow button is one dark rounded square, never pale', () => {
+	const channels = (css: string) => (css.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+	const dark = (css: string) => Math.max(...channels(css)) < 90;
+
+	it('is dark at rest, pressed and hovered, with a blue arrow (the toolbar\'s own colours), at a wide and a compact width', async () => {
+		for (const width of [1280, 800]) {
+			await page.viewport(width, 800);
+			render(LiveBrowser);
+			await until(() => byId('ask-browser') !== null && !byId('ask-browser')!.hasAttribute('disabled'));
+
+			const button = byId('ask-browser')!;
+
+			expect(dark(getComputedStyle(button).backgroundColor), `rest ${width}`).toBe(true);
+			expect(getComputedStyle(button).borderRadius).not.toBe('0px');
+			await page.elementLocator(button).hover();
+			expect(dark(getComputedStyle(button).backgroundColor), `hover ${width}`).toBe(true);
+			button.click();
+			await until(() => button.getAttribute('aria-pressed') === 'true');
+			expect(dark(getComputedStyle(button).backgroundColor), `pressed ${width}`).toBe(true);
+
+			const icon = button.querySelector('svg')!;
+
+			expect(channels(getComputedStyle(icon).color)[2], 'blue channel dominates').toBeGreaterThan(channels(getComputedStyle(icon).color)[0]);
+			document.body.innerHTML = '';
+		}
 	});
 });
 
@@ -461,14 +549,17 @@ describe('Pick sections', () => {
 		byId('ask-browser')!.click();
 	}
 
-	it('starts the layer with the arrow button, shows the strip bar, and the arrow stays pressed (and pressable) while picking', async () => {
+	it('starts the layer with the arrow button, shows NO bottom bar while nothing is picked (the toolbar is all there is), and the arrow stays pressed (and pressable) while picking', async () => {
 		answers.pickStart = { nonce: 'n', ok: true };
 		queue([]);
 		await pick();
-		await until(() => byId('ask-pick-bar') !== null);
+		await until(() => byId('ask-live-strip')?.getAttribute('data-picking') === 'true');
 
 		expect(count('pickStart')).toBe(1);
-		expect(byId('ask-pick-bar')!.getAttribute('data-pick-mode')).toBe('idle');
+		expect(byId('ask-live-strip')!.getAttribute('data-pick-mode')).toBe('idle');
+		expect(byId('ask-pick-bar')).toBeNull();
+		expect(byId('ask-pick-hint')).toBeNull();
+		expect(byId('ask-tool-select')!.getAttribute('aria-label') ?? byId('ask-tool-select')!.textContent).toBeTruthy();
 		expect(byId('ask-browser')!.getAttribute('aria-pressed')).toBe('true');
 		expect(byId('ask-browser')!.hasAttribute('disabled')).toBe(false);
 	});
@@ -487,6 +578,8 @@ describe('Pick sections', () => {
 		queue([PENDING]);
 		await pick();
 		await until(() => byId('ask-pick-input') !== null);
+
+		expect(byId('ask-live-strip')!.getAttribute('data-pick-mode')).toBe('pending');
 
 		const input = byId('ask-pick-input') as HTMLInputElement;
 
@@ -522,14 +615,27 @@ describe('Pick sections', () => {
 		expect(calls.find((c) => c.action === 'pickDrop')?.args).toMatchObject({ id: 'N-1' });
 	});
 
-	it('Stop picking removes the layer', async () => {
+	it('the toolbar X stops picking and removes the layer, and Cancel on a pending pick drops only that pick', async () => {
 		answers.pickStart = { nonce: 'n', ok: true };
 		queue([]);
 		await pick();
+		await until(() => byId('ask-live-close') !== null && byId('ask-live-strip')?.getAttribute('data-picking') === 'true');
+		byId('ask-live-close')!.click();
+		await until(() => count('pickStop') === 1);
+		await until(() => byId('ask-live-strip') === null);
+	});
+
+	it('Cancel on a pending pick drops it, keeps pick mode on and the toolbar open', async () => {
+		answers.pickStart = { nonce: 'n', ok: true };
+		queue([PENDING]);
+		await pick();
 		await until(() => byId('ask-pick-done') !== null);
 		byId('ask-pick-done')!.click();
-		await until(() => count('pickStop') === 1);
+		await until(() => count('pickDrop') === 1);
 		await until(() => byId('ask-pick-bar') === null);
+
+		expect(byId('ask-live-strip')!.getAttribute('data-picking')).toBe('true');
+		expect(count('pickStop')).toBe(0);
 	});
 
 	it('a password box that appears mid-pick ends the mode with the lock line and no card', async () => {

@@ -172,18 +172,18 @@ try {
 	// I, with the layer on: pick mode is running, the page reads the host (it sees any change to the layer) and a click lands on the hidden words
 	await goTo('/timing-i.html');
 	await panel.getByTestId('ask-browser').click(); // the arrow button opens the toolbar and pick mode starts with it
-	await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 8000 });
+	await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { timeout: 8000 });
 	const withLayer = await whole();
 	const at = await inView(onLive, 'return wc.executeJavaScript("(() => { const r = document.getElementById(\'s\').getBoundingClientRect(); return { x: Math.round(r.left + 20), y: Math.round(r.top + r.height / 2) }; })()");');
 
 	await inView(onLive, 'wc.sendInputEvent({ type: "mouseMove", x: a[0], y: a[1] }); wc.sendInputEvent({ type: "mouseDown", x: a[0], y: a[1], button: "left", clickCount: 1 }); wc.sendInputEvent({ type: "mouseUp", x: a[0], y: a[1], button: "left", clickCount: 1 }); return 1;', at.x, at.y);
 	await sleep(1500);
-	const pickMode = await panel.getByTestId('ask-pick-bar').getAttribute('data-pick-mode');
+	const pickMode = await panel.getByTestId('ask-live-strip').getAttribute('data-pick-mode');
 	const preview = await panel.getByTestId('ask-pick-preview').count() ? norm(await panel.getByTestId('ask-pick-preview').innerText()) : '';
 
 	check('with the layer on: the whole page does not give the hidden words, and a click on them picks nothing', !norm(withLayer.text).includes('SECRETX') && pickMode === 'idle' && !preview.includes('SECRETX'), `${pickMode} ${preview}`);
-	await panel.getByTestId('ask-pick-done').click();
-	await panel.getByTestId('ask-pick-bar').waitFor({ state: 'detached', timeout: 5000 });
+	await panel.getByTestId('ask-live-close').click();
+	await panel.getByTestId('ask-live-strip').waitFor({ state: 'detached', timeout: 5000 });
 
 	// the layer is not in what was captured, and the page is left as it was
 	await goTo('/keep2.html');

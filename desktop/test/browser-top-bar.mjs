@@ -89,6 +89,17 @@ try {
 		check(label, n.shown && Object.keys(want).every((k) => Math.abs(want[k] - got[k]) <= 1.5), `want ${JSON.stringify(want)} got ${JSON.stringify(got)} shown ${n.shown}`);
 	}
 
+	/** an element's box lies OUTSIDE the native page's rectangle (the page is a native view above everything in the chat page: a menu under it cannot be seen or pressed, and Playwright cannot tell) */
+	async function outsideNative(testid) {
+		const n = await inApp(app, NATIVE, base);
+		const b = await page.getByTestId(testid).boundingBox();
+		const z = n.zoom;
+		const ix = Math.min((b.x + b.width) * z, n.x + n.width) - Math.max(b.x * z, n.x);
+		const iy = Math.min((b.y + b.height) * z, n.y + n.height) - Math.max(b.y * z, n.y);
+
+		return !(ix > 1 && iy > 1);
+	}
+
 	/** every control of the bar: its box, and whether two of them cross */
 	const controls = () => page.getByTestId('live-nav-row').evaluate((row) => {
 		const list = [...row.querySelectorAll('button, a, input')].filter((el) => el.getBoundingClientRect().width > 0).map((el) => ({ id: el.getAttribute('data-testid') || el.getAttribute('aria-label') || el.tagName, r: el.getBoundingClientRect() }));
@@ -213,9 +224,26 @@ try {
 		const strip = await panel.getByTestId('ask-live-strip').boundingBox();
 		const open = await areaBox();
 
-		check(`${width}: the arrow button is pressed and the toolbar is a strip under the page (the area shrank ${Math.round(rest.height - open.height)} px)`, (await panel.getByTestId('ask-browser').getAttribute('aria-pressed')) === 'true' && strip.y >= open.y + open.height - 1 && rest.height - open.height > 30);
+		check(`${width}: the arrow button is pressed and the toolbar is the ONLY strip under the page: no bottom pick bar, the area shrank by the toolbar's own height (${Math.round(rest.height - open.height)} px = ${Math.round(strip.height)})`, (await panel.getByTestId('ask-browser').getAttribute('aria-pressed')) === 'true' && strip.y >= open.y + open.height - 1 && (await panel.getByTestId('ask-pick-bar').count()) === 0 && Math.abs(rest.height - open.height - strip.height) <= 3);
+		// the arrow button is a DARK rounded square with a blue arrow, pressed and while the pointer is still on it (the click left it there), never a pale fill
+		const look = await panel.getByTestId('ask-browser').evaluate((el) => { const c = (css) => (css.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number); const bg = c(getComputedStyle(el).backgroundColor); const ic = c(getComputedStyle(el.querySelector('svg')).color); return { dark: Math.max(...bg) < 90, blue: ic[2] > ic[0] + 60, round: parseFloat(getComputedStyle(el).borderRadius) >= 6, bg: bg.join(',') }; });
+		check(`${width}: the pressed arrow button is a dark rounded square with a blue arrow (bg ${look.bg})`, look.dark && look.blue && look.round);
 		await agrees(`${width}: toolbar open: the page sits exactly over the live area`);
 		await page.screenshot({ path: path.join(SHOTS, `top-bar-${width}-toolbar.png`) });
+
+		// the toolbar's own menus open in the strip's room (the strip grows, the page area shrinks, the native page is placed again), never under the native page
+		for (const [trigger, menu] of [['ask-tool-shape', 'ask-shape-menu'], ['ask-style', 'ask-style-menu'], ['ask-more', 'ask-more-menu']]) {
+			if (!(await panel.getByTestId(trigger).count())) continue;
+			await panel.getByTestId(trigger).click();
+			await panel.getByTestId(menu).waitFor({ timeout: 5000 });
+			await page.waitForTimeout(1300);
+			const grown = await areaBox();
+
+			check(`${width}: the ${menu} opens inside the strip: outside the native page's rectangle, and the area shrank ${Math.round(open.height - grown.height)} px`, (await outsideNative(menu)) && grown.height < open.height - 20);
+			await agrees(`${width}: ${menu} open: the page sits exactly over the live area`);
+			await page.keyboard.press('Escape');
+			await panel.getByTestId(menu).waitFor({ state: 'detached', timeout: 5000 });
+		}
 
 		// Add to chat with nothing picked: the page's words, one card
 		const cards = () => page.getByTestId('ask-card').count();
@@ -245,6 +273,25 @@ try {
 
 		check(`${width}: narrowest panel: no overlap, nothing outside the row${cn.crossing.length || cn.outside.length ? ` (${cn.crossing.concat(cn.outside).join(', ')})` : ''}`, cn.crossing.length === 0 && cn.outside.length === 0);
 		check(`${width}: narrowest panel: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
+		// the narrowest panel puts Area and Text into the toolbar's More: they must be reachable on a LIVE page (the menu opens in the strip, not under the native page)
+		await panel.getByTestId('ask-browser').click();
+		await panel.getByTestId('ask-live-strip').waitFor({ timeout: 5000 });
+		await page.waitForTimeout(500);
+		if (!(await panel.getByTestId('ask-tool-area').count())) {
+			await panel.getByTestId('ask-more').click();
+			await panel.getByTestId('ask-more-menu').waitFor({ timeout: 5000 });
+			await page.waitForTimeout(1300);
+		}
+
+		check(`${width}: narrowest panel: Area and Text are reachable (${await panel.getByTestId('ask-pill').getAttribute('data-tier')} step) and not under the native page`, (await panel.getByTestId('ask-tool-area').isVisible()) && (await panel.getByTestId('ask-tool-text').isVisible()) && (await outsideNative('ask-tool-area')) && (await outsideNative('ask-tool-text')));
+		await panel.getByTestId('ask-tool-area').click();
+		await panel.getByTestId('ask-browser-frozen').waitFor({ timeout: 15000 });
+		check(`${width}: narrowest panel: pressing Area on the live page froze it into a picture`, (await panel.getByTestId('ask-browser-frozen').count()) === 1);
+		await panel.getByTestId('ask-browser-done').click();
+		await panel.getByTestId('ask-browser-frozen').waitFor({ state: 'detached', timeout: 5000 });
+		await panel.getByTestId('ask-live-close').click();
+		await panel.getByTestId('ask-live-strip').waitFor({ state: 'detached', timeout: 5000 });
+		await page.waitForTimeout(600);
 		await panel.getByTestId('live-more').click();
 		await panel.getByTestId('live-more-menu').waitFor({ timeout: 5000 });
 		check(`${width}: More holds Forward and the sign-ins${wide ? '' : ' and Reload'}`, (await panel.getByTestId('live-more-forward').count()) === 1 && (await panel.getByTestId('live-more-signins').count()) === 1 && (wide || (await panel.getByTestId('live-more-reload').count()) === 1));

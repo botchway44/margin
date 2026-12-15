@@ -21,9 +21,18 @@
 	let { active, onclose, ondismiss, onnew, onselect, tabs }: Props = $props();
 	let root = $state<HTMLElement>();
 
-	onMount(() => root?.querySelector<HTMLElement>('[aria-checked="true"], [data-roving]')?.focus());
+	// the ACTIVE tab takes the focus (the first row only when none is marked)
+	onMount(() => (root?.querySelector<HTMLElement>('[aria-checked="true"]') ?? root?.querySelector<HTMLElement>('[data-roving]'))?.focus());
 
 	function keydown(event: KeyboardEvent) {
+		// Delete closes the tab in hand (the x is for the pointer)
+		if ((event.key === 'Delete' || event.key === 'Backspace') && event.target instanceof HTMLElement && event.target.dataset.tab) {
+			event.preventDefault();
+			onclose(Number(event.target.dataset.tab));
+
+			return;
+		}
+
 		if (event.key !== 'Escape') return;
 
 		event.preventDefault();
@@ -35,7 +44,7 @@
 <div bind:this={root} use:roving={{ orientation: 'vertical' }} aria-label="Browser tabs" class="mx-2 mb-1.5 flex max-h-56 flex-col overflow-y-auto rounded-lg border border-border bg-popover p-1" data-testid="live-tabs-menu" onkeydown={keydown} role="menu" tabindex="-1">
 	{#each tabs as t (t.tab)}
 		<div class="flex min-h-11 items-center rounded-md {t.tab === active ? 'bg-muted' : ''}" data-testid="live-tab">
-			<button aria-checked={t.tab === active} class="min-h-11 min-w-0 flex-1 truncate rounded-md px-2.5 text-left text-body-sm outline-none focus-visible:bg-muted" data-roving onclick={() => onselect(t.tab)} role="menuitemradio" type="button">{t.title || t.url || 'New tab'}</button>
+			<button aria-checked={t.tab === active} class="min-h-11 min-w-0 flex-1 truncate rounded-md px-2.5 text-left text-body-sm outline-none focus-visible:bg-muted" data-roving data-tab={t.tab} onclick={() => onselect(t.tab)} role="menuitemradio" type="button">{t.title || t.url || 'New tab'}</button>
 
 			<button aria-label="Close the tab {t.title || t.url || 'New tab'}" class="grid size-11 shrink-0 place-items-center rounded-md text-muted-foreground hover:text-foreground" onclick={() => onclose(t.tab)} tabindex="-1" type="button"><XIcon size={14} /></button>
 		</div>

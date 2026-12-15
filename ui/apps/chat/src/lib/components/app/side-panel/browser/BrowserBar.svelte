@@ -15,7 +15,7 @@
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
 	import CursorIcon from 'phosphor-svelte/lib/CursorIcon';
-	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
+	import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon';
 	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
 	import KeyIcon from 'phosphor-svelte/lib/KeyIcon';
 	import RowsIcon from 'phosphor-svelte/lib/RowsIcon';
@@ -80,6 +80,11 @@
 	}: Props = $props();
 
 	const BTN = 'inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 size-8 max-lg:size-11';
+	/**
+	 * The arrow button is always the same dark rounded square with the blue arrow (the toolbar's own colours, the same in light and dark themes); pressed and hovered are a slightly lighter dark, OPAQUE (the pill's own hover/active tokens are white at ~10-16% alpha, which over the light page paint pale).
+	 * It has its OWN hover colours: sharing BTN's `hover:bg-muted` painted it pale (light grey-blue) while the pointer was still on it after a click.
+	 */
+	const ASK = 'inline-flex shrink-0 items-center justify-center rounded-lg border border-(--ask-pill-edge) text-sky-400 outline-none hover:bg-[color-mix(in_srgb,var(--ask-pill-bg)_85%,white)] hover:text-sky-300 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 size-8 max-lg:size-11';
 	const keyLabel = $derived(signedInSitesLabel(signedIn));
 </script>
 
@@ -100,7 +105,7 @@
 		{/if}
 	</div>
 
-	<div class="flex h-8 min-w-30 flex-1 items-center gap-1 rounded-lg bg-muted pr-0.5 pl-2.5 max-lg:h-11" data-testid="live-address-box">
+	<div class="flex h-8 min-w-26 flex-1 items-center gap-1 rounded-lg bg-muted pr-0.5 pl-2.5 max-lg:h-11" data-testid="live-address-box">
 		<GlobeIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={14} />
 
 		<form class="min-w-0 flex-1" onsubmit={(event) => { event.preventDefault(); onsubmit(address); }}>
@@ -113,7 +118,7 @@
 	</div>
 
 	<div use:roving aria-label="Page tools" class="flex shrink-0 items-center gap-0.5" role="toolbar">
-		<button bind:this={askButton} aria-label="Ask about this page" aria-pressed={askOn} class="{BTN} bg-(--ask-pill-bg) text-sky-400 hover:bg-(--ask-pill-bg) hover:text-sky-300 {askOn ? 'ring-2 ring-sky-400/70' : ''}" data-roving data-testid="ask-browser" disabled={askDisabled && !askOn} onclick={onask} title="Ask about this page" type="button"><CursorIcon aria-hidden="true" size={16} weight="fill" /></button>
+		<button bind:this={askButton} aria-label="Ask about this page" aria-pressed={askOn} class="{ASK} {askOn ? 'bg-[color-mix(in_srgb,var(--ask-pill-bg)_75%,white)]' : 'bg-(--ask-pill-bg)'}" data-roving data-testid="ask-browser" disabled={askDisabled && !askOn} onclick={onask} title="Ask about this page" type="button"><CursorIcon aria-hidden="true" size={16} weight="fill" /></button>
 
 		{#if !layout.keyInMore}
 			<a aria-label={keyLabel} class="{BTN} w-auto min-w-8 gap-1 px-1.5 max-lg:min-w-11" data-roving data-testid="signins-link" href={resolve(ROUTES.SIGNINS)} onclick={(event) => { event.preventDefault(); void goto(resolve(ROUTES.SIGNINS)); }} title={keyLabel}>
@@ -121,6 +126,6 @@
 			</a>
 		{/if}
 
-		<button bind:this={moreButton} aria-expanded={moreOpen} aria-haspopup="menu" aria-label="More" class="{BTN} {moreOpen ? 'bg-muted text-foreground' : ''}" data-roving data-testid="live-more" onclick={onmore} title="More" type="button"><DotsThreeIcon size={18} weight="bold" /></button>
+		<button bind:this={moreButton} aria-expanded={moreOpen} aria-haspopup="menu" aria-label="More" class="{BTN} {moreOpen ? 'bg-muted text-foreground' : ''}" data-roving data-testid="live-more" onclick={onmore} title="More" type="button"><DotsThreeVerticalIcon size={18} weight="bold" /></button>
 	</div>
 </div>

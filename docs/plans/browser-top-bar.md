@@ -9,7 +9,7 @@ This is a plan only, and the owner approves the build separately. Paths: `UI/` =
 
 ## The picture, when done
 1. **Row 1:** the tabs and a +.
-2. **Row 2:** ← → ⟳, the address box (with the star in it), the arrow button, the key + count, and ⋯.
+2. **Row 2:** ← → ⟳, the address box (with the star in it), the arrow button, the key + count, and ⋮.
 3. **The live page** fills the rest.
 4. **The ask toolbar** floats over the page when the arrow is pressed: centred, 16 px above the page's bottom edge. The comment popover opens beside what was picked.
 
@@ -19,7 +19,7 @@ Nothing else sits between the bar and the page.
 - **2026-12-14:**
   - The tabs row is ALWAYS shown, so the page never jumps when a tab opens.
   - The panel's maximize and close stay in the panel header. There is no toggle in row 2.
-  - Bookmarks go in ⋯.
+  - Bookmarks go in ⋮.
   - S9b is folded in here.
 - **2026-12-15:**
   - The toolbar's last action is **Add to chat**, not Send, because the chat's Send stays the only call to the model.
@@ -37,10 +37,10 @@ Nothing else sits between the bar and the page.
 ## Slice 1: the bar and the button (MEDIUM)
 - **Two fixed rows at 1024 and up.**
   - Row 1 is 28 px, `role="tablist"`. Its + calls `open` with `about:blank` and focuses the address box.
-  - Row 2 is 32 px: nav, the address box, the **arrow button** ("Ask about this page", `aria-pressed`), the **key + count** (opens `/signins`; keeps `signins-link`/`signins-count`), and **⋯**.
-  - ⋯ is an in-flow `role="menu"`: Bookmarks, Downloads (Files at `work/downloads/`), and whatever collapsed.
+  - Row 2 is 32 px: nav, the address box, the **arrow button** ("Ask about this page", `aria-pressed`), the **key + count** (opens `/signins`; keeps `signins-link`/`signins-count`), and **⋮**.
+  - ⋮ is an in-flow `role="menu"`: Bookmarks, Downloads (Files at `work/downloads/`), and whatever collapsed.
   - The chrome is 65 px always, 53 px below 1024. That gains 18-44 px on desktop and 42-68 px at touch widths, and ends the jump.
-- **Narrow panels.** CSS container queries decide what fits: Forward goes into ⋯ below 420 px, the key below 360 px, and the address box keeps at least 120 px. Tabs are 72-160 px, then the strip scrolls with the active tab in view, and the + stays pinned. Below 1024 there is one 44 px row, and the tabs become a tab-count button.
+- **Narrow panels.** CSS container queries decide what fits: Forward goes into ⋮ below 420 px, the key below 360 px, and the address box keeps at least 120 px. Tabs are 72-160 px, then the strip scrolls with the active tab in view, and the + stays pinned. Below 1024 there is one 44 px row, and the tabs become a tab-count button.
 - **Removed:** the Ask row, the "Signed-in sites" text and `AskBrowserMenu.svelte`. "Selected words" stays on ⇧⌘A and the right-click item.
 - **The arrow button opens today's toolbar in its current place:** the #770 pill as the slim strip at the bottom of the live area, the way a still shows it, with a new `surface="live"`.
   - Select starts live pick (`pickStart`).
@@ -125,10 +125,10 @@ Nothing else sits between the bar and the page.
   - `UI/utils/browser-chrome-layout.ts` (which items fit, 300-900 px);
   - `desktop/browser/toolbar-place.js` (default bottom-centre, clamp on all four edges, the width tiers, too short → hidden, fractions ↔ px, re-clamp after a resize, nudge off the popover box, zoom 0.8/1.5); `ask-overlay-ipc.test.js` also covers `drag-start`/`drag-end` (wrong sender, non-finite or out-of-range numbers, an end without a start);
   - `float-place` with the no-go rect.
-- **Client:** the roving tabindex, the labels, ⋯'s contents, the key count, and the arrow toggling the pill with Esc returning focus.
+- **Client:** the roving tabindex, the labels, ⋮'s contents, the key count, and the arrow toggling the pill with Esc returning focus.
 - **ONE new real-Electron e2e:** `desktop/test/browser-top-bar.mjs`, at 1440, 1024, 768 and 390 (390 has no panel; a stated skip).
   - It asserts no overlapping chrome, no horizontal overflow, the chrome height equal to the budget, and 44 px targets at 768.
-  - It asserts the native bounds match `live-area` × zoom within 1.5 px after: 2-3 tabs, ⋯, the pill, and a 320 px panel.
+  - It asserts the native bounds match `live-area` × zoom within 1.5 px after: 2-3 tabs, ⋮, the pill, and a 320 px panel.
 - **Slice 2 e2e:** `desktop/test/ask-toolbar-drag.mjs`, real Electron at 1440, 1024 and 768 (390 has no panel; a stated skip). It drives real input with `sendInputEvent` and asserts state and geometry through a person-side `overlayState` action ({view bounds, toolbar box, dragging, saved fx/fy}):
   - **The default:** the toolbar is centred, 16 px off the bottom of the live area, and the view equals the tight box.
   - **A drag to a point:** the box lands there within 2 px. During the drag the view equals the live area; after the drop it is tight again.
