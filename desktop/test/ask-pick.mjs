@@ -439,7 +439,7 @@ try {
 
 		// ---- 14. a password page: no layer at all, one calm line; and a password box that appears mid-pick ends the mode
 		await goTo('/pw.html');
-		await openAsk('pick');
+		await panel.getByTestId('ask-browser').click(); // refused: no toolbar stays open, only the lock line
 		await panel.getByTestId('ask-password-notice').waitFor({ timeout: 8000 });
 		check('1440: a password page gets no layer and the lock line (the row says why)', (await hostCount()) === 0 && (await panel.getByTestId('ask-pick-bar').count()) === 0);
 		await goTo('/later.html');

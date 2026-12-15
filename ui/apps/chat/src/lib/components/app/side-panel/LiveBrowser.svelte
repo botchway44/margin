@@ -7,7 +7,7 @@
 	 */
 	import AskBrowserFrozen from '#lib/components/app/ask/AskBrowserFrozen.svelte';
 	import AskPickBar from '#lib/components/app/ask/AskPickBar.svelte';
-	import AskPill from '#lib/components/app/ask/AskPill.svelte';
+		import BrowserAskToolbar from '#lib/components/app/side-panel/browser/BrowserAskToolbar.svelte';
 	import BrowserBar from '#lib/components/app/side-panel/browser/BrowserBar.svelte';
 	import BrowserMoreMenu from '#lib/components/app/side-panel/browser/BrowserMoreMenu.svelte';
 	import BrowserTabList from '#lib/components/app/side-panel/browser/BrowserTabList.svelte';
@@ -479,13 +479,6 @@
 		await freeze(false, false, tool);
 	}
 
-	function askKeydown(event: KeyboardEvent) {
-		if (event.key !== 'Escape') return;
-
-		event.preventDefault();
-		void closeAsk();
-	}
-
 	/** Add to chat with nothing picked: the page's visible words as a text card, never a picture. */
 	async function askWholePage() {
 		markNotice = '';
@@ -828,10 +821,7 @@
 	</div>
 
 	{#if askOn && !frozen}
-		<!-- the toolbar (#770's pill) as a slim strip under the page: the page area shrinks by its height, so nothing covers the native page -->
-		<div bind:this={askStrip} data-testid="ask-live-strip" onkeydown={askKeydown} role="presentation">
-			<AskPill donetestid="ask-live-close" float="strip" {ink} onadd={() => void freeze(false, true, 'select')} ondone={() => void closeAsk()} ondrop={() => void cancelPick()} ontool={(tool) => void askTool(tool)} onwhole={() => void askWholePage()} pending={pending !== null} ready={askReady} selectHint="Point at paragraphs, headings, rows on the page" wholeLabel="Ask about this whole page" />
-		</div>
+		<BrowserAskToolbar bind:el={askStrip} {ink} onadd={() => void freeze(false, true, 'select')} onclose={() => void closeAsk()} ondrop={() => void cancelPick()} ontool={(tool) => void askTool(tool)} onwhole={() => void askWholePage()} pending={pending !== null} ready={askReady} />
 	{/if}
 
 	{#if picking}
