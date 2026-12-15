@@ -158,7 +158,8 @@
 	/** Anything that can move the area without a frame of ours noticing it (a CSS transition ending, a scroll, the window or zoom changing): measure again now. */
 	const NUDGE = ['resize', 'scroll', 'transitionend', 'animationend', 'visibilitychange', 'focus', 'pageshow'] as const;
 	// after a long time hidden or minimized the rectangle is unchanged, so it would not be sent: these three SAY it again (the desktop app hides the page when it has not heard it for a few seconds)
-	const nudge = (event: Event) => void place(event.type === 'visibilitychange' || event.type === 'focus' || event.type === 'pageshow');
+	// a page that is leaving or hidden must not send a rectangle: it would arrive after the desktop app took the page back off (undock)
+	const nudge = (event: Event) => document.visibilityState === 'visible' && void place(event.type === 'visibilitychange' || event.type === 'focus' || event.type === 'pageshow');
 
 	async function refresh() {
 		const reply = await call('tabs');
