@@ -107,7 +107,7 @@ test('the controller really calls each guard (a removed call is caught here and 
 	assert.match(src, /const check = \(\) => guardInput\(/);
 	assert.equal((src.match(/stayed\(/g) || []).length >= 3, true); // snapshot, screenshot, eval
 	assert.equal((src.match(/afterAct\(/g) || []).length >= 4, true); // click, type, press and back/close
-	assert.equal((src.match(/click\(wc, at\.x, at\.y, check, \{/g) || []).length, 1);
+	assert.equal((src.match(/click\(wc, found\.at\.x, found\.at\.y, check, \{/g) || []).length, 1);
 	assert.match(src, /hover\(wc, at\.x, at\.y, check\)/); // the model's pointer moves are checked like a click
 	assert.match(src, /live\(\);\n\t+check\(\);\n\t+await attachFile/); // an upload is checked right before the file is attached
 	assert.match(src, /key\(wc, 'Enter', check\)/);

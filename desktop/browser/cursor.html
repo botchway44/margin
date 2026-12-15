@@ -1,0 +1,57 @@
+<!doctype html>
+<!-- The agent's pointer: a static page in a native view of its own (desktop/browser/cursor.js). It has no preload, no IPC, no Node and no network;
+     the app calls draw(...) and hide() with finite numbers, and nothing a web page says ever reaches it. Its one script is this page's own
+     (inline, as the page has no way to load another file and nothing to inject it from). -->
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+	html, body { margin: 0; width: 56px; height: 56px; overflow: hidden; background: transparent; }
+	#all { position: absolute; inset: 0; opacity: 0; }
+	#all.on { opacity: 1; }
+	#rect { position: absolute; box-sizing: border-box; border: 2px solid #3b82f6; border-radius: 4px; display: none; }
+	#ring { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; box-sizing: border-box; border: 2px solid #3b82f6; border-radius: 50%; opacity: 0; }
+	#ring.ripple { animation: ripple 250ms ease-out forwards; }
+	#ring.still { opacity: 0.9; }
+	#arrow { position: absolute; width: 20px; height: 24px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); }
+	@keyframes ripple { from { opacity: 0.9; transform: scale(0.4); } to { opacity: 0; transform: scale(1.6); } }
+</style>
+<div id="all">
+	<div id="rect"></div>
+	<div id="ring"></div>
+	<svg id="arrow" viewBox="0 0 20 24"><path d="M1 1 L1 19 L6 14.5 L9.5 22 L12.5 20.7 L9.2 13.4 L16 13 Z" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>
+</div>
+<script>
+	const all = document.getElementById('all');
+	const ring = document.getElementById('ring');
+	const rect = document.getElementById('rect');
+	const arrow = document.getElementById('arrow');
+	const n = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : 0);
+
+	/** tip: where the pointer's point is inside this 56 px box. box: the element's rectangle inside the box (clipped by it), or null. mode: 'move' (the arrow), 'click' (the arrow and a ripple), 'type' (the arrow and a steady ring). */
+	function draw(tipX, tipY, rx, ry, rw, rh, mode, reduced) {
+		const x = n(tipX, 0, 56);
+		const y = n(tipY, 0, 56);
+
+		arrow.style.left = x + 'px';
+		arrow.style.top = y + 'px';
+		ring.style.left = x + 'px';
+		ring.style.top = y + 'px';
+		ring.className = '';
+		if (rw > 0 && rh > 0) {
+			rect.style.display = 'block';
+			rect.style.left = n(rx, -56, 112) + 'px';
+			rect.style.top = n(ry, -56, 112) + 'px';
+			rect.style.width = n(rw, 0, 4000) + 'px';
+			rect.style.height = n(rh, 0, 4000) + 'px';
+		} else rect.style.display = 'none';
+		all.className = 'on';
+		void ring.offsetWidth; // restarts the ripple
+		if (mode === 'click') ring.className = reduced === 1 ? 'still' : 'ripple';
+		else if (mode === 'type') ring.className = 'still';
+	}
+
+	function hide() {
+		all.className = '';
+		ring.className = '';
+	}
+</script>

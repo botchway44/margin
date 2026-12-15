@@ -3,6 +3,7 @@
 //
 //   snapshot       tags the visible things you can click or type into with numbers and describes the page
 //   rect <n>       scrolls element n into view and says where its middle is (the caller clicks there)
+//   box <n>        where element n is now, with no scrolling (the app's agent pointer)
 //   focus <n>      focuses element n and selects its text (the caller then types)
 //   value <n>      the text now in element n (so a typed answer can be checked)
 //   position       where the page is scrolled to: { y, page, view }
@@ -377,7 +378,7 @@ function (action, arg) {
 			return describe(h, have);
 		});
 
-		if (hits.length) hits[0].scrollIntoView({ block: 'center', inline: 'center' });
+		if (hits.length) hits[0].scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
 
 		return JSON.stringify({ count: hits.length, items: lines, scroll: position() });
 	}
@@ -390,10 +391,15 @@ function (action, arg) {
 	if (action === 'info') return JSON.stringify({ tag: el.tagName.toLowerCase(), type: el.type || '', disabled: Boolean(el.disabled), multiple: Boolean(el.multiple) });
 
 	if (action === 'rect') {
-		el.scrollIntoView({ block: 'center', inline: 'center' });
+		el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
 		var r = el.getBoundingClientRect();
 
-		return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase(), type: el.type || '' });
+		return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, tag: el.tagName.toLowerCase(), type: el.type || '' });
+	}
+	if (action === 'box') { // where the element is NOW, with no scrolling (the agent's pointer, after a focus)
+		var b = el.getBoundingClientRect();
+
+		return JSON.stringify({ x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height });
 	}
 	if (action === 'focus') {
 		el.focus();
