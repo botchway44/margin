@@ -74,6 +74,10 @@ export { extractRootDomain, sanitizeExternalUrl, canonicalizeServerUrl } from '.
 // Progress helpers
 export { modelLoadFraction, modelLoadProgressText } from './progress';
 
+// Reply status line
+export { replyStatus } from './reply-status';
+export type { ReplyStatus, ReplyStatusInput, ReplyStatusKind } from './reply-status';
+
 // Conversation utilities
 export {
 	createMessageCountMap,

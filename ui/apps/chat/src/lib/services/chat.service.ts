@@ -41,6 +41,7 @@ import {
 } from '#lib/enums/index.ts';
 import { appStorage } from '#lib/services/app-storage.ts';
 import { reportWait } from '#lib/services/systems.service.ts';
+import { chatActivityStore } from '#lib/stores/chat/activity.svelte.ts';
 import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
@@ -376,12 +377,18 @@ export class ChatService {
 			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraMcpPrompt =>
 				extra.type === AttachmentType.MCP_PROMPT
 		);
+
 		// a PROMPT is a template the person picked themselves from the prompt picker (the MCP spec calls prompts user-controlled): it is their own
 		// instruction, so it goes as plain text labelled with its server, NOT inside the "somebody else's words" fence. Fencing it as data would tell
 		// the model not to follow the only instruction it was given.
 		for (const prompt of mcpPrompts) {
 			contentParts.push({
-				text: formatAttachmentText(AttachmentLabel.MCP_PROMPT, prompt.name, prompt.content, prompt.serverName),
+				text: formatAttachmentText(
+					AttachmentLabel.MCP_PROMPT,
+					prompt.name,
+					prompt.content,
+					prompt.serverName
+				),
 				type: ContentPartType.TEXT
 			});
 		}
@@ -1346,12 +1353,18 @@ export class ChatService {
 		} = options;
 		// times this request to its first visible word for Model activity (numbers only); the callers' own callbacks run unchanged
 		const probe = createWaitProbe(waitKind ?? 'other', () => performance.now(), reportWait);
+
+		// the chat's status line counts the wait from the moment this request leaves
+		if (conversationId) chatActivityStore.markRequest(conversationId);
+
 		const onChunk = callerOnChunk && ((chunk: string) => (probe.word(), callerOnChunk(chunk)));
 		const onReasoningChunk =
 			callerOnReasoningChunk &&
 			((chunk: string) => (probe.reasoning(), callerOnReasoningChunk(chunk)));
 		const onComplete = (...args: Parameters<NonNullable<typeof callerOnComplete>>) => {
 			probe.done(args[2]);
+
+			if (conversationId) chatActivityStore.requestDone(conversationId);
 
 			return callerOnComplete?.(...args);
 		};

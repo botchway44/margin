@@ -14,14 +14,16 @@
 	import { getChatMessageEditContext } from '#lib/contexts/index.ts';
 	import { MessageRole } from '#lib/enums/index.ts';
 	import { useProcessingState } from '#lib/hooks/use-processing-state.svelte.ts';
+	import { chatActivityStore } from '#lib/stores/chat/activity.svelte.ts';
 	import {
+		agenticStore,
 		chatStore,
 		conversationsStore,
 		modelsStore,
 		serverStore,
 		settingsStore
 	} from '#lib/stores/index.ts';
-	import { hasAgenticContent, modelLoadProgressText } from '#lib/utils/index.ts';
+	import { hasAgenticContent, modelLoadProgressText, replyStatus } from '#lib/utils/index.ts';
 	import { isLiveRun } from '#lib/utils/run-status.ts';
 
 	interface Props {
@@ -87,16 +89,31 @@
 		message.model ?? (isLastAssistantMessage && isActivelyProcessing ? loadTargetModel : null)
 	);
 
-	// What the server is doing while nothing is generated yet; null when this
-	// message is not the live one. Empty while tokens are streaming.
-	let statusText = $derived(
+	// What the reply is waiting on while nothing is generated yet; null when
+	// this message is not the live one. Empty words while tokens are streaming.
+	let status = $derived(
 		message?.role === MessageRole.ASSISTANT &&
 			isActivelyProcessing &&
 			!isCompacting &&
 			isLastAssistantMessage
-			? modelLoadingText ||
-					processingState.getPromptProgressText() ||
-					(isLiveRunChat ? 'Working on it...' : processingState.getProcessingMessage())
+			? replyStatus({
+					generating: processingState.processingState?.status === 'generating',
+					isScheduledRun: isLiveRunChat,
+					modelLoadText: modelLoadingText,
+					promptPercent: processingState.getPromptProgressPercent(),
+					turn: agenticStore.getCurrentTurn(message.convId)
+				})
+			: null
+	);
+	let statusText = $derived(status?.words ?? null);
+	// the status line shows "waiting" in the gap where tokens have not started yet
+	let statusKind = $derived(
+		status?.kind === 'generating' ? 'waiting' : (status?.kind ?? 'waiting')
+	);
+	// scheduled runs have no per-request signal, so their line carries no clock
+	let statusSince = $derived(
+		status && status.kind !== 'scheduled'
+			? chatActivityStore.requestStartedAt(message.convId)
 			: null
 	);
 
@@ -202,13 +219,19 @@
 				<ChatMessageAssistantRawOutput {message} {toolMessages} />
 
 				{#if statusText}
-					<ChatMessageAssistantProcessingInfo text={statusText} />
+					<ChatMessageAssistantProcessingInfo
+						kind={statusKind}
+						since={statusSince}
+						words={statusText}
+					/>
 				{/if}
 			{:else if isAgentTrace}
 				<ChatMessageAgentTrace
 					{isLastAssistantMessage}
 					isStreaming={chatStore.isStreaming()}
 					{message}
+					{statusKind}
+					{statusSince}
 					{statusText}
 					{toolMessages}
 				/>
@@ -217,6 +240,8 @@
 					{isLastAssistantMessage}
 					isStreaming={chatStore.isStreaming()}
 					{message}
+					{statusKind}
+					{statusSince}
 					{statusText}
 				/>
 			{/if}
