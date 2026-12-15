@@ -9,10 +9,10 @@ Owner: "opened files and tabs are not preserved per chat"; "even if i go to a ne
 ## What is per chat
 | Per chat | Stays global |
 |---|---|
-| panel open or closed; active panel tab (files/browser/tasks/context/logs); the open file or picture; the PDF page (and scroll top of a text file, best effort) | panel width, maximized, `covered`, divider drag state |
+| panel open or closed; the tabs (browser places, files, views) and the active one, as of C-401 (was: active panel tab, the open file or picture); the PDF page (and scroll top of a text file, best effort) | panel width, maximized, `covered`, divider drag state |
 | the browser tab set and which tab is active | the cookie jar (one sign-in for all chats), the 12-tab limit per chat |
 
-A chat with no record (a new chat, or one never opened since this change) is clean: panel closed, Files tab, no file, no tabs.
+A chat with no record (a new chat, or one never opened since this change) is clean: panel closed, no tabs. (The record's shape was `{open, tab, file, page, scroll}` here; C-401 turned it into a tab list, [panel-tabs](panel-tabs.md) section 3, and converts the old shape once when read.)
 
 ## Where it lives
 1. **Panel state (page side).** `side-panel.svelte.ts` keeps `byChat: Map<chatKey, PanelState>` in memory and saves it as ONE `appStorage` key, `Margin.panelByChat` (JSON, at most 200 chats, least recently opened dropped). `showingChat(key)` becomes the switch: save the leaving chat's state, load the arriving one (or the clean default). The draft key (`NEW_CHAT_DRAFT_KEY`) is renamed to the real id in `draftBecame(id)`, exactly like `doc` is today. A picture (`doc`, a data or object URL) is kept per chat in memory only, never written to disk.

@@ -6,6 +6,7 @@
 // the still is dropped when the panel changes size, no horizontal overflow, 44px tools on touch widths, and the window's own capture bridge refuses what it must.
 import { commentFloat, waitCardsFor } from './helpers/ask-float.mjs';
 import { electron } from './helpers/launch.mjs';
+import { openView } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { mainWindow, setViewport } from './helpers/window.mjs';
 import { letter } from './helpers/docx.mjs';
@@ -65,7 +66,7 @@ try {
 	const drag = async (a, b) => { await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 4 }); await page.mouse.move(b.x, b.y, { steps: 4 }); await page.mouse.up(); };
 	const openFile = async (name, readyId) => {
 		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
-		await panel.getByRole('tab', { name: 'Files' }).click();
+		await openView(page, 'files');
 		await panel.getByTestId('side-file').filter({ hasText: name }).first().click();
 		await page.getByTestId(readyId).waitFor({ timeout: 10000 });
 		await page.waitForTimeout(500);
@@ -243,7 +244,7 @@ try {
 	// ---- a log that follows itself: the still and the words stay one moment
 	await goChat(1440, 900, 'log');
 	if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
-	await page.getByTestId('side-tab-logs').click();
+	await openView(page, 'logs');
 	await page.getByTestId('logs-lines').waitFor({ timeout: 15000 });
 	await page.waitForFunction(() => (document.querySelector('[data-testid=logs-lines]')?.textContent ?? '').length > 40, null, { timeout: 15000 });
 	check('log: Follow is on and the log is one part of words', (await page.locator('[data-testid=logs-view] input[type=checkbox]').isChecked()) && (await page.getByTestId('logs-lines').getAttribute('data-ask-from')) === 'log');

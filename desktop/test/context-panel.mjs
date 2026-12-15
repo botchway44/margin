@@ -11,6 +11,7 @@
 // Also (1440): the folder's branch and instruction files show; a tokenizer that fails gives rows marked "about"; nothing is counted while a reply is
 // being written, and the tab is counted again after it.
 import { electron } from './helpers/launch.mjs';
+import { activeTab } from './helpers/panel.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack-scripted.mjs';
 import { fetchPageToken } from './helpers/page-token.mjs';
 import { setViewport } from './helpers/window.mjs';
@@ -164,7 +165,7 @@ try {
 		await page.waitForTimeout(800);
 		const inDrawer = (await page.getByTestId('context-drawer').count()) > 0;
 		const surface = page.getByTestId(inDrawer ? 'context-drawer' : 'side-context');
-		check(`${width}: the gauge opened ${inDrawer ? 'the drawer' : 'the side panel on its Context tab'}`, inDrawer ? width <= 768 : (await page.getByTestId('side-tab-context').getAttribute('aria-selected')) === 'true');
+		check(`${width}: the gauge opened ${inDrawer ? 'the drawer' : 'the side panel on its Context tab'}`, inDrawer ? width <= 768 : (await activeTab(page)) === 'context');
 
 		const rows = await rowsOf();
 		const used = sum(rows, ['answer', 'free']);

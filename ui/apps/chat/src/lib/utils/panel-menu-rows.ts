@@ -1,8 +1,8 @@
 /** The rows of the side panel's two menus (docs/plans/panel-tabs.md 2): + lists only what can be made now, the views button lists the system views. The empty state shows the same rows as + (one place, so they never drift). */
+import { type TabIcon, VIEWS } from './panel-tab-meta.ts';
 import { panelMenu } from '#lib/stores/panel-menu.svelte.ts';
 import { viewItem } from '#lib/stores/panel-tabs.ts';
 import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
-import { type TabIcon, VIEWS } from './panel-tab-meta.ts';
 import FileIcon from 'phosphor-svelte/lib/FileIcon';
 import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
 

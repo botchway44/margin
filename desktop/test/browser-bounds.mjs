@@ -156,23 +156,23 @@ try {
 		const noOverflowX = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
 		if (w >= 1024) {
-			// the tabs row is ALWAYS there, in ONE row: a crowd of tabs scrolls sideways and the + stays pinned
-			const strip = await page.getByTestId('live-tabs').evaluate((el) => { const c = el.firstElementChild.getBoundingClientRect(); const r = el.getBoundingClientRect(); const plus = document.querySelector('[data-testid="live-tab-new"]').getBoundingClientRect(); return { oneRow: r.height < c.height * 1.8, scrolls: el.scrollWidth >= el.clientWidth, plusPinned: plus.left >= r.right - 1 && plus.right <= document.documentElement.clientWidth }; });
+			// the panel's strip is ALWAYS there, in ONE row: a crowd of tabs scrolls sideways and the + stays pinned
+			const strip = await page.getByTestId('side-tabs').evaluate((el) => { const c = el.firstElementChild.getBoundingClientRect(); const r = el.getBoundingClientRect(); const plus = document.querySelector('[data-testid="panel-new"]').getBoundingClientRect(); return { oneRow: r.height < c.height * 1.8, scrolls: el.scrollWidth >= el.clientWidth, plusPinned: plus.left >= r.right - 1 && plus.right <= document.documentElement.clientWidth }; });
 
 			check(`${w}: six tabs stay in ONE row (the strip scrolls sideways) and the + stays pinned`, strip.oneRow && strip.scrolls && strip.plusPinned, JSON.stringify(strip));
 		} else {
-			// under 1024 px the tabs are one button with their count, in the one row
-			const count = (await page.getByTestId('live-tabs-button').textContent()).trim();
+			// under 1024 px the strip's tabs are one button with their count
+			const count = (await page.getByTestId('side-tabs-button').textContent()).trim().match(/(\d+)$/)?.[1];
 
 			const open = (await page.evaluate(() => window.desktop.browser.run('tabs'))).tabs.length;
 
-			check(`${w}: the tabs are ONE button with their count (${count} of ${open}), no strip`, count === String(open) && open >= 6 && (await page.getByTestId('live-tabs').count()) === 0);
+			check(`${w}: the tabs are ONE button with their count (${count} of ${open}), no strip`, count === String(open) && open >= 6 && (await page.getByTestId('side-tabs').count()) === 0);
 		}
 		check(`${w}: the page has no horizontal overflow`, noOverflowX);
 		await agrees(page, `${w}: page sits below the bar`);
 		const bar = await page.getByTestId('live-chrome').evaluate((el) => ({ rows: el.querySelectorAll('[data-testid="live-nav-row"]').length, askRow: Boolean(el.querySelector('[data-testid="live-actions"]')), height: Math.round(el.getBoundingClientRect().height), ask: Boolean(el.querySelector('[data-testid="ask-browser"]')) }));
 
-		check(`${w}: the bar is the one controls row with the arrow button, no Ask row (height ${bar.height})`, bar.rows === 1 && !bar.askRow && bar.ask && bar.height === (w >= 1024 ? 65 : 53), JSON.stringify(bar));
+		check(`${w}: the bar is the one controls row with the arrow button, no Ask row (height ${bar.height})`, bar.rows === 1 && !bar.askRow && bar.ask && bar.height === (w >= 1024 ? 37 : 53), JSON.stringify(bar));
 		// anything above the page growing (a wrapped row, the Ask menu, a note) moves the page down in the same breath
 		await page.getByTestId('live-chrome').evaluate((el) => { const d = document.createElement('div'); d.id = 'probe-row'; d.style.height = '64px'; el.appendChild(d); });
 		await agrees(page, `${w}: page follows when the chrome grows by a row`);

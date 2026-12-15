@@ -46,7 +46,7 @@
 	}
 </script>
 
-<div class="flex h-10 shrink-0 items-center gap-1 border-b border-border px-2 max-lg:h-13" data-testid="side-strip">
+<div class="flex h-10 shrink-0 items-center gap-1 border-b border-border px-2 max-lg:h-13" data-active={active ? tabSlug(active) : ''} data-count={sidePanel.items.length} data-tabs={sidePanel.items.map(tabSlug).join(' ')} data-testid="side-strip">
 	{#if narrow.current}
 		<button aria-expanded={panelMenu.open === 'tabs'} aria-haspopup="menu" aria-label="Tabs, {sidePanel.items.length} open" class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-body-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring {pressed('tabs')}" data-testid="side-tabs-button" disabled={sidePanel.items.length === 0} onclick={() => panelMenu.toggle('tabs')} type="button">
 			<RowsIcon aria-hidden="true" class="shrink-0" size={16} /><span class="min-w-0 flex-1 truncate">{active ? label(active.id) : 'No tabs open'}</span><span class="shrink-0 text-caption tabular-nums text-muted-foreground">{sidePanel.items.length}</span>

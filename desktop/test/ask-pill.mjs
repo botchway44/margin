@@ -8,6 +8,7 @@
 //   - Escape closes the menu, then leaves the tool; at 390 a phone has no side panel and so no pill.
 import { commentFloat, waitCardsFor } from './helpers/ask-float.mjs';
 import { electron } from './helpers/launch.mjs';
+import { hiddenBrowser, openView } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { setViewport } from './helpers/window.mjs';
 import crypto from 'node:crypto';
@@ -204,7 +205,7 @@ try {
 	};
 	const openPicture = async (name) => {
 		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
-		await panel.getByRole('tab', { name: 'Files' }).click();
+		await openView(page, 'files');
 		if (await page.getByTestId('artifact-viewer').count()) await page.getByRole('button', { name: 'Back to the files' }).click();
 		await panel.getByTestId('side-file').filter({ hasText: name }).first().click();
 		await page.getByTestId('ask-stage').waitFor({ timeout: 15000 });
@@ -462,8 +463,7 @@ try {
 	{
 		await goChat(1440, 900, 'browser');
 		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
-		await panel.getByRole('tab', { name: 'Browser' }).click();
-		await page.getByTestId('browser-mode').click();
+		await hiddenBrowser(page);
 		await page.getByTestId('browser-tab').first().click();
 		await page.getByTestId('ask-stage').waitFor({ timeout: 15000 });
 		await page.waitForTimeout(600);

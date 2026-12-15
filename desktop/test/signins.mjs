@@ -6,6 +6,7 @@
 // touch targets at <= 768; the Google row carries the full-login note; the Browser tab's More menu has a "Signed-in sites (n)" row with the live count that opens the page; a phone's
 // Settings has the row; sign out of one site and of everything (each behind a confirm) work against the temp profile.
 import { electron } from './helpers/launch.mjs';
+import { showBrowser } from './helpers/panel.mjs';
 import { pageFor } from './helpers/page.mjs';
 import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
@@ -80,7 +81,7 @@ try {
 		if (w >= 768) {
 			if (await page.getByTestId('side-panel-toggle').count()) await page.getByTestId('side-panel-toggle').first().click();
 			const panel = page.getByTestId('side-panel');
-			await panel.getByRole('tab', { name: 'Browser' }).click();
+			await showBrowser(page);
 			const n = (await sites()).length;
 			await panel.getByTestId('live-more').waitFor({ timeout: 20000 });
 			// the sign-ins are a row of the vertical-dots More menu at every width (no key icon in the bar), named with the live count

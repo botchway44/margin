@@ -39,6 +39,7 @@ export interface ChatPanel {
 export const PANEL_BY_CHAT_KEY = 'Margin.panelByChat';
 export const MAX_CHATS = 200;
 const MAX_NUMBER = 1e9; // also rules out Infinity and NaN
+
 /** the two keys the panel used before it was kept per chat: removed at the first start, never copied (a chat with no record starts clean) */
 export const OLD_PANEL_KEYS = ['Margin.sidePanelTab', 'Margin.sidePanelOpen'];
 
@@ -90,6 +91,7 @@ function migrateOld(item: object): ChatPanel {
 	const tab = str(item, 'tab') ?? 'files';
 	const file = str(item, 'file');
 	const tabs: SavedTab[] = [];
+
 	let active: number | null = null;
 
 	if (file) tabs.push({ kind: 'file', page: num(item, 'page', 1), path: file, scroll: num(item, 'scroll', 0), view: null });

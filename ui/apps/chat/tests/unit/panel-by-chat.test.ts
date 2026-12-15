@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 const view = (name: string) => ({ ...bareTab('view'), view: name });
 const file = (path: string, page: number | null = null, scroll: number | null = null) => ({ kind: 'file' as const, page, path, scroll, view: null });
 const open = (): ChatPanel => ({ active: 0, open: true, tabs: [bareTab('browser')] });
-const parse = (...chats: object[]) => parsePanels(JSON.stringify({ chats }));
+const parse = (...chats: (object | number | null)[]) => parsePanels(JSON.stringify({ chats }));
 
 describe('the panel records', () => {
 	it('round-trips what was saved, in the same order', () => {
@@ -50,7 +50,7 @@ describe('the panel records', () => {
 		expect(parsePanels(null).size).toBe(0);
 		expect(parsePanels('{"chats": 5}').size).toBe(0);
 
-		const some = parse(5, null, { key: '' }, { key: 'ok', open: 'yes', tabs: [5, null, { kind: 'nope' }, { kind: 'view', view: 'runs' }, { kind: 'file' }, { kind: 'file', page: -3, path: '/x', scroll: 'far' }], active: 99 });
+		const some = parse(5, null, { key: '' }, { active: 99, key: 'ok', open: 'yes', tabs: [5, null, { kind: 'nope' }, { kind: 'view', view: 'runs' }, { kind: 'file' }, { kind: 'file', page: -3, path: '/x', scroll: 'far' }] });
 
 		// runs is never kept, a file with no path is nothing, a bad page or scroll is nothing; a bad active falls to the last tab
 		expect([...some]).toEqual([['ok', { active: 0, open: false, tabs: [file('/x')] }]]);
@@ -73,7 +73,7 @@ describe('the old record, converted once when read', () => {
 	const old = (extra: object) => parse({ key: 'a', open: true, page: null, scroll: null, ...extra }).get('a');
 
 	it('keeps a record that said nothing clean (closed, on the Files list, no file)', () => {
-		const some = parse({ key: 'a', open: false, tab: 'files', file: null });
+		const some = parse({ file: null, key: 'a', open: false, tab: 'files' });
 
 		expect(isClean(some.get('a') ?? open())).toBe(true);
 	});

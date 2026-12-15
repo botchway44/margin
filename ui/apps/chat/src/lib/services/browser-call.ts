@@ -11,13 +11,16 @@ export function useChat(fn: () => string | null) {
 	chatNow = fn;
 }
 
-export const browserBridge = typeof window !== 'undefined' ? window.desktop?.browser : undefined;
+/** the desktop app's browser, looked up at each call (a page built before the bridge exists, or a test, sets it later) */
+const bridge = () => (typeof window !== 'undefined' ? window.desktop?.browser : undefined);
 
 /** the chat this panel last placed a page for: an undock takes back THAT chat's page, not the chat on screen when it is sent (the panel of the chat just left is closed after the switch) */
 let dockedChat: string | null | undefined;
 
 export async function browserCall(action: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-	if (!browserBridge) return { error: 'This works in the desktop app.', ok: false };
+	const browser = bridge();
+
+	if (!browser) return { error: 'This works in the desktop app.', ok: false };
 
 	try {
 		const now = chatNow();
@@ -26,7 +29,7 @@ export async function browserCall(action: string, args: Record<string, unknown> 
 
 		if (action === 'dock') dockedChat = now;
 
-		return await browserBridge.run(action, { ...args, chat });
+		return await browser.run(action, { ...args, chat });
 	} catch (error) {
 		const text = describeError(error);
 

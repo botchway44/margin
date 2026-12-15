@@ -127,7 +127,9 @@ export function syncBrowser(state: PanelState, desktop: number[], desktopActive:
 
 	const was = state.active;
 	const carried = was === null ? null : (renamed.get(was) ?? was);
+
 	let active = carried !== null && items.some((i) => i.id === carried) ? carried : was === null ? null : neighbour(items, state.items.findIndex((i) => i.id === was));
+
 	const now = items.find((i) => i.id === active);
 
 	// on a browser tab the desktop app's choice rules
@@ -144,6 +146,7 @@ export function toRecord(state: PanelState, open: boolean): ChatPanel {
 	const keep = state.items.filter((i) => i.kind !== 'doc' && !(i.kind === 'view' && i.view === 'runs'));
 	const tabs = keep.map(savedTab);
 	const at = state.items.findIndex((i) => i.id === state.active);
+
 	// the active tab, or (when it is not kept) the nearest kept one before it
 	let index: number | null = null;
 

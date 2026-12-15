@@ -5,8 +5,8 @@
 	 */
 	import AttachmentDocViewer from './AttachmentDocViewer.svelte';
 	import BrowserPeek from './BrowserPeek.svelte';
-	import FileViewer from './FileViewer.svelte';
 	import FilesList from './FilesList.svelte';
+	import FileViewer from './FileViewer.svelte';
 	import LiveBrowser from './LiveBrowser.svelte';
 	import LogsView from './LogsView.svelte';
 	import PanelEmpty from './PanelEmpty.svelte';

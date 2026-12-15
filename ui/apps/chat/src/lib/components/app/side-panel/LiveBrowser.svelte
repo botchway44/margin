@@ -9,9 +9,9 @@
 	import BrowserAskToolbar from '#lib/components/app/side-panel/browser/BrowserAskToolbar.svelte';
 	import BrowserBar from '#lib/components/app/side-panel/browser/BrowserBar.svelte';
 	import BrowserMoreMenu from '#lib/components/app/side-panel/browser/BrowserMoreMenu.svelte';
-	import { browserCall as call, useChat } from '#lib/services/browser-call.ts';
 	import { currentAskKey } from '#lib/services/ask.service.ts';
 	import { addWholePage } from '#lib/services/ask-pick.service.ts';
+	import { browserCall as call, useChat } from '#lib/services/browser-call.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { conversationsStore } from '#lib/stores/index.ts';
 	import { panelBrowser } from '#lib/stores/panel-browser.svelte.ts';

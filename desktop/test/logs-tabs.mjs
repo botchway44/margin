@@ -1,6 +1,7 @@
 // The side panel's Logs tab: one tab per log source (the store lists them) plus All, paged and followed, at 1440 and 390.
 // Real producers write the lines (chatstore.sourcelog and the store's own /api/log), into the throwaway store's log folder.
 import { electron } from './helpers/launch.mjs';
+import { openView } from './helpers/panel.mjs';
 import { setViewport } from './helpers/window.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-sandbox.mjs';
 import { spawnSync } from 'node:child_process';
@@ -67,7 +68,7 @@ try {
 			await page.mouse.up();
 			await page.waitForTimeout(500);
 		}
-		await panel.getByRole('tab', { name: 'Logs' }).click();
+		await openView(page, 'logs');
 		await page.waitForTimeout(2500);
 		const tab = (id) => panel.getByTestId(`logs-tab-${id}`);
 		const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

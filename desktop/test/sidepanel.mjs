@@ -1,6 +1,7 @@
 // The side panel: files open there (not inside the page), it is resized by dragging its edge, the width and
 // open state are kept, and the Browser and Tasks tabs work. Run against a throwaway store (--prefs-file <temp>).
 import { electron } from './helpers/launch.mjs';
+import { openView, showBrowser } from './helpers/panel.mjs';
 import { setViewport } from './helpers/window.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack-sandbox.mjs';
 import fs from 'node:fs';
@@ -52,17 +53,17 @@ try {
 	const inner = await page.evaluate(() => window.innerWidth);
 	check(`4c: (the window did not shrink in this test: the width rule itself is unit-tested) the panel is within its limit at ${inner}px, now (${Math.round(narrow)}px) so the chat keeps its room`, narrow <= Math.max(320, inner - 280 - 520) + 2);
 	await setViewport(app, page, 1440, 900, 600);
-	await panel.getByRole('tab', { name: 'Browser' }).click();
+	await showBrowser(page);
 	await page.waitForTimeout(1500);
 	check('5: the Browser tab shows the live browser (its checks are in livebrowser.mjs)', (await panel.getByTestId('live-browser').count()) === 1);
-	await panel.getByRole('tab', { name: 'Tasks' }).click();
+	await openView(page, 'tasks');
 	await page.waitForTimeout(800);
-	await panel.getByRole('tab', { name: 'Logs' }).click();
+	await openView(page, 'logs');
 	await page.waitForTimeout(2500);
 	await panel.getByTestId('logs-tab-store').click();
 	await page.waitForTimeout(1500);
 	check('5e: the Logs tab shows the store\'s log lines in the app', /chatstore|GET|POST|\d{2}:\d{2}/.test(await panel.getByTestId('logs-lines').innerText()));
-	await panel.getByRole('tab', { name: 'Files' }).click();
+	await openView(page, 'files');
 	await page.waitForTimeout(800);
 	check('6: the Files tab lists the files', (await panel.getByTestId('side-file').count()) > 0);
 	await panel.getByRole('button', { name: 'Close the side panel' }).click();

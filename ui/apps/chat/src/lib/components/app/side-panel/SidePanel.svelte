@@ -31,11 +31,11 @@
 	// Files and Tasks show the last look at Home at once and refresh quietly
 	$effect(() => (sidePanel.isOpen ? home.watch() : undefined));
 
-	// the browser pages of the chat on screen, read now and then while the panel is open
+	// the browser pages of the chat on screen, read now and then while the panel is open (again at once when another chat comes on screen)
 	$effect(() => {
-		if (!sidePanel.isOpen || !hasLive) return;
+		void sidePanel.chatKey;
 
-		panelBrowser.reset(conversationsStore.activeConversation?.id ?? null);
+		if (!sidePanel.isOpen || !hasLive) return;
 
 		return panelBrowser.watch();
 	});
@@ -70,7 +70,7 @@
 			{:else if panelMenu.open === 'views'}
 				<PanelMenuList label="Views" onclose={() => void closeMenu('views')} openIds={sidePanel.items.flatMap((i) => (i.kind === 'view' ? [i.view] : []))} rows={viewRows(sidePanel.runRef !== null)} testid="panel-views-menu" />
 			{:else if panelMenu.open === 'tabs'}
-				<PanelTabsList active={sidePanel.activeId} doc={sidePanel.doc} items={sidePanel.items} ondismiss={() => void closeMenu('tabs')} onclose={(id) => sidePanel.closeTab(id)} onselect={(id) => { panelMenu.set(null); sidePanel.selectTab(id); }} pages={panelBrowser.tabs} />
+				<PanelTabsList active={sidePanel.activeId} doc={sidePanel.doc} items={sidePanel.items} onclose={(id) => sidePanel.closeTab(id)} ondismiss={() => void closeMenu('tabs')} onselect={(id) => { panelMenu.set(null); sidePanel.selectTab(id); }} pages={panelBrowser.tabs} />
 			{/if}
 
 			<div class="min-h-0 flex-1" data-testid="side-content">

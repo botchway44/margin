@@ -6,7 +6,7 @@
 </script>
 
 <div class="flex h-full flex-col items-center justify-center gap-4 p-6" data-testid="panel-empty">
-	<div class="flex w-full max-w-64 flex-col gap-1" role="group" aria-label="Open something">
+	<div aria-label="Open something" class="flex w-full max-w-64 flex-col gap-1" role="group">
 		{#each newRows() as row (row.id)}
 			{@const Icon = row.icon}
 

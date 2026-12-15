@@ -7,6 +7,7 @@
 // layer, an iframe, `* { pointer-events: none }`, z-index wars, stopImmediatePropagation and key listeners on window.
 // Run: build the chat page first (cd ui/apps/chat && npm run build), then  node desktop/test/ask-pick.mjs   (ASK_ONLY=1440 limits the widths; ASK_SHOTS=dir keeps screenshots)
 import { electron } from './helpers/launch.mjs';
+import { newBrowserTab, showBrowser } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { inApp, setViewport } from './helpers/window.mjs';
 import crypto from 'node:crypto';
@@ -180,9 +181,8 @@ try {
 		}
 
 		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
-		await panel.getByRole('tab', { name: 'Browser' }).click();
+		await newBrowserTab(page);
 		await panel.getByTestId('live-browser').waitFor({ timeout: 10000 });
-		await page.evaluate(() => window.desktop.browser.run('open', { url: 'about:blank' }));
 		await page.waitForTimeout(2500);
 		// the browser's own address guard (public sites only) stays as it is in the app; this spec lifts it on ITS throwaway session to load a local fixture
 		await inView('c.webContents.getURL() === "about:blank"', 'wc.session.webRequest.onBeforeRequest(null); await wc.session.setProxy({ mode: "direct" }); await wc.loadURL(a[0]);', `${base}/main.html`);
@@ -402,7 +402,7 @@ try {
 		await page.evaluate(() => location.reload());
 		await page.getByText('Thanks, tell me what to look at.').first().waitFor({ timeout: 60000 });
 		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
-		await panel.getByRole('tab', { name: 'Browser' }).click();
+		await showBrowser(page);
 		await panel.getByTestId('live-browser').waitFor({ timeout: 10000 });
 		await sleep(2500);
 		const sawClicks = await pageEval('window.__clicks');

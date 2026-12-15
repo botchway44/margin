@@ -1,10 +1,10 @@
 // The live browser's compact top bar (docs/plans/browser-top-bar.md, slice 1), in the REAL Electron app on a THROWAWAY stack (helpers/stack-scripted-sandbox.mjs: its own store,
 // data folder, ports; never :8123 / :8124 / ~/.margin). The page is a LOCAL fixture on a throwaway 127.0.0.1 server, put into the tab from the main process (the browser's own address
 // guard refuses localhost, which stays so). Build the chat page first (cd ui/apps/chat && npm run build).
-// At 1440 and 1024 (two rows: tabs 28 px, controls 36 px, 65 px in all) and 768 (one 44 px row, 53 px, the tabs are one button with their count); at 390 a phone has no side panel, so
+// At 1440 and 1024 (one controls row, 36 px, 37 px in all) and 768 (one 44 px row, 53 px); the pages are tabs of the PANEL's strip (desktop/test/panel-tabs.mjs); at 390 a phone has no side panel, so
 // there is no Browser tab and no arrow button: that is asserted, not skipped. It asserts STATE and geometry, never page text:
-//   - the chrome has ONE fixed height (it does not move when a second and third tab open), no Ask row and no "Signed-in sites" text;
-//   - no two controls overlap, no horizontal overflow, 44 px targets on touch widths, the + is pinned at the end of the tabs;
+//   - the chrome has ONE fixed height (it does not move when a second and third tab open), no tabs row of its own, no Ask row and no "Signed-in sites" text;
+//   - no two controls overlap, no horizontal overflow, 44 px targets on touch widths, the strip's + is pinned at the end of the tabs;
 //   - the native page's bounds match the live area (x, y, right, bottom) within 1.5 px: at rest, with three tabs, with More open, with the toolbar open, and in the narrowest panel;
 //   - the arrow button opens the ask toolbar as a strip under the page (the page area shortens by exactly its height), Add to chat with nothing picked adds one card, the X closes it;
 //   - in a narrow panel Forward (and Reload in the 44 px row) move into More; the sign-ins are a row of More at every width, and the address box keeps its room.
@@ -147,20 +147,20 @@ try {
 
 		// ---- the Browser tab with the local page in it
 		if (!(await panel.count())) await page.getByTestId('side-panel-toggle').click();
-		await panel.getByRole('tab', { name: 'Browser' }).click();
+		await panel.getByTestId('panel-new').click();
+		await panel.getByTestId('panel-new-browser').click();
 		await panel.getByTestId('live-browser').waitFor({ timeout: 10000 });
-		await page.evaluate(() => window.desktop.browser.run('open', { url: 'about:blank' }));
 		await page.waitForTimeout(2500);
 		await inView('c.webContents.getURL() === "about:blank"', 'wc.session.webRequest.onBeforeRequest(null); await wc.session.setProxy({ mode: "direct" }); await wc.loadURL(a[0]);', PAGE_URL);
 		await page.waitForTimeout(2200);
 
-		// ---- the bar: one fixed height, two rows (one under 1024), no Ask row and no "Signed-in sites" text
-		const want = wide ? 65 : 53;
+		// ---- the bar: one fixed height, one row, no Ask row and no "Signed-in sites" text
+		const want = wide ? 37 : 53;
 		const one = await chromeBox();
 
 		heights.push(`${width}: ${one.height}`);
 		check(`${width}: the bar is ${want} px tall with one tab (${one.height})`, Math.abs(one.height - want) < 0.6);
-		check(`${width}: ${wide ? 'two rows: the tabs row (28 px) above the controls row (36 px)' : 'one row: the tabs are one button with their count'}`, wide ? (await page.evaluate(() => { const t = document.querySelector('[data-testid="live-tabs-row"]')?.getBoundingClientRect(); const n = document.querySelector('[data-testid="live-nav-row"]')?.getBoundingClientRect(); return Boolean(t && n) && Math.round(t.height) === 28 && Math.round(n.height) === 36 && t.bottom <= n.top + 0.5; })) : (await page.getByTestId('live-tabs-button').count()) === 1 && (await page.getByTestId('live-tabs-row').count()) === 0);
+		check(`${width}: one row (${wide ? '36 px' : '44 px buttons'}), and no tabs row of its own: the page is a tab of the panel strip`, (await page.evaluate((w) => { const n = document.querySelector('[data-testid="live-nav-row"]')?.getBoundingClientRect(); return Boolean(n) && Math.round(n.height) === (w ? 36 : 52) && !document.querySelector('[data-testid="live-tabs-row"], [data-testid="live-tabs-button"], [data-testid="live-tabs"]'); }, wide)) && (await page.locator('[data-testid^=side-tab-][data-kind=browser]').count()) === 1);
 		const text = await panel.getByTestId('live-chrome').innerText();
 
 		check(`${width}: no Ask row, no "Signed-in sites" text`, (await page.getByTestId('live-actions').count()) === 0 && !/Signed-in sites/.test(text) && !/(^|\s)Ask(\s|$)/.test(text));
@@ -169,17 +169,17 @@ try {
 		// ---- a second and third tab: the bar does not move, and the + stays pinned at the end
 		await page.evaluate(() => window.desktop.browser.run('open', { url: 'about:blank' }));
 		await page.evaluate(() => window.desktop.browser.run('open', { url: 'about:blank' }));
-		await page.waitForTimeout(2200);
+		await page.waitForTimeout(2600);
 		const three = await chromeBox();
 
 		check(`${width}: three tabs leave the bar at ${want} px (no jump, was ${one.height}, now ${three.height})`, Math.abs(three.height - one.height) < 0.6);
 
 		if (wide) {
-			const plus = await page.evaluate(() => { const p = document.querySelector('[data-testid="live-tab-new"]').getBoundingClientRect(); const s = document.querySelector('[data-testid="live-tabs"]').getBoundingClientRect(); return { pinned: p.left >= s.right - 1 && p.right <= document.documentElement.clientWidth, tabs: document.querySelectorAll('[data-testid="live-tabs"] [role="tab"]').length }; });
+			const plus = await page.evaluate(() => { const p = document.querySelector('[data-testid="panel-new"]').getBoundingClientRect(); const s = document.querySelector('[data-testid="side-tabs"]').getBoundingClientRect(); return { pinned: p.left >= s.right - 1 && p.right <= document.documentElement.clientWidth, tabs: document.querySelectorAll('[data-testid="side-tabs"] [role="tab"]').length }; });
 
-			check(`${width}: the + is pinned at the end of the tabs (${plus.tabs} tabs)`, plus.pinned && plus.tabs === 3);
+			check(`${width}: the strip's + is pinned at the end of the tabs (${plus.tabs} tabs)`, plus.pinned && plus.tabs === 3);
 		} else {
-			check(`${width}: the tab-count button says 3`, (await page.getByTestId('live-tabs-button').innerText()).trim() === '3');
+			check(`${width}: the strip's tab-count button says 3`, /\s3$/.test((await page.getByTestId('side-tabs-button').innerText()).trim()));
 		}
 
 		// back to the page's own tab (the arrow is off on a blank one)
@@ -206,7 +206,7 @@ try {
 		const grown = await chromeBox();
 
 		check(`${width}: More opens inside the bar (the bar grew ${Math.round(grown.height - three.height)} px, the page area shrank by the same)`, grown.height > three.height + 20 && Math.abs((before.height - (await areaBox()).height) - (grown.height - three.height)) < 1.5);
-		check(`${width}: More holds Bookmarks, Downloads and Signed-in sites, in that order, one list at a time; there is no key icon in the bar`, JSON.stringify(await panel.getByTestId('live-more-menu').locator('[role=menuitem]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')).filter((t) => /bookmarks|downloads|signins/.test(t)))) === JSON.stringify(['live-more-bookmarks', 'live-more-downloads', 'live-more-signins']) && /^Signed-in sites/.test((await panel.getByTestId('live-more-signins').innerText()).trim()) && (await panel.getByTestId('signins-link').count()) === 0 && (await panel.getByTestId('bookmark').count()) === 0);
+		check(`${width}: More holds Bookmarks, Downloads, Hidden browser and Signed-in sites, in that order, one list at a time; there is no key icon in the bar`, JSON.stringify(await panel.getByTestId('live-more-menu').locator('[role=menuitem]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')).filter((t) => /bookmarks|downloads|hidden|signins/.test(t)))) === JSON.stringify(['live-more-bookmarks', 'live-more-downloads', 'live-more-hidden', 'live-more-signins']) && /^Signed-in sites/.test((await panel.getByTestId('live-more-signins').innerText()).trim()) && (await panel.getByTestId('signins-link').count()) === 0 && (await panel.getByTestId('bookmark').count()) === 0);
 		await agrees(`${width}: More open: the page sits exactly over the live area`);
 		await page.screenshot({ path: path.join(SHOTS, `top-bar-${width}-more.png`) });
 		await page.keyboard.press('Escape');

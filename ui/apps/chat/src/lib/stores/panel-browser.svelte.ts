@@ -14,7 +14,6 @@ export interface BrowserPage {
 const POLL_MS = 1500;
 
 class PanelBrowser {
-	tabs = $state<BrowserPage[]>([]);
 	/** the desktop app's tab on show, or null */
 	active = $state<number | null>(null);
 	canBack = $state(false);
@@ -25,14 +24,30 @@ class PanelBrowser {
 	focusAddress = $state(false);
 	/** a list was read at least once for this chat: before that the strip holds only the places kept from before */
 	loaded = $state(false);
+	tabs = $state<BrowserPage[]>([]);
+	private chat: string | null = null;
+	private generation = 0;
 	/** told after every list read, for the strip to match its tabs to */
 	private listeners = new Set<(tabs: BrowserPage[], active: number | null) => void>();
-	private generation = 0;
-	private opened: Promise<void> = Promise.resolve();
-	private chat: string | null = null;
+	private needOpen = false;
 
 	get current(): BrowserPage | undefined {
 		return this.tabs.find((t) => t.tab === this.active);
+	}
+
+	close(tab: number) {
+		return this.act('close', { tab });
+	}
+
+	/** The browser was asked for with none open: the desktop app's list is read first (the agent may have opened one), and a blank page is made only when there is still none. */
+	async ensure(): Promise<void> {
+		await this.refresh();
+
+		if (this.tabs.length === 0) await this.open();
+	}
+
+	go(url: string) {
+		return this.act('go', { url });
 	}
 
 	/** Called for every list read (and removed by the function it returns). */
@@ -42,25 +57,29 @@ class PanelBrowser {
 		return () => this.listeners.delete(fn);
 	}
 
-	/** The chat on screen changed: what was read for the old one is not this one's. */
-	reset(chat: string | null) {
-		if (chat === this.chat) return;
+	nav(to: 'back' | 'forward' | 'reload') {
+		return this.act('nav', { to });
+	}
 
-		this.chat = chat;
-		// the desktop app answers for the chat it has open: it is told which one this is before the first list is asked for (the page also tells it, a moment later)
-		this.opened = browserCall('openChat', { chat }).then(() => undefined);
-		this.generation++;
-		this.tabs = [];
-		this.active = null;
-		this.loaded = false;
-		this.canBack = false;
-		this.canForward = false;
+	/** A new page. A blank one asks the live page to put the cursor in the address box. */
+	async open(url = 'about:blank'): Promise<Record<string, unknown>> {
+		const reply = await this.act('open', { url });
+
+		if (url === 'about:blank' && reply.ok === true) this.focusAddress = true;
+
+		return reply;
 	}
 
 	async refresh(): Promise<void> {
 		const asked = this.generation;
 
-		await this.opened;
+		if (this.needOpen) {
+			this.needOpen = false;
+			await browserCall('openChat', { chat: this.chat });
+		}
+
+		// asked again after the wait: the person may have gone to another chat meanwhile
+		if (asked !== this.generation) return;
 
 		const reply = await browserCall('tabs');
 
@@ -73,6 +92,9 @@ class PanelBrowser {
 			return;
 		}
 
+		// the desktop app says which chat the list is for: one read while the chat was changing is not this chat's (an older desktop app does not say: it is trusted)
+		if ('chat' in reply && (reply.chat ?? null) !== this.chat) return;
+
 		this.error = '';
 		this.tabs = Array.isArray(reply.tabs) ? reply.tabs.flatMap((t) => (typeof t === 'object' && t !== null && 'tab' in t ? [{ tab: Number(t.tab), title: 'title' in t ? String(t.title) : '', url: 'url' in t ? String(t.url) : '' }] : [])) : [];
 		this.active = typeof reply.active === 'number' ? reply.active : null;
@@ -81,6 +103,25 @@ class PanelBrowser {
 		this.loaded = true;
 
 		for (const fn of this.listeners) fn(this.tabs, this.active);
+	}
+
+	/** The chat on screen changed: what was read for the old one is not this one's. */
+	reset(chat: string | null) {
+		if (chat === this.chat) return;
+
+		this.chat = chat;
+		// the desktop app answers for the chat it has open: it is told which one this is before the first list is asked for (the page tells it too, a moment later)
+		this.needOpen = true;
+		this.generation++;
+		this.tabs = [];
+		this.active = null;
+		this.loaded = false;
+		this.canBack = false;
+		this.canForward = false;
+	}
+
+	show(tab: number) {
+		return this.act('show-tab', { tab });
 	}
 
 	/** Polls while the panel is open; the returned function stops it. */
@@ -101,38 +142,6 @@ class PanelBrowser {
 		await this.refresh();
 
 		return reply;
-	}
-
-	/** The browser was asked for with none open: the desktop app's list is read first (the agent may have opened one), and a blank page is made only when there is still none. */
-	async ensure(): Promise<void> {
-		await this.refresh();
-
-		if (this.tabs.length === 0) await this.open();
-	}
-
-	/** A new page. A blank one asks the live page to put the cursor in the address box. */
-	async open(url = 'about:blank'): Promise<Record<string, unknown>> {
-		const reply = await this.act('open', { url });
-
-		if (url === 'about:blank' && reply.ok === true) this.focusAddress = true;
-
-		return reply;
-	}
-
-	show(tab: number) {
-		return this.act('show-tab', { tab });
-	}
-
-	close(tab: number) {
-		return this.act('close', { tab });
-	}
-
-	go(url: string) {
-		return this.act('go', { url });
-	}
-
-	nav(to: 'back' | 'forward' | 'reload') {
-		return this.act('nav', { to });
 	}
 }
 

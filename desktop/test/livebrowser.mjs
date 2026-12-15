@@ -1,6 +1,7 @@
 // The live browser in the side panel: a real Chromium page placed over the panel (not pictures), following the
 // panel's size, and taken off when the panel closes. Run against a throwaway store (--prefs-file <temp>).
 import { electron } from './helpers/launch.mjs';
+import { showBrowser } from './helpers/panel.mjs';
 import { inApp, mainWindow, setViewport } from './helpers/window.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
@@ -23,7 +24,7 @@ try {
 	await page.waitForTimeout(4000);
 	if (await page.getByTestId('side-panel-toggle').count()) await page.getByTestId('side-panel-toggle').click();
 	const panel = page.getByTestId('side-panel');
-	await panel.getByRole('tab', { name: 'Browser' }).click();
+	await showBrowser(page);
 	await page.waitForTimeout(1000);
 	check('1: the Browser tab is the live browser', (await panel.getByTestId('live-browser').count()) === 1);
 	await panel.getByTestId('live-address').fill('example.com');

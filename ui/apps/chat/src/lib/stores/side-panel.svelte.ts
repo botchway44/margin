@@ -354,6 +354,8 @@ class SidePanelStore {
 			const saved = this.panels.get(key) ?? cleanPanel();
 
 			this.chat = key;
+			// the desktop app's pages are asked for in step with this chat, never the one before it (an answer for the other chat would wipe this strip's places)
+			panelBrowser.reset(key === NEW_CHAT_DRAFT_KEY ? null : key);
 			// a run chat's Runs tab is set by setRun, which comes next; a chat's own tab is never "runs"
 			this.runRef = null;
 			this.beforeRuns = null;
