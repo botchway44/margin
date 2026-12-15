@@ -10,7 +10,6 @@ export interface UseProcessingStateReturn {
 	readonly processingState: ApiProcessingState | null;
 	getProcessingDetails(): string[];
 	getTechnicalDetails(): string[];
-	getProcessingMessage(): string;
 	getPromptProgressText(): string | null;
 	getPromptProgressPercent(): number | null;
 	getLiveProcessingStats(): LiveProcessingStats | null;
@@ -97,27 +96,6 @@ export function useProcessingState(): UseProcessingStateReturn {
 		if (!isMonitoring) return;
 
 		isMonitoring = false;
-	}
-
-	function getProcessingMessage(): string {
-		if (!processingState) {
-			return 'Processing...';
-		}
-
-		switch (processingState.status) {
-			case 'initializing':
-				return 'Initializing...';
-			case 'preparing':
-				if (processingState.progressPercent !== undefined) {
-					return `Processing (${processingState.progressPercent}%)`;
-				}
-
-				return 'Preparing response...';
-			case 'generating':
-				return '';
-			default:
-				return 'Processing...';
-		}
 	}
 
 	function getProcessingDetails(): string[] {
@@ -328,7 +306,6 @@ export function useProcessingState(): UseProcessingStateReturn {
 		getLiveGenerationStats,
 		getLiveProcessingStats,
 		getProcessingDetails,
-		getProcessingMessage,
 		getPromptProgressPercent,
 		getPromptProgressText,
 		getTechnicalDetails,

@@ -22,8 +22,8 @@
 		isStreaming?: boolean;
 		isLastAssistantMessage?: boolean;
 		/**
-		 * What the server is doing while this reply waits on it ( "Processing
-		 * 40%" ), empty while tokens stream, null when the reply is not live.
+		 * What the server is doing while this reply waits on it ( "Reading your
+		 * message 40%" ), empty while tokens stream, null when the reply is not live.
 		 */
 		statusText?: string | null;
 		/** What the status line waits on, for tests and styling hooks. */

@@ -46,7 +46,7 @@ The same one place it sits today: the existing status row, or the closing group'
 
 ## 6. Files to touch
 
-`UI/utils/reply-status.ts` (new), `UI/stores/chat/activity.svelte.ts`, `UI/services/chat.service.ts:1347`, `ChatMessageAssistant.svelte:92-101` (use `replyStatus`, pass `since`), `ChatMessageAssistantProcessingInfo.svelte` (props `words`, `since`; clock; live region; `data-testid="reply-status"`, `data-state={kind}`, `data-seconds`), `ChatMessageAgentTrace.svelte:362,425` and `ChatMessageAssistantResponse.svelte:92` (pass `since`), `ChatMessageToolCallGroup.svelte:75` (phase clock while it carries the status), `tool-call-phrasing.constants.ts:20`. `getProcessingMessage` stays for its other readers; check each with grep before removing anything.
+`UI/utils/reply-status.ts` (new), `UI/stores/chat/activity.svelte.ts`, `UI/services/chat.service.ts:1347`, `ChatMessageAssistant.svelte:92-101` (use `replyStatus`, pass `since`), `ChatMessageAssistantProcessingInfo.svelte` (props `words`, `since`; clock; live region; `data-testid="reply-status"`, `data-state={kind}`, `data-seconds`), `ChatMessageAgentTrace.svelte:362,425` and `ChatMessageAssistantResponse.svelte:92` (pass `since`), `ChatMessageToolCallGroup.svelte:75` (phase clock while it carries the status), `tool-call-phrasing.constants.ts:20`. `getProcessingMessage` had no other reader once the status used `replyStatus`, so it was removed (built); `getPromptProgressText` stays for the compaction row, and a new `getPromptProgressPercent` feeds the line.
 
 ## 7. Tests
 

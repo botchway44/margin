@@ -31,8 +31,8 @@
 		/** End of the group's loop (ms since epoch), or null while it runs. */
 		elapsedEndedAt?: number | null;
 		/**
-		 * What the server is doing while the reply waits on it ( "Processing 40%",
-		 * "Loading weights" ), shown as the live title when this is the last row.
+		 * What the server is doing while the reply waits on it ( "Reading the results 40%",
+		 * "Waiting for the model" ), shown as the live title when this is the last row.
 		 */
 		status?: string | null;
 		/** What the status line waits on, for tests and styling hooks. */
