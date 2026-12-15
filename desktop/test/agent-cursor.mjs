@@ -56,12 +56,10 @@ try {
 	/** Every cursor view (page cursor.html) and whether a window holds it; the page view's bounds and zoom; all read from the app itself. */
 	const WORLD = `
 		const out = { cursors: [], page: null };
-		for (const x of webContents.getAllWebContents()) {
-			if (x.getURL().endsWith('cursor.html')) out.cursors.push(x.id);
-		}
 		for (const win of all) {
 			for (const v of win.contentView.children) {
 				const u = v.webContents && v.webContents.getURL();
+				if (u && u.endsWith('cursor.html')) out.cursors.push(v.webContents.id);
 				if (u && u.startsWith(a[0])) out.page = { bounds: v.getBounds(), zoom: v.webContents.getZoomFactor(), last: win.contentView.children[win.contentView.children.length - 1] !== v };
 				if (u && u.endsWith('cursor.html')) out.cursor = { bounds: v.getBounds(), visible: v.getVisible(), last: win.contentView.children[win.contentView.children.length - 1] === v };
 			}
