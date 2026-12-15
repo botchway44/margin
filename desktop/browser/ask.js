@@ -652,7 +652,10 @@ function createAsk({ active, capture = null, timing = null, pick: runPick = null
 		return onWords(await askSelection());
 	}
 
-	return { askSelection, clearToRead, menuWords, pickCommit, pickDrop, pickMarks, pickNext, pickStart, pickStop, pickWhole, pinWords, shortcut, track, mark, changed };
+	/** Is the person picking sections of the page right now? (The model's clicks, pointer moves and keys wait until they are done.) */
+	const picking = () => pickTab !== null;
+
+	return { askSelection, clearToRead, picking, menuWords, pickCommit, pickDrop, pickMarks, pickNext, pickStart, pickStop, pickWhole, pinWords, shortcut, track, mark, changed };
 }
 
 /**

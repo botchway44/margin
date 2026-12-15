@@ -12,6 +12,8 @@ export const SIGNED_IN_SOURCE = 'signed_in_browser';
 export const SIGNED_IN_SETTING_PLACE = 'Browser sign-ins';
 /** the one tool that runs code in the person's page: its level is a tool entry in the store (store/src/chatstore/connectors/signed_in.py, permission_own) */
 export const CODE_TOOL = 'browser_eval';
+/** the tool that sends a file of the chat's folder to a page: its level is a tool entry too (permission_own), and the "everything" switch lets it run without asking */
+export const UPLOAD_TOOL = 'browser_upload';
 
 /** What the person is told before running code as them is turned on, in the card and in Assistant access. One shared text. */
 export const CODE_CONFIRM_TITLE = 'Let the assistant run code as you?';
@@ -22,19 +24,23 @@ export const CODE_CONFIRM_QUESTION = 'Turn it on?';
  * What a call does as the person, from least to most:
  *   read  looks at a page (snapshot, screenshot)
  *   open  opens an address as them: a signed-in GET can sign them out or confirm something with one click, so it is NOT a read
- *   act   clicks, types, chooses, presses, scrolls, goes back, closes
+ *   act   clicks, types, chooses, presses, scrolls, goes back, forward, reloads, hovers, closes
+ *   upload sends a file of the chat's folder to a page (browser_upload): a local file leaves the computer, so it has its OWN level (like code); the "everything" switch covers it
  *   code  runs JavaScript in the signed-in page: it can read and send anything they can, so it has its own line and its OWN level (Running code as
  *         you), which Acting as you never covers. Allow once, Allow for this chat (one site), or Always allow (the level)
  */
-export type SignedInKind = 'read' | 'open' | 'act' | 'code';
+export type SignedInKind = 'read' | 'open' | 'act' | 'code' | 'upload';
 
 export interface SignedInUse {
 	kind: SignedInKind;
 	/** the site, or '' when it cannot be told */
 	host: string;
+	/** an upload: the file the card names (the model's own words for it) */
+	file?: string;
 }
 
-const READS: readonly string[] = ['browser_snapshot', 'browser_screenshot'];
+/** Calls that only look: they change nothing on a page (bringing a tab to the front, waiting, finding words) */
+const READS: readonly string[] = ['browser_snapshot', 'browser_screenshot', 'browser_show', 'browser_wait', 'browser_find'];
 
 /** The store's two groups: reading is its own level; opening, acting and running code are all "changes". */
 export const groupOfKind = (kind: SignedInKind): 'reads' | 'changes' => (kind === 'read' ? 'reads' : 'changes');
@@ -64,6 +70,14 @@ export function argsOfCall(raw: string | Record<string, unknown>): Record<string
 
 export const UNREADABLE_ARGS = 'The arguments of that browser call could not be read, so nothing was done. Call it again with the arguments written as a JSON object.';
 
+/** The model's own words for a file, made safe to show on a card: no control, invisible or right-to-left characters (they could hide or reorder what the person reads), at most 120 characters. */
+export function cardText(text: string): string {
+	// eslint-disable-next-line no-control-regex
+	const clean = text.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').trim();
+
+	return clean.length > 120 ? `${clean.slice(0, 119)}…` : clean;
+}
+
 /**
  * Does this call use the signed-in browser? `tabUrl` is the address the app-N tab shows now (the caller looks it up; '' when unknown).
  * Null: no, it is the background browser or not a browser tool. Missing or non-object arguments count as none.
@@ -79,6 +93,11 @@ export function signedInUse(toolName: string, args: Record<string, unknown> | nu
 
 	if (!tab || tab.where !== 'app' || !toolName.startsWith('browser_')) return null;
 
+	// going to an address takes the page elsewhere as the person: it is judged like opening that address (the card names the NEW site)
+	if (toolName === 'browser_go') return { host: hostOf(typeof given.url === 'string' ? given.url : ''), kind: 'open' };
+
+	if (toolName === UPLOAD_TOOL) return { file: cardText(typeof given.file === 'string' ? given.file : ''), host: hostOf(tabUrl), kind: 'upload' };
+
 	return { host: hostOf(tabUrl), kind: toolName === 'browser_eval' ? 'code' : READS.includes(toolName) ? 'read' : 'act' };
 }
 
@@ -87,6 +106,11 @@ export function signedInLine(use: SignedInUse): string {
 	const site = use.host;
 
 	switch (use.kind) {
+		case 'upload': {
+			const file = use.file ? `"${use.file}"` : 'a file';
+
+			return site ? `Send ${file} from this chat's folder to ${site}, where you are signed in.` : `Send ${file} from this chat's folder to a page you are signed in to.`;
+		}
 		case 'code':
 			return site ? `Run code on ${site} as you; it can read and send anything you can.` : 'Run code as you on a site you are signed in to; it can read and send anything you can.';
 		case 'act':
@@ -100,7 +124,7 @@ export function signedInLine(use: SignedInUse): string {
 
 /** What "Always allow" on this card says it covers. */
 export function alwaysLabel(kind: SignedInKind): string {
-	return kind === 'read' ? 'Always allow reading on all sites' : kind === 'code' ? 'Always allow running code on all sites' : 'Always allow acting as you on all sites';
+	return kind === 'read' ? 'Always allow reading on all sites' : kind === 'code' ? 'Always allow running code on all sites' : kind === 'upload' ? 'Always allow sending files on all sites' : 'Always allow acting as you on all sites';
 }
 
 /** The card's top menu entry, and the label of the one switch in Signed-in sites (one text). */
@@ -116,6 +140,8 @@ export function signedInWhy(kind: SignedInKind): string {
 			return 'Running code is a separate permission from reading and acting.';
 		case 'read':
 			return 'Reading is a separate permission from acting and running code.';
+		case 'upload':
+			return 'Sending a file is a separate permission: the file leaves this computer.';
 		default:
 			return 'Acting as you is a separate permission from reading and running code.';
 	}
@@ -123,7 +149,7 @@ export function signedInWhy(kind: SignedInKind): string {
 
 /** What "Always allow" saves: reading only for a read card; opening and acting also allow reading (acting includes it); running code ONLY its own level. Never more. */
 export function alwaysChange(kind: SignedInKind): { groups?: { reads?: 'allow'; changes?: 'allow' }; tools?: Record<string, 'allow'> } {
-	return kind === 'read' ? { groups: { reads: 'allow' } } : kind === 'code' ? { tools: { [CODE_TOOL]: 'allow' } } : { groups: { changes: 'allow', reads: 'allow' } };
+	return kind === 'read' ? { groups: { reads: 'allow' } } : kind === 'code' ? { tools: { [CODE_TOOL]: 'allow' } } : kind === 'upload' ? { tools: { [UPLOAD_TOOL]: 'allow' } } : { groups: { changes: 'allow', reads: 'allow' } };
 }
 
 /** The site as a chat grant keys it: lower case, a leading "www." ignored (the desktop ignores it too). '' stays '' and never matches. */
@@ -180,7 +206,7 @@ export function visibleTabs(tabs: readonly TabRow[], setting: PermissionSetting)
 
 /** A line at the start of the tool result, so the chat (and the model) shows what was approved. */
 export function approvedNote(how: 'once' | 'chat' | 'always' | 'setting', use: SignedInUse): string {
-	const what = use.kind === 'read' ? 'reading' : use.kind === 'open' ? 'opening a page as you' : use.kind === 'code' ? 'running code as you' : 'acting as you';
+	const what = use.kind === 'read' ? 'reading' : use.kind === 'open' ? 'opening a page as you' : use.kind === 'code' ? 'running code as you' : use.kind === 'upload' ? 'sending a file as you' : 'acting as you';
 	const where = use.host ? ` on ${use.host}` : '';
 
 	return `[Signed-in browser, ${how === 'once' ? 'allowed once' : how === 'chat' ? 'allowed for this chat' : how === 'always' ? 'always allowed (now saved)' : 'always allowed in your settings'}: ${what}${where}.]`;

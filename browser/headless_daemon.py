@@ -25,6 +25,53 @@ ACTION_TIMEOUT_S = float(os.environ.get("ACTION_TIMEOUT_S", "60"))  # a page tha
 MAX_SHOT_HEIGHT = 6000  # a full-page screenshot of a very tall page is cut here
 MAX_EVAL_CHARS = 4000
 MAX_PRIVATE = 8  # private contexts alive at once
+MAX_WAIT_S = 15  # browser_wait never holds the browser longer than this
+MODIFIERS = {"alt": "Alt", "cmd": "Meta", "command": "Meta", "control": "Control", "ctrl": "Control", "meta": "Meta", "option": "Alt", "shift": "Shift", "super": "Meta"}
+
+
+ARROWS = {"arrowup", "arrowdown", "arrowleft", "arrowright"}
+MOVES = ARROWS | {"home", "end"}
+EDITS = {"backspace", "delete", "enter", "return"}
+KEY_NAMES = {"arrowup", "arrowdown", "arrowleft", "arrowright", "escape", "esc", "return", "enter", "tab", "backspace", "delete", "space", "home", "end", "pageup", "pagedown"}  # the names the app browser knows (control.js KEYS); Playwright's own (Insert, KeyA, Digit1, Numpad5, lone Shift...) are not, so they are refused here too
+ALLOWED = ("Shift with any key (not Delete), Control or Meta with A, Z, Y, Shift+Z, the arrows, Home, End, Backspace, Delete or Enter, "
+           "Alt with the arrows")
+
+
+def refused_key(name: str) -> str | None:
+    """Why a key combination is refused, or None. An ALLOW-list, the same as the app browser's (desktop/browser/control.js): "Control+A" or "Shift+Tab" pass; anything that
+    would be a command of a browser or a Mac (copy, paste, quit, close, new tab, reload, address bar...) is refused because it is not named here."""
+    parts = ["+"] if name == "+" else [p.strip() for p in name.split("+")]
+    last = parts.pop()
+    mods = [MODIFIERS.get(p.lower()) for p in parts]
+    if None in mods:
+        return f'unknown key in "{name}"'
+    key = last.lower()
+    if not (len(last) == 1 or key in KEY_NAMES or (key[0:1] == "f" and key[1:].isdigit() and len(key) <= 3)):
+        return f'unknown key "{last}"'
+    if not mods:
+        return None
+    command = "Control" in mods or "Meta" in mods
+    alt = "Alt" in mods
+    shift = "Shift" in mods
+
+    def no(why: str) -> str:
+        return f"{name} is refused: {why}. Allowed: {ALLOWED}"
+
+    if len(key) > 1 and key[0] == "f" and key[1:].isdigit():
+        return no("a function key with a modifier is a command of the browser or the Mac")
+    if "Control" in mods and "Meta" in mods:
+        return no("Control and Meta together")
+    if command and alt:
+        return no("Alt with Control or Meta")
+    if command:
+        if shift:
+            return None if key == "z" or key in MOVES else no("it would run a command of the browser or the Mac")
+        if key in ("a", "z", "y") or key in MOVES or key in EDITS:
+            return None
+        return no("it would run a command of the browser or the Mac (copy, cut and paste would read or change the person's own clipboard)")
+    if alt:
+        return None if key in ARROWS or (shift and key in MOVES) else no("Alt works with the arrows only")
+    return no("Shift+Delete cuts to the person's clipboard") if key == "delete" else None
 
 
 class Tabs:
@@ -36,6 +83,8 @@ class Tabs:
         self.owner: dict[int, str | None] = {}  # tab -> the private run that opened it (None: the chat's own)
         self.private: dict[str, object] = {}  # run id -> its own context: no shared cookies, logins or tabs
         self.next_id = 1
+        self.dialogs: dict[int, list[dict]] = {}  # tab -> the pop-up dialogs it opened since the last answer
+        self.accept: dict[int, bool] = {}  # tab -> answer dialogs with OK (default: dismiss)
         self.script = open(PAGE_SCRIPT, encoding="utf-8").read()
 
     async def start(self) -> None:
@@ -51,6 +100,19 @@ class Tabs:
             return self.pages[int(tab)]
         except (KeyError, TypeError, ValueError) as error:
             raise ValueError(f"there is no tab {tab}; open one with action open") from error
+
+    def watch(self, tab: int, page) -> None:
+        """Answers a page's dialogs (alert, confirm, prompt, leave-this-page) at once, so the page never hangs; what they said is told to the model."""
+        self.dialogs[tab] = []
+
+        async def on_dialog(dialog) -> None:
+            self.dialogs[tab].append({"type": dialog.type, "message": dialog.message[:500]})
+            if self.accept.get(tab):
+                await dialog.accept()
+            else:
+                await dialog.dismiss()
+
+        page.on("dialog", on_dialog)
 
     async def run_script(self, page, action: str, arg: object = None) -> object:
         raw = await page.evaluate(f"({self.script})({json.dumps(action)}, {json.dumps(arg)})")
@@ -120,6 +182,7 @@ class Tabs:
             page = await context.new_page()
             tab = self.next_id
             self.next_id += 1
+            self.watch(tab, page)
             self.pages[tab] = page
             self.owner[tab] = run
             try:
@@ -139,7 +202,21 @@ class Tabs:
                 raise ValueError
         except (TypeError, ValueError):
             return {"ok": False, "error": f"there is no tab {request.get('tab')}; open one with action open"}
-        page = self.page(request.get("tab"))
+        tab = int(request.get("tab"))
+        page = self.page(tab)
+        self.accept[tab] = request.get("dialog") == "accept"
+        self.dialogs[tab] = []
+        reply = await self.on_tab(action, request, page)
+        if self.dialogs.get(tab) and reply.get("ok"):
+            reply = {**reply, "dialogs": self.dialogs[tab]}
+        if tab in self.pages:
+            self.dialogs[tab] = []
+        else:
+            self.dialogs.pop(tab, None)
+            self.accept.pop(tab, None)
+        return reply
+
+    async def on_tab(self, action: object, request: dict, page) -> dict:
         if action == "snapshot":
             return {"ok": True, **await self.run_script(page, "snapshot")}
         if action == "screenshot":
@@ -149,11 +226,22 @@ class Tabs:
             else:
                 png = await page.screenshot(type="png")
             return {"ok": True, "png": base64.b64encode(png).decode()}
-        if action == "click":
-            where = await self.run_script(page, "rect", request.get("ref"))
+        if action in ("click", "hover"):
+            if action == "click" and request.get("ref") is None and request.get("x") is not None and request.get("y") is not None:
+                where = {"x": min(max(float(request["x"]), 0), 10000), "y": min(max(float(request["y"]), 0), 10000)}  # a point on the screenshot
+            else:
+                where = await self.run_script(page, "rect", request.get("ref"))
             if where is None:
                 return {"ok": False, "error": f"there is no element {request.get('ref')} on this page: take a new snapshot"}
-            await page.mouse.click(where["x"], where["y"])
+            if action == "hover":
+                await page.mouse.move(where["x"], where["y"])
+                await asyncio.sleep(0.15)
+                if not await self.run_script(page, "hovered", request.get("ref")):
+                    return {"ok": False, "error": "The pointer did not end up over that element (the page did not see it: it may be covered by something else). Nothing happened. Take a new snapshot and try again."}
+            elif request.get("double") is True:
+                await page.mouse.dblclick(where["x"], where["y"])
+            else:
+                await page.mouse.click(where["x"], where["y"], button="right" if request.get("button") == "right" else "left")
             return {"ok": True, **await self.where(page)}
         if action == "type":
             if not await self.run_script(page, "focus", request.get("ref")):
@@ -172,6 +260,9 @@ class Tabs:
                 await where.select_option(value=option, timeout=5000)
             return {"ok": True}
         if action == "press":
+            refused = refused_key(str(request["key"]))
+            if refused:
+                return {"ok": False, "error": refused}
             await page.keyboard.press(str(request["key"]))
             return {"ok": True, **await self.where(page)}
         if action == "click_at":  # the person clicked on the page's picture in the app's side panel
@@ -184,12 +275,52 @@ class Tabs:
             await page.keyboard.type(str(request.get("text", ""))[:2000])
             return {"ok": True}
         if action == "scroll":
-            pixels = 700 if request.get("direction") != "up" else -700
-            await page.mouse.wheel(0, pixels)
-            return {"ok": True}
+            if request.get("ref") is not None:
+                if await self.run_script(page, "rect", request.get("ref")) is None:
+                    return {"ok": False, "error": f"there is no element {request.get('ref')} on this page: take a new snapshot"}
+                return {"ok": True, "scroll": await self.run_script(page, "position")}
+            amount = min(20000, abs(float(request.get("amount") or 700)))
+            to = request.get("to") if request.get("to") in ("top", "bottom") else None
+            return {"ok": True, "scroll": await self.run_script(page, "scroll", {"amount": -amount if request.get("direction") == "up" else amount, "to": to})}
         if action == "back":
             await page.go_back(timeout=NAV_TIMEOUT_MS)
             return {"ok": True, **await self.where(page)}
+        if action == "forward":
+            await page.go_forward(timeout=NAV_TIMEOUT_MS)
+            return {"ok": True, **await self.where(page)}
+        if action == "reload":
+            await page.reload(timeout=NAV_TIMEOUT_MS, wait_until="domcontentloaded")
+            return {"ok": True, **await self.where(page)}
+        if action == "goto":
+            try:
+                response = await page.goto(str(request["url"]), timeout=NAV_TIMEOUT_MS, wait_until="domcontentloaded")
+            except Exception as error:  # noqa: BLE001
+                return {"ok": False, "error": f"could not open {request['url']}: {str(error).splitlines()[0][:200]}"}
+            await self.settle(page)
+            return {"ok": True, "tab": int(request["tab"]), "url": page.url, "title": await page.title(), "status": response.status if response else None}
+        if action == "find":
+            text = str(request.get("text") or "").strip()
+            if not text:
+                return {"ok": False, "error": "browser_find needs the words to look for"}
+            return {"ok": True, **await self.run_script(page, "find", text)}
+        if action == "wait":
+            what = request.get("for") if request.get("for") in ("load", "text", "ref") else "load"
+            if what == "text" and not str(request.get("text") or "").strip():
+                return {"ok": False, "error": "waiting for text needs the text"}
+            if what == "ref" and request.get("ref") is None:
+                return {"ok": False, "error": "waiting for an element needs its number (ref)"}
+            seconds = min(MAX_WAIT_S, max(0.1, float(request.get("ms") or 5000) / 1000))
+            until = asyncio.get_running_loop().time() + seconds
+            found = False
+            while True:
+                try:
+                    found = bool(await self.run_script(page, "check", {"for": what, "text": request.get("text"), "ref": request.get("ref")}))
+                except Exception:  # noqa: BLE001  the page is changing under us: ask again
+                    found = False
+                if found or asyncio.get_running_loop().time() >= until:
+                    break
+                await asyncio.sleep(0.25)
+            return {"ok": True, "found": found, "for": what}
         if action == "eval":
             value = await page.evaluate(str(request["js"]))
             text = json.dumps(value, default=str) if not isinstance(value, str) else value

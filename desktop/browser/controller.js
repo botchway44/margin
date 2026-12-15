@@ -13,12 +13,14 @@ const { createNotifier } = require('../notify');
 const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipboard, nativeImage, nativeTheme, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const logins = require('./logins');
-const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText } = require('./host-guard');
+const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText, siteOf } = require('./host-guard');
 const { chatFor, createDownloads } = require('./downloads');
+const { MAX_DIALOGS, answerDialogs, attachFile, endDialogGuard, parseKey, privateCopy, sendKey, sweepCopies, waitMs } = require('./control');
 const { createAsk, createAskScript, createPickScript, pictureCssSize, tabIdentity, wholePageClip } = require('./ask');
 const dns = require('node:dns').promises;
 const fs = require('node:fs');
 const net = require('node:net');
+const os = require('node:os');
 const path = require('node:path');
 
 const { isPackagedApp, resourceRoot } = require('../lib');
@@ -183,6 +185,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	const ask = createAsk({ active: () => (active && tabs.get(active) ? { hidden: tabs.get(active).hidden, wc: tabs.get(active).view.webContents } : null), capture, onShortcut: onAskShortcut, onWords: onAskWords, pick: createPickScript(PICK_LAYER), script: askScript });
 	let paused = false; // the person has taken over: the model's actions are refused
 	let lastPopup = 0;
+	const quietMenu = new WeakMap(); // a page (webContents) -> until when the system's right-click menu stays down because the model right-clicked
 
 	const ses = () => (sessionFor ? sessionFor() : session.fromPartition(PARTITION)); // sessionFor: a test's fake store
 	let guarded = null; // a promise: the guard is ready when it resolves
@@ -529,12 +532,15 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			lastPopup = Date.now();
 			const opener = tabs.get(id)?.driving ?? null; // a page an agent action opened is that action's too
 
-			canReach(url).then((ok) => ok && openUrl(url, { background: true, driving: opener }).catch(() => {}));
+			const opened = Promise.resolve(canReach(url)).then((ok) => (ok ? openUrl(url, { background: true, driving: opener }) : null)).catch(() => null);
+
+			opener?.popups?.push(opened); // the call that caused it says the new tab's name in its answer (run)
 
 			return { action: 'deny' };
 		});
 		// the system's own right-click menu, with the page's own actions in it
 		wc.on('context-menu', async (_event, params) => {
+			if ((quietMenu.get(wc) ?? 0) > Date.now()) return; // the model's own right-click: the page's own menu runs, the system's does not pop up over the person's screen
 			const clear = params.selectionText && !hidden ? await ask.clearToRead(wc) : false; // ONE password probe for the Ask and the Pin items
 			const asked = clear ? await ask.menuWords(wc, params, clear) : null; // the browser's own copy of the selection, never on a password page
 
@@ -567,8 +573,17 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			add({ label: 'Inspect Element', click: () => wc.inspectElement(params.x, params.y) });
 			menu.popup({ window: win });
 		});
+		// a tab that moves to another site: the dialogs that follow are not those of the page the model was driving
+		let lastSite = null;
+
+		wc.on('did-navigate', (_event, address) => {
+			const site = siteOf(address);
+
+			if (lastSite !== null && site !== lastSite) endDialogGuard(wc);
+			lastSite = site;
+		});
 		for (const event of ['page-title-updated', 'did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading']) wc.on(event, push);
-		tabs.set(id, { id, view, hidden, driving }); // `driving`: { chat, run } while an agent action of that chat is acting on this tab (browser/downloads.js, chatFor)
+		tabs.set(id, { id, view, hidden, driving, late: [], lateMore: 0 }); // `driving`: { chat, run } while an agent action of that chat is acting on this tab (browser/downloads.js, chatFor)
 		if (hidden) {
 			stageWindow().contentView.addChildView(view);
 			view.setBounds({ x: 0, y: 0, ...STAGE });
@@ -592,6 +607,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (!tab) return;
 		for (const w of [win, parent()]) if (w && !w.isDestroyed() && w.contentView.children.includes(tab.view)) w.contentView.removeChildView(tab.view);
 		if (tab.hidden) releaseStage(tab.view);
+		endDialogGuard(tab.view.webContents);
 		tab.view.webContents.close();
 		tabs.delete(id);
 		if (active === id) {
@@ -665,32 +681,36 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (paused) throw new Error('The person took over the browser: nothing more was done.');
 	}
 
-	function click(wc, x, y, check) {
+	function click(wc, x, y, check, { button = 'left', double = false } = {}) {
 		live();
 		if (check) check(); // the tab may have moved to another site since the call began
 		wc.focus();
 		const at = { x: Math.round(x), y: Math.round(y) };
+		const press = (clickCount) => {
+			wc.sendInputEvent({ type: 'mouseDown', ...at, button, clickCount });
+			wc.sendInputEvent({ type: 'mouseUp', ...at, button, clickCount });
+		};
 
+		if (button === 'right') quietMenu.set(wc, Date.now() + 1500);
 		wc.sendInputEvent({ type: 'mouseMove', ...at });
-		wc.sendInputEvent({ type: 'mouseDown', ...at, button: 'left', clickCount: 1 });
-		wc.sendInputEvent({ type: 'mouseUp', ...at, button: 'left', clickCount: 1 });
+		press(1);
+		if (double) press(2);
 	}
 
-	// The names the model uses -> the key names Electron's sendInputEvent takes
-	const KEYS = { arrowup: 'Up', arrowdown: 'Down', arrowleft: 'Left', arrowright: 'Right', escape: 'Esc', esc: 'Esc', return: 'Enter', enter: 'Enter', tab: 'Tab', backspace: 'Backspace', delete: 'Delete', space: 'Space', home: 'Home', end: 'End', pageup: 'PageUp', pagedown: 'PageDown' };
+	/** The pointer moves onto a point and nothing is pressed (menus that open on hover). */
+	function hover(wc, x, y, check) {
+		live();
+		if (check) check();
+		wc.focus();
+		// two moves, the first just off the point: a page that has had no pointer yet only sees "entered" on the second
+		wc.sendInputEvent({ type: 'mouseMove', x: Math.max(0, Math.round(x) - 3), y: Math.max(0, Math.round(y) - 3) });
+		wc.sendInputEvent({ type: 'mouseMove', x: Math.round(x), y: Math.round(y) });
+	}
 
 	function key(wc, name, check) {
 		live();
 		if (check) check();
-		const lower = String(name).toLowerCase();
-		const code = KEYS[lower] ?? (name.length === 1 ? name : /^f\d{1,2}$/i.test(name) ? name.toUpperCase() : null);
-
-		if (!code) throw new Error(`unknown key "${name}"`);
-		wc.sendInputEvent({ type: 'keyDown', keyCode: code });
-		if (code === 'Enter') wc.sendInputEvent({ type: 'char', keyCode: '\r' });
-		else if (code === 'Space') wc.sendInputEvent({ type: 'char', keyCode: ' ' });
-		else if (code.length === 1) wc.sendInputEvent({ type: 'char', keyCode: code });
-		wc.sendInputEvent({ type: 'keyUp', keyCode: code });
+		sendKey(wc, parseKey(name)); // a key or an allowed combination such as "Control+A" (parseKey is an allow-list: everything else is refused there)
 	}
 
 	const notifier = createNotifier({ Notification, app, parent, onLog });
@@ -716,8 +736,10 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 	/** The whole page as one picture (Chromium's own capture beyond the viewport), `clip` being its capped size (wholePageClip). Null when it cannot be done (DevTools has the page). */
 	async function wholePage(wc, clip) {
+		const ours = !wc.debugger.isAttached(); // the model's dialog answering may hold it for a moment: use it, never take it over
+
 		try {
-			wc.debugger.attach('1.3');
+			if (ours) wc.debugger.attach('1.3');
 		} catch {
 			return null;
 		}
@@ -730,7 +752,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		} catch {
 			return null;
 		} finally {
-			try { wc.debugger.detach(); } catch { /* already gone */ }
+			if (ours) try { wc.debugger.detach(); } catch { /* already gone */ }
 		}
 	}
 
@@ -837,13 +859,13 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	const chatOf = (args) => (typeof args.chat === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(args.chat) ? args.chat : null);
 
 	// what a chat's model is told about downloads: only for a call it made (`report`), and a click is given a moment to start one
-	const QUIET = new Set(['logins', 'signout', 'signout-all', 'dock', 'undock', 'markupCapture', 'marksContext', 'markupRelease', 'freezeFrame', 'askSelection', 'openChat', 'tabs', 'show-tab', 'snapshot', 'screenshot', 'scroll', 'close']);
+	const QUIET = new Set(['logins', 'signout', 'signout-all', 'dock', 'undock', 'markupCapture', 'marksContext', 'markupRelease', 'freezeFrame', 'askSelection', 'openChat', 'tabs', 'show-tab', 'snapshot', 'screenshot', 'scroll', 'close', 'show', 'find', 'wait', 'hover']);
 	const DOWNLOAD_WAIT_MS = Number(process.env.LLAMA_BROWSER_DOWNLOAD_WAIT_MS) || 20_000; // (the env override is for the test)
 
 	async function run(action, args = {}) {
 		let timer;
 		const startedAt = Date.now();
-		const run_ = args.report === true && chatOf(args) ? { chat: chatOf(args), id: ++runs } : null; // an agent call: its chat, for the downloads it causes
+		const run_ = args.report === true && chatOf(args) ? { chat: chatOf(args), id: ++runs, popups: [] } : null; // an agent call: its chat, for the downloads it causes, and the tabs a page opens (popups)
 		const limit = new Promise((resolve) => {
 			timer = setTimeout(() => {
 				const wc = tabs.get(Number(args.tab))?.view.webContents;
@@ -865,6 +887,18 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		}
 		const chat = chatOf(args);
 
+		// a page that opened a new tab during the call: the answer names it (it opened behind the one in front)
+		if (run_?.popups.length && result.ok) {
+			let late;
+			const popped = await Promise.race([Promise.all(run_.popups), new Promise((resolve) => { late = setTimeout(() => resolve([]), 5000); })]);
+
+			clearTimeout(late);
+			// only a tab on the approved site is described; one on another site is named and nothing more (its address and title are another site's, not what was approved)
+			const approved = args.expectHost;
+			const opened = popped.filter(Boolean).map((o) => (typeof approved === 'string' && movedAway(o.url, approved) ? { tab: o.tab, elsewhere: true } : { tab: o.tab, url: o.url, title: o.title }));
+
+			if (opened.length) result = { ...result, opened };
+		}
 		try {
 			if (!downloads || !chat || args.report !== true) return result;
 			const told = QUIET.has(action) ? downloads.take(chat) : await downloads.settle(chat, startedAt, { maxMs: DOWNLOAD_WAIT_MS });
@@ -875,7 +909,265 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		}
 	}
 
-	const TAB_ACTIONS = new Set(['snapshot', 'screenshot', 'click', 'type', 'select', 'press', 'scroll', 'back', 'eval', 'close']);
+	const TAB_ACTIONS = new Set(['snapshot', 'screenshot', 'click', 'type', 'select', 'press', 'scroll', 'back', 'eval', 'close', 'show', 'goto', 'forward', 'reload', 'wait', 'find', 'hover', 'upload']);
+	// the calls during which a page may open a pop-up dialog (alert, confirm, prompt, leave-this-page): answered so the page does not hang
+	const DIALOG_ACTIONS = new Set(['click', 'type', 'press', 'eval', 'back', 'forward', 'reload', 'wait']);
+	// A dialog can open a moment after the call that caused it has answered (a slow page, a timer). The listener stays on this long after each call, still dismissing, and the
+	// dialog is told in the NEXT answer for that tab (`late`). After that the debugger is let go: a dialog the page opens much later is the person's own.
+	const lingerEnv = process.env.LLAMA_BROWSER_DIALOG_LINGER_MS;
+	const DIALOG_LINGER_MS = lingerEnv !== undefined && lingerEnv !== '' && Number.isFinite(Number(lingerEnv)) && Number(lingerEnv) >= 0 ? Number(lingerEnv) : 15_000; // (the env override is for the test; 0 turns the linger off)
+	const dialogsFor = (wc, id, answer) => answerDialogs(wc, answer, {
+		linger: DIALOG_LINGER_MS,
+		onLate: (d) => {
+			const t = tabs.get(id);
+
+			if (!t) return;
+			if (t.late.length < MAX_DIALOGS) t.late.push(d); // a page that alerts in a loop must not grow this without end: the rest is only counted
+			else t.lateMore += 1;
+		}
+	});
+	const lateDialogs = (id) => {
+		const t = tabs.get(id);
+
+		if (!t) return [];
+		const told = t.late.splice(0).map((d) => ({ ...d, late: true }));
+
+		if (t.lateMore) told.push({ late: true, message: `${t.lateMore} more dialogs opened later and were answered the same way`, type: 'more' });
+		t.lateMore = 0;
+
+		return told;
+	};
+	const UPLOAD_COPIES = path.join(os.tmpdir(), `margin-uploads-${process.pid}`); // private copies of the files handed to pages (control.js privateCopy), swept after ten minutes and when the browser is disposed
+	const PICK_BLOCKED = new Set(['click', 'hover', 'press']); // the person's Pick mode takes the mouse and Escape from the page: the model's must not become, or end, a pick
+
+	/**
+	 * browser_go: the tab loads a new address. Like an open, a redirect to a site other than the approved one closes the tab and hands back nothing of it. A page that asks "leave this page?"
+	 * (unsaved work) is answered "stay" always, never "leave": the address does not change, the tab is NOT closed, and the answer says so.
+	 */
+	async function goto(wc, args, agent) {
+		const url = String(args.url ?? '');
+		const id = Number(args.tab);
+
+		if (!(await canReach(url))) return { ok: false, error: `blocked: ${url} is not a public web address (localhost, the local network and file: are not allowed here)` };
+		await guardSession();
+		if (agent) tabs.get(id).driving = agent;
+		const answering = await dialogsFor(wc, id, 'dismiss'); // a page that asks "leave this page?" is answered: stay
+		const earlier = lateDialogs(id);
+		const before = wc.getURL();
+		let status = null;
+		let timer;
+		const onNavigate = (_event, _url, code) => (status = code);
+
+		wc.once('did-navigate', onNavigate);
+		try {
+			await Promise.race([wc.loadURL(url), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), 30_000); })]);
+		} catch (error) {
+			// a page that answered "stay" to "leave this page?" makes the load fail (ERR_FAILED or ERR_ABORTED): that is the page staying, not an address that cannot be opened
+			const stayedPut = wc.getURL() === before && answering.stop().some((d) => d.type === 'beforeunload');
+
+			if (!String(error.message).includes('ERR_ABORTED') && !stayedPut) {
+				answering.stop();
+				wc.off('did-navigate', onNavigate);
+
+				return { ok: false, error: `could not open ${url}: ${String(error.message).split('\n')[0].slice(0, 200)}` };
+			}
+		} finally {
+			clearTimeout(timer);
+		}
+		wc.off('did-navigate', onNavigate);
+		await settle(wc);
+		const seen = answering.stop();
+		let asked = false;
+
+		try { asked = new URL(url).href !== before; } catch { /* not an address: the load already failed */ }
+		// the address did not change: the page stayed (a "leave this page?" answered stay, or the load was cancelled). Nothing moved, so nothing is closed.
+		if (wc.getURL() === before && asked) {
+			const why = seen.some((d) => d.type === 'beforeunload') ? 'The page asked to stay ("Leave this page?": it may have unsaved changes), so it was not left.' : 'The address did not change (the load was cancelled).';
+
+			return { ok: false, error: `${why} Nothing changed and the tab was not closed.`, ...(seen.length + earlier.length ? { dialogs: [...earlier, ...seen] } : {}) };
+		}
+		const reply = guardOpen({ tab: id, url: wc.getURL(), title: wc.getTitle(), status }, args.expectHost, closeTab);
+		const all = [...earlier, ...seen];
+
+		return all.length || answering.failed ? { ...reply, ...(answering.failed ? { dialogsNotWatched: true } : {}), ...(all.length ? { dialogs: all } : {}) } : reply;
+	}
+
+	/** One of the model's actions on a tab, once the checks (not taken over, still on the approved site) have passed. */
+	async function tabStep(action, wc, args, { check, stayed, afterAct }) {
+		if (PICK_BLOCKED.has(action) && ask.picking()) return { ok: false, error: 'The person is picking sections of the page right now. Wait until they are done, then try again.' };
+		if (action === 'snapshot') return stayed({ ok: true, ...(await script(wc, 'snapshot')) });
+		if (action === 'screenshot') {
+			const image = await wc.capturePage();
+
+			return stayed({ ok: true, png: image.toPNG().toString('base64') });
+		}
+		if (action === 'click') {
+			const point = Number.isFinite(Number(args.x)) && Number.isFinite(Number(args.y)) && args.ref === undefined; // a point on the screenshot (CSS pixels from the top left of the page on show)
+			const at = point ? { x: Math.max(0, Math.min(10_000, Number(args.x))), y: Math.max(0, Math.min(10_000, Number(args.y))) } : await script(wc, 'rect', args.ref);
+
+			if (!at) return gone(args.ref);
+			const right = args.button === 'right';
+
+			click(wc, at.x, at.y, check, { button: right ? 'right' : 'left', double: args.double === true });
+			if (right) {
+				await new Promise((r) => setTimeout(r, 250)); // the page's own menu event has come by now: the system menu may show again for the person's own right-click
+				quietMenu.delete(wc);
+			}
+
+			return afterAct(await where(wc));
+		}
+		if (action === 'hover') {
+			// a page that is not on show gets no pointer from Chromium (hover states do not change), so say so instead of pretending
+			if (Number(args.tab) !== active) return { ok: false, error: 'Hover works on the tab in front of the person only: call browser_show for this tab first.' };
+			if (!(await script(wc, 'visible'))) return { ok: false, error: 'The page is hidden (its window is covered or not on screen), so a pointer cannot reach it. Nothing happened. Bring the browser to the front (browser_show) and try again.' };
+			const at = await script(wc, 'rect', args.ref);
+
+			if (!at) return gone(args.ref);
+			let over = false;
+
+			// the move is only believed when the page says the element is under the pointer now (one more try, a frame later)
+			for (let attempt = 0; attempt < 2 && !over; attempt++) {
+				hover(wc, at.x, at.y, check);
+				await new Promise((r) => setTimeout(r, 150 + attempt * 200));
+				over = await script(wc, 'hovered', args.ref).catch(() => false);
+			}
+			if (!over) return { ok: false, error: 'The pointer did not end up over that element (the page did not see it: it may be covered by something else, or not drawn). Nothing happened. Take a new snapshot and try again.' };
+
+			return afterAct(await where(wc));
+		}
+		if (action === 'show') {
+			if (tabs.get(Number(args.tab))?.hidden) return { ok: false, error: 'that tab belongs to a scheduled job: it is never shown' };
+			onWantPanel();
+			showTab(Number(args.tab));
+
+			return stayed({ ok: true, tab: Number(args.tab), url: wc.getURL(), title: wc.getTitle() });
+		}
+		if (action === 'forward') {
+			if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
+
+			return afterAct(await where(wc));
+		}
+		if (action === 'reload') {
+			wc.reload();
+
+			return afterAct(await where(wc));
+		}
+		if (action === 'find') {
+			const text = String(args.text ?? '').trim();
+
+			if (!text) return { ok: false, error: 'browser_find needs the words to look for' };
+
+			return stayed({ ok: true, ...(await script(wc, 'find', text)) });
+		}
+		if (action === 'wait') {
+			const what = ['load', 'text', 'ref'].includes(args.for) ? args.for : 'load';
+
+			if (what === 'text' && !String(args.text ?? '').trim()) return { ok: false, error: 'waiting for text needs the text' };
+			if (what === 'ref' && !Number.isFinite(Number(args.ref))) return { ok: false, error: 'waiting for an element needs its number (ref)' };
+			const until = Date.now() + waitMs(args.ms);
+			let found = false;
+
+			for (;;) {
+				live(); // the person may take over while this waits: it stops at once
+				found = await script(wc, 'check', { for: what, text: args.text, ref: args.ref }).catch(() => false);
+				if (what === 'load' && wc.isLoading()) found = false;
+				if (found || Date.now() >= until) break;
+				await new Promise((r) => setTimeout(r, 250));
+			}
+
+			return stayed({ ok: true, found, for: what });
+		}
+		if (action === 'upload') {
+			const file = args.resolved;
+
+			if (!file || typeof file.path !== 'string') return { ok: false, error: 'no file was given: the store has to find it first' };
+			const info = await script(wc, 'info', args.ref);
+
+			if (!info) return gone(args.ref);
+			if (info.tag !== 'input' || info.type !== 'file' || info.disabled) return { ok: false, error: `element ${args.ref} is not a file box you can use: take a new snapshot and pick an "input:file"` };
+			const stat = (() => { try { return { link: fs.lstatSync(file.path), real: fs.realpathSync.native(file.path) }; } catch { return null; } })();
+
+			// the store found a plain file inside the chat's folder: it must still be exactly that one (a link put there since is refused)
+			if (!stat || stat.link.isSymbolicLink() || !stat.link.isFile() || stat.real !== file.path || stat.link.ino !== file.ino || stat.link.size !== file.size) return { ok: false, error: 'that file changed since it was checked: nothing was attached' };
+			const copy = privateCopy(file, UPLOAD_COPIES); // the page gets a private read-only copy made from the file opened without following links, never the original
+
+			live();
+			check();
+			await attachFile(wc, args.ref, copy);
+
+			return afterAct(await where(wc));
+		}
+		if (action === 'type') {
+			if (args.noPassword === true) { // a scheduled job never types a password: logging in is the person's job
+				const at = await script(wc, 'rect', args.ref);
+
+				if (at && at.type === 'password') return { ok: false, error: 'a password field: never type a password. Use hand_over with needs="input" and ask the person to log in.' };
+			}
+			if (!(await script(wc, 'focus', args.ref))) return gone(args.ref);
+			live();
+			check();
+			wc.focus();
+			await wc.insertText(String(args.text ?? '')); // focus() selected what was there, so this replaces it
+			if (args.submit === true) key(wc, 'Enter', check);
+
+			return afterAct(await where(wc));
+		}
+		if (action === 'select') {
+			const done = await wc.executeJavaScript(`(function(n, wanted){
+				var el = document.querySelector('[data-agent-ref="' + n + '"]');
+				if (!el || el.tagName !== 'SELECT') return false;
+				for (var i = 0; i < el.options.length; i++) {
+					if (el.options[i].text.trim() === wanted || el.options[i].value === wanted) {
+						el.selectedIndex = i;
+						el.dispatchEvent(new Event('input', { bubbles: true }));
+						el.dispatchEvent(new Event('change', { bubbles: true }));
+						return true;
+					}
+				}
+				return false;
+			})(${Number(args.ref) || 0}, ${JSON.stringify(String(args.option ?? ''))})`);
+
+			return done ? { ok: true } : { ok: false, error: `could not choose "${args.option}" in element ${args.ref}: is it a select with that option?` };
+		}
+		if (action === 'press') {
+			key(wc, String(args.key), check);
+
+			return afterAct(await where(wc));
+		}
+		if (action === 'scroll') {
+			let scroll;
+
+			if (args.ref !== undefined && args.ref !== null) {
+				if (!(await script(wc, 'rect', args.ref))) return gone(args.ref); // brings the element into view
+				scroll = await script(wc, 'position');
+			} else {
+				const amount = Math.min(20_000, Math.abs(Number(args.amount)) || 700);
+
+				scroll = await script(wc, 'scroll', { amount: args.direction === 'up' ? -amount : amount, to: args.to === 'top' || args.to === 'bottom' ? args.to : null });
+			}
+
+			return stayed({ ok: true, scroll });
+		}
+		if (action === 'back') {
+			if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+
+			return afterAct(await where(wc));
+		}
+		if (action === 'eval') {
+			check(); // like an input event: not on another site now, and not in the middle of loading a page
+			const value = await wc.executeJavaScript(String(args.js));
+			const text = typeof value === 'string' ? value : JSON.stringify(value) ?? 'undefined';
+
+			return stayed({ ok: true, result: text.slice(0, MAX_EVAL_CHARS) });
+		}
+		if (action === 'close') {
+			closeTab(Number(args.tab));
+
+			return { ok: true };
+		}
+
+		return { ok: false, error: `unknown action ${action}` };
+	}
 
 	async function act(action, args, agent = null) {
 		// the page sends the chat that is open with what the person does (and `openChat` when it changes, null for a new chat): a download the person starts belongs to it
@@ -973,6 +1265,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			if (!TAB_ACTIONS.has(action)) return { ok: false, error: `unknown action ${action}` };
 			const wc = tab(args.tab);
 
+			// "go to": the tab leaves its page for an address the person approved. The approved site is the NEW address, so the page it is on now is not held against it
+			if (action === 'goto') return goto(wc, args, agent);
+
 			// a call approved for one site never acts on another: the tab may have moved since the card was shown
 			if (action !== 'close' && movedAway(wc.getURL(), args.expectHost)) return { ok: false, error: movedText(wc.getURL(), args.expectHost) };
 
@@ -983,81 +1278,28 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			const stayed = (value) => guardRead(wc, args.expectHost, () => settle(wc), value);
 			const afterAct = (here) => guardAct(here, args.expectHost);
 
-			if (action === 'snapshot') return stayed({ ok: true, ...(await script(wc, 'snapshot')) });
-			if (action === 'screenshot') {
-				const image = await wc.capturePage();
+			const step = { check, stayed, afterAct };
 
-				return stayed({ ok: true, png: image.toPNG().toString('base64') });
+			if (!DIALOG_ACTIONS.has(action)) {
+				const result = await tabStep(action, wc, args, step);
+				const told = lateDialogs(Number(args.tab));
+
+				return told.length ? { ...result, dialogs: told } : result;
 			}
-			if (action === 'click') {
-				const at = await script(wc, 'rect', args.ref);
+			const answering = await dialogsFor(wc, Number(args.tab), args.dialog === 'accept' ? 'accept' : 'dismiss');
+			const earlier = lateDialogs(Number(args.tab)); // dialogs that opened after an earlier call had answered: told now
+			let reply;
+			let seen = [];
 
-				if (!at) return gone(args.ref);
-				click(wc, at.x, at.y, check);
-
-				return afterAct(await where(wc));
+			try {
+				reply = await tabStep(action, wc, args, step);
+			} finally {
+				seen = answering.stop();
 			}
-			if (action === 'type') {
-				if (args.noPassword === true) { // a scheduled job never types a password: logging in is the person's job
-					const at = await script(wc, 'rect', args.ref);
+			const all = [...earlier, ...seen];
+			const note = answering.failed ? { dialogsNotWatched: true } : {};
 
-					if (at && at.type === 'password') return { ok: false, error: 'a password field: never type a password. Use hand_over with needs="input" and ask the person to log in.' };
-				}
-				if (!(await script(wc, 'focus', args.ref))) return gone(args.ref);
-				live();
-				check();
-				wc.focus();
-				await wc.insertText(String(args.text ?? '')); // focus() selected what was there, so this replaces it
-				if (args.submit === true) key(wc, 'Enter', check);
-
-				return afterAct(await where(wc));
-			}
-			if (action === 'select') {
-				const done = await wc.executeJavaScript(`(function(n, wanted){
-					var el = document.querySelector('[data-agent-ref="' + n + '"]');
-					if (!el || el.tagName !== 'SELECT') return false;
-					for (var i = 0; i < el.options.length; i++) {
-						if (el.options[i].text.trim() === wanted || el.options[i].value === wanted) {
-							el.selectedIndex = i;
-							el.dispatchEvent(new Event('input', { bubbles: true }));
-							el.dispatchEvent(new Event('change', { bubbles: true }));
-							return true;
-						}
-					}
-					return false;
-				})(${Number(args.ref) || 0}, ${JSON.stringify(String(args.option ?? ''))})`);
-
-				return done ? { ok: true } : { ok: false, error: `could not choose "${args.option}" in element ${args.ref}: is it a select with that option?` };
-			}
-			if (action === 'press') {
-				key(wc, String(args.key), check);
-
-				return afterAct(await where(wc));
-			}
-			if (action === 'scroll') {
-				await wc.executeJavaScript(`window.scrollBy(0, ${args.direction === 'up' ? -700 : 700})`);
-
-				return { ok: true };
-			}
-			if (action === 'back') {
-				if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
-
-				return afterAct(await where(wc));
-			}
-			if (action === 'eval') {
-				check(); // like an input event: not on another site now, and not in the middle of loading a page
-				const value = await wc.executeJavaScript(String(args.js));
-				const text = typeof value === 'string' ? value : JSON.stringify(value) ?? 'undefined';
-
-				return stayed({ ok: true, result: text.slice(0, MAX_EVAL_CHARS) });
-			}
-			if (action === 'close') {
-				closeTab(Number(args.tab));
-
-				return { ok: true };
-			}
-
-			return { ok: false, error: `unknown action ${action}` };
+			return all.length || answering.failed ? { ...reply, ...note, ...(all.length ? { dialogs: all } : {}) } : reply;
 		} catch (error) {
 			return { ok: false, error: String(error.message || error).split('\n')[0].slice(0, 300) };
 		}
@@ -1090,6 +1332,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		reload: () => active && tabs.get(active).view.webContents.reload(),
 		setPaused: (value) => {
 			paused = value === true;
+			if (paused) for (const t of tabs.values()) if (!t.view.webContents.isDestroyed()) endDialogGuard(t.view.webContents); // from now on a dialog is the person's: it is not answered, and the model is not told of it
 			push();
 		},
 		state
@@ -1122,7 +1365,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		stopWatchingDock();
 		if (proxy) proxy.kill();
 		proxy = null;
+		for (const t of tabs.values()) if (!t.view.webContents.isDestroyed()) endDialogGuard(t.view.webContents);
 		if (stage && !stage.isDestroyed()) stage.destroy();
+		try { fs.rmSync(UPLOAD_COPIES, { force: true, recursive: true }); } catch { /* none made */ }
 	}
 
 	return { run, bar: bar_, menu, needPerson, state, dispose, isBar: (sender) => Boolean(bar && !bar.webContents.isDestroyed() && sender === bar.webContents), isOpen: () => Boolean(win && !win.isDestroyed()), close: () => win && !win.isDestroyed() && win.close() };

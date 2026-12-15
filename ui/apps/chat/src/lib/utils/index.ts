@@ -414,7 +414,7 @@ export {
 	formatRunResult,
 	shorten
 } from './sandbox-machine-tool';
-export { buildBrowserToolDefinitions } from './browser-tool';
+export { buildBrowserToolDefinitions } from './browser-tool-definitions';
 export { buildComputerToolDefinitions } from './computer-tool';
 export { buildScheduleToolDefinitions } from './schedule-tool';
 export { buildTaskToolDefinitions } from './task-tool';

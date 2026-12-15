@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from .base import ConnectorError
+from .base import ConnectorError, tool_definition
 from .web import BROWSER_NOTE, BrowserConnector
 
+UPLOAD = tool_definition("browser_upload", "Attach a file of the chat's work folder to a file box of a page in the app browser. Chat only: a job cannot ask the person.",
+                         {"tab": {"type": "string"}, "ref": {"type": "integer"}, "file": {"type": "string"}}, ["tab", "ref", "file"])
 PROMPT = """This job uses the person's signed-in browser: pages you open there are already logged in as them (their mail, accounts and so on), so you can act as them. Be careful and do only what the job asks. If a page asks you to log in, do NOT type a password: call hand_over with needs="input" and say "Log in to <site> in Margin's browser, then I'll try again", then finish. You have at most 4 tabs."""
 
 
@@ -15,13 +17,17 @@ class SignedInBrowser(BrowserConnector):
     read_only = False  # it can click and type as the person
     tag = "signedIn"  # the name in approvals signed before connectors existed
     legacy_keys = ("signedIn",)
-    permission_reads = ("browser_snapshot",)  # reading a page as the person is its own level: acting is a separate setting, and is not covered by it
-    permission_own = ("browser_eval",)  # running code as the person is its own level: Acting as you being Always allow never covers it
+    permission_reads = ("browser_snapshot", "browser_screenshot")  # reading a page as the person is its own level: acting is a separate setting, and is not covered by it
+    permission_own = ("browser_eval", "browser_upload")  # running code, and sending a file, as the person are their own levels: Acting as you being Always allow never covers them
+    chat_only = ("browser_upload",)  # a file leaves the computer only in a chat, where the person can be asked (the other tools of C-389 are chat-only too, and are not listed here: a job never offers them)
     permission_everything = True  # the one switch for reading, acting and running code together; Blocked at any level still wins
     strict_default = True  # nothing is allowed without asking until the person says so
     scope_key = "run"  # the desktop app keeps tabs per run
     timed = True
     keywords = ()
+
+    def tools(self) -> list[dict]:
+        return [*super().tools(), UPLOAD]  # listed so its level can be saved (permissions_routes.put); a job is never offered it (chat_only)
 
     def legacy(self, fields: dict) -> tuple[bool, dict | None]:
         value = fields.get("signedIn")

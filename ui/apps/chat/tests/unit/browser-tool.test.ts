@@ -1,4 +1,5 @@
-import { buildBrowserToolDefinitions, BROWSER_TOOLS } from '#lib/utils/browser-tool.ts';
+import { BROWSER_TOOLS } from '#lib/utils/browser-tool.ts';
+import { buildBrowserToolDefinitions } from '#lib/utils/browser-tool-definitions.ts';
 import { formatBrowserReply, parseTab, tabName, toRequest, UNTRUSTED_NOTE } from '#lib/utils/browser-tool.ts';
 import { describe, expect, it } from 'vitest';
 

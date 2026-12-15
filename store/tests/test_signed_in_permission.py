@@ -165,7 +165,9 @@ def test_reading_and_acting_are_separate_levels(served):
     assert perms.setting(SRC, "browser_snapshot", "no") == ALLOW
     for acting in ("browser_open", "browser_click", "browser_type", "browser_eval", "browser_close"):
         assert perms.setting(SRC, acting, "no") == ASK  # a reading "Always allow" never covers opening, clicking or running code
-    assert perms.setting(SRC, "browser_screenshot", "no") == ASK  # the store does not list it: asks until the chat says it is a read
+    assert perms.setting(SRC, "browser_screenshot", "no") == ALLOW  # a screenshot is a read, like the chat treats it (it is declared in permission_reads, listed or not)
+    send("PUT", PATH, {"groups": {"reads": BLOCKED}})
+    assert perms.setting(SRC, "browser_screenshot", "no") == BLOCKED and perms.setting(SRC, "browser_snapshot", "no") == BLOCKED  # and Blocked reading blocks it too
 
 
 def test_declaring_reads_never_changes_a_tools_own_label_or_a_jobs_signature(tmp_path):
