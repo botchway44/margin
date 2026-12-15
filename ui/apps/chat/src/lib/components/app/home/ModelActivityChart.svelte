@@ -39,6 +39,12 @@
 
 	let { big = false }: Props = $props();
 
+	/** one look for the controls row's buttons: 44 px tall on touch widths */
+	const CHIP = 'flex min-h-11 items-center gap-1.5 border border-border px-3 text-caption text-muted-foreground lg:min-h-8';
+	const SERIES = [
+		{ color: '#3b6fd8', key: 'write', label: 'Writing' },
+		{ color: '#9ca3af', key: 'read', label: 'Reading the chat' }
+	] as const;
 	const WINDOWS = [
 		{ label: '1m', secs: 60 },
 		{ label: '10m', secs: 600 },
@@ -46,6 +52,8 @@
 		{ label: '24h', secs: 86400 }
 	];
 
+	/** the series toggles of the big view (the small chart's own legend is drawn by the chart); a hidden one is sent empty */
+	let shown = $state({ read: true, write: true });
 	let span = $state(untrack(() => (big ? 600 : 60)));
 	let points = $state<Point[]>([]);
 	let gaps = $state<Gap[]>([]);
@@ -108,6 +116,21 @@
 		return day ? { end: shownEnd || rangeSpan(day).end, start: rangeSpan(day).start } : { end: nowSecs, start: nowSecs - span };
 	});
 
+	/** a series chip: while the wait chart is on it goes back to the speed lines, else it shows or hides its line (never both hidden) */
+	function toggleSeries(key: 'read' | 'write') {
+		if (showWait) {
+			showWait = false;
+
+			return;
+		}
+
+		const other = key === 'read' ? 'write' : 'read';
+
+		if (shown[key] && !shown[other]) return;
+
+		shown[key] = !shown[key];
+	}
+
 	let ticks = 0;
 
 	onMount(() => {
@@ -164,85 +187,110 @@
 	}
 </script>
 
-<div class="flex flex-col {big ? 'gap-6' : 'gap-2'}" data-testid="model-activity">
-	<!-- the controls (big view): the dates, what the model is doing now, and the wait chart switch, each on its own line -->
-	<div class={big ? 'flex flex-col gap-3' : 'contents'} data-testid="model-activity-controls">
-	{#if big}<ActivityRangePicker onpick={pickRange} range={day} />{/if}
+<div class="flex flex-col {big ? 'gap-8' : 'gap-2'}" data-testid="model-activity">
+	<!-- big view, top to bottom, one left edge: ONE controls row (dates, range, series, wait switch), then the live status, then the chart -->
+	<div class={big ? 'flex flex-col gap-4' : 'contents'} data-testid="model-activity-controls">
+		{#if big}
+			<div class="flex flex-wrap items-start gap-2" data-testid="model-activity-controls-row">
+				<ActivityRangePicker onpick={pickRange} range={day} />
 
-	<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-muted-foreground {big ? 'text-body' : 'text-caption'}" data-testid="model-activity-status">
-		<span class="flex items-center gap-1.5">
-			{#if day}
-				<!-- the days are named once, on the picker's button above -->
-				<span class="tabular-nums" data-testid="model-activity-recorded">{answered && !problem ? `Recorded ${recorded}% of the time` : ''}</span>
-			{:else if failing}
-				<StatusDot state={modelDot('failing')} />{FAILING_WORDS}
-			{:else}
-				<span class="relative flex {big ? 'size-2.5' : 'size-2'}">
-					{#if busy}<span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60"></span>{/if}
+				{#if !day}
+					<div aria-label="Time range" class="flex gap-1" data-testid="model-activity-windows" role="group">
+						{#each WINDOWS as w (w.secs)}
+							<button aria-pressed={span === w.secs} class="{CHIP} rounded-md {span === w.secs ? 'bg-muted text-foreground' : ''}" data-testid="model-activity-window" onclick={() => { span = w.secs; void load(); }} type="button">{w.label}</button>
+						{/each}
+					</div>
 
-					<span class="relative inline-flex size-2 rounded-full {reachable ? (busy ? 'bg-primary' : 'bg-muted-foreground/50') : 'bg-destructive'}"></span>
-				</span>
-				{reachable ? (busy ? 'The model is working' : 'The model is idle') : 'The model is offline'}
-			{/if}
-		</span>
+					<div aria-label="Lines to show" class="flex flex-wrap gap-1" data-testid="model-activity-series" role="group">
+						{#each SERIES as item (item.key)}
+							<button aria-pressed={!showWait && shown[item.key]} class="{CHIP} rounded-full {!showWait && shown[item.key] ? 'text-foreground' : 'opacity-60'}" data-testid="activity-series-chip" onclick={() => toggleSeries(item.key)} type="button">
+								<span style:background={item.color} class="size-2 rounded-full"></span>{item.label}
+							</button>
+						{/each}
+					</div>
+				{/if}
 
-		<span class="tabular-nums">
-			{#if !day}{latest?.wrote ?? 0} tok/s written · {latest?.read ?? 0} read · context {Math.round((latest?.context ?? 0) * 100)}%{/if}
-		</span>
-	</div>
+				{#if !day || showWait}
+					<button aria-pressed={showWait} class="{CHIP} rounded-full {showWait ? 'text-foreground' : ''}" data-testid="model-activity-wait-chip" onclick={() => (showWait = !showWait)} type="button">
+						<span class="size-2 rounded-full bg-[#3b6fd8]"></span>Wait for the first word
+					</button>
+				{/if}
+			</div>
+		{/if}
 
-	{#if big && !day && !showWait}
-		<button aria-pressed="false" class="flex min-h-11 w-fit items-center gap-1.5 rounded-full border border-border px-3 text-caption text-muted-foreground lg:min-h-8" data-testid="model-activity-wait-chip" onclick={() => (showWait = !showWait)} type="button">
-			<span class="size-2 rounded-full bg-[#3b6fd8]"></span>Wait for the first word
-		</button>
-	{/if}
+		<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-muted-foreground {big ? 'text-body' : 'text-caption'}" data-testid="model-activity-status">
+			<span class="flex items-center gap-1.5">
+				{#if day}
+					<!-- the days are named once, on the picker's button above -->
+					<span class="tabular-nums" data-testid="model-activity-recorded">{answered && !problem ? `Recorded ${recorded}% of the time` : ''}</span>
+				{:else if failing}
+					<StatusDot state={modelDot('failing')} />{FAILING_WORDS}
+				{:else}
+					<span class="relative flex {big ? 'size-2.5' : 'size-2'}">
+						{#if busy}<span class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60"></span>{/if}
+
+						<span class="relative inline-flex size-2 rounded-full {reachable ? (busy ? 'bg-primary' : 'bg-muted-foreground/50') : 'bg-destructive'}"></span>
+					</span>
+					{reachable ? (busy ? 'The model is working' : 'The model is idle') : 'The model is offline'}
+				{/if}
+			</span>
+
+			<span class="tabular-nums">
+				{#if !day}{latest?.wrote ?? 0} tok/s written · {latest?.read ?? 0} read · context {Math.round((latest?.context ?? 0) * 100)}%{/if}
+			</span>
+		</div>
 	</div>
 
 	<div class={big ? 'h-80 sm:h-96' : 'mb-4 h-28'} data-testid="model-activity-chart">
 		{#if big && showWait}
-			<WaitChart {clock} end={waitView.end} onback={() => (showWait = false)} points={waits?.firstWord?.points ?? []} start={waitView.start} />
+			<WaitChart {clock} end={waitView.end} points={waits?.firstWord?.points ?? []} start={waitView.start} />
 		{:else if problem}
 			<div class="flex h-full items-center justify-center text-center text-body-sm text-muted-foreground" data-testid="model-activity-problem">{problem}</div>
 		{:else if range}
 			<DayChart end={range.end} {gaps} onwait={big ? () => (showWait = true) : undefined} {points} start={range.start} />
 		{:else}
 			<LiveLine
+				bare={big}
 				data={wrote}
 				emptyText="No activity in this range"
 				formatValue={(v) => `${v.toFixed(1)} tok/s`}
 				onWindowChange={(secs) => { span = secs; void load(); }}
 				series={[
-					{ color: '#3b6fd8', data: wrote, id: 'Writing', value: latest?.wrote ?? 0 },
-					{ color: '#9ca3af', data: read, id: 'Reading the chat', value: latest?.read ?? 0 }
+					{ color: '#3b6fd8', data: shown.write ? wrote : [], id: 'Writing', value: shown.write ? (latest?.wrote ?? 0) : 0 },
+					{ color: '#9ca3af', data: shown.read ? read : [], id: 'Reading the chat', value: shown.read ? (latest?.read ?? 0) : 0 }
 				]}
 				value={latest?.wrote ?? 0}
 				window={span}
-				windows={WINDOWS}
+				windows={big ? undefined : WINDOWS}
 			/>
 		{/if}
 	</div>
 
 	{#if gapNote}
-		<div class="text-caption text-muted-foreground" data-testid="model-activity-gaps">{gapNote}</div>
+		<div class="-mt-4 text-caption text-muted-foreground" data-testid="model-activity-gaps">{gapNote}</div>
 	{/if}
 
 	{#if big}
-		<div class="flex flex-col gap-4" data-testid="model-activity-numbers">
-		<div class="grid grid-cols-1 gap-2 sm:grid-cols-3" data-testid="model-activity-stats">
-			{#each [{ label: 'Fastest writing', value: `${peak.toFixed(1)} tok/s` }, { label: 'Average while writing', value: `${average.toFixed(1)} tok/s` }, { label: 'Time working', value: `${Math.round((active.length / Math.max(1, points.length)) * 100)}%` }] as stat (stat.label)}
-				<div class="rounded-xl bg-muted p-3">
-					<div class="text-caption text-muted-foreground">{stat.label}</div>
+		<div class="flex flex-col gap-8" data-testid="model-activity-numbers">
+			<section class="flex flex-col gap-1">
+				<h2 class="text-label font-medium text-muted-foreground">Speed</h2>
 
-					<div class="text-title tabular-nums">{stat.value}</div>
+				<div class="flex flex-col divide-y divide-border/40 border-y border-border/40" data-testid="model-activity-stats">
+					{#each [{ label: 'Fastest writing', value: `${peak.toFixed(1)} tok/s` }, { label: 'Average while writing', value: `${average.toFixed(1)} tok/s` }, { label: 'Time working', value: `${Math.round((active.length / Math.max(1, points.length)) * 100)}%` }] as stat (stat.label)}
+						<div class="flex items-baseline justify-between gap-4 py-3">
+							<span class="text-body-sm text-muted-foreground">{stat.label}</span>
+
+							<span class="text-title tabular-nums">{stat.value}</span>
+						</div>
+					{/each}
 				</div>
-			{/each}
-		</div>
+			</section>
 
-		<ModelWaitCards bind:waits ask={waitQuery} {clock} />
+			<ModelWaitCards bind:waits ask={waitQuery} {clock} />
 
-		{#if waits}
-			<Button class="min-h-11 w-fit lg:min-h-9" data-testid="model-activity-ask" onclick={askAboutNumbers} variant="secondary">Ask the model about these numbers</Button>
-		{/if}
+			{#if waits}
+				<Button class="-mt-4 min-h-11 w-fit px-0 text-muted-foreground hover:bg-transparent hover:text-foreground lg:min-h-9" data-testid="model-activity-ask" onclick={askAboutNumbers} variant="ghost">Ask the model about these numbers</Button>
+			{/if}
 		</div>
 	{/if}
 </div>
