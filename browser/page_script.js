@@ -9,6 +9,8 @@
 //   scroll <arg>   scrolls by arg.amount pixels (negative: up) or to arg.to ("top" or "bottom"), then says the position
 //   find <text>    tags up to 20 visible elements whose words hold the text (the numbers continue after the snapshot's), scrolls the first into view
 //   check <arg>    wait's question: { for: "load" | "text" | "ref", text, ref } -> true or false
+//   visible        is the page on screen (document.visibilityState is "visible")? A hidden page gets no pointer
+//   hovered <n>    is the pointer over element n now (:hover)? hover asks it after it moved, so it can say honestly that nothing happened
 //   info <n>       what element n is: tag and input type (upload checks it is a file box)
 //   probe          whether a password box is on the page, and the page size in CSS pixels (Mark up asks this BEFORE it takes a picture)
 //   context <arg>  Mark up: for each mark ({id, kind: point|box, x, y, w, h} in CSS pixels; origin viewport|page) the words under it,
@@ -303,6 +305,8 @@ function (action, arg) {
 
 	if (action === 'position') return JSON.stringify(position());
 
+	if (action === 'visible') return JSON.stringify(document.visibilityState === 'visible');
+
 	if (action === 'scroll') {
 		var to = arg && arg.to;
 		var by = Math.max(-20000, Math.min(20000, Number(arg && arg.amount) || 0));
@@ -375,6 +379,7 @@ function (action, arg) {
 
 	if (!el) return JSON.stringify(null);
 
+	if (action === 'hovered') return JSON.stringify(el.matches(':hover'));
 	if (action === 'info') return JSON.stringify({ tag: el.tagName.toLowerCase(), type: el.type || '', disabled: Boolean(el.disabled), multiple: Boolean(el.multiple) });
 
 	if (action === 'rect') {

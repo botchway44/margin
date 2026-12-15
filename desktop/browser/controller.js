@@ -15,11 +15,12 @@ const { spawn } = require('node:child_process');
 const logins = require('./logins');
 const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText } = require('./host-guard');
 const { chatFor, createDownloads } = require('./downloads');
-const { answerDialogs, attachFile, parseKey, sendKey, waitMs } = require('./control');
+const { answerDialogs, attachFile, parseKey, privateCopy, sendKey, sweepCopies, waitMs } = require('./control');
 const { createAsk, createAskScript, createPickScript, pictureCssSize, tabIdentity, wholePageClip } = require('./ask');
 const dns = require('node:dns').promises;
 const fs = require('node:fs');
 const net = require('node:net');
+const os = require('node:os');
 const path = require('node:path');
 
 const { isPackagedApp, resourceRoot } = require('../lib');
@@ -882,7 +883,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			const popped = await Promise.race([Promise.all(run_.popups), new Promise((resolve) => { late = setTimeout(() => resolve([]), 5000); })]);
 
 			clearTimeout(late);
-			const opened = popped.filter(Boolean).map((o) => ({ tab: o.tab, url: o.url, title: o.title }));
+			// only a tab on the approved site is described; one on another site is named and nothing more (its address and title are another site's, not what was approved)
+			const approved = args.expectHost;
+			const opened = popped.filter(Boolean).map((o) => (typeof approved === 'string' && movedAway(o.url, approved) ? { tab: o.tab, elsewhere: true } : { tab: o.tab, url: o.url, title: o.title }));
 
 			if (opened.length) result = { ...result, opened };
 		}
@@ -898,9 +901,14 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 	const TAB_ACTIONS = new Set(['snapshot', 'screenshot', 'click', 'type', 'select', 'press', 'scroll', 'back', 'eval', 'close', 'show', 'goto', 'forward', 'reload', 'wait', 'find', 'hover', 'upload']);
 	// the calls during which a page may open a pop-up dialog (alert, confirm, prompt, leave-this-page): answered so the page does not hang
-	const DIALOG_ACTIONS = new Set(['click', 'type', 'press', 'eval', 'back', 'forward', 'reload', 'goto', 'wait']);
+	const DIALOG_ACTIONS = new Set(['click', 'type', 'press', 'eval', 'back', 'forward', 'reload', 'wait']);
+	const UPLOAD_COPIES = path.join(os.tmpdir(), `margin-uploads-${process.pid}`); // private copies of the files handed to pages (control.js privateCopy), swept after ten minutes and when the browser is disposed
+	const PICK_BLOCKED = new Set(['click', 'hover', 'press']); // the person's Pick mode takes the mouse and Escape from the page: the model's must not become, or end, a pick
 
-	/** browser_go: the tab loads a new address. Like an open, a redirect to a site other than the approved one closes the tab and hands back nothing of it. */
+	/**
+	 * browser_go: the tab loads a new address. Like an open, a redirect to a site other than the approved one closes the tab and hands back nothing of it. A page that asks "leave this page?"
+	 * (unsaved work) is answered "stay" always, never "leave": the address does not change, the tab is NOT closed, and the answer says so.
+	 */
 	async function goto(wc, args, agent) {
 		const url = String(args.url ?? '');
 		const id = Number(args.tab);
@@ -908,24 +916,40 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (!(await canReach(url))) return { ok: false, error: `blocked: ${url} is not a public web address (localhost, the local network and file: are not allowed here)` };
 		await guardSession();
 		if (agent) tabs.get(id).driving = agent;
-		const answering = await answerDialogs(wc, args.dialog === 'accept' ? 'accept' : 'dismiss'); // a page that asks "leave this page?" is answered
+		const answering = await answerDialogs(wc, 'dismiss'); // a page that asks "leave this page?" is answered: stay
+		const before = wc.getURL();
 		let status = null;
+		let timer;
 		const onNavigate = (_event, _url, code) => (status = code);
 
 		wc.once('did-navigate', onNavigate);
 		try {
-			await Promise.race([wc.loadURL(url), new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 30_000))]);
+			await Promise.race([wc.loadURL(url), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), 30_000); })]);
 		} catch (error) {
-			if (!String(error.message).includes('ERR_ABORTED')) {
+			// a page that answered "stay" to "leave this page?" makes the load fail (ERR_FAILED or ERR_ABORTED): that is the page staying, not an address that cannot be opened
+			const stayedPut = wc.getURL() === before && answering.stop().some((d) => d.type === 'beforeunload');
+
+			if (!String(error.message).includes('ERR_ABORTED') && !stayedPut) {
 				answering.stop();
 				wc.off('did-navigate', onNavigate);
 
 				return { ok: false, error: `could not open ${url}: ${String(error.message).split('\n')[0].slice(0, 200)}` };
 			}
+		} finally {
+			clearTimeout(timer);
 		}
 		wc.off('did-navigate', onNavigate);
 		await settle(wc);
 		const seen = answering.stop();
+		let asked = false;
+
+		try { asked = new URL(url).href !== before; } catch { /* not an address: the load already failed */ }
+		// the address did not change: the page stayed (a "leave this page?" answered stay, or the load was cancelled). Nothing moved, so nothing is closed.
+		if (wc.getURL() === before && asked) {
+			const why = seen.some((d) => d.type === 'beforeunload') ? 'The page asked to stay ("Leave this page?": it may have unsaved changes), so it was not left.' : 'The address did not change (the load was cancelled).';
+
+			return { ok: false, error: `${why} Nothing changed and the tab was not closed.`, ...(seen.length ? { dialogs: seen } : {}) };
+		}
 		const reply = guardOpen({ tab: id, url: wc.getURL(), title: wc.getTitle(), status }, args.expectHost, closeTab);
 
 		return seen.length ? { ...reply, dialogs: seen } : reply;
@@ -933,6 +957,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 	/** One of the model's actions on a tab, once the checks (not taken over, still on the approved site) have passed. */
 	async function tabStep(action, wc, args, { check, stayed, afterAct }) {
+		if (PICK_BLOCKED.has(action) && ask.picking()) return { ok: false, error: 'The person is picking sections of the page right now. Wait until they are done, then try again.' };
 		if (action === 'snapshot') return stayed({ ok: true, ...(await script(wc, 'snapshot')) });
 		if (action === 'screenshot') {
 			const image = await wc.capturePage();
@@ -944,17 +969,32 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			const at = point ? { x: Math.max(0, Math.min(10_000, Number(args.x))), y: Math.max(0, Math.min(10_000, Number(args.y))) } : await script(wc, 'rect', args.ref);
 
 			if (!at) return gone(args.ref);
-			click(wc, at.x, at.y, check, { button: args.button === 'right' ? 'right' : 'left', double: args.double === true });
+			const right = args.button === 'right';
+
+			click(wc, at.x, at.y, check, { button: right ? 'right' : 'left', double: args.double === true });
+			if (right) {
+				await new Promise((r) => setTimeout(r, 250)); // the page's own menu event has come by now: the system menu may show again for the person's own right-click
+				quietMenu.delete(wc);
+			}
 
 			return afterAct(await where(wc));
 		}
 		if (action === 'hover') {
 			// a page that is not on show gets no pointer from Chromium (hover states do not change), so say so instead of pretending
 			if (Number(args.tab) !== active) return { ok: false, error: 'Hover works on the tab in front of the person only: call browser_show for this tab first.' };
+			if (!(await script(wc, 'visible'))) return { ok: false, error: 'The page is hidden (its window is covered or not on screen), so a pointer cannot reach it. Nothing happened. Bring the browser to the front (browser_show) and try again.' };
 			const at = await script(wc, 'rect', args.ref);
 
 			if (!at) return gone(args.ref);
-			hover(wc, at.x, at.y, check);
+			let over = false;
+
+			// the move is only believed when the page says the element is under the pointer now (one more try, a frame later)
+			for (let attempt = 0; attempt < 2 && !over; attempt++) {
+				hover(wc, at.x, at.y, check);
+				await new Promise((r) => setTimeout(r, 150 + attempt * 200));
+				over = await script(wc, 'hovered', args.ref).catch(() => false);
+			}
+			if (!over) return { ok: false, error: 'The pointer did not end up over that element (the page did not see it: it may be covered by something else, or not drawn). Nothing happened. Take a new snapshot and try again.' };
 
 			return afterAct(await where(wc));
 		}
@@ -1008,13 +1048,15 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 			if (!info) return gone(args.ref);
 			if (info.tag !== 'input' || info.type !== 'file' || info.disabled) return { ok: false, error: `element ${args.ref} is not a file box you can use: take a new snapshot and pick an "input:file"` };
-			const stat = (() => { try { return { link: fs.lstatSync(file.path), real: fs.realpathSync(file.path) }; } catch { return null; } })();
+			const stat = (() => { try { return { link: fs.lstatSync(file.path), real: fs.realpathSync.native(file.path) }; } catch { return null; } })();
 
 			// the store found a plain file inside the chat's folder: it must still be exactly that one (a link put there since is refused)
 			if (!stat || stat.link.isSymbolicLink() || !stat.link.isFile() || stat.real !== file.path || stat.link.ino !== file.ino || stat.link.size !== file.size) return { ok: false, error: 'that file changed since it was checked: nothing was attached' };
+			const copy = privateCopy(file, UPLOAD_COPIES); // the page gets a private read-only copy made from the file opened without following links, never the original
+
 			live();
 			check();
-			await attachFile(wc, args.ref, file.path);
+			await attachFile(wc, args.ref, copy);
 
 			return afterAct(await where(wc));
 		}
@@ -1278,6 +1320,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (proxy) proxy.kill();
 		proxy = null;
 		if (stage && !stage.isDestroyed()) stage.destroy();
+		try { fs.rmSync(UPLOAD_COPIES, { force: true, recursive: true }); } catch { /* none made */ }
 	}
 
 	return { run, bar: bar_, menu, needPerson, state, dispose, isBar: (sender) => Boolean(bar && !bar.webContents.isDestroyed() && sender === bar.webContents), isOpen: () => Boolean(win && !win.isDestroyed()), close: () => win && !win.isDestroyed() && win.close() };

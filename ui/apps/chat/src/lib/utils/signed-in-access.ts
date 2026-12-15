@@ -74,6 +74,14 @@ export const UNREADABLE_ARGS = 'The arguments of that browser call could not be 
  * Does this call use the signed-in browser? `tabUrl` is the address the app-N tab shows now (the caller looks it up; '' when unknown).
  * Null: no, it is the background browser or not a browser tool. Missing or non-object arguments count as none.
  */
+/** The model's own words for a file, made safe to show on a card: no control, invisible or right-to-left characters (they could hide or reorder what the person reads), at most 120 characters. */
+export function cardText(text: string): string {
+	// eslint-disable-next-line no-control-regex
+	const clean = text.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').trim();
+
+	return clean.length > 120 ? `${clean.slice(0, 119)}…` : clean;
+}
+
 export function signedInUse(toolName: string, args: Record<string, unknown> | null | undefined, tabUrl = ''): SignedInUse | null {
 	const given = args ?? {};
 
@@ -88,7 +96,7 @@ export function signedInUse(toolName: string, args: Record<string, unknown> | nu
 	// going to an address takes the page elsewhere as the person: it is judged like opening that address (the card names the NEW site)
 	if (toolName === 'browser_go') return { host: hostOf(typeof given.url === 'string' ? given.url : ''), kind: 'open' };
 
-	if (toolName === UPLOAD_TOOL) return { file: typeof given.file === 'string' ? given.file : '', host: hostOf(tabUrl), kind: 'upload' };
+	if (toolName === UPLOAD_TOOL) return { file: cardText(typeof given.file === 'string' ? given.file : ''), host: hostOf(tabUrl), kind: 'upload' };
 
 	return { host: hostOf(tabUrl), kind: toolName === 'browser_eval' ? 'code' : READS.includes(toolName) ? 'read' : 'act' };
 }

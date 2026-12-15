@@ -112,3 +112,21 @@ def test_the_route_needs_a_chat_and_json(dirs, work):
     assert browser_upload.post(dirs, "../x", b"{}")[0] == 400
     status, body = browser_upload.post(dirs, CONV, json.dumps({"file": "report.pdf"}).encode())
     assert status == 200 and body["ok"] is True
+
+
+def test_a_name_in_another_case_is_the_same_name_on_a_mac(dirs, work):
+    for folder in ("cache", "browser-downloads"):
+        (work / folder).mkdir()
+        (work / folder / "a.bin").write_bytes(b"1")
+    for file in ("CACHE/a.bin", "Cache/a.bin", "BROWSER-DOWNLOADS/a.bin", "Browser-Downloads/a.bin"):
+        refused(dirs, file)
+
+
+def test_the_chats_own_record_is_refused_in_any_case_when_it_works_in_its_own_folder(dirs):
+    folder = dirs.chat(CONV)
+    folder.mkdir(parents=True)
+    (folder / "notebook").mkdir()
+    (folder / "notebook" / "n.md").write_text("n")
+    (folder / "made.txt").write_text("made")
+    for file in ("Notebook/n.md", "NOTEBOOK/n.md", "chat.md", "RULES.MD"):
+        refused(dirs, file)

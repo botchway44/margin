@@ -1,5 +1,5 @@
 // C-389: the model controls the app browser: show, go, forward, reload, scroll, wait, find, hover, double and right click, key combinations, page dialogs, pop-ups, upload.
-// REAL Electron app, THROWAWAY store (:8291) and page server (:8292), temp profile and data folder (support/rig.mjs). The pages are a local fake server (never a real site, never
+// REAL Electron app, THROWAWAY store and page server (free ports), temp profile and data folder (support/rig.mjs). The pages are a local fake server (never a real site, never
 // Google): the app's own controller refuses the local network on purpose, so the spec swaps in the test controller (`__desktop.makeBrowser({ network })`, as browser-downloads.mjs does)
 // and sends the app's browser calls to it. Only the model is canned. STATE is asserted (the tab on show, the page's own variables, the file's bytes, the calls the desktop got), not wording.
 //
@@ -10,6 +10,7 @@
 // Built page first:  (cd ui/apps/chat && npm run build)   Run: node test/browser-control.mjs   (one spec at a time, --workers=1 style: it is one process)
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, mockServer, startRig, wait, WIDTHS } from './support/rig.mjs';
@@ -26,6 +27,7 @@ const PAGE_A = `<!doctype html><title>Page A</title><body style="margin:0;font:1
 <button onclick="alert('hello from the page')">Alert</button>
 <button onclick="document.getElementById('out').textContent = confirm('sure?') ? 'yes' : 'no'">Confirm</button>
 <button onclick="window.open('/popup')">Popup</button>
+<button onclick="window.open('http://localhost:' + location.port + '/popup')">Popup elsewhere</button>
 <button onclick="setTimeout(function(){document.body.insertAdjacentHTML('beforeend','<p>Loaded later</p>')},700)">Slow</button>
 <button ondblclick="document.getElementById('out').textContent='double'">Double</button>
 <button oncontextmenu="document.getElementById('out').textContent='right';return false">Right</button>
@@ -42,6 +44,7 @@ const server = http.createServer((req, res) => {
 	if (u.pathname === '/count') return html(`<!doctype html><title>Count</title><body>hits ${(hits[u.search] = (hits[u.search] ?? 0) + 1)}`);
 	if (u.pathname === '/popup') return html('<!doctype html><title>Popup page</title><body>I opened by myself');
 	if (u.pathname === '/upload') return html(PAGE_UPLOAD);
+	if (u.pathname === '/guard') return html('<!doctype html><title>Guard</title><body style="height:2000px">unsaved work<script>window.onbeforeunload=function(e){e.preventDefault();e.returnValue="";return ""}</script>');
 	if (u.pathname === '/landed') return html('<!doctype html><title>Landed</title><body>another site');
 	if (u.pathname === '/redirect') return res.writeHead(302, { location: `http://localhost:${server.address().port}/landed` }).end();
 	html(PAGE_A);
@@ -50,7 +53,9 @@ await new Promise((r) => server.once('listening', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 const SITE = '127.0.0.1';
 
-const rig = await startRig({ storePort: 8291, uiPort: 8292, name: 'browser-control' });
+// free ports, not fixed ones: two runs of this spec (or another spec) at once must never meet on a port
+const freePort = () => new Promise((resolve) => { const probe = net.createServer().listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); }); });
+const rig = await startRig({ storePort: await freePort(), uiPort: await freePort(), name: 'browser-control' });
 const token = (await (await fetch(`${rig.STORE}/api/ui-token`, { headers: { origin: rig.UI, 'sec-fetch-site': 'same-site' } })).json()).token;
 const put = (body) => fetch(`${rig.STORE}/api/connectors/${SOURCE}/permissions`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify(body) });
 const tmpFiles = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-control-files-'));
@@ -83,6 +88,7 @@ try {
 	const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 	for (const width of process.env.ONLY_B ? [] : WIDTHS) {
+		if (process.env.ONLY_FIRST && width !== WIDTHS[0] && !process.env.ONLY_B) continue;
 		const w = (name) => `${width}: ${name}`;
 
 		await size(width);
@@ -146,6 +152,7 @@ try {
 		r = await run('hover', { tab: t1, ref: 1, expectHost: SITE });
 		check(w('hover on a tab that is not in front says to show it first'), r.ok === false && /browser_show/.test(r.error ?? ''), JSON.stringify(r));
 		await run('show', { tab: t1 });
+		console.log(`     ${width}: visibilityState before hover = ${await evalIn(t1, 'document.visibilityState')}`);
 		// (a pointer event sent to a tab that was only just shown can be lost, board C-366: a person would move again, so the spec tries up to three times)
 		for (let attempt = 0; attempt < 3 && (await evalIn(t1, "document.getElementById('out').textContent")) !== 'hover'; attempt++) {
 			await run('hover', { tab: t1, ref: await ref(t1, 'Hover me'), expectHost: SITE });
@@ -182,14 +189,17 @@ try {
 		check(w('Take over stops a wait at once'), r.ok === false && /took over/.test(r.error ?? '') && Date.now() - began < 8000, JSON.stringify(r));
 
 		// key combinations
-		r = await run('press', { tab: t1, key: 'Control+Shift+K', expectHost: SITE });
-		check(w('a key combination reached the page with its modifiers'), r.ok === true && (await evalIn(t1, 'window.__keys.slice(-1)[0]')) === 'K,true,false,true,false', JSON.stringify(await evalIn(t1, 'window.__keys')));
+		r = await run('press', { tab: t1, key: 'Shift+K', expectHost: SITE });
+		check(w('a key combination reached the page with its modifiers'), r.ok === true && (await evalIn(t1, 'window.__keys.slice(-1)[0]')) === 'K,false,false,true,false', JSON.stringify(await evalIn(t1, 'window.__keys')));
+		r = await run('press', { tab: t1, key: 'Alt+ArrowLeft', expectHost: SITE });
+		check(w('Alt with an arrow is allowed and arrives'), r.ok === true && (await evalIn(t1, 'window.__keys.slice(-1)[0]')) === 'ArrowLeft,false,false,false,true');
 		const seen = await evalIn(t1, 'window.__keys.length');
 
-		for (const combo of [`${MOD}+C`, 'Control+v', 'Meta+x', 'Meta+Q', 'Control+W']) {
+		for (const combo of [`${MOD}+C`, 'Control+v', 'Meta+x', 'Meta+Q', 'Control+W', 'Meta+Shift+T', 'Meta+T', 'Meta+L', 'Meta+Shift+Escape']) {
 			r = await run('press', { tab: t1, key: combo, expectHost: SITE });
 			check(w(`${combo} is refused`), r.ok === false && /refused/.test(r.error ?? ''), JSON.stringify(r));
 		}
+		check(w('Meta+Shift+T (the app\'s own Take over) did not flip it: the browser is not taken over'), (await tabs()).paused === false);
 		check(w('a refused key never reached the page'), (await evalIn(t1, 'window.__keys.length')) === seen);
 		r = await run('press', { tab: t1, key: 'Enter', expectHost: SITE });
 		check(w('a plain key still works'), r.ok === true);
@@ -218,6 +228,35 @@ try {
 		check(w('and browser_show brings it to the front'), r.ok === true && (await tabs()).active === popped.tab);
 		await run('close', { tab: popped.tab });
 
+		r = await run('click', { tab: t1, ref: await ref(t1, 'Popup elsewhere'), expectHost: SITE });
+		check(w('a pop-up on another site is named and nothing more (no address, no title)'), r.ok === true && r.opened?.length === 1 && r.opened[0].elsewhere === true && r.opened[0].url === undefined && r.opened[0].title === undefined, JSON.stringify(r));
+		for (const t of (await tabs()).tabs) if (t.tab !== t1 && t.url.includes('/popup')) await run('close', { tab: t.tab });
+
+		// "leave this page?": the page stays, the address is unchanged, the tab is NOT closed, even when the call asks to accept
+		const guard = await run('open', { url: `${base}/guard`, expectHost: SITE });
+
+		await run('click', { tab: guard.tab, x: 5, y: 5, expectHost: SITE }); // a real click: a page must have been touched before it may ask
+		for (const accept of [undefined, 'accept']) {
+			r = await run('goto', { tab: guard.tab, url: `${base}/b`, dialog: accept, expectHost: SITE });
+			check(w(`go on a page that asks to stay (${accept ?? 'default'}): refused, told why, tab kept, address unchanged`), r.ok === false && /asked to stay/.test(r.error ?? '') && r.dialogs?.[0]?.type === 'beforeunload' && (await tabs()).tabs.find((t) => t.tab === guard.tab)?.url === `${base}/guard`, JSON.stringify(r));
+		}
+		r = await run('reload', { tab: guard.tab, dialog: 'accept', expectHost: SITE });
+		check(w('a reload with accept does not throw the unsaved page away either'), (await tabs()).tabs.some((t) => t.tab === guard.tab && t.url === `${base}/guard`), JSON.stringify(r));
+		await run('close', { tab: guard.tab });
+
+		// the person's Pick mode: the model's click, hover and key wait
+		const picked = await run('pickStart', { report: false });
+
+		if (picked.ok) {
+			for (const [action, extra] of [['click', { x: 5, y: 5 }], ['hover', { ref: 1 }], ['press', { key: 'Enter' }]]) {
+				r = await run(action, { tab: t1, ...extra, expectHost: SITE });
+				check(w(`while the person is picking, ${action} waits`), r.ok === false && /picking/.test(r.error ?? ''), JSON.stringify(r));
+			}
+			await run('pickStop', { report: false });
+		} else console.log('     (pick mode could not start here:', JSON.stringify(picked).slice(0, 120), ')');
+		r = await run('press', { tab: t1, key: 'Enter', expectHost: SITE });
+		check(w('and once picking has stopped they work again'), r.ok === true, JSON.stringify(r));
+
 		// upload: the bytes arrive; a changed file is refused; so is a link, and a call with no checked file
 		const file = path.join(tmpFiles, 'report.txt');
 
@@ -243,7 +282,7 @@ try {
 		check(w('the checked file is attached and the page received its bytes'), r.ok === true && (await evalIn(up.tab, "document.getElementById('out').textContent")) === 'report.txt:hello upload', JSON.stringify(r));
 
 		// Take over refuses every new action, and a tab on another site than the approved one refuses them too
-		const NEW = [['show', {}], ['goto', { url: `${base}/b` }], ['forward', {}], ['reload', {}], ['wait', { for: 'load' }], ['find', { text: 'x' }], ['hover', { ref: 1 }], ['upload', { ref: box, resolved: info() }], ['scroll', { to: 'top' }], ['click', { ref: 1, double: true }], ['press', { key: 'Control+Shift+K' }]];
+		const NEW = [['show', {}], ['goto', { url: `${base}/b` }], ['forward', {}], ['reload', {}], ['wait', { for: 'load' }], ['find', { text: 'x' }], ['hover', { ref: 1 }], ['upload', { ref: box, resolved: info() }], ['scroll', { to: 'top' }], ['click', { ref: 1, double: true }], ['press', { key: 'Shift+K' }]];
 
 		await paused(true);
 
@@ -268,6 +307,14 @@ try {
 	}
 
 	// ---- Part B: the real chat, the real approval gate (a fresh app: Part A left its own pages and sizes behind) ----------
+	if (process.env.ONLY_A) {
+		console.log(`${results.filter(Boolean).length}/${results.length} checks passed (part A only)`);
+		await session.app.close().catch(() => {});
+		for (let i = 0; i < 5; i++) { try { await rig.stop(); break; } catch { await new Promise((q) => setTimeout(q, 1000)); } }
+		server.close();
+		fs.rmSync(tmpFiles, { recursive: true, force: true });
+		process.exit(results.every(Boolean) ? 0 : 1);
+	}
 	if (!process.env.ONLY_B) {
 		await session.app.close().catch(() => {});
 		session = await launch(rig);

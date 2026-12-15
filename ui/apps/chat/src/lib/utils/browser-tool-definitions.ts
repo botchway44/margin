@@ -73,7 +73,7 @@ export function buildBrowserToolDefinitions(): OpenAIToolDefinition[] {
 		),
 		tool(
 			'browser_press',
-			'Press a key in a tab: Enter, Tab, Escape, ArrowDown, Backspace, F5, ... or a combination such as Control+A or Meta+Shift+T (modifiers: Control, Meta, Alt, Shift). Copy, cut, paste, quit and close-window are refused.',
+			'Press a key in a tab: Enter, Tab, Escape, ArrowDown, Backspace, F5, ... or a combination: Shift with any key (Shift+Tab), Control or Meta with A, Z, Y, Shift+Z, the arrows, Home, End, Backspace, Delete or Enter, Alt with the arrows. Every other combination is refused (copy, cut, paste, quit, close, new tab, reload and the other commands of the app or the Mac).',
 			{ dialog: dialogProperty, key: { description: 'The key name or combination', type: JsonSchemaType.STRING }, tab: tabProperty },
 			['tab', 'key']
 		),
@@ -94,8 +94,8 @@ export function buildBrowserToolDefinitions(): OpenAIToolDefinition[] {
 		tool('browser_reload', 'Reload the page in a tab.', { dialog: dialogProperty, tab: tabProperty }, ['tab']),
 		tool(
 			'browser_go',
-			'Load an address in a tab you already have (instead of opening a new one). In the app browser the person is asked about the site you go to. Only public websites open.',
-			{ dialog: dialogProperty, tab: tabProperty, url: { description: 'The address, e.g. https://example.com', type: JsonSchemaType.STRING } },
+			'Load an address in a tab you already have (instead of opening a new one). In the app browser the person is asked about the site you go to. Only public websites open. A page that asks "Leave this page?" (unsaved work) is never left: the address stays and the answer says so.',
+			{ tab: tabProperty, url: { description: 'The address, e.g. https://example.com', type: JsonSchemaType.STRING } },
 			['tab', 'url']
 		),
 		tool(

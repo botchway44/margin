@@ -17,7 +17,7 @@ class SignedInBrowser(BrowserConnector):
     read_only = False  # it can click and type as the person
     tag = "signedIn"  # the name in approvals signed before connectors existed
     legacy_keys = ("signedIn",)
-    permission_reads = ("browser_snapshot",)  # reading a page as the person is its own level: acting is a separate setting, and is not covered by it
+    permission_reads = ("browser_snapshot", "browser_screenshot")  # reading a page as the person is its own level: acting is a separate setting, and is not covered by it
     permission_own = ("browser_eval", "browser_upload")  # running code, and sending a file, as the person are their own levels: Acting as you being Always allow never covers them
     chat_only = ("browser_upload",)  # a file leaves the computer only in a chat, where the person can be asked (the other tools of C-389 are chat-only too, and are not listed here: a job never offers them)
     permission_everything = True  # the one switch for reading, acting and running code together; Blocked at any level still wins

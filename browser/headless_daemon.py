@@ -29,19 +29,46 @@ MAX_WAIT_S = 15  # browser_wait never holds the browser longer than this
 MODIFIERS = {"alt": "Alt", "cmd": "Meta", "command": "Meta", "control": "Control", "ctrl": "Control", "meta": "Meta", "option": "Alt", "shift": "Shift", "super": "Meta"}
 
 
+ARROWS = {"arrowup", "arrowdown", "arrowleft", "arrowright"}
+MOVES = ARROWS | {"home", "end"}
+EDITS = {"backspace", "delete", "enter", "return"}
+ALLOWED = ("Shift with any key (not Delete), Control or Meta with A, Z, Y, Shift+Z, the arrows, Home, End, Backspace, Delete or Enter, "
+           "Alt with the arrows")
+
+
 def refused_key(name: str) -> str | None:
-    """Why a key combination is refused (the same rule as the app browser's desktop/browser/control.js parseKey), or None. A combination is "Control+A" or "Meta+Shift+T"."""
+    """Why a key combination is refused, or None. An ALLOW-list, the same as the app browser's (desktop/browser/control.js): "Control+A" or "Shift+Tab" pass; anything that
+    would be a command of a browser or a Mac (copy, paste, quit, close, new tab, reload, address bar...) is refused because it is not named here."""
     parts = ["+"] if name == "+" else [p.strip() for p in name.split("+")]
     last = parts.pop()
     mods = [MODIFIERS.get(p.lower()) for p in parts]
     if None in mods:
         return f'unknown key in "{name}"'
+    if not mods:
+        return None
+    key = last.lower()
     command = "Control" in mods or "Meta" in mods
-    if command and last.lower() in ("c", "v", "x"):
-        return f"{name} is refused: copy, cut and paste are not available here"
-    if command and last.lower() in ("q", "w"):
-        return f"{name} is refused: it would quit or close the browser"
-    return None
+    alt = "Alt" in mods
+    shift = "Shift" in mods
+
+    def no(why: str) -> str:
+        return f"{name} is refused: {why}. Allowed: {ALLOWED}"
+
+    if len(key) > 1 and key[0] == "f" and key[1:].isdigit():
+        return no("a function key with a modifier is a command of the browser or the Mac")
+    if "Control" in mods and "Meta" in mods:
+        return no("Control and Meta together")
+    if command and alt:
+        return no("Alt with Control or Meta")
+    if command:
+        if shift:
+            return None if key == "z" or key in MOVES else no("it would run a command of the browser or the Mac")
+        if key in ("a", "z", "y") or key in MOVES or key in EDITS:
+            return None
+        return no("it would run a command of the browser or the Mac (copy, cut and paste would read or change the person's own clipboard)")
+    if alt:
+        return None if key in ARROWS or (shift and key in MOVES) else no("Alt works with the arrows only")
+    return no("Shift+Delete cuts to the person's clipboard") if key == "delete" else None
 
 
 class Tabs:
@@ -205,6 +232,9 @@ class Tabs:
                 return {"ok": False, "error": f"there is no element {request.get('ref')} on this page: take a new snapshot"}
             if action == "hover":
                 await page.mouse.move(where["x"], where["y"])
+                await asyncio.sleep(0.15)
+                if not await self.run_script(page, "hovered", request.get("ref")):
+                    return {"ok": False, "error": "The pointer did not end up over that element (the page did not see it: it may be covered by something else). Nothing happened. Take a new snapshot and try again."}
             elif request.get("double") is True:
                 await page.mouse.dblclick(where["x"], where["y"])
             else:

@@ -1,4 +1,6 @@
 'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
 // What the model can do in the app browser beyond click and type (C-389): key combinations, pop-up dialogs, waiting, and handing a file to a file box.
 // Pure helpers and small Electron calls only; the checks that keep a call on the approved site stay in controller.js and host-guard.js.
 
@@ -7,10 +9,36 @@ const KEYS = { arrowup: 'Up', arrowdown: 'Down', arrowleft: 'Left', arrowright: 
 const MODIFIERS = { alt: 'alt', cmd: 'meta', command: 'meta', control: 'control', ctrl: 'control', meta: 'meta', option: 'alt', shift: 'shift', super: 'meta' };
 const MAX_WAIT_MS = 15_000;
 
-/**
- * One key or a combination ("Enter", "Control+A", "Meta+Shift+T") as { code, modifiers, text }. Copy, cut and paste are refused (they would read or
- * fill the person's own clipboard), and so are quit and close-window. Throws a sentence the model can read.
- */
+// What a combination may be. An ALLOW-list: anything the person's Mac or the app itself would treat as a command (copy, paste, quit, close, new tab, "Take over" on Cmd+Shift+T, the
+// address bar, Hide, Minimize, DevTools, reload...) is refused because it is not named here, so a command added to the app later is refused too.
+const ARROWS = new Set(['Up', 'Down', 'Left', 'Right']);
+const MOVES = new Set([...ARROWS, 'Home', 'End']);
+const EDITS = new Set(['Backspace', 'Delete', 'Enter']);
+
+/** The reason a combination is refused, or null when it is allowed. `mods` are the names of `modifiers` (control, meta, alt, shift); `code` is the key's name as parseKey gives it. */
+function refusedCombination(mods, code, shown) {
+	if (mods.length === 0) return null;
+	const command = mods.includes('control') || mods.includes('meta');
+	const alt = mods.includes('alt');
+	const shift = mods.includes('shift');
+	const letter = code.length === 1 ? code.toLowerCase() : '';
+	const no = (why) => `${shown} is refused: ${why}. Allowed: Shift with any key (not Delete), Control or Meta with A, Z, Y, Shift+Z, the arrows, Home, End, Backspace, Delete or Enter, Alt with the arrows`;
+
+	if (/^F\d{1,2}$/.test(code)) return no('a function key with a modifier is a command of the app or the Mac');
+	if (mods.includes('control') && mods.includes('meta')) return no('Control and Meta together');
+	if (command && alt) return no('Alt with Control or Meta');
+	if (command) {
+		if (shift) return letter === 'z' || MOVES.has(code) ? null : no('it would run a command of the app or the Mac');
+		if (['a', 'z', 'y'].includes(letter) || MOVES.has(code) || EDITS.has(code)) return null;
+
+		return no('it would run a command of the app or the Mac (copy, cut and paste would read or change the person\'s own clipboard)');
+	}
+	if (alt) return ARROWS.has(code) || (shift && MOVES.has(code)) ? null : no('Alt works with the arrows only');
+
+	return code === 'Delete' ? no('Shift+Delete cuts to the person\'s clipboard') : null; // Shift alone: any other key
+}
+
+/** One key or a combination ("Enter", "Control+A", "Shift+Tab") as { code, modifiers, text }. Throws a sentence the model can read. */
 function parseKey(raw) {
 	const name = String(raw ?? '').trim();
 
@@ -28,11 +56,10 @@ function parseKey(raw) {
 	const code = KEYS[String(last).toLowerCase()] ?? (String(last).length === 1 ? last : /^f\d{1,2}$/i.test(last) ? String(last).toUpperCase() : null);
 
 	if (!code) throw new Error(`unknown key "${last}"`);
-	const command = modifiers.includes('control') || modifiers.includes('meta');
-	const letter = code.length === 1 ? code.toLowerCase() : '';
+	const refused = refusedCombination(modifiers, code, name);
 
-	if (command && ['c', 'v', 'x'].includes(letter)) throw new Error(`${name} is refused: copy, cut and paste would read or change the person's own clipboard`);
-	if (command && ['q', 'w'].includes(letter)) throw new Error(`${name} is refused: it would quit or close the app`);
+	if (refused) throw new Error(refused);
+	const command = modifiers.includes('control') || modifiers.includes('meta');
 
 	return { code, modifiers, text: command ? '' : code === 'Enter' ? '\r' : code === 'Space' ? ' ' : code.length === 1 ? (modifiers.includes('shift') ? code.toUpperCase() : code) : '' };
 }
@@ -70,12 +97,15 @@ async function answerDialogs(wc, answer) {
 		}
 		await dbg.sendCommand('Page.enable');
 	} catch {
+		if (ours) try { dbg.detach(); } catch { /* already gone */ } // attached, but Page.enable failed: never leave the debugger held
+
 		return { stop: () => seen }; // DevTools has the page: nothing can be answered, as before
 	}
 	const onMessage = (_event, method, params) => {
 		if (method !== 'Page.javascriptDialogOpening') return;
 		seen.push({ type: String(params.type), message: String(params.message ?? '').slice(0, 500) });
-		dbg.sendCommand('Page.handleJavaScriptDialog', { accept: answer === 'accept' }).catch(() => {});
+		// "Leave this page?" is never accepted: the person's unsaved work would be thrown away without them. It stays, and the call says so.
+		dbg.sendCommand('Page.handleJavaScriptDialog', { accept: answer === 'accept' && params.type !== 'beforeunload' }).catch(() => {});
 	};
 
 	dbg.on('message', onMessage);
@@ -110,4 +140,50 @@ async function attachFile(wc, ref, file) {
 	}
 }
 
-module.exports = { KEYS, MAX_WAIT_MS, answerDialogs, attachFile, parseKey, sendKey, waitMs };
+const COPY_KEEP_MS = 10 * 60_000;
+
+/** Removes the private copies older than ten minutes (the page reads a file some time after it was attached, so a copy is not removed at once). */
+function sweepCopies(root, now = Date.now()) {
+	let names = [];
+
+	try { names = fs.readdirSync(root); } catch { return; }
+	for (const name of names) {
+		const dir = path.join(root, name);
+
+		try {
+			if (now - fs.statSync(dir).mtimeMs > COPY_KEEP_MS) fs.rmSync(dir, { force: true, recursive: true });
+		} catch { /* gone already */ }
+	}
+}
+
+/**
+ * What the page is given is a private, read-only copy made from the file opened WITHOUT following links, after the inode, size and link count are checked on the open file itself:
+ * the store's check and the attach cannot be raced by swapping the file for a link in between, because the page never sees the original. `file` is { path, ino, size } from the store.
+ * `root` is a folder only this app uses. Throws a sentence the model can read; returns the copy's path.
+ */
+function privateCopy(file, root) {
+	let fd;
+
+	try {
+		fd = fs.openSync(file.path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+	} catch {
+		throw new Error('that file changed since it was checked: nothing was attached');
+	}
+	try {
+		const info = fs.fstatSync(fd);
+
+		if (!info.isFile() || info.ino !== file.ino || info.size !== file.size || info.nlink > 1) throw new Error('that file changed since it was checked: nothing was attached');
+		fs.mkdirSync(root, { mode: 0o700, recursive: true });
+		sweepCopies(root);
+		const dir = fs.mkdtempSync(path.join(root, 'u-'));
+		const copy = path.join(dir, path.basename(file.path));
+
+		fs.writeFileSync(copy, fs.readFileSync(fd), { mode: 0o400 });
+
+		return copy;
+	} finally {
+		fs.closeSync(fd);
+	}
+}
+
+module.exports = { KEYS, MAX_WAIT_MS, answerDialogs, attachFile, parseKey, privateCopy, sendKey, sweepCopies, waitMs };

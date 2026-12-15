@@ -5,6 +5,7 @@ A fake page stands in for Playwright (no Chromium, no network): what is checked 
 
 import asyncio
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -84,30 +85,35 @@ def call(tabs, request):
     return asyncio.run(tabs.handle({"tab": 1, **request}))
 
 
-@pytest.mark.parametrize("combo", ["Control+C", "Meta+v", "cmd+X", "Control+Alt+c", "Meta+Q", "Control+w"])
-def test_clipboard_quit_and_close_combinations_are_refused_and_never_pressed(combo):
+KEYS = json.loads((Path(__file__).resolve().parents[2] / "desktop" / "test" / "key-combos.json").read_text())
+
+
+@pytest.mark.parametrize("combo", KEYS["refused"])
+def test_a_combination_that_is_not_allowed_is_refused_and_never_pressed(combo):
     page = FakePage()
     tabs, _ = make_tabs(page)
     reply = call(tabs, {"action": "press", "key": combo})
-    assert reply["ok"] is False and "refused" in reply["error"]
+    assert reply["ok"] is False and ("refused" in reply["error"] or "unknown key" in reply["error"]), combo
     assert not any(entry[0] == "press" for entry in page.log)
 
 
-@pytest.mark.parametrize("combo", ["Control+A", "Meta+Shift+T", "Enter", "c", "Shift+C", "+"])
-def test_other_keys_and_combinations_are_pressed(combo):
+@pytest.mark.parametrize("combo", KEYS["allowed"])
+def test_an_allowed_key_or_combination_is_pressed(combo):
     page = FakePage()
     tabs, _ = make_tabs(page)
-    assert call(tabs, {"action": "press", "key": combo})["ok"] is True
+    assert call(tabs, {"action": "press", "key": combo})["ok"] is True, combo
     assert ("press", combo) in page.log
 
 
-def test_a_key_with_an_unknown_modifier_is_refused():
+def test_a_refusal_says_what_is_allowed():
+    assert "Allowed: " in daemon.refused_key("Meta+Shift+T")
     assert daemon.refused_key("Hyper+A") is not None
 
 
 def test_click_variants_and_a_point():
     page = FakePage()
     page.answers["rect"] = {"x": 10, "y": 20}
+    page.answers["hovered"] = True
     tabs, _ = make_tabs(page)
     call(tabs, {"action": "click", "ref": 3})
     call(tabs, {"action": "click", "ref": 3, "double": True})
@@ -204,3 +210,11 @@ def test_a_dialog_the_page_opens_is_told_and_answered():
     reply = call(tabs, {"action": "click", "ref": 1, "dialog": "accept"})
     assert answered == ["dismiss", "accept"] and reply["dialogs"][0]["message"] == "Delete?"
     assert tabs.dialogs[1] == []
+
+
+def test_a_hover_that_the_page_did_not_see_says_so_instead_of_pretending():
+    page = FakePage()
+    page.answers.update(rect={"x": 10, "y": 20}, hovered=False)
+    tabs, _ = make_tabs(page)
+    reply = call(tabs, {"action": "hover", "ref": 3})
+    assert reply["ok"] is False and "did not end up over" in reply["error"]

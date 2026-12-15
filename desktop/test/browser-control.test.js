@@ -2,7 +2,10 @@
 // Key combinations for the model's browser_press (browser/control.js): which are sent as typed and which are refused.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { MAX_WAIT_MS, parseKey, sendKey, waitMs } = require('../browser/control');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { MAX_WAIT_MS, answerDialogs, parseKey, privateCopy, sendKey, sweepCopies, waitMs } = require('../browser/control');
 
 test('a plain key keeps working as before', () => {
 	assert.deepEqual(parseKey('Enter'), { code: 'Enter', modifiers: [], text: '\r' });
@@ -16,15 +19,23 @@ test('a plain key keeps working as before', () => {
 
 test('a combination names its modifiers and types no text', () => {
 	assert.deepEqual(parseKey('Control+A'), { code: 'A', modifiers: ['control'], text: '' });
-	assert.deepEqual(parseKey('Meta+Shift+T'), { code: 'T', modifiers: ['meta', 'shift'], text: '' });
-	assert.deepEqual(parseKey('cmd+l'), { code: 'l', modifiers: ['meta'], text: '' });
+	assert.deepEqual(parseKey('Meta+Shift+Z'), { code: 'Z', modifiers: ['meta', 'shift'], text: '' });
+	assert.deepEqual(parseKey('cmd+ArrowLeft'), { code: 'Left', modifiers: ['meta'], text: '' });
 	assert.deepEqual(parseKey('Shift+a'), { code: 'a', modifiers: ['shift'], text: 'A' });
 	assert.deepEqual(parseKey('Alt+ArrowLeft'), { code: 'Left', modifiers: ['alt'], text: '' });
 });
 
-test('copy, cut, paste, quit and close-window are refused, in any spelling', () => {
-	for (const combo of ['Control+C', 'Meta+c', 'cmd+V', 'Ctrl+x', 'Meta+Shift+C', 'Control+Alt+V']) assert.throws(() => parseKey(combo), /clipboard/, combo);
-	for (const combo of ['Meta+Q', 'Control+w', 'command+W']) assert.throws(() => parseKey(combo), /quit or close/, combo);
+test('the shared table (also read by the headless browser\'s test): what is allowed passes and everything else is refused', () => {
+	const table = JSON.parse(fs.readFileSync(path.join(__dirname, 'key-combos.json'), 'utf8'));
+
+	for (const combo of table.allowed) assert.doesNotThrow(() => parseKey(combo), combo);
+	for (const combo of table.refused) assert.throws(() => parseKey(combo), /refused|unknown key/, combo);
+});
+
+test('copy, cut, paste, quit and close are refused with a reason, and a command of the app (Take over is Cmd+Shift+T) is too', () => {
+	for (const combo of ['Control+C', 'Meta+c', 'cmd+V', 'Ctrl+x']) assert.throws(() => parseKey(combo), /clipboard/, combo);
+	for (const combo of ['Meta+Shift+C', 'Control+Alt+V', 'Meta+Q', 'Control+w', 'command+W', 'Meta+Shift+T']) assert.throws(() => parseKey(combo), /refused/, combo);
+	assert.throws(() => parseKey('Meta+Shift+T'), /Allowed: /);
 });
 
 test('a plain c, v, x, q or w (no Control or Meta) is just a letter', () => {
@@ -55,4 +66,109 @@ test('how long a wait may be: at least 100 ms, at most 15 s, 5 s when not said',
 	assert.equal(waitMs(1), 100);
 	assert.equal(waitMs(999999), 15000);
 	assert.equal(waitMs(2500.4), 2500);
+});
+
+/** A debugger that can be told to fail, and says what was sent to it. */
+function fakeDebugger({ failEnable = false } = {}) {
+	const listeners = [];
+	const sent = [];
+	const dbg = {
+		attached: false,
+		isAttached: () => dbg.attached,
+		attach: () => { dbg.attached = true; },
+		detach: () => { dbg.attached = false; },
+		on: (_name, fn) => listeners.push(fn),
+		removeListener: (_name, fn) => listeners.splice(listeners.indexOf(fn), 1),
+		sendCommand: async (method, params) => {
+			sent.push([method, params]);
+			if (failEnable && method === 'Page.enable') throw new Error('busy');
+		}
+	};
+
+	return { dbg, listeners, sent, open: (type, message) => listeners.forEach((fn) => fn(null, 'Page.javascriptDialogOpening', { message, type })) };
+}
+
+test('a dialog is dismissed by default, accepted when asked, and "leave this page?" is NEVER accepted', async () => {
+	for (const [answer, type, accept] of [['dismiss', 'confirm', false], ['accept', 'confirm', true], ['accept', 'alert', true], ['accept', 'beforeunload', false], ['dismiss', 'beforeunload', false]]) {
+		const f = fakeDebugger();
+		const session = await answerDialogs({ debugger: f.dbg }, answer);
+
+		f.open(type, 'Sure?');
+		const seen = session.stop();
+
+		assert.deepEqual(seen, [{ message: 'Sure?', type }]);
+		assert.deepEqual(f.sent.find(([m]) => m === 'Page.handleJavaScriptDialog')[1], { accept }, `${answer} ${type}`);
+		assert.equal(f.dbg.attached, false, 'the debugger is let go after the call');
+	}
+});
+
+test('the debugger is let go when it cannot be used, and a debugger someone else holds is left alone', async () => {
+	const failing = fakeDebugger({ failEnable: true });
+
+	assert.deepEqual((await answerDialogs({ debugger: failing.dbg }, 'dismiss')).stop(), []);
+	assert.equal(failing.dbg.attached, false, 'attached by us, Page.enable failed: detached again');
+	const held = fakeDebugger();
+
+	held.dbg.attached = true;
+	(await answerDialogs({ debugger: held.dbg }, 'dismiss')).stop();
+	assert.equal(held.dbg.attached, true, 'not ours: not detached');
+});
+
+// ---- the private copy a page is given (never the original) ----
+
+const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 'control-copy-test-'));
+const infoOf = (file) => { const s = fs.statSync(file); return { ino: s.ino, path: file, size: s.size }; };
+
+test('the page gets a private read-only copy with the same name and bytes, in a folder of its own', () => {
+	const dir = scratch();
+	const file = path.join(dir, 'report.txt');
+	const root = path.join(dir, 'copies');
+
+	fs.writeFileSync(file, 'hello upload');
+	const copy = privateCopy(infoOf(file), root);
+
+	assert.notEqual(copy, file);
+	assert.equal(path.basename(copy), 'report.txt');
+	assert.equal(fs.readFileSync(copy, 'utf8'), 'hello upload');
+	assert.equal(fs.statSync(copy).mode & 0o777, 0o400);
+	fs.writeFileSync(file, 'changed after');
+	assert.equal(fs.readFileSync(copy, 'utf8'), 'hello upload', 'a later change to the original does not reach the page');
+	fs.rmSync(dir, { force: true, recursive: true });
+});
+
+test('a link, a file that is another one now, one that grew, one with a second name and a missing one are refused, and nothing is copied', () => {
+	const dir = scratch();
+	const file = path.join(dir, 'a.txt');
+	const root = path.join(dir, 'copies');
+	const link = path.join(dir, 'link.txt');
+	const other = path.join(dir, 'other.txt');
+
+	fs.writeFileSync(file, 'data');
+	fs.writeFileSync(other, 'data');
+	fs.symlinkSync(file, link);
+	const good = infoOf(file);
+
+	assert.throws(() => privateCopy({ ...good, path: link }, root), /changed since it was checked/);
+	assert.throws(() => privateCopy({ ...good, path: other }, root), /changed since it was checked/); // another inode
+	assert.throws(() => privateCopy({ ...good, size: good.size + 1 }, root), /changed since it was checked/);
+	assert.throws(() => privateCopy({ ...good, path: path.join(dir, 'gone.txt') }, root), /changed since it was checked/);
+	fs.linkSync(file, path.join(dir, 'second-name.txt'));
+	assert.throws(() => privateCopy(good, root), /changed since it was checked/);
+	assert.equal(fs.existsSync(root) ? fs.readdirSync(root).length : 0, 0);
+	fs.rmSync(dir, { force: true, recursive: true });
+});
+
+test('copies older than ten minutes are swept, newer ones stay', () => {
+	const dir = scratch();
+	const old = path.join(dir, 'u-old');
+	const fresh = path.join(dir, 'u-new');
+
+	fs.mkdirSync(old);
+	fs.mkdirSync(fresh);
+	sweepCopies(dir, Date.now() + 11 * 60_000); // "now" is eleven minutes on: both are old
+	assert.equal(fs.readdirSync(dir).length, 0);
+	fs.mkdirSync(fresh);
+	sweepCopies(dir);
+	assert.equal(fs.readdirSync(dir).length, 1, 'a copy made just now stays');
+	fs.rmSync(dir, { force: true, recursive: true });
 });
