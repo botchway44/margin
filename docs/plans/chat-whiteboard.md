@@ -2,10 +2,17 @@
 
 Owner, 2026-12-15: "in a chat I can start a drawing board for us to do system design interviews ... Not just system design but any other, and add shapes and stuff ... We can use how Excalidraw also does this."
 
+## Decisions (owner, 2026-12-15)
+
+1. Engine: embed Excalidraw.
+2. Board tools use the same permission system as connectors and the signed-in browser (section 3b). Nothing is hard-coded to ask.
+3. `/interview` is built in, as generic templates (section 4). A blank board with no template is the default.
+4. One board per chat. Several named boards per chat is a later board line.
+
 ## 1. What the person does
 
 - The side panel gets a **Board** tab (beside Files, Browser, Tasks). A chat has at most one board. Opening the tab on a chat with no board shows an empty canvas; the first stroke creates it.
-- `/board` in the composer opens the tab too. `/interview` opens it and starts interview mode (section 4).
+- `/board` in the composer opens the tab too. `/interview <template>` opens it with a template (section 4); an empty board also offers "Start from a template".
 - Toolbar: select, box, ellipse, diamond, arrow (snaps to shapes), line, text, freehand pen, eraser, undo/redo, a few colours, export (PNG, SVG, JSON). That is Excalidraw's own toolbar, trimmed (section 2).
 - **Ask about the board**: one button under the canvas, "Get feedback". It adds a card to the composer ("Board: 6 shapes, 5 arrows") like an Ask card. The model then reads the board with `board_read`. The person can also just type "look at my diagram".
 
@@ -31,11 +38,30 @@ Honest costs and unknowns:
 
 Board tools are page-side tools (like `read_media`, `stores/tools.svelte.ts:749`). They exist only while the chat has a board.
 - **`board_read`** returns compact text, never raw JSON: a one-line summary ("7 boxes, 6 arrows, 2 groups"), then one line per shape (`[b3] box "API gateway" at 420,180 140x60`), one line per arrow (`[a2] arrow "writes" b3 -> b5`), free text, groups, and freehand counted, not listed. Labels are the person's words, but text in shapes is untrusted (it may be pasted from anywhere), so it goes inside the fence from `services/ask-parts.ts:208` (fresh token, `| ` lines). Caps: 500 elements and 20,000 characters, with "cut" said when cut. With a vision model (`modelSupportsVision`) it also attaches a PNG export (max 2,048 px a side). A text-only model gets the text alone.
-- **`board_edit`** takes a short list of operations: add a shape/text/arrow (from/to by id), move, relabel, delete, and `note` (a red sticky beside an element, used for feedback). It is built on Excalidraw's `convertToExcalidrawElements`. Max 50 operations a call. It never deletes the person's shapes without an approval card. Adds and notes need no card (they are undoable and in the chat's own board). Each model change is one undo step, and its elements carry `customData.by = "model"` with a thin dashed outline until the person touches them.
+- **`board_edit`** takes a short list of operations: add a shape/text/arrow (from/to by id), move, relabel, delete, and `note` (a red sticky beside an element, used for feedback). It is built on Excalidraw's `convertToExcalidrawElements`. Max 50 operations a call. Delete and clear are a separate tool, `board_remove`, so they can have their own level (3b). Each model change is one undo step, and its elements carry `customData.by = "model"` with a thin dashed outline until the person touches them.
 
-## 4. Interview mode and other uses
+### 3b. Permissions: the same levels as connectors
 
-A built-in prompt (not a new skill system): `/interview [topic]` puts a short system note in the chat. The model walks requirements, scale estimates, API, data model, high-level design, deep dives, and trade-offs. After each stage it calls `board_read`, gives feedback as `note`s, and keeps a rubric (one line per stage: done, weak, missing) that it posts at the end. The same tools serve architecture reviews, flowcharts, wireframes and brainstorming with no extra mode.
+The board is a built-in source, `board`, in the existing store (`store/src/chatstore/connectors/permissions.py`, `utils/connector-permissions.ts`). It has the same three levels (Blocked / Needs approval / Always allow) and a level per group, set under Settings > Connectors > Board:
+
+| Group | Tools | Default | Why |
+|---|---|---|---|
+| Read the board | `board_read` | Always allow | It only reads the person's own board in this chat. |
+| Add, move, relabel, note | `board_edit` | Always allow | Feedback is the point. A card on every note would kill an interview. Each change is one undo step and is marked as the model's. |
+| Delete or clear | `board_remove` | Needs approval | It removes the person's own work. Undo exists, but they may not notice. |
+
+- Approval card: "Remove 3 shapes from this chat's board: "Cache", "Queue", 1 arrow?" with the buttons Allow and Don't allow. For a clear: "Clear the whole board (24 shapes)?". The names on the card are the person's own words. They are quoted, cut to 40 characters and cleaned like other names.
+- "Allow everything": the board declares the switch (`can_everything`, as the signed-in browser does). While it is on, every group that is not Blocked runs without asking. While it is off, each group follows its own level.
+- **Blocked always wins.** A Blocked tool is not offered to the model, and a call to it is refused. The level is read fresh at each call (`connectorPermissions.check`).
+- A scheduled job gets no board tools in v1.
+
+## 4. Templates and `/interview`
+
+A blank board is the default, and the tools work for any drawing. A template is optional: a starting prompt plus an optional starter layout.
+- Shipped templates: system-design interview, architecture review, flowchart/process, wireframe, brainstorm/mind map. Each is a plain folder in the app: `templates/board/<name>/prompt.md` (front matter `title`, a one-line `description`, then the prompt) and an optional `start.excalidraw`.
+- Picking a template: an empty board shows "Start from a template" (title plus one line each). Or type `/interview <template>`; `/interview` alone asks which one. Picking adds the prompt as a system note in the chat and loads the starter layout. The note then belongs to that chat.
+- The system-design prompt walks requirements, scale estimates, API, data model, high-level design, deep dives, and trade-offs. After each stage it calls `board_read`, gives feedback as notes, and keeps a rubric (done, weak or missing for each stage) that it posts at the end.
+- Your own templates: the same folder shape in `~/.margin/templates/board/`. It is read as text and capped (prompt 8,000 characters, layout 1 MB). A bad template is skipped, not shown. The shipped ones are read-only. To change one, copy it to your folder, and a copy with the same name wins. "Save board as template" is a later line.
 
 ## 5. Saving
 
@@ -45,27 +71,32 @@ A built-in prompt (not a new skill system): `/interview [topic]` puts a short sy
 
 ## 6. Security
 
-The fence for shape text (section 3). No network from the board (fonts local, library/embeds/collab/AI off, tested). The file size caps. Pasted pictures are re-encoded like Ask pictures. `board_edit` goes through the same approval gate as other tools (`stores/agentic/index.svelte.ts:1102`). Add a "Board" section to `docs/SECURITY.md`.
+The fence for shape text (section 3). No network from the board (fonts local, library/embeds/collab/AI off, tested). The file size caps. Pasted pictures are re-encoded like Ask pictures. The board tools go through the connector levels (3b), checked at the same gate as other tools (`stores/agentic/index.svelte.ts:1102`). Add a "Board" section to `docs/SECURITY.md`.
 
 ## 7. Tests
 
 - Unit: the board summary (labels, arrows from/to, groups, caps, fence), `board_edit` operations, bad-file handling, `panel-by-chat` with `'board'`.
 - One real-Electron spec, `desktop/test/board.mjs`, at 1440/1024/768/390, asserting state: draw a box and an arrow, the file is saved, `board_read` returns both with the arrow's from/to, reload restores them, and no request leaves the app. No real model and no real site.
-- **Stageshow:** it is a React skill for filming and checking faux-UI marketing demos. Its scripts expect its own demo pages, so it cannot drive a Svelte/Electron app as-is. Its idea of checking layout jumps between frames could be borrowed by hand, but our `.mjs` e2e is the real check. Not tried.
+- **UI checks without Stageshow.** Stageshow cannot drive the app: it is a React skill for faux-UI demos, and its scripts expect its own demo pages. The board is checked by our own Electron e2e plus screenshots at the four widths, plus a hand-made jump check. That check samples the board's frame and toolbar boxes every animation frame while the board loads and while it pans and zooms. It asserts that the board's frame and toolbar boxes stay put except for the intended change (no layout jump, no overflow).
+- Permissions: Blocked removes the tool and refuses a call. Needs approval shows the card. "Allow everything" skips the card but never overrides Blocked. Delete defaults to Needs approval.
+- Templates: the shipped ones list; a user template overrides one of the same name; a bad or oversized template is skipped.
 
 ## 8. Risk, files, slices
 
-Risk: MEDIUM (a new dependency, new model tools, and a file in the chat folder; no auth or money). License CI (`scripts/ci/license-check.py`) must pass, and Excalidraw plus its MIT dependencies go into `THIRD_PARTY_NOTICES.md`.
+Risk: MEDIUM (a new dependency, new model tools, and a file in the chat folder). Slice 2 also touches the permission store, so its review is the Opus security review. License CI (`scripts/ci/license-check.py`) must pass, and Excalidraw plus its MIT dependencies go into `THIRD_PARTY_NOTICES.md`.
 
-Files: `components/app/side-panel/SidePanel.svelte`, `stores/side-panel.svelte.ts:18`, `stores/panel-by-chat.ts:10,24`, a new `components/app/board/Board.svelte`, new `utils/board/{summary,edit}.ts`, `stores/tools.svelte.ts:153`, `stores/agentic/index.svelte.ts:1102`, `services/ask-parts.ts`, `THIRD_PARTY_NOTICES.md`, `docs/SECURITY.md`, `docs/ASK.md`.
+Files: `components/app/side-panel/SidePanel.svelte`, `stores/side-panel.svelte.ts:18`, `stores/panel-by-chat.ts:10,24`, a new `components/app/board/Board.svelte`, new `utils/board/{summary,edit}.ts`, `stores/tools.svelte.ts:153`, `stores/agentic/index.svelte.ts:1102`, `services/ask-parts.ts`, `THIRD_PARTY_NOTICES.md`, `docs/SECURITY.md`, `docs/ASK.md`, `store/src/chatstore/connectors/permissions.py`, `utils/connector-permissions.ts`, a new `templates/board/` (five folders).
 
 1. **Slice 1, the board and saving:** the tab, lazy Excalidraw, the features turned off, local fonts, the autosave file, restore, export, the no-network test, and a bundle-size note in the PR.
-2. **Slice 2, the model's tools and interview mode:** `board_read`, `board_edit`, the fence, "Get feedback", `/interview`, and the e2e.
+2. **Slice 2, the model's tools, permissions and templates:** `board_read`, `board_edit`, `board_remove`, the `board` source and levels, the fence, "Get feedback", templates and `/interview`, and the e2e with the jump check.
 
 ## Open questions
 
-1. Engine: Excalidraw (recommended), or our own ink?
-2. Entry: Board tab plus `/board` (recommended), or tab only?
-3. Model deleting shapes: an approval card (recommended), or undo only?
-4. Interview: a built-in `/interview` prompt (recommended), or tools only, with the person asking?
-5. Saving: one board per chat (recommended), or several named boards?
+1. Entry: Board tab plus `/board` (recommended), or tab only?
+2. Add/move/note default: Always allow (recommended: feedback flows; undoable and marked), or Needs approval?
+3. User templates: a folder in `~/.margin` only (recommended), or also an in-app editor now?
+
+## Later lines
+
+- Several named boards per chat.
+- "Save board as template".
