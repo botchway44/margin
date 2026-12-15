@@ -57,6 +57,16 @@ class ConnectorEntriesStore {
 		return this.client?.configured === true;
 	}
 
+	/**
+	 * What the load gate may count as "held": real data only. `entries` always carries the Google row, so counting it would show
+	 * "Not connected" before the store has answered (the truth is unknown then). The row is the true state once the store answered.
+	 */
+	get gateCount(): number {
+		if (this.loaded && this.loadError === '') return this.entries.length;
+
+		return this.accounts.length + this.servers.length;
+	}
+
 	healthOf(id: string): ConnectorHealth | undefined {
 		return this.health.find((h) => h.id === id);
 	}

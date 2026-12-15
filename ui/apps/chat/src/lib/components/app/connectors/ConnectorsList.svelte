@@ -109,7 +109,7 @@
 
 	<p class="-mt-3 text-body-sm text-muted-foreground">Services the assistant can use as tools: Google and the tool servers you add. Open one to see its accounts and what it can do.</p>
 
-	<Loadable back={false} onretry={() => store.refresh(true)} state={{ count: entries.length, failed: store.loadError !== '', loaded: store.loaded }} testid="connectors" what="the connectors">
+	<Loadable back={false} onretry={() => store.refresh(true)} state={{ count: store.gateCount, failed: store.loadError !== '', loaded: store.loaded }} testid="connectors" what="the connectors">
 		{#snippet skeleton()}<SkeletonRows count={3} gapClass="gap-0" rowClass="h-[4.6rem] rounded-none border-b border-border" />{/snippet}
 
 		{#snippet empty()}
