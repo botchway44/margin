@@ -104,14 +104,22 @@
 		appStorage.setItem(BOOKMARKS_KEY, JSON.stringify(next));
 	}
 
+	let dockedChat: string | null | undefined;
+
 	async function call(action: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
 		if (!bridge) return { error: 'This works in the desktop app.', ok: false };
 
 		try {
 			// the chat this panel belongs to: a download from the person's own tab here is that chat's (desktop/browser/downloads.js)
-			const chat = conversationsStore.activeConversation?.id;
+			const now = conversationsStore.activeConversation?.id ?? null;
 
-			return await bridge.run(action, { ...args, chat: chat ?? null });
+			// an undock says which chat's page it takes back: the chat this panel last placed a page for, not the chat on screen when it is sent (the panel of the chat just left
+			// is closed after the switch): the desktop app ignores one that is not the open chat's
+			const chat = action === 'undock' && dockedChat !== undefined ? dockedChat : now;
+
+			if (action === 'dock') dockedChat = now;
+
+			return await bridge.run(action, { ...args, chat });
 		} catch (error) {
 			const text = describeError(error);
 
@@ -612,6 +620,16 @@
 	// the person went to another tab (the agent opened a page, or they picked one): a frozen picture of the old one goes away
 	$effect(() => {
 		if (frozen && active !== null && active !== frozen.tab) unfreeze('left');
+	});
+
+	// the chat on screen changed under this panel: say where the panel is for the new chat now, not at the next heartbeat (the desktop app keeps the incoming page hidden until then)
+	$effect(() => {
+		void conversationsStore.activeConversation?.id;
+
+		untrack(() => {
+			last = '';
+			void place(true);
+		});
 	});
 
 	onDestroy(() => {

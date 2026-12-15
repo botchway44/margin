@@ -190,4 +190,23 @@ describe('the side panel is per chat', () => {
 
 		expect(panel.scroll).toBeNull();
 	});
+
+	it('tells the desktop browser when a new chat is made (adoptDraft) and when a chat is deleted (forgetChat), and only then', async () => {
+		const run = vi.fn(() => Promise.resolve({ ok: true }));
+
+		vi.stubGlobal('window', { innerWidth: 1440, addEventListener: () => undefined, desktop: { browser: { run } } });
+		const panel = await fresh();
+
+		panel.showingChat(NEW_CHAT_DRAFT_KEY);
+		panel.draftBecame('made'); // no first message was sent from the page: nothing moves
+		expect(run).not.toHaveBeenCalled();
+
+		panel.draftSending();
+		panel.draftBecame('made');
+		expect(run).toHaveBeenCalledWith('adoptDraft', { chat: 'made' });
+
+		panel.forget('made');
+		expect(run).toHaveBeenLastCalledWith('forgetChat', { chat: 'made' });
+		expect(run).toHaveBeenCalledTimes(2);
+	});
 });
