@@ -119,13 +119,13 @@ try {
 	pages.set('/timing-h.html', fxPage(TIMING_H));
 	pages.set('/timing-p.html', fxPage(TIMING_P));
 
-	/** the same read as a person makes it: the Ask menu, "This whole page", then the card's words in full */
+	/** the same read as a person makes it: the arrow button, then Add to chat with nothing picked, then the card's words in full */
 	const viaMenu = async () => {
 		const n = await page.getByTestId('ask-card').count();
 
 		await panel.getByTestId('ask-browser').click();
-		await panel.getByTestId('ask-menu').waitFor({ timeout: 5000 });
-		await panel.getByTestId('ask-menu-page').click();
+		await panel.getByTestId('ask-live-strip').waitFor({ timeout: 5000 });
+		await panel.getByTestId('ask-picture-whole').click();
 		await page.waitForFunction((k) => document.querySelectorAll('[data-testid=ask-card]').length === k, n + 1, { timeout: 20000 });
 		await page.getByTestId('ask-card-open').nth(n).click();
 		await page.getByTestId('ask-detail-quote').waitFor({ timeout: 5000 });
@@ -133,6 +133,8 @@ try {
 
 		await page.keyboard.press('Escape');
 		await sleep(200);
+		await panel.getByTestId('ask-live-close').click(); // the toolbar the arrow button opened (and its pick mode) ends here
+		await panel.getByTestId('ask-live-strip').waitFor({ state: 'detached', timeout: 5000 });
 
 		return text;
 	};
@@ -169,9 +171,7 @@ try {
 
 	// I, with the layer on: pick mode is running, the page reads the host (it sees any change to the layer) and a click lands on the hidden words
 	await goTo('/timing-i.html');
-	await panel.getByTestId('ask-browser').click();
-	await panel.getByTestId('ask-menu').waitFor({ timeout: 5000 });
-	await panel.getByTestId('ask-menu-pick').click();
+	await panel.getByTestId('ask-browser').click(); // the arrow button opens the toolbar and pick mode starts with it
 	await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 8000 });
 	const withLayer = await whole();
 	const at = await inView(onLive, 'return wc.executeJavaScript("(() => { const r = document.getElementById(\'s\').getBoundingClientRect(); return { x: Math.round(r.left + 20), y: Math.round(r.top + r.height / 2) }; })()");');

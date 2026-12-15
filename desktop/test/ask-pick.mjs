@@ -1,5 +1,5 @@
 // Pick sections on the live page (docs/plans/pick-on-live-page.md, S4b), in the REAL Electron app on a THROWAWAY stack (never :8123 / :8124 / ~/.margin).
-// Ask > Pick sections puts a pick layer on the live page (a closed shadow root in the top layer, from the isolated world): hover outlines the block under the pointer, a
+// The arrow button (Select) puts a pick layer on the live page (a closed shadow root in the top layer, from the isolated world): hover outlines the block under the pointer, a
 // real click picks it, Shift-click adds more, Escape drops it, the layer takes the clicks so page scripts never get them, the page still scrolls. The comment is typed in
 // MARGIN'S OWN bar under the page, never in the page. Local fixture pages only (a throwaway 127.0.0.1 server), put into the tab from the main process.
 // Real input: the live view's webContents.sendInputEvent (trusted events; a page cannot make those). 1440, 1024 and 768 run the flow; 390 has no side panel (asserted).
@@ -137,10 +137,20 @@ try {
 	const noComment = () => page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-comment]').length === 0, null, { timeout: 5000 });
 	const mode = () => panel.getByTestId('ask-pick-bar').getAttribute('data-pick-mode');
 	const waitMode = (m) => page.waitForFunction((x) => document.querySelector('[data-testid=ask-pick-bar]')?.getAttribute('data-pick-mode') === x, m, { timeout: 8000 }).catch(async (e) => { console.log('NOTE:', await page.evaluate(() => document.querySelector('[data-testid=ask-browser-note]')?.textContent ?? 'none')); throw e; });
+	/** the arrow button opens the toolbar and pick mode starts with it (`pick`); `page` presses Add to chat with nothing picked (the page's words); the toolbar stays open until its X */
 	const openAsk = async (row) => {
+		const strip = panel.getByTestId('ask-live-strip');
+
+		if (row === 'pick') {
+			await panel.getByTestId('ask-browser').click();
+			await strip.waitFor({ timeout: 5000 });
+
+			return;
+		}
+
 		await panel.getByTestId('ask-browser').click();
-		await panel.getByTestId('ask-menu').waitFor({ timeout: 5000 });
-		await panel.getByTestId(`ask-menu-${row}`).click();
+		await strip.waitFor({ timeout: 5000 });
+		await panel.getByTestId('ask-picture-whole').click();
 	};
 	const goTo = async (p) => {
 		await inView(onLive, 'await wc.loadURL(a[0]);', `${base}${p}`);
@@ -163,7 +173,7 @@ try {
 		await page.waitForTimeout(1200);
 
 		if (width <= 430) {
-			check(`${width}: a phone has no side panel, so no Browser tab, no Ask button and no pick bar`, (await page.getByTestId('side-panel').count()) === 0 && (await page.getByTestId('ask-browser').count()) === 0 && (await page.getByTestId('ask-pick-bar').count()) === 0);
+			check(`${width}: a phone has no side panel, so no Browser tab, no arrow button and no pick bar`, (await page.getByTestId('side-panel').count()) === 0 && (await page.getByTestId('ask-browser').count()) === 0 && (await page.getByTestId('ask-pick-bar').count()) === 0);
 			check(`${width}: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
 			continue;
 		}
@@ -178,13 +188,13 @@ try {
 		await page.waitForTimeout(2200);
 		check(`${width}: the local page is in the live browser`, Boolean(await pageEval('document.title === "Quarterly report"')));
 
-		// ---- the menu: Pick sections is the first row, a label and one short line
+		// ---- the arrow button: one press opens the toolbar (Select in hand, pick mode on), Escape closes it again
 		await panel.getByTestId('ask-browser').click();
-		await panel.getByTestId('ask-menu').waitFor({ timeout: 5000 });
-		const rows = await panel.getByTestId('ask-menu').locator('[role=menuitem]').evaluateAll((els) => els.map((e) => ({ label: e.querySelector('[data-testid=ask-menu-label]').textContent.trim(), line: e.querySelector('[data-testid=ask-menu-line]').textContent.trim(), h: e.getBoundingClientRect().height })));
-		check(`${width}: the menu starts with Pick sections, each row a label and one short line (${rows.map((r) => r.label).join(' / ')})`, rows[0]?.label === 'Pick sections' && rows.every((r) => r.line.length > 0 && r.line.length < 60) && (!touch || rows.every((r) => r.h >= 43.5)));
-		await page.keyboard.press('Escape');
-		await panel.getByTestId('ask-menu').waitFor({ state: 'detached', timeout: 5000 });
+		await panel.getByTestId('ask-live-strip').waitFor({ timeout: 5000 });
+		check(`${width}: the arrow button opens the toolbar with Select pressed${touch ? ' (44px targets)' : ''}`, (await panel.getByTestId('ask-browser').getAttribute('aria-pressed')) === 'true' && (await panel.getByTestId('ask-tool-select').getAttribute('aria-pressed')) === 'true' && (!touch || (await panel.getByTestId('ask-browser').boundingBox()).height >= 43.5));
+		await panel.getByTestId('ask-pick-bar').waitFor({ timeout: 8000 });
+		await stopPicking();
+		await panel.getByTestId('ask-live-strip').waitFor({ state: 'detached', timeout: 5000 });
 
 		// ---- 1. start picking: the layer is in the top layer, the strip bar is Margin's own, nothing was asked of the page's own world
 		const live = await panel.getByTestId('live-area').boundingBox();
@@ -194,7 +204,7 @@ try {
 		const areaAfter = await panel.getByTestId('live-area').boundingBox();
 		check(`${width}: the pick layer is one top-layer popover node and the bar says how to pick (page area shortened once: ${Math.round(live.height)} -> ${Math.round(areaAfter.height)})`, (await hostCount()) === 1 && (await pageEval('document.documentElement.querySelector(":scope > [popover]").matches(":popover-open")')) === true && areaAfter.height < live.height && (await panel.getByTestId('ask-pick-hint').count()) === 1);
 		check(`${width}: the page cannot reach the layer: its root is closed and nothing is on window`, (await pageEval('document.documentElement.querySelector(":scope > [popover]").shadowRoot === null && !("__marginPick" in window)')) === true);
-		check(`${width}: the Ask button is off while picking`, await panel.getByTestId('ask-browser').isDisabled());
+		check(`${width}: the arrow button stays pressed (and pressable, to end picking) while picking`, (await panel.getByTestId('ask-browser').getAttribute('aria-pressed')) === 'true' && !(await panel.getByTestId('ask-browser').isDisabled()));
 
 		// ---- 2. hover outlines the block under the pointer (heading takes its section; a link in a paragraph picks the paragraph)
 		await hover('#second');
@@ -306,7 +316,7 @@ try {
 		await key('Escape');
 		await page.waitForSelector('[data-testid=ask-pick-bar]', { state: 'detached', timeout: 8000 }).catch(() => {});
 		await sleep(300);
-		check(`${width}: Escape on the page leaves pick mode: the layer is removed, the Ask button is back`, (await hostCount()) === 0 && !(await panel.getByTestId('ask-browser').isDisabled()), `host ${await hostCount()} html ${(await pageEval('document.documentElement.querySelector(":scope > [popover]")?.outerHTML ?? "none"')).slice(0, 300)}`);
+		check(`${width}: Escape on the page leaves pick mode: the layer is removed, the toolbar closes and the arrow button is back`, (await hostCount()) === 0 && (await panel.getByTestId('ask-live-strip').count()) === 0 && (await panel.getByTestId('ask-browser').getAttribute('aria-pressed')) === 'false', `host ${await hostCount()} html ${(await pageEval('document.documentElement.querySelector(":scope > [popover]")?.outerHTML ?? "none"')).slice(0, 300)}`);
 		check(`${width}: the page itself was untouched: same page (not reloaded), the field value is still its own`, (await pageEval('document.getElementById("name").value')) === 'SECRET-FIELD-VALUE' && (await pageEval('window.__btn || 0')) === 0);
 		check(`${width}: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
 
@@ -413,6 +423,8 @@ try {
 		const nBefore = await cards().count();
 		await openAsk('page');
 		await waitCards(nBefore + 1);
+		await panel.getByTestId('ask-live-close').click();
+		await panel.getByTestId('ask-live-strip').waitFor({ state: 'detached', timeout: 5000 });
 		await page.keyboard.press('Escape').catch(() => {});
 		await page.getByTestId('ask-card-open').nth(nBefore).click();
 		await page.getByTestId('ask-detail-quote').waitFor({ timeout: 5000 });

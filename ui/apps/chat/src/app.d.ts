@@ -140,7 +140,7 @@ declare global {
 			onShowBrowserPanel?: (callback: () => void) => void;
 			/** The person chose "Pin Selected Words" on a page in the app's Browser: what the main process sends is checked again by the page (`pinWebPayload`). */
 			onPinWords?: (callback: (words: object) => void) => void;
-			/** the person asked about words selected on the live browser page (right-click item, the Ask menu or Shift+Cmd+A with the page focused): { ok, text, title, url } or { ok: false, reason }; the page checks it again (`readWebWords`) */
+			/** the person asked about words selected on the live browser page (right-click item or Shift+Cmd+A with the page focused): { ok, text, title, url } or { ok: false, reason }; the page checks it again (`readWebWords`) */
 			onAskWords?: (callback: (words: object) => void) => void;
 			/** the person chose Ask About Selection (Shift+Cmd+A) in the desktop menu: the page asks about its own selection (desktop/main.js) */
 			onAskShortcut?: (callback: () => void) => void;

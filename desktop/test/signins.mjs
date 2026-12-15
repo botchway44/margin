@@ -3,7 +3,7 @@
 // Cookies are set on three fake sites in the profile's browser partition; no network. The live store (:8124), llama-server (:8123) and
 // ~/Library/Application Support/Margin* are never touched.
 // At 1440, 1024, 768 and 390 wide: the page lists the sites, no horizontal overflow, the right nav (rail at >= 768, menu key below), 44px
-// touch targets at <= 768; the Google row carries the full-login note; the Browser tab's link shows the count and opens the page; a phone's
+// touch targets at <= 768; the Google row carries the full-login note; the Browser tab's key shows the count (named, no text; in More in a narrow panel) and opens the page; a phone's
 // Settings has the row; sign out of one site and of everything (each behind a confirm) work against the temp profile.
 import { electron } from './helpers/launch.mjs';
 import { pageFor } from './helpers/page.mjs';
@@ -76,20 +76,28 @@ try {
 		const touch = w <= 768;
 		await goTo('#/home');
 
-		// the Browser tab's link shows the count and opens the page (desktop and tablet have the side panel; on a phone it is reached from Settings)
+		// the Browser tab's key shows the count (named, no text; in More in a narrow panel) and opens the page (desktop and tablet have the side panel; on a phone it is reached from Settings)
 		if (w >= 768) {
 			if (await page.getByTestId('side-panel-toggle').count()) await page.getByTestId('side-panel-toggle').first().click();
 			const panel = page.getByTestId('side-panel');
 			await panel.getByRole('tab', { name: 'Browser' }).click();
 			const n = (await sites()).length;
-			const link = panel.getByTestId('signins-link');
-			await link.waitFor({ timeout: 20000 });
-			await page.waitForFunction(() => (n) => document.querySelector('[data-testid=signins-count]')?.textContent?.trim() === String(n), n, { timeout: 20000 }).catch(() => {});
-			check(`@${w}: the Browser tab link shows the count (${(await panel.getByTestId('signins-count').textContent())?.trim()})`, (await panel.getByTestId('signins-count').textContent())?.trim() === String(n) && /Signed-in sites/.test(await link.textContent()));
-			if (touch) { const b = await link.boundingBox(); check(`@${w}: the link is >= 44px tall (${Math.round(b.height)})`, b.height >= 43.5); }
+			await panel.getByTestId('live-more').waitFor({ timeout: 20000 });
+			// the key with its count sits in the bar; in a panel under 360 px it moves into More (docs/plans/browser-top-bar.md), and there it is a labelled row
+			const inBar = (await panel.getByTestId('signins-link').count()) > 0;
+			const link = inBar ? panel.getByTestId('signins-link') : panel.getByTestId('live-more-signins');
+			if (!inBar) { await panel.getByTestId('live-more').click(); await link.waitFor({ timeout: 5000 }); }
+			const label = n > 0 ? `Signed-in sites (${n})` : 'Signed-in sites';
+			if (inBar) {
+				await page.waitForFunction((k) => document.querySelector('[data-testid=signins-link]')?.getAttribute('aria-label') === k, label, { timeout: 20000 }).catch(() => {});
+				check(`@${w}: the key in the bar shows the count (${(await panel.getByTestId('signins-count').textContent().catch(() => ''))?.trim()}), is named "${label}" and has no "Signed-in sites" text`, (n === 0 || (await panel.getByTestId('signins-count').textContent())?.trim() === String(n)) && (await link.getAttribute('aria-label')) === label && !/Signed-in sites/.test(await link.textContent()));
+			} else {
+				check(`@${w}: the key moved into More, named "${label}"`, (await link.textContent()).trim() === label);
+			}
+			if (touch) { const b = await link.boundingBox(); check(`@${w}: the key is >= 44px tall (${Math.round(b.height)})`, b.height >= 43.5); }
 			await shot(`panel-${w}`);
 			await link.click(); await settle();
-			check(`@${w}: the link opens /signins (${await hash()})`, (await hash()) === '#/signins');
+			check(`@${w}: the key opens /signins (${await hash()})`, (await hash()) === '#/signins');
 			await page.getByRole('button', { name: 'Close the side panel' }).click().catch(() => {});
 			await settle();
 		} else {

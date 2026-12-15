@@ -7,6 +7,7 @@
 	import type { ChromeLayout } from '#lib/utils/browser-chrome-layout.ts';
 	import { signedInSitesLabel } from '#lib/utils/browser-logins.ts';
 	import { roving } from '#lib/utils/roving-focus.ts';
+	import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
 	import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon';
@@ -29,6 +30,7 @@
 		/** the chat whose downloads folder the Downloads row opens (none: the row is off) */
 		hasChat: boolean;
 		onforward: () => void;
+		onreload: () => void;
 		onsignins: () => void;
 		onopen: (url: string) => void;
 		onremove: (url: string) => void;
@@ -37,7 +39,7 @@
 		onclose: () => void;
 	}
 
-	let { bookmarks, canForward, hasChat, layout, onclose, ondownloads, onforward, onopen, onremove, onsignins, signedIn }: Props = $props();
+	let { bookmarks, canForward, hasChat, layout, onclose, ondownloads, onforward, onopen, onreload, onremove, onsignins, signedIn }: Props = $props();
 	let view = $state<'root' | 'bookmarks'>('root');
 	let root = $state<HTMLElement>();
 
@@ -73,6 +75,10 @@
 	{#if view === 'root'}
 		{#if layout.forwardInMore}
 			<button class={ROW} data-roving data-testid="live-more-forward" disabled={!canForward} onclick={choose(onforward)} role="menuitem" type="button"><ArrowRightIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />Forward</button>
+		{/if}
+
+		{#if layout.reloadInMore}
+			<button class={ROW} data-roving data-testid="live-more-reload" onclick={choose(onreload)} role="menuitem" type="button"><ArrowClockwiseIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />Reload</button>
 		{/if}
 
 		{#if layout.keyInMore}

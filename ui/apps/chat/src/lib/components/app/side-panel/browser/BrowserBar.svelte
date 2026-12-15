@@ -83,7 +83,7 @@
 	const keyLabel = $derived(signedInSitesLabel(signedIn));
 </script>
 
-<div class="flex items-center gap-1 px-2 {layout.compact ? 'h-12 py-1' : 'h-9 py-0.5'}" data-testid="live-nav-row">
+<div class="flex items-center gap-1 px-2 {layout.compact ? 'h-13 py-1' : 'h-9 py-0.5'}" data-testid="live-nav-row">
 	<div use:roving aria-label="Navigation" class="flex shrink-0 items-center gap-0.5" role="toolbar">
 		{#if layout.compact}
 			<button bind:this={tabsButton} aria-expanded={tabsOpen} aria-haspopup="menu" aria-label="Tabs, {tabCount} open" class="{BTN} w-auto min-w-11 gap-1 px-2 text-caption font-medium tabular-nums {tabsOpen ? 'bg-muted text-foreground' : ''}" data-roving data-testid="live-tabs-button" onclick={ontabs} title="Tabs" type="button"><RowsIcon aria-hidden="true" size={16} />{tabCount}</button>
@@ -95,17 +95,19 @@
 			<button aria-label="Forward" class={BTN} data-roving data-testid="live-forward" disabled={!canForward} onclick={onforward} title="Forward" type="button"><ArrowRightIcon size={16} /></button>
 		{/if}
 
-		<button aria-label="Reload" class={BTN} data-roving data-testid="live-reload" onclick={onreload} title="Reload" type="button"><ArrowClockwiseIcon size={16} /></button>
+		{#if !layout.reloadInMore}
+			<button aria-label="Reload" class={BTN} data-roving data-testid="live-reload" onclick={onreload} title="Reload" type="button"><ArrowClockwiseIcon size={16} /></button>
+		{/if}
 	</div>
 
-	<div class="flex h-8 min-w-30 flex-1 items-center gap-1 rounded-lg bg-muted pr-0.5 pl-2.5 max-lg:h-10" data-testid="live-address-box">
+	<div class="flex h-8 min-w-30 flex-1 items-center gap-1 rounded-lg bg-muted pr-0.5 pl-2.5 max-lg:h-11" data-testid="live-address-box">
 		<GlobeIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={14} />
 
 		<form class="min-w-0 flex-1" onsubmit={(event) => { event.preventDefault(); onsubmit(address); }}>
 			<input bind:this={addressInput} bind:value={address} aria-label="Address" class="w-full min-w-0 border-0 bg-transparent p-0 text-body-sm shadow-none ring-0 outline-none focus:ring-0" data-testid="live-address" onblur={() => (editing = false)} onfocus={() => (editing = true)} placeholder="Search or type an address" />
 		</form>
 
-		<button aria-label={bookmarked ? 'Remove the bookmark' : 'Bookmark this page'} aria-pressed={bookmarked} class="{BTN} size-7 max-lg:size-10" data-testid="live-bookmark" disabled={!hasPage} onclick={onstar} title={bookmarked ? 'Remove the bookmark' : 'Bookmark this page'} type="button">
+		<button aria-label={bookmarked ? 'Remove the bookmark' : 'Bookmark this page'} aria-pressed={bookmarked} class="{BTN} size-7 max-lg:size-11" data-testid="live-bookmark" disabled={!hasPage} onclick={onstar} title={bookmarked ? 'Remove the bookmark' : 'Bookmark this page'} type="button">
 			<StarIcon size={15} weight={bookmarked ? 'fill' : 'regular'} />
 		</button>
 	</div>

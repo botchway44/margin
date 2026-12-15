@@ -445,6 +445,14 @@
 		askOn = true;
 		pickTab = active;
 		await startPicking();
+
+		// the page refused (a password box, a blank address): the line says why, and the toolbar does not stay open with nothing to pick
+		if (!picking) {
+			askOn = false;
+
+			return;
+		}
+
 		await tick();
 		askStrip?.querySelector<HTMLElement>('[data-testid="ask-tool-select"]')?.focus();
 	}
@@ -572,7 +580,7 @@
 		window.visualViewport?.addEventListener('resize', nudge);
 		// the heartbeat: the desktop app hides the page when it has not heard the rectangle for a few seconds, so the rectangle is said again every second (a timer, not a frame: frames stop in a window that is not shown)
 		beat = setInterval(() => place(true), HEARTBEAT_MS);
-		// the chrome grows or shrinks (a note, the Ask menu, a wrapped row) or the area itself resizes: place the page before the next paint, not on a later frame
+		// the chrome grows or shrinks (a note, an open menu, a wrapped row) or the area itself resizes: place the page before the next paint, not on a later frame
 		resizes = new ResizeObserver(() => void place());
 
 		if (chrome) resizes.observe(chrome);
@@ -778,6 +786,7 @@
  if (id) void goto(memoryLinks.files(id)); }}
 				onforward={() => void call('nav', { to: 'forward' }).then(refresh)}
 				onopen={(url) => void go(url)}
+				onreload={() => void call('nav', { to: 'reload' })}
 				onremove={(url) => saveBookmarks(bookmarks.filter((b) => b.url !== url))}
 				onsignins={() => void goto(resolve(ROUTES.SIGNINS))}
 				{signedIn}
