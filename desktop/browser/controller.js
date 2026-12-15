@@ -13,9 +13,9 @@ const { createNotifier } = require('../notify');
 const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipboard, nativeImage, nativeTheme, session, shell } = require('electron');
 const { spawn } = require('node:child_process');
 const logins = require('./logins');
-const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText } = require('./host-guard');
+const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText, siteOf } = require('./host-guard');
 const { chatFor, createDownloads } = require('./downloads');
-const { answerDialogs, attachFile, parseKey, privateCopy, sendKey, sweepCopies, waitMs } = require('./control');
+const { MAX_DIALOGS, answerDialogs, attachFile, endDialogGuard, parseKey, privateCopy, sendKey, sweepCopies, waitMs } = require('./control');
 const { createAsk, createAskScript, createPickScript, pictureCssSize, tabIdentity, wholePageClip } = require('./ask');
 const dns = require('node:dns').promises;
 const fs = require('node:fs');
@@ -573,8 +573,17 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			add({ label: 'Inspect Element', click: () => wc.inspectElement(params.x, params.y) });
 			menu.popup({ window: win });
 		});
+		// a tab that moves to another site: the dialogs that follow are not those of the page the model was driving
+		let lastSite = null;
+
+		wc.on('did-navigate', (_event, address) => {
+			const site = siteOf(address);
+
+			if (lastSite !== null && site !== lastSite) endDialogGuard(wc);
+			lastSite = site;
+		});
 		for (const event of ['page-title-updated', 'did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading']) wc.on(event, push);
-		tabs.set(id, { id, view, hidden, driving, late: [] }); // `driving`: { chat, run } while an agent action of that chat is acting on this tab (browser/downloads.js, chatFor)
+		tabs.set(id, { id, view, hidden, driving, late: [], lateMore: 0 }); // `driving`: { chat, run } while an agent action of that chat is acting on this tab (browser/downloads.js, chatFor)
 		if (hidden) {
 			stageWindow().contentView.addChildView(view);
 			view.setBounds({ x: 0, y: 0, ...STAGE });
@@ -598,6 +607,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (!tab) return;
 		for (const w of [win, parent()]) if (w && !w.isDestroyed() && w.contentView.children.includes(tab.view)) w.contentView.removeChildView(tab.view);
 		if (tab.hidden) releaseStage(tab.view);
+		endDialogGuard(tab.view.webContents);
 		tab.view.webContents.close();
 		tabs.delete(id);
 		if (active === id) {
@@ -904,9 +914,29 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	const DIALOG_ACTIONS = new Set(['click', 'type', 'press', 'eval', 'back', 'forward', 'reload', 'wait']);
 	// A dialog can open a moment after the call that caused it has answered (a slow page, a timer). The listener stays on this long after each call, still dismissing, and the
 	// dialog is told in the NEXT answer for that tab (`late`). After that the debugger is let go: a dialog the page opens much later is the person's own.
-	const DIALOG_LINGER_MS = Number(process.env.LLAMA_BROWSER_DIALOG_LINGER_MS) || 15_000; // (the env override is for the test)
-	const dialogsFor = (wc, id, answer) => answerDialogs(wc, answer, { linger: DIALOG_LINGER_MS, onLate: (d) => tabs.get(id)?.late.push(d) });
-	const lateDialogs = (id) => (tabs.get(id)?.late.splice(0) ?? []).map((d) => ({ ...d, late: true }));
+	const lingerEnv = process.env.LLAMA_BROWSER_DIALOG_LINGER_MS;
+	const DIALOG_LINGER_MS = lingerEnv !== undefined && lingerEnv !== '' && Number.isFinite(Number(lingerEnv)) && Number(lingerEnv) >= 0 ? Number(lingerEnv) : 15_000; // (the env override is for the test; 0 turns the linger off)
+	const dialogsFor = (wc, id, answer) => answerDialogs(wc, answer, {
+		linger: DIALOG_LINGER_MS,
+		onLate: (d) => {
+			const t = tabs.get(id);
+
+			if (!t) return;
+			if (t.late.length < MAX_DIALOGS) t.late.push(d); // a page that alerts in a loop must not grow this without end: the rest is only counted
+			else t.lateMore += 1;
+		}
+	});
+	const lateDialogs = (id) => {
+		const t = tabs.get(id);
+
+		if (!t) return [];
+		const told = t.late.splice(0).map((d) => ({ ...d, late: true }));
+
+		if (t.lateMore) told.push({ late: true, message: `${t.lateMore} more dialogs opened later and were answered the same way`, type: 'more' });
+		t.lateMore = 0;
+
+		return told;
+	};
 	const UPLOAD_COPIES = path.join(os.tmpdir(), `margin-uploads-${process.pid}`); // private copies of the files handed to pages (control.js privateCopy), swept after ten minutes and when the browser is disposed
 	const PICK_BLOCKED = new Set(['click', 'hover', 'press']); // the person's Pick mode takes the mouse and Escape from the page: the model's must not become, or end, a pick
 
@@ -959,7 +989,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		const reply = guardOpen({ tab: id, url: wc.getURL(), title: wc.getTitle(), status }, args.expectHost, closeTab);
 		const all = [...earlier, ...seen];
 
-		return all.length ? { ...reply, dialogs: all } : reply;
+		return all.length || answering.failed ? { ...reply, ...(answering.failed ? { dialogsNotWatched: true } : {}), ...(all.length ? { dialogs: all } : {}) } : reply;
 	}
 
 	/** One of the model's actions on a tab, once the checks (not taken over, still on the approved site) have passed. */
@@ -1267,8 +1297,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 				seen = answering.stop();
 			}
 			const all = [...earlier, ...seen];
+			const note = answering.failed ? { dialogsNotWatched: true } : {};
 
-			return all.length ? { ...reply, dialogs: all } : reply;
+			return all.length || answering.failed ? { ...reply, ...note, ...(all.length ? { dialogs: all } : {}) } : reply;
 		} catch (error) {
 			return { ok: false, error: String(error.message || error).split('\n')[0].slice(0, 300) };
 		}
@@ -1301,6 +1332,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		reload: () => active && tabs.get(active).view.webContents.reload(),
 		setPaused: (value) => {
 			paused = value === true;
+			if (paused) for (const t of tabs.values()) if (!t.view.webContents.isDestroyed()) endDialogGuard(t.view.webContents); // from now on a dialog is the person's: it is not answered, and the model is not told of it
 			push();
 		},
 		state
@@ -1333,6 +1365,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		stopWatchingDock();
 		if (proxy) proxy.kill();
 		proxy = null;
+		for (const t of tabs.values()) if (!t.view.webContents.isDestroyed()) endDialogGuard(t.view.webContents);
 		if (stage && !stage.isDestroyed()) stage.destroy();
 		try { fs.rmSync(UPLOAD_COPIES, { force: true, recursive: true }); } catch { /* none made */ }
 	}

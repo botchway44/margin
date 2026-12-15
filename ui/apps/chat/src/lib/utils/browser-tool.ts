@@ -203,6 +203,8 @@ interface Reply {
 	downloads?: DownloadNote[];
 	/** pop-up dialogs the page opened during the call, answered automatically (the words are the page's own) */
 	dialogs?: { late?: boolean; message: string; type: string }[];
+	/** the dialogs of that page could not be watched during the call (DevTools or another feature held the page's debugger) */
+	dialogsNotWatched?: boolean;
 	/** tabs the page opened during the call (they open behind the one in front) */
 	opened?: { elsewhere?: boolean; tab: number; title?: string; url?: string }[];
 	/** browser_wait: did what it waited for show up? */
@@ -223,6 +225,8 @@ export function formatBrowserReply(tool: BrowserToolName, reply: Reply, where: B
 
 /** What a page's pop-up dialogs said: the page's own words, so marked as data. */
 function pageDialogs(reply: Reply): string {
+	if (reply.dialogsNotWatched && !reply.dialogs?.length) return 'Could not watch for page dialogs during this call (something else is using the page\'s debugger): an alert could be open and block this page.';
+
 	if (!reply.dialogs?.length) return '';
 
 	return [

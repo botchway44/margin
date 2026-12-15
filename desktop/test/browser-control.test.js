@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { MAX_WAIT_MS, answerDialogs, parseKey, privateCopy, sendKey, sweepCopies, waitMs } = require('../browser/control');
+const { MAX_WAIT_MS, answerDialogs, endDialogGuard, parseKey, privateCopy, sendKey, sweepCopies, waitMs } = require('../browser/control');
 
 test('a plain key keeps working as before', () => {
 	assert.deepEqual(parseKey('Enter'), { code: 'Enter', modifiers: [], text: '\r' });
@@ -68,24 +68,40 @@ test('how long a wait may be: at least 100 ms, at most 15 s, 5 s when not said',
 	assert.equal(waitMs(2500.4), 2500);
 });
 
-/** A debugger that can be told to fail, and says what was sent to it. */
-function fakeDebugger({ failEnable = false } = {}) {
-	const listeners = [];
+/** A debugger that can be told to fail, can be taken away by "someone else", and says what was sent to it. */
+function fakeDebugger({ failEnable = 0 } = {}) {
+	const handlers = { detach: [], message: [] };
 	const sent = [];
+	let failures = failEnable;
 	const dbg = {
+		attaches: 0,
 		attached: false,
 		isAttached: () => dbg.attached,
-		attach: () => { dbg.attached = true; },
-		detach: () => { dbg.attached = false; },
-		on: (_name, fn) => listeners.push(fn),
-		removeListener: (_name, fn) => listeners.splice(listeners.indexOf(fn), 1),
+		attach: () => { dbg.attached = true; dbg.attaches += 1; },
+		detach: () => { if (dbg.attached) { dbg.attached = false; handlers.detach.slice().forEach((fn) => fn()); } },
+		on: (name, fn) => handlers[name].push(fn),
+		removeListener: (name, fn) => { const at = handlers[name].indexOf(fn); if (at >= 0) handlers[name].splice(at, 1); },
 		sendCommand: async (method, params) => {
 			sent.push([method, params]);
-			if (failEnable && method === 'Page.enable') throw new Error('busy');
+			if (method === 'Page.enable' && failures > 0) { failures -= 1; throw new Error('busy'); }
 		}
 	};
 
-	return { dbg, listeners, sent, open: (type, message) => listeners.forEach((fn) => fn(null, 'Page.javascriptDialogOpening', { message, type })) };
+	return {
+		dbg,
+		handlers,
+		sent,
+		answers: () => sent.filter(([m]) => m === 'Page.handleJavaScriptDialog').map(([, p]) => p),
+		open: (type, message) => handlers.message.slice().forEach((fn) => fn(null, 'Page.javascriptDialogOpening', { message, type })),
+		takenAway: () => { dbg.attached = false; handlers.detach.slice().forEach((fn) => fn()); } // another feature (Mark up, an upload, DevTools) took it
+	};
+}
+
+/** A page that tells its listeners about the person's clicks and keys. */
+function fakePage(f) {
+	const on = { 'before-input-event': [], 'before-mouse-event': [] };
+
+	return { debugger: f.dbg, on: (n, fn) => on[n].push(fn), removeListener: (n, fn) => on[n].splice(on[n].indexOf(fn), 1), person: (name, type) => on[name].slice().forEach((fn) => fn(null, { type })), listening: () => on['before-input-event'].length + on['before-mouse-event'].length };
 }
 
 test('a dialog is dismissed by default, accepted when asked, and "leave this page?" is NEVER accepted', async () => {
@@ -97,21 +113,39 @@ test('a dialog is dismissed by default, accepted when asked, and "leave this pag
 		const seen = session.stop();
 
 		assert.deepEqual(seen, [{ message: 'Sure?', type }]);
-		assert.deepEqual(f.sent.find(([m]) => m === 'Page.handleJavaScriptDialog')[1], { accept }, `${answer} ${type}`);
+		assert.deepEqual(f.answers(), [{ accept }], `${answer} ${type}`);
 		assert.equal(f.dbg.attached, false, 'the debugger is let go after the call');
 	}
 });
 
-test('the debugger is let go when it cannot be used, and a debugger someone else holds is left alone', async () => {
-	const failing = fakeDebugger({ failEnable: true });
+test('the debugger is let go when it cannot be used (after one more try), and a debugger someone else holds is left alone', async () => {
+	const failing = fakeDebugger({ failEnable: 2 });
+	const session = await answerDialogs({ debugger: failing.dbg }, 'dismiss');
 
-	assert.deepEqual((await answerDialogs({ debugger: failing.dbg }, 'dismiss')).stop(), []);
-	assert.equal(failing.dbg.attached, false, 'attached by us, Page.enable failed: detached again');
+	assert.equal(session.failed, true, 'the call can say the dialogs could not be watched');
+	assert.deepEqual(session.stop(), []);
+	assert.equal(failing.dbg.attached, false, 'attached by us, Page.enable failed twice: detached again');
+	const once = fakeDebugger({ failEnable: 1 });
+
+	assert.equal((await answerDialogs({ debugger: once.dbg }, 'dismiss')).failed, false, 'the second try worked');
 	const held = fakeDebugger();
 
 	held.dbg.attached = true;
 	(await answerDialogs({ debugger: held.dbg }, 'dismiss')).stop();
 	assert.equal(held.dbg.attached, true, 'not ours: not detached');
+});
+
+test('the dialogs of one answer are capped at ten, with a line saying how many more, and newlines in their text are escaped', async () => {
+	const f = fakeDebugger();
+	const session = await answerDialogs({ debugger: f.dbg }, 'dismiss');
+
+	for (let i = 0; i < 25; i++) f.open('alert', i === 0 ? 'line one\nline two\r\nline three' : `x${i}`);
+	const seen = session.stop();
+
+	assert.equal(seen.length, 11);
+	assert.equal(seen[0].message, 'line one\\nline two\\nline three');
+	assert.deepEqual(seen[10], { message: '15 more dialogs opened and were answered the same way', type: 'more' });
+	assert.equal(f.answers().length, 25, 'every one of them was still answered');
 });
 
 // ---- the private copy a page is given (never the original) ----
@@ -173,6 +207,7 @@ test('copies older than ten minutes are swept, newer ones stay', () => {
 	fs.rmSync(dir, { force: true, recursive: true });
 });
 
+
 test('a dialog that opens AFTER the call has answered is still dismissed, handed to onLate, and the debugger is let go once the linger is over', async () => {
 	const f = fakeDebugger();
 	const late = [];
@@ -183,10 +218,10 @@ test('a dialog that opens AFTER the call has answered is still dismissed, handed
 	assert.equal(f.dbg.attached, true, 'still listening just after the call');
 	f.open('alert', 'afterwards');
 	assert.deepEqual(late, [{ message: 'afterwards', type: 'alert' }]);
-	assert.deepEqual(f.sent.filter(([m]) => m === 'Page.handleJavaScriptDialog').map(([, p]) => p), [{ accept: false }, { accept: false }]);
+	assert.deepEqual(f.answers(), [{ accept: false }, { accept: false }]);
 	await new Promise((r) => setTimeout(r, 90));
 	assert.equal(f.dbg.attached, false, 'let go after the linger');
-	assert.equal(f.listeners.length, 0);
+	assert.equal(f.handlers.message.length, 0);
 });
 
 test('a call that starts inside another call\'s linger keeps the one debugger session alive, and takes its own dialogs', async () => {
@@ -201,6 +236,97 @@ test('a call that starts inside another call\'s linger keeps the one debugger se
 	assert.equal(f.dbg.attached, true);
 	f.open('confirm', 'now');
 	assert.deepEqual(second.stop(), [{ message: 'now', type: 'confirm' }]);
-	assert.equal(f.sent.filter(([m]) => m === 'Page.handleJavaScriptDialog').at(-1)[1].accept, true);
+	assert.equal(f.answers().at(-1).accept, true);
 	assert.equal(f.dbg.attached, false);
+});
+
+test('two calls that start at the same moment share ONE guard: one attach, one Page.enable, and each hears its own dialogs', async () => {
+	const f = fakeDebugger();
+	const wc = { debugger: f.dbg };
+	const [one, two] = await Promise.all([answerDialogs(wc, 'dismiss'), answerDialogs(wc, 'accept')]);
+
+	assert.equal(f.dbg.attaches, 1);
+	assert.equal(f.sent.filter(([m]) => m === 'Page.enable').length, 1);
+	f.open('confirm', 'for the later one'); // the call that started last is the one that is running
+	assert.deepEqual(two.stop(), [{ message: 'for the later one', type: 'confirm' }]);
+	one.stop();
+	assert.equal(f.dbg.attached, false);
+});
+
+test('when another feature takes the debugger away during the linger, the guard is dropped and the NEXT call attaches again', async () => {
+	const f = fakeDebugger();
+	const wc = { debugger: f.dbg };
+	const first = await answerDialogs(wc, 'dismiss', { linger: 5000, onLate: () => {} });
+
+	first.stop();
+	assert.equal(f.dbg.attaches, 1);
+	f.takenAway(); // Mark up capture, an upload, or the person opening DevTools
+	assert.equal(f.handlers.message.length, 0, 'the dead guard listens to nothing');
+	const next = await answerDialogs(wc, 'dismiss');
+
+	assert.equal(f.dbg.attaches, 2, 're-attached');
+	f.open('alert', 'again');
+	assert.deepEqual(next.stop(), [{ message: 'again', type: 'alert' }]);
+});
+
+test('the linger ENDS at once when the person takes over, the tab closes or moves, or the browser is disposed; and a dialog after that is not answered or told', async () => {
+	for (const why of ['take over', 'close', 'other site', 'dispose']) {
+		const f = fakeDebugger();
+		const wc = { debugger: f.dbg };
+		const late = [];
+		const session = await answerDialogs(wc, 'dismiss', { linger: 60_000, onLate: (d) => late.push(d) });
+
+		session.stop();
+		assert.equal(f.dbg.attached, true, `${why}: lingering`);
+		endDialogGuard(wc); // the controller calls this for every one of those four events
+		assert.equal(f.dbg.attached, false, `${why}: let go at once`);
+		assert.equal(f.handlers.message.length, 0);
+		f.open('confirm', "the person's own"); // the person's dialog: nobody listens
+		assert.deepEqual(late, []);
+		assert.deepEqual(f.answers(), [], `${why}: the person's dialog was not answered`);
+		endDialogGuard(wc); // twice is harmless
+	}
+});
+
+test('a call that is running when the person takes over stops cleanly; the next call after they hand it back makes a new guard', async () => {
+	const f = fakeDebugger();
+	const wc = { debugger: f.dbg };
+	const running = await answerDialogs(wc, 'dismiss', { linger: 60_000 });
+
+	endDialogGuard(wc);
+	f.open('alert', 'the person');
+	assert.deepEqual(running.stop(), []);
+	assert.deepEqual(f.answers(), []);
+	const again = await answerDialogs(wc, 'dismiss');
+
+	assert.equal(f.dbg.attaches, 2);
+	again.stop();
+});
+
+test('while only a linger is left, a click or a key of the PERSON ends it (the page is theirs); a call that is running is not ended by input', async () => {
+	const f = fakeDebugger();
+	const page = fakePage(f);
+	const late = [];
+	const running = await answerDialogs(page, 'dismiss', { linger: 60_000, onLate: (d) => late.push(d) });
+
+	page.person('before-mouse-event', 'mouseDown'); // the call's own click arrives like this too
+	assert.equal(f.dbg.attached, true, 'a running call is never ended by input');
+	running.stop();
+	page.person('before-mouse-event', 'mouseMove');
+	assert.equal(f.dbg.attached, true, 'a pointer move is not a click');
+	page.person('before-input-event', 'keyDown');
+	assert.equal(f.dbg.attached, false, 'the person typed: the guard ends');
+	assert.equal(page.listening(), 0, 'and takes its input listeners off');
+	f.open('confirm', "the person's own");
+	assert.deepEqual(late, []);
+});
+
+test('the controller really ends the dialog guard on Take over, tab close, a move to another site and dispose (a removed call is caught here)', () => {
+	const src = fs.readFileSync(path.join(__dirname, '../browser/controller.js'), 'utf8');
+
+	assert.match(src, /paused = value === true;\n\t+if \(paused\) for \(const t of tabs\.values\(\)\)[^\n]*endDialogGuard\(/);
+	assert.match(src, /endDialogGuard\(tab\.view\.webContents\);\n\t+tab\.view\.webContents\.close\(\)/);
+	assert.match(src, /site !== lastSite\) endDialogGuard\(wc\)/);
+	assert.match(src, /function dispose\(\) \{[\s\S]*?endDialogGuard\([\s\S]*?\n\t\}/);
+	assert.match(src, /lingerEnv !== undefined && lingerEnv !== ''/); // 0 is a real value for the linger
 });

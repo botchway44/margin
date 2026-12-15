@@ -81,69 +81,110 @@ function waitMs(raw) {
 }
 
 const guards = new WeakMap(); // webContents -> the one debugger session that answers its dialogs, shared by every call on that page
+const MAX_DIALOGS = 10; // dialogs listed in one answer; a page running `for (;;) alert(x)` is answered the same way but the answer stays short
+const oneLine = (text) => String(text ?? '').replace(/\r\n|\r|\n|\u2028|\u2029/g, '\\n').slice(0, 500);
+
+/** Stops answering a page's dialogs NOW: the linger timers are cleared, the listener removed, the debugger let go. Used when the person takes over, the tab closes or leaves the site, and on dispose. */
+function endDialogGuard(wc) {
+	const g = guards.get(wc);
+
+	if (g) g.end();
+}
 
 /**
  * Answers the pop-up dialogs (alert, confirm, prompt, leave-this-page) a page opens while an agent action runs, so the page never hangs until the action times out. They are
- * dismissed unless the call said "accept"; "leave this page?" is never accepted. `stop()` returns what was seen during the call: [{ type, message }] (the page's own words, untrusted).
+ * dismissed unless the call said "accept"; "leave this page?" is never accepted. `stop()` returns what was seen during the call: [{ type, message }] (the page's own words,
+ * untrusted; at most MAX_DIALOGS, then one line saying how many more). `failed` is set when the dialogs could not be watched (the debugger would not attach), so the answer can say so.
  *
  * A dialog can open a moment AFTER the call that caused it has answered (a slow page, a timer): with `linger` the listener stays on for that many ms after `stop()`, still
- * dismissing, and hands each late dialog to `onLate` so the next answer can tell the model. After that the debugger is let go, so the person's own dialogs are never touched.
- * Overlapping calls share one session (a call that starts inside another's linger keeps it alive).
+ * dismissing, and hands each late dialog to `onLate`. It ENDS EARLY (endDialogGuard) when the person takes over, the tab closes or moves to another site, when the person clicks or
+ * types in the page, and when another feature takes the debugger away (the next call attaches again). After the linger the debugger is let go: the person's own dialogs are never touched.
+ * Calls that start together, or inside another's linger, share one session.
  */
 async function answerDialogs(wc, answer, { linger = 0, onLate = null } = {}) {
-	const me = { active: true, answer, onLate, seen: [] };
+	const me = { active: true, answer, more: 0, onLate, seen: [], timer: null };
 	let g = guards.get(wc);
 
 	if (!g) {
-		g = { dbg: wc.debugger, ours: false, users: new Set(), onMessage: null };
+		g = { dbg: wc.debugger, ended: false, ours: false, users: new Set() };
 		const state = g;
+		const person = (_event, input) => { // the person clicked or typed in the page: while only a linger is left, the page is theirs
+			if (![...state.users].some((u) => u.active) && (input?.type === 'mouseDown' || input?.type === 'keyDown')) state.end();
+		};
 
-		try {
-			if (!state.dbg.isAttached()) {
-				state.dbg.attach('1.3');
-				state.ours = true;
-			}
-			await state.dbg.sendCommand('Page.enable');
-		} catch {
-			if (state.ours) try { state.dbg.detach(); } catch { /* already gone */ } // attached, but Page.enable failed: never leave the debugger held
-
-			return { stop: () => me.seen }; // DevTools has the page: nothing can be answered, as before
-		}
 		state.onMessage = (_event, method, params) => {
 			if (method !== 'Page.javascriptDialogOpening') return;
 			const users = [...state.users];
 			const who = users.reverse().find((u) => u.active) ?? users[0]; // the call that is running now, else one that is lingering
-			const seen = { type: String(params.type), message: String(params.message ?? '').slice(0, 500) };
+			const seen = { type: String(params.type), message: oneLine(params.message) };
 
-			if (who?.active) who.seen.push(seen);
-			else who?.onLate?.(seen);
+			if (who?.active) {
+				if (who.seen.length < MAX_DIALOGS) who.seen.push(seen);
+				else who.more += 1;
+			} else who?.onLate?.(seen);
 			// "Leave this page?" is never accepted: the person's unsaved work would be thrown away without them. It stays, and the call says so.
 			state.dbg.sendCommand('Page.handleJavaScriptDialog', { accept: who?.answer === 'accept' && who.active && params.type !== 'beforeunload' }).catch(() => {});
 		};
-		state.dbg.on('message', state.onMessage);
-		guards.set(wc, state);
+		state.end = () => {
+			if (state.ended) return;
+			state.ended = true;
+			for (const u of state.users) clearTimeout(u.timer);
+			state.users.clear();
+			state.dbg.removeListener('message', state.onMessage);
+			state.dbg.removeListener('detach', state.end);
+			if (typeof wc.removeListener === 'function') { wc.removeListener('before-mouse-event', person); wc.removeListener('before-input-event', person); }
+			if (state.ours) try { state.dbg.detach(); } catch { /* already gone */ }
+			if (guards.get(wc) === state) guards.delete(wc);
+		};
+		guards.set(wc, state); // registered BEFORE the debugger is attached: a second call at the same moment finds it and waits for the same `ready`
+		state.ready = (async () => {
+			for (let attempt = 0; attempt < 2; attempt++) { // one more try: the debugger can be busy for a moment
+				try {
+					if (!state.dbg.isAttached()) {
+						state.dbg.attach('1.3');
+						state.ours = true;
+					}
+					await state.dbg.sendCommand('Page.enable');
+					state.dbg.on('message', state.onMessage);
+					state.dbg.on('detach', state.end); // another feature (Mark up, an upload, DevTools) took the debugger: this guard is dead, the next call makes a new one
+					if (typeof wc.on === 'function') { wc.on('before-mouse-event', person); wc.on('before-input-event', person); }
+
+					return true;
+				} catch {
+					if (state.ours) try { state.dbg.detach(); } catch { /* already gone */ }
+					state.ours = false;
+				}
+			}
+
+			return false;
+		})();
 	}
-	g.users.add(me);
 	const guard = g;
-	const release = () => {
+
+	guard.users.add(me);
+	if (!(await guard.ready)) {
 		guard.users.delete(me);
-		if (guard.users.size > 0) return;
-		guard.dbg.removeListener('message', guard.onMessage);
-		if (guard.ours) try { guard.dbg.detach(); } catch { /* already gone */ }
-		if (guards.get(wc) === guard) guards.delete(wc);
-	};
+		guard.end();
+
+		return { failed: true, stop: () => me.seen }; // DevTools has the page: nothing can be answered
+	}
+	if (guard.ended) return { failed: false, stop: () => me.seen }; // ended while this call waited (the person took over): nothing to answer
+	const done = () => (me.more ? [...me.seen, { message: `${me.more} more dialogs opened and were answered the same way`, type: 'more' }] : me.seen);
 
 	return {
+		failed: false,
 		stop: () => {
-			if (!me.active) return me.seen;
+			if (!me.active) return done();
 			me.active = false;
-			if (linger > 0) {
-				const timer = setTimeout(release, linger);
+			if (linger > 0 && !guard.ended) {
+				me.timer = setTimeout(() => { guard.users.delete(me); if (guard.users.size === 0) guard.end(); }, linger);
+				if (typeof me.timer.unref === 'function') me.timer.unref();
+			} else {
+				guard.users.delete(me);
+				if (guard.users.size === 0) guard.end();
+			}
 
-				if (typeof timer.unref === 'function') timer.unref();
-			} else release();
-
-			return me.seen;
+			return done();
 		}
 	};
 }
@@ -215,4 +256,4 @@ function privateCopy(file, root) {
 	}
 }
 
-module.exports = { KEYS, MAX_WAIT_MS, answerDialogs, attachFile, parseKey, privateCopy, sendKey, sweepCopies, waitMs };
+module.exports = { KEYS, MAX_DIALOGS, MAX_WAIT_MS, answerDialogs, attachFile, endDialogGuard, parseKey, privateCopy, sendKey, sweepCopies, waitMs };

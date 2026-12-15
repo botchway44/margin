@@ -119,6 +119,10 @@ describe('what the model reads back', () => {
 		expect(text).toContain('alert (it opened after an earlier call had already answered): Time is up');
 	});
 
+	it('says when the dialogs of a page could not be watched', () => {
+		expect(formatBrowserReply('browser_click', { dialogsNotWatched: true, title: 'T', url: 'https://a.test/' }, 'app')).toContain('Could not watch for page dialogs');
+	});
+
 	it('a pop-up tab is named by its browser prefix, with its words fenced', () => {
 		const text = formatBrowserReply('browser_click', { opened: [{ tab: 7, title: 'Receipt', url: 'https://pay.test/r' }], title: 'T', url: 'https://a.test/' }, 'app');
 
