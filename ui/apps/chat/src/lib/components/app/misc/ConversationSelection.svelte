@@ -94,6 +94,9 @@
 	/** the unloaded chats are chosen, so the total is not known: say "all", never "N+" */
 	let openEnded = $derived(maybeUnloaded && rest);
 
+	/** nothing is chosen: no loaded row is ticked and the chats not loaded yet are not chosen either */
+	let nothingChosen = $derived(selectedIds.size === 0 && !openEnded);
+
 	let selectedLabel = $derived(
 		openEnded
 			? unticked === 0
@@ -302,7 +305,7 @@
 
 		<Button
 			class="max-md:h-[44px]"
-			disabled={selectedIds.size === 0 || confirming}
+			disabled={nothingChosen || confirming}
 			onclick={handleConfirm}
 		>
 			{confirmLabel}

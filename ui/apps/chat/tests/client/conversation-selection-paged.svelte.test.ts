@@ -44,6 +44,54 @@ describe('ConversationSelection with a paged list', () => {
 		]);
 	});
 
+	it('Export stays available when every loaded row is unticked but the unloaded chats are still chosen', async () => {
+		const screen = render(ConversationSelection, {
+			conversations: LOADED,
+			list: paged,
+			loadRest: async () => EVERY,
+			mode: 'export',
+			onCancel: () => undefined,
+			onConfirm: () => undefined,
+			onSearch: () => undefined
+		});
+
+		for (const name of ['chat a', 'chat b', 'chat c']) await screen.getByText(name).click();
+
+		const button = screen.getByRole('button', { name: 'Export all except 3' });
+
+		await expect.element(button).toBeEnabled();
+	});
+
+	it('Export is disabled once the header box is unticked: the unloaded chats are then left out too', async () => {
+		const screen = render(ConversationSelection, {
+			conversations: LOADED,
+			list: paged,
+			loadRest: async () => EVERY,
+			mode: 'export',
+			onCancel: () => undefined,
+			onConfirm: () => undefined,
+			onSearch: () => undefined
+		});
+
+		await screen.getByRole('checkbox').first().click();
+
+		await expect.element(screen.getByRole('button', { name: /^Export/ })).toBeDisabled();
+	});
+
+	it('with every chat loaded and every row unticked, Export is disabled', async () => {
+		const screen = render(ConversationSelection, {
+			conversations: LOADED,
+			list: { ...paged, hasMore: false },
+			mode: 'export',
+			onCancel: () => undefined,
+			onConfirm: () => undefined
+		});
+
+		for (const name of ['chat a', 'chat b', 'chat c']) await screen.getByText(name).click();
+
+		await expect.element(screen.getByRole('button', { name: /^Export/ })).toBeDisabled();
+	});
+
 	it('with every chat loaded it reads nothing more', async () => {
 		const confirmed = vi.fn();
 		const loadRest = vi.fn(async () => EVERY);
