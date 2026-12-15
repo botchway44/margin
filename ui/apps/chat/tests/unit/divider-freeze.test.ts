@@ -13,10 +13,14 @@ function setup(capture: () => Promise<FreezeShot | null> = async () => SHOT) {
 	let placed: () => void = () => {};
 
 	const bringBack = vi.fn(() => new Promise<void>((resolve) => { placed = () => { log.push('placed'); resolve(); }; }));
-	const cap = vi.fn(async () => { log.push('capture'); return capture(); });
+	const cap = vi.fn(async () => { log.push('capture');
+
+ return capture(); });
 	const key = { value: 'tab 1|https://a.example/' };
 	const machine = new DividerFreeze({
-		bringBack: () => { log.push('bringBack'); return bringBack(); },
+		bringBack: () => { log.push('bringBack');
+
+ return bringBack(); },
 		capture: cap,
 		key: () => key.value,
 		show: (s) => { log.push(s ? 'show' : 'hide'); shown.push(s); },

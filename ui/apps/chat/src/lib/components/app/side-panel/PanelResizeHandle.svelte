@@ -95,9 +95,9 @@
 	onkeydown={key}
 	onlostpointercapture={end}
 	onpointercancel={end}
+	onpointerdown={start}
 	onpointerenter={() => onhover?.(true)}
 	onpointerleave={() => onhover?.(false)}
-	onpointerdown={start}
 	onpointermove={move}
 	onpointerup={end}
 	role="separator"

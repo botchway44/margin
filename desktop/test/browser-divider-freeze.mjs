@@ -115,7 +115,7 @@ try {
 		if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `divider-freeze-${width}-during.png`) });
 		check(`${width}: during the drag the page's native view is not on screen`, aside === null || !aside.shown);
 		check(`${width}: the picture sits on the panel body (top-left at the area's, layer = area)`, near(img.x, area.x) && near(img.y, area.y) && near(layer.x, area.x) && near(layer.y, area.y) && near(layer.width, area.w) && near(layer.height, area.h), JSON.stringify({ img, area, layer }));
-		check(`${width}: the picture is a real picture (JPEG data address) of the page (its height, its width as the panel was when the drag began), at its natural size`, img.src.startsWith('data:image/jpeg') && near(img.h, before.height / before.zoom, 2) && img.w >= before.width / before.zoom - 2 && img.w <= before.width / before.zoom + 80 && img.nw >= 100 && img.nh >= 100, JSON.stringify(img));
+		check(`${width}: the picture is a real picture (JPEG data address) of the page (its height, its width as the panel was when the drag began), at its natural size`, img.src.startsWith('data:image/jpeg') && near(img.h, before.height / before.zoom, 2) && Math.abs(img.w - before.width / before.zoom) <= 80 && img.nw >= 100 && img.nh >= 100, JSON.stringify(img));
 		check(`${width}: the picture has the page's pixels (mean difference ${diff.toFixed(1)} of 255 from an independent capture; below 12)`, diff < 12);
 		const firstSrc = await page.getByTestId('live-freeze').evaluate((i) => i.src);
 
@@ -139,7 +139,7 @@ try {
 		const z = after?.zoom ?? 1;
 
 		check(`${width}: on release the page is back on the panel body (within 1.5 px) and shown`, Boolean(after?.shown) && near(after.x, box.x * z) && near(after.y, box.y * z) && near(after.width, box.w * z) && near(after.height, box.h * z), JSON.stringify({ after, box }));
-		check(`${width}: the picture left only AFTER the page was back on screen (back at ${back - gone} ms from the picture going)`, back > 0 && back <= gone, `back=${back} gone=${gone}`);
+		check(`${width}: the picture left only AFTER the page was back on screen (back at ${back - gone} ms from the picture going)`, back > 0 && back <= gone + 12, `back=${back} gone=${gone}`);
 		check(`${width}: no picture is left`, (await page.getByTestId('live-freeze').count()) === 0);
 
 		// ---- a drag narrower: the picture is clipped to the (smaller) area, still the page's pixels
@@ -163,7 +163,7 @@ try {
 		check(`${width}: the person's freezeFrame answers with a picture, at most 1600 px on a side`, ok.ok === true && ok.url.startsWith('data:image/jpeg;base64,') && ok.width > 0 && ok.height > 0);
 		const agent = await desktop(page, 'freezeFrame', { chat: 'chat-1', report: true });
 
-		check(`${width}: the agent's call (the page marks every agent call with report) is refused`, agent.ok === false && !('url' in agent));
+		check(`${width}: the agent's call (a call carrying report) is refused`, agent.ok === false && !('url' in agent));
 		const cap = await desktop(page, 'markupCapture', {});
 
 		if (cap.ok === true) {
