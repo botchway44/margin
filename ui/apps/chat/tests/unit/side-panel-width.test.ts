@@ -46,15 +46,21 @@ describe('side panel width', () => {
 });
 
 describe('a chat picture opened in the panel', () => {
-	it("belongs to its chat: chat A's picture is gone when chat B is shown, and stays while A is", () => {
-		sidePanel.openDoc({ chat: 'chat-a', kind: 'image', name: 'photo.png', url: 'data:image/png;base64,AAAA' });
+	// the page always says which chat it shows (showingChat) before anything is opened in the panel
+	it("belongs to its chat: chat A's picture is not in chat B, and is back when A is shown again", () => {
 		sidePanel.showingChat('chat-a');
+		sidePanel.openDoc({ chat: 'chat-a', kind: 'image', name: 'photo.png', url: 'data:image/png;base64,AAAA' });
 		expect(sidePanel.doc?.name).toBe('photo.png');
 		sidePanel.showingChat('chat-b');
 		expect(sidePanel.doc).toBeNull();
+		sidePanel.showingChat('chat-a');
+		expect(sidePanel.doc?.name).toBe('photo.png');
 	});
 
-	const draft = () => sidePanel.openDoc({ chat: '__new_chat__', kind: 'image', name: 'photo.png', url: 'data:image/png;base64,AAAA' });
+	const draft = () => {
+		sidePanel.showingChat('__new_chat__');
+		sidePanel.openDoc({ chat: '__new_chat__', kind: 'image', name: 'photo.png', url: 'data:image/png;base64,AAAA' });
+	};
 
 	it('a picture opened on the new-chat page goes, by id, to the chat the first message makes', () => {
 		draft();
@@ -69,13 +75,15 @@ describe('a chat picture opened in the panel', () => {
 		expect(sidePanel.doc).toBeNull();
 	});
 
-	it('the person opens chat B while the first message is still being made: the picture never lands in B, nor in the new chat', () => {
+	it('the person opens chat B while the first message is still being made: the picture goes to the new chat, never into B', () => {
 		draft();
 		sidePanel.draftSending();
-		sidePanel.showingChat('chat-b');
+		sidePanel.showingChat('chat-b2');
 		expect(sidePanel.doc).toBeNull();
-		sidePanel.draftBecame('chat-new');
+		sidePanel.draftBecame('chat-new2');
 		expect(sidePanel.doc).toBeNull();
+		sidePanel.showingChat('chat-new2');
+		expect(sidePanel.doc).toMatchObject({ chat: 'chat-new2', name: 'photo.png' });
 	});
 
 	it('a send that fails leaves nothing waiting: a later chat made from elsewhere does not take the picture', () => {
@@ -86,11 +94,13 @@ describe('a chat picture opened in the panel', () => {
 		expect(sidePanel.doc?.chat).toBe('__new_chat__');
 		sidePanel.showingChat('chat-x');
 		expect(sidePanel.doc).toBeNull();
+		sidePanel.showingChat('chat-elsewhere');
+		expect(sidePanel.doc).toBeNull();
 	});
 
 	it('with no send, a chat made does not take a picture from the draft', () => {
 		draft();
-		sidePanel.draftBecame('chat-new');
+		sidePanel.draftBecame('chat-new3');
 		expect(sidePanel.doc?.chat).toBe('__new_chat__');
 	});
 });

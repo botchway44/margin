@@ -505,6 +505,7 @@ class ConversationsStore implements ConversationsPreferencesHost {
 		try {
 			await DatabaseService.deleteConversation(convId, options);
 			forgetHeldPins(convId);
+			sidePanel.forget(convId);
 
 			if (options?.deleteWithForks) {
 				// Collect all descendants recursively
@@ -521,7 +522,10 @@ class ConversationsStore implements ConversationsPreferencesHost {
 						}
 					}
 				}
-				for (const id of idsToRemove) forgetHeldPins(id);
+				for (const id of idsToRemove) {
+					forgetHeldPins(id);
+					sidePanel.forget(id);
+				}
 				this.conversations = this.conversations.filter((c) => !idsToRemove.has(c.id));
 
 				if (this.activeConversation && idsToRemove.has(this.activeConversation.id)) {

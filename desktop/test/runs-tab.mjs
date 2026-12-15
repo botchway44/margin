@@ -129,7 +129,8 @@ try {
 			await page.goBack(); await settle();
 			check(`@${w}: Back returns to the run chat`, (await hash()) === runChat);
 		} else {
-			await page.getByTestId('side-panel-toggle').click();
+			// the run chat's panel was left open at the width before and is kept per chat (C-386): it is open when the chat is opened again
+			if (await page.getByTestId('side-panel-toggle').count()) await page.getByTestId('side-panel-toggle').click();
 			await page.getByTestId('side-panel').waitFor();
 			await page.getByTestId('runs-tab').waitFor({ timeout: 10000 });
 			check(`@${w}: the Runs tab is present and selected, the list shows both runs`, (await page.getByTestId('side-tab-runs').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('runs-tab-run').count()) === 2 && (await page.locator('[data-testid=runs-tab-run][data-current=true]').count()) === 1);
@@ -157,17 +158,18 @@ try {
 				await wait(async () => (await readSaved()) === String(afterKey));
 				check(`@${w}: the width is kept in the store's prefs (${await readSaved()} vs ${afterKey})`, (await readSaved()) === String(afterKey));
 				await page.reload(); await page.waitForLoadState('load'); await page.waitForTimeout(1500);
-				await page.getByTestId('side-panel-toggle').click();
+				// the panel was open in this chat, and the panel is kept per chat (C-386): it is open again after the reload with no click
 				await page.getByTestId('side-panel').waitFor();
 				check(`@${w}: after a reload the panel is ${afterKey} wide again`, Math.round((await page.getByTestId('side-panel').boundingBox()).width) === afterKey);
 			}
-			// the panel was on Files before the run chat: leaving the run chat must return to it
-			// the panel stays open while we walk the other pages
+			// the panel is kept per chat (C-386): a page that is not the run chat has a panel of its own (closed until opened), and the run chat's Runs tab must not reach it
+			const ensureOpen = async () => { if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click(); await page.getByTestId('side-panel').waitFor(); };
 			for (const [name, row] of [['Home', 'Home'], ['/scheduled', 'Scheduled'], ['a normal chat', 'A plain chat']]) {
 				await side(row);
 				check(`@${w}: ${name} after the run chat: no Runs tab`, (await pending()) === 0 && (await page.getByTestId('runs-tab').count()) === 0);
 				await keysClean(`${name}@${w}`);
-				check(`@${w}: ${name}: the panel returned to the tab it had before (Files)`, (await page.getByTestId('side-tab-files').getAttribute('aria-selected')) === 'true');
+				await ensureOpen();
+				check(`@${w}: ${name}: its own panel opens on Files, not on the run chat's Runs tab`, (await page.getByTestId('side-tab-files').getAttribute('aria-selected')) === 'true');
 				check(`@${w}: ${name}: no horizontal overflow`, await noOverflow());
 			}
 			// Back walks the same pages: normal chat <- /scheduled <- Home <- run chat (Runs tab selected again)
@@ -176,7 +178,8 @@ try {
 			await page.goBack(); await settle(); check(`@${w}: Back lands on the run chat (${await hash()})`, (await hash()) === runChat);
 			check(`@${w}: back on the run chat the Runs tab is there and selected again`, (await page.getByTestId('side-tab-runs').count()) === 1 && (await page.getByTestId('side-tab-runs').getAttribute('aria-selected')) === 'true');
 			await page.goForward(); await settle(); check(`@${w}: Forward lands on Home (${await hash()})`, (await hash()) === '#/home');
-			check(`@${w}: Home again: the panel is back on Files`, (await pending()) === 0 && (await page.getByTestId('side-tab-files').getAttribute('aria-selected')) === 'true');
+			await ensureOpen();
+			check(`@${w}: Home again: its panel is on Files`, (await pending()) === 0 && (await page.getByTestId('side-tab-files').getAttribute('aria-selected')) === 'true');
 			// close the panel so the next width starts from the same state
 			await page.getByRole('button', { name: 'Close the side panel' }).click();
 		}

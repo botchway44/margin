@@ -1,37 +1,34 @@
 /**
  * The panel on the right (like Codex and Claude desktop): files, the agent's browser, tasks, the context (what is in the next
- * prompt) and the logs open here, beside
- * the chat, instead of inside the page. Its width is dragged by its left edge; whether it is open and how wide are
- * kept with the other settings.
+ * prompt) and the logs open here, beside the chat, instead of inside the page.
+ *
+ * What is in it belongs to the chat on screen (docs/plans/per-chat-panel.md): open or closed, the tab, the file, the PDF page, the scroll of a text file.
+ * Going to another chat saves the one left and shows the one arrived at (a chat with no record is clean); the records are kept in the settings
+ * file (stores/panel-by-chat.ts), so a chat whose panel was open opens it again after a restart. A picture opened from an attachment is kept in memory
+ * only. Only the width is the same for every chat, and it is dragged by the panel's left edge.
  */
 import { NEW_CHAT_DRAFT_KEY } from '#lib/constants/chat-form.constants.ts';
 import { appStorage } from '#lib/services/app-storage.ts';
 import type { ScheduledRunRef } from '#lib/types/database.d.ts';
 import { clampPanelWidth } from '#lib/utils/panel-width.ts';
+import { untrack } from 'svelte';
+import { type ChatPanel, cleanPanel, isClean, OLD_PANEL_KEYS, PANEL_BY_CHAT_KEY, type PanelTab, parsePanels, remember, serializePanels } from './panel-by-chat.ts';
 
 /** 'runs' is not a normal tab: it exists only while a scheduled run's own chat is on screen. */
-export type SidePanelTab = 'files' | 'browser' | 'tasks' | 'context' | 'logs' | 'runs';
+export type SidePanelTab = PanelTab | 'runs';
 
-const OPEN_KEY = 'Margin.sidePanelOpen';
 const DEFAULT_WIDTH = 440;
 const WIDTH_KEY = 'Margin.sidePanelWidth';
-const TAB_KEY = 'Margin.sidePanelTab';
 
 export const SIDE_PANEL_MIN = 320;
 const CENTER_MIN = 360; // the chat column keeps at least this much
 const SIDEBAR_ROOM = 280; // the left sidebar, when it is open
-const TABS: SidePanelTab[] = ['files', 'browser', 'tasks', 'context', 'logs'];
-
-function storedTab(): SidePanelTab {
-	const value = appStorage.getItem(TAB_KEY);
-
-	return TABS.find((t) => t === value) ?? 'files';
-}
+const SCROLL_SAVE_MS = 400;
 
 /** What a chat attachment opened in the Files tab holds: a picture or a PDF, both from an attachment in a chat (docs/plans/select-and-ask.md 3.7, docs/plans/chat-pdf-in-panel.md). Held in memory only. */
 interface PanelDocBase {
 	name: string;
-	/** the chat it was opened from (its ask key): it is shown only there */
+	/** the chat it was opened from (its ask key): it is shown only there, and is back when that chat is */
 	chat: string;
 }
 
@@ -58,23 +55,34 @@ class SidePanelStore {
 	covered = $state(0);
 	/** set when the draft chat's first message is sent, until the page shows the new chat */
 	private draftSent = false;
+	/** the chat the panel shows now (its ask key, or the new-chat page's), or null before the page has said */
+	private chat: string | null = null;
 	/** a chat attachment shown in the Files tab in place of the list, or null */
 	doc = $state<PanelDoc | null>(null);
+	/** the pictures opened from attachments, by chat: the ones of the chats not on screen */
+	private docs = new Map<string, PanelDoc>();
 	/** a page of the PDF shown in the Files tab that was asked for ("Show in panel" on a card): the viewer takes it once it is open */
 	wantPage = $state<number | null>(null);
 	/** the file shown in the Files tab (a path in the sandbox's /work), or null for the list */
-	file = $state<string | null>(null);
-	// always closed when the app opens: the chat gets the whole window until you ask for the panel
+	private fileNow = $state<string | null>(null);
+	/** the panel is open for the chat on screen; a chat the panel was never opened in has it closed */
 	isOpen = $state(false);
+	/** the PDF page of `file` that was on screen, or null: the viewer starts there */
+	page = $state<number | null>(null);
+	/** the records of every chat, in memory (and in the settings file, but for the new-chat page's) */
+	private panels = parsePanels(appStorage.getItem(PANEL_BY_CHAT_KEY));
+	private scrollTimer: ReturnType<typeof setTimeout> | undefined;
+	/** how far the text file was scrolled (px), or null: the viewer starts there */
+	scroll = $state<number | null>(null);
 	/** true while the panel is widened to nearly the whole window by the Maximize button; the width it came from is kept in `widthBeforeMax` */
 	maximized = $state(false);
 	/** the scheduled run whose chat is on screen, else null: while set, the Runs tab exists */
 	runRef = $state<ScheduledRunRef | null>(null);
-	tab = $state<SidePanelTab>(storedTab());
+	tab = $state<SidePanelTab>('files');
 
 	width = $state(Math.max(SIDE_PANEL_MIN, Number(appStorage.getItem(WIDTH_KEY)) || 440));
 	/** the tab to go back to when the run chat is left */
-	private beforeRuns: SidePanelTab = 'files';
+	private beforeRuns: PanelTab = 'files';
 	/** the window's width, kept as state so the limits below follow a resized window (a plain window.innerWidth read is not tracked) */
 	private viewport = $state(typeof window === 'undefined' ? 1440 : window.innerWidth);
 
@@ -86,11 +94,83 @@ class SidePanelStore {
 
 	close() {
 		this.isOpen = false;
-		appStorage.setItem(OPEN_KEY, '0');
+		this.save();
 	}
 
 	constructor() {
 		if (typeof window !== 'undefined') window.addEventListener('resize', () => (this.viewport = window.innerWidth));
+
+		// before the panel was kept per chat these two were one setting for the whole app: dropped, never copied to a chat (it starts clean)
+		for (const old of OLD_PANEL_KEYS) if (appStorage.getItem(old) !== null) appStorage.removeItem(old);
+	}
+
+	get file(): string | null {
+		return this.fileNow;
+	}
+
+	set file(path: string | null) {
+		// a page or a scroll belongs to one file
+		if (path !== this.fileNow) {
+			this.page = null;
+			this.scroll = null;
+		}
+
+		this.fileNow = path;
+		this.save();
+	}
+
+	/** The chat the panel shows now, for what is kept per chat beside it (null before the page has said). */
+	get chatKey(): string | null {
+		return this.chat;
+	}
+
+	/** The PDF viewer moved to this page. */
+	setPage(n: number) {
+		if (!this.fileNow || n === this.page) return;
+
+		this.page = n;
+		this.save();
+	}
+
+	/** The text file was scrolled to `top` px: kept a moment after the scrolling stops. */
+	setScroll(top: number) {
+		if (!this.fileNow) return;
+
+		this.scroll = Math.max(0, Math.round(top));
+		clearTimeout(this.scrollTimer);
+		this.scrollTimer = setTimeout(() => this.save(), SCROLL_SAVE_MS);
+	}
+
+	/** A chat was deleted: its record and its picture go with it. */
+	forget(key: string) {
+		// the chat on screen was deleted: leaving it must not write its record again
+		if (this.chat === key) this.chat = null;
+
+		this.panels.delete(key);
+		this.docs.delete(key);
+		this.write();
+	}
+
+	/** What the panel shows for the chat on screen, as a record (the Runs tab is never saved: it is only there on a run's own chat). */
+	private snapshot(): ChatPanel {
+		return { file: this.fileNow, open: this.isOpen, page: this.fileNow ? this.page : null, scroll: this.fileNow ? this.scroll : null, tab: this.tab === 'runs' ? this.beforeRuns : this.tab };
+	}
+
+	/** Keeps the chat on screen's panel (a chat that looks as a clean one would is not kept at all). */
+	private save() {
+		if (this.chat === null) return;
+
+		const now = this.snapshot();
+
+		if (isClean(now)) this.panels.delete(this.chat);
+		else remember(this.panels, this.chat, now);
+
+		this.write();
+	}
+
+	private write() {
+		clearTimeout(this.scrollTimer);
+		appStorage.setItem(PANEL_BY_CHAT_KEY, serializePanels(this.panels));
 	}
 
 	cover() {
@@ -150,19 +230,68 @@ class SidePanelStore {
 		this.doc = doc;
 	}
 
-	/** Called with the chat the page shows: an attachment opened from another chat is let go, so chat A's picture or PDF is never in chat B's Files tab. */
+	/**
+	 * Called with the chat the page shows, BEFORE setRun and the browser's openChat (a chat's own panel must be on screen first): the chat left is
+	 * saved, the chat arrived at is shown as it was left, or clean. The same chat again does nothing.
+	 */
 	showingChat(key: string) {
-		if (this.doc && this.doc.chat !== key) this.doc = null;
+		untrack(() => {
+			if (key === this.chat) return;
+
+			if (this.chat !== null) {
+				this.save();
+
+				if (this.doc) this.docs.set(this.chat, this.doc);
+				else this.docs.delete(this.chat);
+			}
+
+			const saved = this.panels.get(key) ?? cleanPanel();
+
+			this.chat = key;
+			// a run chat's Runs tab is set by setRun, which comes next; a chat's own tab is never "runs"
+			this.runRef = null;
+			this.beforeRuns = 'files';
+			this.isOpen = saved.open;
+			this.tab = saved.tab;
+			this.fileNow = saved.file;
+			this.page = saved.page;
+			this.scroll = saved.scroll;
+			this.wantPage = null;
+			this.doc = this.docs.get(key) ?? null;
+			// opened or left, it is the most recently used now
+			if (this.panels.has(key)) remember(this.panels, key, saved);
+		});
 	}
 
-	/** The new-chat page's first message is being sent: an attachment opened from there will belong to the chat that is made. */
+	/** The new-chat page's first message is being sent: what is open in the panel (and an attachment opened there) will belong to the chat that is made. */
 	draftSending() {
-		this.draftSent = this.doc?.chat === NEW_CHAT_DRAFT_KEY;
+		this.draftSent = true;
 	}
 
-	/** The chat the first message made exists (called before the page moves to it): the attachment goes to THAT chat, by its id, and to no other. */
+	/** The chat the first message made exists (called before the page moves to it): the panel, and a picture or PDF, go to THAT chat, by its id, and to no other. */
 	draftBecame(id: string) {
-		if (this.draftSent && this.doc?.chat === NEW_CHAT_DRAFT_KEY) this.doc = { ...this.doc, chat: id };
+		if (this.draftSent) {
+			const draft = this.panels.get(NEW_CHAT_DRAFT_KEY);
+			const picture = this.docs.get(NEW_CHAT_DRAFT_KEY);
+
+			this.panels.delete(NEW_CHAT_DRAFT_KEY);
+			this.docs.delete(NEW_CHAT_DRAFT_KEY);
+
+			if (this.chat === NEW_CHAT_DRAFT_KEY) {
+				this.chat = id;
+
+				if (this.doc) this.doc = { ...this.doc, chat: id };
+
+				this.save();
+			} else {
+				// the page already moved on before the chat was made: its record is moved all the same
+				if (draft) remember(this.panels, id, draft);
+
+				if (picture) this.docs.set(id, { ...picture, chat: id });
+
+				this.write();
+			}
+		}
 
 		this.draftSent = false;
 	}
@@ -197,9 +326,7 @@ class SidePanelStore {
 		}
 
 		this.isOpen = true;
-		appStorage.setItem(OPEN_KEY, '1');
-
-		if (tab !== 'runs') appStorage.setItem(TAB_KEY, tab);
+		this.save();
 	}
 
 	toggle() {

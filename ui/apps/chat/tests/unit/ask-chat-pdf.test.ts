@@ -1,6 +1,7 @@
 // Chat PDF in the side panel (docs/plans/chat-pdf-in-panel.md): the panel holds a PDF doc per chat, the card says it came from an attachment, and the
 // shared byte helper reads a waiting file or a stored copy and refuses an oversize one before decoding.
 import { ASK_PDF } from '#lib/constants/ask-pdf.constants.ts';
+import { appStorage } from '#lib/services/app-storage.ts';
 import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 import { attachmentPdfBytes, attachmentPdfKey, attachmentPdfSize, hasAttachmentPdf } from '#lib/utils/ask/attachment-pdf.ts';
 import { pdfPictureItem } from '#lib/utils/ask/pdf.ts';
@@ -10,15 +11,20 @@ import { describe, expect, it } from 'vitest';
 const pdfDoc = (chat: string) => ({ bytes: async () => new ArrayBuffer(4), chat, key: 'attachment:m1:0:4', kind: 'pdf' as const, name: 'report.pdf', size: 4 });
 
 describe('a chat PDF opened in the panel', () => {
-	it("belongs to its chat: chat A's PDF is gone when chat B is shown", () => {
-		sidePanel.openDoc(pdfDoc('chat-a'));
+	// the page says which chat it shows (showingChat) before anything is opened in the panel
+	it("belongs to its chat: chat A's PDF is not in chat B, and is back when A is shown again (in memory only)", () => {
 		sidePanel.showingChat('chat-a');
+		sidePanel.openDoc(pdfDoc('chat-a'));
 		expect(sidePanel.doc).toMatchObject({ kind: 'pdf', name: 'report.pdf' });
 		sidePanel.showingChat('chat-b');
 		expect(sidePanel.doc).toBeNull();
+		sidePanel.showingChat('chat-a');
+		expect(sidePanel.doc).toMatchObject({ kind: 'pdf', name: 'report.pdf' });
+		expect(appStorage.getItem('Margin.panelByChat') ?? '').not.toContain('report.pdf');
 	});
 
 	it('opened on the new-chat page, it goes by id to the chat the first message makes', () => {
+		sidePanel.showingChat('__new_chat__');
 		sidePanel.openDoc(pdfDoc('__new_chat__'));
 		sidePanel.draftSending();
 		sidePanel.draftBecame('chat-new');
