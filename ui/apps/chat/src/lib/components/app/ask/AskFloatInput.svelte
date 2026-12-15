@@ -14,12 +14,13 @@
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import type { AskItem } from '#lib/types/index.ts';
 	import type { EdgeRect } from '#lib/utils/ask/line-rects.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { place, type Placed } from '#lib/utils/ask/float-place.ts';
 	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { cpSlice } from '#lib/utils/pins-block.ts';
 	import { page } from '$app/state';
 	import CheckIcon from 'phosphor-svelte/lib/CheckIcon';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 
 	const PLACEHOLDER = 'Tell the model what to change';
 	const PREVIEW_CHARS = 80;
@@ -36,6 +37,10 @@
 	/** the popover is never wider than the panel it sits in */
 	let room = $state<number | undefined>();
 	let frame = 0;
+	/** an add is in flight: a second Enter or click cannot add the same card twice */
+	let busy = false;
+	/** where the popover was opened: the chat, the tab and the file */
+	let watched: string | null = null;
 
 	// a new pending thing starts with an empty field; an existing card shows its own comment
 	const comment = $derived(target?.kind === 'edit' ? (item?.comment ?? '') : typed);
@@ -66,8 +71,19 @@
 		const area: EdgeRect = panel ? { bottom: panel.bottom, left: panel.left, right: panel.right, top: panel.top } : { bottom: innerHeight, left: 0, right: innerWidth, top: 0 };
 
 		room = Math.max(0, area.right - area.left - 16);
-		placed = place({ anchor, frame: area, size: { h: box?.offsetHeight ?? 88, w: box?.offsetWidth ?? 360 } });
-		outline = t.kind === 'new' ? (t.boxes?.() ?? []) : [];
+		const size = { h: box?.offsetHeight ?? 88, w: box?.offsetWidth ?? 360 };
+		const lines = t.kind === 'new' ? (t.boxes?.() ?? []) : [];
+
+		placed = place({ anchor, frame: area, size });
+
+		// flipped above: it hangs over the FIRST line of the words, not over the last
+		if (placed.side === 'above' && lines.length > 1) {
+			const first = lines.reduce((a, r) => (r.top < a.top ? r : a));
+
+			placed = place({ anchor: first, frame: area, prefer: 'above', size });
+		}
+
+		outline = lines;
 	}
 
 	function schedule() {
@@ -82,6 +98,7 @@
 		askFloat.close();
 		placed = null;
 		typed = '';
+		watched = null;
 
 		if (!t) return;
 
@@ -93,15 +110,27 @@
 	async function commit() {
 		const t = askFloat.target;
 
-		if (!t) return;
+		if (!t || busy) return;
 
 		if (t.kind === 'edit') return finish(false);
 
+		// the target is let go BEFORE the awaits: nothing can add it a second time
+		busy = true;
+
 		const text = cpSlice(typed.trim() === '' ? '' : typed, ASK_LIMITS.MAX_COMMENT);
 
-		if (await addAskItem({ ...t.item, comment: text })) t.onadded?.(t.item.id);
+		askFloat.close();
+		placed = null;
+		typed = '';
+		watched = null;
 
-		finish(false);
+		try {
+			if (await addAskItem({ ...t.item, comment: text })) t.onadded?.(t.item.id);
+		} finally {
+			busy = false;
+		}
+
+		if (t.opener?.isConnected) t.opener.focus({ preventScroll: true });
 	}
 
 	function type(value: string) {
@@ -112,6 +141,9 @@
 	// the popover opens: the field has the focus
 	$effect(() => {
 		if (!target) return;
+
+		// a new target never starts with the last one's words
+		untrack(() => (typed = ''));
 
 		void tick().then(() => {
 			measure();
@@ -150,7 +182,39 @@
 		if (askStore.opened && askFloat.target) {
 			askFloat.close();
 			placed = null;
+			typed = '';
+			watched = null;
 		}
+	});
+
+	// the thing it was for is gone (the card removed, another chat, another file): it closes
+	$effect(() => {
+		const t = askFloat.target;
+
+		if (!t) return;
+
+		const gone = t.kind === 'edit' && !askStore.items(key).some((i) => i.id === t.id);
+		const where = `${key}|${sidePanel.tab}|${sidePanel.file ?? ''}`;
+
+		untrack(() => {
+			if (gone) finish(false);
+			else if (watched !== null && watched !== where) finish(false);
+
+			watched = where;
+		});
+	});
+
+	// a press outside an unconfirmed popover drops it (a new selection or another card then has the room)
+	$effect(() => {
+		if (!target) return;
+
+		const away = (event: PointerEvent) => {
+			if (event.target instanceof Node && !box?.contains(event.target)) finish(false);
+		};
+
+		window.addEventListener('pointerdown', away, true);
+
+		return () => window.removeEventListener('pointerdown', away, true);
 	});
 </script>
 

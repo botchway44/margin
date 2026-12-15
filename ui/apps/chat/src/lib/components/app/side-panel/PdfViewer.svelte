@@ -188,7 +188,8 @@
 			// mid re-render (zoom, resize) nothing can be captured: the marks stay until the page is drawn again, they are never dropped silently
 			if (drawnPage !== page) return;
 
-			if ((await capture((i) => askAboutPdfMarks(i, marks))) === true) ink.reset();
+			// the marks go only when the card is really added (Esc keeps them)
+			await capture((i) => askAboutPdfMarks({ ...i, onadded: () => ink.reset() }, marks));
 		});
 	}
 

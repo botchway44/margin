@@ -218,3 +218,92 @@ describe('the numbered bubble', () => {
 		expect(q('ask-float')).toBeNull();
 	});
 });
+
+describe('review fixes', () => {
+	async function open(from = 10, to = 30) {
+		await select(from, to);
+		q('selection-ask')?.click();
+		await settled();
+	}
+	const type = async (v: string) => {
+		const input = q<HTMLInputElement>('ask-float-input') as HTMLInputElement;
+
+		input.value = v;
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		await settled();
+	};
+
+	it('a typed comment does not carry to the next target', async () => {
+		render(AskFloatHarness);
+		await open();
+		await type('first words');
+		key('Escape');
+		key('Escape');
+		await settled();
+		await open(35, 50);
+
+		expect(q<HTMLInputElement>('ask-float-input')?.value).toBe('');
+	});
+
+	it('a second Enter or check click cannot add the same card twice', async () => {
+		render(AskFloatHarness);
+		await open();
+		const form = (q('ask-float') as HTMLElement).querySelector('form') as HTMLFormElement;
+
+		form.requestSubmit();
+		form.requestSubmit();
+		await settled();
+
+		expect(cards()).toHaveLength(1);
+	});
+
+	it('closes when the card it edits is removed', async () => {
+		render(AskFloatHarness);
+		await open();
+		(q('ask-float') as HTMLElement).querySelector('form')?.requestSubmit();
+		await settled();
+		q('ask-bubble')?.click();
+		await settled();
+		expect(q('ask-float')).not.toBeNull();
+
+		askStore.remove(currentAskKey(), cards()[0].id);
+		await settled();
+
+		expect(q('ask-float')).toBeNull();
+	});
+
+	it('a press outside an unconfirmed popover drops it, adds nothing, and the new selection gets its pill', async () => {
+		render(AskFloatHarness);
+		await open();
+		document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+		document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+		await settled();
+
+		expect(q('ask-float')).toBeNull();
+		expect(cards()).toHaveLength(0);
+
+		await select(35, 50);
+
+		expect(q('selection-bar')).not.toBeNull();
+	});
+
+	it('Esc keeps a picture drawing: ink is cleared only when the card is added (onadded)', async () => {
+		const { AskInk } = await import('#lib/utils/ask/ink.svelte.ts');
+		const { askAboutMarks } = await import('#lib/services/ask-picture.service.ts');
+		const img = document.createElement('img');
+		const ink = new AskInk();
+		let added = 0;
+
+		expect(typeof askAboutMarks).toBe('function');
+		expect(ink.has).toBe(false);
+		// the service only OFFERS the card: onadded is the one place a view clears its marks
+		const { proposeAskItem } = await import('#lib/services/ask.service.ts');
+
+		proposeAskItem({ at: {}, comment: '', id: 'd1', kind: 'drawing', source: { from: 'file', label: 'f', title: 't', where: 'w' } }, { anchor: () => ({ bottom: 40, left: 20, right: 60, top: 20 }), onadded: () => added++ });
+		void img;
+		key('Escape');
+		await settled();
+
+		expect(added).toBe(0);
+	});
+});

@@ -215,7 +215,8 @@
 
 			if (!target || marks.length === 0) return;
 
-			if (await remember(() => askAboutMarks(target, marks))) ink.reset();
+			// the marks go only when the card is really added (Esc keeps them)
+			await askAboutMarks({ ...target, onadded: (id: string) => { mine = [...mine, id]; ink.reset(); } }, marks);
 		});
 	}
 

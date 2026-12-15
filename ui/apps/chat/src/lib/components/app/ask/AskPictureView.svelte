@@ -205,7 +205,8 @@
 			if (!target || marks.length === 0) return;
 
 			// the marks stay on the page as the card's marker once it is a card; if it was refused they are still here to be added again
-			if (await askAboutMarks(target, marks)) ink.reset();
+			// the popover opens first: the marks go only when the card is really added (Esc keeps them)
+			await askAboutMarks({ ...target, onadded: () => ink.reset() }, marks);
 		});
 	}
 
