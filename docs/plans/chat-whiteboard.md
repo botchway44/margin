@@ -8,6 +8,9 @@ Owner, 2026-12-15: "in a chat I can start a drawing board for us to do system de
 2. Board tools use the same permission system as connectors and the signed-in browser (section 3b). Nothing is hard-coded to ask.
 3. `/interview` is built in, as generic templates (section 4). A blank board with no template is the default.
 4. One board per chat. Several named boards per chat is a later board line.
+5. Opening it: both a Board tab and `/board`.
+6. Defaults: `board_edit` (add, move, relabel, note) is Always allow; delete/clear (`board_remove`) is Needs approval.
+7. User templates are files in a folder. There is no in-app template editor now; an editor can come later.
 
 ## 1. What the person does
 
@@ -90,13 +93,8 @@ Files: `components/app/side-panel/SidePanel.svelte`, `stores/side-panel.svelte.t
 1. **Slice 1, the board and saving:** the tab, lazy Excalidraw, the features turned off, local fonts, the autosave file, restore, export, the no-network test, and a bundle-size note in the PR.
 2. **Slice 2, the model's tools, permissions and templates:** `board_read`, `board_edit`, `board_remove`, the `board` source and levels, the fence, "Get feedback", templates and `/interview`, and the e2e with the jump check.
 
-## Open questions
-
-1. Entry: Board tab plus `/board` (recommended), or tab only?
-2. Add/move/note default: Always allow (recommended: feedback flows; undoable and marked), or Needs approval?
-3. User templates: a folder in `~/.margin` only (recommended), or also an in-app editor now?
-
 ## Later lines
 
 - Several named boards per chat.
 - "Save board as template".
+- An in-app template editor.
