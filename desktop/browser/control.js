@@ -80,42 +80,70 @@ function waitMs(raw) {
 	return Number.isFinite(n) ? Math.max(100, Math.min(MAX_WAIT_MS, n)) : 5000;
 }
 
+const guards = new WeakMap(); // webContents -> the one debugger session that answers its dialogs, shared by every call on that page
+
 /**
- * Answers the pop-up dialogs (alert, confirm, prompt, leave-this-page) a page opens while an agent action runs, so the page never hangs until the
- * action times out. They are dismissed unless the call said "accept". Uses the debugger only for the length of the action: the person's own dialogs
- * are never touched. `stop()` returns what was seen: [{ type, message }]. The text is the page's own words (untrusted).
+ * Answers the pop-up dialogs (alert, confirm, prompt, leave-this-page) a page opens while an agent action runs, so the page never hangs until the action times out. They are
+ * dismissed unless the call said "accept"; "leave this page?" is never accepted. `stop()` returns what was seen during the call: [{ type, message }] (the page's own words, untrusted).
+ *
+ * A dialog can open a moment AFTER the call that caused it has answered (a slow page, a timer): with `linger` the listener stays on for that many ms after `stop()`, still
+ * dismissing, and hands each late dialog to `onLate` so the next answer can tell the model. After that the debugger is let go, so the person's own dialogs are never touched.
+ * Overlapping calls share one session (a call that starts inside another's linger keeps it alive).
  */
-async function answerDialogs(wc, answer) {
-	const seen = [];
-	const dbg = wc.debugger;
-	let ours = false;
+async function answerDialogs(wc, answer, { linger = 0, onLate = null } = {}) {
+	const me = { active: true, answer, onLate, seen: [] };
+	let g = guards.get(wc);
 
-	try {
-		if (!dbg.isAttached()) {
-			dbg.attach('1.3');
-			ours = true;
+	if (!g) {
+		g = { dbg: wc.debugger, ours: false, users: new Set(), onMessage: null };
+		const state = g;
+
+		try {
+			if (!state.dbg.isAttached()) {
+				state.dbg.attach('1.3');
+				state.ours = true;
+			}
+			await state.dbg.sendCommand('Page.enable');
+		} catch {
+			if (state.ours) try { state.dbg.detach(); } catch { /* already gone */ } // attached, but Page.enable failed: never leave the debugger held
+
+			return { stop: () => me.seen }; // DevTools has the page: nothing can be answered, as before
 		}
-		await dbg.sendCommand('Page.enable');
-	} catch {
-		if (ours) try { dbg.detach(); } catch { /* already gone */ } // attached, but Page.enable failed: never leave the debugger held
+		state.onMessage = (_event, method, params) => {
+			if (method !== 'Page.javascriptDialogOpening') return;
+			const users = [...state.users];
+			const who = users.reverse().find((u) => u.active) ?? users[0]; // the call that is running now, else one that is lingering
+			const seen = { type: String(params.type), message: String(params.message ?? '').slice(0, 500) };
 
-		return { stop: () => seen }; // DevTools has the page: nothing can be answered, as before
+			if (who?.active) who.seen.push(seen);
+			else who?.onLate?.(seen);
+			// "Leave this page?" is never accepted: the person's unsaved work would be thrown away without them. It stays, and the call says so.
+			state.dbg.sendCommand('Page.handleJavaScriptDialog', { accept: who?.answer === 'accept' && who.active && params.type !== 'beforeunload' }).catch(() => {});
+		};
+		state.dbg.on('message', state.onMessage);
+		guards.set(wc, state);
 	}
-	const onMessage = (_event, method, params) => {
-		if (method !== 'Page.javascriptDialogOpening') return;
-		seen.push({ type: String(params.type), message: String(params.message ?? '').slice(0, 500) });
-		// "Leave this page?" is never accepted: the person's unsaved work would be thrown away without them. It stays, and the call says so.
-		dbg.sendCommand('Page.handleJavaScriptDialog', { accept: answer === 'accept' && params.type !== 'beforeunload' }).catch(() => {});
+	g.users.add(me);
+	const guard = g;
+	const release = () => {
+		guard.users.delete(me);
+		if (guard.users.size > 0) return;
+		guard.dbg.removeListener('message', guard.onMessage);
+		if (guard.ours) try { guard.dbg.detach(); } catch { /* already gone */ }
+		if (guards.get(wc) === guard) guards.delete(wc);
 	};
-
-	dbg.on('message', onMessage);
 
 	return {
 		stop: () => {
-			dbg.removeListener('message', onMessage);
-			if (ours) try { dbg.detach(); } catch { /* already gone */ }
+			if (!me.active) return me.seen;
+			me.active = false;
+			if (linger > 0) {
+				const timer = setTimeout(release, linger);
 
-			return seen;
+				if (typeof timer.unref === 'function') timer.unref();
+			} else release();
+
+			return me.seen;
 		}
 	};
 }
@@ -165,7 +193,8 @@ function privateCopy(file, root) {
 	let fd;
 
 	try {
-		fd = fs.openSync(file.path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+		// NONBLOCK: never wait on a pipe or a device put in the file's place (the fstat below refuses it)
+		fd = fs.openSync(file.path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
 	} catch {
 		throw new Error('that file changed since it was checked: nothing was attached');
 	}

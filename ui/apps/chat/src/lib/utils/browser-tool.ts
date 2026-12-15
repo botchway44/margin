@@ -37,7 +37,7 @@ export const BROWSER_TOOLS = [
 export type BrowserToolName = (typeof BROWSER_TOOLS)[number];
 export type BrowserWhere = 'background' | 'app';
 
-/** The tools whose call can make a page open a dialog (alert, confirm, prompt, "leave this page?"): they take dialog="accept", else the dialog is dismissed. */
+/** The tools whose call can make a page open a dialog (alert, confirm, prompt): they take dialog="accept", else the dialog is dismissed. */
 const DIALOG_TOOLS: readonly BrowserToolName[] = ['browser_click', 'browser_press', 'browser_reload', 'browser_back', 'browser_forward']; // (not browser_go: it always stays on a page that asks "leave this page?")
 
 export const UNTRUSTED_NOTE =
@@ -202,7 +202,7 @@ interface Reply {
 	/** what the call (or an earlier one) made the app browser download: the store's answers, see utils/browser-downloads.ts */
 	downloads?: DownloadNote[];
 	/** pop-up dialogs the page opened during the call, answered automatically (the words are the page's own) */
-	dialogs?: { type: string; message: string }[];
+	dialogs?: { late?: boolean; message: string; type: string }[];
 	/** tabs the page opened during the call (they open behind the one in front) */
 	opened?: { elsewhere?: boolean; tab: number; title?: string; url?: string }[];
 	/** browser_wait: did what it waited for show up? */
@@ -226,9 +226,9 @@ function pageDialogs(reply: Reply): string {
 	if (!reply.dialogs?.length) return '';
 
 	return [
-		'The page opened a pop-up dialog during this call. It was answered for you (dismissed; the call can ask for dialog="accept" instead).',
+		'The page opened a pop-up dialog during this call. It was answered for you: dismissed. (A click, key, reload, back or forward can ask for dialog="accept" to answer OK to an alert, confirm or prompt; "Leave this page?" is never accepted, and browser_go takes no dialog.)',
 		UNTRUSTED_NOTE,
-		...reply.dialogs.map((d) => `${d.type}: ${d.message}`)
+		...reply.dialogs.map((d) => `${d.type}${d.late ? ' (it opened after an earlier call had already answered)' : ''}: ${d.message}`)
 	].join('\n');
 }
 

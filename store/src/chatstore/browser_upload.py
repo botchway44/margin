@@ -20,7 +20,7 @@ from .chatdirs import OWN_NAMES, BadChatId, ChatDirs, check_id
 MAX_BYTES = 25 * 1024 * 1024
 MAX_BODY = 4000
 SKIP_FOLDERS = frozenset({"cache", "browser-downloads"})
-OWN_LOWER = frozenset(n.lower() for n in OWN_NAMES)
+OWN_LOWER = frozenset(n.casefold() for n in OWN_NAMES)
 
 
 def _refused(sentence: str) -> dict[str, object]:
@@ -50,9 +50,9 @@ def resolve(dirs: ChatDirs, conv: str, file: object) -> dict[str, object]:
     outside = "That file is not inside this chat's work folder, so it cannot be sent to a page. Only files of the work folder can."
     if not parts:
         return _refused(outside)
-    if any(p.startswith(".") or p.lower() in SKIP_FOLDERS for p in parts):  # lower case: a Mac's disk does not tell CACHE from cache
+    if any(p.startswith(".") or p.casefold() in SKIP_FOLDERS for p in parts):  # lower case: a Mac's disk does not tell CACHE from cache
         return _refused("That is not a file this chat may send to a page (hidden files and the cache are never sent).")
-    if work == dirs.chat(conv) and (parts[0].lower() in OWN_LOWER or parts[0].lower().startswith("pins.")):
+    if work == dirs.chat(conv) and (parts[0].casefold() in OWN_LOWER or parts[0].casefold().startswith("pins.")):
         return _refused("That is part of the chat's own record, not a file it made: it cannot be sent to a page.")
     root = Path(os.path.realpath(work))
     here = root

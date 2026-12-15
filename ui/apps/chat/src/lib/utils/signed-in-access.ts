@@ -70,10 +70,6 @@ export function argsOfCall(raw: string | Record<string, unknown>): Record<string
 
 export const UNREADABLE_ARGS = 'The arguments of that browser call could not be read, so nothing was done. Call it again with the arguments written as a JSON object.';
 
-/**
- * Does this call use the signed-in browser? `tabUrl` is the address the app-N tab shows now (the caller looks it up; '' when unknown).
- * Null: no, it is the background browser or not a browser tool. Missing or non-object arguments count as none.
- */
 /** The model's own words for a file, made safe to show on a card: no control, invisible or right-to-left characters (they could hide or reorder what the person reads), at most 120 characters. */
 export function cardText(text: string): string {
 	// eslint-disable-next-line no-control-regex
@@ -82,6 +78,10 @@ export function cardText(text: string): string {
 	return clean.length > 120 ? `${clean.slice(0, 119)}…` : clean;
 }
 
+/**
+ * Does this call use the signed-in browser? `tabUrl` is the address the app-N tab shows now (the caller looks it up; '' when unknown).
+ * Null: no, it is the background browser or not a browser tool. Missing or non-object arguments count as none.
+ */
 export function signedInUse(toolName: string, args: Record<string, unknown> | null | undefined, tabUrl = ''): SignedInUse | null {
 	const given = args ?? {};
 

@@ -25,6 +25,7 @@ const PAGE_A = `<!doctype html><title>Page A</title><body style="margin:0;font:1
 <input id="in" aria-label="Field"><div id="out">none</div>
 <a href="/b">Go B</a>
 <button onclick="alert('hello from the page')">Alert</button>
+<button onclick="setTimeout(function(){alert('late hello')},1500)">Late alert</button>
 <button onclick="document.getElementById('out').textContent = confirm('sure?') ? 'yes' : 'no'">Confirm</button>
 <button onclick="window.open('/popup')">Popup</button>
 <button onclick="window.open('http://localhost:' + location.port + '/popup')">Popup elsewhere</button>
@@ -72,7 +73,31 @@ try {
 	});
 
 	await wire();
-	const run = (action, args = {}) => app.evaluate((_e, [a, g]) => global.__testBrowser.run(a, g), [action, { chat: 'e2e-chat', report: true, ...args }]);
+	// WATCHDOG: a page alert nobody answers blocks its page and, on a real Mac, waits for a person to click OK. This spec must never wait for a human: any call that takes longer than
+	// STUCK_MS (default 40 s; 10 s for the alert checks) fails the run, with a line every 2 s while it waits, and the app is killed.
+	const stuck = async (what) => {
+		check(`STUCK: ${what} (a page alert may be open and nothing answered it)`, false);
+		await Promise.race([session.app.close().catch(() => {}), new Promise((q) => setTimeout(q, 5000))]);
+		try { session.app.process().kill('SIGKILL'); } catch { /* gone */ }
+		console.log(`${results.filter(Boolean).length}/${results.length} checks passed`);
+		process.exit(1);
+	};
+	const within = async (ms, what, work) => {
+		const began = Date.now();
+		const ticker = setInterval(() => console.log(`     (${what}: still waiting after ${Math.round((Date.now() - began) / 1000)} s)`), 2000);
+		let timer;
+
+		try {
+			return await Promise.race([work, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('stuck')), ms); })]);
+		} catch (error) {
+			if (error.message === 'stuck') await stuck(`${what} took more than ${ms / 1000} s`);
+			throw error;
+		} finally {
+			clearTimeout(timer);
+			clearInterval(ticker);
+		}
+	};
+	const run = (action, args = {}, ms = 40_000) => within(ms, `${action}`, app.evaluate((_e, [a, g]) => global.__testBrowser.run(a, g), [action, { chat: 'e2e-chat', report: true, ...args }]));
 	const paused = (value) => app.evaluate((_e, v) => global.__testBrowser.bar.setPaused(v), value);
 	const tabs = () => run('tabs', { report: false });
 	const evalIn = async (tab, js) => (await run('eval', { tab, js })).result;
@@ -87,8 +112,7 @@ try {
 	// ---- Part A: the controller, at every width ---------------------------------------------------------------------
 	const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 
-	for (const width of process.env.ONLY_B ? [] : WIDTHS) {
-		if (process.env.ONLY_FIRST && width !== WIDTHS[0] && !process.env.ONLY_B) continue;
+	for (const width of WIDTHS) {
 		const w = (name) => `${width}: ${name}`;
 
 		await size(width);
@@ -152,7 +176,6 @@ try {
 		r = await run('hover', { tab: t1, ref: 1, expectHost: SITE });
 		check(w('hover on a tab that is not in front says to show it first'), r.ok === false && /browser_show/.test(r.error ?? ''), JSON.stringify(r));
 		await run('show', { tab: t1 });
-		console.log(`     ${width}: visibilityState before hover = ${await evalIn(t1, 'document.visibilityState')}`);
 		// (a pointer event sent to a tab that was only just shown can be lost, board C-366: a person would move again, so the spec tries up to three times)
 		for (let attempt = 0; attempt < 3 && (await evalIn(t1, "document.getElementById('out').textContent")) !== 'hover'; attempt++) {
 			await run('hover', { tab: t1, ref: await ref(t1, 'Hover me'), expectHost: SITE });
@@ -206,14 +229,23 @@ try {
 
 		// dialogs
 		began = Date.now();
-		r = await run('click', { tab: t1, ref: await ref(t1, 'Alert'), expectHost: SITE });
+		r = await run('click', { tab: t1, ref: await ref(t1, 'Alert'), expectHost: SITE }, 10_000);
 		check(w('an alert is answered and told, and the tab is still there'), r.ok === true && r.dialogs?.length === 1 && r.dialogs[0].type === 'alert' && r.dialogs[0].message === 'hello from the page' && (await tabs()).tabs.some((t) => t.tab === t1) && Date.now() - began < 20000, JSON.stringify(r));
-		r = await run('click', { tab: t1, ref: await ref(t1, 'Confirm'), expectHost: SITE });
+		r = await run('click', { tab: t1, ref: await ref(t1, 'Confirm'), expectHost: SITE }, 10_000);
 		check(w('a confirm is dismissed by default'), r.ok === true && r.dialogs?.[0]?.type === 'confirm' && (await evalIn(t1, "document.getElementById('out').textContent")) === 'no', JSON.stringify(r));
-		r = await run('click', { tab: t1, ref: await ref(t1, 'Confirm'), dialog: 'accept', expectHost: SITE });
+		r = await run('click', { tab: t1, ref: await ref(t1, 'Confirm'), dialog: 'accept', expectHost: SITE }, 10_000);
 		check(w('a confirm is accepted when the call says so'), r.ok === true && (await evalIn(t1, "document.getElementById('out').textContent")) === 'yes', JSON.stringify(r));
-		r = await run('eval', { tab: t1, js: "alert('from eval'); 7", expectHost: SITE });
+		r = await run('eval', { tab: t1, js: "alert('from eval'); 7", expectHost: SITE }, 10_000);
 		check(w('an alert opened by running code does not hang it'), r.ok === true && r.result === '7' && r.dialogs?.[0]?.message === 'from eval', JSON.stringify(r));
+
+		// an alert that opens AFTER the call that caused it has answered (a timer): it is still answered, and told in the next answer
+		r = await run('click', { tab: t1, ref: await ref(t1, 'Late alert'), expectHost: SITE }, 10_000);
+		check(w('a click that sets a late alert returns first (nothing has alerted yet)'), r.ok === true && !r.dialogs, JSON.stringify(r));
+		await new Promise((q) => setTimeout(q, 2500)); // the alert fires about 1.5 s after the click, long after the call returned
+		r = await run('eval', { tab: t1, js: '7', expectHost: SITE }, 10_000);
+		check(w('the late alert was answered by itself (the page answers at once) and is told as late'), r.ok === true && r.result === '7' && r.dialogs?.some((d) => d.late === true && d.type === 'alert' && d.message === 'late hello'), JSON.stringify(r));
+		r = await run('snapshot', { tab: t1, expectHost: SITE }, 10_000);
+		check(w('and it is told once'), r.ok === true && !r.dialogs, JSON.stringify(r.dialogs));
 
 		// pop-ups
 		const before = (await tabs()).active;
@@ -247,13 +279,12 @@ try {
 		// the person's Pick mode: the model's click, hover and key wait
 		const picked = await run('pickStart', { report: false });
 
-		if (picked.ok) {
-			for (const [action, extra] of [['click', { x: 5, y: 5 }], ['hover', { ref: 1 }], ['press', { key: 'Enter' }]]) {
-				r = await run(action, { tab: t1, ...extra, expectHost: SITE });
-				check(w(`while the person is picking, ${action} waits`), r.ok === false && /picking/.test(r.error ?? ''), JSON.stringify(r));
-			}
-			await run('pickStop', { report: false });
-		} else console.log('     (pick mode could not start here:', JSON.stringify(picked).slice(0, 120), ')');
+		check(w('pick mode started (the person is picking)'), picked.ok === true, JSON.stringify(picked).slice(0, 200));
+		for (const [action, extra] of [['click', { x: 5, y: 5 }], ['hover', { ref: 1 }], ['press', { key: 'Enter' }]]) {
+			r = await run(action, { tab: t1, ...extra, expectHost: SITE });
+			check(w(`while the person is picking, ${action} waits`), r.ok === false && /picking/.test(r.error ?? ''), JSON.stringify(r));
+		}
+		await run('pickStop', { report: false });
 		r = await run('press', { tab: t1, key: 'Enter', expectHost: SITE });
 		check(w('and once picking has stopped they work again'), r.ok === true, JSON.stringify(r));
 
@@ -307,20 +338,10 @@ try {
 	}
 
 	// ---- Part B: the real chat, the real approval gate (a fresh app: Part A left its own pages and sizes behind) ----------
-	if (process.env.ONLY_A) {
-		console.log(`${results.filter(Boolean).length}/${results.length} checks passed (part A only)`);
-		await session.app.close().catch(() => {});
-		for (let i = 0; i < 5; i++) { try { await rig.stop(); break; } catch { await new Promise((q) => setTimeout(q, 1000)); } }
-		server.close();
-		fs.rmSync(tmpFiles, { recursive: true, force: true });
-		process.exit(results.every(Boolean) ? 0 : 1);
-	}
-	if (!process.env.ONLY_B) {
-		await session.app.close().catch(() => {});
-		session = await launch(rig);
-		({ app, page, size, noOverflow } = session);
-		await wire();
-	}
+	await session.app.close().catch(() => {});
+	session = await launch(rig);
+	({ app, page, size, noOverflow } = session);
+	await wire();
 	const plan = [];
 	const handed = [];
 	const server2 = await mockServer(page, {

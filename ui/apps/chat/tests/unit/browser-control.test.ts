@@ -113,6 +113,12 @@ describe('what the model reads back', () => {
 		expect(dialog).toContain('dismissed');
 	});
 
+	it('a dialog that opened after an earlier call is told as late', () => {
+		const text = formatBrowserReply('browser_snapshot', { dialogs: [{ late: true, message: 'Time is up', type: 'alert' }], items: [], text: 't', title: 'T', url: 'https://a.test/' }, 'app');
+
+		expect(text).toContain('alert (it opened after an earlier call had already answered): Time is up');
+	});
+
 	it('a pop-up tab is named by its browser prefix, with its words fenced', () => {
 		const text = formatBrowserReply('browser_click', { opened: [{ tab: 7, title: 'Receipt', url: 'https://pay.test/r' }], title: 'T', url: 'https://a.test/' }, 'app');
 

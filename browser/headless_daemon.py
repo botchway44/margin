@@ -32,6 +32,7 @@ MODIFIERS = {"alt": "Alt", "cmd": "Meta", "command": "Meta", "control": "Control
 ARROWS = {"arrowup", "arrowdown", "arrowleft", "arrowright"}
 MOVES = ARROWS | {"home", "end"}
 EDITS = {"backspace", "delete", "enter", "return"}
+KEY_NAMES = {"arrowup", "arrowdown", "arrowleft", "arrowright", "escape", "esc", "return", "enter", "tab", "backspace", "delete", "space", "home", "end", "pageup", "pagedown"}  # the names the app browser knows (control.js KEYS); Playwright's own (Insert, KeyA, Digit1, Numpad5, lone Shift...) are not, so they are refused here too
 ALLOWED = ("Shift with any key (not Delete), Control or Meta with A, Z, Y, Shift+Z, the arrows, Home, End, Backspace, Delete or Enter, "
            "Alt with the arrows")
 
@@ -44,9 +45,11 @@ def refused_key(name: str) -> str | None:
     mods = [MODIFIERS.get(p.lower()) for p in parts]
     if None in mods:
         return f'unknown key in "{name}"'
+    key = last.lower()
+    if not (len(last) == 1 or key in KEY_NAMES or (key[0:1] == "f" and key[1:].isdigit() and len(key) <= 3)):
+        return f'unknown key "{last}"'
     if not mods:
         return None
-    key = last.lower()
     command = "Control" in mods or "Meta" in mods
     alt = "Alt" in mods
     shift = "Shift" in mods

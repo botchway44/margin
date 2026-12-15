@@ -574,7 +574,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			menu.popup({ window: win });
 		});
 		for (const event of ['page-title-updated', 'did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading']) wc.on(event, push);
-		tabs.set(id, { id, view, hidden, driving }); // `driving`: { chat, run } while an agent action of that chat is acting on this tab (browser/downloads.js, chatFor)
+		tabs.set(id, { id, view, hidden, driving, late: [] }); // `driving`: { chat, run } while an agent action of that chat is acting on this tab (browser/downloads.js, chatFor)
 		if (hidden) {
 			stageWindow().contentView.addChildView(view);
 			view.setBounds({ x: 0, y: 0, ...STAGE });
@@ -700,7 +700,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	function key(wc, name, check) {
 		live();
 		if (check) check();
-		sendKey(wc, parseKey(name)); // a combination such as "Control+A"; copy, cut, paste, quit and close are refused there
+		sendKey(wc, parseKey(name)); // a key or an allowed combination such as "Control+A" (parseKey is an allow-list: everything else is refused there)
 	}
 
 	const notifier = createNotifier({ Notification, app, parent, onLog });
@@ -902,6 +902,11 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	const TAB_ACTIONS = new Set(['snapshot', 'screenshot', 'click', 'type', 'select', 'press', 'scroll', 'back', 'eval', 'close', 'show', 'goto', 'forward', 'reload', 'wait', 'find', 'hover', 'upload']);
 	// the calls during which a page may open a pop-up dialog (alert, confirm, prompt, leave-this-page): answered so the page does not hang
 	const DIALOG_ACTIONS = new Set(['click', 'type', 'press', 'eval', 'back', 'forward', 'reload', 'wait']);
+	// A dialog can open a moment after the call that caused it has answered (a slow page, a timer). The listener stays on this long after each call, still dismissing, and the
+	// dialog is told in the NEXT answer for that tab (`late`). After that the debugger is let go: a dialog the page opens much later is the person's own.
+	const DIALOG_LINGER_MS = Number(process.env.LLAMA_BROWSER_DIALOG_LINGER_MS) || 15_000; // (the env override is for the test)
+	const dialogsFor = (wc, id, answer) => answerDialogs(wc, answer, { linger: DIALOG_LINGER_MS, onLate: (d) => tabs.get(id)?.late.push(d) });
+	const lateDialogs = (id) => (tabs.get(id)?.late.splice(0) ?? []).map((d) => ({ ...d, late: true }));
 	const UPLOAD_COPIES = path.join(os.tmpdir(), `margin-uploads-${process.pid}`); // private copies of the files handed to pages (control.js privateCopy), swept after ten minutes and when the browser is disposed
 	const PICK_BLOCKED = new Set(['click', 'hover', 'press']); // the person's Pick mode takes the mouse and Escape from the page: the model's must not become, or end, a pick
 
@@ -916,7 +921,8 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (!(await canReach(url))) return { ok: false, error: `blocked: ${url} is not a public web address (localhost, the local network and file: are not allowed here)` };
 		await guardSession();
 		if (agent) tabs.get(id).driving = agent;
-		const answering = await answerDialogs(wc, 'dismiss'); // a page that asks "leave this page?" is answered: stay
+		const answering = await dialogsFor(wc, id, 'dismiss'); // a page that asks "leave this page?" is answered: stay
+		const earlier = lateDialogs(id);
 		const before = wc.getURL();
 		let status = null;
 		let timer;
@@ -948,11 +954,12 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (wc.getURL() === before && asked) {
 			const why = seen.some((d) => d.type === 'beforeunload') ? 'The page asked to stay ("Leave this page?": it may have unsaved changes), so it was not left.' : 'The address did not change (the load was cancelled).';
 
-			return { ok: false, error: `${why} Nothing changed and the tab was not closed.`, ...(seen.length ? { dialogs: seen } : {}) };
+			return { ok: false, error: `${why} Nothing changed and the tab was not closed.`, ...(seen.length + earlier.length ? { dialogs: [...earlier, ...seen] } : {}) };
 		}
 		const reply = guardOpen({ tab: id, url: wc.getURL(), title: wc.getTitle(), status }, args.expectHost, closeTab);
+		const all = [...earlier, ...seen];
 
-		return seen.length ? { ...reply, dialogs: seen } : reply;
+		return all.length ? { ...reply, dialogs: all } : reply;
 	}
 
 	/** One of the model's actions on a tab, once the checks (not taken over, still on the approved site) have passed. */
@@ -1243,8 +1250,14 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 			const step = { check, stayed, afterAct };
 
-			if (!DIALOG_ACTIONS.has(action)) return tabStep(action, wc, args, step);
-			const answering = await answerDialogs(wc, args.dialog === 'accept' ? 'accept' : 'dismiss');
+			if (!DIALOG_ACTIONS.has(action)) {
+				const result = await tabStep(action, wc, args, step);
+				const told = lateDialogs(Number(args.tab));
+
+				return told.length ? { ...result, dialogs: told } : result;
+			}
+			const answering = await dialogsFor(wc, Number(args.tab), args.dialog === 'accept' ? 'accept' : 'dismiss');
+			const earlier = lateDialogs(Number(args.tab)); // dialogs that opened after an earlier call had answered: told now
 			let reply;
 			let seen = [];
 
@@ -1253,8 +1266,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			} finally {
 				seen = answering.stop();
 			}
+			const all = [...earlier, ...seen];
 
-			return seen.length ? { ...reply, dialogs: seen } : reply;
+			return all.length ? { ...reply, dialogs: all } : reply;
 		} catch (error) {
 			return { ok: false, error: String(error.message || error).split('\n')[0].slice(0, 300) };
 		}

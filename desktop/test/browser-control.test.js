@@ -172,3 +172,35 @@ test('copies older than ten minutes are swept, newer ones stay', () => {
 	assert.equal(fs.readdirSync(dir).length, 1, 'a copy made just now stays');
 	fs.rmSync(dir, { force: true, recursive: true });
 });
+
+test('a dialog that opens AFTER the call has answered is still dismissed, handed to onLate, and the debugger is let go once the linger is over', async () => {
+	const f = fakeDebugger();
+	const late = [];
+	const session = await answerDialogs({ debugger: f.dbg }, 'dismiss', { linger: 40, onLate: (d) => late.push(d) });
+
+	f.open('alert', 'during');
+	assert.deepEqual(session.stop(), [{ message: 'during', type: 'alert' }]);
+	assert.equal(f.dbg.attached, true, 'still listening just after the call');
+	f.open('alert', 'afterwards');
+	assert.deepEqual(late, [{ message: 'afterwards', type: 'alert' }]);
+	assert.deepEqual(f.sent.filter(([m]) => m === 'Page.handleJavaScriptDialog').map(([, p]) => p), [{ accept: false }, { accept: false }]);
+	await new Promise((r) => setTimeout(r, 90));
+	assert.equal(f.dbg.attached, false, 'let go after the linger');
+	assert.equal(f.listeners.length, 0);
+});
+
+test('a call that starts inside another call\'s linger keeps the one debugger session alive, and takes its own dialogs', async () => {
+	const f = fakeDebugger();
+	const wc = { debugger: f.dbg };
+	const first = await answerDialogs(wc, 'dismiss', { linger: 40 });
+
+	first.stop();
+	const second = await answerDialogs(wc, 'accept');
+
+	await new Promise((r) => setTimeout(r, 90)); // the first one's linger is over, the second is still running
+	assert.equal(f.dbg.attached, true);
+	f.open('confirm', 'now');
+	assert.deepEqual(second.stop(), [{ message: 'now', type: 'confirm' }]);
+	assert.equal(f.sent.filter(([m]) => m === 'Page.handleJavaScriptDialog').at(-1)[1].accept, true);
+	assert.equal(f.dbg.attached, false);
+});
