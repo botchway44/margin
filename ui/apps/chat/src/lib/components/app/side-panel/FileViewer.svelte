@@ -11,10 +11,12 @@
 	import SkeletonText from '#lib/components/app/misc/SkeletonText.svelte';
 	import PdfViewer from '#lib/components/app/side-panel/PdfViewer.svelte';
 	import { type ArtifactRow, artifactUrl } from '#lib/services/home.service.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 	import { bytesFromUrl, pdfSurface } from '#lib/utils/annotate/pdf-surface.ts';
 	import { clampPdfDpi } from '#lib/utils/pdf-dpi.ts';
 	import { LOAD_TIMEOUT_MS } from '#lib/utils/store-timeout.ts';
+	import { untrack } from 'svelte';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon';
 
@@ -29,7 +31,9 @@
 	/** the store did not answer (or not in time): an error with Retry, not "too big or not text" */
 	let failed = $state(false);
 	// a PDF is read page by page (PdfViewer); this is the page on screen, so Mark up opens on it
-	let pdfPage = $state(1);
+	// (it starts where the chat left it: the panel keeps it per chat)
+	let pdfPage = $state(untrack(() => sidePanel.page ?? 1));
+	let scroller = $state<HTMLDivElement>();
 	const isPdf = $derived(file.name.toLowerCase().endsWith('.pdf'));
 	// a Word file is read by its own viewer (bytes, not text: read as text it is a zip's junk)
 	const isDocx = $derived(file.name.toLowerCase().endsWith('.docx'));
@@ -55,7 +59,8 @@
 	$effect(() => {
 		const path = file.path;
 
-		pdfPage = 1;
+		// the file this chat's panel had open is shown where it was left (the viewer is made again for another file)
+		pdfPage = untrack(() => (sidePanel.file === path ? (sidePanel.page ?? 1) : 1));
 
 		text = null;
 		failed = false;
@@ -68,6 +73,22 @@
 		}
 
 		read(path);
+	});
+
+	// the page on screen is kept for the chat
+	$effect(() => {
+		const n = pdfPage;
+
+		if (isPdf) untrack(() => sidePanel.setPage(n));
+	});
+
+	// a text file opens where it was scrolled to, once its text is there
+	$effect(() => {
+		if (!scroller || text === null) return;
+
+		const top = untrack(() => (sidePanel.file === file.path ? sidePanel.scroll : null));
+
+		if (top !== null) scroller.scrollTop = top;
 	});
 
 	function size(bytes: number): string {
@@ -112,7 +133,7 @@
 		</div>
 	{/if}
 
-	<div class="min-h-0 flex-1 {isPdf || isDocx ? '' : 'overflow-auto'}">
+	<div bind:this={scroller} class="min-h-0 flex-1 {isPdf || isDocx ? '' : 'overflow-auto'}" onscroll={() => !isPdf && !isDocx && scroller && sidePanel.setScroll(scroller.scrollTop)}>
 		{#if isPdf}
 			<!-- a PDF rewritten while it is open is opened again (its marks and cards belong to the version they were made on) -->
 			{#key `${file.path}|${file.modified}:${file.size}`}

@@ -223,6 +223,11 @@
 		};
 	});
 
+	// a page kept from before may be past the end of a file that was rewritten shorter
+	$effect(() => {
+		if (doc && page > doc.numPages) page = Math.max(1, doc.numPages);
+	});
+
 	// "Show in panel" on a PDF card asks for its page: taken once the file is open
 	$effect(() => {
 		const want = sidePanel.wantPage;

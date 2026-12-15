@@ -120,7 +120,9 @@
 					{#if sidePanel.doc}
 						<AttachmentDocViewer doc={sidePanel.doc} onback={() => (sidePanel.doc = null)} />
 					{:else if opened}
-						<FileViewer file={opened} onback={() => (sidePanel.file = null)} />
+						{#key opened.path}
+							<FileViewer file={opened} onback={() => (sidePanel.file = null)} />
+						{/key}
 					{:else}
 						<div class="h-full overflow-auto p-2" data-testid="side-files">
 						<Loadable back={false} onretry={load} state={{ count: files.length, failed: snap !== null && snap.artifacts === null, loaded: snap !== null }} testid="side-files" what="the files">

@@ -1,0 +1,191 @@
+// The side panel keeps its state per chat (docs/plans/per-chat-panel.md): the chat left is saved, the chat arrived at is shown as it was, a new chat is
+// clean, the first message of a new chat takes its panel along, the width is one for all, and the two old global keys are removed.
+import { NEW_CHAT_DRAFT_KEY } from '#lib/constants/chat-form.constants.ts';
+import type { ScheduledRunRef } from '#lib/types/database.d.ts';
+import { appStorage } from '#lib/services/app-storage.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+type Store = (typeof import('#lib/stores/side-panel.svelte.ts'))['sidePanel'];
+
+async function fresh(seed?: Record<string, string>): Promise<Store> {
+	vi.resetModules();
+	appStorage.resetForTests();
+
+	for (const [k, v] of Object.entries(seed ?? {})) appStorage.setItem(k, v);
+
+	return (await import('#lib/stores/side-panel.svelte.ts')).sidePanel;
+}
+
+const picture = (chat: string) => ({ kind: 'image' as const, chat, name: 'p.png', url: 'data:image/png;base64,AA==' });
+
+describe('the side panel is per chat', () => {
+	beforeEach(() => vi.stubGlobal('window', { innerWidth: 1440, addEventListener: () => undefined }));
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('saves the chat left and restores it when you come back, while a new chat is clean', async () => {
+		const panel = await fresh();
+
+		panel.showingChat('A');
+		panel.show('files', '/work/a.pdf');
+		panel.setPage(7);
+		panel.showingChat('B');
+
+		expect([panel.isOpen, panel.tab, panel.file, panel.page]).toEqual([false, 'files', null, null]);
+
+		panel.show('logs');
+		panel.showingChat('A');
+
+		expect([panel.isOpen, panel.tab, panel.file, panel.page]).toEqual([true, 'files', '/work/a.pdf', 7]);
+
+		panel.showingChat('B');
+
+		expect([panel.isOpen, panel.tab]).toEqual([true, 'logs']);
+	});
+
+	it('a chat the panel was closed in is closed when it comes back', async () => {
+		const panel = await fresh();
+
+		panel.showingChat('A');
+		panel.show('browser');
+		panel.close();
+		panel.showingChat('B');
+		panel.showingChat('A');
+
+		expect([panel.isOpen, panel.tab]).toEqual([false, 'browser']);
+	});
+
+	it('a picture is per chat, in memory, and never written to the settings file', async () => {
+		const panel = await fresh();
+
+		panel.showingChat('A');
+		panel.openDoc(picture('A'));
+		panel.showingChat('B');
+
+		expect(panel.doc).toBeNull();
+
+		panel.showingChat('A');
+
+		expect(panel.doc?.chat).toBe('A');
+		expect(appStorage.getItem('Margin.panelByChat') ?? '').not.toContain('data:image');
+	});
+
+	it('after a restart a chat whose panel was open opens it again, with its file and page; the picture is gone', async () => {
+		const first = await fresh();
+
+		first.showingChat('A');
+		first.openDoc(picture('A'));
+		first.show('files', '/work/a.pdf');
+		first.setPage(3);
+		first.openDoc(picture('A'));
+
+		const saved = appStorage.getItem('Margin.panelByChat') ?? '';
+		const second = await fresh({ 'Margin.panelByChat': saved });
+
+		second.showingChat('A');
+
+		expect([second.isOpen, second.tab, second.file, second.page, second.doc]).toEqual([true, 'files', '/work/a.pdf', 3, null]);
+
+		second.showingChat('never-seen');
+
+		expect([second.isOpen, second.file]).toEqual([false, null]);
+	});
+
+	it('the first message of a new chat takes the panel (and the picture) to the chat that is made', async () => {
+		const panel = await fresh();
+
+		panel.showingChat(NEW_CHAT_DRAFT_KEY);
+		panel.show('browser');
+		panel.openDoc(picture(NEW_CHAT_DRAFT_KEY));
+		panel.draftSending();
+		panel.draftBecame('new-id');
+		panel.showingChat('new-id'); // the page moves to it: nothing changes
+		panel.showingChat('A');
+		panel.showingChat('new-id');
+
+		expect([panel.isOpen, panel.doc?.chat]).toEqual([true, 'new-id']);
+
+		panel.showingChat(NEW_CHAT_DRAFT_KEY);
+
+		expect([panel.isOpen, panel.doc]).toEqual([false, null]);
+		expect(appStorage.getItem('Margin.panelByChat')).not.toContain(NEW_CHAT_DRAFT_KEY);
+	});
+
+	it('a new-chat page that sent nothing keeps its panel for when you come back, but a restart does not', async () => {
+		const panel = await fresh();
+
+		panel.showingChat(NEW_CHAT_DRAFT_KEY);
+		panel.show('tasks');
+		panel.showingChat('A');
+		panel.showingChat(NEW_CHAT_DRAFT_KEY);
+
+		expect(panel.tab).toBe('tasks');
+		expect(appStorage.getItem('Margin.panelByChat')).not.toContain('tasks');
+	});
+
+	it('removes the two old global keys at the first start and does not copy them to any chat', async () => {
+		const panel = await fresh({ 'Margin.sidePanelOpen': '1', 'Margin.sidePanelTab': 'logs' });
+
+		expect(appStorage.getItem('Margin.sidePanelOpen')).toBeNull();
+		expect(appStorage.getItem('Margin.sidePanelTab')).toBeNull();
+
+		panel.showingChat('A');
+
+		expect([panel.isOpen, panel.tab]).toEqual([false, 'files']);
+	});
+
+	it('leaves the width the same for every chat', async () => {
+		const panel = await fresh({ 'Margin.sidePanelWidth': '500' });
+
+		panel.showingChat('A');
+		panel.show('files');
+		panel.resize(600);
+		panel.saveWidth();
+		panel.showingChat('B');
+
+		expect(panel.width).toBe(600);
+		expect(appStorage.getItem('Margin.sidePanelWidth')).toBe('600');
+	});
+
+	it('a run chat shows Runs only on itself and its saved tab is the one before; another chat never gets it', async () => {
+		const panel = await fresh();
+		const ref: ScheduledRunRef = { at: 0, job: 'j', manual: false, run: 'r', status: 'ok' };
+
+		panel.showingChat('A');
+		panel.show('logs');
+		panel.showingChat('R');
+		panel.setRun(ref);
+		panel.show('runs');
+		panel.showingChat('A');
+		panel.setRun(null);
+
+		expect(panel.tab).toBe('logs');
+
+		panel.showingChat('R');
+		panel.setRun(ref);
+
+		expect(panel.tab).toBe('runs');
+		expect(appStorage.getItem('Margin.panelByChat')).not.toContain('runs');
+	});
+
+	it('forgets a deleted chat, and does not write it again when the page leaves it', async () => {
+		const panel = await fresh();
+
+		panel.showingChat('A');
+		panel.show('logs');
+		panel.forget('A');
+		panel.showingChat('B');
+
+		expect(appStorage.getItem('Margin.panelByChat') ?? '').not.toContain('"A"');
+	});
+
+	it('keeps a text file scroll only for that file', async () => {
+		const panel = await fresh();
+
+		panel.showingChat('A');
+		panel.show('files', '/work/a.txt');
+		panel.setScroll(340);
+		panel.file = '/work/b.txt';
+
+		expect(panel.scroll).toBeNull();
+	});
+});

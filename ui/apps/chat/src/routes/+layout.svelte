@@ -93,8 +93,9 @@
 		const id = page.params.id;
 		const chat = conversationsStore.conversations.find((c) => c.id === id) ?? (conversationsStore.activeConversation?.id === id ? conversationsStore.activeConversation : undefined);
 
-		sidePanel.setRun(runPageRef(page.route.id, page.params.id, chat));
+		// the chat's own panel first (it clears the Runs tab of the chat left), then this chat's Runs tab, and only then the browser's openChat below
 		sidePanel.showingChat(askTarget(chatIdOnPage(page.route.id, page.params.id)).key);
+		sidePanel.setRun(runPageRef(page.route.id, page.params.id, chat));
 	});
 
 	// Keep the hook object intact: destructuring would read its getters once and freeze them
