@@ -112,3 +112,41 @@ describe('the old record, converted once when read', () => {
 		expect(JSON.parse(serializePanels(back)).chats[0].tabs).toEqual([view('logs')]);
 	});
 });
+
+describe('a damaged or hostile file cannot make a strip it cannot draw', () => {
+	const tabsOf = (tabs: (object | number | string | null)[], extra: object = {}) => parse({ key: 'a', open: true, tabs, ...extra }).get('a');
+
+	it('keeps one tab per file path, per view and per board (the strip needs unique ids)', () => {
+		const some = tabsOf([{ kind: 'file', path: '/a' }, { kind: 'file', page: 3, path: '/a' }, { kind: 'file', path: '/b' }, { kind: 'view', view: 'logs' }, { kind: 'view', view: 'logs' }, { kind: 'board' }, { kind: 'board' }]);
+
+		expect(some?.tabs.map((t) => t.path ?? t.view ?? t.kind)).toEqual(['/a', '/b', 'logs', 'board']);
+		expect(some?.tabs[0].page).toBeNull(); // the first one wins
+	});
+
+	it('reads at most 40 tabs', () => {
+		const many = Array.from({ length: 5000 }, (_, n) => ({ kind: 'file', path: `/f${n}` }));
+
+		expect(tabsOf(many)?.tabs).toHaveLength(40);
+	});
+
+	it('reads at most 12 browser places (the desktop app keeps 12 pages)', () => {
+		const some = tabsOf(Array.from({ length: 30 }, () => ({ kind: 'browser' })));
+
+		expect(some?.tabs).toHaveLength(12);
+	});
+
+	it('keeps the saved active tab pointing at the same tab after tabs were dropped, else the last one kept', () => {
+		const dup = [{ kind: 'file', path: '/a' }, { kind: 'file', path: '/a' }, { kind: 'view', view: 'logs' }];
+
+		expect(tabsOf(dup, { active: 2 })?.active).toBe(1);
+		expect(tabsOf(dup, { active: 1 })?.active).toBe(1); // the dropped duplicate: the last tab kept
+		expect(tabsOf(dup, { active: 99 })?.active).toBe(1);
+	});
+
+	it('reads corrupt lists as nothing', () => {
+		expect(tabsOf([5, null, 'x', [], { kind: 7 }, { kind: 'file', path: 5 }])?.tabs).toEqual([]);
+		expect(parse({ key: 'a', open: true, tabs: 'many' }).get('a')?.tabs).toEqual([]);
+		expect(parse({ key: 'a', open: true, tabs: { length: 1e9 } }).get('a')?.tabs).toEqual([]);
+	});
+});
+

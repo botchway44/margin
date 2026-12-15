@@ -255,7 +255,7 @@
 			onShortcut('panel-browser', () => sidePanel.browserTab()),
 			onShortcut('panel-new-browser', () => sidePanel.newBrowserTab()),
 			onShortcut('panel-views', () => {
-				sidePanel.isOpen = true;
+				sidePanel.open();
 				panelMenu.toggle('views');
 			}),
 			onShortcut('panel-tasks', () => sidePanel.show('tasks')),

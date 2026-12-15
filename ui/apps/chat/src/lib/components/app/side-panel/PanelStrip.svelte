@@ -44,17 +44,31 @@
 		strip?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 	});
 
+	/** Delete closes the tab in hand; the focus goes to the tab beside it (or the + when it was the last) BEFORE the tab goes, so it never falls to the page */
 	function keydown(event: KeyboardEvent, id: string) {
-		if (event.key === 'Delete' || event.key === 'Backspace') {
-			event.preventDefault();
-			sidePanel.closeTab(id);
-		}
+		if (event.key !== 'Delete' && event.key !== 'Backspace') return;
+
+		event.preventDefault();
+
+		const tabs = [...(strip?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
+		const at = tabs.indexOf(event.currentTarget instanceof HTMLElement ? event.currentTarget : document.body);
+
+		(tabs[at + 1] ?? tabs[at - 1] ?? document.querySelector<HTMLElement>('[data-testid="panel-new"]'))?.focus();
+		sidePanel.closeTab(id);
+	}
+
+	/** Down opens a menu from its button (the menu button pattern); the button again, or Esc, closes it */
+	function opener(event: KeyboardEvent, name: PanelMenuName) {
+		if (event.key !== 'ArrowDown' || panelMenu.open === name) return;
+
+		event.preventDefault();
+		panelMenu.set(name);
 	}
 </script>
 
 <div class="flex h-10 shrink-0 items-center gap-1 border-b border-border px-2 max-lg:h-13" data-active={active ? tabSlug(active) : ''} data-count={sidePanel.items.length} data-tabs={sidePanel.items.map(tabSlug).join(' ')} data-testid="side-strip">
 	{#if narrow.current}
-		<button aria-expanded={panelMenu.open === 'tabs'} aria-haspopup="menu" aria-label="Tabs, {sidePanel.items.length} open" class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-body-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring {pressed('tabs')}" data-testid="side-tabs-button" disabled={sidePanel.items.length === 0} onclick={() => panelMenu.toggle('tabs')} type="button">
+		<button aria-controls="side-tabs-menu" aria-expanded={panelMenu.open === 'tabs'} aria-label="Tabs, {sidePanel.items.length} open" class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-body-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring {pressed('tabs')}" data-testid="side-tabs-button" disabled={sidePanel.items.length === 0} onclick={() => panelMenu.toggle('tabs')} onkeydown={(event) => opener(event, 'tabs')} type="button">
 			<RowsIcon aria-hidden="true" class="shrink-0" size={16} /><span class="min-w-0 flex-1 truncate">{active ? label(active.id) : 'No tabs open'}</span><CountBadge count={sidePanel.items.length} tone="quiet" />
 		</button>
 	{:else}
@@ -64,7 +78,7 @@
 				{@const name = tabLabel(item, panelBrowser.tabs, sidePanel.doc)}
 
 				<span class="flex h-8 min-w-24 shrink basis-40 items-center rounded-md text-body-sm {item.id === sidePanel.activeId ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60'}" data-active={item.id === sidePanel.activeId} role="presentation">
-					<button aria-selected={item.id === sidePanel.activeId} class="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md pr-1 pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" data-kind={item.kind} data-roving data-testid="side-tab-{tabSlug(item)}" onclick={() => sidePanel.selectTab(item.id)} onkeydown={(event) => keydown(event, item.id)} role="tab" title={name} type="button"><Icon aria-hidden="true" class="shrink-0" size={14} /><span class="min-w-0 truncate">{name}</span></button>
+					<button aria-controls="side-content" aria-selected={item.id === sidePanel.activeId} class="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md pr-1 pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" data-kind={item.kind} data-roving data-testid="side-tab-{tabSlug(item)}" onclick={() => sidePanel.selectTab(item.id)} onkeydown={(event) => keydown(event, item.id)} role="tab" title={name} type="button"><Icon aria-hidden="true" class="shrink-0" size={14} /><span class="min-w-0 truncate">{name}</span></button>
 
 					<button aria-label="Close {name}" class="grid size-6 shrink-0 place-items-center rounded-md hover:text-foreground" data-testid="side-tab-close" onclick={() => sidePanel.closeTab(item.id)} tabindex="-1" type="button"><XIcon size={12} /></button>
 				</span>
@@ -72,7 +86,7 @@
 		</div>
 	{/if}
 
-	<button aria-expanded={panelMenu.open === 'new'} aria-haspopup="menu" aria-label="New tab" class="{BTN} {pressed('new')}" data-testid="panel-new" onclick={() => panelMenu.toggle('new')} title="New tab  {shortcutText('panel-new-browser')}" type="button"><PlusIcon size={16} /></button>
+	<button aria-controls="panel-new-menu" aria-expanded={panelMenu.open === 'new'} aria-haspopup="menu" aria-label="New tab" class="{BTN} {pressed('new')}" data-testid="panel-new" onclick={() => panelMenu.toggle('new')} onkeydown={(event) => opener(event, 'new')} title="New tab  {shortcutText('panel-new-browser')}" type="button"><PlusIcon size={16} /></button>
 
 	<button aria-label={sidePanel.maximized ? 'Make the side panel narrower' : 'Make the side panel wider'} class={BTN} data-testid="side-panel-maximize" onclick={() => sidePanel.toggleMaximize()} title={sidePanel.maximized ? 'Back to the width you set' : 'Fill the window'} type="button">
 		{#if sidePanel.maximized}<ArrowsInSimpleIcon size={16} />{:else}<ArrowsOutSimpleIcon size={16} />{/if}
@@ -80,5 +94,5 @@
 
 	<button aria-label="Close the side panel" class={BTN} data-testid="side-panel-close" onclick={() => sidePanel.close()} title="Close the side panel  {shortcutText('toggle-panel')}" type="button"><XIcon size={16} /></button>
 
-	<button aria-expanded={panelMenu.open === 'views'} aria-haspopup="menu" aria-label="Views" class="{BTN} {pressed('views')}" data-testid="panel-views" onclick={() => panelMenu.toggle('views')} title="Views: Files, Tasks, Context, Logs  {shortcutText('panel-views')}" type="button"><SquaresFourIcon size={16} /></button>
+	<button aria-controls="panel-views-menu" aria-expanded={panelMenu.open === 'views'} aria-haspopup="menu" aria-label="Views" class="{BTN} {pressed('views')}" data-testid="panel-views" onclick={() => panelMenu.toggle('views')} onkeydown={(event) => opener(event, 'views')} title="Views: Files, Tasks, Context, Logs  {shortcutText('panel-views')}" type="button"><SquaresFourIcon size={16} /></button>
 </div>

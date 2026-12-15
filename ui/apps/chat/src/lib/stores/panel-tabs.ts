@@ -194,3 +194,18 @@ function readItem(t: SavedTab, n: number): PanelItem | null {
 
 	return t.view === 'files' || t.view === 'tasks' || t.view === 'context' || t.view === 'logs' ? viewItem(t.view) : null;
 }
+
+/**
+ * The desktop app's list was read: the strip follows it (syncBrowser), and when a browser tab was asked for (`want`: the shortcut, the +) the one that now exists is shown.
+ * `want` is returned still true only when nothing could be shown yet, so the caller keeps it until the answer comes (and clears it when none ever will).
+ */
+export function listedStrip(state: PanelState, desktop: number[], desktopActive: number | null, want: boolean): { state: PanelState; want: boolean } {
+	const next = syncBrowser(state, desktop, desktopActive);
+	const browsers = next.items.filter((i) => i.kind === 'browser');
+
+	if (!want || browsers.length === 0) return { state: next, want };
+
+	const shown = desktopActive === null ? undefined : browsers.find((i) => i.kind === 'browser' && i.tab === desktopActive);
+
+	return { state: { ...next, active: (shown ?? browsers.at(-1))?.id ?? next.active }, want: false };
+}

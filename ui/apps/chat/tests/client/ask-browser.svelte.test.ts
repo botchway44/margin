@@ -4,6 +4,7 @@
 import '../../src/app.css';
 import LiveBrowser from '#lib/components/app/side-panel/LiveBrowser.svelte';
 import { panelBrowser } from '#lib/stores/panel-browser.svelte.ts';
+import { panelMenu } from '#lib/stores/panel-menu.svelte.ts';
 import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 import type { AskItem } from '#lib/types/index.ts';
 import { toast } from 'svelte-sonner';
@@ -770,3 +771,35 @@ describe('marks on a frozen page never come back onto another page', () => {
 		spy.mockRestore();
 	});
 });
+
+describe('the panel strip\'s menus and the page', () => {
+	it('a menu of the strip opening or closing places the page again at once (it must never lie over the menu), not at the next heartbeat', async () => {
+		await page.viewport(1280, 800);
+		await open();
+
+		// stand just after a heartbeat so the next one is a second away
+		let seen = count('dock');
+
+		await until(() => count('dock') > seen, 3000);
+		seen = count('dock');
+		panelMenu.set('new');
+		await until(() => count('dock') > seen, 400);
+		seen = count('dock');
+		panelMenu.set(null);
+		await until(() => count('dock') > seen, 400);
+	});
+
+	it('one menu at a time: the three-dots menu closes when a strip menu opens, and a strip menu closes when it opens', async () => {
+		await page.viewport(1280, 800);
+		await open();
+		byId('live-more')!.click();
+		await until(() => byId('live-more-menu') !== null);
+		panelMenu.set('views');
+		await until(() => byId('live-more-menu') === null);
+		byId('live-more')!.click();
+		await until(() => byId('live-more-menu') !== null);
+		expect(panelMenu.open).toBeNull();
+		panelMenu.set(null);
+	});
+});
+

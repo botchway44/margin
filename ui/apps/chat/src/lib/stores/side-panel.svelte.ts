@@ -10,34 +10,23 @@
 import { NEW_CHAT_DRAFT_KEY } from '#lib/constants/chat-form.constants.ts';
 import { appStorage } from '#lib/services/app-storage.ts';
 import type { ScheduledRunRef } from '#lib/types/database.d.ts';
-import { clampPanelWidth } from '#lib/utils/panel-width.ts';
 import { untrack } from 'svelte';
-import { type ChatPanel, cleanPanel, isClean, OLD_PANEL_KEYS, PANEL_BY_CHAT_KEY, type PanelTab, parsePanels, remember, serializePanels } from './panel-by-chat.ts';
+import { type ChatPanel, cleanPanel, isClean, OLD_PANEL_KEYS, PANEL_BY_CHAT_KEY, type PanelView, parsePanels, remember, serializePanels } from './panel-by-chat.ts';
 import { type BrowserPage, panelBrowser } from './panel-browser.svelte.ts';
+import { adoptDraft, tellBrowser } from './panel-draft.ts';
 import type { PanelDoc } from './panel-doc.ts';
-import { activeItem, closeItem, docItem, emptyState, fileItem, fromRecord, openItem, type PanelItem, type PanelState, selectItem, syncBrowser, toRecord, updateFile, viewItem } from './panel-tabs.ts';
+import { PanelSize } from './panel-size.svelte.ts';
+import { activeItem, closeItem, docItem, emptyState, fileItem, fromRecord, listedStrip, openItem, type PanelItem, type PanelState, selectItem, toRecord, updateFile, viewItem } from './panel-tabs.ts';
 
 export type { PanelDoc, PanelImageDoc, PanelPdfDoc } from './panel-doc.ts';
+export { SIDE_PANEL_MIN } from './panel-size.svelte.ts';
 
-/** 'runs' is not a normal tab: it exists only while a scheduled run's own chat is on screen. */
-export type SidePanelTab = PanelTab | 'runs';
+/** 'browser' is the live page (or, without the desktop app, the hidden browser's pictures); 'runs' exists only while a scheduled run's own chat is on screen. */
+export type SidePanelTab = PanelView | 'browser' | 'runs';
 
-const DEFAULT_WIDTH = 440;
-const WIDTH_KEY = 'Margin.sidePanelWidth';
-
-export const SIDE_PANEL_MIN = 320;
-const CENTER_MIN = 360; // the chat column keeps at least this much
-const SIDEBAR_ROOM = 280; // the left sidebar, when it is open
 const SCROLL_SAVE_MS = 400;
 
-/** Tells the desktop app's browser about a chat (it owns the chat's tabs). Nothing happens outside the desktop app, or where there is no window at all (a test). */
-function tellBrowser(action: 'adoptDraft' | 'forgetChat', chat: string) {
-	if (typeof window === 'undefined') return;
-
-	void window.desktop?.browser?.run(action, { chat })?.catch(() => undefined);
-}
-
-class SidePanelStore {
+class SidePanelStore extends PanelSize {
 	/** How many dialogs are open over the window: the live browser page (a native view) steps aside while any is. */
 	covered = $state(0);
 	/** set when the draft chat's first message is sent, until the page shows the new chat */
@@ -61,22 +50,11 @@ class SidePanelStore {
 	/** the records of every chat, in memory (and in the settings file, but for the new-chat page's) */
 	private panels = parsePanels(appStorage.getItem(PANEL_BY_CHAT_KEY));
 	private scrollTimer: ReturnType<typeof setTimeout> | undefined;
-	/** true while the panel is widened to nearly the whole window by the Maximize button; the width it came from is kept in `widthBeforeMax` */
-	maximized = $state(false);
 	/** the scheduled run whose chat is on screen, else null: while set, the Runs tab exists */
 	runRef = $state<ScheduledRunRef | null>(null);
 
-	width = $state(Math.max(SIDE_PANEL_MIN, Number(appStorage.getItem(WIDTH_KEY)) || 440));
 	/** the tab to go back to when the run chat is left */
 	private beforeRuns: string | null = null;
-	/** the window's width, kept as state so the limits below follow a resized window (a plain window.innerWidth read is not tracked) */
-	private viewport = $state(typeof window === 'undefined' ? 1440 : window.innerWidth);
-
-	private widthBeforeMax = 440;
-
-	clamp(width: number): number {
-		return clampPanelWidth(width, SIDE_PANEL_MIN, this.maximized ? this.fullWidth() : this.maxWidth());
-	}
 
 	close() {
 		this.isOpen = false;
@@ -84,8 +62,7 @@ class SidePanelStore {
 	}
 
 	constructor() {
-		if (typeof window !== 'undefined') window.addEventListener('resize', () => (this.viewport = window.innerWidth));
-
+		super();
 		panelBrowser.listen((tabs, active) => this.browserListed(tabs, active));
 
 		// before the panel was kept per chat these two were one setting for the whole app: dropped, never copied to a chat (it starts clean)
@@ -179,6 +156,9 @@ class SidePanelStore {
 
 	/** Shows a new strip (every change of the tabs goes through here): the browser page of the active tab is brought to the front on the desktop app, then it is kept. */
 	private apply(next: PanelState) {
+		// the hidden browser's pictures belong to the browser tab it was chosen on: another tab is another thing
+		if (next.active !== this.strip.active) this.hiddenBrowser = false;
+
 		this.strip = next;
 
 		const now = this.active;
@@ -192,17 +172,16 @@ class SidePanelStore {
 	private browserListed(tabs: BrowserPage[], active: number | null) {
 		if (this.chat === null) return;
 
-		let next = syncBrowser(this.strip, tabs.map((t) => t.tab), active);
+		const listed = listedStrip(this.strip, tabs.map((t) => t.tab), active, this.wantBrowser);
 
-		// a browser tab was asked for (the shortcut, the +): it is the one shown as soon as it exists
-		if (this.wantBrowser && next.items.some((i) => i.kind === 'browser')) {
-			const want = active === null ? undefined : next.items.find((i) => i.kind === 'browser' && i.tab === active);
+		this.wantBrowser = listed.want;
 
-			next = { ...next, active: (want ?? next.items.filter((i) => i.kind === 'browser').at(-1))?.id ?? next.active };
-			this.wantBrowser = false;
-		}
+		if (JSON.stringify(listed.state) !== JSON.stringify(this.strip)) this.apply(listed.state);
+	}
 
-		if (JSON.stringify(next) !== JSON.stringify(this.strip)) this.apply(next);
+	/** A browser tab was asked for and the desktop app has answered (or failed): when it showed nothing, nothing is waited for, so a page the agent opens later never pulls the person off what is on screen. */
+	private wantSettled() {
+		this.wantBrowser = false;
 	}
 
 	/** Keeps the chat on screen's panel (a chat that looks as a clean one would is not kept at all). */
@@ -226,56 +205,10 @@ class SidePanelStore {
 		this.covered += 1;
 	}
 
-	/** The divider is held, and how far (px) the pointer has gone from where it went down. The live page reads these: it asks for its picture once the pointer has really moved (C-384). */
-	dragging = $state(false);
-	dragDistance = $state(0);
-
-	/** The pointer is over the divider: the live page takes its picture ahead of time, so a drag can show it at once (C-384). */
-	hovering = $state(false);
-
-	hoverOver(on: boolean) {
-		this.hovering = on;
-	}
-
-	dragStart() {
-		this.dragDistance = 0;
-		this.dragging = true;
-	}
-
-	dragReach(distance: number) {
-		if (distance > this.dragDistance) this.dragDistance = distance;
-	}
-
-	dragEnd() {
-		this.dragging = false;
-		this.dragDistance = 0;
-	}
-
-	/** The widest the panel may be in this window: never more than leaves the sidebar and the chat their room. */
-	maxWidth(): number {
-		return Math.min(1200, Math.max(SIDE_PANEL_MIN, this.windowWidth() - SIDEBAR_ROOM - CENTER_MIN));
-
-	}
-
-	/** Double-click on the divider: the standard width again (kept). */
-	resetWidth() {
-		this.resize(DEFAULT_WIDTH);
-		this.saveWidth();
-	}
-
-	/** Set while dragging (not saved until the drag ends). The chat beside it always keeps room: at least CENTER_MIN wide. */
-	resize(width: number) {
-		this.maximized = false;
-		this.width = this.clamp(width);
-	}
-
-	saveWidth() {
-		appStorage.setItem(WIDTH_KEY, String(this.width));
-	}
-
 	/** Opens a chat attachment in its own tab, through the same viewer as a file, so Area and Draw work on it. */
 	openDoc(doc: PanelDoc) {
 		this.doc = doc;
+		this.wantBrowser = false;
 		this.isOpen = true;
 		this.apply(openItem(this.strip, docItem()));
 	}
@@ -283,6 +216,7 @@ class SidePanelStore {
 	/** Opens (or selects) a tab and opens the panel on it. */
 	openTab(item: PanelItem) {
 		this.wantPage = null;
+		this.wantBrowser = false;
 		this.isOpen = true;
 		this.apply(openItem(this.strip, item));
 	}
@@ -290,6 +224,7 @@ class SidePanelStore {
 	/** Selects a tab of the strip. */
 	selectTab(id: string) {
 		this.wantPage = null;
+		this.wantBrowser = false;
 		this.apply(selectItem(this.strip, id));
 	}
 
@@ -299,7 +234,15 @@ class SidePanelStore {
 
 		if (!item) return;
 
-		if (item.kind === 'browser' && item.tab !== null) void panelBrowser.close(item.tab);
+		this.wantBrowser = false;
+
+		if (item.kind === 'browser') {
+			// a place kept from before a restart is the k-th page of the desktop app's list (panel-tabs.ts syncBrowser): that page is the one that closes
+			const k = this.strip.items.filter((i) => i.kind === 'browser').indexOf(item);
+			const tab = item.tab ?? panelBrowser.tabs[k]?.tab;
+
+			if (tab !== undefined) void panelBrowser.close(tab);
+		}
 
 		if (item.kind === 'doc') {
 			this.doc = null;
@@ -325,7 +268,7 @@ class SidePanelStore {
 		if (last) this.apply(openItem(this.strip, last));
 		else if (typeof window !== 'undefined' && window.desktop?.browser) {
 			this.wantBrowser = true;
-			void (make ? panelBrowser.ensure() : panelBrowser.refresh());
+			void (make ? panelBrowser.ensure() : panelBrowser.refresh()).then(() => this.wantSettled());
 		} else this.apply(openItem(this.strip, { id: 'pending-peek', kind: 'browser', tab: null }));
 	}
 
@@ -342,7 +285,7 @@ class SidePanelStore {
 
 		if (typeof window !== 'undefined' && window.desktop?.browser) {
 			this.wantBrowser = true;
-			void panelBrowser.open();
+			void panelBrowser.open().then(() => this.wantSettled());
 		} else this.showBrowser(false);
 	}
 
@@ -372,6 +315,7 @@ class SidePanelStore {
 			this.isOpen = saved.open;
 			this.wantPage = null;
 			this.wantBrowser = false;
+			this.hiddenBrowser = false;
 			this.doc = this.docs.get(key) ?? null;
 			this.strip = fromRecord(saved);
 
@@ -393,27 +337,18 @@ class SidePanelStore {
 			// the browser tabs opened on the new-chat page are this chat's (the desktop app moves them; it must hear before the page moves to the chat)
 			tellBrowser('adoptDraft', id);
 
-			const draft = this.panels.get(NEW_CHAT_DRAFT_KEY);
-			const picture = this.docs.get(NEW_CHAT_DRAFT_KEY);
+			const onDraft = this.chat === NEW_CHAT_DRAFT_KEY;
 
-			this.panels.delete(NEW_CHAT_DRAFT_KEY);
-			this.docs.delete(NEW_CHAT_DRAFT_KEY);
+			adoptDraft(this.panels, this.docs, id, onDraft);
 
-			if (this.chat === NEW_CHAT_DRAFT_KEY) {
+			if (onDraft) {
 				this.chat = id;
 				panelBrowser.rename(id);
 
 				if (this.doc) this.doc = { ...this.doc, chat: id };
 
 				this.save();
-			} else {
-				// the page already moved on before the chat was made: its record is moved all the same
-				if (draft) remember(this.panels, id, draft);
-
-				if (picture) this.docs.set(id, { ...picture, chat: id });
-
-				this.write();
-			}
+			} else this.write();
 		}
 
 		this.draftSent = false;
@@ -450,45 +385,25 @@ class SidePanelStore {
 		this.isOpen = true;
 
 		if (tab === 'browser') this.showBrowser(false);
-		else this.apply(openItem(this.strip, tab === 'files' && file ? fileItem(file) : viewItem(tab)));
+		else {
+			this.wantBrowser = false;
+			this.apply(openItem(this.strip, tab === 'files' && file ? fileItem(file) : viewItem(tab)));
+		}
+	}
+
+	/** Opens the panel on what it showed (the empty state when nothing was open), and keeps that. */
+	open() {
+		this.isOpen = true;
+		this.save();
 	}
 
 	toggle() {
 		if (this.isOpen) this.close();
-		else {
-			this.isOpen = true;
-			this.save();
-		}
-	}
-
-	/** One button: nearly the whole window, and back to the width it had. Not saved: the saved width stays the one the person dragged to. */
-	toggleMaximize() {
-		if (this.maximized) {
-			this.maximized = false;
-			this.width = this.clamp(this.widthBeforeMax);
-
-			return;
-		}
-
-		this.widthBeforeMax = this.width;
-		this.maximized = true;
-		this.width = this.clamp(Number.MAX_SAFE_INTEGER);
+		else this.open();
 	}
 
 	uncover() {
 		this.covered = Math.max(0, this.covered - 1);
-	}
-
-	/** Maximized: everything but the sidebar's room, so the chat may be covered while the person works in the panel. */
-	private fullWidth(): number {
-		return Math.max(SIDE_PANEL_MIN, this.windowWidth() - SIDEBAR_ROOM);
-	}
-
-	/** The window's width now; reading `viewport` first makes a caller's $derived/$effect re-run when the window is resized. */
-	private windowWidth(): number {
-		void this.viewport;
-
-		return typeof window === 'undefined' ? 1440 : window.innerWidth;
 	}
 }
 

@@ -30,6 +30,9 @@ sourcelog.write("scheduler", "run.finish", job="j-0badc0de", name="Morning mail"
 `;
 const made = spawnSync('uv', ['run', '-q', 'python', '-c', producer], { cwd: path.resolve(dir, '../store'), encoding: 'utf8' });
 
+// the tabs are All plus one per source of the store's own list (sourcelog.SOURCES): the count is read from it, not remembered (it was "ten" and went stale as sources were added)
+const SOURCES = Number(spawnSync('uv', ['run', '-q', 'python', '-c', 'from chatstore import sourcelog; print(len(sourcelog.SOURCES))'], { cwd: path.resolve(dir, '../store'), encoding: 'utf8' }).stdout.trim());
+
 check(`0a: the producer wrote the lines (${made.stderr.trim().slice(0, 200)})`, made.status === 0 && fs.existsSync(path.join(logs, 'scheduler.log')));
 await fetch(`${STORE}/api/log`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'compaction.done', convId: 'c1', data: { tokens: 1200 } }) });
 
@@ -74,7 +77,7 @@ try {
 		const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 		check(`${width}${narrow ? ' (panel at its narrowest, ' + Math.round((await panel.boundingBox()).width) + 'px)' : ''}: no horizontal overflow on the page (${over}px)`, over <= 0);
-		check(`${width}${narrow ? ' (panel at its narrowest, ' + Math.round((await panel.boundingBox()).width) + 'px)' : ''}: a tab for All and for each of the ten sources`, (await panel.getByRole('tab').filter({ has: page.locator('[data-testid^="logs-tab-"]') }).count()) >= 0 && (await panel.locator('[data-testid^="logs-tab-"]').count()) === 11);
+		check(`${width}${narrow ? ' (panel at its narrowest, ' + Math.round((await panel.boundingBox()).width) + 'px)' : ''}: a tab for All and one for each of the store's ${SOURCES} sources`, (await panel.getByRole('tab').filter({ has: page.locator('[data-testid^="logs-tab-"]') }).count()) >= 0 && (await panel.locator('[data-testid^="logs-tab-"]').count()) === SOURCES + 1);
 		const strip = await panel.getByTestId('logs-tabs').evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
 		const box = await panel.boundingBox();
 		const follow = await panel.locator('label', { hasText: 'Follow' }).boundingBox();

@@ -11,10 +11,11 @@
 import { NEW_CHAT_DRAFT_KEY } from '#lib/constants/chat-form.constants.ts';
 
 /** the system views a tab can show; 'runs' exists only on a scheduled run's own chat and is never saved */
-export type PanelView = 'files' | 'browser' | 'tasks' | 'context' | 'logs';
-export type PanelTab = PanelView;
+export type PanelView = 'files' | 'tasks' | 'context' | 'logs';
 
-export const PANEL_TABS: PanelTab[] = ['files', 'browser', 'tasks', 'context', 'logs'];
+/** at most this many tabs are read back for a chat (a damaged or hostile file must not draw thousands), and at most this many browser places (the desktop app keeps 12 pages alive: desktop/browser/chat-tabs.js) */
+export const MAX_TABS = 40;
+export const MAX_BROWSER_PLACES = 12;
 const SAVED_VIEWS: string[] = ['files', 'tasks', 'context', 'logs'];
 
 /** One tab as kept in the file. `view` is set for kind 'view', `path` (with page and scroll) for kind 'file'. */
@@ -114,20 +115,43 @@ function readEntry(item: object | null): [string, ChatPanel] | null {
 	return [item.key, panel];
 }
 
+/** the identity of a tab as the strip knows it (panel-tabs.ts ids): a view, a file path and the board are one tab each; browser places have none (they are counted instead) */
+function identity(t: SavedTab): string | null {
+	return t.kind === 'view' ? `view:${t.view}` : t.kind === 'file' ? `file:${t.path}` : t.kind === 'board' ? 'board' : null;
+}
+
 function readNew(item: object, open: boolean): ChatPanel {
 	const list: unknown = 'tabs' in item ? item.tabs : null;
 	const tabs: SavedTab[] = [];
+	/** where each kept tab was in the file, so the saved `active` still points at the same tab */
+	const from: number[] = [];
+	const seen = new Set<string>();
 
-	if (Array.isArray(list)) for (const raw of list) {
-		const tab = readTab(raw);
+	let places = 0;
 
-		// a board is never shown before the board exists (panel-tabs.ts); a view is one tab however many were saved
-		if (tab && !(tab.kind === 'view' && tabs.some((t) => t.kind === 'view' && t.view === tab.view))) tabs.push(tab);
+	if (Array.isArray(list)) {
+		for (const [n, raw] of list.entries()) {
+			if (tabs.length >= MAX_TABS) break;
+
+			const tab = readTab(raw);
+			const id = tab ? identity(tab) : null;
+
+			if (!tab || (id !== null && seen.has(id)) || (tab.kind === 'browser' && places >= MAX_BROWSER_PLACES)) continue;
+
+			if (id !== null) seen.add(id);
+
+			if (tab.kind === 'browser') places++;
+
+			tabs.push(tab);
+			from.push(n);
+		}
 	}
 
-	const at = 'active' in item && typeof item.active === 'number' && Number.isInteger(item.active) && item.active >= 0 && item.active < tabs.length ? item.active : null;
+	const saved = 'active' in item && typeof item.active === 'number' ? item.active : -1;
+	// the saved active tab, or when it was dropped the last one kept
+	const at = from.indexOf(saved);
 
-	return { active: at ?? (tabs.length > 0 ? tabs.length - 1 : null), open, tabs };
+	return { active: at !== -1 ? at : tabs.length > 0 ? tabs.length - 1 : null, open, tabs };
 }
 
 /** Reads what was saved; anything damaged is dropped (the chat starts clean), never thrown. */

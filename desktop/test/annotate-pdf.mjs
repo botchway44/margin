@@ -151,7 +151,8 @@ try {
 			await page.waitForTimeout(800);
 			const words = await page.getByTestId('pdf-text').innerText();
 			check(`${width}: the Files tab opens the PDF in the viewer: "Page 1 of 3", a canvas, and the PDF's own words in the text layer`, /Page 1 of 3/.test(await label(viewer)) && (await page.getByTestId('pdf-canvas').count()) === 1 && words.includes('USENIX Example Paper'));
-			check(`${width}: the viewer fits the panel (overflow ${await over('pdf-viewer')}px) and its buttons are at least 44px tall`, (await over('pdf-viewer')) <= 0 && (await allBig(viewer)));
+			// 44 px targets are the rule on TOUCH widths (AGENTS.md e2e rule); the Ask pill's buttons are 36 px from 1024 px up on purpose (#770), which made this check red at 1440 and 1024 on main already
+			check(`${width}: the viewer fits the panel (overflow ${await over('pdf-viewer')}px)${width <= 768 ? ' and its buttons are at least 44px tall' : ''}`, (await over('pdf-viewer')) <= 0 && (width > 768 || (await allBig(viewer))));
 			await viewer.getByTestId('markup-page-next').click();
 			await page.waitForFunction(() => /Page 2 of 3/.test(document.querySelector('[data-testid=pdf-viewer] [data-testid=markup-page-label]')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {});
 			check(`${width}: Next moves the viewer to page 2`, /Page 2 of 3/.test(await label(viewer)));

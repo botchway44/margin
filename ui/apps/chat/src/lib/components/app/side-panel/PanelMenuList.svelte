@@ -32,7 +32,7 @@
 	}
 </script>
 
-<div bind:this={root} use:roving={{ orientation: 'vertical' }} aria-label={label} class="mx-2 my-1.5 flex max-h-60 shrink-0 flex-col overflow-y-auto rounded-lg border border-border bg-popover p-1" data-testid={testid} onkeydown={keydown} role="menu" tabindex="-1">
+<div bind:this={root} use:roving={{ orientation: 'vertical' }} aria-label={label} class="mx-2 my-1.5 flex max-h-60 shrink-0 flex-col overflow-y-auto rounded-lg border border-border bg-popover p-1" data-testid={testid} id={testid} onkeydown={keydown} role="menu" tabindex="-1">
 	{#each rows as row (row.id)}
 		{@const Icon = row.icon}
 

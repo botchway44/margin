@@ -17,13 +17,15 @@
 	import { SIDE_PANEL_MIN, sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { PanelHome } from '#lib/utils/panel-home.svelte.ts';
 	import { newRows, viewRows } from '#lib/utils/panel-menu-rows.ts';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 
 	const OPENER: Record<PanelMenuName, string> = { new: 'panel-new', tabs: 'side-tabs-button', views: 'panel-views' };
 
 	let handle = $state<PanelResizeHandle | null>(null);
 	const dragging = $derived(handle?.isDragging() ?? false);
 	const home = new PanelHome();
+	const narrow = new MediaQuery('max-width: 1023.98px');
 	const hasLive = typeof window !== 'undefined' && Boolean(window.desktop?.browser);
 
 	useChat(() => conversationsStore.activeConversation?.id ?? null);
@@ -45,6 +47,21 @@
 		if (!sidePanel.isOpen || (panelMenu.open === 'tabs' && sidePanel.items.length === 0)) panelMenu.set(null);
 	});
 
+	// another chat comes on screen: the menu that was open belongs to the one before
+	$effect(() => {
+		void sidePanel.chatKey;
+		untrack(() => panelMenu.set(null));
+	});
+
+	/** A press anywhere outside the open menu and its opener closes it (a press on the native browser page never reaches this page: that is why the menus are in flow, not floating) */
+	function outside(event: PointerEvent) {
+		if (panelMenu.open === null || !(event.target instanceof Element)) return;
+
+		if (event.target.closest(`[data-testid="${OPENER[panelMenu.open]}"], #panel-new-menu, #panel-views-menu, #side-tabs-menu`)) return;
+
+		panelMenu.set(null);
+	}
+
 	/** Esc, or the opener again: the menu closes and its button takes the focus back */
 	async function closeMenu(name: PanelMenuName) {
 		panelMenu.set(null);
@@ -52,6 +69,8 @@
 		document.querySelector<HTMLElement>(`[data-testid="${OPENER[name]}"]`)?.focus();
 	}
 </script>
+
+<svelte:window onpointerdowncapture={outside} />
 
 {#if sidePanel.isOpen}
 	<!-- the pill for words selected in a file or a log in the panel: "Ask about this" (docs/plans/select-and-ask.md 3.3) -->
@@ -73,7 +92,7 @@
 				<PanelTabsList active={sidePanel.activeId} doc={sidePanel.doc} items={sidePanel.items} onclose={(id) => sidePanel.closeTab(id)} ondismiss={() => void closeMenu('tabs')} onselect={(id) => { panelMenu.set(null); sidePanel.selectTab(id); }} pages={panelBrowser.tabs} />
 			{/if}
 
-			<div class="min-h-0 flex-1" data-testid="side-content">
+			<div class="min-h-0 flex-1" data-testid="side-content" id="side-content" role={narrow.current || sidePanel.active === null ? undefined : 'tabpanel'}>
 				<PanelContent {home} />
 			</div>
 		</div>

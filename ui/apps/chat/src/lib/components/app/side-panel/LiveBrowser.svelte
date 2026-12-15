@@ -323,6 +323,8 @@
 	}
 
 	function toggleMore() {
+		// one menu at a time: the strip's + and views and the tab list close when this opens
+		panelMenu.set(null);
 		moreOpen = !moreOpen;
 
 		// the sign-in count is a row of this menu: read it fresh when the menu opens
@@ -385,6 +387,11 @@
 		query.addEventListener('change', set);
 
 		return () => query.removeEventListener('change', set);
+	});
+
+	// a menu of the panel's strip opened: this menu closes (one at a time)
+	$effect(() => {
+		if (panelMenu.open !== null) moreOpen = false;
 	});
 
 	// a menu of the panel's strip opened or closed (it pushes this page down): the page is placed again at once, never left lying over the menu

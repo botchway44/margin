@@ -162,8 +162,11 @@ describe('the strip', () => {
 		tabs()[1].dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowLeft' }));
 		expect(document.activeElement).toBe(tabs()[0]);
 		tabs()[0].dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Delete' }));
+		// the focus went to the tab beside it before the tab went: never to the page
+		expect(document.activeElement?.getAttribute('data-testid')).toBe('side-tab-logs');
 		await until(() => tabs().length === 1);
 		expect(sidePanel.activeId).toBe('view:logs');
+		expect(document.activeElement?.getAttribute('role')).toBe('tab');
 	});
 
 	it('browser pages of the desktop app are tabs, closing one closes it there too', async () => {
@@ -212,3 +215,61 @@ describe('the strip', () => {
 		expect(byId('panel-empty')).not.toBeNull();
 	});
 });
+
+describe('menus: keyboard, outside clicks, one at a time, roles', () => {
+	it('Down opens a menu from its button, and every menu closes on a press outside it', async () => {
+		await page.viewport(1280, 800);
+		await open();
+
+		for (const [button, menu] of [['panel-new', 'panel-new-menu'], ['panel-views', 'panel-views-menu']]) {
+			byId(button)!.focus();
+			byId(button)!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowDown' }));
+			await until(() => byId(menu) !== null);
+			document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+			await until(() => byId(menu) === null);
+		}
+	});
+
+	it('a press inside the menu or on its own button does not close it first (the button toggles it itself)', async () => {
+		await page.viewport(1280, 800);
+		await open();
+		byId('panel-new')!.click();
+		await until(() => byId('panel-new-menu') !== null);
+		byId('panel-new-menu')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+		byId('panel-new')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+		await new Promise((r) => setTimeout(r, 100));
+		expect(byId('panel-new-menu')).not.toBeNull();
+	});
+
+	it('an open menu closes when another chat comes on screen', async () => {
+		await page.viewport(1280, 800);
+		await open();
+		byId('panel-views')!.click();
+		await until(() => byId('panel-views-menu') !== null);
+		sidePanel.showingChat(`other-${chatCount}`);
+		await until(() => byId('panel-views-menu') === null);
+	});
+
+	it('the tabs are tabs of one tabpanel (aria-controls), and the narrow list is a group of buttons, not a menu', async () => {
+		await page.viewport(1280, 800);
+		sidePanel.show('tasks');
+		await open();
+		expect(byId('side-tab-tasks')!.getAttribute('aria-controls')).toBe('side-content');
+		expect(byId('side-content')!.getAttribute('role')).toBe('tabpanel');
+		expect(byId('side-content')!.id).toBe('side-content');
+		sidePanel.close();
+	});
+
+	it('under 1024 px the list is not a menu and has no tabpanel role (there is no tablist)', async () => {
+		await page.viewport(800, 900);
+		sidePanel.show('tasks');
+		await open();
+		byId('side-tabs-button')!.click();
+		await until(() => byId('side-tabs-menu') !== null);
+		expect(byId('side-tabs-menu')!.getAttribute('role')).toBe('group');
+		expect(byId('side-tabs-menu')!.querySelector('[role="menuitemradio"], [role="menuitem"]')).toBeNull();
+		expect(byId('side-tabs-button')!.getAttribute('aria-controls')).toBe('side-tabs-menu');
+		expect(byId('side-content')!.getAttribute('role')).toBeNull();
+	});
+});
+

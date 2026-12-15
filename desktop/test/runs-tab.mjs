@@ -96,8 +96,9 @@ try {
 		const kids = await Promise.all((await page.getByTestId('top-right-keys').locator('button').all()).map((b) => b.boundingBox()));
 		const none = kids.every((a, i) => kids.every((b, j) => i === j || !hit(a, b)));
 		const panel = await page.getByTestId('side-panel').boundingBox().catch(() => null);
-		const head = panel ? await page.getByTestId('side-strip').boundingBox() : null;
-		const row = head;
+		// the first thing in the strip (a tab, or under 1024 px the tabs button) and the strip's own row: both exist exactly when the panel does
+		const head = panel ? await page.locator('[data-testid=side-strip] [role=tab], [data-testid=side-tabs-button]').first().boundingBox().catch(() => null) : null;
+		const row = panel ? await page.getByTestId('side-strip').boundingBox().catch(() => null) : null;
 		check(`${label}: the keys' right edge is ${gap}px from the window edge (<= 16), they overlap each other: ${!none}, and clear the panel header: ${row ? !hit(box, row) : 'n/a'}`, gap <= 16 && none && (!row || !hit(box, row)) && !head === !row);
 	};
 	/** the strip lists its tabs by name (data-tabs) and the active one (data-active): the same at every width, where under 1024 px the tabs are one button */

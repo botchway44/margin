@@ -232,5 +232,104 @@ describe('the side panel is per chat', () => {
 
 		expect(seen.filter((a) => a === 'open')).toHaveLength(1);
 	});
+
+	/** a store with a fake desktop browser for chat A: `pages.now` is what it answers to `tabs`, `failOpen` makes it refuse a new page; every call is in `seen` */
+	async function withDesktop(seed?: Record<string, string>) {
+		const seen: string[] = [];
+		const pages = { failOpen: false, now: [] as number[] };
+		const run = vi.fn((action: string, args: Record<string, unknown> = {}) => {
+			seen.push(`${action}${args.tab === undefined ? '' : `:${String(args.tab)}`}`);
+
+			if (action === 'tabs') return Promise.resolve({ active: pages.now.at(-1) ?? null, chat: 'A', ok: true, tabs: pages.now.map((tab) => ({ tab, title: '', url: 'https://example.test' })) });
+
+			return Promise.resolve(action === 'open' && pages.failOpen ? { error: 'no', ok: false } : { ok: true });
+		});
+
+		vi.stubGlobal('window', { innerWidth: 1440, addEventListener: () => undefined, desktop: { browser: { run } } });
+
+		const panel = await fresh(seed);
+		const browser = (await import('#lib/stores/panel-browser.svelte.ts')).panelBrowser;
+
+		return { browser, pages, panel, seen };
+	}
+	const settle = () => new Promise((r) => setTimeout(r, 20));
+
+	it('a browser tab that was asked for and never came is not waited for: a page the agent opens later does not pull the person off the file on screen', async () => {
+		const { browser, pages, panel } = await withDesktop();
+
+		panel.showingChat('A');
+		panel.show('browser'); // the desktop app has no page: nothing to show
+		await settle();
+		panel.show('files', '/work/a.txt');
+		pages.now = [9]; // the agent opens a page later
+		await browser.refresh();
+
+		expect(panel.file).toBe('/work/a.txt');
+		expect(panel.items.map((i) => i.id)).toEqual(['file:/work/a.txt', 'b9']);
+	});
+
+	it('a failed + (the desktop app refused the page) does not leave a browser tab waited for either', async () => {
+		const { browser, pages, panel } = await withDesktop();
+
+		pages.failOpen = true;
+		panel.showingChat('A');
+		panel.newBrowserTab();
+		await settle();
+		panel.show('tasks');
+		pages.now = [3];
+		await browser.refresh();
+
+		expect(panel.activeId).toBe('view:tasks');
+	});
+
+	it('picking, opening or closing a tab ends the wait for a browser tab too', async () => {
+		const { browser, pages, panel } = await withDesktop();
+
+		panel.showingChat('A');
+		panel.show('browser');
+		panel.show('logs'); // show() on a view
+		pages.now = [3];
+		await browser.refresh();
+
+		expect(panel.activeId).toBe('view:logs');
+	});
+
+	it('closing a browser place kept from before a restart closes that page on the desktop app (the k-th place is the k-th page)', async () => {
+		const saved = JSON.stringify({ chats: [{ active: 1, key: 'A', open: true, tabs: [{ kind: 'view', view: 'logs' }, { kind: 'browser' }, { kind: 'browser' }] }] });
+		const { browser, panel, seen } = await withDesktop({ 'Margin.panelByChat': saved });
+
+		panel.showingChat('A');
+		browser.tabs = [{ tab: 31, title: '', url: 'https://example.test/1' }, { tab: 32, title: '', url: 'https://example.test/2' }];
+		panel.closeTab('pending-2');
+
+		expect(seen).toContain('close:32');
+	});
+
+	it('the hidden browser belongs to the tab and chat it was chosen on: another tab or chat shows the live page again', async () => {
+		const panel = await fresh();
+
+		panel.showingChat('A');
+		panel.show('tasks');
+		panel.hiddenBrowser = true;
+		panel.show('logs');
+
+		expect(panel.hiddenBrowser).toBe(false);
+
+		panel.hiddenBrowser = true;
+		panel.showingChat('B');
+
+		expect(panel.hiddenBrowser).toBe(false);
+	});
+
+	it('opening the panel is kept for the chat', async () => {
+		const panel = await fresh();
+
+		panel.showingChat('A');
+		panel.open();
+		panel.showingChat('B');
+		panel.showingChat('A');
+
+		expect(panel.isOpen).toBe(true);
+	});
 });
 
