@@ -61,7 +61,7 @@ A draft is kept per chat. It holds:
 - The list it is compared against is the messages after the last compaction, the same list the cut index (`compactionCut`) counts in. A draft with `append` false must hold a null notes hash: if it holds none and notes exist later, the draft is dropped.
 - `kept`: how many steps it left uncovered, and `createdAt`.
 
-Decision: keep it in memory in the chat store of the UI first, not in the database. Reason: a lost draft only costs one idle summary, a stored draft needs a store route, a file format and cleanup. Slice 6 can persist it (a small JSON file in the chat's own folder, written atomically, a damaged file ignored) if the maintainer wants the draft to survive a restart.
+Decision (owner, 2026-12-14): kept in memory AND saved to `presummary.json` in the chat's own folder, so a finished draft survives a restart. The file rules (format, load check, cleanup, cap, atomic write) are in `c23-slices-3-6.md`.
 
 ### 3.4 When it is invalid
 
@@ -158,7 +158,7 @@ UI (`ui/apps/chat/src/lib`):
 - `components/app/context/ContextView.svelte` and `stores/context-panel.svelte.ts`: the row.
 - `components/app/chat/ChatMessageCompaction`: the "Prepared earlier" mark.
 
-Store (slice 2, built): `summarize_routes.py` (the `background` flag, the local-only refusal, the connection watch), `summarize.py` and the new `summary_call.py` (stream the answer and close upstream on cancel), the new `small_lane.py` and `client_gone.py`, and the four background jobs (`tree_upgrade.py`, `pin_observer.py`, the notebook route, `me_consolidate.py`) check the lane. Slice 6 (optional) adds a draft file route.
+Store (slice 2, built): `summarize_routes.py` (the `background` flag, the local-only refusal, the connection watch), `summarize.py` and the new `summary_call.py` (stream the answer and close upstream on cancel), the new `small_lane.py` and `client_gone.py`, and the four background jobs (`tree_upgrade.py`, `pin_observer.py`, the notebook route, `me_consolidate.py`) check the lane. Builder A adds the draft file route and `presummary.json` (see `c23-slices-3-6.md`).
 
 Docs: `docs/ARCHITECTURE-MEMORY.md` (section B, "One compaction, step by step", and its picture source in `docs/diagrams/`), `docs/ARCHITECTURE.md` section 4, a line in `docs/PERFORMANCE.md` for the measured cost, and the board line for C-23.
 
@@ -221,3 +221,5 @@ Decided by the maintainer, 2026-12-11 (answers to the slice 1 questions, recorde
 8. **No separate refresh rule.** "At most one refresh per 3% of growth" stays implied by the 3% gap check.
 9. **Start point.** A draft starts 10 points before the auto point, only when the chat is strictly above it: picker 60 starts at 50, 70 at 60, 80 at 70, and Off is measured from the default 70, so 60.
 10. **The quiet wait (10 s), the idle check and the small-model-lane check are inputs** passed in by the slice 3 runner, not decided by the pure rules.
+
+Decided by the owner, 2026-12-14 (slices 3 to 6): a Send mid-draft stops the draft and compacts as today; low memory is a store 409 `memory-short`; the draft is also saved to a file; the toggle ships with the Context row (builder B). See `c23-slices-3-6.md`.
