@@ -49,6 +49,8 @@ const launch = async (env = {}) => {
 
 	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await app.evaluate(() => { global.__desktop.makeBrowser({ network: { allow: () => true, proxy: false } }); });
+	// the agent's chat is the one on screen: browser_show puts its tab in front, and only a tab in front can be hovered (a chat owns its tabs, C-386)
+	await app.evaluate(() => global.__testBrowser.run('openChat', { chat: 'sheet' }));
 
 	return app;
 };

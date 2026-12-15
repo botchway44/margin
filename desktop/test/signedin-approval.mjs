@@ -119,7 +119,10 @@ try {
 
 	// ---- a tab of the signed-in browser: reading, acting and running code are three different questions ----
 	await putGroups({ reads: 'ask', changes: 'ask' });
-	const tabId = (await app.evaluate(() => global.__desktop.agentBrowser.run('open', { url: 'about:blank' }))).tab;
+	// an agent's call carries the chat it is for and reaches only that chat's tabs (C-386): this chat owns the tab the calls below drive
+	const AGENT_CHAT = 'signedin-spec-chat';
+	const agentRun = (action, args) => app.evaluate((_e, [a, g]) => global.__desktop.agentBrowser.run(a, g), [action, { chat: AGENT_CHAT, report: true, ...args }]);
+	const tabId = (await agentRun('open', { url: 'about:blank' })).tab;
 	const tabName = `app-${tabId}`;
 	await page.evaluate(() => { location.hash = '#/'; location.reload(); });
 	await page.waitForTimeout(4000);
@@ -155,7 +158,7 @@ try {
 	await settle();
 
 	// the desktop itself refuses a call approved for one site when the tab is on another (a redirect, or a page that moved on its own)
-	const drive = (action, extra) => app.evaluate(({}, [a, args]) => global.__desktop.agentBrowser.run(a, args), [action, { tab: tabId, ...extra }]);
+	const drive = (action, extra) => agentRun(action, { tab: tabId, ...extra });
 	const moved = await drive('snapshot', { expectHost: 'bank.test' });
 	check('a call approved for bank.test is refused on a tab that is somewhere else, and nothing of the page is returned', moved.ok === false && /Nothing was done or read/.test(moved.error) && moved.items === undefined && moved.text === undefined);
 	const clicked = await drive('click', { ref: 1, expectHost: 'bank.test' });
@@ -164,6 +167,12 @@ try {
 	check('an eval is refused BEFORE it runs: the page was not changed by it', touched.ok === false && (await drive('eval', { js: 'document.title', expectHost: '' })).result !== 'TOUCHED');
 	check('the same call for the page it IS on (no site) goes through', (await drive('snapshot', { expectHost: '' })).ok === true);
 	check('a call that carries no approved site (a scheduled job) is not held back', (await drive('snapshot', {})).ok === true);
+
+	// the chat scope (#813): the site check above is not what refuses these, the chat is
+	const noChat = await app.evaluate((_e, id) => global.__desktop.agentBrowser.run('snapshot', { report: true, tab: id, expectHost: '' }), tabId);
+	check('an agent call with no chat id is refused, and nothing of the page is returned', noChat.ok === false && /has to say which chat/.test(noChat.error) && noChat.items === undefined);
+	const other = await app.evaluate((_e, id) => global.__desktop.agentBrowser.run('snapshot', { report: true, chat: 'some-other-chat', tab: id, expectHost: '' }), tabId);
+	check('a call from another chat cannot reach the tab, and learns nothing of it', other.ok === false && /not open/.test(other.error) && other.items === undefined && other.text === undefined);
 
 	// ---- the sign-ins page: the setting is visible and changeable; Blocked is refused ----
 	await page.evaluate(() => { location.hash = '#/signins'; location.reload(); });
