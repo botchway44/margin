@@ -224,7 +224,8 @@ try {
 		const strip = await panel.getByTestId('ask-live-strip').boundingBox();
 		const open = await areaBox();
 
-		check(`${width}: the arrow button is pressed and the toolbar is the ONLY strip under the page: no bottom pick bar, the area shrank by the toolbar's own height (${Math.round(rest.height - open.height)} px = ${Math.round(strip.height)})`, (await panel.getByTestId('ask-browser').getAttribute('aria-pressed')) === 'true' && strip.y >= open.y + open.height - 1 && (await panel.getByTestId('ask-pick-bar').count()) === 0 && Math.abs(rest.height - open.height - strip.height) <= 3);
+		check(`${width}: the arrow button is pressed and the toolbar is the ONLY strip under the page: its pick row is inside it, the area shrank by the toolbar's own height (${Math.round(rest.height - open.height)} px = ${Math.round(strip.height)})`, (await panel.getByTestId('ask-browser').getAttribute('aria-pressed')) === 'true' && strip.y >= open.y + open.height - 1 && (await panel.getByTestId('ask-live-strip').getByTestId('ask-pick-bar').count()) === 1 && Math.abs(rest.height - open.height - strip.height) <= 3);
+		check(`${width}: the hint is visible in the strip (one line, role status) and no floating tip exists (it would lie over the native page)`, (await panel.getByTestId('ask-pick-hint').isVisible()) && (await panel.getByTestId('ask-pick-hint').getAttribute('role')) === 'status' && (await outsideNative('ask-pick-hint')) && (await page.locator('[role=tooltip]').count()) === 0);
 		// the arrow button is a DARK rounded square with a blue arrow, pressed and while the pointer is still on it (the click left it there), never a pale fill
 		const look = await panel.getByTestId('ask-browser').evaluate((el) => { const c = (css) => (css.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number); const bg = c(getComputedStyle(el).backgroundColor); const ic = c(getComputedStyle(el.querySelector('svg')).color); return { dark: Math.max(...bg) < 90, blue: ic[2] > ic[0] + 60, round: parseFloat(getComputedStyle(el).borderRadius) >= 6, bg: bg.join(',') }; });
 		check(`${width}: the pressed arrow button is a dark rounded square with a blue arrow (bg ${look.bg})`, look.dark && look.blue && look.round);
@@ -232,8 +233,13 @@ try {
 		await page.screenshot({ path: path.join(SHOTS, `top-bar-${width}-toolbar.png`) });
 
 		// the toolbar's own menus open in the strip's room (the strip grows, the page area shrinks, the native page is placed again), never under the native page
+		let menusTried = 0;
+
 		for (const [trigger, menu] of [['ask-tool-shape', 'ask-shape-menu'], ['ask-style', 'ask-style-menu'], ['ask-more', 'ask-more-menu']]) {
-			if (!(await panel.getByTestId(trigger).count())) continue;
+			// the Style button only exists at the widest step of the pill; Shapes and More are on the bar at every step, so a missing one is a failure
+			if (trigger === 'ask-style' && !(await panel.getByTestId(trigger).count())) continue;
+
+			menusTried += 1;
 			await panel.getByTestId(trigger).click();
 			await panel.getByTestId(menu).waitFor({ timeout: 5000 });
 			await page.waitForTimeout(1300);
@@ -244,6 +250,8 @@ try {
 			await page.keyboard.press('Escape');
 			await panel.getByTestId(menu).waitFor({ state: 'detached', timeout: 5000 });
 		}
+
+		check(`${width}: the toolbar's Shapes and More menus were both exercised (${menusTried} menus)`, menusTried >= 2);
 
 		// Add to chat with nothing picked: the page's words, one card
 		const cards = () => page.getByTestId('ask-card').count();

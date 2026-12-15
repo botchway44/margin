@@ -40,7 +40,7 @@ Nothing else sits between the bar and the page.
   - Row 2 is 32 px: nav, the address box, the **arrow button** ("Ask about this page", `aria-pressed`), and **⋮** (its last row is "Signed-in sites (n)", the link to `/signins`: `live-more-signins`).
   - ⋮ is an in-flow `role="menu"`: Bookmarks, Downloads (Files at `work/downloads/`), and whatever collapsed.
   - The chrome is 65 px always, 53 px below 1024. That gains 18-44 px on desktop and 42-68 px at touch widths, and ends the jump.
-- **Narrow panels.** CSS container queries decide what fits: Forward goes into ⋮ below 420 px, the key below 360 px, and the address box keeps at least 120 px. Tabs are 72-160 px, then the strip scrolls with the active tab in view, and the + stays pinned. Below 1024 there is one 44 px row, and the tabs become a tab-count button.
+- **Narrow panels.** What fits is decided in JS (`utils/browser-chrome-layout.ts`, measured on the bar, not CSS container queries): Forward goes into ⋮ below 420 px (and Reload below 360 px in the 44 px row), and the address box keeps at least 104 px. The sign-ins are always a ⋮ row, never in the bar. Tabs are 72-160 px, then the strip scrolls with the active tab in view, and the + stays pinned. Below 1024 there is one 44 px row, and the tabs become a tab-count button.
 - **Removed:** the Ask row, the "Signed-in sites" text and `AskBrowserMenu.svelte`. "Selected words" stays on ⇧⌘A and the right-click item.
 - **The arrow button opens today's toolbar in its current place:** the #770 pill as the slim strip at the bottom of the live area, the way a still shows it, with a new `surface="live"`.
   - Select starts live pick (`pickStart`).

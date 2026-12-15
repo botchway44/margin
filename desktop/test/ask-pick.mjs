@@ -203,7 +203,12 @@ try {
 		await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { timeout: 8000 });
 		await page.waitForTimeout(500);
 		const areaAfter = await panel.getByTestId('live-area').boundingBox();
-		check(`${width}: the pick layer is one top-layer popover node and there is NO bottom bar while nothing is picked (page area shortened once: ${Math.round(live.height)} -> ${Math.round(areaAfter.height)})`, (await hostCount()) === 1 && (await pageEval('document.documentElement.querySelector(":scope > [popover]").matches(":popover-open")')) === true && areaAfter.height < live.height && (await panel.getByTestId('ask-pick-bar').count()) === 0 && (await panel.getByTestId('ask-pick-hint').count()) === 0);
+		check(`${width}: the pick layer is one top-layer popover node and the strip holds ONE hint line (page area shortened once: ${Math.round(live.height)} -> ${Math.round(areaAfter.height)})`, (await hostCount()) === 1 && (await pageEval('document.documentElement.querySelector(":scope > [popover]").matches(":popover-open")')) === true && areaAfter.height < live.height && (await panel.getByTestId('ask-live-strip').getByTestId('ask-pick-bar').count()) === 1 && (await panel.getByTestId('ask-pick-hint').isVisible()) && /Click a block/.test(await panel.getByTestId('ask-pick-hint').innerText()));
+		check(`${width}: no floating tip lies over the page (none exists: a button's tip is the strip's own line)`, (await page.locator('[role=tooltip]').count()) === 0);
+		await panel.getByTestId('ask-live-close').hover();
+		await page.waitForTimeout(250);
+		check(`${width}: hovering a tool says what it does in the strip's own line (${(await panel.getByTestId('ask-pick-hint').innerText()).slice(0, 30)}), visible and inside the strip`, /^Done/.test(await panel.getByTestId('ask-pick-hint').innerText()) && (await panel.getByTestId('ask-pick-hint').isVisible()) && (await page.locator('[role=tooltip]').count()) === 0);
+		await page.mouse.move(5, 5);
 		check(`${width}: the page cannot reach the layer: its root is closed and nothing is on window`, (await pageEval('document.documentElement.querySelector(":scope > [popover]").shadowRoot === null && !("__marginPick" in window)')) === true);
 		check(`${width}: the arrow button stays pressed (and pressable, to end picking) while picking`, (await panel.getByTestId('ask-browser').getAttribute('aria-pressed')) === 'true' && !(await panel.getByTestId('ask-browser').isDisabled()));
 
@@ -220,6 +225,8 @@ try {
 		const sawBefore = await pageEval('window.__clicks');
 		await clickOn('#total');
 		await waitMode('pending');
+		const areaPending = await panel.getByTestId('live-area').boundingBox();
+		check(`${width}: a pick does NOT resize the page: the area is ${Math.round(areaPending.height)} px, as at idle (${Math.round(areaAfter.height)})`, Math.abs(areaPending.height - areaAfter.height) <= 1);
 		m = await marks();
 		check(`${width}: a real click picks the paragraph: one dashed mark, the bar asks for a comment`, m.boxes.length === 1 && /dashed|box/.test(m.boxes[0].cls) && (await panel.getByTestId('ask-pick-input').count()) === 1);
 		check(`${width}: page listeners on window (capture) saw NO click, and a click on the button under the layer fires nothing`, (await pageEval('window.__clicks')) === sawBefore && (await (async () => { await clickOn('#btn'); await key('Escape'); await sleep(300); return (await pageEval('window.__btn || 0')) === 0 && (await pageEval('window.__clicks')) === sawBefore; })()));
@@ -238,6 +245,8 @@ try {
 		await page.keyboard.press('Enter');
 		await waitCards(1);
 		await noComment();
+		const areaAdded = await panel.getByTestId('live-area').boundingBox();
+		check(`${width}: after Add the area is still ${Math.round(areaAdded.height)} px (never resized per pick)`, Math.abs(areaAdded.height - areaAfter.height) <= 1);
 		const quote = (await lines())[0];
 		check(`${width}: card 1 holds exactly the visible words (${quote}), no hidden screen-reader words`, quote === `“${TOTAL}”`);
 		check(`${width}: the typed comment is on the card and the page saw no key while it was typed (${JSON.stringify(await pageEval('window.__keys'))})`, (await page.getByTestId('ask-card-commented').count()) === 1 && (await pageEval('window.__keys.length')) === 0);

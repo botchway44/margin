@@ -6,7 +6,6 @@
 	 * closes or switches tabs.
 	 */
 	import AskBrowserFrozen from '#lib/components/app/ask/AskBrowserFrozen.svelte';
-	import AskPickBar from '#lib/components/app/ask/AskPickBar.svelte';
 	import BrowserAskToolbar from '#lib/components/app/side-panel/browser/BrowserAskToolbar.svelte';
 	import BrowserBar from '#lib/components/app/side-panel/browser/BrowserBar.svelte';
 	import BrowserMoreMenu from '#lib/components/app/side-panel/browser/BrowserMoreMenu.svelte';
@@ -551,7 +550,7 @@
 		divider.destroy();
 		ink.discard();
 
-		if (pick.picking) void call('pickStop'); // the panel closed or changed tab while picking: the layer must not stay on the page
+		if (pick.picking) void pick.dispose(); // the panel closed or changed tab while picking: the layer must not stay on the page
 
 		if (frozen) void call('markupRelease'); // the panel closed or changed tab while frozen: the live view must not stay hidden
 
@@ -596,7 +595,7 @@
 			onstar={() => current && bookmarks.toggle(current)}
 			onsubmit={(value) => void go(value)}
 			ontabs={toggleTabs}
-						tabCount={tabs.length}
+			tabCount={tabs.length}
 			{tabsOpen}
 		/>
 
@@ -654,10 +653,6 @@
 	</div>
 
 	{#if askOn && !frozen}
-		<BrowserAskToolbar bind:el={askStrip} {ink} onadd={() => void freeze(false, true, 'select')} onclose={() => void closeAsk()} ondrop={() => void pick.cancel()} ontool={(tool) => void askTool(tool)} onwhole={() => void askWholePage()} pending={pick.pending !== null} pickMode={pick.pending ? 'pending' : pick.commenting ? 'editing' : 'idle'} picking={pick.picking} ready={askReady} />
-	{/if}
-
-	{#if pick.pending || pick.commenting}
-		<AskPickBar label={pick.pending?.label ?? `Card ${askStore.items(currentAskKey()).findIndex((i) => i.id === pick.commenting) + 1}`} mode={pick.pending ? 'pending' : 'editing'} oncancel={() => pick.cancel()} oninput={(v: string) => pick.type(v)} onsubmit={() => pick.submit()} preview={pick.pending?.preview ?? ''} value={pick.typed} />
+		<BrowserAskToolbar bind:el={askStrip} {ink} onadd={() => void freeze(false, true, 'select')} onclose={() => void closeAsk()} ontool={(tool) => void askTool(tool)} onwhole={() => void askWholePage()} {pick} ready={askReady} />
 	{/if}
 </div>

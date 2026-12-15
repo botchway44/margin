@@ -35,6 +35,10 @@ export class LivePick {
 	/** the tab pick mode started on: leaving it ends picking */
 	tab: number | null = null;
 	typed = $state('');
+	/** the panel went away: no call is made again */
+	private disposed = false;
+	/** a start is in flight (a second press of Select meanwhile must not run a second loop) */
+	private starting = false;
 
 	/** Cancel (or Escape in the field): drops the pending pick, or closes the edit. */
 	async cancel() {
@@ -52,10 +56,33 @@ export class LivePick {
 
 	constructor(private readonly host: LivePickHost) {}
 
+	/** The panel closed or changed tab: the layer comes off the page and the loop stops for good (no `pickNext` after this). */
+	async dispose() {
+		this.disposed = true;
+
+		const was = this.picking;
+
+		this.picking = false;
+		this.reset();
+
+		if (was) await this.host.call('pickStop');
+	}
+
 	/** The layer goes on the page; false when the page refused (the line says why). */
 	async start(): Promise<boolean> {
+		if (this.picking || this.starting || this.disposed) return this.picking;
+
+		this.starting = true;
 		this.host.clear();
-		const reply = await this.host.call('pickStart');
+
+		const reply = await this.host.call('pickStart').finally(() => (this.starting = false));
+
+		if (this.disposed) {
+			// the panel went away while the layer was going on: take it off again
+			if (reply.ok === true) await this.host.call('pickStop');
+
+			return false;
+		}
 
 		if (reply.ok !== true) {
 			const reason = typeof reply.reason === 'string' ? reply.reason : 'failed';
@@ -119,10 +146,10 @@ export class LivePick {
 	}
 
 	private async loop() {
-		while (this.picking) {
+		while (this.picking && !this.disposed) {
 			const raw = await this.host.call('pickNext');
 
-			if (!this.picking) return;
+			if (!this.picking || this.disposed) return;
 
 			if (raw.ok === false && typeof raw.error === 'string') return this.end(PICK_REFUSAL_TEXT.failed);
 

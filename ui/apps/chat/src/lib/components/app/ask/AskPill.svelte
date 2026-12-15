@@ -25,7 +25,7 @@
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import PaperPlaneTiltIcon from 'phosphor-svelte/lib/PaperPlaneTiltIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
-	import { tick } from 'svelte';
+	import { setContext, tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
 	interface Props {
@@ -58,9 +58,15 @@
 		pending?: boolean;
 		/** the bin with a picked block and no marks: drop the block */
 		ondrop?: () => void;
+		/** the live browser's strip: a button's tip is given here (its words, or null) to show in the strip's own line, because a tip above the pill would lie over the native page */
+		ontip?: (text: string | null) => void;
 	}
 
-	let { area = true, draw = true, float = 'sticky', hidden = false, donetestid = 'ask-done', ink, onadd, ondone, ondrop, ontool, onwhole, pending = false, ready, selectHint = 'Look at it and scroll as usual', wholeLabel }: Props = $props();
+	let { area = true, draw = true, float = 'sticky', hidden = false, donetestid = 'ask-done', ink, onadd, ondone, ondrop, ontip, ontool, onwhole, pending = false, ready, selectHint = 'Look at it and scroll as usual', wholeLabel }: Props = $props();
+
+	// a surface that has no room for a floating tip shows it itself (the buttons read this)
+	// svelte-ignore state_referenced_locally
+	if (ontip) setContext('ask-pill-tip-sink', ontip);
 
 	type Menu = 'more' | 'shape' | 'style';
 	type Tier = 'full' | 'small' | 'tiny';

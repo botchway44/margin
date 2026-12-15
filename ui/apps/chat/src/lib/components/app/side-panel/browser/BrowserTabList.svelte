@@ -28,6 +28,12 @@
 		// Delete closes the tab in hand (the x is for the pointer)
 		if ((event.key === 'Delete' || event.key === 'Backspace') && event.target instanceof HTMLElement && event.target.dataset.tab) {
 			event.preventDefault();
+
+			// the focus goes to the next tab (or the one before, at the end) BEFORE the tab goes, so it never falls to the page
+			const rows = [...(root?.querySelectorAll<HTMLElement>('[data-tab]') ?? [])];
+			const at = rows.indexOf(event.target);
+
+			(rows[at + 1] ?? rows[at - 1] ?? root?.querySelector<HTMLElement>('[data-testid="live-tab-new"]'))?.focus();
 			onclose(Number(event.target.dataset.tab));
 
 			return;

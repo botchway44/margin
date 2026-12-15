@@ -553,7 +553,7 @@ describe('Pick sections', () => {
 		byId('ask-browser')!.click();
 	}
 
-	it('starts the layer with the arrow button, shows NO bottom bar while nothing is picked (the toolbar is all there is), and the arrow stays pressed (and pressable) while picking', async () => {
+	it('starts the layer with the arrow button; nothing picked shows ONE hint line inside the strip (no separate bottom bar), and the arrow stays pressed (and pressable) while picking', async () => {
 		answers.pickStart = { nonce: 'n', ok: true };
 		queue([]);
 		await pick();
@@ -561,11 +561,48 @@ describe('Pick sections', () => {
 
 		expect(count('pickStart')).toBe(1);
 		expect(byId('ask-live-strip')!.getAttribute('data-pick-mode')).toBe('idle');
-		expect(byId('ask-pick-bar')).toBeNull();
-		expect(byId('ask-pick-hint')).toBeNull();
-		expect(byId('ask-tool-select')!.getAttribute('aria-label') ?? byId('ask-tool-select')!.textContent).toBeTruthy();
+		expect(byId('ask-live-strip')!.contains(byId('ask-pick-bar'))).toBe(true);
+		expect(byId('ask-pick-input')).toBeNull();
+		expect(byId('ask-pick-hint')!.textContent).toMatch(/Click a block/);
+		expect(byId('ask-pick-hint')!.getAttribute('role')).toBe('status');
 		expect(byId('ask-browser')!.getAttribute('aria-pressed')).toBe('true');
 		expect(byId('ask-browser')!.hasAttribute('disabled')).toBe(false);
+	});
+
+	it('the strip keeps ONE height for as long as the toolbar is open: idle, pick pending, after Add (the page is not resized per pick)', async () => {
+		answers.pickStart = { nonce: 'n', ok: true };
+		answers.pickCommit = PICKED;
+		queue([PENDING]);
+		await open();
+		byId('ask-browser')!.click();
+		await until(() => byId('ask-live-strip') !== null);
+
+		const at = () => Math.round(byId('ask-live-strip')!.getBoundingClientRect().height);
+		const area = () => Math.round(byId('live-area')!.getBoundingClientRect().height);
+		const idle = at();
+		const areaIdle = area();
+
+		await until(() => byId('ask-pick-input') !== null);
+		expect(at(), 'pending').toBe(idle);
+		expect(area(), 'area pending').toBe(areaIdle);
+		byId('ask-pick-input')!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+		await until(() => added.length === 1);
+		await until(() => byId('ask-pick-input') === null);
+		expect(at(), 'after Add').toBe(idle);
+		expect(area(), 'area after Add').toBe(areaIdle);
+	});
+
+	it('a button under the pointer or focus says what it does in the strip\'s own line (a floating tip would lie over the native page), and no floating tip exists', async () => {
+		answers.pickStart = { nonce: 'n', ok: true };
+		queue([]);
+		await open();
+		byId('ask-browser')!.click();
+		await until(() => byId('ask-pick-hint') !== null);
+		byId('ask-tool-area')!.focus();
+		await until(() => /^Area: /.test(byId('ask-pick-hint')!.textContent ?? ''));
+		expect(document.querySelector('[role="tooltip"]')).toBeNull();
+		byId('ask-tool-area')!.blur();
+		await until(() => /Click a block on the page to pick it/.test(byId('ask-pick-hint')!.textContent ?? ''));
 	});
 
 	it('a page with a password box starts nothing and shows the lock line', async () => {
@@ -636,7 +673,7 @@ describe('Pick sections', () => {
 		await until(() => byId('ask-pick-done') !== null);
 		byId('ask-pick-done')!.click();
 		await until(() => count('pickDrop') === 1);
-		await until(() => byId('ask-pick-bar') === null);
+		await until(() => byId('ask-pick-input') === null);
 
 		expect(byId('ask-live-strip')!.getAttribute('data-picking')).toBe('true');
 		expect(count('pickStop')).toBe(0);
