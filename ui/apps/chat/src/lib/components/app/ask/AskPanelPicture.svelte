@@ -10,6 +10,7 @@
 	import AskStage, { type StageMarker } from '#lib/components/app/ask/AskStage.svelte';
 	import { askAboutArea, askAboutMarks } from '#lib/services/ask-picture.service.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
+	import { openAskEditor } from '#lib/stores/ask-float.svelte.ts';
 	import type { AskBox } from '#lib/types/index.ts';
 	import { AskInk, type InkTool } from '#lib/utils/ask/ink.svelte.ts';
 	import { type PictureSurface, sameSurface } from '#lib/utils/ask/picture-item.ts';
@@ -204,7 +205,7 @@
 	function ask() {
 		const live = nowRegion();
 
-		return frozen && live ? { img: frozen.img, surface, under: (box: AskBox) => wordsUnder(box, live, shield ?? null) } : null;
+		return frozen && live ? { frame: () => shield, img: frozen.img, onadded: (id: string) => (mine = [...mine, id]), surface, under: (box: AskBox) => wordsUnder(box, live, shield ?? null) } : null;
 	}
 
 	async function addMarks() {
@@ -214,7 +215,8 @@
 
 			if (!target || marks.length === 0) return;
 
-			if (await remember(() => askAboutMarks(target, marks))) ink.reset();
+			// the marks go only when the card is really added (Esc keeps them)
+			await askAboutMarks({ ...target, onadded: (id: string) => { mine = [...mine, id]; ink.reset(); } }, marks);
 		});
 	}
 
@@ -313,7 +315,7 @@
 		{#if frozen}
 			<div bind:this={shield} class="absolute inset-0 z-10 bg-background" data-testid="ask-panel-still">
 				<img alt="A still of the panel" class="block size-full select-none" data-testid="ask-panel-img" draggable="false" src={frozen.img.src} />
-				<AskStage hot={askStore.hovered} {ink} label="The panel" {markers} mode={ink.tool} onadd={() => void addMarks()} onarea={(box) => void area(box)} onexit={() => void settle('select')} onnote={said} onopen={(id) => (askStore.opened = id)} />
+				<AskStage hot={askStore.hovered} {ink} label="The panel" {markers} mode={ink.tool} onadd={() => void addMarks()} onarea={(box) => void area(box)} onexit={() => void settle('select')} onnote={said} onopen={openAskEditor} />
 			</div>
 		{/if}
 	</div>

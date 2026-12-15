@@ -3,9 +3,10 @@
  * picture is cut on this page from the very picture the person is looking at, at its own resolution and under the caps (utils/picture/cut.ts), never fetched
  * again. Nothing is sent: the card waits above the message box. Asked from a project or a settings page it opens New chat, as words do.
  */
-import { addAskItem } from '#lib/services/ask.service.ts';
-import type { AskBox, AskStroke } from '#lib/types/index.ts';
+import { proposeAskItem } from '#lib/services/ask.service.ts';
+import type { AskBox, AskItem, AskStroke } from '#lib/types/index.ts';
 import type { Mark } from '#lib/utils/annotate/model.ts';
+import { askAnchor } from '#lib/utils/ask/float-anchor.ts';
 import { outlineStrokes } from '#lib/utils/ask/ink-outline.ts';
 import { withWordsUnder } from '#lib/utils/ask/panel-item.ts';
 import { itemFromArea, itemFromDrawing, itemFromWhole, type PictureSurface, type PictureWords } from '#lib/utils/ask/picture-item.ts';
@@ -41,6 +42,15 @@ export interface PictureAsk {
 	 * A drawing asks for the box of its strokes, the whole picture for the whole box.
 	 */
 	words?: (box: AskBox) => Promise<PictureWords | null>;
+	/** told the id once the card is really added (after the comment popover) */
+	onadded?: (id: string) => void;
+	/** what shows the picture on screen, when `img` is only decoded in memory (the panel's still) */
+	frame?: () => Element | null | undefined;
+}
+
+/** The card waits for its comment: the popover opens under the Add to chat button when that is what asked, else under the box. True: it was offered. */
+function propose(ask: PictureAsk, item: AskItem, box: AskBox, actions: readonly string[] = []): boolean {
+	return proposeAskItem(item, { anchor: askAnchor(() => ask.frame?.() ?? ask.img, box, actions), onadded: ask.onadded });
 }
 
 /** The words for a box: undefined when the picture has no page behind it, null when refused. */
@@ -62,7 +72,7 @@ export async function askAboutArea(ask: PictureAsk, box: AskBox): Promise<boolea
 
 	if (!made) return false;
 
-	const added = await addAskItem(withWordsUnder(itemFromArea(ask.surface, box, made.picture, crypto.randomUUID(), words), ask.under?.(box) ?? null));
+	const added = propose(ask, withWordsUnder(itemFromArea(ask.surface, box, made.picture, crypto.randomUUID(), words), ask.under?.(box) ?? null), box);
 
 	if (added) said(ask.animated);
 
@@ -83,7 +93,7 @@ export async function askAboutDrawing(ask: PictureAsk, strokes: AskStroke[], mar
 
 	if (!made) return false;
 
-	const added = await addAskItem(withWordsUnder(itemFromDrawing(ask.surface, box, strokes, made.picture, crypto.randomUUID(), words), ask.under?.(strokesBox(strokes) ?? box) ?? null));
+	const added = propose(ask, withWordsUnder(itemFromDrawing(ask.surface, box, strokes, made.picture, crypto.randomUUID(), words), ask.under?.(strokesBox(strokes) ?? box) ?? null), box, ['ask-draw-add']);
 
 	if (added) said(ask.animated);
 
@@ -107,7 +117,7 @@ export async function askAboutPicture(ask: PictureAsk): Promise<boolean> {
 
 	if (!made) return false;
 
-	const added = await addAskItem(itemFromWhole(ask.surface, made.picture, crypto.randomUUID(), words));
+	const added = propose(ask, itemFromWhole(ask.surface, made.picture, crypto.randomUUID(), words), WHOLE, ['ask-picture-whole', 'ask-draw-add']);
 
 	if (added) said(ask.animated);
 

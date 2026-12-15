@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * A text, markdown or code file in the side panel, where selected words become cards in the chat (docs/plans/select-and-ask.md 3.3, 3.7). Nothing is
-	 * drawn here: the person selects words (mouse, or the keyboard path below) and the pill, or Shift+Cmd+A, adds them to the chat as a card. The file's
+	 * drawn here: the person selects words (mouse, or the keyboard path below) and the pill, or Shift+Cmd+A, opens the small comment popover under them (Enter there adds the card to the chat). The file's
 	 * text sits in ONE part (`data-ask-part`) so the ONE shared selection helper reads it (utils/selection/text-range.ts). Each selected thing from this
 	 * file keeps its mark: one dashed blue box per line of the words and a numbered bubble at the right edge (AskWordMarks, drawn beside the part, never in
 	 * it, so the text and its offsets stay exactly the file's).

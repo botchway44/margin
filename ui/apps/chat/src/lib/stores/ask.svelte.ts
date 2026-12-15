@@ -14,8 +14,6 @@ class AskStore {
 
 	/** the card the pointer is on, so its marker lights */
 	hovered = $state<string | null>(null);
-	/** the card just added: its comment opens by itself (3.4) until `settle` */
-	justAdded = $state<{ id: string; key: string } | null>(null);
 	/** the card whose detail (words, picture, comment) is open */
 	opened = $state<string | null>(null);
 	/** cards picked on a live page whose block has changed or gone since (pick mode says so; the card keeps the words as picked) */
@@ -28,7 +26,6 @@ class AskStore {
 		if (!result.ok) return result;
 
 		this.set(key, result.items);
-		this.justAdded = { id: item.id, key };
 		this.announcement = `Added selected thing ${result.items.length}`;
 
 		return result;
@@ -89,7 +86,6 @@ class AskStore {
 
 	reset(): void {
 		this.lists = {};
-		this.justAdded = null;
 		this.opened = null;
 		this.hovered = null;
 		this.announcement = '';
@@ -114,10 +110,6 @@ class AskStore {
 
 	setComment(key: string, id: string, comment: string): void {
 		this.set(key, setComment(this.items(key), id, comment));
-	}
-
-	settle(): void {
-		this.justAdded = null;
 	}
 
 	private set(key: string, items: AskItem[]): void {

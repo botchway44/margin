@@ -10,7 +10,10 @@
 	import { shortcutKeys } from '#lib/constants/shortcut-registry.ts';
 	import { pinRange } from '#lib/services/pin-hand.service.ts';
 	import { onShortcut } from '#lib/shortcuts.ts';
-	import { askAboutRange, askAboutSelection } from '#lib/services/ask.service.ts';
+	import { askAboutSelection } from '#lib/services/ask.service.ts';
+	import { askFloat } from '#lib/stores/ask-float.svelte.ts';
+	import type { EdgeRect } from '#lib/utils/ask/line-rects.ts';
+	import { place } from '#lib/utils/ask/float-place.ts';
 	import {
 		type AskRange,
 		askRangeFromSelection,
@@ -38,6 +41,10 @@
 	const shortcutId = $derived(mode === 'ask' ? 'ask-selection' : 'pin-selection');
 
 	let range = $state<AskRange | PinRange | null>(null);
+	/** ask mode: the last line of the selection (the pill hangs at its end) */
+	let end = $state<EdgeRect | null>(null);
+	/** ask mode: what the pill sits in (the panel); words out of it hide the pill */
+	let room = $state<EdgeRect>({ bottom: 0, left: 0, right: 0, top: 0 });
 	let bar = $state<HTMLDivElement>();
 	let pointerDown = false;
 	let frame = 0;
@@ -49,11 +56,25 @@
 
 			const found = read();
 
-			range = found.ok ? found.range : null;
+			range = found.ok && !(mode === 'ask' && askFloat.target) ? found.range : null;
+
+			if (mode === 'ask' && range) {
+				const live = window.getSelection();
+				const rects = live && live.rangeCount > 0 ? [...live.getRangeAt(0).getClientRects()].filter((r) => r.width > 0 && r.height > 0) : [];
+				const last = rects.reduce<DOMRect | null>((a, r) => (!a || r.bottom > a.bottom + 2 || (Math.abs(r.bottom - a.bottom) <= 2 && r.right > a.right) ? r : a), null);
+				const panel = document.querySelector('[data-testid="side-panel"]')?.getBoundingClientRect();
+
+				end = last ? { bottom: last.bottom, left: last.left, right: last.right, top: last.top } : null;
+				room = panel ? { bottom: panel.bottom, left: panel.left, right: panel.right, top: panel.top } : { bottom: window.innerHeight, left: 0, right: window.innerWidth, top: 0 };
+			}
 		});
 	}
 
+	/** ask mode: 8 px under the end of the selection, hanging 24 px left of it; above when there is no room (utils/ask/float-place.ts) */
+	const asked = $derived(mode === 'ask' && range && end ? place({ anchor: end, frame: room, size: { h: bar?.offsetHeight ?? 36, w: bar?.offsetWidth ?? 190 }, x: end.right - 24 }) : null);
 	const left = $derived.by(() => {
+		if (asked) return asked.x;
+
 		if (!range) return 0;
 
 		const width = bar?.offsetWidth ?? 96;
@@ -63,7 +84,9 @@
 	});
 	// above the words; below them when there is no room above
 	const top = $derived(
-		range
+		asked
+			? asked.y
+			: range
 			? range.rect.top - BAR_HEIGHT - GAP >= EDGE
 				? range.rect.top - BAR_HEIGHT - GAP
 				: range.rect.bottom + GAP
@@ -76,10 +99,16 @@
 		if (!current) return;
 
 		range = null;
-		window.getSelection()?.removeAllRanges();
 
-		if ('quoted' in current && 'id' in current) await askAboutRange(current);
-		else await pinRange(current);
+		// ask: the words open the comment popover (the selection is put in it, not sent anywhere)
+		if ('quoted' in current && 'id' in current) {
+			askAboutSelection();
+
+			return;
+		}
+
+		window.getSelection()?.removeAllRanges();
+		await pinRange(current);
 	}
 
 	onMount(() => {
@@ -115,6 +144,15 @@
 		};
 		const stop = mode === 'ask' ? onShortcut('ask-selection', act) : onShortcut('pin-selection', act);
 
+		// Esc with the pill showing drops the selection (the popover's own Esc has been handled before this one)
+		const escape = (event: KeyboardEvent) => {
+			if (mode !== 'ask' || event.key !== 'Escape' || !range || askFloat.target) return;
+
+			window.getSelection()?.removeAllRanges();
+			range = null;
+		};
+
+		window.addEventListener('keydown', escape);
 		document.addEventListener('selectionchange', refresh);
 		window.addEventListener('pointerdown', down, true);
 		window.addEventListener('pointerup', up, true);
@@ -126,6 +164,7 @@
 		return () => {
 			stop();
 			cancelAnimationFrame(frame);
+			window.removeEventListener('keydown', escape);
 			document.removeEventListener('selectionchange', refresh);
 			window.removeEventListener('pointerdown', down, true);
 			window.removeEventListener('pointerup', up, true);
@@ -137,23 +176,24 @@
 	});
 </script>
 
-{#if range}
+{#if range && !asked?.hidden}
 	<!-- the bar keeps the selection: pressing it must not move focus off the words -->
 	<div
 		bind:this={bar}
 		style:left="{left}px"
 		style:top="{top}px"
 		aria-label={mode === 'ask' ? 'Ask about the selected words' : 'Selected words'}
-		class="matte-float fixed z-50 flex h-11 items-center rounded-xl border px-1"
+		class="matte-float fixed z-50 flex items-center border {mode === 'ask' ? 'ask-pill-in h-9 rounded-full px-1 max-lg:h-11' : 'h-11 rounded-xl px-1'}"
 		data-testid="selection-bar"
 		onmousedown={(event) => event.preventDefault()}
 		role="toolbar"
 		tabindex="-1"
 	>
 		<button
-			class="inline-flex h-11 min-w-11 items-center gap-2 rounded-lg px-3 text-body-sm font-medium hover:bg-muted"
+			class="inline-flex min-w-11 items-center gap-2 text-body-sm font-medium hover:bg-muted {mode === 'ask' ? 'h-9 rounded-full px-3 max-lg:h-11' : 'h-11 rounded-lg px-3'}"
 			data-testid={mode === 'ask' ? 'selection-ask' : 'selection-pin'}
 			onclick={pin}
+			tabindex={mode === 'ask' ? -1 : 0}
 			type="button"
 		>
 			{#if mode === 'ask'}
@@ -174,3 +214,23 @@
 		</button>
 	</div>
 {/if}
+
+<style>
+	/* the pill fades in 120 ms: contained motion only */
+	.ask-pill-in {
+		animation: ask-pill-in 120ms ease-out;
+	}
+
+	@keyframes ask-pill-in {
+		from {
+			opacity: 0;
+			transform: scale(0.96);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.ask-pill-in {
+			animation: none;
+		}
+	}
+</style>

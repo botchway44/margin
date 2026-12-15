@@ -11,6 +11,7 @@
 	import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
 	import { askAboutArea, askAboutMarks, askAboutPicture, type PictureAsk } from '#lib/services/ask-picture.service.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
+	import { openAskEditor } from '#lib/stores/ask-float.svelte.ts';
 	import type { AskBox } from '#lib/types/index.ts';
 	import { AskInk, type InkTool } from '#lib/utils/ask/ink.svelte.ts';
 	import { type PictureSurface,sameSurface } from '#lib/utils/ask/picture-item.ts';
@@ -204,7 +205,8 @@
 			if (!target || marks.length === 0) return;
 
 			// the marks stay on the page as the card's marker once it is a card; if it was refused they are still here to be added again
-			if (await askAboutMarks(target, marks)) ink.reset();
+			// the popover opens first: the marks go only when the card is really added (Esc keeps them)
+			await askAboutMarks({ ...target, onadded: () => ink.reset() }, marks);
 		});
 	}
 
@@ -253,7 +255,7 @@
 				/>
 
 				{#if decoded}
-					<AskStage hot={askStore.hovered} {ink} label={alt} {markers} mode={ink.tool} onadd={() => void addMarks()} onarea={(box) => void area(box)} onexit={() => (ink.tool = 'select')} onnote={said} onopen={(id) => (askStore.opened = id)} />
+					<AskStage hot={askStore.hovered} {ink} label={alt} {markers} mode={ink.tool} onadd={() => void addMarks()} onarea={(box) => void area(box)} onexit={() => (ink.tool = 'select')} onnote={said} onopen={openAskEditor} />
 				{/if}
 			</div>
 		{/if}
