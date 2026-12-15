@@ -166,12 +166,7 @@ Docs: `docs/ARCHITECTURE-MEMORY.md` (section B, "One compaction, step by step", 
 
 1. Built (PR 569). Pure logic and tests: `utils/presummary.ts` only. Trigger, validity, token-gap cut rule, retry rule. No separate refresh rule: the 3% gap check implies it (decision 8). No behaviour change.
 2. Built (this PR, `Refs #206`). Store: the `background` flag with the local-only refusal (3.9), real cancel (3.8) and the small model lane (3.10). The store behaves as today for calls without the flag. Tests as listed in those sections, with fake servers, on a throwaway store.
-3. The runner behind the setting, default Off: starts when idle, refreshes, aborts on send, keeps the draft in memory, logs every step. Nothing uses the draft yet. Measure time and memory on the real small model, and put the numbers in the PR and in `docs/PERFORMANCE.md`.
-4. Swap-in: `finishCompaction` split out (a refactor with the existing tests passing first), then `compactConversation` uses a valid draft. Tune the 3% gap, and measure how often agent runs make the draft too old (3.5, known limit). Test the whole path.
-5. The Context row and the "Prepared earlier" mark, with the Electron test at 1440 and 390 wide.
-6. Measure on a real long chat, then ask the maintainer to turn the default on. Optional: persist the draft.
-
-Each slice is its own PR. Slices 3 to 5 depend on 2. Slices 1 and 2 can start now.
+3 to 6. Planned in `c23-slices-3-6.md`: two builders. Builder A does the runner and the swap-in (HIGH). Builder B does the Context row, the toggle and the measuring (NORMAL). Real-model numbers come from a night eval, run only when the owner says.
 
 ## 6. Tests
 
@@ -187,9 +182,9 @@ Unit (`npx vitest run --project=unit`):
 
 Real tests:
 - Client test against the throwaway store with a fake summary server: a long chat crosses the point, a draft appears, Send swaps it in without a call to the summary route at send time.
-- Desktop e2e (`desktop/test/*.mjs`, throwaway profile and ports, never 8123 or 8124): the Context row, the node mark, at 1440 and 390 wide, no horizontal overflow.
+- Desktop e2e (`desktop/test/*.mjs`, throwaway profile and ports, never 8123 or 8124): the Context row, the node mark, at 1440, 1024, 768 and 390 wide, no horizontal overflow.
 - The store tests of slice 2 (cancel, local-only, lane), written first.
-- The measurement in slice 3 against the real small model on this Mac.
+- The before and after wait from stub models (builder B). The real small model is measured on this Mac in a night eval, only when the owner says.
 
 ## 7. Failure cases (each has a test)
 
