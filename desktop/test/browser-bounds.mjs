@@ -187,10 +187,10 @@ try {
 
 	check('an action this app does not know is "unknown action", never a tab lookup', newer.ok === false && /^unknown action askSomethingNewer/.test(newer.error), JSON.stringify(newer));
 	check('an action with no tab answers a plain instruction for the model', none.ok === false && none.error === 'No tab was given. Use browser_open first, or pass the tab id from the last result.', JSON.stringify(none));
-	// the key (or More, when a narrow panel holds it) is not clipped at the narrowest panel
-	const chip = await page.getByTestId((await page.getByTestId('signins-link').count()) ? 'signins-link' : 'live-more').evaluate((el) => { const r = el.getBoundingClientRect(); const p = el.closest('[data-testid="live-browser"]').getBoundingClientRect(); return { fits: el.scrollWidth <= el.clientWidth + 1 && r.right <= p.right + 1 && r.left >= p.left - 1 }; });
+	// More (the last button of the bar) is not clipped at the narrowest panel
+	const chip = await page.getByTestId('live-more').evaluate((el) => { const r = el.getBoundingClientRect(); const p = el.closest('[data-testid="live-browser"]').getBoundingClientRect(); return { fits: el.scrollWidth <= el.clientWidth + 1 && r.right <= p.right + 1 && r.left >= p.left - 1 }; });
 
-	check('the sign-ins key is not clipped', chip.fits);
+	check('More is not clipped', chip.fits);
 } catch (error) {
 	console.log('FAIL', error);
 	results.push(false);

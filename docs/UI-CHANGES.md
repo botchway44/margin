@@ -345,7 +345,7 @@ Code: `store/src/chatstore/connectors/permissions.py`, file `connector-permissio
 The sites you signed in to in the Browser tab have their own page, `/signins` (plan: connectors section 8). Cookies are not connectors, so they are not on the Connectors pages.
 
 - `components/app/signins/SignInsList.svelte`: one row per site, a Sign out on each (confirm), "Sign out of everything" top right (confirm), the full-login note under Google, a loading skeleton, a retry on error, and "No sites yet..." when empty. Data code: `utils/browser-logins.ts`, `window.desktop.browser.run('logins' | 'signout' | 'signout-all')`. Only the desktop app has this browser; the web version says "Open the Margin app to see this."
-- Reached from the key (named "Signed-in sites (n)", with the count beside it) in the Browser tab's bar, or from More in a narrow panel, and a "Browser sign-ins" row in Settings > General (desktop app only); the link is in `side-panel/LiveBrowser.svelte`.
+- Reached from the "Signed-in sites (n)" row of the Browser tab's More menu (the vertical three-dots button; the count is live) and a "Browser sign-ins" row in Settings > General (desktop app only); the link is in `side-panel/LiveBrowser.svelte`.
 
 ## Folders and commands
 

@@ -1,23 +1,16 @@
 <script lang="ts">
 	/**
-	 * Row 2 of the live browser's bar (one 44 px row under 1024 px): Back, Forward, Reload; the address box with the bookmark star inside it; then the ask button (the pick tool), the
-	 * sign-ins key with its count, and More. The two groups are `toolbar`s with one tab stop each, and the address box is a stop of its own. In a narrow panel Forward, then the key,
+	 * Row 2 of the live browser's bar (one 44 px row under 1024 px): Back, Forward, Reload; the address box with the bookmark star inside it; then the ask button (the pick tool) and More (a vertical three-dots button; the sign-ins are a row in it). The two groups are `toolbar`s with one tab stop each, and the address box is a stop of its own. In a narrow panel Forward, then the key,
 	 * move into More (`layout`). Every button has a name and a tip; touch widths get 44 px targets.
 	 */
-	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
-	import { ROUTES } from '#lib/constants/index.ts';
 	import type { ChromeLayout } from '#lib/utils/browser-chrome-layout.ts';
-	import { signedInSitesLabel } from '#lib/utils/browser-logins.ts';
-	import { goto } from '#lib/utils/navigation.ts';
 	import { roving } from '#lib/utils/roving-focus.ts';
-	import { resolve } from '$app/paths';
 	import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
 	import CursorIcon from 'phosphor-svelte/lib/CursorIcon';
 	import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon';
 	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
-	import KeyIcon from 'phosphor-svelte/lib/KeyIcon';
 	import RowsIcon from 'phosphor-svelte/lib/RowsIcon';
 	import StarIcon from 'phosphor-svelte/lib/StarIcon';
 
@@ -30,7 +23,6 @@
 		/** a page is open (the star has something to save) */
 		hasPage: boolean;
 		bookmarked: boolean;
-		signedIn: number;
 		tabCount: number;
 		/** the ask toolbar is open (the arrow button is pressed) */
 		askOn: boolean;
@@ -73,7 +65,6 @@
 		onstar,
 		onsubmit,
 		ontabs,
-		signedIn,
 		tabCount,
 		tabsButton = $bindable(null),
 		tabsOpen
@@ -85,7 +76,6 @@
 	 * It has its OWN hover colours: sharing BTN's `hover:bg-muted` painted it pale (light grey-blue) while the pointer was still on it after a click.
 	 */
 	const ASK = 'inline-flex shrink-0 items-center justify-center rounded-lg border border-(--ask-pill-edge) text-sky-400 outline-none hover:bg-[color-mix(in_srgb,var(--ask-pill-bg)_85%,white)] hover:text-sky-300 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 size-8 max-lg:size-11';
-	const keyLabel = $derived(signedInSitesLabel(signedIn));
 </script>
 
 <div class="flex items-center gap-1 px-2 {layout.compact ? 'h-13 py-1' : 'h-9 py-0.5'}" data-testid="live-nav-row">
@@ -119,12 +109,6 @@
 
 	<div use:roving aria-label="Page tools" class="flex shrink-0 items-center gap-0.5" role="toolbar">
 		<button bind:this={askButton} aria-label="Ask about this page" aria-pressed={askOn} class="{ASK} {askOn ? 'bg-[color-mix(in_srgb,var(--ask-pill-bg)_75%,white)]' : 'bg-(--ask-pill-bg)'}" data-roving data-testid="ask-browser" disabled={askDisabled && !askOn} onclick={onask} title="Ask about this page" type="button"><CursorIcon aria-hidden="true" size={16} weight="fill" /></button>
-
-		{#if !layout.keyInMore}
-			<a aria-label={keyLabel} class="{BTN} w-auto min-w-8 gap-1 px-1.5 max-lg:min-w-11" data-roving data-testid="signins-link" href={resolve(ROUTES.SIGNINS)} onclick={(event) => { event.preventDefault(); void goto(resolve(ROUTES.SIGNINS)); }} title={keyLabel}>
-				<KeyIcon aria-hidden="true" size={16} />{#if signedIn > 0}<CountBadge count={signedIn} data-testid="signins-count" label="{signedIn} signed-in sites" tone="quiet" />{/if}
-			</a>
-		{/if}
 
 		<button bind:this={moreButton} aria-expanded={moreOpen} aria-haspopup="menu" aria-label="More" class="{BTN} {moreOpen ? 'bg-muted text-foreground' : ''}" data-roving data-testid="live-more" onclick={onmore} title="More" type="button"><DotsThreeVerticalIcon size={18} weight="bold" /></button>
 	</div>

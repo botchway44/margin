@@ -92,13 +92,11 @@
 			<button class={ROW} data-roving data-testid="live-more-reload" onclick={choose(onreload)} role="menuitem" type="button"><ArrowClockwiseIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />Reload</button>
 		{/if}
 
-		{#if layout.keyInMore}
-			<button class={ROW} data-roving data-testid="live-more-signins" onclick={choose(() => void goto(resolve(ROUTES.SIGNINS)))} role="menuitem" type="button"><KeyIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />{signedInSitesLabel(signedIn)}</button>
-		{/if}
-
 		<button class={ROW} data-roving data-testid="live-more-bookmarks" onclick={() => show('bookmarks')} role="menuitem" type="button"><BookmarkSimpleIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />Bookmarks<CaretRightIcon aria-hidden="true" class="ml-auto shrink-0 text-muted-foreground" size={12} /></button>
 
 		<button class={ROW} data-roving data-testid="live-more-downloads" disabled={!chatId} onclick={choose(() => chatId && void goto(memoryLinks.files(chatId)))} role="menuitem" type="button"><DownloadSimpleIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />Downloads</button>
+
+		<button class={ROW} data-roving data-testid="live-more-signins" onclick={choose(() => void goto(resolve(ROUTES.SIGNINS)))} role="menuitem" type="button"><KeyIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />{signedInSitesLabel(signedIn)}</button>
 	{:else}
 		<button class={ROW} data-roving data-testid="live-bookmarks-back" onclick={() => show('root')} role="menuitem" type="button"><ArrowLeftIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />Bookmarks</button>
 

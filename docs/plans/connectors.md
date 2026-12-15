@@ -151,7 +151,7 @@ Migration (slice 5, HIGH), one server at a time, safe to interrupt:
 
 Decision: a full-screen page `/signins`, "Browser sign-ins". Reasons: the sites come from what the person does in the Browser tab, so the entry belongs there. The list is also a privacy control they need to find from Settings. A page has room for the "full login" note.
 
-Entry points, each a plain link: a key icon with the sign-in count in the Browser tab's bar (named "Signed-in sites (n)"; in the More menu of a narrow panel; `side-panel/browser/BrowserBar.svelte`), and a "Browser sign-ins" row in Settings (desktop app only). The rows, confirms and empty lines are in [UI changes](../UI-CHANGES.md), "Browser sign-ins".
+Entry points, each a plain link: a "Signed-in sites (n)" row (the live count) in the Browser tab's More menu (`side-panel/browser/BrowserMoreMenu.svelte`)"; in the More menu of a narrow panel; `side-panel/browser/BrowserBar.svelte`), and a "Browser sign-ins" row in Settings (desktop app only). The rows, confirms and empty lines are in [UI changes](../UI-CHANGES.md), "Browser sign-ins".
 
 The page is `routes/signins/+page.svelte` with `SignInsList.svelte`. The data code did not change. The note under Google says it is a "full login", and a connected Google account is a different, read-only thing (`utils/browser-logins.ts`).
 

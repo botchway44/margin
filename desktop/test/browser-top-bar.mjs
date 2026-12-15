@@ -7,7 +7,7 @@
 //   - no two controls overlap, no horizontal overflow, 44 px targets on touch widths, the + is pinned at the end of the tabs;
 //   - the native page's bounds match the live area (x, y, right, bottom) within 1.5 px: at rest, with three tabs, with More open, with the toolbar open, and in the narrowest panel;
 //   - the arrow button opens the ask toolbar as a strip under the page (the page area shortens by exactly its height), Add to chat with nothing picked adds one card, the X closes it;
-//   - in a narrow panel Forward, then the key (and Reload in the 44 px row) move into More, and the address box keeps its room.
+//   - in a narrow panel Forward (and Reload in the 44 px row) move into More; the sign-ins are a row of More at every width, and the address box keeps its room.
 // Run: node desktop/test/browser-top-bar.mjs   (TOPBAR_ONLY=1440 limits the widths; TOPBAR_SHOTS=dir keeps screenshots)
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
@@ -206,7 +206,7 @@ try {
 		const grown = await chromeBox();
 
 		check(`${width}: More opens inside the bar (the bar grew ${Math.round(grown.height - three.height)} px, the page area shrank by the same)`, grown.height > three.height + 20 && Math.abs((before.height - (await areaBox()).height) - (grown.height - three.height)) < 1.5);
-		check(`${width}: More holds Bookmarks and Downloads, one list at a time`, (await panel.getByTestId('live-more-bookmarks').count()) === 1 && (await panel.getByTestId('live-more-downloads').count()) === 1 && (await panel.getByTestId('bookmark').count()) === 0);
+		check(`${width}: More holds Bookmarks, Downloads and Signed-in sites, in that order, one list at a time; there is no key icon in the bar`, JSON.stringify(await panel.getByTestId('live-more-menu').locator('[role=menuitem]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')).filter((t) => /bookmarks|downloads|signins/.test(t)))) === JSON.stringify(['live-more-bookmarks', 'live-more-downloads', 'live-more-signins']) && /^Signed-in sites/.test((await panel.getByTestId('live-more-signins').innerText()).trim()) && (await panel.getByTestId('signins-link').count()) === 0 && (await panel.getByTestId('bookmark').count()) === 0);
 		await agrees(`${width}: More open: the page sits exactly over the live area`);
 		await page.screenshot({ path: path.join(SHOTS, `top-bar-${width}-more.png`) });
 		await page.keyboard.press('Escape');
@@ -259,7 +259,7 @@ try {
 		check(`${width}: the X closes the toolbar, the arrow is no longer pressed and the page area is back (${Math.round((await areaBox()).height)} = ${Math.round(rest.height)})`, (await panel.getByTestId('ask-browser').getAttribute('aria-pressed')) === 'false' && Math.abs((await areaBox()).height - rest.height) < 1.5);
 		await agrees(`${width}: toolbar closed: the page sits exactly over the live area`);
 
-		// ---- the narrowest panel: Forward, then the key (and Reload in the 44 px row) move into More; the address box keeps its room
+		// ---- the narrowest panel: Forward (and Reload in the 44 px row) move into More; the address box keeps its room
 		const wasWidth = (await panel.boundingBox()).width;
 
 		await drag(700);
@@ -267,7 +267,7 @@ try {
 		const addr = (await page.getByTestId('live-address-box').boundingBox()).width;
 		const inBar = { forward: await page.getByTestId('live-forward').count(), key: await page.getByTestId('signins-link').count(), reload: await page.getByTestId('live-reload').count() };
 
-		check(`${width}: in the narrowest panel (${Math.round(narrow)} px, was ${Math.round(wasWidth)}) Forward${wide ? '' : ' and Reload'} and the key are in More (bar has: ${JSON.stringify(inBar)})`, inBar.forward === 0 && inBar.key === 0 && (wide || inBar.reload === 0));
+		check(`${width}: in the narrowest panel (${Math.round(narrow)} px, was ${Math.round(wasWidth)}) Forward${wide ? '' : ' and Reload'} are in More, and the bar never has a key (bar has: ${JSON.stringify(inBar)})`, inBar.forward === 0 && inBar.key === 0 && (wide || inBar.reload === 0));
 		check(`${width}: the address box keeps at least 104 px (${Math.round(addr)})`, addr >= 103.5);
 		const cn = await controls();
 
@@ -294,7 +294,7 @@ try {
 		await page.waitForTimeout(600);
 		await panel.getByTestId('live-more').click();
 		await panel.getByTestId('live-more-menu').waitFor({ timeout: 5000 });
-		check(`${width}: More holds Forward and the sign-ins${wide ? '' : ' and Reload'}`, (await panel.getByTestId('live-more-forward').count()) === 1 && (await panel.getByTestId('live-more-signins').count()) === 1 && (wide || (await panel.getByTestId('live-more-reload').count()) === 1));
+		check(`${width}: More holds Forward${wide ? '' : ', Reload'} and the sign-ins`, (await panel.getByTestId('live-more-forward').count()) === 1 && (await panel.getByTestId('live-more-signins').count()) === 1 && (wide || (await panel.getByTestId('live-more-reload').count()) === 1));
 		await agrees(`${width}: narrowest panel, More open: the page sits exactly over the live area`);
 		await page.screenshot({ path: path.join(SHOTS, `top-bar-${width}-narrow.png`) });
 		await page.keyboard.press('Escape');

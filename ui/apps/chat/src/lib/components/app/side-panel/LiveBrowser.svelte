@@ -348,6 +348,9 @@
 	function toggleMore() {
 		tabsOpen = false;
 		moreOpen = !moreOpen;
+
+		// the sign-in count is a row of this menu: read it fresh when the menu opens
+		if (moreOpen) void countSignIns();
 	}
 
 	function toggleTabs() {
@@ -593,8 +596,7 @@
 			onstar={() => current && bookmarks.toggle(current)}
 			onsubmit={(value) => void go(value)}
 			ontabs={toggleTabs}
-			{signedIn}
-			tabCount={tabs.length}
+						tabCount={tabs.length}
 			{tabsOpen}
 		/>
 

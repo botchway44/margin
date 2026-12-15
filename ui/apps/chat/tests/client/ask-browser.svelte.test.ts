@@ -110,13 +110,11 @@ async function chooseTool(testid: string) {
 describe('the bar: two rows, one decision at a time', () => {
 	const TABS = { ...PAGE, tabs: [...PAGE.tabs, { tab: 2, title: 'Other page', url: 'https://example.test/other' }] };
 
-	it('wide: a tabs row with a pinned +, a controls row, the arrow button, the key with a count, and no Ask row or Signed-in sites text', async () => {
+	it('wide: a tabs row with a pinned +, a controls row that ends with the arrow button and More (no key icon), and no Ask row or Signed-in sites text', async () => {
 		await page.viewport(1280, 800);
 		answers.tabs = TABS;
 		answers.logins = { ok: true, sites: [{ cookies: 2, hosts: 1, newest: 0, site: 'a.test' }, { cookies: 1, hosts: 1, newest: 0, site: 'b.test' }] };
 		await open();
-		await until(() => byId('signins-count') !== null);
-
 		expect(byId('live-chrome')!.getAttribute('data-layout')).toBe('wide');
 		expect(byId('live-tabs')!.getAttribute('role')).toBe('tablist');
 		expect(byId('live-tabs')!.querySelectorAll('[role="tab"]')).toHaveLength(2);
@@ -125,8 +123,9 @@ describe('the bar: two rows, one decision at a time', () => {
 		expect(byId('live-actions')).toBeNull();
 		expect(byId('live-chrome')!.textContent).not.toMatch(/Signed-in sites/);
 		expect(byId('live-chrome')!.textContent?.trim()).not.toMatch(/(^|\s)Ask(\s|$)/);
-		expect(byId('signins-count')!.textContent?.trim()).toBe('2');
-		expect(byId('signins-link')!.getAttribute('aria-label')).toBe('Signed-in sites (2)');
+		expect(byId('signins-link')).toBeNull();
+		expect(byId('signins-count')).toBeNull();
+		expect([...document.querySelectorAll<HTMLElement>('[aria-label="Page tools"] [data-roving]')].map((e) => e.dataset.testid)).toEqual(['ask-browser', 'live-more']);
 		expect(byId('ask-browser')!.getAttribute('aria-label')).toBe('Ask about this page');
 		expect(byId('live-bookmark')!.closest('[data-testid="live-address-box"]')).not.toBeNull();
 	});
@@ -178,7 +177,7 @@ describe('the bar: two rows, one decision at a time', () => {
 		expect(byId('ask-browser')!.tabIndex).toBe(0);
 		byId('ask-browser')!.focus();
 		byId('ask-browser')!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' }));
-		expect(document.activeElement).toBe(byId('signins-link'));
+		expect(document.activeElement).toBe(byId('live-more'));
 	});
 
 	it('More holds Bookmarks and Downloads, one list at a time; Bookmarks opens its own list with a way back', async () => {
@@ -204,27 +203,32 @@ describe('the bar: two rows, one decision at a time', () => {
 		expect(document.activeElement).toBe(byId('live-more'));
 	});
 
-	it('a narrow panel puts Forward, then the key, into More; the key shows its count in the bar while it fits and in More after', async () => {
+	it('a narrow panel puts Forward into More; the sign-ins row is in More at every width, with the live count', async () => {
 		await page.viewport(1280, 800);
 		answers.logins = { ok: true, sites: [{ cookies: 2, hosts: 1, newest: 0, site: 'a.test' }, { cookies: 1, hosts: 1, newest: 0, site: 'b.test' }] };
 		await open();
-		await until(() => byId('signins-count') !== null);
 
 		const chrome = byId('live-chrome')!;
 
+		// wide panel: Forward is in the bar, the sign-ins are in More, last
+		expect(byId('live-forward')).not.toBeNull();
+		byId('live-more')!.click();
+		await until(() => byId('live-more-signins')?.textContent?.trim() === 'Signed-in sites (2)');
+
+		const rows = [...byId('live-more-menu')!.querySelectorAll('[role="menuitem"]')].map((r) => r.getAttribute('data-testid'));
+
+		expect(rows).toEqual(['live-more-bookmarks', 'live-more-downloads', 'live-more-signins']);
+		byId('live-more')!.click();
+		await until(() => byId('live-more-menu') === null);
+
 		chrome.style.width = '400px';
 		await until(() => byId('live-forward') === null);
-		expect(byId('signins-link')).not.toBeNull();
-		expect(byId('signins-count')!.textContent?.trim()).toBe('2');
 		byId('live-more')!.click();
 		await until(() => byId('live-more-forward') !== null);
-		expect(byId('live-more-signins')).toBeNull();
-		byId('live-more')!.click();
-		chrome.style.width = '340px';
-		await until(() => byId('signins-link') === null);
-		byId('live-more')!.click();
-		await until(() => byId('live-more-signins') !== null);
-		expect(byId('live-more-signins')!.textContent?.trim()).toBe('Signed-in sites (2)');
+
+		const narrow = [...byId('live-more-menu')!.querySelectorAll('[role="menuitem"]')].map((r) => r.getAttribute('data-testid'));
+
+		expect(narrow).toEqual(['live-more-forward', 'live-more-bookmarks', 'live-more-downloads', 'live-more-signins']);
 	});
 
 	it('under 1024 px: one row of 44 px buttons, and the tabs are one button with their count that opens a list', async () => {
