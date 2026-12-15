@@ -2,13 +2,17 @@
 // clean, the first message of a new chat takes its panel along, the width is one for all, and the two old global keys are removed.
 import { NEW_CHAT_DRAFT_KEY } from '#lib/constants/chat-form.constants.ts';
 import type { ScheduledRunRef } from '#lib/types/database.d.ts';
-import { appStorage } from '#lib/services/app-storage.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Store = (typeof import('#lib/stores/side-panel.svelte.ts'))['sidePanel'];
+type Storage = (typeof import('#lib/services/app-storage.ts'))['appStorage'];
+
+// the store and the settings it reads are loaded again for each test (the store reads its records when it is made)
+let appStorage: Storage;
 
 async function fresh(seed?: Record<string, string>): Promise<Store> {
 	vi.resetModules();
+	appStorage = (await import('#lib/services/app-storage.ts')).appStorage;
 	appStorage.resetForTests();
 
 	for (const [k, v] of Object.entries(seed ?? {})) appStorage.setItem(k, v);
@@ -73,10 +77,8 @@ describe('the side panel is per chat', () => {
 		const first = await fresh();
 
 		first.showingChat('A');
-		first.openDoc(picture('A'));
 		first.show('files', '/work/a.pdf');
 		first.setPage(3);
-		first.openDoc(picture('A'));
 
 		const saved = appStorage.getItem('Margin.panelByChat') ?? '';
 		const second = await fresh({ 'Margin.panelByChat': saved });

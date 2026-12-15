@@ -67,7 +67,7 @@ class SidePanelStore {
 
 	width = $state(Math.max(SIDE_PANEL_MIN, Number(appStorage.getItem(WIDTH_KEY)) || 440));
 	/** the tab to go back to when the run chat is left */
-	private beforeRuns: SidePanelTab = 'files';
+	private beforeRuns: PanelTab = 'files';
 	/** the window's width, kept as state so the limits below follow a resized window (a plain window.innerWidth read is not tracked) */
 	private viewport = $state(typeof window === 'undefined' ? 1440 : window.innerWidth);
 

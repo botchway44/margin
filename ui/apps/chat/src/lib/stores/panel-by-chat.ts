@@ -38,7 +38,7 @@ function asTab(value: string): PanelTab {
 }
 
 function readEntry(item: object | null): [string, ChatPanel] | null {
-	if (!item || !('key' in item) || typeof item.key !== 'string' || item.key === '' || item.key === NEW_CHAT_DRAFT_KEY) return null;
+	if (!item || typeof item !== 'object' || !('key' in item) || typeof item.key !== 'string' || item.key === '' || item.key === NEW_CHAT_DRAFT_KEY) return null;
 
 	const file = 'file' in item && typeof item.file === 'string' ? item.file : null;
 
