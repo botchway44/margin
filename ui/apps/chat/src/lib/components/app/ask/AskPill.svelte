@@ -54,9 +54,13 @@
 		float?: 'fixed' | 'sticky' | 'strip';
 		/** not shown (kept in place), while a picture of what is under it is taken */
 		hidden?: boolean;
+		/** the live page has a picked block waiting for its comment: the bin can drop it (a still has marks instead) */
+		pending?: boolean;
+		/** the bin with a picked block and no marks: drop the block */
+		ondrop?: () => void;
 	}
 
-	let { area = true, draw = true, float = 'sticky', hidden = false, donetestid = 'ask-done', ink, onadd, ondone, ontool, onwhole, ready, selectHint = 'Look at it and scroll as usual', wholeLabel }: Props = $props();
+	let { area = true, draw = true, float = 'sticky', hidden = false, donetestid = 'ask-done', ink, onadd, ondone, ondrop, ontool, onwhole, pending = false, ready, selectHint = 'Look at it and scroll as usual', wholeLabel }: Props = $props();
 
 	type Menu = 'more' | 'shape' | 'style';
 	type Tier = 'full' | 'small' | 'tiny';
@@ -132,10 +136,13 @@
 
 	/** the bin takes the picked mark, or all of them; one Undo brings them back */
 	function bin() {
+		menu = null;
+
+		// a picked block on the live page, no marks: the bin drops the block
+		if (!hasMarks && pending && ondrop) return ondrop();
+
 		const had = ink.selected !== null;
 		const gone = ink.remove();
-
-		menu = null;
 
 		if (gone === 0) return;
 
@@ -366,7 +373,7 @@
 
 							<button class={ROW} data-testid="ask-undo" role="menuitem" disabled={!ink.canUndo} onclick={() => ink.undo()} type="button"><ArrowUUpLeftIcon aria-hidden="true" size={18} />Undo<span class="ml-auto text-(--ask-pill-muted)">⌘Z</span></button>
 							<button class={ROW} data-testid="ask-redo" role="menuitem" disabled={!ink.canRedo} onclick={() => ink.redo()} type="button"><ArrowUUpRightIcon aria-hidden="true" size={18} />Redo<span class="ml-auto text-(--ask-pill-muted)">⇧⌘Z</span></button>
-							<button class={ROW} data-testid="ask-bin" role="menuitem" disabled={!hasMarks} onclick={bin} type="button"><TrashIcon aria-hidden="true" size={18} />{ink.selected ? 'Delete the picked mark' : 'Clear all marks'}</button>
+							<button class={ROW} data-testid="ask-bin" role="menuitem" disabled={!hasMarks && !pending} onclick={bin} type="button"><TrashIcon aria-hidden="true" size={18} />{ink.selected ? 'Delete the picked mark' : !hasMarks && pending ? 'Drop the picked block' : 'Clear all marks'}</button>
 						</div>
 					{/if}
 				</span>

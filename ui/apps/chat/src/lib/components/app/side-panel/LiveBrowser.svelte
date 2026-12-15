@@ -5,45 +5,37 @@
 	 * use the same tab. The page follows this area as the panel is resized; it goes back to its window when the panel
 	 * closes or switches tabs.
 	 */
-	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import AskBrowserFrozen from '#lib/components/app/ask/AskBrowserFrozen.svelte';
-	import AskBrowserMenu, { type AskBrowserChoice } from '#lib/components/app/ask/AskBrowserMenu.svelte';
 	import AskPickBar from '#lib/components/app/ask/AskPickBar.svelte';
-	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
+	import AskPill from '#lib/components/app/ask/AskPill.svelte';
+	import BrowserBar from '#lib/components/app/side-panel/browser/BrowserBar.svelte';
+	import BrowserMoreMenu from '#lib/components/app/side-panel/browser/BrowserMoreMenu.svelte';
+	import BrowserTabList from '#lib/components/app/side-panel/browser/BrowserTabList.svelte';
+	import BrowserTabsRow, { type BrowserTab } from '#lib/components/app/side-panel/browser/BrowserTabsRow.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
 	import { appStorage } from '#lib/services/app-storage.ts';
 	import { currentAskKey } from '#lib/services/ask.service.ts';
-	import { askSelectedWords } from '#lib/services/ask-browser.service.ts';
 	import { addWholePage, commitPick } from '#lib/services/ask-pick.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { conversationsStore } from '#lib/stores/index.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { type CapturedPage,readCapture } from '#lib/utils/annotate/browser-surface.ts';
+	import type { InkTool } from '#lib/utils/ask/ink.svelte.ts';
 	import { AskInk } from '#lib/utils/ask/ink.svelte.ts';
 	import { PICK_COVERED_TEXT, PICK_ENDED_TEXT, PICK_PARTIAL_TEXT, PICK_REFUSAL_TEXT, readPickEvent } from '#lib/utils/ask/pick.ts';
 	import { WEB_REFUSAL_TEXT } from '#lib/utils/ask/web.ts';
-	import { parseLogins, signedInSitesLabel } from '#lib/utils/browser-logins.ts';
+	import { chromeLayout } from '#lib/utils/browser-chrome-layout.ts';
+	import { parseLogins } from '#lib/utils/browser-logins.ts';
 	import { DividerFreeze, type FreezeShot, readFreezeShot } from '#lib/utils/divider-freeze.ts';
+	import { memoryLinks } from '#lib/utils/memory-page.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
-	import ArrowClockwiseIcon from 'phosphor-svelte/lib/ArrowClockwiseIcon';
-	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
-	import ArrowRightIcon from 'phosphor-svelte/lib/ArrowRightIcon';
-	import ChatCircleTextIcon from 'phosphor-svelte/lib/ChatCircleTextIcon';
-	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
-	import KeyIcon from 'phosphor-svelte/lib/KeyIcon';
 	import LockKeyIcon from 'phosphor-svelte/lib/LockKeyIcon';
-	import StarIcon from 'phosphor-svelte/lib/StarIcon';
-	import XIcon from 'phosphor-svelte/lib/XIcon';
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
-	interface Tab {
-		tab: number;
-		url: string;
-		title: string;
-	}
+	type Tab = BrowserTab;
 
 	interface Bookmark {
 		title: string;
@@ -54,9 +46,20 @@
 	const bridge = typeof window !== 'undefined' ? window.desktop?.browser : undefined;
 
 	let area: HTMLDivElement | undefined = $state();
-	/** everything above the page (address row, Ask row, tabs, notes, the Ask menu): when its height changes the page moves with it */
+	/** everything above the page (the tabs row, the controls row, an open menu, notes): when its height changes the page moves with it */
 	let chrome: HTMLDivElement | undefined = $state();
-	let tabStrip: HTMLDivElement | undefined = $state();
+	/** the panel's width as measured on the bar: what fits in it, and what moves into More */
+	let panelWidth = $state(0);
+	/** under 1024 px: one 44 px row, and the tabs fold into one button */
+	let compact = $state(false);
+	const layout = $derived(chromeLayout(panelWidth, compact));
+	let moreOpen = $state(false);
+	let tabsOpen = $state(false);
+	let addressInput = $state<HTMLInputElement | null>(null);
+	let moreButton = $state<HTMLElement | null>(null);
+	let tabsButton = $state<HTMLElement | null>(null);
+	/** the ask toolbar is open (the arrow button is pressed) */
+	let askOn = $state(false);
 	let tabs = $state<Tab[]>([]);
 	let active = $state<number | null>(null);
 	let canBack = $state(false);
@@ -67,14 +70,14 @@
 	/** Ask could not start because of what the page is (a password box): a calm line, not an error */
 	let markNotice = $state('');
 	let marking = $state(false);
-	let askOpen = $state(false);
 	/** why an Ask was not made, in one sentence (the page moved): beside the lock line, not a toast that goes away */
 	let askNote = $state('');
 	/** the page frozen into a picture (An area of the page, This whole page): the live view is hidden in place under it */
 	/** the marks on the frozen page, kept here so an Undo after Done (or after leaving the tab) can bring the page and its marks back */
 	const ink = new AskInk();
-	let frozen = $state<{ picture: Extract<CapturedPage, { kind: 'picture' }>; tab: number; startOn: 'area' | 'select' } | null>(null);
+	let frozen = $state<{ picture: Extract<CapturedPage, { kind: 'picture' }>; tab: number; startOn: InkTool; full: boolean } | null>(null);
 	let askButton = $state<HTMLElement | null>(null);
+	let askStrip = $state<HTMLElement | null>(null);
 	/** Pick sections: the layer is on the live page; `pending` is a pick waiting for its comment, `editing` a card whose comment a bubble opened */
 	let picking = $state(false);
 	let pending = $state<{ id: string; label: string; preview: string } | null>(null);
@@ -112,7 +115,6 @@
 		try {
 			// the chat this panel belongs to: a download from the person's own tab here is that chat's (desktop/browser/downloads.js)
 			const now = conversationsStore.activeConversation?.id ?? null;
-
 			// an undock says which chat's page it takes back: the chat this panel last placed a page for, not the chat on screen when it is sent (the panel of the chat just left
 			// is closed after the switch): the desktop app ignores one that is not the open chat's
 			const chat = action === 'undock' && dockedChat !== undefined ? dockedChat : now;
@@ -207,8 +209,8 @@
 
 	const LOCKED_TEXT = 'This page has a password box, so nothing was taken from it: no picture and no words.';
 
-	/** Ask > An area of the page / This whole page: freeze the page into a picture (the desktop app refuses on a page with a password box) and hide the live view in place. */
-	async function freeze(fullPage: boolean, keepMarks = false) {
+	/** The toolbar's Area, Pen, shapes and Text: freeze the page into a picture (the desktop app refuses on a page with a password box) and hide the live view in place. */
+	async function freeze(fullPage: boolean, keepMarks = false, tool: InkTool = fullPage ? 'select' : 'area') {
 		const tab = active;
 
 		if (tab === null || marking) return;
@@ -235,7 +237,7 @@
 
 			if (!keepMarks) ink.reset();
 
-			frozen = { picture, startOn: fullPage ? 'select' : 'area', tab };
+			frozen = { full: fullPage, picture, startOn: tool, tab };
 		} finally {
 			marking = false;
 		}
@@ -271,7 +273,7 @@
 					return;
 				}
 
-				await freeze(was.startOn === 'select', true);
+				await freeze(was.full, true, was.startOn);
 
 				if (!frozen) return;
 
@@ -283,21 +285,15 @@
 			});
 		} else ink.discard();
 
+		// the toolbar is the live page's again: Select in hand
+		ink.tool = 'select';
 		frozen = null;
-		void call('markupRelease').then(() => place(true));
-	}
+		// Done with the toolbar still open: the live page is back and Select is in hand again
+		void call('markupRelease').then(async () => {
+			await place(true);
 
-	/** Ask > Selected words: what is selected on the live page, through the one path the right-click item and the key use. */
-	async function askWords() {
-		markNotice = '';
-		askNote = '';
-		note = '';
-
-		const outcome = await askSelectedWords({ run: call });
-
-		if (outcome === 'password') markNotice = LOCKED_TEXT;
-
-		if (outcome === 'changed') askNote = WEB_REFUSAL_TEXT.changed;
+			if (how === 'done' && askOn && !picking && !frozen) await askTool('select');
+		});
 	}
 
 	/** Pick sections: the layer goes on the page (never on a password page); events come back one at a time from the desktop app. */
@@ -323,8 +319,12 @@
 		void pickLoop();
 	}
 
-	function endPicking(line = '') {
+	function endPicking(line = '', keepToolbar = false) {
 		picking = false;
+
+		// the page's own Escape, a password page, a moved page: picking is over, so the toolbar goes too (Select would be in hand with nothing to select)
+		if (!keepToolbar) askOn = false;
+
 		pending = null;
 		commenting = null;
 		typed = '';
@@ -332,10 +332,10 @@
 		if (line) askNote = line;
 	}
 
-	async function stopPicking() {
+	async function stopPicking(keepToolbar = false) {
 		if (!picking) return;
 
-		endPicking();
+		endPicking('', keepToolbar);
 		await call('pickStop');
 		void place(true);
 	}
@@ -437,19 +437,48 @@
 
 	let pickTab: number | null = null;
 
-	function choose(choice: AskBrowserChoice) {
-		askOpen = false;
-		askButton?.focus();
+	/** The arrow button: the toolbar opens with Select in hand (pick mode on the live page), or closes and ends picking. */
+	async function toggleAsk() {
+		if (askOn) return void closeAsk();
 
-		if (choice === 'pick') {
-			pickTab = active;
-			void startPicking();
-		} else if (choice === 'page') void askWholePage();
-		else if (choice === 'words') void askWords();
-		else void freeze(false);
+		closeMenus();
+		askOn = true;
+		pickTab = active;
+		await startPicking();
+		await tick();
+		askStrip?.querySelector<HTMLElement>('[data-testid="ask-tool-select"]')?.focus();
 	}
 
-	/** Ask > This whole page: the page's visible words as a text card, never a picture. */
+	/** The toolbar's X, or Escape: picking ends, and the focus goes back to the arrow button. */
+	async function closeAsk() {
+		askOn = false;
+		await stopPicking(true);
+		askButton?.focus();
+	}
+
+	/** The toolbar's tools: Select picks on the live page; Area, Pen, shapes and Text freeze the page into a picture and go on there. */
+	async function askTool(tool: InkTool) {
+		if (tool === 'select') {
+			if (!picking) {
+				pickTab = active;
+				await startPicking();
+			}
+
+			return;
+		}
+
+		await stopPicking(true);
+		await freeze(false, false, tool);
+	}
+
+	function askKeydown(event: KeyboardEvent) {
+		if (event.key !== 'Escape') return;
+
+		event.preventDefault();
+		void closeAsk();
+	}
+
+	/** Add to chat with nothing picked: the page's visible words as a text card, never a picture. */
 	async function askWholePage() {
 		markNotice = '';
 		askNote = '';
@@ -463,8 +492,46 @@
 	}
 
 	const current = $derived(tabs.find((t) => t.tab === active));
-	const canAsk = $derived(Boolean(current?.url) && current?.url !== 'about:blank' && !marking && frozen === null && !picking);
+	/** a page is open that can be asked about (not a blank tab, not mid-capture, not frozen) */
+	const askReady = $derived(Boolean(current?.url) && current?.url !== 'about:blank' && !marking && frozen === null);
 	const isBookmarked = $derived(current ? bookmarks.some((b) => b.url === current.url) : false);
+
+	function toggleBookmark() {
+		if (!current) return;
+
+		const url = current.url;
+
+		saveBookmarks(isBookmarked ? bookmarks.filter((b) => b.url !== url) : [...bookmarks, { title: current.title || url, url }]);
+	}
+
+	function closeMenus() {
+		moreOpen = false;
+		tabsOpen = false;
+	}
+
+	function toggleMore() {
+		tabsOpen = false;
+		moreOpen = !moreOpen;
+	}
+
+	function toggleTabs() {
+		moreOpen = false;
+		tabsOpen = !tabsOpen;
+	}
+
+	/** The +: a blank tab opens and the address box is ready to type in. */
+	async function newTab() {
+		closeMenus();
+		await call('open', { url: 'about:blank' });
+		await refresh();
+		void place(true);
+		await tick();
+		addressInput?.focus();
+		addressInput?.select();
+	}
+
+	const showTab = (tab: number) => call('show-tab', { tab }).then(refresh);
+	const closeTab = (tab: number) => call('close', { tab }).then(refresh);
 
 	/** Any dialog or error box open in the chat page: the live page (a native layer above everything) steps aside. */
 	let overlayOpen = false;
@@ -513,11 +580,20 @@
 		if (area) resizes.observe(area);
 	});
 
-	// the active tab is always in view in the one-row strip
+	// under 1024 px the bar is one 44 px row (the same breakpoint as the 44 px buttons)
 	$effect(() => {
-		void active;
-		void tabs.length;
-		tabStrip?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		const query = window.matchMedia('(max-width: 1023.98px)');
+		const set = () => (compact = query.matches);
+
+		set();
+		query.addEventListener('change', set);
+
+		return () => query.removeEventListener('change', set);
+	});
+
+	// the tab list belongs to the compact bar: it closes when the bar grows back to two rows
+	$effect(() => {
+		if (!layout.compact) tabsOpen = false;
 	});
 
 	// the panel's width changes by dragging: follow it; a dialog over the window: step aside until it closes
@@ -653,77 +729,79 @@
 </script>
 
 <div class="flex h-full min-h-0 flex-col" data-testid="live-browser">
-	<div bind:this={chrome} class="space-y-1.5 border-b border-border px-2 py-1.5" data-testid="live-chrome">
-		<div class="flex items-center gap-1">
-			<Button aria-label="Back" disabled={!canBack} onclick={() => call('nav', { to: 'back' }).then(refresh)} size="sm" variant="ghost"><ArrowLeftIcon size={16} /></Button>
-
-			<Button aria-label="Forward" disabled={!canForward} onclick={() => call('nav', { to: 'forward' }).then(refresh)} size="sm" variant="ghost"><ArrowRightIcon size={16} /></Button>
-
-			<Button aria-label="Reload" onclick={() => call('nav', { to: 'reload' })} size="sm" variant="ghost"><ArrowClockwiseIcon size={16} /></Button>
-
-			<form class="min-w-0 flex-1" onsubmit={(event) => { event.preventDefault(); void go(address); }}>
-				<label class="flex items-center gap-2 rounded-lg bg-muted px-2.5 py-1.5">
-					<GlobeIcon class="shrink-0 text-muted-foreground" size={14} />
-
-					<input bind:value={address} class="min-w-0 flex-1 border-0 bg-transparent p-0 text-body-sm shadow-none ring-0 outline-none focus:ring-0" data-testid="live-address" onblur={() => (editing = false)} onfocus={() => (editing = true)} placeholder="Search or type an address" />
-				</label>
-			</form>
-
-			<Button aria-label={isBookmarked ? 'Remove the bookmark' : 'Bookmark this page'} disabled={!current} onclick={() => current && (isBookmarked ? saveBookmarks(bookmarks.filter((b) => b.url !== current.url)) : saveBookmarks([...bookmarks, { title: current.title || current.url, url: current.url }]))} size="sm" variant="ghost">
-				<StarIcon size={16} weight={isBookmarked ? 'fill' : 'regular'} />
-			</Button>
-		</div>
-
-		<div class="flex items-center gap-1" data-testid="live-actions">
-			<Button bind:ref={askButton} aria-expanded={askOpen} aria-haspopup="menu" class="max-lg:min-h-11" data-testid="ask-browser" disabled={!canAsk} onclick={() => (askOpen = !askOpen)} size="sm" variant={askOpen ? 'secondary' : 'ghost'}><ChatCircleTextIcon aria-hidden="true" size={16} />Ask</Button>
-
-			<span class="min-w-0 flex-1"></span>
-
-			<a aria-label={signedInSitesLabel(signedIn)} class="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-caption text-muted-foreground hover:bg-muted hover:text-foreground max-lg:min-h-11" data-testid="signins-link" href={resolve(ROUTES.SIGNINS)} onclick={(event) => { event.preventDefault(); void goto(resolve(ROUTES.SIGNINS)); }}>
-				<KeyIcon size={14} />
-
-				<span class="min-w-0 truncate">Signed-in sites</span>
-
-				{#if signedIn > 0}<CountBadge count={signedIn} data-testid="signins-count" label="{signedIn} signed-in sites" tone="quiet" />{/if}
-			</a>
-		</div>
-
-		{#if askOpen && canAsk}
-			<AskBrowserMenu onchoose={choose} onclose={() => { askOpen = false; askButton?.focus(); }} />
+	<div bind:clientWidth={panelWidth} bind:this={chrome} class="border-b border-border" data-layout={layout.compact ? 'compact' : 'wide'} data-testid="live-chrome">
+		{#if !layout.compact}
+			<BrowserTabsRow {active} onclose={(tab) => void closeTab(tab)} onnew={() => void newTab()} onselect={(tab) => void showTab(tab)} {tabs} />
 		{/if}
 
-		{#if tabs.length > 1 || bookmarks.length}
-			<div bind:this={tabStrip} class="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-testid="live-tabs">
-				{#each tabs as t (t.tab)}
-					<span class="flex max-w-44 shrink-0 items-center rounded-md text-caption {t.tab === active ? 'bg-muted text-foreground' : 'text-muted-foreground'}" data-active={t.tab === active}>
-						<button class="min-w-0 truncate py-0.5 pl-2 pr-1" onclick={() => call('show-tab', { tab: t.tab }).then(refresh)} title={t.url} type="button">{t.title || t.url || 'New tab'}</button>
+		<BrowserBar
+			bind:address
+			bind:addressInput
+			bind:askButton
+			bind:editing
+			bind:moreButton
+			bind:tabsButton
+			askDisabled={!askReady}
+			{askOn}
+			bookmarked={isBookmarked}
+			{canBack}
+			{canForward}
+			hasPage={Boolean(current)}
+			{layout}
+			{moreOpen}
+			onask={() => void toggleAsk()}
+			onback={() => void call('nav', { to: 'back' }).then(refresh)}
+			onforward={() => void call('nav', { to: 'forward' }).then(refresh)}
+			onmore={toggleMore}
+			onreload={() => void call('nav', { to: 'reload' })}
+			onstar={toggleBookmark}
+			onsubmit={(value) => void go(value)}
+			ontabs={toggleTabs}
+			{signedIn}
+			tabCount={tabs.length}
+			{tabsOpen}
+		/>
 
-						<button aria-label="Close the tab {t.title}" class="pr-1.5 hover:text-foreground" onclick={() => call('close', { tab: t.tab }).then(refresh)} type="button"><XIcon size={11} /></button>
-					</span>
-				{/each}
+		{#if tabsOpen && layout.compact}
+			<BrowserTabList {active} onclose={(tab) => void closeTab(tab)} ondismiss={() => { tabsOpen = false; tabsButton?.focus(); }} onnew={() => void newTab()} onselect={(tab) => { tabsOpen = false; tabsButton?.focus(); void showTab(tab); }} {tabs} />
+		{/if}
 
-				{#if tabs.length > 1 && bookmarks.length}<span class="mx-1 h-3 w-px shrink-0 bg-border"></span>{/if}
+		{#if moreOpen}
+			<BrowserMoreMenu
+				{bookmarks}
+				{canForward}
+				hasChat={Boolean(conversationsStore.activeConversation?.id)}
+				{layout}
+				onclose={() => { moreOpen = false; moreButton?.focus(); }}
+				ondownloads={() => { const id = conversationsStore.activeConversation?.id;
 
-				{#each bookmarks as b (b.url)}
-					<button class="max-w-36 shrink-0 truncate rounded-full bg-muted px-2 py-0.5 text-caption hover:text-foreground" data-testid="bookmark" onclick={() => go(b.url)} title={b.url} type="button">{b.title}</button>
-				{/each}
+ if (id) void goto(memoryLinks.files(id)); }}
+				onforward={() => void call('nav', { to: 'forward' }).then(refresh)}
+				onopen={(url) => void go(url)}
+				onremove={(url) => saveBookmarks(bookmarks.filter((b) => b.url !== url))}
+				onsignins={() => void goto(resolve(ROUTES.SIGNINS))}
+				{signedIn}
+			/>
+		{/if}
+
+		{#if note || askNote || markNotice}
+			<div class="space-y-1 px-3 pb-1.5">
+				{#if note}<p class="text-caption text-destructive">{note}</p>{/if}
+
+				{#if askNote}
+					<p class="text-caption text-muted-foreground" data-testid="ask-browser-note" role="status">{askNote}</p>
+				{/if}
+
+				{#if markNotice}
+					<p class="flex items-start gap-1.5 text-caption text-muted-foreground" data-testid="ask-password-notice" role="status"><LockKeyIcon class="mt-0.5 shrink-0" size={14} />{markNotice}</p>
+				{/if}
 			</div>
-		{/if}
-
-		{#if note}<p class="px-1 text-caption text-destructive">{note}</p>{/if}
-
-		{#if askNote}
-			<p class="px-1 text-caption text-muted-foreground" data-testid="ask-browser-note" role="status">{askNote}</p>
-		{/if}
-
-		{#if markNotice}
-			<p class="flex items-start gap-1.5 px-1 text-caption text-muted-foreground" data-testid="ask-password-notice" role="status"><LockKeyIcon class="mt-0.5 shrink-0" size={14} />{markNotice}</p>
 		{/if}
 	</div>
 	<!-- the live page is placed over this area by the desktop app -->
 	<div bind:this={area} class="relative min-h-0 flex-1" data-testid="live-area">
 		{#if tabs.length === 0}
-			<div class="flex h-full items-center justify-center p-6 text-center text-body-sm text-muted-foreground">Type an address above, or pick a bookmark. I can use this same page when you ask me to.</div>
+			<div class="flex h-full items-center justify-center p-6 text-center text-body-sm text-muted-foreground">Type an address above. I can use this same page when you ask me to.</div>
 		{/if}
 
 		{#if pic}
@@ -740,7 +818,14 @@
 		{/if}
 	</div>
 
+	{#if askOn && !frozen}
+		<!-- the toolbar (#770's pill) as a slim strip under the page: the page area shrinks by its height, so nothing covers the native page -->
+		<div bind:this={askStrip} data-testid="ask-live-strip" onkeydown={askKeydown} role="presentation">
+			<AskPill donetestid="ask-live-close" float="strip" {ink} onadd={() => void freeze(false, true, 'select')} ondone={() => void closeAsk()} ondrop={() => void cancelPick()} ontool={(tool) => void askTool(tool)} onwhole={() => void askWholePage()} pending={pending !== null} ready={askReady} selectHint="Point at paragraphs, headings, rows on the page" wholeLabel="Ask about this whole page" />
+		</div>
+	{/if}
+
 	{#if picking}
-		<AskPickBar label={pending?.label ?? (commenting ? `Card ${askStore.items(currentAskKey()).findIndex((i) => i.id === commenting) + 1}` : '')} mode={pending ? 'pending' : commenting ? 'editing' : 'idle'} oncancel={cancelPick} ondone={stopPicking} oninput={typeInBar} onsubmit={submitPick} preview={pending?.preview ?? ''} value={typed} />
+		<AskPickBar label={pending?.label ?? (commenting ? `Card ${askStore.items(currentAskKey()).findIndex((i) => i.id === commenting) + 1}` : '')} mode={pending ? 'pending' : commenting ? 'editing' : 'idle'} oncancel={cancelPick} ondone={closeAsk} oninput={typeInBar} onsubmit={submitPick} preview={pending?.preview ?? ''} value={typed} />
 	{/if}
 </div>
