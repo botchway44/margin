@@ -15,7 +15,7 @@ const { spawn } = require('node:child_process');
 const logins = require('./logins');
 const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText, siteOf } = require('./host-guard');
 const { chatFor, createDownloads } = require('./downloads');
-const { MAX_DIALOGS, answerDialogs, attachFile, endDialogGuard, parseKey, privateCopy, sendKey, sweepCopies, waitMs } = require('./control');
+const { MAX_DIALOGS, answerDialogs, attachFile, endDialogGuard, guarded: withDialogGuard, parseKey, privateCopy, sendKey, sweepCopies, waitMs } = require('./control');
 const { createAsk, createAskScript, createPickScript, pictureCssSize, tabIdentity, wholePageClip } = require('./ask');
 const dns = require('node:dns').promises;
 const fs = require('node:fs');
@@ -910,8 +910,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	}
 
 	const TAB_ACTIONS = new Set(['snapshot', 'screenshot', 'click', 'type', 'select', 'press', 'scroll', 'back', 'eval', 'close', 'show', 'goto', 'forward', 'reload', 'wait', 'find', 'hover', 'upload']);
-	// the calls during which a page may open a pop-up dialog (alert, confirm, prompt, leave-this-page): answered so the page does not hang
-	const DIALOG_ACTIONS = new Set(['click', 'type', 'press', 'eval', 'back', 'forward', 'reload', 'wait']);
+	// EVERY tab action runs under the dialog guard except `close` (the tab is going away, and closing it ends the guard): hover, scroll, select, upload, find, snapshot and the rest can all
+	// make a page open a dialog (a mouseover, a scroll or change handler, a timer), and a dialog nobody answers blocks the page and waits on the person's screen for an OK
+	const UNGUARDED_ACTIONS = new Set(['close']);
 	// A dialog can open a moment after the call that caused it has answered (a slow page, a timer). The listener stays on this long after each call, still dismissing, and the
 	// dialog is told in the NEXT answer for that tab (`late`). After that the debugger is let go: a dialog the page opens much later is the person's own.
 	const lingerEnv = process.env.LLAMA_BROWSER_DIALOG_LINGER_MS;
@@ -1280,26 +1281,14 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 			const step = { check, stayed, afterAct };
 
-			if (!DIALOG_ACTIONS.has(action)) {
+			if (UNGUARDED_ACTIONS.has(action)) {
 				const result = await tabStep(action, wc, args, step);
 				const told = lateDialogs(Number(args.tab));
 
 				return told.length ? { ...result, dialogs: told } : result;
 			}
-			const answering = await dialogsFor(wc, Number(args.tab), args.dialog === 'accept' ? 'accept' : 'dismiss');
-			const earlier = lateDialogs(Number(args.tab)); // dialogs that opened after an earlier call had answered: told now
-			let reply;
-			let seen = [];
-
-			try {
-				reply = await tabStep(action, wc, args, step);
-			} finally {
-				seen = answering.stop();
-			}
-			const all = [...earlier, ...seen];
-			const note = answering.failed ? { dialogsNotWatched: true } : {};
-
-			return all.length || answering.failed ? { ...reply, ...note, ...(all.length ? { dialogs: all } : {}) } : reply;
+			// the dialogs the page opens during the call are answered and told (control.js guarded); the ones that opened after an earlier call are told now
+			return await withDialogGuard(wc, { answer: args.dialog === 'accept' ? 'accept' : 'dismiss', earlier: () => lateDialogs(Number(args.tab)), open: (answer) => dialogsFor(wc, Number(args.tab), answer) }, () => tabStep(action, wc, args, step));
 		} catch (error) {
 			return { ok: false, error: String(error.message || error).split('\n')[0].slice(0, 300) };
 		}

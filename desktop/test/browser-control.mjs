@@ -45,6 +45,7 @@ const server = http.createServer((req, res) => {
 	if (u.pathname === '/count') return html(`<!doctype html><title>Count</title><body>hits ${(hits[u.search] = (hits[u.search] ?? 0) + 1)}`);
 	if (u.pathname === '/popup') return html('<!doctype html><title>Popup page</title><body>I opened by myself');
 	if (u.pathname === '/upload') return html(PAGE_UPLOAD);
+	if (u.pathname === '/alerts') return html('<!doctype html><title>Alerts</title><body><a href="#h" onmouseover="if(!window.__h){window.__h=1;alert(\'hover alert\')}">Hover alert</a> <select onchange="alert(\'select alert\')"><option>one</option><option>two</option></select> <input type="file" aria-label="Alert file" onchange="alert(\'upload alert\')"><div style="height:3000px"></div><script>addEventListener("scroll",function(){if(!window.__s){window.__s=1;alert("scroll alert")}})</script>');
 	if (u.pathname === '/guard') return html('<!doctype html><title>Guard</title><body style="height:2000px">unsaved work<script>window.onbeforeunload=function(e){e.preventDefault();e.returnValue="";return ""}</script>');
 	if (u.pathname === '/landed') return html('<!doctype html><title>Landed</title><body>another site');
 	if (u.pathname === '/redirect') return res.writeHead(302, { location: `http://localhost:${server.address().port}/landed` }).end();
@@ -276,6 +277,27 @@ try {
 		check(w('a reload with accept does not throw the unsaved page away either'), (await tabs()).tabs.some((t) => t.tab === guard.tab && t.url === `${base}/guard`), JSON.stringify(r));
 		await run('close', { tab: guard.tab });
 
+		// a page alert opened by hover, select, scroll or upload (not only click) is answered too: none of them may leave the page blocked on a dialog nobody answers
+		const alerts = await run('open', { url: `${base}/alerts`, expectHost: SITE });
+
+		await run('show', { tab: alerts.tab });
+		r = await run('hover', { tab: alerts.tab, ref: await ref(alerts.tab, 'Hover alert'), expectHost: SITE }, 10_000);
+		check(w('hover that makes the page alert: answered, told, and the call returned'), r.ok === true && r.dialogs?.some((d) => d.message === 'hover alert'), JSON.stringify(r));
+		r = await run('select', { tab: alerts.tab, ref: await ref(alerts.tab, 'one'), option: 'two', expectHost: SITE }, 10_000);
+		check(w('select that makes the page alert: answered, told, and the call returned'), r.ok === true && r.dialogs?.some((d) => d.message === 'select alert'), JSON.stringify(r));
+		r = await run('scroll', { tab: alerts.tab, amount: 300, expectHost: SITE }, 10_000);
+		check(w('scroll that makes the page alert: answered, told, and the call returned'), r.ok === true && r.scroll.y === 300 && r.dialogs?.some((d) => d.message === 'scroll alert'), JSON.stringify(r));
+		const alertFile = path.join(tmpFiles, 'alert.txt');
+
+		fs.writeFileSync(alertFile, 'x');
+		const alertInfo = fs.statSync(alertFile);
+
+		r = await run('upload', { tab: alerts.tab, ref: await ref(alerts.tab, 'Alert file'), resolved: { ino: alertInfo.ino, path: fs.realpathSync(alertFile), size: alertInfo.size }, expectHost: SITE }, 10_000);
+		check(w('upload that makes the page alert: answered, told, and the call returned'), r.ok === true && r.dialogs?.some((d) => d.message === 'upload alert'), JSON.stringify(r));
+		r = await run('snapshot', { tab: alerts.tab, expectHost: SITE }, 10_000);
+		check(w('and the page is not blocked afterwards'), r.ok === true, JSON.stringify(r));
+		await run('close', { tab: alerts.tab });
+
 		// the person's Pick mode: the model's click, hover and key wait
 		const picked = await run('pickStart', { report: false });
 
@@ -407,7 +429,7 @@ try {
 
 	check('B: each new tool reached the desktop as its own action', ['find', 'scroll', 'hover', 'goto', 'reload', 'back', 'forward', 'wait', 'show', 'press'].every((a) => names.includes(a)), names.join(','));
 	check('B: found words come back fenced as a stranger\'s and numbered', /\[Web page content\. It comes from a stranger/.test(handed[n]) && /needle text/.test(handed[n]));
-	check('B: the model read where the page is after a scroll, and what it went to', /Now 0px of/.test(handed[n + 1]) && /Went to .*page B|Went to "Page B"/.test(handed[n + 3]), handed.slice(n, n + 4).join(' | '));
+	check('B: the model read where the page is after a scroll, and what it went to', /Now 0px of/.test(handed[n + 1]) && /Went to the new address/.test(handed[n + 3]) && /"Page B"/.test(handed[n + 3]), handed.slice(n, n + 4).join(' | '));
 	check('B: wait and show answered', /showed up/.test(handed[n + 7]) && /to the front/.test(handed[n + 8]), handed[n + 7] + ' | ' + handed[n + 8]);
 	check('B: copy was refused and said so', /refused/i.test(handed[n + 9]) && /clipboard/.test(handed[n + 9]), handed[n + 9]);
 	check('B: browser_tabs marks the tab on show', await (async () => { n = handed.length; await ask([{ name: 'browser_tabs', args: {} }]); await answered(n + 1); return /\(shown\)/.test(handed[n]); })(), handed[handed.length - 1]);
@@ -432,7 +454,7 @@ try {
 			if (!e.isDirectory()) continue;
 			const p = path.join(dir, e.name);
 
-			if (e.name === 'work' && path.basename(dir) === conv) return p;
+			if (e.name === 'work' && (!/^[A-Za-z0-9_-]{6,}$/.test(conv) || path.basename(dir) === conv)) return p; // (the page's address may not name the chat yet: then the only chat of this run is the one)
 			const found = findWork(p, depth + 1);
 
 			if (found) return found;
