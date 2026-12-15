@@ -1406,8 +1406,8 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		reload: () => active && tabs.get(active).view.webContents.reload(),
 		setPaused: (value) => {
 			paused = value === true;
-			cursorSync();
 			if (paused) for (const t of tabs.values()) if (!t.view.webContents.isDestroyed()) endDialogGuard(t.view.webContents); // from now on a dialog is the person's: it is not answered, and the model is not told of it
+			cursorSync();
 			push();
 		},
 		state
