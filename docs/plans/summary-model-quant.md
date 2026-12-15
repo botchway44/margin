@@ -2,6 +2,13 @@
 
 Status: plan only. No code, no downloads, no model runs.
 
+## Decisions (owner, 2026-12-14)
+- People who have Q3_K_S are OFFERED the upgrade on the Models page (a Get it button), never a silent download.
+- The 16 GB Get it memory gap is fixed in the same slice.
+- Q6_K and Q8_0 are left out (not the default, not an option).
+- The night download and comparison run waits for the owner's explicit go.
+- Q4_K_M from `unsloth/gemma-4-E4B-it-GGUF` stays the first candidate.
+
 ## Today
 - One catalog row, `summary`: `unsloth/gemma-4-E4B-it-GGUF` / `gemma-4-E4B-it-Q3_K_S.gguf`, 3,862,379,648 bytes, context 8192 (`store/src/chatstore/model_catalog.json:183-197`). Tests pin it: `store/tests/test_model_catalog_json.py:67-71`, `desktop/test/firstrun-choose.test.js:20`.
 - First run adds it only from 20 GB (`model_catalog.py:159-167`, twin in `desktop/firstrun/choose.js:82`). A 16 GB Mac with the 12B chat model never gets it at first run (7.2 + 3.9 + 2 GB > 55%), whatever the quant.
