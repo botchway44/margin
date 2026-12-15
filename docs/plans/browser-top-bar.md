@@ -2,6 +2,12 @@
 
 Owner, 2026-12-14, with a screenshot of a compact browser (a tabs row with + and window buttons, then one row with back/forward/reload, the address box, and icons for the pick tool, the panel toggle and a more menu): "make sure our top bar looks a bit structured like this so we have enough space in browser mode". The board says: do it after the Ask work is closed. Paths: `UI/` = `ui/apps/chat/src/lib/`.
 
+## Decisions (owner, 2026-12-14)
+- The tabs row is ALWAYS shown, so the page never jumps when a tab opens.
+- The panel's maximize and close stay in the panel header. There is no panel toggle in row 2.
+- Bookmarks go in the More menu.
+- Build AFTER S9b (C-343) merges.
+
 ## Today (`main`, 72fa6c46)
 - `UI/components/app/side-panel/LiveBrowser.svelte:638-704`: the chrome (`live-chrome`) stacks up to four rows: address row (`:639-657`), Ask row with the "Signed-in sites" link (`:659-671`), the in-flow Ask menu (`:673`), and the tab and bookmark strip (`:677-693`, shown only with 2+ tabs or a bookmark). Then the note lines (`:695-703`).
 - The page follows the chrome: `place()` measures `live-area` (`:131`), on every frame, on a ResizeObserver on `chrome` and `area` (`:501-505`), and on a 1 s heartbeat. `desktop/test/browser-bounds.mjs:165` already proves that a 64 px row added to the chrome moves the page.
