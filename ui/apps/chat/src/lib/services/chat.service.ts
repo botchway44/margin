@@ -74,6 +74,7 @@ import { repairTrailingAssistants } from '#lib/utils/request-shape.ts';
 import { RUN_JOB_BLOCK_START, scheduleConnectorsText } from '#lib/utils/schedule-tool.ts';
 import { streamIdentity } from '#lib/utils/stream-identity.ts';
 import { createWaitProbe } from '#lib/utils/wait-probe.ts';
+import { wellFormedJson } from '#lib/utils/well-formed-json.ts';
 
 /** How stored messages are shaped for the model a request goes to. */
 export interface ApiMessageConversionOptions {
@@ -1110,7 +1111,7 @@ export class ChatService {
 
 		try {
 			const response = await fetch(API_CHAT.COMPLETIONS, {
-				body: JSON.stringify(requestBody),
+				body: wellFormedJson(requestBody),
 				headers: getJsonHeaders(),
 				method: 'POST',
 				signal
@@ -1517,7 +1518,7 @@ export class ChatService {
 			}
 
 			const response = await fetch(API_CHAT.COMPLETIONS, {
-				body: JSON.stringify(requestBody),
+				body: wellFormedJson(requestBody),
 				headers,
 				method: 'POST',
 				signal
