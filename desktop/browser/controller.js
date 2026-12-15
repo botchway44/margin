@@ -949,6 +949,8 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			return afterAct(await where(wc));
 		}
 		if (action === 'hover') {
+			// a page that is not on show gets no pointer from Chromium (hover states do not change), so say so instead of pretending
+			if (Number(args.tab) !== active) return { ok: false, error: 'Hover works on the tab in front of the person only: call browser_show for this tab first.' };
 			const at = await script(wc, 'rect', args.ref);
 
 			if (!at) return gone(args.ref);

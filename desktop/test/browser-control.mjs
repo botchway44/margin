@@ -143,6 +143,9 @@ try {
 		check(w('scroll to an element brings it into view'), r.ok === true && r.scroll.y < 200, JSON.stringify(r));
 
 		// hover, double click, right click
+		r = await run('hover', { tab: t1, ref: 1, expectHost: SITE });
+		check(w('hover on a tab that is not in front says to show it first'), r.ok === false && /browser_show/.test(r.error ?? ''), JSON.stringify(r));
+		await run('show', { tab: t1 });
 		// (a pointer event sent to a tab that was only just shown can be lost, board C-366: a person would move again, so the spec tries up to three times)
 		for (let attempt = 0; attempt < 3 && (await evalIn(t1, "document.getElementById('out').textContent")) !== 'hover'; attempt++) {
 			await run('hover', { tab: t1, ref: await ref(t1, 'Hover me'), expectHost: SITE });
@@ -441,7 +444,7 @@ try {
 	await paused(false);
 } finally {
 	await session?.app.close().catch(() => {});
-	await rig.stop();
+	for (let i = 0; i < 5; i++) { try { await rig.stop(); break; } catch { await new Promise((q) => setTimeout(q, 1000)); } } // the store may still be writing for a moment
 	server.close();
 	fs.rmSync(tmpFiles, { recursive: true, force: true });
 }

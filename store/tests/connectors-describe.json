@@ -73,11 +73,14 @@
    "browser_scroll",
    "browser_select",
    "browser_snapshot",
-   "browser_type"
+   "browser_type",
+   "browser_upload"
   ],
   "tag": "signedIn",
   "noAllow": [],
-  "chatOnly": [],
+  "chatOnly": [
+   "browser_upload"
+  ],
   "approvesInResult": []
  },
  {

@@ -53,7 +53,7 @@ export function buildBrowserToolDefinitions(): OpenAIToolDefinition[] {
 			},
 			['tab']
 		),
-		tool('browser_hover', 'Move the pointer over an element from the latest snapshot without clicking (menus and tooltips that open on hover). Take a snapshot afterwards to see what appeared.', { ref: refProperty, tab: tabProperty }, ['tab', 'ref']),
+		tool('browser_hover', 'Move the pointer over an element from the latest snapshot without clicking (menus and tooltips that open on hover). Works on the tab in front of the person only: call browser_show first. Take a snapshot afterwards to see what appeared.', { ref: refProperty, tab: tabProperty }, ['tab', 'ref']),
 		tool(
 			'browser_type',
 			'Type into a text field from the latest snapshot. It replaces what is there. Set submit=true to press Enter afterwards (search boxes, one-field forms). Never type a password or a secret that the person did not give you in this chat.',
