@@ -6,7 +6,6 @@
 // Skips cleanly (exit 0, says so) off macOS or without swiftc. Local fake page only; no real site.
 import { electron } from './helpers/launch.mjs';
 import { UI_RE } from './helpers/stack.mjs';
-import { inApp } from './helpers/window.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -27,7 +26,7 @@ try {
 	console.log('skipped: swiftc is not available, so the windows cannot be counted');
 	process.exit(0);
 }
-const server = http.createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><title>Sheet</title><div id=o>none</div><button onclick="alert('click alert')">Alert</button> <a href="#h" onmouseover="if(!window.__h){window.__h=1;alert('hover alert')}">Hover me</a> <button onclick="document.getElementById('o').textContent=confirm('sure?')?'yes':'no'">Confirm</button> <select onchange="alert('select alert')"><option>one</option><option>two</option></select><div style="height:3000px"></div><script>addEventListener('scroll',function(){if(!window.__s){window.__s=1;alert('scroll alert')}})</script>`)).listen(0);
+const server = http.createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><title>Sheet</title><div id=o>none</div><button onclick="alert('click alert')">Alert</button> <a href="#h" onmouseover="if(!window.__h){window.__h=1;alert('hover alert')}">Hover me</a> <button onclick="document.getElementById('o').textContent=confirm('sure?')?'yes':'no'">Confirm</button> <button onclick="setTimeout(function(){alert('late alert')},1500)">Late</button> <select onchange="alert('select alert')"><option>one</option><option>two</option></select><div style="height:3000px"></div><script>addEventListener('scroll',function(){if(!window.__s){window.__s=1;alert('scroll alert')}})</script>`)).listen(0);
 await new Promise((r) => server.once('listening', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 const log = path.join(tmp, 'windows.log');
@@ -41,8 +40,8 @@ const windows = async () => {
 	return JSON.parse(lines[lines.length - 1]).windows;
 };
 const launched = [];
-const launch = async () => {
-	const app = await electron.launch({ args: [dir] });
+const launch = async (env = {}) => {
+	const app = await electron.launch({ args: [dir], env: { ...process.env, ...env } });
 
 	launched.push(app);
 	const page = await app.firstWindow();
@@ -87,18 +86,20 @@ try {
 	await app.process().kill('SIGKILL');
 
 	// 2. positive control: with nothing guarding the page, an alert DOES raise a sheet (the probe can see one)
-	const control = await launch();
+	// the linger is cut to 300 ms: the alert a click sets for 1.5 s later finds the shim DISARMED, so nothing answers it
+	const control = await launch({ LLAMA_BROWSER_DIALOG_LINGER_MS: '300' });
 	const runControl = runOn(control);
 	const tabControl = (await runControl('open', { url: `${base}/` })).tab;
+	const refControl = async (t) => Number((await runControl('snapshot', { tab: tabControl })).items.find((x) => x.includes(t)).match(/^\[(\d+)\]/)[1]);
 
 	await runControl('show', { tab: tabControl });
 	const before = await windows();
 
-	void inApp(control, "const wc = webContents.getAllWebContents().find((c) => c.getURL() === a[0]); if (wc) wc.executeJavaScript(\"setTimeout(function(){alert('nobody answers this')}, 100)\").catch(() => {}); return Boolean(wc);", `${base}/`);
-	await new Promise((r) => setTimeout(r, 1500));
+	await runControl('click', { tab: tabControl, ref: await refControl('Late') });
+	await new Promise((r) => setTimeout(r, 2800));
 	const during = await windows();
 
-	check(`POSITIVE CONTROL: an alert nobody answers raises the window count (${before} to ${during})`, during > before, `${before} to ${during}`);
+	check(`POSITIVE CONTROL: an alert that finds nobody guarding the page raises the window count (${before} to ${during})`, during > before, `${before} to ${during}`);
 	await control.process().kill('SIGKILL'); // the sheet goes with the app
 } catch (error) {
 	check(`no stuck call: ${error.message}`, false);

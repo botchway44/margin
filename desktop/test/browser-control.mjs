@@ -439,7 +439,8 @@ try {
 
 	check('B: each new tool reached the desktop as its own action', ['find', 'scroll', 'hover', 'goto', 'reload', 'back', 'forward', 'wait', 'show', 'press'].every((a) => names.includes(a)), names.join(','));
 	check('B: found words come back fenced as a stranger\'s and numbered', /\[Web page content\. It comes from a stranger/.test(handed[n]) && /needle text/.test(handed[n]));
-	check('B: the model read where the page is after a scroll, and what it went to', /Now 0px of/.test(handed[n + 1]) && /Went to the new address/.test(handed[n + 3]) && /"Page B"/.test(handed[n + 3]), handed.slice(n, n + 4).join(' | '));
+	// (the go reply is several lines: the title comes on its own line after the page-text note, so a `.` pattern would never reach it: [\s\S] does)
+	check('B: the model read where the page is after a scroll, and what it went to', /Now 0px of/.test(handed[n + 1]) && /Went to[\s\S]*"Page B"/.test(handed[n + 3]), handed.slice(n, n + 4).join(' | '));
 	check('B: wait and show answered', /showed up/.test(handed[n + 7]) && /to the front/.test(handed[n + 8]), handed[n + 7] + ' | ' + handed[n + 8]);
 	check('B: copy was refused and said so', /refused/i.test(handed[n + 9]) && /clipboard/.test(handed[n + 9]), handed[n + 9]);
 	check('B: browser_tabs marks the tab on show', await (async () => { n = handed.length; await ask([{ name: 'browser_tabs', args: {} }]); await answered(n + 1); return /\(shown\)/.test(handed[n]); })(), handed[handed.length - 1]);
