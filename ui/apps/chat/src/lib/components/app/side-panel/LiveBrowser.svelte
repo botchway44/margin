@@ -410,7 +410,8 @@
 
 		if (sidePanel.covered > 0 || stepped || menuAside) {
 			// a dialog, or the divider being dragged (after its picture was taken): the page (a native view above the whole chat page) steps aside, once
-			if (last !== '') {
+			// (with a menu open the undock is sent every time: a refused dock may have cleared `last` while the page still shows from an earlier one, and it must never stay over the menu)
+			if (last !== '' || menuAside) {
 				last = '';
 				void call('undock', { keepPick: true });
 			}
@@ -526,7 +527,10 @@
 	$effect(() => {
 		const key = pageKey();
 
-		untrack(() => divider.pageChanged(key));
+		untrack(() => {
+			divider.pageChanged(key);
+			still.pageChanged(key);
+		});
 	});
 
 	// the person went to another tab (the agent opened a page, or they picked one): a frozen picture of the old one goes away
@@ -539,6 +543,8 @@
 		void conversationsStore.activeConversation?.id;
 
 		untrack(() => {
+			// the three-dots menu belongs to the chat it was opened in (the strip's menus close in SidePanel)
+			moreOpen = false;
 			last = '';
 			void place(true);
 		});

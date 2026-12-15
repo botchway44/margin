@@ -1,7 +1,7 @@
 // A menu over the live page: the page becomes a still picture and steps aside at once; it is placed again, then the picture goes, when the menu closes (utils/menu-still.ts).
 import type { FreezeShot } from '#lib/utils/divider-freeze.ts';
 import { MenuStill } from '#lib/utils/menu-still.ts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const shot: FreezeShot = { height: 300, url: 'data:image/png;base64,AA==', width: 400 };
 
@@ -111,4 +111,83 @@ describe('the page under a menu', () => {
 		expect(r.shown()).toBeNull();
 		expect(r.still.isAside).toBe(false);
 	});
+
+	it('a picture of another page than the one on show when it arrives is not shown, and the blank area says why', async () => {
+		let at = 'tab1|a';
+		let release: (s: FreezeShot) => void = () => undefined;
+
+		const r = rig(() => new Promise<FreezeShot>((res) => (release = res)), () => at);
+		const opening = r.still.open();
+
+		at = 'tab2|b'; // no pageChanged call reached it: the arrival itself notices
+		release(shot);
+		await opening;
+
+		expect(r.shown()).toBeNull();
+		expect(r.failed()).toBe(true);
+	});
+
+	it('the page changing while the menu is open drops the still and says the page is hidden (another tab, another address, another chat)', async () => {
+		const r = rig(async () => shot);
+
+		await r.still.open();
+		r.still.pageChanged('tab1|a'); // the same page: nothing
+
+		expect(r.shown()).toEqual(shot);
+
+		r.still.pageChanged('tab2|b');
+
+		expect(r.shown()).toBeNull();
+		expect(r.failed()).toBe(true);
+	});
+
+	it('a picture still being taken when the page changed is never shown', async () => {
+		let release: (s: FreezeShot) => void = () => undefined;
+
+		const r = rig(() => new Promise<FreezeShot>((res) => (release = res)));
+		const opening = r.still.open();
+
+		r.still.pageChanged('tab2|b');
+		release(shot);
+		await opening;
+
+		expect(r.shown()).toBeNull();
+	});
+
+	it('pageChanged with no menu open does nothing', () => {
+		const r = rig(async () => shot);
+
+		r.still.pageChanged('other');
+
+		expect(r.log).toEqual([]);
+		expect(r.failed()).toBe(false);
+	});
 });
+
+describe('the wait for the picture leaves no timer behind', () => {
+	it('is cleared once the picture came, and on destroy', async () => {
+		vi.useFakeTimers();
+
+		try {
+			const r = rig(async () => shot);
+
+			await r.still.open();
+
+			expect(vi.getTimerCount()).toBe(0);
+
+			let release: (s: FreezeShot) => void = () => undefined;
+
+			const slow = rig(() => new Promise<FreezeShot>((res) => (release = res)));
+			const opening = slow.still.open();
+
+			expect(vi.getTimerCount()).toBe(1);
+			slow.still.destroy();
+			expect(vi.getTimerCount()).toBe(0);
+			release(shot);
+			await opening;
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+

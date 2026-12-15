@@ -824,6 +824,34 @@ describe('the panel strip\'s menus and the page', () => {
 		await until(() => byId('live-menu-hidden') === null);
 	});
 
+	it('the page changing under an open menu (another tab on show) drops the still and says the page is hidden', async () => {
+		await page.viewport(1280, 800);
+		answers.freezeFrame = { height: 300, ok: true, url: dataUrl(), width: 400 };
+		await open();
+		byId('live-more')!.click();
+		await until(() => byId('live-menu-still') !== null);
+		answers.tabs = { ...PAGE, active: 2, tabs: [{ tab: 2, title: 'Other', url: 'https://example.test/other' }] };
+		await panelBrowser.refresh();
+		await until(() => byId('live-menu-still') === null && byId('live-menu-hidden') !== null);
+		document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+		await until(() => byId('live-menu-hidden') === null);
+	});
+
+	it('a menu that opens when the earlier dock was refused still sends the page aside (the native page must never stay over a menu)', async () => {
+		await page.viewport(1280, 800);
+		answers.freezeFrame = { height: 300, ok: true, url: dataUrl(), width: 400 };
+		answers.dock = { error: 'refused', ok: false };
+		await open();
+		await new Promise((r) => setTimeout(r, 300));
+
+		const undocked = count('undock');
+
+		panelMenu.set('new');
+		await until(() => count('undock') > undocked);
+		panelMenu.set(null);
+		delete answers.dock;
+	});
+
 	it('one menu at a time: the three-dots menu closes when a strip menu opens, and a strip menu closes when it opens', async () => {
 		await page.viewport(1280, 800);
 		await open();

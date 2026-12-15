@@ -28,7 +28,10 @@ export interface MenuStillDeps {
 
 export class MenuStill {
 	private aside = false;
+	/** the page the picture (or the wait for it) is of */
+	private key = '';
 	private run = 0;
+	private timer: ReturnType<typeof setTimeout> | undefined;
 
 	get isAside(): boolean {
 		return this.aside;
@@ -56,6 +59,7 @@ export class MenuStill {
 
 	/** the panel went away: nothing is kept (the owner of the desktop app's rectangle places the page) */
 	destroy() {
+		clearTimeout(this.timer);
 		this.run++;
 		this.aside = false;
 		this.deps.show(null);
@@ -70,6 +74,8 @@ export class MenuStill {
 
 		const mine = ++this.run;
 		const key = this.deps.key();
+
+		this.key = key;
 		// the request is made first, so it reaches the desktop app before the step aside does
 		const asked = this.ask();
 
@@ -79,17 +85,40 @@ export class MenuStill {
 
 		const shot = await asked;
 
-		if (mine !== this.run || !this.aside || this.deps.key() !== key) return;
+		// closed meanwhile, or the page moved on (pageChanged has already said so)
+		if (mine !== this.run || !this.aside) return;
+
+		if (this.deps.key() !== key) {
+			// the picture is of another page than the one on show now: never shown, and the blank area says why
+			this.deps.show(null);
+			this.deps.onfailed(true);
+
+			return;
+		}
 
 		if (shot) this.deps.show(shot);
 		else this.deps.onfailed(true);
 	}
 
+	/** The page on show changed while a menu is open (the agent opened a page, another tab was picked, the page went to another address, another chat): a picture of the old page goes, and the line says the page is hidden. */
+	pageChanged(key: string) {
+		if (!this.aside || key === this.key) return;
+
+		this.key = key;
+		this.run++; // a picture still being taken is of the old page
+		this.deps.show(null);
+		this.deps.onfailed(true);
+	}
+
 	private async ask(): Promise<FreezeShot | null> {
+		clearTimeout(this.timer);
+
 		try {
-			return await Promise.race([this.deps.capture(), new Promise<null>((resolve) => setTimeout(() => resolve(null), FREEZE_WAIT_MS))]);
+			return await Promise.race([this.deps.capture(), new Promise<null>((resolve) => (this.timer = setTimeout(() => resolve(null), FREEZE_WAIT_MS)))]);
 		} catch {
 			return null;
+		} finally {
+			clearTimeout(this.timer);
 		}
 	}
 }
