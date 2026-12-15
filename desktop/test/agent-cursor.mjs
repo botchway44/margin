@@ -43,6 +43,8 @@ try {
 		global.__desktop.agentBrowser.run = (action, args) => global.__testBrowser.run(action, args);
 	});
 	const run = (action, args = {}) => app.evaluate((_e, [a, g]) => global.__testBrowser.run(a, g), [action, { chat: 'e2e-chat', report: true, ...args }]);
+	/** A call and, in the SAME breath inside the app, the cursor's state (the pointer stays only 1.5 s, and a busy machine makes a round trip slow). */
+	const runAndLook = (action, args) => app.evaluate(async (_e, [a, g]) => { const r = await global.__testBrowser.run(a, g); return { r, cursor: await global.__testBrowser.run('cursorState', {}) }; }, [action, { chat: 'e2e-chat', report: true, ...args }]);
 	const person = (action, args = {}) => app.evaluate((_e, [a, g]) => global.__testBrowser.run(a, g), [action, args]); // the person's own calls (no `report`)
 	const evalIn = async (tab, js) => (await run('eval', { tab, js })).result;
 	const refOf = async (tab, text) => {
@@ -69,7 +71,7 @@ try {
 	const center = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 	const elRect = async (tab, id) => JSON.parse(await evalIn(tab, `JSON.stringify((function(){var r=document.getElementById('${id}').getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height}})())`));
 
-	for (const width of WIDTHS) {
+	for (const width of WIDTHS.filter((x) => !process.env.CURSOR_WIDTHS || process.env.CURSOR_WIDTHS.split(',').includes(String(x)))) {
 		const w = (name) => `${width}: ${name}`;
 
 		await size(width);
@@ -80,17 +82,19 @@ try {
 
 		if (width >= 768) check(w('the page is docked in the side panel'), Boolean(await wait(() => page.getByTestId('live-area').count(), 20000)));
 		else check(w('a phone has no side panel: the page is in the browser window'), (await page.getByTestId('live-area').count()) === 0);
+		if (width < 768) await app.evaluate(() => global.__testBrowser.menu.show()); // the person opened the browser's own window (a hidden one shows no pointer)
 		await new Promise((r) => setTimeout(r, 1500));
 
 		// ---- the cursor stands on the target
 		const near = await refOf(tab, 'Near');
-		const r1 = await run('click', { tab, ref: near, expectHost: SITE });
+		const rec0 = JSON.parse(await evalIn(tab, 'JSON.stringify(window.__records)'));
+		const { r: r1, cursor: look } = await runAndLook('click', { tab, ref: near, expectHost: SITE });
 		const spot = await elRect(tab, 'near');
 		let wd = await world();
 		const target = { x: wd.page.bounds.x + (spot.x + spot.w / 2) * wd.page.zoom, y: wd.page.bounds.y + (spot.y + spot.h / 2) * wd.page.zoom };
 
 		check(w('the click worked'), r1.ok === true, JSON.stringify(r1));
-		check(w('the cursor is on a window, shown, and centred on the target within 2 px'), Boolean(wd.cursor?.visible) && Math.abs(center(wd.cursor.bounds).x - target.x) <= 2 && Math.abs(center(wd.cursor.bounds).y - target.y) <= 2, JSON.stringify([wd.cursor, target]));
+		check(w('the cursor is on a window, shown, and centred on the target within 2 px'), look.visible === true && look.attached === true && Math.abs(center(look.bounds).x - target.x) <= 2 && Math.abs(center(look.bounds).y - target.y) <= 2, JSON.stringify([look, target]));
 		check(w('it is the last child of its window (above the page)'), wd.cursor?.last === true && wd.page.last === true, JSON.stringify([wd.cursor?.last, wd.page.last]));
 		check(w('the cursor view is tight (56 x 56)'), wd.cursor?.bounds.width === 56 && wd.cursor?.bounds.height === 56);
 
@@ -107,7 +111,7 @@ try {
 
 		wd = await world();
 		check(w('with the setting off, no cursor view is shown on any window'), !wd.cursor?.visible);
-		check(w('a hostile page saw no mutation, the same elements and the same elementsFromPoint with the cursor on and off'), seenOn === seenOff && JSON.parse(seenOn).records === 0, `${seenOn} vs ${seenOff}`);
+		check(w('a hostile page saw no mutation from the cursor, the same elements and the same elementsFromPoint with the cursor on and off'), seenOn === seenOff && JSON.parse(seenOn).records === rec0, `${seenOn} vs ${seenOff}`);
 		check(w('the model\'s screenshot is byte-identical with the cursor on and off'), Boolean(shotOn) && shotOn === shotOff, `${shotOn?.length} vs ${shotOff?.length}`);
 
 		// ---- timing: a far click adds at most 180 ms (slack for the machine)
@@ -131,10 +135,15 @@ try {
 		check(w('after the far click the cursor stands on the far button'), (() => { const c = center(wd.cursor?.bounds ?? { x: 0, y: 0, width: 0, height: 0 }); return c.x > wd.page.bounds.x + wd.page.bounds.width / 2 && c.y > wd.page.bounds.y + wd.page.bounds.height / 2; })());
 
 		// ---- taking over hides it at once, and the next action is refused
-		await person('cursorGet');
+		const shown = await runAndLook('click', { tab, ref: near, expectHost: SITE });
+
+		check(w('the pointer is shown after a click'), shown.cursor.visible === true, JSON.stringify(shown.cursor));
 		await app.evaluate(() => global.__testBrowser.bar.setPaused(true));
-		check(w('Take over hides the pointer at once'), !(await world()).cursor?.visible);
+		check(w('Take over hides the pointer at once'), (await person('cursorState')).visible === false);
 		await app.evaluate(() => global.__testBrowser.bar.setPaused(false));
+		await runAndLook('click', { tab, ref: near, expectHost: SITE });
+		await new Promise((r) => setTimeout(r, 2300));
+		check(w('the pointer goes by itself about 1.5 s after the last action'), (await person('cursorState')).visible === false);
 
 		// ---- a scheduled job's hidden tab never gets a cursor
 		await person('cursorSet', { show: true });

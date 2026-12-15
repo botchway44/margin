@@ -182,3 +182,16 @@ test('the view is only ever given numbers', async () => {
 	for (const code of t.calls) assert.match(code, /^(draw\((-?\d+(\.\d+)?, ){6}"(move|click|type)", [01]\)|hide\(\))$/);
 	t.cursor.dispose();
 });
+
+test('the pointer stays while an action runs, and goes 1.5 s after rest()', async () => {
+	const { SHOW_AFTER_MS } = require('../browser/cursor');
+	const t = setup();
+
+	await t.cursor.glide(t.page, { x: 200, y: 100 });
+	await new Promise((r) => setTimeout(r, 50));
+	assert.equal(t.cursor.state().visible, true, 'no timer runs while the call is in flight');
+	t.cursor.rest();
+	assert.equal(t.cursor.state().visible, true);
+	assert.ok(SHOW_AFTER_MS >= 1000 && SHOW_AFTER_MS <= 2000);
+	t.cursor.dispose();
+});

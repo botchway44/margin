@@ -895,6 +895,14 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	const DOWNLOAD_WAIT_MS = Number(process.env.LLAMA_BROWSER_DOWNLOAD_WAIT_MS) || 20_000; // (the env override is for the test)
 
 	async function run(action, args = {}) {
+		try {
+			return await runCall(action, args);
+		} finally {
+			if (args.report === true) cursor.rest(); // the pointer stays 1.5 s after an agent's call is over, settling and download wait included (the page's own calls, such as the dock heartbeat, never keep it up)
+		}
+	}
+
+	async function runCall(action, args) {
 		let timer;
 		const startedAt = Date.now();
 		const run_ = args.report === true && chatOf(args) ? { chat: chatOf(args), id: ++runs, popups: [] } : null; // an agent call: its chat, for the downloads it causes, and the tabs a page opens (popups)

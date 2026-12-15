@@ -148,8 +148,7 @@ function createCursor(deps) {
 			if (!visible || !shown(tab) || !enabled()) return hide();
 			at = target;
 			view.setBounds(box.bounds);
-			paint(box, 'move', rectIn(tab, rect, page));
-			arm();
+			paint(box, 'move', rectIn(tab, rect, page)); // it stays while the action runs: rest() starts the 1.5 s once the call is over
 		} catch (error) {
 			onLog(`cursor: ${String(error.message).split('\n')[0]}`);
 			try { hide(); } catch { /* nothing more to do */ }
@@ -164,7 +163,6 @@ function createCursor(deps) {
 
 			if (!box) return;
 			paint(box, mode === 'type' ? 'type' : 'click', null);
-			arm();
 		} catch (error) {
 			onLog(`cursor: ${String(error.message).split('\n')[0]}`);
 		}
@@ -184,6 +182,9 @@ function createCursor(deps) {
 		view = null;
 	}
 
+	/** An action has finished (its settle and download wait included): the pointer stays its 1.5 s from now, not from when the click went in. */
+	const rest = () => { if (visible) arm(); };
+
 	/** Would the pointer be drawn for this tab now? (so the caller does not do extra work for nothing) */
 	const wants = (tab) => Boolean(tab && enabled() && !tab.hidden && shown(tab));
 
@@ -192,6 +193,7 @@ function createCursor(deps) {
 		glide,
 		hide,
 		pulse,
+		rest,
 		sync,
 		wants,
 		/** For the tests and the app's state(): the cursor view's own rectangle and whether it is on a window. */
