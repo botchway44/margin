@@ -62,24 +62,38 @@ Nothing else sits between the bar and the page.
 - Main forwards these to the chat page, which runs slice 1's handlers. Nothing is ever sent to the page's webContents.
 - `AskPickBar.svelte` and the live strip pill are deleted.
 
-**Where the toolbar sits.**
-- Horizontally centred on the live area, its bottom edge 16 px above the live area's bottom (in window px: `dockBounds()` × the chat zoom, like the cursor).
-- Width = min(its natural width, the live area − 16 px). Below that, Add to chat becomes an icon, then T folds away; T is still in the frozen pill.
-- At 320 px with 44 px targets the six buttons need about 292 px, which fits.
-- With a live area shorter than 88 px it hides, the arrow stays pressed, and Esc still works.
+**The toolbar (owner, 2026-12-15: "make sure this floating is at the bottom though you can move it anywhere").** From left to right it has a grip, pick arrow, box select, pencil, rectangle, T, a colour dot, ⋯ (Undo, Redo, Delete), Add to chat and ✕. That is the #770 pill's set.
+- **Default spot:** horizontally centred on the live area, its bottom edge 16 px above the live area's bottom (window px = `dockBounds()` × the chat zoom).
+- **Narrow panels:** width = min(its natural width, the live area − 16 px). Below that, Add to chat becomes an icon, then T and the rectangle fold into ⋯. At 320 px with 44 px targets it still fits.
+- A live area shorter than 88 px hides it. The arrow stays pressed and Esc still works.
+- **The tight box:** the view is the toolbar's box, plus an open colour or ⋯ menu while it is open. Menus open upward when there is no room below. Outside that box every click and hover goes to the page.
+- A collapse button shrinks the toolbar to one 44 px arrow button at the same spot, and pressing that expands it again.
+- The earlier "slide to the top when the pointer comes near" rule is dropped: the person places it.
 
-**Not hiding the page's own bottom controls.**
-- (a) When the pointer comes within 24 px of the toolbar (pick mode already sees page pointer moves in main), or when a pending pick sits under it, the toolbar slides to the **top** of the live area. It comes back when the pointer leaves the bottom 120 px. It jumps instead under reduced motion.
-- (b) A collapse button at its left end shrinks it to one 44 px round arrow button at the same bottom-centre spot, and pressing that expands it again.
-- No drag handle: dragging across native views loses the pointer, which is the divider bug from C-322.
+**Moving it: a drag that never loses the pointer.**
+- **The grip** is the toolbar's left edge: a 6-dot grip, `cursor: grab` (`grabbing` while held), 44 px tall at touch widths, labelled "Move the ask toolbar".
+- **Start:** pointerdown on the grip sends `ask-toolbar:drag-start`. In the same tick main grows the toolbar view to the WHOLE live area, with a transparent background. The overlay page draws the toolbar at the same screen spot, because it always lays the toolbar out in live-area coordinates that main sends before the `setBounds`. The grip also calls `setPointerCapture`. While the drag runs, the page gets no input, and that is the point: the pointer can never fall onto the native page.
+- **Move:** the overlay moves the toolbar itself on each pointermove, clamped inside the live area with an 8 px margin. Because the live area starts below the chrome, the toolbar can never go under the address bar or off screen.
+- **End:** one `ask-toolbar:drag-end {x, y}`. Main re-clamps the numbers, keeps the position and shrinks the view back to the tight box at the new spot. Any of these ends the drag:
+  - pointerup or `lostpointercapture` in the overlay;
+  - a `before-mouse-event` mouseUp on the chat's or the page's webContents (the pointer was released outside the live area);
+  - the overlay losing focus, Esc (which puts the toolbar back where the drag started);
+  - the view being hidden, or a 10 s watchdog.
+  A drag can never leave the full-size view in place.
+- **Remembered globally,** not per chat. It is about the panel's layout, and a per-chat spot would make the toolbar jump on every chat switch. It is stored in main as the toolbar centre in fractions of the live area (`ask-toolbar.json`, `{fx, fy}` in 0..1, validated on read), so it keeps its place in proportion. It is re-clamped on every `syncDock()`: panel drag, window resize, zoom, maximize.
+- **Reset:** double-clicking the grip, or ⋯ → "Move to the bottom", puts it back at the default spot and clears the saved position.
+- **Keyboard:** with the grip focused, the arrows move it 8 px and Shift+arrows 40 px, clamped the same way; Home resets it. A polite live region says "Moved" or "Back at the bottom".
 
 **Avoiding each other.**
-- `float-place.ts` gets the toolbar's box as a no-go rect, so the popover flips above the pick rather than overlap it.
+- `float-place.ts` gets the toolbar's box as a no-go rect, so the popover flips or shifts rather than overlap it. The popover is hidden during a drag and re-placed on drop. A drop or keyboard move that would cover the popover's box is nudged to the nearest clear spot.
 - The cursor is hidden while picking (agent-cursor 4), and the toolbar exists only in ask mode, so the two never show together.
 - Z-order is page < cursor < toolbar < popover, re-added after every `placeActiveInner`.
 
 **Real risks, each with its fix.**
-- **Hit-testing.** A view takes every click in its box, the transparent rounded corners included, and the page under it gets no hover. Fixes: a tight box, a 12 px radius, and the move-up and collapse rules above.
+- **Hit-testing.** A view takes every click in its box, the transparent rounded corners included, and the page under it gets no hover. Fixes: a tight box (toolbar plus open menu only), a 12 px radius, and the person can move or collapse the toolbar off whatever it hides.
+- **The drag-time full-area view** blocks the page on purpose, so it must always end. That is why there are six end triggers and a watchdog, and the e2e proves the page gets a click after every kind of drop.
+- **A one-frame jump** when the view grows or shrinks. Fix: main sends the layout before `setBounds`. The e2e allows 2 px.
+- **A saved spot that no longer fits** (a smaller window, a narrower panel, another zoom): fractions plus a re-clamp on every `syncDock()`, so it is never off screen.
 - **Focus and keyboard.** Showing the toolbar focuses its view, the arrows walk it, and it is read as "Ask tools". Esc or close returns focus to the chat's arrow button. Keys typed in it never reach the page (floating-ask-input.md 3's hostile-page test).
 - **Hidden** on:
   - a stale page (`staleHidden`, #772), a dialog (`covered`), the divider drag (`stepped`, and the freeze picture never includes it);
@@ -109,13 +123,20 @@ Nothing else sits between the bar and the page.
 ## Tests (RED first, real numbers in each PR)
 - **Unit:**
   - `UI/utils/browser-chrome-layout.ts` (which items fit, 300-900 px);
-  - `desktop/browser/toolbar-place.js` (bottom-centre, clamp, the width tiers, too short → hidden, move-up rule, zoom 0.8/1.5);
+  - `desktop/browser/toolbar-place.js` (default bottom-centre, clamp on all four edges, the width tiers, too short → hidden, fractions ↔ px, re-clamp after a resize, nudge off the popover box, zoom 0.8/1.5); `ask-overlay-ipc.test.js` also covers `drag-start`/`drag-end` (wrong sender, non-finite or out-of-range numbers, an end without a start);
   - `float-place` with the no-go rect.
 - **Client:** the roving tabindex, the labels, ⋯'s contents, the key count, and the arrow toggling the pill with Esc returning focus.
 - **ONE new real-Electron e2e:** `desktop/test/browser-top-bar.mjs`, at 1440, 1024, 768 and 390 (390 has no panel; a stated skip).
   - It asserts no overlapping chrome, no horizontal overflow, the chrome height equal to the budget, and 44 px targets at 768.
   - It asserts the native bounds match `live-area` × zoom within 1.5 px after: 2-3 tabs, ⋯, the pill, and a 320 px panel.
-  - In slice 2 it also asserts: the toolbar box is centred and 16 px off the bottom, inside the live area, and never intersects the popover; and it moves up when the pointer comes near.
+- **Slice 2 e2e:** `desktop/test/ask-toolbar-drag.mjs`, real Electron at 1440, 1024 and 768 (390 has no panel; a stated skip). It drives real input with `sendInputEvent` and asserts state and geometry through a person-side `overlayState` action ({view bounds, toolbar box, dragging, saved fx/fy}):
+  - **The default:** the toolbar is centred, 16 px off the bottom of the live area, and the view equals the tight box.
+  - **A drag to a point:** the box lands there within 2 px. During the drag the view equals the live area; after the drop it is tight again.
+  - **Clamping:** a drag past each edge, and up over the address bar, stays inside the live area with the 8 px margin.
+  - **No lost pointer:** the pointer is released over the chat (outside the live area) and over the native page area. The drag ends both times, the view shrinks, and the hostile fixture page then logs a click at a point outside the toolbar.
+  - **Resize:** narrowing the panel to 320, shrinking the window and zooming to 0.8/1.5 keep it inside.
+  - **Reset and keyboard:** a double-click on the grip resets it, the grip's arrows move it 8 px and 40 px, and Home resets it.
+  - **Persistence and the popover:** the spot survives closing and reopening the panel and switching chats. A drop on the popover is nudged clear (no intersection).
 
 ## Risk and slices (one builder at a time)
 - **Slice 1 (MEDIUM):** one Sonnet builder and a short Opus look at the bounds e2e.
