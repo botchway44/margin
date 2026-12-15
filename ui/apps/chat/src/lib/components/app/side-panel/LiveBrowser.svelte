@@ -9,13 +9,13 @@
 	import BrowserAskToolbar from '#lib/components/app/side-panel/browser/BrowserAskToolbar.svelte';
 	import BrowserBar from '#lib/components/app/side-panel/browser/BrowserBar.svelte';
 	import BrowserMoreMenu from '#lib/components/app/side-panel/browser/BrowserMoreMenu.svelte';
-	import BrowserTabList from '#lib/components/app/side-panel/browser/BrowserTabList.svelte';
-	import BrowserTabsRow, { type BrowserTab } from '#lib/components/app/side-panel/browser/BrowserTabsRow.svelte';
 	import { currentAskKey } from '#lib/services/ask.service.ts';
 	import { addWholePage } from '#lib/services/ask-pick.service.ts';
-	import { describeError } from '#lib/services/store-error.ts';
+	import { browserCall as call, useChat } from '#lib/services/browser-call.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { conversationsStore } from '#lib/stores/index.ts';
+	import { panelBrowser } from '#lib/stores/panel-browser.svelte.ts';
+	import { panelMenu } from '#lib/stores/panel-menu.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { type CapturedPage,readCapture } from '#lib/utils/annotate/browser-surface.ts';
 	import type { InkTool } from '#lib/utils/ask/ink.svelte.ts';
@@ -26,33 +26,29 @@
 	import { chromeLayout } from '#lib/utils/browser-chrome-layout.ts';
 	import { parseLogins } from '#lib/utils/browser-logins.ts';
 	import { DividerFreeze, type FreezeShot, readFreezeShot } from '#lib/utils/divider-freeze.ts';
+	import { MenuStill } from '#lib/utils/menu-still.ts';
 	import LockKeyIcon from 'phosphor-svelte/lib/LockKeyIcon';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
-	type Tab = BrowserTab;
-
-	const bridge = typeof window !== 'undefined' ? window.desktop?.browser : undefined;
-
 	let area: HTMLDivElement | undefined = $state();
-	/** everything above the page (the tabs row, the controls row, an open menu, notes): when its height changes the page moves with it */
+	/** everything above the page (the controls row, an open menu, notes): when its height changes the page moves with it */
 	let chrome: HTMLDivElement | undefined = $state();
 	/** the panel's width as measured on the bar: what fits in it, and what moves into More */
 	let panelWidth = $state(0);
-	/** under 1024 px: one 44 px row, and the tabs fold into one button */
+	/** under 1024 px: one 44 px row */
 	let compact = $state(false);
 	const layout = $derived(chromeLayout(panelWidth, compact));
 	let moreOpen = $state(false);
-	let tabsOpen = $state(false);
 	let addressInput = $state<HTMLInputElement | null>(null);
 	let moreButton = $state<HTMLElement | null>(null);
-	let tabsButton = $state<HTMLElement | null>(null);
 	/** the ask toolbar is open (the arrow button is pressed) */
 	let askOn = $state(false);
-	let tabs = $state<Tab[]>([]);
-	let active = $state<number | null>(null);
-	let canBack = $state(false);
-	let canForward = $state(false);
+	// the pages are tabs of the panel's strip; this is the one on show (stores/panel-browser.svelte.ts)
+	const active = $derived(panelBrowser.active);
+	const current = $derived(panelBrowser.current);
+	const canBack = $derived(panelBrowser.canBack);
+	const canForward = $derived(panelBrowser.canForward);
 	let address = $state('');
 	let editing = $state(false);
 	let note = $state('');
@@ -71,32 +67,9 @@
 	const pick = new LivePick({ call, clear: () => { markNotice = ''; askNote = ''; note = ''; }, ended: () => (askOn = false), lock: () => (markNotice = LOCKED_TEXT), place: () => void place(true), say: (line) => (askNote = line) });
 	const bookmarks = new Bookmarks();
 	let signedIn = $state(0);
-	let timer: ReturnType<typeof setInterval> | undefined;
 	let signInTimer: ReturnType<typeof setInterval> | undefined;
 	let beat: ReturnType<typeof setInterval> | undefined;
 	const HEARTBEAT_MS = 1000;
-
-	let dockedChat: string | null | undefined;
-
-	async function call(action: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-		if (!bridge) return { error: 'This works in the desktop app.', ok: false };
-
-		try {
-			// the chat this panel belongs to: a download from the person's own tab here is that chat's (desktop/browser/downloads.js)
-			const now = conversationsStore.activeConversation?.id ?? null;
-			// an undock says which chat's page it takes back: the chat this panel last placed a page for, not the chat on screen when it is sent (the panel of the chat just left
-			// is closed after the switch): the desktop app ignores one that is not the open chat's
-			const chat = action === 'undock' && dockedChat !== undefined ? dockedChat : now;
-
-			if (action === 'dock') dockedChat = now;
-
-			return await bridge.run(action, { ...args, chat });
-		} catch (error) {
-			const text = describeError(error);
-
-			return { error: /No handler/i.test(text) ? 'Quit the desktop app (Cmd+Q) and open it again to use this.' : text, ok: false };
-		}
-	}
 
 	let last = '';
 	let frame = 0;
@@ -108,7 +81,7 @@
 	 * `force` sends it even if it did not change: that is the heartbeat, and what answers "the window changed under you".
 	 */
 	function place(force = false): Promise<boolean> {
-		if (!area || sidePanel.covered > 0 || stepped || overlayOpen) return Promise.resolve(false);
+		if (!area || sidePanel.covered > 0 || stepped || menuAside || overlayOpen) return Promise.resolve(false);
 
 		const r = area.getBoundingClientRect();
 		const top = Math.max(r.top, 0);
@@ -140,19 +113,28 @@
 	// a page that is leaving or hidden must not send a rectangle: it would arrive after the desktop app took the page back off (undock)
 	const nudge = (event: Event) => document.visibilityState === 'visible' && void place(event.type === 'visibilitychange' || event.type === 'focus' || event.type === 'pageshow');
 
-	async function refresh() {
-		const reply = await call('tabs');
+	/** The address box follows the page on show, unless it is being typed in. */
+	$effect(() => {
+		const url = panelBrowser.current?.url ?? '';
 
-		if (reply.ok !== true) return void (note = String(reply.error ?? ''));
+		if (!editing) address = url;
+	});
 
-		tabs = Array.isArray(reply.tabs) ? reply.tabs.flatMap((t) => (typeof t === 'object' && t !== null && 'tab' in t ? [{ tab: Number(t.tab), title: 'title' in t ? String(t.title) : '', url: 'url' in t ? String(t.url) : '' }] : [])) : [];
-		active = typeof reply.active === 'number' ? reply.active : null;
-		canBack = reply.canGoBack === true;
-		canForward = reply.canGoForward === true;
-		const current = tabs.find((t) => t.tab === active);
+	// a blank page was just opened (the +, Option+Cmd+T): the cursor goes in the address box
+	$effect(() => {
+		if (!panelBrowser.focusAddress || !addressInput) return;
 
-		if (!editing) address = current?.url ?? '';
-	}
+		panelBrowser.focusAddress = false;
+		void tick().then(() => {
+			addressInput?.focus();
+			addressInput?.select();
+		});
+	});
+
+	// the desktop app could not be asked: the line says why
+	$effect(() => {
+		if (panelBrowser.error) note = panelBrowser.error;
+	});
 
 	/** How many sites are signed in (the number beside the link to the sign-ins page); read now and then, not every refresh. */
 	async function countSignIns() {
@@ -168,10 +150,9 @@
 
 		editing = false;
 		const full = /^[a-z]+:\/\//i.test(clean) ? clean : /\s/.test(clean) || !clean.includes('.') ? `https://www.google.com/search?q=${encodeURIComponent(clean)}` : `https://${clean}`;
-		const reply = await call('go', { url: full });
+		const reply = await panelBrowser.go(full);
 
 		note = reply.ok === true ? '' : `It did not open: ${String(reply.error ?? 'no reason was given')}`;
-		await refresh();
 		void place(true);
 		void countSignIns();
 	}
@@ -334,42 +315,22 @@
 		if (outcome === 'changed') askNote = WEB_REFUSAL_TEXT.changed;
 	}
 
-	const current = $derived(tabs.find((t) => t.tab === active));
 	/** a page is open that can be asked about (not a blank tab, not mid-capture, not frozen) */
 	const askReady = $derived(Boolean(current?.url) && current?.url !== 'about:blank' && !marking && frozen === null);
 	const isBookmarked = $derived(bookmarks.has(current?.url));
 
 	function closeMenus() {
 		moreOpen = false;
-		tabsOpen = false;
 	}
 
 	function toggleMore() {
-		tabsOpen = false;
+		// one menu at a time: the strip's + and views and the tab list close when this opens
+		panelMenu.set(null);
 		moreOpen = !moreOpen;
 
 		// the sign-in count is a row of this menu: read it fresh when the menu opens
 		if (moreOpen) void countSignIns();
 	}
-
-	function toggleTabs() {
-		moreOpen = false;
-		tabsOpen = !tabsOpen;
-	}
-
-	/** The +: a blank tab opens and the address box is ready to type in. */
-	async function newTab() {
-		closeMenus();
-		await call('open', { url: 'about:blank' });
-		await refresh();
-		void place(true);
-		await tick();
-		addressInput?.focus();
-		addressInput?.select();
-	}
-
-	const showTab = (tab: number) => call('show-tab', { tab }).then(refresh);
-	const closeTab = (tab: number) => call('close', { tab }).then(refresh);
 
 	/** Any dialog or error box open in the chat page: the live page (a native layer above everything) steps aside. */
 	let overlayOpen = false;
@@ -401,8 +362,8 @@
 	onMount(() => {
 		overlays = watchOverlays();
 		void call('markupRelease'); // a page that was reloaded while a picture was frozen must not stay hidden
-		void refresh().then(() => place(true));
-		timer = setInterval(() => void refresh(), 1500);
+		useChat(() => conversationsStore.activeConversation?.id ?? null);
+		void panelBrowser.refresh().then(() => place(true));
 		void countSignIns();
 		signInTimer = setInterval(() => void countSignIns(), 20000);
 		frame = requestAnimationFrame(follow);
@@ -429,18 +390,28 @@
 		return () => query.removeEventListener('change', set);
 	});
 
-	// the tab list belongs to the compact bar: it closes when the bar grows back to two rows
+	// a menu of the panel's strip opened: this menu closes (one at a time)
 	$effect(() => {
-		if (!layout.compact) tabsOpen = false;
+		if (panelMenu.open !== null) moreOpen = false;
 	});
+
+	// a press outside the three-dots menu closes it (the page is a picture while it is open, so a press on it reaches this page)
+	function outsideMore(event: PointerEvent) {
+		if (!moreOpen || !(event.target instanceof Element)) return;
+
+		if (event.target.closest('[data-testid="live-more-menu"], [data-testid="live-more"]')) return;
+
+		moreOpen = false;
+	}
 
 	// the panel's width changes by dragging: follow it; a dialog over the window: step aside until it closes
 	$effect(() => {
 		void sidePanel.width;
 
-		if (sidePanel.covered > 0 || stepped) {
+		if (sidePanel.covered > 0 || stepped || menuAside) {
 			// a dialog, or the divider being dragged (after its picture was taken): the page (a native view above the whole chat page) steps aside, once
-			if (last !== '') {
+			// (with a menu open the undock is sent every time: a refused dock may have cleared `last` while the page still shows from an earlier one, and it must never stay over the menu)
+			if (last !== '' || menuAside) {
 				last = '';
 				void call('undock', { keepPick: true });
 			}
@@ -452,6 +423,11 @@
 	let stepped = $state(false);
 	/** the picture of the page shown while it is aside */
 	let pic = $state<FreezeShot | null>(null);
+	/** a menu is open over the page (the panel's + / views / tab list, or the three-dots menu): the page is a still picture and steps aside, the menu floats above it (utils/menu-still.ts) */
+	let menuAside = $state(false);
+	let menuPic = $state<FreezeShot | null>(null);
+	/** no still could be had: the page is hidden while the menu is open, and a line says so */
+	let menuNote = $state(false);
 
 	/** What is on show: a picture is only ever used for this tab at this address. */
 	const pageKey = () => `${active ?? ''}|${current?.url ?? ''}`;
@@ -493,6 +469,29 @@
 	});
 	let wasDragging = false;
 
+	const still = new MenuStill({
+		// placed (the desktop app answered) and drawn (one frame later): only then does the picture go
+		bringBack: async () => {
+			menuAside = false;
+			last = '';
+			await place(true);
+			await nextFrame();
+		},
+		capture: takePicture,
+		key: pageKey,
+		onfailed: (failed) => (menuNote = failed),
+		show: (shot) => (menuPic = shot),
+		stepAside: () => (menuAside = true)
+	});
+
+	// any menu over the page (the panel's +, views and tab list, or the three-dots menu): the page is a still and the menu floats above it. A frozen Ask picture is already a picture in place.
+	const menuUp = $derived((panelMenu.open !== null || moreOpen) && frozen === null);
+
+	$effect(() => {
+		if (menuUp) void still.open();
+		else void still.close();
+	});
+
 	// the divider is held: nothing is asked until the pointer has really moved; a release brings the page back, then the picture goes
 	$effect(() => {
 		const on = sidePanel.dragging;
@@ -528,7 +527,10 @@
 	$effect(() => {
 		const key = pageKey();
 
-		untrack(() => divider.pageChanged(key));
+		untrack(() => {
+			divider.pageChanged(key);
+			still.pageChanged(key);
+		});
 	});
 
 	// the person went to another tab (the agent opened a page, or they picked one): a frozen picture of the old one goes away
@@ -541,6 +543,8 @@
 		void conversationsStore.activeConversation?.id;
 
 		untrack(() => {
+			// the three-dots menu belongs to the chat it was opened in (the strip's menus close in SidePanel)
+			moreOpen = false;
 			last = '';
 			void place(true);
 		});
@@ -548,13 +552,13 @@
 
 	onDestroy(() => {
 		divider.destroy();
+		still.destroy();
 		ink.discard();
 
 		if (pick.picking) void pick.dispose(); // the panel closed or changed tab while picking: the layer must not stay on the page
 
 		if (frozen) void call('markupRelease'); // the panel closed or changed tab while frozen: the live view must not stay hidden
 
-		clearInterval(timer);
 		clearInterval(signInTimer);
 		cancelAnimationFrame(frame);
 		clearInterval(beat);
@@ -566,19 +570,16 @@
 	});
 </script>
 
-<div class="flex h-full min-h-0 flex-col" data-testid="live-browser">
-	<div bind:clientWidth={panelWidth} bind:this={chrome} class="border-b border-border" data-layout={layout.compact ? 'compact' : 'wide'} data-testid="live-chrome">
-		{#if !layout.compact}
-			<BrowserTabsRow {active} onclose={(tab) => void closeTab(tab)} onnew={() => void newTab()} onselect={(tab) => void showTab(tab)} {tabs} />
-		{/if}
+<svelte:window onpointerdowncapture={outsideMore} />
 
+<div class="flex h-full min-h-0 flex-col" data-testid="live-browser">
+	<div bind:clientWidth={panelWidth} bind:this={chrome} class="relative border-b border-border" data-layout={layout.compact ? 'compact' : 'wide'} data-testid="live-chrome">
 		<BrowserBar
 			bind:address
 			bind:addressInput
 			bind:askButton
 			bind:editing
 			bind:moreButton
-			bind:tabsButton
 			askDisabled={!askReady}
 			{askOn}
 			bookmarked={isBookmarked}
@@ -588,20 +589,13 @@
 			{layout}
 			{moreOpen}
 			onask={() => void toggleAsk()}
-			onback={() => void call('nav', { to: 'back' }).then(refresh)}
-			onforward={() => void call('nav', { to: 'forward' }).then(refresh)}
+			onback={() => void panelBrowser.nav('back')}
+			onforward={() => void panelBrowser.nav('forward')}
 			onmore={toggleMore}
-			onreload={() => void call('nav', { to: 'reload' })}
+			onreload={() => void panelBrowser.nav('reload')}
 			onstar={() => current && bookmarks.toggle(current)}
 			onsubmit={(value) => void go(value)}
-			ontabs={toggleTabs}
-			tabCount={tabs.length}
-			{tabsOpen}
 		/>
-
-		{#if tabsOpen && layout.compact}
-			<BrowserTabList {active} onclose={(tab) => void closeTab(tab)} ondismiss={() => { tabsOpen = false; tabsButton?.focus(); }} onnew={() => void newTab()} onselect={(tab) => { tabsOpen = false; tabsButton?.focus(); void showTab(tab); }} {tabs} />
-		{/if}
 
 		{#if moreOpen}
 			<BrowserMoreMenu
@@ -610,9 +604,10 @@
 				chatId={conversationsStore.activeConversation?.id ?? null}
 				{layout}
 				onclose={() => { moreOpen = false; moreButton?.focus(); }}
-				onforward={() => void call('nav', { to: 'forward' }).then(refresh)}
+				onforward={() => void panelBrowser.nav('forward')}
+				onhidden={() => (sidePanel.hiddenBrowser = true)}
 				onopen={(url) => void go(url)}
-				onreload={() => void call('nav', { to: 'reload' })}
+				onreload={() => void panelBrowser.nav('reload')}
 				onremove={(url) => bookmarks.remove(url)}
 				{signedIn}
 			/>
@@ -634,7 +629,7 @@
 	</div>
 	<!-- the live page is placed over this area by the desktop app -->
 	<div bind:this={area} class="relative min-h-0 flex-1" data-testid="live-area">
-		{#if tabs.length === 0}
+		{#if panelBrowser.loaded && !current}
 			<div class="flex h-full items-center justify-center p-6 text-center text-body-sm text-muted-foreground">Type an address above. I can use this same page when you ask me to.</div>
 		{/if}
 
@@ -643,6 +638,15 @@
 			<div aria-hidden="true" class="pointer-events-none absolute inset-0 select-none overflow-hidden bg-background" data-testid="live-freeze-layer">
 				<img style:height="{pic.height}px" style:width="{pic.width}px" alt="" class="absolute top-0 left-0 max-w-none" data-testid="live-freeze" draggable="false" src={pic.url} />
 			</div>
+		{/if}
+
+		{#if menuPic}
+			<!-- the page as it was when a menu opened over it: display only, never kept; the menu floats above this -->
+			<div aria-hidden="true" class="pointer-events-none absolute inset-0 select-none overflow-hidden bg-background" data-testid="live-menu-still">
+				<img style:height="{menuPic.height}px" style:width="{menuPic.width}px" alt="" class="absolute top-0 left-0 max-w-none" draggable="false" src={menuPic.url} />
+			</div>
+		{:else if menuAside && menuNote}
+			<div class="flex h-full items-center justify-center p-6 text-center text-body-sm text-muted-foreground" data-testid="live-menu-hidden" role="status">The page is hidden while this menu is open.</div>
 		{/if}
 
 		{#if frozen}

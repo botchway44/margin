@@ -7,6 +7,7 @@
 // It asserts STATE: the cards (order, place, comment), the markers' fractions of the page, the request the scripted model received, no overflow, 44px targets.
 import { commentFloat, pillBesideWords, waitCardsFor } from './helpers/ask-float.mjs';
 import { electron } from './helpers/launch.mjs';
+import { openView } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { setViewport } from './helpers/window.mjs';
 import crypto from 'node:crypto';
@@ -116,7 +117,7 @@ try {
 	const near = (a, b, eps = 0.012) => a && b && Math.abs(a.x - b.x) < eps && Math.abs(a.y - b.y) < eps && (Math.abs(a.w - b.w) < eps && Math.abs(a.h - b.h) < eps || a.w < 0.1);
 	const openPdf = async (name = NAME) => {
 		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
-		await panel.getByRole('tab', { name: 'Files' }).click();
+		await openView(page, 'files');
 		await panel.getByTestId('side-file').filter({ hasText: name }).first().click();
 		await page.getByTestId('pdf-viewer').waitFor({ timeout: 15000 });
 		await rendered();

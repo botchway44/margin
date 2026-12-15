@@ -5,6 +5,7 @@
 // showing at all, and LATE it sits on the panel body (hidden for good is a failure). The table at the end is what the pull request quotes.
 // Local page only (about:blank, the app refuses local addresses on purpose). Off screen, throwaway store and profile.
 import { electron } from './helpers/launch.mjs';
+import { openView, showBrowser } from './helpers/panel.mjs';
 import { inApp, setViewport } from './helpers/window.mjs';
 import { UI_RE } from './helpers/stack.mjs';
 import path from 'node:path';
@@ -99,14 +100,14 @@ try {
 	await sequence(page, 'panel reopened', () => page.getByTestId('side-panel-toggle').click());
 	// other side-panel tabs and back
 	for (const t of ['files', 'tasks', 'context']) {
-		await sequence(page, `switched to the ${t} tab`, () => page.getByTestId(`side-tab-${t}`).click());
-		await sequence(page, `... and back to Browser (from ${t})`, () => page.getByTestId('side-tab-browser').click());
+		await sequence(page, `switched to the ${t} tab`, () => openView(page, t));
+		await sequence(page, `... and back to Browser (from ${t})`, () => showBrowser(page));
 	}
 	// routes (the chat column changes under the panel)
 	for (const r of ['#/home', '#/models', '#/']) await sequence(page, `route ${r}`, () => page.evaluate((h) => { location.hash = h; }, r));
-	await sequence(page, 'back on the chat page, panel opened on Browser', async () => { if (!(await page.getByTestId('live-area').count())) { await page.getByTestId('side-panel-toggle').click(); await page.getByTestId('side-tab-browser').click(); } });
-	// Hidden browser toggle
-	await sequence(page, 'Hidden browser toggled on', () => page.getByTestId('browser-mode').click());
+	await sequence(page, 'back on the chat page, panel opened on Browser', async () => { if (!(await page.getByTestId('live-area').count())) await showBrowser(page); });
+	// Hidden browser: a row of the browser's three-dots menu, and a button back
+	await sequence(page, 'Hidden browser toggled on', async () => { await page.getByTestId('live-more').click(); await page.getByTestId('live-more-hidden').click(); });
 	await sequence(page, 'Hidden browser toggled off', () => page.getByTestId('browser-mode').click());
 	// zoom
 	for (const z of [0.8, 1.5, 1]) await sequence(page, `zoom ${z}`, () => inApp(app, 'main.webContents.setZoomFactor(a[0]);', z));

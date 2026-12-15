@@ -292,17 +292,17 @@ describe('review fixes', () => {
 
 		render(AskFloatHarness);
 		await open();
-		sidePanel.file = 'a.md';
+		sidePanel.show('files', 'a.md');
 		await settled();
 
 		expect(q('ask-float')).toBeNull();
 
-		sidePanel.file = 'b.md';
+		sidePanel.show('files', 'b.md');
 		await settled();
 		await open(35, 50);
 
 		expect(q('ask-float')).not.toBeNull();
-		sidePanel.file = null;
+		sidePanel.show('files');
 	});
 });
 

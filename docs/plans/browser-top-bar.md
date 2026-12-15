@@ -17,7 +17,7 @@ Nothing else sits between the bar and the page.
 
 ## Decisions (owner)
 - **2026-12-14:**
-  - The tabs row is ALWAYS shown, so the page never jumps when a tab opens.
+  - The tabs row is ALWAYS shown, so the page never jumps when a tab opens. (Superseded by C-401: the pages are tabs of the panel's own strip, [panel-tabs](panel-tabs.md); the bar is one row.)
   - The panel's maximize and close stay in the panel header. There is no toggle in row 2.
   - Bookmarks go in ⋮.
   - S9b is folded in here.

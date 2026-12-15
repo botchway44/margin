@@ -4,6 +4,7 @@
 // "This whole page" is asked through the app's own action for each fixture (the same words path as a pick); a few covers are also picked with a real click.
 // Run: build the chat page first (cd ui/apps/chat && npm run build), then  node desktop/test/ask-pick-pixels.mjs   (1440 only: the same on every width)
 import { electron } from './helpers/launch.mjs';
+import { newBrowserTab } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { inApp, setViewport } from './helpers/window.mjs';
 import { KEEPS, LEAKS, bigPage, page as fxPage } from './fixtures/pick-hidden.mjs';
@@ -70,9 +71,8 @@ try {
 	const panel = page.getByTestId('side-panel');
 
 	if (!(await panel.count())) await page.getByTestId('side-panel-toggle').click();
-	await panel.getByRole('tab', { name: 'Browser' }).click();
+	await newBrowserTab(page);
 	await panel.getByTestId('live-browser').waitFor({ timeout: 10000 });
-	await page.evaluate(() => window.desktop.browser.run('open', { url: 'about:blank' }));
 	await page.waitForTimeout(2500);
 	await inView('c.webContents.getURL() === "about:blank"', 'wc.session.webRequest.onBeforeRequest(null); await wc.session.setProxy({ mode: "direct" }); await wc.loadURL(a[0]);', `${base}/keep0.html`);
 	await page.waitForTimeout(2200);

@@ -11,6 +11,7 @@
 // the real ~/.margin are never read. No real model runs: the chats are written finished, with canned answers.
 // The UI is built here with the throwaway store baked in (VITE_STORE_URL), the way test/scheduled-page.mjs does it.
 import { _electron as electron } from 'playwright-core';
+import { showBrowser } from '../test/helpers/panel.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -311,7 +312,7 @@ try {
 		await need('side-panel-browser', 'home-header');
 		if (!(await page.getByTestId('side-panel').count())) await q('side-panel-toggle').click();
 		const panel = q('side-panel');
-		await panel.getByRole('tab', { name: 'Browser' }).click();
+		await showBrowser(page);
 		await page.waitForTimeout(800);
 		await panel.getByTestId('live-address').fill('example.com');
 		await page.keyboard.press('Enter');

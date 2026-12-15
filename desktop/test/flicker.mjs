@@ -2,6 +2,7 @@
 // re-attached or re-placed when only the chat text changes. Samples the window's child views every few ms while the
 // chat page streams text and the panel's tab list refreshes.
 import { electron } from './helpers/launch.mjs';
+import { showBrowser } from './helpers/panel.mjs';
 import { inApp, setViewport } from './helpers/window.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
@@ -22,7 +23,7 @@ try {
 	await page.waitForTimeout(4000);
 	if (await page.getByTestId('side-panel-toggle').count()) await page.getByTestId('side-panel-toggle').click();
 	const panel = page.getByTestId('side-panel');
-	await panel.getByRole('tab', { name: 'Browser' }).click();
+	await showBrowser(page);
 	await page.waitForTimeout(1000);
 	await panel.getByTestId('live-address').fill('example.com');
 	await page.keyboard.press('Enter');

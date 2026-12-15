@@ -9,6 +9,7 @@
 // It asserts STATE (cards, their order and places, bounds, counters, the request the scripted model got), no overflow, and 44px targets on touch widths.
 import { commentFloat, waitCardsFor } from './helpers/ask-float.mjs';
 import { electron } from './helpers/launch.mjs';
+import { newBrowserTab } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { inApp, setViewport } from './helpers/window.mjs';
 import crypto from 'node:crypto';
@@ -202,9 +203,8 @@ try {
 
 		// ---- the Browser tab, with the local page in it
 		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
-		await panel.getByRole('tab', { name: 'Browser' }).click();
+		await newBrowserTab(page);
 		await panel.getByTestId('live-browser').waitFor({ timeout: 10000 });
-		await page.evaluate(() => window.desktop.browser.run('open', { url: 'about:blank' })); // a fresh tab each width
 		await page.waitForTimeout(2500); // the panel picks the tab up and places it
 		hits.page = 0;
 		// the browser's own address guard (public sites only) stays as it is in the app; this spec and its egress proxy lift on ITS throwaway session to load a local fixture
@@ -504,9 +504,8 @@ try {
 		await page.getByText('Thanks, tell me what to look at.').first().waitFor({ timeout: 60000 });
 		await page.waitForTimeout(1200);
 		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
-		await panel.getByRole('tab', { name: 'Browser' }).click();
+		await newBrowserTab(page);
 		await panel.getByTestId('live-browser').waitFor({ timeout: 10000 });
-		await page.evaluate(() => window.desktop.browser.run('open', { url: 'about:blank' }));
 		await page.waitForTimeout(2500);
 		await inView('c.webContents.getURL() === "about:blank"', 'wc.session.webRequest.onBeforeRequest(null); await wc.session.setProxy({ mode: "direct" }); await wc.loadURL(a[0]);', PAGE_URL);
 		await page.waitForTimeout(2200);

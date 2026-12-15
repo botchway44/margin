@@ -96,11 +96,15 @@ try {
 		const kids = await Promise.all((await page.getByTestId('top-right-keys').locator('button').all()).map((b) => b.boundingBox()));
 		const none = kids.every((a, i) => kids.every((b, j) => i === j || !hit(a, b)));
 		const panel = await page.getByTestId('side-panel').boundingBox().catch(() => null);
-		const head = panel ? await page.locator('[data-testid=side-panel] [role=tab]').first().boundingBox() : null;
-		const row = panel ? await page.locator('[data-testid=side-panel] [role=tab]').first().evaluate((el) => el.parentElement.getBoundingClientRect().toJSON()) : null;
+		// the first thing in the strip (a tab, or under 1024 px the tabs button) and the strip's own row: both exist exactly when the panel does
+		const head = panel ? await page.locator('[data-testid=side-strip] [role=tab], [data-testid=side-tabs-button]').first().boundingBox().catch(() => null) : null;
+		const row = panel ? await page.getByTestId('side-strip').boundingBox().catch(() => null) : null;
 		check(`${label}: the keys' right edge is ${gap}px from the window edge (<= 16), they overlap each other: ${!none}, and clear the panel header: ${row ? !hit(box, row) : 'n/a'}`, gap <= 16 && none && (!row || !hit(box, row)) && !head === !row);
 	};
-	const pending = () => page.getByTestId('side-tab-runs').count();
+	/** the strip lists its tabs by name (data-tabs) and the active one (data-active): the same at every width, where under 1024 px the tabs are one button */
+	const stripTabs = async () => ((await page.getByTestId('side-strip').getAttribute('data-tabs').catch(() => null)) ?? '').split(' ').filter(Boolean);
+	const pending = async () => (await stripTabs()).filter((t) => t === 'runs').length;
+	const activeTab = () => page.getByTestId('side-strip').getAttribute('data-active').catch(() => null);
 
 	for (const [w, h] of [[1440, 900], [1024, 800], [768, 900], [390, 800]]) {
 		await size(w, h);
@@ -133,7 +137,7 @@ try {
 			if (await page.getByTestId('side-panel-toggle').count()) await page.getByTestId('side-panel-toggle').click();
 			await page.getByTestId('side-panel').waitFor();
 			await page.getByTestId('runs-tab').waitFor({ timeout: 10000 });
-			check(`@${w}: the Runs tab is present and selected, the list shows both runs`, (await page.getByTestId('side-tab-runs').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('runs-tab-run').count()) === 2 && (await page.locator('[data-testid=runs-tab-run][data-current=true]').count()) === 1);
+			check(`@${w}: the Runs tab is present and selected, the list shows both runs`, (await activeTab()) === 'runs' && (await page.getByTestId('runs-tab-run').count()) === 2 && (await page.locator('[data-testid=runs-tab-run][data-current=true]').count()) === 1);
 			await keysClean(`run chat open@${w}`);
 			await clusterPinned(`run chat open@${w}`);
 			const panel = await page.getByTestId('side-panel').boundingBox();
@@ -169,17 +173,17 @@ try {
 				check(`@${w}: ${name} after the run chat: no Runs tab`, (await pending()) === 0 && (await page.getByTestId('runs-tab').count()) === 0);
 				await keysClean(`${name}@${w}`);
 				await ensureOpen();
-				check(`@${w}: ${name}: its own panel opens on Files, not on the run chat's Runs tab`, (await page.getByTestId('side-tab-files').getAttribute('aria-selected')) === 'true');
+				check(`@${w}: ${name}: its own panel opens empty (no tab), not on the run chat's Runs tab`, (await activeTab()) === '' && (await page.getByTestId('panel-empty').count()) === 1);
 				check(`@${w}: ${name}: no horizontal overflow`, await noOverflow());
 			}
 			// Back walks the same pages: normal chat <- /scheduled <- Home <- run chat (Runs tab selected again)
 			await page.goBack(); await settle(); check(`@${w}: Back lands on /scheduled (${await hash()})`, (await hash()) === '#/scheduled');
 			await page.goBack(); await settle(); check(`@${w}: Back lands on Home (${await hash()})`, (await hash()) === '#/home');
 			await page.goBack(); await settle(); check(`@${w}: Back lands on the run chat (${await hash()})`, (await hash()) === runChat);
-			check(`@${w}: back on the run chat the Runs tab is there and selected again`, (await page.getByTestId('side-tab-runs').count()) === 1 && (await page.getByTestId('side-tab-runs').getAttribute('aria-selected')) === 'true');
+			check(`@${w}: back on the run chat the Runs tab is there and selected again`, (await pending()) === 1 && (await activeTab()) === 'runs');
 			await page.goForward(); await settle(); check(`@${w}: Forward lands on Home (${await hash()})`, (await hash()) === '#/home');
 			await ensureOpen();
-			check(`@${w}: Home again: its panel is on Files`, (await pending()) === 0 && (await page.getByTestId('side-tab-files').getAttribute('aria-selected')) === 'true');
+			check(`@${w}: Home again: its panel is empty and has no Runs tab`, (await pending()) === 0 && (await activeTab()) === '');
 			// close the panel so the next width starts from the same state
 			await page.getByRole('button', { name: 'Close the side panel' }).click();
 		}

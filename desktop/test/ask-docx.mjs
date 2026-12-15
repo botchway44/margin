@@ -8,6 +8,7 @@
 // It asserts STATE: the cards (order, place, comment), the markers, the request the scripted model received, no overflow, 44px targets, the canary's request count.
 import { bomb, hostile, letter, lying, many, wide } from './helpers/docx.mjs';
 import { electron } from './helpers/launch.mjs';
+import { openView } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { commentFloat, pillBesideWords, waitCardsFor } from './helpers/ask-float.mjs';
 import { setViewport } from './helpers/window.mjs';
@@ -99,7 +100,7 @@ try {
 	const lines = () => page.getByTestId('ask-card-line').allInnerTexts();
 	const openDoc = async (name, ready = 'askdocx-view') => {
 		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
-		await panel.getByRole('tab', { name: 'Files' }).click();
+		await openView(page, 'files');
 		if (await panel.getByTestId('artifact-viewer').count()) await panel.getByLabel('Back to the files').click();
 		await panel.getByTestId('side-file').filter({ hasText: name }).first().click();
 		await page.getByTestId(ready).waitFor({ timeout: 20000 });

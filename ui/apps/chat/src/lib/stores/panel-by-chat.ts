@@ -1,58 +1,157 @@
 /**
- * What the side panel remembers for each chat (docs/plans/per-chat-panel.md): open or closed, the tab, the file, the PDF page and how far a text file
- * was scrolled. Pure (no store, no storage), so saving, loading and the cap are tested alone. A chat with no record is clean.
+ * What the side panel remembers for each chat (docs/plans/per-chat-panel.md, docs/plans/panel-tabs.md 3): open or closed, the list of tabs in the strip
+ * (each with its kind, and a path, page and scroll for a file) and which one is active. Pure (no store, no storage), so saving, loading, the one-time
+ * conversion of the old record and the cap are tested alone. A chat with no record is clean.
  *
- * Kept as one list, least recently used first, at most MAX_CHATS long. A picture opened from an attachment is never in it (it lives in memory only), and
- * neither is the new-chat page's own panel: it has no chat to belong to yet.
+ * A browser tab is saved as a bare `{kind: 'browser'}`: the desktop app owns those tabs (desktop/browser/chat-tabs.js), so only their place in the order is kept.
+ * A picture or PDF from an attachment is never in it (memory only), nor the Runs tab, and neither is the new-chat page's own panel: it has no chat to belong to yet.
+ *
+ * Kept as one list, least recently used first, at most MAX_CHATS long.
  */
 import { NEW_CHAT_DRAFT_KEY } from '#lib/constants/chat-form.constants.ts';
 
-export type PanelTab = 'files' | 'browser' | 'tasks' | 'context' | 'logs';
+/** the system views a tab can show; 'runs' exists only on a scheduled run's own chat and is never saved */
+export type PanelView = 'files' | 'tasks' | 'context' | 'logs';
 
-export interface ChatPanel {
-	/** the PDF page on screen, when `file` is a PDF */
+/** at most this many tabs are read back for a chat (a damaged or hostile file must not draw thousands), and at most this many browser places (the desktop app keeps 12 pages alive: desktop/browser/chat-tabs.js) */
+export const MAX_TABS = 40;
+export const MAX_BROWSER_PLACES = 12;
+const SAVED_VIEWS: string[] = ['files', 'tasks', 'context', 'logs'];
+
+/** One tab as kept in the file. `view` is set for kind 'view', `path` (with page and scroll) for kind 'file'. */
+export interface SavedTab {
+	kind: 'browser' | 'board' | 'file' | 'view';
+	view: string | null;
+	path: string | null;
+	/** the PDF page on screen, when the tab is a PDF */
 	page: number | null;
-	/** the panel is open */
-	open: boolean;
 	/** how far a text file was scrolled (px) */
 	scroll: number | null;
-	/** the file shown in the Files tab, or null for the list */
-	file: string | null;
-	tab: PanelTab;
 }
 
-export const PANEL_TABS: PanelTab[] = ['files', 'browser', 'tasks', 'context', 'logs'];
+export interface ChatPanel {
+	/** the panel is open */
+	open: boolean;
+	/** the index in `tabs` of the active tab, or null (nothing open: the empty state) */
+	active: number | null;
+	tabs: SavedTab[];
+}
+
 export const PANEL_BY_CHAT_KEY = 'Margin.panelByChat';
 export const MAX_CHATS = 200;
 const MAX_NUMBER = 1e9; // also rules out Infinity and NaN
+
 /** the two keys the panel used before it was kept per chat: removed at the first start, never copied (a chat with no record starts clean) */
 export const OLD_PANEL_KEYS = ['Margin.sidePanelTab', 'Margin.sidePanelOpen'];
 
-/** A chat the panel has no record for: closed, on the Files list, nothing open. */
+/** A chat the panel has no record for: closed, no tabs. */
 export function cleanPanel(): ChatPanel {
-	return { file: null, open: false, page: null, scroll: null, tab: 'files' };
+	return { active: null, open: false, tabs: [] };
 }
 
-function asTab(value: string): PanelTab {
-	return PANEL_TABS.find((t) => t === value) ?? 'files';
+export const bareTab = (kind: SavedTab['kind']): SavedTab => ({ kind, page: null, path: null, scroll: null, view: null });
+
+/** A field of a damaged-or-not file, read without trusting it: a number at least `min`, or null. */
+function num(v: object, key: string, min: number): number | null {
+	const x: number | string | object | null | undefined = Reflect.get(v, key);
+
+	return typeof x === 'number' && x >= min && x < MAX_NUMBER ? x : null;
+}
+
+function str(v: object, key: string): string | null {
+	const x: number | string | object | null | undefined = Reflect.get(v, key);
+
+	return typeof x === 'string' ? x : null;
+}
+
+function readTab(raw: object | null): SavedTab | null {
+	if (!raw || typeof raw !== 'object') return null;
+
+	const kind = str(raw, 'kind');
+
+	if (kind === 'browser' || kind === 'board') return bareTab(kind);
+
+	if (kind === 'view') {
+		const view = str(raw, 'view');
+
+		return view && SAVED_VIEWS.includes(view) ? { ...bareTab('view'), view } : null;
+	}
+
+	if (kind === 'file') {
+		const path = str(raw, 'path');
+
+		return path ? { kind: 'file', page: num(raw, 'page', 1), path, scroll: num(raw, 'scroll', 0), view: null } : null;
+	}
+
+	return null;
+}
+
+/** The record the panel kept before it had tabs ({open, tab, file, page, scroll}), as a tab list. A record that said nothing stays clean. */
+function migrateOld(item: object): ChatPanel {
+	const open = 'open' in item && item.open === true;
+	const tab = str(item, 'tab') ?? 'files';
+	const file = str(item, 'file');
+	const tabs: SavedTab[] = [];
+
+	let active: number | null = null;
+
+	if (file) tabs.push({ kind: 'file', page: num(item, 'page', 1), path: file, scroll: num(item, 'scroll', 0), view: null });
+
+	if (tab === 'browser') tabs.push(bareTab('browser'));
+	else if (SAVED_VIEWS.includes(tab) && (tab !== 'files' || (open && !file))) tabs.push({ ...bareTab('view'), view: tab });
+
+	// the tab that was on screen is the active one: the file (when it was the Files tab), else the last added
+	if (tabs.length > 0) active = tab === 'files' && file ? 0 : tabs.length - 1;
+
+	return { active, open, tabs };
 }
 
 function readEntry(item: object | null): [string, ChatPanel] | null {
 	if (!item || typeof item !== 'object' || !('key' in item) || typeof item.key !== 'string' || item.key === '' || item.key === NEW_CHAT_DRAFT_KEY) return null;
 
-	const file = 'file' in item && typeof item.file === 'string' ? item.file : null;
+	const open = 'open' in item && item.open === true;
+	const panel = 'tabs' in item ? readNew(item, open) : migrateOld(item);
 
-	return [
-		item.key,
-		{
-			file,
-			open: 'open' in item && item.open === true,
-			// a page or a scroll belongs to a file: with no file there is nothing to be on
-			page: file && 'page' in item && typeof item.page === 'number' && item.page >= 1 && item.page < MAX_NUMBER ? item.page : null,
-			scroll: file && 'scroll' in item && typeof item.scroll === 'number' && item.scroll >= 0 && item.scroll < MAX_NUMBER ? item.scroll : null,
-			tab: 'tab' in item && typeof item.tab === 'string' ? asTab(item.tab) : 'files'
+	return [item.key, panel];
+}
+
+/** the identity of a tab as the strip knows it (panel-tabs.ts ids): a view, a file path and the board are one tab each; browser places have none (they are counted instead) */
+function identity(t: SavedTab): string | null {
+	return t.kind === 'view' ? `view:${t.view}` : t.kind === 'file' ? `file:${t.path}` : t.kind === 'board' ? 'board' : null;
+}
+
+function readNew(item: object, open: boolean): ChatPanel {
+	const list: unknown = 'tabs' in item ? item.tabs : null;
+	const tabs: SavedTab[] = [];
+	/** where each kept tab was in the file, so the saved `active` still points at the same tab */
+	const from: number[] = [];
+	const seen = new Set<string>();
+
+	let places = 0;
+
+	if (Array.isArray(list)) {
+		for (const [n, raw] of list.entries()) {
+			if (tabs.length >= MAX_TABS) break;
+
+			const tab = readTab(raw);
+			const id = tab ? identity(tab) : null;
+
+			if (!tab || (id !== null && seen.has(id)) || (tab.kind === 'browser' && places >= MAX_BROWSER_PLACES)) continue;
+
+			if (id !== null) seen.add(id);
+
+			if (tab.kind === 'browser') places++;
+
+			tabs.push(tab);
+			from.push(n);
 		}
-	];
+	}
+
+	const saved = 'active' in item && typeof item.active === 'number' ? item.active : -1;
+	// the saved active tab, or when it was dropped the last one kept
+	const at = from.indexOf(saved);
+
+	return { active: at !== -1 ? at : tabs.length > 0 ? tabs.length - 1 : null, open, tabs };
 }
 
 /** Reads what was saved; anything damaged is dropped (the chat starts clean), never thrown. */
@@ -110,5 +209,5 @@ export function remember(panels: Map<string, ChatPanel>, key: string, panel: Cha
 
 /** A record that says nothing a clean chat would not: not worth keeping. */
 export function isClean(p: ChatPanel): boolean {
-	return !p.open && p.tab === 'files' && p.file === null;
+	return !p.open && p.tabs.length === 0;
 }
