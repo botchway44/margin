@@ -258,12 +258,13 @@ test('settle does not wait for a download of another chat, and gives up at the l
 });
 
 // the owner's rule: "once a chat is opened, anything I do there goes into the same chat unless I want to start a new chat"
-test('who a download belongs to: the chat whose tool call made it; else the chat that owns the tab (not the chat on screen); else nobody (the app folder)', () => {
-	assert.equal(chatFor({ driving: 'chat-a', hidden: false, owner: 'chat-b' }), 'chat-a'); // an agent action is its own chat's, whatever owns the tab
-	assert.equal(chatFor({ driving: null, hidden: false, owner: 'chat-b' }), 'chat-b'); // the person's click in the tab of chat-b, or a popup behind it: chat-b's
-	assert.equal(chatFor({ driving: null, hidden: false, owner: ':draft' }), null); // a tab of the new-chat page that has no chat yet
-	assert.equal(chatFor({ driving: null, hidden: false, owner: null }), null);
-	assert.equal(chatFor({ driving: null, hidden: true, owner: ':job' }), null); // a scheduled job's tab is nobody's
-	assert.equal(chatFor({ driving: null, hidden: true, owner: 'chat-b' }), null); // a hidden tab is nobody's
-	assert.equal(chatFor({ driving: null, hidden: false, owner: '' }), null);
+test('who a download belongs to: the chat whose tool call made it; else the owner of the FRONT tab; else nobody (the app folder)', () => {
+	assert.equal(chatFor({ driving: 'chat-a', hidden: false, front: false, owner: 'chat-b' }), 'chat-a'); // an agent action is its own chat's, whatever owns the tab
+	assert.equal(chatFor({ driving: null, hidden: false, front: true, owner: 'chat-b' }), 'chat-b'); // the person's click in the tab in front of chat-b
+	assert.equal(chatFor({ driving: null, hidden: false, front: false, owner: 'chat-b' }), null); // a tab behind it, a parked tab, a page that starts one by itself in the background: the app folder
+	assert.equal(chatFor({ driving: null, hidden: false, front: true, owner: ':draft' }), null); // a tab of the new-chat page that has no chat yet
+	assert.equal(chatFor({ driving: null, hidden: false, front: true, owner: null }), null);
+	assert.equal(chatFor({ driving: null, hidden: true, front: true, owner: ':job' }), null); // a scheduled job's tab is nobody's
+	assert.equal(chatFor({ driving: null, hidden: true, front: true, owner: 'chat-b' }), null); // a hidden tab is nobody's
+	assert.equal(chatFor({ driving: null, hidden: false, front: true, owner: '' }), null);
 });

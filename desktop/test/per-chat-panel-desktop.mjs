@@ -125,6 +125,8 @@ try {
 		check(`${L}: B's agent cannot snapshot, click, show or close A's tab (the answer for a tab that was never made)`, notOpen(await run('snapshot', { tab: mine.tab, ...asA(b) })) && notOpen(await run('click', { tab: mine.tab, ref: 1, ...asA(b) })) && notOpen(await run('show', { tab: mine.tab, ...asA(b) })) && notOpen(await run('close', { tab: mine.tab, ...asA(b) })) && notOpen(await run('eval', { tab: mine.tab, js: 'document.title', ...asA(b) })), '');
 		check(`${L}: the same words for a tab that never existed (nothing leaks)`, (await run('snapshot', { tab: 9999, ...asA(b) })).error.replace('9999', 'N') === (await run('snapshot', { tab: mine.tab, ...asA(b) })).error.replace(String(mine.tab), 'N'));
 		check(`${L}: the person's show-tab of A's tab, from B, is refused`, (await run('show-tab', { tab: mine.tab })).ok === false);
+		await app.evaluate(({}, id) => global.__testBrowser.bar.closeTab(id), mine.tab);
+		check(`${L}: the toolbar cannot close a tab of a chat that is not open`, (await run('tabs', asA(a))).tabs.some((t) => t.tab === mine.tab));
 		check(`${L}: a call that says it is the agent's without a chat is refused`, (await run('tabs', { report: true })).ok === false);
 		const snap = await run('snapshot', { tab: mine.tab, ...asA(a) });
 
@@ -142,11 +144,11 @@ try {
 
 		// the download is the owner's (A), not the chat on screen (B)
 		await downloadIn(app, `${base}/${L}/a-only`, `${base}/file.csv`);
-		check(`${L}: a download from A's tab lands in A while B is on screen`, await until(() => ls(chatDl(a)).includes('owned.csv')) && !ls(chatDl(b)).includes('owned.csv'), `${ls(chatDl(a))} | ${ls(chatDl(b))}`);
-		const listed = await run('tabs', asA(a));
-		const next = await run('snapshot', { tab: mine.tab, ...asA(a) });
+		const appDir = path.join(DATA, 'browser-downloads');
+		const appFiles = () => (fs.existsSync(appDir) ? fs.readdirSync(appDir).length : 0);
+		const appWas = appFiles();
 
-		check(`${L}: listing tabs does not use up the download note: the next real action of the chat tells it`, listed.downloads === undefined && next.downloads?.length === 1 && next.downloads[0].ok === true, JSON.stringify({ listed: listed.downloads, next: next.downloads }));
+		check(`${L}: a download from A's parked tab (B is on screen) goes to the app folder: not to A, not to B`, (await until(() => appFiles() > appWas)) && !ls(chatDl(a)).includes('owned.csv') && !ls(chatDl(b)).includes('owned.csv'), `${ls(chatDl(a))} | ${ls(chatDl(b))}`);
 		const sent = [await run('openChat', { chat: 'x', report: true }), await run('adoptDraft', { chat: 'x', report: true }), await run('forgetChat', { chat: a, report: true })];
 
 		check(`${L}: an agent call cannot switch chats, move tabs or delete a chat's tabs`, sent.every((r) => r.ok === false && /not available/.test(r.error)) && (await run('tabs', asA(a))).tabs.length === 3);
@@ -154,6 +156,13 @@ try {
 		await run('openChat', { chat: a });
 		if (!phone) await dock(a);
 		check(`${L}: coming back to A shows the tab its agent put in front`, (await run('tabs')).active === mine.tab);
+		// A is on screen and its tab is in front: now a download from it is A's
+		await downloadIn(app, `${base}/${L}/a-only`, `${base}/file.csv`);
+		check(`${L}: a download from the front tab of the open chat A lands in A`, await until(() => ls(chatDl(a)).includes('owned.csv')) && !ls(chatDl(b)).includes('owned.csv'), `${ls(chatDl(a))} | ${ls(chatDl(b))}`);
+		const listed = await run('tabs', asA(a));
+		const next = await run('snapshot', { tab: mine.tab, ...asA(a) });
+
+		check(`${L}: listing tabs does not use up the download note: the next real action of the chat tells it`, listed.downloads === undefined && next.downloads?.length === 1 && next.downloads[0].ok === true, JSON.stringify({ listed: listed.downloads, next: next.downloads }));
 		for (const chat of [a, b]) await run('forgetChat', { chat });
 		await run('forgetChat', { chat: ':nope' });
 		check(`${L}: deleting the chats closes their tabs; the new-chat page's tab stays`, (await list()).length === 0);

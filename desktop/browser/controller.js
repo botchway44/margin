@@ -17,13 +17,13 @@ const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText, siteOf
 const { chatFor, createDownloads } = require('./downloads');
 const { DRAFT, JOB, createChatTabs } = require('./chat-tabs');
 const { createSaver, readSaved } = require('./chat-tabs-file');
+const { isPrivateAddress, urlAllowed } = require('./public-address');
 const { createStage } = require('./stage');
 const { createChatViews } = require('./chat-views');
 const { MAX_DIALOGS, answerDialogs, attachFile, dialogEventCounts, endDialogGuard, guarded: withDialogGuard, parseKey, privateCopy, sendKey, sweepCopies, waitMs } = require('./control');
 const { createCursor } = require('./cursor');
 const { createCursorPref } = require('./cursor-pref');
 const { createAsk, createAskScript, createPickScript, pictureCssSize, tabIdentity, wholePageClip } = require('./ask');
-const dns = require('node:dns').promises;
 const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
@@ -43,111 +43,6 @@ const MOVED_PX = 12; // an element that moved more than this while the pointer g
 const ACTION_TIMEOUT_MS = Number(process.env.LLAMA_BROWSER_ACTION_TIMEOUT_MS) || 60_000; // (the env override is for the test)
 const PROXY_SCRIPT = path.join(resourceRoot({ packaged: isPackagedApp(app), resourcesPath: process.resourcesPath }), 'store', 'src', 'chatstore', 'egress_proxy.py');
 const NAV_WAIT_MS = 8000;
-
-// ---- what pages may reach ----------------------------------------------------------------------------
-
-/** The 16 bytes of an IPv6 address, or null. Handles "::" and a trailing dotted IPv4 part. */
-function ipv6Bytes(address) {
-	let text = address.toLowerCase().split('%')[0];
-	const dotted = text.match(/(\d+\.\d+\.\d+\.\d+)$/);
-
-	if (dotted) {
-		const o = dotted[1].split('.').map(Number);
-
-		text = text.slice(0, -dotted[1].length) + ((o[0] << 8) | o[1]).toString(16) + ':' + ((o[2] << 8) | o[3]).toString(16);
-	}
-	const [head, tail, extra] = text.split('::');
-
-	if (extra !== undefined) return null;
-	const left = head ? head.split(':') : [];
-	const right = tail ? tail.split(':') : [];
-	const missing = 8 - left.length - right.length;
-
-	if ((tail === undefined && left.length !== 8) || missing < (tail === undefined ? 0 : 1)) return null;
-	const groups = tail === undefined ? left : [...left, ...Array(missing).fill('0'), ...right];
-	const bytes = [];
-
-	for (const g of groups) {
-		const v = parseInt(g, 16);
-
-		if (!/^[0-9a-f]{1,4}$/.test(g) || Number.isNaN(v)) return null;
-		bytes.push(v >> 8, v & 255);
-	}
-
-	return bytes.length === 16 ? bytes : null;
-}
-
-/** Is this address NOT on the public internet? An address that cannot be read counts as private. */
-function isPrivateAddress(address) {
-	if (!net.isIP(address)) return true; // not an address at all: refuse
-	if (net.isIPv6(address)) {
-		const b = ipv6Bytes(address);
-
-		if (!b) return true;
-		const zeros = (n) => b.slice(0, n).every((x) => x === 0);
-		// IPv4 hidden in IPv6: mapped ::ffff:a.b.c.d, compatible ::a.b.c.d, NAT64 64:ff9b::a.b.c.d, 6to4 2002:aabb:ccdd::
-		if (zeros(10) && b[10] === 255 && b[11] === 255) return isPrivateAddress(b.slice(12).join('.'));
-		if (zeros(12)) return b.slice(12).join('.') === '0.0.0.1' || isPrivateAddress(b.slice(12).join('.'));
-		if (b[0] === 0 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && b.slice(4, 12).every((x) => x === 0)) return isPrivateAddress(b.slice(12).join('.'));
-		if (b[0] === 0x20 && b[1] === 0x02) return isPrivateAddress(b.slice(2, 6).join('.'));
-		if (b[0] === 0xff) return true; // multicast
-		if (b[0] === 0xfe && (b[1] & 0xc0) >= 0x80) return true; // link-local fe80::/10 and site-local fec0::/10
-		if ((b[0] & 0xfe) === 0xfc) return true; // unique local fc00::/7
-
-		return false;
-	}
-	const [a, b] = address.split('.').map(Number);
-
-	return (
-		a === 0 || a === 10 || a === 127 ||
-		(a === 100 && b >= 64 && b <= 127) ||
-		(a === 169 && b === 254) ||
-		(a === 172 && b >= 16 && b <= 31) ||
-		(a === 192 && (b === 168 || b === 0)) ||
-		(a === 198 && (b === 18 || b === 19)) ||
-		a >= 224
-	);
-}
-
-const hostCache = new Map(); // host -> { ok, until }
-
-/** Is this host a public internet address (every address it resolves to)? */
-async function hostAllowed(host) {
-	if (!host) return false;
-	const cached = hostCache.get(host);
-
-	if (cached && cached.until > Date.now()) return cached.ok;
-	let ok;
-
-	try {
-		if (net.isIP(host)) ok = !isPrivateAddress(host);
-		else if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) ok = false;
-		else {
-			const all = await dns.lookup(host, { all: true });
-
-			ok = all.length > 0 && all.every((r) => !isPrivateAddress(r.address));
-		}
-	} catch {
-		ok = false;
-	}
-	hostCache.set(host, { ok, until: Date.now() + 60_000 });
-
-	return ok;
-}
-
-async function urlAllowed(raw) {
-	let u;
-
-	try {
-		u = new URL(raw);
-	} catch {
-		return false;
-	}
-	if (raw === 'about:blank') return true;
-	if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
-
-	return hostAllowed(u.hostname.replace(/^\[|\]$/g, ''));
-}
 
 // ---- the controller ----------------------------------------------------------------------------------
 
@@ -174,7 +69,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 	if (tabsFile) reg.restore(readSaved(tabsFile), () => nextId++);
 	// which page is in front, parked, closed to save memory, or reachable by a caller: chat-views.js (the functions are declared below; they are only called later)
-	const { closeTab, dropView, enforceCap, ensureLive, liveTab, park, reach, release, show, showTab, switchChat, tab, unpark } = createChatViews({
+	const { adoptDraft, closeTab, dropView, enforceCap, ensureLive, forgetChat, listOf, liveTab, park, reach, release, show, showTab, switchChat, tab, unpark } = createChatViews({
 		reg, tabs, stage, onLog, canReach, endDialogGuard,
 		parent: () => parent(), win: () => win,
 		getActive: () => active, setActive: (id) => (active = id),
@@ -297,20 +192,10 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			const owner = [...tabs.values()].find((t) => t.view.webContents === wc);
 
 			if (owner) {
-				owner.busy += 1;
-				item.once('done', () => (owner.busy -= 1));
+				owner.downloads.set(item, Date.now()); // the page stays alive while it downloads (for 10 minutes at most: chat-views.js)
+				item.once('done', () => owner.downloads.delete(item));
 			}
-			downloads.handle(item, { chat: chatFor({ driving: owner?.driving?.chat ?? null, hidden: !owner || owner.hidden, owner: owner ? reg.ownerOf(owner.id) : null }), pageUrl: wc && !wc.isDestroyed() ? wc.getURL() : '' });
-		});
-	}
-
-	/** The tabs `chat` has (loaded or not), as the toolbar and the `tabs` answer show them. A scheduled job's tab is listed to nobody but the chat that opened it. */
-	function listOf(chat) {
-		return reg.idsOf(chat).filter((id) => chat !== openKey() || !reg.get(id).job).map((id) => {
-			const t = tabs.get(id);
-			const wc = t && !t.view.webContents.isDestroyed() ? t.view.webContents : null;
-
-			return { tab: id, url: wc ? wc.getURL() : reg.get(id).url, title: wc ? wc.getTitle() : reg.get(id).title, loaded: Boolean(wc), parked: Boolean(t?.parked) };
+			downloads.handle(item, { chat: chatFor({ driving: owner?.driving?.chat ?? null, hidden: !owner || owner.hidden, front: Boolean(owner) && owner.id === active && !owner.parked, owner: owner ? reg.ownerOf(owner.id) : null }), pageUrl: wc && !wc.isDestroyed() ? wc.getURL() : '' });
 		});
 	}
 
@@ -652,7 +537,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		});
 		wc.on('did-start-navigation', (_event, _url, inPlace, isMainFrame) => isMainFrame && !inPlace && id === active && cursor.hide()); // only the tab in front has a pointer
 		for (const event of ['page-title-updated', 'did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading']) wc.on(event, push);
-		tabs.set(id, { id, view, hidden, parked: false, busy: 0, driving, late: [], lateMore: 0 }); // `driving`: { chat, run } while an agent action of that chat is acting on this tab (browser/downloads.js, chatFor)
+		tabs.set(id, { id, view, hidden, parked: false, busy: 0, downloads: new Map(), driving, late: [], lateMore: 0 }); // `driving`: { chat, run } while an agent action of that chat is acting on this tab (browser/downloads.js, chatFor)
 		if (again === null) reg.add({ id, chat, job: hidden });
 		else reg.wake(id);
 		// in front only if it is the tab its chat shows and that chat is open; a new tab behind another (background) and any tab of a chat that is not on screen wait on the stage
@@ -1316,27 +1201,12 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			return { ok: true };
 		}
 		// the new-chat page's first message made a chat: the tabs opened on that page are the chat's now (called before the page moves to it)
-		if (action === 'adoptDraft') {
-			const id = chatOf(args);
-
-			if (!id) return { ok: false, error: 'no chat to hand the tabs to' };
-			reg.adopt(DRAFT, id);
-			if (openChat === null) openChat = id;
-			push();
-
-			return { ok: true };
-		}
-		// a chat was deleted: its tabs go with it
-		if (action === 'forgetChat') {
+		if (action === 'adoptDraft' || action === 'forgetChat') {
 			const id = chatOf(args);
 
 			if (!id) return { ok: false, error: 'no chat given' };
-			for (const tabId of reg.dropChat(id)) if (tabs.has(tabId)) dropView(tabs.get(tabId));
-			if (active && !tabs.has(active)) {
-				active = null;
-				placeActive();
-			}
-			push();
+			if (action === 'adoptDraft') adoptDraft(id); // the new-chat page's first message made a chat (called before the page moves to it)
+			else forgetChat(id); // a chat was deleted
 
 			return { ok: true };
 		}
@@ -1441,7 +1311,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			const front = agent ? reg.activeOf(agent.chat) : active;
 			const current = front === null ? null : tabs.get(front)?.view.webContents;
 
-			return { ok: true, tabs: listOf(agent ? agent.chat : openKey()), paused, active: front, docks, attaches, canGoBack: Boolean(current?.navigationHistory.canGoBack()), canGoForward: Boolean(current?.navigationHistory.canGoForward()) };
+			return { ok: true, tabs: listOf(agent ? agent.chat : openKey(), Boolean(agent)), paused, active: front, docks, attaches, canGoBack: Boolean(current?.navigationHistory.canGoBack()), canGoForward: Boolean(current?.navigationHistory.canGoForward()) };
 		}
 		if (paused) {
 			needPerson('The agent is waiting for you to hand the browser back.');
@@ -1521,7 +1391,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			}
 		},
 		switchTab: (id) => reg.get(id)?.chat === openKey() && void show(id),
-		closeTab: (id) => closeTab(id),
+		closeTab: (id) => reg.get(id)?.chat === openKey() && closeTab(id), // the toolbar closes the open chat's tabs only, like switchTab
 		back: () => active && tabs.get(active).view.webContents.navigationHistory.canGoBack() && tabs.get(active).view.webContents.navigationHistory.goBack(),
 		reload: () => active && tabs.get(active).view.webContents.reload(),
 		setPaused: (value) => {

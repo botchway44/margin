@@ -17,24 +17,27 @@ const MAX_ADDRESS = 2000;
 const MAX_TITLE = 200;
 const MAX_FILE_BYTES = 512 * 1024;
 
-// A path segment that may carry a secret: a long opaque run (hex, base64, a uuid, a token), or a word that names one. A page whose path has any is kept by its site only.
-const SECRET_WORD = /token|reset|magic|auth|session|verify|invite|secret|passw|login|signin|oauth|code|key/i;
+// A path segment that may carry a secret. When in doubt the page is kept by its site only (a lost path costs a click; a kept token is a leaked sign-in).
+const SECRET_WORD = /token|reset|magic|auth|session|verify|invite|secret|passw|login|signin|oauth|code|key|share|confirm|activate|unsubscribe|access|ticket|download/i;
 const UUID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
-const SLUG = /^[a-z]+(-[a-z]+)+$/; // plain words joined by hyphens ("how-it-works"): readable, not a token
+const MEET_CODE = /^[a-z]{3}-[a-z]{4}-[a-z]{3}$/; // abc-defg-hij
+const SHORT_LINK_HOSTS = new Set(['discord.gg', 'bit.ly', 't.co', 'tinyurl.com', 'goo.gl', 'youtu.be', 'wa.me', 't.me']); // the whole path is the secret there
 
-function opaque(segment) {
+function opaque(segment, next) {
 	let text = segment;
 
 	try { text = decodeURIComponent(segment); } catch { /* keep as is */ }
-	if (SECRET_WORD.test(text) || UUID.test(text)) return true;
-
-	return text.length >= 16 && /^[A-Za-z0-9+/_=.-]+$/.test(text) && !SLUG.test(text);
+	if (SECRET_WORD.test(text) || UUID.test(text) || MEET_CODE.test(text) || /^dl$/i.test(text) || text.includes('~')) return true;
+	if (text.length === 1 && next !== undefined) return true; // /s/<id>/file, /j/<id>: a one-letter prefix for a private link
+	if (text.length >= 8 && /[A-Za-z]/.test(text) && /\d/.test(text)) return true; // a run with letters and digits is a token far more often than a name
+	// 16+ characters of anything is kept out (this includes hyphenated word tokens such as correct-horse-battery-staple)
+	return text.length >= 16;
 }
 
 /**
- * The address as it may be kept on disk, or null: only http(s), without the credentials, query string and fragment, and not longer than 2,000 characters. A path with a segment that
- * looks like a secret (an opaque run of 16+ characters, a uuid, or a word like token, reset, magic, auth, session, verify, invite) is dropped: the page is kept by its site only,
- * so a reset link or a magic link is never written down or replayed.
+ * The address as it may be kept on disk, or null: only http(s), without the credentials, query string and fragment, and not longer than 2,000 characters. A page whose path
+ * has a segment that could be a secret (see `opaque`), or that is on a short-link site, is kept by its site only, so a reset link, a magic link or an invite is never written
+ * down or replayed.
  */
 function savedAddress(raw) {
 	try {
@@ -45,7 +48,9 @@ function savedAddress(raw) {
 		u.password = '';
 		u.search = '';
 		u.hash = '';
-		if (u.pathname.split('/').some(opaque)) u.pathname = '/';
+		const segments = u.pathname.split('/').filter(Boolean);
+
+		if (SHORT_LINK_HOSTS.has(u.hostname) || segments.some((seg, i) => opaque(seg, segments[i + 1]))) u.pathname = '/';
 
 		return u.href.length <= MAX_ADDRESS ? u.href : null;
 	} catch {

@@ -63,11 +63,12 @@ try {
 	await rig.post('/api/messages/put', { docs: [root, first] });
 	await page.reload();
 	await page.getByText('zz-agent-cursor').first().click({ timeout: 20000 });
-	await new Promise((r) => setTimeout(r, 3000)); // the page loads the chat, then tells the app it is the open one
 	const run = (action, args = {}) => app.evaluate((_e, [a, g]) => global.__testBrowser.run(a, g), [action, { chat: CHAT, report: true, ...args }]);
 	/** A call and, in the SAME breath inside the app, the cursor's state (the pointer stays only 1.5 s, and a busy machine makes a round trip slow). */
 	const runAndLook = (action, args) => app.evaluate(async (_e, [a, g]) => { const r = await global.__testBrowser.run(a, g); return { r, cursor: await global.__testBrowser.run('cursorState', {}) }; }, [action, { chat: CHAT, report: true, ...args }]);
 	const person = (action, args = {}) => app.evaluate((_e, [a, g]) => global.__testBrowser.run(a, g), [action, args]); // the person's own calls (no `report`)
+	// the page loads the chat, then tells the app it is the open one: a tab the person opens now shows in the agent's chat list
+	check('the chat is the open one', Boolean(await wait(async () => { const t = (await person('open', { url: 'about:blank' })).tab; const mine = (await run('tabs')).tabs.some((x) => x.tab === t); await person('close', { tab: t }); return mine; }, 30000)));
 	const evalIn = async (tab, js) => (await run('eval', { tab, js })).result;
 	const refOf = async (tab, text) => {
 		const line = (await run('snapshot', { tab })).items.find((i) => i.includes(text));

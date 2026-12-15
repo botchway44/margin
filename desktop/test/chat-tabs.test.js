@@ -78,10 +78,10 @@ test('over the limit the least recently shown page closes; the ones in use, and 
 });
 
 test('only http(s) addresses are kept, and with no query string, fragment or password', () => {
-	assert.equal(savedAddress('https://u:p@site.test/p/q?token=abc#frag'), 'https://site.test/p/q');
+	assert.equal(savedAddress('https://u:p@site.test/docs/q?token=abc#frag'), 'https://site.test/docs/q');
 	assert.equal(savedAddress('http://site.test'), 'http://site.test/');
 	for (const bad of ['file:///etc/passwd', 'javascript:alert(1)', 'about:blank', 'data:text/html,hi', 'nonsense', '']) assert.equal(savedAddress(bad), null, bad);
-	assert.equal(savedAddress(`https://site.test/${'a/'.repeat(1100)}`), null);
+	assert.equal(savedAddress(`https://site.test/${'ab/'.repeat(800)}`), null);
 });
 
 test('the saved record: addresses only, no job or draft tabs, live pages read as they are now', () => {
@@ -216,8 +216,12 @@ test('a path that carries a secret is never saved: the page is kept by its site 
 	for (const url of [
 		`https://x.test/reset/${hex}`, 'https://x.test/reset/abc', 'https://x.test/u/Zm9vYmFyYmF6cXV4MTIzNDU2', 'https://x.test/a/550e8400-e29b-41d4-a716-446655440000',
 		'https://x.test/magic-link', 'https://x.test/account/verify', 'https://x.test/join/invite/xyz', 'https://x.test/oauth/callback', 'https://x.test/s/SESSION', 'https://x.test/t/1234567890abcdef12',
-		'https://x.test/x/%72eset/abc'
-	]) assert.equal(savedAddress(url), 'https://x.test/', url);
+		'https://x.test/x/%72eset/abc',
+		// short tokens, share and confirm links, one-letter prefixes, short-link sites, meeting codes, "~" tokens, passphrase tokens
+		'https://www.dropbox.com/s/abc123def456ghi/file.pdf', 'https://x.test/share/Xy7Kp2Lm9Qw', 'https://x.test/confirm/8f3k2m9q1z', 'https://x.test/unsubscribe/x8Kq2P', 'https://discord.gg/abcd1234',
+		'https://discord.gg/abcdefgh', 'https://meet.google.com/abc-defg-hij', 'https://x.test/j/4821937', 'https://x.test/n/a1b2c3d4', 'https://x.test/p/user~Ab3dEf', 'https://x.test/activate/now',
+		'https://x.test/tickets/12', 'https://x.test/dl/report', 'https://x.test/access/granted', 'https://x.test/correct-horse-battery-staple', 'https://x.test/files/annual-report-2024-final.pdf'
+	]) assert.equal(savedAddress(url), 'https://x.test/'.replace('x.test', new URL(url).host), url);
 });
 
 test('a chat called __proto__ is only a name, in a saved file and in a record to save', () => {

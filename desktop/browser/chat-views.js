@@ -3,10 +3,11 @@
 // pages and loaded again later, and which tab a caller may use. The controller (controller.js) creates this once and calls it; all the state is in `ctx`:
 //   reg (chat-tabs.js), tabs (id -> { id, view, hidden, parked, busy, driving ... } for every LIVE page), stage (stage.js), parent() / win() (the chat window, the Agent browser window),
 //   getActive() / setActive(id) (the tab the OPEN chat shows), getOpenChat() / setOpenChat(chat), placeActive(), push(), addTab(options), canReach(url), guardSession(), settle(wc),
-//   endDialogGuard(wc), onLog(line), hideCursor() (the agent's pointer comes down), onSwitch() (the chat on screen changed: whatever the controller knows about the old chat's panel is no longer true).
+//   endDialogGuard(wc), onLog(line), hideCursor() (the agent's pointer comes down), now() (the clock, for a test), onSwitch() (the chat on screen changed: whatever the controller knows about the old chat's panel is no longer true).
 const { DRAFT } = require('./chat-tabs');
 
 const WAKE_TIMEOUT_MS = 30_000;
+const DOWNLOAD_PIN_MS = 10 * 60_000; // a download keeps its page alive this long; a download that trickles on for longer no longer holds a live page above the limit
 
 function createChatViews(ctx) {
 	const { reg, tabs, stage } = ctx;
@@ -92,7 +93,9 @@ function createChatViews(ctx) {
 
 		if (ctx.getActive()) protect.add(ctx.getActive());
 		for (const id of waking.keys()) protect.add(id);
-		for (const t of tabs.values()) if (t.driving || t.busy > 0) protect.add(t.id);
+		const now = ctx.now ? ctx.now() : Date.now();
+
+		for (const t of tabs.values()) if (t.driving || t.busy > 0 || [...(t.downloads?.values() ?? [])].some((since) => now - since < DOWNLOAD_PIN_MS)) protect.add(t.id);
 		for (const id of reg.toSuspend(protect)) {
 			const t = tabs.get(id);
 			const wc = t.view.webContents;
@@ -183,7 +186,7 @@ function createChatViews(ctx) {
 			if (!wasLoaded) agent.woke = true;
 			const t = tabs.get(rec.id);
 
-			if (t && !agent.hold.has(rec.id)) {
+			if (t && !agent.done && !agent.hold.has(rec.id)) { // (a call that already ended, say by its time limit, takes no hold: nothing would release it)
 				agent.hold.add(rec.id);
 				t.busy += 1;
 			}
@@ -194,6 +197,7 @@ function createChatViews(ctx) {
 
 	/** The agent call is over: its tabs may be closed to save memory again. */
 	function release(agent) {
+		agent.done = true;
 		for (const id of agent.hold) {
 			const t = tabs.get(id);
 
@@ -202,7 +206,34 @@ function createChatViews(ctx) {
 		agent.hold.clear();
 	}
 
-	return { closeTab, dropView, enforceCap, ensureLive, liveTab, park, reach, release, show, showTab, switchChat, tab, unpark };
+	/** The tabs `chat` has (loaded or not), as the toolbar and the `tabs` answer show them. A job's tab is left out of the person's view; an agent sees all its own chat's. */
+	function listOf(chat, forAgent = false) {
+		return reg.idsOf(chat).filter((id) => forAgent || !reg.get(id).job).map((id) => {
+			const t = tabs.get(id);
+			const wc = t && !t.view.webContents.isDestroyed() ? t.view.webContents : null;
+
+			return { tab: id, url: wc ? wc.getURL() : reg.get(id).url, title: wc ? wc.getTitle() : reg.get(id).title, loaded: Boolean(wc), parked: Boolean(t?.parked) };
+		});
+	}
+
+	/** The new-chat page's first message made chat `id`: the tabs opened on that page are the chat's now. */
+	function adoptDraft(id) {
+		reg.adopt(DRAFT, id);
+		if (ctx.getOpenChat() === null) ctx.setOpenChat(id);
+		ctx.push();
+	}
+
+	/** Chat `id` was deleted: its tabs go with it. */
+	function forgetChat(id) {
+		for (const tabId of reg.dropChat(id)) if (tabs.has(tabId)) dropView(tabs.get(tabId));
+		if (ctx.getActive() && !tabs.has(ctx.getActive())) {
+			ctx.setActive(null);
+			ctx.placeActive();
+		}
+		ctx.push();
+	}
+
+	return { adoptDraft, closeTab, dropView, forgetChat, listOf, enforceCap, ensureLive, liveTab, park, reach, release, show, showTab, switchChat, tab, unpark };
 }
 
 module.exports = { createChatViews };

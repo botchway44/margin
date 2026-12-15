@@ -110,27 +110,36 @@ try {
 	}
 	check('a tab no chat drove saves into the app folder the model cannot reach', fs.existsSync(path.join(DATA, 'browser-downloads', 'report.csv')), (await lines()).slice(-3).join(' | ') + ' active=' + JSON.stringify((await run('tabs')).active) + ' lone=' + lone.tab);
 
-	// ---- the owner's rule (C-386): a download the PERSON starts belongs to the chat that OWNS the tab, whichever chat is on screen ----
-	const own = await run('open', { url: base + '/?own=1', chat: A, report: true }); // a tab of chat A
+	// ---- the owner's rule (C-386): a download the PERSON starts goes to a chat only from that chat's FRONT tab; a tab behind, or a tab of a chat that is not on screen, is the app folder ----
+	const own = await run('open', { url: base + '/?own=1', chat: A, report: true }); // a tab of chat A (A is not open: it waits, parked)
 	const person = (url, page = '/?own=1') => downloadIn(app, base + page, base + url);
-	const waitFor = async (file) => { for (let i = 0; i < 40 && !fs.existsSync(file); i++) await new Promise((q) => setTimeout(q, 250)); return fs.existsSync(file); };
+	const grew = async (count, was) => { for (let i = 0; i < 40 && count() === was; i++) await new Promise((q) => setTimeout(q, 250)); return count() > was; };
+	const countA = () => ls(chatDl(A)).length;
+	const appCount = () => fs.readdirSync(path.join(DATA, 'browser-downloads')).length;
 	const C = 'chat-c', D = 'chat-d', E = 'chat-e';
-	await run('openChat', { chat: C }); // the person is in chat C, A's tab is parked
+	await run('openChat', { chat: A }); // A's tab is in front now
+	let was = countA();
 	await person('/csv');
-	check('1: a download from chat A\'s tab goes to chat A, not to the chat that is open (C)', await waitFor(path.join(chatDl(A), 'report (3).csv')) && !fs.existsSync(path.join(chatDl(C), 'report.csv')), ls(chatDl(A)).join(','));
+	check('1: a download the person starts from the FRONT tab of the open chat A lands in chat A', await grew(countA, was));
+	await run('openChat', { chat: C }); // A's tab is parked: chat C is on screen
+	was = appCount();
+	const wasA = countA();
+	await person('/csv');
+	check('1b: a download from A\'s parked tab goes to the app folder, not to A and not to the chat that is open (C)', await grew(appCount, was) && countA() === wasA && !fs.existsSync(path.join(chatDl(C), 'report.csv')));
 	await run('openChat', { chat: D });
 	tab = own.tab;
 	r = await click('Download csv', A);
-	check('2: a download an agent action causes belongs to the chat whose call made it, whatever is open', r.downloads?.[0]?.ok === true && !fs.existsSync(path.join(chatDl(D), 'report.csv')), JSON.stringify(r.downloads));
-	// a tab behind the one in front is its chat's too
+	check('2: a download an agent action of chat A causes lands in chat A, whatever is open', r.downloads?.[0]?.ok === true && countA() === wasA + 1 && !fs.existsSync(path.join(chatDl(D), 'report.csv')), JSON.stringify(r.downloads));
+	// a tab BEHIND the one in front is nobody's, even in its own open chat
+	await run('openChat', { chat: A });
 	await run('open', { url: base + '/?behind=1', chat: A, report: true });
-	const countA = () => ls(chatDl(A)).length;
-	const was = countA();
+	await run('show-tab', { tab: own.tab });
+	was = appCount();
+	const wasA2 = countA();
 	await person('/csv', '/?behind=1');
-	check('2b: a download from another tab of A goes to A as well', await (async () => { for (let i = 0; i < 40 && countA() === was; i++) await new Promise((q) => setTimeout(q, 250)); return countA() > was; })() && !fs.existsSync(path.join(chatDl(D), 'report.csv')));
+	check('2b: a download from a tab behind the one in front goes to the app folder, not to its chat', await grew(appCount, was) && countA() === wasA2);
 	await run('openChat', { chat: null }); // a new chat that is not started yet
 	const draftTab = await run('open', { url: base + '/?draft=1' });
-	const appCount = () => fs.readdirSync(path.join(DATA, 'browser-downloads')).length;
 	const before = appCount();
 	await person('/csv', '/?draft=1');
 	check('3/4: a tab of the new-chat page has no chat: the app folder', await (async () => { for (let i = 0; i < 40 && appCount() === before; i++) await new Promise((q) => setTimeout(q, 250)); return appCount() > before; })());

@@ -40,14 +40,15 @@ const logName = (raw) => String(raw ?? '').split(/[\\/]/).pop().replace(/[^A-Za-
 
 /**
  * Who a download belongs to (the owner: "once a chat is opened, anything I do there goes into the same chat"). An agent action that causes it: the chat whose tool call
- * made it. Otherwise the chat that OWNS the tab it came from (C-386: a tab belongs to the chat it was opened in, whichever chat is on screen now). Everything else (a hidden or
- * scheduled tab, a tab of the new-chat page that has no chat yet) belongs to nobody: the app's own folder, which no model can reach. Nothing carries over from an earlier chat.
- * `owner` is the tab's owner as chat-tabs.js keeps it; its two non-chat owners start with ":".
+ * made it. Otherwise the chat that owns the tab, but only when it comes from that chat's FRONT tab (the one the person is looking at, in the chat that is open): `front`.
+ * A tab behind it, a parked tab (a chat that is not on screen), a hidden or scheduled tab, a tab of the new-chat page and a page that starts a download by itself all belong to
+ * nobody: the app's own folder, which no model can reach. A page nobody is looking at must not be able to put files where a chat's model reads. `owner` is the tab's owner as
+ * chat-tabs.js keeps it; its two non-chat owners start with ":".
  */
-function chatFor({ driving = null, hidden = false, owner = null } = {}) {
+function chatFor({ driving = null, hidden = false, front = false, owner = null } = {}) {
 	const own = typeof owner === 'string' && owner !== '' && !owner.startsWith(':') ? owner : null;
 
-	return driving ?? (hidden ? null : own) ?? null;
+	return driving ?? (!hidden && front ? own : null) ?? null;
 }
 
 function createDownloads({ dataDir, saveTo, onLog = () => {}, freeBytes = freeOn, capBytes = CAP_FILE, maxAtOnce = MAX_AT_ONCE, randomName = () => crypto.randomBytes(8).toString('hex') }) {
