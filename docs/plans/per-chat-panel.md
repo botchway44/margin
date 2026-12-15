@@ -1,0 +1,74 @@
+# Per-chat side panel (C-386)
+
+Owner: "opened files and tabs are not preserved per chat"; "even if i go to a new chat that doesnt have any browser and do some things and come back to the old one that had it should be able to restore as well". Rule: an open chat owns everything done in it (browser, panel, downloads, asks). A NEW chat starts clean.
+
+## Today
+- `stores/side-panel.svelte.ts` holds ONE state for the whole app: `isOpen`, `tab` (saved under the single key `Margin.sidePanelTab`), `file`, `doc`, `wantPage`. `isOpen` is saved under `Margin.sidePanelOpen` but never read (the panel is always closed at start). `showingChat()` only drops a picture opened from another chat; nothing is put back.
+- `desktop/browser/controller.js` has ONE `tabs` Map and ONE `active` tab. Every chat sees every tab. `openChat` is used only to decide which chat a person's download belongs to.
+
+## What is per chat
+| Per chat | Stays global |
+|---|---|
+| panel open or closed; active panel tab (files/browser/tasks/context/logs); the open file or picture; the PDF page (and scroll top of a text file, best effort) | panel width, maximized, `covered`, divider drag state |
+| the browser tab set and which tab is active | the cookie jar (one sign-in for all chats), the 12-tab limit per chat |
+
+A chat with no record (a new chat, or one never opened since this change) is clean: panel closed, Files tab, no file, no tabs.
+
+## Where it lives
+1. **Panel state (page side).** `side-panel.svelte.ts` keeps `byChat: Map<chatKey, PanelState>` in memory and saves it as ONE `appStorage` key, `Margin.panelByChat` (JSON, at most 200 chats, least recently opened dropped). `showingChat(key)` becomes the switch: save the leaving chat's state, load the arriving one (or the clean default). The draft key (`NEW_CHAT_DRAFT_KEY`) is renamed to the real id in `draftBecame(id)`, exactly like `doc` is today. A picture (`doc`, a data or object URL) is kept per chat in memory only, never written to disk.
+2. **Browser tabs (desktop side).** The main process owns the views, so it owns the record. Each tab gets `owner` (a chat id, or `draft`). A new pure module `desktop/browser/chat-tabs.js` keeps `owner`, `activeByChat`, last-shown times and the saved list, and is written (debounced) to `<dataDir>/browser-tabs.json` as `{ chat: { tabs: [{ url, title }], active } }`, http(s) addresses only. `controller.js` only calls it (the file is already over 1000 lines: no new logic in it beyond the calls).
+
+## Switching chats (no native view is ever closed by a switch)
+- `openChat` becomes the ONE place the tab set switches: `active = activeByChat.get(chat)`, then `placeActive()`. The leaving chat's views are taken off the chat window with `removeChildView` and **parked on the stage window** (the never-shown window jobs already use), at the size they last had, muted (`setAudioMuted(true)`). A view on no window does not lay out or take input, so a parked tab can still be driven by its chat's agent.
+- `tabs`, `show-tab`, `go`, `nav`, `dock`, the toolbar window and the Ask/Pick routes see only the open chat's tabs. A new chat's `openChat` (chat `null`) shows no tab; tabs the person opens there are owned by `draft` and handed to the real id by a new `adoptDraft { id }` action sent from `draftBecame`.
+- A `dock` whose `chat` differs from the controller's `openChat` is ignored (it is a late rectangle from the chat just left).
+
+## Agent, job and download rules
+- **Agent-opened tab:** owned by the calling chat (`report` + `chat`), never by the chat on screen. If that chat is not on screen the tab is parked at once and `onWantPanel()` is NOT called (no panel pops open in another chat).
+- **Agent scope:** an agent call may only act on, list or close tabs its own chat owns. Another chat's tab id answers "Tab N is not open" (same text as today, nothing leaks).
+- **Scheduled-job tabs:** unchanged. Hidden, owned by the run's chat, on the stage, never shown, never saved to `browser-tabs.json`, closed with the job.
+- **Downloads:** `chatFor` becomes `driving ?? owner` (the tab's owner), no longer "whatever chat is open". The person can only click a tab of the chat on screen, so the result is the same today and right after a switch.
+- **Asks and pins** from the live page carry the tab owner's chat, not the chat on screen.
+- **Deleted chat:** its tabs are closed and its records (both files) dropped.
+
+## Memory limits
+- Live views: the open chat's tabs plus parked tabs, at most **16 across the app**. Above that, the least recently shown parked tab is **suspended**: its view is closed, its `{ url, title }` kept. Never suspended: a tab an agent is driving, a job tab, a tab with a download in flight.
+- A suspended tab (and every tab after an app restart) loads again only when it is shown: opening a chat loads its active tab; the others load when clicked. Sign-ins survive (shared cookie jar); unsent form text does not.
+
+## Migration
+On first start: `Margin.sidePanelTab` and `Margin.sidePanelOpen` are removed (never copied: a chat with no record starts clean). `Margin.sidePanelWidth` stays as is. Tabs open at upgrade time have no owner; the first `openChat` adopts them.
+
+## Traps
+1. Parking must use the stage window, not "no window": a detached view stops taking input and an agent in a hidden chat fails.
+2. `act()` today sets `openChat` from ANY person call that carries `chat`; with per-chat tabs that would switch tab sets implicitly. Only `openChat` may switch.
+3. A late `dock` from the chat just left would re-place the old tab over the new chat (the C-388 kind of bug): check `chat` on `dock`.
+4. `addTab` calls `ensureWindow()` and `onWantPanel()` for every non-hidden tab: wrong for an agent tab of a chat not on screen.
+5. `MAX_TABS` is counted per chat; the live-view cap is separate.
+6. A saved address may carry a token in its query: `browser-tabs.json` lives under the data dir, is never logged, never sent to a model, and is cut to 2,000 characters per address.
+7. `setRun`/`beforeRuns`: a run chat's default tab is Runs; its saved tab must not leak into other chats.
+8. `+layout.svelte` calls `showingChat` and `openChat` from two effects; the panel switch must happen before the browser one so LiveBrowser never docks with the old chat id.
+
+## Files
+- `ui/apps/chat/src/lib/stores/side-panel.svelte.ts` (per-chat map, switch, migration), new `stores/panel-by-chat.ts` (pure save/load/cap) if it passes ~300 lines
+- `ui/apps/chat/src/routes/+layout.svelte` (one effect: panel switch then `openChat`)
+- `components/app/side-panel/SidePanel.svelte`, `FileViewer.svelte`, `PdfViewer.svelte` (read/write page and scroll through the store), `LiveBrowser.svelte` (send `chat` with `dock`; `adoptDraft`)
+- `desktop/browser/chat-tabs.js` (new), `desktop/browser/controller.js`, `desktop/browser/downloads.js` (`chatFor`)
+- Docs: `docs/BROWSER-AND-COMPUTER.md` (tabs per chat, limits, downloads rule), `docs/UI-CHANGES.md`
+
+## Done when
+- **Unit (vitest):** switch saves and restores; new chat clean; draft becomes the id; 200-chat cap; old keys removed; width untouched.
+- **Unit (node test):** `chat-tabs.js` owner, active per chat, park vs suspend order, the 16 cap and its exceptions, the saved file round trip (http(s) only, no job tabs); `chatFor` uses the owner; an agent call of chat A on chat B's tab is refused.
+- **One real-Electron e2e** `desktop/test/per-chat-panel.mjs`, local fake server only (the controller's `network` option), at 1440/1024/768/390, asserting STATE (the `tabs` answer, which views are children of the chat window, the store's per-chat record), never page text: chat A opens a file and two tabs; a NEW chat is clean (panel closed, zero tabs, no view on the window); a tab opened there stays there; back to A restores tab, file and active page; an agent call from A while B is on screen opens a parked tab that B never shows; a person download in A lands in A; quit and relaunch: A's panel and tab list come back and only the active tab loads. At 390 there is no side panel (as in `browser-panel-bounds.md`): assert no horizontal overflow and no native view on the window. Run green, numbers in the PR.
+
+## Slices (two builders, one after the other)
+1. **Page side (MEDIUM):** panel state per chat, persistence, migration, layout effect order, viewers' page/scroll, unit tests, the e2e's panel part.
+2. **Desktop side (HIGH):** `chat-tabs.js`, controller ownership/parking/suspend/restore, agent scope, `chatFor`, `adoptDraft`, `dock` check, docs, the e2e's browser part. Needs slice 1 merged.
+
+## Risk
+Overall MEDIUM. HIGH parts, which need an Opus review: the agent-scope check (one chat's agent must not reach another chat's signed-in tab), the download attribution change, parking and suspending views (an agent acting on a parked or suspended tab), and writing tab addresses to disk.
+
+## Open questions for the owner
+1. After an app restart, should a chat whose panel was open open it again? (Today the panel is always closed at start, on purpose.) Proposed: yes.
+2. Live-view cap of 16 across the app, the rest suspended and reloaded when shown: right number?
+3. A picture opened from a chat attachment is forgotten on restart (only the file path survives): fine?
+4. The separate "Agent browser" window shows only the open chat's tabs: fine?
