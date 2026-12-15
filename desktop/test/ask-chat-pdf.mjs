@@ -114,7 +114,7 @@ try {
 	};
 	const focusedTestId = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? '');
 	const previewChip = async () => {
-		if (await page.getByTestId('side-panel').count()) await page.getByTestId('side-panel-toggle').click();
+		if (await page.getByTestId('side-panel').count()) await page.getByRole('button', { name: 'Close the side panel' }).click();
 		await page.getByRole('button', { name: /Preview report\.pdf/ }).first().click();
 		await page.getByTestId('open-in-side-panel').waitFor({ timeout: 10000 }).catch(() => {});
 	};
@@ -184,7 +184,7 @@ try {
 	// ---- 1440: a PDF still waiting in the message box opens the same way
 	{
 		await goChat(1440, 900, 'waiting', false);
-		if (await page.getByTestId('side-panel').count()) await page.getByTestId('side-panel-toggle').click();
+		if (await page.getByTestId('side-panel').count()) await page.getByRole('button', { name: 'Close the side panel' }).click();
 		await page.locator('input[type=file]').first().setInputFiles(PDF_FILE);
 		await page.getByText(NAME).first().waitFor({ timeout: 10000 });
 		await page.getByText(NAME).first().click();
