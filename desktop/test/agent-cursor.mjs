@@ -27,10 +27,14 @@ const PAGE = `<!doctype html><title>Pointer</title><body style="margin:0;font:16
 <script>
 window.__records = 0;
 window.__downs = 0;
-document.addEventListener('mousedown', function () { window.__downs += 1; }, true);
+document.addEventListener('mousedown', function () { window.__downs += 1; fetch('/down', { keepalive: true }).catch(function () {}); }, true);
 new MutationObserver(function (l) { window.__records += l.length; }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
 </script>`;
-const server = http.createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE)).listen(0);
+let serverDowns = 0; // every mousedown any page of the fixture saw (reported to the server), the old page and the new one alike
+const server = http.createServer((req, res) => {
+	if (req.url === '/down') { serverDowns += 1; return res.writeHead(204).end(); }
+	res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE);
+}).listen(0);
 
 await new Promise((r) => server.once('listening', r));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -164,6 +168,9 @@ try {
 		const farRef = await refOf(tab, 'Far');
 		const spot2 = await elRect(tab, 'near');
 		const downs0 = Number(await downs());
+		const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+		await pause(300);
+		const srv0 = serverDowns;
 		const args = (ref) => ({ chat: 'e2e-chat', report: true, tab, ref, expectHost: SITE });
 		const overTakeover = await app.evaluate(async (_e, [near_, far_]) => {
 			await global.__testBrowser.run('click', near_); // the pointer is on the near button now, so the far click glides
@@ -179,8 +186,12 @@ try {
 		}, [args(nearRef), args(farRef)]);
 		const downs1 = Number(await downs());
 
+		await pause(400);
+
 		check(w('Take over during the glide: the click is refused'), overTakeover.ok === false && /took over/.test(overTakeover.error ?? ''), JSON.stringify(overTakeover));
 		check(w('and the page recorded no mousedown from it (only the near click before it)'), downs1 === downs0 + 1, `${downs0} -> ${downs1}`);
+		check(w('and no page saw a click from it (counted by the server, so a click on the OLD page would show)'), serverDowns === srv0 + 1, `${srv0} -> ${serverDowns}`);
+		const srv1 = serverDowns;
 		const away = `http://localhost:${new URL(base).port}/`;
 		const overSite = await app.evaluate(async (_e, [near_, far_, goUrl]) => {
 			await global.__testBrowser.run('click', near_);
@@ -196,7 +207,9 @@ try {
 		}, [args(nearRef), args(farRef), away]);
 
 		check(w('a site change during the glide: the click is refused'), overSite.ok === false, JSON.stringify(overSite));
+		await pause(400);
 		check(w('and the page it landed on recorded no mousedown'), Number(await downs()) === 0, String(await downs()));
+		check(w('and the OLD page recorded none from it either (counted by the server): the refusal came before any input'), serverDowns === srv1 + 1, `${srv1} -> ${serverDowns}`);
 		await person('go', { url: `${base}/` });
 		await new Promise((r) => setTimeout(r, 800));
 

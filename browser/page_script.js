@@ -378,7 +378,7 @@ function (action, arg) {
 			return describe(h, have);
 		});
 
-		if (hits.length) hits[0].scrollIntoView({ block: 'center', inline: 'center' });
+		if (hits.length) hits[0].scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
 
 		return JSON.stringify({ count: hits.length, items: lines, scroll: position() });
 	}
@@ -391,7 +391,7 @@ function (action, arg) {
 	if (action === 'info') return JSON.stringify({ tag: el.tagName.toLowerCase(), type: el.type || '', disabled: Boolean(el.disabled), multiple: Boolean(el.multiple) });
 
 	if (action === 'rect') {
-		el.scrollIntoView({ block: 'center', inline: 'center' });
+		el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
 		var r = el.getBoundingClientRect();
 
 		return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, tag: el.tagName.toLowerCase(), type: el.type || '' });

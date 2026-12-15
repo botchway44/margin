@@ -33,6 +33,8 @@ const PICK_LAYER = fs.readFileSync(path.join(resourceRoot({ packaged: isPackaged
 const BAR_HEIGHT = 84;
 const MAX_EVAL_CHARS = 4000;
 const MAX_TABS = 12;
+const LOOKUP_MS = 1000; // the page's answer to "where is it now" after the pointer glided: a page that does not answer is refused, never waited for until the action limit
+const LOOKUP_TIMEOUT = Symbol('lookup timeout');
 const MOVED_PX = 12; // an element that moved more than this while the pointer glided to it is not clicked
 const ACTION_TIMEOUT_MS = Number(process.env.LLAMA_BROWSER_ACTION_TIMEOUT_MS) || 60_000; // (the env override is for the test)
 const PROXY_SCRIPT = path.join(resourceRoot({ packaged: isPackagedApp(app), resourcesPath: process.resourcesPath }), 'store', 'src', 'chatstore', 'egress_proxy.py');
@@ -1044,14 +1046,28 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		return { x: b.width / f / 2, y: b.height / f / 2 };
 	}
 
+	/** Where element `ref` is now (no scrolling), null when it is gone, or LOOKUP_TIMEOUT when the page does not answer in time (busy, or showing a dialog): never waits for the action limit. */
+	async function boxOf(wc, ref) {
+		let timer;
+		const late = new Promise((resolve) => { timer = setTimeout(() => resolve(LOOKUP_TIMEOUT), LOOKUP_MS); });
+
+		try {
+			return await Promise.race([script(wc, 'box', ref).catch(() => null), late]);
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+	const lookupTimeout = () => ({ ok: false, error: 'The page did not answer in time (it is busy or showing a dialog), so the pointer could not be placed. Nothing was done. Try again.' });
+
 	/**
 	 * The target after the pointer has glided to it (up to 180 ms went by, and a page can move in that time): looked up again WITHOUT scrolling, and the click or move goes to
 	 * where the element is NOW. An element that is gone, or that moved by more than a few pixels, is refused (nothing was done), never clicked at its old place.
 	 */
 	async function after(wc, ref, at, glided) {
 		if (!glided) return { at };
-		const now = await script(wc, 'box', ref);
+		const now = await boxOf(wc, ref);
 
+		if (now === LOOKUP_TIMEOUT) return { error: lookupTimeout() };
 		if (!now) return { error: gone(ref) };
 		if (Math.hypot(now.x - at.x, now.y - at.y) > MOVED_PX) return { error: { ok: false, error: `Element ${ref} moved while the pointer went to it. Nothing was done. Take a new snapshot and try again.` } };
 
@@ -1107,6 +1123,13 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 			// the move is only believed when the page says the element is under the pointer now (one more try, a frame later)
 			for (let attempt = 0; attempt < 2 && !over; attempt++) {
+				if (attempt > 0) {
+					const again = await boxOf(wc, args.ref); // the page may have moved in the frame that went by: look again, never reuse the old point
+
+					if (again === LOOKUP_TIMEOUT) return lookupTimeout();
+					if (!again) return gone(args.ref);
+					at = { ...at, x: again.x, y: again.y };
+				}
 				hover(wc, at.x, at.y, check);
 				await new Promise((r) => setTimeout(r, 150 + attempt * 200));
 				over = await script(wc, 'hovered', args.ref).catch(() => false);
@@ -1187,8 +1210,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			const field = tabs.get(Number(args.tab));
 
 			if (cursor.wants(field)) {
-				const spot = await script(wc, 'box', args.ref).catch(() => null); // where the field is now (focus() has scrolled it into view)
+				const spot = await boxOf(wc, args.ref); // where the field is now (focus() has scrolled it into view)
 
+				if (spot === LOOKUP_TIMEOUT) return lookupTimeout();
 				if (spot) await cursor.glide(field, spot, spot);
 			}
 			live();

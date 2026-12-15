@@ -40,7 +40,11 @@ test('in the model\'s hover, nothing is awaited between the lookup after the gli
 	const to = src.indexOf('hover(wc, at.x', from);
 
 	assert.ok(from > 0 && to > from);
-	assert.equal(src.slice(src.indexOf('\n', from), to).includes('await'), false);
+	// the only wait before the first move is the retry's own fresh lookup (attempt > 0), never a wait on the first attempt
+	const between = src.slice(src.indexOf('\n', from), to).replace(/if \(attempt > 0\) \{[\s\S]*?\n\t\t\t\t\}\n/, '');
+
+	assert.equal(between.includes('await'), false);
+	assert.match(src, /if \(attempt > 0\) \{\n\t+const again = await boxOf\(wc, args\.ref\)/);
 });
 
 test('scroll checks that the person has not taken over after its glide', () => {
@@ -49,5 +53,7 @@ test('scroll checks that the person has not taken over after its glide', () => {
 
 test('type glides before live() and check(), and the target is looked up again after a glide, never reused', () => {
 	assert.match(src, /await cursor\.glide\(field, spot, spot\);\n\t+\}\n\t+live\(\);\n\t+check\(\);/);
-	assert.match(src, /async function after\(wc, ref, at, glided\)[\s\S]*?script\(wc, 'box', ref\)[\s\S]*?MOVED_PX/);
+	assert.match(src, /async function after\(wc, ref, at, glided\)[\s\S]*?boxOf\(wc, ref\)[\s\S]*?MOVED_PX/);
+	assert.match(src, /async function boxOf\(wc, ref\)[\s\S]*?LOOKUP_MS[\s\S]*?Promise\.race\(\[script\(wc, 'box', ref\)/, 'the lookup after a glide never waits longer than a second');
+	assert.match(src, /if \(spot === LOOKUP_TIMEOUT\) return lookupTimeout\(\);/, 'type refuses when the page does not answer');
 });

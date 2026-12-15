@@ -43,15 +43,26 @@ function createCursor(deps) {
 		view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 		view.webContents.on('will-navigate', (event) => event.preventDefault());
 		made += 1;
-		// The pointer is never the person's: whatever the person does on it (a click, a key, focus) takes it away at once and hands the page back its focus, so the NEXT event reaches the page.
-		const giveBack = () => {
-			hide();
+		// The pointer is never the person's: ANY event on it (the mouse passing over, a wheel, a click, a key) takes it away at once. Focus goes back to the page only when the pointer view could
+		// have taken it (a press or a context-menu click on it, a key while it has focus, or its own focus): a mouse merely passing over must never pull focus from the chat box.
+		const toPage = () => {
 			try {
 				if (lastTab && !lastTab.view.webContents.isDestroyed()) lastTab.view.webContents.focus();
 			} catch { /* the page is gone */ }
 		};
 
-		for (const event of ['before-mouse-event', 'before-input-event', 'focus']) view.webContents.on(event, giveBack);
+		view.webContents.on('before-mouse-event', (_event, input) => {
+			hide();
+			if (input && (input.type === 'mouseDown' || input.type === 'contextMenu')) toPage();
+		});
+		view.webContents.on('before-input-event', () => {
+			hide();
+			if (view && view.webContents.isFocused()) toPage();
+		});
+		view.webContents.on('focus', () => {
+			hide();
+			toPage();
+		});
 		view.webContents.loadFile(file).catch((error) => onLog(`cursor: ${String(error.message).split('\n')[0]}`));
 		on = null;
 
@@ -142,9 +153,10 @@ function createCursor(deps) {
 
 			view.setVisible(true);
 			visible = true;
+			let stopped = false; // set when the wait ends, so a cut-short glide's loop never repaints over the final position
 			const run = (async () => {
 				for (let i = 0; i < path.length; i++) {
-					if (!visible || !shown(tab)) return;
+					if (stopped || !visible || !shown(tab)) return;
 					const step = boxAt(path[i], page);
 
 					if (step) {
@@ -158,6 +170,7 @@ function createCursor(deps) {
 
 			await Promise.race([run, new Promise((r) => { timer = setTimeout(r, SLOW_MS); })]);
 			clearTimeout(timer);
+			stopped = true;
 			if (!visible || !shown(tab) || !enabled()) return hide();
 			at = target;
 			view.setBounds(box.bounds);

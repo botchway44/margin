@@ -19,7 +19,7 @@ function setup(over = {}) {
 			this.visible = true;
 			this.handlers = {};
 			this.focused = 0;
-			this.webContents = { isDestroyed: () => false, executeJavaScript: (code) => { calls.push(code); return Promise.resolve(); }, setWindowOpenHandler() {}, on: (event, fn) => { (this.handlers[event] ||= []).push(fn); }, loadFile: () => Promise.resolve(), close() {} };
+			this.webContents = { isDestroyed: () => false, executeJavaScript: (code) => { calls.push(code); return Promise.resolve(); }, setWindowOpenHandler() {}, on: (event, fn) => { (this.handlers[event] ||= []).push(fn); }, loadFile: () => Promise.resolve(), close() {}, isFocused: () => Boolean(this.focusedNow) };
 			made.push(this);
 		}
 		setBackgroundColor() {}
@@ -199,18 +199,42 @@ test('the pointer stays while an action runs, and goes 1.5 s after rest()', asyn
 	t.cursor.dispose();
 });
 
-test('the person on the pointer view: a click, a key or focus takes it away and gives the page its focus back', async () => {
-	for (const event of ['before-mouse-event', 'before-input-event', 'focus']) {
+test('the mouse merely passing over the pointer (move, enter, leave, wheel) takes it away but NEVER pulls focus; a press or a context-menu click does', async () => {
+	for (const type of ['mouseMove', 'mouseEnter', 'mouseLeave', 'mouseWheel']) {
 		const t = setup();
 
 		await t.cursor.glide(t.page, { x: 200, y: 100 });
-		assert.equal(t.cursor.state().visible, true);
-		for (const fn of t.made[0].handlers[event]) fn({ preventDefault() { throw new Error('the person\'s event is never swallowed here'); } });
-		assert.equal(t.cursor.state().visible, false, event);
-		assert.equal(t.made[0].visible, false, event);
-		assert.equal(t.page.view.focused, 1, `${event}: focus goes back to the page`);
+		for (const fn of t.made[0].handlers['before-mouse-event']) fn({ preventDefault() { throw new Error('never swallowed'); } }, { type });
+		assert.equal(t.cursor.state().visible, false, `${type} gets it out of the way`);
+		assert.equal(t.page.view.focused, 0, `${type} does not call focus on the page`);
 		t.cursor.dispose();
 	}
+	for (const type of ['mouseDown', 'contextMenu']) {
+		const t = setup();
+
+		await t.cursor.glide(t.page, { x: 200, y: 100 });
+		for (const fn of t.made[0].handlers['before-mouse-event']) fn({ preventDefault() { throw new Error('never swallowed'); } }, { type });
+		assert.equal(t.cursor.state().visible, false);
+		assert.equal(t.page.view.focused, 1, `${type}: focus goes back to the page`);
+		t.cursor.dispose();
+	}
+});
+
+test('a key hides the pointer; focus goes back only when the pointer view had it; its own focus event always gives it back', async () => {
+	const t = setup();
+
+	await t.cursor.glide(t.page, { x: 200, y: 100 });
+	for (const fn of t.made[0].handlers['before-input-event']) fn({}, { type: 'keyDown' });
+	assert.equal(t.cursor.state().visible, false);
+	assert.equal(t.page.view.focused, 0, 'the pointer view did not have focus: the chat box keeps it');
+	await t.cursor.glide(t.page, { x: 300, y: 200 });
+	t.made[0].focusedNow = true;
+	for (const fn of t.made[0].handlers['before-input-event']) fn({}, { type: 'keyDown' });
+	assert.equal(t.page.view.focused, 1);
+	await t.cursor.glide(t.page, { x: 300, y: 200 });
+	for (const fn of t.made[0].handlers.focus) fn();
+	assert.equal(t.page.view.focused, 2);
+	t.cursor.dispose();
 });
 
 test('a glide is cut at 180 ms at most and the views made are counted', async () => {
