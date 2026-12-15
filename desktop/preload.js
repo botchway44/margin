@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld('desktop', {
 	browser: { run: (action, args) => ipcRenderer.invoke('desktop:browser', action, args) },
 	// the model opened a page in the app browser: the page opens the side panel's Browser tab to show it
 	onShowBrowserPanel: (callback) => ipcRenderer.on('browser:open-panel', () => callback()),
+	// what the person did in the ask toolbar or the comment box of the overlay above the live page: { type: 'tool', name } | { type: 'colour', i } | { type: 'submit', id, text } | { type: 'cancel', id } (desktop/browser/overlays.js)
+	onAskOverlay: (callback) => ipcRenderer.on('browser:ask-overlay', (_event, ev) => callback(ev)),
 	// the person chose "Pin Selected Words" in the browser's right-click menu: { text, url, title } (desktop/browser/pin-words.js)
 	onPinWords: (callback) => ipcRenderer.on('browser:pin-words', (_event, words) => callback(words)),
 	// the person asked about words selected on the live browser page (right-click item, Ask > Selected words, or Shift+Cmd+A with the page focused): { ok: true, text, url, title } or { ok: false, reason } (desktop/browser/ask.js)
