@@ -1009,13 +1009,15 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			await Promise.race([wc.loadURL(url), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), 30_000); })]);
 		} catch (error) {
 			// a page that answered "stay" to "leave this page?" makes the load fail (ERR_FAILED or ERR_ABORTED): that is the page staying, not an address that cannot be opened
-			const stayedPut = wc.getURL() === before && answering.stop().some((d) => d.type === 'beforeunload');
+			await answering.collect?.(); // what the page's shim kept so far: told with the answer (not as a late dialog at the next call)
+			const stayedPut = wc.getURL() === before && (answering.peek?.() ?? []).some((d) => d.type === 'beforeunload');
 
 			if (!String(error.message).includes('ERR_ABORTED') && !stayedPut) {
-				answering.stop();
+				const told = answering.stop();
+
 				wc.off('did-navigate', onNavigate);
 
-				return { ok: false, error: `could not open ${url}: ${String(error.message).split('\n')[0].slice(0, 200)}` };
+				return { ok: false, error: `could not open ${url}: ${String(error.message).split('\n')[0].slice(0, 200)}`, ...(told.length ? { dialogs: told } : {}) };
 			}
 		} finally {
 			clearTimeout(timer);
@@ -1416,9 +1418,14 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 				return told.length ? { ...result, dialogs: told } : result;
 			}
 			// the dialogs the page opens during the call are answered and told (control.js guarded); the ones that opened after an earlier call are told now
-			guardedRuns[action] = (guardedRuns[action] ?? 0) + 1;
+			// the count is taken INSIDE the wrapper (when it opens the guard), so an action that skips the wrapper is not counted: stats() is proof that it went through
+			const open = (answer) => {
+				guardedRuns[action] = (guardedRuns[action] ?? 0) + 1;
 
-			return await withDialogGuard(wc, { answer: args.dialog === 'accept' ? 'accept' : 'dismiss', earlier: () => lateDialogs(Number(args.tab)), open: (answer) => dialogsFor(wc, Number(args.tab), answer) }, () => tabStep(action, wc, args, step));
+				return dialogsFor(wc, Number(args.tab), answer);
+			};
+
+			return await withDialogGuard(wc, { answer: args.dialog === 'accept' ? 'accept' : 'dismiss', earlier: () => lateDialogs(Number(args.tab)), open }, () => tabStep(action, wc, args, step));
 		} catch (error) {
 			return { ok: false, error: String(error.message || error).split('\n')[0].slice(0, 300) };
 		}

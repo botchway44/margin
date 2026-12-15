@@ -7,6 +7,10 @@
 // false / null; accept: true / the default text) and keeps what they said. It is armed only while a call runs and for the linger after it (`until`, a clock time: it expires by itself), and a page
 // that asks later gets its own native dialog as always. "Leave this page?" (beforeunload) cannot be answered in the page: it still goes through the debugger, and is never accepted.
 //
+// The shim's state lives in a property of the page's `window`, under a random per-guard name. That name is NOT secret from the page (Object.getOwnPropertyNames(window) lists it, even though it is
+// not enumerable): a page can see it, read it and forge entries in its log. Nothing depends on the page not knowing it: everything read back is validated (cleanRead), every command to the page is
+// time-limited (STEP_MS), and the property is deleted again when the guard disarms the page.
+//
 // Known gaps (docs/SECURITY.md): frames of another SITE (their own process) and pop-up tabs get no shim, so a dialog there still goes through the debugger path (or, for a pop-up, shows natively);
 // a document that navigated away during a call took its answered dialogs with it (answered, not reported); a page can see the shim's wrappers (their toString and length differ from the native ones).
 const crypto = require('node:crypto');
@@ -14,7 +18,8 @@ const crypto = require('node:crypto');
 const MAX_DIALOGS = 10; // dialogs listed in one answer; a page running `for (;;) alert(x)` is answered the same way but the answer stays short
 const ACTIVE_MS = 75_000; // how long the page-side shim stays armed while a call runs (a call is cut off at 60 s): it expires by itself if nobody disarms it
 const SPIN_LIMIT = 100; // dialogs the shim answers between two reads: past it the page's own alert THROWS, which ends a `for (;;) alert(x)` loop instead of spinning it
-const MAX_FRAMES = 20; // frames of the page the guard looks into
+const MAX_FRAMES = 20; // frames of the page the guard looks into (a page with more has the rest armed only until their clock expires: they are neither read nor disarmed)
+const STEP_MS = 3000; // every command to a busy page is given this long: a page whose main thread is stuck must never hold the guard (or the release of the debugger) hostage
 const MAX_READ = 20_000; // characters of what a page hands back: more than that is ignored
 const KINDS = new Set(['alert', 'confirm', 'prompt']);
 const LINE_BREAKS = new RegExp(`\\r\\n|\\r|\\n|${String.fromCharCode(0x2028)}|${String.fromCharCode(0x2029)}`, 'g');
@@ -76,7 +81,7 @@ function shimSource(key, until, accept) {
 }
 
 const drainSource = (key) => `(function () { var s = window[${JSON.stringify(key)}]; if (!s) return ''; var out = JSON.stringify({ log: s.log.splice(0, ${MAX_DIALOGS}), more: s.more }); s.log.length = 0; s.more = 0; s.count = 0; return out; })()`;
-const disarmSource = (key) => `(function () { var s = window[${JSON.stringify(key)}]; if (s) { s.until = 0; if (s.restore) s.restore(); } })()`;
+const disarmSource = (key) => `(function () { var K = ${JSON.stringify(key)}; var s = window[K]; if (s) { s.until = 0; if (s.restore) s.restore(); if (window[K] === s) delete window[K]; } })()`;
 
 /** What a page handed back, made safe: only the three kinds, at most MAX_DIALOGS lines of one line each, a clamped count. The page's own words are never trusted to be well formed. */
 function cleanRead(value) {
@@ -116,17 +121,23 @@ function endDialogGuard(wc) {
  * person clicks or types in the page, and when another feature takes the debugger away (the next call attaches again). After the linger the page gets its own dialogs again: the person's own
  * dialogs are never touched. Calls that start together, or inside another's linger, share one session; everything done to the page (arm, disarm, read) goes through one queue, in order.
  */
-async function answerDialogs(wc, answer, { linger = 0, onLate = null } = {}) {
+async function answerDialogs(wc, answer, { linger = 0, onLate = null, stepMs = STEP_MS } = {}) {
 	const me = { active: true, answer, more: 0, onLate, seen: [], timer: null };
 	let g = guards.get(wc);
 
 	if (!g) {
-		g = { contexts: new Map(), dbg: wc.debugger, ended: false, ids: new Set(), key: `__m${crypto.randomBytes(9).toString('hex')}`, lost: false, ours: false, q: Promise.resolve(), users: new Set() };
+		g = { contexts: new Map(), dbg: wc.debugger, ended: false, ids: new Set(), sink: null, stepMs, unhealthy: false, key: `__m${crypto.randomBytes(9).toString('hex')}`, lost: false, ours: false, q: Promise.resolve(), users: new Set() };
 		const state = g;
 		const person = (_event, input) => { // the person clicked or typed in the page: while only a linger is left, the page is theirs
 			if (![...state.users].some((u) => u.active) && (input?.type === 'mouseDown' || input?.type === 'keyDown')) state.end();
 		};
-		const send = (method, params) => state.dbg.sendCommand(method, params);
+		// every command to the page is given `stepMs`: a page whose main thread is busy never answers, and must not hold the queue (or the release of the debugger) for as long as it stays busy.
+		// A command that timed out marks the guard unhealthy: the rest of that round is skipped (a new call tries again), but ending still lets the debugger go.
+		const send = (method, params) => new Promise((resolve, reject) => {
+			const timer = setTimeout(() => { state.unhealthy = true; reject(new Error(`${method} did not answer in ${state.stepMs} ms`)); }, state.stepMs);
+
+			state.dbg.sendCommand(method, params).then((value) => { clearTimeout(timer); resolve(value); }, (error) => { clearTimeout(timer); reject(error); });
+		});
 
 		state.onMessage = (_event, method, params) => {
 			if (method === 'Runtime.executionContextCreated') {
@@ -149,7 +160,7 @@ async function answerDialogs(wc, answer, { linger = 0, onLate = null } = {}) {
 				else who.more += 1;
 			} else who?.onLate?.(seen);
 			// "Leave this page?" is never accepted: the person's unsaved work would be thrown away without them. It stays, and the call says so.
-			send('Page.handleJavaScriptDialog', { accept: who?.answer === 'accept' && who.active && params.type !== 'beforeunload' }).catch(() => {});
+			state.dbg.sendCommand('Page.handleJavaScriptDialog', { accept: who?.answer === 'accept' && who.active && params.type !== 'beforeunload' }).catch(() => {});
 		};
 		// everything done to the page goes one after the other through here: two arms can never interleave their removes and adds across awaits
 		state.run = (work) => {
@@ -165,6 +176,7 @@ async function answerDialogs(wc, answer, { linger = 0, onLate = null } = {}) {
 			const results = [];
 
 			for (const contextId of ids.length ? ids : [undefined]) {
+				if (state.unhealthy) break; // the page did not answer: no more frames this round
 				try {
 					results.push((await send('Runtime.evaluate', { expression, returnByValue: true, ...(contextId === undefined ? {} : { contextId }) }))?.result?.value);
 				} catch { /* that frame is gone */ }
@@ -172,23 +184,8 @@ async function answerDialogs(wc, answer, { linger = 0, onLate = null } = {}) {
 
 			return results;
 		};
-		// puts the shim into the page now and into every page it goes to, armed until `until` (a clock time; 0 disarms in every frame), answering `accept`
-		state.arm = (until, accept) => state.run(async () => {
-			if (state.ended && until > 0) return; // ended (Take over, close...) while this was waiting its turn: never armed again
-			for (const id of [...state.ids]) {
-				try { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: id }); } catch { /* already removed */ }
-				state.ids.delete(id);
-			}
-			try {
-				if (until > 0) {
-					const id = (await send('Page.addScriptToEvaluateOnNewDocument', { runImmediately: true, source: shimSource(state.key, until, accept) }))?.identifier;
-
-					if (id) state.ids.add(id);
-				} else await inFrames(disarmSource(state.key));
-			} catch { /* the debugger path still answers what the shim cannot */ }
-		});
 		// what the page's shim kept since the last time, from every frame: { log: [{ type, message }], more }
-		state.drain = () => state.run(async () => {
+		const readAll = async () => {
 			const out = { log: [], more: 0 };
 
 			for (const value of await inFrames(drainSource(state.key))) {
@@ -202,7 +199,34 @@ async function answerDialogs(wc, answer, { linger = 0, onLate = null } = {}) {
 			}
 
 			return out;
-		}).catch(() => ({ log: [], more: 0 }));
+		};
+		// puts the shim into the page now and into every page it goes to, armed until `until` (a clock time; 0 disarms in every frame), answering `accept`.
+		// The new script is added BEFORE the old one is removed, so a navigation never lands in a gap with neither.
+		state.arm = (until, accept) => state.run(async () => {
+			if (state.ended && until > 0) return; // ended (Take over, close...) while this was waiting its turn: never armed again
+			if (state.unhealthy) return; // the page is not answering: nothing more is asked of it this round
+			const old = [...state.ids];
+
+			try {
+				if (until > 0) {
+					const id = (await send('Page.addScriptToEvaluateOnNewDocument', { runImmediately: true, source: shimSource(state.key, until, accept) }))?.identifier;
+
+					if (id) state.ids.add(id);
+				} else {
+					const kept = await readAll(); // dialogs that opened since the last call are told at the next one: nothing is lost with the property that is about to go
+
+					for (const d of kept.log) state.sink?.(d);
+					if (kept.more) state.sink?.({ message: `${kept.more} more dialogs opened later and were answered the same way`, type: 'more' });
+					await inFrames(disarmSource(state.key));
+				}
+			} catch { /* the debugger path still answers what the shim cannot */ }
+			for (const id of old) {
+				if (state.unhealthy) break;
+				try { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: id }); } catch { /* already removed */ }
+				state.ids.delete(id);
+			}
+		});
+		state.drain = () => state.run(readAll).catch(() => ({ log: [], more: 0 }));
 		state.onDetach = () => { state.lost = true; state.end(); }; // the debugger is already gone: nothing to disarm through, nothing to detach
 		state.end = () => {
 			if (state.ended) return;
@@ -251,12 +275,15 @@ async function answerDialogs(wc, answer, { linger = 0, onLate = null } = {}) {
 	const guard = g;
 
 	guard.users.add(me);
+	guard.unhealthy = false; // a new call tries the page again
+	guard.sink = onLate ?? guard.sink;
 	if (!(await guard.ready)) {
 		guard.users.delete(me);
 		guard.end();
 
 		return { failed: true, stop: () => me.seen }; // DevTools has the page: nothing can be answered
 	}
+	guard.unhealthy = false; // (a command that timed out while it attached must not stop the first arming)
 	if (guard.ended) return { failed: false, stop: () => me.seen, collect: async () => {} }; // ended while this call waited (the person took over): nothing to answer
 	await guard.arm(Date.now() + ACTIVE_MS, answer === 'accept');
 	const kept = await guard.drain(); // what the page's shim kept since an earlier call (a late dialog): told as late
@@ -267,6 +294,7 @@ async function answerDialogs(wc, answer, { linger = 0, onLate = null } = {}) {
 
 	return {
 		failed: false,
+		peek: () => done(), // what was seen so far, without ending the call
 		// what the shim kept DURING this call, in every frame (await this before stop())
 		collect: async () => {
 			if (guard.ended || !me.active) return;

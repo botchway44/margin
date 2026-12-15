@@ -1,9 +1,9 @@
 // A page alert answered by the dialog guard must leave NO native sheet on the person's screen (C-389 follow-up). macOS only: the app's windows are counted with CGWindowListCopyWindowInfo
 // (test/helpers/watch-windows.swift, which needs no Accessibility permission). A native alert sheet shows up as two more windows and stays until someone clicks OK, even after the page was
 // unblocked through the debugger and after its tab closed. Two launches, so the sheet of the positive control cannot disturb the first:
-//   1. the guard answers an alert (click), a hover alert, a scroll alert, a confirm and a select alert: the window count must not move.
+//   1. the guard answers an alert (click), a hover alert, a scroll alert and a confirm: the window count must not move.
 //   2. POSITIVE CONTROL: an alert fired with the shim DISARMED (nobody guards the page) must raise the count: if it does not, this probe cannot see a sheet and the first part proves nothing.
-// Skips cleanly (exit 0, says so) off macOS or without swiftc. Local fake page only; no real site.
+// Skips cleanly (exit 0, says so) off macOS or when there is no swiftc at all; a probe that is there but fails to build is a FAILURE. Local fake page only; no real site.
 import { electron } from './helpers/launch.mjs';
 import { UI_RE } from './helpers/stack.mjs';
 import { execFileSync, spawn } from 'node:child_process';
@@ -22,9 +22,10 @@ const probe = path.join(tmp, 'watch-windows');
 
 try {
 	execFileSync('swiftc', ['-O', path.join(import.meta.dirname, 'helpers/watch-windows.swift'), '-o', probe], { stdio: 'ignore', timeout: 240_000 });
-} catch {
-	console.log('skipped: swiftc is not available, so the windows cannot be counted');
-	process.exit(0);
+} catch (error) {
+	if (error.code === 'ENOENT') { console.log('skipped: swiftc is not available, so the windows cannot be counted'); process.exit(0); }
+	console.log('FAIL the window probe did not build:', String(error.message).slice(0, 200));
+	process.exit(1);
 }
 const server = http.createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><title>Sheet</title><div id=o>none</div><button onclick="alert('click alert')">Alert</button> <a href="#h" onmouseover="if(!window.__h){window.__h=1;alert('hover alert')}">Hover me</a> <button onclick="document.getElementById('o').textContent=confirm('sure?')?'yes':'no'">Confirm</button> <button onclick="setTimeout(function(){alert('late alert')},1500)">Late</button> <select onchange="alert('select alert')"><option>one</option><option>two</option></select><div style="height:3000px"></div><script>addEventListener('scroll',function(){if(!window.__s){window.__s=1;alert('scroll alert')}})</script>`)).listen(0);
 await new Promise((r) => server.once('listening', r));

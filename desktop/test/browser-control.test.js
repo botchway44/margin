@@ -82,6 +82,7 @@ function fakeDebugger({ failEnable = 0 } = {}) {
 		badRemoves: 0, // a script removed twice, or one that was never added
 		live: new Set(), // the scripts that are added and not removed
 		slow: 0,
+		hang: new Set(), // commands that never answer
 		attached: false,
 		isAttached: () => dbg.attached,
 		attach: () => { dbg.attached = true; dbg.attaches += 1; },
@@ -92,6 +93,7 @@ function fakeDebugger({ failEnable = 0 } = {}) {
 			sent.push([method, params]);
 			if (method === 'Page.enable' && failures > 0) { failures -= 1; throw new Error('busy'); }
 			if (dbg.slow) await new Promise((r) => setTimeout(r, dbg.slow)); // a debugger that answers slowly: the calls to it overlap
+			if (dbg.hang.has(method)) return new Promise(() => {}); // a page whose main thread is busy: it never answers
 			if (method === 'Page.addScriptToEvaluateOnNewDocument') { const id = `script-${++dbg.ids}`; dbg.live.add(id); return { identifier: id }; }
 			if (method === 'Page.removeScriptToEvaluateOnNewDocument') { if (!dbg.live.delete(params.identifier)) { dbg.badRemoves += 1; throw new Error('No script with given id'); } return {}; }
 			if (method === 'Runtime.evaluate' && /splice\(0, 10\)/.test(params.expression)) {
@@ -645,4 +647,77 @@ test('goto reports what its dialogs said like every other call (it collects befo
 	const src = fs.readFileSync(path.join(__dirname, '../browser/controller.js'), 'utf8');
 
 	assert.match(src, /async function goto\([\s\S]*?await answering\.collect\?\.\(\);[\s\S]*?answering\.stop\(\)/);
+});
+
+// ---- a page that does not answer must never hold the guard, or the release of the debugger ----
+
+test('a page whose main thread is busy (Runtime.evaluate and Page.addScript never answer): the call still returns, and ending still lets the debugger go', async () => {
+	const f = fakeDebugger();
+	const wc = { debugger: f.dbg };
+
+	f.dbg.hang = new Set(['Runtime.evaluate', 'Page.addScriptToEvaluateOnNewDocument']);
+	const began = Date.now();
+	const session = await answerDialogs(wc, 'dismiss', { linger: 60_000, onLate: () => {}, stepMs: 30 });
+
+	assert.ok(Date.now() - began < 1500, 'the call did not wait for the busy page');
+	await session.collect(); // reading it times out too, and never throws
+	session.stop();
+	endDialogGuard(wc);
+	await new Promise((r) => setTimeout(r, 250));
+	assert.equal(f.dbg.attached, false, 'the debugger was released although nothing ever answered');
+	assert.equal(f.handlers.message.length, 0);
+});
+
+test('a linger re-arm that hangs does not stop ending from releasing the debugger, and a guard made meanwhile takes over holding it', async () => {
+	const f = fakeDebugger();
+	const wc = { debugger: f.dbg };
+	const first = await answerDialogs(wc, 'dismiss', { linger: 60_000, onLate: () => {}, stepMs: 30 });
+
+	f.dbg.hang = new Set(['Page.addScriptToEvaluateOnNewDocument']); // from now on the page is busy
+	first.stop(); // the re-arm for the linger is queued and hangs
+	endDialogGuard(wc); // the person took over
+	const newer = await answerDialogs(wc, 'dismiss', { stepMs: 30 }); // a call comes in before the old guard has finished: it finds the debugger still attached
+
+	await new Promise((r) => setTimeout(r, 250));
+	assert.equal(f.dbg.attached, true, 'not let go from under the new guard: it was handed the holding');
+	newer.stop();
+	await new Promise((r) => setTimeout(r, 250));
+	assert.equal(f.dbg.attached, false, 'and the new guard let it go at its end');
+});
+
+test('a new script is added BEFORE the old one is removed, and what the page kept since the last call is handed on (not lost) when the guard disarms it', async () => {
+	const f = fakeDebugger();
+	const wc = { debugger: f.dbg };
+	const late = [];
+	const session = await answerDialogs(wc, 'dismiss', { linger: 60_000, onLate: (d) => late.push(d) });
+
+	session.stop();
+	await tick();
+	const order = f.sent.map(([m]) => m).filter((m) => /ScriptToEvaluateOnNewDocument/.test(m));
+
+	assert.deepEqual(order, ['Page.addScriptToEvaluateOnNewDocument', 'Page.addScriptToEvaluateOnNewDocument', 'Page.removeScriptToEvaluateOnNewDocument'], 'add, add, then remove the first');
+	f.dbg.kept.push({ message: 'opened while nobody asked', type: 'alert' });
+	endDialogGuard(wc);
+	await tick();
+	assert.deepEqual(late, [{ message: 'opened while nobody asked', type: 'alert' }], 'read before the shim was removed');
+	assert.equal(f.dbg.live.size, 0);
+});
+
+test('disarming deletes the shim\'s property from the page (the guard leaves nothing behind), and the page can see the property while it is armed (this is not hidden)', () => {
+	const page = pageWithShim();
+
+	page.arm(Date.now() + 60_000, false);
+	assert.ok(page.state(), 'present while armed: a page can find it');
+	page.disarm();
+	assert.equal(page.state(), undefined, 'gone after the disarm');
+	page.arm(Date.now() + 60_000, false);
+	assert.equal(page.window.confirm('again'), false, 'and arming again works');
+});
+
+test('the action counter is taken INSIDE the dialog wrapper, so a bypass placed after the dispatch is not counted as guarded', () => {
+	const src = fs.readFileSync(path.join(__dirname, '../browser/controller.js'), 'utf8');
+
+	assert.match(src, /const open = \(answer\) => \{\s*guardedRuns\[action\] = \(guardedRuns\[action\] \?\? 0\) \+ 1;\s*return dialogsFor\(/);
+	assert.equal((src.match(/guardedRuns\[action\] = /g) || []).length, 1, 'one place only');
+	assert.equal(/guardedRuns\[action\][^\n]*\n\s*\n\s*return await withDialogGuard/.test(src), false, 'not at the dispatch');
 });
