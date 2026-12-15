@@ -10,12 +10,12 @@
 	import { AgenticSectionType } from '#lib/enums/index.ts';
 	import { agenticStore, settingsStore } from '#lib/stores/index.ts';
 	import type { AgenticSection, DatabaseMessage } from '#lib/types/index.ts';
+	import type { ReplyStatusKind } from '#lib/utils/index.ts';
 	import {
 		deriveAgenticSections,
 		isSectionExpandedByDefault,
 		showsReplyStatus
 	} from '#lib/utils/index.ts';
-	import type { ReplyStatusKind } from '#lib/utils/index.ts';
 
 	interface Props {
 		message: DatabaseMessage;

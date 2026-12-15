@@ -14,6 +14,7 @@
 	import { getChatMessageEditContext } from '#lib/contexts/index.ts';
 	import { MessageRole } from '#lib/enums/index.ts';
 	import { useProcessingState } from '#lib/hooks/use-processing-state.svelte.ts';
+	import { chatActivityStore } from '#lib/stores/chat/activity.svelte.ts';
 	import {
 		agenticStore,
 		chatStore,
@@ -22,7 +23,6 @@
 		serverStore,
 		settingsStore
 	} from '#lib/stores/index.ts';
-	import { chatActivityStore } from '#lib/stores/chat/activity.svelte.ts';
 	import { hasAgenticContent, modelLoadProgressText, replyStatus } from '#lib/utils/index.ts';
 	import { isLiveRun } from '#lib/utils/run-status.ts';
 
@@ -107,7 +107,9 @@
 	);
 	let statusText = $derived(status?.words ?? null);
 	// the status line shows "waiting" in the gap where tokens have not started yet
-	let statusKind = $derived(status?.kind === 'generating' ? 'waiting' : (status?.kind ?? 'waiting'));
+	let statusKind = $derived(
+		status?.kind === 'generating' ? 'waiting' : (status?.kind ?? 'waiting')
+	);
 	// scheduled runs have no per-request signal, so their line carries no clock
 	let statusSince = $derived(
 		status && status.kind !== 'scheduled'
@@ -217,7 +219,11 @@
 				<ChatMessageAssistantRawOutput {message} {toolMessages} />
 
 				{#if statusText}
-					<ChatMessageAssistantProcessingInfo kind={statusKind} since={statusSince} words={statusText} />
+					<ChatMessageAssistantProcessingInfo
+						kind={statusKind}
+						since={statusSince}
+						words={statusText}
+					/>
 				{/if}
 			{:else if isAgentTrace}
 				<ChatMessageAgentTrace

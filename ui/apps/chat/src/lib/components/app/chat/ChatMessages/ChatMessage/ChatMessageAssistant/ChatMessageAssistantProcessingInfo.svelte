@@ -35,10 +35,11 @@
 >
 	<span aria-hidden="true">
 		<span class="shimmer-text font-medium">{words}</span>
+
 		{#if showsClock}
 			<span class="font-normal text-muted-foreground">· {formatElapsedTime(waitedMs)}</span>
 		{/if}
 	</span>
 
-	<span class="sr-only" aria-live="polite" role="status">{words}</span>
+	<span aria-live="polite" class="sr-only" role="status">{words}</span>
 </div>

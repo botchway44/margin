@@ -17,7 +17,11 @@ describe('replyStatus', () => {
 	});
 
 	it('shows the model load line, and it beats prompt progress', () => {
-		const status = replyStatus({ ...idle, modelLoadText: 'Loading weights 40%', promptPercent: 80 });
+		const status = replyStatus({
+			...idle,
+			modelLoadText: 'Loading weights 40%',
+			promptPercent: 80
+		});
 
 		expect(status).toEqual({ kind: 'loading-model', words: 'Loading weights 40%' });
 	});

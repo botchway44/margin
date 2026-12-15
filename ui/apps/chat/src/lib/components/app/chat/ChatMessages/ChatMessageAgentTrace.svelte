@@ -25,12 +25,12 @@
 		ChatMessageAgenticTurnStats,
 		DatabaseMessage
 	} from '#lib/types/index.ts';
+	import type { ReplyStatusKind } from '#lib/utils/index.ts';
 	import {
 		deriveAgenticSections,
 		isSectionExpandedByDefault,
 		showsReplyStatus
 	} from '#lib/utils/index.ts';
-	import type { ReplyStatusKind } from '#lib/utils/index.ts';
 
 	interface Props {
 		message: DatabaseMessage;
@@ -336,7 +336,9 @@
 		<!-- a finished call is one part that can be pinned from (utils/selection/text-range.ts); the wrapper takes no room -->
 		<div
 			class="contents"
-			data-pin-from={section.type === AgenticSectionType.TOOL_CALL && section.toolCallId ? 'tool' : undefined}
+			data-pin-from={section.type === AgenticSectionType.TOOL_CALL && section.toolCallId
+				? 'tool'
+				: undefined}
 			data-pin-msg={message.id}
 			data-pin-part={section.type === AgenticSectionType.TOOL_CALL ? section.toolCallId : undefined}
 			data-pin-tool={section.toolName}

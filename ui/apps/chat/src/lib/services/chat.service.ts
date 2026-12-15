@@ -376,12 +376,18 @@ export class ChatService {
 			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraMcpPrompt =>
 				extra.type === AttachmentType.MCP_PROMPT
 		);
+
 		// a PROMPT is a template the person picked themselves from the prompt picker (the MCP spec calls prompts user-controlled): it is their own
 		// instruction, so it goes as plain text labelled with its server, NOT inside the "somebody else's words" fence. Fencing it as data would tell
 		// the model not to follow the only instruction it was given.
 		for (const prompt of mcpPrompts) {
 			contentParts.push({
-				text: formatAttachmentText(AttachmentLabel.MCP_PROMPT, prompt.name, prompt.content, prompt.serverName),
+				text: formatAttachmentText(
+					AttachmentLabel.MCP_PROMPT,
+					prompt.name,
+					prompt.content,
+					prompt.serverName
+				),
 				type: ContentPartType.TEXT
 			});
 		}

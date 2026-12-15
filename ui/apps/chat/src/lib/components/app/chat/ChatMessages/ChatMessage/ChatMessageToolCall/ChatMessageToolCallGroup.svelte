@@ -16,8 +16,8 @@
 	import { useNow } from '#lib/hooks/use-now.svelte.ts';
 	import { settingsStore } from '#lib/stores/index.ts';
 	import type { AgenticSection } from '#lib/types/index.ts';
-	import { formatElapsedTime, imageExtras, toolCallShownArg } from '#lib/utils/index.ts';
 	import type { ReplyStatusKind } from '#lib/utils/index.ts';
+	import { formatElapsedTime, imageExtras, toolCallShownArg } from '#lib/utils/index.ts';
 	import type { Snippet } from 'svelte';
 	import { fade } from 'svelte/transition';
 
@@ -86,8 +86,9 @@
 					data-testid={status ? 'reply-status' : undefined}
 					title={summary}>{summary}</span
 				>
+
 				{#if status}
-					<span class="sr-only" aria-live="polite" role="status">{status}</span>
+					<span aria-live="polite" class="sr-only" role="status">{status}</span>
 				{/if}
 			</span>
 		{/snippet}
@@ -96,8 +97,8 @@
 			{#if status}
 				{#if statusWaitedMs >= REPLY_STATUS_CLOCK_DELAY_MS}
 					<span
-						class="text-body-sm font-normal text-muted-foreground tabular-nums"
 						aria-hidden="true"
+						class="text-body-sm font-normal text-muted-foreground tabular-nums"
 						title="Time since this wait began"
 					>
 						{formatElapsedTime(statusWaitedMs)}

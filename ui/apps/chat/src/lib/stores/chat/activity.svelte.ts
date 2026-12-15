@@ -98,6 +98,11 @@ export class ChatActivityStore {
 		this.compacting.set(convId, nodeId);
 	}
 
+	/** A local pipe (send, attach or resume-wait) started for the conv. */
+	markLocal(convId: string): void {
+		this.local.add(convId);
+	}
+
 	/** A model request left for the conv now; a second call restarts the clock. */
 	markRequest(convId: string): void {
 		this.requestStarts.set(convId, Date.now());
@@ -111,11 +116,6 @@ export class ChatActivityStore {
 	/** When the conv's current model request left, or null when none waits. */
 	requestStartedAt(convId: string): number | null {
 		return this.requestStarts.get(convId) ?? null;
-	}
-
-	/** A local pipe (send, attach or resume-wait) started for the conv. */
-	markLocal(convId: string): void {
-		this.local.add(convId);
 	}
 }
 
