@@ -3,6 +3,7 @@
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
 	import * as Select from '@ggml-org/llama-ui/ui/select';
 	import DisclosureTrigger from '#lib/components/app/misc/DisclosureTrigger.svelte';
+	import SettingsChatAgentPointer from './SettingsChatAgentPointer.svelte';
 	import SettingsChatSearchEngine from './SettingsChatSearchEngine.svelte';
 	import { McpServerIdentity, TruncatedText } from '#lib/components/app/index.ts';
 	import {
@@ -60,6 +61,8 @@
 		</label>
 
 		<SettingsChatSearchEngine />
+
+		<SettingsChatAgentPointer />
 
 		{#each groups as group (group.key)}
 			{@const isExpanded = expandedGroups.has(group.key)}
