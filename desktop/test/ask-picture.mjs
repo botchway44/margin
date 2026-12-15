@@ -10,6 +10,7 @@
 //   - a picture that claims 60,000 x 60,000 pixels is refused with a line and nothing is selectable; a chat image opens in the panel and works the same;
 //   - the hidden browser's picture: a click on it still clicks the page with Select, and does not with Area; an area of it is a card from "a web page";
 //   - at every width: no horizontal overflow, the toolbar above the picture, 44px targets on touch widths; at 390 (no panel) the cards still show, scroll and open.
+import { commentFloat, waitCardsFor } from './helpers/ask-float.mjs';
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { setViewport } from './helpers/window.mjs';
@@ -131,8 +132,8 @@ try {
 	const cards = () => page.getByTestId('ask-card');
 	const labels = () => page.getByTestId('ask-card-label').allInnerTexts();
 	const lines = () => page.getByTestId('ask-card-line').allInnerTexts();
-	const waitCards = (n) => page.waitForFunction((k) => document.querySelectorAll('[data-testid=ask-card]').length === k, n, { timeout: 10000 });
-	const noComment = () => page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-comment]').length === 0, null, { timeout: 5000 });
+	const waitCards = waitCardsFor(page, 10000);
+	const noComment = () => page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-comment], [data-testid=ask-float]').length === 0, null, { timeout: 5000 });
 	const frame = () => page.getByTestId('ask-picture-frame').boundingBox();
 	const focusedTestId = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? '');
 	const cardIds = () => page.getByTestId('ask-card').evaluateAll((els) => els.map((e) => e.getAttribute('data-ask-id')));
@@ -239,12 +240,12 @@ try {
 		await tool('ask-tool-area');
 		check(`${width}: Area takes the touch only while it is on (layer present, touch-action none, Area pressed)`, (await page.getByTestId('ask-layer').evaluate((el) => getComputedStyle(el).touchAction)) === 'none' && (await mode()) === 'area');
 		await drag(0.05, 0.1, 0.45, 0.4);
-		await waitCards(1);
-		await page.getByTestId('ask-comment').waitFor({ timeout: 5000 });
-		check(`${width}: the drag adds card 1 and its comment box opens with the cursor in it`, (await focusedTestId()) === 'ask-comment');
+		await page.getByTestId('ask-float-input').waitFor({ timeout: 8000 });
+		check(`${width}: the drag adds card 1 and its comment box opens with the cursor in it`, (await focusedTestId()) === 'ask-float-input');
 		await page.keyboard.type('what is this red part');
 		await page.keyboard.press('Enter');
 		await noComment();
+		await waitCards(1);
 		const f1 = await frame();
 		const m1 = await page.locator('[data-testid=ask-mark][data-n="1"]').boundingBox();
 		check(`${width}: card 1 is "plan.png" with the line "Picture of an area", a comment mark, and its number 1 is on the picture where it was dragged (x ${((m1.x - f1.x) / f1.width).toFixed(2)}, y ${((m1.y - f1.y) / f1.height).toFixed(2)})`, (await labels())[0] === NAME && (await lines())[0] === 'Picture of an area' && (await page.getByTestId('ask-card-commented').count()) === 1 && Math.abs((m1.x - f1.x) / f1.width - 0.05) < 0.02 && Math.abs((m1.y - f1.y) / f1.height - 0.1) < 0.02 && Math.abs(m1.width / f1.width - 0.4) < 0.02);
@@ -261,11 +262,11 @@ try {
 		if (touch) check(`${width}: Add to chat and More are at least 44px tall`, (await page.getByTestId('ask-draw-add').boundingBox()).height >= 43.5 && (await page.getByTestId('ask-more').boundingBox()).height >= 43.5);
 		check(`${width}: nothing is a card yet (two strokes are drawn, not added), and a card is still 1`, (await cards().count()) === 1 && (await page.locator('[data-live-stroke]').count()) === 2);
 		await page.getByTestId('ask-draw-add').click();
-		await waitCards(2);
-		await page.getByTestId('ask-comment').waitFor({ timeout: 5000 });
+		await page.getByTestId('ask-float-input').waitFor({ timeout: 8000 });
 		await page.keyboard.type('circle around this');
 		await page.keyboard.press('Enter');
 		await noComment();
+		await waitCards(2);
 		check(`${width}: Add drawing makes card 2, "Drawing", and the strokes stay on the picture as its marker`, (await lines())[1] === 'Drawing' && (await page.locator('[data-mark-stroke]').count()) === 2 && (await page.locator('[data-live-stroke]').count()) === 0);
 		const p2 = await cardPicture(1);
 		const accent = await accentPixels(p2.src);
@@ -285,10 +286,10 @@ try {
 		await page.keyboard.press('Shift+ArrowDown');
 		check(`${width}: from the keyboard a dashed box and a cross show before Enter finishes it`, (await page.getByTestId('ask-rubber').count()) === 1 && (await page.getByTestId('ask-cross').count()) === 1);
 		await page.keyboard.press('Enter');
-		await waitCards(3);
-		await page.getByTestId('ask-comment').waitFor({ timeout: 5000 });
-		await page.keyboard.press('Escape');
+		await page.getByTestId('ask-float-input').waitFor({ timeout: 8000 });
+		await page.keyboard.press('Enter');
 		await noComment();
+		await waitCards(3);
 		const m3 = await page.locator('[data-testid=ask-mark][data-n="3"]').boundingBox();
 		check(`${width}: Area from the keyboard alone makes card 3 (box x ${((m3.x - f3.x) / f3.width).toFixed(2)} of ${(0.5 - 30 / f3.width).toFixed(2)}, width ${(m3.width / f3.width).toFixed(2)} of ${(50 / f3.width).toFixed(2)})`, Math.abs((m3.x - f3.x) / f3.width - (0.5 - 30 / f3.width)) < 0.03 && Math.abs(m3.width / f3.width - 50 / f3.width) < 0.03);
 		check(`${width}: Escape while making a box cancels it`, await (async () => { await page.getByTestId('ask-layer').focus(); await page.keyboard.press('Enter'); await page.keyboard.press('ArrowRight'); const shown = await page.getByTestId('ask-rubber').count(); await page.keyboard.press('Escape'); return shown === 1 && (await page.getByTestId('ask-rubber').count()) === 0 && (await cards().count()) === 3; })());
@@ -300,8 +301,8 @@ try {
 		check(`${width}: pointing at a card lights its marker (the dashed outline turns solid)`, (await page.locator('[data-testid=ask-mark][data-n="1"]').evaluate((el) => getComputedStyle(el).borderTopStyle)) === 'solid');
 		await page.mouse.move(2, 2);
 		await page.locator('[data-bubble-n="2"]').click();
-		await page.getByTestId('ask-detail').waitFor({ timeout: 5000 });
-		check(`${width}: pressing a number on the picture opens that card (its detail says [2])`, /^\[2\] /.test(await page.getByTestId('ask-detail-title').innerText()));
+		await page.getByTestId('ask-float-input').waitFor({ timeout: 5000 });
+		check(`${width}: pressing a number on the picture opens that card's comment in the small popover ("${await page.getByTestId('ask-float-input').inputValue()}")`, (await page.getByTestId('ask-float-input').inputValue()) === 'circle around this' && (await focusedTestId()) === 'ask-float-input' && (await page.getByTestId('ask-detail').count()) === 0);
 		await page.keyboard.press('Escape');
 		await page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-detail]').length === 0, null, { timeout: 5000 }).catch(async () => { await page.screenshot({ path: path.join(SHOTS, `ask-picture-${width}-detail-stuck.png`) }); });
 
@@ -358,11 +359,11 @@ try {
 		await goChat(1440, 900, 'hostile');
 		await openPicture(HOSTILE_NAME);
 		await page.getByTestId('ask-picture-whole').click();
-		await waitCards(1);
-		await page.getByTestId('ask-comment').waitFor({ timeout: 5000 });
+		await page.getByTestId('ask-float-input').waitFor({ timeout: 8000 });
 		await page.keyboard.type('mine alone');
 		await page.keyboard.press('Enter');
 		await noComment();
+		await waitCards(1);
 		const sent = await sendQuestion('Check this');
 		const block = userParts(sent.body)[0]?.text ?? '';
 		const bl = block.split('\n');
@@ -400,11 +401,11 @@ try {
 		await openPicture(NAME);
 		await tool('ask-tool-area');
 		await drag(0.1, 0.1, 0.5, 0.5);
-		await waitCards(1);
-		await page.getByTestId('ask-comment').waitFor({ timeout: 5000 });
+		await page.getByTestId('ask-float-input').waitFor({ timeout: 8000 });
 		await page.keyboard.type('what is shown here');
 		await page.keyboard.press('Enter');
 		await noComment();
+		await waitCards(1);
 		await page.getByTestId('ask-card-open').first().click();
 		await page.getByTestId('ask-detail-no-vision').waitFor({ timeout: 8000 });
 		check('vision off: the card says "This model can\'t see pictures. Only the words go."', /can't see pictures/.test(await page.getByTestId('ask-detail-no-vision').innerText()));

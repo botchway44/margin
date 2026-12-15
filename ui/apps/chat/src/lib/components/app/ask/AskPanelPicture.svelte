@@ -205,7 +205,7 @@
 	function ask() {
 		const live = nowRegion();
 
-		return frozen && live ? { img: frozen.img, onadded: (id: string) => (mine = [...mine, id]), surface, under: (box: AskBox) => wordsUnder(box, live, shield ?? null) } : null;
+		return frozen && live ? { frame: () => shield, img: frozen.img, onadded: (id: string) => (mine = [...mine, id]), surface, under: (box: AskBox) => wordsUnder(box, live, shield ?? null) } : null;
 	}
 
 	async function addMarks() {

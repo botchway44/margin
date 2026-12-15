@@ -2,8 +2,10 @@
 // while the page is being drawn again.
 import '../../src/app.css';
 import { flood } from './components/pdf-flood.ts';
+import AskFloatInput from '#lib/components/app/ask/AskFloatInput.svelte';
 import PdfViewer from '#lib/components/app/side-panel/PdfViewer.svelte';
 import { ASK_PDF } from '#lib/constants/ask-pdf.constants.ts';
+import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import { askStore } from '#lib/stores/ask.svelte.ts';
 import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 import * as pdfjs from 'pdfjs-dist';
@@ -68,6 +70,10 @@ describe('a drawing is never dropped while the page is drawn again (C-355)', () 
 		const before = cards();
 
 		render(PdfViewer, { ask, bytes: async () => flood(5), markKey: 'k3' });
+		// no chat is open here: New chat would navigate
+		const nav = vi.spyOn(conversationsStore, 'openNewChat').mockResolvedValue(undefined);
+
+		render(AskFloatInput);
 
 		await until(() => document.querySelector<HTMLButtonElement>('[data-testid=ask-tool-draw]')?.disabled === false);
 		document.querySelector<HTMLElement>('[data-testid=ask-tool-draw]')?.click();
@@ -95,7 +101,12 @@ describe('a drawing is never dropped while the page is drawn again (C-355)', () 
 
 		await until(() => document.querySelector('[data-testid=pdf-text]')?.getAttribute('data-ask-page') !== null);
 		document.querySelector<HTMLElement>('[data-testid=ask-draw-add]')?.click();
+		// the drawing waits for its comment in the small popover under the Add button; Enter adds it
+		await until(() => document.querySelector('[data-testid=ask-float]') !== null);
+		expect(cards()).toBe(before);
+		document.querySelector<HTMLFormElement>('[data-testid=ask-float] form')?.requestSubmit();
 		await until(() => cards() === before + 1);
+		nav.mockRestore();
 	}, 60_000);
 });
 

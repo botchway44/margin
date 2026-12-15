@@ -4,6 +4,7 @@
 // It asserts STATE: the still is exactly the panel region and is made of the panel's own pixels (compared with a screenshot of the same region), an area card
 // carries a picture under the caps AND the words under the box (lines 4-5), a drawing leaves its strokes on the still, Select gives the page back (scroll works, no layer),
 // the still is dropped when the panel changes size, no horizontal overflow, 44px tools on touch widths, and the window's own capture bridge refuses what it must.
+import { commentFloat, waitCardsFor } from './helpers/ask-float.mjs';
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { mainWindow, setViewport } from './helpers/window.mjs';
@@ -60,7 +61,7 @@ try {
 	const panel = page.getByTestId('side-panel');
 	const region = () => page.getByTestId('ask-panel-region');
 	const line = (n) => page.getByTestId('asktext-view').locator(`[data-line="${n}"]`);
-	const waitCards = (n) => page.waitForFunction((k) => document.querySelectorAll('[data-testid=ask-card]').length === k, n, { timeout: 8000 });
+	const waitCards = waitCardsFor(page, 8000);
 	const drag = async (a, b) => { await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 4 }); await page.mouse.move(b.x, b.y, { steps: 4 }); await page.mouse.up(); };
 	const openFile = async (name, readyId) => {
 		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();

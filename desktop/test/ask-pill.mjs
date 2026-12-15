@@ -6,6 +6,7 @@
 //   - a Rectangle in a chosen ink shows eight handles, is moved with Select and resized by a handle; Step gives 1, 2, 3; Text keeps its words; Undo and Redo; the bin and its Undo;
 //   - "Add to chat" makes ONE card whose picture has the shapes burned in, in their inks, at the caps (<= 1,568 px, <= 1.3 MP); with no marks it asks about the whole picture;
 //   - Escape closes the menu, then leaves the tool; at 390 a phone has no side panel and so no pill.
+import { commentFloat, waitCardsFor } from './helpers/ask-float.mjs';
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { setViewport } from './helpers/window.mjs';
@@ -136,8 +137,8 @@ try {
 	const cards = () => page.getByTestId('ask-card');
 	const labels = () => page.getByTestId('ask-card-label').allInnerTexts();
 	const lines = () => page.getByTestId('ask-card-line').allInnerTexts();
-	const waitCards = (n) => page.waitForFunction((k) => document.querySelectorAll('[data-testid=ask-card]').length === k, n, { timeout: 10000 });
-	const noComment = () => page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-comment]').length === 0, null, { timeout: 5000 });
+	const waitCards = waitCardsFor(page, 10000);
+	const noComment = () => page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-comment], [data-testid=ask-float]').length === 0, null, { timeout: 5000 });
 	const frame = () => page.getByTestId('ask-picture-frame').boundingBox();
 	const focusedTestId = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? '');
 	const cardIds = () => page.getByTestId('ask-card').evaluateAll((els) => els.map((e) => e.getAttribute('data-ask-id')));
@@ -379,10 +380,10 @@ try {
 		// ---- Add to chat: ONE card, the shapes burned in
 		check(`${width}: nothing is a card yet`, (await cards().count()) === 0);
 		await press('ask-draw-add');
-		await waitCards(1);
-		await page.getByTestId('ask-comment').waitFor({ timeout: 5000 });
-		await page.keyboard.press('Escape');
+		await page.getByTestId('ask-float-input').waitFor({ timeout: 8000 });
+		await page.keyboard.press('Enter');
 		await noComment();
+		await waitCards(1);
 		const pic = await cardPicture(0);
 		const blue = await inkNear(pic.src, BLUE);
 		const terra = await inkNear(pic.src, TERRACOTTA);
@@ -411,6 +412,9 @@ try {
 		await stroke([[0.1, 0.55], [0.3, 0.65], [0.5, 0.56]]);
 		await page.getByTestId('ask-draw-add').dblclick();
 		await page.waitForTimeout(1200);
+		// a double press opens ONE comment popover (the second press found nothing left to add); Enter makes the card
+		check(`${width}: a double press on Add to chat opened exactly ONE popover`, (await page.getByTestId('ask-float').count()) === 1);
+		await commentFloat(page, '');
 		check(`${width}: a double press on Add to chat made exactly ONE card (${before2} -> ${await cards().count()})`, (await cards().count()) === before2 + 1);
 		await page.keyboard.press('Escape');
 		await noComment();

@@ -44,11 +44,13 @@ export interface PictureAsk {
 	words?: (box: AskBox) => Promise<PictureWords | null>;
 	/** told the id once the card is really added (after the comment popover) */
 	onadded?: (id: string) => void;
+	/** what shows the picture on screen, when `img` is only decoded in memory (the panel's still) */
+	frame?: () => Element | null | undefined;
 }
 
 /** The card waits for its comment: the popover opens under the Add to chat button when that is what asked, else under the box. True: it was offered. */
 function propose(ask: PictureAsk, item: AskItem, box: AskBox, actions: readonly string[] = []): boolean {
-	return proposeAskItem(item, { anchor: askAnchor(() => ask.img, box, actions), onadded: ask.onadded });
+	return proposeAskItem(item, { anchor: askAnchor(() => ask.frame?.() ?? ask.img, box, actions), onadded: ask.onadded });
 }
 
 /** The words for a box: undefined when the picture has no page behind it, null when refused. */

@@ -9,6 +9,7 @@
 import { bomb, hostile, letter, lying, many, wide } from './helpers/docx.mjs';
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
+import { commentFloat, pillBesideWords, waitCardsFor } from './helpers/ask-float.mjs';
 import { setViewport } from './helpers/window.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -92,8 +93,8 @@ try {
 	const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 	const panel = page.getByTestId('side-panel');
 	const cards = () => page.getByTestId('ask-card');
-	const waitCards = (n) => page.waitForFunction((k) => document.querySelectorAll('[data-testid=ask-card]').length === k, n, { timeout: 15000 });
-	const noComment = () => page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-comment]').length === 0, null, { timeout: 5000 });
+	const waitCards = waitCardsFor(page, 15000);
+	const noComment = () => page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-comment], [data-testid=ask-float]').length === 0, null, { timeout: 5000 });
 	const labels = () => page.getByTestId('ask-card-label').allInnerTexts();
 	const lines = () => page.getByTestId('ask-card-line').allInnerTexts();
 	const openDoc = async (name, ready = 'askdocx-view') => {
@@ -111,12 +112,7 @@ try {
 		await page.waitForTimeout(1200);
 		return conv;
 	};
-	const commentOn = async (text) => {
-		await page.getByTestId('ask-comment').waitFor({ timeout: 8000 });
-		await page.keyboard.type(text);
-		await page.keyboard.press('Enter');
-		await noComment();
-	};
+	const commentOn = (text) => commentFloat(page, text);
 	const drag = async (from, to) => {
 		await page.mouse.move(from.x, from.y);
 		await page.mouse.down();
@@ -149,11 +145,11 @@ try {
 		const p5 = await para(5).boundingBox();
 		await drag({ x: p4.x + 30, y: p4.y + p4.height / 2 }, { x: p5.x + p5.width - 20, y: p5.y + p5.height / 2 });
 		await page.getByTestId('selection-ask').waitFor({ timeout: 5000 });
-		const pill = await page.getByTestId('selection-ask').boundingBox();
-		check(`${width}: the pill sits beside the words and does not cover them, 44px tall`, (pill.y + pill.height <= p4.y + 1 || pill.y >= p5.y + p5.height - 1) && pill.height >= 43.5);
+		const beside = await pillBesideWords(page, width);
+		check(`${width}: the pill hangs under the end of the words within 24px and does not cover them, 36px tall (44px under 1024) (${JSON.stringify(beside)})`, beside.ok);
 		await page.getByTestId('selection-ask').click();
-		await waitCards(1);
 		await commentOn('are these right');
+		await waitCards(1);
 		check(`${width}: card 1 reads "plan.docx · paragraphs 4-5" and holds both lines (${(await labels())[0]})`, (await labels())[0] === 'plan.docx · paragraphs 4-5' && /Rent: 1,240\.00/.test((await lines())[0]) && (await page.getByTestId('ask-card-commented').count()) === 1);
 		await page.waitForTimeout(300);
 		const mark = await page.evaluate(() => {

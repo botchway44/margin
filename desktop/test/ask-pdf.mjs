@@ -5,6 +5,7 @@
 // REAL Electron app on a THROWAWAY stack (helpers/stack-scripted-sandbox.mjs: its own store, data folder, ports, a scripted model; never :8123 / :8124 / ~/.margin).
 // Build the page first (cd ui/apps/chat && npm run build). At 1440, 1024 and 768 the whole flow runs; at 390 (a phone has no side panel) cards added at 1440 still show.
 // It asserts STATE: the cards (order, place, comment), the markers' fractions of the page, the request the scripted model received, no overflow, 44px targets.
+import { commentFloat, pillBesideWords, waitCardsFor } from './helpers/ask-float.mjs';
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { setViewport } from './helpers/window.mjs';
@@ -87,8 +88,8 @@ try {
 	const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 	const panel = page.getByTestId('side-panel');
 	const cards = () => page.getByTestId('ask-card');
-	const waitCards = (n) => page.waitForFunction((k) => document.querySelectorAll('[data-testid=ask-card]').length === k, n, { timeout: 15000 });
-	const noComment = () => page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-comment]').length === 0, null, { timeout: 5000 });
+	const waitCards = waitCardsFor(page, 15000);
+	const noComment = () => page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-comment], [data-testid=ask-float]').length === 0, null, { timeout: 5000 });
 	const labels = () => page.getByTestId('ask-card-label').allInnerTexts();
 	const lines = () => page.getByTestId('ask-card-line').allInnerTexts();
 	const pageBox = () => page.getByTestId('pdf-page').boundingBox();
@@ -137,12 +138,7 @@ try {
 		await page.mouse.move(to.x, to.y, { steps: 5 });
 		await page.mouse.up();
 	};
-	const commentOn = async (text) => {
-		await page.getByTestId('ask-comment').waitFor({ timeout: 8000 });
-		await page.keyboard.type(text);
-		await page.keyboard.press('Enter');
-		await noComment();
-	};
+	const commentOn = (text) => commentFloat(page, text);
 
 	for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024]]) {
 		const calledBefore = completions.length;
@@ -172,11 +168,11 @@ try {
 		await drag({ x: total.x + 1, y: total.y + total.height / 2 }, { x: total.x + total.width - 1, y: total.y + total.height / 2 });
 		if (process.env.ASK_DEBUG) console.log('selection:', JSON.stringify(await page.evaluate(() => { const s = getSelection(); return { text: s.toString(), n: s.rangeCount, a: s.anchorNode?.nodeName, f: s.focusNode?.nodeName, collapsed: s.isCollapsed }; })), JSON.stringify(total));
 		await page.getByTestId('selection-ask').waitFor({ timeout: 5000 });
-		const pill = await page.getByTestId('selection-ask').boundingBox();
-		check(`${width}: the pill sits beside the words and does not cover them (pill ${Math.round(pill.y)}..${Math.round(pill.y + pill.height)}, words ${Math.round(total.y)}..${Math.round(total.y + total.height)}), 44px tall`, (pill.y + pill.height <= total.y + 1 || pill.y >= total.y + total.height - 1) && pill.height >= 43.5);
+		const beside = await pillBesideWords(page, width);
+		check(`${width}: the pill hangs under the end of the words within 24px and does not cover them, 36px tall (44px under 1024) (${JSON.stringify(beside)})`, beside.ok);
 		await page.getByTestId('selection-ask').click();
-		await waitCards(1);
 		await commentOn('is the total right');
+		await waitCards(1);
 		check(`${width}: card 1 is "ask-report.pdf · page 1" holding the words, with a comment mark`, /^ask-report\.pdf · page 1$/.test((await labels())[0]) && /Total 1,240\.00/.test((await lines())[0]) && (await page.getByTestId('ask-card-commented').count()) === 1);
 		await page.waitForTimeout(400);
 		const word1 = await fractions('ask-mark', 1, 'words');
@@ -199,8 +195,8 @@ try {
 		const box2 = await pageBox();
 		// "Utilities 310.50" sits at 400pt from the bottom of a 792pt page, 14pt high: 0.477..0.5 from the top
 		await drag(at(box2, 0.08, 0.47), at(box2, 0.5, 0.515));
-		await waitCards(2);
 		await commentOn('is this the right amount');
+		await waitCards(2);
 		check(`${width}: card 2 is "ask-report.pdf · page 2" with the words under the box (the PDF's own text)`, /^ask-report\.pdf · page 2$/.test((await labels())[1]) && /Utilities 310\.50/.test((await lines())[1]));
 		const area2 = await fractions('ask-mark', 2, 'area');
 		check(`${width}: the area is outlined where it was drawn (about 0.08,0.47 to 0.5,0.515: ${area2 ? [area2.x, area2.y, area2.w, area2.h].map((n) => n.toFixed(3)).join(',') : 'missing'})`, area2 !== null && Math.abs(area2.x - 0.08) < 0.03 && Math.abs(area2.y - 0.47) < 0.03 && Math.abs(area2.w - 0.42) < 0.04);
@@ -216,8 +212,8 @@ try {
 		await gotoPdfPage(3);
 		check(`${width}: page 3 has no text, and the panel says so in one line`, (await page.getByTestId('ask-pdf-no-text').count()) === 1);
 		await page.getByTestId('ask-picture-whole').click();
-		await waitCards(3);
 		await commentOn('what is this grey block');
+		await waitCards(3);
 		check(`${width}: card 3 is the whole page 3: a picture and no words ("Picture of the page")`, /^ask-report\.pdf · page 3$/.test((await labels())[2]) && (await lines())[2] === 'Picture of the page');
 		check(`${width}: its outline fills page 3 and carries the number 3`, near(await fractions('ask-mark', 3, 'area'), { x: 0, y: 0, w: 1, h: 1 }, 0.02));
 
@@ -234,8 +230,8 @@ try {
 		await page.getByTestId('ask-draw-add').waitFor({ timeout: 5000 });
 		check(`${width}: Add to chat and More are on while there are strokes, and no card is made before Add`, (await page.getByTestId('ask-more').count()) === 1 && (await cards().count()) === 3);
 		await page.getByTestId('ask-draw-add').click();
-		await waitCards(4);
 		await commentOn('why is this circled');
+		await waitCards(4);
 		check(`${width}: card 4 is a drawing on page 2, as a picture (${(await labels())[3]} | ${(await lines())[3]})`, /^ask-report\.pdf · page 2$/.test((await labels())[3]) && (await lines())[3] === 'Drawing' && (await page.getByTestId('ask-layer').count()) === 1);
 		await page.getByTestId('ask-tool-select').click();
 		check(`${width}: the drawing's pen strokes and number 4 are on page 2`, (await page.locator('[data-mark-stroke]').count()) === 1 && (await page.locator('[data-bubble-n="4"]').count()) === 1);
@@ -243,8 +239,8 @@ try {
 		// ---- the hostile page 1, asked as a whole page
 		await gotoPdfPage(1);
 		await page.getByTestId('ask-picture-whole').click();
-		await waitCards(5);
 		await commentOn('read page 1');
+		await waitCards(5);
 		check(`${width}: five cards in the order they were made (page 1 words, page 2 area, page 3, page 2 drawing, page 1 whole)`, (await labels()).map((l) => l.replace('ask-report.pdf · ', '')).join() === 'page 1,page 2,page 3,page 2,page 1');
 		check(`${width}: page 1 shows its own markers only: bubble 1 on the words and bubble 5 on the page (not 2, 3 or 4)`, (await page.locator('[data-testid=ask-bubble]').evaluateAll((els) => els.map((e) => e.getAttribute('data-bubble-n')).sort().join())) === '1,5' && (await page.locator('[data-testid=ask-mark][data-kind=area]').count()) === 1 && (await page.locator('[data-testid=ask-mark][data-kind=area]').getAttribute('data-n')) === '5');
 
@@ -266,10 +262,10 @@ try {
 			for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
 			for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
 			await page.keyboard.press('Enter');
-			await waitCards(6);
-			await page.getByTestId('ask-comment').waitFor({ timeout: 5000 });
-			await page.keyboard.press('Escape');
+			await page.getByTestId('ask-float-input').waitFor({ timeout: 8000 });
+			await page.keyboard.press('Enter');
 			await noComment();
+			await waitCards(6);
 			check(`${width}: Area from the keyboard alone (Enter, arrows, Enter) adds card 6 on page 2`, /page 2$/.test((await labels())[5]));
 			await page.getByTestId('ask-card-remove').nth(5).click();
 			await waitCards(5);

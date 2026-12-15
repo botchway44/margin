@@ -15,7 +15,12 @@ vi.mock('#lib/services/ask.service.ts', () => ({
 
 		return true;
 	},
-	currentAskKey: () => 'chat-1'
+	currentAskKey: () => 'chat-1',
+	proposeAskItem: (item: AskItem) => {
+		added.push(item);
+
+		return true;
+	}
 }));
 
 interface Call {

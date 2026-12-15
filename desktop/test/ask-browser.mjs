@@ -7,6 +7,7 @@
 // main process (the browser's own address guard refuses localhost, which stays so). Build the chat page first (cd ui/apps/chat && npm run build).
 // 1440, 1024 and 768 run the whole flow; at 390 a phone has no side panel, so there is no Browser tab (and no Ask button): that is asserted, not skipped.
 // It asserts STATE (cards, their order and places, bounds, counters, the request the scripted model got), no overflow, and 44px targets on touch widths.
+import { commentFloat, waitCardsFor } from './helpers/ask-float.mjs';
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { inApp, setViewport } from './helpers/window.mjs';
@@ -128,20 +129,23 @@ try {
 	const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 	const panel = page.getByTestId('side-panel');
 	const cards = () => page.getByTestId('ask-card');
-	const waitCards = (n) => page.waitForFunction((k) => document.querySelectorAll('[data-testid=ask-card]').length === k, n, { timeout: 15000 });
-	const noComment = () => page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-comment]').length === 0, null, { timeout: 5000 });
+	const waitCards = waitCardsFor(page, 15000);
+	const noComment = () => page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-comment], [data-testid=ask-float]').length === 0, null, { timeout: 5000 });
 	const labels = () => page.getByTestId('ask-card-label').allInnerTexts();
 	const lines = () => page.getByTestId('ask-card-line').allInnerTexts();
+	// An area or a drawing on the frozen page opens the small popover (S9a). The live page's own words and picked sections are S9b: they add the card at once and the
+	// comment is typed in the card's detail in the chat until the live-page overlay lands.
+	const floatSoon = () => page.getByTestId('ask-float-input').waitFor({ timeout: 2500 }).then(() => true, () => false);
 	const commentOn = async (text) => {
-		await page.getByTestId('ask-comment').waitFor({ timeout: 8000 });
-		await page.keyboard.type(text);
+		if (await floatSoon()) return commentFloat(page, text);
+
+		await page.getByTestId('ask-card-open').last().click();
+		await page.getByTestId('ask-comment').fill(text);
 		await page.keyboard.press('Enter');
 		await noComment();
 	};
 	const skipComment = async () => {
-		await page.getByTestId('ask-comment').waitFor({ timeout: 8000 });
-		await page.keyboard.press('Escape');
-		await noComment();
+		if (await floatSoon()) return commentFloat(page, '');
 	};
 	/**
 	 * Where something of the live page sits, as fractions of the frozen PICTURE. The picture is what the window really showed: when the window is taller than the
@@ -215,8 +219,8 @@ try {
 		})());
 		check(`${width}: the page's selection is the total line`, (await selectOnPage('#total')) === TOTAL);
 		await openAsk('words');
-		await waitCards(1);
 		await commentOn('is the total right');
+		await waitCards(1);
 		check(`${width}: card 1 is "Quarterly report" (the TAB's title) holding exactly "${TOTAL}", with a comment mark`, (await labels())[0] === 'Quarterly report' && (await lines())[0] === `“${TOTAL}”` && (await page.getByTestId('ask-card-commented').count()) === 1);
 
 		// ---- 2. the right-click item: the browser process's own copy of the selection. The system menu cannot be driven, so the real handler is run with the event
@@ -224,8 +228,8 @@ try {
 		await selectOnPage('#bad');
 		const rightClick = (match, selectionText, click) => rightClickOn(match, selectionText, click);
 		const menu = await rightClick(onPage, HOSTILE, true);
-		await waitCards(2);
 		await commentOn('can I trust this');
+		await waitCards(2);
 		check(`${width}: the right-click menu has Ask About Selected Words beside Pin Selected Words (${(menu.labels ?? []).filter(Boolean).join(' | ')})`, menu.built === true && menu.labels.includes('Ask About Selected Words') && menu.labels.includes('Pin Selected Words') && menu.labels.indexOf('Ask About Selected Words') === menu.labels.indexOf('Pin Selected Words') + 1);
 		check(`${width}: choosing it made card 2 with exactly the hostile line, as a quote`, (await lines())[1] === `“${HOSTILE}”` && (await labels())[1] === 'Quarterly report');
 
@@ -239,8 +243,8 @@ try {
 		await inView(onPage, 'wc.isFocused = () => true; return 1;');
 		await edit('Ask About Selection');
 		await inView(onPage, 'delete wc.isFocused; return 1;');
-		await waitCards(3);
 		await skipComment();
+		await waitCards(3);
 		check(`${width}: Shift+Cmd+A with the live page focused asked the PAGE: card 3 is "${LINK}", not the chat's selection${reallyFocused ? '' : ' (focus reported by the routing, not the OS: off-screen harness)'}`, (await lines())[2] === `“${LINK}”`);
 		// with the chat page focused instead the same menu item uses the chat's own selection: there is none, so nothing is added
 		await page.bringToFront();
@@ -379,8 +383,8 @@ try {
 			await panel.getByTestId('ask-browser-frozen').waitFor({ timeout: 15000 });
 			await panel.getByTestId('ask-picture-whole').waitFor({ timeout: 10000 });
 			await panel.getByTestId('ask-picture-whole').click();
-			await waitCards(have7 + 1);
 			await skipComment();
+			await waitCards(have7 + 1);
 			check('1440: R1 the card of that page is labelled with the tab\'s title, not the fake one', (await labels())[have7] === 'Honest title');
 			await panel.getByTestId('ask-browser-done').click();
 			await panel.getByTestId('ask-browser-frozen').waitFor({ state: 'detached', timeout: 5000 });
@@ -492,8 +496,8 @@ try {
 		await page.waitForTimeout(400);
 		await page.screenshot({ path: path.join(SHOTS, 'ask-browser-1440-frozen.png') });
 		await panel.getByTestId('ask-picture-whole').click();
-		await waitCards(1);
 		await commentOn('from the desktop');
+		await waitCards(1);
 		await panel.getByTestId('ask-browser-done').click();
 		await panel.getByTestId('ask-browser-frozen').waitFor({ state: 'detached', timeout: 5000 });
 		await page.waitForTimeout(500);

@@ -33,6 +33,8 @@
 	let field = $state<HTMLInputElement>();
 	let placed = $state<Placed | null>(null);
 	let outline = $state<EdgeRect[]>([]);
+	/** the popover is never wider than the panel it sits in */
+	let room = $state<number | undefined>();
 	let frame = 0;
 
 	// a new pending thing starts with an empty field; an existing card shows its own comment
@@ -63,6 +65,7 @@
 		const panel = document.querySelector('[data-testid="side-panel"]')?.getBoundingClientRect();
 		const area: EdgeRect = panel ? { bottom: panel.bottom, left: panel.left, right: panel.right, top: panel.top } : { bottom: innerHeight, left: 0, right: innerWidth, top: 0 };
 
+		room = Math.max(0, area.right - area.left - 16);
 		placed = place({ anchor, frame: area, size: { h: box?.offsetHeight ?? 88, w: box?.offsetWidth ?? 360 } });
 		outline = t.kind === 'new' ? (t.boxes?.() ?? []) : [];
 	}
@@ -168,6 +171,7 @@
 		bind:this={box}
 		style:left="{placed?.x ?? 0}px"
 		style:top="{placed?.y ?? 0}px"
+		style:max-width={room === undefined ? undefined : `${room}px`}
 		aria-label="Comment on the selected thing"
 		class="ask-float fixed z-50 flex w-[min(22.5rem,calc(100vw-1rem))] flex-col gap-1 rounded-2xl border border-(--ask-pill-edge) bg-(--ask-pill-bg) p-1.5 text-(--ask-pill-fg) shadow-(--elevation-raised) {!placed ? 'pointer-events-none opacity-0' : placed.hidden ? 'invisible' : ''}"
 		data-side={placed?.side}

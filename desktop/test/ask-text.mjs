@@ -2,7 +2,8 @@
 // REAL Electron app on a THROWAWAY stack (helpers/stack-scripted-sandbox.mjs: its own store, data folder, ports, a scripted model; never :8123 / :8124 / ~/.margin).
 // Build the page first (cd ui/apps/chat && npm run build). At 1440, 1024 and 768 wide the whole flow runs; at 390 (a phone has no side panel) cards added at 1440
 // must still show, scroll sideways and open as a bottom sheet. It asserts STATE, never page text alone:
-//   - the pill says "Ask about this" with the key, is solid and at least 44px tall; pressing it adds card 1 and its comment popover opens with the cursor in the comment;
+//   - the pill says "Ask about this" with the key, is solid, 36px tall (44px under 1024), sits within 24px of where the selection ends and inside the panel; pressing it opens the small
+//     comment popover (S9a: right under the selection, inside the panel, the cursor in its one field, the words and the place shown) and adds NO card yet; Enter adds the card with that comment;
 //   - a drag and Shift+Cmd+A add card 2; the keyboard alone (Up/Down, Enter) adds card 3; each selection keeps its number in the panel (dashed boxes and a bubble);
 //   - a card is reordered (the popover's Move earlier, Alt+Left), a comment changes where the card is, a card is removed with its x; the numbers follow at once;
 //   - the model was NOT called before Send; Send gives the model ONE user message: first text part the fenced block (cards in the new order, comments outside the fence,
@@ -106,6 +107,13 @@ try {
 		};
 	});
 	const askCount = () => cards().count();
+	// the small comment popover next to the selection (S9a): type the comment, Enter adds the card; it closes
+	const popover = async (text) => {
+		await page.getByTestId('ask-float-input').waitFor({ timeout: 5000 });
+		if (text) await page.keyboard.type(text);
+		await page.keyboard.press('Enter');
+		await page.getByTestId('ask-float').waitFor({ state: 'detached', timeout: 5000 });
+	};
 	const noComment = () => page.waitForFunction(() => document.querySelectorAll('[data-testid=ask-comment]').length === 0, null, { timeout: 5000 });
 	// an earlier message is edited while cards wait: the card list shows ONCE (above the main box), never again inside the edit box
 	const editWhileCardsWait = async (label, expected) => {
@@ -153,18 +161,34 @@ try {
 		const calledBefore = completions.length;
 		await line(3).click({ clickCount: 3 });
 		await page.getByTestId('selection-ask').waitFor({ timeout: 5000 });
+		await page.waitForTimeout(250); // its 120 ms fade-in is done: measure it at rest
 		const pill = await page.getByTestId('selection-ask').boundingBox();
 		const pillText = await page.getByTestId('selection-ask').innerText();
-		check(`${width}: the pill says "Ask about this" with the key, and is at least 44px tall (${Math.round(pill.height)}px)`, /Ask about this/.test(pillText) && (width < 1000 || /⇧⌘A|A/.test(pillText)) && pill.height >= 43.5);
+		check(`${width}: the pill says "Ask about this" with the key, and is at least 44px tall (${Math.round(pill.height)}px)`, /Ask about this/.test(pillText) && (width < 1000 || /⇧⌘A|A/.test(pillText)) && pill.height >= (width < 1024 ? 43.5 : 35.5));
 		check(`${width}: the pill is solid (an opaque background, no blur)`, await page.getByTestId('selection-ask').locator('xpath=..').evaluate((el) => { const s = getComputedStyle(el); const m = s.backgroundColor.match(/[\d.]+/g) ?? []; return (m.length < 4 || Number(m[3]) === 1) && !/blur/.test(s.backdropFilter ?? ''); }));
+		// where the selection ends, and where its lines are, before the pill is pressed
+		const sel = await page.evaluate(() => { const rs = [...getSelection().getRangeAt(0).getClientRects()].filter((r) => r.width > 0); const last = rs[rs.length - 1]; return { endRight: last.right, endBottom: last.bottom, top: Math.min(...rs.map((r) => r.top)), bottom: Math.max(...rs.map((r) => r.bottom)) }; });
+		const room = await panel.boundingBox();
+		check(`${width}: the pill is within 24px of where the selection ends (${Math.round(pill.x)}..${Math.round(pill.x + pill.width)} for ${Math.round(sel.endRight)}, ${Math.round(Math.abs(pill.y - sel.endBottom))}px under) and inside the panel`, pill.x <= sel.endRight + 24 && pill.x + pill.width >= sel.endRight - 24 && (pill.y >= sel.endBottom - 1 ? pill.y - sel.endBottom <= 24 : sel.top - (pill.y + pill.height) <= 24) && pill.x >= room.x && pill.x + pill.width <= room.x + room.width && pill.y >= room.y && pill.y + pill.height <= room.y + room.height);
+		check(`${width}: the pill is out of the Tab order (the key reaches it)`, (await page.getByTestId('selection-ask').getAttribute('tabindex')) === '-1');
+		if (width === 1440) await page.screenshot({ path: path.join(SHOTS, 'ask-text-1440-pill.png') });
 		await page.getByTestId('selection-ask').click();
-		await waitCards(1);
-		await page.getByTestId('ask-comment').waitFor({ timeout: 5000 });
-		check(`${width}: Ask adds card 1 and its comment box opens with the cursor in it`, (await focusedTestId()) === 'ask-comment');
+		await page.getByTestId('ask-float-input').waitFor({ timeout: 5000 });
+		await page.waitForTimeout(300);
+		const pop = await page.getByTestId('ask-float').boundingBox();
+		const under = pop.y >= sel.bottom - 1 ? pop.y - sel.bottom : sel.top - (pop.y + pop.height);
+		check(`${width}: pressing the pill opens the small popover with the cursor in its field, adds NO card yet, and the pill is gone`, (await focusedTestId()) === 'ask-float-input' && (await askCount()) === 0 && (await page.getByTestId('selection-ask').count()) === 0);
+		check(`${width}: the popover is directly under (or over) the selection (${Math.round(under)}px; box ${Math.round(pop.x)},${Math.round(pop.y)} ${Math.round(pop.width)}x${Math.round(pop.height)} in panel ${Math.round(room.x)},${Math.round(room.y)} ${Math.round(room.width)}x${Math.round(room.height)}) and inside the panel, with no overflow (${await overflow()}px)`, under >= 0 && under <= 24 && pop.x >= room.x && pop.x + pop.width <= room.x + room.width && pop.y >= room.y && pop.y + pop.height <= room.y + room.height && (await overflow()) <= 0);
+		const popTexts = await page.evaluate(() => ({ kind: document.querySelector('[data-testid=ask-float-kind]')?.textContent, words: document.querySelector('[data-testid=ask-float-preview]')?.textContent, ph: document.querySelector('[data-testid=ask-float-input]')?.getAttribute('placeholder'), marks: document.querySelectorAll('[data-testid=ask-pending-mark]').length }));
+		check(`${width}: the popover shows what goes (the place "${popTexts.kind}", the first words "${(popTexts.words ?? '').slice(0, 30)}…"), the dashed outline stays, one field "${popTexts.ph}"`, /line 4/.test(popTexts.kind ?? '') && (popTexts.words ?? '').startsWith('Rent: 1,240.00') && popTexts.marks >= 1 && popTexts.ph === 'Tell the model what to change');
+		const targets = await page.evaluate(() => [...document.querySelectorAll('[data-testid=ask-float-input], [data-testid=ask-float-add]')].map((e) => Math.round(e.getBoundingClientRect().height)));
+		check(`${width}: the field and the check are ${width < 1024 ? 'at least 44px' : 'at least 32px'} tall (${targets})`, targets.every((h) => h >= (width < 1024 ? 43.5 : 31.5)));
+		if (width === 1440) await page.screenshot({ path: path.join(SHOTS, 'ask-text-1440-popover.png') });
 		await page.keyboard.type('is the sum right');
 		await page.keyboard.press('Enter');
-		await noComment();
-		check(`${width}: Enter closes the comment and keeps the card, which now shows a comment mark`, (await askCount()) === 1 && (await page.getByTestId('ask-card-commented').count()) === 1);
+		await waitCards(1);
+		await page.getByTestId('ask-float').waitFor({ state: 'detached', timeout: 5000 });
+		check(`${width}: Enter adds the card with the comment, which now shows a comment mark`, (await askCount()) === 1 && (await page.getByTestId('ask-card-commented').count()) === 1);
 		check(`${width}: the card is "[1] plan.md · line 4" with ONE short line holding the words`, /^plan\.md · line 4$/.test(await page.getByTestId('ask-card-label').first().innerText()) && (await lines())[0] === '“Rent: 1,240.00”');
 		check(`${width}: the card's number is 1, and its words keep the number in the panel (a bubble 1 and a dashed box on the words)`, (await badges()) === '1' && (await marked()) >= 1);
 		const look = await markLook();
@@ -184,22 +208,17 @@ try {
 		await page.mouse.up();
 		await page.getByTestId('selection-ask').waitFor({ timeout: 5000 });
 		await page.keyboard.press('Meta+Shift+KeyA');
+		check(`${width}: Shift+Cmd+A opens the same popover and adds no card yet`, (await page.getByTestId('ask-float-input').count()) === 1 && (await askCount()) === 1);
+		await popover('what is this line');
 		await waitCards(2);
-		await page.getByTestId('ask-comment').waitFor({ timeout: 5000 });
-		await page.keyboard.type('what is this line');
-		await page.keyboard.press('Enter');
-		await noComment();
 		check(`${width}: Shift+Cmd+A adds card 2 ("lines 5-6") with its own comment`, /lines 5-6$/.test((await page.getByTestId('ask-card-label').nth(1).innerText())) && (await page.getByTestId('ask-card-commented').count()) === 2);
 
 		// ---- card 3: the keyboard alone
 		await page.getByTestId('asktext-view').focus();
 		for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowDown');
 		await page.keyboard.press('Enter');
+		await popover('later');
 		await waitCards(3);
-		await page.getByTestId('ask-comment').waitFor({ timeout: 5000 });
-		await page.keyboard.type('later');
-		await page.keyboard.press('Enter');
-		await noComment();
 		check(`${width}: keyboard only: Up/Down then Enter adds card 3 ("Notes for later")`, (await lines())[2] === '“Notes for later”');
 		check(`${width}: all three keep their numbers on the page (bubbles 1,2,3) and each has a dashed box`, (await badges()) === '1,2,3' && (await marked()) >= 3);
 		check(`${width}: the count line says 3 selected`, /^3 selected /.test(await page.getByTestId('ask-count').innerText()));
@@ -247,11 +266,9 @@ try {
 		await line(7).click({ clickCount: 3 });
 		await page.getByTestId('selection-ask').waitFor({ timeout: 5000 });
 		await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.find((i) => i.label === 'Edit').submenu.items.find((i) => i.label === 'Ask About Selection').click());
+		await popover('');
 		await waitCards(3);
-		await page.getByTestId('ask-comment').waitFor({ timeout: 5000 });
 		check(`${width}: choosing the menu item asks about the page's selection (card 3 is "Last line of the file")`, (await lines())[2] === '“Last line of the file”');
-		await page.keyboard.press('Escape');
-		await noComment();
 		await page.getByTestId('ask-card-remove').nth(2).click();
 		await waitCards(2);
 
@@ -308,9 +325,7 @@ try {
 			await line(n).click({ clickCount: 3 });
 			await page.getByTestId('selection-ask').waitFor({ timeout: 5000 });
 			await page.getByTestId('selection-ask').click();
-			await page.getByTestId('ask-comment').waitFor({ timeout: 5000 });
-			await page.keyboard.press('Escape');
-			await noComment();
+			await popover('');
 		}
 		await waitCards(3);
 		await setViewport(app, page, 390, 844, 800);
