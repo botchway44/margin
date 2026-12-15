@@ -17,7 +17,9 @@ function setup(over = {}) {
 			this.options = options;
 			this.bounds = { x: 0, y: 0, width: 56, height: 56 };
 			this.visible = true;
-			this.webContents = { isDestroyed: () => false, executeJavaScript: (code) => { calls.push(code); return Promise.resolve(); }, setWindowOpenHandler() {}, on() {}, loadFile: () => Promise.resolve(), close() {} };
+			this.handlers = {};
+			this.focused = 0;
+			this.webContents = { isDestroyed: () => false, executeJavaScript: (code) => { calls.push(code); return Promise.resolve(); }, setWindowOpenHandler() {}, on: (event, fn) => { (this.handlers[event] ||= []).push(fn); }, loadFile: () => Promise.resolve(), close() {} };
 			made.push(this);
 		}
 		setBackgroundColor() {}
@@ -27,6 +29,7 @@ function setup(over = {}) {
 	}
 	const win = fakeWindow();
 	const page = { id: 1, hidden: false, view: new View({}) };
+	page.view.webContents.focus = () => { page.view.focused += 1; };
 
 	made.pop();
 	page.view.bounds = { x: 100, y: 50, width: 800, height: 600 };
@@ -193,5 +196,30 @@ test('the pointer stays while an action runs, and goes 1.5 s after rest()', asyn
 	t.cursor.rest();
 	assert.equal(t.cursor.state().visible, true);
 	assert.ok(SHOW_AFTER_MS >= 1000 && SHOW_AFTER_MS <= 2000);
+	t.cursor.dispose();
+});
+
+test('the person on the pointer view: a click, a key or focus takes it away and gives the page its focus back', async () => {
+	for (const event of ['before-mouse-event', 'before-input-event', 'focus']) {
+		const t = setup();
+
+		await t.cursor.glide(t.page, { x: 200, y: 100 });
+		assert.equal(t.cursor.state().visible, true);
+		for (const fn of t.made[0].handlers[event]) fn({ preventDefault() { throw new Error('the person\'s event is never swallowed here'); } });
+		assert.equal(t.cursor.state().visible, false, event);
+		assert.equal(t.made[0].visible, false, event);
+		assert.equal(t.page.view.focused, 1, `${event}: focus goes back to the page`);
+		t.cursor.dispose();
+	}
+});
+
+test('a glide is cut at 180 ms at most and the views made are counted', async () => {
+	const { SLOW_MS } = require('../browser/cursor');
+	const t = setup();
+
+	assert.equal(SLOW_MS, 180);
+	await t.cursor.glide(t.page, { x: 10, y: 10 });
+	await t.cursor.glide(t.page, { x: 700, y: 500 });
+	assert.equal(t.cursor.state().views, 1, 'one view, reused');
 	t.cursor.dispose();
 });

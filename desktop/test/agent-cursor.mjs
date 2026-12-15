@@ -9,6 +9,8 @@
 //   - a hostile page sees nothing: no DOM mutation record, the same element count, the same elementsFromPoint answer and the same HTML with the cursor on and off;
 //   - the model's own browser_screenshot is byte-identical with the cursor on and off;
 //   - a scheduled job's hidden tab never gets a cursor; taking over (Take over) hides it at once;
+//   - Take over during a glide and a site change during a glide each refuse the click, and the page records no mousedown (the order of the glide and the safety checks, in the real controller);
+//   - a person-style event on the pointer view hides it at once, swallows nothing, leaves focus out of it, and the next event reaches the page;
 //   - the pointer adds at most 180 ms (plus slack) to a click far from the last one;
 //   - no horizontal overflow.
 // Built page first:  (cd ui/apps/chat && npm run build)   Run: node test/agent-cursor.mjs   (one spec at a time: it is one process)
@@ -24,6 +26,8 @@ const PAGE = `<!doctype html><title>Pointer</title><body style="margin:0;font:16
 <button id="far" style="position:absolute;right:80px;bottom:80px;width:120px;height:40px">Far</button>
 <script>
 window.__records = 0;
+window.__downs = 0;
+document.addEventListener('mousedown', function () { window.__downs += 1; }, true);
 new MutationObserver(function (l) { window.__records += l.length; }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
 </script>`;
 const server = http.createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE)).listen(0);
@@ -145,13 +149,81 @@ try {
 
 		// ---- a scheduled job's hidden tab never gets a cursor
 		await person('cursorSet', { show: true });
-		const before = (await world()).cursors.length;
+		const before = (await person('cursorState')).views;
 		const job = await run('open', { url: `${base}/`, hidden: true });
 		const jobRef = await refOf(job.tab, 'Near');
 
 		await run('click', { tab: job.tab, ref: jobRef });
 		await run('close', { tab: job.tab });
-		check(w('a hidden tab made no cursor view, and the shown pointer was not moved by it'), (await world()).cursors.length === before, `${before} -> ${(await world()).cursors.length}`);
+		check(w('a hidden tab made no cursor view, and the shown pointer was not moved by it'), (await person('cursorState')).views === before, `${before} -> ${(await person('cursorState')).views}`);
+
+		// ---- the order, in the real controller: Take over DURING a glide, and a site change DURING a glide, each refuse the click and the page records no mousedown
+		// (each is one call inside the app, because the pointer fades 1.5 s after a call and a round trip through here can be slow)
+		const downs = () => evalIn(tab, 'window.__downs');
+		const nearRef = await refOf(tab, 'Near');
+		const farRef = await refOf(tab, 'Far');
+		const spot2 = await elRect(tab, 'near');
+		const downs0 = Number(await downs());
+		const args = (ref) => ({ chat: 'e2e-chat', report: true, tab, ref, expectHost: SITE });
+		const overTakeover = await app.evaluate(async (_e, [near_, far_]) => {
+			await global.__testBrowser.run('click', near_); // the pointer is on the near button now, so the far click glides
+			const p = global.__testBrowser.run('click', far_);
+
+			await new Promise((r) => setTimeout(r, 30));
+			global.__testBrowser.bar.setPaused(true); // the person takes over while the pointer is gliding
+			const r = await p;
+
+			global.__testBrowser.bar.setPaused(false);
+
+			return r;
+		}, [args(nearRef), args(farRef)]);
+		const downs1 = Number(await downs());
+
+		check(w('Take over during the glide: the click is refused'), overTakeover.ok === false && /took over/.test(overTakeover.error ?? ''), JSON.stringify(overTakeover));
+		check(w('and the page recorded no mousedown from it (only the near click before it)'), downs1 === downs0 + 1, `${downs0} -> ${downs1}`);
+		const away = `http://localhost:${new URL(base).port}/`;
+		const overSite = await app.evaluate(async (_e, [near_, far_, goUrl]) => {
+			await global.__testBrowser.run('click', near_);
+			const p = global.__testBrowser.run('click', far_);
+
+			await new Promise((r) => setTimeout(r, 30));
+			const nav = global.__testBrowser.run('go', { url: goUrl }); // the tab moves to another site while the pointer glides
+			const r = await p;
+
+			await nav;
+
+			return r;
+		}, [args(nearRef), args(farRef), away]);
+
+		check(w('a site change during the glide: the click is refused'), overSite.ok === false, JSON.stringify(overSite));
+		check(w('and the page it landed on recorded no mousedown'), Number(await downs()) === 0, String(await downs()));
+		await person('go', { url: `${base}/` });
+		await new Promise((r) => setTimeout(r, 800));
+
+		// ---- the person on the pointer: it goes away and the NEXT event reaches the page; focus is not in the pointer view
+		const nearAgain = await refOf(tab, 'Near');
+		const spot3 = await elRect(tab, 'near');
+		const looked = await app.evaluate(async (_e, [call]) => { await global.__testBrowser.run('click', call); }, [args(nearAgain)]);
+		void looked;
+		const personal = await inApp(app, `
+			let pointer = null; let pageV = null;
+			for (const win of all) for (const v of win.contentView.children) {
+				const u = v.webContents && v.webContents.getURL();
+				if (u && u.endsWith('cursor.html')) pointer = v;
+				if (u && u.startsWith(a[0])) pageV = v;
+			}
+			const was = pointer.getVisible();
+			const before = await pageV.webContents.executeJavaScript('window.__downs');
+			pointer.webContents.emit('before-mouse-event', { preventDefault() { throw new Error('swallowed'); } }, { type: 'mouseDown' });
+			pageV.webContents.sendInputEvent({ type: 'mouseDown', x: Math.round(a[1]), y: Math.round(a[2]), button: 'left', clickCount: 1 });
+			await new Promise((r) => setTimeout(r, 150));
+			const after = await pageV.webContents.executeJavaScript('window.__downs');
+			return { was, now: pointer.getVisible(), focusInPointer: pointer.webContents.isFocused(), before, after };`, base, spot3.x + spot3.w / 2, spot3.y + spot3.h / 2);
+
+		void spot2;
+		check(w('a person-style mouseDown on the pointer: it was shown, it goes away at once and takes nothing from the page'), personal.was === true && personal.now === false, JSON.stringify(personal));
+		check(w('focus is not in the pointer view, and the page records the NEXT mouseDown'), personal.focusInPointer === false && personal.after === personal.before + 1, JSON.stringify(personal));
+		check(w('exactly one pointer view was ever made'), (await person('cursorState')).views === 1);
 
 		// ---- the cursor never reaches the chat's other windows and the person's setting is not the agent's to change
 		const forged = await run('cursorSet', { show: false });

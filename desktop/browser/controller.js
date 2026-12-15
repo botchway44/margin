@@ -33,6 +33,7 @@ const PICK_LAYER = fs.readFileSync(path.join(resourceRoot({ packaged: isPackaged
 const BAR_HEIGHT = 84;
 const MAX_EVAL_CHARS = 4000;
 const MAX_TABS = 12;
+const MOVED_PX = 12; // an element that moved more than this while the pointer glided to it is not clicked
 const ACTION_TIMEOUT_MS = Number(process.env.LLAMA_BROWSER_ACTION_TIMEOUT_MS) || 60_000; // (the env override is for the test)
 const PROXY_SCRIPT = path.join(resourceRoot({ packaged: isPackagedApp(app), resourcesPath: process.resourcesPath }), 'store', 'src', 'chatstore', 'egress_proxy.py');
 const NAV_WAIT_MS = 8000;
@@ -610,7 +611,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			if (lastSite !== null && site !== lastSite) endDialogGuard(wc);
 			lastSite = site;
 		});
-		wc.on('did-start-navigation', (_event, _url, inPlace, isMainFrame) => isMainFrame && !inPlace && cursor.hide());
+		wc.on('did-start-navigation', (_event, _url, inPlace, isMainFrame) => isMainFrame && !inPlace && id === active && cursor.hide()); // only the tab in front has a pointer
 		for (const event of ['page-title-updated', 'did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading']) wc.on(event, push);
 		tabs.set(id, { id, view, hidden, driving, late: [], lateMore: 0 }); // `driving`: { chat, run } while an agent action of that chat is acting on this tab (browser/downloads.js, chatFor)
 		if (hidden) {
@@ -640,7 +641,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		endDialogGuard(tab.view.webContents);
 		tab.view.webContents.close();
 		tabs.delete(id);
-		cursor.hide();
+		if (id === active) cursor.hide();
 		if (active === id) {
 			const rest = [...tabs.keys()];
 
@@ -1043,6 +1044,20 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		return { x: b.width / f / 2, y: b.height / f / 2 };
 	}
 
+	/**
+	 * The target after the pointer has glided to it (up to 180 ms went by, and a page can move in that time): looked up again WITHOUT scrolling, and the click or move goes to
+	 * where the element is NOW. An element that is gone, or that moved by more than a few pixels, is refused (nothing was done), never clicked at its old place.
+	 */
+	async function after(wc, ref, at, glided) {
+		if (!glided) return { at };
+		const now = await script(wc, 'box', ref);
+
+		if (!now) return { error: gone(ref) };
+		if (Math.hypot(now.x - at.x, now.y - at.y) > MOVED_PX) return { error: { ok: false, error: `Element ${ref} moved while the pointer went to it. Nothing was done. Take a new snapshot and try again.` } };
+
+		return { at: { ...at, x: now.x, y: now.y } };
+	}
+
 	/** One of the model's actions on a tab, once the checks (not taken over, still on the approved site) have passed. */
 	async function tabStep(action, wc, args, { check, stayed, afterAct }) {
 		if (PICK_BLOCKED.has(action) && ask.picking()) return { ok: false, error: 'The person is picking sections of the page right now. Wait until they are done, then try again.' };
@@ -1057,10 +1072,15 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			const at = point ? { x: Math.max(0, Math.min(10_000, Number(args.x))), y: Math.max(0, Math.min(10_000, Number(args.y))) } : await script(wc, 'rect', args.ref);
 
 			if (!at) return gone(args.ref);
-			await cursor.glide(tabs.get(Number(args.tab)), at, point ? null : at); // the pointer goes first and only the glide is waited for; click() then checks and sends in one go (no gap after its check)
+			const glided = !point && cursor.wants(tabs.get(Number(args.tab)));
+
+			await cursor.glide(tabs.get(Number(args.tab)), at, point ? null : at); // the pointer goes first and only the glide is waited for
+			const found = await after(wc, args.ref, at, glided); // ...the target is read again after it
 			const right = args.button === 'right';
 
-			click(wc, at.x, at.y, check, { button: right ? 'right' : 'left', double: args.double === true });
+			if (found.error) return found.error;
+			// no waiting from here to the input: click() checks (taken over? still on the approved site?) and sends in one go, so the glide opens no gap after the check
+			click(wc, found.at.x, found.at.y, check, { button: right ? 'right' : 'left', double: args.double === true });
 			if (right) {
 				await new Promise((r) => setTimeout(r, 250)); // the page's own menu event has come by now: the system menu may show again for the person's own right-click
 				quietMenu.delete(wc);
@@ -1073,10 +1093,16 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			// a page that is not on show gets no pointer from Chromium (hover states do not change), so say so instead of pretending
 			if (Number(args.tab) !== active) return { ok: false, error: 'Hover works on the tab in front of the person only: call browser_show for this tab first.' };
 			if (!(await script(wc, 'visible'))) return { ok: false, error: 'The page is hidden (its window is covered or not on screen), so a pointer cannot reach it. Nothing happened. Bring the browser to the front (browser_show) and try again.' };
-			const at = await script(wc, 'rect', args.ref);
+			let at = await script(wc, 'rect', args.ref);
 
 			if (!at) return gone(args.ref);
+			const glided = cursor.wants(tabs.get(Number(args.tab)));
+
 			await cursor.glide(tabs.get(Number(args.tab)), at, at); // once, before the first move: hover() then checks and sends, and the honesty check below waits as before
+			const found = await after(wc, args.ref, at, glided);
+
+			if (found.error) return found.error;
+			at = found.at;
 			let over = false;
 
 			// the move is only believed when the page says the element is under the pointer now (one more try, a frame later)
@@ -1200,6 +1226,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			let scroll;
 
 			await cursor.glide(tabs.get(Number(args.tab)), await viewMiddle(wc)); // the pointer stands in the middle of the page while it scrolls
+			live(); // taken over during the glide: nothing scrolls
 			if (args.ref !== undefined && args.ref !== null) {
 				if (!(await script(wc, 'rect', args.ref))) return gone(args.ref); // brings the element into view
 				scroll = await script(wc, 'position');

@@ -24,7 +24,7 @@ Owner, 2026-12-14, asked whether the agent has a cursor that moves when it click
 - **After an action:** the cursor stays 1.5 s after the last action, then fades out.
 - **Reduced motion** (`systemPreferences.getAnimationSettings().prefersReducedMotion`): it jumps instead of gliding, keeps the ring with no ripple, and adds 0 ms.
 
-**3. Timing: never more than 180 ms extra per action.** Only the glide is awaited, and it is awaited **before** `live()` and `check()`. The input event is still sent synchronously right after `check()`, so no new gap opens between the site check and the click. The ripple runs after the click and is never awaited. If the cursor view is missing, failed or too slow, the action goes on with no cursor (a 250 ms race).
+**3. Timing: never more than 180 ms extra per action.** Only the glide is awaited, and it is awaited **before** `live()` and `check()`. The input event is still sent synchronously right after `check()`, so no new gap opens between the site check and the click. The ripple runs after the click and is never awaited. If the cursor view is missing, failed or too slow, the action goes on with no cursor (the glide is cut at 180 ms, so the cap holds).
 
 **4. Where it is never shown.**
 - **Hidden (stage) tabs** (`addTab({hidden})`, `:516`): no view is made, and the cost is zero.

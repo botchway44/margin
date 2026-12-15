@@ -6,10 +6,10 @@
 // missing, failed or slow lets the action go on without a cursor.
 //
 // All of Electron comes in through `deps`, so the rules are tested with fake views (test/cursor.test.js).
-const { BOX, boxAt, frames, glideMs, toWindow } = require('./cursor-path');
+const { BOX, GLIDE_MAX_MS, boxAt, frames, glideMs, toWindow } = require('./cursor-path');
 
 const SHOW_AFTER_MS = 1500; // the cursor stays this long after the last action, then goes
-const SLOW_MS = 250; // a glide that has not finished by now is given up on: the action goes on
+const SLOW_MS = GLIDE_MAX_MS; // a glide that has not finished by now (180 ms, the most any action is held up) is cut short: the pointer jumps and the action goes on
 
 /**
  * deps:
@@ -30,6 +30,8 @@ function createCursor(deps) {
 	let tip = { x: 0, y: 0 }; // where the point sits inside the box now
 	let visible = false;
 	let fade = null;
+	let made = 0; // how many pointer views were ever made (the app's test counts them: more than one would be a leak)
+	let lastTab = null; // the tab the pointer was last drawn for: the person's focus goes back to it
 
 	const alive = () => view && !view.webContents.isDestroyed();
 	const call = (code) => alive() && view.webContents.executeJavaScript(code).catch(() => {});
@@ -40,6 +42,16 @@ function createCursor(deps) {
 		view.setBackgroundColor('#00000000');
 		view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 		view.webContents.on('will-navigate', (event) => event.preventDefault());
+		made += 1;
+		// The pointer is never the person's: whatever the person does on it (a click, a key, focus) takes it away at once and hands the page back its focus, so the NEXT event reaches the page.
+		const giveBack = () => {
+			hide();
+			try {
+				if (lastTab && !lastTab.view.webContents.isDestroyed()) lastTab.view.webContents.focus();
+			} catch { /* the page is gone */ }
+		};
+
+		for (const event of ['before-mouse-event', 'before-input-event', 'focus']) view.webContents.on(event, giveBack);
 		view.webContents.loadFile(file).catch((error) => onLog(`cursor: ${String(error.message).split('\n')[0]}`));
 		on = null;
 
@@ -118,6 +130,7 @@ function createCursor(deps) {
 			const target = toWindow(point, zoom(tab), page);
 
 			if (!window || !target.drawn) return hide();
+			lastTab = tab;
 			const box = boxAt(target, page);
 
 			if (!box || !raise(window)) return hide();
@@ -197,7 +210,7 @@ function createCursor(deps) {
 		sync,
 		wants,
 		/** For the tests and the app's state(): the cursor view's own rectangle and whether it is on a window. */
-		state: () => ({ attached: Boolean(alive() && on && !on.isDestroyed() && on.contentView.children.includes(view)), bounds: alive() ? view.getBounds() : null, size: BOX, visible })
+		state: () => ({ attached: Boolean(alive() && on && !on.isDestroyed() && on.contentView.children.includes(view)), bounds: alive() ? view.getBounds() : null, size: BOX, views: made, visible })
 	};
 }
 
