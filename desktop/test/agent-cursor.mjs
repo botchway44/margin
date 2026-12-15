@@ -14,10 +14,12 @@
 //   - the pointer adds at most 180 ms (plus slack) to a click far from the last one;
 //   - no horizontal overflow.
 // Built page first:  (cd ui/apps/chat && npm run build)   Run: node test/agent-cursor.mjs   (one spec at a time: it is one process)
+import crypto from 'node:crypto';
 import http from 'node:http';
 import { launch, startRig, wait, WIDTHS } from './support/rig.mjs';
 import { inApp } from './helpers/window.mjs';
 
+const CHAT = crypto.randomUUID();
 const results = [];
 const check = (n, ok, extra = '') => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n, ok ? '' : extra));
 
@@ -46,13 +48,25 @@ try {
 	session = await launch(rig);
 	const { app, page, size, noOverflow } = session;
 
+
 	await app.evaluate(() => {
 		global.__desktop.makeBrowser({ network: { allow: () => true, proxy: false } });
 		global.__desktop.agentBrowser.run = (action, args) => global.__testBrowser.run(action, args);
 	});
-	const run = (action, args = {}) => app.evaluate((_e, [a, g]) => global.__testBrowser.run(a, g), [action, { chat: 'e2e-chat', report: true, ...args }]);
+
+	// the agent's chat is the chat on screen (a chat owns its tabs, C-386): a real one in the throwaway store, opened in the page
+	const root = { id: crypto.randomUUID(), convId: CHAT, role: 'system', type: 'root', content: '', parent: null, children: [], timestamp: Date.now() - 6000 };
+	const first = { id: crypto.randomUUID(), convId: CHAT, role: 'user', type: 'text', content: 'hello', extra: [], parent: root.id, children: [], timestamp: Date.now() - 5000 };
+
+	root.children.push(first.id);
+	await rig.post('/api/conversations/put', { docs: [{ id: CHAT, name: 'zz-agent-cursor', lastModified: Date.now(), currNode: first.id }] });
+	await rig.post('/api/messages/put', { docs: [root, first] });
+	await page.reload();
+	await page.getByText('zz-agent-cursor').first().click({ timeout: 20000 });
+	await new Promise((r) => setTimeout(r, 3000)); // the page loads the chat, then tells the app it is the open one
+	const run = (action, args = {}) => app.evaluate((_e, [a, g]) => global.__testBrowser.run(a, g), [action, { chat: CHAT, report: true, ...args }]);
 	/** A call and, in the SAME breath inside the app, the cursor's state (the pointer stays only 1.5 s, and a busy machine makes a round trip slow). */
-	const runAndLook = (action, args) => app.evaluate(async (_e, [a, g]) => { const r = await global.__testBrowser.run(a, g); return { r, cursor: await global.__testBrowser.run('cursorState', {}) }; }, [action, { chat: 'e2e-chat', report: true, ...args }]);
+	const runAndLook = (action, args) => app.evaluate(async (_e, [a, g]) => { const r = await global.__testBrowser.run(a, g); return { r, cursor: await global.__testBrowser.run('cursorState', {}) }; }, [action, { chat: CHAT, report: true, ...args }]);
 	const person = (action, args = {}) => app.evaluate((_e, [a, g]) => global.__testBrowser.run(a, g), [action, args]); // the person's own calls (no `report`)
 	const evalIn = async (tab, js) => (await run('eval', { tab, js })).result;
 	const refOf = async (tab, text) => {
@@ -171,7 +185,7 @@ try {
 		const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 		await pause(300);
 		const srv0 = serverDowns;
-		const args = (ref) => ({ chat: 'e2e-chat', report: true, tab, ref, expectHost: SITE });
+		const args = (ref) => ({ chat: CHAT, report: true, tab, ref, expectHost: SITE });
 		const overTakeover = await app.evaluate(async (_e, [near_, far_]) => {
 			await global.__testBrowser.run('click', near_); // the pointer is on the near button now, so the far click glides
 			const p = global.__testBrowser.run('click', far_);
