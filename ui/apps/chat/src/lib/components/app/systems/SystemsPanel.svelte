@@ -3,7 +3,6 @@
 	import SystemsWatcherRow from './SystemsWatcherRow.svelte';
 	import HomeRow from '#lib/components/app/home/HomeRow.svelte';
 	import ModelActivityChart from '#lib/components/app/home/ModelActivityChart.svelte';
-	import ModelActivityDialog from '#lib/components/app/home/ModelActivityDialog.svelte';
 	import ModelConfigDialog from '#lib/components/app/home/ModelConfigDialog.svelte';
 	import ActionButton from '#lib/components/app/misc/ActionButton.svelte';
 	import { ROUTES } from '#lib/constants/index.ts';
@@ -40,7 +39,6 @@
 	let working = $state<string | null>(null);
 	let serverConfig = $state<ServerConfig | null>(null);
 	let configOpen = $state(false);
-	let activityOpen = $state(false);
 
 	$effect(() => {
 		if (systems?.desktop && !serverConfig) void getServerConfig().then((c) => (serverConfig = c));
@@ -82,7 +80,7 @@
 			<div class="relative mb-2 rounded-xl border border-border p-3" data-testid="glance-live">
 				<ModelActivityChart />
 
-				<button aria-label="Expand the model activity chart" class="absolute right-2 bottom-2 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground" data-testid="activity-expand" onclick={() => (activityOpen = true)} title="Expand" type="button"><ArrowsOutSimpleIcon size={16} /></button>
+				<a aria-label="Open the model activity page" class="absolute right-2 bottom-2 grid size-11 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:size-8" data-testid="activity-expand" href={resolve(ROUTES.SYSTEMS_ACTIVITY)} title="Open the full page"><ArrowsOutSimpleIcon size={16} /></a>
 			</div>
 
 			{#snippet partButtons(name: PartName, actions: string[])}
@@ -143,7 +141,5 @@
 		</div>
 
 {#if note}<p class="mt-2 text-caption text-muted-foreground" data-testid="home-note">{note}</p>{/if}
-
-<ModelActivityDialog bind:open={activityOpen} />
 
 <ModelConfigDialog bind:open={configOpen} config={serverConfig} onsave={saveConfig} />

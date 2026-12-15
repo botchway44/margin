@@ -1,6 +1,6 @@
 import { waitNumbers, type Waits } from '#lib/utils/model-waits.ts';
 
-/** What the Model activity dialog shows, as plain values. Numbers only: never chat text or file contents. */
+/** What the Model activity page shows, as plain values. Numbers only: never chat text or file contents. */
 export interface AskNumbersInput {
 	/** a time of day, the same way the cards say it */
 	clock: (t: number) => string;

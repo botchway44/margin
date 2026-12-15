@@ -46,7 +46,7 @@
 		/** the page on screen: the parent reads it so Mark up opens on the same page */
 		page?: number;
 		/** the file as a surface for Ask about this: its name, path, `${modified}:${size}` and the picture dpi. Without it the viewer only reads. */
-		ask?: { name: string; path: string; version?: string; dpi: number; size?: number };
+		ask?: { name: string; path: string; version?: string; dpi: number; size?: number; from?: 'pdf' | 'attachment' };
 	}
 
 	let { ask, bytes, markKey, page = $bindable(1) }: Props = $props();
@@ -85,7 +85,7 @@
 			? askStore
 					.items(chatKey)
 					.map((item, i) => ({ item, n: i + 1 }))
-					.filter(({ item }) => item.source.from === 'pdf' && item.source.where === ask.path && item.at.page === drawnPage && (!item.source.version || item.source.version === ask.version))
+					.filter(({ item }) => item.source.from === (ask.from ?? 'pdf') && item.source.where === ask.path && item.at.page === drawnPage && (!item.source.version || item.source.version === ask.version))
 			: []
 	);
 
@@ -159,7 +159,7 @@
 		return ask && d ? { ask, d } : null;
 	});
 
-	async function capture<T>(run: (i: { n: number; page: Awaited<ReturnType<PDFDocumentProxy['getPage']>>; dpi: number; frame: () => Element | undefined; source: { path: string; title: string; version?: string } }) => Promise<T>): Promise<T | undefined> {
+	async function capture<T>(run: (i: { n: number; page: Awaited<ReturnType<PDFDocumentProxy['getPage']>>; dpi: number; frame: () => Element | undefined; source: { from?: 'pdf' | 'attachment'; path: string; title: string; version?: string } }) => Promise<T>): Promise<T | undefined> {
 		const now = input;
 
 		if (!now) return undefined;
@@ -170,7 +170,7 @@
 		if (n < 1 || n !== page) return undefined;
 
 		try {
-			return await run({ dpi: now.ask.dpi, frame: () => pageBox, n, page: await now.d.getPage(n), source: { path: now.ask.path, title: now.ask.name, version: now.ask.version } });
+			return await run({ dpi: now.ask.dpi, frame: () => pageBox, n, page: await now.d.getPage(n), source: { from: now.ask.from, path: now.ask.path, title: now.ask.name, version: now.ask.version } });
 		} catch (e) {
 			// a picture that could not be made says why in plain words; anything else is said plainly too, never a silent failure
 			toast.info(e instanceof PictureCutError ? e.message : 'Margin could not read this page to ask about it.');
@@ -358,7 +358,7 @@
 			<div
 				bind:this={textLayer}
 				class="pdf-text-layer"
-				data-ask-from={ask && drawnPage ? 'pdf' : undefined}
+				data-ask-from={ask && drawnPage ? (ask.from ?? 'pdf') : undefined}
 				data-ask-page={ask && drawnPage ? drawnPage : undefined}
 				data-ask-part={ask && drawnPage ? ask.path : undefined}
 				data-ask-title={ask ? ask.name : undefined}

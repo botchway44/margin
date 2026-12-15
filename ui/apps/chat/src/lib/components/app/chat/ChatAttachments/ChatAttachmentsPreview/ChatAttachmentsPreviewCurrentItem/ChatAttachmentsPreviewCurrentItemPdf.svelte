@@ -6,12 +6,18 @@
 	import { SyntaxHighlightedCode } from '#lib/components/app/index.ts';
 	import { ICON_CLASS_DEFAULT, PDF_AS_IMAGES_LEGACY_CONTENT_REGEX } from '#lib/constants/index.ts';
 	import { AttachmentType, MimeTypeApplication, PdfViewMode } from '#lib/enums/index.ts';
+	import { deviceStore } from '#lib/stores/device.svelte.ts';
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import type { ChatAttachmentDisplayItem } from '#lib/types/index.ts';
 	import { pdfSurface } from '#lib/utils/annotate/pdf-surface.ts';
 	import { convertPDFToImage, convertPDFToText } from '#lib/utils/browser-only.ts';
 	import { getLanguageFromFilename } from '#lib/utils/index.ts';
+	import { type AttachmentPdfSource, attachmentPdfBytes, attachmentPdfKey, attachmentPdfSize, hasAttachmentPdf } from '#lib/utils/ask/attachment-pdf.ts';
+	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { clampPdfDpi, pdfPagesCappedSentence } from '#lib/utils/pdf-dpi.ts';
+	import { page } from '$app/state';
+	import SidebarSimpleIcon from 'phosphor-svelte/lib/SidebarSimpleIcon';
 
 	interface Props {
 		currentItem: ChatAttachmentDisplayItem | null;
@@ -50,47 +56,45 @@
 
 	let isLoading = $derived(pdfImagesLoading || pdfTextLoading);
 
-	function getPdfFile(): File | null {
-		if (currentItem?.uploadedFile?.file) {
-			return currentItem.uploadedFile.file;
-		}
+	// the file as the preview and the side panel both read it: the one still waiting in the box, or the stored message's copy
+	const pdfSource = $derived<AttachmentPdfSource>({
+		base64:
+			currentItem?.attachment && 'base64Data' in currentItem.attachment ? currentItem.attachment.base64Data : undefined,
+		file: currentItem?.uploadedFile?.file,
+		size: currentItem?.size
+	});
 
-		if (
-			currentItem?.attachment &&
-			'base64Data' in currentItem.attachment &&
-			currentItem.attachment.base64Data
-		) {
-			const byteArray = Uint8Array.from(atob(currentItem.attachment.base64Data), (char) =>
-				char.charCodeAt(0)
-			);
+	const canMarkUp = $derived(hasAttachmentPdf(pdfSource));
 
-			return new File([byteArray], displayName, { type: MimeTypeApplication.PDF });
-		}
+	async function getPdfFile(): Promise<File> {
+		if (!hasAttachmentPdf(pdfSource)) throw new Error('No PDF file available');
 
-		return null;
+		return pdfSource.file ?? new File([await attachmentPdfBytes(pdfSource)], displayName, { type: MimeTypeApplication.PDF });
 	}
 
-	// Mark up reads the same file the preview does (a chat's own attachment, or one still waiting in the box)
-	const canMarkUp = $derived(
-		Boolean(
-			currentItem?.uploadedFile?.file ||
-				(currentItem?.attachment && 'base64Data' in currentItem.attachment && currentItem.attachment.base64Data)
-		)
-	);
-
 	function pdfToMark() {
-		const file = getPdfFile();
-
 		return pdfSurface({
-			bytes: async () => {
-				if (!file) throw new Error('No PDF file available');
-
-				return file.arrayBuffer();
-			},
+			bytes: () => attachmentPdfBytes(pdfSource),
 			dpi: clampPdfDpi(settingsStore.config.pdfDpi),
-			key: `chat:${displayName}:${file?.size ?? 0}`,
+			key: `chat:${displayName}:${attachmentPdfSize(pdfSource) ?? 0}`,
 			kindLabel: 'a PDF in this chat',
 			name: displayName || 'document.pdf'
+		});
+	}
+
+	// the panel (and so words, Area and Draw) exists from 768 px; a phone has no panel to open it in
+	function openInPanel() {
+		const source = pdfSource;
+		const size = attachmentPdfSize(source);
+
+		document.dispatchEvent(new CustomEvent('chat-attachments-close'));
+		sidePanel.openDoc({
+			bytes: () => attachmentPdfBytes(source),
+			chat: askTarget(chatIdOnPage(page.route.id, page.params.id)).key,
+			key: attachmentPdfKey(currentItem?.id ?? '', currentItem?.attachmentIndex, size),
+			kind: 'pdf',
+			name: displayName || 'document.pdf',
+			size
 		});
 	}
 
@@ -118,11 +122,7 @@
 		pdfImagesError = null;
 
 		try {
-			const file = getPdfFile();
-
-			if (!file) {
-				throw new Error('No PDF file available for conversion');
-			}
+			const file = await getPdfFile();
 
 			pdfImagesCapped = '';
 			pdfImages = await convertPDFToImage(file, dpi, {
@@ -151,11 +151,7 @@
 		pdfTextLoading = true;
 
 		try {
-			const file = getPdfFile();
-
-			if (!file) {
-				throw new Error('No PDF file available for text extraction');
-			}
+			const file = await getPdfFile();
 
 			pdfText = await convertPDFToText(file);
 		} catch (error) {
@@ -177,7 +173,14 @@
 	});
 </script>
 
-<div class="mb-4 flex items-center justify-end gap-2">
+<div class="mb-4 flex flex-wrap items-center justify-end gap-2">
+	{#if canMarkUp && !deviceStore.isMobile}
+		<!-- words, Area and Draw: the PDF opens in the side panel, where a part of it can be asked about in the chat -->
+		<Button class="min-h-11 shrink-0 gap-1.5" data-testid="open-in-side-panel" onclick={openInPanel} size="sm" variant="secondary">
+			<SidebarSimpleIcon aria-hidden="true" size={16} />Open in side panel
+		</Button>
+	{/if}
+
 	{#if canMarkUp}
 		<!-- the viewer closes first: the Mark up layer takes the whole window -->
 		<MarkUpButton

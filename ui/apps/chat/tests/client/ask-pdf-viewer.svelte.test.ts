@@ -118,3 +118,17 @@ describe('the page asked for by Show in panel', () => {
 		expect(sidePanel.wantPage).toBeNull();
 	});
 });
+
+describe('a PDF attached in a chat, in the viewer', () => {
+	it('marks its text layer as an attachment, and a card made on it shows here as a marker', async () => {
+		const key = 'attachment:m9:0:100';
+
+		render(PdfViewer, { ask: { dpi: 150, from: 'attachment', name: 'report.pdf', path: key }, bytes: async () => flood(3), markKey: key });
+		await until(() => document.querySelector('[data-testid=pdf-text]')?.getAttribute('data-ask-page') !== null);
+
+		const layer = document.querySelector('[data-testid=pdf-text]');
+
+		expect(layer?.getAttribute('data-ask-from')).toBe('attachment');
+		expect(layer?.getAttribute('data-ask-where')).toBe(key);
+	}, 60_000);
+});

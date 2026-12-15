@@ -25,6 +25,7 @@
 		ChatMessageAgenticTurnStats,
 		DatabaseMessage
 	} from '#lib/types/index.ts';
+	import type { ReplyStatusKind } from '#lib/utils/index.ts';
 	import {
 		deriveAgenticSections,
 		isSectionExpandedByDefault,
@@ -37,16 +38,22 @@
 		isStreaming?: boolean;
 		isLastAssistantMessage?: boolean;
 		/**
-		 * What the server is doing while this reply waits on it ( "Processing
-		 * 40%" ), empty while tokens stream, null when the reply is not live.
+		 * What the server is doing while this reply waits on it ( "Reading your
+		 * message 40%" ), empty while tokens stream, null when the reply is not live.
 		 */
 		statusText?: string | null;
+		/** What the status line waits on, for tests and styling hooks. */
+		statusKind?: ReplyStatusKind;
+		/** When the current wait began (ms since epoch), or null for no clock. */
+		statusSince?: number | null;
 	}
 
 	let {
 		isLastAssistantMessage = false,
 		isStreaming: isChatStreaming = false,
 		message,
+		statusKind = 'waiting',
+		statusSince = null,
 		statusText = null,
 		toolMessages = []
 	}: Props = $props();
@@ -329,7 +336,9 @@
 		<!-- a finished call is one part that can be pinned from (utils/selection/text-range.ts); the wrapper takes no room -->
 		<div
 			class="contents"
-			data-pin-from={section.type === AgenticSectionType.TOOL_CALL && section.toolCallId ? 'tool' : undefined}
+			data-pin-from={section.type === AgenticSectionType.TOOL_CALL && section.toolCallId
+				? 'tool'
+				: undefined}
 			data-pin-msg={message.id}
 			data-pin-part={section.type === AgenticSectionType.TOOL_CALL ? section.toolCallId : undefined}
 			data-pin-tool={section.toolName}
@@ -360,6 +369,8 @@
 			open={groupOpen}
 			sections={item.map((i) => sections[i])}
 			status={statusInGroup && item === lastItem ? statusText || REPLY_STATUS_FALLBACK : null}
+			{statusKind}
+			{statusSince}
 		>
 			{#each item as index (index)}
 				{@render renderSection(sections[index], index, groupOpen)}
@@ -422,7 +433,11 @@
 	{/if}
 
 	{#if showStatus && !statusInGroup}
-		<ChatMessageAssistantProcessingInfo text={statusText || REPLY_STATUS_FALLBACK} />
+		<ChatMessageAssistantProcessingInfo
+			kind={statusKind}
+			since={statusSince}
+			words={statusText || REPLY_STATUS_FALLBACK}
+		/>
 	{/if}
 </div>
 

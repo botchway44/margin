@@ -25,15 +25,30 @@ const CENTER_MIN = 360; // the chat column keeps at least this much
 const SIDEBAR_ROOM = 280; // the left sidebar, when it is open
 const SCROLL_SAVE_MS = 400;
 
-/** A picture opened in the Files tab from somewhere that is not a file in Margin: an image attached in a chat (docs/plans/select-and-ask.md 3.7). Held in memory only. */
-export interface PanelDoc {
-	kind: 'image';
+/** What a chat attachment opened in the Files tab holds: a picture or a PDF, both from an attachment in a chat (docs/plans/select-and-ask.md 3.7, docs/plans/chat-pdf-in-panel.md). Held in memory only. */
+interface PanelDocBase {
 	name: string;
-	/** a data or object address of the picture */
-	url: string;
 	/** the chat it was opened from (its ask key): it is shown only there, and is back when that chat is */
 	chat: string;
 }
+
+export interface PanelImageDoc extends PanelDocBase {
+	kind: 'image';
+	/** a data or object address of the picture */
+	url: string;
+}
+
+export interface PanelPdfDoc extends PanelDocBase {
+	kind: 'pdf';
+	/** the file's bytes, read when the viewer opens it (no copy is made at open time) */
+	bytes: () => Promise<ArrayBuffer>;
+	/** the key its markers and cards are kept under: one attachment, even when two share a name */
+	key: string;
+	/** the size, when known, so a file over the cap is refused before anything is read */
+	size?: number;
+}
+
+export type PanelDoc = PanelImageDoc | PanelPdfDoc;
 
 class SidePanelStore {
 	/** How many dialogs are open over the window: the live browser page (a native view) steps aside while any is. */
@@ -248,12 +263,12 @@ class SidePanelStore {
 		});
 	}
 
-	/** The new-chat page's first message is being sent: what is open in the panel will belong to the chat that is made. */
+	/** The new-chat page's first message is being sent: what is open in the panel (and an attachment opened there) will belong to the chat that is made. */
 	draftSending() {
 		this.draftSent = true;
 	}
 
-	/** The chat the first message made exists (called before the page moves to it): the panel, and a picture, go to THAT chat, by its id, and to no other. */
+	/** The chat the first message made exists (called before the page moves to it): the panel, and a picture or PDF, go to THAT chat, by its id, and to no other. */
 	draftBecame(id: string) {
 		if (this.draftSent) {
 			const draft = this.panels.get(NEW_CHAT_DRAFT_KEY);

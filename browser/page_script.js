@@ -23,9 +23,16 @@ function (action, arg) {
 		return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
 	}
 
+	// The first `end` UTF-16 units of `text`, but never ending in half an emoji: a lone half is not valid JSON text and the model server refuses the whole request.
+	function cut(text, end) {
+		var last = end > 0 ? text.charCodeAt(end - 1) : 0;
+
+		return text.slice(0, last >= 0xd800 && last <= 0xdbff ? end - 1 : end);
+	}
+
 	function clip(text, n) {
 		text = String(text || '').replace(/\s+/g, ' ').trim();
-		return text.length > n ? text.slice(0, n - 1) + '…' : text;
+		return text.length > n ? cut(text, n - 1) + '…' : text;
 	}
 
 	function label(el) {
@@ -192,7 +199,7 @@ function (action, arg) {
 	if (action === 'selection') {
 		if (hasPassword()) return JSON.stringify({ password: true, text: '' });
 
-		return JSON.stringify({ password: false, text: String(window.getSelection ? window.getSelection().toString() : '').slice(0, 4000) });
+		return JSON.stringify({ password: false, text: cut(String(window.getSelection ? window.getSelection().toString() : ''), 4000) });
 	}
 
 	if (action === 'context') {

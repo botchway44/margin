@@ -1,9 +1,9 @@
-// C-280: the date-range picker of the Model activity dialog, in a real browser, on a PRODUCTION build of the chat page served with the
+// C-280: the date-range picker of the Model activity page, in a real browser, on a PRODUCTION build of the chat page served with the
 // store address rewritten to a throwaway mock store on :8196 (never the real store; made-up data). At 1440 and 390 wide it checks, as state:
-//   the calendar opens inside the dialog and is a solid surface; it does not cover the chart's frame loop (no scrim, the canvas count
+//   the calendar opens on the page and is a solid surface; it does not cover the chart's frame loop (no scrim, the canvas count
 //   stays 1); two taps choose a range and the label reads "8 Dec to 12 Dec"; the chart asked the store for exactly that window;
 //   over 30 days is cut with a sentence that says so; days before the kept history and the future are switched off; Escape closes
-//   only the calendar (the dialog stays) and puts focus back on the button; tap targets are 44 px at 390; no sideways scroll.
+//   only the calendar (the page stays) and puts focus back on the button; tap targets are 44 px at 390; no sideways scroll.
 // Screenshots (light and dark, calendar open, a range chosen, the over-30-days case) go to $ACTIVITY_SHOTS or a temp folder.
 // Run: cd ui/apps/chat && npm run build, then  node desktop/test/activity-range-picker.mjs   (needs the Playwright Chromium; helpers/launch.mjs launchChromium)
 import { pageFor } from './helpers/page.mjs';
@@ -30,7 +30,7 @@ const server = http.createServer((req, res) => {
 		const window = Number(url.searchParams.get('window'));
 		const end = Number(url.searchParams.get('end')) || Math.floor(Date.now() / 1000);
 
-		// the Systems page behind the dialog keeps asking for its live minute (no end): only the dialog's range requests count
+		// the Systems page before the page opens asked for its live minute (no end): only the page's range requests count
 		if (url.searchParams.has('end')) requests.push({ end, window });
 		// a made-up working pattern: bursts of writing every few hours, 120 points across the window
 		const points = Array.from({ length: 120 }, (_, i) => {
@@ -83,7 +83,7 @@ try {
 		await page.goto(`${ORIGIN}/#/systems`);
 		await page.getByTestId('glance-live').waitFor({ timeout: 30000 });
 		await page.getByTestId('activity-expand').click();
-		await page.getByTestId('model-activity-dialog').waitFor({ timeout: 10000 });
+		await page.getByTestId('model-activity-page').waitFor({ timeout: 10000 });
 		await page.getByTestId('activity-range-trigger').waitFor();
 		await page.waitForTimeout(800);
 
@@ -92,7 +92,7 @@ try {
 		const canvases = await page.evaluate(() => document.querySelectorAll('canvas').length);
 		const alpha = await page.getByTestId('activity-range-popover').evaluate((e) => getComputedStyle(e).backgroundColor);
 
-		check(`2@${width}: the calendar is a solid surface (${alpha}) and adds no scrim (${canvases} canvas, no second overlay)`, !/rgba\(.*,\s*0(\.\d+)?\)$/.test(alpha) && canvases === 1 && (await page.locator('[data-slot="dialog-overlay"]').count()) === 1);
+		check(`2@${width}: the calendar is a solid surface (${alpha}) and adds no scrim (${canvases} canvas, no second overlay)`, !/rgba\(.*,\s*0(\.\d+)?\)$/.test(alpha) && canvases === 1 && (await page.locator('[data-slot="dialog-overlay"]').count()) === 0);
 		await page.waitForTimeout(400); // the open animation ends
 		await page.screenshot({ path: path.join(SHOTS, `${width}-light-open.png`) });
 
@@ -136,7 +136,7 @@ try {
 		const end = addDays(last, 1).getTime() / 1000;
 
 		check(`8@${width}: the chart asked for exactly that window (window ${asked.window}, end ${asked.end}; wanted ${end - start}, ${end})`, asked.window === end - start && asked.end === end);
-		check(`9@${width}: the dialog shows a still day chart with date marks`, (await page.getByTestId('day-chart').count()) === 1 && (await page.getByTestId('day-chart-axis').textContent()).includes(short(first)));
+		check(`9@${width}: the page shows a still day chart with date marks`, (await page.getByTestId('day-chart').count()) === 1 && (await page.getByTestId('day-chart-axis').textContent()).includes(short(first)));
 		await page.screenshot({ path: path.join(SHOTS, `${width}-light-range.png`) });
 
 		// over 30 days: oldest to today
@@ -166,7 +166,7 @@ try {
 		check(`11@${width}: arrow keys move focus by a day (${new Date(startFocus).getDate()} to ${new Date(await focusedDay()).getDate()})`, (await focusedDay()) === addDays(new Date(startFocus), -1).getTime());
 		await page.keyboard.press('Escape');
 		await page.getByTestId('activity-range-popover').waitFor({ state: 'detached' });
-		check(`12@${width}: Escape closed only the calendar (the dialog stays) and focus is back on the button`, (await page.getByTestId('model-activity-dialog').isVisible()) && (await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))) === 'activity-range-trigger');
+		check(`12@${width}: Escape closed only the calendar (the page stays) and focus is back on the button`, (await page.getByTestId('model-activity-page').isVisible()) && (await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))) === 'activity-range-trigger');
 
 		// quick choice, then dark
 		await open();
