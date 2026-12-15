@@ -2,7 +2,7 @@
 	/**
 	 * The chat model's activity: how fast it writes (tokens per second), how fast it reads the chat before an answer,
 	 * and how full its context is. The store records it all the time (30 days), so the time-range buttons go back
-	 * past this page's life (up to 24 hours) and, in the big view, a calendar picks a range of up to 30 days (ActivityRangePicker). `big` is the expanded view.
+	 * past this page's life (up to 24 hours) and, in the big view, a calendar picks a range of up to 30 days (ActivityRangePicker). `big` is the full page's view (ModelActivityPage).
 	 */
 	import ActivityRangePicker from './ActivityRangePicker.svelte';
 	import DayChart from './DayChart.svelte';
@@ -23,8 +23,6 @@
 
 	interface Props {
 		big?: boolean;
-		/** big view: called when the "ask" chat is opened (the dialog closes itself) */
-		onasked?: () => void;
 	}
 
 	interface Point {
@@ -39,7 +37,7 @@
 		to: number;
 	}
 
-	let { big = false, onasked }: Props = $props();
+	let { big = false }: Props = $props();
 
 	const WINDOWS = [
 		{ label: '1m', secs: 60 },
@@ -161,16 +159,17 @@
 	async function askAboutNumbers() {
 		const text = askNumbersMessage({ clock, range: rangeWords, waits, writing: active.length ? { average, peak } : null });
 
-		onasked?.();
 		conversationsStore.clearActiveConversation();
 		await chatStore.sendMessage(text);
 	}
 </script>
 
-<div class="flex flex-col gap-2" data-testid="model-activity">
+<div class="flex flex-col {big ? 'gap-6' : 'gap-2'}" data-testid="model-activity">
+	<!-- the controls (big view): the dates, what the model is doing now, and the wait chart switch, each on its own line -->
+	<div class={big ? 'flex flex-col gap-3' : 'contents'} data-testid="model-activity-controls">
 	{#if big}<ActivityRangePicker onpick={pickRange} range={day} />{/if}
 
-	<div class="flex flex-wrap items-center justify-between gap-2 text-muted-foreground {big ? 'text-body' : 'text-caption'}">
+	<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-muted-foreground {big ? 'text-body' : 'text-caption'}" data-testid="model-activity-status">
 		<span class="flex items-center gap-1.5">
 			{#if day}
 				<!-- the days are named once, on the picker's button above -->
@@ -197,8 +196,9 @@
 			<span class="size-2 rounded-full bg-[#3b6fd8]"></span>Wait for the first word
 		</button>
 	{/if}
+	</div>
 
-	<div class={big ? 'mb-6 h-72' : 'mb-4 h-28'}>
+	<div class={big ? 'h-80 sm:h-96' : 'mb-4 h-28'} data-testid="model-activity-chart">
 		{#if big && showWait}
 			<WaitChart {clock} end={waitView.end} onback={() => (showWait = false)} points={waits?.firstWord?.points ?? []} start={waitView.start} />
 		{:else if problem}
@@ -227,7 +227,8 @@
 	{/if}
 
 	{#if big}
-		<div class="grid grid-cols-3 gap-2" data-testid="model-activity-stats">
+		<div class="flex flex-col gap-4" data-testid="model-activity-numbers">
+		<div class="grid grid-cols-1 gap-2 sm:grid-cols-3" data-testid="model-activity-stats">
 			{#each [{ label: 'Fastest writing', value: `${peak.toFixed(1)} tok/s` }, { label: 'Average while writing', value: `${average.toFixed(1)} tok/s` }, { label: 'Time working', value: `${Math.round((active.length / Math.max(1, points.length)) * 100)}%` }] as stat (stat.label)}
 				<div class="rounded-xl bg-muted p-3">
 					<div class="text-caption text-muted-foreground">{stat.label}</div>
@@ -242,5 +243,6 @@
 		{#if waits}
 			<Button class="min-h-11 w-fit lg:min-h-9" data-testid="model-activity-ask" onclick={askAboutNumbers} variant="secondary">Ask the model about these numbers</Button>
 		{/if}
+		</div>
 	{/if}
 </div>

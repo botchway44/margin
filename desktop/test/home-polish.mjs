@@ -315,6 +315,10 @@ try {
 		const tiles = await wait(async () => { const t = await page.getByTestId('systems-page').innerText(); return ['Chat model', 'Chat store', 'Sandbox machine', 'Traces (Phoenix)', 'Web search (SearXNG)', 'Approvals', 'Logs'].every((x) => t.includes(x)) ? t : null; });
 		check('19b: the Systems page has every tile (model, store, sandbox, traces, web search, approvals, logs)', Boolean(tiles));
 		check('19c: it has the model activity chart card with its expand button, and each tile its status chip', (await page.getByTestId('glance-live').count()) === 1 && (await page.getByTestId('activity-expand').count()) === 1 && (await page.getByTestId('row-status').count()) >= 5);
+		await page.getByTestId('activity-expand').click();
+		await page.waitForURL(/#\/systems\/activity/, { timeout: 15000 });
+		check('19c2: the expand button opens the Model activity PAGE (no dialog), and its back link returns to Systems', (await page.getByTestId('model-activity-page').count()) === 1 && (await page.getByRole('dialog').count()) === 0 && (await page.getByTestId('model-activity-back').click(), await page.waitForURL(/#\/systems$/, { timeout: 15000 }).then(() => true).catch(() => false)));
+		await page.getByTestId('systems-page').waitFor({ timeout: 15000 });
 		check('19d: the traces and search tiles have their Start button, the model tile has its buttons', (await page.getByTestId('traces-row').getByRole('button', { name: 'Start' }).count()) === 1 && (await page.getByTestId('search-row').getByRole('button', { name: 'Start' }).count()) === 1 && (await page.getByTestId('model-row').getByRole('button').count()) >= 1);
 		for (const width of [1440, 1024, 768, 390]) {
 			await size(width, 900);

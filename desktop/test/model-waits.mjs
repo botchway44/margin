@@ -1,13 +1,13 @@
-// C-316: the wait before the answer starts and the reading speed, in the Model activity dialog. A REAL throwaway store (:8241) that
+// C-316: the wait before the answer starts and the reading speed, on the Model activity page. A REAL throwaway store (:8241) that
 // records waits from a llama-server log we write into its temp log folder, and a PRODUCTION build of the chat page (copy with the store
 // address rewritten, :8242). Nothing of the person's data is touched. At 1440, 1024, 768 and 390 wide it checks, as state:
 //   the recorder is live: a timing line appended to the log (with made-up chat words beside it) is recorded and no text reaches model-waits.log;
 //   three cards (fastest reading, typical wait, slowest wait with the time it happened) with the numbers the seeded requests give; one seeded request is a
 //   1,900 s wait for 5,000 tokens (asleep): it is the slowest wait, flagged, and typical and slowest 10% stay as if it were not there;
 //   the split by prompt size is NOT in the page until the button is pressed, then shows the five sizes with their counts;
-//   picking a past range in the dialog's date picker changes the numbers (the store was asked for that range); a range with no requests says
+//   picking a past range in the page's date picker changes the numbers (the store was asked for that range); a range with no requests says
 //   "No requests recorded yet"; no sideways scroll; at 390 every button is 44 px or more.
-// Screenshots (the dialog, closed and split open) go to $WAITS_SHOTS or a temp folder.
+// Screenshots (the page, closed and split open) go to $WAITS_SHOTS or a temp folder.
 // Run: cd ui/apps/chat && npm run build, then  node desktop/test/model-waits.mjs   (needs `uv` and the Playwright Chromium)
 import { launchChromium } from './helpers/launch.mjs';
 import { pageFor } from './helpers/page.mjs';
@@ -96,7 +96,7 @@ try {
 		await page.goto(`${UI}/#/systems`);
 		await page.getByTestId('glance-live').waitFor({ timeout: 30000 });
 		await page.getByTestId('activity-expand').click();
-		await page.getByTestId('model-activity-dialog').waitFor({ timeout: 10000 });
+		await page.getByTestId('model-activity-page').waitFor({ timeout: 10000 });
 		await page.getByRole('button', { name: '24h', exact: true }).click();
 		await cards().first().waitFor({ timeout: 15000 });
 
@@ -140,10 +140,10 @@ try {
 
 		await toggle.scrollIntoViewIfNeeded();
 		await page.waitForTimeout(300);
-		await page.getByTestId('model-activity-dialog').screenshot({ path: path.join(SHOTS, `${width}-dialog.png`) });
+		await page.screenshot({ fullPage: true, path: path.join(SHOTS, `${width}-page.png`) });
 		await chip.click();
 		await page.getByTestId('wait-chart').waitFor();
-		await page.getByTestId('model-activity-dialog').screenshot({ path: path.join(SHOTS, `${width}-wait-chart.png`) });
+		await page.screenshot({ fullPage: true, path: path.join(SHOTS, `${width}-wait-chart.png`) });
 		await chip.click();
 		const box = await toggle.boundingBox();
 
@@ -156,7 +156,7 @@ try {
 		check(`9@${width}: still no sideways scroll with the split open, and aria-expanded is true`, (await overflow()) && (await toggle.getAttribute('aria-expanded')) === 'true');
 		await toggle.scrollIntoViewIfNeeded();
 		await page.waitForTimeout(300);
-		await page.getByTestId('model-activity-dialog').screenshot({ path: path.join(SHOTS, `${width}-split.png`) });
+		await page.screenshot({ fullPage: true, path: path.join(SHOTS, `${width}-split.png`) });
 
 		// the date picker drives these numbers: a range of days back that holds the three older requests
 		const first = addDays(today, -6);

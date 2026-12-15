@@ -82,6 +82,8 @@ export const ROUTES = {
 	SIGNINS: '/signins',
 	/** Systems: the control panel for the model, store, sandbox, traces, search and approvals. */
 	SYSTEMS: '/systems',
+	/** Model activity: the full page for the model's speed, its wait before an answer and the days it ran. */
+	SYSTEMS_ACTIVITY: '/systems/activity',
 	/** Updates: what scheduled tasks found or finished; a row opens the chat of its run. */
 	UPDATES: '/updates',
 	/** Settings - a page on a phone, a dialog elsewhere. */

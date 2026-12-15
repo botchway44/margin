@@ -1,5 +1,5 @@
 /**
- * The day maths of the big model-activity dialog (C-237): a past day is the person's LOCAL day, midnight to midnight
+ * The day maths of the big model-activity page (C-237): a past day is the person's LOCAL day, midnight to midnight
  * (23 or 25 hours when the clocks change), and the store keeps 30 days.
  */
 export const HISTORY_DAYS = 30;
