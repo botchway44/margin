@@ -126,6 +126,8 @@
 
 		try {
 			if (await addAskItem({ ...t.item, comment: text })) t.onadded?.(t.item.id);
+		} catch {
+			// a failed add leaves nothing half done: the focus still goes back
 		} finally {
 			busy = false;
 		}
@@ -197,8 +199,11 @@
 		const where = `${key}|${sidePanel.tab}|${sidePanel.file ?? ''}`;
 
 		untrack(() => {
-			if (gone) finish(false);
-			else if (watched !== null && watched !== where) finish(false);
+			if (gone || (watched !== null && watched !== where)) {
+				finish(false);
+
+				return;
+			}
 
 			watched = where;
 		});

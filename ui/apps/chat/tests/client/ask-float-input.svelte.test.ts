@@ -287,23 +287,92 @@ describe('review fixes', () => {
 		expect(q('selection-bar')).not.toBeNull();
 	});
 
-	it('Esc keeps a picture drawing: ink is cleared only when the card is added (onadded)', async () => {
+	it('a stale place does not close a NEW popover: the file changes twice, then a new selection stays open', async () => {
+		const { sidePanel } = await import('#lib/stores/side-panel.svelte.ts');
+
+		render(AskFloatHarness);
+		await open();
+		sidePanel.file = 'a.md';
+		await settled();
+
+		expect(q('ask-float')).toBeNull();
+
+		sidePanel.file = 'b.md';
+		await settled();
+		await open(35, 50);
+
+		expect(q('ask-float')).not.toBeNull();
+		sidePanel.file = null;
+	});
+});
+
+describe('a drawing is cleared only when its card is added', () => {
+	async function drawn() {
 		const { AskInk } = await import('#lib/utils/ask/ink.svelte.ts');
 		const { askAboutMarks } = await import('#lib/services/ask-picture.service.ts');
-		const img = document.createElement('img');
+		const canvas = document.createElement('canvas');
+
+		canvas.width = 40;
+		canvas.height = 40;
+		(canvas.getContext('2d') as CanvasRenderingContext2D).fillRect(0, 0, 40, 40);
+
+		const img = new Image();
+
+		img.src = canvas.toDataURL('image/png');
+		await img.decode();
+		// the picture sits on screen under the popover
+		img.style.cssText = 'position:fixed;left:20px;top:20px;width:120px;height:120px';
+		document.body.append(img);
+
 		const ink = new AskInk();
-		let added = 0;
 
-		expect(typeof askAboutMarks).toBe('function');
-		expect(ink.has).toBe(false);
-		// the service only OFFERS the card: onadded is the one place a view clears its marks
-		const { proposeAskItem } = await import('#lib/services/ask.service.ts');
+		ink.add({ a: { x: 0.1, y: 0.1 }, b: { x: 0.6, y: 0.6 }, id: 'm1', kind: 'box', note: '', page: 1 });
 
-		proposeAskItem({ at: {}, comment: '', id: 'd1', kind: 'drawing', source: { from: 'file', label: 'f', title: 't', where: 'w' } }, { anchor: () => ({ bottom: 40, left: 20, right: 60, top: 20 }), onadded: () => added++ });
-		void img;
+		// what a view does: the marks go in onadded, and only there
+		const ask = { img, onadded: () => ink.reset(), surface: { from: 'image' as const, title: 'p.png', where: 'p.png', version: 'v1' } };
+
+		return { ask, ink, marks: () => askAboutMarks(ask, ink.marks) };
+	}
+
+	it('Add then Esc keeps the ink; Add then Enter clears it', async () => {
+		render(AskFloatHarness);
+		const one = await drawn();
+
+		await one.marks();
+		await settled();
+
+		expect(q('ask-float')).not.toBeNull();
+		expect(one.ink.has).toBe(true);
+
 		key('Escape');
 		await settled();
 
-		expect(added).toBe(0);
+		expect(q('ask-float')).toBeNull();
+		expect(one.ink.has).toBe(true);
+		expect(cards()).toHaveLength(0);
+
+		await one.marks();
+		await settled();
+		(q('ask-float') as HTMLElement).querySelector('form')?.requestSubmit();
+		await settled();
+
+		expect(cards()).toHaveLength(1);
+		expect(one.ink.has).toBe(false);
+	});
+
+	it('a refused add (over the list cap) keeps the ink', async () => {
+		render(AskFloatHarness);
+
+		for (let i = 0; i < 20; i++) askStore.add(currentAskKey(), { at: {}, comment: '', id: `c${i}`, kind: 'area', source: { from: 'file', label: 'f', title: 't', where: 'w' } });
+
+		const one = await drawn();
+
+		await one.marks();
+		await settled();
+		(q('ask-float') as HTMLElement).querySelector('form')?.requestSubmit();
+		await settled();
+
+		expect(cards()).toHaveLength(20);
+		expect(one.ink.has).toBe(true);
 	});
 });
