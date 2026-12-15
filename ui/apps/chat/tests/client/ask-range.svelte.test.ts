@@ -106,4 +106,14 @@ describe('askRangeFromSelection', () => {
 
 		expect(result.ok && result.range.quoted).toBe('abcdef');
 	});
+
+	it('reads an attachment page: where it came from and which page', () => {
+		const el = part('attachment:m1:0:4', 'attachment', 'Total 1,240.00');
+
+		el.setAttribute('data-ask-page', '2');
+
+		const result = askRangeFromSelection(select(el.firstChild!, 0, el.firstChild!, 5));
+
+		expect(result.ok && result.range).toMatchObject({ from: 'attachment', id: 'attachment:m1:0:4', page: 2, quoted: 'Total' });
+	});
 });

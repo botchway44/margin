@@ -1,9 +1,10 @@
-// The Model activity dialog does not repaint the whole window 60 times a second for a chart nobody can see (2026-12-11: the window
-// flickered while it was open). A PRODUCTION build of the chat page (ui/apps/chat/dist, copied with the store address rewritten, helpers/page.mjs)
+// The Model activity page does not repaint the whole window 60 times a second for a chart nobody can see (2026-12-11: the window
+// flickered while a dialog was open over the chart). A PRODUCTION build of the chat page (ui/apps/chat/dist, copied with the store address rewritten, helpers/page.mjs)
 // is served by a throwaway mock store on :8199 (never the real store) whose /api/model/activity answers 400 points that never change.
-// Headless Chromium counts requestAnimationFrame calls over 3 s on the Systems page, then with the dialog open, at 1440 and 390:
-//   - covered chart: while the dialog is open the page behind it has no live canvas (state), and the frame rate is at most one chart's loop (the library draws a visible chart every frame, constant data or not; the dialog's own chart keeps that);
-//   - the scrim has no backdrop filter; after closing, the chart behind is back (a canvas again).
+// Headless Chromium counts requestAnimationFrame calls over 3 s on the Model activity page (opened from Systems), then with a real modal
+// (the shortcuts list, Cmd+/) open over it, at 1440 and 390:
+//   - the page's chart is drawing (one canvas); covered chart: while a modal is open the chart behind it has no live canvas (state) and no frame loop;
+//   - the scrim has no backdrop filter; after closing, the chart is back (a canvas again).
 // Run: cd ui/apps/chat && npm run build, then  node desktop/test/model-activity-frames.mjs   (needs the Playwright Chromium; helpers/launch.mjs launchChromium)
 import { pageFor } from './helpers/page.mjs';
 import { launchChromium } from './helpers/launch.mjs';
@@ -55,30 +56,32 @@ try {
 		page.on('pageerror', (e) => console.log('pageerror', e.message));
 		await page.goto(`${ORIGIN}/#/systems`);
 		await page.getByTestId('glance-live').waitFor({ timeout: 30000 });
-		await page.waitForTimeout(1500);
 		const canvases = () => page.evaluate(() => document.querySelectorAll('canvas').length);
 		const frames = async (ms) => { const a = await page.evaluate(() => window.__frames); await page.waitForTimeout(ms); return ((await page.evaluate(() => window.__frames)) - a) / (ms / 1000); };
 
-		check(`1@${width}: the Systems page chart is drawing (${await canvases()} canvas)`, (await canvases()) === 1);
+		await page.getByTestId('activity-expand').click();
+		await page.getByTestId('model-activity-page').waitFor({ timeout: 10000 });
+		await page.waitForTimeout(1500);
+		check(`1@${width}: the page's chart is drawing (${await canvases()} canvas)`, (await canvases()) === 1);
 		const before = await frames(3000);
 
-		console.log(`   systems page alone: ${before.toFixed(0)} rAF/s`);
-		await page.getByTestId('activity-expand').click();
-		await page.getByTestId('model-activity-dialog').waitFor({ timeout: 10000 });
-		await page.waitForTimeout(1500); // the dialog's own chart loads and the open animation ends
+		console.log(`   page alone: ${before.toFixed(0)} rAF/s`);
+		await page.keyboard.press('Meta+/');
+		await page.getByTestId('shortcuts-dialog').waitFor({ timeout: 10000 });
+		await page.waitForTimeout(1500);
 		const open = await frames(3000);
 		const n = await canvases();
 		const scrim = await page.locator('[data-slot="dialog-overlay"]').evaluate((e) => getComputedStyle(e).backdropFilter);
 
-		console.log(`   dialog open: ${open.toFixed(0)} rAF/s, ${n} canvas`);
-		check(`2@${width}: with the dialog open only its own chart is live (state: ${n} canvas, not 2)`, n === 1);
-		check(`3@${width}: the covered page adds no frame loop (${open.toFixed(0)}/s with the dialog open, ${before.toFixed(0)}/s for one chart alone; limit 1.25x)`, open <= before * 1.25);
+		console.log(`   modal open: ${open.toFixed(0)} rAF/s, ${n} canvas`);
+		check(`2@${width}: with a modal open the covered chart is not live (state: ${n} canvas)`, n === 0);
+		check(`3@${width}: the covered chart adds no frame loop (${open.toFixed(0)}/s with the modal open, ${before.toFixed(0)}/s for the chart alone; limit 0.25x)`, open <= before * 0.25);
 		check(`4@${width}: the scrim has no backdrop filter (${scrim})`, scrim === 'none');
 		check(`5@${width}: no horizontal overflow`, await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
 		await page.keyboard.press('Escape');
-		await page.getByTestId('model-activity-dialog').waitFor({ state: 'hidden', timeout: 5000 });
+		await page.getByTestId('shortcuts-dialog').waitFor({ state: 'hidden', timeout: 5000 });
 		await page.waitForTimeout(800);
-		check(`6@${width}: after closing, the chart behind is drawing again (${await canvases()} canvas)`, (await canvases()) === 1);
+		check(`6@${width}: after closing, the chart is drawing again (${await canvases()} canvas)`, (await canvases()) === 1);
 		await page.close();
 	}
 } catch (error) {

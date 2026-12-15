@@ -1,7 +1,7 @@
 import { clampDay, dayLabel, dayRange, fromInputValue, HISTORY_DAYS, isSameDay, shiftDay, toInputValue } from '#lib/utils/activity-days.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-// C-237: the big model-activity dialog can look at a past day. These are the day maths (local days, not 24-hour blocks).
+// C-237: the big model-activity page can look at a past day. These are the day maths (local days, not 24-hour blocks).
 const originalTz = process.env.TZ;
 
 afterEach(() => {

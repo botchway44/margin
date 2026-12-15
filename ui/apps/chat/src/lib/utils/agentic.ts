@@ -623,7 +623,7 @@ export function classifyContinueIntent(messages: DatabaseMessage[], idx: number)
 }
 
 /**
- * Whether a live reply shows its status row ( "Processing 40%" ) after its
+ * Whether a live reply shows its status row ( "Reading your message 40%" ) after its
  * sections. The row shows only while nothing else in the reply is moving: a
  * section that is still streaming already says what is happening, and text
  * keeps streaming without a status. After a finished row the reply is waiting

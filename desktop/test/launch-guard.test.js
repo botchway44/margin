@@ -71,6 +71,29 @@ test('the launcher itself refuses before it starts anything', async () => {
 	await assert.rejects(() => electron.launch({ args: ['.', `--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), 'g-'))}`], env: { LLAMA_UI_URL: 'http://127.0.0.1:8123', LLAMA_STORE_URL: 'http://127.0.0.1:8124' } }), /refusing to launch the app against live data/);
 });
 
+test('removeOwnTempDir removes only a temp folder with the launcher\'s own name, never a path from outside', async () => {
+	const { removeOwnTempDir } = await import('./helpers/launch.mjs');
+	const own = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
+	const otherName = fs.mkdtempSync(path.join(os.tmpdir(), 'g-'));
+	const outside = fs.mkdtempSync(path.join(HOME, 'desktop-profile-'));
+	const nested = path.join(own, 'desktop-profile-inner');
+
+	try {
+		fs.mkdirSync(nested);
+		removeOwnTempDir(otherName, 'desktop-profile-');
+		removeOwnTempDir(outside, 'desktop-profile-');
+		removeOwnTempDir(nested, 'desktop-profile-');
+		assert.ok(fs.existsSync(otherName), 'a temp folder with another name stays');
+		assert.ok(fs.existsSync(outside), 'a folder outside the OS temp folder stays, whatever its name');
+		assert.ok(fs.existsSync(nested), 'a folder nested deeper than the temp folder stays');
+		removeOwnTempDir(own, 'desktop-profile-');
+		assert.ok(!fs.existsSync(own), 'its own folder is removed');
+		removeOwnTempDir(own, 'desktop-profile-'); // already gone: no error
+	} finally {
+		for (const folder of [own, otherName, outside]) fs.rmSync(folder, { recursive: true, force: true });
+	}
+});
+
 test('every desktop spec starts the app through the shared launcher (and none imports playwright\'s _electron itself)', () => {
 	const specs = fs.readdirSync(__dirname).filter((f) => f.endsWith('.mjs'));
 	const bad = specs.filter((f) => /_electron/.test(fs.readFileSync(path.join(__dirname, f), 'utf8')));

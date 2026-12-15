@@ -30,7 +30,7 @@ const today = () => new Date(new Date().getFullYear(), new Date().getMonth(), ne
 const label = () => document.querySelector('[data-testid="activity-range-label"]')?.textContent;
 const dayButton = (day: Date) => document.querySelector<HTMLButtonElement>(`[data-testid="activity-range-day"][data-day="${day.getTime()}"]`);
 
-/** a month step by its own click: the page behind the calendar has buttons of its own, and the e2e (desktop/test/activity-range-picker.mjs) does the real pointer clicks inside the dialog */
+/** a month step by its own click: the page behind the calendar has buttons of its own, and the e2e (desktop/test/activity-range-picker.mjs) does the real pointer clicks on the page */
 async function month(by: 'prev' | 'next') {
 	document.querySelector<HTMLButtonElement>(`[data-testid="activity-range-${by}"]`)?.click();
 	await tick();
@@ -134,7 +134,7 @@ describe('activity range picker', () => {
 		expect(document.activeElement).toBe(trigger.element());
 	});
 
-	it('opening the calendar inside the dialog does not stop the chart from drawing (a popover is not a scrim)', async () => {
+	it('opening the calendar on the page does not stop the chart from drawing (a popover is not a scrim)', async () => {
 		const { modalOpen } = await import('#lib/stores/modal-open.svelte.ts');
 		const stop = modalOpen.watch();
 

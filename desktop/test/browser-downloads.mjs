@@ -54,12 +54,12 @@ try {
 	const page = await app.firstWindow();
 	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await app.evaluate(({}, _x) => { global.__logs = []; global.__desktop.makeBrowser({ network: { allow: () => true, proxy: false }, onLog: (l) => global.__logs.push(l) }); }, 0);
-	const ref = async (tab, text) => Number((await run('snapshot', { tab })).items.find((i) => i.includes(text)).match(/^\[(\d+)\]/)[1]);
+	const ref = async (tab, text, chat = 'chat-a') => Number((await run('snapshot', { tab, chat, report: true })).items.find((i) => i.includes(text)).match(/^\[(\d+)\]/)[1]);
 	const A = 'chat-a', B = 'chat-b';
 	const opened = await run('open', { url: base + '/', chat: A, report: true });
 	check('the page opens', opened.ok === true, JSON.stringify(opened));
 	let tab = opened.tab;
-	const click = async (text, chat = A) => run('click', { tab, ref: await ref(tab, text), chat, report: true });
+	const click = async (text, chat = A) => run('click', { tab, ref: await ref(tab, text, chat), chat, report: true });
 
 	let r = await click('Download csv');
 	check('csv: told as saved', r.downloads?.length === 1 && r.downloads[0].ok && r.downloads[0].type === 'csv' && r.downloads[0].host.startsWith('127.0.0.1'), JSON.stringify(r.downloads));
@@ -94,43 +94,56 @@ try {
 	const notes = r.downloads ?? [];
 	check('five at once: three are saved and two refused', notes.filter((n) => n.ok).length === 3 && notes.filter((n) => !n.ok && /already running/.test(n.refused)).length === 2, JSON.stringify(notes));
 
-	// attribution: the tab is chat B's after B drives it
-	await run('snapshot', { tab, chat: B, report: true });
+	// attribution: a tab belongs to the chat it was opened for; another chat's agent cannot even see it (C-386), so B opens its own
+	const refusedB = await run('snapshot', { tab, chat: B, report: true });
+	check('chat B\'s agent cannot drive chat A\'s tab', refusedB.ok === false && /is not open/.test(refusedB.error), JSON.stringify(refusedB));
+	tab = (await run('open', { url: base + '/', chat: B, report: true })).tab;
 	r = await click('Download csv', B);
-	check('a tab driven by chat B saves into chat B', fs.existsSync(path.join(chatDl(B), 'report.csv')) && ls(chatDl(A)).filter((n) => n.startsWith('report')).length === 2);
+	check('a tab opened for chat B saves into chat B', fs.existsSync(path.join(chatDl(B), 'report.csv')) && ls(chatDl(A)).filter((n) => n.startsWith('report')).length === 2);
 	// no chat drove this tab: the app's own folder
+	await run('openChat', { chat: null });
 	const lone = await run('open', { url: base + '/' });
 	// (a click sent to a tab that was only just shown can be lost, board C-366: the person would click again, so the spec retries)
 	for (let attempt = 0; attempt < 3 && !fs.existsSync(path.join(DATA, 'browser-downloads', 'report.csv')); attempt++) {
-		await run('click', { tab: lone.tab, ref: await ref(lone.tab, 'Download csv') });
+		await run('click', { tab: lone.tab, ref: Number((await run('snapshot', { tab: lone.tab })).items.find((i) => i.includes('Download csv')).match(/^\[(\d+)\]/)[1]) });
 		for (let k = 0; k < 24 && !fs.existsSync(path.join(DATA, 'browser-downloads', 'report.csv')); k++) await new Promise((r2) => setTimeout(r2, 250));
 	}
 	check('a tab no chat drove saves into the app folder the model cannot reach', fs.existsSync(path.join(DATA, 'browser-downloads', 'report.csv')), (await lines()).slice(-3).join(' | ') + ' active=' + JSON.stringify((await run('tabs')).active) + ' lone=' + lone.tab);
 
-	// ---- the owner's rule: once a chat is open, what the person does there is that chat's (a download the PERSON starts is not an agent action) ----
-	const own = await run('open', { url: base + '/?own=1', chat: A, report: true }); // the tab the person is looking at
-	await run('show-tab', { tab: own.tab });
+	// ---- the owner's rule (C-386): a download the PERSON starts goes to a chat only from that chat's FRONT tab; a tab behind, or a tab of a chat that is not on screen, is the app folder ----
+	const own = await run('open', { url: base + '/?own=1', chat: A, report: true }); // a tab of chat A (A is not open: it waits, parked)
 	const person = (url, page = '/?own=1') => downloadIn(app, base + page, base + url);
-	const waitFor = async (file) => { for (let i = 0; i < 40 && !fs.existsSync(file); i++) await new Promise((q) => setTimeout(q, 250)); return fs.existsSync(file); };
+	const grew = async (count, was) => { for (let i = 0; i < 40 && count() === was; i++) await new Promise((q) => setTimeout(q, 250)); return count() > was; };
+	const countA = () => ls(chatDl(A)).length;
+	const appCount = () => fs.readdirSync(path.join(DATA, 'browser-downloads')).length;
 	const C = 'chat-c', D = 'chat-d', E = 'chat-e';
-	await run('snapshot', { tab, chat: A, report: true }); // chat A's agent drove this tab last
-	await run('openChat', { chat: C }); // then the person opened chat C
+	await run('openChat', { chat: A }); // A's tab is in front now
+	let was = countA();
 	await person('/csv');
-	check('1: a download the person starts goes to the chat that is open, not the chat that drove the tab last', await waitFor(path.join(chatDl(C), 'report.csv')));
+	check('1: a download the person starts from the FRONT tab of the open chat A lands in chat A', await grew(countA, was));
+	await run('openChat', { chat: C }); // A's tab is parked: chat C is on screen
+	was = appCount();
+	const wasA = countA();
+	await person('/csv');
+	check('1b: a download from A\'s parked tab goes to the app folder, not to A and not to the chat that is open (C)', await grew(appCount, was) && countA() === wasA && !fs.existsSync(path.join(chatDl(C), 'report.csv')));
 	await run('openChat', { chat: D });
+	tab = own.tab;
 	r = await click('Download csv', A);
-	check('2: a download an agent action causes belongs to the chat whose call made it, whatever is open', r.downloads?.[0]?.ok === true && fs.existsSync(path.join(chatDl(A), 'report (3).csv')) && !fs.existsSync(path.join(chatDl(D), 'report.csv')), JSON.stringify(r.downloads));
-	// a tab or a popup BEHIND the one the person is looking at is nobody's, even with a chat open
+	check('2: a download an agent action of chat A causes lands in chat A, whatever is open', r.downloads?.[0]?.ok === true && countA() === wasA + 1 && !fs.existsSync(path.join(chatDl(D), 'report.csv')), JSON.stringify(r.downloads));
+	// a tab BEHIND the one in front is nobody's, even in its own open chat
+	await run('openChat', { chat: A });
 	await run('open', { url: base + '/?behind=1', chat: A, report: true });
 	await run('show-tab', { tab: own.tab });
-	const appCount = () => fs.readdirSync(path.join(DATA, 'browser-downloads')).length;
-	const was = appCount();
+	was = appCount();
+	const wasA2 = countA();
 	await person('/csv', '/?behind=1');
-	check('2b: a download from a tab behind the one the person looks at goes to the app folder, not the open chat', await (async () => { for (let i = 0; i < 40 && appCount() === was; i++) await new Promise((q) => setTimeout(q, 250)); return appCount() > was; })() && !fs.existsSync(path.join(chatDl(D), 'report.csv')));
+	check('2b: a download from a tab behind the one in front goes to the app folder, not to its chat', await grew(appCount, was) && countA() === wasA2);
 	await run('openChat', { chat: null }); // a new chat that is not started yet
+	const draftTab = await run('open', { url: base + '/?draft=1' });
 	const before = appCount();
-	await person('/csv');
-	check('3/4: with no chat open, nothing of the earlier chats carries over: the app folder', await (async () => { for (let i = 0; i < 40 && fs.readdirSync(path.join(DATA, 'browser-downloads')).length === before; i++) await new Promise((q) => setTimeout(q, 250)); return fs.readdirSync(path.join(DATA, 'browser-downloads')).length > before; })());
+	await person('/csv', '/?draft=1');
+	check('3/4: a tab of the new-chat page has no chat: the app folder', await (async () => { for (let i = 0; i < 40 && appCount() === before; i++) await new Promise((q) => setTimeout(q, 250)); return appCount() > before; })());
+	await run('close', { tab: draftTab.tab });
 	await run('openChat', { chat: E });
 	const hidden = await run('open', { url: base + '/', hidden: true });
 	await run('eval', { tab: hidden.tab, js: "window.location.href = '/csv'; 1" }); // not an agent call of any chat: nothing says whose it is

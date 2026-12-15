@@ -10,6 +10,7 @@
 	import { AgenticSectionType } from '#lib/enums/index.ts';
 	import { agenticStore, settingsStore } from '#lib/stores/index.ts';
 	import type { AgenticSection, DatabaseMessage } from '#lib/types/index.ts';
+	import type { ReplyStatusKind } from '#lib/utils/index.ts';
 	import {
 		deriveAgenticSections,
 		isSectionExpandedByDefault,
@@ -21,16 +22,22 @@
 		isStreaming?: boolean;
 		isLastAssistantMessage?: boolean;
 		/**
-		 * What the server is doing while this reply waits on it ( "Processing
-		 * 40%" ), empty while tokens stream, null when the reply is not live.
+		 * What the server is doing while this reply waits on it ( "Reading your
+		 * message 40%" ), empty while tokens stream, null when the reply is not live.
 		 */
 		statusText?: string | null;
+		/** What the status line waits on, for tests and styling hooks. */
+		statusKind?: ReplyStatusKind;
+		/** When the current wait began (ms since epoch), or null for no clock. */
+		statusSince?: number | null;
 	}
 
 	let {
 		isLastAssistantMessage = false,
 		isStreaming: isChatStreaming = false,
 		message,
+		statusKind = 'waiting',
+		statusSince = null,
 		statusText = null
 	}: Props = $props();
 
@@ -89,7 +96,11 @@
 	{/each}
 
 	{#if showStatus}
-		<ChatMessageAssistantProcessingInfo text={statusText || REPLY_STATUS_FALLBACK} />
+		<ChatMessageAssistantProcessingInfo
+			kind={statusKind}
+			since={statusSince}
+			words={statusText || REPLY_STATUS_FALLBACK}
+		/>
 	{/if}
 </div>
 

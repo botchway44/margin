@@ -480,6 +480,8 @@ describe('agentic flow', () => {
 	});
 
 	it('answers a tool that never answers with an error after its time limit, then goes on', async () => {
+		// Fake timers: the limit passes when the test says so, not after real milliseconds a loaded machine can stretch.
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 		limitOverrideMs = 40;
 		mockTools(ToolSource.SERVER, 'first', 'second');
 
@@ -494,9 +496,23 @@ describe('agentic flow', () => {
 		const { callbacks, named } = recorder();
 
 		try {
-			expect(await runFlow(callbacks)).toEqual({ handled: true });
+			let result: Awaited<ReturnType<typeof runFlow>> | undefined;
+			const flow = runFlow(callbacks).then((done) => (result = done));
+
+			// The flow has its own short timers (a yield before it starts the tool) as well as the tool's 40 ms limit, so the clock
+			// moves 1 ms at a time with a few real ticks between steps: the yield fires first, the tool starts, then the limit passes.
+			// Capped: a flow that never ends (the limit removed) fails below instead of hanging the file.
+			for (let tick = 0; tick < 4000 && result === undefined; tick++) {
+				for (let settle = 0; settle < 5; settle++) await new Promise<void>((resolve) => setImmediate(resolve));
+
+				await vi.advanceTimersByTimeAsync(1);
+			}
+
+			expect(result).toEqual({ handled: true });
+			await flow;
 		} finally {
 			limitOverrideMs = undefined;
+			vi.useRealTimers();
 		}
 
 		expect(execute).toHaveBeenCalledTimes(2);

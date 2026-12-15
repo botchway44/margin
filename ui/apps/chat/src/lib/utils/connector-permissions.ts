@@ -55,8 +55,8 @@ export function defaultSetting(group: PermissionGroup, defaults: StoredEntry['de
 	return group === 'reads' && defaults === 'added' ? 'allow' : 'ask';
 }
 
-/** Tools with a level of their own (the store's `permission_own`): the signed-in browser's running of code, and a Google Sheets change. They ask until the person chooses, never follow the group's Always allow, and are Blocked when the group is. */
-const OWN_LEVEL: Record<string, readonly string[]> = { google: ['sheets_update'], signed_in_browser: ['browser_eval'] };
+/** Tools with a level of their own (the store's `permission_own`): the signed-in browser's running of code and sending of files, and a Google Sheets change. They ask until the person chooses, never follow the group's Always allow, and are Blocked when the group is. */
+const OWN_LEVEL: Record<string, readonly string[]> = { google: ['sheets_update'], signed_in_browser: ['browser_eval', 'browser_upload'] };
 const NONE: StoredEntry = { defaults: 'added', groups: {}, known: {}, tools: {} };
 const STRICT_NONE: StoredEntry = { defaults: 'strict', groups: {}, known: {}, tools: {} };
 

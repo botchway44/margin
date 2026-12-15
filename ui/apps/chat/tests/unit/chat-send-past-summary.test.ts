@@ -26,6 +26,7 @@ beforeEach(() => {
 	db.messages.clear();
 	vi.restoreAllMocks();
 	chatStore.setChatLoading('long', false);
+	chatStore.clearChatStreaming('long'); // the mocked send of the test before leaves no state behind
 });
 
 describe('send past a summary above the window', () => {
@@ -47,5 +48,25 @@ describe('send past a summary above the window', () => {
 		expect(ids).not.toContain('m0005'); // summarized away
 		expect(ids).toContain('m0060'); // above the window, after the summary
 		expect(request.at(-1)?.content).toBe('after the summary');
+	});
+
+	it('steps the summary keeps come right after it, before what followed it (a swap is caught)', async () => {
+		// m0030 is the summary; keeping 2 steps keeps m0028 and m0029 as written (the steps run on from the summary's own reply)
+		db.seed(120, { compactionAt: 30, kept: 2, system: true });
+		expect(await conversationsStore.loadConversation('long')).toBe(true);
+
+		const sent = vi.spyOn(ChatService, 'sendMessage').mockResolvedValue();
+
+		await chatStore.sendMessage('after the summary');
+
+		const ids = sent.mock.calls[0][0].map((m) => m.id);
+		const summary = ids.findIndex((id) => id === 'm0030');
+		const keptFirst = ids.indexOf('m0028');
+
+		expect(keptFirst).toBeGreaterThan(-1); // the kept steps reach the model
+		expect(ids).not.toContain('m0027'); // older than the kept steps: still summarized away
+		expect(summary).toBeGreaterThan(-1);
+		expect(summary).toBeLessThan(keptFirst); // the summary first, then the steps it kept
+		expect(keptFirst).toBeLessThan(ids.indexOf('m0031')); // and those before what came after it
 	});
 });

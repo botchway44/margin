@@ -74,6 +74,10 @@ export { extractRootDomain, sanitizeExternalUrl, canonicalizeServerUrl } from '.
 // Progress helpers
 export { modelLoadFraction, modelLoadProgressText } from './progress';
 
+// Reply status line
+export { replyStatus } from './reply-status';
+export type { ReplyStatus, ReplyStatusInput, ReplyStatusKind } from './reply-status';
+
 // Conversation utilities
 export {
 	createMessageCountMap,
@@ -410,7 +414,7 @@ export {
 	formatRunResult,
 	shorten
 } from './sandbox-machine-tool';
-export { buildBrowserToolDefinitions } from './browser-tool';
+export { buildBrowserToolDefinitions } from './browser-tool-definitions';
 export { buildComputerToolDefinitions } from './computer-tool';
 export { buildScheduleToolDefinitions } from './schedule-tool';
 export { buildTaskToolDefinitions } from './task-tool';

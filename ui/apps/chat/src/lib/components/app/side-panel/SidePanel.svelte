@@ -23,6 +23,7 @@
 	import ArrowsInSimpleIcon from 'phosphor-svelte/lib/ArrowsInSimpleIcon';
 	import ArrowsOutSimpleIcon from 'phosphor-svelte/lib/ArrowsOutSimpleIcon';
 	import CheckSquareOffsetIcon from 'phosphor-svelte/lib/CheckSquareOffsetIcon';
+	import { tick } from 'svelte';
 	import ClockIcon from 'phosphor-svelte/lib/ClockIcon';
 	import FileCodeIcon from 'phosphor-svelte/lib/FileCodeIcon';
 	import FileIcon from 'phosphor-svelte/lib/FileIcon';
@@ -55,6 +56,13 @@
 	const RUNS_TAB: (typeof TABS)[number] = { icon: ClockIcon, id: 'runs', label: 'Runs' };
 	const tabs = $derived(sidePanel.runRef ? [RUNS_TAB, ...TABS] : TABS);
 	const icons = { code: FileCodeIcon, data: TableIcon, document: FileTextIcon, image: ImageIcon, other: FileIcon, web: GlobeIcon };
+
+	/** Back from an attachment: the Files list returns and takes the focus, so a keyboard user is not left on nothing */
+	async function backToFiles(): Promise<void> {
+		sidePanel.doc = null;
+		await tick();
+		document.querySelector<HTMLElement>('[data-testid=side-files]')?.focus();
+	}
 
 	/** a look that cannot reach the store keeps what is shown; with nothing held it is the error */
 	async function load(): Promise<void> {
@@ -118,11 +126,13 @@
 			<div class="min-h-0 flex-1">
 				{#if sidePanel.tab === 'files'}
 					{#if sidePanel.doc}
-						<AttachmentDocViewer doc={sidePanel.doc} onback={() => (sidePanel.doc = null)} />
+						<AttachmentDocViewer doc={sidePanel.doc} onback={backToFiles} />
 					{:else if opened}
-						<FileViewer file={opened} onback={() => (sidePanel.file = null)} />
+						{#key opened.path}
+							<FileViewer file={opened} onback={() => (sidePanel.file = null)} />
+						{/key}
 					{:else}
-						<div class="h-full overflow-auto p-2" data-testid="side-files">
+						<div class="h-full overflow-auto p-2 outline-none" data-testid="side-files" tabindex="-1">
 						<Loadable back={false} onretry={load} state={{ count: files.length, failed: snap !== null && snap.artifacts === null, loaded: snap !== null }} testid="side-files" what="the files">
 							{#snippet skeleton()}<SkeletonRows count={5} rowClass="h-[3.25rem] rounded-lg" />{/snippet}
 

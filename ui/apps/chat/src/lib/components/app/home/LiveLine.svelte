@@ -23,9 +23,11 @@
 		/** time-range buttons drawn by the chart; `window` is the selected one */
 		windows?: { label: string; secs: number }[];
 		onWindowChange?: (secs: number) => void;
+		/** the page draws the range buttons and the series toggles itself: hide the chart's own toolbar (the one above the canvas) */
+		bare?: boolean;
 	}
 
-	let { color = '#3b6fd8', data, emptyText, formatValue, onWindowChange, paused = false, series, value, window: span = 60, windows }: Props = $props();
+	let { bare = false, color = '#3b6fd8', data, emptyText, formatValue, onWindowChange, paused = false, series, value, window: span = 60, windows }: Props = $props();
 
 	let host: HTMLDivElement;
 	let root = $state.raw<Root | null>(null);
@@ -87,4 +89,4 @@
 </script>
 
 <!-- clip: the chart draws its legend as one unwrappable row, which on a narrow column would widen the whole page -->
-<div bind:this={host} class="size-full min-w-0 overflow-hidden"></div>
+<div bind:this={host} class="size-full min-w-0 overflow-hidden {bare ? '[&>div>div:first-child]:hidden' : ''}"></div>

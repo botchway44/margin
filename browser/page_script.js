@@ -3,8 +3,16 @@
 //
 //   snapshot       tags the visible things you can click or type into with numbers and describes the page
 //   rect <n>       scrolls element n into view and says where its middle is (the caller clicks there)
+//   box <n>        where element n is now, with no scrolling (the app's agent pointer)
 //   focus <n>      focuses element n and selects its text (the caller then types)
 //   value <n>      the text now in element n (so a typed answer can be checked)
+//   position       where the page is scrolled to: { y, page, view }
+//   scroll <arg>   scrolls by arg.amount pixels (negative: up) or to arg.to ("top" or "bottom"), then says the position
+//   find <text>    tags up to 20 visible elements whose words hold the text (the numbers continue after the snapshot's), scrolls the first into view
+//   check <arg>    wait's question: { for: "load" | "text" | "ref", text, ref } -> true or false
+//   visible        is the page on screen (document.visibilityState is "visible")? A hidden page gets no pointer
+//   hovered <n>    is the pointer over element n now (:hover)? hover asks it after it moved, so it can say honestly that nothing happened
+//   info <n>       what element n is: tag and input type (upload checks it is a file box)
 //   probe          whether a password box is on the page, and the page size in CSS pixels (Mark up asks this BEFORE it takes a picture)
 //   context <arg>  Mark up: for each mark ({id, kind: point|box, x, y, w, h} in CSS pixels; origin viewport|page) the words under it,
 //                  the page title and address, and the words the person had selected. A page with a password box answers with nothing.
@@ -23,9 +31,16 @@ function (action, arg) {
 		return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
 	}
 
+	// The first `end` UTF-16 units of `text`, but never ending in half an emoji: a lone half is not valid JSON text and the model server refuses the whole request.
+	function cut(text, end) {
+		var last = end > 0 ? text.charCodeAt(end - 1) : 0;
+
+		return text.slice(0, last >= 0xd800 && last <= 0xdbff ? end - 1 : end);
+	}
+
 	function clip(text, n) {
 		text = String(text || '').replace(/\s+/g, ' ').trim();
-		return text.length > n ? text.slice(0, n - 1) + '…' : text;
+		return text.length > n ? cut(text, n - 1) + '…' : text;
 	}
 
 	function label(el) {
@@ -192,7 +207,7 @@ function (action, arg) {
 	if (action === 'selection') {
 		if (hasPassword()) return JSON.stringify({ password: true, text: '' });
 
-		return JSON.stringify({ password: false, text: String(window.getSelection ? window.getSelection().toString() : '').slice(0, 4000) });
+		return JSON.stringify({ password: false, text: cut(String(window.getSelection ? window.getSelection().toString() : ''), 4000) });
 	}
 
 	if (action === 'context') {
@@ -292,15 +307,99 @@ function (action, arg) {
 		});
 	}
 
+	function position() {
+		return { y: Math.round(window.scrollY), page: document.documentElement.scrollHeight, view: window.innerHeight };
+	}
+
+	if (action === 'position') return JSON.stringify(position());
+
+	if (action === 'visible') return JSON.stringify(document.visibilityState === 'visible');
+
+	if (action === 'scroll') {
+		var to = arg && arg.to;
+		var by = Math.max(-20000, Math.min(20000, Number(arg && arg.amount) || 0));
+
+		if (to === 'top') window.scrollTo(0, 0);
+		else if (to === 'bottom') window.scrollTo(0, document.documentElement.scrollHeight);
+		else window.scrollBy(0, by);
+
+		return JSON.stringify(position());
+	}
+
+	if (action === 'check') {
+		var what = (arg && arg.for) || 'load';
+
+		if (what === 'load') return JSON.stringify(document.readyState === 'complete');
+		if (what === 'text') return JSON.stringify(String(document.body ? document.body.innerText : '').toLowerCase().indexOf(String(arg.text || '').toLowerCase()) !== -1 && String(arg.text || '') !== '');
+
+		var waited = byRef(arg && arg.ref);
+
+		return JSON.stringify(Boolean(waited && visible(waited)));
+	}
+
+	if (action === 'find') {
+		var needle = String(arg || '').toLowerCase().slice(0, 200);
+
+		if (!needle.trim()) return JSON.stringify({ count: 0, items: [] });
+
+		var top = 0;
+
+		document.querySelectorAll('[data-agent-ref]').forEach(function (e) {
+			top = Math.max(top, Number(e.getAttribute('data-agent-ref')) || 0);
+		});
+
+		var hits = [];
+		var seen = [];
+		var pool = document.querySelectorAll('body *');
+
+		for (var f = 0; f < pool.length && f < 20000 && hits.length < 20; f++) {
+			var cand = pool[f];
+
+			if (!visible(cand)) continue;
+			var said = ownText(cand).toLowerCase();
+
+			if (said.indexOf(needle) === -1 && !(cand.matches(CLICKABLE) && label(cand).toLowerCase().indexOf(needle) !== -1)) continue;
+			var target = cand.closest(CLICKABLE) || cand;
+
+			if (seen.indexOf(target) !== -1) continue;
+			seen.push(target);
+			hits.push(target);
+		}
+
+		var lines = hits.map(function (h) {
+			var have = h.getAttribute('data-agent-ref');
+
+			if (!have) {
+				top += 1;
+				have = String(top);
+				h.setAttribute('data-agent-ref', have);
+			}
+
+			return describe(h, have);
+		});
+
+		if (hits.length) hits[0].scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+
+		return JSON.stringify({ count: hits.length, items: lines, scroll: position() });
+	}
+
 	var el = byRef(arg);
 
 	if (!el) return JSON.stringify(null);
 
+	if (action === 'hovered') return JSON.stringify(el.matches(':hover'));
+	if (action === 'info') return JSON.stringify({ tag: el.tagName.toLowerCase(), type: el.type || '', disabled: Boolean(el.disabled), multiple: Boolean(el.multiple) });
+
 	if (action === 'rect') {
-		el.scrollIntoView({ block: 'center', inline: 'center' });
+		el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
 		var r = el.getBoundingClientRect();
 
-		return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase(), type: el.type || '' });
+		return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, tag: el.tagName.toLowerCase(), type: el.type || '' });
+	}
+	if (action === 'box') { // where the element is NOW, with no scrolling (the agent's pointer, after a focus)
+		var b = el.getBoundingClientRect();
+
+		return JSON.stringify({ x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height });
 	}
 	if (action === 'focus') {
 		el.focus();

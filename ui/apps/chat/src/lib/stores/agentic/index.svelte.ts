@@ -1109,7 +1109,7 @@ class AgenticStore {
 		}
 
 		const signedIn = isBrowserTool
-			? signedInUse(toolName, signedInArgs, await appTabUrl(signedInArgs?.tab, context.signal))
+			? signedInUse(toolName, signedInArgs, await appTabUrl(signedInArgs?.tab, context.signal, conversationId))
 			: null;
 		const signedInCall: SignedInDecision | null = signedIn
 			? this.signedInRejected.has(conversationId)
