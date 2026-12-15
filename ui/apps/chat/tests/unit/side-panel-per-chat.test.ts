@@ -186,7 +186,7 @@ describe('the side panel is per chat', () => {
 		panel.showingChat('A');
 		panel.show('files', '/work/a.txt');
 		panel.setScroll(340);
-		panel.file = '/work/b.txt';
+		panel.show('files', '/work/b.txt');
 
 		expect(panel.scroll).toBeNull();
 	});

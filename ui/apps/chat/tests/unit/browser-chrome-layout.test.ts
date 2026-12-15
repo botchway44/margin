@@ -40,6 +40,6 @@ describe('chromeLayout: what the browser bar keeps in view at each panel width',
 	});
 
 	it('has one fixed height per mode, so the page never jumps when a tab opens', () => {
-		expect(CHROME_HEIGHT).toEqual({ compact: 53, wide: 65 });
+		expect(CHROME_HEIGHT).toEqual({ compact: 53, wide: 37 });
 	});
 });

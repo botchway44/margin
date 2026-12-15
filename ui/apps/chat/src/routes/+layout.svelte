@@ -55,6 +55,7 @@
 	} from '#lib/stores/index.ts';
 	import { initStores } from '#lib/stores/init.ts';
 	import { navHistory } from '#lib/stores/nav-history.svelte.ts';
+	import { panelMenu } from '#lib/stores/panel-menu.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { resolveTabTarget, resolveWindowCloseTab } from '#lib/utils/chat-tabs.ts';
@@ -252,6 +253,11 @@
 			onShortcut('toggle-panel', () => sidePanel.toggle()),
 			onShortcut('panel-files', () => sidePanel.show('files')),
 			onShortcut('panel-browser', () => sidePanel.show('browser')),
+			onShortcut('panel-new-browser', () => sidePanel.newBrowserTab()),
+			onShortcut('panel-views', () => {
+				sidePanel.isOpen = true;
+				panelMenu.toggle('views');
+			}),
 			onShortcut('panel-tasks', () => sidePanel.show('tasks')),
 			onShortcut('panel-context', () => sidePanel.show('context')),
 			onShortcut('panel-logs', () => sidePanel.show('logs')),

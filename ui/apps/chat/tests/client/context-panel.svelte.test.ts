@@ -15,8 +15,8 @@ const DESKTOP = { height: 900, width: 1280 };
 describe('context view', () => {
 	beforeEach(async () => {
 		gaugePopup.open = false;
+		sidePanel.show('files');
 		sidePanel.close();
-		sidePanel.tab = 'files';
 	});
 
 	afterEach(async () => {

@@ -1,8 +1,8 @@
 /**
- * The panel on the right (like Codex and Claude desktop): files, the agent's browser, tasks, the context (what is in the next
- * prompt) and the logs open here, beside the chat, instead of inside the page.
+ * The panel on the right (like Codex and Claude desktop): one strip of tabs (browser pages, files you opened, and the views: Files, Tasks, Context, Logs and Runs) over what the
+ * active tab shows, beside the chat (docs/plans/panel-tabs.md). The strip's rules are in panel-tabs.ts; this holds the one on screen and keeps it per chat.
  *
- * What is in it belongs to the chat on screen (docs/plans/per-chat-panel.md): open or closed, the tab, the file, the PDF page, the scroll of a text file.
+ * What is in it belongs to the chat on screen (docs/plans/per-chat-panel.md): open or closed, the tabs and the active one, each file's PDF page and scroll.
  * Going to another chat saves the one left and shows the one arrived at (a chat with no record is clean); the records are kept in the settings
  * file (stores/panel-by-chat.ts), so a chat whose panel was open opens it again after a restart. A picture opened from an attachment is kept in memory
  * only. Only the width is the same for every chat, and it is dragged by the panel's left edge.
@@ -13,6 +13,11 @@ import type { ScheduledRunRef } from '#lib/types/database.d.ts';
 import { clampPanelWidth } from '#lib/utils/panel-width.ts';
 import { untrack } from 'svelte';
 import { type ChatPanel, cleanPanel, isClean, OLD_PANEL_KEYS, PANEL_BY_CHAT_KEY, type PanelTab, parsePanels, remember, serializePanels } from './panel-by-chat.ts';
+import { type BrowserPage, panelBrowser } from './panel-browser.svelte.ts';
+import type { PanelDoc } from './panel-doc.ts';
+import { activeItem, closeItem, docItem, emptyState, fileItem, fromRecord, openItem, type PanelItem, type PanelState, selectItem, syncBrowser, toRecord, updateFile, viewItem } from './panel-tabs.ts';
+
+export type { PanelDoc, PanelImageDoc, PanelPdfDoc } from './panel-doc.ts';
 
 /** 'runs' is not a normal tab: it exists only while a scheduled run's own chat is on screen. */
 export type SidePanelTab = PanelTab | 'runs';
@@ -24,31 +29,6 @@ export const SIDE_PANEL_MIN = 320;
 const CENTER_MIN = 360; // the chat column keeps at least this much
 const SIDEBAR_ROOM = 280; // the left sidebar, when it is open
 const SCROLL_SAVE_MS = 400;
-
-/** What a chat attachment opened in the Files tab holds: a picture or a PDF, both from an attachment in a chat (docs/plans/select-and-ask.md 3.7, docs/plans/chat-pdf-in-panel.md). Held in memory only. */
-interface PanelDocBase {
-	name: string;
-	/** the chat it was opened from (its ask key): it is shown only there, and is back when that chat is */
-	chat: string;
-}
-
-export interface PanelImageDoc extends PanelDocBase {
-	kind: 'image';
-	/** a data or object address of the picture */
-	url: string;
-}
-
-export interface PanelPdfDoc extends PanelDocBase {
-	kind: 'pdf';
-	/** the file's bytes, read when the viewer opens it (no copy is made at open time) */
-	bytes: () => Promise<ArrayBuffer>;
-	/** the key its markers and cards are kept under: one attachment, even when two share a name */
-	key: string;
-	/** the size, when known, so a file over the cap is refused before anything is read */
-	size?: number;
-}
-
-export type PanelDoc = PanelImageDoc | PanelPdfDoc;
 
 /** Tells the desktop app's browser about a chat (it owns the chat's tabs). Nothing happens outside the desktop app, or where there is no window at all (a test). */
 function tellBrowser(action: 'adoptDraft' | 'forgetChat', chat: string) {
@@ -64,32 +44,31 @@ class SidePanelStore {
 	private draftSent = false;
 	/** the chat the panel shows now (its ask key, or the new-chat page's), or null before the page has said */
 	private chat: string | null = null;
-	/** a chat attachment shown in the Files tab in place of the list, or null */
+	/** a chat attachment shown in its own tab, or null (its tab is `doc` in the strip) */
 	doc = $state<PanelDoc | null>(null);
+	/** the hidden browser (the one scheduled jobs use) is shown, as pictures, in place of the live page */
+	hiddenBrowser = $state(false);
 	/** the pictures opened from attachments, by chat: the ones of the chats not on screen */
 	private docs = new Map<string, PanelDoc>();
-	/** a page of the PDF shown in the Files tab that was asked for ("Show in panel" on a card): the viewer takes it once it is open */
+	/** a page of the PDF shown in a file tab that was asked for ("Show in panel" on a card): the viewer takes it once it is open */
 	wantPage = $state<number | null>(null);
-	/** the file shown in the Files tab (a path in the sandbox's /work), or null for the list */
-	private fileNow = $state<string | null>(null);
+	/** the tabs of the chat on screen, and which one is shown */
+	private strip = $state<PanelState>(emptyState());
+	/** a browser tab was asked for and the desktop app has not answered yet: the answer is shown when it comes */
+	private wantBrowser = false;
 	/** the panel is open for the chat on screen; a chat the panel was never opened in has it closed */
 	isOpen = $state(false);
-	/** the PDF page of `file` that was on screen, or null: the viewer starts there */
-	page = $state<number | null>(null);
 	/** the records of every chat, in memory (and in the settings file, but for the new-chat page's) */
 	private panels = parsePanels(appStorage.getItem(PANEL_BY_CHAT_KEY));
 	private scrollTimer: ReturnType<typeof setTimeout> | undefined;
-	/** how far the text file was scrolled (px), or null: the viewer starts there */
-	scroll = $state<number | null>(null);
 	/** true while the panel is widened to nearly the whole window by the Maximize button; the width it came from is kept in `widthBeforeMax` */
 	maximized = $state(false);
 	/** the scheduled run whose chat is on screen, else null: while set, the Runs tab exists */
 	runRef = $state<ScheduledRunRef | null>(null);
-	tab = $state<SidePanelTab>('files');
 
 	width = $state(Math.max(SIDE_PANEL_MIN, Number(appStorage.getItem(WIDTH_KEY)) || 440));
 	/** the tab to go back to when the run chat is left */
-	private beforeRuns: PanelTab = 'files';
+	private beforeRuns: string | null = null;
 	/** the window's width, kept as state so the limits below follow a resized window (a plain window.innerWidth read is not tracked) */
 	private viewport = $state(typeof window === 'undefined' ? 1440 : window.innerWidth);
 
@@ -107,23 +86,52 @@ class SidePanelStore {
 	constructor() {
 		if (typeof window !== 'undefined') window.addEventListener('resize', () => (this.viewport = window.innerWidth));
 
+		panelBrowser.listen((tabs, active) => this.browserListed(tabs, active));
+
 		// before the panel was kept per chat these two were one setting for the whole app: dropped, never copied to a chat (it starts clean)
 		for (const old of OLD_PANEL_KEYS) if (appStorage.getItem(old) !== null) appStorage.removeItem(old);
 	}
 
-	get file(): string | null {
-		return this.fileNow;
+	/** The tabs of the chat on screen, in order. */
+	get items(): PanelItem[] {
+		return this.strip.items;
 	}
 
-	set file(path: string | null) {
-		// a page or a scroll belongs to one file
-		if (path !== this.fileNow) {
-			this.page = null;
-			this.scroll = null;
-		}
+	/** The id of the tab on screen, or null (the empty state). */
+	get activeId(): string | null {
+		return this.strip.active;
+	}
 
-		this.fileNow = path;
-		this.save();
+	get active(): PanelItem | null {
+		return activeItem(this.strip);
+	}
+
+	/** Which kind of thing is on screen, in the words the panel always used (a file or an attachment is "files"; nothing open reads as "files" too: see `active`). */
+	get tab(): SidePanelTab {
+		const now = this.active;
+
+		return now?.kind === 'browser' ? 'browser' : now?.kind === 'view' ? now.view : 'files';
+	}
+
+	/** The file on screen (a path in the sandbox's /work), or null when the active tab is not a file. */
+	get file(): string | null {
+		const now = this.active;
+
+		return now?.kind === 'file' ? now.path : null;
+	}
+
+	/** The PDF page of the file on screen that was on screen, or null: the viewer starts there. */
+	get page(): number | null {
+		const now = this.active;
+
+		return now?.kind === 'file' ? now.page : null;
+	}
+
+	/** How far the text file on screen was scrolled (px), or null: the viewer starts there. */
+	get scroll(): number | null {
+		const now = this.active;
+
+		return now?.kind === 'file' ? now.scroll : null;
 	}
 
 	/** The chat the panel shows now, for what is kept per chat beside it (null before the page has said). */
@@ -133,17 +141,20 @@ class SidePanelStore {
 
 	/** The PDF viewer moved to this page. */
 	setPage(n: number) {
-		if (!this.fileNow || n === this.page) return;
+		const now = this.active;
 
-		this.page = n;
-		this.save();
+		if (now?.kind !== 'file' || n === now.page) return;
+
+		this.apply(updateFile(this.strip, now.id, { page: n }));
 	}
 
 	/** The text file was scrolled to `top` px: kept a moment after the scrolling stops. */
 	setScroll(top: number) {
-		if (!this.fileNow) return;
+		const now = this.active;
 
-		this.scroll = Math.max(0, Math.round(top));
+		if (now?.kind !== 'file') return;
+
+		this.strip = updateFile(this.strip, now.id, { scroll: Math.max(0, Math.round(top)) });
 		clearTimeout(this.scrollTimer);
 		this.scrollTimer = setTimeout(() => this.save(), SCROLL_SAVE_MS);
 	}
@@ -161,9 +172,37 @@ class SidePanelStore {
 		this.write();
 	}
 
-	/** What the panel shows for the chat on screen, as a record (the Runs tab is never saved: it is only there on a run's own chat). */
+	/** What the panel shows for the chat on screen, as a record (the Runs tab and a picture are never saved: they are memory only). */
 	private snapshot(): ChatPanel {
-		return { file: this.fileNow, open: this.isOpen, page: this.fileNow ? this.page : null, scroll: this.fileNow ? this.scroll : null, tab: this.tab === 'runs' ? this.beforeRuns : this.tab };
+		return toRecord(this.strip, this.isOpen);
+	}
+
+	/** Shows a new strip (every change of the tabs goes through here): the browser page of the active tab is brought to the front on the desktop app, then it is kept. */
+	private apply(next: PanelState) {
+		this.strip = next;
+
+		const now = this.active;
+
+		if (now?.kind === 'browser' && now.tab !== null && now.tab !== panelBrowser.active) void panelBrowser.show(now.tab);
+
+		this.save();
+	}
+
+	/** The desktop app's list of browser pages was read: the strip's browser tabs follow it. */
+	private browserListed(tabs: BrowserPage[], active: number | null) {
+		if (this.chat === null) return;
+
+		let next = syncBrowser(this.strip, tabs.map((t) => t.tab), active);
+
+		// a browser tab was asked for (the shortcut, the +): it is the one shown as soon as it exists
+		if (this.wantBrowser && next.items.some((i) => i.kind === 'browser')) {
+			const want = active === null ? undefined : next.items.find((i) => i.kind === 'browser' && i.tab === active);
+
+			next = { ...next, active: (want ?? next.items.filter((i) => i.kind === 'browser').at(-1))?.id ?? next.active };
+			this.wantBrowser = false;
+		}
+
+		if (JSON.stringify(next) !== JSON.stringify(this.strip)) this.apply(next);
 	}
 
 	/** Keeps the chat on screen's panel (a chat that looks as a clean one would is not kept at all). */
@@ -234,10 +273,67 @@ class SidePanelStore {
 		appStorage.setItem(WIDTH_KEY, String(this.width));
 	}
 
-	/** Opens a chat attachment in the Files tab, through the same viewer as a file, so Area and Draw work on it. */
+	/** Opens a chat attachment in its own tab, through the same viewer as a file, so Area and Draw work on it. */
 	openDoc(doc: PanelDoc) {
-		this.show('files');
 		this.doc = doc;
+		this.isOpen = true;
+		this.apply(openItem(this.strip, docItem()));
+	}
+
+	/** Opens (or selects) a tab and opens the panel on it. */
+	openTab(item: PanelItem) {
+		this.wantPage = null;
+		this.isOpen = true;
+		this.apply(openItem(this.strip, item));
+	}
+
+	/** Selects a tab of the strip. */
+	selectTab(id: string) {
+		this.wantPage = null;
+		this.apply(selectItem(this.strip, id));
+	}
+
+	/** Closes a tab. A browser page is closed on the desktop app too; a file, a view and the board are not deleted by it. */
+	closeTab(id: string) {
+		const item = this.strip.items.find((i) => i.id === id);
+
+		if (!item) return;
+
+		if (item.kind === 'browser' && item.tab !== null) void panelBrowser.close(item.tab);
+
+		if (item.kind === 'doc') {
+			this.doc = null;
+
+			if (this.chat !== null) this.docs.delete(this.chat);
+		}
+
+		this.apply(closeItem(this.strip, id));
+	}
+
+	/** The Files list again: back from a file or an attachment. */
+	backToFiles() {
+		this.openTab(viewItem('files'));
+	}
+
+	/** A browser page: the last one, or a new one when there is none (the desktop app makes it; without the desktop app the hidden browser's pictures stand in). */
+	private showBrowser() {
+		const last = this.strip.items.filter((i) => i.kind === 'browser').at(-1);
+
+		if (last) this.apply(openItem(this.strip, last));
+		else if (typeof window !== 'undefined' && window.desktop?.browser) {
+			this.wantBrowser = true;
+			void panelBrowser.ensure();
+		} else this.apply(openItem(this.strip, { id: 'pending-peek', kind: 'browser', tab: null }));
+	}
+
+	/** The +'s Browser tab: a new blank page, shown when the desktop app has made it. */
+	newBrowserTab() {
+		this.isOpen = true;
+
+		if (typeof window !== 'undefined' && window.desktop?.browser) {
+			this.wantBrowser = true;
+			void panelBrowser.open();
+		} else this.showBrowser();
 	}
 
 	/**
@@ -260,14 +356,15 @@ class SidePanelStore {
 			this.chat = key;
 			// a run chat's Runs tab is set by setRun, which comes next; a chat's own tab is never "runs"
 			this.runRef = null;
-			this.beforeRuns = 'files';
+			this.beforeRuns = null;
 			this.isOpen = saved.open;
-			this.tab = saved.tab;
-			this.fileNow = saved.file;
-			this.page = saved.page;
-			this.scroll = saved.scroll;
 			this.wantPage = null;
+			this.wantBrowser = false;
 			this.doc = this.docs.get(key) ?? null;
+			this.strip = fromRecord(saved);
+
+			// a picture or PDF opened from an attachment is memory only: its tab comes back with the chat
+			if (this.doc) this.strip = { active: this.strip.active, items: [...this.strip.items, docItem()] };
 			// opened or left, it is the most recently used now
 			if (this.panels.has(key)) remember(this.panels, key, saved);
 		});
@@ -317,34 +414,38 @@ class SidePanelStore {
 	/** Called with the run the page shows (or null). Entering a run chat selects Runs; leaving it returns to the earlier tab. */
 	setRun(ref: ScheduledRunRef | null) {
 		const had = this.runRef !== null;
+		const runs = viewItem('runs');
 
 		this.runRef = ref;
 
 		if (ref && !had) {
-			this.beforeRuns = this.tab === 'runs' ? 'files' : this.tab;
-			this.tab = 'runs';
-		} else if (!ref && this.tab === 'runs') {
-			this.tab = this.beforeRuns;
+			this.beforeRuns = this.strip.active;
+			this.strip = openItem(this.strip, runs);
+		} else if (!ref && had) {
+			const back = this.beforeRuns !== null && this.strip.items.some((i) => i.id === this.beforeRuns) ? this.beforeRuns : null;
+			const closed = closeItem(this.strip, runs.id);
+
+			this.beforeRuns = null;
+			this.apply(this.strip.active === runs.id ? { ...closed, active: back ?? closed.active } : closed);
 		}
 	}
 
+	/** Opens the panel on a tab: a view (Files, Tasks, Context, Logs, Runs), the Browser, or (with a path) that file as a tab of its own. */
 	show(tab: SidePanelTab, file: string | null = null) {
-		this.tab = tab;
 		// a page asked for belongs to the one show() that set it right after: any other open lets it go, so a later PDF never jumps to it
 		this.wantPage = null;
-
-		if (tab === 'files') {
-			this.file = file;
-			this.doc = null;
-		}
-
 		this.isOpen = true;
-		this.save();
+
+		if (tab === 'browser') this.showBrowser();
+		else this.apply(openItem(this.strip, tab === 'files' && file ? fileItem(file) : viewItem(tab)));
 	}
 
 	toggle() {
 		if (this.isOpen) this.close();
-		else this.show(this.tab, this.file);
+		else {
+			this.isOpen = true;
+			this.save();
+		}
 	}
 
 	/** One button: nearly the whole window, and back to the width it had. Not saved: the saved width stays the one the person dragged to. */

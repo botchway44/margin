@@ -1,20 +1,21 @@
-// The panel's per-chat records (docs/plans/per-chat-panel.md): saved, read back, capped, and never trusting a damaged file.
+// The panel's per-chat records (docs/plans/per-chat-panel.md, docs/plans/panel-tabs.md 3): saved, read back, capped, the old shape converted once, and never trusting a damaged file.
 import { NEW_CHAT_DRAFT_KEY } from '#lib/constants/chat-form.constants.ts';
-import { type ChatPanel, cleanPanel, isClean, MAX_CHATS, parsePanels, remember, serializePanels } from '#lib/stores/panel-by-chat.ts';
+import { bareTab, type ChatPanel, cleanPanel, isClean, MAX_CHATS, parsePanels, remember, serializePanels } from '#lib/stores/panel-by-chat.ts';
 import { describe, expect, it } from 'vitest';
 
-const open = (file: string | null = null): ChatPanel => ({ ...cleanPanel(), file, open: true, tab: 'browser' });
+const view = (name: string) => ({ ...bareTab('view'), view: name });
+const file = (path: string, page: number | null = null, scroll: number | null = null) => ({ kind: 'file' as const, page, path, scroll, view: null });
+const open = (): ChatPanel => ({ active: 0, open: true, tabs: [bareTab('browser')] });
+const parse = (...chats: object[]) => parsePanels(JSON.stringify({ chats }));
 
 describe('the panel records', () => {
 	it('round-trips what was saved, in the same order', () => {
 		const map = new Map<string, ChatPanel>();
 
-		map.set('a', { file: '/work/a.pdf', open: true, page: 4, scroll: null, tab: 'files' });
-		map.set('b', { file: '/work/b.txt', open: false, page: null, scroll: 120, tab: 'logs' });
+		map.set('a', { active: 1, open: true, tabs: [bareTab('browser'), file('/work/a.pdf', 4), view('tasks')] });
+		map.set('b', { active: 0, open: false, tabs: [file('/work/b.txt', null, 120)] });
 
-		const back = parsePanels(serializePanels(map));
-
-		expect([...back]).toEqual([...map]);
+		expect([...parsePanels(serializePanels(map))]).toEqual([...map]);
 	});
 
 	it('never writes the new-chat page: it has no chat to belong to', () => {
@@ -29,7 +30,6 @@ describe('the panel records', () => {
 		for (let i = 0; i < MAX_CHATS + 5; i++) remember(map, `c${i}`, open());
 
 		expect(map.size).toBe(MAX_CHATS);
-		expect(map.has('c0')).toBe(false);
 		expect(map.has('c4')).toBe(false);
 		expect(map.has('c5')).toBe(true);
 		expect(map.has(`c${MAX_CHATS + 4}`)).toBe(true);
@@ -45,26 +45,70 @@ describe('the panel records', () => {
 		expect([...map.keys()]).toEqual(['b', 'a']);
 	});
 
-	it('reads damaged text as nothing, and a damaged entry as nothing', () => {
+	it('reads damaged text as nothing, and a damaged entry or tab as nothing', () => {
 		expect(parsePanels('{not json').size).toBe(0);
 		expect(parsePanels(null).size).toBe(0);
 		expect(parsePanels('{"chats": 5}').size).toBe(0);
 
-		const some = parsePanels(JSON.stringify({ chats: [5, null, { key: '' }, { key: 'ok', tab: 'nope', open: 'yes', page: -3, file: '/x' }] }));
+		const some = parse(5, null, { key: '' }, { key: 'ok', open: 'yes', tabs: [5, null, { kind: 'nope' }, { kind: 'view', view: 'runs' }, { kind: 'file' }, { kind: 'file', page: -3, path: '/x', scroll: 'far' }], active: 99 });
 
-		expect([...some]).toEqual([['ok', { file: '/x', open: false, page: null, scroll: null, tab: 'files' }]]);
+		// runs is never kept, a file with no path is nothing, a bad page or scroll is nothing; a bad active falls to the last tab
+		expect([...some]).toEqual([['ok', { active: 0, open: false, tabs: [file('/x')] }]]);
 	});
 
-	it('keeps no page or scroll for a chat with no file', () => {
-		const some = parsePanels(JSON.stringify({ chats: [{ key: 'a', open: true, page: 3, scroll: 9 }] }));
+	it('keeps one tab per view however many were saved', () => {
+		const some = parse({ key: 'a', open: true, tabs: [{ kind: 'view', view: 'logs' }, { kind: 'view', view: 'logs' }] });
 
-		expect(some.get('a')?.page).toBeNull();
-		expect(some.get('a')?.scroll).toBeNull();
+		expect(some.get('a')?.tabs).toHaveLength(1);
 	});
 
-	it('calls a closed Files list with nothing open clean', () => {
+	it('calls a closed panel with no tabs clean', () => {
 		expect(isClean(cleanPanel())).toBe(true);
 		expect(isClean(open())).toBe(false);
-		expect(isClean({ ...cleanPanel(), file: '/work/a' })).toBe(false);
+		expect(isClean({ active: null, open: true, tabs: [] })).toBe(false);
+	});
+});
+
+describe('the old record, converted once when read', () => {
+	const old = (extra: object) => parse({ key: 'a', open: true, page: null, scroll: null, ...extra }).get('a');
+
+	it('keeps a record that said nothing clean (closed, on the Files list, no file)', () => {
+		const some = parse({ key: 'a', open: false, tab: 'files', file: null });
+
+		expect(isClean(some.get('a') ?? open())).toBe(true);
+	});
+
+	it('Browser becomes a browser tab, active', () => {
+		expect(old({ file: null, tab: 'browser' })).toEqual({ active: 0, open: true, tabs: [bareTab('browser')] });
+	});
+
+	it('a file becomes a file tab with its page and scroll, active when it was the Files tab', () => {
+		expect(old({ file: '/work/a.pdf', page: 6, tab: 'files' })).toEqual({ active: 0, open: true, tabs: [file('/work/a.pdf', 6)] });
+		expect(old({ file: '/work/a.txt', scroll: 200, tab: 'files' })?.tabs).toEqual([file('/work/a.txt', null, 200)]);
+	});
+
+	it('Files, Tasks, Context and Logs become that view as a tab', () => {
+		expect(old({ file: null, tab: 'files' })?.tabs).toEqual([view('files')]);
+		expect(old({ file: null, tab: 'tasks' })?.tabs).toEqual([view('tasks')]);
+		expect(old({ file: null, tab: 'context' })?.tabs).toEqual([view('context')]);
+		expect(old({ file: null, tab: 'logs' })?.tabs).toEqual([view('logs')]);
+	});
+
+	it('a file left open under another tab keeps both, the tab that was on screen active', () => {
+		const some = old({ file: '/work/a.pdf', tab: 'browser' });
+
+		expect(some?.tabs).toEqual([file('/work/a.pdf'), bareTab('browser')]);
+		expect(some?.active).toBe(1);
+	});
+
+	it('a page or scroll with no file is nothing; an unknown tab name starts clean', () => {
+		expect(old({ file: null, page: 3, scroll: 9, tab: 'nope' })?.tabs).toEqual([]);
+	});
+
+	it('is written back in the new shape', () => {
+		const some = old({ file: null, tab: 'logs' });
+		const back = some ? parsePanels(serializePanels(new Map([['a', some]]))) : new Map<string, ChatPanel>();
+
+		expect(JSON.parse(serializePanels(back)).chats[0].tabs).toEqual([view('logs')]);
 	});
 });

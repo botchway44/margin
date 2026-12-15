@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Row 2 of the live browser's bar (one 44 px row under 1024 px): Back, Forward, Reload; the address box with the bookmark star inside it; then the ask button (the pick tool) and More (a vertical three-dots button; the sign-ins are a row in it). The two groups are `toolbar`s with one tab stop each, and the address box is a stop of its own. In a narrow panel Forward (and Reload, in the 44 px row)
+	 * The live browser's bar (the pages are tabs of the panel's own strip above it; this bar shows only while a page is on screen; one 44 px row under 1024 px): Back, Forward, Reload; the address box with the bookmark star inside it; then the ask button (the pick tool) and More (a vertical three-dots button; the sign-ins are a row in it). The two groups are `toolbar`s with one tab stop each, and the address box is a stop of its own. In a narrow panel Forward (and Reload, in the 44 px row)
 	 * move into More (`layout`). Every button has a name and a tip; touch widths get 44 px targets.
 	 */
 	import type { ChromeLayout } from '#lib/utils/browser-chrome-layout.ts';
@@ -11,7 +11,6 @@
 	import CursorIcon from 'phosphor-svelte/lib/CursorIcon';
 	import DotsThreeVerticalIcon from 'phosphor-svelte/lib/DotsThreeVerticalIcon';
 	import GlobeIcon from 'phosphor-svelte/lib/GlobeIcon';
-	import RowsIcon from 'phosphor-svelte/lib/RowsIcon';
 	import StarIcon from 'phosphor-svelte/lib/StarIcon';
 
 	interface Props {
@@ -23,12 +22,10 @@
 		/** a page is open (the star has something to save) */
 		hasPage: boolean;
 		bookmarked: boolean;
-		tabCount: number;
 		/** the ask toolbar is open (the arrow button is pressed) */
 		askOn: boolean;
 		askDisabled: boolean;
 		moreOpen: boolean;
-		tabsOpen: boolean;
 		onback: () => void;
 		onforward: () => void;
 		onreload: () => void;
@@ -36,11 +33,9 @@
 		onstar: () => void;
 		onask: () => void;
 		onmore: () => void;
-		ontabs: () => void;
 		askButton?: HTMLElement | null;
 		addressInput?: HTMLInputElement | null;
 		moreButton?: HTMLElement | null;
-		tabsButton?: HTMLElement | null;
 	}
 
 	let {
@@ -64,10 +59,6 @@
 		onreload,
 		onstar,
 		onsubmit,
-		ontabs,
-		tabCount,
-		tabsButton = $bindable(null),
-		tabsOpen
 	}: Props = $props();
 
 	const BTN = 'inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 size-8 max-lg:size-11';
@@ -83,10 +74,6 @@
 
 <div class="flex items-center gap-1 px-2 {layout.compact ? 'h-13 py-1' : 'h-9 py-0.5'}" data-testid="live-nav-row">
 	<div use:roving aria-label="Navigation" class="flex shrink-0 items-center gap-0.5" role="toolbar">
-		{#if layout.compact}
-			<button bind:this={tabsButton} aria-expanded={tabsOpen} aria-haspopup="menu" aria-label="Tabs, {tabCount} open" class="{BTN} w-auto min-w-11 gap-1 px-2 text-caption font-medium tabular-nums {tabsOpen ? 'bg-muted text-foreground' : ''}" data-roving data-testid="live-tabs-button" onclick={ontabs} title="Tabs" type="button"><RowsIcon aria-hidden="true" size={16} />{tabCount}</button>
-		{/if}
-
 		<button aria-label="Back" class={BTN} data-roving data-testid="live-back" disabled={!canBack} onclick={onback} title="Back" type="button"><ArrowLeftIcon size={16} /></button>
 
 		{#if !layout.forwardInMore}

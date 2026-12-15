@@ -4,7 +4,7 @@
 	import AskPictureView from '#lib/components/app/ask/AskPictureView.svelte';
 	import PdfViewer from '#lib/components/app/side-panel/PdfViewer.svelte';
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
-	import type { PanelDoc } from '#lib/stores/side-panel.svelte.ts';
+	import type { PanelDoc } from '#lib/stores/panel-doc.ts';
 	import { clampPdfDpi } from '#lib/utils/pdf-dpi.ts';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import { onMount } from 'svelte';

@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * The live browser's More menu: Bookmarks, Downloads, and whatever a narrow panel moved out of the bar (Forward, the sign-ins). It opens INSIDE the bar and pushes the page down,
+	 * The live browser's More menu: Bookmarks, Downloads, Hidden browser, and whatever a narrow panel moved out of the bar (Forward, the sign-ins). It opens INSIDE the bar and pushes the page down,
 	 * because the live page is a native view above everything in the chat page, so a floating menu would be hidden behind it. One question at a time: the first view is a short list; Bookmarks
 	 * opens its own list (with a way back), never both at once. Arrows walk the rows, Esc goes back, then closes (the button that opened it takes the focus back).
 	 */
@@ -17,6 +17,7 @@
 	import BookmarkSimpleIcon from 'phosphor-svelte/lib/BookmarkSimpleIcon';
 	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 	import DownloadSimpleIcon from 'phosphor-svelte/lib/DownloadSimpleIcon';
+	import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon';
 	import KeyIcon from 'phosphor-svelte/lib/KeyIcon';
 	import XIcon from 'phosphor-svelte/lib/XIcon';
 	import { onMount, tick } from 'svelte';
@@ -34,6 +35,8 @@
 		/** the chat whose downloads folder the Downloads row opens (none: the row is off) */
 		chatId: string | null;
 		onforward: () => void;
+		/** show the hidden browser (the one scheduled jobs use) in this tab's place */
+		onhidden: () => void;
 		onreload: () => void;
 		onopen: (url: string) => void;
 		onremove: (url: string) => void;
@@ -41,7 +44,7 @@
 		onclose: () => void;
 	}
 
-	let { bookmarks, canForward, chatId, layout, onclose, onforward, onopen, onreload, onremove, signedIn }: Props = $props();
+	let { bookmarks, canForward, chatId, layout, onclose, onforward, onhidden, onopen, onreload, onremove, signedIn }: Props = $props();
 	let view = $state<'root' | 'bookmarks'>('root');
 	let root = $state<HTMLElement>();
 
@@ -95,6 +98,8 @@
 		<button class={ROW} data-roving data-testid="live-more-bookmarks" onclick={() => show('bookmarks')} role="menuitem" type="button"><BookmarkSimpleIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />Bookmarks<CaretRightIcon aria-hidden="true" class="ml-auto shrink-0 text-muted-foreground" size={12} /></button>
 
 		<button class={ROW} data-roving data-testid="live-more-downloads" disabled={!chatId} onclick={choose(() => chatId && void goto(memoryLinks.files(chatId)))} role="menuitem" type="button"><DownloadSimpleIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />Downloads</button>
+
+		<button class={ROW} data-roving data-testid="live-more-hidden" onclick={choose(onhidden)} role="menuitem" title="The hidden browser is the one scheduled jobs use" type="button"><EyeSlashIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />Hidden browser</button>
 
 		<button class={ROW} data-roving data-testid="live-more-signins" onclick={choose(() => void goto(resolve(ROUTES.SIGNINS)))} role="menuitem" type="button"><KeyIcon aria-hidden="true" class="shrink-0 text-muted-foreground" size={16} />{signedInSitesLabel(signedIn)}</button>
 	{:else}
