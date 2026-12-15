@@ -17,7 +17,10 @@ export const TOOL_SEARCH_PHRASING_SELECT_PREFIX = 'select:';
 export const TOOL_CALL_GROUP_MIN_CALLS = 2;
 
 /** Status shown while a reply waits on the server and no finer status is known. */
-export const REPLY_STATUS_FALLBACK = 'Processing...';
+export const REPLY_STATUS_FALLBACK = 'Waiting for the model';
+
+/** A wait shorter than this shows no clock, so quick replies never flash a number. */
+export const REPLY_STATUS_CLOCK_DELAY_MS = 2000;
 
 /** Llama Chat's browser tools; llama-server's tools are phrased by Llama Harness. */
 export const TOOL_CALL_PHRASING: Readonly<Record<string, ToolCallPhrasing>> = {

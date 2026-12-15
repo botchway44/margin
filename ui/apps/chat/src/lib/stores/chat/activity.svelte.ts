@@ -40,6 +40,13 @@ export class ChatActivityStore {
 	private compacting = new SvelteMap<string, string>();
 
 	/**
+	 * When the conv's current model request left (ms since epoch). Set for
+	 * every request, plain or agentic; cleared when that request completes
+	 * and when the local pipe ends, so a wait never shows a stale clock.
+	 */
+	private requestStarts = new SvelteMap<string, number>();
+
+	/**
 	 * Apply a backend snapshot of running sessions (mount / visibilitychange).
 	 * Diffed so unchanged entries do not re-trigger reactivity.
 	 */
@@ -81,6 +88,7 @@ export class ChatActivityStore {
 	 * goes away right away instead of ghosting until the next snapshot.
 	 */
 	localEnded(convId: string): void {
+		this.requestStarts.delete(convId);
 		this.local.delete(convId);
 		this.remote.delete(convId);
 	}
@@ -88,6 +96,21 @@ export class ChatActivityStore {
 	/** A compaction summary started for the conv. */
 	markCompacting(convId: string, nodeId: string): void {
 		this.compacting.set(convId, nodeId);
+	}
+
+	/** A model request left for the conv now; a second call restarts the clock. */
+	markRequest(convId: string): void {
+		this.requestStarts.set(convId, Date.now());
+	}
+
+	/** The conv's model request finished (answer, tool call or error). */
+	requestDone(convId: string): void {
+		this.requestStarts.delete(convId);
+	}
+
+	/** When the conv's current model request left, or null when none waits. */
+	requestStartedAt(convId: string): number | null {
+		return this.requestStarts.get(convId) ?? null;
 	}
 
 	/** A local pipe (send, attach or resume-wait) started for the conv. */

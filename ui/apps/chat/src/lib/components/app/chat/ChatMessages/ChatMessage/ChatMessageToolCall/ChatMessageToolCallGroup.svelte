@@ -11,10 +11,13 @@
 		CollapsibleContentBlock,
 		ScrollCarousel
 	} from '#lib/components/app/index.ts';
+	import { REPLY_STATUS_CLOCK_DELAY_MS } from '#lib/constants/index.ts';
 	import { ScrollCarouselVariant } from '#lib/enums/index.ts';
+	import { useNow } from '#lib/hooks/use-now.svelte.ts';
 	import { settingsStore } from '#lib/stores/index.ts';
 	import type { AgenticSection } from '#lib/types/index.ts';
-	import { imageExtras, toolCallShownArg } from '#lib/utils/index.ts';
+	import { formatElapsedTime, imageExtras, toolCallShownArg } from '#lib/utils/index.ts';
+	import type { ReplyStatusKind } from '#lib/utils/index.ts';
 	import type { Snippet } from 'svelte';
 	import { fade } from 'svelte/transition';
 
@@ -32,6 +35,10 @@
 		 * "Loading weights" ), shown as the live title when this is the last row.
 		 */
 		status?: string | null;
+		/** What the status line waits on, for tests and styling hooks. */
+		statusKind?: ReplyStatusKind;
+		/** When the status wait began (ms since epoch); its clock replaces the loop clock while it shows. */
+		statusSince?: number | null;
 		onToggle?: () => void;
 		children: Snippet;
 	}
@@ -45,8 +52,16 @@
 		onToggle,
 		open,
 		sections,
-		status = null
+		status = null,
+		statusKind = 'waiting',
+		statusSince = null
 	}: Props = $props();
+
+	const now = useNow(() => Boolean(status) && statusSince !== null);
+
+	const statusWaitedMs = $derived(
+		status && statusSince !== null ? Math.max(0, now.current - statusSince) : 0
+	);
 
 	const activity = $derived(
 		status ||
@@ -66,13 +81,29 @@
 				<!-- collapsed, the summary steps back behind the answer; a live title keeps its shimmer -->
 				<span
 					class={['min-w-0 truncate', !open && !activity && 'font-normal text-muted-foreground']}
+					data-seconds={status ? Math.floor(statusWaitedMs / 1000) : undefined}
+					data-state={status ? statusKind : undefined}
+					data-testid={status ? 'reply-status' : undefined}
 					title={summary}>{summary}</span
 				>
+				{#if status}
+					<span class="sr-only" aria-live="polite" role="status">{status}</span>
+				{/if}
 			</span>
 		{/snippet}
 
 		{#snippet trailing()}
-			{#if elapsedStartedAt !== null}
+			{#if status}
+				{#if statusWaitedMs >= REPLY_STATUS_CLOCK_DELAY_MS}
+					<span
+						class="text-body-sm font-normal text-muted-foreground tabular-nums"
+						aria-hidden="true"
+						title="Time since this wait began"
+					>
+						{formatElapsedTime(statusWaitedMs)}
+					</span>
+				{/if}
+			{:else if elapsedStartedAt !== null}
 				<ToolCallElapsed endedAt={elapsedEndedAt} startedAt={elapsedStartedAt} />
 			{/if}
 		{/snippet}

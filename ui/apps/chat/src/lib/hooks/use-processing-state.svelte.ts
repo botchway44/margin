@@ -12,6 +12,7 @@ export interface UseProcessingStateReturn {
 	getTechnicalDetails(): string[];
 	getProcessingMessage(): string;
 	getPromptProgressText(): string | null;
+	getPromptProgressPercent(): number | null;
 	getLiveProcessingStats(): LiveProcessingStats | null;
 	getLiveGenerationStats(): LiveGenerationStats | null;
 	shouldShowDetails(): boolean;
@@ -244,6 +245,18 @@ export function useProcessingState(): UseProcessingStateReturn {
 	}
 
 	/**
+	 * Whole percent of the prompt the server has read, or null before it reports any
+	 */
+	function getPromptProgressPercent(): number | null {
+		if (!processingState?.promptProgress) return null;
+
+		const { cache, processed, total } = processingState.promptProgress;
+		const percent = Math.round(((processed - cache) / (total - cache)) * 100);
+
+		return Number.isFinite(percent) ? percent : null;
+	}
+
+	/**
 	 * Returns a short progress message with percent
 	 */
 	function getPromptProgressText(): string | null {
@@ -316,6 +329,7 @@ export function useProcessingState(): UseProcessingStateReturn {
 		getLiveProcessingStats,
 		getProcessingDetails,
 		getProcessingMessage,
+		getPromptProgressPercent,
 		getPromptProgressText,
 		getTechnicalDetails,
 		get processingState() {
