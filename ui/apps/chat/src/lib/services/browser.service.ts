@@ -4,6 +4,7 @@
  * in the desktop app). A failure comes back as a tool error the model can read, never as a crash.
  */
 import { addPdfTextCopies } from './browser-pdf-text.service';
+import { findUploadFile } from './browser-upload.service';
 import { STORE_URL } from './remote-db';
 import { logEvent } from './runlog';
 import { describeError } from './store-error';
@@ -94,7 +95,7 @@ export async function executeBrowserTool(
 			const shown = visibleTabs(app.tabs ?? [], setting);
 			const rows = [
 				...(bg.tabs ?? []).map((t) => `${tabName('background', t.tab)}: ${t.title ? `"${t.title}" ` : ''}${t.url}`),
-				...shown.tabs.map((t) => `${tabName('app', t.tab)}: ${t.title ? `"${t.title}" ` : ''}${t.url}`)
+				...shown.tabs.map((t) => `${tabName('app', t.tab)}${(app as { active?: number }).active === t.tab ? ' (shown)' : ''}: ${t.title ? `"${t.title}" ` : ''}${t.url}`)
 			];
 			const taken = (app as { paused?: boolean }).paused ? 'The person has taken over the app browser: wait for them to hand it back.\n' : '';
 			const note = setting === 'allow' ? '' : `\nThe person's signed-in browser is not listed: it needs their approval (${SIGNED_IN_SETTING_PLACE}). To use one of their pages, call browser_open with where="app" and they will be asked.`;
@@ -104,6 +105,18 @@ export async function executeBrowserTool(
 
 		const where = built.where as BrowserWhere;
 		// the app browser is told which chat is asking: a download from a page this chat drives is saved in this chat's folder, and told in this result (browser/downloads.js)
+		let uploaded: string | undefined;
+
+		// the store decides which file may leave; the desktop attaches exactly that one (an upload is the app browser's only: toRequest refuses a background tab)
+		if (toolName === 'browser_upload') {
+			const found = await findUploadFile(conversationId, String(built.request.file ?? ''), signal);
+
+			if ('refused' in found) return { content: `Browser error: ${found.refused}`, isError: true };
+
+			built.request.resolved = { ino: found.file.ino, path: found.file.path, size: found.file.size };
+			uploaded = found.file.name;
+		}
+
 		const asked = { ...built.request, ...(approvedHost === undefined ? {} : { expectHost: approvedHost }), ...(conversationId ? { chat: conversationId, report: true } : {}) };
 		const reply = where === 'app' ? await runApp(asked, signal) : await runBackground(built.request, signal);
 
@@ -112,7 +125,7 @@ export async function executeBrowserTool(
 
 		if (!reply.ok) return { content: `Browser error: ${reply.error ?? 'unknown'}${reply.downloads?.length ? `\n${downloadBlock(reply.downloads)}` : ''}`, isError: true };
 
-		return { content: formatBrowserReply(toolName, reply, where), isError: false };
+		return { content: formatBrowserReply(toolName, uploaded ? { ...reply, name: uploaded } : reply, where), isError: false };
 	} catch (error) {
 		if (error instanceof DOMException && error.name === 'AbortError') throw error;
 

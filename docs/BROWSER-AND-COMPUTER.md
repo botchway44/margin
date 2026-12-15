@@ -24,10 +24,31 @@ Where in the code: `ui/apps/chat/src/lib/utils/browser-tool.ts` (`where`), `stor
 
 ## How the two browsers work
 
-- They share the tools `browser_open/snapshot/screenshot/click/type/select/press/scroll/back/eval/tabs/close`.
+- They share the tools `browser_open/snapshot/screenshot/click/type/select/press/scroll/back/forward/reload/go/wait/find/hover/eval/tabs/close`. Two more are for the app browser only: `browser_show` (bring a tab to the front of the side panel) and `browser_upload` (attach a file of the chat's work folder to a file box).
 - A tab is named like `bg-1` or `app-2`.
 - A snapshot lists everything clickable with a number. The model works from numbers, not from guessed pixels.
 - Pages are text from strangers. Every result is marked as data, never as instructions.
+
+## What the model can do in the app browser (C-389)
+
+Plan: [browser-full-control](plans/browser-full-control.md). Every call below is a tab action in `TAB_ACTIONS` (`desktop/browser/controller.js`), so it runs only after the person-has-taken-over check and the approved-site check (`desktop/browser/host-guard.js`). The side panel's own `go`, `nav` and `show-tab` actions are not reachable by the model: they run before those checks.
+
+| Tool | Level | What it does |
+|---|---|---|
+| `browser_show` | reading | puts an `app-N` tab in front in the side panel (never a `bg-N` tab, never a scheduled job's hidden tab) |
+| `browser_go` | opening | loads an address in a tab you have; judged like opening that address, and a redirect to another site closes the tab, as `browser_open` does |
+| `browser_forward`, `browser_reload`, `browser_hover` | acting | forward, reload, move the pointer onto an element |
+| `browser_click` | acting | also `double`, `button="right"` (the page's own menu; the system menu is kept down) and a point `x`,`y` on a screenshot |
+| `browser_press` | acting | a key or a combination such as `Control+A`, `Meta+Shift+T`. Copy, cut, paste, quit and close-window are refused (`parseKey` in `desktop/browser/control.js`, and the same rule in `headless_daemon.py`) |
+| `browser_scroll` | acting | by `amount`, `to` top or bottom, or to an element; the answer gives the new position |
+| `browser_wait` | reading | for the load, some text or an element, at most 15 seconds, and it stops at once if the person takes over |
+| `browser_find` | reading | words on the page (past the first 80 elements of a snapshot): matches come back as numbered refs and the first is scrolled into view. The reply is page text, so it is fenced as untrusted |
+| `browser_upload` | its own level | see below |
+
+- **Dialogs.** While one of these calls runs, the page's alert, confirm, prompt and leave-this-page dialogs are answered through the debugger (`Page.javascriptDialogOpening`): dismissed by default, accepted when the call says `dialog="accept"`. The model is told what the dialog said, fenced as page text. The debugger is held only for the length of the call, so the person's own dialogs are never touched. The background browser answers its dialogs the same way (`page.on("dialog")`).
+- **Pop-ups.** A link that wants a new window still opens a tab behind the one in front (never while paused, never from a hidden tab, at most one a second). The answer to the call that caused it now names the tab, for example `app-7`, so the model can read it or show it.
+- **Upload.** The chat store decides which file may leave (`store/src/chatstore/browser_upload.py`, `POST /api/chats/<chat>/browser-upload`): a plain file inside the chat's work folder, never through a link, never hidden, `cache` or `browser-downloads`, never the chat's own record, at most 25 MB. That fence is always on. The desktop checks the file is still the same one (path, inode, size) just before it attaches it through the debugger (`DOM.setFileInputFiles`); the page's own file picker never opens. The background browser cannot see the work folder, so an upload is for an `app-N` tab only.
+- **Scheduled jobs** keep their older tool set: the new tools are chat-only (jobs cannot ask the person).
 
 ## The divider picture (`freezeFrame`)
 
