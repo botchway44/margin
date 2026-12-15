@@ -1,12 +1,13 @@
 // C-90 step 4, in the real app: screens A (the suggestion), B (the list), "not enough space" and "unsupported" at 1440, 1024, 768 and 390,
 // light and dark, on a temp HOME whose PATH holds python3, uv, brew and llama-server that LOG and exit 99: none may be called.
 // Asserts STATE and geometry (no horizontal overflow, tap targets >= 44 px, one decision per screen), not page text alone.
-// Throwaway: ports 18133/18134, temp HOME and data folder, a fake run.sh that serves a fake idle store. Never touches 8123/8124 or ~/.margin.
+// Throwaway: two free ports picked at start (it never kills a process it did not start), temp HOME and data folder, a fake run.sh that serves a fake idle store. Never touches 8123/8124 or ~/.margin.
 // Screenshots (1440 and 390, light and dark) go to $SHOTS (default: a temp folder, printed at the end).
 import { electron } from './helpers/launch.mjs';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
+import net from 'node:net';
 import path from 'node:path';
 
 const dir = path.resolve(import.meta.dirname, '..');
@@ -18,6 +19,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 40000) => { for (let t = 0; t < ms; t += 300) { if (await fn()) return true; await sleep(300); } return false; };
 const pidOn = (port) => { try { return Number(execFileSync('lsof', ['-nP', '-t', `-iTCP:${port}`, '-sTCP:LISTEN']).toString().split('\n')[0]); } catch { return 0; } };
 const killPort = (port) => { const pid = pidOn(port); if (pid) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } };
+/** A port nothing listens on right now (the OS hands out an unused one). */
+const freePort = () => new Promise((resolve, reject) => {
+	const probe = net.createServer();
+	probe.once('error', reject);
+	probe.listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); });
+});
+const UI_PORT = await freePort();
+const STORE_PORT = await freePort();
 const GB = 1024 ** 3;
 const WIDTHS = [[1440, 900], [1024, 768], [768, 1024], [390, 844]];
 fs.mkdirSync(shots, { recursive: true });
@@ -29,7 +38,7 @@ for (const name of ['python3', 'uv', 'brew', 'llama-server']) fs.writeFileSync(p
 const server = path.join(tmp, 'fake-store.py');
 fs.writeFileSync(server, `import json, sys\nfrom http.server import BaseHTTPRequestHandler, HTTPServer\nIDLE = {"state":"idle","id":"","doneBytes":0,"totalBytes":0,"bytesPerSecond":0,"secondsLeft":None,"message":"","path":None,"summary":None,"active":""}\nclass H(BaseHTTPRequestHandler):\n    def do_GET(self):\n        body = json.dumps(IDLE if self.path == '/api/downloads/status' else {"ok": True, "path": None, "recent": []}).encode()\n        self.send_response(200); self.send_header('content-type','application/json'); self.send_header('content-length', str(len(body))); self.end_headers(); self.wfile.write(body)\n    def log_message(self, *a): pass\nHTTPServer(('127.0.0.1', int(sys.argv[1])), H).serve_forever()\n`);
 const fake = path.join(tmp, 'run.sh');
-fs.writeFileSync(fake, `#!/bin/bash\ncase "$ONLY" in store) exec /usr/bin/python3 ${JSON.stringify(server)} 18134;; *) exit 1;; esac\n`, { mode: 0o755 });
+fs.writeFileSync(fake, `#!/bin/bash\ncase "$ONLY" in store) exec /usr/bin/python3 ${JSON.stringify(server)} ${STORE_PORT};; *) exit 1;; esac\n`, { mode: 0o755 });
 
 /** Launch the real app on a Mac described by `probe`, run `fn(page, app)`, and close everything. */
 async function onMac(name, probe, fn) {
@@ -40,7 +49,7 @@ async function onMac(name, probe, fn) {
 		app = await electron.launch({
 			args: [dir],
 			env: {
-				...process.env, HOME: home, PATH: `${bin}:/usr/bin:/bin`, LLAMA_UI_URL: 'http://127.0.0.1:18133', LLAMA_STORE_URL: 'http://127.0.0.1:18134', LLAMA_RUN_SH: fake,
+				...process.env, HOME: home, PATH: `${bin}:/usr/bin:/bin`, LLAMA_UI_URL: `http://127.0.0.1:${UI_PORT}`, LLAMA_STORE_URL: `http://127.0.0.1:${STORE_PORT}`, LLAMA_RUN_SH: fake,
 				MARGIN_DATA_DIR: path.join(tmp, `data-${name}`), MARGIN_TEST: '1', MARGIN_PROBE: JSON.stringify({ ...probe, chip: 'Apple M2' })
 			}
 		});
@@ -49,7 +58,7 @@ async function onMac(name, probe, fn) {
 		await fn(page, app);
 	} finally {
 		if (app) await app.close().catch(() => {});
-		for (const p of [18133, 18134]) killPort(p);
+		for (const p of [UI_PORT, STORE_PORT]) killPort(p); // only the ports this run picked, so only what this run started
 	}
 }
 
@@ -84,7 +93,7 @@ async function geometry(page, label, [w, h]) {
 }
 
 try {
-	check('ports 18133/18134 are free before the test', !pidOn(18133) && !pidOn(18134));
+	check('the two ports this run picked are free before the test', !pidOn(UI_PORT) && !pidOn(STORE_PORT));
 
 	// ---- a 24 GB Mac with 212 GB free: screens 0, A, B ----
 	await onMac('a', { ramBytes: 24 * GB, freeDiskBytes: 212e9, arch: 'arm64' }, async (page, app) => {
@@ -197,9 +206,9 @@ try {
 	const logged = fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim() : '';
 	check('python3, uv, brew and llama-server were never called', logged === '');
 } finally {
-	for (const p of [18133, 18134]) killPort(p);
+	for (const p of [UI_PORT, STORE_PORT]) killPort(p); // only the ports this run picked, so only what this run started
+	fs.rmSync(tmp, { recursive: true, force: true }); // the temp HOME, data folders, shims and fake store this run made, even when a check threw
 }
-fs.rmSync(tmp, { recursive: true, force: true }); // the temp HOME, data folders, shims and fake store this run made
 check('the temp folders this run made are gone', !fs.existsSync(tmp));
 const failed = results.filter((r) => !r).length;
 console.log(`\n${results.length - failed}/${results.length} passed; screenshots in ${shots}`);

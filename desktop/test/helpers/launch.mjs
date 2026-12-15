@@ -13,6 +13,8 @@ import path from 'node:path';
 import { assertThrowaway } from './guard.mjs';
 
 const dir = path.resolve(import.meta.dirname, '../..');
+const PROFILE_PREFIX = 'desktop-profile-';
+const DATA_PREFIX = 'margin-data-';
 const EXE = path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron');
 
 /** Specs that need a window on a real display, and why. Empty when every spec can run off screen. */
@@ -22,24 +24,63 @@ export const VISIBLE_SPECS = {};
 export const QUIET_ENV = { MARGIN_TEST_OFFSCREEN: '1' };
 
 /** The app's arguments for a throwaway run: a profile of its own, and the mock keychain (without it every spec shows macOS's "Keychain Not Found" dialog). */
-export function launchArgs(args, profileDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'))) {
+export function launchArgs(args, profileDir = () => fs.mkdtempSync(path.join(os.tmpdir(), PROFILE_PREFIX))) {
 	const withProfile = args.some((a) => a.startsWith('--user-data-dir=')) ? args : [...args, `--user-data-dir=${profileDir()}`];
 
 	return withProfile.includes('--use-mock-keychain') ? withProfile : [...withProfile, '--use-mock-keychain'];
+}
+
+/**
+ * Remove a temp folder this module made itself. It refuses anything that is not a direct child of the OS temp folder whose
+ * name starts with the prefix this module gave it, so a path from outside (a spec's own profile, a real data folder) is never touched.
+ */
+export function removeOwnTempDir(folder, prefix) {
+	const tmp = fs.realpathSync(os.tmpdir());
+	let real;
+
+	try {
+		real = fs.realpathSync(folder);
+	} catch {
+		return; // already gone
+	}
+
+	if (path.dirname(real) !== tmp || !path.basename(real).startsWith(prefix)) return;
+	fs.rmSync(real, { recursive: true, force: true });
 }
 
 export const electron = {
 	/** Same options as playwright's electron.launch; fills in what a throwaway run needs. */
 	async launch(options = {}) {
 		const args = options.args ?? [dir];
-		const withProfile = launchArgs(args);
+		const made = []; // the temp folders this launch made itself: removed when the app closes (a spec's own folders are the spec's to remove)
+		const withProfile = launchArgs(args, () => {
+			const profile = fs.mkdtempSync(path.join(os.tmpdir(), PROFILE_PREFIX));
+
+			made.push([profile, PROFILE_PREFIX]);
+
+			return profile;
+		});
 		const env = { ...process.env, ...(options.env ?? {}), ...(options.visible || process.env.MARGIN_TEST_VISIBLE ? {} : QUIET_ENV) };
 
-		if (!env.MARGIN_DATA_DIR) env.MARGIN_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'margin-data-'));
-		assertThrowaway({ env, args: withProfile });
-		const { visible, ...rest } = options;
+		if (!env.MARGIN_DATA_DIR) {
+			env.MARGIN_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), DATA_PREFIX));
+			made.push([env.MARGIN_DATA_DIR, DATA_PREFIX]);
+		}
 
-		return _electron.launch({ executablePath: EXE, ...rest, args: withProfile, env });
+		const cleanUp = () => made.forEach(([folder, prefix]) => removeOwnTempDir(folder, prefix));
+
+		try {
+			assertThrowaway({ env, args: withProfile });
+			const { visible, ...rest } = options;
+			const app = await _electron.launch({ executablePath: EXE, ...rest, args: withProfile, env });
+
+			app.on('close', cleanUp);
+
+			return app;
+		} catch (error) {
+			cleanUp();
+			throw error;
+		}
 	}
 };
 
