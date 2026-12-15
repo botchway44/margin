@@ -33,7 +33,8 @@ try {
 		globalThis.__flick = log;
 		globalThis.__flickTimer = setInterval(() => {
 			const top = main.contentView.children[main.contentView.children.length - 1];
-			if (top && /^(about:blank)?$/.test(top.webContents.getURL())) log.blank += 1; // an empty page on top of the one you were reading
+			// an empty PAGE on top of the one you were reading. The agent's pointer is a small (56px), transparent view above the page that is empty for a moment while it first loads: not a page.
+			if (top && /^(about:blank)?$/.test(top.webContents.getURL()) && top.getBounds().width > 100) log.blank += 1;
 			const v = main.contentView.children.find((c) => /example\.com/.test(c.webContents.getURL()));
 			log.samples += 1;
 			if (!v) return void (log.missing += 1);
