@@ -315,15 +315,25 @@ class SidePanelStore {
 		this.openTab(viewItem('files'));
 	}
 
-	/** A browser page: the last one, or a new one when there is none (the desktop app makes it; without the desktop app the hidden browser's pictures stand in). */
-	private showBrowser() {
+	/**
+	 * A browser page: the last one. With none in the strip the desktop app is asked (the page the agent just opened shows up in its list); `make` says a blank page is made when it still has
+	 * none (the shortcut), which a page that was just opened by the agent must never do. Without the desktop app the hidden browser's pictures stand in.
+	 */
+	private showBrowser(make: boolean) {
 		const last = this.strip.items.filter((i) => i.kind === 'browser').at(-1);
 
 		if (last) this.apply(openItem(this.strip, last));
 		else if (typeof window !== 'undefined' && window.desktop?.browser) {
 			this.wantBrowser = true;
-			void panelBrowser.ensure();
+			void (make ? panelBrowser.ensure() : panelBrowser.refresh());
 		} else this.apply(openItem(this.strip, { id: 'pending-peek', kind: 'browser', tab: null }));
+	}
+
+	/** Option+Cmd+2: the last browser tab, or a new one when there is none. */
+	browserTab() {
+		this.wantPage = null;
+		this.isOpen = true;
+		this.showBrowser(true);
 	}
 
 	/** The +'s Browser tab: a new blank page, shown when the desktop app has made it. */
@@ -333,7 +343,7 @@ class SidePanelStore {
 		if (typeof window !== 'undefined' && window.desktop?.browser) {
 			this.wantBrowser = true;
 			void panelBrowser.open();
-		} else this.showBrowser();
+		} else this.showBrowser(false);
 	}
 
 	/**
@@ -354,7 +364,7 @@ class SidePanelStore {
 			const saved = this.panels.get(key) ?? cleanPanel();
 
 			this.chat = key;
-			// the desktop app's pages are asked for in step with this chat, never the one before it (an answer for the other chat would wipe this strip's places)
+			// the desktop app's pages are read in step with this chat (its reply says which chat it is for), never the one before it
 			panelBrowser.reset(key === NEW_CHAT_DRAFT_KEY ? null : key);
 			// a run chat's Runs tab is set by setRun, which comes next; a chat's own tab is never "runs"
 			this.runRef = null;
@@ -391,6 +401,7 @@ class SidePanelStore {
 
 			if (this.chat === NEW_CHAT_DRAFT_KEY) {
 				this.chat = id;
+				panelBrowser.rename(id);
 
 				if (this.doc) this.doc = { ...this.doc, chat: id };
 
@@ -438,7 +449,7 @@ class SidePanelStore {
 		this.wantPage = null;
 		this.isOpen = true;
 
-		if (tab === 'browser') this.showBrowser();
+		if (tab === 'browser') this.showBrowser(false);
 		else this.apply(openItem(this.strip, tab === 'files' && file ? fileItem(file) : viewItem(tab)));
 	}
 

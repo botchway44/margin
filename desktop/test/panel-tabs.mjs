@@ -251,7 +251,6 @@ try {
 		await go(`#/chat/${b}`);
 		check(`${label}: another chat is clean: no panel, no tab`, (await panel().count()) === 0);
 		await go(`#/chat/${a}`);
-		if (process.env.PANELTABS_DEBUG) for (let n = 0; n < 12; n++) { console.log('debug', n, await strip().getAttribute('data-tabs').catch(() => 'no strip'), JSON.stringify((await desk('tabs')).tabs.map((t) => t.tab)), JSON.stringify((await records())[a]?.tabs?.map((t) => t.kind))); await page.waitForTimeout(250); }
 		await page.waitForTimeout(1500);
 		check(`${label}: back in the first chat the strip is as it was (${(await openTabs(page)).join(',')})`, (await openTabs(page)).join() === 'browser,files,file,context' && (await activeTab(page)) === 'browser');
 		await go(`#/chat/${a}`, true);
@@ -286,7 +285,8 @@ try {
 				await page.getByTestId('side-tabs-button').click();
 				await page.getByTestId('side-tabs-menu').waitFor({ timeout: 5000 });
 				await page.getByTestId('side-tabs-menu').getByRole('button', { name: /^Close / }).first().click();
-				if (await page.getByTestId('side-tabs-menu').count()) await page.keyboard.press('Escape');
+				// the list stays open after an x (the pointer path): its own button closes it, or it closed itself with the last tab
+				if (await page.getByTestId('side-tabs-menu').count()) await page.getByTestId('side-tabs-button').click();
 				await page.waitForTimeout(500);
 			}
 		}

@@ -29,7 +29,6 @@ class PanelBrowser {
 	private generation = 0;
 	/** told after every list read, for the strip to match its tabs to */
 	private listeners = new Set<(tabs: BrowserPage[], active: number | null) => void>();
-	private needOpen = false;
 
 	get current(): BrowserPage | undefined {
 		return this.tabs.find((t) => t.tab === this.active);
@@ -41,9 +40,8 @@ class PanelBrowser {
 
 	/** The browser was asked for with none open: the desktop app's list is read first (the agent may have opened one), and a blank page is made only when there is still none. */
 	async ensure(): Promise<void> {
-		await this.refresh();
-
-		if (this.tabs.length === 0) await this.open();
+		// a list that could not be read (or was for another chat) says nothing: no blank page is made on a guess
+		if ((await this.refresh()) && this.tabs.length === 0) await this.open();
 	}
 
 	go(url: string) {
@@ -70,30 +68,23 @@ class PanelBrowser {
 		return reply;
 	}
 
-	async refresh(): Promise<void> {
+	/** Reads the desktop app's list. True when it was taken (false: it failed, or was for another chat, or was overtaken by something the person did). */
+	async refresh(): Promise<boolean> {
 		const asked = this.generation;
-
-		if (this.needOpen) {
-			this.needOpen = false;
-			await browserCall('openChat', { chat: this.chat });
-		}
-
-		// asked again after the wait: the person may have gone to another chat meanwhile
-		if (asked !== this.generation) return;
-
 		const reply = await browserCall('tabs');
 
 		// the person changed something, or went to another chat, after this was asked: its answer is old
-		if (asked !== this.generation) return;
+		if (asked !== this.generation) return false;
 
 		if (reply.ok !== true) {
 			this.error = String(reply.error ?? '');
 
-			return;
+			return false;
 		}
 
-		// the desktop app says which chat the list is for: one read while the chat was changing is not this chat's (an older desktop app does not say: it is trusted)
-		if ('chat' in reply && (reply.chat ?? null) !== this.chat) return;
+		// the desktop app says which chat the list is for: one read while a chat was changing is not this chat's (an older desktop app does not say: it is trusted)
+		// (a page that is no chat, the new-chat page or Home, takes the list of whatever chat the desktop app has open, as it always did)
+		if ('chat' in reply && this.chat !== null && reply.chat !== this.chat) return false;
 
 		this.error = '';
 		this.tabs = Array.isArray(reply.tabs) ? reply.tabs.flatMap((t) => (typeof t === 'object' && t !== null && 'tab' in t ? [{ tab: Number(t.tab), title: 'title' in t ? String(t.title) : '', url: 'url' in t ? String(t.url) : '' }] : [])) : [];
@@ -103,6 +94,13 @@ class PanelBrowser {
 		this.loaded = true;
 
 		for (const fn of this.listeners) fn(this.tabs, this.active);
+
+		return true;
+	}
+
+	/** The draft chat's first message made a chat: the desktop app moved the pages to it, and this follows (nothing is cleared). */
+	rename(chat: string) {
+		this.chat = chat;
 	}
 
 	/** The chat on screen changed: what was read for the old one is not this one's. */
@@ -110,8 +108,6 @@ class PanelBrowser {
 		if (chat === this.chat) return;
 
 		this.chat = chat;
-		// the desktop app answers for the chat it has open: it is told which one this is before the first list is asked for (the page tells it too, a moment later)
-		this.needOpen = true;
 		this.generation++;
 		this.tabs = [];
 		this.active = null;

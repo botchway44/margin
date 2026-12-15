@@ -209,4 +209,28 @@ describe('the side panel is per chat', () => {
 		expect(run).toHaveBeenLastCalledWith('forgetChat', { chat: 'made' });
 		expect(run).toHaveBeenCalledTimes(2);
 	});
+
+	it('show(browser) never makes a page (the agent just opened one), the Option+Cmd+2 key makes one only when the desktop app has none', async () => {
+		const seen: string[] = [];
+		const run = vi.fn((action: string) => {
+			seen.push(action);
+
+			return Promise.resolve(action === 'tabs' ? { active: null, chat: 'A', ok: true, tabs: [] } : { ok: true });
+		});
+
+		vi.stubGlobal('window', { innerWidth: 1440, addEventListener: () => undefined, desktop: { browser: { run } } });
+		const panel = await fresh();
+
+		panel.showingChat('A');
+		panel.show('browser');
+		await new Promise((r) => setTimeout(r, 20));
+
+		expect(seen).not.toContain('open');
+
+		panel.browserTab();
+		await new Promise((r) => setTimeout(r, 20));
+
+		expect(seen.filter((a) => a === 'open')).toHaveLength(1);
+	});
 });
+

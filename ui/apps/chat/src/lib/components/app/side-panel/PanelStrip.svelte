@@ -5,6 +5,7 @@
 	 * move between them, Delete closes the one in hand; the x on a tab is for the pointer. Under 1024 px the tabs fold into one button with their count, and the list opens under the row.
 	 * The menus open under this row (PanelMenuList, PanelTabsList), inside the panel.
 	 */
+	import CountBadge from '#lib/components/app/badges/CountBadge.svelte';
 	import { shortcutText } from '#lib/constants/shortcut-registry.ts';
 	import { panelBrowser } from '#lib/stores/panel-browser.svelte.ts';
 	import { panelMenu, type PanelMenuName } from '#lib/stores/panel-menu.svelte.ts';
@@ -31,6 +32,11 @@
 	};
 	const active = $derived(sidePanel.active);
 
+	// the list of tabs belongs to the narrow strip: it closes when the window grows to the row of tabs
+	$effect(() => {
+		if (!narrow.current && panelMenu.open === 'tabs') panelMenu.set(null);
+	});
+
 	// the active tab is always in view
 	$effect(() => {
 		void sidePanel.activeId;
@@ -49,7 +55,7 @@
 <div class="flex h-10 shrink-0 items-center gap-1 border-b border-border px-2 max-lg:h-13" data-active={active ? tabSlug(active) : ''} data-count={sidePanel.items.length} data-tabs={sidePanel.items.map(tabSlug).join(' ')} data-testid="side-strip">
 	{#if narrow.current}
 		<button aria-expanded={panelMenu.open === 'tabs'} aria-haspopup="menu" aria-label="Tabs, {sidePanel.items.length} open" class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-body-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring {pressed('tabs')}" data-testid="side-tabs-button" disabled={sidePanel.items.length === 0} onclick={() => panelMenu.toggle('tabs')} type="button">
-			<RowsIcon aria-hidden="true" class="shrink-0" size={16} /><span class="min-w-0 flex-1 truncate">{active ? label(active.id) : 'No tabs open'}</span><span class="shrink-0 text-caption tabular-nums text-muted-foreground">{sidePanel.items.length}</span>
+			<RowsIcon aria-hidden="true" class="shrink-0" size={16} /><span class="min-w-0 flex-1 truncate">{active ? label(active.id) : 'No tabs open'}</span><CountBadge count={sidePanel.items.length} tone="quiet" />
 		</button>
 	{:else}
 		<div bind:this={strip} use:roving aria-label="Panel tabs" class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-testid="side-tabs" role="tablist">
@@ -57,10 +63,10 @@
 				{@const Icon = tabIcon(item, sidePanel.doc)}
 				{@const name = tabLabel(item, panelBrowser.tabs, sidePanel.doc)}
 
-				<span class="flex h-8 min-w-18 shrink basis-40 items-center rounded-md text-body-sm {item.id === sidePanel.activeId ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60'}" data-active={item.id === sidePanel.activeId} role="presentation">
+				<span class="flex h-8 min-w-24 shrink basis-40 items-center rounded-md text-body-sm {item.id === sidePanel.activeId ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60'}" data-active={item.id === sidePanel.activeId} role="presentation">
 					<button aria-selected={item.id === sidePanel.activeId} class="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md pr-1 pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" data-kind={item.kind} data-roving data-testid="side-tab-{tabSlug(item)}" onclick={() => sidePanel.selectTab(item.id)} onkeydown={(event) => keydown(event, item.id)} role="tab" title={name} type="button"><Icon aria-hidden="true" class="shrink-0" size={14} /><span class="min-w-0 truncate">{name}</span></button>
 
-					<button aria-label="Close {name}" class="grid size-8 shrink-0 place-items-center rounded-md hover:text-foreground" data-testid="side-tab-close" onclick={() => sidePanel.closeTab(item.id)} tabindex="-1" type="button"><XIcon size={12} /></button>
+					<button aria-label="Close {name}" class="grid size-6 shrink-0 place-items-center rounded-md hover:text-foreground" data-testid="side-tab-close" onclick={() => sidePanel.closeTab(item.id)} tabindex="-1" type="button"><XIcon size={12} /></button>
 				</span>
 			{/each}
 		</div>

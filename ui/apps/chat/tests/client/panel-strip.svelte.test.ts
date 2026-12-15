@@ -200,4 +200,15 @@ describe('the strip', () => {
 		await until(() => byId('side-tabs-menu') === null);
 		expect(sidePanel.activeId).toBe('view:tasks');
 	});
+
+	it('under 1024 px closing the last tab from the list closes the list too (no empty box under the strip)', async () => {
+		await page.viewport(800, 900);
+		sidePanel.show('tasks');
+		await open();
+		byId('side-tabs-button')!.click();
+		await until(() => byId('side-tabs-menu') !== null);
+		byId('side-tabs-menu')!.querySelector<HTMLElement>('[aria-label^="Close "]')!.click();
+		await until(() => byId('side-tabs-menu') === null);
+		expect(byId('panel-empty')).not.toBeNull();
+	});
 });

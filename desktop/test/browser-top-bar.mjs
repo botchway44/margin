@@ -10,6 +10,7 @@
 //   - in a narrow panel Forward (and Reload in the 44 px row) move into More; the sign-ins are a row of More at every width, and the address box keeps its room.
 // Run: node desktop/test/browser-top-bar.mjs   (TOPBAR_ONLY=1440 limits the widths; TOPBAR_SHOTS=dir keeps screenshots)
 import { electron } from './helpers/launch.mjs';
+import { openTabs } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { inApp, setViewport } from './helpers/window.mjs';
 import crypto from 'node:crypto';
@@ -160,7 +161,7 @@ try {
 
 		heights.push(`${width}: ${one.height}`);
 		check(`${width}: the bar is ${want} px tall with one tab (${one.height})`, Math.abs(one.height - want) < 0.6);
-		check(`${width}: one row (${wide ? '36 px' : '44 px buttons'}), and no tabs row of its own: the page is a tab of the panel strip`, (await page.evaluate((w) => { const n = document.querySelector('[data-testid="live-nav-row"]')?.getBoundingClientRect(); return Boolean(n) && Math.round(n.height) === (w ? 36 : 52) && !document.querySelector('[data-testid="live-tabs-row"], [data-testid="live-tabs-button"], [data-testid="live-tabs"]'); }, wide)) && (await page.locator('[data-testid^=side-tab-][data-kind=browser]').count()) === 1);
+		check(`${width}: one row (${wide ? '36 px' : '44 px buttons'}), and no tabs row of its own: the page is a tab of the panel strip`, (await page.evaluate((w) => { const n = document.querySelector('[data-testid="live-nav-row"]')?.getBoundingClientRect(); return Boolean(n) && Math.round(n.height) === (w ? 36 : 52) && !document.querySelector('[data-testid="live-tabs-row"], [data-testid="live-tabs-button"], [data-testid="live-tabs"]'); }, wide)) && (await openTabs(page)).filter((t) => t === 'browser').length === 1);
 		const text = await panel.getByTestId('live-chrome').innerText();
 
 		check(`${width}: no Ask row, no "Signed-in sites" text`, (await page.getByTestId('live-actions').count()) === 0 && !/Signed-in sites/.test(text) && !/(^|\s)Ask(\s|$)/.test(text));

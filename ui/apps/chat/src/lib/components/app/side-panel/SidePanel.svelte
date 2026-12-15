@@ -40,9 +40,9 @@
 		return panelBrowser.watch();
 	});
 
-	// a menu does not outlive the panel or the tab it was for
+	// a menu does not outlive the panel, and the tab list does not outlive the last tab
 	$effect(() => {
-		if (!sidePanel.isOpen) panelMenu.set(null);
+		if (!sidePanel.isOpen || (panelMenu.open === 'tabs' && sidePanel.items.length === 0)) panelMenu.set(null);
 	});
 
 	/** Esc, or the opener again: the menu closes and its button takes the focus back */

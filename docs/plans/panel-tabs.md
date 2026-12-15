@@ -1,4 +1,4 @@
-# The side panel as one tab strip (plan, nothing built)
+# The side panel as one tab strip (slice 1 built: C-401, PR #824; the Board kind arrives with the whiteboard)
 
 Owner, 2026-12-15: "where the browser tab is, you can let it open a board, or a file or etc.." and "like this at the top here. If we open a new tab it goes there, new board continues, so when you press plus it asks, under a dropdown menu, whether it is a board, tab, etc." Then, circling the last button of the top row: "the files context etc.. will sit inside this button I have given you". Paths: `UI/` = `ui/apps/chat/src/lib/`.
 
@@ -39,6 +39,7 @@ Owner, 2026-12-15: "where the browser tab is, you can let it open a board, or a 
   | File... | opens (or selects) the Files view tab; picking a row there opens that file as its own tab | Option+Cmd+1 |
 
   The Board row comes with the board kind (slice 2). Until then the menu has two rows, and no row is ever a stub.
+- **Built as:** the + menu is Browser tab and File... (no Board row until the board exists, `BOARD_READY` in `stores/panel-tabs.ts`); the views menu is Option+Cmd+0; the desktop app's `tabs` reply now also says which chat the list is for (`chat`), so a list read while the chat was changing is never taken for the new chat's. Option+Cmd+B is not bound yet (it comes with the Board row).
 - **Shortcuts, checked against `UI/constants/shortcut-registry.ts` and `desktop/main.js`:**
   - The suggested Shift+Cmd+B is taken by "Show Agent Browser" (`main.js:201`), and Shift+Cmd+F by "Focus the message box". So both stay in the side panel's Option+Cmd family.
   - Option+Cmd+T, Option+Cmd+B and Option+Cmd+0 (the views menu) are free in both places. Option+Cmd+1 is the existing Files key.

@@ -252,7 +252,7 @@
 			}),
 			onShortcut('toggle-panel', () => sidePanel.toggle()),
 			onShortcut('panel-files', () => sidePanel.show('files')),
-			onShortcut('panel-browser', () => sidePanel.show('browser')),
+			onShortcut('panel-browser', () => sidePanel.browserTab()),
 			onShortcut('panel-new-browser', () => sidePanel.newBrowserTab()),
 			onShortcut('panel-views', () => {
 				sidePanel.isOpen = true;
