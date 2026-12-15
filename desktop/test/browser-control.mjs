@@ -68,6 +68,7 @@ try {
 	let { app, page, size, noOverflow } = session;
 	const wire = () => app.evaluate(() => {
 		global.__desktop.makeBrowser({ network: { allow: () => true, proxy: false } });
+		global.__testBrowser.run('openChat', { chat: 'e2e-chat' }); // the spec's own chat is the one on screen (a person's call reaches only the open chat's tabs, C-386)
 		global.__calls = [];
 		// the chat's browser calls (the real bridge) go to the test controller, and every one is counted
 		global.__desktop.agentBrowser.run = (action, args) => { global.__calls.push({ action, tab: args?.tab }); return global.__testBrowser.run(action, args); };
@@ -98,7 +99,8 @@ try {
 			clearInterval(ticker);
 		}
 	};
-	const run = (action, args = {}, ms = 40_000) => within(ms, `${action}`, app.evaluate((_e, [a, g]) => global.__testBrowser.run(a, g), [action, { chat: 'e2e-chat', report: true, ...args }]));
+	// the chat page tells the app which chat is open as it loads (and again when it changes): this spec's own chat is put on screen before each call, so what it drives is in front
+	const run = (action, args = {}, ms = 40_000) => within(ms, `${action}`, app.evaluate(async (_e, [a, g]) => { const chat = g.chat; if (a !== 'openChat' && g.report !== true) await global.__testBrowser.run('openChat', { chat }); return global.__testBrowser.run(a, g); }, [action, { chat: 'e2e-chat', report: true, ...args }]));
 	const paused = (value) => app.evaluate((_e, v) => global.__testBrowser.bar.setPaused(v), value);
 	const tabs = () => run('tabs', { report: false });
 	const evalIn = async (tab, js) => (await run('eval', { tab, js })).result;
@@ -481,13 +483,14 @@ try {
 	await ask([{ name: 'browser_upload', args: { tab: tabName, ref: box2, file: 'report.txt' } }]);
 	await answered(n + 1);
 	check('B: with the switch on, the upload ran with no card', (await card.count()) === 0 && /"report.txt" is attached/.test(handed[n]), handed[n]);
-	check('B: the page received the file\'s bytes', (await run('eval', { tab: Number(tabName.slice(4)), js: "document.getElementById('out').textContent" })).result === 'report.txt:bytes from the chat folder');
+	check('B: the page received the file\'s bytes', (await run('eval', { tab: Number(tabName.slice(4)), js: "document.getElementById('out').textContent", chat: conv })).result === 'report.txt:bytes from the chat folder');
 
 	// the switch off: it asks, and the card names the file AND the site
 	await put({ everything: false });
 	for (const width of WIDTHS) {
 		await size(width);
-		await page.evaluate(() => { location.hash = '#/'; location.reload(); });
+		// back in the chat that opened the tab: a tab belongs to its chat, so another chat (the new-chat page) could not use it (C-386)
+		await page.evaluate((c) => { location.hash = `#/chat/${c}`; location.reload(); }, conv);
 		await page.waitForTimeout(3500);
 		n = handed.length;
 		await ask([{ name: 'browser_upload', args: { tab: tabName, ref: box2, file: 'report.txt' } }]);

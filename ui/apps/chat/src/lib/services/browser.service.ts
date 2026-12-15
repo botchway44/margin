@@ -59,13 +59,14 @@ async function runApp(request: Record<string, unknown>, signal?: AbortSignal): P
 }
 
 /** The address an app-N tab shows now, for the approval card ("Read mail.example.com..."). '' when it cannot be told: the card then says it without a site. */
-export async function appTabUrl(tab: unknown, signal?: AbortSignal): Promise<string> {
+export async function appTabUrl(tab: unknown, signal?: AbortSignal, conversationId?: string | null): Promise<string> {
 	const parsed = parseTab(tab);
 
 	if (!parsed || parsed.where !== 'app') return '';
 
 	try {
-		const reply = await runApp({ action: 'tabs' }, signal);
+		// the tabs of the chat that is asking (a chat owns its tabs: desktop/browser/chat-tabs.js)
+		const reply = await runApp({ action: 'tabs', ...(conversationId ? { chat: conversationId, report: true } : {}) }, signal);
 
 		return (reply.tabs ?? []).find((t) => t.tab === parsed.id)?.url ?? '';
 	} catch {
@@ -91,7 +92,7 @@ export async function executeBrowserTool(
 		if (toolName === 'browser_tabs') {
 			const setting = await connectorPermissions.check(SIGNED_IN_SOURCE, toolName, 'reads', signal, true);
 			const bg = await runBackground(built.request, signal).catch(() => ({ tabs: [] }) as Reply);
-			const app = setting === 'allow' ? await runApp(built.request, signal).catch(() => ({ tabs: [] }) as Reply) : ({ tabs: [] } as Reply);
+			const app = setting === 'allow' ? await runApp({ ...built.request, ...(conversationId ? { chat: conversationId, report: true } : {}) }, signal).catch(() => ({ tabs: [] }) as Reply) : ({ tabs: [] } as Reply);
 			const shown = visibleTabs(app.tabs ?? [], setting);
 			const rows = [
 				...(bg.tabs ?? []).map((t) => `${tabName('background', t.tab)}: ${t.title ? `"${t.title}" ` : ''}${t.url}`),

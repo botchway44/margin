@@ -50,6 +50,13 @@ export interface PanelPdfDoc extends PanelDocBase {
 
 export type PanelDoc = PanelImageDoc | PanelPdfDoc;
 
+/** Tells the desktop app's browser about a chat (it owns the chat's tabs). Nothing happens outside the desktop app, or where there is no window at all (a test). */
+function tellBrowser(action: 'adoptDraft' | 'forgetChat', chat: string) {
+	if (typeof window === 'undefined') return;
+
+	void window.desktop?.browser?.run(action, { chat })?.catch(() => undefined);
+}
+
 class SidePanelStore {
 	/** How many dialogs are open over the window: the live browser page (a native view) steps aside while any is. */
 	covered = $state(0);
@@ -145,6 +152,9 @@ class SidePanelStore {
 	forget(key: string) {
 		// the chat on screen was deleted: leaving it must not write its record again
 		if (this.chat === key) this.chat = null;
+
+		// its browser tabs go with it (the desktop app owns them: desktop/browser/controller.js)
+		tellBrowser('forgetChat', key);
 
 		this.panels.delete(key);
 		this.docs.delete(key);
@@ -271,6 +281,9 @@ class SidePanelStore {
 	/** The chat the first message made exists (called before the page moves to it): the panel, and a picture or PDF, go to THAT chat, by its id, and to no other. */
 	draftBecame(id: string) {
 		if (this.draftSent) {
+			// the browser tabs opened on the new-chat page are this chat's (the desktop app moves them; it must hear before the page moves to the chat)
+			tellBrowser('adoptDraft', id);
+
 			const draft = this.panels.get(NEW_CHAT_DRAFT_KEY);
 			const picture = this.docs.get(NEW_CHAT_DRAFT_KEY);
 

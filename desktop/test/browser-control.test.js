@@ -355,7 +355,7 @@ test('the controller really ends the dialog guard on Take over, tab close, a mov
 	const src = fs.readFileSync(path.join(__dirname, '../browser/controller.js'), 'utf8');
 
 	assert.match(src, /paused = value === true;\n\t+if \(paused\) for \(const t of tabs\.values\(\)\)[^\n]*endDialogGuard\(/);
-	assert.match(src, /endDialogGuard\(tab\.view\.webContents\);\n\t+tab\.view\.webContents\.close\(\)/);
+	assert.match(fs.readFileSync(path.join(__dirname, '../browser/chat-views.js'), 'utf8'), /ctx\.endDialogGuard\(t\.view\.webContents\);\n\t+if \(!t\.view\.webContents\.isDestroyed\(\)\) t\.view\.webContents\.close\(\)/); // dropView (chat-views.js), which closeTab and the page limit both use
 	assert.match(src, /site !== lastSite\) endDialogGuard\(wc\)/);
 	assert.match(src, /function dispose\(\) \{[\s\S]*?endDialogGuard\([\s\S]*?\n\t\}/);
 	assert.match(src, /lingerEnv !== undefined && lingerEnv !== ''/); // 0 is a real value for the linger

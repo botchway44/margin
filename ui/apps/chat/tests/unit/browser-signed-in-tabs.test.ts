@@ -51,4 +51,13 @@ describe('browser_tabs and the person pages', () => {
 		expect(await appTabUrl('bg-1')).toBe('');
 		expect(await appTabUrl(undefined)).toBe('');
 	});
+
+	it('asks the desktop for the tabs of the chat that is asking, for the list and for the card (a chat owns its tabs)', async () => {
+		const appRun = rig('allow');
+
+		await executeBrowserTool('browser_tabs', {}, 'c1');
+		expect(appRun).toHaveBeenLastCalledWith('tabs', expect.objectContaining({ action: 'tabs', chat: 'c1', report: true }));
+		await appTabUrl('app-1', undefined, 'c2');
+		expect(appRun).toHaveBeenLastCalledWith('tabs', expect.objectContaining({ chat: 'c2', report: true }));
+	});
 });
