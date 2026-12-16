@@ -108,6 +108,7 @@ export async function executeBrowserTool(
 		}
 
 		const where = built.where as BrowserWhere;
+
 		// the app browser is told which chat is asking: a download from a page this chat drives is saved in this chat's folder, and told in this result (browser/downloads.js)
 		let uploaded: string | undefined;
 

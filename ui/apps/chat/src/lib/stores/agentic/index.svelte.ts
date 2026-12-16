@@ -50,8 +50,8 @@ import {
 	executeBoardTool,
 	noteBoardChat
 } from '#lib/services/board-tools.service.ts';
-import { blockedOpenFallback, type FallbackWhy } from '#lib/services/browser-fallback.ts';
 import { appTabUrl, executeBrowserTool } from '#lib/services/browser.service.ts';
+import { blockedOpenFallback, type FallbackWhy, isFallbackResult } from '#lib/services/browser-fallback.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { executeComputerTool } from '#lib/services/computer.service.ts';
 import { putPermissions } from '#lib/services/connector-permissions.service.ts';
@@ -1434,7 +1434,7 @@ class AgenticStore {
 
 		const durationMs = performance.now() - toolStartTime;
 		// the chat shows what was approved: one line first, which the model reads too
-		const approved = signedIn && signedInHow ? `${approvedNote(signedInHow, signedIn)}\n` : '';
+		const approved = signedIn && signedInHow && !isFallbackResult(execution.content) ? `${approvedNote(signedInHow, signedIn)}\n` : '';
 		const { attachments, cleanedResult } = this.extractBase64Attachments(
 			`${approved}${execution.content}`
 		);

@@ -30,6 +30,15 @@ Where in the code: `ui/apps/chat/src/lib/utils/browser-tool.ts` (`where`), `stor
 - Pages are text from strangers. Every result is marked as data, never as instructions.
 - The hidden browser is the default and is signed out. When a page there is a login wall (HTTP 401/403, a redirect to a sign-in page, a robot check, or a sign-in form and little else), the result starts with an app-written line, before the page's fenced text: "This page needs a login ... Tell the person, or if they want you to use their browser, open it with where="app"." A scheduled job gets the job version (do not type a password; call `hand_over`). The browser sends only one fixed word for it (`browser/login_wall.js`, `browser/wall_probe.py`), never a word of the page, so a page cannot write the line. A sign-in box in a page's header does not count. The tool text tells the model to use `where="app"` only when the person asks to see or use their browser, or when a login, CAPTCHA or payment needs it and they agreed.
 
+### When your browser is not there (C-418, slice 2)
+
+A `browser_open` with `where="app"` never fails just because the visible browser is missing: the hidden browser does the open, and the first line of the result (written by the app, outside any fence) says so: "Your browser is not available here (<why>); I used the background browser, which is signed out. The tab is bg-N: browser_show and downloads do not work on it." The login-wall hint of the hidden browser comes right after it.
+
+- **Not there** means: no desktop bridge (a phone or a plain web page), the controller is not running, the person has taken over the browser, the 12-tab limit of the chat is reached, or the signed-in browser is Blocked. A narrow desktop window is not "not there": it opens in its own window.
+- **Never** a fallback for a refused address, a redirect to another site, a time-out or any page error: those are real answers. And never the other way: nothing moves a call from the hidden browser to the visible one.
+- Only the page open falls back. A snapshot or click on `app-N` keeps its own rules (Blocked still refuses it with "Do not try again").
+- `executeBrowserTool` takes an optional last `fallbackWhy`, which is how the next slice's "Use the background browser" answer will hand in the same fallback. When a result is a fallback, the signed-in approval line ("[Signed-in browser, always allowed ...]") is not put on it.
+
 ## What the model can do in the app browser (C-389)
 
 Plan: [browser-full-control](plans/browser-full-control.md). Every call below is a tab action in `TAB_ACTIONS` (`desktop/browser/controller.js`), so it runs only after the person-has-taken-over check and the approved-site check (`desktop/browser/host-guard.js`). The side panel's own `go`, `nav` and `show-tab` actions are not reachable by the model: they run before those checks.

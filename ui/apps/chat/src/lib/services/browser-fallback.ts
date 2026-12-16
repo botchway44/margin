@@ -12,8 +12,8 @@ export const FALLBACK_WHY = {
 	'chose-background': 'the person chose the background browser',
 	'no-bridge': 'this is not the desktop app',
 	'not-running': 'it is not running',
-	'taken-over': 'the person has taken it over',
-	'tab-limit': 'all of its 12 tabs for this chat are open'
+	'tab-limit': 'all of its 12 tabs for this chat are open',
+	'taken-over': 'the person has taken it over'
 } as const;
 
 export type FallbackWhy = keyof typeof FALLBACK_WHY;
@@ -63,11 +63,18 @@ export async function openWithFallback<R extends Reply>(runs: OpenRuns<R>, signa
 	return why ? background(why) : { reply, why: null };
 }
 
+const NOTE_START = '[Margin] Your browser is not available here (';
+
 /** The first line of a result that came from the background browser because the visible one was not there (outside any fence: the app wrote it). */
 export function fallbackNote(why: FallbackWhy, tab?: number): string {
 	const named = tab === undefined ? 'bg-N' : tabName('background', tab);
 
-	return `[Margin] Your browser is not available here (${FALLBACK_WHY[why]}); I used the background browser, which is signed out. The tab is ${named}: browser_show and downloads do not work on it.`;
+	return `${NOTE_START}${FALLBACK_WHY[why]}); I used the background browser, which is signed out. The tab is ${named}: browser_show and downloads do not work on it.`;
+}
+
+/** Did this result come from the background browser because the visible one was not there? Then the signed-in approval line must not claim the person's browser was used. */
+export function isFallbackResult(content: string): boolean {
+	return content.startsWith(NOTE_START);
 }
 
 /**

@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { blockedOpenFallback, fallbackNote, FALLBACK_WHY, openWithFallback } from '#lib/services/browser-fallback.ts';
 import { executeBrowserTool } from '#lib/services/browser.service.ts';
+import { blockedOpenFallback, FALLBACK_WHY, fallbackNote, isFallbackResult, openWithFallback } from '#lib/services/browser-fallback.ts';
 import { SIGNED_IN_BLOCKED, SIGNED_IN_REJECTED } from '#lib/utils/signed-in-access.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Run = (action: string, request: Record<string, unknown>) => Promise<Record<string, unknown>>;
 
@@ -186,6 +186,12 @@ describe('the Blocked hook', () => {
 		expect(blockedOpenFallback('browser_open', { where: 'app' }, { action: 'ask' })).toBeNull();
 		expect(blockedOpenFallback('browser_open', { where: 'app' }, { action: 'run', by: 'setting' })).toBeNull();
 		expect(blockedOpenFallback('browser_open', null, blocked)).toBeNull();
+	});
+
+	it('a fallback result is told apart from a signed-in result, so the approval line is never put on it', () => {
+		expect(isFallbackResult(`${fallbackNote('tab-limit', 2)}\nOpened tab bg-2`)).toBe(true);
+		expect(isFallbackResult('Opened tab app-2: https://example.com/')).toBe(false);
+		expect(isFallbackResult('Browser error: [Margin] Your browser is not available here (x)')).toBe(false);
 	});
 
 	it('the note has one fixed phrase per reason and no page words', () => {
