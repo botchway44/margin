@@ -89,7 +89,7 @@ export interface PendingPermissionRequest {
 	/** The whiteboard's removal card (Needs approval): a third button, "Allow removals in this chat". */
 	offersRemovals?: boolean;
 	/** The call uses the person's signed-in browser: the card says so in one line and offers Allow once, Always allow and Reject. */
-	signedIn?: { file?: string; kind: 'read' | 'open' | 'act' | 'code' | 'upload'; host: string };
+	signedIn?: { file?: string; firstUse?: true; kind: 'read' | 'open' | 'act' | 'code' | 'upload'; host: string };
 	/** The call's own question in plain words (board_remove: what would go from the board), shown in place of "Allow use of the tool?". */
 	question?: string;
 	serverLabel: string;

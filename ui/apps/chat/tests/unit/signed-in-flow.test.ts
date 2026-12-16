@@ -114,10 +114,47 @@ describe('the signed-in browser gate, as wired', () => {
 		run.executeBrowserTool.mockResolvedValue({ content: '[Margin] Your browser is not available here (it is not running); I used the background browser, which is signed out.\nBrowser error: refused', fallback: true, isError: true });
 		script(call('browser_open', '{"url":"https://mail.test/inbox","where":"app"}'));
 		const { callbacks, text } = results();
+		const done = flow(callbacks);
 
-		await flow(callbacks);
+		await vi.waitFor(() => expect(pending()?.signedIn?.firstUse).toBe(true)); // Always allow acting: the first use asks
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ONCE);
+		await done;
 		expect(text()).not.toContain('[Signed-in browser');
 		expect(text()).toContain('Your browser is not available here');
+	});
+
+	it('Always allow, no tab yet: the first-use card asks; Allow once runs it with the approved site and saves nothing', async () => {
+		setting('allow');
+		script(call('browser_open', '{"url":"https://mail.test/inbox","where":"app"}'));
+		const { callbacks, text } = results();
+		const done = flow(callbacks);
+
+		await vi.waitFor(() => expect(pending()?.signedIn).toEqual({ firstUse: true, host: 'mail.test', kind: 'open' }));
+		expect(run.executeBrowserTool).not.toHaveBeenCalled();
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ONCE);
+		await done;
+
+		expect(run.executeBrowserTool.mock.calls[0][4]).toBe('mail.test');
+		expect(run.executeBrowserTool.mock.calls[0][5]).toBeUndefined();
+		expect(text()).toMatch(/^\[Signed-in browser, allowed once/);
+		expect(run.putPermissions).not.toHaveBeenCalled();
+	});
+
+	it('Use the background browser: the open is handed the chose-background fallback, and it is NOT a rejection (the next open asks again)', async () => {
+		setting('allow');
+		script(call('browser_open', '{"url":"https://mail.test","where":"app"}', 'c1'), call('browser_open', '{"url":"https://other.test","where":"app"}', 'c2'));
+		const { callbacks, text } = results();
+		const done = flow(callbacks);
+
+		await vi.waitFor(() => expect(pending()?.signedIn?.firstUse).toBe(true));
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.DENY);
+		await vi.waitFor(() => expect(run.executeBrowserTool).toHaveBeenCalledTimes(1));
+
+		expect(run.executeBrowserTool.mock.calls[0][5]).toBe('chose-background');
+		expect(text(0)).not.toBe(SIGNED_IN_REJECTED);
+		await vi.waitFor(() => expect(pending()?.signedIn?.firstUse).toBe(true)); // the second open asks again
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ONCE);
+		await done;
 	});
 
 	it('a background open is not gated and carries no approved site', async () => {

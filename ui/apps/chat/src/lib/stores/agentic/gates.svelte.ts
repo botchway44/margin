@@ -175,6 +175,13 @@ export class AgenticGates {
 					return;
 				}
 
+				if (signedIn?.firstUse === true) {
+					// "Use your signed-in browser?": once, for this chat, or the background browser (DENY). Never a saved level: the switches live in Browser sign-ins.
+					resolve(decision === ToolPermissionDecision.DENY || decision === ToolPermissionDecision.ALLOW_CHAT ? decision : ToolPermissionDecision.ONCE);
+
+					return;
+				}
+
 				if (signedIn) {
 					// once, for this chat, always or reject. "Always" is NOT saved here: the caller saves it in the store (the setting of the signed-in browser), never in this app's own tool list.
 					resolve(decision === ToolPermissionDecision.DENY || decision === ToolPermissionDecision.ALWAYS || decision === ToolPermissionDecision.ALWAYS_EVERYTHING || decision === ToolPermissionDecision.ALLOW_CHAT ? decision : ToolPermissionDecision.ONCE);

@@ -37,6 +37,8 @@ export interface SignedInUse {
 	host: string;
 	/** an upload: the file the card names (the model's own words for it) */
 	file?: string;
+	/** set only by services/browser-choice-gate.ts: the card is "Use your signed-in browser?" (a page open that Always allow would run silently) */
+	firstUse?: true;
 }
 
 /** Calls that only look: they change nothing on a page (bringing a tab to the front, waiting, finding words) */
