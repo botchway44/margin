@@ -368,6 +368,39 @@ try {
 			SCRIPT = MAIN_SCRIPT;
 			probe = async () => ({});
 		}
+
+		// ---- board_show: the model opens the Board tab itself (tab closed), then edits the LIVE board
+		{
+			const g = await seed(`g${label}`);
+
+			await fetch(`${STORE}/api/chats/${g}/board`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify(layout) });
+			await go(`#/chat/${g}`, true);
+			SCRIPT = [
+				() => ['board_show', {}],
+				() => ['board_edit', { operations: [{ id: 'sh1', kind: 'box', label: 'Shown', op: 'add', x: 420, y: 500 }] }]
+			];
+			asked.length = 0;
+			probe = async (step) => ({ step, tabs: phone ? [] : await openTabs(page) });
+			await send('Show me the board and add a box.');
+			check(`${label}: board_show was offered to the chat`, await until(() => asked.length > 0, 30000) && asked[0].names.includes('board_show'), asked[0]?.names.join());
+			await until(() => asked.filter((r) => r.names.some((n) => n.startsWith('board_'))).length >= 3, 30000);
+
+			const shown = asked.find((r) => r.step === 1)?.results[0] ?? '';
+
+			if (phone) {
+				check(`${label}: on a phone board_show says plainly there is no side panel (${shown.slice(0, 50)})`, /no side panel/.test(shown));
+			} else {
+				check(`${label}: before the call no Board tab was open (${asked.find((r) => r.step === 0)?.state?.tabs})`, !(asked.find((r) => r.step === 0)?.state?.tabs ?? []).includes('board'));
+				check(`${label}: board_show answered "Board opened." (${shown.slice(0, 40)})`, shown.startsWith('Board opened'));
+				check(`${label}: the Board tab is open and on show`, (await openTabs(page)).includes('board') && (await activeTab(page)) === 'board');
+				await ready();
+				check(`${label}: the next board_edit landed on the live board (it shows the box at once: ${await shapes()} things)`, await until(async () => (await shapes()) >= 10, 15000));
+				check(`${label}: and the saved file has the box`, await until(async () => ((await saved(g)) ?? []).some((x) => x.id === 'sh1' && !x.isDeleted), 15000));
+			}
+
+			SCRIPT = MAIN_SCRIPT;
+			probe = async () => ({});
+		}
 	}
 } catch (error) {
 	console.log('FAIL', error, JSON.stringify(asked.map((r) => [r.step, r.names?.length, r.results?.map((x) => x.slice(0, 80))])));

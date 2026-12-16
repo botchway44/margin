@@ -361,7 +361,7 @@ class ToolsStore {
 			if (!enabledNames.has(name) || seen.has(name)) return;
 
 			// a chat with no board is not offered the board's tools (they would cost tokens and have nothing to act on)
-			if (isBoardTool(name) && !(conversationId && hasBoard(conversationId))) return;
+			if (isBoardTool(name) && !(conversationId && (name === 'board_show' || hasBoard(conversationId)))) return; // board_show is how a chat gets its first board open
 
 			seen.add(name);
 			result.push(def);
@@ -546,7 +546,7 @@ class ToolsStore {
 
 		if (!entry) return null;
 
-		if (isBoardTool(toolName)) return { source: BOARD_SOURCE, tool: toolName, unknown: toolName === 'board_read' ? 'reads' : 'changes' };
+		if (isBoardTool(toolName)) return { source: BOARD_SOURCE, tool: toolName, unknown: toolName === 'board_read' || toolName === 'board_show' ? 'reads' : 'changes' };
 
 		if (entry.source === ToolSource.MCP && entry.serverId) return { source: `mcp-${entry.serverId}`, tool: toolName, unknown: 'changes' };
 

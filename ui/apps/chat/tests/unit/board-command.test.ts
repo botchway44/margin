@@ -54,6 +54,13 @@ describe('board permissions in the page', () => {
 	const level = (s: ReturnType<typeof stored>, tool: string) =>
 		effectiveSetting(s, BOARD_SOURCE, tool, 'changes');
 
+	it('board_show (it only opens the tab) is in the read group: Always allow, Blocked on its own or with the group, and it is not a change', () => {
+		expect(level(stored(), 'board_show')).toBe('allow');
+		expect(level(stored({ board: { defaults: 'added', groups: {}, known: {}, tools: { board_show: 'blocked' } } }), 'board_show')).toBe('blocked');
+		expect(level(stored({ board: { defaults: 'added', groups: { reads: 'blocked' }, known: {}, tools: {} } }), 'board_show')).toBe('blocked');
+		expect(level(stored({ board: { defaults: 'added', groups: { changes: 'blocked' }, known: {}, tools: {} } }), 'board_show')).toBe('allow');
+	});
+
 	it('defaults: read and edit are Always allow, remove needs approval', () => {
 		const s = stored();
 

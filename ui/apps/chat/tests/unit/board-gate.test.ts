@@ -101,6 +101,15 @@ describe('board_edit', () => {
 	});
 });
 
+describe('board_show', () => {
+	it('a Blocked board_show is refused by the tool decision, and an allowed one runs with no card', async () => {
+		const refuse: CallDecision = { action: 'refuse', message: 'blocked' };
+
+		expect((await gateBoardCall('board_show', '{}', chat, refuse)).call).toEqual(refuse);
+		expect((await gateBoardCall('board_show', '{}', chat, run)).call).toEqual(run);
+	});
+});
+
 describe('board_remove', () => {
 	it('clear becomes the list of what is on the board when the card is shown', async () => {
 		const gate = await gateBoardCall('board_remove', JSON.stringify({ clear: true }), chat, {

@@ -312,11 +312,11 @@ describe('board_remove', () => {
 });
 
 describe('the tools', () => {
-	it('are three, each with a name the permission source lists', () => {
+	it('are four, each with a name the permission source lists', () => {
 		const defs = buildBoardToolDefinitions();
 
 		expect(defs.map((d) => d.function.name)).toEqual(BOARD_TOOLS);
-		expect(BOARD_TOOLS).toEqual(['board_read', 'board_edit', 'board_remove']);
+		expect(BOARD_TOOLS).toEqual(['board_show', 'board_read', 'board_edit', 'board_remove']);
 		expect(JSON.stringify(defs).length).toBeLessThan(4000);
 	});
 });

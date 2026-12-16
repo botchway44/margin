@@ -165,12 +165,14 @@
   "tools": [
    "board_edit",
    "board_read",
-   "board_remove"
+   "board_remove",
+   "board_show"
   ],
   "tag": "board",
   "noAllow": [],
   "chatOnly": [
    "board_read",
+   "board_show",
    "board_edit",
    "board_remove"
   ],
