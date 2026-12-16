@@ -2,7 +2,7 @@
  * What may never be on the board. Excalidraw draws an `iframe` element (made by its AI "generate code" tool) as `<iframe srcdoc=... sandbox="allow-scripts ...">` from the HTML in its
  * `customData.generationData`, and an `embeddable` element as a frame on an outside address. Neither is something a person draws here: the embed and AI features are off. But a board FILE
  * (the model can write into the chat's folder), a dropped file or a pasted clipboard can carry them, so every way elements get in goes through `isForbidden` first:
- * the restore (board-mount.ts), every change, the paste, and the drop (blocked).
+ * the restore, every change, the paste, and the drop (blocked).
  */
 export const FORBIDDEN_TYPES: readonly string[] = ['embeddable', 'iframe'];
 
