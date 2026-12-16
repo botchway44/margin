@@ -1,10 +1,9 @@
 /**
- * What the live browser's bar keeps in view at each panel width (docs/plans/browser-top-bar.md). The bar is two rows from 1024 px up (tabs, then the controls) and one
- * 44 px row below it. The sign-ins are never in the bar: "Signed-in sites (n)" is a row of the More menu at every width. In a narrow panel Forward moves into More first, then (only in the 44 px
+ * What the live browser's bar keeps in view at each panel width (docs/plans/browser-top-bar.md). The bar is one row (the pages are tabs in the panel's strip above it): 36 px from 1024 px up and a 44 px row below it. The sign-ins are never in the bar: "Signed-in sites (n)" is a row of the More menu at every width. In a narrow panel Forward moves into More first, then (only in the 44 px
  * row, where each button costs more) Reload. The address box keeps at least 104 px.
  */
 export interface ChromeLayout {
-	/** under 1024 px: one row of 44 px buttons, and the tabs are one button that shows their count */
+	/** under 1024 px: one row of 44 px buttons */
 	compact: boolean;
 	forwardInMore: boolean;
 	reloadInMore: boolean;
@@ -16,8 +15,8 @@ export const MORE_BELOW = {
 	wide: { forward: 420, reload: 0 }
 } as const;
 
-/** the bar's height in px, always: tabs row 28 + controls row 36 + the line under it; compact is one 52 px row (44 px buttons and their padding) and the line */
-export const CHROME_HEIGHT = { compact: 53, wide: 65 } as const;
+/** the bar's height in px, always: the controls row 36 + the line under it (the pages are tabs of the panel's own strip, above this bar); compact is one 52 px row (44 px buttons and their padding) and the line */
+export const CHROME_HEIGHT = { compact: 53, wide: 37 } as const;
 
 /** `width` is the panel's width in px (0 before it is measured: nothing is moved yet). */
 export function chromeLayout(width: number, compact: boolean): ChromeLayout {

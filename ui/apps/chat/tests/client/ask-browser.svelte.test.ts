@@ -3,6 +3,9 @@
 // words, Add to chat with nothing picked (the page's words), Done, the password rule. Selected words has no button: it is the key and the right-click item (desktop/test/ask-browser.mjs).
 import '../../src/app.css';
 import LiveBrowser from '#lib/components/app/side-panel/LiveBrowser.svelte';
+import { panelBrowser } from '#lib/stores/panel-browser.svelte.ts';
+import { panelMenu } from '#lib/stores/panel-menu.svelte.ts';
+import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 import type { AskItem } from '#lib/types/index.ts';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -110,16 +113,15 @@ async function chooseTool(testid: string) {
 describe('the bar: two rows, one decision at a time', () => {
 	const TABS = { ...PAGE, tabs: [...PAGE.tabs, { tab: 2, title: 'Other page', url: 'https://example.test/other' }] };
 
-	it('wide: a tabs row with a pinned +, a controls row that ends with the arrow button and More (no key icon), and no Ask row or Signed-in sites text', async () => {
+	it('wide: one controls row that ends with the arrow button and More (no key icon), no tabs row (the pages are tabs of the panel strip), and no Ask row or Signed-in sites text', async () => {
 		await page.viewport(1280, 800);
 		answers.tabs = TABS;
 		answers.logins = { ok: true, sites: [{ cookies: 2, hosts: 1, newest: 0, site: 'a.test' }, { cookies: 1, hosts: 1, newest: 0, site: 'b.test' }] };
 		await open();
 		expect(byId('live-chrome')!.getAttribute('data-layout')).toBe('wide');
-		expect(byId('live-tabs')!.getAttribute('role')).toBe('tablist');
-		expect(byId('live-tabs')!.querySelectorAll('[role="tab"]')).toHaveLength(2);
-		expect(byId('live-tab-new')).not.toBeNull();
-		expect(byId('live-tab-new')!.closest('[role="tablist"]')).toBeNull();
+		expect(byId('live-tabs')).toBeNull();
+		expect(byId('live-tabs-row')).toBeNull();
+		expect(byId('live-nav-row')).not.toBeNull();
 		expect(byId('live-actions')).toBeNull();
 		expect(byId('live-chrome')!.textContent).not.toMatch(/Signed-in sites/);
 		expect(byId('live-chrome')!.textContent?.trim()).not.toMatch(/(^|\s)Ask(\s|$)/);
@@ -130,37 +132,12 @@ describe('the bar: two rows, one decision at a time', () => {
 		expect(byId('live-bookmark')!.closest('[data-testid="live-address-box"]')).not.toBeNull();
 	});
 
-	it('the tabs row is always there, with one tab, and with none', async () => {
-		await page.viewport(1280, 800);
-		answers.tabs = { active: null, canGoBack: false, canGoForward: false, ok: true, tabs: [] };
-		render(LiveBrowser);
-		await until(() => byId('live-tabs-row') !== null);
-
-		expect(byId('live-tab-new')).not.toBeNull();
-	});
-
-	it('the + opens a blank tab and puts the cursor in the address box', async () => {
+	it('a blank tab that was just opened puts the cursor in the address box', async () => {
 		await page.viewport(1280, 800);
 		await open();
-		byId('live-tab-new')!.click();
-		await until(() => calls.some((c) => c.action === 'open' && c.args.url === 'about:blank'));
+		panelBrowser.focusAddress = true;
 		await until(() => document.activeElement === byId('live-address'));
-	});
-
-	it('the tabs are one tab stop: Right moves between them, Delete closes the one in hand', async () => {
-		await page.viewport(1280, 800);
-		answers.tabs = TABS;
-		await open();
-		await until(() => byId('live-tabs')!.querySelectorAll('[role="tab"]').length === 2);
-
-		const tabs = [...byId('live-tabs')!.querySelectorAll<HTMLElement>('[role="tab"]')];
-
-		expect(tabs.map((t) => t.tabIndex)).toEqual([0, -1]);
-		tabs[0].focus();
-		tabs[0].dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' }));
-		expect(document.activeElement).toBe(tabs[1]);
-		tabs[1].dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Delete' }));
-		await until(() => calls.some((c) => c.action === 'close' && c.args.tab === 2));
+		expect(panelBrowser.focusAddress).toBe(false);
 	});
 
 	it('the two groups each have one tab stop, and Right walks past a disabled Back', async () => {
@@ -217,7 +194,7 @@ describe('the bar: two rows, one decision at a time', () => {
 
 		const rows = [...byId('live-more-menu')!.querySelectorAll('[role="menuitem"]')].map((r) => r.getAttribute('data-testid'));
 
-		expect(rows).toEqual(['live-more-bookmarks', 'live-more-downloads', 'live-more-signins']);
+		expect(rows).toEqual(['live-more-bookmarks', 'live-more-downloads', 'live-more-hidden', 'live-more-signins']);
 		byId('live-more')!.click();
 		await until(() => byId('live-more-menu') === null);
 
@@ -228,44 +205,33 @@ describe('the bar: two rows, one decision at a time', () => {
 
 		const narrow = [...byId('live-more-menu')!.querySelectorAll('[role="menuitem"]')].map((r) => r.getAttribute('data-testid'));
 
-		expect(narrow).toEqual(['live-more-forward', 'live-more-bookmarks', 'live-more-downloads', 'live-more-signins']);
+		expect(narrow).toEqual(['live-more-forward', 'live-more-bookmarks', 'live-more-downloads', 'live-more-hidden', 'live-more-signins']);
 	});
 
-	it('under 1024 px: one row of 44 px buttons, and the tabs are one button with their count that opens a list', async () => {
+	it('under 1024 px: one row of 44 px buttons (the tabs are in the panel strip, not here)', async () => {
 		await page.viewport(800, 900);
 		answers.tabs = TABS;
 		await open();
-		await until(() => byId('live-tabs-button') !== null);
 
 		expect(byId('live-chrome')!.getAttribute('data-layout')).toBe('compact');
 		expect(byId('live-tabs')).toBeNull();
-		expect(byId('live-tabs-button')!.textContent?.trim()).toBe('2');
+		expect(byId('live-tabs-button')).toBeNull();
 
-		for (const id of ['live-back', 'live-reload', 'ask-browser', 'live-more', 'live-tabs-button']) expect(byId(id)!.getBoundingClientRect().height, id).toBeGreaterThanOrEqual(44);
+		for (const id of ['live-back', 'live-reload', 'ask-browser', 'live-more']) expect(byId(id)!.getBoundingClientRect().height, id).toBeGreaterThanOrEqual(44);
+	});
 
-		byId('live-tabs-button')!.click();
-		await until(() => byId('live-tabs-menu') !== null);
-		expect(byId('live-tabs-menu')!.querySelectorAll('[data-testid="live-tab"]')).toHaveLength(2);
+	it('Hidden browser is a row of More, and choosing it asks for the pictures in the tab\'s place', async () => {
+		await page.viewport(1280, 800);
+		await open();
+		byId('live-more')!.click();
+		await until(() => byId('live-more-hidden') !== null);
+		byId('live-more-hidden')!.click();
+		await until(() => sidePanel.hiddenBrowser);
+		sidePanel.hiddenBrowser = false;
 	});
 });
 
 describe('menus and lists keep to the bar', () => {
-	const TABS3 = { ...PAGE, active: 2, tabs: [...PAGE.tabs, { tab: 2, title: 'Second', url: 'https://example.test/2' }, { tab: 3, title: 'Third', url: 'https://example.test/3' }] };
-
-	it('the tab list opens on the ACTIVE tab, and Delete closes the tab in hand', async () => {
-		await page.viewport(800, 900);
-		answers.tabs = TABS3;
-		await open();
-		await until(() => byId('live-tabs-button') !== null);
-		byId('live-tabs-button')!.click();
-		await until(() => byId('live-tabs-menu') !== null);
-		await until(() => document.activeElement?.getAttribute('aria-checked') === 'true');
-
-		expect((document.activeElement as HTMLElement).dataset.tab).toBe('2');
-		document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Delete' }));
-		await until(() => calls.some((c) => c.action === 'close' && c.args.tab === 2));
-	});
-
 	it('a bookmark is removed from the keyboard with Delete', async () => {
 		await page.viewport(1280, 800);
 		await open();
@@ -453,6 +419,8 @@ describe('An area of the page', () => {
 		const before = count('markupRelease');
 
 		answers.tabs = { ...PAGE, active: 2, tabs: [{ tab: 2, title: 'Other', url: 'https://example.test/other' }] };
+		// the panel's strip reads the desktop app's list now and then (stores/panel-browser.svelte.ts); here that read is made by hand
+		await panelBrowser.refresh();
 		await until(() => byId('ask-browser-frozen') === null, 10_000);
 		await until(() => count('markupRelease') > before);
 	});
@@ -745,6 +713,8 @@ describe('marks on a frozen page never come back onto another page', () => {
 
 		await freezeAndDraw();
 		answers.tabs = { ...PAGE, active: 2, tabs: [{ tab: 2, title: 'Other', url: 'https://example.test/other' }] };
+		// the panel's strip reads the desktop app's list now and then (stores/panel-browser.svelte.ts); here that read is made by hand
+		await panelBrowser.refresh();
 		await until(() => byId('ask-browser-frozen') === null, 10_000);
 
 		const dropped = spy.mock.calls.find((c) => /dropped/.test(String(c[0])));
@@ -788,6 +758,8 @@ describe('marks on a frozen page never come back onto another page', () => {
 		const action = (spy.mock.calls.find((c) => /not added/.test(String(c[0])))?.[1] as { action?: { onClick: () => void } } | undefined)?.action;
 
 		answers.tabs = { ...PAGE, active: 2, tabs: [{ tab: 2, title: 'Other', url: 'https://example.test/other' }] };
+		// the panel's strip reads the desktop app's list now and then (stores/panel-browser.svelte.ts); here that read is made by hand
+		await panelBrowser.refresh();
 		await new Promise((r) => setTimeout(r, 1500));
 
 		const before = count('markupCapture');
@@ -799,3 +771,98 @@ describe('marks on a frozen page never come back onto another page', () => {
 		spy.mockRestore();
 	});
 });
+
+describe('the panel strip\'s menus and the page', () => {
+	const dataUrl = () => `data:image/png;base64,${png()}`;
+	const box = () => byId('live-area')!.getBoundingClientRect().toJSON();
+
+	it('a menu of the strip floats: the page becomes a still and steps aside, the area keeps its rectangle, and the page is placed again when the menu closes', async () => {
+		await page.viewport(1280, 800);
+		answers.freezeFrame = { height: 300, ok: true, url: dataUrl(), width: 400 };
+		await open();
+
+		const rect = box();
+		const asked = count('freezeFrame');
+		const undocked = count('undock');
+
+		panelMenu.set('new');
+		await until(() => count('freezeFrame') > asked && count('undock') > undocked);
+		await until(() => byId('live-menu-still') !== null);
+		expect(box(), 'a menu pushes nothing').toEqual(rect);
+
+		const docks = count('dock');
+
+		panelMenu.set(null);
+		await until(() => byId('live-menu-still') === null);
+		expect(count('dock'), 'the page is placed again').toBeGreaterThan(docks);
+		expect(box()).toEqual(rect);
+	});
+
+	it('the three-dots menu floats the same way, and a press outside it closes it', async () => {
+		await page.viewport(1280, 800);
+		answers.freezeFrame = { height: 300, ok: true, url: dataUrl(), width: 400 };
+		await open();
+
+		const rect = box();
+
+		byId('live-more')!.click();
+		await until(() => byId('live-more-menu') !== null && byId('live-menu-still') !== null);
+		expect(box()).toEqual(rect);
+		expect(getComputedStyle(byId('live-more-menu')!).position).toBe('absolute');
+		document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+		await until(() => byId('live-more-menu') === null && byId('live-menu-still') === null);
+	});
+
+	it('with no picture to be had the page is hidden only while the menu is open, and a line says so', async () => {
+		await page.viewport(1280, 800);
+		answers.freezeFrame = { error: 'busy', ok: false };
+		await open();
+		panelMenu.set('views');
+		await until(() => byId('live-menu-hidden') !== null);
+		expect(byId('live-menu-still')).toBeNull();
+		panelMenu.set(null);
+		await until(() => byId('live-menu-hidden') === null);
+	});
+
+	it('the page changing under an open menu (another tab on show) drops the still and says the page is hidden', async () => {
+		await page.viewport(1280, 800);
+		answers.freezeFrame = { height: 300, ok: true, url: dataUrl(), width: 400 };
+		await open();
+		byId('live-more')!.click();
+		await until(() => byId('live-menu-still') !== null);
+		answers.tabs = { ...PAGE, active: 2, tabs: [{ tab: 2, title: 'Other', url: 'https://example.test/other' }] };
+		await panelBrowser.refresh();
+		await until(() => byId('live-menu-still') === null && byId('live-menu-hidden') !== null);
+		document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+		await until(() => byId('live-menu-hidden') === null);
+	});
+
+	it('a menu that opens when the earlier dock was refused still sends the page aside (the native page must never stay over a menu)', async () => {
+		await page.viewport(1280, 800);
+		answers.freezeFrame = { height: 300, ok: true, url: dataUrl(), width: 400 };
+		answers.dock = { error: 'refused', ok: false };
+		await open();
+		await new Promise((r) => setTimeout(r, 300));
+
+		const undocked = count('undock');
+
+		panelMenu.set('new');
+		await until(() => count('undock') > undocked);
+		panelMenu.set(null);
+		delete answers.dock;
+	});
+
+	it('one menu at a time: the three-dots menu closes when a strip menu opens, and a strip menu closes when it opens', async () => {
+		await page.viewport(1280, 800);
+		await open();
+		byId('live-more')!.click();
+		await until(() => byId('live-more-menu') !== null);
+		panelMenu.set('views');
+		await until(() => byId('live-more-menu') === null);
+		byId('live-more')!.click();
+		await until(() => byId('live-more-menu') !== null);
+		expect(panelMenu.open).toBeNull();
+		panelMenu.set(null);
+	});
+});
+

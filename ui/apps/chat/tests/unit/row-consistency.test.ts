@@ -8,7 +8,7 @@ describe('every list row uses the one shared hover treatment', () => {
 		['Scheduled', 'components/app/home/HomeRow.svelte'],
 		['Updates', 'components/app/updates/UpdatesList.svelte'],
 		['Runs tab', 'components/app/scheduled/RunsTab.svelte'],
-		['side panel', 'components/app/side-panel/SidePanel.svelte']
+		['side panel (the Files list)', 'components/app/side-panel/FilesList.svelte']
 	])('%s rows carry LIST_ROW_CLASS', (_name, file) => {
 		expect(read(file)).toContain('LIST_ROW_CLASS');
 	});

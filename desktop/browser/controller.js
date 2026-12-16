@@ -1307,11 +1307,11 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			return { ok: true };
 		}
 		if (action === 'tabs') {
-			// an agent sees the tabs of its own chat; the person, those of the chat that is open
+			// an agent sees the tabs of its own chat; the person, those of the chat that is open (and is told which chat that is, so a list read while the chat was changing is never taken for the new chat's)
 			const front = agent ? reg.activeOf(agent.chat) : active;
 			const current = front === null ? null : tabs.get(front)?.view.webContents;
 
-			return { ok: true, tabs: listOf(agent ? agent.chat : openKey(), Boolean(agent)), paused, active: front, docks, attaches, canGoBack: Boolean(current?.navigationHistory.canGoBack()), canGoForward: Boolean(current?.navigationHistory.canGoForward()) };
+			return { ok: true, ...(agent ? {} : { chat: openChat }), tabs: listOf(agent ? agent.chat : openKey(), Boolean(agent)), paused, active: front, docks, attaches, canGoBack: Boolean(current?.navigationHistory.canGoBack()), canGoForward: Boolean(current?.navigationHistory.canGoForward()) };
 		}
 		if (paused) {
 			needPerson('The agent is waiting for you to hand the browser back.');

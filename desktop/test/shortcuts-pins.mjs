@@ -9,6 +9,7 @@
 //     chats pinned long ago and deep in history are all listed (never behind "Show more"); it all survives a reload; Home lists the pinned chats
 // States are read from the store and from DOM state, not from page text.
 import { electron } from './helpers/launch.mjs';
+import { activeTab } from './helpers/panel.mjs';
 import { pageFor } from './helpers/page.mjs';
 import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
@@ -137,12 +138,13 @@ try {
 		await page.keyboard.press('Escape'); await settle(500);
 		if (!touch) {
 			await press('Meta+j');
-			check(`@${w}: Cmd+J opens the side panel`, await page.getByTestId('side-tab-files').isVisible());
+			check(`@${w}: Cmd+J opens the side panel (the strip is there)`, await page.getByTestId('side-strip').isVisible());
 			await press('Alt+Meta+2');
-			check(`@${w}: Option+Cmd+2 shows its Browser tab`, (await page.getByTestId('side-tab-browser').getAttribute('aria-selected')) === 'true');
+			await page.waitForFunction(() => document.querySelector('[data-testid=side-strip]')?.getAttribute('data-active') === 'browser', null, { timeout: 15000 }).catch(() => {});
+			check(`@${w}: Option+Cmd+2 shows a Browser tab`, (await activeTab(page)) === 'browser');
 			check(`@${w}: no horizontal overflow with the side panel open`, await noOverflow());
 			await press('Meta+j');
-			check(`@${w}: Cmd+J closes it`, !(await page.getByTestId('side-tab-files').isVisible().catch(() => false)));
+			check(`@${w}: Cmd+J closes it`, !(await page.getByTestId('side-strip').isVisible().catch(() => false)));
 		}
 
 		// -- pinning: the pin on a row (a pointer), or the row's menu (a phone has no pointer: a held finger stands in for the pointer)

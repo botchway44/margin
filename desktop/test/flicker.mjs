@@ -2,6 +2,7 @@
 // re-attached or re-placed when only the chat text changes. Samples the window's child views every few ms while the
 // chat page streams text and the panel's tab list refreshes.
 import { electron } from './helpers/launch.mjs';
+import { showBrowser } from './helpers/panel.mjs';
 import { inApp, setViewport } from './helpers/window.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import fs from 'node:fs';
@@ -22,7 +23,7 @@ try {
 	await page.waitForTimeout(4000);
 	if (await page.getByTestId('side-panel-toggle').count()) await page.getByTestId('side-panel-toggle').click();
 	const panel = page.getByTestId('side-panel');
-	await panel.getByRole('tab', { name: 'Browser' }).click();
+	await showBrowser(page);
 	await page.waitForTimeout(1000);
 	await panel.getByTestId('live-address').fill('example.com');
 	await page.keyboard.press('Enter');
@@ -33,7 +34,8 @@ try {
 		globalThis.__flick = log;
 		globalThis.__flickTimer = setInterval(() => {
 			const top = main.contentView.children[main.contentView.children.length - 1];
-			if (top && /^(about:blank)?$/.test(top.webContents.getURL())) log.blank += 1; // an empty page on top of the one you were reading
+			// an empty PAGE on top of the one you were reading. The agent's pointer is a small (56px), transparent view above the page that is empty for a moment while it first loads: not a page.
+			if (top && /^(about:blank)?$/.test(top.webContents.getURL()) && top.getBounds().width > 100) log.blank += 1;
 			const v = main.contentView.children.find((c) => /example\.com/.test(c.webContents.getURL()));
 			log.samples += 1;
 			if (!v) return void (log.missing += 1);
