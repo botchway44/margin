@@ -2,15 +2,23 @@
 hostile cases earlier Files reviews found (private names in other cases, links, hard links, FIFOs, races, long and deep paths) and the noise filter."""
 
 import os
+import shutil
+import threading
 import unicodedata
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 import pytest
-from test_workspace_routes import A, App, B
+from test_workspace_routes import UI, A, App, B
 
 from chatstore import artifacts, chat_dir
+from chatstore.chatdirs import ChatDirs
+from chatstore.db import Store
+from chatstore.prefs import Prefs
+from chatstore.sandbox import Sandbox
+from chatstore.server import make_server
+from chatstore.workspaces import ConversationRules, Workspaces
 
 SECRET = "PRIVATE-RULES-TEXT"
 
@@ -72,10 +80,16 @@ def test_the_root_hides_the_apps_own_names_in_any_case_and_work(app: App):
     assert status == 200 and names(body) == ["olddir", "old-note.txt"] and SECRET not in str(body)
 
 
-def test_older_is_set_only_when_the_top_holds_files(app: App):
+def test_older_is_set_only_when_the_top_holds_something_of_the_chats_own(app: App):
+    assert ls(app)[1]["older"] is False
+    put(app, "rules.md", SECRET)  # the app's own names beside `work` never count
+    put(app, "NoteBook/x.md", SECRET)
+    put(app, "Pins.jsonl.tmp", SECRET)
     assert ls(app)[1]["older"] is False
     put(app, "olddir/x.txt")
-    assert ls(app)[1]["older"] is False  # a folder alone is not an "Earlier files" row
+    assert ls(app)[1]["older"] is True  # a folder alone is reachable from Folders too
+    shutil.rmtree(app.dirs.chat(A) / "olddir")
+    assert ls(app)[1]["older"] is False
     put(app, "old.txt")
     assert ls(app)[1]["older"] is True
     put(app, "work/sub/x.txt")
@@ -174,7 +188,6 @@ def test_a_linked_work_folder_and_a_linked_chat_folder_list_nothing(app: App, tm
     app.chat(B, "Two")
     (outside / "x").mkdir()
     chat = app.dirs.chat(B)
-    import shutil
     shutil.rmtree(chat)
     chat.symlink_to(outside)
     status, body = ls(app, "work", conv=B)
@@ -290,7 +303,6 @@ def test_a_file_swapped_for_a_link_while_listing_leaks_nothing(app: App, monkeyp
 
 
 def test_a_folder_deleted_while_listing_is_never_a_500(app: App, monkeypatch: pytest.MonkeyPatch):
-    import shutil
     put(app, "work/gone/a.txt")
     real = chat_dir._clean
     done: list[int] = []
@@ -312,7 +324,6 @@ def test_a_folder_swapped_for_a_link_between_two_calls_is_refused_on_the_second(
     outside = tmp_path / "outside"
     outside.mkdir()
     (outside / "leak.txt").write_text(SECRET)
-    import shutil
     shutil.rmtree(app.dirs.chat(A) / "work" / "d")
     (app.dirs.chat(A) / "work" / "d").symlink_to(outside)
     status, body = ls(app, "work/d")
@@ -327,3 +338,138 @@ def test_the_sandbox_list_honours_hidden(app: App, tmp_path: Path):
     (root / "real.md").write_text("x")
     assert [r["path"] for r in artifacts.listing(root, None, file_noise.skip_for(False))] == ["real.md"]
     assert len(artifacts.listing(root, None, file_noise.skip_for(True))) == 2
+
+
+def test_an_older_chat_with_no_work_folder_still_says_older(app: App):
+    shutil.rmtree(app.dirs.chat(A) / "work")
+    status, body = ls(app)
+    assert status == 200 and body["entries"] == [] and body["older"] is False
+    put(app, "report.md")
+    status, body = ls(app)
+    assert status == 200 and body["entries"] == [] and body["older"] is True
+    assert names(ls(app, "")[1]) == ["report.md"]
+    assert ls(app, "work/x")[0] == 404
+
+
+def test_older_ignores_noise_unless_hidden(app: App):
+    put(app, "stale.pyc")
+    put(app, "__pycache__/m.pyc")
+    assert ls(app)[1]["older"] is False and names(ls(app, "")[1]) == [] and ls(app, "")[1]["hiddenCount"] == 2
+    assert ls(app, hidden=1)[1]["older"] is True and sorted(names(ls(app, "", hidden=1)[1])) == ["__pycache__", "stale.pyc"]
+    shutil.rmtree(app.dirs.chat(A) / "work")
+    assert ls(app)[1]["older"] is False and ls(app, hidden=1)[1]["older"] is True
+
+
+TEMP_COPIES = ["rules.md.tmp", "CHAT.md.tmp", "progress.md.tmp", "notes.md.tmp", "notes.jsonl.a1b2c3d4e5f6.tmp", "rules.md.a1b2c3d4e5f6.tmp",
+               "board.excalidraw.a1b2c3d4e5f6.tmp", "notes.history.jsonl.a1b2c3d4e5f6.tmp", "board.excalidraw.bad", "Rules.MD.TMP", "NOTES.JSONL.A1B2.TMP",
+               unicodedata.normalize("NFD", "rules.md") + ".tmp", "pins.jsonl.a1b2c3.tmp"]
+
+
+@pytest.mark.parametrize("name", TEMP_COPIES)
+def test_temp_copies_of_private_notes_are_not_listed_opened_or_in_recent(app: App, name: str):
+    put(app, name, SECRET)
+    put(app, "keep.txt")
+    assert names(ls(app, "")[1]) == ["keep.txt"] and names(ls(app, "", hidden=1)[1]) == ["keep.txt"]
+    for query in ("", "&hidden=1"):
+        assert {f["rel"] for f in app.get(f"/api/artifacts?chat={A}{query}")[1]["files"]} == {"work/f.txt", "keep.txt"}
+    for path in (f"@chat/{A}/{name}", f"@chat/{A}/{urllib.parse.quote(name)}"):
+        with pytest.raises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(f"{app.base}/api/artifacts/file?path={urllib.parse.quote(path, safe='')}")
+        assert error.value.code in (400, 404) and SECRET.encode() not in error.value.read()
+    assert ls(app, name)[0] in (400, 404)
+
+
+def test_files_that_only_start_like_an_own_name_stay_files(app: App):
+    for name in ("jobs.csv", "notes.md.txt.bak2", "rules.mdx", "chat.md2", "history.txt", "notebook.pdf"):
+        put(app, name)
+    shown = names(ls(app, "")[1])
+    assert "jobs.csv" in shown and "rules.mdx" in shown and "chat.md2" in shown and "history.txt" in shown and "notebook.pdf" in shown
+    assert "notes.md.txt.bak2" not in shown  # `notes.md.` is an own file's temp-copy prefix
+
+
+def test_noise_names_are_matched_folded_not_just_lowercased(app: App):
+    for name in ("__PyCache__", "Foo.DIST-INFO", "pylib\u017f", "NODE_MODULES"):  # U+017F (long s) folds to "s", str.lower leaves it
+        put(app, f"work/{name}/x.txt")
+    put(app, "work/keep/x.txt")
+    _status, body = ls(app)
+    assert names(body) == ["keep", "f.txt"] and body["hiddenCount"] == 4
+    assert len(ls(app, hidden=1)[1]["entries"]) == 6
+
+
+def test_names_sort_naturally_and_folders_stay_first(app: App):
+    for name in ("f10.txt", "f2.txt", "f1.txt", "F3.txt"):
+        put(app, f"work/{name}")
+    put(app, "work/d10/x")
+    put(app, "work/d9/x")
+    assert names(ls(app)[1]) == ["d9", "d10", "f1.txt", "f2.txt", "F3.txt", "f10.txt", "f.txt"]
+
+
+def test_a_name_with_a_control_character_is_skipped(app: App):
+    put(app, "work/bad\x01name.txt")
+    put(app, "work/ok.txt")
+    assert names(ls(app)[1]) == ["f.txt", "ok.txt"]
+
+
+def test_more_at_least_is_true_when_the_count_stops(app: App, monkeypatch: pytest.MonkeyPatch):
+    for i in range(8):
+        put(app, f"work/many/f{i}.txt")
+    assert ls(app, "work/many")[1]["moreAtLeast"] is False
+    monkeypatch.setattr(chat_dir, "MAX_SEEN", 5)
+    status, body = ls(app, "work/many")
+    assert status == 200 and body["moreAtLeast"] is True and len(body["entries"]) == 5
+
+
+def test_a_middle_piece_swapped_for_a_link_inside_the_walk_is_not_followed(app: App, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Each piece is opened from the fd of the one before, never by its full path again: a check-then-use race on a middle piece reads the old folder."""
+    put(app, "work/a/b/real.txt")
+    outside = tmp_path / "outside"
+    put_outside = outside / "b"
+    put_outside.mkdir(parents=True)
+    (put_outside / "leak.txt").write_text(SECRET)
+    work = app.dirs.chat(A) / "work"
+    real_open = os.open
+    done: list[int] = []
+
+    def swapping(path, flags, mode=0o777, *, dir_fd=None):
+        if path == "b" and dir_fd is not None and not done:
+            done.append(1)
+            os.rename(work / "a", work / "a-moved")
+            (work / "a").symlink_to(outside)
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "open", swapping)
+    status, body = ls(app, "work/a/b")
+    assert done and status in (200, 404) and "leak.txt" not in str(body) and SECRET not in str(body)
+
+
+class SandboxApp(App):
+    """The route-test server, with a sandbox whose work folder is `<tmp>/sb/work` (Sandbox only holds paths here: no docker is touched)."""
+
+    def __init__(self, tmp: Path) -> None:
+        self.home = tmp / "home"
+        self.data = self.home / ".margin"
+        self.home.mkdir(parents=True)
+        self.dirs = ChatDirs.at(self.data)
+        self.store = Store(":memory:")
+        rules = ConversationRules(self.store, Workspaces(self.dirs, self.home))
+        self.store.bind_rules(rules)
+        self.dirs.bind_workspaces(rules.workspace_of)
+        self.server = make_server(self.store, chat_dirs=self.dirs, notes_dir=self.data / "workspaces", prefs=Prefs(self.data / "prefs.json"), sandbox=Sandbox(tmp / "sb"),
+                                  workspace_file=self.data / "workspace.json", data_root=self.data, home=self.home, tree_background=False, allowed_origins={"http://app.local"})
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.server.server_port}"
+        self.token = self.get("/api/ui-token", UI)[1]["token"]
+
+
+def test_the_sandbox_list_over_http_honours_hidden(tmp_path: Path):
+    made = SandboxApp(tmp_path)
+    try:
+        work = tmp_path / "sb" / "work"
+        (work / "pylibs").mkdir(parents=True)
+        (work / "pylibs" / "a.py").write_text("x")
+        (work / "m.pyc").write_text("x")
+        (work / "real.md").write_text("x")
+        assert [f["path"] for f in made.get("/api/artifacts")[1]["files"]] == ["real.md"]
+        assert {f["path"] for f in made.get("/api/artifacts?hidden=1")[1]["files"]} == {"real.md", "m.pyc", "pylibs/a.py"}
+    finally:
+        made.server.shutdown()

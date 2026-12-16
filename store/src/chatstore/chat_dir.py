@@ -4,8 +4,9 @@
         {chat, path, entries: [{name, kind: dir|file, type, size, modified, rel, open}], more, moreAtLeast, hiddenCount, older?}
 
 `path` is the folder inside the chat's own folder: `""` is the top of it (older files, the folder "Earlier files" shows), `work` is where the
-model works. Folders come first, then names in Finder's order (folded, jobguard._fold). At most MAX_ENTRIES rows are sent; `more` counts the rest
-(counting stops at MAX_SEEN, then `moreAtLeast` is true). Noise (file_noise.py) is left out unless `hidden=1`, and `hiddenCount` says how many it left out.
+model works. Folders come first, then names in natural order (folded with jobguard._fold, digit runs by value: f2 before f10). At most MAX_ENTRIES rows are sent;
+`more` counts the rest. Only the first MAX_SEEN entries the disk gives are looked at: past that `moreAtLeast` is true, and the order (folders first
+included) holds only for the names that were looked at. Noise (file_noise.py) is left out unless `hidden=1`, and `hiddenCount` says how many it left out.
 
 The fence is the one opening a file runs (chat_artifacts.checked_parts), and the folder is reached piece by piece from the chat's folder with
 O_NOFOLLOW, so a link anywhere on the way (a linked folder included) is refused. Nothing is read from a file: each entry is `stat`ed from the open
@@ -16,6 +17,7 @@ names are never rows (opening refuses them, so a row would be a stub). Every dis
 from __future__ import annotations
 
 import os
+import re
 import stat
 from urllib.parse import parse_qs
 
@@ -43,6 +45,14 @@ def _clean(name: str) -> bool:
     except UnicodeEncodeError:
         return False
     return True
+
+
+_DIGITS = re.compile(r"(\d+)")
+
+
+def _natural(folded: str) -> list[str | int]:
+    """A sort key where digit runs count by value; the pieces alternate text, number, text ... so two keys always compare."""
+    return [int(piece) if i % 2 else piece for i, piece in enumerate(_DIGITS.split(folded))]
 
 
 def _entries(fd: int, at_top: bool) -> tuple[list[dict[str, object]], int]:
@@ -85,15 +95,16 @@ def _open_folder(root: os.PathLike[str] | str, parts: list[str]) -> list[int]:
     return opened
 
 
-def _has_older(root: os.PathLike[str] | str) -> bool:
-    """Whether the top of the chat's folder holds files of its own (an older chat kept them there), which the browser shows as "Earlier files"."""
+def _has_older(root: os.PathLike[str] | str, hidden: bool) -> bool:
+    """Whether the top of the chat's folder holds files or folders of its own (an older chat kept them there), which the browser shows as "Earlier
+    files". Asked with the same rules as listing it: noise does not count unless `hidden`."""
     try:
         opened = _open_folder(root, [])
     except OSError:
         return False
     try:
         found, _ = _entries(opened[0], True)
-        return any(not row["dir"] for row in found)
+        return any(hidden or not file_noise.is_noise(str(row["name"]), row["dir"] is True) for row in found)
     except OSError:
         return False
     finally:
@@ -110,7 +121,7 @@ def listing(root: os.PathLike[str] | str, conv: str, parts: list[str], hidden: b
         for fd in opened:
             os.close(fd)
     shown = [row for row in found if hidden or not file_noise.is_noise(str(row["name"]), row["dir"] is True)]
-    shown.sort(key=lambda row: (row["dir"] is not True, _fold(str(row["name"])), str(row["name"])))
+    shown.sort(key=lambda row: (row["dir"] is not True, _natural(_fold(str(row["name"]))), str(row["name"])))
     base = "/".join(parts)
     rows: list[dict[str, object]] = []
     for row in shown[:MAX_ENTRIES]:
@@ -121,7 +132,7 @@ def listing(root: os.PathLike[str] | str, conv: str, parts: list[str], hidden: b
     answer: dict[str, object] = {"chat": conv, "path": base, "entries": rows, "more": max(0, len(shown) - MAX_ENTRIES), "moreAtLeast": seen > MAX_SEEN,
                                  "hiddenCount": len(found) - len(shown)}
     if parts == ["work"]:
-        answer["older"] = _has_older(root)
+        answer["older"] = _has_older(root, hidden)
     return answer
 
 
@@ -147,6 +158,9 @@ def answer(dirs: ChatDirs | None, query: str) -> tuple[int, dict[str, object]]:
     try:
         return 200, listing(root, conv, parts, file_noise.wants_hidden(query))
     except FileNotFoundError:
-        return (200, nothing) if parts == ["work"] else (404, {"error": "No such folder."})  # a chat that has made nothing has no work folder yet
+        if parts != ["work"]:
+            return 404, {"error": "No such folder."}
+        # an older chat keeps its files at the top and has no work folder: it still says so
+        return 200, {**nothing, "older": _has_older(root, file_noise.wants_hidden(query))}
     except OSError:
         return 404, {"error": "No such folder."}
