@@ -1,5 +1,5 @@
 /** The rows of the side panel's two menus (docs/plans/panel-tabs.md 2): + lists only what can be made now, the views button lists the system views. The empty state shows the same rows as + (one place, so they never drift). */
-import { type TabIcon, VIEWS } from './panel-tab-meta.ts';
+import { BOARD_META, type TabIcon, VIEWS } from './panel-tab-meta.ts';
 import { panelMenu } from '#lib/stores/panel-menu.svelte.ts';
 import { viewItem } from '#lib/stores/panel-tabs.ts';
 import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
@@ -18,11 +18,12 @@ export interface MenuRow {
 	run: () => void;
 }
 
-/** + : a new Browser tab, (the Board, once it exists), a line, then File... */
+/** + : a new Browser tab, the Board (where the chat has one: not on the new-chat page), a line, then File... */
 export function newRows(): MenuRow[] {
 	const rows: MenuRow[] = [{ icon: GlobeIcon, id: 'browser', label: 'Browser tab', run: () => sidePanel.newBrowserTab(), shortcut: 'panel-new-browser', testid: 'panel-new-browser' }];
 
-	// the Board row (opens or selects the chat's one board) is added here with the board itself (docs/plans/chat-whiteboard.md); a row with nothing behind it is never listed
+	if (sidePanel.boardChat !== null) rows.push({ icon: BOARD_META.icon, id: 'board', label: BOARD_META.label, run: () => sidePanel.openBoard(), shortcut: 'panel-board', testid: 'panel-new-board' });
+
 	rows.push({ icon: FileIcon, id: 'file', label: 'File...', run: () => sidePanel.show('files'), separatorBefore: true, shortcut: 'panel-files', testid: 'panel-new-file' });
 
 	return rows;

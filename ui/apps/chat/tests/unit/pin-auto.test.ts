@@ -235,6 +235,7 @@ describe('/autopins', () => {
 		const options = {
 			canCompact: () => true,
 			canEditSystemMessage: () => true,
+			canOpenBoard: () => true,
 			hasCwdTools: () => true,
 			hasPrompts: () => true,
 			showModelSelector: false

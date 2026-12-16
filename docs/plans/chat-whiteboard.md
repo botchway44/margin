@@ -1,4 +1,4 @@
-# A whiteboard in a chat (plan, nothing built)
+# A whiteboard in a chat (slice 1 built, C-399, PR #821; slice 2 not built)
 
 Owner, 2026-12-15: "in a chat I can start a drawing board for us to do system design interviews ... Not just system design but any other, and add shapes and stuff ... We can use how Excalidraw also does this."
 
@@ -11,6 +11,9 @@ Owner, 2026-12-15: "in a chat I can start a drawing board for us to do system de
 5. Opening it: both a Board tab and `/board`.
 6. Defaults: `board_edit` (add, move, relabel, note) is Always allow; delete/clear (`board_remove`) is Needs approval.
 7. User templates are files in a folder. There is no in-app template editor now; an editor can come later.
+
+## Slice 1, as built
+The Board tab, `/board` and Option+Cmd+B, Excalidraw 0.18.1 as one lazy chunk (`components/app/board/board-mount.ts`), the toolbar trimmed (library, extra tools, help links, lock and image tool hidden; no embeds, AI or collaboration), fonts served from `static/board-assets/` (copied from the package at build time by `scripts/copy-board-assets.mjs`; the 12 MB Chinese font is left out), autosave 1 s after a change and on close, chat switch and quit, `board.excalidraw` in the chat folder through `GET/PUT /api/chats/<id>/board` (5 MB cap, a damaged file set aside as `board.excalidraw.bad`), exports (PNG, SVG, JSON) from the board's menu saved as `board.png`, `board.svg`, `board.json` in the chat's work folder. The e2e is `desktop/test/whiteboard.mjs` (no request leaves the app, checked with a failing route). Not on the new-chat page (no folder yet) and not on a phone (no side panel). The Files view will list the exports when the Files-per-chat route lands.
 
 ## 1. What the person does
 

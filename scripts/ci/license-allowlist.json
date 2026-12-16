@@ -29,6 +29,21 @@
       "package": "union",
       "license": "MIT",
       "reason": "The lockfile has no license field; the package's own LICENSE file is the MIT text (checked 2026-12-08)."
+    },
+    {
+      "package": "fuzzy",
+      "license": "MIT",
+      "reason": "The lockfile has no license field (the package.json uses the old `licenses` list); the package's own LICENSE-MIT is the MIT text (checked 2026-12-15). Comes with @excalidraw/excalidraw."
+    },
+    {
+      "package": "khroma",
+      "license": "MIT",
+      "reason": "The lockfile has no license field; the package's own license file is the MIT text (checked 2026-12-15). Comes with @excalidraw/excalidraw."
+    },
+    {
+      "package": "pako",
+      "license": "(MIT AND Zlib)",
+      "reason": "Both are permissive (the zlib license asks only that the notice stays and the origin is not misrepresented). Not added to `allowed` so a future Zlib package is still reviewed by hand (checked 2026-12-15). Comes with @excalidraw/excalidraw."
     }
   ]
 }

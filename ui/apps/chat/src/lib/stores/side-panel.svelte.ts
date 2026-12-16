@@ -16,7 +16,7 @@ import { type BrowserPage, panelBrowser } from './panel-browser.svelte.ts';
 import { adoptDraft, tellBrowser } from './panel-draft.ts';
 import type { PanelDoc } from './panel-doc.ts';
 import { PanelSize } from './panel-size.svelte.ts';
-import { activeItem, closeItem, docItem, emptyState, fileItem, fromRecord, listedStrip, openItem, type PanelItem, type PanelState, selectItem, toRecord, updateFile, viewItem } from './panel-tabs.ts';
+import { activeItem, boardItem, closeItem, docItem, emptyState, fileItem, fromRecord, listedStrip, openItem, type PanelItem, type PanelState, selectItem, toRecord, updateFile, viewItem } from './panel-tabs.ts';
 
 export type { PanelDoc, PanelImageDoc, PanelPdfDoc } from './panel-doc.ts';
 export { SIDE_PANEL_MIN } from './panel-size.svelte.ts';
@@ -32,7 +32,7 @@ class SidePanelStore extends PanelSize {
 	/** set when the draft chat's first message is sent, until the page shows the new chat */
 	private draftSent = false;
 	/** the chat the panel shows now (its ask key, or the new-chat page's), or null before the page has said */
-	private chat: string | null = null;
+	private chat = $state<string | null>(null);
 	/** a chat attachment shown in its own tab, or null (its tab is `doc` in the strip) */
 	doc = $state<PanelDoc | null>(null);
 	/** the hidden browser (the one scheduled jobs use) is shown, as pictures, in place of the live page */
@@ -111,9 +111,21 @@ class SidePanelStore extends PanelSize {
 		return now?.kind === 'file' ? now.scroll : null;
 	}
 
+	/** The chat whose board the panel can open, or null: the new-chat page has no chat folder yet, so it has no board until its first message makes the chat. */
+	get boardChat(): string | null {
+		return this.chat !== null && this.chat !== NEW_CHAT_DRAFT_KEY ? this.chat : null;
+	}
+
 	/** The chat the panel shows now, for what is kept per chat beside it (null before the page has said). */
 	get chatKey(): string | null {
 		return this.chat;
+	}
+
+	/** Opens the chat's one board as a tab (or selects it, when it is already open) and opens the panel on it. Nothing happens where there is no chat yet. */
+	openBoard() {
+		if (this.boardChat === null) return;
+
+		this.openTab(boardItem());
 	}
 
 	/** The PDF viewer moved to this page. */

@@ -1,0 +1,280 @@
+<script lang="ts">
+	/**
+	 * A chat's whiteboard (docs/plans/chat-whiteboard.md): Excalidraw in the side panel, one board per chat. The drawing library is a lazy chunk (board-mount.ts), loaded only when this tab opens.
+	 * The board is saved in the chat's folder a moment after each change, when the tab closes, when the chat changes and when the window goes away, and read back when the tab opens again.
+	 */
+	import type { BoardMount } from './board-mount.ts';
+	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import {
+		type BoardKind,
+		exportBoard,
+		readBoard,
+		writeBoard
+	} from '#lib/services/board.service.ts';
+	import { describeError } from '#lib/services/store-error.ts';
+	import { createAutosave } from '#lib/utils/board/autosave.ts';
+	import { onDestroy, onMount } from 'svelte';
+
+	let { chat }: { chat: string } = $props();
+
+	/** quiet time after the last change before the board is saved */
+	const SAVE_AFTER_MS = 1000;
+
+	type Phase = 'error' | 'loading' | 'ready';
+	type SaveState = 'error' | 'idle' | 'saved' | 'saving';
+
+	let host: HTMLDivElement;
+	let phase = $state<Phase>('loading');
+	let saveState = $state<SaveState>('idle');
+	/** what the last save, export or restore said, in words */
+	let note = $state<string | null>(null);
+	/** how many drawn things the board holds (shown to the tests and to anyone reading the status) */
+	let shapes = $state(0);
+	let problem = $state<string | null>(null);
+	let mount: BoardMount | null = null;
+	let observer: MutationObserver | undefined;
+
+	const autosave = createAutosave({
+		delayMs: SAVE_AFTER_MS,
+		onError: (error) => {
+			saveState = 'error';
+			problem = describeError(error);
+		},
+		save: async (leaving) => {
+			if (!mount) return;
+
+			const text = mount.serialize();
+
+			saveState = 'saving';
+			await writeBoard(chat, text, leaving);
+			saveState = 'saved';
+			problem = null;
+		}
+	});
+
+	const dark = () => document.documentElement.classList.contains('dark');
+
+	/** Escape with nothing left to cancel in the board: the focus goes back to the strip, so the keyboard is never trapped in the drawing */
+	function toStrip() {
+		const strip = document.querySelector<HTMLElement>('[data-testid="side-strip"]');
+
+		(
+			strip?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
+			strip?.querySelector<HTMLElement>('[data-testid="side-tabs-button"]') ??
+			strip?.querySelector<HTMLElement>('button')
+		)?.focus();
+	}
+
+	async function save(kind: BoardKind) {
+		if (!mount) return;
+
+		try {
+			const name = await exportBoard(chat, kind, await mount.exportAs(kind));
+
+			note = `Saved ${name} to this chat’s files.`;
+		} catch (error) {
+			note = describeError(error);
+		}
+	}
+
+	function leaving() {
+		void autosave.flush(true);
+	}
+
+	onMount(() => {
+		let gone = false;
+
+		void (async () => {
+			try {
+				const [saved, board] = await Promise.all([readBoard(chat), import('./board-mount.ts')]);
+
+				if (gone) return;
+
+				if (saved.setAside)
+					note =
+						'The saved board could not be read. It was kept aside as board.excalidraw.bad, and this board starts empty.';
+
+				// the keyboard comes into the drawing when the person opened the tab (the focus was on the strip or a menu, or nowhere); a restore after a restart never takes it from the message box
+				const takeFocus =
+					document.activeElement === document.body ||
+					document.activeElement?.closest('[data-testid="side-strip"], [role="menu"]') !== null;
+
+				mount = board.mountBoard(host, {
+					dark: dark(),
+					onChange: (count) => {
+						shapes = count;
+						autosave.touch();
+					},
+					onEscape: toStrip,
+					onExport: (kind) => void save(kind),
+					saved: saved.text
+				});
+				observer = new MutationObserver(() => mount?.setTheme(dark()));
+				observer.observe(document.documentElement, {
+					attributeFilter: ['class'],
+					attributes: true
+				});
+
+				const { restored, shapes: back } = await mount.ready;
+
+				if (!restored)
+					note =
+						'The saved board could not be opened, so this board starts empty. The file is untouched until you draw.';
+
+				shapes = back;
+				phase = 'ready';
+
+				if (takeFocus) mount.focus();
+			} catch (error) {
+				if (gone) return;
+
+				phase = 'error';
+				problem = describeError(error);
+			}
+		})();
+
+		window.addEventListener('pagehide', leaving);
+
+		return () => {
+			gone = true;
+			window.removeEventListener('pagehide', leaving);
+		};
+	});
+
+	onDestroy(() => {
+		observer?.disconnect();
+
+		const board = mount;
+
+		// the tab closed or the chat changed: what is waiting is saved now, and the drawing goes only after that (the scene is read from it)
+		void autosave.flush().finally(() => {
+			autosave.stop();
+			board?.destroy();
+			mount = null;
+		});
+	});
+
+	const status = $derived(
+		note ??
+			(saveState === 'saving'
+				? 'Saving…'
+				: saveState === 'saved'
+					? 'Saved to this chat'
+					: saveState === 'error'
+						? (problem ?? 'Not saved')
+						: '')
+	);
+</script>
+
+<div
+	class="flex h-full min-h-0 flex-col"
+	data-phase={phase}
+	data-save={saveState}
+	data-shapes={shapes}
+	data-testid="board"
+>
+	<div class="relative min-h-0 flex-1">
+		<div
+			bind:this={host}
+			aria-label="Whiteboard for this chat"
+			class="margin-board absolute inset-0"
+			data-testid="board-canvas"
+			role="group"
+		></div>
+
+		{#if phase === 'loading'}
+			<p
+				class="pointer-events-none absolute inset-0 grid place-items-center text-body-sm text-muted-foreground"
+				data-testid="board-loading"
+			>
+				Opening the board…
+			</p>
+		{:else if phase === 'error'}
+			<div
+				class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background p-6 text-center"
+				data-testid="board-error"
+			>
+				<p class="text-body-sm text-muted-foreground">
+					{problem ?? 'The board could not be opened.'}
+				</p>
+			</div>
+		{/if}
+	</div>
+
+	<div
+		class="flex min-h-8 shrink-0 items-center gap-2 border-t border-border px-3 py-1 text-caption text-muted-foreground max-lg:min-h-11"
+		data-testid="board-status"
+	>
+		<span aria-live="polite" class="min-w-0 flex-1 truncate" role="status" title={status}
+			>{status}</span
+		>
+
+		{#if saveState === 'error'}
+			<Button
+				class="max-lg:min-h-11"
+				data-testid="board-retry"
+				onclick={() => void autosave.flush()}
+				size="sm"
+				variant="ghost">Try again</Button
+			>
+		{/if}
+	</div>
+</div>
+
+<style>
+	/* The board offers drawing, not Excalidraw's whole product: no library, no extra tools (frames, embeds, laser), no help links, no lock. */
+	.margin-board :global(.sidebar-trigger),
+	.margin-board :global(.default-sidebar-trigger),
+	.margin-board :global(.help-icon),
+	.margin-board :global(.App-toolbar__extra-tools-trigger),
+	.margin-board :global([data-testid='toolbar-lock']),
+	.margin-board :global([data-testid='toolbar-embeddable']),
+	.margin-board :global([data-testid='toolbar-image']),
+	.margin-board :global([data-testid='toolbar-frame']),
+	.margin-board :global([data-testid='toolbar-laser']),
+	.margin-board :global([data-testid='toolbar-magicframe']) {
+		display: none !important;
+	}
+
+	/* a finger needs 44 px, and nine tools of 44 px do not fit a narrow panel: the tool row scrolls sideways instead of being cut off */
+	@media (max-width: 1023.98px) {
+		.margin-board {
+			container-type: inline-size;
+		}
+
+		.margin-board :global(.ToolIcon__icon),
+		.margin-board :global(.ToolIcon_type_button),
+		.margin-board :global(.dropdown-menu-button),
+		.margin-board :global(.undo-redo-buttons button),
+		.margin-board :global(.zoom-actions button) {
+			min-height: 44px;
+			min-width: 44px;
+		}
+
+		.margin-board :global(.App-top-bar),
+		.margin-board :global(.App-top-bar section),
+		.margin-board :global(.App-top-bar .Stack_vertical),
+		.margin-board :global(.App-toolbar-container) {
+			max-width: 100%;
+			min-width: 0;
+		}
+
+		.margin-board :global(.App-toolbar),
+		.margin-board :global(.App-toolbar .Stack) {
+			flex-shrink: 1;
+			max-width: calc(100cqw - 24px) !important;
+			min-width: 0;
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.margin-board :global(*) {
+			animation-duration: 0.01ms !important;
+			animation-iteration-count: 1 !important;
+			scroll-behavior: auto !important;
+			transition-duration: 0.01ms !important;
+		}
+	}
+</style>

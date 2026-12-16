@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from chatstore.board import BOARD_MAX_BYTES
+from chatstore.board import BOARD_MAX_BYTES, BadBoard, Boards
 from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
 from chatstore.server import make_server
@@ -136,13 +136,29 @@ def test_a_damaged_file_is_set_aside_and_not_loaded(env):
     assert call(server, "GET", f"/api/chats/{CONV}/board", tok=None) == (200, {"exists": False})
 
 
+def _valid_over_the_cap() -> bytes:
+    pad = BOARD_MAX_BYTES - len(json.dumps({**SCENE, "pad": ""})) + 10
+    data = json.dumps({**SCENE, "pad": "x" * pad}).encode()
+    assert len(data) > BOARD_MAX_BYTES
+    return data
+
+
+def test_the_store_itself_refuses_a_valid_board_over_the_cap(env):
+    # the server's body limit is the first fence; this is the second (Boards.write), tested without the first
+    _, dirs = env
+    with pytest.raises(BadBoard) as error:
+        Boards(dirs).write(CONV, _valid_over_the_cap())
+    assert error.value.status == 413
+    assert not (dirs.chat(CONV) / "board.excalidraw").exists()
+
+
 def test_an_oversized_file_on_disk_is_set_aside_not_read(env):
     server, dirs = env
     folder = dirs.chat(CONV)
     folder.mkdir(parents=True)
-    (folder / "board.excalidraw").write_bytes(b" " * (BOARD_MAX_BYTES + 1))
+    (folder / "board.excalidraw").write_bytes(_valid_over_the_cap())
     assert call(server, "GET", f"/api/chats/{CONV}/board", tok=None) == (200, {"exists": False, "setAside": True})
-    assert (folder / "board.excalidraw.bad").stat().st_size == BOARD_MAX_BYTES + 1
+    assert (folder / "board.excalidraw.bad").stat().st_size > BOARD_MAX_BYTES
 
 
 def test_a_link_where_the_file_should_be_is_removed_not_followed(env, tmp_path):

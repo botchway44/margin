@@ -1,5 +1,5 @@
 // The side panel's one tab strip and its two menus (docs/plans/panel-tabs.md), in a real browser with a fake desktop bridge (the real app is desktop/test/panel-tabs.mjs):
-// the empty state, + and the views button as plain menus (no Board row before the board exists), views as closable tabs, the tab stop and Delete, and the folded strip under 1024 px.
+// the empty state, + and the views button as plain menus (the Board row only where the chat has a folder to keep a board in), views as closable tabs, the tab stop and Delete, and the folded strip under 1024 px.
 import '../../src/app.css';
 import SidePanel from '#lib/components/app/side-panel/SidePanel.svelte';
 import { panelBrowser } from '#lib/stores/panel-browser.svelte.ts';
@@ -78,23 +78,37 @@ describe('the empty state', () => {
 		expect(byId('panel-empty')).not.toBeNull();
 		expect(byId('panel-empty-browser')).not.toBeNull();
 		expect(byId('panel-empty-file')).not.toBeNull();
-		expect(byId('panel-empty-board')).toBeNull();
+		expect(byId('panel-empty-board')).not.toBeNull();
 		expect(byId('panel-empty')!.textContent).toMatch(/Files, Tasks and Context are under/);
 		expect(document.querySelectorAll('[role="tab"]')).toHaveLength(0);
 	});
 });
 
+describe('the + menu on the new-chat page', () => {
+	it('has no Board row: there is no chat folder yet to keep a board in', async () => {
+		await page.viewport(1280, 800);
+		sidePanel.showingChat('__new_chat__');
+		await open();
+		byId('panel-new')!.click();
+		await until(() => byId('panel-new-menu') !== null);
+
+		expect([...byId('panel-new-menu')!.querySelectorAll('[role="menuitem"]')].map((r) => r.getAttribute('data-testid'))).toEqual(['panel-new-browser', 'panel-new-file']);
+		expect(sidePanel.boardChat).toBeNull();
+		sidePanel.openBoard();
+		expect(sidePanel.items).toEqual([]);
+	});
+});
+
 describe('the + menu', () => {
-	it('is a plain menu: Browser tab, a line, File... and no Board row; File... opens the Files list as a tab; Esc closes it and the + takes the focus back', async () => {
+	it('is a plain menu: Browser tab, Board, a line, File...; File... opens the Files list as a tab; Esc closes it and the + takes the focus back', async () => {
 		await page.viewport(1280, 800);
 		await open();
 		byId('panel-new')!.click();
 		await until(() => byId('panel-new-menu') !== null);
 
 		expect(byId('panel-new')!.getAttribute('aria-expanded')).toBe('true');
-		expect([...byId('panel-new-menu')!.querySelectorAll('[role="menuitem"]')].map((r) => r.getAttribute('data-testid'))).toEqual(['panel-new-browser', 'panel-new-file']);
+		expect([...byId('panel-new-menu')!.querySelectorAll('[role="menuitem"]')].map((r) => r.getAttribute('data-testid'))).toEqual(['panel-new-browser', 'panel-new-board', 'panel-new-file']);
 		expect(byId('panel-new-menu')!.querySelectorAll('[role="separator"]')).toHaveLength(1);
-		expect(byId('panel-new-board')).toBeNull();
 		await until(() => document.activeElement === byId('panel-new-browser'));
 		byId('panel-new-menu')!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
 		await until(() => byId('panel-new-menu') === null);

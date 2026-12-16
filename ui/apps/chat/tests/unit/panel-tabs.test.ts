@@ -1,6 +1,6 @@
 // The panel's tab strip as plain data (docs/plans/panel-tabs.md): opening, selecting, closing, matching browser pages to the desktop app's tabs (also after a restart), and what is kept per chat.
 import { bareTab } from '#lib/stores/panel-by-chat.ts';
-import { BOARD_READY, browserItem, closeItem, docItem, emptyState, fileItem, fromRecord, openItem, type PanelState, selectItem, syncBrowser, toRecord, updateFile, viewItem } from '#lib/stores/panel-tabs.ts';
+import { BOARD_READY, boardItem, browserItem, closeItem, docItem, emptyState, fileItem, fromRecord, openItem, type PanelState, selectItem, syncBrowser, toRecord, updateFile, viewItem } from '#lib/stores/panel-tabs.ts';
 import { describe, expect, it } from 'vitest';
 
 const ids = (s: PanelState) => s.items.map((i) => i.id);
@@ -45,9 +45,16 @@ describe('opening, selecting and closing', () => {
 		expect(s.items.map((i) => (i.kind === 'file' ? [i.page, i.scroll] : null))).toEqual([[4, 80], [null, null]]);
 	});
 
-	it('never makes the board before it exists', () => {
-		expect(BOARD_READY).toBe(false);
-		expect(openItem(emptyState(), { id: 'board', kind: 'board' })).toEqual(emptyState());
+	it('the board is one tab: opening it again selects it, and it closes like any tab', () => {
+		expect(BOARD_READY).toBe(true);
+
+		const once = openItem(emptyState(), boardItem());
+		const twice = openItem(openItem(once, viewItem('files')), boardItem());
+
+		expect(once).toEqual({ active: 'board', items: [{ id: 'board', kind: 'board' }] });
+		expect(twice.items.filter((i) => i.kind === 'board')).toHaveLength(1);
+		expect(twice.active).toBe('board');
+		expect(closeItem(once, 'board')).toEqual(emptyState());
 	});
 });
 
@@ -124,7 +131,10 @@ describe('what is kept per chat', () => {
 		expect(fromRecord({ active: null, open: true, tabs: [] })).toEqual(emptyState());
 	});
 
-	it('a saved board is dropped while there is no board', () => {
-		expect(fromRecord({ active: 0, open: true, tabs: [bareTab('board')] })).toEqual(emptyState());
+	it('a saved board comes back as the board tab, and the board is kept in the record', () => {
+		const state = fromRecord({ active: 0, open: true, tabs: [bareTab('board')] });
+
+		expect(state).toEqual({ active: 'board', items: [{ id: 'board', kind: 'board' }] });
+		expect(toRecord(state, true).tabs.map((t) => t.kind)).toEqual(['board']);
 	});
 });

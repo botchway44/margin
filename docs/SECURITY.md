@@ -205,6 +205,10 @@ The model's read tools (`search_chats` and the four notebook tools) send `x-marg
 - Anything else gets 403, including routes added later. Any other header value gets 400. It is a plain mark, not a secret.
 - It guards against a bug that makes a read tool write, not against an attacker: page code, other programs on this Mac or an unfenced shell can leave the header off.
 
+## The whiteboard
+
+A chat's board is Excalidraw (MIT) in the side panel. It makes no network request: the fonts are shipped with the app (`window.EXCALIDRAW_ASSET_PATH` points at `board-assets/`), and the library browser, embedded pages, the text-to-diagram and AI dialogs and collaboration are not turned on; `desktop/test/whiteboard.mjs` fails on any request that is not to the app itself. The scene is saved by the store as `board.excalidraw` in the chat's folder (page token on the write, chat id fenced, 5 MB cap, atomic write that never follows a link, a damaged or oversized file set aside as `board.excalidraw.bad` and not loaded). The file is one of the app's own names (`OWN_NAMES`), so it never counts as a file the model worked on. The model cannot read or change the board yet (slice 2).
+
 ## Known limits
 
 - **Search tools follow links.** A symbolic link is followed by the file tools and judged where it leads. A search tool walking a folder reads through a hard-linked file.

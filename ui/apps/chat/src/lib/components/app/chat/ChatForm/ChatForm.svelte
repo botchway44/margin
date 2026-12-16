@@ -64,6 +64,7 @@
 	} from '#lib/stores/index.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { projectsStore } from '#lib/stores/projects.svelte.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import type {
 		FileMentionEntry,
 		GetPromptResult,
@@ -231,7 +232,9 @@
 				.some((s) => s.enabled && prefs.isServerToolsEnabled(s.id) && s.url.trim());
 		},
 		onAutoPins: (argument: string) => void autoPinsCommand(argument),
+		canOpenBoard: () => sidePanel.boardChat !== null && !deviceStore.isMobile, // a phone has no side panel to open it in
 		onCompact: () => chatStore.compactConversation(),
+		onOpenBoard: () => sidePanel.openBoard(),
 		onPin: (text: string) => void chatStore.pinFact(text),
 		onShowPins: () => void chatStore.showPinnedFacts(),
 		onSystemMessage: () => onSystemPromptClick?.({ files: uploadedFiles, message: value }),
