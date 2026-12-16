@@ -42,6 +42,8 @@ export interface UseChatFormPickersOptions {
 	hasCwdTools: () => boolean;
 	/** Gates `/board`. */
 	canOpenBoard: () => boolean;
+	/** The names of the whiteboard templates, listed beside `/board` and `/interview`. */
+	boardTemplates?: () => readonly string[];
 	/** Runs `/board`: the chat's whiteboard opens in the side panel. */
 	onOpenBoard: (argument: string) => void;
 	/** Gates `/compact`. */
@@ -101,6 +103,7 @@ export function useChatFormPickers(opts: UseChatFormPickersOptions) {
 	const mentionScopePath = $derived(opts.getCwd() ?? opts.getServerHome() ?? null);
 	const availableCommands = $derived(
 		getChatCommands({
+			boardTemplates: opts.boardTemplates,
 			canCompact: opts.canCompact,
 			canEditSystemMessage: opts.canEditSystemMessage,
 			canOpenBoard: opts.canOpenBoard,

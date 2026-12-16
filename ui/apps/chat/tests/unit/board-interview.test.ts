@@ -27,6 +27,15 @@ describe('/interview', () => {
 		});
 	});
 
+	it('lists the template names in the descriptions of /board and /interview when it knows them', () => {
+		const plain = getChatCommands(options).find((c) => c.name === 'board');
+		const named = getChatCommands({ ...options, boardTemplates: () => ['flowchart', 'mine'] });
+
+		expect(plain?.description).not.toContain('Templates:');
+		expect(named.find((c) => c.name === 'board')?.description).toContain('Templates: flowchart, mine.');
+		expect(named.find((c) => c.name === 'interview')?.description).toContain('Templates: flowchart, mine.');
+	});
+
 	it('adds the template note after the system message, once', () => {
 		expect(withTemplateNote('', 'NOTE')).toBe('NOTE');
 		expect(withTemplateNote('  Be brief.  ', 'NOTE')).toBe('Be brief.\n\nNOTE');

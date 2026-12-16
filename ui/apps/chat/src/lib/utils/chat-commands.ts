@@ -11,6 +11,9 @@ import type { ChatCommandsOptions, ChatFormCommand } from '#lib/types/index.ts';
  * themselves import from `#lib/utils/index.ts`).
  */
 export function getChatCommands(options: ChatCommandsOptions): ChatFormCommand[] {
+	const templates = options.boardTemplates?.() ?? [];
+	const named = templates.length > 0 ? ` Templates: ${templates.join(', ')}.` : '';
+
 	return [
 		{
 			action: ChatFormCommandAction.PROMPT,
@@ -29,7 +32,7 @@ export function getChatCommands(options: ChatCommandsOptions): ChatFormCommand[]
 		},
 		{
 			action: ChatFormCommandAction.BOARD,
-			description: 'Open this chat\'s whiteboard (add a template name, like flowchart)',
+			description: `Open this chat's whiteboard (add a template name, like flowchart).${named}`,
 			disabled: !options.canOpenBoard(),
 			keywords: ['draw', 'diagram', 'whiteboard', 'excalidraw'],
 			name: 'board',
@@ -37,7 +40,7 @@ export function getChatCommands(options: ChatCommandsOptions): ChatFormCommand[]
 		},
 		{
 			action: ChatFormCommandAction.INTERVIEW,
-			description: 'Start a whiteboard interview (add a template name, like system-design)',
+			description: `Start a whiteboard interview (add a template name, like system-design).${named}`,
 			disabled: false,
 			keywords: ['practice', 'design'],
 			name: 'interview',

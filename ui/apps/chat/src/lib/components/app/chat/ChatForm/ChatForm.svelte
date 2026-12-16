@@ -47,6 +47,7 @@
 	} from '#lib/hooks/use-chat-form-voice.svelte.ts';
 	import { startBoard } from '#lib/services/board-start.service.ts';
 	import { startInterview } from '#lib/services/board-template.service.ts';
+	import { boardTemplateNames } from '#lib/stores/board-templates.svelte.ts';
 	import { signalInteractive } from '#lib/services/model-interactive.ts';
 	import { autoPinsCommand } from '#lib/services/pin-auto.service.ts';
 	import { onShortcut } from '#lib/shortcuts.ts';
@@ -209,6 +210,7 @@
 	);
 
 	const pickers = useChatFormPickers({
+		boardTemplates: () => boardTemplateNames.names,
 		canCompact: () => chatStore.canCompact(conversationsStore.branchForCounts),
 		canEditSystemMessage: () => !!onSystemPromptClick && !systemMode,
 		canOpenBoard: () => sidePanel.boardChat !== null && !deviceStore.isMobile, // a phone has no side panel to open it in
@@ -444,6 +446,8 @@
 
 	// the message box and its model button answer their keys while they are on screen (registry: constants/shortcut-registry.ts)
 	onMount(() => {
+		void boardTemplateNames.load(); // the picker lists the templates beside /board and /interview
+
 		const unbindKeys = [
 			onShortcut('focus-message', () => inputRef?.focus()),
 			onShortcut('model-picker', () => chatFormActionsRef?.openModelSelector())

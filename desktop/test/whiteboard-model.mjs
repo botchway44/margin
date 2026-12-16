@@ -14,7 +14,7 @@ import { electron } from './helpers/launch.mjs';
 import { activeTab, openTabs } from './helpers/panel.mjs';
 import { fetchPageToken } from './helpers/page-token.mjs';
 import { STORE, UI, UI_RE } from './helpers/stack-scripted.mjs';
-import { setViewport } from './helpers/window.mjs';
+import { inApp, setViewport } from './helpers/window.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -28,6 +28,9 @@ const id = () => crypto.randomUUID();
 const SHOTS = process.env.WHITEBOARD_MODEL_SHOTS || os.tmpdir();
 const ONLY = process.env.WHITEBOARD_MODEL_ONLY?.split(',');
 const made = [];
+
+/** a level of the board's tools in the store (Connectors, Whiteboard): 'blocked' | 'ask' | 'allow' for each tool named */
+const setLevels = async (token, tools) => (await fetch(`${STORE}/api/connectors/board/permissions`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify({ tools }) })).status;
 
 async function seed(label) {
 	const conv = id();
@@ -70,12 +73,14 @@ const textReply = (text) => chunk({ choices: [{ index: 0, delta: { role: 'assist
 /** what the fake model was asked: the tool names the page offered, and the tool results it was shown, per request that carried tools */
 const asked = [];
 /** the script: by how many tool results the conversation holds so far (0 = just the person's message) */
-const SCRIPT = [
+let SCRIPT = [
 	() => ['board_read', {}],
 	() => ['board_edit', { operations: [{ id: 'cache', kind: 'box', label: 'Cache', op: 'add', x: 420, y: 320 }, { op: 'note', target: 's2', text: 'Add an error path here' }] }],
 	() => ['board_remove', { clear: true }],
 	() => ['board_remove', { ids: ['cache'] }]
 ];
+
+const MAIN_SCRIPT = SCRIPT;
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'] });
@@ -88,7 +93,9 @@ try {
 
 	// Electron answers a request that page.route fulfils with status 0 while the chat window's session has a webRequest.onBeforeRequest hook (desktop/lock-down.js, the whiteboard's
 	// font-host refusal from slice 1). The hook only cancels esm.sh, which this spec never asks for: it is taken off the chat window's session so the FAKE model's answers get through.
-	await app.evaluate(({ webContents }) => { for (const wc of webContents.getAllWebContents()) if (wc.getType() === 'window') wc.session.webRequest.onBeforeRequest(null); });
+	// NOTE: onBeforeRequest(null) removes EVERY onBeforeRequest listener of the chat window's session, not only the esm.sh one: nothing else of the app's is checked here. It goes away
+	// when the esm.sh hook fix (C-408) lands. The window is found by the shared helper (a spec never finds a window by hand: test/quiet-specs.test.js).
+	await inApp(app, 'main.webContents.session.webRequest.onBeforeRequest(null);');
 
 
 	let probe = async () => ({});
@@ -117,7 +124,7 @@ try {
 
 		const headers = { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' };
 
-		if (!names.includes('board_read')) {
+		if (!names.some((n) => n.startsWith('board_'))) {
 			if (names.length > 0) asked.push({ names, results: [] });
 
 			return route.fulfill({ status: 200, headers, body: textReply('Nothing to read here.') });
@@ -240,7 +247,7 @@ try {
 		await second.click();
 
 		// ---- the end state
-		check(`${label}: the model was asked 5 times (read, edit, clear, remove, answer)`, await until(() => asked.filter((r) => r.names.includes('board_read')).length === 5, 30000), JSON.stringify(asked.map((r) => r.step)));
+		check(`${label}: the model was asked 5 times (read, edit, clear, remove, answer)`, await until(() => asked.filter((r) => r.names.some((n) => n.startsWith('board_'))).length === 5, 30000), JSON.stringify(asked.map((r) => r.step)));
 
 		const read = asked.find((r) => r.step === 1)?.results[0] ?? '';
 
@@ -278,6 +285,90 @@ try {
 		await until(() => asked.length > 0, 30000);
 		check(`${label}: a chat with no board is not offered the board's tools (${asked[0]?.names.length} tools offered)`, asked.length > 0 && !asked[0].names.some((n) => n.startsWith('board_')), asked[0]?.names.join());
 		check(`${label}: no horizontal overflow at the end (${await overflow()}px)`, (await overflow()) <= 0);
+
+		// ---- the levels in the real app, on the SAVED file (a chat whose Board tab is closed): Blocked, Needs approval, and the person's own shapes
+		const c = await seed(`c${label}`);
+		const layout = (await (await fetch(`${STORE}/api/board/templates/flowchart`)).json()).layout;
+
+		await fetch(`${STORE}/api/chats/${c}/board`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify(layout) });
+		check(`${label}: board_read Blocked and board_edit Needs approval are saved (${await setLevels(token, { board_read: 'blocked', board_edit: 'ask' })})`, true);
+
+		SCRIPT = [
+			() => ['board_read', {}],
+			() => ['board_edit', { operations: [{ id: 'p2', kind: 'box', label: 'Cache', op: 'add', x: 420, y: 320 }] }],
+			() => ['board_edit', { operations: [{ id: 's2', label: '', op: 'relabel' }] }],
+			() => ['board_edit', { operations: [{ id: 's2', label: '', op: 'relabel' }] }],
+			() => ['board_edit', { operations: [{ id: 'p2', label: 'Cache 2', op: 'relabel' }] }],
+			() => ['board_read', {}]
+		];
+		asked.length = 0;
+		probe = async (step) => {
+			// from the third call on the edit tool is Always allow again (and reading too): what still asks is a change to the person's own shape, at board_remove's level
+			if (step === 2) await setLevels(token, { board_read: 'allow', board_edit: 'allow' });
+
+			if (step === 5) await setLevels(token, { board_read: 'ask' }); // reading now needs approval too
+
+			return { card: await page.getByTestId('permission-deny').count(), step };
+		};
+		await go(`#/chat/${c}`, true);
+		await send('Tidy my board.');
+
+		check(`${label}: Needs approval on board_edit shows a card for an add`, await page.getByTestId('permission-allow-once').waitFor({ timeout: 60000 }).then(() => true, () => false));
+		await page.getByTestId('permission-allow-once').click();
+
+		check(`${label}: changing the person's own shape asks too, and the card names how many (${await (async () => { await page.getByTestId('permission-deny').waitFor({ timeout: 60000 }).catch(() => undefined); return (await page.getByTestId('permission-question').count()) ? await page.getByTestId('permission-question').first().textContent() : ''; })()})`, /^Change 1 of your shape/.test((await page.getByTestId('permission-question').count()) ? ((await page.getByTestId('permission-question').first().textContent()) ?? '') : ''));
+		await page.getByTestId('permission-deny').click();
+		check(`${label}: Deny left the person's label alone`, await until(async () => asked.filter((r) => r.names.some((n) => n.startsWith('board_'))).length >= 4, 30000) && ((await saved(c)) ?? []).filter((e) => e.id === 's2t').every((e) => !e.isDeleted));
+		check(`${label}: the same change asks again and runs once allowed`, await page.getByTestId('permission-allow-once').waitFor({ timeout: 60000 }).then(() => true, () => false));
+		await page.getByTestId('permission-allow-once').click();
+		check(`${label}: after Allow once the label is taken off`, await until(async () => ((await saved(c)) ?? []).some((e) => e.id === 's2t' && e.isDeleted), 20000));
+		check(`${label}: changing what the model added needed no card`, await until(() => asked.filter((r) => r.names.some((n) => n.startsWith('board_'))).length >= 6, 30000) && asked.find((r) => r.step === 5)?.state?.card === 0);
+
+		check(`${label}: board_read on Needs approval shows a card, and runs once allowed`, await page.getByTestId('permission-allow-once').waitFor({ timeout: 60000 }).then(() => true, () => false));
+		await page.getByTestId('permission-allow-once').click();
+		check(`${label}: the allowed read gave the model the board`, await until(() => (asked.find((r) => r.step === 6)?.results[5] ?? '').includes('The board has'), 30000), asked.find((r) => r.step === 6)?.results[5]);
+
+		const final = (await saved(c)) ?? [];
+		const file = JSON.parse((await (await fetch(`${STORE}/api/chats/${c}/board`)).json()).text);
+
+		check(`${label}: the model's own box was reworded (and still has its text style)`, final.some((e) => e.containerId === 'p2' && e.text === 'Cache 2' && !e.isDeleted));
+		check(`${label}: the file records which shapes the model made (modelIds has p2, not the starter shapes)`, Array.isArray(file.modelIds) && file.modelIds.includes('p2') && !file.modelIds.includes('s2'), JSON.stringify(file.modelIds));
+		check(`${label}: a Blocked tool is not offered (board_read left out of the list, the other two kept)`, asked.length > 0 && !asked[0].names.includes('board_read') && asked[0].names.includes('board_edit'), asked[0]?.names.join());
+		check(`${label}: and a call to it anyway (a list frozen before the block) is refused in words`, /blocked in Connectors|Unknown tool/.test(asked.find((r) => r.step === 1)?.results[0] ?? ''), asked.find((r) => r.step === 1)?.results[0]);
+		await setLevels(token, { board_read: 'allow', board_edit: 'blocked' });
+		asked.length = 0;
+		await send('One more look.');
+		check(`${label}: board_edit Blocked is left out of the list (reading and removing stay offered)`, await until(() => asked.length > 0, 30000) && !asked[0].names.includes('board_edit') && asked[0].names.includes('board_read') && asked[0].names.includes('board_remove'), asked[0]?.names.join());
+		await setLevels(token, { board_read: 'allow', board_edit: 'allow' });
+		SCRIPT = MAIN_SCRIPT;
+		probe = async () => ({});
+
+		// ---- a tool call that lands while the Board tab is closing (desktop widths: a phone has no tab): both the drawing's change and the call's are in the file
+		if (!phone) {
+			const e = await seed(`e${label}`);
+
+			await fetch(`${STORE}/api/chats/${e}/board`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify(layout) });
+			await go(`#/chat/${e}`, true);
+			await composer().click();
+			await page.keyboard.type('/board');
+			await page.keyboard.press('Enter');
+			await ready();
+			SCRIPT = [
+				() => ['board_edit', { operations: [{ id: 'rc1', kind: 'box', label: 'One', op: 'add', x: 420, y: 500 }] }],
+				() => ['board_edit', { operations: [{ id: 'rc2', kind: 'box', label: 'Two', op: 'add', x: 620, y: 500 }] }]
+			];
+			asked.length = 0;
+			probe = async (step) => {
+				// the tab closes right after the first call changed the open drawing and before the model's second call: the second lands while the board is closing
+				if (step === 1) await closeTab();
+
+				return { step };
+			};
+			await send('Add two boxes.');
+			check(`${label}: both boxes are in the saved file after the tab closed in between`, await until(async () => { const els = (await saved(e)) ?? []; return ['rc1', 'rc2'].every((i) => els.some((x) => x.id === i && !x.isDeleted)); }, 30000), JSON.stringify(((await saved(e)) ?? []).map((x) => x.id)));
+			SCRIPT = MAIN_SCRIPT;
+			probe = async () => ({});
+		}
 	}
 } catch (error) {
 	console.log('FAIL', error, JSON.stringify(asked.map((r) => [r.step, r.names?.length, r.results?.map((x) => x.slice(0, 80))])));

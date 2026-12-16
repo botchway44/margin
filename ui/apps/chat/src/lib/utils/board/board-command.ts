@@ -4,8 +4,8 @@
  *
  *   /board                  an empty board
  *   /board flowchart        the board, started from the template called flowchart
- *   /interview              the built-in generic interview template
- *   /interview system-design   the board, started from that template
+ *   /interview              the built-in generic interview template: only its instructions join the chat (no board is opened or drawn)
+ *   /interview system-design   the same for that template: its instructions join the chat's system message; use /board <name> to open the board and draw its starter layout
  */
 export type BoardCommand = { command: 'board' | 'interview'; template: string | null };
 

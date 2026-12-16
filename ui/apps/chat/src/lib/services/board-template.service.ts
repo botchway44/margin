@@ -9,6 +9,7 @@ import { SYSTEM_MESSAGE_PLACEHOLDER } from '#lib/constants/index.ts';
 import { chatStore, conversationsStore } from '#lib/stores/index.ts';
 import {
 	parseBoardCommand,
+	TEMPLATE_NAME,
 	templateNote,
 	withTemplateNote
 } from '#lib/utils/board/board-command.ts';
@@ -34,6 +35,20 @@ export async function readBoardTemplate(name: string): Promise<BoardTemplate> {
 	if (!isObject(body) || prompt === '') throw new Error('That template could not be read.');
 
 	return { layout: isObject(body.layout) ? body.layout : null, prompt, title: str(body.title, name) };
+}
+
+/** The names of the templates the store offers (shipped and the person's own), in its order. Throws like readBoardTemplate. */
+export async function listBoardTemplates(): Promise<string[]> {
+	const response = await storeFetch(`${STORE_URL}/api/board/templates`);
+
+	if (!response.ok) throw await storeFailure(response);
+
+	const body: Json = await response.json();
+	const list = isObject(body) ? body.templates : undefined;
+
+	return Array.isArray(list)
+		? list.filter(isObject).map((t) => str(t.name)).filter((name) => TEMPLATE_NAME.test(name))
+		: [];
 }
 
 /** `argument` is what was typed after `/interview`: nothing for the generic interview, or a template's name. */

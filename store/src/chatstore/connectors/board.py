@@ -5,8 +5,10 @@ writes a board, and a scheduled job is never offered any of them (`chat_only`).
 
 Levels (Blocked, Needs approval, Always allow), set under Connectors, Whiteboard:
   board_read    Always allow    it only reads the person's own board in this chat
-  board_edit    Always allow    adding, moving, relabelling and notes are the point of the feature; each is one undo step and is marked as the model's
-  board_remove  Needs approval  it takes the person's own work off the board
+  board_edit    Always allow    adding things, and moving or rewording what the model added itself, are the point of the feature. On the open board a call is one undo step; on a
+                                a board that is not open it writes the saved file (no undo). A change to the person's OWN shapes (a move, new words, a label taken off) is asked
+                                about like a removal: board_remove's level decides (the page checks it, services/board-gate.ts).
+  board_remove  Needs approval  it takes the person's own work off the board; the card names what goes, and only what it named
 
 `board_edit` is in "Can change things" with `board_remove` (Blocking that group blocks both), but it is declared `permission_allow`, so it starts at Always allow.
 A setting the person saves for it, or for its group, beats that start. Blocked always wins, including over the "allow everything" switch.
@@ -25,7 +27,7 @@ NAMES = ("board_read", "board_edit", "board_remove")
 class Board(Connector):
     id = "board"
     label = "Whiteboard"
-    description = "Lets the assistant read what you draw on a chat's whiteboard, add to it and leave notes. Taking things off it asks you first."
+    description = "Lets the assistant read what you draw on a chat's whiteboard, add to it and leave notes. It adds things and notes freely and moves or rewords only what it added itself; taking things off it, or changing your own shapes, asks you first."
     read_only = False  # board_edit and board_remove change the board
     tag = "board"
     permission_reads = ("board_read",)
