@@ -247,6 +247,50 @@ try {
 		return { n: records.length, style: document.getElementById('a').getAttribute('style') };`);
 
 	check('R2 a read changes nothing the page can see (no mutation records, style attributes as they were)', seen.n === 0 && seen.style === 'pointer-events:none;margin:8px', JSON.stringify(seen));
+
+	// ======== a page with a password box is picked like any other (owner decision, 2026-12-16): the box's VALUE never comes out, however it was put there ========
+	const login = await onPage(`<body style="margin:8px"><h1 id="h">Sign in</h1><form id="f"><p id="w">Welcome back.</p>
+		<input id="pw" type="password" value="PW-ATTR-VALUE"><input id="eye" type="text" autocomplete="current-password" value="PW-EYE-VALUE">
+		<input id="flip" type="password"><textarea id="ta" name="password">PW-TEXTAREA-VALUE</textarea><div id="host"></div><iframe id="fr" srcdoc="<input type=password value=PW-FRAME-VALUE>"></iframe></form>
+		<script>
+			document.getElementById('pw').value = 'PW-SCRIPT-VALUE'; // set by a script after load (or by autofill)
+			const flip = document.getElementById('flip'); flip.value = 'PW-FLIP-VALUE'; flip.type = 'text'; // the "show password" eye
+			document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<p>Shadow words</p><input type="password" value="PW-SHADOW-VALUE">';
+		</script></body>`, `
+		const every = H.wholeText() + ' ' + [...document.querySelectorAll('#h, #w, #pw, #eye, #flip, #ta, #host, #fr')].map((e) => { const b = H.blockOf(e); return b ? H.pickText(b.els) : ''; }).map((r) => JSON.stringify(r)).join(' ');
+		return { every, hasWords: every.includes('Welcome back') && every.includes('Sign in') };`);
+
+	check('a login page is read like any other: its heading and words come out', login.hasWords === true, JSON.stringify(login));
+	check('no password field value comes out of a pick or the whole page: set by attribute, by a script after load, by the eye (type flipped to text), in a textarea, in a shadow root or a frame', !/PW-[A-Z]+-VALUE/.test(login.every), login.every);
+
+	// ======== the round bubble sits next to its own pick, never at the window's edge (owner, 2026-12-16) ========
+	const spots = await call(`
+		const vw = 1000; const vh = 700;
+		const wide = { l: 20, r: 980, t: 100, b: 140, fl: 100, fh: 40 };     // a heading that spans the row
+		const link = { l: 400, r: 520, t: 300, b: 324, fl: 300, fh: 24 };    // a small link in the middle of a wide row
+		const edge = { l: 700, r: 990, t: 200, b: 224, fl: 200, fh: 24 };    // no room on the right
+		const full = { l: 4, r: 996, t: 4, b: 696, fl: 4, fh: 24 };          // fills the window
+		return { link: H.bubbleSpot(link, vw, vh), wide: H.bubbleSpot(wide, vw, vh), edge: H.bubbleSpot(edge, vw, vh), full: H.bubbleSpot(full, vw, vh), top: H.bubbleSpot({ l: 400, r: 520, t: -10, b: 14, fl: -10, fh: 24 }, vw, vh) };`);
+
+	check('bubble: a small link in a wide row gets its bubble 4 px right of the link, centred on its line', spots.link.left === 524 && spots.link.top === 298, JSON.stringify(spots.link));
+	check('bubble: a heading that spans the row (no room left or right) puts it above its right end, never over the words and never off the window', spots.wide.left === 952 && spots.wide.top === 68, JSON.stringify(spots.wide));
+	check('bubble: with no room on the right it goes to the left of the box', spots.edge.left === 700 - 4 - 28 && spots.edge.top === 198, JSON.stringify(spots.edge));
+	const below = await call(`return H.bubbleSpot({ l: 16, r: 990, t: 6, b: 30, fl: 6, fh: 24 }, 1000, 700);`);
+
+	check('bubble: a box at the very top that fills the row puts it under its right end', below.top === 34 && below.left === 962, JSON.stringify(below));
+	check('bubble: a box that fills the window keeps its bubble inside the window (4 px from the edges)', spots.full.left >= 4 && spots.full.left + 28 <= 996 && spots.full.top >= 4, JSON.stringify(spots.full));
+	check('bubble: a box scrolled half off the top keeps its bubble inside the window', spots.top.top >= 4, JSON.stringify(spots.top));
+
+	// the tight box: the lines the words take, not the block that holds them
+	const tight = await onPage(`<body style="margin:0"><div id="row" style="display:flex;justify-content:space-between;width:900px;padding:8px 0"><a id="lk" href="https://x.test/" style="margin-left:300px">Ghana &amp; West Africa</a><span>Your properties. Your control.</span></div>
+		<h1 id="hd" style="margin:20px 0">What brings you here?</h1><p id="mp" style="width:300px;margin:0">Many words that wrap over several lines because the paragraph is narrow, and so its box is taller than one line of text.</p></body>`, `
+		const rect = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; };
+		const one = (id) => H.tightBox([document.getElementById(id)]);
+		return { lk: { tight: one('lk'), own: rect('lk') }, hd: { tight: one('hd'), own: rect('hd') }, mp: { tight: one('mp'), own: rect('mp') } };`);
+
+	check('tight box: a small link is as wide as its own words (300 px in from the row start), not the row', Math.abs(tight.lk.tight.l - tight.lk.own.l) <= 1 && Math.abs(tight.lk.tight.r - tight.lk.own.r) <= 1 && tight.lk.tight.r < 700, JSON.stringify(tight.lk));
+	check('tight box: a block heading is as wide as its words, not the whole line', tight.hd.tight.r < tight.hd.own.r - 200 && Math.abs(tight.hd.tight.l - tight.hd.own.l) <= 1, JSON.stringify(tight.hd));
+	check('tight box: a wrapped paragraph spans its lines and its first line is one line tall', tight.mp.tight.b - tight.mp.tight.t > tight.mp.tight.fh * 2 && tight.mp.tight.fh < 30, JSON.stringify(tight.mp));
 } finally {
 	await browser.close();
 }

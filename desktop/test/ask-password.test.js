@@ -1,8 +1,9 @@
 'use strict';
-// The password rule of the page script (docs/plans/select-and-ask.md 1.5, review of #740 R3): a page "with a password box" gives nothing. A box is a visible
-// input of type password, or one that says it is for a password (autocomplete current-password, new-password, one-time-code; a name, id, label or placeholder
-// that says so: the "show password" eye flips the type to text, and the picture would show it), in the page, in an OPEN shadow root, or in a same-origin frame.
-// Not covered, and said so in docs/SECURITY.md: closed shadow roots and cross-origin frames cannot be looked into.
+// The password rule of the page script (owner decision, 2026-12-16; docs/SECURITY.md): a page with a password box is a page like any other, and ONE thing is withheld: the VALUE
+// of a password field. A password field is an input of type password, or one that says it is for a password (autocomplete current-password, new-password, one-time-code; a name,
+// id, label or placeholder that says so: the "show password" eye flips the type to text), in the page, in an OPEN shadow root, or in a same-origin frame. With the keyboard in
+// one, the selection is the fixed placeholder and nothing else; a point on one says the placeholder; the field's own text is never an answer. Closed shadow roots and frames
+// of another origin cannot be looked into (nor can their fields be read): said in docs/SECURITY.md.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -36,9 +37,11 @@ function scope(children) {
 	return root;
 }
 
+const PLACEHOLDER = '[password field, value not read]';
+
 function run(children, action, extra = {}) {
 	const doc = scope(children);
-	const document = { ...doc, title: 'T', body: { children, getBoundingClientRect: () => ({ width: 800, height: 600 }) }, documentElement: { scrollHeight: 600, scrollWidth: 800 }, elementFromPoint: () => null, querySelectorAll: doc.querySelectorAll };
+	const document = { ...doc, activeElement: extra.active ?? null, title: 'T', body: { children, getBoundingClientRect: () => ({ width: 800, height: 600 }) }, documentElement: { scrollHeight: 600, scrollWidth: 800 }, elementFromPoint: () => extra.hit ?? null, querySelectorAll: doc.querySelectorAll };
 	const window = { innerWidth: 800, innerHeight: 600, devicePixelRatio: 1, scrollX: 0, scrollY: 0, scrollTo(...a) { (extra.scrolled ??= []).push(a); }, getSelection: () => ({ toString: () => 'secret words' }) };
 	const fn = new Function('document', 'window', 'location', 'getComputedStyle', 'CSS', `return (${SOURCE});`)(document, window, { href: 'https://example.test/' }, () => ({ display: 'block', visibility: 'visible' }), { escape: (s) => s });
 
@@ -46,68 +49,93 @@ function run(children, action, extra = {}) {
 }
 
 const input = (o) => node('input', o);
-const locked = (children) => ['probe', 'selection', 'context'].every((a) => run(children, a).password === true);
-const open = (children) => ['probe', 'selection', 'context'].every((a) => run(children, a).password === false);
+/** the page selects 'secret words' with the keyboard in `field`: true when the answer is the placeholder and nothing of the words */
+const masked = (field, children = [field]) => {
+	const out = run(children, 'selection', { active: field });
 
-test('an ordinary form is not a password page', () => {
-	assert.ok(open([input({ type: 'text', name: 'username' }), input({ type: 'search', name: 'q' }), input({ type: 'email', attrs: { autocomplete: 'email' } })]));
+	return out.masked === true && out.text === PLACEHOLDER && !JSON.stringify(out).includes('secret');
+};
+const open = (field, children = [field]) => run(children, 'selection', { active: field }).text === 'secret words';
+
+test('a page with a password box answers every route like any other page (no refusal, no password flag)', () => {
+	const box = input({ type: 'password' });
+
+	for (const a of ['probe', 'selection', 'context']) assert.equal('password' in run([box], a), false, a);
+	assert.equal(run([box], 'selection').text, 'secret words'); // the keyboard is not in the box: the words are the page's own
+	assert.equal(run([box], 'context').title, 'T');
 });
 
-test('a visible input of type password is one (as before)', () => {
-	assert.ok(locked([input({ type: 'password' })]));
+test('the keyboard in a password field: the selection is the placeholder, never the field', () => {
+	assert.ok(masked(input({ type: 'password' })));
 });
 
 test('the show-password eye (type flipped to text) is still one: autocomplete, name, id, label and placeholder say so', () => {
-	assert.ok(locked([input({ type: 'text', attrs: { autocomplete: 'current-password' } })]));
-	assert.ok(locked([input({ type: 'text', attrs: { autocomplete: 'new-password' } })]));
-	assert.ok(locked([input({ type: 'text', attrs: { autocomplete: 'one-time-code' } })]));
-	assert.ok(locked([input({ type: 'text', name: 'user_password' })]));
-	assert.ok(locked([input({ type: 'text', id: 'loginPwd' })]));
-	assert.ok(locked([input({ type: 'text', attrs: { 'aria-label': 'Your passcode' } })]));
-	assert.ok(locked([input({ type: 'text', attrs: { placeholder: 'Enter password' } })]));
+	assert.ok(masked(input({ type: 'text', attrs: { autocomplete: 'current-password' } })));
+	assert.ok(masked(input({ type: 'text', attrs: { autocomplete: 'new-password' } })));
+	assert.ok(masked(input({ type: 'text', attrs: { autocomplete: 'one-time-code' } })));
+	assert.ok(masked(input({ type: 'text', name: 'user_password' })));
+	assert.ok(masked(input({ type: 'text', id: 'loginPwd' })));
+	assert.ok(masked(input({ type: 'text', attrs: { 'aria-label': 'Your passcode' } })));
+	assert.ok(masked(input({ type: 'text', attrs: { placeholder: 'Enter password' } })));
 });
 
-test('a password box inside an open shadow root, however deep, is one', () => {
-	const inner = { children: [input({ type: 'password' })], querySelectorAll() { return all(inner); } };
+test('a script that flips the type after load, or renames the field, changes nothing: it is asked at the moment of reading', () => {
+	const box = input({ type: 'password' });
+
+	assert.ok(masked(box));
+	box.type = 'text'; // the eye
+	box.name = 'pwd';
+	assert.ok(masked(box));
+	const plain = input({ type: 'text', name: 'q' });
+
+	assert.ok(open(plain));
+	plain.name = 'passwd'; // a field a script makes into a password field after load
+	assert.ok(masked(plain));
+});
+
+test('a field inside an open shadow root, however deep, or a same-origin frame: the keyboard in it is masked', () => {
+	const box = input({ type: 'password' });
+	const inner = { children: [box], activeElement: box, querySelectorAll() { return all(inner); } };
 	const host = node('div', { shadow: inner });
-	const deepInner = { children: [host], querySelectorAll() { return all(deepInner); } };
+	const deepInner = { children: [host], activeElement: host, querySelectorAll() { return all(deepInner); } };
+	const deepHost = node('section', { shadow: deepInner });
+	const doc = { children: [box], activeElement: box, querySelectorAll() { return all(doc); } };
 
-	assert.ok(locked([host]));
-	assert.ok(locked([node('section', { shadow: deepInner })]));
+	assert.ok(masked(host, [host]));
+	assert.ok(masked(deepHost, [deepHost]));
+	assert.ok(masked(node('iframe', { frame: doc }), [node('iframe', { frame: doc })]));
 });
 
-test('a password box inside a same-origin frame is one; a frame with another origin cannot be looked into and does not break the check', () => {
-	const doc = { children: [input({ type: 'password' })], querySelectorAll() { return all(doc); } };
+test('a frame of another origin cannot be looked into: it is never read, and does not break the answer', () => {
+	const cross = node('iframe', { frame: 'cross' });
+	const out = run([cross, input({ type: 'text', name: 'q' })], 'selection', { active: cross });
 
-	assert.ok(locked([node('iframe', { frame: doc })]));
-	assert.ok(open([node('iframe', { frame: 'cross' }), input({ type: 'text', name: 'q' })]));
-	assert.ok(open([node('iframe', { frame: null })]));
+	assert.equal(out.masked, false);
+	assert.equal(run([node('iframe', { frame: null })], 'selection', { active: node('iframe', { frame: null }) }).masked, false);
 });
 
-test('a locked page answers with nothing: no selection words, no title, no marks', () => {
-	const out = run([input({ type: 'text', attrs: { autocomplete: 'current-password' } })], 'selection');
-
-	assert.deepEqual(out, { password: true, text: '' });
-
-	const ctx = run([input({ type: 'password' })], 'context');
-
-	assert.equal(ctx.title, '');
-	assert.equal(ctx.selection, '');
+test('an ordinary field is not masked, and neither are words that only look like "pass": a passenger, a compass, a bypass', () => {
+	for (const f of [input({ type: 'text', name: 'username' }), input({ type: 'search', name: 'q' }), input({ type: 'email', attrs: { autocomplete: 'email' } }), input({ type: 'text', name: 'passenger' }), input({ type: 'text', id: 'compass' }), input({ type: 'text', name: 'bypass_rules' }), input({ type: 'text', attrs: { autocomplete: 'cc-name' } })]) assert.ok(open(f));
+	assert.ok(open(input({ type: 'text', name: 'q', labels: [{ textContent: 'Search the help centre' }] })));
 });
 
-test('round 2: card and security-code boxes, a bare "pass" name, and a label that says password are one', () => {
-	for (const a of ['cc-number', 'cc-csc', 'cc-exp', 'cc-exp-month', 'cc-exp-year']) assert.ok(locked([input({ type: 'text', attrs: { autocomplete: a } })]), a);
-	assert.ok(locked([input({ type: 'text', name: 'pass' })]));
-	assert.ok(locked([input({ type: 'text', id: 'user-pass' })]));
-	assert.ok(locked([input({ type: 'text', name: 'pass_confirm' })]));
-	assert.ok(locked([input({ type: 'text', name: 'cvv' })]));
-	assert.ok(locked([input({ type: 'text', name: 'field1', labels: [{ textContent: 'Your password' }] })]));
+test('card and security-code fields, a bare "pass" name and a label that says password are password fields', () => {
+	for (const a of ['cc-number', 'cc-csc', 'cc-exp', 'cc-exp-month', 'cc-exp-year']) assert.ok(masked(input({ type: 'text', attrs: { autocomplete: a } })), a);
+	assert.ok(masked(input({ type: 'text', name: 'pass' })));
+	assert.ok(masked(input({ type: 'text', id: 'user-pass' })));
+	assert.ok(masked(input({ type: 'text', name: 'pass_confirm' })));
+	assert.ok(masked(input({ type: 'text', name: 'cvv' })));
+	assert.ok(masked(input({ type: 'text', name: 'field1', labels: [{ textContent: 'Your password' }] })));
 });
 
-test('round 2: a page that merely says "pass" or "password" in other ways is NOT refused', () => {
-	assert.ok(open([input({ type: 'text', name: 'passenger' }), input({ type: 'text', id: 'compass' }), input({ type: 'text', name: 'bypass_rules' })]));
-	assert.ok(open([input({ type: 'text', name: 'q', labels: [{ textContent: 'Search the help centre' }] })]));
-	assert.ok(open([input({ type: 'text', attrs: { autocomplete: 'cc-name' } }), input({ type: 'text', attrs: { autocomplete: 'email' } })]));
+test('a mark on a password field answers with the placeholder (and no field value ever, whatever a script put in it)', () => {
+	const box = input({ type: 'password' });
+
+	box.value = 'hunter2-SECRET-VALUE'; // set by a script after load, or by the browser's autofill
+	const out = run([box], 'context', { hit: box, marks: [{ id: 'a', kind: 'point', x: 10, y: 10 }] });
+
+	assert.deepEqual([out.marks[0].tag, out.marks[0].text], ['input', PLACEHOLDER]);
+	for (const a of ['probe', 'selection', 'context']) assert.ok(!JSON.stringify(run([box], a, { active: box, hit: box })).includes('SECRET-VALUE'), a);
 });
 
 test('a point mark on the whole page is found WITHOUT scrolling the page (the page could watch the scroll and learn where the person pointed) (C-362)', () => {

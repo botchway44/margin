@@ -1,7 +1,7 @@
 /**
  * Select and ask on the live browser (docs/plans/select-and-ask.md 3.8). Two ways in for words (the right-click item, Shift+Cmd+A with the page
  * focused), arriving here as the desktop app's one answer; an area, a drawing or the whole page goes through the shared picture service with the words under
- * it asked of the page. A page is a stranger: the answer is checked again (utils/ask/web.ts), a page with a password box gives nothing, and nothing is sent to the
+ * it asked of the page. A page is a stranger: the answer is checked again (utils/ask/web.ts), and nothing is sent to the
  * model (the card waits above the message box). Logs hold the kind only, never a word or an address.
  */
 import { addAskItem } from '#lib/services/ask.service.ts';
@@ -26,16 +26,14 @@ export async function askWebWords(reply: object, say = true): Promise<'added' | 
 }
 
 /**
- * The words under a box of the frozen picture, asked of the page now (a password box that appeared since the picture was taken still wins). Null when the Ask is
+ * The words under a box of the frozen picture, asked of the page now (a password field's value is never in them). Null when the Ask is
  * refused (the person is told in one line); words of '' are fine (a picture of an empty part of the page).
  */
-export function wordsUnderBox(bridge: BrowserBridge, tab: number, size: BrowserSize, on: { password: () => void; changed: () => void }): (box: AskBox) => Promise<PictureWords | null> {
+export function wordsUnderBox(bridge: BrowserBridge, tab: number, size: BrowserSize, on: { changed: () => void }): (box: AskBox) => Promise<PictureWords | null> {
 	return async (box) => {
 		const read = readBoxWords(await bridge.run('marksContext', { ...boxWordsRequest(box, size, tab) }));
 
 		if (read.ok) return { cut: read.cut, text: read.text };
-
-		if (read.reason === 'password') on.password();
 
 		if (read.reason === 'changed') on.changed();
 

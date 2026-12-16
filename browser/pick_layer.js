@@ -656,7 +656,71 @@ function (action, arg) {
 		return null;
 	}
 
-	var H = { blockAtPoint: blockAtPoint, pickText: pickText, blockOf: blockOf, fnv1a: fnv1a, headingPath: headingPath, locatorOf: locatorOf, resolve: resolve, textOf: textOf, tidy: tidy, walkParts: walkParts, assembleParts: assembleParts, wholeText: function () { return assembleParts(walkParts([document.body], { nodes: WHOLE_NODE_CAP }).parts, WORD_CAP); } };
+	var BUBBLE = 28; // the round bubble's size (px); .b in the layer's style
+
+	/**
+	 * The TIGHT box of what a pick shows, in window pixels: the lines its words really take (the rects of its text), never the width of the block that holds them (a heading or a
+	 * footer row spans the whole line, a small link in it does not). Falls back to the element's own box for a pick with no text (an image). `fh` is the height of the first line.
+	 * Capped by nodes; open shadow roots are not entered (their words fall back to the box of the host).
+	 */
+	function tightBox(els) {
+		var l = Infinity;
+		var t = Infinity;
+		var r = -Infinity;
+		var b = -Infinity;
+		var first = null;
+
+		function add(rc) {
+			if (rc.width <= 0 || rc.height <= 0) return;
+			l = Math.min(l, rc.left);
+			r = Math.max(r, rc.right);
+			b = Math.max(b, rc.bottom);
+			if (!first || rc.top < first.top - 0.5 || (Math.abs(rc.top - first.top) <= 0.5 && rc.left < first.left)) first = rc;
+			t = Math.min(t, rc.top);
+		}
+
+		for (var i = 0; i < els.length; i++) {
+			var seen = 0;
+			var walker = document.createTreeWalker(els[i], 4); // text nodes
+			var had = false;
+
+			for (var n = walker.nextNode(); n && seen < 400; n = walker.nextNode(), seen++) {
+				if (!n.nodeValue.trim() || (n.parentElement && SKIP_TAGS[n.parentElement.tagName])) continue;
+				var range = document.createRange();
+
+				range.selectNodeContents(n);
+				var rects = range.getClientRects();
+
+				for (var k = 0; k < rects.length; k++) {
+					if (rects[k].width > 0 && rects[k].height > 0) had = true;
+					add(rects[k]);
+				}
+			}
+
+			if (!had) add(els[i].getBoundingClientRect());
+		}
+
+		return l === Infinity ? null : { b: b, fh: first ? first.height : b - t, fl: first ? first.top : t, l: l, r: r, t: t };
+	}
+
+	/**
+	 * Where a pick's round bubble goes: just outside the top-right corner of its tight box, centred on the first line, inside the window (4 px from every edge). With no room on the
+	 * right it goes on the left of the box, then above its right end, then under it, and only then over the box's last 28 px (a box that fills the window). Never over the words when there is room.
+	 */
+	function bubbleSpot(box, vw, vh) {
+		var gap = 4;
+		var size = BUBBLE;
+		var top = Math.max(gap, Math.min(box.fl + (box.fh - size) / 2, vh - size - gap));
+
+		if (box.r + gap + size <= vw - gap) return { left: Math.round(box.r + gap), top: Math.round(top) };
+		if (box.l - gap - size >= gap) return { left: Math.round(box.l - gap - size), top: Math.round(top) };
+		if (box.t - gap - size >= gap) return { left: Math.round(Math.max(gap, Math.min(box.r - size, vw - size - gap))), top: Math.round(box.t - gap - size) };
+		if (box.b + gap + size <= vh - gap) return { left: Math.round(Math.max(gap, Math.min(box.r - size, vw - size - gap))), top: Math.round(box.b + gap) };
+
+		return { left: Math.round(vw - size - gap), top: Math.round(top) };
+	}
+
+	var H = { bubbleSpot: bubbleSpot, tightBox: tightBox, blockAtPoint: blockAtPoint, pickText: pickText, blockOf: blockOf, fnv1a: fnv1a, headingPath: headingPath, locatorOf: locatorOf, resolve: resolve, textOf: textOf, tidy: tidy, walkParts: walkParts, assembleParts: assembleParts, wholeText: function () { return assembleParts(walkParts([document.body], { nodes: WHOLE_NODE_CAP }).parts, WORD_CAP); } };
 
 	if (action === 'helpers') return H;
 
@@ -999,22 +1063,29 @@ function (action, arg) {
 				marksBox.appendChild(div);
 			});
 
-			if (whole.bottom > 0 && whole.top < vh) bubbles.push({ id: id, top: Math.max(4, Math.min(whole.top, vh - 32)), n: entry.card ? entry.n : 0 });
+			if (whole.bottom > 0 && whole.top < vh) {
+				var tight = tightBox(entry.els.slice(0, 1)) || { // a pick's bubble hugs its FIRST element (a heading's section, a shift-click set): the one the person pointed at
+					 b: whole.bottom, fh: whole.bottom - whole.top, fl: whole.top, l: whole.left, r: whole.right, t: whole.top };
+
+				bubbles.push({ id: id, n: entry.card ? entry.n : 0, spot: bubbleSpot(tight, window.innerWidth, vh) });
+			}
 		});
 
-		bubbles.sort(function (a, b) { return a.top - b.top; });
-		var floor = -Infinity;
+		bubbles.sort(function (a, c) { return a.spot.top - c.spot.top || a.spot.left - c.spot.left; });
+		var placed = [];
 
 		bubbles.forEach(function (bub) {
-			var top = Math.max(bub.top, floor);
+			var spot = { left: bub.spot.left, top: bub.spot.top };
 
-			floor = top + 32;
+			// two picks on the same row must not sit on each other: the later one moves down by a bubble
+			for (var again = 0; again < 40 && placed.some(function (q) { return Math.abs(q.left - spot.left) < BUBBLE + 4 && Math.abs(q.top - spot.top) < BUBBLE + 4; }); again++) spot.top += BUBBLE + 4;
+			placed.push(spot);
 			var button = document.createElement('button');
 
 			button.className = 'b';
 			button.type = 'button';
-			button.style.top = top + 'px';
-			button.style.right = '6px';
+			button.style.top = spot.top + 'px';
+			button.style.left = spot.left + 'px';
 			button.setAttribute('aria-label', bub.n ? 'Comment on picked thing ' + bub.n : 'Comment on this pick');
 			if (bub.n) button.textContent = String(bub.n);
 			else button.appendChild(speech());

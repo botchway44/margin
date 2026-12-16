@@ -17,8 +17,6 @@
 		bridge: BrowserBridge;
 		/** the tool the toolbar had in hand when the page was frozen (Area, Pen, a shape, Text): the picture opens on it */
 		startOn: InkTool;
-		/** a password box showed up after the picture: nothing was taken */
-		onpassword: () => void;
 		/** the page moved after the picture was taken: nothing was taken, and the frozen picture is no longer of this page */
 		onchanged: () => void;
 		ondone: () => void;
@@ -26,14 +24,14 @@
 		ink: AskInk;
 	}
 
-	let { bridge, ink, onchanged, ondone, onpassword, picture, startOn, tab }: Props = $props();
+	let { bridge, ink, onchanged, ondone, picture, startOn, tab }: Props = $props();
 	let root = $state<HTMLElement>();
 	// one address for the picture (a new frozen picture is a new instance: LiveBrowser keys it); given back when this goes away
 	// svelte-ignore state_referenced_locally
 	const url = URL.createObjectURL(picture.png);
 	const label = $derived(picture.title || picture.url || 'Web page');
 	const surface = $derived({ from: 'web' as const, title: label, where: picture.url });
-	const words = $derived(wordsUnderBox(bridge, tab, picture.size, { changed: onchanged, password: onpassword }));
+	const words = $derived(wordsUnderBox(bridge, tab, picture.size, { changed: onchanged }));
 
 	onMount(() => root?.focus());
 	onDestroy(() => URL.revokeObjectURL(url));

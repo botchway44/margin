@@ -1,5 +1,5 @@
 /**
- * Pick sections on the live page (docs/plans/pick-on-live-page.md), the panel's side of it: the layer goes on the page (never on a password page), events come back one at a
+ * Pick sections on the live page (docs/plans/pick-on-live-page.md), the panel's side of it: the layer goes on the page, events come back one at a
  * time from the desktop app, and a pick waits for its comment in Margin's own box (the overlay above the page, desktop/browser/overlays.js: a key typed in a page is seen by the page's own listeners). It never sends
  * anything to the model. The live browser owns one of these; it says what to do with the lines (`say`, `lock`) and when pick mode ended by itself (`ended`).
  */
@@ -13,11 +13,9 @@ export interface LivePickHost {
 	call: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>>;
 	/** a calm line beside the bar (the page moved, covered words, a refusal) */
 	say: (line: string) => void;
-	/** the lock line: the page has a password box, so nothing was taken */
-	lock: () => void;
 	/** the lines of the last pick go before a new one starts */
 	clear: () => void;
-	/** pick mode ended on its own (the page's Escape, a password page, a moved page): the toolbar goes with it */
+	/** pick mode ended on its own (the page's Escape, a moved page): the toolbar goes with it */
 	ended: () => void;
 	/** the page's place was changed by pick mode starting or stopping */
 	place: () => void;
@@ -87,8 +85,7 @@ export class LivePick {
 		if (reply.ok !== true) {
 			const reason = typeof reply.reason === 'string' ? reply.reason : 'failed';
 
-			if (reason === 'password') this.host.lock();
-			else this.host.say(reason === 'address' || reason === 'changed' || reason === 'empty' ? PICK_REFUSAL_TEXT[reason] : typeof reply.error === 'string' && /^unknown action/i.test(reply.error) ? OLDER_APP_TEXT : PICK_REFUSAL_TEXT.failed);
+			this.host.say(reason === 'address' || reason === 'changed' || reason === 'empty' ? PICK_REFUSAL_TEXT[reason] : typeof reply.error === 'string' && /^unknown action/i.test(reply.error) ? OLDER_APP_TEXT : PICK_REFUSAL_TEXT.failed);
 
 			return false;
 		}
@@ -120,9 +117,6 @@ export class LivePick {
 				this.ids = [...this.ids, id];
 				this.pending = null;
 				this.typed = '';
-			} else if (outcome === 'password') {
-				this.end();
-				this.host.lock();
 			} else if (outcome === 'changed') this.end(PICK_REFUSAL_TEXT.changed);
 
 			return;
@@ -172,12 +166,7 @@ export class LivePick {
 				} else if (this.pending?.id === ev.id) this.commenting = null;
 			} else if (ev.type === 'changed') askStore.markStale(ev.id);
 			else if (ev.type === 'note') this.host.say(ev.note === 'unseen' ? PICK_REFUSAL_TEXT.unseen : ev.note === 'changing' ? PICK_REFUSAL_TEXT.changing : PICK_COVERED_TEXT);
-			else if (ev.type === 'password') {
-				this.end();
-				this.host.lock();
-
-				return;
-			} else if (ev.type === 'exit') return this.end();
+			else if (ev.type === 'exit') return this.end();
 			else if (ev.type === 'ended') return this.end(PICK_ENDED_TEXT[ev.why]);
 			else await new Promise((r) => setTimeout(r, 30));
 		}

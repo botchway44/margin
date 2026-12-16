@@ -198,12 +198,12 @@
 				return;
 			}
 
-			// a web page is asked once, now, what words sit under each mark; a page with a password box answers with nothing
+			// a web page is asked once, now, what words sit under each mark
 			const words = surface.words ? await surface.words(marks) : null;
 			const message = composeMessage({
 				kindLabel: surface.kindLabel,
 				marks: words ? marks.map((m) => ({ ...m, covered: words.covered[m.id] ?? m.covered })) : marks,
-				selected: words?.password ? '' : surface.selected,
+				selected: surface.selected,
 				source: surface.source,
 				title: surface.title,
 				withPicture

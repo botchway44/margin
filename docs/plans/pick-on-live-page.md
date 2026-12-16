@@ -1,5 +1,7 @@
 # Plan: pick text and sections on the live page (S4b)
 
+> **Changed 2026-12-16 (owner decision):** a page with a password box is no longer refused (see [select-and-ask.md](select-and-ask.md) and [SECURITY.md](../SECURITY.md)); the pick layer never reads a field's value. The password probe, refusal and lock line below are history. Each pick's bubble now sits next to its own element (`bubbleSpot` in `browser/pick_layer.js`), not at the window's right edge.
+
 Owner, 2026-12-14, with a screenshot of the Browser tab's Area mode: "WHY IS SELECTING USING A STILL IMAGE, NOT TEXT AND THE HTML COMPONENTS AND SECTIONS". He wants what [ask-look](ask-look.md) shows: real text and real blocks picked **on the live page**, each with a dashed blue outline and light fill, a round bubble at the right edge, and a "Describe a change or ask a question…" bar.
 
 Today (S4, see [ASK.md](../ASK.md) "The live browser"): **Selected words** reads the page selection; **An area** and **This whole page** freeze the page into a picture, because Margin's own UI cannot draw over the native page view. The fix: let the page draw the marks itself, from a script Margin injects in its isolated world (`ASK_WORLD` 7183 in `desktop/browser/ask.js`), which the page cannot see or replace.

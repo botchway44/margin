@@ -227,8 +227,20 @@ try {
 
 		// ---- the arrow button: the toolbar is Margin's own native overlay FLOATING over the page (no strip under it: the page area never changes)
 		const rest = await areaBox();
+		// OFF and ON must look different (owner, 2026-12-16): the state is a real attribute, and the paint, the ring and the size differ (state, not colours by name)
+		const askLook = () => panel.getByTestId('ask-browser').evaluate((el) => { const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); return { pressed: el.getAttribute('aria-pressed'), state: el.dataset.state, bg: cs.backgroundColor, ring: cs.boxShadow, border: cs.borderColor, w: r.width, h: r.height }; });
+
+		await page.mouse.move(5, 5);
+		const askOff = await askLook();
 
 		await panel.getByTestId('ask-browser').click();
+		await page.mouse.move(5, 5);
+		await page.waitForTimeout(400);
+		const askOn = await askLook();
+
+		check(`${width}: the arrow button's state is a real attribute that flips (off ${askOff.pressed}/${askOff.state}, on ${askOn.pressed}/${askOn.state})`, askOff.pressed === 'false' && askOff.state === 'off' && askOn.pressed === 'true' && askOn.state === 'on');
+		check(`${width}: ON paints differently from OFF (background ${askOff.bg} vs ${askOn.bg}, ring ${askOff.ring === 'none'} vs ${askOn.ring !== 'none'}) and OFF has no fill`, askOff.bg !== askOn.bg && askOff.bg === 'rgba(0, 0, 0, 0)' && askOff.ring === 'none' && askOn.ring !== 'none');
+		check(`${width}: the arrow button keeps its size (${Math.round(askOn.w)}x${Math.round(askOn.h)}) and is at least 44 px on touch widths`, askOn.w === askOff.w && (width > 768 || askOn.w >= 44) && (width > 768 || askOn.h >= 44));
 		check(`${width}: the arrow button opens the toolbar (a native view)`, await until(async () => Boolean((await toolbar())?.visible)));
 		await page.waitForTimeout(500);
 

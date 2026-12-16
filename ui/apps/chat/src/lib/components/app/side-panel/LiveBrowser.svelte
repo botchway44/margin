@@ -27,7 +27,6 @@
 	import { parseLogins } from '#lib/utils/browser-logins.ts';
 	import { DividerFreeze, type FreezeShot, readFreezeShot } from '#lib/utils/divider-freeze.ts';
 	import { MenuStill } from '#lib/utils/menu-still.ts';
-	import LockKeyIcon from 'phosphor-svelte/lib/LockKeyIcon';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 
@@ -52,10 +51,8 @@
 	let address = $state('');
 	let editing = $state(false);
 	let note = $state('');
-	/** Ask could not start because of what the page is (a password box): a calm line, not an error */
-	let markNotice = $state('');
 	let marking = $state(false);
-	/** why an Ask was not made, in one sentence (the page moved): beside the lock line, not a toast that goes away */
+	/** why an Ask was not made, in one sentence (the page moved), not a toast that goes away */
 	let askNote = $state('');
 	/** the page frozen into a picture (An area of the page, This whole page): the live view is hidden in place under it */
 	/** the marks on the frozen page, kept here so an Undo after Done (or after leaving the tab) can bring the page and its marks back */
@@ -63,7 +60,7 @@
 	let frozen = $state<{ picture: Extract<CapturedPage, { kind: 'picture' }>; tab: number; startOn: InkTool; full: boolean } | null>(null);
 	let askButton = $state<HTMLElement | null>(null);
 	/** Pick sections (utils/ask/live-pick.svelte.ts): the layer on the live page, a pick waiting for its comment, a card's comment opened by a bubble */
-	const pick = new LivePick({ call, clear: () => { markNotice = ''; askNote = ''; note = ''; }, ended: () => (askOn = false), lock: () => (markNotice = LOCKED_TEXT), place: () => void place(true), say: (line) => (askNote = line) });
+	const pick = new LivePick({ call, clear: () => { askNote = ''; note = ''; }, ended: () => (askOn = false), place: () => void place(true), say: (line) => (askNote = line) });
 	const bookmarks = new Bookmarks();
 	let signedIn = $state(0);
 	let signInTimer: ReturnType<typeof setInterval> | undefined;
@@ -156,27 +153,18 @@
 		void countSignIns();
 	}
 
-	const LOCKED_TEXT = 'Ask is off on pages with a password box, so nothing was taken from it: no picture and no words.';
-
-	/** The toolbar's Area, Pen, shapes and Text: freeze the page into a picture (the desktop app refuses on a page with a password box) and hide the live view in place. */
+	/** The toolbar's Area, Pen, shapes and Text: freeze the page into a picture and hide the live view in place. */
 	async function freeze(fullPage: boolean, keepMarks = false, tool: InkTool = fullPage ? 'select' : 'area') {
 		const tab = active;
 
 		if (tab === null || marking) return;
 
 		marking = true;
-		markNotice = '';
 		askNote = '';
 		note = '';
 
 		try {
 			const picture = readCapture(await call('markupCapture', { fullPage, tab }));
-
-			if (picture.kind === 'password') {
-				markNotice = LOCKED_TEXT;
-
-				return;
-			}
 
 			if (picture.kind === 'error') {
 				note = `Ask did not start: ${picture.message}`;
@@ -268,7 +256,7 @@
 		pick.tab = active;
 		await pick.start();
 
-		// the page refused (a password box, a blank address): the line says why, and the toolbar does not stay open with nothing to pick
+		// the page refused (a blank address, a page that moved): the line says why, and the toolbar does not stay open with nothing to pick
 		if (!pick.picking) {
 			askOn = false;
 
@@ -301,13 +289,10 @@
 
 	/** Add to chat with nothing picked: the page's visible words as a text card, never a picture. */
 	async function askWholePage() {
-		markNotice = '';
 		askNote = '';
 		note = '';
 
 		const outcome = await addWholePage({ run: call });
-
-		if (outcome === 'password') markNotice = LOCKED_TEXT;
 
 		if (outcome === 'changed') askNote = WEB_REFUSAL_TEXT.changed;
 	}
@@ -638,16 +623,12 @@
 			/>
 		{/if}
 
-		{#if note || askNote || markNotice}
+		{#if note || askNote}
 			<div class="space-y-1 px-3 pb-1.5">
 				{#if note}<p class="text-caption text-destructive">{note}</p>{/if}
 
 				{#if askNote}
 					<p class="text-caption text-muted-foreground" data-testid="ask-browser-note" role="status">{askNote}</p>
-				{/if}
-
-				{#if markNotice}
-					<p class="flex items-start gap-1.5 text-caption text-muted-foreground" data-testid="ask-password-notice" role="status"><LockKeyIcon class="mt-0.5 shrink-0" size={14} />{markNotice}</p>
 				{/if}
 			</div>
 		{/if}
@@ -676,7 +657,7 @@
 
 		{#if frozen}
 			{#key frozen.picture}
-				<AskBrowserFrozen bridge={{ run: call }} {ink} onchanged={() => { unfreeze('left'); askNote = WEB_REFUSAL_TEXT.changed; }} ondone={unfreeze} onpassword={() => (markNotice = LOCKED_TEXT)} picture={frozen.picture} startOn={frozen.startOn} tab={frozen.tab} />
+				<AskBrowserFrozen bridge={{ run: call }} {ink} onchanged={() => { unfreeze('left'); askNote = WEB_REFUSAL_TEXT.changed; }} ondone={unfreeze} picture={frozen.picture} startOn={frozen.startOn} tab={frozen.tab} />
 			{/key}
 		{/if}
 	</div>

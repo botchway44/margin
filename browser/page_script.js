@@ -13,15 +13,19 @@
 //   visible        is the page on screen (document.visibilityState is "visible")? A hidden page gets no pointer
 //   hovered <n>    is the pointer over element n now (:hover)? hover asks it after it moved, so it can say honestly that nothing happened
 //   info <n>       what element n is: tag and input type (upload checks it is a file box)
-//   probe          whether a password box is on the page, and the page size in CSS pixels (Mark up asks this BEFORE it takes a picture)
+//   probe          the page size in CSS pixels (Mark up asks this BEFORE it takes a picture)
 //   context <arg>  Mark up: for each mark ({id, kind: point|box, x, y, w, h} in CSS pixels; origin viewport|page) the words under it,
-//                  the page title and address, and the words the person had selected. A page with a password box answers with nothing.
+//                  the page title and address, and the words the person had selected.
 //                  `max` (default 600, at most 4000) is how many characters of words each mark may give back.
 //   selection      Ask about a selection: ONLY the words the person selected (clipped to 4,000), never the page's own address or title (the
-//                  desktop app takes those from the tab). A page with a password box answers with nothing.
+//                  desktop app takes those from the tab).
+// A page with a password box works like any other page (owner decision, 2026-12-16: docs/SECURITY.md). The ONE rule that stays: the VALUE of a password field is never read.
+// A password field is an input of type password, or one that says it is for a password (the "show password" eye flips the type to text); its value is never put in an
+// answer: a selection inside it, a mark on it and its line in a snapshot say PASSWORD_PLACEHOLDER instead. Words of the page itself (text nodes) never hold a field's value.
 function (action, arg) {
 	var MAX_ELEMENTS = 80;
 	var MAX_TEXT = 6000;
+	var PASSWORD_PLACEHOLDER = '[password field, value not read]';
 	var CLICKABLE =
 		'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=tab],[role=checkbox],[role=menuitem],[role=option],[onclick],[contenteditable=""],[contenteditable=true]';
 
@@ -81,7 +85,7 @@ function (action, arg) {
 
 		if (tag === 'a' && el.href) out += ' -> ' + clip(el.href, 120);
 		if (tag === 'input' || tag === 'textarea' || tag === 'select') {
-			if (el.type === 'password') out += el.value ? ' (filled)' : ' (empty)';
+			if (looksLikePassword(el)) out += el.value ? ' (filled)' : ' (empty)';
 			else if (el.type === 'checkbox' || el.type === 'radio') out += el.checked ? ' (checked)' : ' (unchecked)';
 			else if (el.value) out += ' value="' + clip(el.value, 60) + '"';
 		}
@@ -121,10 +125,10 @@ function (action, arg) {
 		});
 	}
 
-	// A "password box" (docs/SECURITY.md): a visible input of type password, or one that says it is for a password (the "show password" eye flips the type to text,
-	// and a picture would then show it): autocomplete current-password, new-password or one-time-code, or a name, id, label or placeholder that says so. It is looked
-	// for in the page, in open shadow roots and in same-origin frames. Closed shadow roots and frames of another origin cannot be looked into (said in SECURITY.md).
-	// This script runs in an ISOLATED world for the ask routes (ask.js createAskScript), so the page cannot change the functions it uses or read what it answers.
+	// A "password field" (docs/SECURITY.md): an input of type password, or one that says it is for a password (the "show password" eye flips the type to text, so the type
+	// alone is not enough): autocomplete current-password, new-password or one-time-code, or a name, id, label or placeholder that says so. Only its VALUE is ever
+	// withheld (PASSWORD_PLACEHOLDER); the page, its words and its picture are the person's to ask about. Checked at the moment of reading, so a type or name a script
+	// changes later still counts. This script runs in an ISOLATED world for the ask routes (ask.js createAskScript), so the page cannot change the functions it uses.
 	function looksLikePassword(el) {
 		var type = String(el.type || el.getAttribute('type') || '').toLowerCase();
 
@@ -152,34 +156,50 @@ function (action, arg) {
 		return /(^|[-_])pass($|[-_])/i.test(String(el.name || '')) || /(^|[-_])pass($|[-_])/i.test(String(el.id || ''));
 	}
 
-	function hasPasswordIn(root, depth) {
-		if (depth > 6) return false;
-
-		var boxes = root.querySelectorAll('input');
-
-		for (var i = 0; i < boxes.length; i++) if (looksLikePassword(boxes[i]) && visible(boxes[i])) return true;
-
-		var every = root.querySelectorAll('*');
-
-		for (var j = 0; j < every.length && j < 20000; j++) if (every[j].shadowRoot && hasPasswordIn(every[j].shadowRoot, depth + 1)) return true;
-
-		var frames = root.querySelectorAll('iframe,frame');
-
-		for (var k = 0; k < frames.length; k++) {
-			try {
-				var inner = frames[k].contentDocument;
-
-				if (inner && hasPasswordIn(inner, depth + 1)) return true;
-			} catch (e) {
-				/* another origin: cannot be looked into */
-			}
-		}
-
-		return false;
+	function isField(el) {
+		return Boolean(el && el.tagName && /^(INPUT|TEXTAREA)$/.test(el.tagName));
 	}
 
-	function hasPassword() {
-		return hasPasswordIn(document, 0);
+	/** The element that has the keyboard, looking into open shadow roots and same-origin frames (a field inside them is the focus, not its host). */
+	function focused() {
+		var doc = document;
+		var el = doc.activeElement;
+
+		for (var depth = 0; el && depth < 8; depth++) {
+			if (el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+			else if (/^(IFRAME|FRAME)$/.test(el.tagName || '')) {
+				try {
+					var inner = el.contentDocument && el.contentDocument.activeElement;
+
+					if (!inner) break;
+					el = inner;
+				} catch (e) {
+					break; // another origin: its words are not ours to read
+				}
+			} else break;
+		}
+
+		return el;
+	}
+
+	/** What the person has selected, clipped: PASSWORD_PLACEHOLDER (when anything is selected) when the keyboard is in a password field, never the field's value. */
+	function selectedWords(max) {
+		var held = focused();
+		var sel = String(window.getSelection ? window.getSelection().toString() : '');
+
+		if (isField(held) && looksLikePassword(held)) {
+			var inField = false;
+
+			try {
+				inField = held.selectionStart !== held.selectionEnd;
+			} catch (e) {
+				/* a type that has no selection */
+			}
+
+			return inField || sel.trim() ? PASSWORD_PLACEHOLDER : '';
+		}
+
+		return sel;
 	}
 
 	function ownText(el) {
@@ -193,7 +213,6 @@ function (action, arg) {
 
 	if (action === 'probe') {
 		return JSON.stringify({
-			password: hasPassword(),
 			width: window.innerWidth,
 			height: window.innerHeight,
 			pageWidth: document.documentElement.scrollWidth,
@@ -205,14 +224,12 @@ function (action, arg) {
 	}
 
 	if (action === 'selection') {
-		if (hasPassword()) return JSON.stringify({ password: true, text: '' });
+		var chosen = selectedWords(4000);
 
-		return JSON.stringify({ password: false, text: cut(String(window.getSelection ? window.getSelection().toString() : ''), 4000) });
+		return JSON.stringify({ masked: chosen === PASSWORD_PLACEHOLDER, text: cut(chosen, 4000) });
 	}
 
 	if (action === 'context') {
-		if (hasPassword()) return JSON.stringify({ password: true, title: '', url: '', selection: '', marks: [] });
-
 		var MAX_WORDS = Math.max(1, Math.min(4000, Number(arg && arg.max) || 600));
 		var wanted = arg && Array.isArray(arg.marks) ? arg.marks : [];
 		var pageMode = arg && arg.origin === 'page';
@@ -282,9 +299,13 @@ function (action, arg) {
 					var py = Number(m.y) || 0;
 
 					var hit = pageMode ? elementAtPagePoint(px, py) : document.elementFromPoint(px, py);
-					var found1 = meaningful(hit);
+					var secret = isField(hit) && looksLikePassword(hit);
+					var found1 = secret ? null : meaningful(hit);
 
-					if (found1) {
+					if (secret) {
+						entry.tag = hit.tagName.toLowerCase();
+						entry.text = PASSWORD_PLACEHOLDER;
+					} else if (found1) {
 						var link = found1.closest('a[href]');
 
 						entry.tag = found1.tagName.toLowerCase();
@@ -299,10 +320,9 @@ function (action, arg) {
 		}
 
 		return JSON.stringify({
-			password: false,
 			title: clip(document.title, 200),
 			url: location.href,
-			selection: clip(window.getSelection ? window.getSelection().toString() : '', MAX_WORDS),
+			selection: clip(selectedWords(MAX_WORDS), MAX_WORDS),
 			marks: results
 		});
 	}
@@ -408,7 +428,7 @@ function (action, arg) {
 
 		return JSON.stringify(true);
 	}
-	if (action === 'value') return JSON.stringify(el.value !== undefined ? el.value : el.innerText);
+	if (action === 'value') return JSON.stringify(isField(el) && looksLikePassword(el) ? PASSWORD_PLACEHOLDER : el.value !== undefined ? el.value : el.innerText);
 
 	return JSON.stringify(null);
 }

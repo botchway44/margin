@@ -18,7 +18,6 @@ export const PICK_REFUSAL_TEXT: Record<PickRefusal, string> = {
 	changing: 'The page was changing while it was being read, so nothing was taken. Try again.',
 	empty: 'There are no words there to pick.',
 	failed: 'The page did not answer. Try again.',
-	password: 'This page has a password box, so nothing was taken from it.',
 	unseen: 'Only what is on the screen can be picked. Scroll it into view and try again.'
 };
 
@@ -63,7 +62,7 @@ export interface Picked {
 
 export type PickedReply = { ok: true; picked: Picked } | { ok: false; reason: PickRefusal };
 
-const REASONS: readonly string[] = ['password', 'empty', 'address', 'failed', 'changed', 'unseen', 'changing'];
+const REASONS: readonly string[] = ['empty', 'address', 'failed', 'changed', 'unseen', 'changing'];
 const isRefusal = (v: string): v is PickRefusal => REASONS.includes(v);
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const clean = (text: string, max: number) => cpSlice(sanitizePinText(text, max), max);
@@ -87,7 +86,7 @@ export type PickEvent =
 	| { type: 'idle' }
 	| { type: 'pending'; id: string; kind: string; preview: string; count: number; partial: boolean }
 	| { type: 'bubble' | 'changed' | 'drop'; id: string }
-	| { type: 'exit' | 'password' }
+	| { type: 'exit' }
 	| { type: 'note'; note: 'covered' | 'unseen' | 'changing' }
 	| { type: 'ended'; why: PickEndedWhy };
 
@@ -108,8 +107,7 @@ export function readPickEvent(reply: object): PickEvent {
 		case 'note':
 			return r.note === 'covered' || r.note === 'unseen' || r.note === 'changing' ? { note: r.note, type: 'note' } : { type: 'idle' };
 		case 'exit':
-		case 'password':
-			return { type: r.type };
+			return { type: 'exit' };
 		case 'ended':
 			return { type: 'ended', why: typeof r.why === 'string' && isWhy(r.why) ? r.why : 'stopped' };
 		default:

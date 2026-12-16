@@ -1,23 +1,22 @@
 // Ask about the live browser (docs/plans/select-and-ask.md 3.8). Three ways in, one rule: what leaves a page is ONLY the words the person selected (clipped to
-// 4,000), with the address and title the TAB knows (never the page's own claim of them), and only for a web address. A page with a password box gives nothing
-// at all: no words, not even a probe of its selection. The page cannot reach this: it gets no preload and no bridge, and its own idea of "the selection" is
-// only ever its own words, which are untrusted data anyway.
-//   askSelection   the Ask menu's "Selected words" (the page script's `selection` action, after a password probe)
-//   menuWords      the right-click item: the browser process's own copy of the selection (`params.selectionText`), after the same probe
-//   pinWords       the right-click "Pin Selected Words": the browser's copy of the selection, after the same probe
+// 4,000), with the address and title the TAB knows (never the page's own claim of them), and only for a web address. A page with a password box works like any other
+// (owner decision, 2026-12-16, docs/SECURITY.md); the one thing withheld is the VALUE of a password field: a selection inside one is replaced by PASSWORD_WORDS.
+// The page cannot reach this: it gets no preload and no bridge, and its own idea of "the selection" is only ever its own words, which are untrusted data anyway.
+//   askSelection   the Ask menu's "Selected words" (the page script's `selection` action)
+//   menuWords      the right-click item: the browser process's own copy of the selection (`params.selectionText`), unless it sits in a password field
+//   pinWords       the right-click "Pin Selected Words": the browser's copy of the selection, with the same rule
 //   shortcut       the Edit menu's Shift+Cmd+A (a focused live page swallows keys, a menu accelerator it cannot): the live view when it has focus, else the chat page
 // Nothing here takes a picture; the area and whole-page captures are the controller's own (markupCapture, hidden in place and never reloaded).
 const { pageWordsOf, pinWordsOf } = require('./pin-words');
 const { verifyParts } = require('./pixels');
 
 const ASK_WORLD = 7183; // the isolated world the ask routes run their page script in (a number of its own: not the page's world 0, not a preload's 999)
-const FRAME_TIMEOUT = 2000; // a frame of another origin that does not answer in this time is skipped (an ad frame must not lock every page)
-const MAX_FRAMES = 25;
+const PASSWORD_WORDS = '[password field, value not read]'; // what stands in for a password field's value (the same words as page_script.js)
 const PICK_LOOK = { bubble: '#1d4ed8', fill: 'rgba(37, 99, 235, 0.12)', grey: '#6b7280', hotFill: 'rgba(37, 99, 235, 0.22)', mark: '#2563eb' }; // the AskMarks tokens (ask-mark = blue-550, bubble = blue-650)
 const PICK_IDLE_MS = 45000; // pick mode ends by itself when the chat page has not asked for an event for this long (it reloaded, crashed or closed)
-const ASK_TIMEOUT = 8000; // a page that does not answer in this time gives nothing (the lock fails closed)
+const ASK_TIMEOUT = 8000; // a page that does not answer in this time gives nothing
 
-/** `promise`, or a rejection after `ms`: a page stuck in a loop must not make the lock look open. */
+/** `promise`, or a rejection after `ms`: a page stuck in a loop gives nothing. */
 function withTimeout(promise, ms) {
 	let timer;
 	const late = new Promise((_, reject) => {
@@ -29,19 +28,15 @@ function withTimeout(promise, ms) {
 
 /**
  * The runner of the page script for the ask routes (the probe, the selection, the context). It runs in an ISOLATED world: the page shares the DOM but not the
- * JavaScript objects, so it cannot replace the script's `JSON.stringify` or `querySelectorAll` to switch the password lock off, and cannot see what the script
+ * JavaScript objects, so it cannot replace the script's `JSON.stringify` or `querySelectorAll` to switch the password mask off, and cannot see what the script
  * answers. It rejects (so the caller reads nothing) on a timeout, an error, or an answer that is not JSON.
  */
-function createAskScript(pageScript, { timeout = ASK_TIMEOUT, frameTimeout = FRAME_TIMEOUT } = {}) {
+function createAskScript(pageScript, { timeout = ASK_TIMEOUT } = {}) {
 	return async function askScript(wc, action, arg) {
 		const code = `(${pageScript})(${JSON.stringify(action)}, ${JSON.stringify(arg ?? null)})`;
 		const raw = await withTimeout(wc.executeJavaScriptInIsolatedWorld(ASK_WORLD, [{ code }]), timeout);
-		const out = JSON.parse(raw);
 
-		// a password box in a frame of ANOTHER origin cannot be looked into from the page script (the browser forbids it), so it is asked from here, per frame
-		if (out && out.password !== true && (await frameHasPassword(wc, pageScript, frameTimeout))) return LOCKED[action] ?? { password: true };
-
-		return out;
+		return JSON.parse(raw);
 	};
 }
 
@@ -53,39 +48,6 @@ function createPickScript(layerScript, { timeout = 35000 } = {}) {
 
 		return JSON.parse(raw);
 	};
-}
-
-/** What each route answers on a password page (the same shapes page_script.js gives). */
-const LOCKED = {
-	context: { marks: [], password: true, selection: '', title: '', url: '' },
-	probe: { password: true },
-	selection: { password: true, text: '' }
-};
-
-/**
- * Whether a frame of another origin than the tab's holds a password box. Electron has no isolated world for a single frame, so the READ-ONLY probe (the page script's
- * `probe` action: no marks, no words) runs in the frame's own world: a benign login frame (a sign-in or payment form from another site) is found, a frame built to
- * hide its own box from us is not (it is the frame's page that would be giving its own secret away; docs/SECURITY.md). A frame that does not answer in time is skipped.
- */
-async function frameHasPassword(wc, pageScript, timeout) {
-	const frames = wc.mainFrame && wc.mainFrame.framesInSubtree;
-
-	if (!Array.isArray(frames) || frames.length < 2) return false;
-
-	const originOf = (url) => {
-		try {
-			return new URL(url).origin;
-		} catch {
-			return null;
-		}
-	};
-	const here = originOf(wc.getURL());
-	// the boolean is built INSIDE the frame and only `true` is accepted back: a hostile frame's reply is never parsed here, whatever its size or type
-	const code = `(function () { try { return JSON.parse((${pageScript})("probe", null)).password === true; } catch (e) { return false; } })()`;
-	const others = frames.filter((f) => f !== wc.mainFrame && typeof f.executeJavaScript === 'function' && (here === null || originOf(f.url) !== here)).slice(0, MAX_FRAMES);
-	const answers = await Promise.all(others.map((f) => withTimeout(Promise.resolve().then(() => f.executeJavaScript(code)), timeout).then((raw) => raw === true, () => false)));
-
-	return answers.some(Boolean);
 }
 
 /**
@@ -108,13 +70,6 @@ function createAsk({ active, capture = null, timing = null, pick: runPick = null
 	const mark = (wc) => ({ n: navs.get(wc) ?? 0, url: wc.getURL() });
 	const changed = (wc, was) => wc.isDestroyed() || (navs.get(wc) ?? 0) !== was.n || wc.getURL() !== was.url;
 
-	/** A visible tab with a web address and no password box, or the reason it is not one. */
-	async function readable(wc) {
-		const probe = await script(wc, 'probe');
-
-		return probe && probe.password === true ? 'password' : null;
-	}
-
 	async function askSelection() {
 		const tab = active();
 
@@ -123,11 +78,9 @@ function createAsk({ active, capture = null, timing = null, pick: runPick = null
 		try {
 			const was = mark(tab.wc);
 
-			if ((await readable(tab.wc)) === 'password') return { ok: false, reason: 'password' };
 			const reply = await script(tab.wc, 'selection');
 
-			// a password box that appeared since the probe still wins
-			if (!reply || reply.password === true) return { ok: false, reason: 'password' };
+			if (!reply) return { ok: false, reason: 'failed' };
 
 			// the page moved while it answered: its words belong to another page than the address we would name
 			if (changed(tab.wc, was)) return { ok: false, reason: 'changed' };
@@ -141,47 +94,42 @@ function createAsk({ active, capture = null, timing = null, pick: runPick = null
 		}
 	}
 
-	/** The words for the right-click item, or null (no words, not a web page, a password box, or the page did not answer). */
-	async function menuWords(wc, params, clear) {
-		// a selection inside a frame is the frame's words, and the card would name the top page: only the main frame is asked about
-		if (!params || !params.frame || params.frame.parent) return null;
+	/**
+	 * The browser's own copy of the selection (`params.selectionText`) for a right-click, or null when there is none or the page did not answer. When the keyboard is in a
+	 * password field the page says so (`masked`) and PASSWORD_WORDS stands in: the browser's copy of such a selection is never passed on. ONE answer serves the Ask and
+	 * the Pin items.
+	 */
+	async function readSelection(wc, selectionText) {
+		if (!selectionText) return null;
 
-		const words = pageWordsOf(params && params.selectionText, wc.getURL(), wc.getTitle());
-
-		if (!words) return null;
-
-		return gate(wc, words, clear);
-	}
-
-	/** One probe for a right-click: true when nothing says password (a page that does not answer is not clear). Pass the answer to menuWords and pinWords. */
-	async function clearToRead(wc) {
 		try {
-			return (await readable(wc)) !== 'password';
+			const reply = await script(wc, 'selection');
+
+			if (!reply) return null;
+
+			return reply.masked === true ? PASSWORD_WORDS : selectionText;
 		} catch {
-			return false;
+			return null;
 		}
 	}
 
-	async function gate(wc, words, clear) {
-		if (clear !== undefined) return clear ? words : null;
+	/** The words for the right-click item (`text` is readSelection's answer), or null (no words, not a web page). */
+	function menuWords(wc, params, text) {
+		// a selection inside a frame is the frame's words, and the card would name the top page: only the main frame is asked about
+		if (!text || !params || !params.frame || params.frame.parent) return null;
 
-		return (await clearToRead(wc)) ? words : null;
+		return pageWordsOf(text, wc.getURL(), wc.getTitle());
 	}
 
-	/**
-	 * The words for the "Pin Selected Words" item (docs/plans/pins.md): the same password probe as the Ask items (a password page, or a page that does not answer,
-	 * gives nothing), without the frame rule pins have always had. The probe runs in the isolated world, so the page cannot switch it off.
-	 */
-	async function pinWords(wc, params, clear) {
-		const words = pinWordsOf(params && params.selectionText, wc.getURL(), wc.getTitle());
-
-		return words ? gate(wc, words, clear) : null;
+	/** The words for the "Pin Selected Words" item (docs/plans/pins.md): `text` is readSelection's answer. */
+	function pinWords(wc, text) {
+		return text ? pinWordsOf(text, wc.getURL(), wc.getTitle()) : null;
 	}
 
 
 	// ---- Pick sections (docs/plans/pick-on-live-page.md): a layer in the page's isolated world (browser/pick_layer.js) says what the person picked. The layer is a
 	// stranger's neighbour: everything it says is retyped and capped here; its events count only when it marks them trusted (it does so only for real input);
-	// the password probe runs at entry, at every pick and again before a card is made; the card's address and title are the TAB's; the comment is never from the page.
+	// the card's address and title are the TAB's; the comment is never from the page; no field's value is ever read (pick_layer.js).
 	const PICK_KINDS = new Set(['heading', 'paragraph', 'list item', 'row', 'cell', 'card', 'image', 'field label', 'link']);
 	const PICK_BLOCKS = 20;
 	const PICK_QUOTE = 4000;
@@ -222,7 +170,6 @@ function createAsk({ active, capture = null, timing = null, pick: runPick = null
 		const was = mark(wc);
 
 		try {
-			if ((await readable(wc)) === 'password') return { ok: false, reason: 'password' };
 			if (changed(wc, was)) return { ok: false, reason: 'changed' };
 			const nonce = require('node:crypto').randomUUID();
 			const out = await pickRun(wc, 'start', { nonce, look: PICK_LOOK });
@@ -453,7 +400,7 @@ function createAsk({ active, capture = null, timing = null, pick: runPick = null
 		return { mask: [...art1, ...art2], metrics: m0, sets: [{ page, view: first }, { page, view: second }] };
 	}
 
-	/** The next thing the layer says, retyped: { type: 'pending'|'drop'|'bubble'|'changed'|'exit'|'ended'|'password'|'idle', ... }. */
+	/** The next thing the layer says, retyped: { type: 'pending'|'drop'|'bubble'|'changed'|'exit'|'ended'|'idle', ... }. */
 	async function pickNext() {
 		const st = pickTab;
 
@@ -478,13 +425,6 @@ function createAsk({ active, capture = null, timing = null, pick: runPick = null
 		const id = typeof ev.id === 'string' && ev.id.length <= 64 ? ev.id : null;
 
 		if (ev.type === 'pick' && id) {
-			// a password box that appeared since the last look wins, and nothing the layer read is kept
-			if (!(await clearToRead(st.wc))) {
-				await pickEnd('password');
-
-				return { type: 'password' };
-			}
-
 			const blocks = pickBlocks(ev.blocks);
 
 			if (!blocks.length) return { type: 'idle' };
@@ -546,12 +486,6 @@ function createAsk({ active, capture = null, timing = null, pick: runPick = null
 			await pickEnd('navigated');
 
 			return { ok: false, reason: 'changed' };
-		}
-
-		if (!(await clearToRead(st.wc))) {
-			await pickEnd('password');
-
-			return { ok: false, reason: 'password' };
 		}
 
 		const who = tabIdentity(st.wc);
@@ -631,7 +565,6 @@ function createAsk({ active, capture = null, timing = null, pick: runPick = null
 		try {
 			const probe = await script(wc, 'probe');
 
-			if (probe && probe.password === true) return { ok: false, reason: 'password' };
 			if (!(await settled(wc))) return { ok: false, reason: 'changing' }; // the layout (a menu closing, a resize) has stopped before the words are read
 			const reply = await pickRun(wc, 'whole', { max: PICK_QUOTE });
 			const parts = cleanParts(reply && reply.parts);
@@ -644,7 +577,6 @@ function createAsk({ active, capture = null, timing = null, pick: runPick = null
 			if (read.changing || num(reply && reply.vw) !== read.metrics.vw || num(reply && reply.vh) !== read.metrics.vh || sx !== read.metrics.sx || sy !== read.metrics.sy) return { ok: false, reason: 'changing' };
 			const frames = read.sets;
 
-			if (!(await clearToRead(wc))) return { ok: false, reason: 'password' };
 			if (changed(wc, was)) return { ok: false, reason: 'changed' };
 			const who = tabIdentity(wc);
 
@@ -672,7 +604,7 @@ function createAsk({ active, capture = null, timing = null, pick: runPick = null
 	/** Is the person picking sections of the page right now? (The model's clicks, pointer moves and keys wait until they are done.) */
 	const picking = () => pickTab !== null;
 
-	return { askSelection, clearToRead, picking, menuWords, pickCommit, pickDrop, pickMarks, pickNext, pickRect, pickStart, pickStop, pickWhole, pinWords, shortcut, track, mark, changed };
+	return { askSelection, readSelection, picking, menuWords, pickCommit, pickDrop, pickMarks, pickNext, pickRect, pickStart, pickStop, pickWhole, pinWords, shortcut, track, mark, changed };
 }
 
 /**

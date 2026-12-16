@@ -1,6 +1,6 @@
 /**
  * The Margin browser as a Mark up surface (docs/plans/annotate.md 5.1). The live page is a native view above the HTML, so Mark up works on a
- * FROZEN picture of it: the desktop app takes the picture (and refuses on a page with a password box), the layer marks it, and Send asks the
+ * FROZEN picture of it: the desktop app takes the picture (a password field's value is never in the words), the layer marks it, and Send asks the
  * page, once, what words sit under each mark. This file is the pure part: reading the app's answers and turning marks into points on the page.
  */
 import { isWebAddress } from '#lib/utils/ask/web.ts';
@@ -16,7 +16,6 @@ export interface BrowserSize {
 
 export type CapturedPage =
 	| { kind: 'error'; message: string }
-	| { kind: 'password' }
 	| {
 			kind: 'picture';
 			png: Blob;
@@ -50,8 +49,6 @@ export const isOlderAppError = (error: string): boolean => /^unknown action/i.te
 
 /** The desktop app's answer to "take a picture of this page" (controller.js, action markupCapture). */
 export function readCapture(reply: Record<string, unknown>): CapturedPage {
-	if (reply.password === true) return { kind: 'password' };
-
 	if (reply.ok !== true) {
 		const error = text(reply.error);
 
@@ -119,10 +116,8 @@ export function contextRequest(marks: Mark[], size: BrowserSize): ContextRequest
 	return { marks: out, origin: size.mode };
 }
 
-/** The page's answer to "what words are under these marks". A password page, or any odd answer, gives no words. */
+/** The page's answer to "what words are under these marks". Any odd answer gives no words. */
 export function readWords(reply: Record<string, unknown>): SurfaceWords {
-	if (reply.password === true) return { covered: {}, password: true, selection: '' };
-
 	const covered: Record<string, string> = {};
 
 	if (reply.ok === true && Array.isArray(reply.marks)) {
@@ -133,7 +128,7 @@ export function readWords(reply: Record<string, unknown>): SurfaceWords {
 		}
 	}
 
-	return { covered, password: false, selection: reply.ok === true ? text(reply.selection) : '' };
+	return { covered, selection: reply.ok === true ? text(reply.selection) : '' };
 }
 
 export interface BrowserBridge {
