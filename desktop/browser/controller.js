@@ -494,7 +494,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	 * not open the panel. `id` is a tab that was not loaded (restored, or closed to save memory) coming back; `quiet` does not open the panel (it was not asked for just now).
 	 */
 	function addTab({ background = false, hidden = false, driving = null, chat = hidden ? JOB : openKey(), id: again = null, quiet = false } = {}) {
-		if (again === null && reg.count(chat) >= MAX_TABS) throw new Error(`${MAX_TABS} tabs are open: close some first`);
+		if (again === null && reg.count(chat) >= MAX_TABS) throw Object.assign(new Error(`${MAX_TABS} tabs are open: close some first`), { code: 'tab-limit' }); // the code, not the words: an address in another error's text cannot pass for it
 		const onScreen = chat === openKey();
 
 		if (!hidden && onScreen) ensureWindow(); // a job's tab needs no window: it must not pop one up
@@ -1346,7 +1346,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			return { ok: true, ...(agent ? {} : { chat: openChat }), tabs: listOf(agent ? agent.chat : openKey(), Boolean(agent)), paused, active: front, docks, attaches, canGoBack: Boolean(current?.navigationHistory.canGoBack()), canGoForward: Boolean(current?.navigationHistory.canGoForward()) };
 		}
 		if (paused) {
-			needPerson('The agent is waiting for you to hand the browser back.');
+			if (!(action === 'open' && args.report === true)) needPerson('The agent is waiting for you to hand the browser back.'); // a chat's open goes on in the background browser instead: nobody is waiting
 
 			return { ok: false, error: 'The person has taken over this browser. Tell them what you need and wait until they hand it back.', ...(action === 'open' ? { unavailable: 'taken-over' } : {}) };
 		}
@@ -1397,7 +1397,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 			return await withDialogGuard(wc, { answer: args.dialog === 'accept' ? 'accept' : 'dismiss', earlier: () => lateDialogs(Number(args.tab)), open }, () => tabStep(action, wc, args, step));
 		} catch (error) {
-			return { ok: false, error: String(error.message || error).split('\n')[0].slice(0, 300), ...(action === 'open' && /tabs are open: close some first/.test(String(error.message)) ? { unavailable: 'tab-limit' } : {}) };
+			return { ok: false, error: String(error.message || error).split('\n')[0].slice(0, 300), ...(action === 'open' && error.code === 'tab-limit' ? { unavailable: 'tab-limit' } : {}) };
 		}
 	}
 

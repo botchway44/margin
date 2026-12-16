@@ -282,6 +282,8 @@ export interface ToolCallParams {
 
 export interface ToolExecutionResult {
 	content: string;
+	/** set when the background browser did a page open the visible browser could not (services/browser-fallback.ts): no signed-in approval line goes on it */
+	fallback?: true;
 	isError: boolean;
 }
 

@@ -114,3 +114,22 @@ def test_the_fallback_never_gives_the_hidden_browser_signed_in_powers():
     names = {t["function"]["name"] for t in runner.tools(BOTH, state)}
     assert "browser_upload" not in names and "browser_open" in names
     assert all(connector.id != "signed_in_browser" for connector, _g in runner.plan(BOTH, state)[0])
+
+
+def test_no_fallback_when_the_hidden_browser_is_blocked_in_connectors(tmp_path):
+    from chatstore.connectors.permissions import ConnectorPermissions
+
+    permissions = ConnectorPermissions(tmp_path / "permissions.json")
+    permissions.update("web", {name: "no" for name in AgentRunner("http://127.0.0.1:1", FakeSandbox(), Headless()).connectors.get("web").tool_names()}, groups={"reads": "blocked", "changes": "blocked"})
+    runner = AgentRunner("http://127.0.0.1:1", FakeSandbox(), Headless(), signed_in=SignedInBrowser(), permissions=permissions)
+    state = pinned(runner, BOTH)
+    assert "off" not in state and "fallback" not in state  # the instructions never promise a browser that every call refuses
+
+
+def test_a_legacy_job_with_signed_in_true_falls_back_because_the_hidden_browser_is_on_by_default():
+    headless = Headless()
+    model = FakeModel(open_then_done())
+    runner = AgentRunner(model.url, FakeSandbox(), headless, signed_in=SignedInBrowser())  # the app is closed
+    result = runner({"id": "j-00000015", "name": "mail", "prompt": "p", "signedIn": True}, lambda: False)  # an older job: no `access` list
+    assert headless.requests and result.steps[0]["ok"] is True
+    assert result.unavailable and result.unavailable[0]["source"] == "signed_in_browser"

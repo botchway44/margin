@@ -51,7 +51,7 @@ import {
 	noteBoardChat
 } from '#lib/services/board-tools.service.ts';
 import { appTabUrl, executeBrowserTool } from '#lib/services/browser.service.ts';
-import { blockedOpenFallback, type FallbackWhy, isFallbackResult } from '#lib/services/browser-fallback.ts';
+import { type FallbackWhy, openFallbackBeforeAsk } from '#lib/services/browser-fallback.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { executeComputerTool } from '#lib/services/computer.service.ts';
 import { putPermissions } from '#lib/services/connector-permissions.service.ts';
@@ -1199,8 +1199,8 @@ class AgenticStore {
 						context.signal
 					)
 				: null;
-		// a Blocked signed-in browser turns a page OPEN (where="app") into a background open instead of a refusal (services/browser-fallback.ts)
-		const blockedOpen = blockedOpenFallback(toolName, signedInArgs, signedInCall);
+		// a page OPEN (where="app") that has no signed-in browser to use (no desktop bridge, or Blocked) goes to the background browser, with no card (services/browser-fallback.ts)
+		const blockedOpen = openFallbackBeforeAsk(toolName, signedInArgs, signedInCall);
 		const connectorCall: CallDecision | null = blockedOpen ? null : (boardGate?.call ?? ownCall);
 
 		if (connectorCall?.action === 'refuse') {
@@ -1434,7 +1434,7 @@ class AgenticStore {
 
 		const durationMs = performance.now() - toolStartTime;
 		// the chat shows what was approved: one line first, which the model reads too
-		const approved = signedIn && signedInHow && !isFallbackResult(execution.content) ? `${approvedNote(signedInHow, signedIn)}\n` : '';
+		const approved = signedIn && signedInHow && !execution.fallback ? `${approvedNote(signedInHow, signedIn)}\n` : '';
 		const { attachments, cleanedResult } = this.extractBase64Attachments(
 			`${approved}${execution.content}`
 		);

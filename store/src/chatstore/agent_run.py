@@ -249,7 +249,12 @@ class AgentRunner:
         Never decided again: a connector that goes away mid-run keeps the tabs it had and fails the way it always did, because the two
         browsers' tabs differ. Nothing moves the other way."""
         granted = {c.id: c for c, _g in self.connectors.effective(state["access"])}
-        off = {c.id: c for c in granted.values() if c.fallback_to and c.fallback_to in granted and not c.available()}
+        # not when everything the other one offers is Blocked in Connectors: the run would be told it has a browser while every call is refused
+        def usable_target(c: Connector) -> bool:
+            target = granted[c.fallback_to]
+            return any(not self.blocked(target, name) for name in target.tool_names())
+
+        off = {c.id: c for c in granted.values() if c.fallback_to and c.fallback_to in granted and not c.available() and usable_target(c)}
         if off:
             state["off"] = set(off)
             state["fallback"] = [{"source": c.id, "label": c.label, "reason": c.fallback_reason} for c in off.values()]

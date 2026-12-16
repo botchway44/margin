@@ -3,6 +3,7 @@
  * result says so plainly. ONLY for "not there": a refused address, a redirect to another site, a time-out or any page error is a real answer
  * and stays an error. And never the other way: nothing here moves a call from the background browser to the visible one.
  */
+import type { ToolExecutionResult } from '#lib/types/index.ts';
 import { tabName } from '#lib/utils/browser-tool.ts';
 import { SIGNED_IN_BLOCKED, type SignedInDecision } from '#lib/utils/signed-in-access.ts';
 
@@ -26,6 +27,8 @@ export function asFallbackWhy(word: string): FallbackWhy | null {
 type Reply = { ok?: boolean; tab?: number; unavailable?: string };
 
 export interface OpenRuns<R extends Reply> {
+	/** told right before the background browser is asked, so a result that fails after this point (even a thrown one) is still marked as a fallback */
+	onFallback?: (why: FallbackWhy) => void;
 	/** the visible browser (the desktop bridge); it may throw */
 	app: (signal?: AbortSignal) => Promise<R>;
 	/** the hidden browser */
@@ -41,7 +44,11 @@ export function hasAppBrowser(): boolean {
  * Returns the reply, and `why` when the background browser did it.
  */
 export async function openWithFallback<R extends Reply>(runs: OpenRuns<R>, signal?: AbortSignal, already?: FallbackWhy): Promise<{ reply: R; why: FallbackWhy | null }> {
-	const background = async (why: FallbackWhy) => ({ reply: await runs.background(signal), why });
+	const background = async (why: FallbackWhy) => {
+		runs.onFallback?.(why);
+
+		return { reply: await runs.background(signal), why };
+	};
 
 	if (already) return background(already);
 
@@ -63,24 +70,27 @@ export async function openWithFallback<R extends Reply>(runs: OpenRuns<R>, signa
 	return why ? background(why) : { reply, why: null };
 }
 
-const NOTE_START = '[Margin] Your browser is not available here (';
-
 /** The first line of a result that came from the background browser because the visible one was not there (outside any fence: the app wrote it). */
 export function fallbackNote(why: FallbackWhy, tab?: number): string {
-	const named = tab === undefined ? 'bg-N' : tabName('background', tab);
+	const where = tab === undefined ? '' : ` The tab is ${tabName('background', tab)}: browser_show and downloads do not work on it.`;
 
-	return `${NOTE_START}${FALLBACK_WHY[why]}); I used the background browser, which is signed out. The tab is ${named}: browser_show and downloads do not work on it.`;
+	return `[Margin] Your browser is not available here (${FALLBACK_WHY[why]}); I used the background browser, which is signed out.${where}`;
 }
 
-/** Did this result come from the background browser because the visible one was not there? Then the signed-in approval line must not claim the person's browser was used. */
-export function isFallbackResult(content: string): boolean {
-	return content.startsWith(NOTE_START);
+/** A result of a page open that went to the background browser: the note first (also on an error), and the flag, so nothing is decided by matching words. */
+export function asFallback(result: ToolExecutionResult, why: FallbackWhy | null, tab?: number): ToolExecutionResult {
+	return why ? { ...result, content: `${fallbackNote(why, tab)}\n${result.content}`, fallback: true } : result;
 }
 
 /**
- * A Blocked signed-in browser turns a page OPEN into a background open (the model is not told to give up). Every other call on it, and a call the
- * person rejected, keeps its refusal.
+ * What is known BEFORE the signed-in card could be shown, so the person is never asked about a browser that will not be used:
+ * a page OPEN with no desktop bridge (nothing signed in exists here), or a Blocked signed-in browser (the model is not told to give up).
+ * Every other call on it, and a call the person rejected, keeps its refusal or its card. A taken-over browser or a full tab limit cannot be known in advance.
  */
-export function blockedOpenFallback(toolName: string, args: Record<string, unknown> | null, decision: SignedInDecision | null): FallbackWhy | null {
-	return toolName === 'browser_open' && args?.where === 'app' && decision?.action === 'refuse' && decision.message === SIGNED_IN_BLOCKED ? 'blocked' : null;
+export function openFallbackBeforeAsk(toolName: string, args: Record<string, unknown> | null, decision: SignedInDecision | null): FallbackWhy | null {
+	if (toolName !== 'browser_open' || args?.where !== 'app') return null;
+
+	if (!hasAppBrowser()) return 'no-bridge';
+
+	return decision?.action === 'refuse' && decision.message === SIGNED_IN_BLOCKED ? 'blocked' : null;
 }
