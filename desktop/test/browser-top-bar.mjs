@@ -10,7 +10,7 @@
 //   - in a narrow panel Forward (and Reload in the 44 px row) move into More; the sign-ins are a row of More at every width, and the address box keeps its room.
 // Run: node desktop/test/browser-top-bar.mjs   (TOPBAR_ONLY=1440 limits the widths; TOPBAR_SHOTS=dir keeps screenshots)
 import { electron } from './helpers/launch.mjs';
-import { ovAttr, ovBox, ovClick, ovEval, ovKey, ovText, overlayState } from './helpers/overlay.mjs';
+import { ovAttr, ovBox, ovClick, ovEval, ovKey, ovText, ovTool, overlayState } from './helpers/overlay.mjs';
 import { openTabs } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { inApp, setViewport } from './helpers/window.mjs';
@@ -290,20 +290,21 @@ try {
 		await panel.getByTestId('ask-browser').click();
 		await until(async () => Boolean((await toolbar())?.visible));
 		await page.waitForTimeout(700);
-		const tools = await Promise.all(['ov-tool-area', 'ov-tool-text'].map((t) => ovBox(app, 'toolbar', t)));
-		const folded = tools.some((t) => !t);
+		// each of Area and Text is on the bar or (the narrowest panel folds the lesser tools) in the ... menu: both must be reachable, and neither may be under the native page
+		const onBar = await Promise.all(['area', 'text'].map(async (n) => Boolean(await ovBox(app, 'toolbar', `ov-tool-${n}`))));
 
-		if (folded) {
+		if (onBar.some((v) => !v)) {
 			await ovClick(app, 'toolbar', 'ov-more');
 			await until(async () => Boolean(await ovBox(app, 'toolbar', 'ov-more-menu')));
 			await page.waitForTimeout(500);
 		}
 
+		const reach = await Promise.all(['area', 'text'].map(async (n) => Boolean((await ovBox(app, 'toolbar', `ov-tool-${n}`)) || (await ovBox(app, 'toolbar', `ov-more-${n}`)))));
 		const toolbarBox = (await toolbar())?.bounds;
 		const paneBox = await panel.boundingBox();
 
-		check(`${width}: narrowest panel: Area and Text are reachable (${folded ? 'in the ... menu' : 'on the bar'}), the toolbar is inside the panel and the page is still live under it`, (folded ? Boolean(await ovBox(app, 'toolbar', 'ov-more-area')) && Boolean(await ovBox(app, 'toolbar', 'ov-more-text')) : tools.every(Boolean)) && toolbarBox.x >= paneBox.x - 1 && toolbarBox.x + toolbarBox.width <= paneBox.x + paneBox.width + 1 && !(await nativeGone()));
-		await ovClick(app, 'toolbar', folded ? 'ov-more-area' : 'ov-tool-area');
+		check(`${width}: narrowest panel: Area and Text are reachable (on the bar: ${onBar.join('/')}, the rest in the ... menu), the toolbar is inside the panel and the page is still live under it`, reach.every(Boolean) && toolbarBox.x >= paneBox.x - 1 && toolbarBox.x + toolbarBox.width <= paneBox.x + paneBox.width + 1 && !(await nativeGone()));
+		await ovTool(app, 'area');
 		await panel.getByTestId('ask-browser-frozen').waitFor({ timeout: 15000 });
 		check(`${width}: narrowest panel: pressing Area on the live page froze it into a picture, and the native toolbar went away (the picture has its own pill)`, (await panel.getByTestId('ask-browser-frozen').count()) === 1 && (await until(async () => !(await toolbar())?.visible)));
 		await panel.getByTestId('ask-browser-done').click();

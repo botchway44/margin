@@ -366,8 +366,31 @@
 	});
 
 	// ---- the comment box -----------------------------------------------------------------------------------
+	let commentId = null;
+
+	/** The same pick changed under the box (Shift-click added a block): what is said about it is updated IN PLACE, so the words being typed and the focus stay where they are. */
+	function updateComment() {
+		const c = spec.content;
+		const box = wrap.querySelector('.c');
+
+		if (!box) return false;
+		box.querySelector('.chip').textContent = c.label || 'section';
+		box.querySelector('[data-testid="ov-comment-preview"]').textContent = c.mode === 'pending' ? c.preview || '' : '';
+		const badge = box.querySelector('.badge');
+
+		badge.textContent = String(c.n || '');
+		badge.style.display = c.n ? '' : 'none';
+		if ((spec.layout || {}).avail > 0) box.style.width = `${Math.min(340, spec.layout.avail)}px`;
+		report();
+
+		return true;
+	}
+
 	function renderComment() {
 		const c = spec.content;
+
+		if (commentId === c.id && updateComment()) return;
+		commentId = c.id;
 		const input = el('input', { type: 'text', 'aria-label': 'Tell the model what to change', placeholder: 'Tell the model what to change', maxlength: 1000, autocomplete: 'off', 'data-testid': 'ov-comment-field' });
 		const ok = el('button', { type: 'submit', class: 'ok', 'aria-label': c.mode === 'editing' ? 'Save the comment' : 'Add to chat', title: c.mode === 'editing' ? 'Save the comment' : 'Add to chat', 'data-testid': 'ov-comment-add' }, [icon('check')]);
 		const form = el('form', {}, [input, ok]);

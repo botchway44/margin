@@ -7,7 +7,7 @@
 // layer, an iframe, `* { pointer-events: none }`, z-index wars, stopImmediatePropagation and key listeners on window.
 // Run: build the chat page first (cd ui/apps/chat && npm run build), then  node desktop/test/ask-pick.mjs   (ASK_ONLY=1440 limits the widths; ASK_SHOTS=dir keeps screenshots)
 import { electron } from './helpers/launch.mjs';
-import { ovAttr, ovBox, ovClick, ovEval, ovKey, ovText, ovType, pickState, toolbarUp, waitToolbar } from './helpers/overlay.mjs';
+import { ovAttr, ovBox, ovClick, ovEval, ovKey, ovText, ovType, overlayState, pickState, toolbarUp, waitToolbar } from './helpers/overlay.mjs';
 import { newBrowserTab, showBrowser } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { inApp, setViewport } from './helpers/window.mjs';
@@ -141,9 +141,16 @@ try {
 	const mode = async () => (await pickState(page)).mode;
 	const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await sleep(120); } return false; };
 	const waitMode = async (m) => {
-		if (await waitFor(async () => (await mode()) === m)) return;
-		console.log('NOTE:', await page.evaluate(() => document.querySelector('[data-testid=ask-browser-note]')?.textContent ?? 'none'));
-		throw new Error(`pick mode ${m} never came`);
+		if (!(await waitFor(async () => (await mode()) === m))) {
+			console.log('NOTE:', await page.evaluate(() => document.querySelector('[data-testid=ask-browser-note]')?.textContent ?? 'none'));
+			throw new Error(`pick mode ${m} never came`);
+		}
+
+		// a comment box is its own native view: it is on screen (and has the keyboard) a moment after the pick is known
+		if (m !== 'idle') {
+			await waitFor(async () => Boolean(await ovBox(app, 'popover', 'ov-comment-field')) && (await overlayState(page)).regions.some((r) => r.id === 'comment' && r.visible));
+			await sleep(350);
+		}
 	};
 	/** pick mode is on (the layer is on the page, and the toolbar says so), or off */
 	const waitPicking = (on, ms = 8000) => waitFor(async () => Boolean((await pickState(page)).picking) === on, ms);
@@ -265,7 +272,8 @@ try {
 		// ---- 5. Shift-click adds another block to the same pick; one card with both, each on its own line
 		await clickOn('#second');
 		await waitMode('pending');
-		await clickOn('#li1', ['Shift']);
+		// (the comment box floats under the picked block and would cover the block below it: the second block is the one ABOVE)
+		await clickOn('#total', ['Shift']);
 		await sleep(300);
 		m = await marks();
 		check(`${width}: Shift-click adds a block to the pending pick (two outlines)`, m.boxes.filter((b) => !/gone/.test(b.cls)).length >= 3);
@@ -274,7 +282,7 @@ try {
 		await waitCards(2);
 		await noComment();
 		const two = (await lines())[1];
-		check(`${width}: card 2 has both blocks, one per line (${two.slice(0, 60)})`, two.includes('Second paragraph about travel costs.') && two.includes('First list item'));
+		check(`${width}: card 2 has both blocks, one per line (${two.slice(0, 60)})`, two.includes('Second paragraph about travel costs.') && two.includes('Total 1,240.00'));
 
 		// ---- 6. a link is its text and host only; a field label never its value; hidden text never
 		await clickOn('#lnk');

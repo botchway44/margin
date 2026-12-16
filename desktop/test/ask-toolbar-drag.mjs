@@ -427,6 +427,38 @@ try {
 			await sleep(1500);
 		}
 
+		// ---- the panel narrowed to its least and widened again (the divider drag freezes the page: the toolbar goes with it and comes back inside the new area)
+		const divider = async (dx) => {
+			const h = await page.getByTestId('side-panel-handle').boundingBox();
+			const y = h.y + 40;
+
+			await page.mouse.move(h.x + h.width / 2, y);
+			await page.mouse.down();
+			await page.mouse.move(h.x + h.width / 2 + dx, y, { steps: 10 });
+			const during = (await overlayState(page)).regions.filter((r) => r.visible).length;
+
+			await page.mouse.up();
+			await page.waitForTimeout(900);
+
+			return during;
+		};
+
+		if ((await overlayState(page)).wanted.toolbar.on === false) { await panel.getByTestId('ask-browser').click(); await waitFor(async () => Boolean((await toolbarRegion())?.visible)); await sleep(400); }
+		const duringDrag = await divider(700);
+		const gn = await geometry();
+
+		check(`${label}: while the divider is dragged the overlay is out of the way (${duringDrag} regions on screen), and after it the toolbar is inside the narrowest area (${Math.round(gn.area.width)} px)`, duringDrag === 0 && Boolean(gn.region?.visible) && gn.box.x >= gn.area.x + 8 * gn.f - 1.5 && gn.box.x + gn.box.width <= gn.area.x + gn.area.width - 8 * gn.f + 1.5);
+		await divider(-700);
+		const gw = await geometry();
+
+		check(`${label}: widened again, the toolbar is inside the wider area and the page is back exactly over it`, Boolean(gw.region?.visible) && gw.box.x >= gw.area.x && gw.box.x + gw.box.width <= gw.area.x + gw.area.width);
+
+		// ---- taken over: the model's actions are refused and the overlay goes; handing the browser back brings it
+		await inApp(app, 'global.__testBrowser.bar.setPaused(true); return 1;');
+		check(`${label}: when the person takes the browser over the overlay goes`, await waitFor(async () => !(await toolbarRegion())?.visible));
+		await inApp(app, 'global.__testBrowser.bar.setPaused(false); return 1;');
+		check(`${label}: handing it back brings the toolbar back`, await waitFor(async () => Boolean((await toolbarRegion())?.visible)));
+
 		// ---- the toolbar closes with its X (and Esc), and the keyboard goes back to the arrow button
 		if (!(await toolbarRegion())?.visible) {
 			if ((await panel.count()) === 0) await page.getByTestId('side-panel-toggle').click();
