@@ -12,7 +12,7 @@
 // screenshots of three skeleton screens at both widths, dark and light, go to SHOTS (docs/images).
 // Env: SHOTS=<dir> takes the screenshots; SCREENS=a,b limits the screens; NO_STALL=1 skips the 15 s stall runs.
 import { electron } from './helpers/launch.mjs';
-import { openView } from './helpers/panel.mjs';
+import { openAllFiles, openView } from './helpers/panel.mjs';
 import { pageFor } from './helpers/page.mjs';
 import { setViewport } from './helpers/window.mjs';
 import { spawn } from 'node:child_process';
@@ -123,7 +123,7 @@ try {
 		{ id: 'new-chat', desktopOnly: true, hash: '#/', patterns: [`${STORE}/**`], loading: 'glance-loading', content: 'glance-artifacts', empties: [], shape: [['[data-testid=glance-slot]', '[data-testid=glance-slot]']], error: null, retry: null },
 		{ id: 'chat-open', hash: `#/chat/${chatId}`, patterns: [`${STORE}/api/conversations**`, `${STORE}/api/messages**`], loading: 'chat-opening', content: null, waitText: 'Plan the trip to Kumasi for two days.', empties: [], shape: [['[data-testid=chat-opening] .max-w-3xl', '.chat-messages .max-w-3xl']], error: 'chat-error', retry: 'chat-retry', back: true },
 		{ id: 'sidebar', desktopOnly: true, hash: '#/scheduled', patterns: [`${STORE}/api/conversations**`], loading: 'sidebar-loading', content: null, waitText: 'Plan the trip to Kumasi', empties: ['No conversations yet'], shape: [], error: null, retry: null },
-		{ id: 'side-files', desktopOnly: true, hash: '#/scheduled', patterns: [`${STORE}/**`], loading: 'side-files-loading', content: 'side-file', empties: ['No files yet'], shape: [['[data-testid=side-files-loading] > div > :first-child', '[data-testid=side-file]']], open: async () => { await openPanel(); await openView(page, 'files'); }, error: 'side-files-error', retry: 'side-files-retry' },
+		{ id: 'side-files', desktopOnly: true, hash: '#/scheduled', patterns: [`${STORE}/**`], loading: 'side-files-loading', content: 'side-file', empties: ['No files yet'], shape: [['[data-testid=side-files-loading] > div > :first-child', '[data-testid=side-file]']], open: async () => { await openPanel(); await openAllFiles(page); }, error: 'side-files-error', retry: 'side-files-retry' },
 		{ id: 'side-logs', desktopOnly: true, hash: '#/scheduled', patterns: [`${STORE}/**`], loading: 'logs-loading', content: 'logs-lines', empties: [], shape: [], open: async () => { await openPanel(); await openView(page, 'logs'); }, error: 'logs-error', retry: 'logs-retry' },
 		{ id: 'connectors', hash: '#/connectors', patterns: [`${STORE}/**`], stall: [`${STORE}/api/google/**`], loading: 'connectors-loading', content: null, waitGone: true, empties: ['Not connected'], shape: [], error: 'connectors-error', retry: 'connectors-retry' },
 		...['sandbox', 'summaries'].map((tab) => ({ id: `settings-${tab}`, hash: '#/settings', patterns: [`${STORE}/**`], stall: { sandbox: [`${STORE}/api/sandbox*`], summaries: [`${STORE}/api/summarizer*`] }[tab], loading: `${tab}-loading`, content: null, waitGone: true, empties: [], shape: [], open: async () => { await page.locator('button:visible', { hasText: new RegExp({ sandbox: 'Sandbox', summaries: 'Summaries' }[tab]) }).first().click(); }, error: `${tab}-error`, retry: `${tab}-retry` }))
