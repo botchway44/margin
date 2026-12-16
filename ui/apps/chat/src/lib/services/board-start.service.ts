@@ -6,7 +6,7 @@ import { readBoard, writeBoard } from './board.service';
 import { addTemplateNote, readBoardTemplate } from './board-template.service';
 import { describeError } from './store-error';
 import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
-import { cleanElements } from '#lib/utils/board/board-clean.ts';
+import { cleanElements, layoutFile } from '#lib/utils/board/board-clean.ts';
 import { parseBoardCommand } from '#lib/utils/board/board-command.ts';
 import { parseBoard } from '#lib/utils/board/board-file.ts';
 import { liveBoard, markBoard } from '#lib/utils/board/board-live.ts';
@@ -23,7 +23,7 @@ const liveCount = (text: string): number => {
 };
 
 /** Draws the starter layout on the chat's board when it is empty; says so when it is not. What a board never draws (an iframe, an embed, links) is left out of it first. */
-async function drawLayout(chat: string, layout: Json): Promise<void> {
+export async function drawLayout(chat: string, layout: Json): Promise<void> {
 	const list = isObject(layout) ? layout.elements : undefined;
 
 	if (!Array.isArray(list) || !isObject(layout)) return;
@@ -48,7 +48,7 @@ async function drawLayout(chat: string, layout: Json): Promise<void> {
 			return;
 		}
 
-		await writeBoard(chat, JSON.stringify({ ...layout, elements }));
+		await writeBoard(chat, JSON.stringify(layoutFile(layout, elements)));
 		markBoard(chat);
 	});
 }

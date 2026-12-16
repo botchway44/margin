@@ -31,24 +31,55 @@ const listOf = (file: Json | undefined): string[] => {
 	return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : [];
 };
 
-/** Takes the record that a saved board file carries into memory (the record only ever grows here: ids already known stay). */
+/** The ids of the elements that are drawn (there and not deleted) in a board file's object. */
+function liveIds(file: JsonObject): Set<string> {
+	const list = Array.isArray(file.elements) ? file.elements : [];
+
+	return new Set(
+		list
+			.filter(isObject)
+			.filter((e) => e.isDeleted !== true && typeof e.id === 'string')
+			.map((e) => String(e.id))
+	);
+}
+
+/**
+ * Takes the record that a saved board file carries into memory, and drops from the record every id whose element is gone or deleted in that file (so an id that is
+ * reused later, by an imported drawing, is not the model's). The file is where the record is trusted from: only this code writes it (see the note at the top).
+ */
 export function hydrateOwned(chat: string, fileText: string | null): void {
 	if (fileText === null) return;
 
-	adoptOwned(chat, listOf(parseJson(fileText)));
+	const file = parseJson(fileText);
+
+	if (!isObject(file)) return;
+
+	const live = liveIds(file);
+
+	adoptOwned(
+		chat,
+		listOf(file).filter((id) => live.has(id))
+	);
+
+	const have = mine.get(chat);
+
+	if (have) for (const id of [...have]) if (!live.has(id)) have.delete(id);
 }
 
-/** The record as it should be written beside a scene: `modelIds` set on the file's own object. */
+/**
+ * The file's own keys with the record set from memory. Whatever `modelIds` the object came with is thrown away first: the record is never taken from a scene, a template
+ * or a drawing, only from this module's memory, and only for ids that are drawn in the file.
+ */
 export function withOwned(chat: string, file: JsonObject): JsonObject {
-	const ids = [...ownedBy(chat)];
+	const rest: JsonObject = Object.fromEntries(Object.entries(file).filter(([key]) => key !== KEY));
+	const live = liveIds(file);
+	const ids = [...ownedBy(chat)].filter((id) => live.has(id));
 
-	return ids.length === 0 ? file : { ...file, [KEY]: ids };
+	return ids.length === 0 ? rest : { ...rest, [KEY]: ids };
 }
 
-/** A scene's text (Excalidraw's JSON) with the record stamped on it; the text itself when there is nothing to record or it cannot be read. */
+/** A scene's text (Excalidraw's JSON) with the record stamped on it (and any `modelIds` it came with removed); the text itself when it cannot be read. */
 export function stampOwned(chat: string, sceneText: string): string {
-	if (ownedBy(chat).size === 0) return sceneText;
-
 	const file = parseJson(sceneText);
 
 	return isObject(file) ? JSON.stringify(withOwned(chat, file)) : sceneText;

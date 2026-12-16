@@ -224,3 +224,9 @@ def test_a_prompt_that_becomes_a_link_after_the_check_is_refused_by_the_open(tmp
     fifo = tmp_path / "fifo.md"
     os.mkfifo(fifo)
     assert _read_text(fifo, 100) is None  # not a plain file: never blocks, never read
+
+
+def test_a_layout_keeps_only_the_keys_of_a_board_never_the_record_of_the_models_shapes():
+    layout = {"type": "excalidraw", "version": 2, "source": "x", "appState": {}, "files": {}, "modelIds": ["p1"], "extra": 1, "elements": [{"id": "p1", "type": "rectangle"}]}
+    clean = parse_layout(json.dumps(layout))
+    assert clean is not None and set(clean) == {"type", "version", "source", "appState", "files", "elements"}

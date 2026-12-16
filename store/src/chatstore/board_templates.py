@@ -25,6 +25,7 @@ MAX_TEMPLATES = 100  # folders looked at in each place
 PROMPT_FILE = "prompt.md"
 LAYOUT_FILE = "start.excalidraw"
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+LAYOUT_KEYS = ("type", "version", "source", "appState", "files")
 FORBIDDEN_TYPES = frozenset({"iframe", "embeddable"})  # what the board never draws (the page drops them too); a template never carries them into a chat's file
 
 
@@ -91,7 +92,9 @@ def parse_layout(text: str) -> dict | None:
         return None
     if not all(isinstance(e, dict) and isinstance(e.get("type"), str) for e in data["elements"]):
         return None
-    return {**data, "elements": [_clean(e) for e in data["elements"] if e["type"] not in FORBIDDEN_TYPES]}
+    # only these keys of a template's file are kept: anything else (above all `modelIds`, the record of what the model made, which only the page writes) never reaches a chat's board file
+    kept = {key: data[key] for key in LAYOUT_KEYS if key in data}
+    return {**kept, "elements": [_clean(e) for e in data["elements"] if e["type"] not in FORBIDDEN_TYPES]}
 
 
 def _clean(element: dict) -> dict:

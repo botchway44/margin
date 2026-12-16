@@ -27,3 +27,13 @@ export function cleanElements(elements: readonly JsonObject[]): JsonObject[] {
 			return copy;
 		});
 }
+
+const FILE_KEYS = ['type', 'version', 'source', 'appState', 'files'];
+
+/** A board file for a template's starter layout: ONLY the keys of a board (type, version, source, appState, files) and the cleaned elements. Nothing else a template carries is written, above all not `modelIds`. */
+export function layoutFile(layout: JsonObject, elements: JsonObject[]): JsonObject {
+	return {
+		...Object.fromEntries(Object.entries(layout).filter(([key]) => FILE_KEYS.includes(key))),
+		elements
+	};
+}

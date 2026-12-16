@@ -13,7 +13,7 @@ import { editQuestion, personsTouched } from '#lib/utils/board/board-impact.ts';
 import { hasBoard, liveBoard, markBoard } from '#lib/utils/board/board-live.ts';
 import { applyEdits } from '#lib/utils/board/board-ops.ts';
 import { adoptOwned, hydrateOwned, ownedBy, withOwned } from '#lib/utils/board/board-owned.ts';
-import { runExclusive } from '#lib/utils/board/board-queue.ts';
+import { isStopped, runExclusive } from '#lib/utils/board/board-queue.ts';
 import {
 	parseRemoveArgs,
 	removalIds,
@@ -184,8 +184,10 @@ export async function executeBoardTool(
 	if (args === undefined || !isObject(args)) return fail('The arguments were not valid JSON.');
 
 	try {
-		return await runExclusive(chat, () => runBoardTool(name, args, chat, run));
+		return await runExclusive(chat, () => runBoardTool(name, args, chat, run), run.signal);
 	} catch (error) {
+		if (error instanceof DOMException && isStopped(error)) return fail(STOPPED);
+
 		return fail(describeError(error));
 	}
 }
@@ -199,7 +201,8 @@ export interface BoardPreview {
 /** The card for a board_remove call ("Remove 3 shapes ...?") and the ids it covers right now (for `clear`, every shape on the board at this moment). */
 export async function removalPlanFor(
 	chat: string | null,
-	rawArguments: string
+	rawArguments: string,
+	signal?: AbortSignal
 ): Promise<BoardPreview | null> {
 	if (!chat) return null;
 
@@ -209,16 +212,20 @@ export async function removalPlanFor(
 	if (typeof wanted === 'string') return null;
 
 	try {
-		return await runExclusive(chat, async () => {
-			const now = await load(chat);
+		return await runExclusive(
+			chat,
+			async () => {
+				const now = await load(chat);
 
-			return typeof now === 'string'
-				? null
-				: {
-						ids: removalIds(now.elements, wanted),
-						question: removalQuestion(now.elements, wanted)
-					};
-		});
+				return typeof now === 'string'
+					? null
+					: {
+							ids: removalIds(now.elements, wanted),
+							question: removalQuestion(now.elements, wanted)
+						};
+			},
+			signal
+		);
 	} catch {
 		return null;
 	}
@@ -235,7 +242,8 @@ export async function removalQuestionFor(
 /** For a board_edit: the ids of the person's own shapes it would change and the card's question, or null when it changes none of theirs (or cannot run). */
 export async function editPlanFor(
 	chat: string | null,
-	rawArguments: string
+	rawArguments: string,
+	signal?: AbortSignal
 ): Promise<(BoardPreview & { touched: string[] }) | null> {
 	if (!chat) return null;
 
@@ -244,19 +252,23 @@ export async function editPlanFor(
 	if (!isObject(args)) return null;
 
 	try {
-		return await runExclusive(chat, async () => {
-			const now = await load(chat);
+		return await runExclusive(
+			chat,
+			async () => {
+				const now = await load(chat);
 
-			if (typeof now === 'string') return null;
+				if (typeof now === 'string') return null;
 
-			const { ops } = parseEditOps(args.operations);
-			const done = applyEdits(now.elements, ops, 0);
-			const touched = personsTouched(now.elements, done.elements, ownedBy(chat));
+				const { ops } = parseEditOps(args.operations);
+				const done = applyEdits(now.elements, ops, 0);
+				const touched = personsTouched(now.elements, done.elements, ownedBy(chat));
 
-			return touched.length === 0
-				? null
-				: { ids: touched, question: editQuestion(now.elements, touched), touched };
-		});
+				return touched.length === 0
+					? null
+					: { ids: touched, question: editQuestion(now.elements, done.elements, touched), touched };
+			},
+			signal
+		);
 	} catch {
 		return null;
 	}

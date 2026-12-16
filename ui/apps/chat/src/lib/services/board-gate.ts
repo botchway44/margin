@@ -35,7 +35,7 @@ export async function gateBoardCall(
 	if (own.action === 'refuse') return { call: own };
 
 	if (toolName === 'board_edit') {
-		const plan = await editPlanFor(chat, rawArguments);
+		const plan = await editPlanFor(chat, rawArguments, signal);
 
 		if (!plan) return { call: own };
 
@@ -50,7 +50,7 @@ export async function gateBoardCall(
 	}
 
 	if (toolName === 'board_remove' && own.action === 'ask') {
-		const plan = await removalPlanFor(chat, rawArguments);
+		const plan = await removalPlanFor(chat, rawArguments, signal);
 
 		return plan
 			? { call: own, grant: { removeIds: plan.ids }, question: plan.question }

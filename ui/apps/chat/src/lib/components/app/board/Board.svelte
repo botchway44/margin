@@ -20,6 +20,7 @@
 	import { hydrateOwned, stampOwned } from '#lib/utils/board/board-owned.ts';
 	import { runExclusive } from '#lib/utils/board/board-queue.ts';
 	import { generationOf, rememberRetry, settle } from '#lib/utils/board/board-saves.ts';
+	import { withTimeout } from '#lib/utils/board/with-timeout.ts';
 	import { onDestroy, onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	let { chat }: { chat: string } = $props();
@@ -31,6 +32,8 @@
 
 	/** quiet time after the last change before the board is saved */
 	const SAVE_AFTER_MS = 1000;
+	/** the longest the drawing may take to report ready before the board gives up (and the model's board tools use the saved file again) */
+	const OPEN_MS = 15_000;
 
 	type Phase = 'error' | 'loading' | 'ready';
 	type SaveState = 'error' | 'idle' | 'saved' | 'saving';
@@ -164,7 +167,15 @@
 					attributes: true
 				});
 
-				const opened = await Promise.race([mount.ready, closing]);
+				// a drawing that never reports ready must not hold this chat's line for ever: the tool calls waiting behind it would never run
+				const opened = await Promise.race([
+					withTimeout(
+						mount.ready,
+						OPEN_MS,
+						'The board did not finish opening. Close the tab and open it again.'
+					),
+					closing
+				]);
 
 				if (!opened) return;
 
