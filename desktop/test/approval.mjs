@@ -52,7 +52,9 @@ async function scenario(page, level) {
 		if (turn >= 3) { await page.waitForTimeout(3000); break; }
 	}
 	const tools = (await mine()).filter((m) => m.role === 'tool' && m.timestamp >= sent - 500).map((m) => m.content);
-	return { cardSeen, tools };
+	// the card can appear and be answered between the two polls above, so the run log is the proof: a card the person answered writes tool.outside_allowed
+	const answered = (await get('/api/log?tail=100&kind=tool.outside_')).some((e) => e.kind === 'tool.outside_allowed' || e.kind === 'tool.outside_always' || e.kind === 'tool.outside_denied');
+	return { cardSeen: cardSeen || answered, tools };
 }
 try {
 	const page = await app.firstWindow();
