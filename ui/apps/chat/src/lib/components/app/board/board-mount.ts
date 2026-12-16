@@ -7,6 +7,8 @@
  * our own folder (`window.EXCALIDRAW_ASSET_PATH`). One font is not shipped (Chinese, 12 MB): Excalidraw would build an address at https://esm.sh for it, so the build rewrites that address to the app's own origin (scripts/vite-plugin-board-font-fallback.ts, checked by scripts/check-board-chunks.mjs). The lookup is a 404 there, Chinese text uses the system font and nothing leaves the app.
  */
 import '@excalidraw/excalidraw/index.css';
+import { assetPath, isElementList, isIdle } from './board-mount-parts.ts';
+import { screenRect, selectionOf } from './board-pick.ts';
 import { isForbidden, withoutForbidden } from './board-safe.ts';
 import {
 	CaptureUpdateAction,
@@ -23,6 +25,7 @@ import {
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { AppState, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import type { BoardKind } from '#lib/services/board.service.ts';
+import type { BoardSelection, ScreenRect } from '#lib/utils/board/board-selection.ts';
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
@@ -32,6 +35,8 @@ export interface BoardOptions {
 	dark: boolean;
 	/** the scene changed (not a scroll or a selection): the page saves it soon. `shapes`: how many drawn things the board holds now */
 	onChange: (shapes: number) => void;
+	/** the selected shapes changed (or a text began or ended being typed): how many shapes are selected now. Not a save: selecting changes no file */
+	onSelect: (selection: { count: number; editing: boolean }) => void;
 	/** a choice in the board's menu */
 	onExport: (kind: BoardKind) => void;
 	/** Escape with nothing left to cancel: the page takes the focus back to the tab strip */
@@ -50,41 +55,15 @@ export interface BoardMount {
 	replaceElements: (text: string) => void;
 	/** the PNG, SVG or JSON export; throws a sentence a person can read when the board is empty */
 	exportAs: (kind: BoardKind) => Promise<Blob>;
+	/** the selected shapes now (a label counts as its shape), read from the live scene */
+	selection: () => BoardSelection;
+	/** where these shapes are on screen now (viewport pixels), or null when they are gone or the board is closed */
+	rectOf: (ids: readonly string[]) => ScreenRect | null;
+	/** the board's own box on screen */
+	frame: () => ScreenRect;
 	/** puts the keyboard focus on the drawing (once it is drawn: a moment after the board is ready) */
 	focus: () => void;
 	destroy: () => void;
-}
-
-/** A list of things that can be elements: every entry is an object with a text `type` and `id` (restoreElements fills in the rest). */
-function isElementList(value: object): value is ExcalidrawElement[] {
-	return (
-		Array.isArray(value) &&
-		value.every(
-			(e) =>
-				typeof e === 'object' &&
-				e !== null &&
-				typeof e.type === 'string' &&
-				typeof e.id === 'string'
-		)
-	);
-}
-
-/** The fonts are in `<app>/board-assets/fonts/` (scripts/copy-board-assets.mjs copies them at build time). */
-const assetPath = () => new URL('./board-assets/', document.baseURI).href;
-
-/** Nothing is selected or half drawn and no menu or dialog is open: Escape has nothing left to do inside the board. */
-function isIdle(state: AppState): boolean {
-	return (
-		state.activeTool.type === 'selection' &&
-		Object.keys(state.selectedElementIds).length === 0 &&
-		state.editingTextElement === null &&
-		state.newElement === null &&
-		state.multiElement === null &&
-		state.openMenu === null &&
-		state.openDialog === null &&
-		state.openPopup === null &&
-		state.openSidebar === null
-	);
 }
 
 export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount {
@@ -95,9 +74,12 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 	let api: ExcalidrawImperativeAPI | null = null;
 	let dark = options.dark;
 	let lastVersion = 0;
+	let lastSelection = '';
+	/** the selected-ids object of the last look: Excalidraw makes a new one when the selection changes, so the same one means nothing to read again */
+	let lastSelected: AppState['selectedElementIds'] | null = null;
+	let lastEditing = false;
 	let destroyed = false;
 	let announce: (restored: boolean, shapes: number) => void = () => undefined;
-
 	let apiSet: () => void = () => undefined;
 
 	// ready only when the scene is read AND the drawing's own handle exists: the model's board tools use that handle the moment the board is ready
@@ -179,7 +161,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 					initialData: initial,
 					langCode: 'en',
 					name: 'board',
-					onChange: (elements: readonly ExcalidrawElement[]) => {
+					onChange: (elements: readonly ExcalidrawElement[], state: AppState) => {
 						// anything that got in by another way (a paste, a drop, an undo) is taken out again at once
 						if (api && elements.some(isForbidden)) {
 							api.updateScene({
@@ -188,6 +170,22 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 							});
 
 							return;
+						}
+
+						// the selection is told even when the scene did not change (the scene-version return below is for saving only)
+						const editing = state.editingTextElement !== null;
+
+						if (state.selectedElementIds !== lastSelected || editing !== lastEditing) {
+							lastSelected = state.selectedElementIds;
+							lastEditing = editing;
+
+							const picked = selectionOf(state, elements);
+							const key = `${picked.editing ? 'e' : 's'}${picked.ids.join(',')}`;
+
+							if (key !== lastSelection) {
+								lastSelection = key;
+								options.onSelect({ count: picked.ids.length, editing: picked.editing });
+							}
 						}
 
 						const version = getSceneVersion(elements);
@@ -301,7 +299,15 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 
 			attempt();
 		},
+		frame() {
+			const r = host.getBoundingClientRect();
+
+			return { bottom: r.bottom, left: r.left, right: r.right, top: r.top };
+		},
 		ready,
+		rectOf(ids) {
+			return api ? screenRect(api.getAppState(), api.getSceneElements(), ids) : null;
+		},
 		replaceElements(text) {
 			if (!api) throw new Error('The board is still opening.');
 
@@ -311,10 +317,17 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 
 			const list = parsed;
 
+			// the model may have removed a selected shape without the selection object changing: read the selection again at the next change
+			lastSelected = null;
 			api.updateScene({
 				captureUpdate: CaptureUpdateAction.IMMEDIATELY,
 				elements: withoutForbidden(restoreElements(list, null, { refreshDimensions: true }))
 			});
+		},
+		selection() {
+			if (!api) return { editing: false, ids: [] };
+
+			return selectionOf(api.getAppState(), api.getSceneElements());
 		},
 		serialize() {
 			const { appState, elements, files } = scene();

@@ -12,6 +12,7 @@ import { type EdgeRect, textRects } from '#lib/utils/ask/line-rects.ts';
 import { createOnce } from '#lib/utils/ask/once.ts';
 import { itemFromFile, itemFromRange } from '#lib/utils/ask/place.ts';
 import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
+import { askAboutBoardShapes } from '#lib/utils/board/board-ask-key.ts';
 import type { AskRange } from '#lib/utils/selection/text-range.ts';
 import { askRangeFromSelection } from '#lib/utils/selection/text-range.ts';
 import { page } from '$app/state';
@@ -57,7 +58,7 @@ const sayOnce = createOnce(600);
  * Offers a selected thing for a comment (docs/plans/floating-ask-input.md 2): the small popover opens at `anchor`, and the card is added only when the person
  * presses Enter or the check (an empty comment is fine). Nothing is sent. Returns true: it was offered.
  */
-export function proposeAskItem(item: AskItem, where: { anchor: () => EdgeRect | null; boxes?: () => EdgeRect[]; onadded?: (id: string) => void; restore?: () => void }): boolean {
+export function proposeAskItem(item: AskItem, where: { anchor: () => EdgeRect | null; boxes?: () => EdgeRect[]; chat?: string; onadded?: (id: string) => void; restore?: () => void }): boolean {
 	askFloat.show({ ...where, item, kind: 'new', opener: document.activeElement instanceof HTMLElement ? document.activeElement : null });
 
 	return true;
@@ -85,7 +86,10 @@ export function askAboutSelection(): false | undefined {
 		return undefined;
 	}
 
-	if (found.ok || found.reason === 'empty') return false;
+	if (found.ok) return false;
+
+	// no words are selected: the open whiteboard's selected shapes are what is asked about (words always come first, so selected words are never dropped for shapes)
+	if (found.reason === 'empty') return askAboutBoardShapes() ? undefined : false;
 
 	if (sayOnce(found.reason)) toast.info(ASK_SELECTION_REFUSAL[found.reason]);
 

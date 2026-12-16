@@ -2,9 +2,9 @@
  * Selected things (docs/plans/select-and-ask.md 3.1): what the person picked in the side panel and asks about in the chat.
  * The number of an item is its place in the list, never stored.
  */
-export type AskKind = 'words' | 'area' | 'drawing' | 'page' | 'file';
+export type AskKind = 'words' | 'area' | 'drawing' | 'page' | 'file' | 'shapes';
 
-export type AskFrom = 'file' | 'pdf' | 'docx' | 'image' | 'web' | 'hidden-web' | 'log' | 'run' | 'attachment';
+export type AskFrom = 'file' | 'pdf' | 'docx' | 'image' | 'web' | 'hidden-web' | 'log' | 'run' | 'attachment' | 'board';
 
 export interface AskSource {
 	from: AskFrom;
