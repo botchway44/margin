@@ -121,7 +121,13 @@
 	}
 
 	/** ⇧⌘A while this board is open and ready, and the button: the selected shapes open the comment popover (board-ask.ts); returns whether it acted */
-	const offer = (): boolean => phase === 'ready' && offerShapes(() => mount, owner, (text) => (note = text));
+	const offer = (): boolean =>
+		phase === 'ready' &&
+		offerShapes(
+			() => mount,
+			owner,
+			(text) => (note = text)
+		);
 
 	/** the button: shapes selected, the popover; nothing selected, Get feedback (the whole board) */
 	async function ask(): Promise<void> {
@@ -174,8 +180,8 @@
 						autosave.touch();
 					},
 					onEscape: toStrip,
-					onSelect: (next) => (selected = next),
 					onExport: (kind) => void save(kind),
+					onSelect: (next) => (selected = next),
 					saved: saved.text
 				});
 				observer = new MutationObserver(() => mount?.setTheme(dark()));

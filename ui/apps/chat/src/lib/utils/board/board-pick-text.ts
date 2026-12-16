@@ -7,7 +7,9 @@ import { addressableId, isDeleted, kindOf, labelsByContainer, parseBoard } from 
 import { quoted } from './board-text.ts';
 import { isObject, type Json, type JsonObject, str } from './json.ts';
 
-export const PICK_LIMITS: Readonly<Record<'MAX_CONNECTIONS' | 'MAX_GROUPS' | 'MAX_LISTED' | 'MAX_NAMED', number>> = {
+export const PICK_LIMITS: Readonly<
+	Record<'MAX_CONNECTIONS' | 'MAX_GROUPS' | 'MAX_LISTED' | 'MAX_NAMED', number>
+> = {
 	MAX_CONNECTIONS: 20,
 	MAX_GROUPS: 20,
 	MAX_LISTED: 50,
@@ -88,7 +90,8 @@ export function pickQuote(elementsText: string, ids: Iterable<string>): PickQuot
 	const pickedIds = new Set(picked.map((e) => str(e.id)));
 	const labels = labelsByContainer(live);
 	const nameOf = (element: JsonObject): string => {
-		const label = str(element.type) === 'text' ? str(element.text) : (labels.get(str(element.id)) ?? '');
+		const label =
+			str(element.type) === 'text' ? str(element.text) : (labels.get(str(element.id)) ?? '');
 
 		return label === '' ? '' : ` ${quoted(label)}`;
 	};
@@ -103,7 +106,6 @@ export function pickQuote(elementsText: string, ids: Iterable<string>): PickQuot
 
 		return `${idOf(target)}${nameOf(target)} (not selected)`;
 	};
-
 	const lines: string[] = [];
 	const names: string[] = [];
 
@@ -132,14 +134,20 @@ export function pickQuote(elementsText: string, ids: Iterable<string>): PickQuot
 
 		listed++;
 
-		const ends = kind === 'arrow' ? ` ${end(element, 'startBinding', false)} -> ${end(element, 'endBinding', false)}` : '';
+		const ends =
+			kind === 'arrow'
+				? ` ${end(element, 'startBinding', false)} -> ${end(element, 'endBinding', false)}`
+				: '';
 
 		lines.push(`[${idOf(element)}] ${kind}${nameOf(element)}${ends}`);
 	}
 
 	if (hidden > 0) lines.push(`${hidden} more selected, not listed`);
 
-	if (freehand > 0) lines.push(`${noun(freehand, 'freehand stroke', 'freehand strokes')} (drawn by hand, not listed)`);
+	if (freehand > 0)
+		lines.push(
+			`${noun(freehand, 'freehand stroke', 'freehand strokes')} (drawn by hand, not listed)`
+		);
 
 	// arrows that are not selected but touch a selected shape: the model sees what the shapes are joined to
 	const joined = live.filter(
@@ -150,7 +158,9 @@ export function pickQuote(elementsText: string, ids: Iterable<string>): PickQuot
 	);
 
 	for (const arrow of joined.slice(0, PICK_LIMITS.MAX_CONNECTIONS))
-		lines.push(`connected: [${idOf(arrow)}] ${end(arrow, 'startBinding', true)} -> ${end(arrow, 'endBinding', true)}`);
+		lines.push(
+			`connected: [${idOf(arrow)}] ${end(arrow, 'startBinding', true)} -> ${end(arrow, 'endBinding', true)}`
+		);
 
 	if (joined.length > PICK_LIMITS.MAX_CONNECTIONS)
 		lines.push(`${joined.length - PICK_LIMITS.MAX_CONNECTIONS} more connections not listed`);
@@ -159,7 +169,8 @@ export function pickQuote(elementsText: string, ids: Iterable<string>): PickQuot
 
 	lines.push(...groups.slice(0, PICK_LIMITS.MAX_GROUPS));
 
-	if (groups.length > PICK_LIMITS.MAX_GROUPS) lines.push(`${groups.length - PICK_LIMITS.MAX_GROUPS} more groups not listed`);
+	if (groups.length > PICK_LIMITS.MAX_GROUPS)
+		lines.push(`${groups.length - PICK_LIMITS.MAX_GROUPS} more groups not listed`);
 
 	const more = names.length - PICK_LIMITS.MAX_NAMED;
 	const parts = [
@@ -169,7 +180,10 @@ export function pickQuote(elementsText: string, ids: Iterable<string>): PickQuot
 		...(freehand > 0 ? [noun(freehand, 'freehand stroke', 'freehand strokes')] : [])
 	];
 	const head = noun(picked.length, 'shape', 'shapes');
-	const cut = hidden > 0 || joined.length > PICK_LIMITS.MAX_CONNECTIONS || groups.length > PICK_LIMITS.MAX_GROUPS;
+	const cut =
+		hidden > 0 ||
+		joined.length > PICK_LIMITS.MAX_CONNECTIONS ||
+		groups.length > PICK_LIMITS.MAX_GROUPS;
 
 	return {
 		count: picked.length,

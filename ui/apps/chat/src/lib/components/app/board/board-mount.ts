@@ -74,7 +74,6 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 	let lastSelection = '';
 	let destroyed = false;
 	let announce: (restored: boolean, shapes: number) => void = () => undefined;
-
 	let apiSet: () => void = () => undefined;
 
 	// ready only when the scene is read AND the drawing's own handle exists: the model's board tools use that handle the moment the board is ready
@@ -288,6 +287,9 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 			attempt();
 		},
 		ready,
+		rectOf(ids) {
+			return api ? screenRect(api.getAppState(), api.getSceneElements(), ids) : null;
+		},
 		replaceElements(text) {
 			if (!api) throw new Error('The board is still opening.');
 
@@ -301,9 +303,6 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 				captureUpdate: CaptureUpdateAction.IMMEDIATELY,
 				elements: withoutForbidden(restoreElements(list, null, { refreshDimensions: true }))
 			});
-		},
-		rectOf(ids) {
-			return api ? screenRect(api.getAppState(), api.getSceneElements(), ids) : null;
 		},
 		selection() {
 			if (!api) return { editing: false, ids: [] };

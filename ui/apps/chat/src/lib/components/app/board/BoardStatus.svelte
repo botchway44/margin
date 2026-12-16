@@ -21,14 +21,22 @@
 
 	let { count, editing, onask, onretry, ready, saveFailed, shapes, status }: Props = $props();
 
-	const label = $derived(count === 0 ? 'Get feedback' : count === 1 ? 'Ask about this shape' : `Ask about ${count} shapes`);
+	const label = $derived(
+		count === 0
+			? 'Get feedback'
+			: count === 1
+				? 'Ask about this shape'
+				: `Ask about ${count} shapes`
+	);
 </script>
 
 <div
 	class="flex min-h-8 shrink-0 items-center gap-2 border-t border-border px-3 py-1 text-caption text-muted-foreground max-lg:min-h-11"
 	data-testid="board-status"
 >
-	<span aria-live="polite" class="min-w-0 flex-1 truncate" role="status" title={status}>{status}</span>
+	<span aria-live="polite" class="min-w-0 flex-1 truncate" role="status" title={status}
+		>{status}</span
+	>
 
 	<Button
 		class="max-lg:min-h-11"
@@ -41,6 +49,12 @@
 	>
 
 	{#if saveFailed}
-		<Button class="max-lg:min-h-11" data-testid="board-retry" onclick={onretry} size="sm" variant="ghost">Try again</Button>
+		<Button
+			class="max-lg:min-h-11"
+			data-testid="board-retry"
+			onclick={onretry}
+			size="sm"
+			variant="ghost">Try again</Button
+		>
 	{/if}
 </div>

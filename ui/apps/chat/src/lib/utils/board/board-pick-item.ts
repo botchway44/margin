@@ -10,7 +10,11 @@ export const BOARD_SOURCE: AskSource = {
 };
 
 /** The card for the selected shapes (it is added with the person's comment), or null when none of those ids is a live shape any more. */
-export function boardPickItem(elementsText: string, ids: Iterable<string>, id: string): AskItem | null {
+export function boardPickItem(
+	elementsText: string,
+	ids: Iterable<string>,
+	id: string
+): AskItem | null {
 	const picked = pickQuote(elementsText, ids);
 
 	if (!picked) return null;

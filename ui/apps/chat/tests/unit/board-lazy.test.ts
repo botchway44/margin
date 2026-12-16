@@ -20,9 +20,21 @@ describe('the whiteboard is a lazy chunk', () => {
 				/import '@excalidraw\//.test(readFileSync(f, 'utf8'))
 		);
 
+		// board-pick.ts (which shapes are selected, and where) and board-mount-parts.ts (small helpers) are part of the same chunk: only board-mount.ts imports them
 		expect(statics.map((f) => f.slice(SRC.length + 1))).toEqual([
-			'lib/components/app/board/board-mount.ts'
+			'lib/components/app/board/board-mount-parts.ts',
+			'lib/components/app/board/board-mount.ts',
+			'lib/components/app/board/board-pick.ts'
 		]);
+		for (const part of ['board-pick', 'board-mount-parts'])
+			expect(
+				sources(SRC)
+					.filter(
+						(f) =>
+							new RegExp(`${part}\\.ts`).test(readFileSync(f, 'utf8')) && !f.endsWith(`${part}.ts`)
+					)
+					.map((f) => f.slice(SRC.length + 1))
+			).toEqual(['lib/components/app/board/board-mount.ts']);
 
 		const loaders = sources(SRC).filter(
 			(f) => /board-mount/.test(readFileSync(f, 'utf8')) && !f.endsWith('board-mount.ts')

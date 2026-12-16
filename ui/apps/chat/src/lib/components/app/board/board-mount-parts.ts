@@ -1,4 +1,4 @@
-/** Small helpers of board-mount.ts (the drawing's lazy chunk), kept apart so that file stays short. */
+/** Small helpers of the drawing's lazy chunk (the file that mounts it imports them), kept apart so that file stays short. */
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { AppState } from '@excalidraw/excalidraw/types';
 
