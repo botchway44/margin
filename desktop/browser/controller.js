@@ -1348,7 +1348,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (paused) {
 			needPerson('The agent is waiting for you to hand the browser back.');
 
-			return { ok: false, error: 'The person has taken over this browser. Tell them what you need and wait until they hand it back.' };
+			return { ok: false, error: 'The person has taken over this browser. Tell them what you need and wait until they hand it back.', ...(action === 'open' ? { unavailable: 'taken-over' } : {}) };
 		}
 		try {
 			// approved for one site and the page ended up on another (a redirect): the tab is closed and nothing of it is handed back
@@ -1397,7 +1397,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 
 			return await withDialogGuard(wc, { answer: args.dialog === 'accept' ? 'accept' : 'dismiss', earlier: () => lateDialogs(Number(args.tab)), open }, () => tabStep(action, wc, args, step));
 		} catch (error) {
-			return { ok: false, error: String(error.message || error).split('\n')[0].slice(0, 300) };
+			return { ok: false, error: String(error.message || error).split('\n')[0].slice(0, 300), ...(action === 'open' && /tabs are open: close some first/.test(String(error.message)) ? { unavailable: 'tab-limit' } : {}) };
 		}
 	}
 

@@ -228,7 +228,7 @@ def test_a_signed_in_run_uses_the_bridge_and_a_plain_run_never_does():
         desktop.stop.set()
 
 
-def test_a_signed_in_run_without_the_app_open_says_so_and_does_not_fall_back():
+def test_a_signed_in_run_without_the_app_open_and_without_the_hidden_browser_says_so_and_does_not_fall_back():
     bridge = SignedInBrowser()  # nobody paired
 
     class Headless:
@@ -237,8 +237,10 @@ def test_a_signed_in_run_without_the_app_open_says_so_and_does_not_fall_back():
 
     model = FakeModel([{"content": "", "tool_calls": [call("browser_open", {"url": "x.test"})]}, {"content": "I could not open it."}])
     runner = AgentRunner(model.url, FakeSandbox(), Headless(), signed_in=bridge)
-    result = runner({"id": "j-00000003", "name": "mail", "prompt": "p", "signedIn": True}, lambda: False)
+    # the job holds only the person's browser: the hidden one is not granted, so there is nothing to fall back to (test_agent_run_fallback.py has the case that has it)
+    result = runner({"id": "j-00000003", "name": "mail", "prompt": "p", "access": [{"connector": "signed_in_browser"}]}, lambda: False)
     assert result.steps[0]["ok"] is False and "Margin app to be open" in result.steps[0]["result"]
+    assert result.unavailable == []
 
 
 def test_signed_in_tools_exist_even_without_a_headless_browser():

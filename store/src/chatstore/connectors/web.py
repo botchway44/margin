@@ -61,6 +61,10 @@ class BrowserConnector(Connector):
     def usable(self) -> bool:
         return self.driver is not None
 
+    def available(self) -> bool:
+        """Is the browser there right now? Same as usable() unless the browser can go away while the store runs (the person's, through the app)."""
+        return self.usable()
+
     def tools(self) -> list[dict]:
         return list(BROWSER_TOOLS)
 

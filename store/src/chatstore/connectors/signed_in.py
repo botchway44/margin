@@ -8,6 +8,9 @@ from .web import BROWSER_NOTE, BrowserConnector
 UPLOAD = tool_definition("browser_upload", "Attach a file of the chat's work folder to a file box of a page in the app browser. Chat only: a job cannot ask the person.",
                          {"tab": {"type": "string"}, "ref": {"type": "integer"}, "file": {"type": "string"}}, ["tab", "ref", "file"])
 PROMPT = """This job uses the person's signed-in browser: pages you open there are already logged in as them (their mail, accounts and so on), so you can act as them. Be careful and do only what the job asks. If a page asks you to log in, do NOT type a password: call hand_over with needs="input" and say "Log in to <site> in Margin's browser, then I'll try again", then finish. You have at most 4 tabs."""
+FALLBACK_REASON = "the Margin app was closed: this run used the background browser, signed out"
+FALLBACK_PROMPT = ("The person's browser is not available for this run (the Margin app was closed), so you have the background browser, which is signed out. "
+                   'If a page needs a login, call hand_over with needs="input".')
 
 
 class SignedInBrowser(BrowserConnector):
@@ -25,6 +28,11 @@ class SignedInBrowser(BrowserConnector):
     scope_key = "run"  # the desktop app keeps tabs per run
     timed = True
     keywords = ()
+
+    def available(self) -> bool:
+        """Is the person's browser there right now? It is only while the Margin app is open and asking for work (bridge.py)."""
+        connected = getattr(self.driver, "connected", None)
+        return bool(connected()) if callable(connected) else self.usable()
 
     def tools(self) -> list[dict]:
         return [*super().tools(), UPLOAD]  # listed so its level can be saved (permissions_routes.put); a job is never offered it (chat_only)

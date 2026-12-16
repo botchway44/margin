@@ -50,6 +50,7 @@ import {
 	executeBoardTool,
 	noteBoardChat
 } from '#lib/services/board-tools.service.ts';
+import { blockedOpenFallback, type FallbackWhy } from '#lib/services/browser-fallback.ts';
 import { appTabUrl, executeBrowserTool } from '#lib/services/browser.service.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { executeComputerTool } from '#lib/services/computer.service.ts';
@@ -672,6 +673,8 @@ class AgenticStore {
 		/** one object per assistant run (made in runAgenticFlow): not the abort controller, which the chat keeps across runs, and not the per-call signal */
 		runKey?: object;
 		effectiveModel: string;
+		/** the visible browser is not usable for this open (Blocked): it runs in the background browser */
+		fallbackWhy?: FallbackWhy;
 		/** the folders the person approved for this call in the outside card (the fence may write there, for this command only) */
 		once: string[];
 		toolCall: ToolCall;
@@ -796,7 +799,8 @@ class AgenticStore {
 					args,
 					conversationId,
 					signal,
-					approvedHost
+					approvedHost,
+					params.fallbackWhy
 				);
 			}
 
@@ -1195,7 +1199,9 @@ class AgenticStore {
 						context.signal
 					)
 				: null;
-		const connectorCall: CallDecision | null = boardGate?.call ?? ownCall;
+		// a Blocked signed-in browser turns a page OPEN (where="app") into a background open instead of a refusal (services/browser-fallback.ts)
+		const blockedOpen = blockedOpenFallback(toolName, signedInArgs, signedInCall);
+		const connectorCall: CallDecision | null = blockedOpen ? null : (boardGate?.call ?? ownCall);
 
 		if (connectorCall?.action === 'refuse') {
 			logEvent(signedIn ? 'tool.signed_in_refused' : 'tool.connector_blocked', conversationId, {
@@ -1404,12 +1410,13 @@ class AgenticStore {
 				permission === ToolPermissionDecision.DENY
 					? { content: 'Tool execution was denied by the user.', isError: true }
 					: await this.dispatchTool({
-							approvedHost: signedIn ? signedIn.host : undefined,
+							approvedHost: signedIn && !blockedOpen ? signedIn.host : undefined,
 							boardGrant: boardGate?.grant,
 							callbacks,
 							context,
 							conversationId,
 							effectiveModel,
+							fallbackWhy: blockedOpen ?? undefined,
 							once: shellOnce,
 							runKey: params.runKey,
 							toolCall

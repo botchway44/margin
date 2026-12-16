@@ -3,6 +3,7 @@
  * app-N lives in the desktop app's visible browser window (reached through the preload bridge, so it only exists
  * in the desktop app). A failure comes back as a tool error the model can read, never as a crash.
  */
+import { fallbackNote, type FallbackWhy, openWithFallback } from './browser-fallback';
 import { addPdfTextCopies } from './browser-pdf-text.service';
 import { findUploadFile } from './browser-upload.service';
 import { STORE_URL } from './remote-db';
@@ -80,7 +81,9 @@ export async function executeBrowserTool(
 	conversationId: string | null,
 	signal?: AbortSignal,
 	/** the site the person approved for a signed-in call: the desktop refuses the call when the page is on another site, and for an open when the page ends up on one */
-	approvedHost?: string
+	approvedHost?: string,
+	/** the visible browser is known to be unavailable (Blocked; later the person's answer): a browser_open with where="app" goes to the background browser */
+	fallbackWhy?: FallbackWhy
 ): Promise<ToolExecutionResult> {
 	const built = toRequest(toolName, args);
 
@@ -119,14 +122,22 @@ export async function executeBrowserTool(
 		}
 
 		const asked = { ...built.request, ...(approvedHost === undefined ? {} : { expectHost: approvedHost }), ...(conversationId ? { chat: conversationId, report: true } : {}) };
-		const reply = where === 'app' ? await runApp(asked, signal) : await runBackground(built.request, signal);
+		// where="app" never fails for lack of a visible browser: a page OPEN then runs in the hidden one (browser-fallback.ts); no other call does
+		const opened =
+			where === 'app' && toolName === 'browser_open'
+				? await openWithFallback({ app: (s) => runApp(asked, s), background: (s) => runBackground(built.request, s) }, signal, fallbackWhy)
+				: null;
+		const reply = opened ? opened.reply : where === 'app' ? await runApp(asked, signal) : await runBackground(built.request, signal);
+		const usedWhere: BrowserWhere = opened?.why ? 'background' : where;
 
-		logEvent('browser.action', conversationId, { action: toolName, downloads: reply.downloads?.length ?? 0, ok: reply.ok === true, where });
+		logEvent('browser.action', conversationId, { action: toolName, downloads: reply.downloads?.length ?? 0, fallback: opened?.why ?? undefined, ok: reply.ok === true, where: usedWhere });
 		await addPdfTextCopies(reply.downloads, conversationId, signal);
 
 		if (!reply.ok) return { content: `Browser error: ${reply.error ?? 'unknown'}${reply.downloads?.length ? `\n${downloadBlock(reply.downloads)}` : ''}`, isError: true };
 
-		return { content: formatBrowserReply(toolName, uploaded ? { ...reply, name: uploaded } : reply, where), isError: false };
+		const note = opened?.why ? `${fallbackNote(opened.why, reply.tab)}\n` : '';
+
+		return { content: note + formatBrowserReply(toolName, uploaded ? { ...reply, name: uploaded } : reply, usedWhere), isError: false };
 	} catch (error) {
 		if (error instanceof DOMException && error.name === 'AbortError') throw error;
 
