@@ -4,6 +4,17 @@ The hidden browser, the visible browser and computer control, and the safety rul
 
 Back to the [README](../README.md) or the [docs index](README.md).
 
+## This is my own Mac (the browsers)
+
+One switch, **Let the browsers open local addresses** (Settings > Tools > This is my own Mac, on by default in this build; the store keeps it in `Margin.config` and mirrors it to `<data>/local-access/state.json`, which the proxy and the desktop app re-read when it changes, so a flip works at once). Plan: [local-access](plans/local-access.md).
+
+- **Local** means written as localhost or `*.localhost`, a loopback or RFC 1918 or `fc00::/7` address, or a `*.local` name whose every answer is one of those. It is decided by how the address is written, never by what a name resolves to: `evil.com` that answers `127.0.0.1` is refused (use localhost, an IP address or a `.local` name). `127.1`, `0x7f.1`, `0177.0.0.1`, `2130706433`, `[::1]`, `[::ffff:127.0.0.1]` and `localhost.` are read like a browser reads them.
+- **Only an address the model or you OPEN counts** (`browser_open`, `browser_go`, the panel's address, the address bar). A page that was opened on a local address may call other local addresses (a dev app on `:3000` calling `:8000`, its links and redirects). A public page never reaches a local address: not by `fetch`, an image, a frame, a WebSocket, a link, a pop-up, a redirect, or a request with no tab (a service worker). Leaving the local page for a public one ends it.
+- **Always closed, whatever the switch says:** Margin's own ports on any local address (the app 8123, the store 8124, the trace viewer 6026, the proxy's own listener and the Google sign-in listener while it waits), cloud metadata and link-local (`169.254/16`, `fe80::/10`, `fd00:ec2::`), `100.64/10` (Tailscale, NetBird), `0.0.0.0` and `::`, the Mac's special ranges, multicast and reserved, and every scheme but http, https and `about:blank` (`file:`, `chrome:`, `devtools:`, `view-source:`, `javascript:`, `data:`, `blob:`).
+- **Scheduled jobs get none of it**: a job's tab acts as if the switch were off.
+- A refusal tells the model where the person can change it: `blocked: <url> is a local address, and local addresses are off. The person can turn them on in Settings > Tools > This is my own Mac.` Margin's own port: `... is one of Margin's own ports: it never opens, whatever the settings say.`
+- Code: `desktop/browser/local-access.js` (the page-by-page rule), `store/src/chatstore/egress_local.py` and `egress_proxy.py` (the second line), `desktop/local-ports.js` (the ports the app listens on).
+
 ## The three tools
 
 The model can use three things. Each one starts only when needed, and each one is controlled from outside the chat page.
@@ -18,7 +29,7 @@ The model can use three things. Each one starts only when needed, and each one i
 
 [![The hidden and the visible browser, and the egress proxy](images/browser-01-hidden-and-visible.png)](images/browser-01-hidden-and-visible.svg)
 
-Look at the two lanes and the single box under them. Both browsers reach the web only through the egress proxy, so both refuse private addresses. The visible one has its own cookies and you can join in.
+Look at the two lanes and the single box under them. Both browsers reach the web only through an egress proxy, so both refuse private addresses unless you turn on **Let the browsers open local addresses** (Settings > Tools > This is my own Mac, [below](#this-is-my-own-mac-the-browsers)). The visible one has its own cookies and you can join in.
 
 Where in the code: `ui/apps/chat/src/lib/utils/browser-tool.ts` (`where`), `store/src/chatstore/browser.py`, `browser/headless_daemon.py`, `desktop/browser/controller.js` (own cookie jar, tab and time limits, its own copy of the proxy), `store/src/chatstore/egress_proxy.py`.
 
@@ -98,7 +109,7 @@ The visible browser:
 - gives every tab to one chat: a chat's tabs come back when you return to it, a new chat starts with none, and a chat's agent can only see and use its own chat's tabs (the Agent browser window shows only the open chat's). Tab addresses (no query strings, no job tabs) are kept in `browser-tabs.json` so a chat's tabs come back after a restart; only the one in front loads at first;
 - saves every download, with no prompt and no switch: into the folder `work/downloads/` of the chat that drove the tab, or else the chat that owns the tab when you start it from that chat's front tab (a tab behind it, a parked tab and a tab with no chat save to the app's own folder; never your real Downloads folder), under a cleaned name, never over another file, 100 MB a file, 500 MB and 200 files a chat, 2 GB of disk kept free, 3 at a time. A download is never opened or run by Margin: a program, installer, script, disk image or unknown file is saved, marked **not opened**, and carries the macOS quarantine flag like every download. The model is told what was saved, reads text files with `read_file` (an `.xlsx`, `.docx` or PDF gets a text copy next to it), and every read of a download is fenced as data from a stranger. A tab no chat drove saves into `~/.margin/browser-downloads/`, which the model cannot reach. The hidden browser still has no downloads. See [Browser downloads](plans/browser-downloads.md);
 - has a 60 second limit per action (a stuck page is closed);
-- sends every request through the same egress proxy as the sandbox. The proxy connects to the address it checked, so DNS rebinding and tricks like `::ffff:7f00:1` get nowhere.
+- sends every request through its own copy of the egress proxy (public sites only, unless the local switch below is on). The proxy connects to the address it checked, so DNS rebinding and tricks like `::ffff:7f00:1` get nowhere. Its WebRTC is limited to proxied traffic (`disable_non_proxied_udp`), because WebRTC's UDP would skip the proxy.
 
 The store also refuses any request whose `Host` is not `127.0.0.1` or `localhost`.
 

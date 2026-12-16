@@ -107,4 +107,4 @@ async function urlAllowed(raw) {
 	return hostAllowed(u.hostname.replace(/^\[|\]$/g, ''));
 }
 
-module.exports = { hostAllowed, isPrivateAddress, urlAllowed };
+module.exports = { hostAllowed, ipv6Bytes, isPrivateAddress, urlAllowed };

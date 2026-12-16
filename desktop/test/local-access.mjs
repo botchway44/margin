@@ -1,0 +1,141 @@
+// C-422 Slice 2: "Let the browsers open local addresses". REAL Electron app, THROWAWAY store (its own port and folder: the app reads the folder the store writes its
+// local-access mirror to, as the real app and store share ~/.margin), LOCAL fixture servers on free ports (never a real site).
+//
+//   Browser: the switch is ON by default (the store's mirror says so); the model opens a local page, which loads local subresources and calls a second local server;
+//            Margin's own port (the store's), cloud metadata, 0.0.0.0 and file: are refused with the switch ON; a job tab gets none; the person's panel address opens;
+//            a flip OFF through the store's own settings route (POST /api/prefs) refuses at once with the Settings text, and ON again opens (no restart).
+//   Settings, at 1440 / 1024 / 768 / 390: the "This is my own Mac" group is on Settings > Tools with its warning line, six switches, no horizontal overflow, the right nav,
+//            and 44px rows on touch widths; a switch changed there reaches the store's mirror.
+// Not here (covered by test/local-access.test.js and store/tests/test_egress_local.py, because a PUBLIC page cannot be served without a real site): a public page's local fetch,
+// image, frame, link and redirect, and a request with no tab.
+// Built page first:  (cd ui/apps/chat && npm run build)   Run: node test/local-access.mjs   (one spec at a time)
+import { navKind, navOk } from './helpers/nav.mjs';
+import { launch, mockServer, READ_FILE_TOOL, realReadFile, startRig, WIDTHS, wait } from './support/rig.mjs';
+import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import path from 'node:path';
+
+const results = [];
+const check = (n, ok, extra = '') => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', n, ok ? '' : extra));
+const freePort = () => new Promise((resolve) => { const probe = net.createServer().listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); }); });
+
+// ---- the fixtures: a local "dev app" on port A that calls a local API on port B ---------------------------------------------------------------------------------
+const hitsB = { api: 0, pixel: 0 };
+const api = http.createServer((req, res) => {
+	const url = new URL(req.url, 'http://x');
+	if (url.pathname === '/pixel') hitsB.pixel++;
+	else hitsB.api++;
+	res.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'text/plain' }).end('pong');
+}).listen(0, '127.0.0.1');
+await new Promise((r) => api.once('listening', r));
+const portB = api.address().port;
+const appServer = http.createServer((req, res) => {
+	res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><title>Local A</title><body>local app<img src="http://127.0.0.1:${portB}/pixel">
+<script>fetch('http://127.0.0.1:${portB}/api').then((r) => r.text()).then((t) => (window.__api = t)).catch((e) => (window.__api = 'failed: ' + e));</script>`);
+}).listen(0, '127.0.0.1');
+await new Promise((r) => appServer.once('listening', r));
+const portA = appServer.address().port;
+const local = (host, port, p = '/') => `http://${host}:${port}${p}`;
+
+const rig = await startRig({ storePort: await freePort(), uiPort: await freePort(), name: 'local-access' });
+const storePort = Number(new URL(rig.STORE).port);
+const mirror = path.join(rig.tmp, 'local-access', 'state.json');
+const switches = () => { try { return JSON.parse(fs.readFileSync(mirror, 'utf8')).switches; } catch { return null; } };
+const ports = () => { try { return JSON.parse(fs.readFileSync(mirror, 'utf8')).ports; } catch { return []; } };
+const { app, page, size, noOverflow } = await launch(rig, [], { MARGIN_DATA_DIR: rig.tmp });
+await mockServer(page, { tools: [READ_FILE_TOOL], modelReply: () => ({ text: 'ok' }), toolServer: realReadFile }); // a tool list turns the agentic settings (Tools) on
+const run = (action, args = {}) => app.evaluate((_, [a, b]) => global.__desktop.agentBrowser.run(a, b), [action, args]);
+const model = (action, args = {}) => run(action, { report: true, chat: 'e2e', ...args });
+const setConfig = (config) => rig.post('/api/prefs', { key: 'Margin.config', value: JSON.stringify(config) });
+
+try {
+	check('0: the store wrote the mirror at start, the browsers\' switch on by default, and the store\'s own port is listed', switches()?.browser_local === true && ports().includes(storePort) && ports().includes(8123) && ports().includes(8124));
+
+	// ---- the model opens a local page (switch on) ----
+	const opened = await model('open', { url: local('127.0.0.1', portA), hidden: false });
+	check('1a: the model opens a local page', opened.ok === true, JSON.stringify(opened));
+	const tab = opened.tab;
+	const title = await model('eval', { tab, js: 'document.title' });
+	check('1b: and reads it', title.ok && title.result === 'Local A', JSON.stringify(title));
+	check('1c: its own subresource from another local port loaded (an image)', await wait(async () => hitsB.pixel > 0, 8000));
+	const called = await wait(async () => { const r = await model('eval', { tab, js: 'window.__api' }); return r.ok && r.result !== 'undefined' ? r.result : null; }, 8000);
+	check('1d: and it called the local API on that port (fetch, through the proxy)', called === 'pong' && hitsB.api > 0, String(called));
+	check('1e: also with the other ways of writing 127.0.0.1 and with localhost', await (async () => { for (const h of ['127.1', 'localhost', '0x7f.1']) if ((await model('open', { url: local(h, portA), hidden: false })).ok !== true) return false; return true; })());
+
+	// ---- always closed ----
+	const own = await model('open', { url: local('127.0.0.1', storePort, '/api/ui-token'), hidden: false });
+	check('2a: Margin\'s own port (this store\'s) is refused with the switch on, with the plain text', own.ok === false && /one of Margin's own ports/.test(own.error), JSON.stringify(own));
+	for (const [name, url] of [['8123 (the app)', local('127.0.0.1', 8123)], ['8124 (the store) on localhost', local('localhost', 8124)], ['the proxy-style IPv6 form of 8124', local('[::1]', 8124)], ['6026 (the trace viewer)', local('127.0.0.1', 6026)]]) {
+		const r = await model('open', { url, hidden: false });
+		check(`2b: ${name} is refused`, r.ok === false && /Margin's own ports/.test(r.error), JSON.stringify(r));
+	}
+	for (const [name, url] of [['cloud metadata', 'http://169.254.169.254/latest/meta-data/'], ['0.0.0.0', local('0.0.0.0', portA)], ['100.64/10 (NetBird)', 'http://100.108.1.1/'], ['IPv6 metadata', 'http://[fd00:ec2::254]/']]) {
+		const r = await model('open', { url, hidden: false });
+		check(`2c: ${name} never opens`, r.ok === false && /never opens here/.test(r.error), JSON.stringify(r));
+	}
+	for (const url of ['file:///etc/hosts', 'chrome://version', 'view-source:http://127.0.0.1/', 'javascript:alert(1)']) {
+		const r = await model('open', { url, hidden: false });
+		check(`2d: ${url} is refused`, r.ok === false && /not a web address/.test(r.error), JSON.stringify(r));
+	}
+	const job = await run('open', { url: local('127.0.0.1', portA), hidden: true });
+	check('3: a scheduled job\'s tab gets nothing local even with the switch on', job.ok === false && /local addresses are off/.test(job.error), JSON.stringify(job));
+
+	// ---- the person ----
+	const went = await run('go', { url: local('127.0.0.1', portA, '/?person') });
+	check('4a: the person\'s panel address opens a local page', went.ok === true, JSON.stringify(went));
+	const wentOwn = await run('go', { url: local('127.0.0.1', 8124) });
+	check('4b: and the person cannot open Margin\'s own port either', wentOwn.ok === false && /Margin's own ports/.test(wentOwn.error), JSON.stringify(wentOwn));
+
+	// ---- a flip, live, through the store's own settings route ----
+	await setConfig({ ownMacBrowserLocal: false });
+	check('5a: the store rewrote the mirror', await wait(async () => switches()?.browser_local === false, 8000));
+	const off = await model('open', { url: local('127.0.0.1', portA), hidden: false });
+	check('5b: switched off, the model\'s open says why and where to turn it on', off.ok === false && /Settings > Tools > This is my own Mac/.test(off.error) && /local addresses are off/.test(off.error), JSON.stringify(off));
+	const offGo = await run('go', { url: local('127.0.0.1', portA) });
+	check('5c: and so does the person\'s panel address', offGo.ok === false && /Settings > Tools > This is my own Mac/.test(offGo.error), JSON.stringify(offGo));
+	const reload = await model('goto', { tab, url: local('127.0.0.1', portA, '/again') });
+	check('5d: and a tab already on a local page cannot go to another local address', reload.ok === false, JSON.stringify(reload));
+	await setConfig({ ownMacBrowserLocal: true });
+	check('5e: turned back on it opens again, with no restart', (await wait(async () => switches()?.browser_local === true, 8000)) && (await wait(async () => (await model('open', { url: local('127.0.0.1', portA), hidden: false })).ok === true, 8000)));
+	await setConfig({ ownMacBrowserLocal: 'true' });
+	check('5f: a value that is not a boolean counts as off', await wait(async () => switches()?.browser_local === false, 8000));
+	await setConfig({});
+	check('5g: a switch that is missing takes the default (on)', await wait(async () => switches()?.browser_local === true, 8000));
+
+	// ---- the settings group at four widths ----
+	await page.evaluate(() => { location.hash = '#/settings?section=tools'; location.reload(); });
+	await page.getByTestId('own-mac').waitFor({ timeout: 30000 });
+	for (const width of WIDTHS) {
+		await size(width, 900);
+		await page.reload(); // the app lays itself out for the width it starts at (its sidebar is open or closed by it)
+		await page.getByTestId('own-mac').waitFor({ timeout: 30000 });
+		await page.waitForTimeout(500);
+		const tag = `@${width}`;
+		const group = page.getByTestId('own-mac');
+		await group.scrollIntoViewIfNeeded();
+		check(`6a${tag}: the group has the warning line and ${6} switches`, /best-effort basis/.test(await page.getByTestId('own-mac-warning').innerText()) && (await group.locator('button[role=checkbox]').count()) === 6);
+		check(`6b${tag}: no horizontal overflow`, await noOverflow());
+		check(`6c${tag}: the right nav is there`, navOk(await navKind(page), width));
+		const rows = await group.locator('label').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
+		if (width <= 768) check(`6d${tag}: every row is at least 44px tall (smallest ${Math.min(...rows)})`, rows.length === 6 && rows.every((h) => h >= 44));
+		const box = await group.evaluate((e) => { const r = e.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), client: document.documentElement.clientWidth }; });
+		check(`6e${tag}: the group fits the screen (${box.left}..${box.right} of ${box.client})`, box.left >= 0 && box.right <= box.client);
+	}
+	await size(1440, 900);
+	await page.getByTestId('own-mac-ownMacShellLocal').click();
+	check('7: a switch turned off on the page reaches the store\'s mirror', await wait(async () => switches()?.shell_local === false, 10000));
+	await page.getByTestId('own-mac-ownMacShellLocal').click();
+	check('7b: and on again', await wait(async () => switches()?.shell_local === true, 10000));
+} catch (error) {
+	console.log('FAIL', error);
+	if (process.env.DEBUG_E2E) console.log('        page:', page.url(), (await page.locator('body').innerText().catch(() => '')).slice(0, 600).replace(/\s+/g, ' '));
+	results.push(false);
+} finally {
+	await app.close().catch(() => {});
+	await rig.stop().catch(() => {}); // (the rig removes its folder while the store is still closing it: not this spec's business)
+	api.close();
+	appServer.close();
+	console.log(`${results.filter(Boolean).length}/${results.length} checks passed`);
+	process.exit(results.every(Boolean) ? 0 : 1);
+}

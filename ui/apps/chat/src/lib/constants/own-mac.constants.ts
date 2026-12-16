@@ -26,9 +26,13 @@ export const OWN_MAC_TEXT = {
 
 /**
  * The switches the page shows, in order. Each is a key inside `Margin.config`, which the store reads on every command (never cached).
- * The browsers' switch (`ownMacBrowserLocal`, in the registry below) joins this list in Slice 2, when the browsers act on it: a switch that does nothing is not shown.
  */
 export const OWN_MAC_SWITCHES: readonly { key: string; label: string; line: string }[] = [
+	{
+		key: SETTINGS_KEYS.OWN_MAC_BROWSER_LOCAL,
+		label: 'Let the browsers open local addresses',
+		line: 'localhost, your local network and .local names. A web page still cannot reach them on its own.'
+	},
 	{
 		key: SETTINGS_KEYS.OWN_MAC_SHELL_LOCAL,
 		label: 'Let the shell reach local ports',
@@ -61,14 +65,6 @@ export const OWN_MAC_SWITCHES: readonly { key: string; label: string; line: stri
  * are drawn by SettingsChatOwnMac.svelte, not as standalone fields.
  */
 export const OWN_MAC_SETTINGS: SettingsEntry[] = [
-	{
-		defaultValue: OWN_MAC_DEFAULT,
-		help: 'localhost, your local network and .local names. A web page still cannot reach them on its own.',
-		key: SETTINGS_KEYS.OWN_MAC_BROWSER_LOCAL,
-		label: 'Let the browsers open local addresses',
-		standaloneField: false,
-		type: SettingsFieldType.CHECKBOX
-	},
 	...OWN_MAC_SWITCHES.map(
 		(entry): SettingsEntry => ({
 			defaultValue: OWN_MAC_DEFAULT,

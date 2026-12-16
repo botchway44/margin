@@ -28,6 +28,7 @@ faulthandler_timeout = 120
 
 [tool.basedpyright]
 include = ["src"]
+extraPaths = ["src/chatstore"]  # egress_proxy.py is also run as a script beside egress_local.py (a container copies both files), so it imports its sibling by plain name
 pythonVersion = "3.12"
 typeCheckingMode = "standard"
 reportMissingImports = true

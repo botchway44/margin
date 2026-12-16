@@ -19,7 +19,11 @@ async function argvFolderAllowed(folder, { packaged, ask }) {
 	}
 }
 
-/** The question the window shows (Electron's message box options): the folder, in plain words, and "Don't open" as the first, default button. */
+/**
+ * The question the window shows (Electron's message box options): the folder, in plain words, and "Don't open" as the first, default button.
+ * @param {string} folder
+ * @returns {import('electron').MessageBoxOptions}
+ */
 function argvFolderQuestion(folder) {
 	return {
 		type: 'question',

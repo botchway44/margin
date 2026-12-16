@@ -6,6 +6,7 @@
 // The Google client (id, and secret if its file had one) is the one the person uploaded in Settings > Connectors; the store
 // keeps it. The app learns only the client id (over its paired request). The code is traded for tokens by the STORE
 // (POST /api/google/exchange), so the client secret and the refresh token never reach this process.
+const localPorts = require('../local-ports');
 const crypto = require('node:crypto');
 const http = require('node:http');
 
@@ -163,7 +164,11 @@ function startLoopback({ state, timeoutMs = TIMEOUT_MS }) {
 			clearTimeout(timer);
 			rejectStart(error);
 		});
+		server.on('close', () => localPorts.clear('oauth'));
 		server.listen(0, '127.0.0.1', () => {
+			const bound = server.address();
+
+			localPorts.set('oauth', typeof bound === 'object' && bound ? bound.port : 0); // one of Margin's own ports while the sign-in waits: no shell or browser may reach it (local-ports.js)
 			resolveStart({
 				redirectUri: `http://127.0.0.1:${server.address().port}/`,
 				done,

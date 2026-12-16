@@ -50,6 +50,8 @@
 	<div class="py-8 text-center text-body-sm text-muted-foreground">
 		{TOOL_SETTINGS_TEXT.NO_TOOLS}
 	</div>
+
+	<SettingsChatOwnMac />
 {:else}
 	<div class="min-w-0 space-y-2">
 		<p class="text-body-sm text-muted-foreground">

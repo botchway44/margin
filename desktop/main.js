@@ -65,6 +65,7 @@ let expectedBuild; // the build id of the store source this app ships (computed 
 // The in-app browser the model drives (desktop/browser/controller.js). Only the chat window may ask for it.
 // Downloads are saved: staged in <data>/cache/downloads-in, then the store moves each one into its chat's work/downloads (browser/downloads.js, C-359).
 const browserOptions = { parent: () => win, onLog: (line) => log(`browser: ${line}`), onWantPanel: () => win && !win.isDestroyed() && win.webContents.send('browser:open-panel'), onPinWords: (words) => win && !win.isDestroyed() && win.webContents.send('browser:pin-words', words), onAskWords: (payload) => win && !win.isDestroyed() && win.webContents.send('ask:words', payload), onAskShortcut: () => win && !win.isDestroyed() && win.webContents.send('ask:shortcut'), dataDir: DATA, saveDownload: (chat, body) => postBrowserDownload(fetch, STORE_URL, UI_URL, chat, body) };
+require('./local-ports').configure(DATA); // the ports this app listens on, for the address rules (C-422)
 const agentBrowser = createBrowserController(browserOptions);
 let storeKeeper = null; // start the chat store / the chat model when nothing answers on its port, at open and while the app runs (store-keeper.js, C-187)
 let modelKeeper = null;

@@ -13,6 +13,11 @@ The rules (decide()), applied to every request, before anything is connected:
   - in "allowlist" mode (the default) the name must also be a listed site or a sub-domain of one.
 It speaks CONNECT (https) and plain http. It is a standalone file with no imports from this package, so it
 can be copied into a container: python3 egress_proxy.py   (PROXY_MODE, PROXY_ALLOW, PROXY_PORT, PROXY_BIND from the environment; the desktop app runs it on 127.0.0.1 for its visible browser)
+
+With PROXY_LOCAL_DIR set (the desktop app's visible browser, board C-422), the proxy also reaches LOCAL addresses (egress_local.py), but only while the
+"Let the browsers open local addresses" switch is on in that folder's state.json (read again whenever the file changes, a broken file means off), only for
+a host WRITTEN as local (never a name that resolves to one), on any port except Margin's own, and never the ranges egress_local.never names. Without it
+(the sandbox machine's proxy) nothing local is ever reached. The page-by-page rule (a public page never reaches local) is the desktop app's: this is its second line.
 """
 
 from __future__ import annotations
@@ -23,6 +28,11 @@ import os
 import socket
 import sys
 from collections.abc import Awaitable, Callable
+
+try:
+    from . import egress_local as local_rules
+except ImportError:  # run as a script (python3 egress_proxy.py): the file beside this one
+    import egress_local as local_rules
 
 DEFAULT_ALLOW = (
     "pypi.org", "files.pythonhosted.org", "registry.npmjs.org", "github.com", "codeload.github.com",
@@ -79,13 +89,49 @@ def allowed_name(host: str, allow: tuple[str, ...]) -> bool:
 Resolver = Callable[[str, int], Awaitable[list[str]]]
 
 
-async def decide(host: str, port: int, mode: str, allow: tuple[str, ...], resolve: Resolver) -> str:
-    """The address to connect to, or Refused. `resolve` turns a name into its addresses."""
-    if port not in PORTS:
-        raise Refused(f"port {port} is not allowed (only 80 and 443)")
+class LocalPolicy:
+    """What lets the proxy reach local addresses: the live switch and the ports that never open (Margin's own, in the mirror folder, and this proxy's own listener)."""
+
+    def __init__(self, state: local_rules.LocalState, own_port: int = 0) -> None:
+        self.state, self.own_port = state, own_port
+
+    def ports(self) -> frozenset[int]:
+        return self.state.ports() | ({self.own_port} if self.own_port else frozenset())
+
+
+async def _local_addresses(host: str, port: int, resolve: Resolver, local: LocalPolicy) -> list[str]:
+    """The addresses to try for a host WRITTEN as local, or Refused. The caller has already refused `never`."""
+    if not local.state.browser_local():
+        raise Refused(f"{host} is a local address, and local addresses are off")
+    if port in local.ports():
+        raise Refused(f"port {port} is one of Margin's own ports: it never opens, whatever the settings say")
+    if not 0 < port < 65536:
+        raise Refused(f"port {port} is not a port")
+    direct = local_rules.local_addresses(host)
+    if direct is not None:
+        return direct
+    found = await resolve(host, port)  # a .local name: every answer must be local, or it is refused
+    if not found:
+        raise Refused(f"{host} did not resolve")
+    for a in found:
+        if local_rules.classify(a) != local_rules.LOCAL:
+            raise Refused(f"{host} is a name that points at {a}, which is not a local address: use localhost, an IP address or a .local name")
+    return found
+
+
+async def decide_all(host: str, port: int, mode: str, allow: tuple[str, ...], resolve: Resolver, local: LocalPolicy | None = None) -> list[str]:
+    """The addresses to try, in order, or Refused. `resolve` turns a name into its addresses. With `local` (PROXY_LOCAL_DIR), a host written as local may be reached while its switch is on."""
     host = host.strip("[]").rstrip(".")
     if not host:
         raise Refused("no host")
+    if local is not None:
+        kind = local_rules.classify(host)
+        if kind == local_rules.NEVER:
+            raise Refused(f"{host} is one of the addresses that never open here (cloud metadata, link-local, shared network, reserved)")
+        if kind in (local_rules.LOCAL, local_rules.LOCAL_NAME):
+            return await _local_addresses(host, port, resolve, local)
+    if port not in PORTS:
+        raise Refused(f"port {port} is not allowed (only 80 and 443)")
     try:
         ipaddress.ip_address(host.split("%")[0])
         literal = True
@@ -100,8 +146,15 @@ async def decide(host: str, port: int, mode: str, allow: tuple[str, ...], resolv
         raise Refused(f"{host} did not resolve")
     for a in addresses:
         if not is_public(a):
+            if local is not None and local_rules.classify(a) == local_rules.LOCAL:
+                raise Refused(f"{host} is a name that points at a local address ({a}): use localhost, an IP address or a .local name")
             raise Refused(f"{host} points at {a}, which is not a public internet address")
-    return addresses[0]
+    return addresses
+
+
+async def decide(host: str, port: int, mode: str, allow: tuple[str, ...], resolve: Resolver, local: LocalPolicy | None = None) -> str:
+    """The first address of `decide_all`."""
+    return (await decide_all(host, port, mode, allow, resolve, local))[0]
 
 
 async def system_resolver(host: str, port: int) -> list[str]:
@@ -129,8 +182,8 @@ def deny(writer: asyncio.StreamWriter, why: str) -> None:
 
 
 class Proxy:
-    def __init__(self, mode: str, allow: tuple[str, ...], resolve: Resolver = system_resolver) -> None:
-        self.mode, self.allow, self.resolve = mode, allow, resolve
+    def __init__(self, mode: str, allow: tuple[str, ...], resolve: Resolver = system_resolver, local: LocalPolicy | None = None) -> None:
+        self.mode, self.allow, self.resolve, self.local = mode, allow, resolve, local
         self.active = 0
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -158,8 +211,16 @@ class Proxy:
                 port = int(port_text) if port_text else 80
                 headers = b"\r\n".join(l for l in rest.split(b"\r\n") if l and not l.lower().startswith(b"proxy-"))
                 upstream_request = f"{method} /{path} {version}\r\n".encode("latin-1") + headers + b"\r\n\r\n"
-            address = await decide(host, port, self.mode, self.allow, self.resolve)
-            up_reader, up_writer = await asyncio.wait_for(asyncio.open_connection(address, port), 20)
+            candidates = await decide_all(host, port, self.mode, self.allow, self.resolve, self.local)
+            address, failure = candidates[0], None
+            for address in candidates:  # `localhost` may listen on 127.0.0.1 or ::1: try each checked address in turn, never the name again
+                try:
+                    up_reader, up_writer = await asyncio.wait_for(asyncio.open_connection(address, port), 20)
+                    break
+                except (asyncio.TimeoutError, ConnectionError, OSError) as error:
+                    failure = error
+            else:
+                raise failure or OSError("could not connect")
             if upstream_request is None:
                 writer.write(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 await writer.drain()
@@ -184,8 +245,8 @@ class Proxy:
                 pass
 
 
-async def serve(port: int, mode: str, allow: tuple[str, ...], bind: str = "0.0.0.0") -> None:
-    proxy = Proxy(mode, allow)
+async def serve(port: int, mode: str, allow: tuple[str, ...], bind: str = "0.0.0.0", local_dir: str = "") -> None:
+    proxy = Proxy(mode, allow, local=LocalPolicy(local_rules.LocalState(local_dir), port) if local_dir else None)
     server = await asyncio.start_server(proxy.handle, bind, port)
     print(f"sandbox proxy on :{port} mode={mode} allow={len(allow)} sites", flush=True)
     async with server:
@@ -197,4 +258,4 @@ if __name__ == "__main__":
     mode = os.environ.get("PROXY_MODE", "allowlist")
     if mode not in ("allowlist", "open"):
         sys.exit("PROXY_MODE must be allowlist or open")
-    asyncio.run(serve(int(os.environ.get("PROXY_PORT", "3128")), mode, allow, os.environ.get("PROXY_BIND", "0.0.0.0")))
+    asyncio.run(serve(int(os.environ.get("PROXY_PORT", "3128")), mode, allow, os.environ.get("PROXY_BIND", "0.0.0.0"), os.environ.get("PROXY_LOCAL_DIR", "")))

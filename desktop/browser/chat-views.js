@@ -61,6 +61,7 @@ function createChatViews(ctx) {
 		ctx.endDialogGuard(t.view.webContents);
 		if (!t.view.webContents.isDestroyed()) t.view.webContents.close();
 		tabs.delete(t.id);
+		ctx.forgetAccess?.(t.id); // what the address rule remembered about this tab (browser/local-access.js) goes with it
 	}
 
 	function closeTab(id) {
@@ -120,7 +121,7 @@ function createChatViews(ctx) {
 		if (!rec) throw new Error(`tab ${id} was closed`);
 		const url = blank ? 'about:blank' : rec.url || 'about:blank';
 
-		if (url !== 'about:blank' && !(await ctx.canReach(url))) throw new Error(`Tab ${id} was closed to save memory and its address can no longer be opened here (it is not a public web address).`);
+		if (url !== 'about:blank' && !(await ctx.canReach(url, { kind: rec.job ? 'job' : 'person', tab: id }))) throw new Error(`Tab ${id} was closed to save memory and its address can no longer be opened here (it is not a public web address, or the setting for local addresses is off).`);
 		await ctx.guardSession();
 		if (!reg.get(id)) throw new Error(`tab ${id} was closed`);
 		ctx.addTab({ id, chat: rec.chat, quiet: true });

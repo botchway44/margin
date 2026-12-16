@@ -18,6 +18,8 @@ const { chatFor, createDownloads } = require('./downloads');
 const { DRAFT, JOB, createChatTabs } = require('./chat-tabs');
 const { createSaver, readSaved } = require('./chat-tabs-file');
 const { isPrivateAddress, urlAllowed } = require('./public-address');
+const { createLocalAccess, fromAllow } = require('./local-access');
+const localPorts = require('../local-ports');
 const { createStage } = require('./stage');
 const { createChatViews } = require('./chat-views');
 const { MAX_DIALOGS, answerDialogs, attachFile, dialogEventCounts, endDialogGuard, guarded: withDialogGuard, parseKey, privateCopy, sendKey, sweepCopies, waitMs } = require('./control');
@@ -53,14 +55,15 @@ const NAV_WAIT_MS = 8000;
  */
 function createBrowserController({ parent = () => null, onLog = () => {}, onWantPanel = () => {}, onPinWords = () => {}, onAskWords = () => {}, onAskShortcut = () => {}, sessionFor = null, dataDir = null, saveDownload = null, network = null } = {}) {
 	const downloads = dataDir && saveDownload ? createDownloads({ dataDir, saveTo: saveDownload, onLog }) : null;
-	const canReach = network?.allow ?? urlAllowed;
+	const tabs = new Map(); // id -> { id, view, hidden, parked, busy, ... } for every LIVE page, whichever chat owns it (reg has the owners, and the pages that are not loaded)
+	const access = network?.allow ? fromAllow(network.allow) : createLocalAccess({ dataDir, tabs }); // "This is my own Mac": the page-by-page address rule (local-access.js)
+	const canReach = (url, who) => access.check(url, who).then((r) => r.ok);
 	let openChat = null; // the chat open in the window the person is looking at (null: the new-chat page). Only the `openChat` action changes it. The person's calls act on ITS tabs
 	const reg = createChatTabs(); // who owns each tab, the tab each chat shows, what is saved (chat-tabs.js)
 	const openKey = () => openChat ?? DRAFT;
 	let runs = 0;
 	let win = null;
 	let bar = null;
-	const tabs = new Map(); // id -> { id, view, hidden, parked, busy, ... } for every LIVE page, whichever chat owns it (reg has the owners, and the pages that are not loaded)
 	let nextId = 1;
 	let active = null; // the tab the OPEN chat shows (every other chat's is reg.activeOf)
 	const stage = createStage(); // where a page that is not in front lives (stage.js)
@@ -71,7 +74,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	if (tabsFile) reg.restore(readSaved(tabsFile), () => nextId++);
 	// which page is in front, parked, closed to save memory, or reachable by a caller: chat-views.js (the functions are declared below; they are only called later)
 	const { adoptDraft, closeTab, dropView, enforceCap, ensureLive, forgetChat, listOf, liveTab, park, reach, release, show, showTab, switchChat, tab, unpark } = createChatViews({
-		reg, tabs, stage, onLog, canReach, endDialogGuard,
+		reg, tabs, stage, onLog, canReach, endDialogGuard, forgetAccess: (id) => access.forget(id),
 		parent: () => parent(), win: () => win,
 		getActive: () => active, setActive: (id) => (active = id),
 		getOpenChat: () => openChat, setOpenChat: (chat) => (openChat = chat),
@@ -181,8 +184,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			probe.on('error', reject);
 		});
 
-		proxy = spawn('python3', [PROXY_SCRIPT], { env: { ...process.env, PROXY_MODE: 'open', PROXY_PORT: String(port), PROXY_BIND: '127.0.0.1' }, stdio: ['ignore', 'ignore', 'ignore'] });
-		proxy.on('exit', () => (proxy = null));
+		proxy = spawn('python3', [PROXY_SCRIPT], { env: { ...process.env, PROXY_MODE: 'open', PROXY_PORT: String(port), PROXY_BIND: '127.0.0.1', ...(dataDir ? { PROXY_LOCAL_DIR: path.join(dataDir, 'local-access') } : {}) }, stdio: ['ignore', 'ignore', 'ignore'] });
+		localPorts.set('proxy', port); // its own listener is one of Margin's ports: refused on every local address
+		proxy.on('exit', () => (proxy = null, localPorts.clear('proxy')));
 		for (let i = 0; i < 50; i++) {
 			const up = await new Promise((resolve) => net.connect(port, '127.0.0.1').on('connect', function () { this.end(); resolve(true); }).on('error', () => resolve(false)));
 
@@ -209,7 +213,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		const s = ses();
 
 		s.webRequest.onBeforeRequest(async (details, callback) => {
-			const allowed = await canReach(details.url);
+			const allowed = await access.request(details);
 
 			if (!allowed) onLog(`blocked ${details.url}`);
 			callback({ cancel: !allowed });
@@ -503,6 +507,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		const view = new WebContentsView({ webPreferences: { session: ses(), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: !hidden } });
 		const wc = view.webContents;
 
+		wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp'); // WebRTC's UDP skips the proxy: with local addresses allowed it would be a way round every rule above
 		ask.track(wc); // counts navigations, so a frozen picture is never paired with the words of another page (ask.js)
 		// a link that wants a new window becomes a new tab here
 		// (never while the person has the browser, at most one a second, and it opens behind the tab you are looking at)
@@ -514,7 +519,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			lastPopup = Date.now();
 			const opener = tabs.get(id)?.driving ?? null; // a page an agent action opened is that action's too
 
-			const opened = Promise.resolve(canReach(url)).then((ok) => (ok ? openUrl(url, { background: true, driving: opener, chat: owner }) : null)).catch(() => null);
+			const opened = openUrl(url, { background: true, driving: opener, chat: owner }, id).catch(() => null);
 
 			opener?.popups?.push(opened); // the call that caused it says the new tab's name in its answer (run)
 
@@ -534,7 +539,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 				add({ label: 'Open Link in New Tab', click: () => {
 					const owner = reg.ownerOf(id); // at the click, before the address check (the page may be closed by then)
 
-					if (owner !== null) void canReach(params.linkURL).then((ok) => ok && openUrl(params.linkURL, { chat: owner }).catch(() => {}));
+					if (owner !== null) void openUrl(params.linkURL, { chat: owner }, id).catch(() => {});
 				} });
 				add({ label: 'Open Link in Default Browser', click: () => /^https?:/.test(params.linkURL) && shell.openExternal(params.linkURL) });
 				add({ label: 'Copy Link Address', click: () => clipboard.writeText(params.linkURL) });
@@ -603,14 +608,18 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		return { url: wc.getURL(), title: wc.getTitle() };
 	}
 
-	async function openUrl(url, { background = false, hidden = false, driving = null, chat } = {}) {
-		if (!(await canReach(url))) throw new Error(`blocked: ${url} is not a public web address (localhost, the local network and file: are not allowed here)`);
+	async function openUrl(url, { background = false, hidden = false, driving = null, chat } = {}, from = null) {
+		const verdict = await access.check(url, { kind: hidden ? 'job' : from !== null ? 'page' : driving ? 'model' : 'person', tab: from }); // `from`: a page opened it (a pop-up or a link): only a page on a local address may open a local one
+
+		if (!verdict.ok) throw new Error(verdict.text);
 		await guardSession();
 		// a page opened while another is showing loads behind it and swaps in once it has loaded: showing it at once
 		// puts a blank page over the one you were reading, and closing it again swaps back (it reads as a flicker)
 		const swapWhenLoaded = !background && !hidden && (chat ?? openKey()) === openKey() && Boolean(active && tabs.get(active));
 		const id = addTab({ background: background || swapWhenLoaded, hidden, driving, chat });
 		const wc = tabs.get(id).view.webContents;
+
+		access.grant(id, url);
 		let status = null;
 
 		wc.once('did-navigate', (_event, _url, code) => (status = code));
@@ -924,7 +933,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		const url = String(args.url ?? '');
 		const id = Number(args.tab);
 
-		if (!(await canReach(url))) return { ok: false, error: `blocked: ${url} is not a public web address (localhost, the local network and file: are not allowed here)` };
+		const verdict = await access.check(url, { kind: agent ? 'model' : 'person', tab: id });
+
+		if (!verdict.ok) return { ok: false, error: verdict.text };
 		await guardSession();
 		if (agent) tabs.get(id).driving = agent;
 		guardedRuns.goto = (guardedRuns.goto ?? 0) + 1;
@@ -1306,7 +1317,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			// the person typed an address in the side panel: load it in the tab they are looking at
 			const url = String(args.url ?? '');
 
-			if (!(await canReach(url))) return { ok: false, error: 'only public web addresses open here' };
+			const verdict = await access.check(url, { kind: 'person', tab: active });
+
+			if (!verdict.ok) return { ok: false, error: verdict.text };
 			if (!active || !tabs.get(active)) return { ok: true, ...(await openUrl(url)) };
 			const wc = tabs.get(active).view.webContents;
 
@@ -1409,7 +1422,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			if (!url) return;
 			await guardSession();
 			if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = `https://${url}`;
-			if (!(await canReach(url))) return onLog(`address bar refused ${url}`);
+			if (!(await canReach(url, { kind: 'person', tab: active }))) return onLog(`address bar refused ${url}`);
 			if (active) tabs.get(active).view.webContents.loadURL(url).catch(() => {});
 			else openUrl(url).catch(() => {});
 		},
