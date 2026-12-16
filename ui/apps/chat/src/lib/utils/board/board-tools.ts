@@ -39,7 +39,7 @@ export function buildBoardToolDefinitions(): OpenAIToolDefinition[] {
 		),
 		tool(
 			'board_edit',
-			`Change the whiteboard with a list of operations (at most 50 a call; each is checked, a bad one is reported and the rest still run). op "add": kind (${Object.keys(ADD_KINDS).join(', ')}), optional id, label, x, y, w, h; an arrow or line may have from and to (ids of shapes: the arrow joins them). op "move": id, x, y. op "relabel": id, label (empty takes the label off). op "note": target (an id) and text: a red sticky note beside that element, for feedback. Everything you add is marked as yours. To delete, use board_remove.`,
+			`Change the whiteboard with a list of operations (at most 50 a call; each is checked, a bad one is reported and the rest still run). op "add": kind (${Object.keys(ADD_KINDS).join(', ')}), optional id, label, x, y, w, h; an arrow or line may have from and to (ids of shapes: the arrow joins them). op "move": id, x, y. op "relabel": id, label (empty takes the label off). op "note": target (an id) and text: a red sticky note beside that element, for feedback. Everything you add is marked as yours. You may move and reword only what you added; changing the person's own shapes asks them first (and may be refused). To delete, use board_remove.`,
 			{
 				operations: {
 					description: 'The operations, in order',

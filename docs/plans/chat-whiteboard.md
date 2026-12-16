@@ -45,7 +45,7 @@ Honest costs and unknowns:
 
 Board tools are page-side tools (like `read_media`, `stores/tools.svelte.ts:749`). They exist only while the chat has a board.
 - **`board_read`** returns compact text, never raw JSON: a one-line summary ("7 boxes, 6 arrows, 2 groups"), then one line per shape (`[b3] box "API gateway" at 420,180 140x60`), one line per arrow (`[a2] arrow "writes" b3 -> b5`), free text, groups, and freehand counted, not listed. Labels are the person's words, but text in shapes is untrusted (it may be pasted from anywhere), so it goes inside the fence from `services/ask-parts.ts:208` (fresh token, `| ` lines). Caps: 500 elements and 20,000 characters, with "cut" said when cut. With a vision model (`modelSupportsVision`) it also attaches a PNG export (max 2,048 px a side). A text-only model gets the text alone.
-- **`board_edit`** takes a short list of operations: add a shape/text/arrow (from/to by id), move, relabel, delete, and `note` (a red sticky beside an element, used for feedback). It is built on Excalidraw's `convertToExcalidrawElements`. Max 50 operations a call. Delete and clear are a separate tool, `board_remove`, so they can have their own level (3b). Each model change is one undo step, and its elements carry `customData.by = "model"` with a thin dashed outline until the person touches them.
+- **`board_edit`** takes a short list of operations: add a shape/text/arrow (from/to by id), move, relabel, delete, and `note` (a red sticky beside an element, used for feedback). It is built on Excalidraw's `convertToExcalidrawElements`. Max 50 operations a call. Delete and clear are a separate tool, `board_remove`, so they can have their own level (3b). Each model change on the open board is one undo step (on a closed board it writes the file: no undo), and its elements carry `customData.by = "model"` with a thin dashed outline until the person touches them.
 
 ### 3b. Permissions: the same levels as connectors
 
@@ -54,7 +54,7 @@ The board is a built-in source, `board`, in the existing store (`store/src/chats
 | Group | Tools | Default | Why |
 |---|---|---|---|
 | Read the board | `board_read` | Always allow | It only reads the person's own board in this chat. |
-| Add, move, relabel, note | `board_edit` | Always allow | Feedback is the point. A card on every note would kill an interview. Each change is one undo step and is marked as the model's. |
+| Add, move, relabel, note | `board_edit` | Always allow | Feedback is the point. A card on every note would kill an interview. On the open board each call is one undo step; changes to the person's own shapes ask at board_remove's level. |
 | Delete or clear | `board_remove` | Needs approval | It removes the person's own work. Undo exists, but they may not notice. |
 
 - Approval card: "Remove 3 shapes from this chat's board: "Cache", "Queue", 1 arrow?" with the buttons Allow and Don't allow. For a clear: "Clear the whole board (24 shapes)?". The names on the card are the person's own words. They are quoted, cut to 40 characters and cleaned like other names.

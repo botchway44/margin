@@ -152,7 +152,7 @@
  {
   "id": "board",
   "label": "Whiteboard",
-  "description": "Lets the assistant read what you draw on a chat's whiteboard, add to it and leave notes. Taking things off it asks you first.",
+  "description": "Lets the assistant read what you draw on a chat's whiteboard, add to it and leave notes. It adds things and notes freely and moves or rewords only what it added itself; taking things off it, or changing your own shapes, asks you first.",
   "readOnly": false,
   "hasAccounts": false,
   "default": false,

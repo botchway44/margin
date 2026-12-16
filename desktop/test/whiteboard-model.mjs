@@ -14,7 +14,7 @@ import { electron } from './helpers/launch.mjs';
 import { activeTab, openTabs } from './helpers/panel.mjs';
 import { fetchPageToken } from './helpers/page-token.mjs';
 import { STORE, UI, UI_RE } from './helpers/stack-scripted.mjs';
-import { inApp, setViewport } from './helpers/window.mjs';
+import { setViewport } from './helpers/window.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -91,11 +91,6 @@ try {
 	await page.waitForURL(UI_RE, { timeout: 60000 });
 	await page.waitForTimeout(3000);
 
-	// Electron answers a request that page.route fulfils with status 0 while the chat window's session has a webRequest.onBeforeRequest hook (desktop/lock-down.js, the whiteboard's
-	// font-host refusal from slice 1). The hook only cancels esm.sh, which this spec never asks for: it is taken off the chat window's session so the FAKE model's answers get through.
-	// NOTE: onBeforeRequest(null) removes EVERY onBeforeRequest listener of the chat window's session, not only the esm.sh one: nothing else of the app's is checked here. It goes away
-	// when the esm.sh hook fix (C-408) lands. The window is found by the shared helper (a spec never finds a window by hand: test/quiet-specs.test.js).
-	await inApp(app, 'main.webContents.session.webRequest.onBeforeRequest(null);');
 
 
 	let probe = async () => ({});
@@ -298,15 +293,12 @@ try {
 			() => ['board_edit', { operations: [{ id: 'p2', kind: 'box', label: 'Cache', op: 'add', x: 420, y: 320 }] }],
 			() => ['board_edit', { operations: [{ id: 's2', label: '', op: 'relabel' }] }],
 			() => ['board_edit', { operations: [{ id: 's2', label: '', op: 'relabel' }] }],
-			() => ['board_edit', { operations: [{ id: 'p2', label: 'Cache 2', op: 'relabel' }] }],
-			() => ['board_read', {}]
+			() => ['board_edit', { operations: [{ id: 'p2', label: 'Cache 2', op: 'relabel' }] }]
 		];
 		asked.length = 0;
 		probe = async (step) => {
 			// from the third call on the edit tool is Always allow again (and reading too): what still asks is a change to the person's own shape, at board_remove's level
 			if (step === 2) await setLevels(token, { board_read: 'allow', board_edit: 'allow' });
-
-			if (step === 5) await setLevels(token, { board_read: 'ask' }); // reading now needs approval too
 
 			return { card: await page.getByTestId('permission-deny').count(), step };
 		};
@@ -324,10 +316,6 @@ try {
 		check(`${label}: after Allow once the label is taken off`, await until(async () => ((await saved(c)) ?? []).some((e) => e.id === 's2t' && e.isDeleted), 20000));
 		check(`${label}: changing what the model added needed no card`, await until(() => asked.filter((r) => r.names.some((n) => n.startsWith('board_'))).length >= 6, 30000) && asked.find((r) => r.step === 5)?.state?.card === 0);
 
-		check(`${label}: board_read on Needs approval shows a card, and runs once allowed`, await page.getByTestId('permission-allow-once').waitFor({ timeout: 60000 }).then(() => true, () => false));
-		await page.getByTestId('permission-allow-once').click();
-		check(`${label}: the allowed read gave the model the board`, await until(() => (asked.find((r) => r.step === 6)?.results[5] ?? '').includes('The board has'), 30000), asked.find((r) => r.step === 6)?.results[5]);
-
 		const final = (await saved(c)) ?? [];
 		const file = JSON.parse((await (await fetch(`${STORE}/api/chats/${c}/board`)).json()).text);
 
@@ -335,8 +323,19 @@ try {
 		check(`${label}: the file records which shapes the model made (modelIds has p2, not the starter shapes)`, Array.isArray(file.modelIds) && file.modelIds.includes('p2') && !file.modelIds.includes('s2'), JSON.stringify(file.modelIds));
 		check(`${label}: a Blocked tool is not offered (board_read left out of the list, the other two kept)`, asked.length > 0 && !asked[0].names.includes('board_read') && asked[0].names.includes('board_edit'), asked[0]?.names.join());
 		check(`${label}: and a call to it anyway (a list frozen before the block) is refused in words`, /blocked in Connectors|Unknown tool/.test(asked.find((r) => r.step === 1)?.results[0] ?? ''), asked.find((r) => r.step === 1)?.results[0]);
+		// the tool list of a run is fixed when it starts, so a level changed now is tried in a new message: reading on Needs approval asks, and runs once allowed
+		await setLevels(token, { board_read: 'ask', board_edit: 'allow' });
+		SCRIPT = [...SCRIPT, () => ['board_read', {}]];
+		asked.length = 0;
+		await go(`#/chat/${c}`, true); // the page learns the new level when it loads (a tool that was Blocked is not known to it until then)
+		await send('Look again.');
+		check(`${label}: board_read on Needs approval shows a card, and runs once allowed`, await page.getByTestId('permission-allow-once').waitFor({ timeout: 60000 }).then(() => true, () => false));
+		await page.getByTestId('permission-allow-once').click();
+		check(`${label}: the allowed read gave the model the board`, await until(() => asked.some((r) => (r.results[5] ?? '').includes('The board has')), 30000), JSON.stringify(asked.map((r) => r.results.length)));
+		await until(() => asked.some((r) => r.step === 6), 30000);
 		await setLevels(token, { board_read: 'allow', board_edit: 'blocked' });
 		asked.length = 0;
+		await go(`#/chat/${c}`, true);
 		await send('One more look.');
 		check(`${label}: board_edit Blocked is left out of the list (reading and removing stay offered)`, await until(() => asked.length > 0, 30000) && !asked[0].names.includes('board_edit') && asked[0].names.includes('board_read') && asked[0].names.includes('board_remove'), asked[0]?.names.join());
 		await setLevels(token, { board_read: 'allow', board_edit: 'allow' });

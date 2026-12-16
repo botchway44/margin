@@ -4,7 +4,8 @@ A chat can have a whiteboard. A template gives it a starting prompt for the assi
 
 ## Start one
 
-- `/interview` (in the `/` list now) adds the built-in generic interview to the chat's system message. `/interview system-design` adds the template with that name.
+- The `/board` and `/interview` entries in the `/` list name every template you can use (shipped and your own).
+- `/interview` adds the built-in generic interview to the chat's system message, and nothing else: it does not open the board. `/interview system-design` adds that template's instructions the same way; use `/board system-design` to open the board and draw its starter layout too.
 - `/board` and `/board flowchart` are in the `/` list: they open the Board tab, and with a name they also draw the template's starter layout on an empty board (a board with a drawing on it is never replaced) and add the template's instructions to the chat.
 
 ## The templates Margin ships
@@ -35,8 +36,8 @@ description: Practise a five-minute pitch with a diagram.
 Ask who the pitch is for. Call board_read before you give feedback...
 ```
 
-A template that is too big, is not text, has no title, or has a layout that does not open is skipped without a message, and the shipped one of that name (if there is one) is used. Links are never followed.
+A template's starter drawing never keeps iframes, embeds, links or generation data. A template that is too big, nested too deeply to read, is not text, has no title, or has a layout that does not open is skipped without a message, and the shipped one of that name (if there is one) is used. Links are never followed (not a linked template folder, a linked `templates` folder, or a linked file).
 
 ## What the assistant can do on the board
 
-Three tools, with their own levels under Connectors, Whiteboard: `board_read` (Always allow), `board_edit` (Always allow) and `board_remove` (Needs approval). See [SECURITY](SECURITY.md).
+Three tools, with their own levels under Connectors, Whiteboard: `board_read` (Always allow), `board_edit` (Always allow for what it adds and for changing what it added; Needs board_remove's approval for the person's own shapes) and `board_remove` (Needs approval). See [SECURITY](SECURITY.md).

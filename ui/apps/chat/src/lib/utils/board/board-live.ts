@@ -5,7 +5,7 @@
 export interface LiveBoard {
 	/** every element, deleted ones too, as JSON text */
 	elementsText: () => string;
-	/** replace the scene with these elements (JSON text); one undo step */
+	/** replace the scene with these elements (JSON text); one undo step (only on the open board: the saved-file path has none) */
 	replaceElements: (text: string) => void;
 }
 
