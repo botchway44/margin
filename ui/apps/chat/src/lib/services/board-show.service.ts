@@ -27,9 +27,20 @@ function noteShown(run: object | undefined, chat: string): void {
 	seen.add(chat);
 	shownThisRun.set(run, seen);
 }
-/** board_hide lets a later board_show of the same run open the board again: the once-per-run limit only guards against repeated pulls, and a hide is the person's own request to put it away */
+/** board_hide lets ONE later board_show of the same run open the board again (one reset per run per chat): the once-per-run limit only guards against repeated pulls, and a hide is the person's own request to put it away */
+/** the chats whose record a hide already reset in this run: one reset per run per chat, so show/hide/show/hide cannot keep pulling the person back to the board */
+const resetThisRun = new WeakMap<object, Set<string>>();
+
 export function forgetShown(run: object | undefined, chat: string): void {
-	if (run) shownThisRun.get(run)?.delete(chat);
+	if (!run) return;
+
+	const done = resetThisRun.get(run) ?? new Set<string>();
+
+	if (done.has(chat)) return;
+
+	done.add(chat);
+	resetThisRun.set(run, done);
+	shownThisRun.get(run)?.delete(chat);
 }
 const ok = (content: string): ToolExecutionResult => ({ content, isError: false });
 const fail = (content: string): ToolExecutionResult => ({ content, isError: true });

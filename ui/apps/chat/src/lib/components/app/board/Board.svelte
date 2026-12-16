@@ -230,6 +230,7 @@
 
 				// the model's board tools change this board through the drawing while it is open
 				setLiveBoard(owner, {
+					isEditing: () => selected.editing,
 					elementsText: () => {
 						if (!open) throw new Error('The board is not open any more.');
 

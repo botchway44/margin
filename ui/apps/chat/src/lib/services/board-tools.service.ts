@@ -1,5 +1,5 @@
 /**
- * The model's four board tools (docs/plans/chat-whiteboard.md, section 5), run on this page: board_read, board_show, board_edit and board_remove. They work on the board that is open
+ * The model's five board tools (docs/plans/chat-whiteboard.md, section 5), run on this page: board_read, board_show, board_hide, board_edit and board_remove. They work on the board that is open
  * (through the drawing, so undo and the person's own autosave stay right), or, when the Board tab is closed, on the chat's saved file through the store.
  * Every answer is plain words for the model. Permissions are checked before this runs (stores/agentic); nothing here throws.
  */

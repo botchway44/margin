@@ -7,6 +7,8 @@ export interface LiveBoard {
 	elementsText: () => string;
 	/** replace the scene with these elements (JSON text); one undo step (only on the open board: the saved-file path has none) */
 	replaceElements: (text: string) => void;
+	/** true while the person is typing a text on the board (the words are not in the scene yet) */
+	isEditing?: () => boolean;
 }
 
 const open = new Map<string, LiveBoard>();

@@ -2,13 +2,23 @@
 import { executeBoardTool } from '#lib/services/board-tools.service.ts';
 import { liveBoard, setLiveBoard } from '#lib/utils/board/board-live.ts';
 import { runExclusive } from '#lib/utils/board/board-queue.ts';
+import { rememberRetry, settle } from '#lib/utils/board/board-saves.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const panel = vi.hoisted(() => ({
-	boardChat: 'c1' as string | null,
+interface PanelState {
+	boardChat: string | null;
+	closed: number;
+	onClose: () => void;
+	onOpen: () => void;
+	open: boolean;
+	opened: number;
+}
+
+const panel = vi.hoisted((): PanelState => ({
+	boardChat: 'c1',
 	closed: 0,
-	onClose: () => undefined as void,
-	onOpen: () => undefined as void,
+	onClose: () => undefined,
+	onOpen: () => undefined,
 	open: true,
 	opened: 0
 }));
@@ -56,6 +66,7 @@ beforeEach(() => {
 	device.isMobile = false;
 	setLiveBoard('c1', null);
 	setLiveBoard('c2', null);
+	settle('c1');
 });
 
 describe('board_hide', () => {
@@ -160,5 +171,85 @@ describe('board_hide', () => {
 		panel.open = false;
 		await hide('c1', undefined, run);
 		expect((await show(run)).content).toContain('did not switch your view');
+	});
+
+	it('never says the drawing is saved when the close could not save it (a Try again was offered)', async () => {
+		setLiveBoard('c1', live);
+		panel.onClose = () => {
+			void runExclusive('c1', async () => {
+				rememberRetry('c1', 'toast-1'); // what Board.svelte does when the write failed
+				setLiveBoard('c1', null);
+			});
+		};
+
+		const out = await hide();
+
+		expect(out.isError).toBe(true);
+		expect(out.content).not.toContain('The drawing is saved');
+		expect(out.content).toContain('could not be saved');
+	});
+
+	it('a stopped wait does not claim the drawing is saved', async () => {
+		const stop = new AbortController();
+
+		setLiveBoard('c1', live);
+		panel.onClose = () => {
+			void runExclusive('c1', async () => {
+				await new Promise((r) => setTimeout(r, 40));
+				setLiveBoard('c1', null);
+			});
+		};
+
+		const call = hide('c1', stop.signal);
+
+		await new Promise((r) => setTimeout(r, 5));
+		stop.abort();
+		expect((await call).content).toContain('still saving');
+		await runExclusive('c1', async () => undefined); // let the slow close finish before the next test
+	});
+
+	it('refuses while the person is typing on the board, and leaves the tab open', async () => {
+		setLiveBoard('c1', { ...live, isEditing: () => true });
+
+		const out = await hide();
+
+		expect(out).toEqual({ content: 'The person is typing on the board; I left it open.', isError: true });
+		expect(panel.closed).toBe(0);
+	});
+
+	it('a stopped hide does not reset the once-per-run record', async () => {
+		const run = {};
+		const stop = new AbortController();
+
+		panel.onOpen = () => setLiveBoard('c1', live);
+		await show(run);
+		panel.onClose = () => {
+			void runExclusive('c1', async () => {
+				await new Promise((r) => setTimeout(r, 40));
+				setLiveBoard('c1', null);
+			});
+		};
+
+		const call = hide('c1', stop.signal, run);
+
+		await new Promise((r) => setTimeout(r, 5));
+		stop.abort();
+		await call;
+		await runExclusive('c1', async () => undefined);
+		expect((await show(run)).content).toContain('did not switch your view');
+	});
+
+	it('resets the once-per-run record at most once per run: show, hide, show, hide, show ends on "did not switch"', async () => {
+		const run = {};
+
+		panel.onOpen = () => setLiveBoard('c1', live);
+		panel.onClose = () => setLiveBoard('c1', null);
+
+		expect((await show(run)).content).toBe('Board opened.');
+		expect((await hide('c1', undefined, run)).isError).toBe(false);
+		expect((await show(run)).content).toBe('Board opened.'); // the one reset
+		expect((await hide('c1', undefined, run)).isError).toBe(false);
+		expect((await show(run)).content).toContain('did not switch your view');
+		expect(panel.opened).toBe(2);
 	});
 });
