@@ -1,0 +1,54 @@
+import {
+	OWN_MAC_DEFAULT,
+	OWN_MAC_SETTINGS,
+	OWN_MAC_SWITCHES,
+	SETTING_CONFIG_DEFAULT,
+	SETTINGS_KEYS
+} from '#lib/constants/index.ts';
+import { fenceModelText } from '#lib/utils/fence-words.ts';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const STORE = new URL('../../../../../store/src/chatstore/local_access.py', import.meta.url);
+
+describe('This is my own Mac (C-422)', () => {
+	it('pins the default: ON for this build, one constant', () => {
+		expect(OWN_MAC_DEFAULT).toBe(true);
+
+		for (const entry of OWN_MAC_SETTINGS.filter((e) => e.key !== SETTINGS_KEYS.OWN_MAC_NOTE_SEEN)) {
+			expect(SETTING_CONFIG_DEFAULT[entry.key]).toBe(OWN_MAC_DEFAULT);
+		}
+
+		expect(SETTING_CONFIG_DEFAULT[SETTINGS_KEYS.OWN_MAC_NOTE_SEEN]).toBe(false);
+	});
+
+	it('is the same constant and the same keys as the store reads', () => {
+		const python = readFileSync(STORE, 'utf8');
+
+		expect(python).toContain(`OWN_MAC_DEFAULT = ${OWN_MAC_DEFAULT ? 'True' : 'False'}`);
+
+		const keys = /KEYS = \(([^)]*)\)/
+			.exec(python)?.[1]
+			.match(/"(\w+)"/g)
+			?.map((k) => k.replaceAll('"', ''));
+		const registry = OWN_MAC_SETTINGS.filter((e) => e.key !== SETTINGS_KEYS.OWN_MAC_NOTE_SEEN).map(
+			(e) => e.key
+		);
+
+		expect(new Set(keys)).toEqual(new Set(registry));
+	});
+
+	it('draws every shown switch as a label and one line, with nothing standalone', () => {
+		for (const entry of OWN_MAC_SWITCHES) {
+			expect(entry.label.length).toBeGreaterThan(0);
+			expect(entry.line.split('\n')).toHaveLength(1);
+			expect(OWN_MAC_SETTINGS.some((e) => e.key === entry.key && e.standaloneField === false)).toBe(
+				true
+			);
+		}
+	});
+
+	it('names the setting in a shell refusal', () => {
+		expect(fenceModelText('/x')).toContain('Settings > Tools > This is my own Mac');
+	});
+});

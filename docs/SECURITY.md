@@ -159,7 +159,7 @@ The app's shell tool (`exec_shell_command`) does not run in llama-server on this
 - The store builds these places from the conversation. The page may add only "once" folders the guard asked about for that command.
 - A write elsewhere fails with "Operation not permitted". The page still scans for obvious paths, to ask first.
 - There is no unfenced fallback. If the fence cannot run on this Mac the store refuses (503), and the page asks every time at every level.
-- No connection to `localhost`, no Apple Events, no launching apps, no local unix sockets (docker, tmux, ssh-agent) except name lookups. The internet stays open.
+- No connection to `localhost`, no Apple Events, no launching apps, no local unix sockets (docker, tmux, ssh-agent) except name lookups. The internet stays open. Each of these blocks has a switch under Settings > Tools > This is my own Mac ([below](#this-is-my-own-mac)): local ports, local sockets, starting apps and Apple Events. Margin's own ports and its single-instance socket are refused whatever the switches say.
 - Inside `~/.margin` it can read only this chat's folder, `me/` and its workspace's notes. It cannot read a job's `job.json` or the run records and notebook under `me/jobs/` (approval signatures, mail). A job's notes, `JOB.md` and rules stay readable.
 - `POST /api/workspace`, which decides where the shell starts, needs the page token.
 - The log keeps only a well-known program name (`git`, `npm`, ...), else `other`.
@@ -171,6 +171,7 @@ Running and stopping:
 - A background command (`background: true`, or moved there) runs in the same fence for up to 4 hours.
 - At most 8 commands run in the store and 4 per conversation. A conversation sees and stops only its own.
 - Finished commands keep at most 40 jobs and 16 MB for 10 minutes, oldest dropped first.
+- "Let commands run longer and in parallel" swaps these for a larger table (600 s default and 3,600 s foreground, 24 h background, 16 running and 8 per conversation, 4 MB per job, 80 jobs and 64 MB for 60 minutes). The caps stay finite. The 20,000-character command limit does not change.
 - The shell, stream and job routes are refused on the read channel.
 
 Limits we accept:
@@ -199,9 +200,38 @@ Limits we accept:
 - No write in a git `.git`, in any spelling, and none that moves, replaces or makes one.
 - In the data folder it may write only what the file tools may write (a mirror of `jobguard.py`) and may not read the database, settings, `server.env`, `schedule/`, `index/`, `cache/`, `trash/`, `migrations/` or any `job.json`.
 - No writes to login files, launch-agent folders, `~/.ssh`, program folders, Margin's code or the llama.cpp binary. Moving a folder above a refused path is refused too.
-- No connection to this Mac, Apple Events or launching apps (an app started with `open` runs outside the profile). llama-server never calls the store, so nothing it needs is lost.
+- No connection to this Mac, Apple Events or launching apps (an app started with `open` runs outside the profile), each lifted only by its switch under "This is my own Mac" (read at start; Margin's own ports and its single-instance socket stay refused). llama-server never calls the store, so nothing it needs is lost.
 - If `sandbox-exec` is missing or the profile fails, `run.sh` starts it unwrapped and says so.
 - The profile cannot tell chats apart: another chat's `rules.md` and a `.versions/` under `work/` stay writable there. The store guard refuses them.
+
+## This is my own Mac
+
+Settings > Tools > This is my own Mac has six switches. They are **on by default in this build** (one constant, `OWN_MAC_DEFAULT` in `store/src/chatstore/local_access.py` and in `ui/apps/chat/src/lib/constants/own-mac.constants.ts`, so a public release flips one line). A missing switch takes the default. A value that is not `true` or `false`, or a settings file that cannot be read, counts as **off**. Each switch is read on every command, so a change works at once with no restart. llama-server's own profile reads them when it starts, so it picks a change up at its next restart.
+
+| Switch | What it lifts |
+|---|---|
+| Let the browsers open local addresses | `localhost`, the local network and `.local` names, for the address the model or you OPEN (the browsers' side) |
+| Let the shell reach local ports | the fence's `localhost` network block |
+| Let the shell use local sockets | the fence's unix-socket block (docker, tmux, ssh-agent) |
+| Let the shell start apps | `open` and LaunchServices |
+| Let the shell control other apps | Apple Events (`osascript`) |
+| Let commands run longer and in parallel | the time and count limits above |
+
+**Never lifted, whatever the switches say** (each one lets a page or a command get around approvals):
+
+- Margin's own TCP ports on ANY local address (loopback, this Mac's address, `::1`, `0.0.0.0`): the app (8123), the store (8124), the trace viewer (6026) and the desktop app's own live ports. `:8123` is the Margin UI with its page token, and `:8124` reads every chat and accepts writes. The fence refuses `*:<port>` for each, after every allow. (This also refuses a remote host's same port number.)
+- The desktop app's single-instance socket (any unix socket named `SingletonSocket`). Chromium links it from the user-data folder into a temp folder and the sandbox judges the real path, so the rule names the file, not the folder.
+- Starting Margin with a folder. The sandbox cannot refuse `open -a Margin` (`lsopen` takes no filter that works: tested), so a **packaged** Margin asks in a window before it opens a folder that a launch named (`desktop/argv-folder.js`). `margin://` links only open a Margin page, never a folder.
+- Scheduled jobs never use the fenced shell and get none of the switches.
+
+**What survives with the shell switches on** (the honest part):
+
+- With local **sockets** (`docker run -v /:/host`), **start apps** (`open -a Terminal`) or **Apple Events** (`osascript ... do shell script`) on, a command can start a process **outside** the sandbox that can read and write anything you can. The shell's write scope, its `~/.margin` read and write deny and its job-state deny then become **best-effort**: they still stop the plain, direct cases, and they are no longer a guarantee. With only local **ports** on, the file fence stays a real fence.
+- Still enforced, because they do not depend on the shell's sandbox: the store's page token on writes and the pairing token for paired devices, the read channel refusing the shell, stream and job routes, Margin's own ports above, the file tools' own folder guard (`folderguard.py`, `jobguard.py`), the "Approve tool calls" level (the shell card still asks as before), the signed-in browser levels, and the job approval signatures.
+
+**Files outside the sandbox are a separate thing.** To let the model read or change files on your Mac outside the opened folder (say, to tidy a folder), give it that folder. Margin asks on a card, and "Always allow for this project" remembers it (see "Folders and files outside the opened folder" above). The switches do not replace that: they let commands reach more of this Mac.
+
+Not covered: the sandbox machine (`sandbox_run`) keeps its strict, public-only proxy.
 
 ## The read channel for the model's read tools
 

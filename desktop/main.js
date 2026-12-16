@@ -33,6 +33,7 @@ const { startFirstRun } = require('./firstrun/bridge');
 const { changeWindowOptions, closesChooser, useModelHash, useModelUrl } = require('./firstrun/change-window');
 const { killExplainFrame } = require('./explain-kill');
 const { fromChatPage, lockDownChatWindow } = require('./lock-down');
+const { argvFolderAllowed, argvFolderQuestion } = require('./argv-folder');
 const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, checkSetup } = require('./lib');
 const { startStatus, checkHelpers, lastLine, failureText, needsChooser, PRIVACY_SETTINGS_URL } = require('./startup');
 
@@ -130,6 +131,9 @@ async function setWorkspace(folder) {
 
 	return workspace;
 }
+
+/** A folder named by a launch (not picked by the person in this window): a packaged app asks first (argv-folder.js, C-422). */
+const askArgvFolder = (folder) => argvFolderAllowed(folder, { packaged: isPackagedApp(app), ask: async (f) => (await dialog.showMessageBox(win ?? undefined, argvFolderQuestion(f))).response === 1 });
 
 async function chooseFolder() {
 	const result = await dialog.showOpenDialog(win ?? undefined, {
@@ -813,7 +817,7 @@ if (!single) {
 
 		const folder = folderFromArgv(argv);
 
-		if (folder) setWorkspace(folder).catch((e) => log(`open failed: ${e.message}`));
+		if (folder) void askArgvFolder(folder).then((ok) => ok && setWorkspace(folder).catch((e) => log(`open failed: ${e.message}`)));
 	});
 
 	app.whenReady().then(async () => {
@@ -879,7 +883,7 @@ if (!single) {
 		// For the end-to-end test only: lets a script drive the same functions the menu uses (set BEFORE the window starts up, which can wait for the model for minutes).
 		global.__desktop = { makeBrowser: (extra) => (global.__testBrowser = createBrowserController({ ...browserOptions, ...extra })), showChooseLink, chooseModel, keepers: () => ({ model: modelKeeper?.watching(), store: storeKeeper?.watching(), modelGaveUp: modelKeeper?.gaveUp() }), openLink, checkStoreBuild, agentBrowser, computerControl, scheduleJobs, signedInBridge, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
 		await createWindow();
-		if (requested) await setWorkspace(requested).catch((e) => dialog.showErrorBox('Could not open that folder', String(e.message || e)));
+		if (requested && (await askArgvFolder(requested))) await setWorkspace(requested).catch((e) => dialog.showErrorBox('Could not open that folder', String(e.message || e)));
 
 	});
 

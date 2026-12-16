@@ -14,7 +14,12 @@ SBPL decides by the LAST rule that matches, so the order below matters:
    (the folder guard refuses them to the file tools, jobguard.py; `me/` and the chat folder are readable, so the fence must say it too). Case-insensitive,
    because the disk may ignore case. The job's notes, JOB.md and rules stay readable;
    A job run's own chat folder is `me/jobs/<job>/runs/<run>/`: it is allowed back in after those denies (`scope.own_chat`), but `job.json` stays refused in it;
-7. Margin's own code folders are refused for writing again (belt and braces), then local network, Apple Events and app launching.
+7. Margin's own code folders are refused for writing again (belt and braces), then the network, socket, Apple Event and app-launch rules (`network_rules`).
+   Each of those blocks is lifted by its "This is my own Mac" switch (`scope.own_mac`, C-422); Margin's own ports and its single-instance socket are refused LAST, so
+   no switch lifts them. What a real `sandbox-exec` showed (docs/plans/local-access.md, Slice 1): a later deny beats an earlier allow for `remote ip` and for
+   `remote unix-socket`; `remote ip "localhost:*"` also covers this Mac's own LAN address; the socket the sandbox sees is the REAL path of the single-instance socket
+   (Chromium links it from the user-data folder into a temp folder), so the deny names the file name, not the folder; and `lsopen` takes no filter that works, so
+   Margin cannot be shielded from `open` here (the desktop app asks before it takes a folder from a second launch, desktop/argv-folder.js).
 
 A folder name is only ever pasted after `sbpl_quote` has accepted it. A name that could end the string or open a rule is refused
 with `ProfileError`: it is never escaped, because an escape that is wrong once is a hole in a fence.
@@ -26,6 +31,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from .fence_scope import FenceScope
+from .local_access import OwnMac
 
 
 class ProfileError(ValueError):
@@ -96,6 +102,33 @@ def _own_chat_rules(scope: FenceScope) -> list[str]:
     return [f"(allow file-read* {item})", f'(deny file-read* (require-all {item} (regex #"/{_ci('job.json')}$")))']
 
 
+def _port(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 < value < 65536:
+        raise ProfileError("A Margin port must be a whole number from 1 to 65535.")
+    return value
+
+
+def network_rules(own_mac: OwnMac, margin_ports: Iterable[object]) -> list[str]:
+    """The last rules of the profile (also used for llama-server's, llama_profile.py): each block is refused unless its switch is on, then Margin's own ports and socket are refused LAST.
+    The order is the point: SBPL takes the last match, so every carve-out deny sits after the allow it carves out of."""
+    out = [
+        "(deny network-outbound (remote unix-socket))",  # docker, tmux, ssh-agent: a local socket is a way round every file rule
+        '(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))',  # name lookups
+    ]
+    if own_mac.shell_sockets:
+        out.append("(allow network-outbound (remote unix-socket))")
+    if not own_mac.shell_local:
+        out.append('(deny network-outbound (remote ip "localhost:*"))')  # 127.x, ::1 and this Mac's own addresses
+    if not own_mac.shell_apple_events:
+        out.append("(deny appleevent-send)")
+    if not own_mac.shell_launch:
+        out += ["(deny lsopen)", '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd"))']
+    # never lifted (D3): Margin's own TCP ports, on any address (a switch only reaches OTHER servers), and the single-instance socket of the desktop app
+    out += [f'(deny network-outbound (remote ip "*:{_port(p)}"))' for p in dict.fromkeys(margin_ports)]
+    out.append(f'(deny network-outbound (remote unix-socket (path-regex #".*/{_ci("SingletonSocket")}$")))')
+    return out
+
+
 def profile_for(scope: FenceScope, scratch: Path) -> str:
     """The profile for one command: writes only into `scope.writable` and `scratch`, no reads or writes in the data folder (but this chat's own private folders may be read), no local network, no Apple Events, no app launching. Same input, same text."""
     for folder in (*scope.writable, scratch):
@@ -120,12 +153,5 @@ def profile_for(scope: FenceScope, scratch: Path) -> str:
     out += job_state
     out += _own_chat_rules(scope)
     out += [f"(deny file-write* {item})" for item in extra]
-    out += [
-        "(deny network-outbound (remote unix-socket))",  # docker, tmux, ssh-agent: a local socket is a way round every file rule
-        '(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))',  # name lookups
-        '(deny network-outbound (remote ip "localhost:*"))',
-        "(deny appleevent-send)",
-        "(deny lsopen)",
-        '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd"))',
-    ]
+    out += network_rules(scope.own_mac, scope.margin_ports)
     return "\n".join(out) + "\n"

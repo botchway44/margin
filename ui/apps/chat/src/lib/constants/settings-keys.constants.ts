@@ -54,6 +54,13 @@ export const SETTINGS_KEYS = {
 	MENTION_SEARCH_MAX_DEPTH: 'mentionSearchMaxDepth',
 	MIN_P: 'min_p',
 	NOTEBOOK_TOOLS: 'notebookTools',
+	OWN_MAC_BROWSER_LOCAL: 'ownMacBrowserLocal',
+	OWN_MAC_NOTE_SEEN: 'ownMacNoteSeen',
+	OWN_MAC_SHELL_APPLE_EVENTS: 'ownMacShellAppleEvents',
+	OWN_MAC_SHELL_LAUNCH: 'ownMacShellLaunch',
+	OWN_MAC_SHELL_LOCAL: 'ownMacShellLocal',
+	OWN_MAC_SHELL_LONG_RUNS: 'ownMacShellLongRuns',
+	OWN_MAC_SHELL_SOCKETS: 'ownMacShellSockets',
 	// Display
 	PASTE_LONG_TEXT_TO_FILE_LEN: 'pasteLongTextToFileLen',
 	PDF_AS_IMAGE: 'pdfAsImage',

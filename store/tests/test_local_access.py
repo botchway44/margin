@@ -1,0 +1,146 @@
+"""C-422 Slice 1: the six "This is my own Mac" switches, how a value is read (D2), the mirror (D8) and the settings route that rewrites it."""
+
+from __future__ import annotations
+
+import json
+import os
+import stat
+from pathlib import Path
+
+import pytest
+
+from chatstore import local_access
+from chatstore.local_access import KEYS, LocalAccess, OwnMac, own_mac_from
+from chatstore.prefs import Prefs
+from chatstore.prefs_routes import change
+
+ALL_ON = OwnMac(True, True, True, True, True, True)
+ALL_OFF = OwnMac()
+
+
+def stored(config: object) -> dict[str, str]:
+    return {local_access.CONFIG_KEY: json.dumps(config)}
+
+
+def test_the_default_is_pinned_and_is_on_for_this_build() -> None:
+    """The owner is the only user of this build (D2). Flipping this constant is a decision: this test is what makes it a visible one."""
+    assert local_access.OWN_MAC_DEFAULT is True
+
+
+def test_keys_match_the_fields_in_order() -> None:
+    assert KEYS == ("ownMacBrowserLocal", "ownMacShellLocal", "ownMacShellSockets", "ownMacShellLaunch", "ownMacShellAppleEvents", "ownMacShellLongRuns")
+    assert len(KEYS) == len(ALL_ON.as_json())
+
+
+def test_a_missing_key_or_no_config_means_the_default() -> None:
+    assert own_mac_from({}) == ALL_ON
+    assert own_mac_from(stored({})) == ALL_ON
+    assert own_mac_from(stored({"theme": "dark"})) == ALL_ON
+
+
+def test_a_missing_key_follows_the_constant(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(local_access, "OWN_MAC_DEFAULT", False)
+    assert own_mac_from({}) == ALL_OFF
+    assert own_mac_from(stored({"ownMacShellLocal": True})) == OwnMac(shell_local=True)
+
+
+def test_a_boolean_is_the_answer_and_wins_over_the_default() -> None:
+    assert own_mac_from(stored({key: False for key in KEYS})) == ALL_OFF
+    assert own_mac_from(stored({"ownMacShellSockets": False})) == OwnMac(True, True, False, True, True, True)
+    assert own_mac_from(stored({key: True for key in KEYS})) == ALL_ON
+
+
+@pytest.mark.parametrize("value", ["true", "false", "1", 1, 0, None, [], {}, "", "yes"])
+def test_a_present_value_that_is_not_a_boolean_is_off(value: object) -> None:
+    """Fail closed (D2): only a missing key takes the default. A mutation that treats a non-boolean as ON fails here."""
+    got = own_mac_from(stored({"ownMacShellLocal": value}))
+    assert got.shell_local is False
+    assert got.browser_local is True  # the others are untouched
+
+
+@pytest.mark.parametrize("raw", ["{not json", "[1, 2]", '"text"', "null", "123"])
+def test_a_config_that_is_not_an_object_closes_everything(raw: str) -> None:
+    assert own_mac_from({local_access.CONFIG_KEY: raw}) == ALL_OFF
+
+
+def test_limits_follow_the_long_runs_switch_only() -> None:
+    assert OwnMac().limits().max_timeout == 600
+    assert OwnMac(shell_long_runs=True).limits().max_timeout == 3600
+    assert OwnMac(shell_local=True, shell_launch=True).limits() == OwnMac().limits()
+
+
+def test_shell_outside_sandbox_is_sockets_launch_or_apple_events() -> None:
+    assert not OwnMac(shell_local=True, shell_long_runs=True, browser_local=True).shell_outside_sandbox
+    for one in ("shell_sockets", "shell_launch", "shell_apple_events"):
+        assert OwnMac(**{one: True}).shell_outside_sandbox
+
+
+def test_ports_are_the_fixed_ones_plus_phoenix_plus_the_desktops_live_ones(tmp_path: Path) -> None:
+    access = LocalAccess(None, tmp_path, (8123, 8124, 9001, 0))
+    assert access.ports() == (6026, 8123, 8124, 9001)
+    (tmp_path / "local-access").mkdir()
+    (tmp_path / "local-access" / "desktop-ports.json").write_text(json.dumps({"proxy": 51234, "oauth": 51999}))
+    assert access.ports() == (6026, 8123, 8124, 9001, 51234, 51999)
+
+
+@pytest.mark.parametrize("junk", ["{broken", "[1]", json.dumps({"proxy": "x", "oauth": True, "other": 70000, "neg": -1})])
+def test_a_broken_desktop_ports_file_adds_nothing(tmp_path: Path, junk: str) -> None:
+    (tmp_path / "local-access").mkdir()
+    (tmp_path / "local-access" / "desktop-ports.json").write_text(junk)
+    assert LocalAccess(None, tmp_path, (8124,)).ports() == (6026, 8124)
+
+
+def test_without_a_settings_file_every_switch_is_off(tmp_path: Path) -> None:
+    assert LocalAccess(None, tmp_path).own_mac() == ALL_OFF
+
+
+def test_the_mirror_is_written_private_and_whole(tmp_path: Path) -> None:
+    prefs = Prefs(tmp_path / "prefs.json")
+    access = LocalAccess(prefs.all, tmp_path, (8124,))
+    access.write_mirror()
+    state = tmp_path / "local-access" / "state.json"
+    assert json.loads(state.read_text()) == {"switches": ALL_ON.as_json(), "ports": [6026, 8124]}
+    assert stat.S_IMODE(state.stat().st_mode) == 0o600
+    assert stat.S_IMODE(state.parent.stat().st_mode) == 0o700
+    assert sorted(os.listdir(state.parent)) == ["state.json"]  # the temporary file is gone: an atomic rename
+
+
+def test_saving_the_config_rewrites_the_mirror_and_a_flip_is_seen_at_once(tmp_path: Path) -> None:
+    prefs = Prefs(tmp_path / "prefs.json")
+    access = LocalAccess(prefs.all, tmp_path, (8124,))
+    access.write_mirror()
+    status, _ = change(prefs, lambda: json.dumps({"key": local_access.CONFIG_KEY, "value": json.dumps({"ownMacShellLocal": False})}).encode(), False, access.write_mirror)
+    assert status == 200
+    assert access.own_mac().shell_local is False  # read on the next call: no restart
+    assert json.loads((tmp_path / "local-access" / "state.json").read_text())["switches"]["shell_local"] is False
+
+
+def test_importing_settings_also_rewrites_the_mirror(tmp_path: Path) -> None:
+    prefs = Prefs(tmp_path / "prefs.json")
+    access = LocalAccess(prefs.all, tmp_path)
+    items = {local_access.CONFIG_KEY: json.dumps({key: False for key in KEYS})}
+    status, _ = change(prefs, lambda: json.dumps({"items": items}).encode(), True, access.write_mirror)
+    assert status == 200
+    assert json.loads((tmp_path / "local-access" / "state.json").read_text())["switches"] == ALL_OFF.as_json()
+
+
+def test_a_refused_save_does_not_touch_the_mirror(tmp_path: Path) -> None:
+    prefs = Prefs(tmp_path / "prefs.json")
+    calls: list[int] = []
+    status, _ = change(prefs, lambda: b'{"key": "bad key!", "value": "x"}', False, lambda: calls.append(1))
+    assert status == 400 and calls == []
+
+
+def test_the_mirror_is_not_rewritten_when_nothing_changed(tmp_path: Path) -> None:
+    access = LocalAccess(Prefs(tmp_path / "prefs.json").all, tmp_path)
+    access.write_mirror()
+    state = tmp_path / "local-access" / "state.json"
+    before = state.stat().st_ino
+    access.write_mirror()
+    assert state.stat().st_ino == before
+
+
+def test_an_unwritable_mirror_folder_never_raises(tmp_path: Path) -> None:
+    blocker = tmp_path / "blocked"
+    blocker.write_text("a file where the folder should be")
+    LocalAccess(None, blocker).write_mirror()  # no exception

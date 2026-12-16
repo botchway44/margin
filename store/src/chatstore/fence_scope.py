@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .folderguard import contained
+from .local_access import OFF, OwnMac
 
 WORK = "work"
 DATA_ALIASES = (".margin", ".llama-ui-lab")  # the names the data folder answers to, beside the home folder
@@ -34,6 +35,8 @@ class FenceScope:
     data_names: tuple[Path, ...]  # the data folder and every alias (~/.margin, ~/.llama-ui-lab), real and as written
     deny_write_extra: tuple[Path, ...]  # Margin's code folder, the llama.cpp binary folder (belt and braces under the allowlist)
     own_chat: Path | None = None  # this chat's own folder (real path, inside the data folder): readable whatever the job-state denies say, `job.json` excepted (C-265)
+    own_mac: OwnMac = OFF  # "This is my own Mac" (C-422): which network, socket, launch and Apple Event blocks are lifted, and which limits apply. Closed unless the caller says otherwise
+    margin_ports: tuple[int, ...] = ()  # Margin's own TCP ports: refused on every local address whatever `own_mac` says (D3)
 
 
 def _disk_spelling(path: Path) -> Path:
@@ -195,6 +198,8 @@ def fence_scope(
     once: list[Path],
     readable_private: list[Path],
     code_dirs: list[Path],
+    own_mac: OwnMac = OFF,
+    margin_ports: tuple[int, ...] = (),
 ) -> FenceScope:
     """The scope for one command: `writable` is the opened folder (if safe), the chat's `work/`, each safe `always` folder and each safe `once` folder."""
     if not isinstance(chat_dir, Path) or not _clean(chat_dir):
@@ -221,4 +226,6 @@ def fence_scope(
         data_names=_data_names(data_dir, home),
         deny_write_extra=tuple(dict.fromkeys(_real(d) for d in code_dirs if _clean(d))),
         own_chat=_own_chat(chat_dir, data_dir),
+        own_mac=own_mac,
+        margin_ports=margin_ports,
     )

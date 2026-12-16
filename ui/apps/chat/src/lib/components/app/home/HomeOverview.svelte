@@ -15,6 +15,7 @@
 	import HomeRow from './HomeRow.svelte';
 	import HomeSystemsRow from './HomeSystemsRow.svelte';
 	import ModelSwitchNotice from './ModelSwitchNotice.svelte';
+	import OwnMacHomeNote from './OwnMacHomeNote.svelte';
 	import HomeTopics from './HomeTopics.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import ModelSetupNotice from '#lib/components/app/misc/ModelSetupNotice.svelte';
@@ -216,6 +217,9 @@ import { type HomeOpenContext, openTopic as openTopicOf, openUpdate as openUpdat
 
 	<!-- a model Margin picked by itself (nobody chose it): said once, with a way to Models -->
 	<FoundModelNotice />
+
+	<!-- "This is my own Mac" is on by default: said once after the upgrade, with a way to Settings > Tools -->
+	<OwnMacHomeNote />
 
 	<HomeBrief failed={gate.view === 'error'} {loaded} needs={snap?.needs?.total ?? 0} {notice} onapprove={approveCatchup} onopenrun={openCatchupRun} onrefresh={checkNow} {pill} todos={forYou.length} topics={topics.length} />
 

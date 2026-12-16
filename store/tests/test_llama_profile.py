@@ -243,7 +243,7 @@ def test_repeated_folders_are_listed_once() -> None:
 def test_main_prints_the_profile(capsys: pytest.CaptureFixture[str]) -> None:
     code = main(["--print", "--data-dir", str(DATA), "--alias", str(ALIAS), "--code-dir", str(CODE), "--code-dir", str(BIN), "--home", str(HOME)])
     assert code == 0
-    assert capsys.readouterr().out == profile()
+    assert capsys.readouterr().out == llama_profile(data_dir=DATA, aliases=[ALIAS], code_dirs=[CODE, BIN], home=HOME, margin_ports=[6026, 8123, 8124])  # main always adds Margin's fixed ports (C-422)
 
 
 def test_main_prints_nothing_and_fails_on_an_odd_path(capsys: pytest.CaptureFixture[str]) -> None:
