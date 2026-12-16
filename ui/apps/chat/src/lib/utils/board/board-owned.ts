@@ -67,6 +67,27 @@ export function hydrateOwned(chat: string, fileText: string | null): void {
 }
 
 /**
+ * Drops from the record every id that is not drawn (absent or deleted) in `elements`: the model removed it, or the person deleted it. An id that is reused later
+ * (an imported drawing) is then the person's. Called after every removal the tools make and on every change observed on the open board.
+ */
+export function pruneOwned(chat: string, elements: readonly JsonObject[]): void {
+	const have = mine.get(chat);
+
+	if (!have || have.size === 0) return;
+
+	const live = liveIds({ elements: [...elements] });
+
+	for (const id of [...have]) if (!live.has(id)) have.delete(id);
+}
+
+/** `pruneOwned` for a scene's JSON text (the open board's `elementsText()`); an unreadable text changes nothing. */
+export function pruneOwnedText(chat: string, elementsText: string): void {
+	const list = parseJson(elementsText);
+
+	if (Array.isArray(list)) pruneOwned(chat, list.filter(isObject));
+}
+
+/**
  * The file's own keys with the record set from memory. Whatever `modelIds` the object came with is thrown away first: the record is never taken from a scene, a template
  * or a drawing, only from this module's memory, and only for ids that are drawn in the file.
  */

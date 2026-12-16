@@ -57,6 +57,7 @@ The board is a built-in source, `board`, in the existing store (`store/src/chats
 | Add, move, relabel, note | `board_edit` | Always allow | Feedback is the point. A card on every note would kill an interview. On the open board each call is one undo step; changes to the person's own shapes ask at board_remove's level. |
 | Delete or clear | `board_remove` | Needs approval | It removes the person's own work. Undo exists, but they may not notice. |
 
+- `board_show` is Always allow but selects the Board tab only once per assistant run per chat (a repeat answers "The board is open; I did not switch your view."); a saved-file write that timed out is read back before the model is told it failed.
 - Approval card: "Remove 3 shapes from this chat's board: "Cache", "Queue", 1 arrow?" with the buttons Allow and Don't allow. For a clear: "Clear the whole board (24 shapes)?". The names on the card are the person's own words. They are quoted, cut to 40 characters and cleaned like other names.
 - "Allow everything": the board declares the switch (`can_everything`, as the signed-in browser does). While it is on, every group that is not Blocked runs without asking. While it is off, each group follows its own level.
 - **Blocked always wins.** A Blocked tool is not offered to the model, and a call to it is refused. The level is read fresh at each call (`connectorPermissions.check`).

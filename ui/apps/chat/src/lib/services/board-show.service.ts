@@ -13,6 +13,9 @@ import { tick } from 'svelte';
 
 /** how much longer to look for the board after the line was free (a tab that mounted late) */
 const LATE_MS = 2000;
+/** the chats whose Board tab this assistant run already selected: once per run, so a model that keeps calling board_show cannot keep pulling the person off another tab */
+const shownThisRun = new WeakMap<AbortSignal, Set<string>>();
+export const NOT_SWITCHED = 'The board is open; I did not switch your view.';
 const ok = (content: string): ToolExecutionResult => ({ content, isError: false });
 const fail = (content: string): ToolExecutionResult => ({ content, isError: true });
 
@@ -33,6 +36,15 @@ export async function showBoard(
 		);
 
 	const already = liveBoard(chat) !== undefined;
+	const seen = signal ? (shownThisRun.get(signal) ?? new Set<string>()) : undefined;
+
+	// a second call in the same run only reports: the person's own tab choice stays (the board tools still work on the live board, or on the saved file)
+	if (signal && seen?.has(chat)) return ok(NOT_SWITCHED);
+
+	if (signal && seen) {
+		seen.add(chat);
+		shownThisRun.set(signal, seen);
+	}
 
 	sidePanel.openBoard();
 	markBoard(chat);
