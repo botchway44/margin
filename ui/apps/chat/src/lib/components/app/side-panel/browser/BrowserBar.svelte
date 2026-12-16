@@ -66,9 +66,10 @@
 	 * The arrow button has two plain looks (owner, 2026-12-16: "we dont even know the difference between when the button is clicked to activate and when its not"):
 	 * OFF is a plain icon button like its neighbours (no fill, muted arrow); ON is the toolbar's own dark fill with the blue arrow and a blue ring, in light and dark themes alike. The state is `aria-pressed` (and `data-state`).
 	 */
-	const ASK = 'inline-flex shrink-0 items-center justify-center rounded-lg border outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 size-8 max-lg:size-11';
-	const ASK_REST = 'border-transparent text-muted-foreground hover:bg-muted hover:text-foreground';
-	const ASK_ON = 'border-sky-400 bg-(--ask-pill-bg) text-sky-400 ring-2 ring-sky-400/40';
+	const ASK = 'inline-flex shrink-0 items-center justify-center rounded-lg border outline-none disabled:pointer-events-none disabled:opacity-40 size-8 max-lg:size-11';
+	const ASK_REST = 'border-transparent text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring';
+	/** ON keeps its blue ring while it has the keyboard: the focus ring takes the same colour and moves out by an offset, so the lit square and the focus are both seen */
+	const ASK_ON = 'border-sky-400 bg-(--ask-pill-bg) text-sky-400 ring-2 ring-sky-400/40 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 </script>
 
 <div class="flex items-center gap-1 px-2 {layout.compact ? 'h-13 py-1' : 'h-9 py-0.5'}" data-testid="live-nav-row">

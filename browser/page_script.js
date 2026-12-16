@@ -26,6 +26,8 @@ function (action, arg) {
 	var MAX_ELEMENTS = 80;
 	var MAX_TEXT = 6000;
 	var PASSWORD_PLACEHOLDER = '[password field, value not read]';
+	var SECRET_WORDS = /passw(or)?d|passcode|pwd|passwort|kennwort|mot ?de ?passe|motdepasse|contrase[nñ]a|senha|wachtwoord|пароль|secret|token|api[-_ ]?key|apikey|cvv|cvc/i;
+	var SECRET_WHOLE = /(^|[^a-z0-9])(pin|otp|pass)($|[^a-z0-9])/i;
 	var CLICKABLE =
 		'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=tab],[role=checkbox],[role=menuitem],[role=option],[onclick],[contenteditable=""],[contenteditable=true]';
 
@@ -85,7 +87,7 @@ function (action, arg) {
 
 		if (tag === 'a' && el.href) out += ' -> ' + clip(el.href, 120);
 		if (tag === 'input' || tag === 'textarea' || tag === 'select') {
-			if (looksLikePassword(el)) out += el.value ? ' (filled)' : ' (empty)';
+			if (isSecretField(el)) out += el.value ? ' (filled)' : ' (empty)';
 			else if (el.type === 'checkbox' || el.type === 'radio') out += el.checked ? ' (checked)' : ' (unchecked)';
 			else if (el.value) out += ' value="' + clip(el.value, 60) + '"';
 		}
@@ -125,11 +127,20 @@ function (action, arg) {
 		});
 	}
 
-	// A "password field" (docs/SECURITY.md): an input of type password, or one that says it is for a password (the "show password" eye flips the type to text, so the type
-	// alone is not enough): autocomplete current-password, new-password or one-time-code, or a name, id, label or placeholder that says so. Only its VALUE is ever
-	// withheld (PASSWORD_PLACEHOLDER); the page, its words and its picture are the person's to ask about. Checked at the moment of reading, so a type or name a script
-	// changes later still counts. This script runs in an ISOLATED world for the ask routes (ask.js createAskScript), so the page cannot change the functions it uses.
-	function looksLikePassword(el) {
+	// A "secret field" (docs/SECURITY.md), ONE rule for every route (the selection, a mark, a point mark, the agent's snapshot and its `value` action): an input of type
+	// password, or one that says it is for a secret (the "show password" eye flips the type to text, so the type alone is not enough): autocomplete current-password,
+	// new-password, one-time-code or a card number, expiry or code; or a name, id, aria-label, placeholder or label that says so, in English or one of the listed languages
+	// (password, passcode, pwd, passwort, kennwort, mot de passe, contraseña, senha, wachtwoord, пароль; pin, otp, secret, token, api key, cvv, cvc; `pass` as a whole word,
+	// also in camelCase: userPass, passWord is read as "pass word"). Only its VALUE is ever withheld (PASSWORD_PLACEHOLDER); the page, its words and its picture are the person's
+	// to ask about. Checked at the moment of reading, so a type or name a script changes later still counts. A name in a language that is not listed is NOT recognised.
+	// This script runs in an ISOLATED world for the ask routes (ask.js createAskScript), so the page cannot change the functions it uses.
+
+	function spaced(text) {
+		// camelCase and digits apart: userPass -> "user Pass", passWord -> "pass Word" (then "pass" is a whole word and "password" is rejoined by the word list below)
+		return String(text || '').replace(/([a-z])([A-Z])/g, '$1 $2');
+	}
+
+	function isSecretField(el) {
 		var type = String(el.type || el.getAttribute('type') || '').toLowerCase();
 
 		if (type === 'password') return true;
@@ -149,11 +160,43 @@ function (action, arg) {
 		}
 
 		var hints = [el.name, el.id, el.getAttribute('aria-label'), el.getAttribute('placeholder'), labelText].join(' ');
+		var apart = spaced(hints);
 
-		if (/passw(or)?d|passcode|pwd|cvv|cvc/i.test(hints)) return true;
+		if (SECRET_WORDS.test(hints) || SECRET_WORDS.test(apart.replace(/[\s_-]+/g, ''))) return true;
 
-		// a bare "pass" as a whole word of the name or id (user-pass, pass_confirm), never inside another word (passenger, compass)
-		return /(^|[-_])pass($|[-_])/i.test(String(el.name || '')) || /(^|[-_])pass($|[-_])/i.test(String(el.id || ''));
+		// a bare "pass", "pin" or "otp" as a whole word of any hint (user-pass, pass_confirm, userPass, "your PIN"), never inside another word (passenger, compass, spinner)
+		return SECRET_WHOLE.test(apart);
+	}
+
+	/** Text a page makes look like a secret without a field: a contenteditable box, or anything drawn as dots with -webkit-text-security. Its words are never read. */
+	function fakeSecret(el) {
+		if (!el || el.nodeType !== 1) return false;
+
+		try {
+			if (el.isContentEditable === true) return true;
+			var ts = getComputedStyle(el).webkitTextSecurity;
+
+			return typeof ts === 'string' && ts !== '' && ts !== 'none';
+		} catch (e) {
+			return false;
+		}
+	}
+
+	/** The words of an element without any field's or fake secret's text in it (innerText would carry a contenteditable box's words). */
+	function safeText(el) {
+		var kids = typeof el.querySelectorAll === 'function' ? el.querySelectorAll('*') : [];
+		var risky = fakeSecret(el);
+
+		for (var i = 0; i < kids.length && i < 400 && !risky; i++) if (fakeSecret(kids[i]) || /^(TEXTAREA|INPUT|SELECT)$/.test(kids[i].tagName)) risky = true;
+
+		if (!risky) return String(el.innerText || '');
+
+		var out = '';
+		var all = [el].concat(Array.prototype.slice.call(kids, 0, 400));
+
+		for (var j = 0; j < all.length; j++) if (!fakeSecret(all[j]) && !/^(TEXTAREA|INPUT|SELECT)$/.test(all[j].tagName) && !(all[j].closest && all[j].closest('textarea,input,select,[contenteditable]:not([contenteditable=false])'))) out += ' ' + ownText(all[j]);
+
+		return out;
 	}
 
 	function isField(el) {
@@ -186,8 +229,20 @@ function (action, arg) {
 	function selectedWords(max) {
 		var held = focused();
 		var sel = String(window.getSelection ? window.getSelection().toString() : '');
+		var anchor = null;
 
-		if (isField(held) && looksLikePassword(held)) {
+		try {
+			var an = window.getSelection().anchorNode;
+
+			anchor = an && (an.nodeType === 1 ? an : an.parentElement);
+		} catch (e) {
+			/* no selection object */
+		}
+
+		// a contenteditable box or text drawn as dots is a password box in disguise: its words are never read
+		if (fakeSecret(held) || fakeSecret(anchor)) return sel.trim() ? PASSWORD_PLACEHOLDER : '';
+
+		if (isField(held) && isSecretField(held)) {
 			var inField = false;
 
 			try {
@@ -239,6 +294,7 @@ function (action, arg) {
 		function meaningful(el) {
 			for (var up = 0; el && up < 4; up++, el = el.parentElement) {
 				if (el === document.body || el === document.documentElement) return null;
+				if (fakeSecret(el) || /^(TEXTAREA|INPUT|SELECT|OPTION)$/.test(el.tagName)) return null;
 				var r = el.getBoundingClientRect();
 				if (r.width * r.height > window.innerWidth * window.innerHeight * 0.6) return null;
 				if (ownText(el) || (!el.children || el.children.length === 0) && String(el.innerText || '').trim()) return el;
@@ -273,6 +329,8 @@ function (action, arg) {
 			var dx = pageMode ? window.scrollX : 0;
 
 			for (var i = 0; i < nodes.length; i++) {
+				if (/^(TEXTAREA|INPUT|SELECT|OPTION)$/.test(nodes[i].tagName) || fakeSecret(nodes[i]) || (nodes[i].closest && nodes[i].closest('textarea,input,select'))) continue; // never a field's text, never a fake secret's
+
 				var text = ownText(nodes[i]);
 
 				if (!text || !visible(nodes[i])) continue;
@@ -299,7 +357,7 @@ function (action, arg) {
 					var py = Number(m.y) || 0;
 
 					var hit = pageMode ? elementAtPagePoint(px, py) : document.elementFromPoint(px, py);
-					var secret = isField(hit) && looksLikePassword(hit);
+					var secret = isField(hit) && isSecretField(hit);
 					var found1 = secret ? null : meaningful(hit);
 
 					if (secret) {
@@ -310,7 +368,7 @@ function (action, arg) {
 
 						entry.tag = found1.tagName.toLowerCase();
 						entry.href = link ? clip(link.href, 200) : '';
-						entry.text = clip(found1.innerText, MAX_WORDS);
+						entry.text = clip(safeText(found1), MAX_WORDS);
 					}
 				}
 				results.push(entry);
@@ -428,7 +486,7 @@ function (action, arg) {
 
 		return JSON.stringify(true);
 	}
-	if (action === 'value') return JSON.stringify(isField(el) && looksLikePassword(el) ? PASSWORD_PLACEHOLDER : el.value !== undefined ? el.value : el.innerText);
+	if (action === 'value') return JSON.stringify(isField(el) && isSecretField(el) ? PASSWORD_PLACEHOLDER : el.value !== undefined ? el.value : el.innerText);
 
 	return JSON.stringify(null);
 }

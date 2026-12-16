@@ -1,7 +1,7 @@
 /**
  * Pick sections on the live page (docs/plans/pick-on-live-page.md), the panel's side of it: the layer goes on the page, events come back one at a
  * time from the desktop app, and a pick waits for its comment in Margin's own box (the overlay above the page, desktop/browser/overlays.js: a key typed in a page is seen by the page's own listeners). It never sends
- * anything to the model. The live browser owns one of these; it says what to do with the lines (`say`, `lock`) and when pick mode ended by itself (`ended`).
+ * anything to the model. The live browser owns one of these; it says what to do with the lines (`say`) and when pick mode ended by itself (`ended`).
  */
 import { currentAskKey } from '#lib/services/ask.service.ts';
 import { commitPick } from '#lib/services/ask-pick.service.ts';

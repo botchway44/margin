@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
-	 * The live page frozen into a picture, inside the panel (docs/plans/select-and-ask.md 3.8): the desktop app took the picture (and refused on a page with a
-	 * password box) and hid the live view in place, so this covers exactly the area the page had. The person picks an area, draws, or asks about the whole page
+	 * The live page frozen into a picture, inside the panel (docs/plans/select-and-ask.md 3.8): the desktop app took the picture (a page with a password box is
+	 * pictured like any other; docs/SECURITY.md) and hid the live view in place, so this covers exactly the area the page had. The person picks an area, draws, or asks about the whole page
 	 * with the same tools as any picture (AskPictureView); the words under a box come from the page, asked at that moment. **Done**, Escape or leaving the tab
 	 * lets the live page come back, never reloaded. Markers show only while it is frozen: a native view cannot be drawn over.
 	 */

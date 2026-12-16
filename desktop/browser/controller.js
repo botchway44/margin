@@ -523,7 +523,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		// the system's own right-click menu, with the page's own actions in it
 		wc.on('context-menu', async (_event, params) => {
 			if ((quietMenu.get(wc) ?? 0) > Date.now()) return; // the model's own right-click: the page's own menu runs, the system's does not pop up over the person's screen
-			const picked = params.selectionText && !hidden ? await ask.readSelection(wc, params.selectionText) : null; // ONE read for the Ask and the Pin items (a selection in a password field is replaced)
+			const picked = params.selectionText && !hidden ? await ask.readSelection(wc, params) : null; // ONE read for the Ask and the Pin items (a selection in a password field is replaced)
 			const asked = picked ? ask.menuWords(wc, params, picked) : null;
 
 			if (wc.isDestroyed()) return;

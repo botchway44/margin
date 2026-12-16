@@ -376,7 +376,7 @@ try {
 			// the arrow button on a password page opens the toolbar like anywhere else, and no notice appears
 			await panel.getByTestId('ask-browser').click();
 			await waitToolbar(page, true);
-			check('1440: the arrow button on a password page opens the toolbar, shows no lock line, and the page is still visible', (await toolbarUp(page)) && (await panel.getByTestId('ask-password-notice').count()) === 0 && (await inView(onLogin, 'return v.getVisible ? v.getVisible() : null;')) === true);
+			check('1440: the arrow button on a password page opens the toolbar, and the page is still visible', (await toolbarUp(page)) && (await inView(onLogin, 'return v.getVisible ? v.getVisible() : null;')) === true);
 			await closeAsk();
 			const direct = await page.evaluate((t) => window.desktop.browser.run('markupCapture', { tab: t }), loginTab);
 			await page.evaluate(() => window.desktop.browser.run('markupRelease'));

@@ -76,7 +76,9 @@ const BUBBLES = `<!doctype html><html lang="en"><head><meta charset="utf-8"><tit
 <h1 id="bh" style="margin:8px 0">What brings you here?</h1>
 <div id="brow" style="display:flex;justify-content:space-between;gap:12px;margin:24px 0"><span>Start</span><a id="blink" href="https://example.test/ghana">Ghana &amp; West Africa</a><span>Your properties. Your control.</span></div>
 <p id="bp" style="margin:24px 0">A longer paragraph that wraps over several lines because the live panel is narrow, with plenty of words in it to make three lines or more.</p>
-<div id="scroller" style="height:120px;overflow:auto;border:1px solid #ccc"><div style="height:60px"></div><p id="sp" style="margin:0">A paragraph inside a scrolled container.</p><div style="height:400px"></div></div></body></html>`;
+<div id="scroller" style="height:120px;overflow:auto;border:1px solid #ccc"><div style="height:60px"></div><p id="sp" style="margin:0">A paragraph inside a scrolled container.</p><div style="height:400px"></div></div>
+<div id="ttl" style="font:600 20px/28px sans-serif;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:16px 0">Cut by its own box a little</div>
+<div id="low" style="position:fixed;left:16px;bottom:112px;width:max-content"><p class="lw" style="margin:0">Same row</p><p class="lw" style="margin:0">Same row</p><p class="lw" style="margin:0">Same row</p><p class="lw" style="margin:0">Same row</p></div></body></html>`;
 const PAGES = { '/bubbles.html': BUBBLES, '/main.html': MAIN, '/css.html': HOSTILE_CSS, '/remover.html': REMOVER, '/frames.html': FRAMES, '/pw.html': PW, '/later.html': LATER, '/spa.html': SPA, '/big.html': BIG };
 
 const server = http.createServer((req, res) => {
@@ -398,6 +400,29 @@ try {
 
 		check(`${width}: after a scroll the link's number moved with it (${Math.round(sb?.cy ?? -1)} vs link ${Math.round((linkAfter.ft + linkAfter.fb) / 2)})`, Boolean(sb) && away(sb, linkAfter) <= 24);
 		await pageEval('window.scrollTo(0, 0); 1');
+
+		// ---- 10c. words cut off by their box, a pick scrolled out of an inner scroller, and four bubbles stacked near the bottom: each stays beside what can be SEEN, inside the window
+		const commitPick = async (sel, text) => { await pageEval('window.scrollTo(0, 0); 1'); await clickOn(sel); await waitMode('pending'); await sleep(250); const pending = (await bubbleRects()).at(-1); await fillComment(text); await commentEnter(); await noComment(); await sleep(250); return pending; };
+		await pageEval('(() => { const e = document.getElementById("ttl"); const rg = document.createRange(); rg.selectNodeContents(e); e.style.width = Math.floor(rg.getBoundingClientRect().width * 0.94) + "px"; return 1; })()'); // 6% of the words are cut (more than 10% and the engine will not read it at all: only what is on screen can be picked)
+		const ttlBox = await pageEval('(() => { const r = document.getElementById("ttl").getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; })()');
+		const ttlBubble = await commitPick('#ttl', 'cut');
+
+		check(`${width}: a one-line title cut by its box: its bubble starts right after the part you can see (${Math.round(ttlBubble.l)}, the cut is at ${Math.round(ttlBox.r)}), not after the end of the hidden text`, ttlBubble.l >= ttlBox.r && ttlBubble.l <= ttlBox.r + 8, JSON.stringify({ ttlBubble, ttlBox }));
+		await commitPick('#sp', 'inner');
+		const withInner = (await bubbleRects()).length;
+
+		await pageEval('document.getElementById("scroller").scrollTop = 300; 1');
+		await sleep(500);
+		const withoutInner = (await bubbleRects()).length;
+
+		check(`${width}: a pick scrolled out of an inner scroller loses its bubble (${withInner} -> ${withoutInner}), and gets it back when scrolled in`, withoutInner === withInner - 1 && (await (async () => { await pageEval('document.getElementById("scroller").scrollTop = 0; 1'); await sleep(500); return (await bubbleRects()).length === withInner; })()));
+
+		for (const n of [1, 2, 3, 4]) await commitPick(`#low p:nth-child(${n})`, `row${n}`);
+		const vh = await pageEval('innerHeight');
+		const stacked = (await bubbleRects()).filter((b) => b.cy > vh - 280 && b.cx < 150);
+		const apart = stacked.every((a, i) => stacked.every((b, j) => i === j || Math.abs(a.cy - b.cy) >= 28 || Math.abs(a.cx - b.cx) >= 28));
+
+		check(`${width}: four picks on four rows low in the window (above the toolbar) get four bubbles inside the window that do not sit on each other (${stacked.map((b) => `${Math.round(b.cx)}/${Math.round(b.cy)}`).join(' ')} of ${vh})`, stacked.length === 4 && stacked.every((b) => b.cy >= 14 && b.cy <= vh - 14) && apart, JSON.stringify(stacked));
 		await stopPicking();
 		await goTo('/main.html');
 
@@ -521,7 +546,7 @@ try {
 		await goTo('/pw.html');
 		await openAsk('pick');
 		await waitPicking(true);
-		check('1440: a password page gets the layer and the toolbar, and no lock line', (await hostCount()) === 1 && (await toolbarUp(page)) && (await panel.getByTestId('ask-password-notice').count()) === 0);
+		check('1440: a password page gets the layer and the toolbar, and pick mode is on', (await hostCount()) === 1 && (await toolbarUp(page)) && Boolean((await pickState(page)).picking));
 		await pageEval('(() => { const i = document.querySelector("input"); i.value = "hunter2-SECRET-VALUE"; return 1; })()');
 		const pwCards = await cards().count();
 		await clickOn('#one');
@@ -540,7 +565,7 @@ try {
 		await waitMode('pending');
 		await commentEnter();
 		await waitCards(nowCards + 1);
-		check('1440: a password box that appeared mid-pick changes nothing: the pick still makes a card and pick mode stays on', (await cards().count()) === nowCards + 1 && (await hostCount()) === 1 && (await panel.getByTestId('ask-password-notice').count()) === 0);
+		check('1440: a password box that appeared mid-pick changes nothing: the pick still makes a card and pick mode stays on', (await cards().count()) === nowCards + 1 && (await hostCount()) === 1 && Boolean((await pickState(page)).picking));
 		await stopPicking();
 
 		// ---- 15. a page that removes the layer: it comes back, and after 3 removals in 10 s pick mode ends with a sentence

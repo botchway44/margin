@@ -588,7 +588,6 @@ describe('Pick sections', () => {
 		await pick();
 		await until(() => toolbarOn());
 
-		expect(byId('ask-password-notice')).toBeNull();
 		expect(byId('ask-browser')!.getAttribute('aria-pressed')).toBe('true');
 		expect(byId('ask-browser')!.getAttribute('data-state')).toBe('on');
 	});

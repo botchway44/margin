@@ -95,19 +95,25 @@ function createAsk({ active, capture = null, timing = null, pick: runPick = null
 	}
 
 	/**
-	 * The browser's own copy of the selection (`params.selectionText`) for a right-click, or null when there is none or the page did not answer. When the keyboard is in a
-	 * password field the page says so (`masked`) and PASSWORD_WORDS stands in: the browser's copy of such a selection is never passed on. ONE answer serves the Ask and
-	 * the Pin items.
+	 * The browser's own copy of the selection (`params.selectionText`) for a right-click, or null when there is none, it is in a frame, or the page did not answer. It is
+	 * replaced by PASSWORD_WORDS when EITHER the browser says the right-click is in a password field (`params.formControlType` / `params.inputFieldType`: they come from the
+	 * browser itself and hold for every frame) OR the page script says the keyboard is in one (`masked`: it also knows the fields a page named or flipped to text). Only the main
+	 * frame is read: a selection in a frame is the frame's words, which this app cannot look into (another origin) and a card would name the top page for. ONE answer serves the
+	 * Ask and the Pin items.
 	 */
-	async function readSelection(wc, selectionText) {
-		if (!selectionText) return null;
+	async function readSelection(wc, params) {
+		const selectionText = params && params.selectionText;
+
+		if (!selectionText || !params.frame || params.frame.parent) return null;
+
+		const inPassword = params.formControlType === 'input-password' || params.inputFieldType === 'password';
 
 		try {
 			const reply = await script(wc, 'selection');
 
 			if (!reply) return null;
 
-			return reply.masked === true ? PASSWORD_WORDS : selectionText;
+			return inPassword || reply.masked === true ? PASSWORD_WORDS : selectionText;
 		} catch {
 			return null;
 		}
