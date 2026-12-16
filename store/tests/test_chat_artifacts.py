@@ -2,6 +2,8 @@
 group); GET /api/artifacts/file?path=@chat/<id>/<rel> opens one under the same fence as the sandbox's. Real routes over throwaway folders."""
 
 import os
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -149,3 +151,45 @@ def test_the_project_group_reads_the_most_recent_chats_first(app: App, monkeypat
     app.store.put("conversations", [{"id": B, "name": "Zebra", "lastModified": 1_800_000_000_000, "workspaceId": ws}, {"id": C, "name": "Apple", "lastModified": 1_600_000_000_000, "workspaceId": ws}])
     group = app.get(f"/api/artifacts?chat={A}")[1]["project"]["files"]
     assert {f["chatName"] for f in group} == {"Zebra"}  # the cut keeps the newest chat, not the first by name
+
+
+@pytest.mark.parametrize("name", ["pins.jsonl", "Pins.jsonl", "PINS.jsonl", "pins.jsonl.tmp", "Pins.jsonl.tmp", "PINS.jsonl.tmp", "pins.older.jsonl", "PINS.OLDER.JSONL", "Rules.md", "NOTES.MD", "Progress.md", "chat.md", "NoteBook/index.md", "EPISODES/e.md"])
+def test_private_names_are_private_in_every_letter_case(app: App, name: str):
+    """A disk that ignores case (the Mac's) must not let `Pins.jsonl.tmp` reach `pins.jsonl.tmp`: nothing the app keeps is listed or opened."""
+    app.chat(A, "One")
+    put(app, A, name.lower(), "PRIVATE")
+    assert raw(app, f"@chat/{A}/{name}")[0] == 404
+    assert "PRIVATE" not in str(app.get(f"/api/artifacts?chat={A}")[1])
+
+
+def test_a_file_swapped_for_a_link_while_listing_never_shows_the_private_text(app: App):
+    """The listing decides on a file without following links and reads its preview later: a model swapping `work/sw.md` between a plain file and a link
+    to ../rules.md must never get the private text into a preview (the preview is read through the open file, never through a name that can change)."""
+    app.chat(A, "One")
+    put(app, A, "rules.md", "SECRET-rules private text")
+    plain = app.dirs.chat(A) / "work" / "sw.md"
+    stop = threading.Event()
+
+    def swap() -> None:
+        while not stop.is_set():
+            try:
+                plain.unlink(missing_ok=True)
+                plain.write_text("harmless")
+                plain.unlink()
+                os.symlink("../rules.md", plain)
+            except OSError:
+                pass
+
+    thread = threading.Thread(target=swap, daemon=True)
+    thread.start()
+    leaked = looked = 0
+    try:
+        deadline = time.time() + 3
+        while time.time() < deadline:
+            for row in app.get(f"/api/artifacts?chat={A}")[1]["files"]:
+                looked += row["name"] == "sw.md"
+                leaked += "SECRET" in row["preview"]
+    finally:
+        stop.set()
+        thread.join()
+    assert looked > 0 and leaked == 0

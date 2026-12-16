@@ -35,7 +35,7 @@ def _chat_folder(dirs: ChatDirs, conv: str) -> Path | None:
 
 def _top_ok(name: str) -> bool:
     """A top-level name in the chat folder that is a work file or folder: not one of the app's own names, not `work` (listed on its own), not a pin file."""
-    return _fold(name) not in _OWN and not name.startswith("pins.")
+    return _fold(name) not in _OWN and not _fold(name).startswith("pins.")
 
 
 def _walk(root: Path, top_ok: Callable[[str], bool]) -> list[tuple[str, int, float]]:

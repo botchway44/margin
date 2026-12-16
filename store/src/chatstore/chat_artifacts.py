@@ -18,8 +18,6 @@ cap) and read: nothing is checked on a path and read later.
 
 from __future__ import annotations
 
-import os
-import stat
 from pathlib import Path
 
 from . import artifacts
@@ -82,31 +80,6 @@ def project_rows(dirs: ChatDirs, chats: list[tuple[str, str]]) -> list[dict[str,
     return rows
 
 
-def _read(root: Path, parts: list[str]) -> bytes:
-    """The file's bytes, reached from the open folder one piece at a time without following a link; checked on the open file."""
-    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
-    opened: list[int] = [os.open(root, flags | os.O_DIRECTORY)]
-    try:
-        for part in parts[:-1]:
-            opened.append(os.open(part, flags | os.O_DIRECTORY, dir_fd=opened[-1]))
-        fd = os.open(parts[-1], flags | os.O_NONBLOCK, dir_fd=opened[-1])
-        opened.append(fd)
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode):
-            raise ArtifactError("no such file")
-        if info.st_nlink > 1:
-            raise ArtifactError("that file is linked from another place")
-        if info.st_size > artifacts.MAX_SERVE:
-            raise ArtifactError("that file is over 10 MB")
-        with os.fdopen(os.dup(fd), "rb") as handle:
-            return handle.read(artifacts.MAX_SERVE + 1)[: artifacts.MAX_SERVE]
-    except OSError as error:  # a link (ELOOP), a missing piece, a name too long for the disk: all "no such file"
-        raise ArtifactError("no such file") from error
-    finally:
-        for fd in opened:
-            os.close(fd)
-
-
 def open_file(dirs: ChatDirs, path: str) -> tuple[bytes, str]:
     """One file of a chat's folder: refuses anything that is not a plain file of that chat's own."""
     found = split(path)
@@ -119,7 +92,7 @@ def open_file(dirs: ChatDirs, path: str) -> tuple[bytes, str]:
         raise ArtifactError(_NO) from error
     if any(part.startswith(".") for part in parts) or not top_ok(parts[0]):
         raise ArtifactError(_NO)
-    return _read(root, parts), artifacts.content_type_of(parts[-1])
+    return artifacts.read_nofollow(root, parts, artifacts.MAX_SERVE, artifacts.MAX_SERVE), artifacts.content_type_of(parts[-1])
 
 
 def answer(dirs: ChatDirs | None, ops: WorkspaceOps | None, conv: str) -> tuple[int, dict[str, object]]:

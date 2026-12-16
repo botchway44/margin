@@ -18,6 +18,7 @@ store's address, which would let it call the store's API.
 from __future__ import annotations
 
 import os
+import stat
 from collections.abc import Callable
 from pathlib import Path
 
@@ -55,13 +56,40 @@ def kind_of(name: str) -> str:
     return "other"
 
 
-def _preview(path: Path, kind: str) -> str:
+def read_nofollow(root: Path, parts: list[str], take: int, limit: int | None = None) -> bytes:
+    """The first `take` bytes of the file `root/<parts>`, reached from the open folder one piece at a time with O_NOFOLLOW (a link anywhere on the
+    way is refused) and checked on the OPEN file: a plain file with one hard link, and (when `limit` is given) not over it. Nothing is checked on a
+    path and opened later, so a file swapped for a link in between cannot be read."""
+    flags = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+    opened: list[int] = []
+    try:
+        opened.append(os.open(root, flags | os.O_DIRECTORY))
+        for part in parts[:-1]:
+            opened.append(os.open(part, flags | os.O_DIRECTORY, dir_fd=opened[-1]))
+        fd = os.open(parts[-1], flags | os.O_NONBLOCK, dir_fd=opened[-1])
+        opened.append(fd)
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise ArtifactError("no such file")
+        if info.st_nlink > 1:
+            raise ArtifactError("that file is linked from another place")
+        if limit is not None and info.st_size > limit:
+            raise ArtifactError("that file is over 10 MB")
+        with os.fdopen(os.dup(fd), "rb") as handle:
+            return handle.read(take)
+    except OSError as error:  # a link (ELOOP), a missing piece, a name too long for the disk: all "no such file"
+        raise ArtifactError("no such file") from error
+    finally:
+        for fd in opened:
+            os.close(fd)
+
+
+def _preview(root: Path, path: Path, kind: str) -> str:
     if kind not in TEXT_KINDS or path.suffix.lower() in BINARY_DOCUMENT_TYPES:
         return ""
     try:
-        with path.open("rb") as f:
-            raw = f.read(PREVIEW_CHARS * 2)
-    except OSError:
+        raw = read_nofollow(root, list(path.relative_to(root).parts), PREVIEW_CHARS * 2)
+    except (ArtifactError, ValueError):
         return ""
     if b"\x00" in raw:
         return ""
@@ -104,7 +132,7 @@ def scan(root: Path, top_ok: Callable[[str], bool] | None = None) -> list[tuple[
 def row(root: Path, mtime: float, path: Path, size: int) -> dict[str, object]:
     """One listing row (this is where the preview is read: only for the rows that are shown)."""
     kind = kind_of(path.name)
-    return {"path": path.relative_to(root).as_posix(), "name": path.name, "kind": kind, "size": size, "modified": mtime, "preview": _preview(path, kind)}
+    return {"path": path.relative_to(root).as_posix(), "name": path.name, "kind": kind, "size": size, "modified": mtime, "preview": _preview(root, path, kind)}
 
 
 def listing(root: Path, top_ok: Callable[[str], bool] | None = None) -> list[dict[str, object]]:
