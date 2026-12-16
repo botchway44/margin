@@ -4,10 +4,13 @@
  *
  * What the board is, and is not (docs/plans/chat-whiteboard.md): the toolbar is Excalidraw's, trimmed here; the main menu is ours (save as PNG, SVG or JSON into the chat's
  * files, clear the board). Library browsing, embedded web pages, the text-to-diagram and AI dialogs and collaboration are not turned on, and the fonts are read from
- * our own folder (`window.EXCALIDRAW_ASSET_PATH`), so the board makes no network request of any kind.
+ * our own folder (`window.EXCALIDRAW_ASSET_PATH`). One font is not shipped (Chinese, 12 MB): Excalidraw would ask https://esm.sh for it, and the desktop app refuses that host for
+ * the chat window (desktop/lock-down.js), so Chinese text uses the system font and nothing leaves the app.
  */
 import '@excalidraw/excalidraw/index.css';
+import { isForbidden, withoutForbidden } from './board-safe.ts';
 import {
+	CaptureUpdateAction,
 	Excalidraw,
 	exportToBlob,
 	exportToSvg,
@@ -89,9 +92,11 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 				null,
 				null
 			);
+			// a board file may carry things the board never draws (an iframe with HTML in it, an embedded page): they are dropped on the way in
+			const elements = withoutForbidden(scene.elements);
 
-			lastVersion = getSceneVersion(scene.elements);
-			announce(true, getNonDeletedElements(scene.elements).length);
+			lastVersion = getSceneVersion(elements);
+			announce(true, getNonDeletedElements(elements).length);
 
 			// the person's Margin theme rules the colours; the saved view (where it was scrolled and zoomed) comes back
 			return {
@@ -101,7 +106,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 					viewBackgroundColor: scene.appState.viewBackgroundColor,
 					zoom: scene.appState.zoom
 				},
-				elements: scene.elements,
+				elements,
 				files: scene.files
 			};
 		} catch {
@@ -118,7 +123,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 
 		return {
 			appState: api.getAppState(),
-			elements: getNonDeletedElements(api.getSceneElements()),
+			elements: withoutForbidden(getNonDeletedElements(api.getSceneElements())),
 			files: api.getFiles()
 		};
 	};
@@ -149,6 +154,13 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 					langCode: 'en',
 					name: 'board',
 					onChange: (elements: readonly ExcalidrawElement[]) => {
+						// anything that got in by another way (a paste, a drop, an undo) is taken out again at once
+						if (api && elements.some(isForbidden)) {
+							api.updateScene({ captureUpdate: CaptureUpdateAction.NEVER, elements: withoutForbidden(elements) });
+
+							return;
+						}
+
 						const version = getSceneVersion(elements);
 
 						if (version === lastVersion) return;
@@ -156,6 +168,8 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 						lastVersion = version;
 						options.onChange(getNonDeletedElements(elements).length);
 					},
+					// pasted Excalidraw data that carries a forbidden element is not pasted at all
+					onPaste: (data) => !(data.elements ?? []).some(isForbidden),
 					theme: dark ? 'dark' : 'light',
 					UIOptions: {
 						canvasActions: {
@@ -191,14 +205,23 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 		event.stopPropagation();
 		options.onEscape();
 	};
+	// a dropped file (a .excalidraw board, a picture) would replace or fill the scene: nothing is taken in by dropping
+	const refuseDrop = (event: DragEvent) => {
+		event.preventDefault();
+		event.stopPropagation();
+	};
 
 	host.addEventListener('keydown', onKeydown, true);
+	host.addEventListener('drop', refuseDrop, true);
+	host.addEventListener('dragover', refuseDrop, true);
 	draw();
 
 	return {
 		destroy() {
 			destroyed = true;
 			host.removeEventListener('keydown', onKeydown, true);
+			host.removeEventListener('drop', refuseDrop, true);
+			host.removeEventListener('dragover', refuseDrop, true);
 			root.unmount();
 			api = null;
 		},

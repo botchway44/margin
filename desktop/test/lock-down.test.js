@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { EventEmitter } = require('node:events');
-const { fromChatPage, lockDownChatWindow } = require('../lock-down.js');
+const { BOARD_FONT_HOSTS, fromChatPage, lockDownChatWindow } = require('../lock-down.js');
 
 function fakes() {
 	const calls = { webrtc: [], opened: [] };
@@ -14,13 +14,24 @@ function fakes() {
 	});
 	const session = {
 		setPermissionRequestHandler: (fn) => { calls.request = fn; },
-		setPermissionCheckHandler: (fn) => { calls.check = fn; }
+		setPermissionCheckHandler: (fn) => { calls.check = fn; },
+		webRequest: { onBeforeRequest: (filter, fn) => { calls.filter = filter; calls.refuse = fn; } }
 	};
 
 	lockDownChatWindow(webContents, session, { onOpenExternal: (u) => calls.opened.push(u) });
 
 	return { calls, webContents, session };
 }
+
+test('the whiteboard library\'s last-resort font host is refused for the chat window, and only that host', () => {
+	const { calls } = fakes();
+	let answer;
+
+	assert.deepEqual(calls.filter.urls, BOARD_FONT_HOSTS);
+	assert.deepEqual(BOARD_FONT_HOSTS, ['*://esm.sh/*', '*://*.esm.sh/*']);
+	calls.refuse({ url: 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Xiaolai/x.woff2' }, (r) => { answer = r; });
+	assert.deepEqual(answer, { cancel: true });
+});
 
 test('WebRTC is limited to proxied traffic', () => {
 	assert.deepEqual(fakes().calls.webrtc, ['disable_non_proxied_udp']);

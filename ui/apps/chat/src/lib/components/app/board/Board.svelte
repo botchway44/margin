@@ -14,8 +14,14 @@
 	import { describeError } from '#lib/services/store-error.ts';
 	import { createAutosave } from '#lib/utils/board/autosave.ts';
 	import { onDestroy, onMount } from 'svelte';
+	import { toast } from 'svelte-sonner';
 
 	let { chat }: { chat: string } = $props();
+
+	// The chat this board belongs to, fixed when it opens. `chat` itself follows the page: a save that is still on its way when the person switches chats (the board is
+	// made again for the new chat, and the old one is saved as it goes) must write to the chat it came from, never the one now on screen.
+	// svelte-ignore state_referenced_locally
+	const owner = chat;
 
 	/** quiet time after the last change before the board is saved */
 	const SAVE_AFTER_MS = 1000;
@@ -32,6 +38,8 @@
 	let shapes = $state(0);
 	let problem = $state<string | null>(null);
 	let mount: BoardMount | null = null;
+	/** the store has a file the board could not open: the first save keeps a copy of it first */
+	let keepOld = false;
 	let observer: MutationObserver | undefined;
 
 	const autosave = createAutosave({
@@ -46,8 +54,9 @@
 			const text = mount.serialize();
 
 			saveState = 'saving';
-			await writeBoard(chat, text, leaving);
+			await writeBoard(owner, text, leaving, keepOld);
 			saveState = 'saved';
+			keepOld = false;
 			problem = null;
 		}
 	});
@@ -69,7 +78,7 @@
 		if (!mount) return;
 
 		try {
-			const name = await exportBoard(chat, kind, await mount.exportAs(kind));
+			const name = await exportBoard(owner, kind, await mount.exportAs(kind));
 
 			note = `Saved ${name} to this chat’s files.`;
 		} catch (error) {
@@ -81,12 +90,17 @@
 		void autosave.flush(true);
 	}
 
+	/** the window is hidden or going away: save at once (the earliest moment the page can still send it) */
+	function hidden() {
+		if (document.visibilityState === 'hidden') leaving();
+	}
+
 	onMount(() => {
 		let gone = false;
 
 		void (async () => {
 			try {
-				const [saved, board] = await Promise.all([readBoard(chat), import('./board-mount.ts')]);
+				const [saved, board] = await Promise.all([readBoard(owner), import('./board-mount.ts')]);
 
 				if (gone) return;
 
@@ -119,7 +133,7 @@
 
 				if (!restored)
 					note =
-						'The saved board could not be opened, so this board starts empty. The file is untouched until you draw.';
+						'The saved board could not be opened, so this board starts empty. A copy of the file is kept as board.excalidraw.bad when you draw.';
 
 				shapes = back;
 				phase = 'ready';
@@ -134,10 +148,12 @@
 		})();
 
 		window.addEventListener('pagehide', leaving);
+		document.addEventListener('visibilitychange', hidden);
 
 		return () => {
 			gone = true;
 			window.removeEventListener('pagehide', leaving);
+			document.removeEventListener('visibilitychange', hidden);
 		};
 	});
 
@@ -148,6 +164,13 @@
 
 		// the tab closed or the chat changed: what is waiting is saved now, and the drawing goes only after that (the scene is read from it)
 		void autosave.flush().finally(() => {
+			// a save that failed leaves the scene waiting: keep it and say so, with a button that tries again, so closing the tab never loses it quietly
+			if (board && !autosave.idle) {
+				const text = board.serialize();
+
+				toast.error('The board could not be saved. Your last changes are kept until you try again.', { action: { label: 'Try again', onClick: () => void writeBoard(owner, text).catch((error) => toast.error(describeError(error))) }, duration: 30_000 });
+			}
+
 			autosave.stop();
 			board?.destroy();
 			mount = null;

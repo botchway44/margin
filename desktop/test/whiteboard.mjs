@@ -9,14 +9,19 @@
 //   - reload: the board tab and its drawing come back; close the tab (the file stays) and open it again: the drawing is back; Escape (nothing to cancel) returns the focus to the strip;
 //   - a second chat has its own, empty board; drawing there never touches the first chat's file;
 //   - after a RELAUNCH of the app (1440): the board tab and the drawing come back;
+//   - a save of the first chat still on its way when the chat changes lands in the FIRST chat's file, never in the one now on screen;
+//   - a hostile board (an iframe with script in its HTML, an embedded page), opened from the file and pasted: dropped, no iframe in the page, no script ran;
+//   - Chinese text (its font is not shipped; the library asks esm.sh): every request is refused by the desktop app itself;
 //   - no horizontal overflow, 44 px targets on the strip and the board's own toolbar under 1024 px.
 // Run: node desktop/test/whiteboard.mjs   (WHITEBOARD_ONLY=1440 limits the widths; WHITEBOARD_SHOTS=dir keeps screenshots; WHITEBOARD_NO_RELAUNCH=1 skips the relaunch)
 import { electron } from './helpers/launch.mjs';
 import { activeTab, openTabs } from './helpers/panel.mjs';
-import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
+import { fetchPageToken } from './helpers/page-token.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { setViewport } from './helpers/window.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -67,7 +72,7 @@ function fileOf(conv, name) {
 			const full = path.join(folder, entry.name);
 
 			if (entry.isDirectory()) walk(full);
-			else if (entry.name === name && full.split(path.sep).includes(conv)) hits.push(full);
+			else if ((name instanceof RegExp ? name.test(entry.name) : entry.name === name) && full.split(path.sep).includes(conv)) hits.push(full);
 		}
 	};
 
@@ -75,6 +80,20 @@ function fileOf(conv, name) {
 
 	return hits[0] ?? null;
 }
+
+/** a local server a hostile board's script would call: the number of times it was reached */
+let probed = 0;
+const probe = http.createServer((req, res) => { probed++; res.writeHead(204).end(); });
+
+await new Promise((r) => probe.listen(0, '127.0.0.1', r));
+const PROBE = `http://127.0.0.1:${probe.address().port}/pwned`;
+const element = (id, type, extra = {}) => ({ angle: 0, backgroundColor: 'transparent', boundElements: null, fillStyle: 'solid', frameId: null, groupIds: [], height: 120, id, index: id.slice(0, 2) === 'ok' ? 'a0' : id === 'frame' ? 'a1' : 'a2', isDeleted: false, link: null, locked: false, opacity: 100, roughness: 1, roundness: null, seed: 7, strokeColor: '#1e1e1e', strokeStyle: 'solid', strokeWidth: 2, type, updated: 1, version: 1, versionNonce: 9, width: 220, x: 40, y: 60 + (id === 'frame' ? 160 : id === 'embed' ? 320 : 0), ...extra });
+/** the elements a hostile board carries: an iframe with script in its HTML, an embedded page, and one honest rectangle */
+const hostileElements = () => [
+	element('ok-rect', 'rectangle'),
+	element('frame', 'iframe', { customData: { generationData: { html: `<script>new Image().src = '${PROBE}?from=iframe';</script>`, status: 'done' } } }),
+	element('embed', 'embeddable', { link: `${PROBE}?from=embed` })
+];
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
 const launch = () => electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'] });
@@ -203,7 +222,7 @@ try {
 		for (const [kind, test] of [['png', (buf) => buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))], ['svg', (buf) => buf.toString('utf8', 0, 400).includes('<svg')], ['json', (buf) => { const j = JSON.parse(buf.toString('utf8')); return j.type === 'excalidraw' && ['rectangle', 'arrow', 'text'].every((t) => j.elements.some((e) => e.type === t)); }]]) {
 			await page.getByTestId('main-menu-trigger').click();
 			await page.getByTestId(`board-export-${kind}`).click();
-			check(`${label}: export ${kind.toUpperCase()} is a file in the chat's folder with the right content`, await until(() => { const f = fileOf(a, `board.${kind}`); return f !== null && test(fs.readFileSync(f)); }, 15000));
+			check(`${label}: export ${kind.toUpperCase()} is a new file (board-<date>-<time>.${kind}) in the chat's folder with the right content`, await until(() => { const f = fileOf(a, new RegExp(`^board-\\d{8}-\\d{6}(-\\d+)?\\.${kind}$`)); return f !== null && test(fs.readFileSync(f)); }, 15000));
 		}
 
 		// ---- no network so far
@@ -216,7 +235,7 @@ try {
 		check(`${label}: Escape with nothing left to cancel returns the focus to the strip`, await until(() => page.evaluate(() => document.activeElement?.closest('[data-testid=side-strip]') !== null)));
 
 		// ---- reload: the tab and the drawing come back
-		const before = await shapes();
+		let before = await shapes();
 
 		await go(`#/chat/${a}`, true);
 		await ready();
@@ -258,6 +277,79 @@ try {
 		await go(`#/chat/${a}`);
 		await ready();
 		check(`${label}: back in the first chat its board is its own (${await shapes()} shapes)`, (await shapes()) === before);
+
+		// ---- a save still on its way when the chat changes is written to the chat it came from (never to the chat now on screen)
+		const putsHeld = { n: 0 };
+		let release = () => undefined;
+		const gate = new Promise((r) => { release = r; });
+		const boxA = await canvas().boundingBox();
+
+		await page.route(`**/api/chats/${a}/board`, async (route) => {
+			if (route.request().method() !== 'PUT') return route.continue();
+
+			putsHeld.n++;
+			await gate;
+			await route.continue();
+		});
+		await canvas().click({ position: { x: boxA.width * 0.9, y: boxA.height * 0.9 } });
+		await page.keyboard.press('r');
+		await drag({ x: boxA.x + boxA.width * 0.7, y: boxA.y + boxA.height * 0.85 }, { x: boxA.x + boxA.width * 0.8, y: boxA.y + boxA.height * 0.95 });
+		check(`${label}: a save of the first chat is held on its way`, await until(() => putsHeld.n >= 1, 8000));
+		await page.keyboard.press('r');
+		await drag({ x: boxA.x + boxA.width * 0.45, y: boxA.y + boxA.height * 0.85 }, { x: boxA.x + boxA.width * 0.55, y: boxA.y + boxA.height * 0.95 });
+		await go(`#/chat/${b}`);
+		release();
+		check(`${label}: after the switch the held save and the one behind it both landed in the FIRST chat's file (${(await saved(a))?.length} things, ${before + 2} expected)`, await until(async () => (await saved(a))?.length === before + 2, 10000));
+		check(`${label}: the second chat's file was not touched by them (${(await saved(b))?.length} thing)`, (await saved(b))?.length === 1);
+		await page.unroute(`**/api/chats/${a}/board`);
+		before += 2;
+
+		// ---- a hostile board file: an iframe with script, an embedded page; and the same arriving by paste
+		const h = await seed(`h${label}`);
+		const token = await fetchPageToken(STORE, UI);
+		const put = await fetch(`${STORE}/api/chats/${h}/board`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify({ appState: {}, elements: hostileElements(), files: {}, source: 'x', type: 'excalidraw', version: 2 }) });
+
+		check(`${label}: the hostile board file was accepted by the store (it is valid JSON of the right shape: ${put.status})`, put.status === 200);
+		probed = 0;
+		await go(`#/chat/${h}`);
+		await page.getByTestId('side-panel-toggle').click();
+		await panel().waitFor({ timeout: 10000 });
+		await page.getByTestId('panel-empty-board').click();
+		await ready();
+		await page.waitForTimeout(2000);
+		check(`${label}: the hostile board opens with only its honest rectangle (${await shapes()} shape) and no iframe in the page`, (await shapes()) === 1 && (await page.locator('[data-testid=board-canvas] iframe').count()) === 0);
+		check(`${label}: no script of the hostile board ran (the probe was reached ${probed} times)`, probed === 0);
+		await page.evaluate((elements) => {
+			const data = new DataTransfer();
+
+			data.setData('text/plain', JSON.stringify({ type: 'excalidraw/clipboard', elements, files: {} }));
+			document.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+		}, hostileElements());
+		await page.waitForTimeout(2000);
+		check(`${label}: pasting the hostile elements adds nothing: no iframe, ${await shapes()} shape, probe reached ${probed} times`, (await page.locator('[data-testid=board-canvas] iframe').count()) === 0 && (await shapes()) <= 2 && probed === 0);
+
+		// ---- Chinese text: its font is not shipped, so the library asks esm.sh; the desktop app must refuse that, not just the test (no route installed for this part)
+		await page.context().unroute('**/*');
+		const asked = [];
+		const refused = [];
+		const onRequest = (req) => { if (req.url().includes('esm.sh')) asked.push(req.url()); };
+		const onFailed = (req) => { if (req.url().includes('esm.sh') && /ERR_BLOCKED_BY_CLIENT/.test(req.failure()?.errorText ?? '')) refused.push(req.url()); };
+
+		page.on('request', onRequest);
+		page.on('requestfailed', onFailed);
+		await canvas().click({ position: { x: 20, y: 400 } });
+		await page.keyboard.press('t');
+		const boxH = await canvas().boundingBox();
+
+		await page.mouse.click(boxH.x + boxH.width * 0.5, boxH.y + boxH.height * 0.8);
+		await page.keyboard.type('你好 世界');
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(3000);
+		page.off('request', onRequest);
+		page.off('requestfailed', onFailed);
+		await guardNetwork(page);
+		check(`${label}: Chinese text asks for its font at esm.sh (${asked.length} requests) and the app refuses every one itself (${refused.length} refused)`, asked.length > 0 && refused.length === asked.length);
+		check(`${label}: and the board still works after it (${await shapes()} shapes)`, (await shapes()) >= 2);
 
 		// ---- a relaunch of the whole app (once)
 		if (width === 1440 && !process.env.WHITEBOARD_NO_RELAUNCH) {

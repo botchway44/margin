@@ -68,11 +68,12 @@ async function put(
 const KEEPALIVE_MAX = 60_000;
 
 /** Saves the scene. `leaving`: the page is closing, so the request is sent so that it can finish after the page is gone (when it is small enough). */
-export async function writeBoard(chat: string, text: string, leaving = false): Promise<void> {
-	await put(route(chat), text, 'application/json', leaving && text.length < KEEPALIVE_MAX);
+export async function writeBoard(chat: string, text: string, leaving = false, keepOld = false): Promise<void> {
+	// `keepOld`: the board could not open the file that is there, so the store keeps a copy (board.excalidraw.bad) before this first save replaces it
+	await put(keepOld ? `${route(chat)}?keep=1` : route(chat), text, 'application/json', leaving && text.length < KEEPALIVE_MAX);
 }
 
-/** Saves a PNG, SVG or JSON export as a file in the chat's files; returns the file's name (board.png, board.svg, board.json). */
+/** Saves a PNG, SVG or JSON export as a file in the chat's files; returns the new file's name (board-<date>-<time>.png, .svg or .json). */
 export async function exportBoard(chat: string, kind: BoardKind, data: Blob): Promise<string> {
 	const answer = await put(
 		`${route(chat)}/export/${kind}`,

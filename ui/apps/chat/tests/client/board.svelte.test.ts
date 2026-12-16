@@ -4,6 +4,7 @@
 import '../../src/app.css';
 import Board from '#lib/components/app/board/Board.svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cdp } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 
 const scene = (n: number) =>
@@ -124,5 +125,84 @@ describe('the Board tab', () => {
 			.filter((url) => new URL(url, location.href).origin !== location.origin);
 
 		expect(outside).toEqual([]);
+	});
+});
+
+
+/** a rectangle drawn with real input events (the browser's own devtools input), as a person draws one: the `r` key, then a drag */
+async function drawRectangle(n: number) {
+	const session = cdp();
+	const canvas = document.querySelector<HTMLCanvasElement>('[data-testid=board-canvas] canvas.interactive');
+
+	if (!canvas) throw new Error('no drawing canvas');
+
+	const box = canvas.getBoundingClientRect();
+	// the tests run in a frame of the runner's page: the devtools input is in the outer page's coordinates
+	const frame = window.frameElement?.getBoundingClientRect();
+	const scale = frame ? frame.width / window.innerWidth : 1;
+	const x = (frame?.left ?? 0) + (box.left + box.width * 0.2 + n * 60) * scale;
+	const y = (frame?.top ?? 0) + (box.top + box.height * 0.5) * scale;
+	const wait = () => new Promise((r) => setTimeout(r, 80));
+
+	document.querySelector<HTMLElement>('.excalidraw-container')?.focus();
+	await session.send('Input.dispatchKeyEvent', { code: 'KeyR', key: 'r', text: 'r', type: 'keyDown', windowsVirtualKeyCode: 82 });
+	await session.send('Input.dispatchKeyEvent', { code: 'KeyR', key: 'r', type: 'keyUp', windowsVirtualKeyCode: 82 });
+	await wait();
+	await session.send('Input.dispatchMouseEvent', { button: 'none', type: 'mouseMoved', x, y });
+	await session.send('Input.dispatchMouseEvent', { button: 'left', buttons: 1, clickCount: 1, type: 'mousePressed', x, y });
+
+	for (const d of [10, 20, 30, 40]) {
+		await session.send('Input.dispatchMouseEvent', { button: 'left', buttons: 1, type: 'mouseMoved', x: x + d, y: y + d });
+		await wait();
+	}
+
+	await session.send('Input.dispatchMouseEvent', { button: 'left', buttons: 0, clickCount: 1, type: 'mouseReleased', x: x + 40, y: y + 40 });
+}
+
+describe('a save that is still on its way when the chat changes', () => {
+	it('is written to the chat it came from, never to the chat now shown', async () => {
+		const real = globalThis.fetch;
+		const puts: { url: string }[] = [];
+
+		let release: () => void = () => undefined;
+
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+			const url = input instanceof Request ? input.url : String(input);
+
+			if (/\/api\/ui-token$/.test(url)) return Response.json({ token: 'test-token' });
+
+			if (!/\/api\/chats\/[^/]+\/board/.test(url)) return real(input, init);
+
+			if (init?.method === 'PUT') {
+				puts.push({ url });
+				await gate; // held on its way
+
+				return Response.json({ ok: true });
+			}
+
+			return Response.json({ exists: false });
+		});
+
+		const screen = render(Board, { chat: 'chat-a' });
+
+		screen.container.style.height = '600px'; // the board fills its parent, as it fills the panel
+
+		await until(() => byId('board')?.getAttribute('data-phase') === 'ready' && document.querySelector('canvas.interactive') !== null);
+		await new Promise((r) => setTimeout(r, 500));
+		await drawRectangle(0);
+		await until(() => byId('board')!.getAttribute('data-shapes') === '1');
+		await until(() => puts.length === 1, 5000); // the first save is on its way
+		await drawRectangle(1); // a second change waits behind it
+		await until(() => byId('board')!.getAttribute('data-shapes') === '2');
+		await screen.rerender({ chat: 'chat-b' }); // the page moves to another chat while the first save is still held
+		screen.unmount();
+		release();
+		await until(() => puts.length >= 2, 5000);
+
+		expect(puts.map((p) => decodeURIComponent(p.url.split('/api/chats/')[1].split('/')[0]))).toEqual(['chat-a', 'chat-a']);
 	});
 });
