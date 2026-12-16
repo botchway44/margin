@@ -131,6 +131,9 @@ declare global {
 	interface Window {
 		idxCodeBlock?: number;
 
+		/** Where the whiteboard (Excalidraw) reads its fonts from: set to our own folder before it starts, so it never asks a CDN (the whiteboard's mount module) */
+		EXCALIDRAW_ASSET_PATH?: string;
+
 		// Only in the desktop app (desktop/preload.js)
 		desktop?: {
 			titlebar?: boolean;
@@ -138,6 +141,8 @@ declare global {
 			google?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			schedule?: { run: (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>> };
 			onShowBrowserPanel?: (callback: () => void) => void;
+			/** what the person did in the ask toolbar or the comment box (the overlay above the live page, desktop/browser/overlays.js): the page checks each message again (`readOverlayEvent`) */
+			onAskOverlay?: (callback: (event: object) => void) => () => void;
 			/** The person chose "Pin Selected Words" on a page in the app's Browser: what the main process sends is checked again by the page (`pinWebPayload`). */
 			onPinWords?: (callback: (words: object) => void) => void;
 			/** the person asked about words selected on the live browser page (right-click item or Shift+Cmd+A with the page focused): { ok, text, title, url } or { ok: false, reason }; the page checks it again (`readWebWords`) */

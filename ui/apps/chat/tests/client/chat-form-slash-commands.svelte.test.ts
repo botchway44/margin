@@ -47,7 +47,46 @@ describe('slash command dispatch', () => {
 		expect(pickers.isCommandPickerOpen).toBe(false);
 	});
 
-	it('lists /interview in the picker, runs it with no name as the generic interview, and never lists /board', async () => {
+	it('opens the whiteboard on /board and consumes the token', async () => {
+		const screen = render(ChatFormPickersHarness);
+
+		await tick();
+
+		screen.component.type('/board');
+		await tick();
+
+		const pickers = screen.component.getPickers();
+		const command = pickers.availableCommands.find((c) => c.name === 'board');
+
+		if (!command) throw new Error('board command missing');
+
+		pickers.handleCommandSelect(command);
+		await tick();
+
+		expect(screen.component.getValue()).toBe('');
+		expect(screen.component.getCalls()).toContain('onOpenBoard:');
+	});
+
+	it('hands the template name after /board to the board command', async () => {
+		const screen = render(ChatFormPickersHarness);
+
+		await tick();
+
+		screen.component.type('/board flowchart');
+		await tick();
+
+		const pickers = screen.component.getPickers();
+		const command = pickers.availableCommands.find((c) => c.name === 'board');
+
+		if (!command) throw new Error('board command missing');
+
+		pickers.handleCommandSelect(command);
+		await tick();
+
+		expect(screen.component.getCalls()).toContain('onOpenBoard:flowchart');
+	});
+
+	it('lists /interview in the picker and runs it with no name as the generic interview', async () => {
 		const screen = render(ChatFormPickersHarness);
 
 		await tick();
@@ -62,7 +101,6 @@ describe('slash command dispatch', () => {
 
 		expect(command.disabled).toBe(false);
 		expect(pickers.isCommandPickerOpen).toBe(true);
-		expect(pickers.availableCommands.some((c) => c.name === 'board')).toBe(false);
 
 		pickers.handleCommandSelect(command);
 		await tick();

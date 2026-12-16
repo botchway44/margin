@@ -422,6 +422,7 @@
 			managed={visiblePermission.managed}
 			onDecision={handlePermission}
 			outside={visiblePermission.outside}
+			question={visiblePermission.question}
 			serverLabel={visiblePermission.serverLabel}
 			signedIn={visiblePermission.signedIn}
 			toolName={visiblePermission.toolName}

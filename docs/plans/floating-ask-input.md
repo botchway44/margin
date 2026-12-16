@@ -1,4 +1,4 @@
-# Plan: ask next to the selection, not at the bottom (S9)
+# Plan: ask next to the selection, not at the bottom (S9). S9a built (#785). S9b (the overlay on the live page) built in C-397 slice 2: see browser-top-bar.md "Built" (it uses TWO tight views, a toolbar and a comment box, instead of one)
 
 Owner, 2026-12-14, with three screenshots: "when I select show something like this [a small white pill beside the selection: icon, 'Ask for changes', a shortcut chip] or [after pressing it, a small dark popover right under the selection: one line 'Tell Claude what to change' and a check] instead of putting it at the bottom like this [today's full-width black pick bar under the live page]. I don't like that experience please."
 

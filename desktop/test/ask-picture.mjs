@@ -12,7 +12,7 @@
 //   - at every width: no horizontal overflow, the toolbar above the picture, 44px targets on touch widths; at 390 (no panel) the cards still show, scroll and open.
 import { commentFloat, waitCardsFor } from './helpers/ask-float.mjs';
 import { electron } from './helpers/launch.mjs';
-import { hiddenBrowser, openView } from './helpers/panel.mjs';
+import { hiddenBrowser, openAllFiles } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { setViewport } from './helpers/window.mjs';
 import crypto from 'node:crypto';
@@ -200,7 +200,7 @@ try {
 	};
 	const openPicture = async (name) => {
 		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
-		await openView(page, 'files');
+		await openAllFiles(page);
 		if (await page.getByTestId('artifact-viewer').count()) await page.getByRole('button', { name: 'Back to the files' }).click();
 		await panel.getByTestId('side-file').filter({ hasText: name }).first().click();
 		await page.getByTestId('ask-stage').waitFor({ timeout: 15000 });
@@ -438,8 +438,8 @@ try {
 		const pic = await cardPicture(0);
 		check(`${width}: an area of the chat image is a card from "an attachment in this chat" with a picture of its own (${pic.w} x ${pic.h})`, (await labels())[0] === 'photo.png' && Math.abs(pic.w - 320) <= 3 && Math.abs(pic.h - 200) <= 3);
 		await page.getByRole('button', { name: 'Back to the files' }).click();
-		await page.waitForFunction(() => document.querySelectorAll('[data-testid=side-file]').length >= 1, null, { timeout: 5000 }).catch(() => {});
-		check(`${width}: Back from the chat image shows the file list again`, (await page.getByTestId('attachment-viewer').count()) === 0 && (await page.getByTestId('side-file').count()) >= 1);
+		await page.waitForFunction(() => document.querySelectorAll('[data-testid=side-files]').length >= 1, null, { timeout: 5000 }).catch(() => {});
+		check(`${width}: Back from the chat image shows the file list again`, (await page.getByTestId('attachment-viewer').count()) === 0 && (await page.getByTestId('side-files').count()) === 1); // the Files view itself (this chat made no files, so it holds no rows)
 		check(`${width}: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
 	}
 

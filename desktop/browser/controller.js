@@ -10,7 +10,7 @@
 //
 // Every action answers in the same shape as browser/headless_daemon.py, so the model's tools do not care which one ran.
 const { createNotifier } = require('../notify');
-const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipboard, nativeImage, nativeTheme, session, shell, systemPreferences } = require('electron');
+const { BrowserWindow, Menu, MenuItem, Notification, WebContentsView, app, clipboard, ipcMain, nativeImage, nativeTheme, session, shell, systemPreferences } = require('electron');
 const { spawn } = require('node:child_process');
 const logins = require('./logins');
 const { guardAct, guardInput, guardOpen, guardRead, movedAway, movedText, siteOf } = require('./host-guard');
@@ -23,6 +23,7 @@ const { createChatViews } = require('./chat-views');
 const { MAX_DIALOGS, answerDialogs, attachFile, dialogEventCounts, endDialogGuard, guarded: withDialogGuard, parseKey, privateCopy, sendKey, sweepCopies, waitMs } = require('./control');
 const { createCursor } = require('./cursor');
 const { createCursorPref } = require('./cursor-pref');
+const { createOverlays } = require('./overlays');
 const { createAsk, createAskScript, createPickScript, pictureCssSize, tabIdentity, wholePageClip } = require('./ask');
 const fs = require('node:fs');
 const net = require('node:net');
@@ -126,6 +127,35 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		zoom: (t) => (t.view.webContents.getZoomFactor() > 0 ? t.view.webContents.getZoomFactor() : 1)
 	});
 	const cursorSync = () => cursor.sync(active ? tabs.get(active) : null);
+	// Margin's own overlay above the page (browser/overlays.js): the ask toolbar and the comment box. Z-order page < cursor < toolbar < comment box: it is laid on top after the cursor, every time the page is placed.
+	const overlays = createOverlays({
+		View: WebContentsView,
+		active: () => (active ? tabs.get(active) ?? null : null),
+		dataDir,
+		file: path.join(__dirname, 'ask-overlay.html'),
+		focusPage: (t) => { try { if (!t.view.webContents.isDestroyed()) t.view.webContents.focus(); } catch { /* the page is gone */ } },
+		ipcMain,
+		onLog,
+		parent: () => parent(),
+		preload: path.join(__dirname, 'ask-overlay-preload.js'),
+		rect: async (_t, id) => {
+			const r = await ask.pickRect({ id });
+
+			return r.ok ? { ...r.rect, vh: r.vh, vw: r.vw } : null;
+		},
+		send: (event) => {
+			const main = parent();
+
+			if (main && !main.isDestroyed() && !main.webContents.isDestroyed()) main.webContents.send('browser:ask-overlay', event);
+		},
+		shown: (t) => {
+			const w = windowOf(t);
+
+			return Boolean(dock && w && t.id === active && !t.hidden && !paused && !frozen && !staleHidden && t.view.getVisible() && w.isVisible() && !w.isMinimized() && !t.view.webContents.isDestroyed());
+		},
+		windowOf,
+		zoom: () => zoomOf(parent())
+	});
 
 	let paused = false; // the person has taken over: the model's actions are refused
 	let lastPopup = 0;
@@ -276,6 +306,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 				if (!staleHidden) t.view.setVisible(false);
 				staleHidden = true;
 				cursor.hide();
+				overlays.sync(); // hidden with the page
 			}
 
 			return;
@@ -292,6 +323,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			t.view.setBounds(next);
 			cursor.hide(); // the page moved under the pointer
 		}
+		overlays.sync(); // the toolbar and the comment box follow the live area (and are hidden when the page is not on show): every trigger above ends here
 	}
 
 	let syncTimer = null;
@@ -367,6 +399,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		placeActiveInner();
 		if (dock) syncDock();
 		cursorSync(); // a re-dock puts the page above the pointer: lay it on top again
+		overlays.sync(); // and the toolbar and the comment box above the pointer
 	}
 
 	function placeActiveInner() {
@@ -1251,6 +1284,9 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (action === 'markupRelease') return markupRelease();
 		if (action === 'freezeFrame') return agent || args.report === true ? { ok: false, error: 'not available to the agent' } : freezeFrame(args);
 		// "Show the agent's pointer" (Settings > Tools): the person's setting. The model never reaches it (the chat page sends `report` with every agent call).
+		// the ask overlay (browser/overlays.js): the chat page says what to show, and asks where things are (a test); never for the agent
+		if (action === 'overlaySet') return agent || args.report === true ? { ok: false, error: 'not available to the agent' } : overlays.set(args.state);
+		if (action === 'overlayState') return agent || args.report === true ? { ok: false, error: 'not available to the agent' } : { ok: true, ...overlays.state() };
 		if (action === 'cursorGet') return { ok: true, show: cursorPref.get() };
 		if (action === 'cursorSet') {
 			if (agent || args.report === true) return { ok: false, error: 'not available to the agent' };
@@ -1427,6 +1463,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	nativeTheme.themeSource = 'system';
 
 	function dispose() {
+		overlays.dispose();
 		cursor.dispose();
 		stopWatchingDock();
 		saver?.settle();

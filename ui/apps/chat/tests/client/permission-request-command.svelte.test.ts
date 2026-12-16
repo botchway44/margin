@@ -65,3 +65,23 @@ describe('approving a shell command', () => {
 		expect(title).toContain(COMMAND);
 	});
 });
+
+describe('approving a board removal', () => {
+	it('asks the call\'s own question, in place of "Allow use of the tool"', async () => {
+		const question = 'Remove 2 shapes from this chat\'s board: "Cache", 1 arrow?';
+		const { container } = render(ChatMessageActionCardPermissionRequest, {
+			managed: true,
+			onDecision: () => {},
+			question,
+			serverLabel: '',
+			toolName: 'board_remove'
+		});
+
+		await tick();
+
+		expect(container.querySelector('[data-testid="permission-question"]')?.textContent).toBe(question);
+		expect(container.textContent).not.toContain('Allow use of');
+		expect(container.querySelector('[data-testid="permission-allow-once"]')).not.toBeNull();
+		expect(container.querySelector('[data-testid="permission-deny"]')).not.toBeNull();
+	});
+});

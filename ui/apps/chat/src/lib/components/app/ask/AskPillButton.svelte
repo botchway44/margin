@@ -4,7 +4,7 @@
 	 * square behind it while it is the tool in use, and a small dark label ABOVE it with its name and, in a muted line, what it does. The label is also the button's `aria-label`,
 	 * so a screen reader hears it and a pointer sees it; it fades in (100 ms) on hover or keyboard focus and is never shown on a touch width, where there is no hover.
 	 */
-	import { getContext, type Snippet } from 'svelte';
+	import type { Snippet } from 'svelte';
 
 	interface Props {
 		/** the button's name: its `aria-label` and the first line of the tip */
@@ -31,10 +31,6 @@
 		wide?: boolean;
 	}
 
-	/** the strip of the live browser has no room above for a tip (the native page would cover it): it asks for the tip's words to be shown in its own line instead */
-	const tipSink = getContext<((text: string | null) => void) | undefined>('ask-pill-tip-sink');
-	const tipText = () => (sub ? `${label}: ${sub}` : label);
-
 	let { active = false, children, disabled = false, edge, expanded, haspopup = false, label, onclick, pressed, quiet = false, sub, tabindex = 0, testid, wide = false }: Props = $props();
 </script>
 
@@ -48,18 +44,14 @@
 		data-active={active ? '' : undefined}
 		data-testid={testid}
 		{disabled}
-		onblur={() => tipSink?.(null)}
 		{onclick}
-		onfocus={() => tipSink?.(tipText())}
-		onpointerenter={() => tipSink?.(tipText())}
-		onpointerleave={() => tipSink?.(null)}
 		{tabindex}
 		type="button"
 	>
 		{@render children()}
 	</button>
 
-	{#if !quiet && !tipSink}
+	{#if !quiet}
 		<span
 			aria-hidden="true"
 			class="pointer-events-none absolute bottom-full z-30 mb-2 hidden w-max max-w-56 rounded-md {edge === 'start' ? 'left-0' : edge === 'end' ? 'right-0 text-right' : 'left-1/2 -translate-x-1/2'} bg-black px-2 py-1 text-center text-caption text-(--ask-pill-fg) shadow-(--elevation-raised) group-focus-within/tip:block group-hover/tip:block ask-pill-tip max-lg:!hidden"

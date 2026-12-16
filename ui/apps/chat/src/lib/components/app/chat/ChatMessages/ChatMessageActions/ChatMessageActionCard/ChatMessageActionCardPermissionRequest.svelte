@@ -5,6 +5,7 @@
 	import { cn } from '@ggml-org/llama-ui/utils';
 	import { ChevronDown, ShieldQuestion } from '@lucide/svelte';
 	import { ChatMessageActionCard } from '#lib/components/app/index.ts';
+	import SignedInCodeConfirm from '#lib/components/app/signins/SignedInCodeConfirm.svelte';
 	import { TOOL_SERVER_LABELS } from '#lib/constants/index.ts';
 	import { BuiltInTool, ToolPermissionDecision, ToolSource } from '#lib/enums/index.ts';
 	import { toolsStore } from '#lib/stores/index.ts';
@@ -18,8 +19,7 @@
 		fenceOutsideQuestion,
 		fenceSettingsLine
 	} from '#lib/utils/fence-words.ts';
-	import SignedInCodeConfirm from '#lib/components/app/signins/SignedInCodeConfirm.svelte';
-	import { alwaysLabel, chatGrantLabel, EVERYTHING_LABEL, signedInLine, signedInWhy, type SignedInUse } from '#lib/utils/signed-in-access.ts';
+	import { alwaysLabel, chatGrantLabel, EVERYTHING_LABEL, signedInLine, type SignedInUse,signedInWhy } from '#lib/utils/signed-in-access.ts';
 
 	interface Props {
 		toolName: string;
@@ -35,6 +35,8 @@
 		managed?: boolean;
 		/** The call uses the person's signed-in browser: one line saying what it can do, then Allow once, an Always allow that says what it covers (running code: a More allow options menu with this chat and always) and Reject. */
 		signedIn?: SignedInUse;
+		/** The call's own question in plain words (the whiteboard's remove): shown in place of "Allow use of the tool?". */
+		question?: string;
 		onDecision: (decision: ToolPermissionDecision) => void;
 	}
 
@@ -43,6 +45,7 @@
 		managed = false,
 		onDecision,
 		outside,
+		question,
 		serverLabel,
 		signedIn,
 		toolName
@@ -67,6 +70,8 @@
 			<span class="font-semibold" data-testid="unfenced-question">{FENCE_UNFENCED_QUESTION}</span>
 		{:else if outside}
 			<span class="font-semibold">{toolName}</span> wants to use a place outside the opened folder.
+		{:else if question}
+			<span class="font-semibold" data-testid="permission-question">{question}</span>
 		{:else if signedIn}
 			<span class="font-semibold" data-testid="signedin-card">Your signed-in browser.</span>
 

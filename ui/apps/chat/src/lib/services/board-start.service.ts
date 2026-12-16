@@ -1,0 +1,78 @@
+/**
+ * `/board [template]` (docs/plans/chat-whiteboard.md, section 4): opens this chat's Board tab, and with a template name starts the board from it: the template's starter
+ * layout is drawn when the board is empty (a board with a drawing on it is never replaced), and its prompt joins the chat's system message. Never throws: a problem is a toast.
+ */
+import { readBoard, writeBoard } from './board.service';
+import { addTemplateNote, readBoardTemplate } from './board-template.service';
+import { describeError } from './store-error';
+import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+import { parseBoardCommand } from '#lib/utils/board/board-command.ts';
+import { parseBoard } from '#lib/utils/board/board-file.ts';
+import { liveBoard, markBoard } from '#lib/utils/board/board-live.ts';
+import { isObject, type Json } from '#lib/utils/board/json.ts';
+import { toast } from 'svelte-sonner';
+
+const NOT_EMPTY =
+	'The board already has a drawing, so the template was not drawn on it. Its instructions are set for this chat.';
+const liveCount = (text: string): number => {
+	const board = parseBoard(text);
+
+	return board.ok ? board.elements.filter((e) => e.isDeleted !== true).length : 0;
+};
+
+/** Draws the starter layout on the chat's board when it is empty; says so when it is not. */
+async function drawLayout(chat: string, layout: Json): Promise<void> {
+	const elements = isObject(layout) ? layout.elements : undefined;
+
+	if (!Array.isArray(elements)) return;
+
+	const open = liveBoard(chat);
+
+	if (open) {
+		if (liveCount(open.elementsText()) > 0) toast.info(NOT_EMPTY);
+		else open.replaceElements(JSON.stringify(elements));
+
+		return;
+	}
+
+	const saved = (await readBoard(chat)).text;
+
+	if (saved !== null && liveCount(saved) > 0) {
+		toast.info(NOT_EMPTY);
+
+		return;
+	}
+
+	await writeBoard(chat, JSON.stringify(layout));
+	markBoard(chat);
+}
+
+/** `argument` is what was typed after `/board`: nothing for the empty board, or a template's name. */
+export async function startBoard(argument: string): Promise<void> {
+	const chat = sidePanel.boardChat;
+	const command = parseBoardCommand(`/board ${argument}`.trim());
+
+	if (!command) {
+		toast.warning(
+			'A template name has lower-case letters, digits and hyphens only, like flowchart.'
+		);
+
+		return;
+	}
+
+	if (chat === null) return;
+
+	try {
+		if (command.template !== null) {
+			const template = await readBoardTemplate(command.template);
+
+			if (template.layout !== null) await drawLayout(chat, template.layout);
+
+			await addTemplateNote(template);
+		}
+
+		sidePanel.openBoard();
+	} catch (error) {
+		toast.warning(describeError(error));
+	}
+}

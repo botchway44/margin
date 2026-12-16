@@ -15,6 +15,8 @@ import { isObject, type Json, str } from '#lib/utils/board/json.ts';
 import { toast } from 'svelte-sonner';
 
 export interface BoardTemplate {
+	/** the starter board (an Excalidraw file), or null for a blank start */
+	layout: Json | null;
 	prompt: string;
 	title: string;
 }
@@ -30,7 +32,7 @@ export async function readBoardTemplate(name: string): Promise<BoardTemplate> {
 
 	if (!isObject(body) || prompt === '') throw new Error('That template could not be read.');
 
-	return { prompt, title: str(body.title, name) };
+	return { layout: isObject(body.layout) ? body.layout : null, prompt, title: str(body.title, name) };
 }
 
 /** `argument` is what was typed after `/interview`: nothing for the generic interview, or a template's name. */
@@ -46,16 +48,20 @@ export async function startInterview(argument: string): Promise<void> {
 	}
 
 	try {
-		const template = await readBoardTemplate(command.template);
-		const active = conversationsStore.activeConversation;
-		const existing = active
-			? conversationsStore.systemMessage?.content
-			: chatStore.pendingSystemMessage;
-		const current = existing && existing !== SYSTEM_MESSAGE_PLACEHOLDER ? existing : '';
-
-		await chatStore.saveSystemPrompt(withTemplateNote(current, templateNote(template)));
-		toast.info(`${template.title} is set for this chat.`);
+		await addTemplateNote(await readBoardTemplate(command.template));
 	} catch (error) {
 		toast.warning(describeError(error));
 	}
+}
+
+/** The template's prompt joins this chat's system message (once), where it stays with the chat. */
+export async function addTemplateNote(template: BoardTemplate): Promise<void> {
+	const active = conversationsStore.activeConversation;
+	const existing = active
+		? conversationsStore.systemMessage?.content
+		: chatStore.pendingSystemMessage;
+	const current = existing && existing !== SYSTEM_MESSAGE_PLACEHOLDER ? existing : '';
+
+	await chatStore.saveSystemPrompt(withTemplateNote(current, templateNote(template)));
+	toast.info(`${template.title} is set for this chat.`);
 }

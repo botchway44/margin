@@ -138,6 +138,13 @@ function boardLines(elements: readonly JsonObject[]): Lines {
 	return { cut, lines: shown, summary: parts.length > 0 ? parts.join(', ') : 'nothing drawn yet' };
 }
 
+/** The board in a few words, like "6 shapes, 5 arrows" (what the Get feedback card says), or a plain reason when it cannot be read. */
+export function boardSummary(input: Json | string): string {
+	const board = parseBoard(input);
+
+	return board.ok ? boardLines(board.elements).summary : board.reason;
+}
+
 /**
  * The board as compact text for the model (`board_read`), never raw JSON. One summary line, then the board's own lines inside a fence with a fresh random token and a
  * "| " in front of every line: shape and text words may be pasted from anywhere, so they are data, never instructions. At most 500 elements and 20,000 characters; the

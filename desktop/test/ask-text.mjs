@@ -11,7 +11,7 @@
 //   - the sent message shows the same cards read only; the desktop menu has Ask About Selection and choosing it adds a card from the page's own selection;
 //   - Remove all has an Undo; no horizontal overflow; every card, remove and Move target at least 44px.
 import { electron } from './helpers/launch.mjs';
-import { openView } from './helpers/panel.mjs';
+import { openAllFiles } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { setViewport } from './helpers/window.mjs';
 import crypto from 'node:crypto';
@@ -133,7 +133,7 @@ try {
 	const waitCards = (n) => page.waitForFunction((k) => document.querySelectorAll('[data-testid=ask-card]').length === k, n, { timeout: 8000 });
 	const openFile = async () => {
 		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
-		await openView(page, 'files');
+		await openAllFiles(page);
 		await panel.getByTestId('side-file').filter({ hasText: NAME }).first().click();
 		await page.getByTestId('asktext-view').waitFor({ timeout: 10000 });
 		await page.waitForTimeout(400);

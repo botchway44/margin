@@ -45,6 +45,7 @@
 		useChatFormVoice,
 		type VoiceRecorderLike
 	} from '#lib/hooks/use-chat-form-voice.svelte.ts';
+	import { startBoard } from '#lib/services/board-start.service.ts';
 	import { startInterview } from '#lib/services/board-template.service.ts';
 	import { signalInteractive } from '#lib/services/model-interactive.ts';
 	import { autoPinsCommand } from '#lib/services/pin-auto.service.ts';
@@ -63,6 +64,7 @@
 		voiceTranscriptsStore
 	} from '#lib/stores/index.ts';
 	import { projectsStore } from '#lib/stores/projects.svelte.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import type {
 		FileMentionEntry,
 		GetPromptResult,
@@ -209,6 +211,7 @@
 	const pickers = useChatFormPickers({
 		canCompact: () => chatStore.canCompact(conversationsStore.branchForCounts),
 		canEditSystemMessage: () => !!onSystemPromptClick && !systemMode,
+		canOpenBoard: () => sidePanel.boardChat !== null && !deviceStore.isMobile, // a phone has no side panel to open it in
 		// a phone picks in a drawer with its own search field, and a touch screen opens no
 		// typed pickers (see opensOnInput)
 		editsCwdInline: () => !deviceStore.isMobile && !deviceStore.isTouch,
@@ -234,6 +237,7 @@
 		onAutoPins: (argument: string) => void autoPinsCommand(argument),
 		onCompact: () => chatStore.compactConversation(),
 		onInterview: (argument: string) => void startInterview(argument),
+		onOpenBoard: (argument: string) => void startBoard(argument),
 		onPin: (text: string) => void chatStore.pinFact(text),
 		onShowPins: () => void chatStore.showPinnedFacts(),
 		onSystemMessage: () => onSystemPromptClick?.({ files: uploadedFiles, message: value }),

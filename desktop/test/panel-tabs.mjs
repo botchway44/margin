@@ -3,7 +3,7 @@
 // process (the browser's own address guard refuses localhost, which stays so).
 // At 1440, 1024 and 768 (the strip is a row of tabs from 1024 px and one button with a list below it); at 390 a phone has no side panel: that is asserted, with no overflow. It asserts STATE
 // (the strip's `data-tabs` and `data-active`, the desktop app's own tabs, the native page's bounds), never page text:
-//   - a chat with no tab shows the empty state (the + choices and where the views are); the + is a plain menu (Browser tab, a line, File..., and NO Board row: it does not exist yet);
+//   - a chat with no tab shows the empty state (the + choices and where the views are); the + is a plain menu (Browser tab, a line, File..., and with the Board row, since the board exists);
 //   - from the +: a Browser tab (the desktop app has one more tab and it is the page on show), then File... opens the Files list as a tab, and picking a file opens it as a tab of its own;
 //   - from the views button: Context (a closable tab); Hidden browser is in the browser's three-dots menu, not in the views menu;
 //   - switching tabs: only a browser tab has a native page, and its bounds equal the live area (x zoom) within 1.5 px; leaving it parks the page;
@@ -13,7 +13,7 @@
 //   - no horizontal overflow, 44 px targets under 1024 px, and the strip's row is one fixed height.
 // Run: node desktop/test/panel-tabs.mjs   (PANELTABS_ONLY=1440 limits the widths; PANELTABS_SHOTS=dir keeps screenshots; PANELTABS_NO_RELAUNCH=1 skips the relaunch)
 import { electron } from './helpers/launch.mjs';
-import { activeTab, openTabs, openView } from './helpers/panel.mjs';
+import { activeTab, openTabs, openView, showAllFiles } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { inApp, setViewport } from './helpers/window.mjs';
 import crypto from 'node:crypto';
@@ -172,7 +172,7 @@ try {
 		await panel().waitFor({ timeout: 10000 });
 		const row = await stripBox();
 
-		check(`${label}: a chat with no tab shows the empty state: the + choices, no Board, and where the views are`, (await activeTab(page)) === '' && (await page.getByTestId('panel-empty').count()) === 1 && (await page.getByTestId('panel-empty-browser').count()) === 1 && (await page.getByTestId('panel-empty-file').count()) === 1 && (await page.getByTestId('panel-empty-board').count()) === 0 && /views/i.test((await page.getByTestId('panel-empty').innerHTML()) ?? ''));
+		check(`${label}: a chat with no tab shows the empty state: the + choices (Browser tab, Board, File...) and where the views are`, (await activeTab(page)) === '' && (await page.getByTestId('panel-empty').count()) === 1 && (await page.getByTestId('panel-empty-browser').count()) === 1 && (await page.getByTestId('panel-empty-file').count()) === 1 && (await page.getByTestId('panel-empty-board').count()) === 1 && /views/i.test((await page.getByTestId('panel-empty').innerHTML()) ?? ''));
 		check(`${label}: the strip row is one fixed height (${Math.round(row.height)} px, ${wide ? '40' : '52'} expected)`, Math.abs(row.height - (wide ? 41 : 53)) < 1.2);
 		check(`${label}: no horizontal overflow with the empty panel`, (await overflow()) <= 0);
 
@@ -180,9 +180,9 @@ try {
 		await page.getByTestId('panel-new').click();
 		await page.getByTestId('panel-new-menu').waitFor({ timeout: 5000 });
 		const rows = await page.getByTestId('panel-new-menu').locator('[role=menuitem]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
-		const lineBeforeLast = await page.getByTestId('panel-new-menu').evaluate((m) => m.children[1]?.getAttribute('role') === 'separator' && m.children.length === 3);
+		const lineBeforeLast = await page.getByTestId('panel-new-menu').evaluate((m) => m.children[2]?.getAttribute('role') === 'separator' && m.children.length === 4);
 
-		check(`${label}: + is a plain menu: Browser tab, a line, File... and no Board row (${rows.join(', ')})`, JSON.stringify(rows) === JSON.stringify(['panel-new-browser', 'panel-new-file']) && lineBeforeLast && (await page.getByTestId('panel-new-board').count()) === 0 && (await page.getByTestId('panel-new-menu').getAttribute('role')) === 'menu');
+		check(`${label}: + is a plain menu: Browser tab, Board, a line, File... (${rows.join(', ')})`, JSON.stringify(rows) === JSON.stringify(['panel-new-browser', 'panel-new-board', 'panel-new-file']) && lineBeforeLast && (await page.getByTestId('panel-new-menu').getAttribute('role')) === 'menu');
 		check(`${label}: the menu opens inside the panel and the focus is on its first row`, (await page.getByTestId('panel-new-menu').evaluate((m) => m.closest('[data-testid=side-panel]') !== null)) && (await page.getByTestId('panel-new-browser').evaluate((el) => el === document.activeElement)));
 
 		if (touch) {
@@ -237,6 +237,7 @@ try {
 		await page.getByTestId('side-files').waitFor({ timeout: 15000 });
 		check(`${label}: File... opens the Files list as a tab, after the browser tab (${(await openTabs(page)).join(',')})`, (await activeTab(page)) === 'files' && JSON.stringify(await openTabs(page)) === JSON.stringify(['browser', 'files']));
 		check(`${label}: leaving the browser tab parks its native page`, await until(nativeGone));
+		await showAllFiles(page); // the file is in the sandbox folder, not this chat's own
 		await page.getByTestId('side-file').filter({ hasText: FILE }).first().click();
 		await page.getByTestId('artifact-viewer').waitFor({ timeout: 15000 });
 		check(`${label}: picking a file opens it as a tab of its own, the list stays a tab (${(await openTabs(page)).join(',')})`, (await activeTab(page)) === 'file' && JSON.stringify(await openTabs(page)) === JSON.stringify(['browser', 'files', 'file']));

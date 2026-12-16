@@ -44,6 +44,7 @@ import {
 	MimeTypePrefix,
 	ToolCallType
 } from '#lib/enums/index.ts';
+import { executeBoardTool, noteBoardChat, removalQuestionFor } from '#lib/services/board-tools.service.ts';
 import { appTabUrl, executeBrowserTool } from '#lib/services/browser.service.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { executeComputerTool } from '#lib/services/computer.service.ts';
@@ -117,6 +118,7 @@ import type {
 } from '#lib/types/index.ts';
 import type { OpenAIToolDefinition } from '#lib/types/mcp.js';
 import { createAsyncQueue } from '#lib/utils/async-queue.ts';
+import { isBoardTool } from '#lib/utils/board/board-tools.ts';
 import { BROWSER_TOOLS, type BrowserToolName } from '#lib/utils/browser-tool.ts';
 import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import { COMPUTER_TOOLS, type ComputerToolName } from '#lib/utils/computer-tool.ts';
@@ -746,6 +748,10 @@ class AgenticStore {
 				return executeOutputTool(args, conversationId, signal);
 			}
 
+			if (isBoardTool(toolName)) {
+				return executeBoardTool(toolName, toolCall.function.arguments, conversationId);
+			}
+
 			if ((NOTEBOOK_TOOLS as readonly string[]).includes(toolName)) {
 				return executeNotebookTool(toolName as NotebookToolName, args, conversationId, signal);
 			}
@@ -1198,6 +1204,8 @@ class AgenticStore {
 			if (outside)
 				logEvent('tool.outside_auto', conversationId, { paths: outside.paths, tool: toolName });
 		} else {
+			// board_remove asks in the person's own words: what would go from the board, by name
+			const question = connectorCall?.action === 'ask' && toolName === 'board_remove' ? ((await removalQuestionFor(conversationId, toolCall.function.arguments)) ?? undefined) : undefined;
 			// the person deciding is not the tool being slow: the call's time limit waits
 			const resumeClock = context.pauseTimeout();
 
@@ -1210,7 +1218,8 @@ class AgenticStore {
 					context.signal,
 					plan === 'outside-card' ? (outside ?? undefined) : undefined,
 					connectorCall?.action === 'ask' || unfencedShell,
-					signedIn && connectorCall?.action === 'ask' ? signedIn : undefined
+					signedIn && connectorCall?.action === 'ask' ? signedIn : undefined,
+					question
 				);
 			} finally {
 				resumeClock();
@@ -1658,6 +1667,9 @@ class AgenticStore {
 				console.log('[AgenticStore] MCP not initialized');
 			}
 		}
+
+		// a chat whose board is saved (the Board tab is closed) is offered the board's tools too
+		if (conversationId) await noteBoardChat(conversationId);
 
 		return toolsStore.getEnabledToolsForLLM(disabledTools, disabledToolCategories, conversationId);
 	}

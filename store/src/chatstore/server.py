@@ -38,7 +38,7 @@
     GET  /api/google/accounts | POST /api/google/exchange|disconnect|tool|client|client/remove   the connected Google accounts (email, scopes, needsReconnect: never a token) and
                           the Gmail, Calendar and other Google tools (google.py): they read, and the one change is cells of a Sheet (sheets_update, body {tool, args, convId}), which only PREPARES a change. exchange needs the desktop app's pairing token (x-bridge-token); client takes the Google client JSON file
     GET  /api/changes/<id> | POST /api/changes/approve {id, digest, signature}|deny {id, convId}|undo {id, convId}   a prepared change waiting for approval (changes.py, changes_routes.py): approve needs the desktop app's pairing token AND its signature; the rest need x-margin-ui
-    GET  /api/artifacts | /api/artifacts/file?path=   the files in the sandbox's work folder, newest first (artifacts.py)
+    GET  /api/artifacts?chat= | /api/artifacts/file?path=   this chat's files and its project's (chat_artifacts.py); without `chat`, the files in the whole sandbox work folder (artifacts.py)
     POST /api/shell/run {command, timeout?, once?} with x-margin-ui and x-conversation-id -> {exit_code, output, timed_out, fence_refused, seconds}   one shell command inside the fence (shell_routes.py; 503 when the fence is not usable, never an unfenced run)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
     POST /api/summarize {messages, prompt, background?} -> {summary}    a small model writes the compaction summary (summarize_routes.py); background:true (a draft, needs x-margin-ui) is small-local-only and 409s when busy; the call stops when the page hangs up
@@ -99,6 +99,7 @@ from .digest import CHAT_CLIP, READ_DEFAULT, OutputStore, configure as configure
 from . import chat_path
 from .pager import clamp_limit
 from .prefs import Prefs, PrefsError
+from . import chat_artifacts
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
 from .fence_jobs import JOBS, Job
@@ -119,7 +120,7 @@ from . import changes_routes
 from .changes import ChangeBook
 from .google import CHANGE_TOOLS, MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import board_template_routes, browser_files_routes, browser_upload, catchup_routes, downloads_routes, model_switch_routes, models_delete, models_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tasks_routes, tree_routes, updates_routes, workspace_routes
+from . import board_routes, board_template_routes, browser_files_routes, browser_upload, catchup_routes, downloads_routes, model_switch_routes, models_delete, models_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tasks_routes, tree_routes, updates_routes, workspace_routes
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
@@ -128,6 +129,7 @@ from . import watcher_routes
 from .version_hook import history_reason, keep_before_write
 from .autopins import AutoPins
 from .pin_observer import PinObserver
+from .board import Boards
 from .pins import PinStore
 from .schedule import JobError, Scheduler
 from .toolsources import routes as tool_routes
@@ -240,6 +242,7 @@ def make_server(
         return None if not found or found[0] is None else found[0].get("pinnedFacts", [])
 
     pin_store = PinStore(chat_dirs, old_pins) if chat_dirs is not None else None
+    boards = Boards(chat_dirs, lambda conv: store.get_many("conversations", [conv])[0] is not None) if chat_dirs is not None else None  # a chat's whiteboard file (board.py)
     bound_rules = store.rules
     model_downloads = downloads if downloads is not None else DownloadManager((data_root or data_dir()) / "models")
     model_switch = ModelSwitch(data_root or data_dir(), jobs_running=lambda: scheduler.running() if scheduler is not None else [], downloading=model_downloads.running)
@@ -304,12 +307,24 @@ def make_server(
         def _artifact_file(self, query: str) -> None:
             """One artifact's bytes. Served under a CSP sandbox and nosniff, so even a file the model wrote to look
             like a page cannot run script at this address (see artifacts.py)."""
+            path = parse_qs(query).get("path", [""])[0]
+            if path.startswith(chat_artifacts.PREFIX):  # a file of a chat's own folder
+                if chat_dirs is None:
+                    return self._send(404, {"error": "no such file"})
+                try:
+                    data, content_type = chat_artifacts.open_file(chat_dirs, path)
+                except ArtifactError as error:
+                    return self._send(404, {"error": str(error)})
+                return self._serve_artifact(data, content_type)
             if sandbox is None:
                 return self._send(404, {"error": "the sandbox is not enabled"})
             try:
-                data, content_type = artifact_open(sandbox.work, parse_qs(query).get("path", [""])[0])
+                data, content_type = artifact_open(sandbox.work, path)
             except ArtifactError as error:
                 return self._send(404, {"error": str(error)})
+            return self._serve_artifact(data, content_type)
+
+        def _serve_artifact(self, data: bytes, content_type: str) -> None:
             self.send_response(200)
             self._cors()
             self.send_header("content-type", content_type)
@@ -428,6 +443,8 @@ def make_server(
                 return self._send(*tree_routes.node_get(chat_dirs, url.query))
             if parts == ["api", "pins"]:
                 return self._send(*pins_routes.get(pin_store, url.query, auto_pins))  # a chat's pins (pins.py); the first open moves the old pinnedFacts in
+            if len(parts) == 4 and parts[:2] == ["api", "chats"] and parts[3] == "board":
+                return self._send(*board_routes.get(boards, parts[2]))  # a chat's whiteboard (board.py)
             if len(parts) == 4 and parts[:2] == ["api", "chats"] and parts[3] == "browser-downloads":
                 return self._send(*browser_files_routes.get(chat_dirs, parts[2]))  # where each download of a chat came from (browser_files.py)
             if parts == ["api", "memory", "learned"]:
@@ -468,6 +485,8 @@ def make_server(
                 if prefs is None:
                     return self._send(404, {"error": "settings are not kept here"})
                 return self._send(200, {"items": prefs.all()})
+            if parts == ["api", "artifacts"] and "chat" in parse_qs(url.query, keep_blank_values=True):  # one chat's files, and its project's (chat_artifacts.py)
+                return self._send(*chat_artifacts.answer(chat_dirs, ops, parse_qs(url.query, keep_blank_values=True)["chat"][0]))
             if parts == ["api", "artifacts"]:
                 if sandbox is None:
                     return self._send(200, {"files": [], "root": None})
@@ -613,6 +632,8 @@ def make_server(
             if not self._own_name():
                 return
             parts = urlparse(self.path).path.strip("/").split("/")
+            if board_routes.is_route(parts):
+                return self._board_put(parts)
             if not permissions_routes.is_put(parts):
                 return self._send(404, {"error": "not found"})
             if self._token_refused():
@@ -1430,6 +1451,21 @@ def make_server(
             if length < 0 or length > limit:
                 return self._refuse_unread(413, {"error": "That request is too big."}, length)
             self._send(*route(self.rfile.read(length)))
+
+        def _board_put(self, parts: list[str]) -> None:
+            """PUT /api/chats/<chat>/board (the scene) and .../board/export/<kind> (a picture of it): the whiteboard file (board.py). Needs the page token; the body is bounded and read whole."""
+            if self._token_refused():
+                return
+            export = len(parts) == 6
+            if not export and self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return self._send(415, {"error": "content-type must be application/json"})
+            try:
+                length = int(self.headers.get("content-length", 0))
+            except ValueError:
+                length = -1
+            if length < 0 or length > board_routes.max_body(parts):
+                return self._refuse_unread(413, {"error": "That is too big to save."}, length)
+            self._send(*board_routes.put(boards, parts, self.rfile.read(length), urlparse(self.path).query))
 
         def _pins_post(self, action: str) -> None:
             """POST /api/pins/{add,remove,undo,copy}: how pins are added and removed (pins.py). Needs the page token."""

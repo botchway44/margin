@@ -40,6 +40,10 @@ export interface UseChatFormPickersOptions {
 	hasPrompts: () => boolean;
 	/** Gates `/cwd`. */
 	hasCwdTools: () => boolean;
+	/** Gates `/board`. */
+	canOpenBoard: () => boolean;
+	/** Runs `/board`: the chat's whiteboard opens in the side panel. */
+	onOpenBoard: (argument: string) => void;
 	/** Gates `/compact`. */
 	canCompact: () => boolean;
 	/** Runs `/compact`. */
@@ -99,6 +103,7 @@ export function useChatFormPickers(opts: UseChatFormPickersOptions) {
 		getChatCommands({
 			canCompact: opts.canCompact,
 			canEditSystemMessage: opts.canEditSystemMessage,
+			canOpenBoard: opts.canOpenBoard,
 			hasCwdTools: opts.hasCwdTools,
 			hasPrompts: opts.hasPrompts,
 			showModelSelector: opts.getShowModelSelector()
@@ -155,6 +160,10 @@ export function useChatFormPickers(opts: UseChatFormPickersOptions) {
 		}
 
 		switch (command.action) {
+			case ChatFormCommandAction.BOARD:
+				opts.onOpenBoard(token.args.trim());
+
+				break;
 			case ChatFormCommandAction.COMPACT:
 				opts.onCompact();
 

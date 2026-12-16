@@ -38,9 +38,11 @@ import { mcpStore } from '#lib/stores/mcp/index.svelte.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import type { OpenAIToolDefinition, ToolEntry, ToolGroup } from '#lib/types/index.ts';
-import { FrozenToolLists, sortByName } from '#lib/utils/frozen-tools.ts';
-import { omitBlocked } from '#lib/utils/connector-permissions.ts';
 import { appToolPart, CHANGE_TOOL_NAMES } from '#lib/utils/app-tool-part.ts';
+import { hasBoard } from '#lib/utils/board/board-live.ts';
+import { BOARD_SOURCE, buildBoardToolDefinitions, isBoardTool } from '#lib/utils/board/board-tools.ts';
+import { omitBlocked } from '#lib/utils/connector-permissions.ts';
+import { FrozenToolLists, sortByName } from '#lib/utils/frozen-tools.ts';
 import { buildGoogleToolDefinitions, canEditSheets, GOOGLE_TOOLS } from '#lib/utils/google-tool.ts';
 import {
 	ApiError,
@@ -156,6 +158,9 @@ class ToolsStore {
 
 		// the sandbox machine (needs Docker/OrbStack on the Mac; the tool says so when it is not running)
 		if (settingsStore.config.sandboxMachine !== false) tools.push(...buildSandboxMachineToolDefinitions());
+
+		// the whiteboard: always listed (so Connectors and a call find them); a chat is offered them only while it has a board (getEnabledToolsForLLM)
+		tools.push(...buildBoardToolDefinitions());
 
 		// the two browsers (headless in a container, visible in the desktop app); each says so when it cannot run
 		if (settingsStore.config.browserTools !== false) tools.push(...buildBrowserToolDefinitions());
@@ -355,6 +360,9 @@ class ToolsStore {
 
 			if (!enabledNames.has(name) || seen.has(name)) return;
 
+			// a chat with no board is not offered the board's tools (they would cost tokens and have nothing to act on)
+			if (isBoardTool(name) && !(conversationId && hasBoard(conversationId))) return;
+
 			seen.add(name);
 			result.push(def);
 		};
@@ -371,7 +379,7 @@ class ToolsStore {
 
 		if (!conversationId) return offered;
 
-		const { newToolsReady, tools } = this.frozen.resolve(conversationId, this.toolSettingsSignature(disabledTools, disabledCategories), offered);
+		const { newToolsReady, tools } = this.frozen.resolve(conversationId, this.toolSettingsSignature(disabledTools, disabledCategories, hasBoard(conversationId)), offered);
 
 		if (newToolsReady) this._chatsWithNewTools.add(conversationId);
 		else this._chatsWithNewTools.delete(conversationId);
@@ -387,29 +395,6 @@ class ToolsStore {
 	/** Permission key for a tool name, identical to the selection key */
 	getPermissionKey(toolName: string): string | null {
 		return this.findEntryByName(toolName)?.key ?? null;
-	}
-
-	/**
-	 * Which connector a tool belongs to, for the Connectors settings (a tool of an MCP server, or a Google tool), or null for every other tool.
-	 * `source` is the store's tool source id (`mcp-<server id>`, `google`); `unknown` is the class to assume for a tool the store has not listed.
-	 */
-	permissionTarget(toolName: string): { source: string; tool: string; unknown: 'reads' | 'changes' } | null {
-		const entry = this.findEntryByName(toolName);
-
-		if (!entry) return null;
-
-		if (entry.source === ToolSource.MCP && entry.serverId) return { source: `mcp-${entry.serverId}`, tool: toolName, unknown: 'changes' };
-
-		if (entry.source === ToolSource.BROWSER && (GOOGLE_TOOLS as readonly string[]).includes(toolName)) return { source: 'google', tool: toolName, unknown: CHANGE_TOOL_NAMES.includes(toolName) ? 'changes' : 'reads' };
-
-		return null;
-	}
-
-	/** True when the settings the page holds say this tool is Blocked (what a new chat leaves out). The call itself is checked again, fresh, when it runs. */
-	isBlocked(toolName: string): boolean {
-		const target = this.permissionTarget(toolName);
-
-		return target !== null && connectorPermissions.settingHeld(target.source, target.tool, target.unknown) === 'blocked';
 	}
 
 	/** Get the display label for the server that owns a given tool */
@@ -511,6 +496,13 @@ class ToolsStore {
 		void connectorPermissions.refresh();
 	}
 
+	/** True when the settings the page holds say this tool is Blocked (what a new chat leaves out). The call itself is checked again, fresh, when it runs. */
+	isBlocked(toolName: string): boolean {
+		const target = this.permissionTarget(toolName);
+
+		return target !== null && connectorPermissions.settingHeld(target.source, target.tool, target.unknown) === 'blocked';
+	}
+
 	isCategoryEnabled(source: ToolSource): boolean {
 		return !this._disabledToolCategories.has(source);
 	}
@@ -543,6 +535,24 @@ class ToolsStore {
 	/** The tool names this chat offers: its frozen list, or today's built-in tools before its first request. */
 	offeredNames(conversationId?: string): ReadonlySet<string> {
 		return (conversationId ? this.frozen.offeredNames(conversationId) : null) ?? new Set(this.browserTools.map((t) => t.function.name));
+	}
+
+	/**
+	 * Which connector a tool belongs to, for the Connectors settings (a tool of an MCP server, or a Google tool), or null for every other tool.
+	 * `source` is the store's tool source id (`mcp-<server id>`, `google`); `unknown` is the class to assume for a tool the store has not listed.
+	 */
+	permissionTarget(toolName: string): { source: string; tool: string; unknown: 'reads' | 'changes' } | null {
+		const entry = this.findEntryByName(toolName);
+
+		if (!entry) return null;
+
+		if (isBoardTool(toolName)) return { source: BOARD_SOURCE, tool: toolName, unknown: toolName === 'board_read' ? 'reads' : 'changes' };
+
+		if (entry.source === ToolSource.MCP && entry.serverId) return { source: `mcp-${entry.serverId}`, tool: toolName, unknown: 'changes' };
+
+		if (entry.source === ToolSource.BROWSER && (GOOGLE_TOOLS as readonly string[]).includes(toolName)) return { source: 'google', tool: toolName, unknown: CHANGE_TOOL_NAMES.includes(toolName) ? 'changes' : 'reads' };
+
+		return null;
 	}
 
 	/** How many Google accounts are connected (their tools are offered to the model when there is at least one). */
@@ -796,13 +806,14 @@ class ToolsStore {
 	}
 
 	/** Everything the person can change about which tools exist; a change here is what re-freezes a chat's list. */
-	private toolSettingsSignature(disabledTools: ReadonlySet<string>, disabledCategories: ReadonlySet<ToolSource>): string {
+	private toolSettingsSignature(disabledTools: ReadonlySet<string>, disabledCategories: ReadonlySet<ToolSource>, board = false): string {
 		const c = settingsStore.config;
 
 		return JSON.stringify([
 			[...disabledTools].sort(),
 			[...disabledCategories].sort(),
-			[c.symbolicMathEnabled, c.sandboxMachine, c.browserTools, c.taskTools, c.webTools, c.notebookTools, c.scheduleTools, c.googleAccess, c.computerControl, c.customJson]
+			[c.symbolicMathEnabled, c.sandboxMachine, c.browserTools, c.taskTools, c.webTools, c.notebookTools, c.scheduleTools, c.googleAccess, c.computerControl, c.customJson],
+			board // a chat that gets a board takes the list again once: the board's tools join it
 		]);
 	}
 }

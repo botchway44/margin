@@ -36,6 +36,14 @@ export function getChatCommands(options: ChatCommandsOptions): ChatFormCommand[]
 			takesArgument: true
 		},
 		{
+			action: ChatFormCommandAction.BOARD,
+			description: 'Open this chat\'s whiteboard (add a template name, like flowchart)',
+			disabled: !options.canOpenBoard(),
+			keywords: ['draw', 'diagram', 'whiteboard', 'excalidraw'],
+			name: 'board',
+			takesArgument: true
+		},
+		{
 			action: ChatFormCommandAction.MODEL,
 			description: 'Select model',
 			disabled: !options.showModelSelector,

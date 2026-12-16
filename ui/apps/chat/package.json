@@ -40,12 +40,13 @@
 		"access": "public"
 	},
 	"scripts": {
-		"build": "npm run build-pwa-assets && vite build",
+		"build": "npm run build-pwa-assets && npm run board-assets && vite build",
+		"board-assets": "node scripts/copy-board-assets.mjs",
 		"build-pwa-assets": "pwa-assets-generator --root . --config pwa-assets.config.ts && pwa-assets-generator --root . --config pwa-assets-dark.config.ts && node scripts/make-icons-circular.js",
 		"dev": "bash scripts/dev.sh",
 		"dev:chat-only": "VITE_PUBLIC_AGENTIC=false bash scripts/dev.sh",
 		"preview": "vite preview",
-		"prepare": "svelte-kit sync || echo ''",
+		"prepare": "svelte-kit sync || echo ''; node scripts/copy-board-assets.mjs",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"check:design": "node scripts/design-md.js --check",
@@ -178,6 +179,7 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"dependencies": {
+		"@excalidraw/excalidraw": "0.18.1",
 		"liveline": "^0.0.7",
 		"phosphor-svelte": "^3.1.1",
 		"react": "^19.3.1",

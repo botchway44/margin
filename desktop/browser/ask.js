@@ -598,6 +598,23 @@ function createAsk({ active, capture = null, timing = null, pick: runPick = null
 		return { ok: true };
 	}
 
+	/** Where a pick (pending or a card) is in the page now, in page CSS px, for the comment box next to it; { ok: false } when it is gone. */
+	async function pickRect(args) {
+		const st = pickTab;
+		const id = args && typeof args.id === 'string' && args.id.length <= 64 ? args.id : '';
+
+		if (!st || !id || st.wc.isDestroyed() || changed(st.wc, st.was)) return { ok: false };
+
+		try {
+			const out = await pickRun(st.wc, 'rect', { id });
+			const r = out && out.rect;
+
+			return out && out.ok === true && r && [r.l, r.t, r.r, r.b, out.vw, out.vh].every((v) => num(v) !== null) ? { ok: true, rect: { b: r.b, l: r.l, r: r.r, t: r.t }, vh: out.vh, vw: out.vw } : { ok: false };
+		} catch {
+			return { ok: false };
+		}
+	}
+
 	async function pickStop() {
 		await pickEnd('stopped');
 
@@ -655,7 +672,7 @@ function createAsk({ active, capture = null, timing = null, pick: runPick = null
 	/** Is the person picking sections of the page right now? (The model's clicks, pointer moves and keys wait until they are done.) */
 	const picking = () => pickTab !== null;
 
-	return { askSelection, clearToRead, picking, menuWords, pickCommit, pickDrop, pickMarks, pickNext, pickStart, pickStop, pickWhole, pinWords, shortcut, track, mark, changed };
+	return { askSelection, clearToRead, picking, menuWords, pickCommit, pickDrop, pickMarks, pickNext, pickRect, pickStart, pickStop, pickWhole, pinWords, shortcut, track, mark, changed };
 }
 
 /**

@@ -30,6 +30,9 @@
 
 	useChat(() => conversationsStore.activeConversation?.id ?? null);
 
+	// the Files tab belongs to the chat on screen
+	$effect(() => home.setChat(conversationsStore.activeConversation?.id ?? null));
+
 	// Files and Tasks show the last look at Home at once and refresh quietly
 	$effect(() => (sidePanel.isOpen ? home.watch() : undefined));
 

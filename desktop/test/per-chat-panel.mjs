@@ -9,6 +9,7 @@
 //   - after a reload (the page side of a restart) A's panel is open on its file again and a chat never opened is clean.
 // The browser part of the plan (native tabs per chat) is slice 2 and is not tested here.
 import { electron } from './helpers/launch.mjs';
+import { showAllFiles } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { setViewport } from './helpers/window.mjs';
 import crypto from 'node:crypto';
@@ -85,6 +86,7 @@ try {
 	const openFile = async (name) => {
 		if (!(await panelOpen())) await page.getByTestId('side-panel-toggle').click();
 		await openView('files');
+		await showAllFiles(page); // these files are in the sandbox folder, not the chat's own
 		await page.getByTestId('side-file').filter({ hasText: name }).first().click();
 		await page.getByTestId('artifact-viewer').waitFor({ timeout: 10000 });
 	};

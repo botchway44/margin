@@ -6,12 +6,13 @@ describe('/interview', () => {
 	const options = {
 		canCompact: () => true,
 		canEditSystemMessage: () => true,
+		canOpenBoard: () => true,
 		hasCwdTools: () => true,
 		hasPrompts: () => true,
 		showModelSelector: true
 	};
 
-	it('is a command that takes a template name, always available, and /board is not one yet', () => {
+	it('is a command that takes a template name, always available, and /board takes one too', () => {
 		const commands = getChatCommands(options);
 
 		expect(commands.find((c) => c.name === 'interview')).toMatchObject({
@@ -19,7 +20,11 @@ describe('/interview', () => {
 			disabled: false,
 			takesArgument: true
 		});
-		expect(commands.some((c) => c.name === 'board')).toBe(false);
+		expect(commands.find((c) => c.name === 'board')).toMatchObject({
+			action: 'board',
+			disabled: false,
+			takesArgument: true
+		});
 	});
 
 	it('adds the template note after the system message, once', () => {

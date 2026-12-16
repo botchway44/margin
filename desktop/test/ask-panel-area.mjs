@@ -6,7 +6,7 @@
 // the still is dropped when the panel changes size, no horizontal overflow, 44px tools on touch widths, and the window's own capture bridge refuses what it must.
 import { commentFloat, waitCardsFor } from './helpers/ask-float.mjs';
 import { electron } from './helpers/launch.mjs';
-import { openView } from './helpers/panel.mjs';
+import { openAllFiles, openView } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { mainWindow, setViewport } from './helpers/window.mjs';
 import { letter } from './helpers/docx.mjs';
@@ -66,7 +66,7 @@ try {
 	const drag = async (a, b) => { await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 4 }); await page.mouse.move(b.x, b.y, { steps: 4 }); await page.mouse.up(); };
 	const openFile = async (name, readyId) => {
 		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
-		await openView(page, 'files');
+		await openAllFiles(page);
 		await panel.getByTestId('side-file').filter({ hasText: name }).first().click();
 		await page.getByTestId(readyId).waitFor({ timeout: 10000 });
 		await page.waitForTimeout(500);

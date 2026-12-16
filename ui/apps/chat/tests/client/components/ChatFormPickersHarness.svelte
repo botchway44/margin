@@ -18,6 +18,7 @@
 	const pickers = useChatFormPickers({
 		canCompact: () => true,
 		canEditSystemMessage: () => true,
+		canOpenBoard: () => true,
 		editsCwdInline: () => true,
 		focusInput: () => {},
 		getCaretOffset: () => caretOffset,
@@ -29,10 +30,11 @@
 		hasCwdTools: () => true,
 		hasPrompts: () => true,
 		onAutoPins: (argument: string) => calls.push(`autopins:${argument}`),
-		onInterview: (argument: string) => calls.push(`interview:${argument}`),
 		onCompact: () => {
 			calls.push('onCompact');
 		},
+		onInterview: (argument: string) => calls.push(`interview:${argument}`),
+		onOpenBoard: (argument: string) => calls.push(`onOpenBoard:${argument}`),
 		onPin: (text: string) => calls.push(`pin:${text}`),
 		onShowPins: () => calls.push('pins'),
 		onSystemMessage: () => {

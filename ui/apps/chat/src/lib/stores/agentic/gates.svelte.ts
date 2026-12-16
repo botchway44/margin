@@ -138,7 +138,8 @@ export class AgenticGates {
 		signal?: AbortSignal,
 		outside?: OutsideRequest,
 		managed = false,
-		signedIn?: SignedInUse
+		signedIn?: SignedInUse,
+		question?: string
 	): Promise<ToolPermissionDecision> {
 		const permissionKey = toolsStore.getPermissionKey(toolName);
 
@@ -149,7 +150,7 @@ export class AgenticGates {
 			return ToolPermissionDecision.ONCE;
 		}
 
-		this.pendingPermissions.set(conversationId, { managed: managed && !outside ? true : undefined, outside, serverLabel, signedIn, toolCallId, toolName });
+		this.pendingPermissions.set(conversationId, { managed: managed && !outside ? true : undefined, outside, question, serverLabel, signedIn, toolCallId, toolName });
 
 		return new Promise<ToolPermissionDecision>((resolve) => {
 			if (signal?.aborted) {

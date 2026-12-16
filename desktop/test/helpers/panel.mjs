@@ -25,6 +25,21 @@ export async function openView(page, view) {
 	await page.getByTestId(`panel-view-${view}`).click();
 }
 
+/** The Files view with the "All files" switch on: the whole sandbox folder, which is where these specs put their files (a chat's own Files view lists only that chat's own folder). */
+export async function openAllFiles(page) {
+	await openView(page, 'files');
+	await showAllFiles(page);
+}
+
+/** Turns "All files" on in the Files view that is on screen (it is off by default). */
+export async function showAllFiles(page) {
+	const toggle = page.getByTestId('files-all-toggle');
+
+	await toggle.waitFor({ timeout: 10000 });
+
+	if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
+}
+
 /** A new blank browser tab from the + (the panel opens first when it is closed): it is the tab on show. */
 export async function newBrowserTab(page) {
 	await ensurePanel(page);
