@@ -4,6 +4,7 @@
  * Every answer is plain words for the model. Permissions are checked before this runs (stores/agentic); nothing here throws.
  */
 import { readBoard, writeBoard } from './board.service';
+import { confirmLanded } from './board-confirm';
 import { showBoard } from './board-show.service';
 import { describeError } from './store-error';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
@@ -13,7 +14,13 @@ import { parseBoard } from '#lib/utils/board/board-file.ts';
 import { editQuestion, personsTouched } from '#lib/utils/board/board-impact.ts';
 import { hasBoard, liveBoard, markBoard } from '#lib/utils/board/board-live.ts';
 import { applyEdits } from '#lib/utils/board/board-ops.ts';
-import { adoptOwned, hydrateOwned, ownedBy, withOwned } from '#lib/utils/board/board-owned.ts';
+import {
+	adoptOwned,
+	hydrateOwned,
+	ownedBy,
+	pruneOwned,
+	withOwned
+} from '#lib/utils/board/board-owned.ts';
 import { isStopped, runExclusive } from '#lib/utils/board/board-queue.ts';
 import {
 	parseRemoveArgs,
@@ -42,6 +49,8 @@ export interface BoardRun {
 	grant?: BoardGrant;
 	/** the Stop button: checked before anything is written */
 	signal?: AbortSignal;
+	/** one object per assistant run (the same for every call of the run; `signal` is per call, and the chat's abort controller outlives runs): board_show selects the tab once per run */
+	run?: object;
 }
 
 const fail = (content: string): ToolExecutionResult => ({ content, isError: true });
@@ -68,22 +77,40 @@ async function load(
 
 	if (!board.ok) return board.reason;
 
+	if (live) pruneOwned(chat, board.elements); // a shape the person deleted on the open board is no longer the model's
+
 	return { elements: board.elements, text: live ? null : text };
 }
 
-async function save(chat: string, elements: JsonObject[], text: string | null): Promise<void> {
+/** What a save adds to the answer when the store was slow but the change did land (see confirmLanded). */
+const LATE = 'The save was slow, but it did land.';
+
+/** Saves; true when the write timed out or failed yet the file has the change (so it is NOT a failure). Throws when the change is not there. */
+async function save(chat: string, elements: JsonObject[], text: string | null): Promise<boolean> {
 	const live = liveBoard(chat);
 	const clean = cleanElements(elements);
 
 	if (live) {
 		live.replaceElements(JSON.stringify(clean));
 
-		return;
+		return false;
 	}
 
 	// the saved file: the person's view and files are kept, the model's record is stamped on it, and what a board never draws is left out
-	await writeBoard(chat, JSON.stringify(withOwned(chat, { ...fileOf(text), elements: clean })));
+	try {
+		await writeBoard(chat, JSON.stringify(withOwned(chat, { ...fileOf(text), elements: clean })));
+	} catch (error) {
+		// the write may have finished after the page gave up on it: look before telling the model it failed (a retry would add the same boxes twice)
+		if (!(await confirmLanded(chat, clean))) throw error;
+
+		settle(chat);
+
+		return true;
+	}
+
 	settle(chat); // a "try again" for an older close would now write over this
+
+	return false;
 }
 
 /** Notes that the chat has a board when the store has its file (so the tools are offered in a chat whose Board tab is closed). Never throws. */
@@ -132,19 +159,25 @@ async function runBoardTool(
 
 		if (run.signal?.aborted) return fail(STOPPED);
 
+		let late = false;
+
 		if (done.changed > 0) {
 			const before = new Set(now.elements.map((e) => str(e.id)));
 			const created = done.elements.map((e) => str(e.id)).filter((id) => !before.has(id));
 
 			// the record first: if the write fails the ids are on it anyway, which only ever asks MORE questions later
 			adoptOwned(chat, created);
-			await save(chat, done.elements, now.text);
+			late = await save(chat, done.elements, now.text);
+			pruneOwned(chat, done.elements); // a delete op in the same call
 		}
 
 		return {
-			content: [...done.lines, ...problems, `${done.changed} of ${ops.length} changes made.`].join(
-				'\n'
-			),
+			content: [
+				...done.lines,
+				...problems,
+				`${done.changed} of ${ops.length} changes made.`,
+				...(late ? [LATE] : [])
+			].join('\n'),
 			isError: done.changed === 0
 		};
 	}
@@ -160,9 +193,18 @@ async function runBoardTool(
 
 		if (run.signal?.aborted) return fail(STOPPED);
 
-		if (done.removed > 0) await save(chat, done.elements, now.text);
+		let late = false;
 
-		return { content: done.lines.join('\n'), isError: done.removed === 0 };
+		if (done.removed > 0) {
+			late = await save(chat, done.elements, now.text);
+			// what the model took off is no longer its record: an id imported later is the person's
+			pruneOwned(chat, done.elements);
+		}
+
+		return {
+			content: [...done.lines, ...(late ? [LATE] : [])].join('\n'),
+			isError: done.removed === 0
+		};
 	}
 
 	return fail(`${name} is not a board tool.`);
@@ -181,7 +223,7 @@ export async function executeBoardTool(
 	if (!chat) return fail(NO_CHAT);
 
 	// opening the tab is not in the chat's line: the tab's own opening takes the line, and the call waits for it (board-show.service.ts)
-	if (name === 'board_show') return showBoard(chat, run.signal);
+	if (name === 'board_show') return showBoard(chat, run.signal, run.run);
 
 	const args: Json | undefined = rawArguments.trim() === '' ? {} : parseJson(rawArguments);
 
