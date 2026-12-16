@@ -4,7 +4,6 @@
 	 * Nothing selected: "Get feedback" (a card for the whole board). Shapes selected: "Ask about this shape" or "Ask about 3 shapes" (a card for them, with the comment popover).
 	 */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
-	import { REMOVALS_ON_LINE } from '#lib/utils/board/board-removals-words.ts';
 
 	interface Props {
 		/** how many shapes are selected on the board (0: none) */
@@ -12,9 +11,6 @@
 		/** a text is being typed on the board: nothing can be asked about now */
 		editing: boolean;
 		onask: () => void;
-		/** "Allow removals in this chat" is on for this chat: a line says so, with a button that asks again */
-		removalsOn?: boolean;
-		onaskagain?: () => void;
 		onretry: () => void;
 		ready: boolean;
 		/** the board holds drawn things */
@@ -23,7 +19,7 @@
 		status: string;
 	}
 
-	let { count, editing, onask, onaskagain, onretry, ready, removalsOn = false, saveFailed, shapes, status }: Props = $props();
+	let { count, editing, onask, onretry, ready, saveFailed, shapes, status }: Props = $props();
 
 	const label = $derived(
 		count === 0
@@ -41,18 +37,6 @@
 	<span aria-live="polite" class="min-w-0 flex-1 truncate" role="status" title={status}
 		>{status}</span
 	>
-
-	{#if removalsOn}
-		<span class="shrink-0" data-testid="board-removals-on">{REMOVALS_ON_LINE} ·</span>
-
-		<Button
-			class="max-lg:min-h-11"
-			data-testid="board-removals-ask-again"
-			onclick={onaskagain}
-			size="sm"
-			variant="ghost">Ask again</Button
-		>
-	{/if}
 
 	<Button
 		class="max-lg:min-h-11"

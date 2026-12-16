@@ -14,7 +14,6 @@
 		writeBoard
 	} from '#lib/services/board.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
-	import { boardRemovals } from '#lib/stores/board-removals.svelte.ts';
 	import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 	import { createAutosave } from '#lib/utils/board/autosave.ts';
 	import { setBoardAsk } from '#lib/utils/board/board-ask-key.ts';
@@ -365,10 +364,8 @@
 		count={selected.count}
 		editing={selected.editing}
 		onask={() => void ask()}
-		onaskagain={() => boardRemovals.revoke(owner)}
 		onretry={() => void autosave.flush()}
 		ready={phase === 'ready'}
-		removalsOn={boardRemovals.allowed(owner)}
 		saveFailed={saveState === 'error'}
 		{shapes}
 		{status}

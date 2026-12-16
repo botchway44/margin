@@ -1,5 +1,5 @@
 // The whiteboard removal card in "Needs approval": Allow once, Allow removals in this chat, Reject; the status row's Ask again; and the watch that ends the grant on a chat switch.
-import BoardStatus from '#lib/components/app/board/BoardStatus.svelte';
+import BoardRemovalsLine from '#lib/components/app/chat/ChatScreen/BoardRemovalsLine.svelte';
 import ChatMessageActionCardPermissionRequest from '#lib/components/app/chat/ChatMessages/ChatMessageActions/ChatMessageActionCard/ChatMessageActionCardPermissionRequest.svelte';
 import { ToolPermissionDecision } from '#lib/enums/index.ts';
 import { boardRemovals } from '#lib/stores/board-removals.svelte.ts';
@@ -61,20 +61,28 @@ describe('the removal card', () => {
 	});
 });
 
-describe('the Board tab status row', () => {
-	it('shows the line and Ask again while the grant is on, and nothing when it is off', async () => {
-		let asked = 0;
-		const view = render(BoardStatus, { count: 0, editing: false, onask: () => {}, onaskagain: () => asked++, onretry: () => {}, ready: true, removalsOn: true, saveFailed: false, shapes: 3, status: 'Saved' });
+describe('the line above the message box', () => {
+	it('shows the line, as a status region, and Ask again ends the grant; nothing when it is off or for another chat', async () => {
+		boardRemovals.keepOnly(null);
+		boardRemovals.allow('chat-x');
+
+		const view = render(BoardRemovalsLine, { chat: 'chat-x' });
 
 		await settle();
+		expect(byId('board-removals-line')?.getAttribute('role')).toBe('status');
 		expect(byId('board-removals-on')?.textContent).toContain('Removals allowed in this chat');
+		expect(byId('board-removals-ask-again')?.getAttribute('aria-label')).toBe('Ask again before removing shapes');
 		byId('board-removals-ask-again')?.click();
-		expect(asked).toBe(1);
+		await settle();
+		expect(boardRemovals.allowed('chat-x')).toBe(false);
+		expect(byId('board-removals-line')).toBeNull();
 		view.unmount();
 
-		render(BoardStatus, { count: 0, editing: false, onask: () => {}, onretry: () => {}, ready: true, removalsOn: false, saveFailed: false, shapes: 3, status: 'Saved' });
+		boardRemovals.allow('chat-y');
+		render(BoardRemovalsLine, { chat: 'chat-x' });
 		await settle();
-		expect(byId('board-removals-on')).toBeNull();
+		expect(byId('board-removals-line')).toBeNull(); // another chat's grant shows nothing here
+		boardRemovals.keepOnly(null);
 	});
 });
 

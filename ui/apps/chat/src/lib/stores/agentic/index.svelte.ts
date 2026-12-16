@@ -44,7 +44,7 @@ import {
 	MimeTypePrefix,
 	ToolCallType
 } from '#lib/enums/index.ts';
-import { gateBoardCall } from '#lib/services/board-gate.ts';
+import { gateBoardCall, settleBoardAnswer } from '#lib/services/board-gate.ts';
 import {
 	type BoardGrant,
 	executeBoardTool,
@@ -1278,12 +1278,8 @@ class AgenticStore {
 				resumeClock();
 			}
 
-			if (permission === ToolPermissionDecision.ALLOW_REMOVALS_CHAT) {
-				// this call runs as the card said (only the shapes it listed); the REST of THIS chat's removals run with no card, kept in memory (stores/board-removals.svelte.ts)
-				permission = ToolPermissionDecision.ONCE;
-				boardRemovals.allow(conversationId);
-				logEvent('tool.board_removals_chat', conversationId, { tool: toolName });
-			}
+			// "Allow removals in this chat": the whiteboard's gate decides whether this answer starts the grant (services/board-gate.ts); anywhere else it is Allow once
+			permission = settleBoardAnswer(boardGate, permission, conversationId, conversationsStore.activeConversation?.id ?? null);
 
 			if (signedIn && connectorCall?.action === 'ask') {
 				logEvent(

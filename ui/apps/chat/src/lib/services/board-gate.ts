@@ -11,6 +11,7 @@
 import { type BoardGrant, editPlanFor, removalPlanFor, STOPPED } from './board-tools.service.ts';
 import { boardRemovals } from '#lib/stores/board-removals.svelte.ts';
 import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
+import { ToolPermissionDecision } from '#lib/enums/index.ts';
 import { type CallDecision, decideCall } from '#lib/utils/connector-permissions.ts';
 
 export interface BoardGate {
@@ -101,4 +102,21 @@ export async function gateBoardCall(
 	}
 
 	return { call: own };
+}
+
+/**
+ * What the loop does with the answer to a card: "Allow removals in this chat" starts the grant ONLY when this card offered it (a removal card at board_remove's level) and the person is
+ * looking at the chat that made the call; on any other card, or for a chat that is not on screen, the same answer counts as Allow once. Every other answer is returned unchanged.
+ */
+export function settleBoardAnswer(
+	gate: BoardGate | null,
+	answer: ToolPermissionDecision,
+	chat: string,
+	activeChat: string | null
+): ToolPermissionDecision {
+	if (answer !== ToolPermissionDecision.ALLOW_REMOVALS_CHAT) return answer;
+
+	if (gate?.offersRemovals === true && gate.call.action === 'ask' && activeChat === chat) boardRemovals.allow(chat);
+
+	return ToolPermissionDecision.ONCE;
 }
