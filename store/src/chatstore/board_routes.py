@@ -1,8 +1,9 @@
 """The HTTP side of a chat's whiteboard (board.py).
 
     GET /api/chats/<chat>/board                    -> {exists, text?, setAside?}  the saved scene (Excalidraw's JSON as text)
-    PUT /api/chats/<chat>/board                    the scene as the request body (application/json, at most 5 MB)  -> {ok, bytes}
-    PUT /api/chats/<chat>/board/export/<png|svg|json>   the picture or file as the request body  -> {ok, name, bytes}: saved in the chat's work folder (the Files list)
+    PUT /api/chats/<chat>/board[?keep=1]           the scene as the request body (application/json, at most 5 MB)  -> {ok, bytes}; keep=1 keeps the old file as board.excalidraw.bad first
+                                                   (404 for a chat that was never made)
+    PUT /api/chats/<chat>/board/export/<png|svg|json>   the picture or file as the request body  -> {ok, name, bytes}: a NEW file board-<date>-<time>.<kind> in the chat's work folder
 
 Each function returns (status, body). The writes need the page token (server.py checks it). A word the person can read is the only error text.
 """
@@ -38,9 +39,9 @@ def get(boards: Boards | None, conv: str) -> tuple[int, dict]:
     return _run(lambda: boards.read(conv))
 
 
-def put(boards: Boards | None, parts: list[str], raw: bytes) -> tuple[int, dict]:
+def put(boards: Boards | None, parts: list[str], raw: bytes, query: str = "") -> tuple[int, dict]:
     if boards is None:
         return 404, {"error": "The board is not enabled."}
     if len(parts) == 6:
         return _run(lambda: boards.save_export(parts[2], parts[5], raw))
-    return _run(lambda: boards.write(parts[2], raw))
+    return _run(lambda: boards.write(parts[2], raw, keep_old="keep=1" in query.split("&")))

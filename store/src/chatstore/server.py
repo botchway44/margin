@@ -240,7 +240,7 @@ def make_server(
         return None if not found or found[0] is None else found[0].get("pinnedFacts", [])
 
     pin_store = PinStore(chat_dirs, old_pins) if chat_dirs is not None else None
-    boards = Boards(chat_dirs) if chat_dirs is not None else None  # a chat's whiteboard file (board.py)
+    boards = Boards(chat_dirs, lambda conv: store.get_many("conversations", [conv])[0] is not None) if chat_dirs is not None else None  # a chat's whiteboard file (board.py)
     bound_rules = store.rules
     model_downloads = downloads if downloads is not None else DownloadManager((data_root or data_dir()) / "models")
     model_switch = ModelSwitch(data_root or data_dir(), jobs_running=lambda: scheduler.running() if scheduler is not None else [], downloading=model_downloads.running)
@@ -1447,7 +1447,7 @@ def make_server(
                 length = -1
             if length < 0 or length > board_routes.max_body(parts):
                 return self._refuse_unread(413, {"error": "That is too big to save."}, length)
-            self._send(*board_routes.put(boards, parts, self.rfile.read(length)))
+            self._send(*board_routes.put(boards, parts, self.rfile.read(length), urlparse(self.path).query))
 
         def _pins_post(self, action: str) -> None:
             """POST /api/pins/{add,remove,undo,copy}: how pins are added and removed (pins.py). Needs the page token."""

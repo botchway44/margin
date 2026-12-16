@@ -2,6 +2,7 @@
 Page token on the writes, the chat id fenced, 5 MB cap, atomic write, a damaged or oversized file set aside as board.excalidraw.bad and never loaded."""
 
 import json
+import re
 import threading
 import urllib.error
 import urllib.request
@@ -24,6 +25,9 @@ def env(tmp_path: Path):
     dirs = ChatDirs.at(tmp_path / "margin-data")
     server = make_server(Store(":memory:"), chat_dirs=dirs, tree_background=False, allowed_origins={"http://app.local"})
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    for conv in (CONV, OTHER):  # a board is kept only for a chat that exists
+        status, _ = call(server, "POST", "/api/conversations/put", json.dumps({"docs": [{"id": conv, "name": "t", "lastModified": 1, "currNode": "x"}]}).encode(), tok=None)
+        assert status == 200
     yield server, dirs
     server.shutdown()
 
@@ -183,12 +187,44 @@ def test_the_write_leaves_no_temp_file(env):
     assert sorted(p.name for p in dirs.chat(CONV).iterdir()) == ["board.excalidraw"]
 
 
-@pytest.mark.parametrize("kind,name", [("png", "board.png"), ("svg", "board.svg"), ("json", "board.json")])
-def test_an_export_is_saved_in_the_chats_files(env, kind, name):
+@pytest.mark.parametrize("kind", ["png", "svg", "json"])
+def test_an_export_is_a_new_file_in_the_chats_work_folder(env, kind):
     server, dirs = env
     status, body = call(server, "PUT", f"/api/chats/{CONV}/board/export/{kind}", b"\x89PNG data", ctype="application/octet-stream")
-    assert status == 200 and body["name"] == name
-    assert (dirs.work(CONV) / name).read_bytes() == b"\x89PNG data"
+    assert status == 200 and re.fullmatch(rf"board-\d{{8}}-\d{{6}}(-\d+)?\.{kind}", body["name"])
+    assert (dirs.chat(CONV) / "work" / body["name"]).read_bytes() == b"\x89PNG data"
+
+
+def test_two_exports_never_replace_each_other(env):
+    server, dirs = env
+    names = {call(server, "PUT", f"/api/chats/{CONV}/board/export/png", bytes([n]) + b"x", ctype="application/octet-stream")[1]["name"] for n in range(5)}
+    assert len(names) == 5
+    assert len(list((dirs.chat(CONV) / "work").iterdir())) == 5
+
+
+def test_an_export_never_touches_files_the_model_made(env):
+    server, dirs = env
+    work = dirs.chat(CONV) / "work"
+    work.mkdir(parents=True)
+    for name in ("board.png", "board.svg", "board.json", "board.png.tmp", "board.svg.tmp"):
+        (work / name).write_bytes(b"model's own " + name.encode())
+    before = {p.name: p.read_bytes() for p in work.iterdir()}
+    for kind in ("png", "svg", "json"):
+        assert call(server, "PUT", f"/api/chats/{CONV}/board/export/{kind}", b"x", ctype="application/octet-stream")[0] == 200
+    after = {p.name: p.read_bytes() for p in work.iterdir() if p.name in before}
+    assert after == before
+
+
+def test_an_export_never_follows_a_link_for_the_work_folder(env, tmp_path):
+    server, dirs = env
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    folder = dirs.chat(CONV)
+    folder.mkdir(parents=True)
+    (folder / "work").symlink_to(outside)
+    status, _ = call(server, "PUT", f"/api/chats/{CONV}/board/export/svg", b"<svg/>", ctype="application/octet-stream")
+    assert status == 409
+    assert list(outside.iterdir()) == []
 
 
 def test_an_export_needs_the_token_a_known_kind_and_a_body(env):
@@ -197,7 +233,68 @@ def test_an_export_needs_the_token_a_known_kind_and_a_body(env):
     assert call(server, "PUT", f"/api/chats/{CONV}/board/export/exe", b"x", ctype="application/octet-stream")[0] == 404
     assert call(server, "PUT", f"/api/chats/{CONV}/board/export/png", b"", ctype="application/octet-stream")[0] == 400
     assert call(server, "PUT", "/api/chats/..%2Fx/board/export/png", b"x", ctype="application/octet-stream")[0] in (400, 404)
-    assert not (dirs.work(CONV) / "board.exe").exists()
+    assert not list(dirs.chat(CONV).glob("work/*"))
+
+
+def test_a_board_for_a_chat_that_was_never_made_is_refused_and_makes_no_folder(env):
+    server, dirs = env
+    ghost = "never-made-chat"
+    assert put_scene(server, ghost)[0] == 404
+    assert call(server, "PUT", f"/api/chats/{ghost}/board/export/png", b"x", ctype="application/octet-stream")[0] == 404
+    assert put_scene(server, "null")[0] == 404
+    assert not (dirs.chats / ghost).exists() and not (dirs.chats / "null").exists()
+    assert not list(dirs.root.rglob("board*"))
+
+
+def _nest(depth: int) -> bytes:
+    return b"[" * depth + b"]" * depth
+
+
+def test_a_deeply_nested_file_is_set_aside_not_a_500(env):
+    server, dirs = env
+    folder = dirs.chat(CONV)
+    folder.mkdir(parents=True)
+    (folder / "board.excalidraw").write_bytes(_nest(200_000))
+    assert call(server, "GET", f"/api/chats/{CONV}/board", tok=None) == (200, {"exists": False, "setAside": True})
+    assert (folder / "board.excalidraw.bad").is_file()
+
+
+def test_a_deeply_nested_body_is_a_400_not_a_500(env):
+    server, dirs = env
+    assert call(server, "PUT", f"/api/chats/{CONV}/board", _nest(200_000))[0] == 400
+    assert call(server, "PUT", f"/api/chats/{CONV}/board", b'{"type": "excalidraw", "elements": ' + _nest(200_000) + b"}")[0] == 400
+
+
+def test_a_folder_where_the_board_file_belongs_is_moved_aside_and_the_next_save_works(env):
+    server, dirs = env
+    folder = dirs.chat(CONV)
+    (folder / "board.excalidraw").mkdir(parents=True)
+    (folder / "board.excalidraw" / "inside.txt").write_text("kept")
+    assert call(server, "GET", f"/api/chats/{CONV}/board", tok=None) == (200, {"exists": False, "setAside": True})
+    assert (folder / "board.excalidraw.bad" / "inside.txt").read_text() == "kept"
+    assert put_scene(server)[0] == 200
+    # and a save made while a folder is in the way recovers by itself
+    import shutil
+    (folder / "board.excalidraw").unlink()
+    (folder / "board.excalidraw").mkdir()
+    shutil.rmtree(folder / "board.excalidraw.bad")
+    assert put_scene(server)[0] == 200
+    assert (folder / "board.excalidraw").is_file() and (folder / "board.excalidraw.bad").is_dir()
+
+
+def test_keep_copies_the_old_file_before_the_first_write_after_a_failed_restore(env):
+    server, dirs = env
+    folder = dirs.chat(CONV)
+    assert put_scene(server)[0] == 200
+    old = (folder / "board.excalidraw").read_bytes()
+    other = {**SCENE, "elements": []}
+    assert call(server, "PUT", f"/api/chats/{CONV}/board?keep=1", json.dumps(other).encode())[0] == 200
+    assert (folder / "board.excalidraw.bad").read_bytes() == old
+    assert json.loads((folder / "board.excalidraw").read_text()) == other
+    # without keep, no copy is made
+    (folder / "board.excalidraw.bad").unlink()
+    assert put_scene(server)[0] == 200
+    assert not (folder / "board.excalidraw.bad").exists()
 
 
 def test_the_board_file_is_not_a_file_the_model_worked_on(env):
