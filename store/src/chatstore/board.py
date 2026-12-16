@@ -13,7 +13,6 @@ from __future__ import annotations
 import io
 import json
 import os
-import shutil
 import stat
 import time
 from collections.abc import Callable
@@ -120,10 +119,25 @@ class Boards:
             if os.path.lexists(path) and not (path.is_file() and not path.is_symlink()):
                 if self._set_aside(path).get("blocked"):
                     raise BadBoard("Something is where the board file should be and could not be moved aside.", 409)
-            elif keep_old and path.is_file():
-                shutil.copyfile(path, path.with_name(BAD_NAME))
+            elif keep_old and path.is_file() and not path.is_symlink():
+                self._keep_copy(path)
             write_private(path, data)
         return {"ok": True, "bytes": len(data)}
+
+    @staticmethod
+    def _keep_copy(path: Path) -> None:
+        """The file that is there, kept as board.excalidraw.bad: written as a new private file (0600, never through a link: write_private makes a temp with O_EXCL|O_NOFOLLOW and renames it
+        over the name, so a link the model planted at the name is replaced, never followed). A folder at that name is left alone and the save is refused (nothing is lost, nothing is deleted)."""
+        bad = path.with_name(BAD_NAME)
+        if bad.is_dir() and not bad.is_symlink():
+            raise BadBoard("A folder is where the kept copy of the board should go.", 409)
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+            with os.fdopen(fd, "rb") as handle:
+                data = handle.read(BOARD_MAX_BYTES + 1)
+            write_private(bad, data)
+        except OSError:
+            raise BadBoard("The old board could not be kept, so the new one was not saved.", 409) from None
 
     def save_export(self, conv: object, kind: str, data: bytes) -> dict:
         """The board's PNG, SVG or JSON as a NEW file in the chat's work folder, named for the moment (`board-20261215-193000.png`). It never replaces a file, so nothing the model made
@@ -140,11 +154,12 @@ class Boards:
         base = self._folder(chat)
         if base.is_symlink():
             raise BadBoard("That chat's folder cannot be used.", 409)
-        work = base / "work"
         base.mkdir(parents=True, exist_ok=True)
-        if os.path.lexists(work) and not real_dir(work):
+        if os.path.lexists(base / "work") and not real_dir(base / "work"):
             raise BadBoard("The chat's work folder is not a folder, so nothing can be saved there.", 409)
-        work.mkdir(exist_ok=True)
+        work = self.dirs.work(chat)  # where the chat works: `work/`, or the chat folder itself for a chat that always worked there (never moved by an export)
+        if not real_dir(work):
+            raise BadBoard("The chat's work folder is not a folder, so nothing can be saved there.", 409)
         stamp = time.strftime("%Y%m%d-%H%M%S")
         for n in range(1, 100):
             name = f"board-{stamp}{'' if n == 1 else f'-{n}'}.{EXPORT_EXTENSIONS[kind]}"

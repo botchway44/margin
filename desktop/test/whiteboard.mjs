@@ -328,6 +328,25 @@ try {
 		await page.waitForTimeout(2000);
 		check(`${label}: pasting the hostile elements adds nothing: no iframe, ${await shapes()} shape, probe reached ${probed} times`, (await page.locator('[data-testid=board-canvas] iframe').count()) === 0 && (await shapes()) <= 2 && probed === 0);
 
+		// ---- a board file the store accepts but the drawing cannot open: the first save keeps a copy of it
+		const k = await seed(`k${label}`);
+		const unreadable = JSON.stringify({ appState: {}, elements: [null], files: {}, source: 'x', type: 'excalidraw', version: 2 });
+		const putK = await fetch(`${STORE}/api/chats/${k}/board`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: unreadable });
+
+		check(`${label}: a board the store accepts but the drawing cannot open is in place (${putK.status})`, putK.status === 200);
+		await go(`#/chat/${k}`);
+		await page.getByTestId('side-panel-toggle').click();
+		await panel().waitFor({ timeout: 10000 });
+		await page.getByTestId('panel-empty-board').click();
+		await ready();
+		await page.waitForTimeout(800);
+		const boxK = await canvas().boundingBox();
+
+		await canvas().click({ position: { x: boxK.width * 0.9, y: boxK.height * 0.9 } });
+		await page.keyboard.press('r');
+		await drag({ x: boxK.x + 80, y: boxK.y + 160 }, { x: boxK.x + 200, y: boxK.y + 240 });
+		check(`${label}: after the first stroke the new board is saved (${(await saved(k))?.length} thing) and the old file is kept as board.excalidraw.bad`, await until(async () => { const bad = fileOf(k, 'board.excalidraw.bad'); return (await saved(k))?.length === 1 && bad !== null && fs.readFileSync(bad, 'utf8') === unreadable; }, 10000));
+
 		// ---- Chinese text: its font is not shipped, so the library asks esm.sh; the desktop app must refuse that, not just the test (no route installed for this part)
 		await page.context().unroute('**/*');
 		const asked = [];

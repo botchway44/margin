@@ -1,3 +1,21 @@
+<script lang="ts" module>
+	import { toast } from 'svelte-sonner';
+
+	/** per chat: bumped when its board opens and when a save succeeds. A "Try again" from a save that failed before that is stale and does nothing (it would overwrite newer work). */
+	const generation: Record<string, number> = {};
+	const retryToasts: Record<string, string | number> = {};
+
+	function settle(chat: string) {
+		generation[chat] = (generation[chat] ?? 0) + 1;
+
+		const old = retryToasts[chat];
+
+		if (old !== undefined) toast.dismiss(old);
+
+		delete retryToasts[chat];
+	}
+</script>
+
 <script lang="ts">
 	/**
 	 * A chat's whiteboard (docs/plans/chat-whiteboard.md): Excalidraw in the side panel, one board per chat. The drawing library is a lazy chunk (board-mount.ts), loaded only when this tab opens.
@@ -14,8 +32,6 @@
 	import { describeError } from '#lib/services/store-error.ts';
 	import { createAutosave } from '#lib/utils/board/autosave.ts';
 	import { onDestroy, onMount } from 'svelte';
-	import { toast } from 'svelte-sonner';
-
 	let { chat }: { chat: string } = $props();
 
 	// The chat this board belongs to, fixed when it opens. `chat` itself follows the page: a save that is still on its way when the person switches chats (the board is
@@ -56,6 +72,7 @@
 			saveState = 'saving';
 			await writeBoard(owner, text, leaving, keepOld);
 			saveState = 'saved';
+			settle(owner);
 			keepOld = false;
 			problem = null;
 		}
@@ -131,6 +148,10 @@
 
 				const { restored, shapes: back } = await mount.ready;
 
+				settle(owner); // this chat's board is open again: a retry offered for an earlier close is stale
+
+				if (!restored) keepOld = true;
+
 				if (!restored)
 					note =
 						'The saved board could not be opened, so this board starts empty. A copy of the file is kept as board.excalidraw.bad when you draw.';
@@ -167,8 +188,24 @@
 			// a save that failed leaves the scene waiting: keep it and say so, with a button that tries again, so closing the tab never loses it quietly
 			if (board && !autosave.idle) {
 				const text = board.serialize();
+				const asked = generation[owner] ?? 0;
 
-				toast.error('The board could not be saved. Your last changes are kept until you try again.', { action: { label: 'Try again', onClick: () => void writeBoard(owner, text).catch((error) => toast.error(describeError(error))) }, duration: 30_000 });
+				retryToasts[owner] = toast.error(
+					'The board could not be saved. Your last changes are kept until you try again.',
+					{
+						action: {
+							label: 'Try again',
+							onClick: () => {
+								if ((generation[owner] ?? 0) !== asked) return; // the board was opened again or saved since: this scene is older than what is there
+
+								void writeBoard(owner, text)
+									.then(() => settle(owner))
+									.catch((error) => toast.error(describeError(error)));
+							}
+						},
+						duration: 30_000
+					}
+				);
 			}
 
 			autosave.stop();

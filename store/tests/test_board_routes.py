@@ -181,6 +181,22 @@ def test_a_link_where_the_file_should_be_is_removed_not_followed(env, tmp_path):
     assert not (folder / "board.excalidraw").is_symlink()
 
 
+def test_keep_never_writes_through_a_link_planted_at_the_copy_name(env, tmp_path):
+    server, dirs = env
+    folder = dirs.chat(CONV)
+    assert put_scene(server)[0] == 200
+    outside = tmp_path / "outside.txt"
+    outside.write_text("the model's private file")
+    (folder / "board.excalidraw.bad").symlink_to(outside)
+    other = {**SCENE, "elements": []}
+    assert call(server, "PUT", f"/api/chats/{CONV}/board?keep=1", json.dumps(other).encode())[0] == 200
+    assert outside.read_text() == "the model's private file"
+    bad = folder / "board.excalidraw.bad"
+    assert bad.is_file() and not bad.is_symlink()
+    assert json.loads(bad.read_text()) == SCENE
+    assert oct(bad.stat().st_mode & 0o777) == "0o600"
+
+
 def test_the_write_leaves_no_temp_file(env):
     server, dirs = env
     put_scene(server)
@@ -234,6 +250,19 @@ def test_an_export_needs_the_token_a_known_kind_and_a_body(env):
     assert call(server, "PUT", f"/api/chats/{CONV}/board/export/png", b"", ctype="application/octet-stream")[0] == 400
     assert call(server, "PUT", "/api/chats/..%2Fx/board/export/png", b"x", ctype="application/octet-stream")[0] in (400, 404)
     assert not list(dirs.chat(CONV).glob("work/*"))
+
+
+def test_an_export_for_an_older_chat_lands_where_the_chat_works_and_moves_nothing(env):
+    server, dirs = env
+    folder = dirs.chat(CONV)
+    folder.mkdir(parents=True)
+    (folder / "notes.txt").write_text("the model worked right here")  # the older layout: work files directly in the chat folder
+    assert dirs.work(CONV) == folder
+    status, body = call(server, "PUT", f"/api/chats/{CONV}/board/export/png", b"x", ctype="application/octet-stream")
+    assert status == 200
+    assert not (folder / "work").exists()
+    assert dirs.work(CONV) == folder  # unchanged: downloads and the model keep working where they did
+    assert (folder / body["name"]).read_bytes() == b"x"
 
 
 def test_a_board_for_a_chat_that_was_never_made_is_refused_and_makes_no_folder(env):

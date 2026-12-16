@@ -3,6 +3,7 @@
 // a saved board comes back, the new-chat page offers none, and opening it makes no request to anything but the app itself.
 import '../../src/app.css';
 import Board from '#lib/components/app/board/Board.svelte';
+import { toast } from 'svelte-sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cdp } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
@@ -128,11 +129,12 @@ describe('the Board tab', () => {
 	});
 });
 
-
 /** a rectangle drawn with real input events (the browser's own devtools input), as a person draws one: the `r` key, then a drag */
 async function drawRectangle(n: number) {
 	const session = cdp();
-	const canvas = document.querySelector<HTMLCanvasElement>('[data-testid=board-canvas] canvas.interactive');
+	const canvas = document.querySelector<HTMLCanvasElement>(
+		'[data-testid=board-canvas] canvas.interactive'
+	);
 
 	if (!canvas) throw new Error('no drawing canvas');
 
@@ -145,18 +147,49 @@ async function drawRectangle(n: number) {
 	const wait = () => new Promise((r) => setTimeout(r, 80));
 
 	document.querySelector<HTMLElement>('.excalidraw-container')?.focus();
-	await session.send('Input.dispatchKeyEvent', { code: 'KeyR', key: 'r', text: 'r', type: 'keyDown', windowsVirtualKeyCode: 82 });
-	await session.send('Input.dispatchKeyEvent', { code: 'KeyR', key: 'r', type: 'keyUp', windowsVirtualKeyCode: 82 });
+	await session.send('Input.dispatchKeyEvent', {
+		code: 'KeyR',
+		key: 'r',
+		text: 'r',
+		type: 'keyDown',
+		windowsVirtualKeyCode: 82
+	});
+	await session.send('Input.dispatchKeyEvent', {
+		code: 'KeyR',
+		key: 'r',
+		type: 'keyUp',
+		windowsVirtualKeyCode: 82
+	});
 	await wait();
 	await session.send('Input.dispatchMouseEvent', { button: 'none', type: 'mouseMoved', x, y });
-	await session.send('Input.dispatchMouseEvent', { button: 'left', buttons: 1, clickCount: 1, type: 'mousePressed', x, y });
+	await session.send('Input.dispatchMouseEvent', {
+		button: 'left',
+		buttons: 1,
+		clickCount: 1,
+		type: 'mousePressed',
+		x,
+		y
+	});
 
 	for (const d of [10, 20, 30, 40]) {
-		await session.send('Input.dispatchMouseEvent', { button: 'left', buttons: 1, type: 'mouseMoved', x: x + d, y: y + d });
+		await session.send('Input.dispatchMouseEvent', {
+			button: 'left',
+			buttons: 1,
+			type: 'mouseMoved',
+			x: x + d,
+			y: y + d
+		});
 		await wait();
 	}
 
-	await session.send('Input.dispatchMouseEvent', { button: 'left', buttons: 0, clickCount: 1, type: 'mouseReleased', x: x + 40, y: y + 40 });
+	await session.send('Input.dispatchMouseEvent', {
+		button: 'left',
+		buttons: 0,
+		clickCount: 1,
+		type: 'mouseReleased',
+		x: x + 40,
+		y: y + 40
+	});
 }
 
 describe('a save that is still on its way when the chat changes', () => {
@@ -191,7 +224,11 @@ describe('a save that is still on its way when the chat changes', () => {
 
 		screen.container.style.height = '600px'; // the board fills its parent, as it fills the panel
 
-		await until(() => byId('board')?.getAttribute('data-phase') === 'ready' && document.querySelector('canvas.interactive') !== null);
+		await until(
+			() =>
+				byId('board')?.getAttribute('data-phase') === 'ready' &&
+				document.querySelector('canvas.interactive') !== null
+		);
 		await new Promise((r) => setTimeout(r, 500));
 		await drawRectangle(0);
 		await until(() => byId('board')!.getAttribute('data-shapes') === '1');
@@ -203,6 +240,115 @@ describe('a save that is still on its way when the chat changes', () => {
 		release();
 		await until(() => puts.length >= 2, 5000);
 
-		expect(puts.map((p) => decodeURIComponent(p.url.split('/api/chats/')[1].split('/')[0]))).toEqual(['chat-a', 'chat-a']);
+		expect(
+			puts.map((p) => decodeURIComponent(p.url.split('/api/chats/')[1].split('/')[0]))
+		).toEqual(['chat-a', 'chat-a']);
+	});
+});
+
+/** the store's board route and page token, by hand: `saved` for the GET, `putAnswer` for every PUT (recorded with its address) */
+function store(
+	saved: string | null,
+	putAnswer: () => Response = () => Response.json({ ok: true })
+) {
+	const real = globalThis.fetch;
+	const puts: string[] = [];
+
+	vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+		const url = input instanceof Request ? input.url : String(input);
+
+		if (/\/api\/ui-token$/.test(url)) return Response.json({ token: 'test-token' });
+
+		if (!/\/api\/chats\/[^/]+\/board/.test(url)) return real(input, init);
+
+		if (init?.method === 'PUT') {
+			puts.push(url);
+
+			return putAnswer();
+		}
+
+		return Response.json(saved === null ? { exists: false } : { exists: true, text: saved });
+	});
+
+	return puts;
+}
+
+const mountSized = (chat: string) => {
+	const screen = render(Board, { chat });
+
+	screen.container.style.height = '600px';
+
+	return screen;
+};
+const ready = () =>
+	until(
+		() =>
+			byId('board')?.getAttribute('data-phase') === 'ready' &&
+			document.querySelector('canvas.interactive') !== null
+	);
+
+describe('a board the store accepted but the drawing could not open', () => {
+	it('keeps a copy of the old file with the FIRST save only (?keep=1), then saves plainly', async () => {
+		const puts = store('{"type":"excalidraw","version":2,"elements":[null],"appState":{}}');
+
+		mountSized('chat-bad');
+		await ready();
+		await new Promise((r) => setTimeout(r, 500));
+		expect(byId('board')!.getAttribute('data-shapes')).toBe('0');
+		await drawRectangle(0);
+		await until(() => puts.length === 1, 5000);
+		expect(puts[0]).toMatch(/\/board\?keep=1$/);
+		await drawRectangle(1);
+		await until(() => puts.length === 2, 5000);
+		expect(puts[1]).toMatch(/\/board$/);
+	});
+
+	it('a board that opened fine never asks the store to keep a copy', async () => {
+		const puts = store(scene(1));
+
+		mountSized('chat-fine');
+		await ready();
+		await new Promise((r) => setTimeout(r, 500));
+		await drawRectangle(1);
+		await until(() => puts.length === 1, 5000);
+		expect(puts[0]).toMatch(/\/board$/);
+	});
+});
+
+describe('the "Try again" offered when closing could not save', () => {
+	it('is dismissed when the board is opened again, and does nothing if it is pressed anyway (it would overwrite newer work)', async () => {
+		const puts = store(null, () =>
+			Response.json({ error: 'The chat store ran into a problem.' }, { status: 500 })
+		);
+
+		let offered: { action?: { onClick: () => void } } | undefined;
+
+		vi.spyOn(toast, 'error').mockImplementation((_message, options) => {
+			offered = options;
+
+			return 'retry-toast';
+		});
+
+		const dismissed = vi.spyOn(toast, 'dismiss').mockImplementation(() => 'x');
+		const first = mountSized('chat-retry');
+
+		await ready();
+		await new Promise((r) => setTimeout(r, 500));
+		await drawRectangle(0);
+		await until(() => byId('board')!.getAttribute('data-save') === 'error', 8000);
+		first.unmount();
+		await until(() => offered !== undefined, 8000);
+		expect(dismissed).not.toHaveBeenCalledWith('retry-toast');
+		document.body.replaceChildren();
+
+		mountSized('chat-retry'); // the board of the same chat is opened again
+		await ready();
+		expect(dismissed).toHaveBeenCalledWith('retry-toast');
+
+		const before = puts.length;
+
+		offered!.action!.onClick();
+		await new Promise((r) => setTimeout(r, 500));
+		expect(puts.length).toBe(before);
 	});
 });
