@@ -34,7 +34,7 @@
 	{#if !all}
 		<div aria-label="Files view" class="mb-1 flex gap-1 rounded-lg bg-muted p-0.5" data-testid="files-views" role="group">
 			{#each VIEWS as v (v.id)}
-				<button aria-pressed={view === v.id} class="min-h-11 flex-1 rounded-md px-2 text-caption font-medium transition-colors focus-visible:outline-none lg:min-h-7 {view === v.id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}" data-testid="files-view-{v.id}" onclick={() => home.browser.setView(v.id)} type="button">{v.label}</button>
+				<button aria-pressed={view === v.id} class="min-h-11 flex-1 rounded-md px-2 text-caption font-medium transition-colors focus-visible:outline-none lg:min-h-7 {view === v.id ? 'bg-background text-foreground ring-1 ring-border' : 'text-muted-foreground hover:text-foreground'}" data-testid="files-view-{v.id}" onclick={() => home.browser.setView(v.id)} type="button">{v.label}</button>
 			{/each}
 		</div>
 	{/if}
