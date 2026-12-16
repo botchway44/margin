@@ -7,6 +7,10 @@ The same rule as the visible browser (desktop/browser/local-access.js), with the
   links and redirects). A public page never does: not by fetch, image, frame, link, redirect, or a WebSocket. Service workers are blocked outright in these contexts, so no
   request has no page behind it.
 - Scheduled jobs' contexts get none of it: every non-public address is refused there (D7). Their proxy credentials carry no secret either.
+- The proxy secret never reaches a public page. The chat's MAIN context (where public pages live) sends no secret, so nothing a public page does (a redirect, a Worker's WebSocket,
+  a preconnect: none of which `context.route` sees) can use it. Only a tab the model opens on a LOCAL address gets a context of its own that carries the secret ("local tab").
+  Inside a local tab every request is judged here; a top-level move to a public address is refused, and a redirect that lands there anyway closes the tab at once
+  (the daemon watches `framenavigated`). Once the model has opened a local page, everything inside it (public iframes too) is in a context that can reach local addresses.
 - Never opened, whatever the switch: Margin's own ports, cloud metadata and link-local, 100.64/10, 0.0.0.0 and ::, reserved and multicast, and every scheme but http, https
   and about:blank (a page's own data: and blob: subresources are the page's).
 
@@ -61,7 +65,7 @@ class _Context(Protocol):
 
 
 GRANT_SECONDS = 30
-FIXED_PORTS = (8123, 8124, 6026)  # the app, the store, the trace viewer: refused even when no mirror can be read
+FIXED_PORTS = (8123, 8124, 6026, 8888)  # the app, the store, the trace viewer, SearXNG: refused even when no mirror can be read
 WEB = ("http", "https")
 
 
@@ -70,6 +74,7 @@ def _text(kind: str, url: str) -> str:
         "bad": f"blocked: {url} is not a web address (only http and https open here)",
         "never": f"blocked: {url} is an address that never opens here (cloud metadata, link-local, shared network ranges, reserved), whatever the settings say.",
         "off": f"blocked: {url} is a local address, and local addresses are off. The person can turn them on in Settings > Tools > This is my own Mac.",
+        "job": f"blocked: {url} is a local address, and scheduled runs never open local addresses.",
         "own": f"blocked: {url} is one of Margin's own ports: it never opens, whatever the settings say.",
         "page": f"blocked: {url} is a local address, and a web page cannot open one on its own.",
     }[kind]
@@ -93,7 +98,9 @@ class LocalGuard:
 
     def _local_refusal(self, url: str, host: str, port: int, job: bool) -> str | None:
         """Why a LOCAL host is refused for this client, or None."""
-        if job or not self.state.browser_local():
+        if job:
+            return _text("job", url)
+        if not self.state.browser_local():
             return _text("off", url)
         if port in {*FIXED_PORTS, *self.state.ports()}:
             return _text("own", url)
@@ -135,8 +142,14 @@ class LocalGuard:
     def forget(self, page: object) -> None:
         self.pages.pop(page, None)
 
-    def allows(self, page: object, url: str, top: bool, job: bool) -> bool:
-        """The verdict for one request of `page` (a subresource, a redirect or a navigation). True lets it go on to the proxy."""
+    def is_local(self, url: str) -> bool:
+        """Is `url` written as a local address (the kind that needs a local tab)?"""
+        parts = self._parts(url)
+        return parts is not None and parts[0].scheme in WEB and rules.classify(parts[1]) in (rules.LOCAL, rules.LOCAL_NAME)
+
+    def allows(self, page: object, url: str, top: bool, job: bool, local_tab: bool = False) -> bool:
+        """The verdict for one request of `page` (a subresource or a navigation). True lets it go on to the proxy. `job`: a context that gets nothing local (the main and a run's contexts).
+        `local_tab`: the page's own context carries the secret, so a top-level move to a public address is refused here."""
         parts = self._parts(url)
         if parts is None:
             return False
@@ -146,9 +159,7 @@ class LocalGuard:
         kind = rules.classify(host)
         mine = self._of(page)
         if kind == rules.PUBLIC:
-            if top:
-                mine["local_nav"] = False  # the page left the local address: a public page reaches nothing local
-            return True
+            return not (top and local_tab)  # a local tab never moves on to a public page (the context carries the secret)
         if kind == rules.NEVER or self._local_refusal(url, host, port, job):
             return False
         grant = mine["grant"]
@@ -164,13 +175,13 @@ class LocalGuard:
         return parts is None or rules.classify(parts[1]) != rules.PUBLIC
 
     # -- Playwright ----------------------------------------------------------------------------------------------------------------------------------------------
-    async def install(self, context: _Context, job: bool) -> None:
-        """Guard every request of every page of `context` (and refuse its non-public WebSockets)."""
+    async def install(self, context: _Context, job: bool, local_tab: bool = False) -> None:
+        """Guard every request of every page of `context` (and refuse its non-public WebSockets). `job`: nothing local at all; `local_tab`: the model's local page."""
 
         async def route(route: _Route, request: _Request) -> None:
             frame = request.frame
             top = request.is_navigation_request() and frame.parent_frame is None
-            if self.allows(frame.page, request.url, top, job):
+            if self.allows(frame.page, request.url, top, job, local_tab):
                 await route.continue_()
             else:
                 await route.abort("blockedbyclient")

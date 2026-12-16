@@ -285,3 +285,51 @@ def test_the_proxy_file_alone_still_starts_and_stays_strict(tmp_path: Path) -> N
         finally:
             child.kill()
             child.wait()
+
+
+# ---- review fixes (C3, C4) --------------------------------------------------------------------------------------------------------------------------------------
+
+def test_the_fixed_margin_ports_are_refused_by_the_proxy_itself_even_with_an_empty_mirror_list(tmp_path: Path) -> None:
+    on = policy(tmp_path / "m", on=True, ports=())
+    for port in (8123, 8124, 6026, 8888):
+        for host in ("localhost", "127.0.0.1", "[::1]", "192.168.1.20"):
+            with pytest.raises(Refused, match="Margin's own ports"):
+                run(decide(host, port, "open", DEFAULT_ALLOW, resolver, on))
+    assert run(decide("127.0.0.1", 8889, "open", DEFAULT_ALLOW, resolver, on)) == "127.0.0.1"  # positive control
+
+
+def test_split_authority_reads_every_spelling() -> None:
+    from chatstore.egress_proxy import split_authority
+
+    assert split_authority("host") == ("host", "")
+    assert split_authority("host:81") == ("host", "81")
+    assert split_authority("[::1]") == ("::1", "")
+    assert split_authority("[::1]:8080") == ("::1", "8080")
+    assert split_authority("user:pw@host:9") == ("host", "9")
+    assert split_authority("[fe80::1]:7") == ("fe80::1", "7")
+
+
+def test_a_plain_http_request_to_an_ipv6_literal_reaches_the_server(tmp_path: Path) -> None:
+    server = socket.socket(socket.AF_INET6)
+    server.bind(("::1", 0))
+    server.listen(5)
+    port = server.getsockname()[1]
+    hits = [0]
+
+    def serve() -> None:
+        while True:
+            try:
+                conn, _ = server.accept()
+            except OSError:
+                return
+            conn.recv(4096)
+            hits[0] += 1
+            conn.sendall(b"HTTP/1.0 200 OK\r\nContent-Length: 3\r\n\r\nhit")
+            conn.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    try:
+        proxy = Proxy("open", DEFAULT_ALLOW, local=policy(tmp_path / "m", on=True))
+        assert b"hit" in run(through(proxy, f"GET http://[::1]:{port}/ HTTP/1.1\r\nHost: x\r\n\r\n".encode())) and hits[0] == 1
+    finally:
+        server.close()

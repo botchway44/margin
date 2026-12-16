@@ -102,6 +102,19 @@ def allowed_name(host: str, allow: tuple[str, ...]) -> bool:
 Resolver = Callable[[str, int], Awaitable[list[str]]]
 
 
+FIXED_PORTS = frozenset({8123, 8124, 6026, 8888})  # the app, the store, the trace viewer, SearXNG: refused on every local address even when no mirror lists them (the summary model's random port comes in the mirror)
+
+
+def split_authority(authority: str) -> tuple[str, str]:
+    """(host, port text) of `host`, `host:port`, `[v6]` or `[v6]:port`, without any `user@` in front."""
+    authority = authority.rpartition("@")[2]
+    if authority.startswith("["):
+        host, _, rest = authority[1:].partition("]")
+        return host, rest[1:] if rest.startswith(":") else ""
+    host, _, port = authority.partition(":")
+    return host, port
+
+
 class LocalPolicy:
     """What lets the proxy reach local addresses: the live switch, the ports that never open (Margin's own, in the mirror folder, and this proxy's own listener), who may ask, and where
     loopback is. `secret`: only a client that sends it (Proxy-Authorization, the password) may reach local addresses (the hidden browser's chat contexts; its scheduled
@@ -112,7 +125,7 @@ class LocalPolicy:
         self.state, self.own_port, self.secret, self.gateway = state, own_port, secret, gateway
 
     def ports(self) -> frozenset[int]:
-        return self.state.ports() | ({self.own_port} if self.own_port else frozenset())
+        return FIXED_PORTS | self.state.ports() | ({self.own_port} if self.own_port else frozenset())
 
     def permits(self, authorization: str) -> bool:
         """May the client that sent this Proxy-Authorization header (Basic user:password, or empty) reach local addresses?"""
@@ -251,8 +264,8 @@ class Proxy:
                 if not target.lower().startswith("http://"):
                     raise Refused("only http:// and CONNECT")
                 authority, _, path = target[7:].partition("/")
-                host, _, port_text = authority.partition(":")
-                port = int(port_text) if port_text else 80
+                host, port_text = split_authority(authority)
+                port = int(port_text) if port_text.isdigit() else 80
                 headers = b"\r\n".join(l for l in rest.split(b"\r\n") if l and not l.lower().startswith(b"proxy-"))
                 upstream_request = f"{method} /{path} {version}\r\n".encode("latin-1") + headers + b"\r\n\r\n"
             auth = next((l.split(b":", 1)[1].strip().decode("latin-1") for l in rest.split(b"\r\n") if l.lower().startswith(b"proxy-authorization:")), "")

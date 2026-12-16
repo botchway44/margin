@@ -106,7 +106,7 @@ def test_switch_off_a_job_and_the_schemes(tmp_path: Path) -> None:
     mirror(on_dir)
     on = LocalGuard(str(on_dir))
     assert on.refusal("http://localhost:3000/") is None
-    assert "local addresses are off" in (on.refusal("http://localhost:3000/", job=True) or ""), "a job gets none even with the switch on"
+    assert "never open local addresses" in (on.refusal("http://localhost:3000/", job=True) or ""), "a job gets none even with the switch on"
     for url in ("file:///etc/passwd", "chrome://version", "javascript:alert(1)", "view-source:http://localhost/", "data:text/html,x", "ws://localhost/"):
         assert "not a web address" in (on.refusal(url) or ""), url
     assert on.refusal("about:blank") is None
@@ -135,9 +135,10 @@ def test_a_public_page_never_reaches_local_and_a_local_page_may(guard: LocalGuar
     assert guard.allows(page, "http://localhost:3000/next", True, False) is True, "a link or redirect inside the local page"
     assert guard.allows(page, "http://localhost:8124/api/chats", False, False) is False, "never Margin's port"
     assert guard.allows(page, "http://169.254.169.254/", False, False) is False
-    assert guard.allows(page, "http://example.com/", True, False) is True
-    assert guard.allows(page, "http://localhost:3000/x", False, False) is False, "leaving for a public page ended it"
+    assert guard.allows(page, "http://example.com/", True, False, local_tab=True) is False, "a local tab (its context carries the secret) never moves on to a public page"
+    assert guard.allows(page, "http://example.com/img.png", False, False, local_tab=True) is True, "its public subresources are fine"
     assert guard.allows(Page(), "http://localhost:3000/x", False, False) is False, "another page is not this one"
+    assert guard.allows(Page(), "http://localhost:3000/", True, True) is False, "the main context (job=True semantics) reaches nothing local, grant or not"
 
 
 def test_a_job_context_gets_nothing_local_and_an_unknown_scheme_never_loads(guard: LocalGuard) -> None:
