@@ -6,7 +6,7 @@
 //   - Get feedback adds a card ("Board: ...") to the message box; it is sent with the message;
 //   - the fake model reads the board (board_read: fenced text of what is drawn), edits it (board_edit: a box and a note, drawn at once on the open board, no card: Always allow),
 //     tries to clear it (board_remove: the approval card says what would go; Deny leaves the board as it was), then removes the box it added (Allow once: it is gone);
-//   - the saved file holds the box (marked as the model's) and then has it deleted; a chat with no board is not offered the board's tools (the page's own tool list), a chat with one is;
+//   - the saved file holds the box (marked as the model's) and then has it deleted; a chat with no board is not offered the board's tools, only board_show, which opens one (the page's own tool list), a chat with one is;
 //   - at 390 px (a phone has no side panel, so no Board tab and no Get feedback) the same script runs through the SAVED file: the store is read and written, the card still asks;
 //   - no horizontal overflow at 1440, 1024, 768 and 390.
 // Run: node desktop/test/whiteboard-model.mjs   (WHITEBOARD_MODEL_ONLY=1440 limits the widths; WHITEBOARD_MODEL_SHOTS=dir keeps screenshots)
@@ -278,7 +278,7 @@ try {
 		await go(`#/chat/${b}`, true);
 		await send('hello there');
 		await until(() => asked.length > 0, 30000);
-		check(`${label}: a chat with no board is not offered the board's tools (${asked[0]?.names.length} tools offered)`, asked.length > 0 && !asked[0].names.some((n) => n.startsWith('board_')), asked[0]?.names.join());
+		check(`${label}: a chat with no board is not offered the board's tools, only board_show, which opens one (${asked[0]?.names.length} tools offered)`, asked.length > 0 && !asked[0].names.some((n) => n.startsWith('board_') && n !== 'board_show'), asked[0]?.names.join());
 		check(`${label}: no horizontal overflow at the end (${await overflow()}px)`, (await overflow()) <= 0);
 
 		// ---- the levels in the real app, on the SAVED file (a chat whose Board tab is closed): Blocked, Needs approval, and the person's own shapes
@@ -380,9 +380,9 @@ try {
 				() => ['board_edit', { operations: [{ id: 'sh1', kind: 'box', label: 'Shown', op: 'add', x: 420, y: 500 }] }]
 			];
 			asked.length = 0;
-			probe = async (step) => ({ step, tabs: phone ? [] : await openTabs(page) });
+			probe = async (step) => ({ step, tabs: phone || !(await page.getByTestId('side-strip').count()) ? [] : await openTabs(page) });
 			await send('Show me the board and add a box.');
-			check(`${label}: board_show was offered to the chat`, await until(() => asked.length > 0, 30000) && asked[0].names.includes('board_show'), asked[0]?.names.join());
+			check(`${label}: board_show was offered to the chat`, await until(() => asked.some((r) => r.names.includes('board_show')), 30000), asked.map((r) => r.names.length).join());
 			await until(() => asked.filter((r) => r.names.some((n) => n.startsWith('board_'))).length >= 3, 30000);
 
 			const shown = asked.find((r) => r.step === 1)?.results[0] ?? '';

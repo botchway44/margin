@@ -9,7 +9,7 @@ import { setLiveBoard } from '#lib/utils/board/board-live.ts';
 import { applyEdits } from '#lib/utils/board/board-ops.ts';
 import { hydrateOwned, ownedBy, stampOwned, withOwned } from '#lib/utils/board/board-owned.ts';
 import { isStopped, runExclusive } from '#lib/utils/board/board-queue.ts';
-import type { JsonObject } from '#lib/utils/board/json.ts';
+import type { Json, JsonObject } from '#lib/utils/board/json.ts';
 import { withTimeout } from '#lib/utils/board/with-timeout.ts';
 import { getChatCommands } from '#lib/utils/chat-commands.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -205,7 +205,7 @@ describe('the edit card says what the change is', () => {
 		{ ...rect('s3'), x: 400 },
 		rect('s4', { x: 600 })
 	];
-	const question = (ops: object[]) => {
+	const question = (ops: Json) => {
 		const done = applyEdits(board, parseEditOps(ops).ops, 1);
 		const touched = personsTouched(board, done.elements, new Set());
 
