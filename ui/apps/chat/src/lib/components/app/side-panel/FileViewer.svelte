@@ -21,7 +21,8 @@
 	import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon';
 
 	interface Props {
-		file: ArtifactRow;
+		/** `rel` is the path inside the chat's folder (a chat's file); a sandbox file has only `path` */
+		file: ArtifactRow & { rel?: string };
 		onback: () => void;
 	}
 
@@ -103,7 +104,7 @@
 		<div class="min-w-0 flex-1">
 			<div class="truncate text-body-sm font-medium">{file.name}</div>
 
-			<div class="truncate text-caption text-muted-foreground">{file.path} · {size(file.size)}</div>
+			<div class="truncate text-caption text-muted-foreground">{file.rel ?? file.path} · {size(file.size)}</div>
 		</div>
 
 		{#if isPdf}

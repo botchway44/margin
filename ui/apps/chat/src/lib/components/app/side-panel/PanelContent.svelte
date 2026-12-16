@@ -24,7 +24,10 @@
 	/** the live page needs the desktop app; the hidden browser (the one scheduled jobs use) is shown as pictures */
 	const hasLive = typeof window !== 'undefined' && Boolean(window.desktop?.browser);
 	const now = $derived(sidePanel.active);
-	const opened = $derived(now?.kind === 'file' ? home.snap?.artifacts?.find((f) => f.path === now.path) : undefined);
+	// a file tab holds `@chat/<chat>/<path>` (this chat's or its project's file) or a plain path (the whole sandbox)
+	const known = $derived(now?.kind === 'file' ? [...(home.mine?.files ?? []), ...(home.mine?.project?.files ?? []), ...(home.snap?.artifacts ?? [])] : []);
+	const opened = $derived(now?.kind === 'file' ? known.find((f) => f.path === now.path) : undefined);
+	const lists = $derived(now?.kind === 'file' && now.path.startsWith('@chat/') ? home.mine !== null : Boolean(home.snap?.artifacts));
 
 	/** Back from an attachment: the Files list returns and takes the focus, so a keyboard user is not left on nothing */
 	async function backToFiles(): Promise<void> {
@@ -55,7 +58,7 @@
 		{#key opened.path}
 			<FileViewer file={opened} onback={() => sidePanel.backToFiles()} />
 		{/key}
-	{:else if home.snap?.artifacts}
+	{:else if lists}
 		<div class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center" data-testid="side-file-missing">
 			<p class="text-body-sm text-muted-foreground">That file is not in the folder any more.</p>
 
