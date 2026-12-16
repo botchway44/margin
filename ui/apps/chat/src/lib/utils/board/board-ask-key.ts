@@ -1,6 +1,6 @@
 /**
- * The key (⇧⌘A) for the open board: while a board tab is open and ready it sets what the key does (ask about the selected shapes). The handler is told by
- * services/ask.service.ts `askAboutSelection` before it looks at selected words. One handler at a time (one board is open); a board only lets go of its own.
+ * The key (⇧⌘A) for the open board: while a board tab is open and ready it sets what the key does (ask about the selected shapes). It is asked by
+ * services/ask.service.ts `askAboutSelection` only when no words are selected (selected words always win). One handler at a time (one board is open); a board only lets go of its own.
  */
 /** Returns true when it acted: shapes were selected and the comment popover opened. */
 type BoardAsk = () => boolean;

@@ -8,7 +8,7 @@
  */
 import '@excalidraw/excalidraw/index.css';
 import { assetPath, isElementList, isIdle } from './board-mount-parts.ts';
-import { type BoardSelection, type ScreenRect, screenRect, selectionOf } from './board-pick.ts';
+import { screenRect, selectionOf } from './board-pick.ts';
 import { isForbidden, withoutForbidden } from './board-safe.ts';
 import {
 	CaptureUpdateAction,
@@ -25,6 +25,7 @@ import {
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { AppState, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
 import type { BoardKind } from '#lib/services/board.service.ts';
+import type { BoardSelection, ScreenRect } from '#lib/utils/board/board-selection.ts';
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
@@ -58,6 +59,8 @@ export interface BoardMount {
 	selection: () => BoardSelection;
 	/** where these shapes are on screen now (viewport pixels), or null when they are gone or the board is closed */
 	rectOf: (ids: readonly string[]) => ScreenRect | null;
+	/** the board's own box on screen */
+	frame: () => ScreenRect;
 	/** puts the keyboard focus on the drawing (once it is drawn: a moment after the board is ready) */
 	focus: () => void;
 	destroy: () => void;
@@ -72,6 +75,9 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 	let dark = options.dark;
 	let lastVersion = 0;
 	let lastSelection = '';
+	/** the selected-ids object of the last look: Excalidraw makes a new one when the selection changes, so the same one means nothing to read again */
+	let lastSelected: AppState['selectedElementIds'] | null = null;
+	let lastEditing = false;
 	let destroyed = false;
 	let announce: (restored: boolean, shapes: number) => void = () => undefined;
 	let apiSet: () => void = () => undefined;
@@ -167,12 +173,19 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 						}
 
 						// the selection is told even when the scene did not change (the scene-version return below is for saving only)
-						const picked = selectionOf(state, elements);
-						const key = `${picked.editing ? 'e' : 's'}${picked.ids.join(',')}`;
+						const editing = state.editingTextElement !== null;
 
-						if (key !== lastSelection) {
-							lastSelection = key;
-							options.onSelect({ count: picked.ids.length, editing: picked.editing });
+						if (state.selectedElementIds !== lastSelected || editing !== lastEditing) {
+							lastSelected = state.selectedElementIds;
+							lastEditing = editing;
+
+							const picked = selectionOf(state, elements);
+							const key = `${picked.editing ? 'e' : 's'}${picked.ids.join(',')}`;
+
+							if (key !== lastSelection) {
+								lastSelection = key;
+								options.onSelect({ count: picked.ids.length, editing: picked.editing });
+							}
 						}
 
 						const version = getSceneVersion(elements);
@@ -286,6 +299,11 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 
 			attempt();
 		},
+		frame() {
+			const r = host.getBoundingClientRect();
+
+			return { bottom: r.bottom, left: r.left, right: r.right, top: r.top };
+		},
 		ready,
 		rectOf(ids) {
 			return api ? screenRect(api.getAppState(), api.getSceneElements(), ids) : null;
@@ -299,6 +317,8 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 
 			const list = parsed;
 
+			// the model may have removed a selected shape without the selection object changing: read the selection again at the next change
+			lastSelected = null;
 			api.updateScene({
 				captureUpdate: CaptureUpdateAction.IMMEDIATELY,
 				elements: withoutForbidden(restoreElements(list, null, { refreshDimensions: true }))

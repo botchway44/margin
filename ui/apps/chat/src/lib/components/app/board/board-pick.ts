@@ -5,20 +5,7 @@
 import { getCommonBounds, sceneCoordsToViewportCoords } from '@excalidraw/excalidraw';
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
 import type { AppState } from '@excalidraw/excalidraw/types';
-
-export interface BoardSelection {
-	/** the ids of the selected shapes (a label counts as the shape that holds it), in drawing order */
-	ids: string[];
-	/** a text is being typed: nothing can be asked about now */
-	editing: boolean;
-}
-
-export interface ScreenRect {
-	bottom: number;
-	left: number;
-	right: number;
-	top: number;
-}
+import type { BoardSelection, ScreenRect } from '#lib/utils/board/board-selection.ts';
 
 export function selectionOf(
 	state: AppState,

@@ -9,10 +9,10 @@ import { askFloat, unionRect } from '#lib/stores/ask-float.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import type { AskItem } from '#lib/types/index.ts';
 import { type EdgeRect, textRects } from '#lib/utils/ask/line-rects.ts';
-import { askAboutBoardShapes } from '#lib/utils/board/board-ask-key.ts';
 import { createOnce } from '#lib/utils/ask/once.ts';
 import { itemFromFile, itemFromRange } from '#lib/utils/ask/place.ts';
 import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
+import { askAboutBoardShapes } from '#lib/utils/board/board-ask-key.ts';
 import type { AskRange } from '#lib/utils/selection/text-range.ts';
 import { askRangeFromSelection } from '#lib/utils/selection/text-range.ts';
 import { page } from '$app/state';
@@ -66,9 +66,6 @@ export function proposeAskItem(item: AskItem, where: { anchor: () => EdgeRect | 
 
 /** The key (⇧⌘A, the pill and the desktop menu item): offers the current selection for a comment, or says why not. Returns false when there is no selection (the key is not ours then). */
 export function askAboutSelection(): false | undefined {
-	// the open whiteboard's selected shapes first (its canvas holds no words to select); false when no board is open or nothing is selected there
-	if (askAboutBoardShapes()) return undefined;
-
 	const selection = window.getSelection();
 	const found = askRangeFromSelection(selection);
 
@@ -89,7 +86,10 @@ export function askAboutSelection(): false | undefined {
 		return undefined;
 	}
 
-	if (found.ok || found.reason === 'empty') return false;
+	if (found.ok) return false;
+
+	// no words are selected: the open whiteboard's selected shapes are what is asked about (words always come first, so selected words are never dropped for shapes)
+	if (found.reason === 'empty') return askAboutBoardShapes() ? undefined : false;
 
 	if (sayOnce(found.reason)) toast.info(ASK_SELECTION_REFUSAL[found.reason]);
 

@@ -95,6 +95,28 @@ async function selectAll() {
 	});
 }
 
+/** the real key press (Shift+Cmd+A) with the drawing focused, as the browser reports it: `key` is 'A' with Shift held, but a layout or a driver may say 'a' */
+async function pressAskKey(key: 'A' | 'a') {
+	const session = cdp();
+
+	document.querySelector<HTMLElement>('.excalidraw-container')?.focus();
+	// Shift = 8, Meta = 4
+	await session.send('Input.dispatchKeyEvent', {
+		code: 'KeyA',
+		key,
+		modifiers: 12,
+		type: 'rawKeyDown',
+		windowsVirtualKeyCode: 65
+	});
+	await session.send('Input.dispatchKeyEvent', {
+		code: 'KeyA',
+		key,
+		modifiers: 12,
+		type: 'keyUp',
+		windowsVirtualKeyCode: 65
+	});
+}
+
 async function open(shapes = 3) {
 	const owner = `board-${crypto.randomUUID()}`;
 
@@ -193,6 +215,101 @@ describe('asking about the selected shapes', () => {
 
 		expect(askAboutSelection()).toBeUndefined();
 		await until(() => byId('ask-float') !== null);
+	});
+
+	for (const key of ['A', 'a'] as const)
+		it(`a real Shift+Cmd+${key} key press with the drawing focused opens the popover and keeps the selection (no select-all)`, async () => {
+			const owner = await open(3);
+			// one shape selected by a click, so that "select all" would be visible as a change
+			const canvas = document.querySelector<HTMLCanvasElement>(
+				'[data-testid=board-canvas] canvas.interactive'
+			)!;
+			const box = canvas.getBoundingClientRect();
+			const frame = window.frameElement?.getBoundingClientRect();
+			const scale = frame ? frame.width / window.innerWidth : 1;
+			const x = (frame?.left ?? 0) + (box.left + 20) * scale;
+			const y = (frame?.top ?? 0) + (box.top + 40) * scale;
+			const session = cdp();
+
+			// the scene's boxes sit at y 20..60 in scene coordinates, which the canvas shows at its own top-left plus the offset of the first render; a click on the first box's edge (a transparent box is hit on its outline)
+			await session.send('Input.dispatchMouseEvent', { button: 'none', type: 'mouseMoved', x, y });
+			await session.send('Input.dispatchMouseEvent', {
+				button: 'left',
+				buttons: 1,
+				clickCount: 1,
+				type: 'mousePressed',
+				x,
+				y
+			});
+			await session.send('Input.dispatchMouseEvent', {
+				button: 'left',
+				buttons: 0,
+				clickCount: 1,
+				type: 'mouseReleased',
+				x,
+				y
+			});
+			await until(() => byId('board-ask')?.getAttribute('data-count') === '1');
+
+			await pressAskKey(key);
+			await until(() => byId('ask-float') !== null);
+
+			expect(byId('board-ask')?.getAttribute('data-count')).toBe('1');
+			expect(askStore.items(owner)).toHaveLength(0);
+		});
+
+	it('selected words win over selected shapes: the popover is for the words, and they are not dropped', async () => {
+		await open(2);
+		await selectAll();
+		await until(() => byId('board-ask') !== null);
+
+		const node = byId('words')!.firstChild as Text;
+
+		window.getSelection()?.setBaseAndExtent(node, 5, node, 15);
+
+		expect(askAboutSelection()).toBeUndefined();
+		await until(() => byId('ask-float') !== null);
+		expect(byId('ask-float-kind')?.textContent).not.toContain('Shapes');
+		expect(byId('ask-float-preview')?.textContent).toContain('words in t');
+		window.getSelection()?.removeAllRanges();
+	});
+
+	it('draws the dashed outline only inside the board when the shapes are panned partly out of it', async () => {
+		await open(3);
+
+		const canvas = document.querySelector<HTMLCanvasElement>(
+			'[data-testid=board-canvas] canvas.interactive'
+		)!;
+		const box = canvas.getBoundingClientRect();
+		const frame = window.frameElement?.getBoundingClientRect();
+		const scale = frame ? frame.width / window.innerWidth : 1;
+		const session = cdp();
+
+		// pan the drawing so the first boxes leave the board on the left (a plain wheel pans)
+		await session.send('Input.dispatchMouseEvent', {
+			deltaX: 90,
+			deltaY: 0,
+			type: 'mouseWheel',
+			x: (frame?.left ?? 0) + (box.left + box.width / 2) * scale,
+			y: (frame?.top ?? 0) + (box.top + box.height / 2) * scale
+		});
+		await new Promise((r) => setTimeout(r, 300));
+		await selectAll();
+		await until(() => byId('board-ask') !== null);
+		byId('board-ask')?.click();
+		await until(() => byId('ask-pending-mark') !== null);
+
+		const board = byId('board-canvas')!.getBoundingClientRect();
+		const marks = [...document.querySelectorAll('[data-testid=ask-pending-mark]')].map((e) =>
+			e.getBoundingClientRect()
+		);
+
+		expect(marks.length).toBeGreaterThan(0);
+
+		for (const m of marks) {
+			expect(m.left).toBeGreaterThanOrEqual(board.left - 0.5);
+			expect(m.right).toBeLessThanOrEqual(board.right + 0.5);
+		}
 	});
 
 	it('is let go when the board closes: ⇧⌘A reaches no dead board, and a popover that was open closes', async () => {

@@ -4,14 +4,19 @@
  */
 import { proposeAskItem } from '#lib/services/ask.service.ts';
 import { boardPickItem } from '#lib/utils/board/board-pick-item.ts';
+import {
+	type BoardSelection,
+	clipRect,
+	type ScreenRect
+} from '#lib/utils/board/board-selection.ts';
 
 /** The part of the open board this needs (the drawing's own chunk is not named here: only Board.svelte loads it). */
 interface OpenBoard {
 	elementsText: () => string;
-	rectOf: (
-		ids: readonly string[]
-	) => { bottom: number; left: number; right: number; top: number } | null;
-	selection: () => { editing: boolean; ids: string[] };
+	/** the board's own box on screen */
+	frame: () => ScreenRect;
+	rectOf: (ids: readonly string[]) => ScreenRect | null;
+	selection: () => BoardSelection;
 }
 
 /** Returns whether it acted: false when a text is being typed or nothing is selected (the key is then not ours). */
@@ -37,15 +42,19 @@ export function offerShapes(
 	}
 
 	// the board is asked again at each look (the person may pan or zoom while the field is open); a closed board gives no rectangle, and the popover closes
-	const rects = () => {
-		const rect = board()?.rectOf(ids);
+	const rect = () => board()?.rectOf(ids) ?? null;
+	// the dashed outline is clipped to the board's own box: shapes panned partly out of it never paint over the chat beside it
+	const outline = () => {
+		const open = board();
+		const whole = open?.rectOf(ids);
+		const clipped = open && whole ? clipRect(whole, open.frame()) : null;
 
-		return rect ? [rect] : [];
+		return clipped ? [clipped] : [];
 	};
 
 	proposeAskItem(item, {
-		anchor: () => rects()[0] ?? null,
-		boxes: rects,
+		anchor: rect,
+		boxes: outline,
 		chat: owner,
 		onadded: () =>
 			say(`Added ${ids.length === 1 ? 'this shape' : `${ids.length} shapes`} to your message.`)
