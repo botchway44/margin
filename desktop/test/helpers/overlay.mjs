@@ -10,6 +10,11 @@ export async function ovEval(app, kind, expression) {
 	return inApp(app, `${FIND(kind)} return await v.executeJavaScript(${JSON.stringify(expression)});`);
 }
 
+/** How many pixels the overlay view really paints (opaque ones), from its own capture: a view whose page never ran its script paints none. */
+export async function ovPainted(app, kind) {
+	return inApp(app, `${FIND(kind)} const img = await v.capturePage(); const px = img.toBitmap(); let solid = 0; for (let i = 3; i < px.length; i += 4) if (px[i] > 200) solid++; return { solid, w: img.getSize().width };`);
+}
+
 /** An element's box in the view, in CSS px, or null. */
 export async function ovBox(app, kind, testid) {
 	const r = await ovEval(app, kind, `(() => { const e = document.querySelector('[data-testid="${testid}"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height, disabled: Boolean(e.disabled) }; })()`);

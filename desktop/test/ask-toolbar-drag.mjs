@@ -10,7 +10,7 @@
 //     Enter adds the card with the comment and the page stays live and ready; Esc clears the words, then closes without adding; an empty comment is allowed; keys typed there never reach the page.
 // Run: node desktop/test/ask-toolbar-drag.mjs   (TOOLBAR_ONLY=1440 limits the widths; TOOLBAR_SHOTS=dir keeps screenshots)
 import { electron } from './helpers/launch.mjs';
-import { ovBox, ovClick, ovDrag, ovEval, ovKey, ovRelease, ovText, ovType, overlayState } from './helpers/overlay.mjs';
+import { ovBox, ovClick, ovDrag, ovEval, ovKey, ovPainted, ovRelease, ovText, ovType, overlayState } from './helpers/overlay.mjs';
 import { newBrowserTab } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { inApp, setViewport } from './helpers/window.mjs';
@@ -251,7 +251,7 @@ try {
 		// and the pixels the view paints are not all transparent
 		{
 			const drawn = await ovEval(app, 'toolbar', `(() => { const g = document.querySelector('[data-testid="ov-grip"]'); const t = document.querySelector('.tb'); const r = t ? t.getBoundingClientRect() : null; return { grip: Boolean(g), width: r ? r.width : 0, height: r ? r.height : 0, buttons: document.querySelectorAll('button').length }; })()`);
-			const painted = await inApp(app, "const v = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('ask-overlay.html') && c.getURL().includes('kind=toolbar')); const img = await v.capturePage(); const px = img.toBitmap(); let solid = 0; for (let i = 3; i < px.length; i += 4) if (px[i] > 200) solid++; return { solid, w: img.getSize().width };");
+			const painted = await ovPainted(app, 'toolbar');
 
 			check(`${label}: the overlay page ran its script and drew the toolbar (grip ${drawn.grip}, ${Math.round(drawn.width)}x${Math.round(drawn.height)} px, ${drawn.buttons} buttons)`, drawn.grip === true && drawn.width > 100 && drawn.height > 30 && drawn.buttons >= 5);
 			check(`${label}: the overlay's own pixels are painted (${painted.solid} opaque px)`, painted.solid > 2000);
