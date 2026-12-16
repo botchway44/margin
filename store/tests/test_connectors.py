@@ -91,7 +91,7 @@ def test_the_registry_checks_grants_and_says_why():
 def test_the_registry_is_described_for_the_app():
     registry = default_registry()
     by_id = {c["id"]: c for c in registry.describe()}
-    assert set(by_id) == {"web", "sandbox", "signed_in_browser", "google", "memory"}
+    assert set(by_id) == {"web", "sandbox", "signed_in_browser", "google", "memory", "board"}
     assert by_id["web"]["default"] is True and by_id["memory"]["default"] is False
     assert by_id["google"]["hasAccounts"] is True and by_id["google"]["setupNeeded"]  # no Google service wired: it says it is not set up
     assert by_id["google"]["excludes"] == []  # mixing private data with outside tools is always allowed (see test_privacy.py)
@@ -191,7 +191,7 @@ def test_the_http_api_lists_connectors_and_takes_grants_and_the_old_fields(tmp_p
 
     try:
         status, data = send("/api/connectors")
-        assert status == 200 and [c["id"] for c in data["connectors"]] == ["web", "sandbox", "signed_in_browser", "google", "memory", "notes"]
+        assert status == 200 and [c["id"] for c in data["connectors"]] == ["web", "sandbox", "signed_in_browser", "google", "memory", "board", "notes"]
         notes = data["connectors"][-1]
         assert notes["accounts"][0] == {"id": "home", "label": "Home", "description": "plain text notes", "ok": True, "note": ""}
         job = send("/api/schedule/create", {"name": "a", "prompt": "p", "schedule": "every 1h", "access": [{"connector": "notes", "accounts": ["work"]}]})[1]["job"]

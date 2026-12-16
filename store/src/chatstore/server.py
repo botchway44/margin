@@ -24,6 +24,7 @@
     GET  /api/models   the models installed on this Mac (models.json), which one is running (active-model.json), the summary model; read only (models_routes.py)
     GET  /api/models/catalog   the chat models that can be downloaded, each with its fit band for this Mac, free-space check, the drafter and vision file it brings, and the one global summary model's state (models_catalog_routes.py)
     GET  /api/downloads/status | POST /api/downloads/start {id, summary?, use?} (use false: from Models, listed but not named in server.env) | start-summary {id} | pause | resume | cancel {role?, deleteFile?} | skip | use-file {path} | choose-again   the chat model then the summary helper: state, bytes, speed, plain-words message per item; the POSTs need x-margin-ui (downloads_routes.py)
+    GET  /api/board/templates | /api/board/templates/<name>   the whiteboard templates: Margin's own and the person's (board_templates.py)
     GET  /api/catchup | POST /api/catchup/run|seen   the built-in 'Catch me up' task: Home's topics, when it last really ran, run it now (catchup.py)
     POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue; its scheduledRun holds parentConvId and its system message tells the model the job and the chat that made it (runchat.py; idempotent, 404 for an unknown job or run)
     POST /api/tasks/chat {id} -> {conversationId, created}   a task opened as a chat to ask about and answer in (taskchat.py; idempotent)
@@ -118,7 +119,7 @@ from . import changes_routes
 from .changes import ChangeBook
 from .google import CHANGE_TOOLS, MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import browser_files_routes, browser_upload, catchup_routes, downloads_routes, model_switch_routes, models_delete, models_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tasks_routes, tree_routes, updates_routes, workspace_routes
+from . import board_template_routes, browser_files_routes, browser_upload, catchup_routes, downloads_routes, model_switch_routes, models_delete, models_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tasks_routes, tree_routes, updates_routes, workspace_routes
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
@@ -526,6 +527,8 @@ def make_server(
                 return self._send(*downloads_routes.get(model_downloads, parts))
             if parts[:2] == ["api", "models"]:
                 return self._send(*models_routes.get(data_root or data_dir(), parts, model_switch, lambda: gate is not None and gate.slot_state() == "busy", model_downloads))
+            if parts[:3] == ["api", "board", "templates"]:
+                return self._send(*board_template_routes.get(data_root or data_dir(), parts))
             if parts[:2] == ["api", "catchup"]:
                 return self._send(*catchup_routes.get(scheduler, parts))
             if parts == ["api", "tasks"]:

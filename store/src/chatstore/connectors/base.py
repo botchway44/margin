@@ -58,7 +58,7 @@ class Connector:
     max_accounts = 5
     contract = "1"  # raise it when one of this connector's tools gains power or changes its inputs: jobs that hold the tool then need a new yes
     permission_own: tuple[str, ...] = ()  # tools with a permission level of their own: Needs approval until chosen, Blocked when their group is, never moved by the group's Always allow (connectors/permissions.py)
-    permission_everything: bool = False  # offers the one "Always allow everything" switch (connectors/permissions.py `everything`): the signed-in browser only
+    permission_everything: bool = False  # offers the one "Always allow everything" switch (connectors/permissions.py `everything`): the signed-in browser and the whiteboard
     permission_reads: tuple[str, ...] = ()  # tools that count as `reads` in Connectors permissions only (labels and signatures are untouched)
     # A connector can be read-only overall and still have ONE tool that changes something outside Margin. Each of these is generic: a tool named here ...
     change_tools: tuple[str, ...] = ()  # ... is labelled "changes" (not "only reads") in the catalog, in a job's blocked list and in the chat gate, so it never defaults to Always allow

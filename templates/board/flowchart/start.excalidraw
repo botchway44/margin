@@ -1,0 +1,333 @@
+{
+ "type": "excalidraw",
+ "version": 2,
+ "source": "margin",
+ "elements": [
+  {
+   "id": "s1",
+   "type": "ellipse",
+   "x": 0,
+   "y": 0,
+   "width": 140,
+   "height": 70,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 1,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 75951,
+   "version": 1,
+   "versionNonce": 2768,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "id": "s1t",
+     "type": "text"
+    },
+    {
+     "id": "ar1",
+     "type": "arrow"
+    }
+   ],
+   "updated": 1,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "s1t",
+   "type": "text",
+   "x": 45,
+   "y": 22,
+   "width": 50,
+   "height": 25,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 1,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 58676,
+   "version": 1,
+   "versionNonce": 65278,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1,
+   "link": null,
+   "locked": false,
+   "containerId": "s1",
+   "text": "Start",
+   "originalText": "Start",
+   "fontSize": 20,
+   "fontFamily": 5,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "autoResize": true,
+   "lineHeight": 1.25
+  },
+  {
+   "id": "s2",
+   "type": "rectangle",
+   "x": 0,
+   "y": 140,
+   "width": 140,
+   "height": 70,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 1,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 3
+   },
+   "seed": 61994,
+   "version": 1,
+   "versionNonce": 34656,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "id": "s2t",
+     "type": "text"
+    },
+    {
+     "id": "ar1",
+     "type": "arrow"
+    },
+    {
+     "id": "ar2",
+     "type": "arrow"
+    }
+   ],
+   "updated": 1,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "s2t",
+   "type": "text",
+   "x": 45,
+   "y": 162,
+   "width": 50,
+   "height": 25,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 1,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 8315,
+   "version": 1,
+   "versionNonce": 92608,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1,
+   "link": null,
+   "locked": false,
+   "containerId": "s2",
+   "text": "Step",
+   "originalText": "Step",
+   "fontSize": 20,
+   "fontFamily": 5,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "autoResize": true,
+   "lineHeight": 1.25
+  },
+  {
+   "id": "s3",
+   "type": "ellipse",
+   "x": 0,
+   "y": 280,
+   "width": 140,
+   "height": 70,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 1,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 70250,
+   "version": 1,
+   "versionNonce": 22882,
+   "isDeleted": false,
+   "boundElements": [
+    {
+     "id": "s3t",
+     "type": "text"
+    },
+    {
+     "id": "ar2",
+     "type": "arrow"
+    }
+   ],
+   "updated": 1,
+   "link": null,
+   "locked": false
+  },
+  {
+   "id": "s3t",
+   "type": "text",
+   "x": 50,
+   "y": 302,
+   "width": 40,
+   "height": 25,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 1,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": null,
+   "seed": 61669,
+   "version": 1,
+   "versionNonce": 5322,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1,
+   "link": null,
+   "locked": false,
+   "containerId": "s3",
+   "text": "End",
+   "originalText": "End",
+   "fontSize": 20,
+   "fontFamily": 5,
+   "textAlign": "center",
+   "verticalAlign": "middle",
+   "autoResize": true,
+   "lineHeight": 1.25
+  },
+  {
+   "id": "ar1",
+   "type": "arrow",
+   "x": 70,
+   "y": 70,
+   "width": 0,
+   "height": 70,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 1,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 2
+   },
+   "seed": 67843,
+   "version": 1,
+   "versionNonce": 11602,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     70
+    ]
+   ],
+   "startBinding": {
+    "elementId": "s1",
+    "focus": 0,
+    "gap": 4
+   },
+   "endBinding": {
+    "elementId": "s2",
+    "focus": 0,
+    "gap": 4
+   },
+   "startArrowhead": null,
+   "endArrowhead": "arrow"
+  },
+  {
+   "id": "ar2",
+   "type": "arrow",
+   "x": 70,
+   "y": 210,
+   "width": 0,
+   "height": 70,
+   "angle": 0,
+   "strokeColor": "#1e1e1e",
+   "backgroundColor": "transparent",
+   "fillStyle": "solid",
+   "strokeWidth": 1,
+   "strokeStyle": "solid",
+   "roughness": 1,
+   "opacity": 100,
+   "groupIds": [],
+   "frameId": null,
+   "roundness": {
+    "type": 2
+   },
+   "seed": 52518,
+   "version": 1,
+   "versionNonce": 54012,
+   "isDeleted": false,
+   "boundElements": [],
+   "updated": 1,
+   "link": null,
+   "locked": false,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     70
+    ]
+   ],
+   "startBinding": {
+    "elementId": "s2",
+    "focus": 0,
+    "gap": 4
+   },
+   "endBinding": {
+    "elementId": "s3",
+    "focus": 0,
+    "gap": 4
+   },
+   "startArrowhead": null,
+   "endArrowhead": "arrow"
+  }
+ ],
+ "appState": {},
+ "files": {}
+}
