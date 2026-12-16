@@ -12,11 +12,15 @@ import { CODE_TOOL, SIGNED_IN_SOURCE } from '#lib/utils/signed-in-access.ts';
 const ASK_SECONDS = 3000;
 
 class ConnectorPermissionsStore {
+	/** Goes up every time the signed-in browser's "Acting as you" level (opening a page) differs from the last answer: a chat's "Allow for this chat" on the first-use card is kept only while it stays the same. */
+	changesEpoch = 0;
+
 	/** Goes up every time the signed-in browser's run-code level (as the store answers it) differs from the last answer: a chat's "Allow for this chat" is kept only while it stays the same. */
 	codeEpoch = 0;
 
 	/** the last answer from the store (null before the first) */
 	stored = $state<StoredPermissions | null>(null);
+	private lastChanges: PermissionSetting | null = null;
 	private lastCode: PermissionSetting | null = null;
 
 	/** The setting right now, from a fresh read. Unknown (the store cannot be asked and nothing was held) means ask first. */
@@ -36,6 +40,12 @@ class ConnectorPermissionsStore {
 			if (this.lastCode !== null && this.lastCode !== code) this.codeEpoch += 1;
 
 			this.lastCode = code;
+
+			const changes = effectiveSetting(this.stored, SIGNED_IN_SOURCE, 'browser_open', 'changes', true);
+
+			if (this.lastChanges !== null && this.lastChanges !== changes) this.changesEpoch += 1;
+
+			this.lastChanges = changes;
 		} catch {
 			// the store did not answer: keep the last answer (check() asks first when there is none)
 		}

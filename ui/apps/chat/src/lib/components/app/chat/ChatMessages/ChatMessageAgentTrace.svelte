@@ -3,6 +3,7 @@
 	import ChatMessageToolCallGroup from './ChatMessage/ChatMessageToolCall/ChatMessageToolCallGroup.svelte';
 	import { parseExecShellCommandMeta } from './ChatMessage/ChatMessageToolCall/parsers/exec-shell-command';
 	import { setToolCallElapsedContext } from './ChatMessage/ChatMessageToolCall/tool-call-elapsed';
+	import SignedInUseCard from './ChatMessageActions/ChatMessageActionCard/SignedInUseCard.svelte';
 	import ChatMessageReasoningBlock from './ChatMessageReasoningBlock.svelte';
 	import { groupToolCallRuns, isToolCallStep } from '@ggml-org/llama-harness';
 	import {
@@ -416,7 +417,9 @@
 		{/if}
 	{/each}
 
-	{#if visiblePermission}
+	{#if visiblePermission?.signedIn?.firstUse === true}
+		<SignedInUseCard host={visiblePermission.signedIn.host} onDecision={handlePermission} />
+	{:else if visiblePermission}
 		<ChatMessageActionCardPermissionRequest
 			command={pendingCommand}
 			managed={visiblePermission.managed}
