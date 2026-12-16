@@ -1,10 +1,12 @@
 /** The last look at Home (files and tasks), kept across panels so the Files and Tasks views show at once and refresh quietly; a look that cannot reach the store keeps what is shown. */
+import { FilesBrowser } from './files-browser.svelte.ts';
 import { type ChatFiles, loadChatFiles, rememberChatFiles } from '#lib/services/chat-files.service.ts';
 import { type HomeSnapshot } from '#lib/services/home.service.ts';
 import { lastHome, loadHomeCached } from '#lib/services/home-cache.ts';
-import { FilesBrowser } from './files-browser.svelte.ts';
 
 export class PanelHome {
+	/** the Folders view of the same tab: the chat's folders, one at a time (read in step with `mine`, for the same chat) */
+	readonly browser = new FilesBrowser();
 	snap = $state<HomeSnapshot | null>(lastHome());
 
 	/** The chat on screen, and what it and its project made (read again when the chat changes: the Files tab belongs to the chat). */
@@ -13,8 +15,6 @@ export class PanelHome {
 	mineFailed = $state(false);
 	/** the "All files" switch: the whole sandbox, as before; off for every chat that comes on screen */
 	showAll = $state(false);
-	/** the Folders view of the same tab: the chat's folders, one at a time (read in step with `mine`, for the same chat) */
-	readonly browser = new FilesBrowser();
 
 	/** Another chat came on screen: its files, never the last chat's. A new chat has none until it makes some. */
 	setChat(id: string | null): void {

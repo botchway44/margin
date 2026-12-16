@@ -1,4 +1,4 @@
-// The Files view of the chat on screen (docs/plans/panel-tabs.md, FilesList.svelte): "This chat" and, in a project, "Project"; the empty states; the
+// The Files view's Recent list of the chat on screen (docs/plans/panel-tabs.md, FilesList.svelte): "This chat" and, in a project, "Project"; the empty states; the
 // "All files" switch (the whole sandbox, off by default); and another chat coming on screen shows ITS files, never the last chat's.
 import '../../src/app.css';
 import FilesList from '#lib/components/app/side-panel/FilesList.svelte';
@@ -24,6 +24,7 @@ function homeWith(mine: { files: ChatFile[]; project?: { files: ChatFile[]; id: 
 
 	home.snap = snap(sandbox);
 	home.mine = { chat: 'c1', files: mine.files, project: mine.project ?? null };
+	home.browser.view = 'recent'; // these are the Recent view's tests (the Folders view has its own: files-browser.svelte.test.ts)
 
 	return home;
 }
@@ -93,6 +94,9 @@ describe('the Files view', () => {
 		);
 
 		const home = new PanelHome();
+
+		home.browser.view = 'recent';
+
 		const screen = render(FilesList, { home });
 
 		home.setChat('a');
@@ -132,6 +136,9 @@ describe('the Files view', () => {
 
 	it('shows the empty state at once on the new-chat page (no chat yet, nothing to wait for)', async () => {
 		const home = new PanelHome();
+
+		home.browser.view = 'recent';
+
 		const screen = render(FilesList, { home });
 
 		home.setChat('x');

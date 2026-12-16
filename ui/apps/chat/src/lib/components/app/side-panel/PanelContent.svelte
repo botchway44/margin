@@ -4,7 +4,6 @@
 	 * Only a browser tab shows the live page (a native view): leaving it for anything else unmounts LiveBrowser, which gives the page back to its window.
 	 */
 	import AttachmentDocViewer from './AttachmentDocViewer.svelte';
-	import Board from '#lib/components/app/board/Board.svelte';
 	import BrowserPeek from './BrowserPeek.svelte';
 	import FilesList from './FilesList.svelte';
 	import FileViewer from './FileViewer.svelte';
@@ -13,12 +12,13 @@
 	import PanelEmpty from './PanelEmpty.svelte';
 	import TasksList from './TasksList.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import Board from '#lib/components/app/board/Board.svelte';
 	import ContextView from '#lib/components/app/context/ContextView.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import RunsTab from '#lib/components/app/scheduled/RunsTab.svelte';
-	import { type ChatFile } from '#lib/services/chat-files.service.ts';
 	import { locateFile } from '#lib/services/chat-dir.service.ts';
+	import { type ChatFile } from '#lib/services/chat-files.service.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import type { PanelHome } from '#lib/utils/panel-home.svelte.ts';
 	import { tick, untrack } from 'svelte';

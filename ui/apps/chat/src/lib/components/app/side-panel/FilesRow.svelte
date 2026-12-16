@@ -20,7 +20,7 @@
 	const where = $derived([showPath ? (file.rel ?? file.path) : '', file.chatName, age(file.modified)].filter((part) => part).join(' · '));
 </script>
 
-<button class="flex w-full min-w-0 items-center gap-2.5 text-left {LIST_ROW_CLASS}" data-rel={file.rel} data-testid="side-file" {tabindex} onclick={() => sidePanel.openTab(fileItem(file.path))} type="button">
+<button class="flex w-full min-w-0 items-center gap-2.5 text-left {LIST_ROW_CLASS}" data-rel={file.rel} data-testid="side-file" onclick={() => sidePanel.openTab(fileItem(file.path))} {tabindex} type="button">
 	<span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted"><Icon size={16} /></span>
 
 	<span class="min-w-0 flex-1">

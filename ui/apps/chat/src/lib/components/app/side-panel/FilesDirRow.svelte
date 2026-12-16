@@ -10,7 +10,7 @@
 	let { earlier = false, modified = 0, name, note = '', onopen, rel, tabindex = 0 }: { earlier?: boolean; modified?: number; name: string; note?: string; onopen: () => void; rel: string; tabindex?: number } = $props();
 </script>
 
-<button class="flex w-full min-w-0 items-center gap-2.5 text-left {LIST_ROW_CLASS}" data-rel={rel} data-testid="side-dir" {tabindex} onclick={onopen} type="button">
+<button class="flex w-full min-w-0 items-center gap-2.5 text-left {LIST_ROW_CLASS}" data-rel={rel} data-testid="side-dir" onclick={onopen} {tabindex} type="button">
 	<span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
 		{#if earlier}<ClockCounterClockwiseIcon size={16} />{:else}<FolderIcon size={16} weight="fill" />{/if}
 	</span>

@@ -17,14 +17,16 @@
 
 	let { home }: { home: PanelHome } = $props();
 
-	const browser = home.browser;
+	const browser = $derived(home.browser);
 	let list = $state<HTMLElement | null>(null);
 	let cursor = $state<string | null>(null);
 
 	// the folder is kept for the chat on screen by the side panel (so it survives a restart)
-	browser.onmove = (chat, path) => {
-		if (sidePanel.chatKey === chat) sidePanel.setFolder(isRoot(path) ? null : path);
-	};
+	$effect(() => {
+		browser.onmove = (chat, path) => {
+			if (sidePanel.chatKey === chat) sidePanel.setFolder(isRoot(path) ? null : path);
+		};
+	});
 
 	// the chat's remembered folder is taken back once the side panel is showing that same chat
 	$effect(() => {
@@ -36,7 +38,7 @@
 	const atRoot = $derived(isRoot(browser.path));
 	const earlier = $derived(dir !== null && atRoot && dir.older);
 	const project = $derived(home.mine?.project ?? null);
-	const state = $derived({ count: entries.length + (earlier ? 1 : 0), failed: browser.failed, loaded: dir !== null || browser.chat === null });
+	const gate = $derived({ count: entries.length + (earlier ? 1 : 0), failed: browser.failed, loaded: dir !== null || browser.chat === null });
 	const hiddenCount = $derived(browser.hiddenSeen?.path === browser.path ? browser.hiddenSeen.count : 0);
 	const showSwitch = $derived(browser.hidden || hiddenCount > 0);
 	const stop = $derived(cursor !== null && (entries.some((e) => e.rel === cursor) || (earlier && cursor === EARLIER)) ? cursor : (entries[0]?.rel ?? (earlier ? EARLIER : null)));
@@ -46,20 +48,29 @@
 		return list ? [...list.querySelectorAll<HTMLElement>('[data-testid=side-dir], [data-testid=side-file]')] : [];
 	}
 
-	// after going in or up, the focus lands on the folder just left, or on the first row (never moved by the quiet 15 s read)
-	$effect(() => {
-		if (browser.refocus === null || dir === null) return;
+	/** After going in or up the focus lands on the folder just left, or on the first row (never moved by the quiet 15 s read). The rows may not be drawn yet (the skeleton holds them back a moment), so it waits for them. */
+	function place(): void {
+		if (browser.refocus === null) return;
+
+		const all = rows();
+
+		if (all.length === 0) return;
 
 		const want = browser.refocus;
 
-		void tick().then(() => {
-			const all = rows();
-			const row = all.find((r) => r.dataset.rel === want && want !== '') ?? all[0];
+		(all.find((r) => want !== '' && r.dataset.rel === want) ?? all[0]).focus();
+		browser.refocus = null;
+	}
 
-			row?.focus();
-			browser.refocus = null;
-		});
+	$effect(() => {
+		void [dir, browser.refocus];
+		void tick().then(place);
 	});
+
+	/** the list was drawn: the focus that was waiting for it can land */
+	function drawn(node: HTMLElement): void {
+		if (node.isConnected) void tick().then(place);
+	}
 
 	function onkey(event: KeyboardEvent): void {
 		const all = rows();
@@ -107,14 +118,14 @@
 		</div>
 	{/if}
 
-	<Loadable back={false} onretry={() => browser.load()} {state} testid="side-files" what="the folder">
+	<Loadable back={false} onretry={() => browser.load()} state={gate} testid="side-files" what="the folder">
 		{#snippet skeleton()}<SkeletonRows count={5} rowClass="h-[3.25rem] rounded-lg" />{/snippet}
 
 		{#if dir !== null && entries.length === 0 && !earlier}
 			<p class="p-2 text-body-sm text-muted-foreground" data-testid="side-files-empty">{empty()}</p>
 		{/if}
 
-		<div bind:this={list} onfocusin={(e) => (cursor = e.target instanceof HTMLElement ? (e.target.dataset.rel ?? null) : null)} onkeydown={onkey} role="presentation">
+		<div bind:this={list} use:drawn onfocusin={(e) => (cursor = e.target instanceof HTMLElement ? (e.target.dataset.rel ?? null) : null)} onkeydown={onkey} role="presentation">
 			<div aria-label="Files and folders" data-testid="files-list" role="list">
 				{#each entries as e (e.rel)}
 					<div role="listitem">

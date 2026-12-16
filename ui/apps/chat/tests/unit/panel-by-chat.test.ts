@@ -69,6 +69,27 @@ describe('the panel records', () => {
 	});
 });
 
+describe("the Files view's folder", () => {
+	const files = (path: unknown) => parse({ key: 'a', open: true, tabs: [{ kind: 'view', path, view: 'files' }] }).get('a')?.tabs[0];
+
+	it('is kept on the Files view and read back', () => {
+		const map = new Map<string, ChatPanel>([['a', { active: 0, open: true, tabs: [{ ...view('files'), path: 'work/charts' }] }]]);
+
+		expect(parsePanels(serializePanels(map)).get('a')?.tabs[0].path).toBe('work/charts');
+		expect(files('')?.path).toBe(''); // the top of the chat folder (Earlier files) is a folder too
+	});
+
+	it('drops a path the store would refuse: `..`, a leading slash, a very long one, a dot piece, or not a string', () => {
+		for (const bad of ['work/../x', '..', '/etc', 'x'.repeat(2000), 'work/./x', 'work//x', 5, null, ['a']]) expect(files(bad)?.path, JSON.stringify(bad)).toBeNull();
+	});
+
+	it('is only for the Files view: another view keeps none', () => {
+		const logs = parse({ key: 'a', open: true, tabs: [{ kind: 'view', path: 'work/x', view: 'logs' }] }).get('a')?.tabs[0];
+
+		expect(logs?.path).toBeNull();
+	});
+});
+
 describe('the old record, converted once when read', () => {
 	const old = (extra: object) => parse({ key: 'a', open: true, page: null, scroll: null, ...extra }).get('a');
 

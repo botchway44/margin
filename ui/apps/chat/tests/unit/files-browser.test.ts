@@ -1,0 +1,233 @@
+// The Files browser's state (utils/files-browser.svelte.ts): which chat, which folder, the switch, and the last answer. The chat is captured once per read, so an answer for
+// another chat, another folder, another switch setting or an older read is dropped; a folder that is gone falls back to the nearest one above that exists; "Show hidden" is off
+// for every chat that comes on screen; and the folder is handed to the side panel to keep.
+import type { FilesBrowser as Browser } from '#lib/utils/files-browser.svelte.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+interface Held {
+	chat: string;
+	path: string;
+	hidden: string;
+	release: (response: Response) => void;
+}
+
+let held: Held[] = [];
+let calls: string[] = [];
+
+function dirBody(chat: string, path: string, names: string[], over: object = {}): Response {
+	const entries = names.map((n) => ({ kind: n.endsWith('/') ? 'dir' : 'file', modified: 1, name: n.replace('/', ''), open: `@chat/${chat}/${path}/${n}`, rel: `${path}/${n.replace('/', '')}`, size: 1, type: 'document' }));
+
+	return new Response(JSON.stringify({ chat, entries, hiddenCount: 0, more: 0, path, ...over }));
+}
+
+/** the fetch that answers each folder from `tree` (a folder missing from it is a 404), or holds the answer until released */
+function stubStore(tree: Record<string, string[]>, hold = false): void {
+	vi.stubGlobal('fetch', (input: string) => {
+		const url = new URL(input);
+
+		if (url.pathname === '/api/prefs') return Promise.resolve(new Response(JSON.stringify({ items: {} })));
+
+		const [chat, path, hidden] = ['chat', 'path', 'hidden'].map((k) => url.searchParams.get(k) ?? '');
+
+		calls.push(`${chat}|${path}|${hidden}`);
+
+		const names = tree[`${chat}:${path}`];
+		const respond = () => (names === undefined ? new Response('{}', { status: 404 }) : dirBody(chat, path, names, { hiddenCount: hidden === '1' ? 0 : 2 }));
+
+		return hold ? new Promise<Response>((resolve) => held.push({ chat, hidden, path, release: (r) => resolve(r) })) : Promise.resolve(respond());
+	});
+}
+
+async function make(): Promise<Browser> {
+	const { FilesBrowser } = await import('#lib/utils/files-browser.svelte.ts');
+
+	return new FilesBrowser();
+}
+
+beforeEach(() => {
+	held = [];
+	calls = [];
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('the folder browser state', () => {
+	it('reads nothing until the remembered folder was taken back, then reads exactly that folder', async () => {
+		stubStore({ 'c1:work': ['a.md'], 'c1:work/charts': ['b.png'] });
+
+		const b = await make();
+
+		b.setChat('c1');
+		await b.load();
+		expect(calls).toEqual([]); // no flash of the top while the saved folder is still to come
+		b.restore('work/charts');
+		await vi.waitFor(() => expect(b.dir?.entries.map((e) => e.name)).toEqual(['b.png']));
+		expect(calls).toEqual(['c1|work/charts|0']);
+	});
+
+	it('shows the top when the remembered folder is one the store would refuse', async () => {
+		stubStore({ 'c1:work': ['a.md'] });
+
+		const b = await make();
+
+		b.setChat('c1');
+		b.restore('work/../../etc');
+		await vi.waitFor(() => expect(b.dir?.path).toBe('work'));
+		expect(b.path).toBe('work');
+	});
+
+	it('goes into a folder and up, tells the side panel, and puts the focus on the folder just left', async () => {
+		stubStore({ 'c1:work': ['charts/'], 'c1:work/charts': ['b.png'] });
+
+		const b = await make();
+		const moves: string[] = [];
+
+		b.onmove = (chat, path) => moves.push(`${chat}:${path}`);
+		b.setChat('c1');
+		b.restore(null);
+		await vi.waitFor(() => expect(b.dir).not.toBeNull());
+		b.go('work/charts');
+		expect(b.dir).toBeNull(); // the old rows are not shown under the new path
+		await vi.waitFor(() => expect(b.dir?.path).toBe('work/charts'));
+		b.up();
+		expect(b.path).toBe('work');
+		expect(b.refocus).toBe('work/charts');
+		await vi.waitFor(() => expect(b.dir?.path).toBe('work'));
+		b.up(); // already at the top: nothing happens
+		expect(moves).toEqual(['c1:work/charts', 'c1:work']);
+	});
+
+	it('refuses to go to a path the store would refuse', async () => {
+		stubStore({ 'c1:work': [] });
+
+		const b = await make();
+
+		b.setChat('c1');
+		b.restore(null);
+		b.go('work/../x');
+		b.go('/etc');
+		expect(b.path).toBe('work');
+	});
+
+	it('drops the answer of a chat that is no longer on screen', async () => {
+		stubStore({}, true);
+
+		const b = await make();
+
+		b.setChat('slow');
+		b.restore(null);
+		b.setChat('quick');
+		b.restore(null);
+		held.find((h) => h.chat === 'quick')?.release(dirBody('quick', 'work', ['quick.md']));
+		await vi.waitFor(() => expect(b.dir?.entries.map((e) => e.name)).toEqual(['quick.md']));
+		held.find((h) => h.chat === 'slow')?.release(dirBody('slow', 'work', ['stale.md']));
+		await new Promise((r) => setTimeout(r, 40));
+		expect(b.dir?.entries.map((e) => e.name)).toEqual(['quick.md']);
+		expect(b.dir?.chat).toBe('quick');
+	});
+
+	it('drops an older read of the same folder that answers last, and the answer of a folder the person already left', async () => {
+		stubStore({}, true);
+
+		const b = await make();
+
+		b.setChat('c1');
+		b.restore(null);
+		const poll = b.load(true);
+
+		held[1].release(dirBody('c1', 'work', ['new.md']));
+		await poll;
+		held[0].release(dirBody('c1', 'work', ['old.md']));
+		await new Promise((r) => setTimeout(r, 40));
+		expect(b.dir?.entries.map((e) => e.name)).toEqual(['new.md']);
+
+		b.go('work/x');
+		b.go('work/y');
+		held.find((h) => h.path === 'work/x')?.release(dirBody('c1', 'work/x', ['from-x.md']));
+		await new Promise((r) => setTimeout(r, 40));
+		expect(b.dir).toBeNull(); // x answered after the person was already in y
+		held.find((h) => h.path === 'work/y')?.release(dirBody('c1', 'work/y', ['from-y.md']));
+		await vi.waitFor(() => expect(b.dir?.entries.map((e) => e.name)).toEqual(['from-y.md']));
+	});
+
+	it('asks with the switch the answer is for, and drops an answer made for the other setting', async () => {
+		stubStore({}, true);
+
+		const b = await make();
+
+		b.setChat('c1');
+		b.restore(null);
+		b.toggleHidden();
+		expect(held.map((h) => h.hidden)).toEqual(['0', '1']);
+		held[1].release(dirBody('c1', 'work', ['with-hidden.md']));
+		await vi.waitFor(() => expect(b.dir?.entries.map((e) => e.name)).toEqual(['with-hidden.md']));
+		held[0].release(dirBody('c1', 'work', ['plain.md'], { hiddenCount: 2 }));
+		await new Promise((r) => setTimeout(r, 40));
+		expect(b.dir?.entries.map((e) => e.name)).toEqual(['with-hidden.md']);
+	});
+
+	it('remembers how many were hidden so the switch can still say (N) while they are shown, and turns off for the next chat', async () => {
+		stubStore({ 'c1:work': ['a.md'], 'c2:work': ['b.md'] });
+
+		const b = await make();
+
+		b.setChat('c1');
+		b.restore(null);
+		await vi.waitFor(() => expect(b.hiddenSeen).toEqual({ count: 2, path: 'work' }));
+		b.toggleHidden();
+		await vi.waitFor(() => expect(calls.at(-1)).toBe('c1|work|1'));
+		await vi.waitFor(() => expect(b.dir?.hiddenCount).toBe(0));
+		expect(b.hiddenSeen?.count).toBe(2);
+		b.setChat('c2');
+		expect(b.hidden).toBe(false);
+		expect(b.hiddenSeen).toBeNull();
+		expect(b.dir).toBeNull();
+	});
+
+	it('falls back to the nearest folder above that exists, and says so', async () => {
+		stubStore({ 'c1:work': ['a.md'] });
+
+		const b = await make();
+		const moves: string[] = [];
+
+		b.onmove = (_chat, path) => moves.push(path);
+		b.setChat('c1');
+		b.restore('work/charts/2026');
+		await vi.waitFor(() => expect(b.dir?.path).toBe('work'));
+		expect(b.path).toBe('work');
+		expect(b.gone).toBe(true);
+		expect(moves.at(-1)).toBe('work'); // the saved folder is the one that exists now
+		expect(calls).toEqual(['c1|work/charts/2026|0', 'c1|work/charts|0', 'c1|work|0']);
+		b.go('work');
+		expect(b.gone).toBe(false);
+	});
+
+	it('says failed when the store cannot be reached and nothing is shown, and keeps the rows it has when only a quiet read fails', async () => {
+		stubStore({ 'c1:work': ['a.md'] });
+
+		const b = await make();
+
+		b.setChat('c1');
+		b.restore(null);
+		await vi.waitFor(() => expect(b.dir).not.toBeNull());
+		vi.stubGlobal('fetch', () => Promise.reject(new Error('down')));
+		await b.load(true);
+		expect(b.failed).toBe(false);
+		expect(b.dir?.entries).toHaveLength(1);
+		b.go('work/x');
+		await vi.waitFor(() => expect(b.failed).toBe(true));
+	});
+
+	it('has nothing to read on the new-chat page', async () => {
+		stubStore({});
+
+		const b = await make();
+
+		b.setChat(null);
+		b.setChat('c1');
+		b.setChat(null);
+		await b.load();
+		expect(calls).toEqual([]);
+		expect(b.restored).toBe(true);
+	});
+});
