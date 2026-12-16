@@ -3,9 +3,6 @@
 const { isAllowedFrameUrl, isMainFramePermission } = require('./lib');
 const { trackExplainFrames } = require('./explain-kill');
 
-/** the hosts the whiteboard's library falls back to for fonts (docs/SECURITY.md, The whiteboard) */
-const BOARD_FONT_HOSTS = ['*://esm.sh/*', '*://*.esm.sh/*'];
-
 /**
  * @param {*} webContents the chat window's web contents
  * @param {*} session its session
@@ -17,10 +14,8 @@ function lockDownChatWindow(webContents, session, hooks = {}) {
 	// a permission (microphone, camera, notifications) is for the chat page itself, never a frame inside it
 	session.setPermissionRequestHandler((_wc, _permission, callback, details) => callback(isMainFramePermission(details)));
 	session.setPermissionCheckHandler((_wc, _permission, _origin, details) => isMainFramePermission(details));
-	// The whiteboard (Excalidraw) always lists https://esm.sh/@excalidraw/... as the LAST place to look for a font it does not find in the app's own folder (a Chinese
-	// character, whose 12 MB font is not shipped). The board must make no outside request, so that host is refused here, for this window's session. Narrow on purpose:
-	// the chat window has other legitimate callers of the network, and nothing else of the app names this host.
-	session.webRequest.onBeforeRequest({ urls: BOARD_FONT_HOSTS }, (_details, callback) => callback({ cancel: true }));
+	// No request hook and no proxy is set here on purpose: any webRequest listener makes Electron answer a test's page.route().fulfill() with status 0, and a
+	// session proxy replaces the person's own. The whiteboard's font fallback (esm.sh) is rewritten at build time instead (docs/SECURITY.md, The whiteboard).
 	// a new window is never opened by a page; a web address goes to the real browser
 	webContents.setWindowOpenHandler(({ url }) => {
 		if (hooks.onOpenExternal) hooks.onOpenExternal(url);
@@ -49,4 +44,4 @@ function fromChatPage(win, event) {
 	return Boolean(win) && !win.isDestroyed() && event.sender === win.webContents && Boolean(event.senderFrame) && event.senderFrame === win.webContents.mainFrame;
 }
 
-module.exports = { BOARD_FONT_HOSTS, lockDownChatWindow, fromChatPage };
+module.exports = { lockDownChatWindow, fromChatPage };

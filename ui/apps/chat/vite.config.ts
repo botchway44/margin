@@ -1,3 +1,4 @@
+import { boardFontFallbackPlugin } from './scripts/vite-plugin-board-font-fallback.ts';
 import { buildInfoPlugin } from './scripts/vite-plugin-build-info.ts';
 import { throwawayStoreProxy } from './tests/client/helpers/store-proxy-plugin.ts';
 import { llamaUiPlugin } from './scripts/vite-plugin-llama-ui.ts';
@@ -86,6 +87,7 @@ export default defineConfig(({ command, mode }) => {
 
 		plugins: [
 			llamaUiPlugin(),
+			boardFontFallbackPlugin(),
 			tailwindcss(),
 			sveltekit({
 				adapter: adapter({

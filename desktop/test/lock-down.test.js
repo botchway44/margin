@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { EventEmitter } = require('node:events');
-const { BOARD_FONT_HOSTS, fromChatPage, lockDownChatWindow } = require('../lock-down.js');
+const { fromChatPage, lockDownChatWindow } = require('../lock-down.js');
 
 function fakes() {
 	const calls = { webrtc: [], opened: [] };
@@ -15,7 +15,9 @@ function fakes() {
 	const session = {
 		setPermissionRequestHandler: (fn) => { calls.request = fn; },
 		setPermissionCheckHandler: (fn) => { calls.check = fn; },
-		webRequest: { onBeforeRequest: (filter, fn) => { calls.filter = filter; calls.refuse = fn; } }
+		// TRAPS: a webRequest listener makes Electron answer every page.route().fulfill() with status 0 (every scripted spec); setProxy replaces the person's own proxy
+		webRequest: new Proxy({}, { get: (_t, name) => () => { throw new Error(`webRequest.${String(name)} was called`); } }),
+		setProxy: () => { throw new Error('setProxy was called'); }
 	};
 
 	lockDownChatWindow(webContents, session, { onOpenExternal: (u) => calls.opened.push(u) });
@@ -23,14 +25,8 @@ function fakes() {
 	return { calls, webContents, session };
 }
 
-test('the whiteboard library\'s last-resort font host is refused for the chat window, and only that host', () => {
-	const { calls } = fakes();
-	let answer;
-
-	assert.deepEqual(calls.filter.urls, BOARD_FONT_HOSTS);
-	assert.deepEqual(BOARD_FONT_HOSTS, ['*://esm.sh/*', '*://*.esm.sh/*']);
-	calls.refuse({ url: 'https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/fonts/Xiaolai/x.woff2' }, (r) => { answer = r; });
-	assert.deepEqual(answer, { cancel: true });
+test('the chat window registers NO request hook and sets NO proxy (the font fallback is rewritten at build time, not refused at run time)', () => {
+	assert.doesNotThrow(() => fakes());
 });
 
 test('WebRTC is limited to proxied traffic', () => {

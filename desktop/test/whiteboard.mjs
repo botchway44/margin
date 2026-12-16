@@ -11,7 +11,7 @@
 //   - after a RELAUNCH of the app (1440): the board tab and the drawing come back;
 //   - a save of the first chat still on its way when the chat changes lands in the FIRST chat's file, never in the one now on screen;
 //   - a hostile board (an iframe with script in its HTML, an embedded page), opened from the file and pasted: dropped, no iframe in the page, no script ran;
-//   - Chinese text (its font is not shipped; the library asks esm.sh): every request is refused by the desktop app itself;
+//   - Chinese text (its font is not shipped; the build rewrote the library's esm.sh address to the app's own origin): zero requests to esm.sh;
 //   - no horizontal overflow, 44 px targets on the strip and the board's own toolbar under 1024 px.
 // Run: node desktop/test/whiteboard.mjs   (WHITEBOARD_ONLY=1440 limits the widths; WHITEBOARD_SHOTS=dir keeps screenshots; WHITEBOARD_NO_RELAUNCH=1 skips the relaunch)
 import { electron } from './helpers/launch.mjs';
@@ -361,15 +361,13 @@ try {
 		await drag({ x: boxK.x + 80, y: boxK.y + 160 }, { x: boxK.x + 200, y: boxK.y + 240 });
 		check(`${label}: after the first stroke the new board is saved (${(await saved(k))?.length} thing) and the old file is kept as board.excalidraw.bad`, await until(async () => { const bad = fileOf(k, 'board.excalidraw.bad'); return (await saved(k))?.length === 1 && bad !== null && fs.readFileSync(bad, 'utf8') === unreadable; }, 10000));
 
-		// ---- Chinese text: its font is not shipped, so the library asks esm.sh; the desktop app must refuse that, not just the test (no route installed for this part)
+		// ---- Chinese text: its font is not shipped; the build rewrote the library's esm.sh address to the app's own origin, so NO request to esm.sh (any host variant) may leave the page
 		await page.context().unroute('**/*');
-		const asked = [];
-		const refused = [];
-		const onRequest = (req) => { if (req.url().includes('esm.sh')) asked.push(req.url()); };
-		const onFailed = (req) => { if (req.url().includes('esm.sh') && /ERR_BLOCKED_BY_CLIENT/.test(req.failure()?.errorText ?? '')) refused.push(req.url()); };
+		const toEsm = [];
+		const ownLookups = [];
+		const onRequest = (req) => { if (/(^|[./@])esm\.sh/i.test(new URL(req.url()).hostname)) toEsm.push(req.url()); else if (req.url().includes('/board-assets-fallback/')) ownLookups.push(req.url()); };
 
 		page.on('request', onRequest);
-		page.on('requestfailed', onFailed);
 		await canvas().click({ position: { x: 20, y: 400 } });
 		await page.keyboard.press('t');
 		const boxH = await canvas().boundingBox();
@@ -379,9 +377,8 @@ try {
 		await page.keyboard.press('Escape');
 		await page.waitForTimeout(3000);
 		page.off('request', onRequest);
-		page.off('requestfailed', onFailed);
 		await guardNetwork(page);
-		check(`${label}: Chinese text asks for its font at esm.sh (${asked.length} requests) and the app refuses every one itself (${refused.length} refused)`, asked.length > 0 && refused.length === asked.length);
+		check(`${label}: Chinese text makes ZERO requests to esm.sh (${toEsm.length}); its font lookup stays on the app's own origin (${ownLookups.length} lookups)`, toEsm.length === 0 && ownLookups.length > 0);
 		check(`${label}: and the board still works after it (${await shapes()} shapes)`, (await shapes()) >= 2);
 
 		// ---- a relaunch of the whole app (once)
