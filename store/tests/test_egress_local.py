@@ -8,7 +8,7 @@ import os
 import socket
 import threading
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 import pytest
@@ -213,3 +213,75 @@ def test_the_sandboxes_proxy_without_a_policy_is_unchanged(tmp_path: Path) -> No
     with web_server() as (port, hits):
         assert b"403" in run(through(Proxy("open", DEFAULT_ALLOW), f"GET http://127.0.0.1:{port}/ HTTP/1.1\r\nHost: x\r\n\r\n".encode()))
         assert hits[0] == 0
+
+
+# ---- Slice 3: the hidden browser's own proxy (secret, 407, gateway) ---------------------------------------------------------------------------------------------
+
+def basic(user: str, password: str) -> str:
+    import base64
+
+    return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
+
+
+def test_only_a_client_with_the_secret_may_reach_local_addresses(tmp_path: Path) -> None:
+    local = LocalPolicy(policy(tmp_path / "m", on=True).state, 0, secret="s3cret-value-for-test")
+    assert local.permits(basic("chat", "s3cret-value-for-test")) is True
+    for header in ("", basic("job", ""), basic("job", "job"), basic("chat", "s3cret-value-for-tesT"), basic("chat", "s3cret-value-for-test-"), "Bearer s3cret-value-for-test", "Basic !!!notbase64!!!"):
+        assert local.permits(header) is False, header
+    assert LocalPolicy(policy(tmp_path / "n", on=True).state).permits("") is True  # the visible browser's proxy has no secret: loopback is its only listener
+
+
+def test_the_browsers_proxy_asks_for_credentials_and_only_the_secret_reaches_local(tmp_path: Path) -> None:
+    with web_server() as (port, hits):
+        local = LocalPolicy(policy(tmp_path / "m", on=True).state, 0, secret="s3cret-value-for-test")
+        proxy = Proxy("open", DEFAULT_ALLOW, local=local)
+        plain = f"GET http://127.0.0.1:{port}/ HTTP/1.1\r\nHost: x\r\n"
+        assert b"407" in run(through(proxy, (plain + "\r\n").encode())) and hits[0] == 0
+        assert b"403" in run(through(proxy, (plain + f"Proxy-Authorization: {basic('job', '')}\r\n\r\n").encode())) and hits[0] == 0  # a scheduled run: strict
+        assert b"hit" in run(through(proxy, (plain + f"Proxy-Authorization: {basic('chat', 's3cret-value-for-test')}\r\n\r\n").encode())) and hits[0] == 1
+
+
+def test_loopback_becomes_the_gateways_address_and_the_lan_goes_straight(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(socket, "gethostbyname", lambda name: "10.9.8.7" if name == "margin-mac" else "1.2.3.4")
+    local = LocalPolicy(policy(tmp_path / "m", on=True).state, 0, secret="x", gateway="margin-mac")
+    assert run(decide_all("localhost", 3000, "open", DEFAULT_ALLOW, resolver, local)) == ["10.9.8.7"]
+    assert run(decide_all("127.0.0.1", 3000, "open", DEFAULT_ALLOW, resolver, local)) == ["10.9.8.7"]
+    assert run(decide_all("[::1]", 3000, "open", DEFAULT_ALLOW, resolver, local)) == ["10.9.8.7"]
+    assert run(decide_all("192.168.1.20", 3000, "open", DEFAULT_ALLOW, resolver, local)) == ["192.168.1.20"]
+    assert run(decide_all("printer.local", 631, "open", DEFAULT_ALLOW, resolver, local)) == ["192.168.1.20"]
+    for host in ("margin-mac", "0.250.250.254", "host.docker.internal"):  # asking for the gateway by name or address is a refusal, not a way in
+        with pytest.raises(Refused):
+            run(decide_all(host, 3000, "open", DEFAULT_ALLOW, resolver, local))
+    for port in (8123, 8124):  # on OrbStack the gateway address IS the store: its port never opens
+        with pytest.raises(Refused, match="Margin's own ports"):
+            run(decide_all("localhost", port, "open", DEFAULT_ALLOW, resolver, local))
+
+
+def test_the_proxy_file_alone_still_starts_and_stays_strict(tmp_path: Path) -> None:
+    """A sandbox proxy container made before egress_local.py existed has egress_proxy.py alone: it must still start, and never reach a local address."""
+    import shutil
+    import subprocess
+    import sys
+    import time
+
+    shutil.copy(Path(__file__).parents[1] / "src" / "chatstore" / "egress_proxy.py", tmp_path / "egress_proxy.py")
+    with web_server() as (port, hits):
+        with closing(socket.socket()) as probe:
+            probe.bind(("127.0.0.1", 0))
+            listen = probe.getsockname()[1]
+        env = {"PATH": os.environ.get("PATH", ""), "PROXY_PORT": str(listen), "PROXY_BIND": "127.0.0.1", "PROXY_MODE": "open"}
+        child = subprocess.Popen([sys.executable, "-I", str(tmp_path / "egress_proxy.py")], cwd=tmp_path, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        try:
+            for _ in range(50):
+                try:
+                    socket.create_connection(("127.0.0.1", listen), 1).close()
+                    break
+                except OSError:
+                    time.sleep(0.1)
+            with closing(socket.create_connection(("127.0.0.1", listen), 5)) as conn:
+                conn.sendall(f"GET http://127.0.0.1:{port}/ HTTP/1.1\r\nHost: x\r\n\r\n".encode())
+                assert b"403" in conn.recv(4096)
+            assert hits[0] == 0 and child.poll() is None
+        finally:
+            child.kill()
+            child.wait()

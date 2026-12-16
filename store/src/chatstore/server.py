@@ -1747,7 +1747,7 @@ def main() -> None:
         else None
     )
     sandbox = None if args.no_sandbox else Sandbox(data_dir() / "sandbox")
-    headless = None if sandbox is None else HeadlessBrowser(sandbox)
+    headless = None if sandbox is None else HeadlessBrowser(sandbox, local_dir=Path(args.db).parent / "local-access")  # its own proxy may reach local addresses while the switch is on (browser_proxy.py)
     if sandbox is not None:
         import threading
         import time

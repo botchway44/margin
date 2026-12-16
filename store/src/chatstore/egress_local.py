@@ -85,6 +85,13 @@ def normalize(host: str) -> str:
     return unicodedata.normalize("NFKC", host).strip().strip("[]").rstrip(".").lower()
 
 
+def canonical(host: str) -> str:
+    """The host as a browser's URL parser would hand it on: a numeric spelling (`127.1`, `0x7f.1`, `2130706433`) becomes the dotted address, a name is folded and loses its dot."""
+    host = normalize(host)
+    address = _literal(host)
+    return str(address) if address is not None and "%" not in host else host
+
+
 def classify(host: str) -> str:
     """public, local, local-name or never, by how `host` is written."""
     host = normalize(host)

@@ -1,0 +1,182 @@
+"""The hidden browser's address rule for "This is my own Mac" (board C-422 Slice 3, docs/plans/local-access.md D3 to D7). Runs INSIDE the browser container, beside headless_daemon.py.
+
+The same rule as the visible browser (desktop/browser/local-access.js), with the proxy (store/src/chatstore/egress_proxy.py, its own container) as the second line:
+
+- An address is local by how it is WRITTEN (egress_local.classify), never by what a name resolves to.
+- Only an address the model OPENS counts (`open`, `goto`). A page that was opened on a local address may reach other local addresses (a dev app on :3000 calling :8000, its
+  links and redirects). A public page never does: not by fetch, image, frame, link, redirect, or a WebSocket. Service workers are blocked outright in these contexts, so no
+  request has no page behind it.
+- Scheduled jobs' contexts get none of it: every non-public address is refused there (D7). Their proxy credentials carry no secret either.
+- Never opened, whatever the switch: Margin's own ports, cloud metadata and link-local, 100.64/10, 0.0.0.0 and ::, reserved and multicast, and every scheme but http, https
+  and about:blank (a page's own data: and blob: subresources are the page's).
+
+The switch and the ports are read from the mirror folder (LOCAL_DIR, mounted read-only) and re-read when the files change. Without LOCAL_DIR the daemon installs no guard and
+the proxy alone decides (the strict, public-only behaviour the browser always had).
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import time
+import weakref
+from collections.abc import Awaitable, Callable
+from typing import Protocol
+from urllib.parse import urlsplit
+
+for _dir in (os.environ.get("EGRESS_DIR"), "/opt/egress", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "store", "src", "chatstore")):  # (the last: a checkout, for the tests)
+    if _dir and os.path.isdir(_dir) and _dir not in sys.path:
+        sys.path.insert(0, _dir)
+import egress_local as rules  # the file the store mounts beside this one: egress_local.py
+
+
+
+class _Frame(Protocol):
+    @property
+    def parent_frame(self) -> object | None: ...
+    @property
+    def page(self) -> object: ...
+
+
+class _Request(Protocol):
+    @property
+    def url(self) -> str: ...
+    @property
+    def frame(self) -> _Frame: ...
+    def is_navigation_request(self) -> bool: ...
+
+
+class _Route(Protocol):
+    async def continue_(self) -> None: ...
+    async def abort(self, error_code: str) -> None: ...
+
+
+class _Socket(Protocol):
+    async def close(self, *, code: int, reason: str) -> None: ...
+
+
+class _Context(Protocol):
+    async def route(self, url: str, handler: Callable[[_Route, _Request], Awaitable[None]]) -> None: ...
+    async def route_web_socket(self, url: Callable[[str], bool], handler: Callable[[_Socket], Awaitable[None]]) -> None: ...
+
+
+GRANT_SECONDS = 30
+FIXED_PORTS = (8123, 8124, 6026)  # the app, the store, the trace viewer: refused even when no mirror can be read
+WEB = ("http", "https")
+
+
+def _text(kind: str, url: str) -> str:
+    return {
+        "bad": f"blocked: {url} is not a web address (only http and https open here)",
+        "never": f"blocked: {url} is an address that never opens here (cloud metadata, link-local, shared network ranges, reserved), whatever the settings say.",
+        "off": f"blocked: {url} is a local address, and local addresses are off. The person can turn them on in Settings > Tools > This is my own Mac.",
+        "own": f"blocked: {url} is one of Margin's own ports: it never opens, whatever the settings say.",
+        "page": f"blocked: {url} is a local address, and a web page cannot open one on its own.",
+    }[kind]
+
+
+class LocalGuard:
+    def __init__(self, folder: str) -> None:
+        self.state = rules.LocalState(folder)
+        self.pages: weakref.WeakKeyDictionary[object, dict[str, object]] = weakref.WeakKeyDictionary()  # page -> { "local_nav": bool, "grant": (url, until) | None } (gone with the page: an id() could be handed to a new page)
+
+    # -- the verdict on an address ---------------------------------------------------------------------------------------------------------------------------
+    @staticmethod
+    def _parts(url: str):
+        try:
+            u = urlsplit(url)
+            host = u.hostname or ""
+            port = u.port or (443 if u.scheme == "https" else 80)
+        except ValueError:
+            return None
+        return u, host, port
+
+    def _local_refusal(self, url: str, host: str, port: int, job: bool) -> str | None:
+        """Why a LOCAL host is refused for this client, or None."""
+        if job or not self.state.browser_local():
+            return _text("off", url)
+        if port in {*FIXED_PORTS, *self.state.ports()}:
+            return _text("own", url)
+        return None
+
+    def refusal(self, url: str, job: bool = False) -> str | None:
+        """The refusal text for the model's `open` or `goto` of `url`, or None. (The proxy re-checks everything, and resolves .local names.)"""
+        if url == "about:blank":
+            return None
+        parts = self._parts(url)
+        if parts is None or parts[0].scheme not in WEB:
+            return _text("bad", url)
+        _, host, port = parts
+        kind = rules.classify(host)
+        if kind == rules.NEVER:
+            return _text("never", url)
+        if kind == rules.PUBLIC:
+            return None
+        return self._local_refusal(url, host, port, job)
+
+    @staticmethod
+    def _same(url: str) -> tuple[str, str, int, str, str] | None:
+        """What identifies an address for a grant: the browser rewrites `http://127.1:3000/x#y` to `http://127.0.0.1:3000/x`, so both sides are read the same way."""
+        try:
+            u = urlsplit(url)
+            return (u.scheme, rules.canonical(u.hostname or ""), u.port or (443 if u.scheme == "https" else 80), u.path or "/", u.query)
+        except ValueError:
+            return None
+
+    # -- per page ----------------------------------------------------------------------------------------------------------------------------------------------
+    def _of(self, page: object) -> dict[str, object]:
+        return self.pages.setdefault(page, {"local_nav": False, "grant": None})
+
+    def grant(self, page: object, url: str) -> None:
+        """The next main-frame request of `page` for exactly `url` is the one the model asked for."""
+        if url != "about:blank" and (parts := self._parts(url)) is not None and rules.classify(parts[1]) != rules.PUBLIC:
+            self._of(page)["grant"] = (self._same(url), time.monotonic() + GRANT_SECONDS)
+
+    def forget(self, page: object) -> None:
+        self.pages.pop(page, None)
+
+    def allows(self, page: object, url: str, top: bool, job: bool) -> bool:
+        """The verdict for one request of `page` (a subresource, a redirect or a navigation). True lets it go on to the proxy."""
+        parts = self._parts(url)
+        if parts is None:
+            return False
+        u, host, port = parts
+        if u.scheme not in WEB:
+            return u.scheme in ("data", "blob", "about") and not top  # a page's own inline resources; never a top-level one
+        kind = rules.classify(host)
+        mine = self._of(page)
+        if kind == rules.PUBLIC:
+            if top:
+                mine["local_nav"] = False  # the page left the local address: a public page reaches nothing local
+            return True
+        if kind == rules.NEVER or self._local_refusal(url, host, port, job):
+            return False
+        grant = mine["grant"]
+        if top and isinstance(grant, tuple) and grant[0] == self._same(url) and grant[0] is not None and grant[1] > time.monotonic():
+            mine["grant"] = None
+            mine["local_nav"] = True
+            return True
+        return mine["local_nav"] is True
+
+    def websocket_blocked(self, url: str) -> bool:
+        """A WebSocket to anything that is not public is refused outright: it cannot be tied to a page, and a public page must never reach a local address."""
+        parts = self._parts(url)
+        return parts is None or rules.classify(parts[1]) != rules.PUBLIC
+
+    # -- Playwright ----------------------------------------------------------------------------------------------------------------------------------------------
+    async def install(self, context: _Context, job: bool) -> None:
+        """Guard every request of every page of `context` (and refuse its non-public WebSockets)."""
+
+        async def route(route: _Route, request: _Request) -> None:
+            frame = request.frame
+            top = request.is_navigation_request() and frame.parent_frame is None
+            if self.allows(frame.page, request.url, top, job):
+                await route.continue_()
+            else:
+                await route.abort("blockedbyclient")
+
+        async def socket(ws: _Socket) -> None:
+            await ws.close(code=1008, reason="blocked")
+
+        await context.route("**/*", route)
+        await context.route_web_socket(self.websocket_blocked, socket)

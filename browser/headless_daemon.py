@@ -16,13 +16,18 @@ import json
 import os
 import socket
 import sys
+from typing import TYPE_CHECKING
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # wall_probe.py sits next to this file
 from wall_probe import WallProbe
 
+if TYPE_CHECKING:
+    from local_guard import LocalGuard
+
 SOCKET = "/tmp/agent-browser.sock"
 PAGE_SCRIPT = "/opt/agent/page_script.js"
 PROXY_URL = os.environ.get("PROXY_URL", "http://proxy:3128")
+CHAT_SECRET = os.environ.get("PROXY_CHAT_SECRET", "")  # the browser's own proxy lets only a client that sends this reach local addresses (store/src/chatstore/browser_proxy.py)
 NAV_TIMEOUT_MS = 30_000
 ACTION_TIMEOUT_S = float(os.environ.get("ACTION_TIMEOUT_S", "60"))  # a page that hangs must not freeze the browser for good
 MAX_SHOT_HEIGHT = 6000  # a full-page screenshot of a very tall page is cut here
@@ -78,6 +83,8 @@ def refused_key(name: str) -> str | None:
 
 
 class Tabs:
+    guard: LocalGuard | None = None  # set in __init__ when LOCAL_DIR is; a class default so a Tabs made without __init__ (a test) has none
+
     def __init__(self) -> None:
         self.playwright = None
         self.browser = None
@@ -90,14 +97,32 @@ class Tabs:
         self.accept: dict[int, bool] = {}  # tab -> answer dialogs with OK (default: dismiss)
         self.script = open(PAGE_SCRIPT, encoding="utf-8").read()
         self.walls = WallProbe()  # is a page a login wall? (wall_probe.py)
+        self.guard = None
+        if os.environ.get("LOCAL_DIR"):  # "This is my own Mac": the address rule (local_guard.py, which needs the egress_local.py the store mounts with the folder); none without the mirror folder
+            from local_guard import LocalGuard
+
+            self.guard = LocalGuard(os.environ["LOCAL_DIR"])
 
     async def start(self) -> None:
         from playwright.async_api import async_playwright
 
         self.playwright = await async_playwright().start()
         # the container is the sandbox, so Chromium's own sandbox (which needs privileges) is turned off
-        self.browser = await self.playwright.chromium.launch(args=["--no-sandbox", "--disable-dev-shm-usage"], proxy={"server": PROXY_URL})
-        self.context = await self.browser.new_context(viewport={"width": 1280, "height": 800})
+        # with the browser's own proxy each context names its own credentials (a chat's carry the secret, a job's do not): Chromium needs a placeholder proxy for that
+        self.browser = await self.playwright.chromium.launch(args=["--no-sandbox", "--disable-dev-shm-usage"], proxy={"server": "http://per-context" if CHAT_SECRET else PROXY_URL})
+        self.context = await self.make_context(job=False)
+
+    async def make_context(self, job: bool):
+        """A browser context for the chat (job=False) or for one scheduled run. With a guard: service workers blocked, every request judged (local_guard.py)."""
+        options: dict[str, object] = {"viewport": {"width": 1280, "height": 800}}
+        if CHAT_SECRET:
+            options["proxy"] = {"server": PROXY_URL, "username": "job" if job else "chat", "password": "" if job else CHAT_SECRET}
+        if self.guard is not None:
+            options["service_workers"] = "block"
+        context = await self.browser.new_context(**options)
+        if self.guard is not None:
+            await self.guard.install(context, job)
+        return context
 
     def page(self, tab: object):
         try:
@@ -180,11 +205,16 @@ class Tabs:
                             await asyncio.wait_for(stale.close(), 10)
                         except Exception:  # noqa: BLE001
                             pass
-                    self.private[run] = await self.browser.new_context(viewport={"width": 1280, "height": 800})
+                    self.private[run] = await self.make_context(job=True)
                 context = self.private[run]
             else:
                 context = self.context
+            refused = self.guard.refusal(str(request["url"]), job=bool(run)) if self.guard is not None else None
+            if refused:
+                return {"ok": False, "error": refused}
             page = await context.new_page()
+            if self.guard is not None:
+                self.guard.grant(page, str(request["url"]))
             tab = self.next_id
             self.next_id += 1
             self.watch(tab, page)
@@ -298,6 +328,11 @@ class Tabs:
             await page.reload(timeout=NAV_TIMEOUT_MS, wait_until="domcontentloaded")
             return {"ok": True, **await self.where(page)}
         if action == "goto":
+            refused = self.guard.refusal(str(request["url"]), job=bool(self.owner.get(int(request["tab"])))) if self.guard is not None else None
+            if refused:
+                return {"ok": False, "error": refused}
+            if self.guard is not None:
+                self.guard.grant(page, str(request["url"]))
             try:
                 response = await page.goto(str(request["url"]), timeout=NAV_TIMEOUT_MS, wait_until="domcontentloaded")
             except Exception as error:  # noqa: BLE001

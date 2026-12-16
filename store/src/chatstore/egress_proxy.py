@@ -23,16 +23,29 @@ a host WRITTEN as local (never a name that resolves to one), on any port except 
 from __future__ import annotations
 
 import asyncio
+import base64
+import hmac
 import ipaddress
 import os
 import socket
 import sys
 from collections.abc import Awaitable, Callable
+from functools import cache
+from typing import TYPE_CHECKING
 
-try:
-    from . import egress_local as local_rules
-except ImportError:  # run as a script (python3 egress_proxy.py): the file beside this one
-    import egress_local as local_rules
+if TYPE_CHECKING:
+    from egress_local import LocalState
+
+
+@cache
+def _rules():
+    """egress_local.py, the file beside this one. It is loaded only when something asks for local addresses: the sandbox machine's proxy never does, and a container made before
+    that file existed has this file alone, so it must still start."""
+    try:
+        from . import egress_local as module
+    except ImportError:  # run as a script (python3 egress_proxy.py)
+        import egress_local as module
+    return module
 
 DEFAULT_ALLOW = (
     "pypi.org", "files.pythonhosted.org", "registry.npmjs.org", "github.com", "codeload.github.com",
@@ -90,13 +103,44 @@ Resolver = Callable[[str, int], Awaitable[list[str]]]
 
 
 class LocalPolicy:
-    """What lets the proxy reach local addresses: the live switch and the ports that never open (Margin's own, in the mirror folder, and this proxy's own listener)."""
+    """What lets the proxy reach local addresses: the live switch, the ports that never open (Margin's own, in the mirror folder, and this proxy's own listener), who may ask, and where
+    loopback is. `secret`: only a client that sends it (Proxy-Authorization, the password) may reach local addresses (the hidden browser's chat contexts; its scheduled
+    jobs and the sandbox machine send none). `gateway`: a container cannot reach the Mac's own loopback by that name, so 127.0.0.1 and ::1 become this host name's address
+    (Docker's host-gateway, `margin-mac`); other local addresses (the LAN) go straight."""
 
-    def __init__(self, state: local_rules.LocalState, own_port: int = 0) -> None:
-        self.state, self.own_port = state, own_port
+    def __init__(self, state: LocalState, own_port: int = 0, secret: str = "", gateway: str = "") -> None:
+        self.state, self.own_port, self.secret, self.gateway = state, own_port, secret, gateway
 
     def ports(self) -> frozenset[int]:
         return self.state.ports() | ({self.own_port} if self.own_port else frozenset())
+
+    def permits(self, authorization: str) -> bool:
+        """May the client that sent this Proxy-Authorization header (Basic user:password, or empty) reach local addresses?"""
+        if not self.secret:
+            return True
+        kind, _, token = authorization.strip().partition(" ")
+        if kind.lower() != "basic":
+            return False
+        try:
+            _, _, password = base64.b64decode(token.strip()).decode("utf-8", "replace").partition(":")
+        except ValueError:
+            return False
+        return hmac.compare_digest(password.encode(), self.secret.encode())
+
+    def reach(self, addresses: list[str]) -> list[str]:
+        """`addresses` as this proxy must connect: a loopback address becomes the gateway's (once), when there is a gateway."""
+        if not self.gateway:
+            return addresses
+        try:
+            host = socket.gethostbyname(self.gateway)
+        except OSError:
+            raise Refused(f"the Mac's address ({self.gateway}) cannot be looked up from here") from None
+        out: list[str] = []
+        for a in addresses:
+            mapped = host if _rules().classify(a) == _rules().LOCAL and ipaddress.ip_address(a.split("%")[0]).is_loopback else a
+            if mapped not in out:
+                out.append(mapped)
+        return out
 
 
 async def _local_addresses(host: str, port: int, resolve: Resolver, local: LocalPolicy) -> list[str]:
@@ -107,14 +151,14 @@ async def _local_addresses(host: str, port: int, resolve: Resolver, local: Local
         raise Refused(f"port {port} is one of Margin's own ports: it never opens, whatever the settings say")
     if not 0 < port < 65536:
         raise Refused(f"port {port} is not a port")
-    direct = local_rules.local_addresses(host)
+    direct = _rules().local_addresses(host)
     if direct is not None:
         return direct
     found = await resolve(host, port)  # a .local name: every answer must be local, or it is refused
     if not found:
         raise Refused(f"{host} did not resolve")
     for a in found:
-        if local_rules.classify(a) != local_rules.LOCAL:
+        if _rules().classify(a) != _rules().LOCAL:
             raise Refused(f"{host} is a name that points at {a}, which is not a local address: use localhost, an IP address or a .local name")
     return found
 
@@ -125,11 +169,11 @@ async def decide_all(host: str, port: int, mode: str, allow: tuple[str, ...], re
     if not host:
         raise Refused("no host")
     if local is not None:
-        kind = local_rules.classify(host)
-        if kind == local_rules.NEVER:
+        kind = _rules().classify(host)
+        if kind == _rules().NEVER:
             raise Refused(f"{host} is one of the addresses that never open here (cloud metadata, link-local, shared network, reserved)")
-        if kind in (local_rules.LOCAL, local_rules.LOCAL_NAME):
-            return await _local_addresses(host, port, resolve, local)
+        if kind in (_rules().LOCAL, _rules().LOCAL_NAME):
+            return local.reach(await _local_addresses(host, port, resolve, local))
     if port not in PORTS:
         raise Refused(f"port {port} is not allowed (only 80 and 443)")
     try:
@@ -146,7 +190,7 @@ async def decide_all(host: str, port: int, mode: str, allow: tuple[str, ...], re
         raise Refused(f"{host} did not resolve")
     for a in addresses:
         if not is_public(a):
-            if local is not None and local_rules.classify(a) == local_rules.LOCAL:
+            if local is not None and _rules().classify(a) == _rules().LOCAL:
                 raise Refused(f"{host} is a name that points at a local address ({a}): use localhost, an IP address or a .local name")
             raise Refused(f"{host} points at {a}, which is not a public internet address")
     return addresses
@@ -211,7 +255,12 @@ class Proxy:
                 port = int(port_text) if port_text else 80
                 headers = b"\r\n".join(l for l in rest.split(b"\r\n") if l and not l.lower().startswith(b"proxy-"))
                 upstream_request = f"{method} /{path} {version}\r\n".encode("latin-1") + headers + b"\r\n\r\n"
-            candidates = await decide_all(host, port, self.mode, self.allow, self.resolve, self.local)
+            auth = next((l.split(b":", 1)[1].strip().decode("latin-1") for l in rest.split(b"\r\n") if l.lower().startswith(b"proxy-authorization:")), "")
+            if self.local is not None and self.local.secret and not auth:  # a browser sends credentials only after it is asked for them
+                writer.write(b'HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="margin"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+                return
+            local = self.local if self.local is not None and self.local.permits(auth) else None  # a client with other credentials is the strict proxy
+            candidates = await decide_all(host, port, self.mode, self.allow, self.resolve, local)
             address, failure = candidates[0], None
             for address in candidates:  # `localhost` may listen on 127.0.0.1 or ::1: try each checked address in turn, never the name again
                 try:
@@ -245,8 +294,8 @@ class Proxy:
                 pass
 
 
-async def serve(port: int, mode: str, allow: tuple[str, ...], bind: str = "0.0.0.0", local_dir: str = "") -> None:
-    proxy = Proxy(mode, allow, local=LocalPolicy(local_rules.LocalState(local_dir), port) if local_dir else None)
+async def serve(port: int, mode: str, allow: tuple[str, ...], bind: str = "0.0.0.0", local_dir: str = "", secret: str = "", gateway: str = "") -> None:
+    proxy = Proxy(mode, allow, local=LocalPolicy(_rules().LocalState(local_dir), port, secret, gateway) if local_dir else None)
     server = await asyncio.start_server(proxy.handle, bind, port)
     print(f"sandbox proxy on :{port} mode={mode} allow={len(allow)} sites", flush=True)
     async with server:
@@ -258,4 +307,4 @@ if __name__ == "__main__":
     mode = os.environ.get("PROXY_MODE", "allowlist")
     if mode not in ("allowlist", "open"):
         sys.exit("PROXY_MODE must be allowlist or open")
-    asyncio.run(serve(int(os.environ.get("PROXY_PORT", "3128")), mode, allow, os.environ.get("PROXY_BIND", "0.0.0.0"), os.environ.get("PROXY_LOCAL_DIR", "")))
+    asyncio.run(serve(int(os.environ.get("PROXY_PORT", "3128")), mode, allow, os.environ.get("PROXY_BIND", "0.0.0.0"), os.environ.get("PROXY_LOCAL_DIR", ""), os.environ.get("PROXY_LOCAL_SECRET", ""), os.environ.get("PROXY_GATEWAY", "")))

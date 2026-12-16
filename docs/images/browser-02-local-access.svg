@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="520" viewBox="0 0 1100 520" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="15">
+  <title>The hidden browser and local addresses</title>
+  <desc>The browser container on the internal network sends every request to its own proxy container. Only a chat context, which sends the secret, may reach the Mac through host-gateway while the switch is on. The sandbox machine keeps the strict shared proxy.</desc>
+  <rect width="1100" height="520" fill="#ffffff"/>
+  <rect x="20" y="20" width="600" height="480" rx="16" fill="#f4f6f8" stroke="#c9d0d8"/>
+  <text x="40" y="52" font-weight="600">Internal network (no route out)</text>
+  <rect x="50" y="80" width="250" height="110" rx="12" fill="#ffffff" stroke="#8a97a6"/>
+  <text x="70" y="110" font-weight="600">Hidden browser</text>
+  <text x="70" y="134">chat context: sends the secret</text>
+  <text x="70" y="156">scheduled run: no secret, no local</text>
+  <text x="70" y="178" fill="#5b6672">local_guard.py judges each request</text>
+  <rect x="50" y="300" width="250" height="90" rx="12" fill="#ffffff" stroke="#8a97a6"/>
+  <text x="70" y="330" font-weight="600">Sandbox machine</text>
+  <text x="70" y="354">no secret: public sites only</text>
+  <rect x="380" y="80" width="210" height="110" rx="12" fill="#ffffff" stroke="#2f6fed" stroke-width="2"/>
+  <text x="400" y="110" font-weight="600">browser-proxy</text>
+  <text x="400" y="134">reads the switch live</text>
+  <text x="400" y="156">refuses Margin's ports</text>
+  <text x="400" y="178">loopback becomes margin-mac</text>
+  <rect x="380" y="300" width="210" height="90" rx="12" fill="#ffffff" stroke="#8a97a6"/>
+  <text x="400" y="330" font-weight="600">proxy (shared)</text>
+  <text x="400" y="354">public addresses only</text>
+  <line x1="300" y1="135" x2="380" y2="135" stroke="#2f6fed" stroke-width="2"/>
+  <line x1="300" y1="345" x2="380" y2="345" stroke="#8a97a6" stroke-width="2"/>
+  <rect x="660" y="80" width="400" height="110" rx="12" fill="#eaf2ff" stroke="#2f6fed"/>
+  <text x="680" y="110" font-weight="600">This Mac, through host-gateway</text>
+  <text x="680" y="134">a dev server on 127.0.0.1 or 0.0.0.0, the LAN</text>
+  <text x="680" y="156" fill="#a12b2b">never: Margin's own ports, metadata, 100.64/10</text>
+  <rect x="660" y="300" width="400" height="90" rx="12" fill="#eaf2ff" stroke="#8a97a6"/>
+  <text x="680" y="330" font-weight="600">The internet</text>
+  <text x="680" y="354">both proxies, public addresses</text>
+  <line x1="590" y1="135" x2="660" y2="135" stroke="#2f6fed" stroke-width="2"/>
+  <line x1="590" y1="345" x2="660" y2="345" stroke="#8a97a6" stroke-width="2"/>
+  <line x1="590" y1="170" x2="660" y2="320" stroke="#2f6fed" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="40" y="440" fill="#5b6672">The sandbox machine keeps the first proxy and never reaches local addresses. Plan: docs/plans/local-access.md.</text>
+</svg>

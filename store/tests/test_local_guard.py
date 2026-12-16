@@ -1,0 +1,196 @@
+"""C-422 Slice 3: the hidden browser's address rule (browser/local_guard.py), with fake pages and requests (no Chromium) and the real mirror files."""
+
+from __future__ import annotations
+
+import asyncio
+import importlib.util
+import json
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+os.environ["EGRESS_DIR"] = str(ROOT / "store" / "src" / "chatstore")
+spec = importlib.util.spec_from_file_location("local_guard", ROOT / "browser" / "local_guard.py")
+assert spec is not None and spec.loader is not None
+guard_module = importlib.util.module_from_spec(spec)
+sys.modules["local_guard"] = guard_module
+spec.loader.exec_module(guard_module)
+LocalGuard = guard_module.LocalGuard
+TABLE = json.loads((Path(__file__).parent / "fixtures" / "local-addresses.json").read_text())["cases"]
+
+
+class Page:
+    pass
+
+
+class Frame:
+    def __init__(self, page: Page, top: bool = True) -> None:
+        self.page, self.parent_frame = page, None if top else object()
+
+
+class Request:
+    def __init__(self, url: str, page: Page, navigation: bool = False, top: bool = True) -> None:
+        self.url, self.frame, self._nav = url, Frame(page, top), navigation
+
+    def is_navigation_request(self) -> bool:
+        return self._nav
+
+
+class Route:
+    def __init__(self) -> None:
+        self.done = ""
+
+    async def continue_(self) -> None:
+        self.done = "continue"
+
+    async def abort(self, error_code: str) -> None:
+        self.done = f"abort:{error_code}"
+
+
+class Context:
+    def __init__(self) -> None:
+        self.handler = None
+        self.ws_when = None
+        self.ws_handler = None
+
+    async def route(self, url: str, handler) -> None:
+        self.handler = handler
+
+    async def route_web_socket(self, url, handler) -> None:
+        self.ws_when, self.ws_handler = url, handler
+
+
+class Socket:
+    def __init__(self) -> None:
+        self.closed = None
+
+    async def close(self, *, code: int, reason: str) -> None:
+        self.closed = (code, reason)
+
+
+def mirror(folder: Path, on: bool = True, ports: tuple[int, ...] = (8123, 8124, 6026)) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "state.json").write_text(json.dumps({"switches": {"browser_local": on}, "ports": list(ports)}))
+    os.utime(folder / "state.json", ns=(1, 1_000_000_000 + len(list(folder.iterdir())) + int(on) * 7 + sum(ports)))
+
+
+@pytest.fixture
+def guard(tmp_path: Path) -> LocalGuard:
+    mirror(tmp_path)
+    return LocalGuard(str(tmp_path))
+
+
+@pytest.mark.parametrize("case", [c for c in TABLE if c["url"]], ids=lambda c: c["url"])
+def test_the_shared_table_through_refusal(guard: LocalGuard, case: dict[str, str]) -> None:
+    """A model's open of each table address: never refuses are refused with the never text; local ones open (switch on); public ones are left to the proxy."""
+    refusal = guard.refusal(case["url"])
+    if case["class"] == "never":
+        assert refusal and "never opens here" in refusal
+    elif case["class"] == "public":
+        assert refusal is None
+    elif case["class"] == "local":
+        assert refusal is None or "own ports" in refusal  # (the table's ports are not Margin's)
+    else:
+        assert refusal is None  # a .local name: the proxy resolves it
+
+
+def test_switch_off_a_job_and_the_schemes(tmp_path: Path) -> None:
+    mirror(tmp_path, on=False)
+    off = LocalGuard(str(tmp_path))
+    assert "local addresses are off" in (off.refusal("http://localhost:3000/") or "")
+    assert "Settings > Tools > This is my own Mac" in (off.refusal("http://10.0.0.5/") or "")
+    on_dir = tmp_path / "on"
+    mirror(on_dir)
+    on = LocalGuard(str(on_dir))
+    assert on.refusal("http://localhost:3000/") is None
+    assert "local addresses are off" in (on.refusal("http://localhost:3000/", job=True) or ""), "a job gets none even with the switch on"
+    for url in ("file:///etc/passwd", "chrome://version", "javascript:alert(1)", "view-source:http://localhost/", "data:text/html,x", "ws://localhost/"):
+        assert "not a web address" in (on.refusal(url) or ""), url
+    assert on.refusal("about:blank") is None
+
+
+def test_margin_ports_never_open_even_when_no_mirror_lists_them(tmp_path: Path) -> None:
+    mirror(tmp_path, ports=())
+    guard = LocalGuard(str(tmp_path))
+    for host in ("localhost", "127.0.0.1", "[::1]", "192.168.1.20"):
+        for port in (8123, 8124, 6026):
+            assert "own ports" in (guard.refusal(f"http://{host}:{port}/") or ""), (host, port)
+    (tmp_path / "desktop-ports.json").write_text(json.dumps({"proxy": 51111}))
+    assert "own ports" in (guard.refusal("http://localhost:51111/") or "")
+
+
+def test_a_public_page_never_reaches_local_and_a_local_page_may(guard: LocalGuard) -> None:
+    page = Page()
+    assert guard.allows(page, "http://example.com/", True, False) is True  # the public page loads
+    for url in ("http://localhost:3000/x", "http://127.0.0.1:3000/", "http://10.0.0.5/", "http://[::1]:3000/"):
+        assert guard.allows(page, url, False, False) is False, url
+        assert guard.allows(page, url, True, False) is False, "a navigation or redirect the page started"
+    guard.grant(page, "http://localhost:3000/")
+    assert guard.allows(page, "http://localhost:3000/other", True, False) is False, "exactly the approved address"
+    assert guard.allows(page, "http://localhost:3000/", True, False) is True
+    assert guard.allows(page, "http://localhost:8000/api", False, False) is True, "the dev app calls its API"
+    assert guard.allows(page, "http://localhost:3000/next", True, False) is True, "a link or redirect inside the local page"
+    assert guard.allows(page, "http://localhost:8124/api/chats", False, False) is False, "never Margin's port"
+    assert guard.allows(page, "http://169.254.169.254/", False, False) is False
+    assert guard.allows(page, "http://example.com/", True, False) is True
+    assert guard.allows(page, "http://localhost:3000/x", False, False) is False, "leaving for a public page ended it"
+    assert guard.allows(Page(), "http://localhost:3000/x", False, False) is False, "another page is not this one"
+
+
+def test_a_job_context_gets_nothing_local_and_an_unknown_scheme_never_loads(guard: LocalGuard) -> None:
+    page = Page()
+    guard.grant(page, "http://localhost:3000/")
+    assert guard.allows(page, "http://localhost:3000/", True, True) is False
+    assert guard.allows(page, "file:///etc/passwd", True, False) is False
+    assert guard.allows(page, "file:///etc/passwd", False, False) is False
+    assert guard.allows(page, "data:image/png;base64,AAAA", False, False) is True
+    assert guard.allows(page, "data:text/html,x", True, False) is False
+
+
+def test_the_switch_is_read_live(tmp_path: Path) -> None:
+    mirror(tmp_path)
+    guard = LocalGuard(str(tmp_path))
+    page = Page()
+    guard.grant(page, "http://localhost:3000/")
+    assert guard.allows(page, "http://localhost:3000/", True, False)
+    mirror(tmp_path, on=False)
+    assert guard.allows(page, "http://localhost:3000/x", False, False) is False
+    mirror(tmp_path, on=True)
+    assert guard.allows(page, "http://localhost:3000/x", False, False) is True
+    (tmp_path / "state.json").write_text("{broken")
+    os.utime(tmp_path / "state.json", ns=(1, 9_000_000_000))
+    assert guard.allows(page, "http://localhost:3000/x", False, False) is False
+
+
+def test_websockets_to_anything_not_public_are_closed(guard: LocalGuard) -> None:
+    assert guard.websocket_blocked("ws://localhost:3000/hmr") and guard.websocket_blocked("wss://10.0.0.5/") and guard.websocket_blocked("ws://[::1]/")
+    assert guard.websocket_blocked("wss://example.com/socket") is False
+
+
+def test_install_routes_through_the_verdict(guard: LocalGuard) -> None:
+    async def go() -> None:
+        context = Context()
+        await guard.install(context, False)
+        page = Page()
+        route = Route()
+        await context.handler(route, Request("http://localhost:3000/", page, navigation=True))
+        assert route.done == "abort:blockedbyclient"
+        guard.grant(page, "http://localhost:3000/")
+        route = Route()
+        await context.handler(route, Request("http://localhost:3000/", page, navigation=True))
+        assert route.done == "continue"
+        route = Route()
+        await context.handler(route, Request("http://localhost:9000/x", page, navigation=False))
+        assert route.done == "continue"
+        route = Route()
+        await context.handler(route, Request("http://localhost:9000/frame", page, navigation=True, top=False))
+        assert route.done == "continue", "a frame of a local page"
+        assert context.ws_when("ws://localhost:3000/") is True
+        socket = Socket()
+        await context.ws_handler(socket)
+        assert socket.closed == (1008, "blocked")
+
+    asyncio.run(go())
