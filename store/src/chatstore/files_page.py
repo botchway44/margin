@@ -33,9 +33,16 @@ def _chat_folder(dirs: ChatDirs, conv: str) -> Path | None:
         return None
 
 
+# own names that are files with an extension: the app's writers leave `<name>.tmp` and `<name>.<hex>.tmp` beside them (safefile.write_private), and a
+# set-aside copy is `<name>.bad`; each is as private as the file itself
+_OWN_FILES = tuple(f"{n}." for n in _OWN if "." in n and not n.startswith("."))
+
+
 def _top_ok(name: str) -> bool:
-    """A top-level name in the chat folder that is a work file or folder: not one of the app's own names, not `work` (listed on its own), not a pin file."""
-    return _fold(name) not in _OWN and not _fold(name).startswith("pins.")
+    """A top-level name in the chat folder that is a work file or folder: not one of the app's own names or a temp or set-aside copy of one
+    (`rules.md.tmp`, `notes.jsonl.<hex>.tmp`), not `work` (listed on its own), not a pin file."""
+    folded = _fold(name)
+    return folded not in _OWN and not folded.startswith("pins.") and not folded.startswith(_OWN_FILES)
 
 
 def _walk(root: Path, top_ok: Callable[[str], bool]) -> list[tuple[str, int, float]]:

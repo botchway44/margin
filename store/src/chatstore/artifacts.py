@@ -97,9 +97,9 @@ def _preview(root: Path, path: Path, kind: str) -> str:
     return "".join(c for c in text if c in "\n\t" or c.isprintable())
 
 
-def scan(root: Path, top_ok: Callable[[str], bool] | None = None) -> list[tuple[float, Path, int]]:
+def scan(root: Path, top_ok: Callable[[str], bool] | None = None, skip: Callable[[str, bool], bool] | None = None) -> list[tuple[float, Path, int]]:
     """(modified, path, size) of the newest files first, at most MAX_FILES; reads no file's content. Links are not followed and hidden files and folders are skipped. `top_ok` (a chat's folder, chat_artifacts.py)
-    says which names at the top of `root` may be shown; a file with more than one hard link is skipped too (it may be another folder's file)."""
+    says which names at the top of `root` may be shown; `skip(name, is_dir)` prunes noise (file_noise.py) BEFORE it is counted against MAX_SCAN, so a package install cannot use the budget up; a file with more than one hard link is skipped too (it may be another folder's file)."""
     if not root.is_dir():
         return []
     found: list[tuple[float, Path, int]] = []
@@ -108,8 +108,10 @@ def scan(root: Path, top_ok: Callable[[str], bool] | None = None) -> list[tuple[
     for current, dirs, files in os.walk(root, followlinks=False):
         here = Path(current)
         at_top = here == root
-        dirs[:] = [d for d in dirs if not d.startswith(".") and len(here.parts) - base < MAX_DEPTH and (not at_top or top_ok is None or top_ok(d))]
+        dirs[:] = [d for d in dirs if not d.startswith(".") and len(here.parts) - base < MAX_DEPTH and (not at_top or top_ok is None or top_ok(d)) and not (skip and skip(d, True))]
         for name in files:
+            if skip is not None and skip(name, False):
+                continue
             scanned += 1
             if scanned > MAX_SCAN:
                 break
@@ -139,8 +141,8 @@ def row(root: Path, mtime: float, path: Path, size: int) -> dict[str, object]:
     return {"path": path.relative_to(root).as_posix(), "name": path.name, "kind": kind, "size": size, "modified": mtime, "preview": _preview(root, path, kind)}
 
 
-def listing(root: Path, top_ok: Callable[[str], bool] | None = None) -> list[dict[str, object]]:
-    return [row(root, mtime, path, size) for mtime, path, size in scan(root, top_ok)]
+def listing(root: Path, top_ok: Callable[[str], bool] | None = None, skip: Callable[[str, bool], bool] | None = None) -> list[dict[str, object]]:
+    return [row(root, mtime, path, size) for mtime, path, size in scan(root, top_ok, skip)]
 
 
 def resolve(root: Path, rel: str) -> Path:
