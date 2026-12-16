@@ -60,7 +60,6 @@
 	let letGoOfKey: () => void = () => undefined;
 	/** the store has a file the board could not open: the first save keeps a copy of it first */
 	let keepOld = false;
-	let observer: MutationObserver | undefined;
 
 	const autosave = createAutosave({
 		delayMs: SAVE_AFTER_MS,
@@ -85,7 +84,6 @@
 	/** the scene as the file's text, with the record of what the model made stamped on it (utils/board/board-owned.ts) */
 	const scene = (): string => (mount ? stampOwned(owner, mount.serialize()) : '');
 
-	const dark = () => document.documentElement.classList.contains('dark');
 
 	/** Escape with nothing left to cancel in the board: the focus goes back to the strip, so the keyboard is never trapped in the drawing */
 	function toStrip() {
@@ -179,7 +177,6 @@
 					document.activeElement?.closest('[data-testid="side-strip"], [role="menu"]') !== null;
 
 				mount = board.mountBoard(host, {
-					dark: dark(),
 					onChange: (count) => {
 						shapes = count;
 						autosave.touch();
@@ -192,11 +189,6 @@
 					onExport: (kind) => void save(kind),
 					onSelect: (next) => (selected = next),
 					saved: saved.text
-				});
-				observer = new MutationObserver(() => mount?.setTheme(dark()));
-				observer.observe(document.documentElement, {
-					attributeFilter: ['class'],
-					attributes: true
 				});
 
 				// a drawing that never reports ready must not hold this chat's line for ever: the tool calls waiting behind it would never run
@@ -230,12 +222,12 @@
 
 				// the model's board tools change this board through the drawing while it is open
 				setLiveBoard(owner, {
-					isEditing: () => selected.editing,
 					elementsText: () => {
 						if (!open) throw new Error('The board is not open any more.');
 
 						return open.elementsText();
 					},
+					isEditing: () => selected.editing,
 					replaceElements: (text) => {
 						if (!open) throw new Error('The board is not open any more.');
 
@@ -265,7 +257,6 @@
 	onDestroy(() => {
 		closeNow();
 		letGoOfKey(); // before the drawing goes: ⇧⌘A after the tab closed never reaches a dead board
-		observer?.disconnect();
 
 		// The tab closed or the chat changed. The closing holds this chat's line: what is waiting is saved first, and the board stays registered (so a tool call of the model
 		// that got in line before still lands in the drawing and is saved with it) until the save is done; a call behind it reads the file as saved. Only then does the drawing go.
