@@ -24,6 +24,7 @@ const { createServicesController, fromPage } = require('./services/controller');
 const { recoverAtStart } = require('./services/switch-recovery');
 const { createServiceKeeper, watchdogGaveUp, MODEL_GRACE_MS } = require('./store-keeper');
 const { dataDir } = require('./datadir');
+const { createReveal } = require('./reveal');
 const { postBrowserDownload, postWorkspace } = require('./store-token');
 const { linkFromArgv, parseLink } = require('./deeplink');
 const { goTo, showWindow } = require('./notify');
@@ -693,6 +694,9 @@ const fromChat = (event) => fromChatPage(win, event);
 const capture = createCapture(() => win);
 ipcMain.handle('desktop:capture-panel', (event, args) => (fromChat(event) ? capture.panel(event, args) : { ok: false, error: 'not allowed' }));
 ipcMain.handle('desktop:explain-kill', (event, name) => (fromChat(event) ? killExplainFrame(event, name) : { ok: false, reason: 'not the chat page' }));
+// Show in Finder: the chat page sends the chat's id and a path inside its folder; the store finds the place, and reveal.js checks it again and only ever reveals it (never opens it)
+const reveal = createReveal({ fetch: (...request) => fetch(...request), storeUrl: STORE_URL, token: () => signedInBridge?.token(), shell, dataDir: DATA, fs });
+ipcMain.handle('desktop:reveal', (event, args) => (fromChat(event) ? reveal(args) : { ok: false, error: 'not allowed' }));
 ipcMain.handle('desktop:open-folder', (event) => (fromChat(event) ? chooseFolder() : null));
 ipcMain.handle('desktop:pick-folder', (event, options) => (fromChat(event) ? pickFolder(options) : null));
 ipcMain.handle('desktop:workspace', (event) => (fromChat(event) ? workspace : null));
