@@ -28,6 +28,14 @@ export function getChatCommands(options: ChatCommandsOptions): ChatFormCommand[]
 			takesArgument: true
 		},
 		{
+			action: ChatFormCommandAction.INTERVIEW,
+			description: 'Start a whiteboard interview (add a template name, like system-design)',
+			disabled: false,
+			keywords: ['whiteboard', 'board', 'practice', 'design'],
+			name: 'interview',
+			takesArgument: true
+		},
+		{
 			action: ChatFormCommandAction.MODEL,
 			description: 'Select model',
 			disabled: !options.showModelSelector,

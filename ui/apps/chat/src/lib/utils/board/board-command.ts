@@ -32,3 +32,10 @@ export function parseBoardCommand(line: string): BoardCommand | null {
 export function templateNote(template: { prompt: string; title: string }): string {
 	return `Whiteboard template: ${template.title}\n\n${template.prompt}`;
 }
+
+/** The system message with the template's note added after what is there; the same note is never added twice. */
+export function withTemplateNote(current: string, note: string): string {
+	if (current.includes(note)) return current;
+
+	return current.trim() === '' ? note : `${current.trim()}\n\n${note}`;
+}

@@ -50,6 +50,7 @@ export interface UseChatFormPickersOptions {
 	onShowPins: () => void;
 	/** /autopins [on|off] */
 	onAutoPins: (argument: string) => void;
+	onInterview: (argument: string) => void;
 	/** /move <folder> [all], /copy <folder> [all] */
 	onTransfer: (mode: 'move' | 'copy', argument: string) => void;
 	/** Gates `/system-message`. */
@@ -180,6 +181,10 @@ export function useChatFormPickers(opts: UseChatFormPickersOptions) {
 				break;
 			case ChatFormCommandAction.AUTOPINS:
 				opts.onAutoPins(token.args);
+
+				break;
+			case ChatFormCommandAction.INTERVIEW:
+				opts.onInterview(token.args.trim());
 
 				break;
 			case ChatFormCommandAction.PROMPT:

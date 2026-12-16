@@ -47,6 +47,49 @@ describe('slash command dispatch', () => {
 		expect(pickers.isCommandPickerOpen).toBe(false);
 	});
 
+	it('lists /interview in the picker, runs it with no name as the generic interview, and never lists /board', async () => {
+		const screen = render(ChatFormPickersHarness);
+
+		await tick();
+
+		screen.component.type('/inter');
+		await tick();
+
+		const pickers = screen.component.getPickers();
+		const command = pickers.availableCommands.find((c) => c.name === 'interview');
+
+		if (!command) throw new Error('interview command missing');
+
+		expect(command.disabled).toBe(false);
+		expect(pickers.isCommandPickerOpen).toBe(true);
+		expect(pickers.availableCommands.some((c) => c.name === 'board')).toBe(false);
+
+		pickers.handleCommandSelect(command);
+		await tick();
+
+		expect(screen.component.getValue()).toBe('');
+		expect(screen.component.getCalls()).toContain('interview:');
+	});
+
+	it('hands the template name after /interview to the interview command', async () => {
+		const screen = render(ChatFormPickersHarness);
+
+		await tick();
+
+		screen.component.type('/interview system-design');
+		await tick();
+
+		const pickers = screen.component.getPickers();
+		const command = pickers.availableCommands.find((c) => c.name === 'interview');
+
+		if (!command) throw new Error('interview command missing');
+
+		pickers.handleCommandSelect(command);
+		await tick();
+
+		expect(screen.component.getCalls()).toContain('interview:system-design');
+	});
+
 	it('opens the system message editor on /system-message and consumes the token', async () => {
 		const screen = render(ChatFormPickersHarness);
 

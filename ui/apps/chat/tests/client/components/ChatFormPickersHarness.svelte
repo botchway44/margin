@@ -29,6 +29,7 @@
 		hasCwdTools: () => true,
 		hasPrompts: () => true,
 		onAutoPins: (argument: string) => calls.push(`autopins:${argument}`),
+		onInterview: (argument: string) => calls.push(`interview:${argument}`),
 		onCompact: () => {
 			calls.push('onCompact');
 		},

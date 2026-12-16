@@ -45,11 +45,11 @@
 		useChatFormVoice,
 		type VoiceRecorderLike
 	} from '#lib/hooks/use-chat-form-voice.svelte.ts';
+	import { startInterview } from '#lib/services/board-template.service.ts';
 	import { signalInteractive } from '#lib/services/model-interactive.ts';
 	import { autoPinsCommand } from '#lib/services/pin-auto.service.ts';
 	import { onShortcut } from '#lib/shortcuts.ts';
-	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
-	import { page } from '$app/state';
+	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import {
 		chatStore,
 		conversationsStore,
@@ -62,7 +62,6 @@
 		uiStore,
 		voiceTranscriptsStore
 	} from '#lib/stores/index.ts';
-	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { projectsStore } from '#lib/stores/projects.svelte.ts';
 	import type {
 		FileMentionEntry,
@@ -71,6 +70,7 @@
 		MCPResourceInfo,
 		PromptMessage
 	} from '#lib/types/index.ts';
+	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import {
 		buildMentionInsertion,
 		findMentionToken,
@@ -79,6 +79,7 @@
 		parseClipboardContent,
 		uuid
 	} from '#lib/utils/index.ts';
+	import { page } from '$app/state';
 	import { onMount, tick, untrack } from 'svelte';
 	import type { ClassValue } from 'svelte/elements';
 	import { toast } from 'svelte-sonner';
@@ -232,6 +233,7 @@
 		},
 		onAutoPins: (argument: string) => void autoPinsCommand(argument),
 		onCompact: () => chatStore.compactConversation(),
+		onInterview: (argument: string) => void startInterview(argument),
 		onPin: (text: string) => void chatStore.pinFact(text),
 		onShowPins: () => void chatStore.showPinnedFacts(),
 		onSystemMessage: () => onSystemPromptClick?.({ files: uploadedFiles, message: value }),
