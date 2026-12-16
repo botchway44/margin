@@ -66,6 +66,9 @@ export function hydrateOwned(chat: string, fileText: string | null): void {
 	if (have) for (const id of [...have]) if (!live.has(id)) have.delete(id);
 }
 
+/** The model has made something in this chat that is still on the record (so a change on the board may need pruning). */
+export const hasOwned = (chat: string): boolean => (mine.get(chat)?.size ?? 0) > 0;
+
 /**
  * Drops from the record every id that is not in `drawn` (the ids on the board that are not deleted): the model removed it, or the person deleted it. An id that is reused
  * later (an imported drawing) is then the person's. Called after every removal the tools make and on every change the open board reports. Cheap when the record is empty.
@@ -79,6 +82,13 @@ export function pruneOwnedIds(chat: string, drawn: readonly string[]): void {
 	const live = new Set(drawn);
 
 	for (const id of [...have]) if (!live.has(id)) have.delete(id);
+}
+
+/** `pruneOwnedIds` for a scene's JSON text (the open board's `elementsText()`); an unreadable text changes nothing. */
+export function pruneOwnedText(chat: string, elementsText: string): void {
+	const list = parseJson(elementsText);
+
+	if (Array.isArray(list)) pruneOwned(chat, list.filter(isObject));
 }
 
 /** `pruneOwnedIds` for elements (deleted ones are not drawn). */

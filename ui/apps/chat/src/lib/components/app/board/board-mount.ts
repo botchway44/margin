@@ -30,8 +30,8 @@ export interface BoardOptions {
 	/** the saved scene (the file's text), or null for an empty board */
 	saved: string | null;
 	dark: boolean;
-	/** the scene changed (not a scroll or a selection): the page saves it soon. `shapes`: how many drawn things the board holds now; `drawnIds`: their ids (not deleted ones) */
-	onChange: (shapes: number, drawnIds: readonly string[]) => void;
+	/** the scene changed (not a scroll or a selection): the page saves it soon. `shapes`: how many drawn things the board holds now */
+	onChange: (shapes: number) => void;
 	/** a choice in the board's menu */
 	onExport: (kind: BoardKind) => void;
 	/** Escape with nothing left to cancel: the page takes the focus back to the tab strip */
@@ -195,12 +195,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 						if (version === lastVersion) return;
 
 						lastVersion = version;
-						const drawn = getNonDeletedElements(elements);
-
-						options.onChange(
-							drawn.length,
-							drawn.map((e) => e.id)
-						);
+						options.onChange(getNonDeletedElements(elements).length);
 					},
 					// pasted Excalidraw data that carries a forbidden element is not pasted at all
 					onPaste: (data) => !(data.elements ?? []).some(isForbidden),
