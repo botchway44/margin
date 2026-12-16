@@ -7,7 +7,7 @@ from test_schedule import FakeModel, FakeSandbox, call
 
 from chatstore.agent_run import AgentRunner
 from chatstore.bridge import SignedInBrowser
-from chatstore.connectors.signed_in import FALLBACK_REASON
+from chatstore.connectors.signed_in import REASON
 
 BOTH = [{"connector": "web"}, {"connector": "signed_in_browser"}]
 ONLY_MINE = [{"connector": "signed_in_browser"}]
@@ -40,7 +40,7 @@ def test_app_closed_and_hidden_granted_runs_in_the_hidden_browser_and_says_so():
     system = model.requests[0]["messages"][0]["content"]
     assert "not available for this run" in system and "background browser, which is signed out" in system
     assert "uses the person's signed-in browser" not in system  # no signed-in paragraph: the run has no signed-in powers
-    assert result.unavailable == [{"source": "signed_in_browser", "label": "My signed-in browser", "reason": FALLBACK_REASON}]
+    assert result.unavailable == [{"source": "signed_in_browser", "label": "My signed-in browser", "reason": REASON}]
 
 
 def test_without_the_hidden_browser_granted_nothing_changes():
@@ -79,7 +79,7 @@ class Clock:
 
 def pinned(runner: AgentRunner, access: list[dict]) -> dict:
     state: dict = {"access": access}
-    runner._pin_browser(state)
+    runner._pin_unavailable(state)
     return state
 
 
@@ -93,7 +93,7 @@ def test_an_app_that_closes_after_the_start_is_not_switched_to_the_hidden_browse
     bridge.hello("a" * 20)  # connected at the start
     runner = AgentRunner("http://127.0.0.1:1", FakeSandbox(), Headless(), signed_in=bridge)
     state = pinned(runner, BOTH)
-    assert "signed_in_off" not in state and owner_of(runner, state) == "signed_in_browser"
+    assert "off" not in state and owner_of(runner, state) == "signed_in_browser"
     clock.now = 60.0  # the app has gone quiet
     assert not bridge.connected()
     assert owner_of(runner, state) == "signed_in_browser"  # still the person's browser: it fails the old way, it is never swapped
@@ -103,7 +103,7 @@ def test_the_choice_is_pinned_once_even_if_the_app_connects_later():
     bridge = SignedInBrowser(clock=Clock())
     runner = AgentRunner("http://127.0.0.1:1", FakeSandbox(), Headless(), signed_in=bridge)
     state = pinned(runner, BOTH)
-    assert state["signed_in_off"] is True and owner_of(runner, state) == "web"
+    assert state["off"] == {"signed_in_browser"} and owner_of(runner, state) == "web"
     bridge.hello("b" * 20)  # the app shows up after the decision
     assert bridge.connected() and owner_of(runner, state) == "web"
 

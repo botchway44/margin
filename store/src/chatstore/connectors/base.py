@@ -53,6 +53,9 @@ class Connector:
     has_accounts = False  # True: a grant names which accounts (checkboxes); False: it is on or off
     default = False  # True: a job made without an `access` list has it (older jobs read the same way)
     excludes: tuple[str, ...] = ()  # ids of connectors that are NOT available while this one is granted
+    fallback_to = ""  # id of the connector that does the run when this one is not available() at its start (and both are granted); the run says so
+    fallback_reason = ""
+    fallback_prompt = ""
     legacy_keys: tuple[str, ...] = ()  # job fields older versions used for this connector (read once, then dropped)
     tag: str | None = None  # the name in the approval signature; defaults to the id. NEVER change it once shipped.
     max_accounts = 5
@@ -97,6 +100,10 @@ class Connector:
         return []
 
     # ---- a run --------------------------------------------------------------------------------
+    def available(self) -> bool:
+        """Whether it is there right now (a connector that can go away while the store runs, like the person's own browser, says so here)."""
+        return self.usable()
+
     def usable(self) -> bool:
         """Whether this store can run it at all right now (a service it needs is missing: no tools are offered)."""
         return True

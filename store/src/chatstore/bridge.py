@@ -5,7 +5,7 @@ browser request in a queue here; the desktop app long-polls the queue, does the 
 answer back. Only while the desktop app is open: with no app polling, a request fails at once with a clear error.
 
 This queue never falls back by itself, and a run never switches browsers in the middle: if the app closes during a run, the
-call fails. The choice is made ONCE, at the start of a run, by AgentRunner (agent_run.py `_pin_browser`): when the app is not
+call fails. The choice is made ONCE, at the start of a run, by AgentRunner (agent_run.py `_pin_unavailable`): when the app is not
 connected then, and the hidden browser is granted too, the whole run uses the hidden browser (signed out) and says so in its
 result. A job never moves the other way, from the hidden browser to this one.
 

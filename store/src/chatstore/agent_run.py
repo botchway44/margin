@@ -23,8 +23,6 @@ from typing import Protocol
 from . import sourcelog
 from .connectors import Connector, ConnectorError, Registry, default_registry
 from .connectors.permissions import ConnectorPermissions
-from .connectors.signed_in import FALLBACK_PROMPT, FALLBACK_REASON, SignedInBrowser
-from .connectors.web import Web
 from .digest import clip_with_ref, output_read
 from .model_gate import ModelCancelled, ModelGate, ModelServerError, ModelUnreachable
 from .sandbox import SandboxError
@@ -37,8 +35,6 @@ from .toolsources.jobtools import is_v2
 from .toolsources.runtime import RunTools, prepare_run
 
 MAX_STEPS = 25
-SIGNED_IN_ID = SignedInBrowser.id
-WEB_ID = Web.id
 MAX_WAIT_FOR_MODEL = 30 * 60  # how long a job will wait for the person to stop using the model
 POLL_SECONDS = 3
 UNREACHABLE_SECONDS = 10  # a model that does not answer /slots for this long is treated as off: try the call and fail with a clear error
@@ -123,10 +119,10 @@ class AgentRunner:
     def plan(self, access: list[dict], state: dict | None = None) -> tuple[list[tuple[Connector, dict]], dict[str, Connector]]:
         """The connectors that apply in a run, and who answers each tool name (a later connector wins a name, so the person's own
         browser replaces the hidden one). A connector that answers nothing it offers is left out of the instructions.
-        A run that started without the person's browser (`state["signed_in_off"]`, pinned once at the start) keeps the hidden one."""
+        A connector that was not there when the run started (`state["off"]`, pinned once by _pin_unavailable) is left out, so the one it falls back to answers."""
         active = self.connectors.effective(access)
-        if state is not None and state.get("signed_in_off"):
-            active = [(c, g) for c, g in active if c.id != SIGNED_IN_ID]
+        if state is not None and state.get("off"):
+            active = [(c, g) for c, g in active if c.id not in state["off"]]
         owners: dict[str, Connector] = {}
         for connector, _grant in active:
             for name in connector.tool_names():
@@ -247,16 +243,17 @@ class AgentRunner:
         except (SandboxError, ValueError, TypeError, KeyError) as error:
             return f"Error: {error}", False
 
-    def _pin_browser(self, state: dict) -> None:
-        """Decide ONCE, at the start of a run, whether the person's own browser is there. If the Margin app is closed and the hidden
-        browser is granted too, the hidden one does the run (signed out) and says so. Never decided again: an app that closes
-        mid-run keeps the tabs it had and fails the way it always did, because the two browsers' tabs differ."""
+    def _pin_unavailable(self, state: dict) -> None:
+        """Decide ONCE, at the start of a run, which connectors are not there (a connector with `fallback_to` that is not `available()`
+        while the one it falls back to is granted too). Those are left out for the whole run and the other answers, and the run says so.
+        Never decided again: a connector that goes away mid-run keeps the tabs it had and fails the way it always did, because the two
+        browsers' tabs differ. Nothing moves the other way."""
         granted = {c.id: c for c, _g in self.connectors.effective(state["access"])}
-        mine = granted.get(SIGNED_IN_ID)
-        if mine is None or mine.available() or WEB_ID not in granted:
-            return
-        state["signed_in_off"] = True
-        state["fallback"] = [{"source": SIGNED_IN_ID, "label": mine.label, "reason": FALLBACK_REASON}]
+        off = {c.id: c for c in granted.values() if c.fallback_to and c.fallback_to in granted and not c.available()}
+        if off:
+            state["off"] = set(off)
+            state["fallback"] = [{"source": c.id, "label": c.label, "reason": c.fallback_reason} for c in off.values()]
+            state["fallback_prompts"] = [c.fallback_prompt for c in off.values() if c.fallback_prompt]
 
     @staticmethod
     def _hand_over(error: ConnectorError, state: dict) -> None:
@@ -274,7 +271,7 @@ class AgentRunner:
                        "access": [] if v2 else self.connectors.grants_of(job),
                        "run_tools": prepare_run(job, self.catalog, context.get("reportToolChanges")) if v2 else None,
                        "system_tools": self.system_tools.get(str(job.get("system")))}
-        self._pin_browser(state)
+        self._pin_unavailable(state)
         state["blocked"] = self.blocked_notes(state["access"], state)
         try:
             result = self._loop(job, should_stop, state)
@@ -304,8 +301,7 @@ class AgentRunner:
         tools = self.tools(state["access"], state) + (run_tools.tools if run_tools is not None else []) + (own.tools() if own is not None else [])
         shown = [c for c, _g in active if not c.tool_names() or any(owners.get(n) is c for n in c.tool_names())]
         notes = [f"The tool {b['tool']} from {b['label']} is blocked, so you cannot use it. Say so in your report if you needed it." for b in state.get("blocked", [])]
-        if state.get("signed_in_off"):
-            notes.append(FALLBACK_PROMPT)
+        notes.extend(state.get("fallback_prompts", []))
         access_text = "\n".join([text for c, g in active if c in shown if (text := c.prompt(g, job))] + notes + (run_tools.prompts if run_tools is not None else []) + ([own.prompt(job)] if own is not None and own.prompt(job) else []))
         raw_context = job.get("context")
         folder = raw_context.get("folder") if isinstance(raw_context, dict) else None
