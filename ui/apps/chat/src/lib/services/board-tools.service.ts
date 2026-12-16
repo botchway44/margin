@@ -6,19 +6,43 @@
 import { readBoard, writeBoard } from './board.service';
 import { describeError } from './store-error';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
+import { cleanElements } from '#lib/utils/board/board-clean.ts';
 import { parseEditOps } from '#lib/utils/board/board-edit-parse.ts';
 import { parseBoard } from '#lib/utils/board/board-file.ts';
+import { editQuestion, personsTouched } from '#lib/utils/board/board-impact.ts';
 import { hasBoard, liveBoard, markBoard } from '#lib/utils/board/board-live.ts';
 import { applyEdits } from '#lib/utils/board/board-ops.ts';
+import { adoptOwned, hydrateOwned, ownedBy, withOwned } from '#lib/utils/board/board-owned.ts';
+import { runExclusive } from '#lib/utils/board/board-queue.ts';
 import {
 	parseRemoveArgs,
+	removalIds,
 	removalQuestion,
+	type RemoveArgs,
 	removeFromBoard
 } from '#lib/utils/board/board-remove.ts';
+import { settle } from '#lib/utils/board/board-saves.ts';
 import { describeBoard } from '#lib/utils/board/board-text.ts';
-import { isObject, type Json, type JsonObject, parseJson } from '#lib/utils/board/json.ts';
+import { isObject, type Json, type JsonObject, parseJson, str } from '#lib/utils/board/json.ts';
 
 const NO_CHAT = 'There is no chat yet, so there is no board to use.';
+const STOPPED = 'Stopped before the board was changed.';
+
+/**
+ * What the person agreed to on an approval card, for the one call that ran after it. A board_edit that changes the person's OWN shapes runs only for those ids; a board_remove
+ * (`clear` too) removes only the ids that were on the card, never what was drawn after the card was shown.
+ */
+export interface BoardGrant {
+	editIds?: readonly string[];
+	removeIds?: readonly string[];
+}
+
+export interface BoardRun {
+	grant?: BoardGrant;
+	/** the Stop button: checked before anything is written */
+	signal?: AbortSignal;
+}
+
 const fail = (content: string): ToolExecutionResult => ({ content, isError: true });
 
 /** The saved file as an object (so a write keeps what is not the elements: the view, the files), or an empty board. */
@@ -36,6 +60,9 @@ async function load(
 ): Promise<{ elements: JsonObject[]; text: string | null } | string> {
 	const live = liveBoard(chat);
 	const text = live ? live.elementsText() : (await readBoard(chat)).text;
+
+	if (!live) hydrateOwned(chat, text); // the record that came with the file (never read from the elements)
+
 	const board = text === null ? { elements: [], ok: true as const } : parseBoard(text);
 
 	if (!board.ok) return board.reason;
@@ -45,15 +72,17 @@ async function load(
 
 async function save(chat: string, elements: JsonObject[], text: string | null): Promise<void> {
 	const live = liveBoard(chat);
-	const list = JSON.stringify(elements);
+	const clean = cleanElements(elements);
 
 	if (live) {
-		live.replaceElements(list);
+		live.replaceElements(JSON.stringify(clean));
 
 		return;
 	}
 
-	await writeBoard(chat, JSON.stringify({ ...fileOf(text), elements }));
+	// the saved file: the person's view and files are kept, the model's record is stamped on it, and what a board never draws is left out
+	await writeBoard(chat, JSON.stringify(withOwned(chat, { ...fileOf(text), elements: clean })));
+	settle(chat); // a "try again" for an older close would now write over this
 }
 
 /** Notes that the chat has a board when the store has its file (so the tools are offered in a chat whose Board tab is closed). Never throws. */
@@ -67,10 +96,86 @@ export async function noteBoardChat(chat: string): Promise<void> {
 	}
 }
 
+const sameIds = (touched: readonly string[], allowed: readonly string[] | undefined): boolean =>
+	allowed !== undefined && touched.every((id) => allowed.includes(id));
+
+async function runBoardTool(
+	name: string,
+	args: JsonObject,
+	chat: string,
+	run: BoardRun
+): Promise<ToolExecutionResult> {
+	const now = await load(chat);
+
+	if (typeof now === 'string') return fail(now);
+
+	if (name === 'board_read')
+		return {
+			content: describeBoard({ elements: now.elements }, { owned: ownedBy(chat) }),
+			isError: false
+		};
+
+	if (name === 'board_edit') {
+		const { ops, problems } = parseEditOps(args.operations);
+
+		if (ops.length === 0) return fail(['Nothing to do.', ...problems].join('\n'));
+
+		const done = applyEdits(now.elements, ops, Date.now());
+		const touched = personsTouched(now.elements, done.elements, ownedBy(chat));
+
+		// the person's own drawing is changed only for the ids an approval card named; a call that was never asked about changes nothing of theirs
+		if (touched.length > 0 && !sameIds(touched, run.grant?.editIds))
+			return fail(
+				`Not done: this would change ${touched.length} of the person's own ${touched.length === 1 ? 'shape' : 'shapes'} (a move, new words or a label taken off), and that needs their approval first. You can move and reword only what you added yourself. Ask the person.`
+			);
+
+		if (run.signal?.aborted) return fail(STOPPED);
+
+		if (done.changed > 0) {
+			const before = new Set(now.elements.map((e) => str(e.id)));
+			const created = done.elements.map((e) => str(e.id)).filter((id) => !before.has(id));
+
+			// the record first: if the write fails the ids are on it anyway, which only ever asks MORE questions later
+			adoptOwned(chat, created);
+			await save(chat, done.elements, now.text);
+		}
+
+		return {
+			content: [...done.lines, ...problems, `${done.changed} of ${ops.length} changes made.`].join(
+				'\n'
+			),
+			isError: done.changed === 0
+		};
+	}
+
+	if (name === 'board_remove') {
+		const wanted = run.grant?.removeIds
+			? { clear: false, ids: [...run.grant.removeIds] }
+			: parseRemoveArgs(args);
+
+		if (typeof wanted === 'string') return fail(wanted);
+
+		const done = removeFromBoard(now.elements, wanted, Date.now());
+
+		if (run.signal?.aborted) return fail(STOPPED);
+
+		if (done.removed > 0) await save(chat, done.elements, now.text);
+
+		return { content: done.lines.join('\n'), isError: done.removed === 0 };
+	}
+
+	return fail(`${name} is not a board tool.`);
+}
+
+/**
+ * Runs one board tool for `chat` (always the chat that made the call). Calls for a chat run one at a time, behind an open or closing board, so a call never reads a file
+ * that is about to be replaced. Never throws.
+ */
 export async function executeBoardTool(
 	name: string,
 	rawArguments: string,
-	chat: string | null
+	chat: string | null,
+	run: BoardRun = {}
 ): Promise<ToolExecutionResult> {
 	if (!chat) return fail(NO_CHAT);
 
@@ -79,66 +184,79 @@ export async function executeBoardTool(
 	if (args === undefined || !isObject(args)) return fail('The arguments were not valid JSON.');
 
 	try {
-		const now = await load(chat);
-
-		if (typeof now === 'string') return fail(now);
-
-		if (name === 'board_read')
-			return { content: describeBoard({ elements: now.elements }), isError: false };
-
-		if (name === 'board_edit') {
-			const { ops, problems } = parseEditOps(args.operations);
-
-			if (ops.length === 0) return fail(['Nothing to do.', ...problems].join('\n'));
-
-			const done = applyEdits(now.elements, ops, Date.now());
-
-			if (done.changed > 0) await save(chat, done.elements, now.text);
-
-			return {
-				content: [
-					...done.lines,
-					...problems,
-					`${done.changed} of ${ops.length} changes made.`
-				].join('\n'),
-				isError: done.changed === 0
-			};
-		}
-
-		if (name === 'board_remove') {
-			const wanted = parseRemoveArgs(args);
-
-			if (typeof wanted === 'string') return fail(wanted);
-
-			const done = removeFromBoard(now.elements, wanted, Date.now());
-
-			if (done.removed > 0) await save(chat, done.elements, now.text);
-
-			return { content: done.lines.join('\n'), isError: done.removed === 0 };
-		}
-
-		return fail(`${name} is not a board tool.`);
+		return await runExclusive(chat, () => runBoardTool(name, args, chat, run));
 	} catch (error) {
 		return fail(describeError(error));
 	}
 }
 
-/** The question on the approval card for a board_remove call ("Remove 3 shapes from this chat's board: ...?"), or null when the call is not one that can run. */
-export async function removalQuestionFor(
+/** What a card for a board call would show, and the ids it names. null when the call has nothing to ask about (or cannot run). */
+export interface BoardPreview {
+	ids: string[];
+	question: string;
+}
+
+/** The card for a board_remove call ("Remove 3 shapes ...?") and the ids it covers right now (for `clear`, every shape on the board at this moment). */
+export async function removalPlanFor(
 	chat: string | null,
 	rawArguments: string
-): Promise<string | null> {
+): Promise<BoardPreview | null> {
 	if (!chat) return null;
 
 	const args: Json | undefined = parseJson(rawArguments.trim() === '' ? '{}' : rawArguments);
-	const wanted = parseRemoveArgs(args);
+	const wanted: RemoveArgs | string = parseRemoveArgs(args);
 
 	if (typeof wanted === 'string') return null;
 
 	try {
-		const now = await load(chat);
+		return await runExclusive(chat, async () => {
+			const now = await load(chat);
 
-		return typeof now === 'string' ? null : removalQuestion(now.elements, wanted);
+			return typeof now === 'string'
+				? null
+				: {
+						ids: removalIds(now.elements, wanted),
+						question: removalQuestion(now.elements, wanted)
+					};
+		});
+	} catch {
+		return null;
+	}
+}
+
+/** The question on the approval card for a board_remove call, or null when the call is not one that can run. */
+export async function removalQuestionFor(
+	chat: string | null,
+	rawArguments: string
+): Promise<string | null> {
+	return (await removalPlanFor(chat, rawArguments))?.question ?? null;
+}
+
+/** For a board_edit: the ids of the person's own shapes it would change and the card's question, or null when it changes none of theirs (or cannot run). */
+export async function editPlanFor(
+	chat: string | null,
+	rawArguments: string
+): Promise<(BoardPreview & { touched: string[] }) | null> {
+	if (!chat) return null;
+
+	const args: Json | undefined = parseJson(rawArguments.trim() === '' ? '{}' : rawArguments);
+
+	if (!isObject(args)) return null;
+
+	try {
+		return await runExclusive(chat, async () => {
+			const now = await load(chat);
+
+			if (typeof now === 'string') return null;
+
+			const { ops } = parseEditOps(args.operations);
+			const done = applyEdits(now.elements, ops, 0);
+			const touched = personsTouched(now.elements, done.elements, ownedBy(chat));
+
+			return touched.length === 0
+				? null
+				: { ids: touched, question: editQuestion(now.elements, touched), touched };
+		});
 	} catch {
 		return null;
 	}

@@ -25,8 +25,8 @@ function labelFields(container: JsonObject, label: string): JsonObject {
 	};
 }
 
-/** Give `container` a label, or change its label (an empty label takes it away). */
-function setLabel(work: Working, container: JsonObject, label: string): void {
+/** Give `container` a label, or change its label (an empty label takes it away). False when the board has no room for a new label (nothing was changed). */
+function setLabel(work: Working, container: JsonObject, label: string): boolean {
 	const id = str(container.id);
 	const old = work.label(id);
 
@@ -34,10 +34,12 @@ function setLabel(work: Working, container: JsonObject, label: string): void {
 		if (label === '') work.patch(str(old.id), { isDeleted: true });
 		else work.patch(str(old.id), { ...labelFields(container, label) });
 
-		return;
+		return true;
 	}
 
-	if (label === '') return;
+	if (label === '') return true;
+
+	if (work.full) return false;
 
 	const text = textElement(
 		work.fresh(),
@@ -57,17 +59,22 @@ function setLabel(work: Working, container: JsonObject, label: string): void {
 			{ id: str(text.id), type: 'text' }
 		]
 	});
+
+	return true;
 }
+
+const FULL = 'error: the board is full.';
 
 function addOne(work: Working, op: Extract<EditOp, { op: 'add' }>): string {
 	if (op.id !== undefined && work.used.has(op.id))
 		return `error: the id ${op.id} is already used. Pick another or leave id out.`;
 
-	if (work.full) return 'error: the board is full.';
-
 	const type = ADD_KINDS[op.kind];
 	const id = op.id ?? work.fresh();
 	const label = op.label ?? '';
+
+	// the shape and its label are two elements: both must fit
+	if (work.room < (label === '' || op.kind === 'text' ? 1 : 2)) return FULL;
 
 	if (op.kind === 'text') {
 		if (label === '') return 'error: a text needs a label.';
@@ -133,6 +140,8 @@ function addArrow(
 	);
 	const bound = op.kind === 'arrow';
 
+	if (work.room < (label === '' ? 1 : 2)) return FULL;
+
 	work.add({
 		...arrow,
 		endArrowhead: bound ? 'arrow' : null,
@@ -184,19 +193,27 @@ function relabelOne(work: Working, id: string, label: string): string {
 
 	if (!target) return `error: there is no element ${id}.`;
 
-	if (str(target.type) === 'text' && str(target.containerId) === '') {
+	if (str(target.type) === 'text') {
+		// a text (free, or the label inside a shape): only its words change, so its style, groups and place in the shape stay
 		if (label === '')
-			return 'error: a text cannot have an empty label. Use board_remove to take it away.';
+			return 'error: a text cannot have an empty label. Use board_remove to take it away, or relabel the shape it is in.';
 
-		work.patch(
-			id,
-			textElement(id, label, { x: num(target.x), y: num(target.y) }, null, work.now, 1)
-		);
+		const container =
+			str(target.containerId) === '' ? undefined : work.live(str(target.containerId));
+		const size = textSize(label);
+
+		work.patch(id, {
+			...(container ? labelFields(container, label) : {}),
+			height: size.h,
+			originalText: label,
+			text: label,
+			width: size.w
+		});
 
 		return `relabelled ${id}`;
 	}
 
-	setLabel(work, target, label);
+	if (!setLabel(work, target, label)) return FULL;
 
 	return label === '' ? `took the label off ${id}` : `relabelled ${id}`;
 }
@@ -206,7 +223,7 @@ function noteOne(work: Working, targetId: string, words: string): string {
 
 	if (!target) return `error: there is no element ${targetId} to put a note beside.`;
 
-	if (work.full) return 'error: the board is full.';
+	if (work.room < 2) return FULL;
 
 	const id = work.fresh();
 	const sticky = baseElement(
@@ -260,5 +277,5 @@ export function applyEdits(
 		lines.push(line);
 	}
 
-	return { changed, elements: work.list, lines };
+	return { changed, elements: work.saved(), lines };
 }

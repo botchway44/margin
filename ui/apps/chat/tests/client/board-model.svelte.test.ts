@@ -148,6 +148,7 @@ describe('the model uses the open board', () => {
 		const [card] = askStore.items(chat);
 
 		expect(card.quote).toMatch(/^Board: 2 boxes\./);
-		expect(card.quote).toContain('board_read');
+		expect(card.quote).not.toContain('board_read'); // an instruction never sits inside the untrusted card
+		expect(card.comment).toContain('board_read');
 	});
 });

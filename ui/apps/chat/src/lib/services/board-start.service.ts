@@ -6,10 +6,12 @@ import { readBoard, writeBoard } from './board.service';
 import { addTemplateNote, readBoardTemplate } from './board-template.service';
 import { describeError } from './store-error';
 import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+import { cleanElements } from '#lib/utils/board/board-clean.ts';
 import { parseBoardCommand } from '#lib/utils/board/board-command.ts';
 import { parseBoard } from '#lib/utils/board/board-file.ts';
 import { liveBoard, markBoard } from '#lib/utils/board/board-live.ts';
-import { isObject, type Json } from '#lib/utils/board/json.ts';
+import { runExclusive } from '#lib/utils/board/board-queue.ts';
+import { isObject, type Json, type JsonObject } from '#lib/utils/board/json.ts';
 import { toast } from 'svelte-sonner';
 
 const NOT_EMPTY =
@@ -20,31 +22,35 @@ const liveCount = (text: string): number => {
 	return board.ok ? board.elements.filter((e) => e.isDeleted !== true).length : 0;
 };
 
-/** Draws the starter layout on the chat's board when it is empty; says so when it is not. */
+/** Draws the starter layout on the chat's board when it is empty; says so when it is not. What a board never draws (an iframe, an embed, links) is left out of it first. */
 async function drawLayout(chat: string, layout: Json): Promise<void> {
-	const elements = isObject(layout) ? layout.elements : undefined;
+	const list = isObject(layout) ? layout.elements : undefined;
 
-	if (!Array.isArray(elements)) return;
+	if (!Array.isArray(list) || !isObject(layout)) return;
 
-	const open = liveBoard(chat);
+	const elements = cleanElements(list.filter((e): e is JsonObject => isObject(e)));
 
-	if (open) {
-		if (liveCount(open.elementsText()) > 0) toast.info(NOT_EMPTY);
-		else open.replaceElements(JSON.stringify(elements));
+	await runExclusive(chat, async () => {
+		const open = liveBoard(chat);
 
-		return;
-	}
+		if (open) {
+			if (liveCount(open.elementsText()) > 0) toast.info(NOT_EMPTY);
+			else open.replaceElements(JSON.stringify(elements));
 
-	const saved = (await readBoard(chat)).text;
+			return;
+		}
 
-	if (saved !== null && liveCount(saved) > 0) {
-		toast.info(NOT_EMPTY);
+		const saved = (await readBoard(chat)).text;
 
-		return;
-	}
+		if (saved !== null && liveCount(saved) > 0) {
+			toast.info(NOT_EMPTY);
 
-	await writeBoard(chat, JSON.stringify(layout));
-	markBoard(chat);
+			return;
+		}
+
+		await writeBoard(chat, JSON.stringify({ ...layout, elements }));
+		markBoard(chat);
+	});
 }
 
 /** `argument` is what was typed after `/board`: nothing for the empty board, or a template's name. */

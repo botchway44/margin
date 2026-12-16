@@ -1,21 +1,3 @@
-<script lang="ts" module>
-	import { toast } from 'svelte-sonner';
-
-	/** per chat: bumped when its board opens and when a save succeeds. A "Try again" from a save that failed before that is stale and does nothing (it would overwrite newer work). */
-	const generation: Record<string, number> = {};
-	const retryToasts: Record<string, string | number> = {};
-
-	function settle(chat: string) {
-		generation[chat] = (generation[chat] ?? 0) + 1;
-
-		const old = retryToasts[chat];
-
-		if (old !== undefined) toast.dismiss(old);
-
-		delete retryToasts[chat];
-	}
-</script>
-
 <script lang="ts">
 	/**
 	 * A chat's whiteboard (docs/plans/chat-whiteboard.md): Excalidraw in the side panel, one board per chat. The drawing library is a lazy chunk (board-mount.ts), loaded only when this tab opens.
@@ -31,10 +13,15 @@
 		writeBoard
 	} from '#lib/services/board.service.ts';
 	import { describeError } from '#lib/services/store-error.ts';
+	import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 	import { createAutosave } from '#lib/utils/board/autosave.ts';
 	import { feedbackItem } from '#lib/utils/board/board-feedback.ts';
 	import { setLiveBoard } from '#lib/utils/board/board-live.ts';
+	import { hydrateOwned, stampOwned } from '#lib/utils/board/board-owned.ts';
+	import { runExclusive } from '#lib/utils/board/board-queue.ts';
+	import { generationOf, rememberRetry, settle } from '#lib/utils/board/board-saves.ts';
 	import { onDestroy, onMount } from 'svelte';
+	import { toast } from 'svelte-sonner';
 	let { chat }: { chat: string } = $props();
 
 	// The chat this board belongs to, fixed when it opens. `chat` itself follows the page: a save that is still on its way when the person switches chats (the board is
@@ -70,7 +57,7 @@
 		save: async (leaving) => {
 			if (!mount) return;
 
-			const text = mount.serialize();
+			const text = scene();
 
 			saveState = 'saving';
 			await writeBoard(owner, text, leaving, keepOld);
@@ -80,6 +67,9 @@
 			problem = null;
 		}
 	});
+
+	/** the scene as the file's text, with the record of what the model made stamped on it (utils/board/board-owned.ts) */
+	const scene = (): string => (mount ? stampOwned(owner, mount.serialize()) : '');
 
 	const dark = () => document.documentElement.classList.contains('dark');
 
@@ -110,7 +100,13 @@
 	async function getFeedback() {
 		if (!mount) return;
 
-		const added = await addAskItem(feedbackItem(mount.elementsText(), crypto.randomUUID()), owner);
+		// the card tells the model to read the board; when board_read is Blocked it says plainly that it cannot
+		const blocked =
+			(await connectorPermissions.check('board', 'board_read', 'reads')) === 'blocked';
+		const added = await addAskItem(
+			feedbackItem(mount.elementsText(), crypto.randomUUID(), blocked),
+			owner
+		);
 
 		if (added) note = 'Added the board to your message. Send it to get feedback.';
 	}
@@ -124,14 +120,24 @@
 		if (document.visibilityState === 'hidden') leaving();
 	}
 
+	/** set when the tab is closing: an opening that is still waiting for the drawing gives up instead of holding the line */
+	let closeNow: () => void = () => undefined;
+	const closing = new Promise<void>((resolve) => {
+		closeNow = resolve;
+	});
+
 	onMount(() => {
 		let gone = false;
 
-		void (async () => {
+		// The opening holds this chat's line (utils/board/board-queue.ts) from reading the file until the board is registered, so a tool call of the model never writes the
+		// file in between (it would be overwritten by the next autosave) and waits instead, then uses the open board.
+		void runExclusive(owner, async () => {
 			try {
 				const [saved, board] = await Promise.all([readBoard(owner), import('./board-mount.ts')]);
 
 				if (gone) return;
+
+				hydrateOwned(owner, saved.text);
 
 				if (saved.setAside)
 					note =
@@ -158,7 +164,11 @@
 					attributes: true
 				});
 
-				const { restored, shapes: back } = await mount.ready;
+				const opened = await Promise.race([mount.ready, closing]);
+
+				if (!opened) return;
+
+				const { restored, shapes: back } = opened;
 
 				settle(owner); // this chat's board is open again: a retry offered for an earlier close is stale
 
@@ -170,8 +180,22 @@
 
 				shapes = back;
 				phase = 'ready';
+
+				const open = mount;
+
 				// the model's board tools change this board through the drawing while it is open
-				setLiveBoard(owner, { elementsText: () => mount?.elementsText() ?? '[]', replaceElements: (text) => mount?.replaceElements(text) });
+				setLiveBoard(owner, {
+					elementsText: () => {
+						if (!open) throw new Error('The board is not open any more.');
+
+						return open.elementsText();
+					},
+					replaceElements: (text) => {
+						if (!open) throw new Error('The board is not open any more.');
+
+						open.replaceElements(text);
+					}
+				});
 
 				if (takeFocus) mount.focus();
 			} catch (error) {
@@ -180,7 +204,7 @@
 				phase = 'error';
 				problem = describeError(error);
 			}
-		})();
+		});
 
 		window.addEventListener('pagehide', leaving);
 		document.addEventListener('visibilitychange', hidden);
@@ -193,36 +217,49 @@
 	});
 
 	onDestroy(() => {
-		setLiveBoard(owner, null);
+		closeNow();
 		observer?.disconnect();
 
-		const board = mount;
+		// The tab closed or the chat changed. The closing holds this chat's line: what is waiting is saved first, and the board stays registered (so a tool call of the model
+		// that got in line before still lands in the drawing and is saved with it) until the save is done; a call behind it reads the file as saved. Only then does the drawing go.
+		void runExclusive(owner, async () => {
+			const board = mount;
 
-		// the tab closed or the chat changed: what is waiting is saved now, and the drawing goes only after that (the scene is read from it)
-		void autosave.flush().finally(() => {
+			await autosave.flush();
+
 			// a save that failed leaves the scene waiting: keep it and say so, with a button that tries again, so closing the tab never loses it quietly
 			if (board && !autosave.idle) {
-				const text = board.serialize();
-				const asked = generation[owner] ?? 0;
+				const text = stampOwned(owner, board.serialize());
+				const asked = generationOf(owner);
 
-				retryToasts[owner] = toast.error(
-					'The board could not be saved. Your last changes are kept until you try again.',
-					{
-						action: {
-							label: 'Try again',
-							onClick: () => {
-								if ((generation[owner] ?? 0) !== asked) return; // the board was opened again or saved since: this scene is older than what is there
+				rememberRetry(
+					owner,
+					toast.error(
+						'The board could not be saved. Your last changes are kept until you try again.',
+						{
+							action: {
+								label: 'Try again',
+								onClick: () => {
+									// the board was opened again or saved since (the model's write counts too): this scene is older than what is there
+									void runExclusive(owner, async () => {
+										if (generationOf(owner) !== asked) return;
 
-								void writeBoard(owner, text)
-									.then(() => settle(owner))
-									.catch((error) => toast.error(describeError(error)));
-							}
-						},
-						duration: 30_000
-					}
+										try {
+											await writeBoard(owner, text);
+											settle(owner);
+										} catch (error) {
+											toast.error(describeError(error));
+										}
+									});
+								}
+							},
+							duration: 30_000
+						}
+					)
 				);
 			}
 
+			setLiveBoard(owner, null);
 			autosave.stop();
 			board?.destroy();
 			mount = null;

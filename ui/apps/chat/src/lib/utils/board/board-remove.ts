@@ -52,9 +52,7 @@ export function removeFromBoard(
 	now: number
 ): RemoveResult {
 	const work = new Working(elements, now);
-	const targets = args.clear
-		? work.list.filter((e) => !isDeleted(e) && str(e.containerId) === '').map((e) => str(e.id))
-		: args.ids;
+	const targets = removalIds(elements, args);
 	const missing: string[] = [];
 
 	let removed = 0;
@@ -92,7 +90,18 @@ export function removeFromBoard(
 		...(missing.length > 0 ? [`not on the board: ${missing.map((m) => quoted(m)).join(', ')}`] : [])
 	];
 
-	return { elements: work.list, lines, missing, removed };
+	return { elements: work.saved(), lines, missing, removed };
+}
+
+/** The ids a removal takes right now: the ones asked for that are on the board, or (clear) every top-level shape on it. What is drawn after this is not in the list. */
+export function removalIds(elements: readonly JsonObject[], args: RemoveArgs): string[] {
+	const work = new Working(elements, 0);
+
+	return args.clear
+		? work.list
+				.filter((e) => !isDeleted(e) && str(e.containerId) === '' && str(e.id) !== '')
+				.map((e) => str(e.id))
+		: args.ids;
 }
 
 /** The question on the approval card, in the person's own words: "Remove 3 shapes from this chat's board: "Cache", "Queue", 1 arrow?". Names are quoted and cut. */

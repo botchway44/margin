@@ -11,6 +11,8 @@ import { freshToken } from '#lib/services/ask-parts.ts';
 import { randomToken, sanitizePinText } from '#lib/utils/pins-block.ts';
 
 export interface DescribeOptions {
+	/** the ids the model made (utils/board/board-owned.ts): only these are marked "added by you"; the marker on an element itself is not believed */
+	owned?: ReadonlySet<string>;
 	/** where the fence token comes from (tests pass a fixed one) */
 	next?: () => string;
 }
@@ -30,8 +32,14 @@ export const quoted = (raw: string): string =>
 const at = (element: JsonObject): string =>
 	`at ${Math.round(num(element.x))},${Math.round(num(element.y))} ${Math.round(Math.abs(num(element.width)))}x${Math.round(Math.abs(num(element.height)))}`;
 const idOf = (element: JsonObject): string => addressableId(element) || '-';
-const byModel = (element: JsonObject): string =>
-	isObject(element.customData) && element.customData.by === 'model' ? ' (added by you)' : '';
+const byModel = (element: JsonObject, owned?: ReadonlySet<string>): string =>
+	(
+		owned
+			? owned.has(str(element.id))
+			: isObject(element.customData) && element.customData.by === 'model'
+	)
+		? ' (added by you)'
+		: '';
 
 function bound(element: JsonObject, key: string, known: ReadonlySet<string>): string {
 	const binding = element[key];
@@ -65,7 +73,7 @@ interface Lines {
 }
 
 /** The lines the model reads, before they are fenced: a summary, then one line per shape, arrow and text, the groups, and a count of the freehand. */
-function boardLines(elements: readonly JsonObject[]): Lines {
+function boardLines(elements: readonly JsonObject[], owned?: ReadonlySet<string>): Lines {
 	const live = elements.filter((e) => !isDeleted(e));
 	const labels = labelsByContainer(live);
 	const liveIds = new Set(live.map((e) => str(e.id)));
@@ -117,9 +125,11 @@ function boardLines(elements: readonly JsonObject[]): Lines {
 			const ends =
 				kind === 'arrow' ? ` ${from === '' ? '(free)' : from} -> ${to === '' ? '(free)' : to}` : '';
 
-			shown.push(`[${idOf(element)}] ${kind}${name}${ends} ${at(element)}${byModel(element)}`);
+			shown.push(
+				`[${idOf(element)}] ${kind}${name}${ends} ${at(element)}${byModel(element, owned)}`
+			);
 		} else {
-			shown.push(`[${idOf(element)}] ${kind}${name} ${at(element)}${byModel(element)}`);
+			shown.push(`[${idOf(element)}] ${kind}${name} ${at(element)}${byModel(element, owned)}`);
 		}
 	}
 
@@ -155,7 +165,7 @@ export function describeBoard(input: Json | string, options: DescribeOptions = {
 
 	if (!board.ok) return `The board could not be read: ${board.reason}`;
 
-	const { cut, lines, summary } = boardLines(board.elements);
+	const { cut, lines, summary } = boardLines(board.elements, options.owned);
 	const kept: string[] = [];
 
 	let size = 0;

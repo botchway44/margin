@@ -52,14 +52,20 @@ export function parseBoard(input: Json | string): BoardParse {
 
 	if (!Array.isArray(list)) return { ok: false, reason: 'The board file has no list of elements.' };
 
-	if (list.length > BOARD_LIMITS.MAX_ELEMENTS)
+	// deleted elements are only undo history: a board that is over the cap because of them is still opened, without them
+	const kept =
+		list.length > BOARD_LIMITS.MAX_ELEMENTS
+			? list.filter((e) => !(isObject(e) && isDeleted(e)))
+			: list;
+
+	if (kept.length > BOARD_LIMITS.MAX_ELEMENTS)
 		return { ok: false, reason: `The board has more than ${BOARD_LIMITS.MAX_ELEMENTS} elements.` };
 
 	const elements: JsonObject[] = [];
 
 	let dropped = 0;
 
-	for (const item of list) {
+	for (const item of kept) {
 		if (isObject(item) && str(item.type) !== '') elements.push(item);
 		else dropped++;
 	}

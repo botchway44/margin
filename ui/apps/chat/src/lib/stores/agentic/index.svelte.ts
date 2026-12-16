@@ -44,7 +44,12 @@ import {
 	MimeTypePrefix,
 	ToolCallType
 } from '#lib/enums/index.ts';
-import { executeBoardTool, noteBoardChat, removalQuestionFor } from '#lib/services/board-tools.service.ts';
+import { gateBoardCall } from '#lib/services/board-gate.ts';
+import {
+	type BoardGrant,
+	executeBoardTool,
+	noteBoardChat
+} from '#lib/services/board-tools.service.ts';
 import { appTabUrl, executeBrowserTool } from '#lib/services/browser.service.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { executeComputerTool } from '#lib/services/computer.service.ts';
@@ -656,6 +661,8 @@ class AgenticStore {
 		callbacks: AgenticFlowCallbacks;
 		context: ToolContext;
 		conversationId: string;
+		/** what the person agreed to on a board card (services/board-gate.ts) */
+		boardGrant?: BoardGrant;
 		effectiveModel: string;
 		/** the folders the person approved for this call in the outside card (the fence may write there, for this command only) */
 		once: string[];
@@ -692,9 +699,14 @@ class AgenticStore {
 					(jobId) => backgroundTasksStore.attach(conversationId, toolCall.id, jobId)
 				);
 
-
 				// the output may be a stranger's file (a download), whether or not the command failed: fenced as data (utils/download-fence.ts)
-				return await fenceToolResult(toolName, args, await this.cwdFor(conversationId), shell, (path) => downloadHosts(conversationId, path, signal));
+				return await fenceToolResult(
+					toolName,
+					args,
+					await this.cwdFor(conversationId),
+					shell,
+					(path) => downloadHosts(conversationId, path, signal)
+				);
 			} finally {
 				backgroundTasksStore.forget(toolCall.id);
 			}
@@ -706,7 +718,9 @@ class AgenticStore {
 			const read = await ToolsService.executeTool(toolName, args, signal, cwd, conversationId);
 
 			// a read of a downloaded file, and shell output that may hold one, is a stranger's text: it comes back fenced as data (utils/download-fence.ts, C-359)
-			return fenceToolResult(toolName, args, cwd, read, (path) => downloadHosts(conversationId, path, signal));
+			return fenceToolResult(toolName, args, cwd, read, (path) =>
+				downloadHosts(conversationId, path, signal)
+			);
 		}
 
 		if (toolSource === ToolSource.BROWSER) {
@@ -749,7 +763,10 @@ class AgenticStore {
 			}
 
 			if (isBoardTool(toolName)) {
-				return executeBoardTool(toolName, toolCall.function.arguments, conversationId);
+				return executeBoardTool(toolName, toolCall.function.arguments, conversationId, {
+					grant: params.boardGrant,
+					signal
+				});
 			}
 
 			if ((NOTEBOOK_TOOLS as readonly string[]).includes(toolName)) {
@@ -1115,7 +1132,11 @@ class AgenticStore {
 		}
 
 		const signedIn = isBrowserTool
-			? signedInUse(toolName, signedInArgs, await appTabUrl(signedInArgs?.tab, context.signal, conversationId))
+			? signedInUse(
+					toolName,
+					signedInArgs,
+					await appTabUrl(signedInArgs?.tab, context.signal, conversationId)
+				)
 			: null;
 		const signedInCall: SignedInDecision | null = signedIn
 			? this.signedInRejected.has(conversationId)
@@ -1132,7 +1153,7 @@ class AgenticStore {
 						this.chatGrantsFor(conversationId)
 					)
 			: null;
-		const connectorCall: CallDecision | null = connectorTarget
+		const ownCall: CallDecision | null = connectorTarget
 			? decideCall(
 					await connectorPermissions.check(
 						connectorTarget.source,
@@ -1144,6 +1165,18 @@ class AgenticStore {
 					await connectorsStore.approvesInResult(connectorTarget.source, connectorTarget.tool)
 				)
 			: signedInCall;
+		// the whiteboard's calls may ask more than their own level says (an edit of the person's own shapes, a removal as it is when the card is shown): services/board-gate.ts
+		const boardGate =
+			isBoardTool(toolName) && ownCall
+				? await gateBoardCall(
+						toolName,
+						toolCall.function.arguments,
+						conversationId,
+						ownCall,
+						context.signal
+					)
+				: null;
+		const connectorCall: CallDecision | null = boardGate?.call ?? ownCall;
 
 		if (connectorCall?.action === 'refuse') {
 			logEvent(signedIn ? 'tool.signed_in_refused' : 'tool.connector_blocked', conversationId, {
@@ -1204,8 +1237,8 @@ class AgenticStore {
 			if (outside)
 				logEvent('tool.outside_auto', conversationId, { paths: outside.paths, tool: toolName });
 		} else {
-			// board_remove asks in the person's own words: what would go from the board, by name
-			const question = connectorCall?.action === 'ask' && toolName === 'board_remove' ? ((await removalQuestionFor(conversationId, toolCall.function.arguments)) ?? undefined) : undefined;
+			// a board card says what would change on the board, by name (services/board-gate.ts)
+			const question = connectorCall?.action === 'ask' ? boardGate?.question : undefined;
 			// the person deciding is not the tool being slow: the call's time limit waits
 			const resumeClock = context.pauseTimeout();
 
@@ -1349,6 +1382,7 @@ class AgenticStore {
 					? { content: 'Tool execution was denied by the user.', isError: true }
 					: await this.dispatchTool({
 							approvedHost: signedIn ? signedIn.host : undefined,
+							boardGrant: boardGate?.grant,
 							callbacks,
 							context,
 							conversationId,

@@ -9,12 +9,18 @@ export class Working {
 	readonly now: number;
 	readonly used: Set<string>;
 
+	/** the board holds as many drawn things as it may (deleted elements do not count: Excalidraw keeps them only for undo) */
 	get full(): boolean {
-		return this.list.length >= BOARD_LIMITS.MAX_ELEMENTS;
+		return this.liveCount >= BOARD_LIMITS.MAX_ELEMENTS;
 	}
 
 	get liveCount(): number {
 		return this.list.filter((e) => !isDeleted(e)).length;
+	}
+
+	/** how many more elements can be added */
+	get room(): number {
+		return BOARD_LIMITS.MAX_ELEMENTS - this.liveCount;
 	}
 
 	add(element: JsonObject): void {
@@ -80,6 +86,13 @@ export class Working {
 		this.list[index] = changed;
 
 		return changed;
+	}
+
+	/** The list to save: when it is over the cap only because of deleted elements, those go (the person loses undo of old deletions, never a drawn thing). */
+	saved(): JsonObject[] {
+		return this.list.length > BOARD_LIMITS.MAX_ELEMENTS
+			? this.list.filter((e) => !isDeleted(e))
+			: this.list;
 	}
 }
 

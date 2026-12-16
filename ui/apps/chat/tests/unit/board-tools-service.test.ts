@@ -97,7 +97,12 @@ describe('board tools on a board that is open (through the drawing)', () => {
 			replaceElements: (text) => replaced.push(text)
 		});
 
-		const out = await call('board_edit', { operations: [{ id: 's1', op: 'move', x: 5, y: 6 }] });
+		const out = await executeBoardTool(
+			'board_edit',
+			JSON.stringify({ operations: [{ id: 's1', op: 'move', x: 5, y: 6 }] }),
+			'c1',
+			{ grant: { editIds: ['s1', 's1t', 'ar1'] } } // s1 (its label and arrow move with it) is the person's: it moves only with a grant from an approval card
+		);
 
 		expect(out.isError).toBe(false);
 		expect(replaced).toHaveLength(1);
@@ -143,9 +148,16 @@ describe('the approval question and the chat having a board', () => {
 
 describe('the Get feedback card', () => {
 	it('says how much is drawn and where to read it', () => {
+		const blocked = feedbackItem('[]', 'y', true);
+
+		expect(blocked.comment).toContain('blocked');
+		expect(blocked.comment).toContain('unblock');
+
 		const item = feedbackItem(JSON.stringify(JSON.parse(flowchart).elements), 'x');
 
-		expect(item.quote).toMatch(/^Board: \d+ .*board_read/);
+		expect(item.quote).toMatch(/^Board: \d+ /);
+		expect(item.quote).not.toContain('board_read'); // an instruction never sits inside the untrusted card
+		expect(item.comment).toContain('board_read');
 		expect(item.kind).toBe('file');
 		expect(item.source.title).toBe('Board');
 	});
