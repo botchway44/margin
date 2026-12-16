@@ -90,16 +90,13 @@ describe('board permissions in the page', () => {
 		expect(effectiveSetting(s, 'mcp-a', 'make', 'changes')).toBe('ask');
 	});
 
-	it("a tool's own level and the read group are kept apart", () => {
-		const s = stored({
-			board: { defaults: 'added', groups: { reads: 'blocked' }, known: {}, tools: {} }
-		});
+	it('blocking the read group blocks only reading; blocking the changes group blocks edit and remove', () => {
+		const reads = stored({ board: { defaults: 'added', groups: { reads: 'blocked' }, known: {}, tools: {} } });
+		const changes = stored({ board: { defaults: 'added', groups: { changes: 'blocked' }, known: {}, tools: {} } });
+		const three = (s: ReturnType<typeof stored>) => [level(s, 'board_read'), level(s, 'board_edit'), level(s, 'board_remove')];
 
-		expect([level(s, 'board_read'), level(s, 'board_edit'), level(s, 'board_remove')]).toEqual([
-			'blocked',
-			'blocked',
-			'ask'
-		]);
+		expect(three(reads)).toEqual(['blocked', 'allow', 'ask']);
+		expect(three(changes)).toEqual(['allow', 'blocked', 'blocked']);
 	});
 
 	it('a damaged file blocks all three', () => {

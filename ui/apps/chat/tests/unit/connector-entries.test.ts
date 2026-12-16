@@ -23,16 +23,18 @@ const health = (id: string, status: ConnectorHealth['status']): ConnectorHealth 
 describe('connector entries', () => {
 	const client = { clientIdTail: 'abc', configured: true, projectId: 'p' };
 
-	it('lists SERVICES: one Google row for all its accounts, then one row per MCP server', () => {
+	it('lists SERVICES: one Google row for all its accounts, the built-in Whiteboard, then one row per MCP server', () => {
 		const entries = buildEntries({ accounts: [account('a@x.com'), account('b@x.com', { scopes: ['gmail', 'drive'] })], client, servers: [server('notes', { displayName: 'Notes server' })] });
 
 		expect(entries.map((e) => [e.id, e.kind, e.title])).toEqual([
 			['google', 'google', 'Google'],
+			['board', 'board', 'Whiteboard'],
 			['mcp:notes', 'mcp', 'Notes server']
 		]);
 		expect(entries[0].line).toBe('Gmail, Calendar, Drive · 2 accounts');
 		expect(entries[0].accounts.map((a) => a.email)).toEqual(['a@x.com', 'b@x.com']);
-		expect(entries[1].line).toBe('MCP server · notes.example.com');
+		expect(entries[1].line).toBe("Read, add to and clear a chat's whiteboard · 3 tools");
+		expect(entries[2].line).toBe('MCP server · notes.example.com');
 	});
 
 	it('says "1 account" for one and names the permissions it really has', () => {
@@ -42,20 +44,23 @@ describe('connector entries', () => {
 	it('always lists Google, even with no account and no client file, so the page is never empty', () => {
 		const none = buildEntries({ accounts: [], client: { clientIdTail: '', configured: false, projectId: '' }, servers: [] });
 
-		expect(none.map((e) => [e.id, e.kind, e.accounts.length])).toEqual([['google', 'google', 0]]);
+		expect(none.map((e) => [e.id, e.kind, e.accounts.length])).toEqual([
+			['google', 'google', 0],
+			['board', 'board', 0]
+		]);
 		expect(none[0].line).toBe('Gmail, Calendar · needs a client file first');
 		expect(buildEntries({ accounts: [], client, servers: [] })[0].line).toBe('Gmail, Calendar · no account yet');
-		expect(buildEntries({ accounts: [], client: null, servers: [] })).toHaveLength(1);
+		expect(buildEntries({ accounts: [], client: null, servers: [] })).toHaveLength(2);
 	});
 
 	it('names an MCP server by display name, then name, then host', () => {
-		const [, a, b, c] = buildEntries({ accounts: [], client: null, servers: [server('a', { displayName: 'Mine', name: 'theirs' }), server('b', { name: 'theirs' }), { enabled: true, id: 'c', url: 'https://c.example.com/x' }] });
+		const [, , a, b, c] = buildEntries({ accounts: [], client: null, servers: [server('a', { displayName: 'Mine', name: 'theirs' }), server('b', { name: 'theirs' }), { enabled: true, id: 'c', url: 'https://c.example.com/x' }] });
 
 		expect([a.title, b.title, c.title]).toEqual(['Mine', 'theirs', 'c.example.com']);
 	});
 
 	it('never lists a browser sign-in, whatever the servers say', () => {
-		expect(buildEntries({ accounts: [], client: null, servers: [server('x')] }).every((e) => e.kind === 'google' || e.kind === 'mcp')).toBe(true);
+		expect(buildEntries({ accounts: [], client: null, servers: [server('x')] }).every((e) => e.kind === 'google' || e.kind === 'board' || e.kind === 'mcp')).toBe(true);
 	});
 
 	it('makes a link that survives a server id with a colon', () => {
@@ -84,7 +89,7 @@ describe('the health of a service', () => {
 
 	it('is unknown until an account has been checked, and a server uses its own', () => {
 		expect(entryHealth(two[0], [])).toBeUndefined();
-		expect(entryHealth(two[1], [health('mcp:notes', 'failed')])?.status).toBe('failed');
+		expect(entryHealth(two[2], [health('mcp:notes', 'failed')])?.status).toBe('failed');
 	});
 
 	it('reads one account by its address', () => {
@@ -94,7 +99,34 @@ describe('the health of a service', () => {
 
 	it('gives the info column only real facts', () => {
 		expect(infoLines(two[0]).map((l) => l.label)).toEqual(['Developer', 'Category']);
-		expect(infoLines(two[1])).toEqual([{ label: 'Address', text: 'notes.example.com' }, { label: 'Category', text: 'Tool server you added' }]);
+		expect(infoLines(two[2])).toEqual([{ label: 'Address', text: 'notes.example.com' }, { label: 'Category', text: 'Tool server you added' }]);
+	});
+});
+
+describe('the Whiteboard row', () => {
+	const [, board] = buildEntries({ accounts: [], client: null, servers: [] });
+
+	it('is always connected (it is part of the app), is not a Google or MCP row, and has its own words', () => {
+		expect(entryHealth(board, [])?.status).toBe('connected');
+		expect(actionFor(board.kind, 'connected')).toBeNull();
+		expect(board.sourceId).toBe('board');
+		expect(safetyLines({ hasSecret: false, host: board.host, kind: board.kind, privateData: true }).map((l) => l.text)).toEqual([
+			'This Mac only',
+			'Private: what it brings back is not kept in your notebook or saved chats.',
+			'No sign-in. It only touches the whiteboard of the chat it is used in.'
+		]);
+		expect(infoLines(board)).toEqual([
+			{ label: 'Developer', text: 'Margin (built into this app)' },
+			{ label: 'Category', text: 'Whiteboard' }
+		]);
+	});
+
+	it('shows under All and is found by name, but not under the Google or MCP filters', () => {
+		const all = buildEntries({ accounts: [], client: null, servers: [server('notes')] });
+
+		expect(filterEntries(all, 'whiteboard', 'all').map((e) => e.id)).toEqual(['board']);
+		expect(filterEntries(all, '', 'google').map((e) => e.id)).toEqual(['google']);
+		expect(filterEntries(all, '', 'mcp').map((e) => e.id)).toEqual(['mcp:notes']);
 	});
 });
 
@@ -113,7 +145,7 @@ describe('filter and groups', () => {
 		const g = groupEntries(entries, h);
 
 		expect(g.attention.map((e) => e.id)).toEqual(['google']);
-		expect(g.rest.map((e) => e.id)).toEqual(['mcp:notes', 'mcp:files']);
+		expect(g.rest.map((e) => e.id)).toEqual(['board', 'mcp:notes', 'mcp:files']);
 		expect(groupEntries(entries, []).attention).toEqual([]);
 		expect(groupEntries(buildEntries({ accounts: [], client: null, servers: [] }), []).attention).toEqual([]); // Not connected is not "needs attention"
 		expect(groupEntries(entries, [health('mcp:notes', 'stopped'), health('mcp:files', 'stopped')]).attention).toEqual([]);

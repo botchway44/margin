@@ -69,6 +69,7 @@ class Entry:
     tools: dict[str, str] = field(default_factory=dict)
     known: dict[str, str] = field(default_factory=dict)
     levels: dict[str, str] = field(default_factory=dict)  # the level of each tool that has one of its own (`own`): kept apart from `tools`, so an older file's entry for the same tool never counts
+    default_allow: frozenset[str] = field(default=frozenset(), compare=False)  # tools that start at Always allow although they change things (never stored: the connector declares them, see `declare`)
     own: frozenset[str] = field(default=frozenset(), compare=False)  # tools with their OWN level (never stored: the connector declares them, see `declare`)
     no_allow: frozenset[str] = field(default=frozenset(), compare=False)  # tools whose level can be Blocked or Needs approval only (never stored: declared too)
     everything: bool = False  # the one switch "Always allow everything" (only a connector that declares it, the signed-in browser): every level that is not Blocked runs without asking
@@ -132,10 +133,11 @@ class ConnectorPermissions:
         self._strict: set[str] = set()  # sources whose default is "everything asks", even with no entry yet (a connector declares it)
         self._no_allow: dict[str, frozenset[str]] = {}  # tools that may never be Always allow (a change that is approved in the desktop approval window each time)
         self._own: dict[str, frozenset[str]] = {}  # tools a connector gives a level of their own (the signed-in browser's "run code"): Needs approval unless chosen, and Blocked when the group is
+        self._allowed: dict[str, frozenset[str]] = {}  # tools of a source that start at Always allow in their group (the board's board_edit); a saved group or tool setting still beats it
         self._everything: set[str] = set()  # sources that offer the one "Always allow everything" switch
         self._reads: dict[str, frozenset[str]] = {}  # tools a connector declares as `reads` for PERMISSIONS ONLY (its tool labels, and so every signature, are untouched)
 
-    def declare(self, source_id: str, reads: Collection[str] = (), strict: bool = False, own: Collection[str] = (), no_allow: Collection[str] = (), everything: bool = False) -> None:
+    def declare(self, source_id: str, reads: Collection[str] = (), strict: bool = False, own: Collection[str] = (), no_allow: Collection[str] = (), everything: bool = False, allow: Collection[str] = ()) -> None:
         """What a connector says about itself, set once when the store starts: which of its tools count as `reads` here, whether it starts strict,
         and which tools have a level of their own (`effective`): they ask until the person chooses, and are Blocked when their group is."""
         if reads:
@@ -144,6 +146,8 @@ class ConnectorPermissions:
             self._own[source_id] = frozenset(own)
         if no_allow:
             self._no_allow[source_id] = frozenset(no_allow)
+        if allow:
+            self._allowed[source_id] = frozenset(allow)
         if strict:
             self._strict.add(source_id)
         if everything:
@@ -159,7 +163,8 @@ class ConnectorPermissions:
         own = self._own.get(source_id, frozenset())
         no_allow = self._no_allow.get(source_id, frozenset())
         can = source_id in self._everything
-        return replace(entry, own=own, no_allow=no_allow, can_everything=can, everything=entry.everything and can) if own or no_allow or can or entry.everything else entry
+        allowed = self._allowed.get(source_id, frozenset())
+        return replace(entry, own=own, no_allow=no_allow, default_allow=allowed, can_everything=can, everything=entry.everything and can) if own or no_allow or allowed or can or entry.everything else entry
 
     def _stored_entry(self, entries: dict[str, Entry], source_id: str) -> Entry:
         """The entry in force for a source. A strict source ALWAYS uses the strict default, whatever an older file stored (main wrote
@@ -371,7 +376,7 @@ def effective(entry: Entry, tool: str, read_label: str) -> str:
             return ALLOW  # the switch: Blocked (above) still wins, a tool that must always ask (below) still asks
         return ASK if level == ALLOW and tool in entry.no_allow else level  # a hand-edited file never loosens a tool that always asks
     own = entry.tools.get(tool)
-    found = own if own is not None else entry.groups.get(group) or default_setting(group, entry.defaults)
+    found = own if own is not None else entry.groups.get(group) or (ALLOW if tool in entry.default_allow else default_setting(group, entry.defaults))
     return ALLOW if entry.everything and found != BLOCKED and tool not in entry.no_allow else found
 
 

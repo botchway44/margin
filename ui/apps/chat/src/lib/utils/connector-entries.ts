@@ -15,7 +15,7 @@ export interface ConnectorHealth {
 	message: string;
 }
 
-export type ConnectorKind = 'google' | 'mcp';
+export type ConnectorKind = 'board' | 'google' | 'mcp';
 
 /** A connector is a SERVICE (Google, an MCP server). Google's accounts belong to the one Google service and are listed on its own page. */
 export interface ConnectorEntry {
@@ -48,6 +48,7 @@ export interface McpServerLike {
 export const googleId = (email: string): string => `google:${email}`;
 export const mcpId = (serverId: string): string => `mcp:${serverId}`;
 export const GOOGLE_ID = 'google';
+export const BOARD_ID = 'board';
 
 /** The last part of a connector's own address. The id holds @ and :, so it is encoded. */
 export const connectorSlug = (id: string): string => encodeURIComponent(id);
@@ -93,6 +94,9 @@ export function buildEntries({ accounts, client, servers }: EntryInput): Connect
 		}
 	];
 
+	// the chat whiteboard's tools: built in, nothing to connect, its levels are set on its own page like any other
+	out.push({ accounts: [], category: 'Built in', enabled: true, host: 'This Mac only', id: BOARD_ID, kind: 'board', line: 'Read, add to and clear a chat\'s whiteboard · 3 tools', sourceId: 'board', title: 'Whiteboard' });
+
 	for (const s of servers) {
 		out.push({ accounts: [], category: 'Tool server you added', enabled: s.enabled, host: hostOf(s.url), id: mcpId(s.id), kind: 'mcp', line: `MCP server · ${hostOf(s.url)}`, serverId: s.id, sourceId: `mcp-${s.id}`, title: serverTitle(s) });
 	}
@@ -119,6 +123,9 @@ const WORST_FIRST: readonly HealthStatus[] = ['failed', 'not_responding', 'sign_
  */
 export function entryHealth(entry: ConnectorEntry, health: ConnectorHealth[]): ConnectorHealth | undefined {
 	if (entry.kind === 'mcp') return health.find((h) => h.id === entry.id);
+
+	// the whiteboard is part of the app: there is nothing to sign in to or to reach
+	if (entry.kind === 'board') return { checkedAt: 0, id: entry.id, message: '', status: 'connected' };
 
 	if (entry.accounts.length === 0) return { checkedAt: 0, id: entry.id, message: '', status: 'not_connected' };
 
@@ -216,13 +223,19 @@ export function safetyLines(input: { kind: ConnectorKind; host: string; privateD
 		},
 		{
 			label: 'Sign-in',
-			text: input.kind === 'mcp' ? (input.hasSecret ? 'A key or token, saved in a file on this Mac.' : 'No sign-in.') : 'Sign in with Google. It reads. It can change cells of a Google Sheet only if you tick Sheets: edit, and only after you approve each change. It cannot send mail or delete anything.'
+			text: input.kind === 'board' ? 'No sign-in. It only touches the whiteboard of the chat it is used in.' : input.kind === 'mcp' ? (input.hasSecret ? 'A key or token, saved in a file on this Mac.' : 'No sign-in.') : 'Sign in with Google. It reads. It can change cells of a Google Sheet only if you tick Sheets: edit, and only after you approve each change. It cannot send mail or delete anything.'
 		}
 	];
 }
 
 /** The right-hand info column of a service's page: only facts the app really has (who made it and where it comes from). */
 export function infoLines(entry: Pick<ConnectorEntry, 'kind' | 'category' | 'host'>): SafetyLine[] {
+	if (entry.kind === 'board')
+		return [
+			{ label: 'Developer', text: 'Margin (built into this app)' },
+			{ label: 'Category', text: 'Whiteboard' }
+		];
+
 	return entry.kind === 'google'
 		? [
 				{ label: 'Developer', text: 'Margin (built into this app)' },

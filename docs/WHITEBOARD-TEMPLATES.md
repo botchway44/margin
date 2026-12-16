@@ -39,4 +39,4 @@ A template that is too big, is not text, has no title, or has a layout that does
 
 ## What the assistant can do on the board
 
-Three tools, with their own levels under Connectors, Board: `board_read` (Always allow), `board_edit` (Always allow) and `board_remove` (Needs approval). See [SECURITY](SECURITY.md).
+Three tools, with their own levels under Connectors, Whiteboard: `board_read` (Always allow), `board_edit` (Always allow) and `board_remove` (Needs approval). See [SECURITY](SECURITY.md).

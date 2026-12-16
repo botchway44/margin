@@ -8,13 +8,13 @@
 	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
 	import { Switch } from '@ggml-org/llama-ui/ui/switch';
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
-	import { grantOf, setAccount, setConnector, switchedOffIds, type ConnectorInfo, type Grant } from '#lib/utils/connectors.ts';
+	import { type ConnectorInfo, type Grant,grantOf, jobCanUse, setAccount, setConnector, switchedOffIds } from '#lib/utils/connectors.ts';
 
 	let {
 		access = $bindable(),
 		connectors,
-		loaded,
 		error,
+		loaded,
 		onretry
 	}: { access: Grant[]; connectors: ConnectorInfo[]; loaded: boolean; error: string; onretry: () => void } = $props();
 
@@ -45,7 +45,7 @@
 			<button class="min-h-11 text-body-sm underline underline-offset-2 md:min-h-0" data-testid="access-retry" onclick={onretry} type="button">Try again</button>
 		</div>
 	{:else}
-		{#each connectors as connector (connector.id)}
+		{#each connectors.filter(jobCanUse) as connector (connector.id)}
 			{@const blocked = switchedBy(connector)}
 
 			<section class="flex flex-col gap-2 border-b border-border/40 py-4 first:pt-0 last:border-b-0" data-connector={connector.id} data-testid="access-connector">

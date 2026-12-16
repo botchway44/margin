@@ -20,7 +20,7 @@ def make(tmp_path):
     perms = ConnectorPermissions(tmp_path / "connector-permissions.json")
     registry = default_registry()
     for connector in registry.all():  # what server.py does once at start
-        perms.declare(connector.id, connector.permission_reads, connector.strict_default, connector.permission_own, connector.permission_no_allow, connector.permission_everything)
+        perms.declare(connector.id, connector.permission_reads, connector.strict_default, connector.permission_own, connector.permission_no_allow, connector.permission_everything, connector.permission_allow)
     board = registry.get(SRC)
     assert board is not None
     labels = {name: board.read_label(name) for name in TOOLS}
@@ -50,7 +50,7 @@ def test_each_tool_has_a_level_of_its_own_that_is_saved(tmp_path):
     assert levels(perms, labels) == {"board_read": ALLOW, "board_edit": ASK, "board_remove": ALLOW}
     again = ConnectorPermissions(tmp_path / "connector-permissions.json")  # a new start reads the same file
     for connector in default_registry().all():
-        again.declare(connector.id, connector.permission_reads, connector.strict_default, connector.permission_own, connector.permission_no_allow, connector.permission_everything)
+        again.declare(connector.id, connector.permission_reads, connector.strict_default, connector.permission_own, connector.permission_no_allow, connector.permission_everything, connector.permission_allow)
     assert levels(again, labels) == {"board_read": ALLOW, "board_edit": ASK, "board_remove": ALLOW}
 
 
@@ -73,10 +73,16 @@ def test_the_switch_makes_what_is_not_blocked_run_without_asking(tmp_path):
     assert levels(perms, labels) == {"board_read": ALLOW, "board_edit": ASK, "board_remove": ASK}
 
 
-def test_blocking_the_read_group_blocks_read_and_edit_but_not_remove(tmp_path):
+def test_blocking_the_read_group_blocks_only_reading(tmp_path):
     perms, _, labels = make(tmp_path)
     perms.update(SRC, labels, groups={"reads": BLOCKED})
-    assert levels(perms, labels) == {"board_read": BLOCKED, "board_edit": BLOCKED, "board_remove": ASK}
+    assert levels(perms, labels) == {"board_read": BLOCKED, "board_edit": ALLOW, "board_remove": ASK}
+
+
+def test_blocking_the_changes_group_blocks_edit_and_remove_but_not_reading(tmp_path):
+    perms, _, labels = make(tmp_path)
+    perms.update(SRC, labels, groups={"changes": BLOCKED})
+    assert levels(perms, labels) == {"board_read": ALLOW, "board_edit": BLOCKED, "board_remove": BLOCKED}
 
 
 def test_a_damaged_file_blocks_every_board_tool(tmp_path):
@@ -99,3 +105,46 @@ def test_an_unknown_tool_name_is_refused(tmp_path):
     perms, _, labels = make(tmp_path)
     with pytest.raises(PermissionsError):
         perms.update(SRC, labels, tools={"board_delete_everything": ALLOW})
+
+
+# ---- what the person sees: Connectors page and the jobs Access tab ----
+
+def test_the_connectors_page_shows_a_clear_name_a_plain_description_and_the_three_tools(tmp_path):
+    import json
+    import threading
+    import urllib.request
+
+    from test_connector_permissions import UI_HEADERS, UI_ORIGIN
+
+    from chatstore.db import Store
+    from chatstore.server import make_server
+    from chatstore.toolsources import BuiltInSources, ToolCatalog
+
+    perms = ConnectorPermissions(tmp_path / "connector-permissions.json")
+    registry = default_registry()
+    for connector in registry.all():
+        perms.declare(connector.id, connector.permission_reads, connector.strict_default, connector.permission_own, connector.permission_no_allow, connector.permission_everything, connector.permission_allow)
+
+    class Sched:
+        catalog = ToolCatalog([BuiltInSources(registry)], permissions=perms)
+
+    server = make_server(Store(str(tmp_path / "c.db")), 0, {UI_ORIGIN}, scheduler=Sched(), permissions=perms)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    try:
+        def get(path):
+            with urllib.request.urlopen(urllib.request.Request(base + path, headers=UI_HEADERS), timeout=10) as r:
+                return json.loads(r.read())
+
+        page = get("/api/connectors/board/permissions")
+        assert page["label"] == "Whiteboard" and page["canEverything"] is True and page["everything"] is False
+        assert sorted((t["name"], t["setting"], t["group"]) for t in page["tools"]) == [("board_edit", "allow", "changes"), ("board_read", "allow", "reads"), ("board_remove", "ask", "changes")]
+        assert all(t["description"] and not t["noAllow"] for t in page["tools"])  # each can be Blocked, Needs approval or Always allow
+        assert page["groups"]["reads"]["count"] == 1 and page["groups"]["changes"]["count"] == 2
+
+        listed = next(c for c in registry.describe() if c["id"] == "board")  # what the jobs Access tab reads (GET /api/connectors)
+        assert listed["label"] == "Whiteboard" and listed["description"].startswith("Lets the assistant read what you draw") and "asks you first" in listed["description"]
+        assert sorted(listed["chatOnly"]) == sorted(TOOLS)
+    finally:
+        server.shutdown()
+        server.server_close()
