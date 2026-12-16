@@ -15,13 +15,25 @@ import { tick } from 'svelte';
 const LATE_MS = 2000;
 /** the chats whose Board tab this assistant run already selected: once per run, so a model that keeps calling board_show cannot keep pulling the person off another tab */
 const shownThisRun = new WeakMap<AbortSignal, Set<string>>();
-export const NOT_SWITCHED = 'The board is open; I did not switch your view.';
+export const NOT_SWITCHED =
+	'I already showed the board once this turn; I did not switch your view.';
+
+/** only a board that really opened counts as shown: a failed or stopped first call must not stop the next one from trying */
+function noteShown(run: AbortSignal | undefined, chat: string): void {
+	if (!run) return;
+
+	const seen = shownThisRun.get(run) ?? new Set<string>();
+
+	seen.add(chat);
+	shownThisRun.set(run, seen);
+}
 const ok = (content: string): ToolExecutionResult => ({ content, isError: false });
 const fail = (content: string): ToolExecutionResult => ({ content, isError: true });
 
 export async function showBoard(
 	chat: string | null,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	run?: AbortSignal
 ): Promise<ToolExecutionResult> {
 	if (!chat) return fail('There is no chat yet, so there is no board to open.');
 
@@ -36,20 +48,18 @@ export async function showBoard(
 		);
 
 	const already = liveBoard(chat) !== undefined;
-	const seen = signal ? (shownThisRun.get(signal) ?? new Set<string>()) : undefined;
 
-	// a second call in the same run only reports: the person's own tab choice stays (the board tools still work on the live board, or on the saved file)
-	if (signal && seen?.has(chat)) return ok(NOT_SWITCHED);
-
-	if (signal && seen) {
-		seen.add(chat);
-		shownThisRun.set(signal, seen);
-	}
+	// a call after one that already showed the board in this run only reports: the person's own tab choice stays (the board tools still work)
+	if (run && shownThisRun.get(run)?.has(chat)) return ok(NOT_SWITCHED);
 
 	sidePanel.openBoard();
 	markBoard(chat);
 
-	if (already) return ok('The board is already open.');
+	if (already) {
+		noteShown(run, chat);
+
+		return ok('The board is already open.');
+	}
 
 	try {
 		await tick();
@@ -70,9 +80,13 @@ export async function showBoard(
 		throw error;
 	}
 
-	return liveBoard(chat)
-		? ok('Board opened.')
-		: fail(
-				'The board tab was opened but the board did not finish opening. board_read and board_edit use the saved board meanwhile.'
-			);
+	if (liveBoard(chat)) {
+		noteShown(run, chat);
+
+		return ok('Board opened.');
+	}
+
+	return fail(
+		'The board tab was opened but the board did not finish opening. board_read and board_edit use the saved board meanwhile.'
+	);
 }

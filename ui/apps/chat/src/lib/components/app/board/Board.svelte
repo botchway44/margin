@@ -17,7 +17,7 @@
 	import { createAutosave } from '#lib/utils/board/autosave.ts';
 	import { feedbackItem } from '#lib/utils/board/board-feedback.ts';
 	import { setLiveBoard } from '#lib/utils/board/board-live.ts';
-	import { hydrateOwned, pruneOwnedText, stampOwned } from '#lib/utils/board/board-owned.ts';
+	import { hydrateOwned, pruneOwnedIds, stampOwned } from '#lib/utils/board/board-owned.ts';
 	import { runExclusive } from '#lib/utils/board/board-queue.ts';
 	import { generationOf, rememberRetry, settle } from '#lib/utils/board/board-saves.ts';
 	import { withTimeout } from '#lib/utils/board/with-timeout.ts';
@@ -153,12 +153,12 @@
 
 				mount = board.mountBoard(host, {
 					dark: dark(),
-					onChange: (count) => {
+					onChange: (count, drawnIds) => {
 						shapes = count;
 						autosave.touch();
 
 						// a shape deleted on the board is no longer the model's, so an id that comes back (an imported drawing) is the person's
-						if (mount) pruneOwnedText(owner, mount.elementsText());
+						pruneOwnedIds(owner, drawnIds);
 					},
 					onEscape: toStrip,
 					onExport: (kind) => void save(kind),

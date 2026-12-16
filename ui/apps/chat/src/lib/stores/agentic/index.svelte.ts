@@ -663,6 +663,8 @@ class AgenticStore {
 		conversationId: string;
 		/** what the person agreed to on a board card (services/board-gate.ts) */
 		boardGrant?: BoardGrant;
+		/** the signal of the whole assistant run (the harness gives every tool call its own signal, so a per-call one cannot say "this run") */
+		runSignal?: AbortSignal;
 		effectiveModel: string;
 		/** the folders the person approved for this call in the outside card (the fence may write there, for this command only) */
 		once: string[];
@@ -765,6 +767,7 @@ class AgenticStore {
 			if (isBoardTool(toolName)) {
 				return executeBoardTool(toolName, toolCall.function.arguments, conversationId, {
 					grant: params.boardGrant,
+					run: params.runSignal,
 					signal
 				});
 			}
@@ -842,7 +845,14 @@ class AgenticStore {
 		const harnessTools: Tool[] = tools.map((definition) => ({
 			definition,
 			execute: (toolCall, context) =>
-				this.executeTool({ callbacks, context, conversationId, effectiveModel, toolCall })
+				this.executeTool({
+					callbacks,
+					context,
+					conversationId,
+					effectiveModel,
+					runSignal: signal,
+					toolCall
+				})
 		}));
 		// result messages of streaming tools, created while the tool runs, by tool call id
 		const streamedResults = new SvelteMap<string, { content: string; messageId: string }>();
@@ -1044,6 +1054,7 @@ class AgenticStore {
 		context: ToolContext;
 		conversationId: string;
 		effectiveModel: string;
+		runSignal?: AbortSignal;
 		toolCall: ToolCall;
 	}): Promise<ToolResult> {
 		const { callbacks, context, conversationId, effectiveModel, toolCall } = params;
@@ -1388,6 +1399,7 @@ class AgenticStore {
 							conversationId,
 							effectiveModel,
 							once: shellOnce,
+							runSignal: params.runSignal,
 							toolCall
 						});
 		} catch (error) {

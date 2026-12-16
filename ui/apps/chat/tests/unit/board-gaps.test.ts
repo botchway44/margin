@@ -2,31 +2,42 @@
 import flowchart from '../../../../../templates/board/flowchart/start.excalidraw?raw';
 import { executeBoardTool } from '#lib/services/board-tools.service.ts';
 import { setLiveBoard } from '#lib/utils/board/board-live.ts';
-import { ownedBy, pruneOwnedText } from '#lib/utils/board/board-owned.ts';
+import { adoptOwned, ownedBy, pruneOwned } from '#lib/utils/board/board-owned.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const store = vi.hoisted(() => ({
 	text: null as string | null,
-	/** 'ok' stores; 'late' stores and then reports a timeout; 'lost' reports a timeout and stores nothing */
-	write: 'ok' as 'late' | 'lost' | 'ok'
+	/** 'ok' stores; 'late' stores and then reports a timeout; 'lost' reports a timeout and stores nothing; 'slow' reports a timeout now and stores 5 s later */
+	write: 'ok' as 'late' | 'lost' | 'ok' | 'slow',
+	/** the read that throws (1 = the first read), or 0 for none */
+	failRead: 0,
+	reads: 0
 }));
 
 vi.mock('#lib/services/board.service.ts', () => ({
-	readBoard: async () => ({ setAside: false, text: store.text }),
+	readBoard: async () => {
+		store.reads++;
+
+		if (store.reads === store.failRead) throw new Error('the store does not answer');
+
+		return { setAside: false, text: store.text };
+	},
 	writeBoard: async (_chat: string, text: string) => {
-		if (store.write !== 'lost') store.text = text;
+		if (store.write === 'slow') setTimeout(() => (store.text = text), 5000);
+		else if (store.write !== 'lost') store.text = text;
 
 		if (store.write !== 'ok') throw new DOMException('timed out', 'TimeoutError');
 	}
 }));
 
-const panel = vi.hoisted(() => ({ opened: 0 }));
+const panel = vi.hoisted(() => ({ onOpen: () => undefined as void, opened: 0 }));
 
 vi.mock('#lib/stores/side-panel.svelte.ts', () => ({
 	sidePanel: {
 		boardChat: 'c1',
 		openBoard: () => {
 			panel.opened++;
+			panel.onOpen();
 		}
 	}
 }));
@@ -43,7 +54,10 @@ const add = { operations: [{ id: 'cache', kind: 'box', label: 'Cache', op: 'add'
 beforeEach(() => {
 	store.text = flowchart;
 	store.write = 'ok';
+	store.failRead = 0;
+	store.reads = 0;
 	panel.opened = 0;
+	panel.onOpen = () => undefined;
 	setLiveBoard('c1', null);
 });
 
@@ -73,13 +87,22 @@ describe("gap 1: a removed id is not the model's any more", () => {
 		expect(move.content).toContain('needs their approval');
 	});
 
-	it('an element deleted on the open board leaves the record', async () => {
-		await run('board_edit', add);
-		expect(ownedBy('c1').has('cache')).toBe(true);
+	it('an element that is deleted (isDeleted) or absent leaves the record; a grouped shape and a bound arrow stay', () => {
+		const el = (id: string, more: object = {}) => ({
+			id,
+			isDeleted: false,
+			type: 'rectangle',
+			...more
+		});
 
-		pruneOwnedText('c1', JSON.stringify(JSON.parse(flowchart).elements));
+		adoptOwned('c9', ['gone', 'absent', 'grouped', 'arrow']);
+		pruneOwned('c9', [
+			el('gone', { isDeleted: true }),
+			el('grouped', { groupIds: ['g1'] }),
+			el('arrow', { endBinding: { elementId: 'grouped' }, type: 'arrow' })
+		]);
 
-		expect(ownedBy('c1').has('cache')).toBe(false);
+		expect([...ownedBy('c9')].sort()).toEqual(['arrow', 'grouped']);
 	});
 });
 
@@ -115,6 +138,59 @@ describe('gap 2: a write that timed out is checked before it is called a failure
 		expect(store.text).toBe(flowchart);
 	});
 
+	it('a move that really failed is reported as failed (same length, same ids, different content)', async () => {
+		vi.useFakeTimers();
+		await run('board_edit', add);
+		store.write = 'lost';
+
+		const pending = run('board_edit', { operations: [{ id: 'cache', op: 'move', x: 5, y: 5 }] });
+
+		await vi.advanceTimersByTimeAsync(2000);
+
+		expect((await pending).isError).toBe(true);
+	});
+
+	it('a removal that really failed is reported as failed (a removal keeps the length)', async () => {
+		vi.useFakeTimers();
+		store.write = 'lost';
+
+		const pending = run('board_remove', { ids: ['s1'] }, 'c1', { removeIds: ['s1'] });
+
+		await vi.advanceTimersByTimeAsync(2000);
+
+		const out = await pending;
+
+		expect(out.isError).toBe(true);
+		expect(out.content).toContain('timed out');
+	});
+
+	it('when the read-back itself fails, the ORIGINAL failure is what is reported', async () => {
+		vi.useFakeTimers();
+		store.write = 'late';
+		store.failRead = 2; // read 1 is the tool's own load, read 2 is the read-back
+
+		const pending = run('board_edit', add);
+
+		await vi.advanceTimersByTimeAsync(2000);
+
+		const out = await pending;
+
+		expect(out.isError).toBe(true);
+		expect(out.content).toContain('timed out');
+		expect(out.content).not.toContain('store does not answer');
+	});
+
+	it('a write that lands only after the read-back is reported as failed (the stated limit)', async () => {
+		vi.useFakeTimers();
+		store.write = 'slow';
+
+		const pending = run('board_edit', add);
+
+		await vi.advanceTimersByTimeAsync(2000);
+
+		expect((await pending).isError).toBe(true);
+	});
+
 	it('a removal that landed late is reported as done', async () => {
 		vi.useFakeTimers();
 		store.write = 'late';
@@ -131,22 +207,57 @@ describe('gap 2: a write that timed out is checked before it is called a failure
 });
 
 describe('gap 3: board_show selects the tab once per assistant run', () => {
-	it('the second call in one run does not switch the view', async () => {
-		const signal = new AbortController().signal;
-		const show = () => executeBoardTool('board_show', '{}', 'c1', { signal });
+	/** the harness gives every tool call its OWN controller, linked to the run's: the run's signal is the only thing the calls share */
+	const callOf = (runController: AbortController) => {
+		const perCall = new AbortController();
 
-		await show();
-		expect(panel.opened).toBe(1);
+		runController.signal.addEventListener('abort', () => perCall.abort());
 
-		const again = await show();
-
-		expect(again).toEqual({
-			content: 'The board is open; I did not switch your view.',
-			isError: false
+		return executeBoardTool('board_show', '{}', 'c1', {
+			run: runController.signal,
+			signal: perCall.signal
 		});
+	};
+
+	it('two calls with their own signals in one run open the tab once', async () => {
+		const runController = new AbortController();
+
+		panel.onOpen = () =>
+			setLiveBoard('c1', { elementsText: () => '[]', replaceElements: () => undefined });
+
+		await callOf(runController);
 		expect(panel.opened).toBe(1);
 
-		await executeBoardTool('board_show', '{}', 'c1', { signal: new AbortController().signal });
-		expect(panel.opened).toBe(2); // a new run may show it again
+		setLiveBoard('c1', null);
+
+		const again = await callOf(runController);
+
+		expect(again.isError).toBe(false);
+		expect(again.content).toContain('did not switch your view');
+		expect(panel.opened).toBe(1);
+
+		await callOf(new AbortController()); // a new run may show it again
+		expect(panel.opened).toBe(2);
+	});
+
+	it('a first call that did not open the board does not use up the run', async () => {
+		const runController = new AbortController();
+
+		vi.useFakeTimers();
+
+		const first = callOf(runController); // no board registers: it gives up after the late wait
+
+		await vi.advanceTimersByTimeAsync(3000);
+		expect((await first).isError).toBe(true);
+		expect(panel.opened).toBe(1);
+
+		panel.onOpen = () =>
+			setLiveBoard('c1', { elementsText: () => '[]', replaceElements: () => undefined });
+		vi.useRealTimers();
+
+		const second = await callOf(runController);
+
+		expect(second.content).not.toContain('did not switch');
+		expect(panel.opened).toBe(2);
 	});
 });

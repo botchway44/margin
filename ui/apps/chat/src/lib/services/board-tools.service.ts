@@ -49,6 +49,8 @@ export interface BoardRun {
 	grant?: BoardGrant;
 	/** the Stop button: checked before anything is written */
 	signal?: AbortSignal;
+	/** the signal of the whole assistant run (the same for every call of the run; `signal` is per call): board_show selects the tab once per run */
+	run?: AbortSignal;
 }
 
 const fail = (content: string): ToolExecutionResult => ({ content, isError: true });
@@ -221,7 +223,7 @@ export async function executeBoardTool(
 	if (!chat) return fail(NO_CHAT);
 
 	// opening the tab is not in the chat's line: the tab's own opening takes the line, and the call waits for it (board-show.service.ts)
-	if (name === 'board_show') return showBoard(chat, run.signal);
+	if (name === 'board_show') return showBoard(chat, run.signal, run.run);
 
 	const args: Json | undefined = rawArguments.trim() === '' ? {} : parseJson(rawArguments);
 
