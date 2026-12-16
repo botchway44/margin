@@ -1,9 +1,10 @@
 <script lang="ts">
 	/**
-	 * What the active tab shows (docs/plans/panel-tabs.md): a view (Files, Tasks, Context, Logs, Runs), a file, an attachment or a browser page; with no tab open, the empty state.
+	 * What the active tab shows (docs/plans/panel-tabs.md): a view (Files, Tasks, Context, Logs, Runs), the board, a file, an attachment or a browser page; with no tab open, the empty state.
 	 * Only a browser tab shows the live page (a native view): leaving it for anything else unmounts LiveBrowser, which gives the page back to its window.
 	 */
 	import AttachmentDocViewer from './AttachmentDocViewer.svelte';
+	import Board from '#lib/components/app/board/Board.svelte';
 	import BrowserPeek from './BrowserPeek.svelte';
 	import FilesList from './FilesList.svelte';
 	import FileViewer from './FileViewer.svelte';
@@ -70,6 +71,11 @@
 		<LoadError back={false} onretry={() => home.loadMine()} testid="side-file" what="the file" />
 	{:else}
 		<div class="p-2"><SkeletonRows count={3} rowClass="h-[3.25rem] rounded-lg" /></div>
+	{/if}
+{:else if now.kind === 'board'}
+	<!-- one board per chat: another chat is another board, so it is made again (and the old one saved) when the chat changes -->
+	{#if sidePanel.boardChat}
+		{#key sidePanel.boardChat}<Board chat={sidePanel.boardChat} />{/key}
 	{/if}
 {:else if now.kind === 'doc'}
 	{#if sidePanel.doc}<AttachmentDocViewer doc={sidePanel.doc} onback={backToFiles} />{/if}

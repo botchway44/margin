@@ -40,3 +40,6 @@ storybook-static
 # Vitest browser mode failure artifacts
 .vitest-attachments/
 tests/**/__screenshots__/
+
+# the whiteboard fonts, copied from @excalidraw/excalidraw by scripts/copy-board-assets.mjs
+static/board-assets

@@ -254,6 +254,11 @@
 			onShortcut('panel-files', () => sidePanel.show('files')),
 			onShortcut('panel-browser', () => sidePanel.browserTab()),
 			onShortcut('panel-new-browser', () => sidePanel.newBrowserTab()),
+			onShortcut('panel-board', () => {
+				if (sidePanel.boardChat === null || deviceStore.isMobile) return false;
+
+				sidePanel.openBoard();
+			}),
 			onShortcut('panel-views', () => {
 				sidePanel.open();
 				panelMenu.toggle('views');

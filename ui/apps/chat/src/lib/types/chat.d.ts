@@ -251,6 +251,8 @@ export interface ChatCommandsOptions {
 	hasPrompts: () => boolean;
 	/** Gates `/cwd`. */
 	hasCwdTools: () => boolean;
+	/** Gates `/board`: the chat has a folder to keep a board in (not the new-chat page). */
+	canOpenBoard: () => boolean;
 	/** Gates `/system-message`. */
 	canEditSystemMessage: () => boolean;
 }

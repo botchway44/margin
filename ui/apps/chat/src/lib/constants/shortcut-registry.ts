@@ -6,7 +6,7 @@
  * A new destination or feature adds its entry HERE (AGENTS.md).
  *
  * Keys: Cmd plus a digit for the places in the sidebar (Cmd+1 Home ... in the sidebar's order); Cmd+Shift+letter for chat actions;
- * Option+Cmd for the side panel (1-6 its views, T a new browser tab, 0 the views menu). Nothing the desktop shell (desktop/main.js: Cmd+O, T, W, L, Shift+B/R/T/Esc) or macOS (Cmd+H, M, Q, R) owns,
+ * Option+Cmd for the side panel (1-6 its views, T a new browser tab, B the whiteboard, 0 the views menu). Nothing the desktop shell (desktop/main.js: Cmd+O, T, W, L, Shift+B/R/T/Esc) or macOS (Cmd+H, M, Q, R) owns,
  * and every key is matched by its physical code, so a layout or the Option key never changes it.
  */
 import { SidebarAction } from '#lib/enums/ui.enums.ts';
@@ -67,6 +67,7 @@ export const SHORTCUTS: ShortcutDef[] = [
 	{ group: 'Side panel', id: 'toggle-panel', keys: ['cmd', 'j'], label: 'Open or close the side panel', scope: 'global' },
 	{ group: 'Side panel', id: 'panel-files', keys: ['alt', 'cmd', '1'], label: 'Files', scope: 'global' },
 	{ group: 'Side panel', id: 'panel-new-browser', keys: ['alt', 'cmd', 't'], label: 'New browser tab in the side panel', scope: 'global' },
+	{ group: 'Side panel', id: 'panel-board', keys: ['alt', 'cmd', 'b'], label: 'Open this chat’s whiteboard', scope: 'chat' },
 	{ group: 'Side panel', id: 'panel-views', keys: ['alt', 'cmd', '0'], label: 'Open the views menu (Files, Tasks, Context, Logs)', scope: 'global' },
 	{ group: 'Side panel', id: 'panel-browser', keys: ['alt', 'cmd', '2'], label: 'Browser', scope: 'global' },
 	{ group: 'Side panel', id: 'panel-tasks', keys: ['alt', 'cmd', '3'], label: 'Tasks', scope: 'global' },

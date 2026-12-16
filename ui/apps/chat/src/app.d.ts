@@ -131,6 +131,9 @@ declare global {
 	interface Window {
 		idxCodeBlock?: number;
 
+		/** Where the whiteboard (Excalidraw) reads its fonts from: set to our own folder before it starts, so it never asks a CDN (the whiteboard's mount module) */
+		EXCALIDRAW_ASSET_PATH?: string;
+
 		// Only in the desktop app (desktop/preload.js)
 		desktop?: {
 			titlebar?: boolean;

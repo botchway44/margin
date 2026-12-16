@@ -1,0 +1,281 @@
+/**
+ * Excalidraw (MIT), mounted into one element by React (the same way LiveLine mounts its chart: React draws there and nothing else of the page is React).
+ * THIS FILE AND EVERYTHING IT IMPORTS IS ONE LAZY CHUNK: Board.svelte loads it with `import()` when a Board tab opens, so the chat and Home never pay for it.
+ *
+ * What the board is, and is not (docs/plans/chat-whiteboard.md): the toolbar is Excalidraw's, trimmed here; the main menu is ours (save as PNG, SVG or JSON into the chat's
+ * files, clear the board). Library browsing, embedded web pages, the text-to-diagram and AI dialogs and collaboration are not turned on, and the fonts are read from
+ * our own folder (`window.EXCALIDRAW_ASSET_PATH`). One font is not shipped (Chinese, 12 MB): Excalidraw would ask https://esm.sh for it, and the desktop app refuses that host for
+ * the chat window (desktop/lock-down.js), so Chinese text uses the system font and nothing leaves the app.
+ */
+import '@excalidraw/excalidraw/index.css';
+import { isForbidden, withoutForbidden } from './board-safe.ts';
+import {
+	CaptureUpdateAction,
+	Excalidraw,
+	exportToBlob,
+	exportToSvg,
+	getNonDeletedElements,
+	getSceneVersion,
+	loadFromBlob,
+	MainMenu,
+	serializeAsJSON
+} from '@excalidraw/excalidraw';
+import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
+import type { AppState, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types';
+import type { BoardKind } from '#lib/services/board.service.ts';
+import { createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+
+export interface BoardOptions {
+	/** the saved scene (the file's text), or null for an empty board */
+	saved: string | null;
+	dark: boolean;
+	/** the scene changed (not a scroll or a selection): the page saves it soon. `shapes`: how many drawn things the board holds now */
+	onChange: (shapes: number) => void;
+	/** a choice in the board's menu */
+	onExport: (kind: BoardKind) => void;
+	/** Escape with nothing left to cancel: the page takes the focus back to the tab strip */
+	onEscape: () => void;
+}
+
+export interface BoardMount {
+	/** the board's scene is read; `restored` says whether the saved scene could be (false: it could not, and the board starts empty); `shapes` is how many drawn things it brought back */
+	ready: Promise<{ restored: boolean; shapes: number }>;
+	setTheme: (dark: boolean) => void;
+	/** the scene as the file's text */
+	serialize: () => string;
+	/** the PNG, SVG or JSON export; throws a sentence a person can read when the board is empty */
+	exportAs: (kind: BoardKind) => Promise<Blob>;
+	/** puts the keyboard focus on the drawing (once it is drawn: a moment after the board is ready) */
+	focus: () => void;
+	destroy: () => void;
+}
+
+/** The fonts are in `<app>/board-assets/fonts/` (scripts/copy-board-assets.mjs copies them at build time). */
+const assetPath = () => new URL('./board-assets/', document.baseURI).href;
+
+/** Nothing is selected or half drawn and no menu or dialog is open: Escape has nothing left to do inside the board. */
+function isIdle(state: AppState): boolean {
+	return (
+		state.activeTool.type === 'selection' &&
+		Object.keys(state.selectedElementIds).length === 0 &&
+		state.editingTextElement === null &&
+		state.newElement === null &&
+		state.multiElement === null &&
+		state.openMenu === null &&
+		state.openDialog === null &&
+		state.openPopup === null &&
+		state.openSidebar === null
+	);
+}
+
+export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount {
+	window.EXCALIDRAW_ASSET_PATH = assetPath();
+
+	const root: Root = createRoot(host);
+
+	let api: ExcalidrawImperativeAPI | null = null;
+	let dark = options.dark;
+	let lastVersion = 0;
+	let destroyed = false;
+	let announce: (restored: boolean, shapes: number) => void = () => undefined;
+
+	const ready = new Promise<{ restored: boolean; shapes: number }>((resolve) => {
+		announce = (restored, shapes) => resolve({ restored, shapes });
+	});
+	const initial = (async () => {
+		if (options.saved === null) return null;
+
+		try {
+			const scene = await loadFromBlob(
+				new Blob([options.saved], { type: 'application/json' }),
+				null,
+				null
+			);
+			// a board file may carry things the board never draws (an iframe with HTML in it, an embedded page): they are dropped on the way in
+			const elements = withoutForbidden(scene.elements);
+
+			lastVersion = getSceneVersion(elements);
+			announce(true, getNonDeletedElements(elements).length);
+
+			// the person's Margin theme rules the colours; the saved view (where it was scrolled and zoomed) comes back
+			return {
+				appState: {
+					scrollX: scene.appState.scrollX,
+					scrollY: scene.appState.scrollY,
+					viewBackgroundColor: scene.appState.viewBackgroundColor,
+					zoom: scene.appState.zoom
+				},
+				elements,
+				files: scene.files
+			};
+		} catch {
+			announce(false, 0);
+
+			return null;
+		}
+	})();
+
+	void initial.then(() => options.saved === null && announce(true, 0));
+
+	const scene = () => {
+		if (!api) throw new Error('The board is still opening.');
+
+		return {
+			appState: api.getAppState(),
+			elements: withoutForbidden(getNonDeletedElements(api.getSceneElements())),
+			files: api.getFiles()
+		};
+	};
+	const item = (label: string, kind: BoardKind) => {
+		const props = {
+			children: label,
+			'data-testid': `board-export-${kind}`,
+			key: kind,
+			onSelect: () => options.onExport(kind)
+		};
+
+		return createElement(MainMenu.Item, props);
+	};
+
+	function draw() {
+		if (destroyed) return;
+
+		root.render(
+			createElement(
+				Excalidraw,
+				{
+					aiEnabled: false,
+					autoFocus: false,
+					excalidrawAPI: (next: ExcalidrawImperativeAPI) => {
+						api = next;
+					},
+					initialData: initial,
+					langCode: 'en',
+					name: 'board',
+					onChange: (elements: readonly ExcalidrawElement[]) => {
+						// anything that got in by another way (a paste, a drop, an undo) is taken out again at once
+						if (api && elements.some(isForbidden)) {
+							api.updateScene({ captureUpdate: CaptureUpdateAction.NEVER, elements: withoutForbidden(elements) });
+
+							return;
+						}
+
+						const version = getSceneVersion(elements);
+
+						if (version === lastVersion) return;
+
+						lastVersion = version;
+						options.onChange(getNonDeletedElements(elements).length);
+					},
+					// pasted Excalidraw data that carries a forbidden element is not pasted at all
+					onPaste: (data) => !(data.elements ?? []).some(isForbidden),
+					theme: dark ? 'dark' : 'light',
+					UIOptions: {
+						canvasActions: {
+							changeViewBackgroundColor: true,
+							clearCanvas: true,
+							export: false,
+							loadScene: false,
+							saveAsImage: false,
+							saveToActiveFile: false,
+							toggleTheme: false
+						},
+						tools: { image: false }
+					},
+					validateEmbeddable: false
+				},
+				createElement(
+					MainMenu,
+					null,
+					item('Save as PNG to this chat’s files', 'png'),
+					item('Save as SVG to this chat’s files', 'svg'),
+					item('Save as JSON to this chat’s files', 'json'),
+					createElement(MainMenu.Separator, { key: 'line' }),
+					createElement(MainMenu.DefaultItems.ClearCanvas, { key: 'clear' }),
+					createElement(MainMenu.DefaultItems.ChangeCanvasBackground, { key: 'background' })
+				)
+			)
+		);
+	}
+
+	const onKeydown = (event: KeyboardEvent) => {
+		if (event.key !== 'Escape' || !api || !isIdle(api.getAppState())) return;
+
+		event.stopPropagation();
+		options.onEscape();
+	};
+	// a dropped file (a .excalidraw board, a picture) would replace or fill the scene: nothing is taken in by dropping
+	const refuseDrop = (event: DragEvent) => {
+		event.preventDefault();
+		event.stopPropagation();
+	};
+
+	host.addEventListener('keydown', onKeydown, true);
+	host.addEventListener('drop', refuseDrop, true);
+	host.addEventListener('dragover', refuseDrop, true);
+	draw();
+
+	return {
+		destroy() {
+			destroyed = true;
+			host.removeEventListener('keydown', onKeydown, true);
+			host.removeEventListener('drop', refuseDrop, true);
+			host.removeEventListener('dragover', refuseDrop, true);
+			root.unmount();
+			api = null;
+		},
+		exportAs: async (kind) => {
+			const { appState, elements, files } = scene();
+
+			if (elements.length === 0) throw new Error('The board is empty: draw something first.');
+
+			if (kind === 'json')
+				return new Blob([serializeAsJSON(elements, appState, files, 'local')], {
+					type: 'application/json'
+				});
+
+			const common = {
+				appState: { ...appState, exportBackground: true, exportWithDarkMode: dark },
+				elements,
+				files
+			};
+
+			if (kind === 'png') return exportToBlob({ ...common, mimeType: 'image/png' });
+
+			const svg = await exportToSvg(common);
+
+			return new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
+		},
+		focus() {
+			// React draws the board a moment after the call that asked for it: try on each frame for about two seconds
+			let tries = 0;
+
+			const attempt = () => {
+				const target = host.querySelector<HTMLElement>('.excalidraw-container');
+
+				if (target) {
+					if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1'); // a plain div takes the focus only with a tabindex
+
+					target.focus({ preventScroll: true });
+
+					return;
+				}
+
+				if (!destroyed && tries++ < 120) requestAnimationFrame(attempt);
+			};
+
+			attempt();
+		},
+		ready,
+		serialize() {
+			const { appState, elements, files } = scene();
+
+			return serializeAsJSON(elements, appState, files, 'local');
+		},
+		setTheme(next) {
+			dark = next;
+			draw();
+		}
+	};
+}

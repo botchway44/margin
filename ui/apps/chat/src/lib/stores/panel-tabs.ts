@@ -4,15 +4,14 @@
  * so every rule is tested alone (tests/unit/panel-tabs.test.ts). The store (side-panel.svelte.ts) holds one of these per chat on screen.
  *
  * Kinds: `browser` (a live page; the desktop app owns it, so this only keeps its place in the order), `file` (a path in the chat's folder),
- * `doc` (a picture or PDF from an attachment, memory only), `view` (Files, Tasks, Context, Logs, Runs: one tab each), and `board`, which is registered
- * here but never made until the board exists (BOARD_READY).
+ * `doc` (a picture or PDF from an attachment, memory only), `view` (Files, Tasks, Context, Logs, Runs: one tab each), and `board` (the chat's one whiteboard: docs/plans/chat-whiteboard.md; `boardItem()`).
  */
 import { bareTab, type ChatPanel, type SavedTab } from './panel-by-chat.ts';
 
 export type ViewId = 'files' | 'tasks' | 'context' | 'logs' | 'runs';
 
-/** The whiteboard (docs/plans/chat-whiteboard.md) arrives as the `board` kind. Until it exists nothing may make one and no menu may list it. */
-export const BOARD_READY = false;
+/** The whiteboard (docs/plans/chat-whiteboard.md) is the `board` kind: one per chat, so its id is always 'board'. Built in slice 1 of the whiteboard (C-399). */
+export const BOARD_READY = true;
 
 interface ItemBase {
 	/** unique in a strip: 'b<desktop tab>', 'pending-<n>' (a browser page not matched yet), 'board', 'view:<name>', 'file:<path>', 'doc' */
@@ -59,6 +58,7 @@ export const browserItem = (tab: number): BrowserItem => ({ id: `b${tab}`, kind:
 export const viewItem = (view: ViewId): ViewItem => ({ id: `view:${view}`, kind: 'view', view });
 export const fileItem = (path: string, page: number | null = null, scroll: number | null = null): FileItem => ({ id: `file:${path}`, kind: 'file', page, path, scroll });
 export const docItem = (): DocItem => ({ id: 'doc', kind: 'doc' });
+export const boardItem = (): BoardItem => ({ id: 'board', kind: 'board' });
 
 export const activeItem = (state: PanelState): PanelItem | null => state.items.find((i) => i.id === state.active) ?? null;
 
