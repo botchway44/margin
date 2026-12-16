@@ -9,6 +9,7 @@ import type { AskRange } from '#lib/utils/selection/text-range.ts';
 
 export const LABELS: Record<AskFrom, string> = {
 	attachment: 'an attachment in this chat',
+	board: 'the whiteboard in this chat',
 	docx: 'a file in Margin',
 	file: 'a file in Margin',
 	'hidden-web': 'a web page',

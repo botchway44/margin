@@ -3,8 +3,9 @@
 	 * A chat's whiteboard (docs/plans/chat-whiteboard.md): Excalidraw in the side panel, one board per chat. The drawing library is a lazy chunk (board-mount.ts), loaded only when this tab opens.
 	 * The board is saved in the chat's folder a moment after each change, when the tab closes, when the chat changes and when the window goes away, and read back when the tab opens again.
 	 */
+	import { offerShapes } from './board-ask.ts';
 	import type { BoardMount } from './board-mount.ts';
-	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import BoardStatus from './BoardStatus.svelte';
 	import { addAskItem } from '#lib/services/ask.service.ts';
 	import {
 		type BoardKind,
@@ -15,6 +16,7 @@
 	import { describeError } from '#lib/services/store-error.ts';
 	import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 	import { createAutosave } from '#lib/utils/board/autosave.ts';
+	import { setBoardAsk } from '#lib/utils/board/board-ask-key.ts';
 	import { feedbackItem } from '#lib/utils/board/board-feedback.ts';
 	import { setLiveBoard } from '#lib/utils/board/board-live.ts';
 	import { hydrateOwned, stampOwned } from '#lib/utils/board/board-owned.ts';
@@ -46,7 +48,11 @@
 	/** how many drawn things the board holds (shown to the tests and to anyone reading the status) */
 	let shapes = $state(0);
 	let problem = $state<string | null>(null);
+	/** the shapes selected on the board now (told by the drawing), and whether a text is being typed */
+	let selected = $state({ count: 0, editing: false });
 	let mount: BoardMount | null = null;
+	/** lets go of the key (⇧⌘A) this board took when it was ready */
+	let letGoOfKey: () => void = () => undefined;
 	/** the store has a file the board could not open: the first save keeps a copy of it first */
 	let keepOld = false;
 	let observer: MutationObserver | undefined;
@@ -114,6 +120,16 @@
 		if (added) note = 'Added the board to your message. Send it to get feedback.';
 	}
 
+	/** ⇧⌘A while this board is open and ready, and the button: the selected shapes open the comment popover (board-ask.ts); returns whether it acted */
+	const offer = (): boolean => phase === 'ready' && offerShapes(() => mount, owner, (text) => (note = text));
+
+	/** the button: shapes selected, the popover; nothing selected, Get feedback (the whole board) */
+	async function ask(): Promise<void> {
+		if (selected.count === 0) return getFeedback();
+
+		offer();
+	}
+
 	function leaving() {
 		void autosave.flush(true);
 	}
@@ -158,6 +174,7 @@
 						autosave.touch();
 					},
 					onEscape: toStrip,
+					onSelect: (next) => (selected = next),
 					onExport: (kind) => void save(kind),
 					saved: saved.text
 				});
@@ -194,6 +211,8 @@
 
 				const open = mount;
 
+				letGoOfKey = setBoardAsk(offer);
+
 				// the model's board tools change this board through the drawing while it is open
 				setLiveBoard(owner, {
 					elementsText: () => {
@@ -229,6 +248,7 @@
 
 	onDestroy(() => {
 		closeNow();
+		letGoOfKey(); // before the drawing goes: ⇧⌘A after the tab closed never reaches a dead board
 		observer?.disconnect();
 
 		// The tab closed or the chat changed. The closing holds this chat's line: what is waiting is saved first, and the board stays registered (so a tool call of the model
@@ -324,33 +344,16 @@
 		{/if}
 	</div>
 
-	<div
-		class="flex min-h-8 shrink-0 items-center gap-2 border-t border-border px-3 py-1 text-caption text-muted-foreground max-lg:min-h-11"
-		data-testid="board-status"
-	>
-		<span aria-live="polite" class="min-w-0 flex-1 truncate" role="status" title={status}
-			>{status}</span
-		>
-
-		<Button
-			class="max-lg:min-h-11"
-			data-testid="board-feedback"
-			disabled={phase !== 'ready' || shapes === 0}
-			onclick={() => void getFeedback()}
-			size="sm"
-			variant="outline">Get feedback</Button
-		>
-
-		{#if saveState === 'error'}
-			<Button
-				class="max-lg:min-h-11"
-				data-testid="board-retry"
-				onclick={() => void autosave.flush()}
-				size="sm"
-				variant="ghost">Try again</Button
-			>
-		{/if}
-	</div>
+	<BoardStatus
+		count={selected.count}
+		editing={selected.editing}
+		onask={() => void ask()}
+		onretry={() => void autosave.flush()}
+		ready={phase === 'ready'}
+		saveFailed={saveState === 'error'}
+		{shapes}
+		{status}
+	/>
 </div>
 
 <style>

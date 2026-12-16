@@ -9,6 +9,7 @@ import { askFloat, unionRect } from '#lib/stores/ask-float.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import type { AskItem } from '#lib/types/index.ts';
 import { type EdgeRect, textRects } from '#lib/utils/ask/line-rects.ts';
+import { askAboutBoardShapes } from '#lib/utils/board/board-ask-key.ts';
 import { createOnce } from '#lib/utils/ask/once.ts';
 import { itemFromFile, itemFromRange } from '#lib/utils/ask/place.ts';
 import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
@@ -57,7 +58,7 @@ const sayOnce = createOnce(600);
  * Offers a selected thing for a comment (docs/plans/floating-ask-input.md 2): the small popover opens at `anchor`, and the card is added only when the person
  * presses Enter or the check (an empty comment is fine). Nothing is sent. Returns true: it was offered.
  */
-export function proposeAskItem(item: AskItem, where: { anchor: () => EdgeRect | null; boxes?: () => EdgeRect[]; onadded?: (id: string) => void; restore?: () => void }): boolean {
+export function proposeAskItem(item: AskItem, where: { anchor: () => EdgeRect | null; boxes?: () => EdgeRect[]; chat?: string; onadded?: (id: string) => void; restore?: () => void }): boolean {
 	askFloat.show({ ...where, item, kind: 'new', opener: document.activeElement instanceof HTMLElement ? document.activeElement : null });
 
 	return true;
@@ -65,6 +66,9 @@ export function proposeAskItem(item: AskItem, where: { anchor: () => EdgeRect | 
 
 /** The key (⇧⌘A, the pill and the desktop menu item): offers the current selection for a comment, or says why not. Returns false when there is no selection (the key is not ours then). */
 export function askAboutSelection(): false | undefined {
+	// the open whiteboard's selected shapes first (its canvas holds no words to select); false when no board is open or nothing is selected there
+	if (askAboutBoardShapes()) return undefined;
+
 	const selection = window.getSelection();
 	const found = askRangeFromSelection(selection);
 

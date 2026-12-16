@@ -24,7 +24,7 @@
 
 	const PLACEHOLDER = 'Tell the model what to change';
 	const PREVIEW_CHARS = 80;
-	const KIND: Record<AskItem['kind'], string> = { area: 'Area', drawing: 'Drawing', file: 'Whole file', page: 'Whole page', words: 'Words' };
+	const KIND: Record<AskItem['kind'], string> = { area: 'Area', drawing: 'Drawing', file: 'Whole file', page: 'Whole page', shapes: 'Shapes', words: 'Words' };
 
 	const target = $derived(askFloat.target);
 	const key = $derived(askTarget(chatIdOnPage(page.route.id, page.params.id), page.route.id).key);
@@ -125,7 +125,7 @@
 		watched = null;
 
 		try {
-			if (await addAskItem({ ...t.item, comment: text })) t.onadded?.(t.item.id);
+			if (await addAskItem({ ...t.item, comment: text }, t.chat)) t.onadded?.(t.item.id);
 		} catch {
 			// a failed add leaves nothing half done: the focus still goes back
 		} finally {
