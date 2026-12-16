@@ -260,7 +260,7 @@ try {
 		const gap = g0.area.y + g0.area.height - (g0.box.y + g0.box.height);
 
 		check(`${label}: the toolbar is centred (${Math.round(g0.box.x + g0.box.width / 2)} vs ${Math.round(g0.area.x + g0.area.width / 2)}) and ${Math.round(gap / f0)} px above the bottom edge (16)`, centred && near(gap, 16 * f0, 2));
-		check(`${label}: the view is tight: it holds the toolbar and its hint line and nothing else (view ${g0.view.width}x${g0.view.height}, toolbar ${Math.round(g0.box.width)}x${Math.round(g0.box.height)})`, near(g0.view.width, g0.box.width, 2) && g0.view.height >= g0.box.height - 1 && g0.view.height <= g0.box.height + 60 && g0.view.x <= g0.box.x + 1 && g0.view.y + g0.view.height >= g0.box.y + g0.box.height - 1);
+		check(`${label}: the view is tight: it holds the toolbar, its hint line and 8 px of room all round, nothing else (view ${g0.view.width}x${g0.view.height}, toolbar ${Math.round(g0.box.width)}x${Math.round(g0.box.height)})`, near(g0.view.width, g0.box.width + 16 * f0, 2) && g0.view.height >= g0.box.height - 1 && g0.view.height <= g0.box.height + 76 * f0 && g0.view.x <= g0.box.x + 1 && g0.view.y + g0.view.height >= g0.box.y + g0.box.height - 1);
 		check(`${label}: the hint is a small floating label of the toolbar, not a band (${(await ovText(app, 'toolbar', 'ov-hint'))?.slice(0, 30)}...)`, /Click a block/.test((await ovText(app, 'toolbar', 'ov-hint')) ?? ''));
 		const grip = await ovBox(app, 'toolbar', 'ov-grip');
 		const ids = ['ov-tool-select', 'ov-tool-area', 'ov-tool-draw', 'ov-tool-shape', 'ov-tool-text', 'ov-colour', 'ov-more', 'ov-add', 'ov-close'];
@@ -311,7 +311,7 @@ try {
 		const dy = (g2.box.y - g1.box.y) / f0;
 
 		check(`${label}: the toolbar landed where it was dropped (moved ${Math.round(dx)}, ${Math.round(dy)} px; asked ${targetX}, ${targetY}; within 2 px)`, near(dx, targetX, 2) && near(dy, targetY, 2));
-		check(`${label}: the view is tight at the new spot (${g2.view.width}x${g2.view.height})`, near(g2.view.width, g2.box.width, 2) && g2.view.height <= g2.box.height + 60);
+		check(`${label}: the view is tight at the new spot (${g2.view.width}x${g2.view.height})`, near(g2.view.width, g2.box.width + 16 * f0, 2) && g2.view.height <= g2.box.height + 76 * f0);
 		check(`${label}: the spot is kept (saved ${JSON.stringify((await overlayState(page)).saved)})`, (await overlayState(page)).saved !== null);
 
 		// the page gets a click where the toolbar was
@@ -370,7 +370,7 @@ try {
 		await sleep(800);
 		const g4 = await geometry();
 
-		check(`${label}: Move to the bottom puts it back (x ${Math.round(g4.box.x)} vs ${Math.round(before.x)}) and the menu is closed again (view ${g4.view.width}x${g4.view.height}, toolbar ${Math.round(g4.box.width)}x${Math.round(g4.box.height)})`, near(g4.box.x, before.x, 2) && near(g4.view.width, g4.box.width, 2) && g4.view.height <= g4.box.height + 60);
+		check(`${label}: Move to the bottom puts it back (x ${Math.round(g4.box.x)} vs ${Math.round(before.x)}) and the menu is closed again (view ${g4.view.width}x${g4.view.height}, toolbar ${Math.round(g4.box.width)}x${Math.round(g4.box.height)})`, near(g4.box.x, before.x, 2) && near(g4.view.width, g4.box.width + 16 * f0, 2) && g4.view.height <= g4.box.height + 76 * f0);
 
 		// ---- the toolbar keeps its place across chats
 		await ovDrag(app, 'toolbar', 'ov-grip', [{ x: -40, y: -40 }], { release: true });

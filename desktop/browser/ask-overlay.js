@@ -3,6 +3,7 @@
 // `menu` regions (the panel's dropdowns) are the next part: a list of items drawn the same way, chosen items sent back as one validated message.
 (function () {
 	const core = globalThis.AskOverlayCore;
+	const PAD = core.PAD;
 	const params = new URLSearchParams(location.search);
 	const kind = params.get('kind') === 'popover' ? 'popover' : 'toolbar';
 	const api = globalThis.askOverlay;
@@ -83,8 +84,9 @@
 		}
 
 		// the whole content starts at the view's corner (a menu above the toolbar pushes everything down by its height)
-		wrap.style.transform = `translate(${Math.round(r.left - l)}px, ${Math.round(r.top - tp)}px)`;
-		const size = { w: Math.ceil(rt - l), h: Math.ceil(bt - tp), tx: Math.round(t.left - l), ty: Math.round(t.top - tp), tw: Math.ceil(t.width), th: Math.ceil(t.height) };
+		wrap.style.transform = `translate(${Math.round(r.left - l)}px, ${Math.round(r.top - tp)}px)`; // r is the wrap's own box: it already starts PAD in, so the content starts at PAD
+		// the view is PAD bigger than the content on every side (a shadow, the badge); tx and ty say where the content box starts in it
+		const size = { w: Math.ceil(rt - l) + 2 * PAD, h: Math.ceil(bt - tp) + 2 * PAD, tx: Math.round(t.left - l) + PAD, ty: Math.round(t.top - tp) + PAD, tw: Math.ceil(t.width), th: Math.ceil(t.height) };
 		const key = JSON.stringify(size);
 
 		if (key === lastSize || size.w < 1 || size.h < 1) return;
@@ -270,8 +272,8 @@
 			wrap.style.left = `${Math.round(at.x - base)}px`;
 			wrap.style.top = `${Math.round(at.y - top)}px`;
 		} else {
-			wrap.style.left = '0px';
-			wrap.style.top = '0px';
+			wrap.style.left = `${PAD}px`;
+			wrap.style.top = `${PAD}px`;
 		}
 	}
 
@@ -410,7 +412,7 @@
 				return;
 			}
 
-			if (e.key !== 'Escape') return;
+			if (e.key !== 'Escape' || e.isComposing) return; // Escape that ends a composition is not "close"
 			e.preventDefault();
 			e.stopPropagation();
 			if (core.escapeStep(input.value) === 'clear') input.value = '';

@@ -96,7 +96,7 @@ export class LiveOverlay {
 
 		let live = true;
 
-		on((raw) => {
+		const off = on((raw) => {
 			if (!live) return;
 
 			const event = readOverlayEvent(raw);
@@ -106,6 +106,7 @@ export class LiveOverlay {
 
 		return () => {
 			live = false;
+			off();
 		};
 	}
 

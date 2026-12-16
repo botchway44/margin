@@ -2,6 +2,8 @@
 // and what Escape does in the comment box. The page (ask-overlay.js) loads this file with a plain <script>; the tests `require` it.
 const STEP = 8; // an arrow key moves the toolbar this many CSS px, Shift+arrow this many times five
 const BIG = 40;
+/** The view is this many CSS px bigger than what it draws, on every side, so a shadow and the comment box's badge are not cut off. The app keeps every position and clamp to the content box (the part inside). */
+const PAD = 8;
 
 /** The toolbar's width (CSS px) with `n` buttons of `s` px: the grip, the buttons and their 2 px gaps, the padding and the border (measured: 9 buttons of 36 px is 372). */
 const widthOf = (n, s) => n * s + 2 * n + 30;
@@ -50,7 +52,7 @@ function escapeStep(text) {
 	return typeof text === 'string' && text.length > 0 ? 'clear' : 'close';
 }
 
-const api = { BIG, STEP, escapeStep, gripKey, menuSide, tierFor, widthOf };
+const api = { BIG, PAD, STEP, escapeStep, gripKey, menuSide, tierFor, widthOf };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else globalThis.AskOverlayCore = api;

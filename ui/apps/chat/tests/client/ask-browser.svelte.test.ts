@@ -77,6 +77,10 @@ beforeEach(() => {
 			// the desktop app's overlay (the toolbar and the comment box are native views of its own): what the person does in them arrives here
 			onAskOverlay: (callback: (event: object) => void) => {
 				overlayCallback = callback;
+
+				return () => {
+					if (overlayCallback === callback) overlayCallback = null;
+				};
 			}
 		}
 	});

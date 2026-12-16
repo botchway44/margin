@@ -280,14 +280,14 @@ test('the comment box goes under the picked element, flips above, is hidden with
 	const box = t.made[1];
 
 	t.load(box);
-	t.emit(box, 'ask-overlay:size', { w: 340, h: 78 });
+	t.emit(box, 'ask-overlay:size', { w: 356, h: 94 }); // 340 x 78 of content, 8 px of room round it
 	await new Promise((r) => setTimeout(r, 200));
-	assert.deepEqual(box.bounds, { x: 200, y: 200 + 130 + 8, width: 340, height: 78 }, 'under the element, its left edge on the element\'s');
+	assert.deepEqual(box.bounds, { x: 200 - 8, y: 200 + 130 + 8 - 8, width: 356, height: 94 }, 'under the element, its content\'s left edge on the element\'s (the view is 8 px bigger all round)');
 	assert.equal(t.kids.at(-1), box, 'z-order: the comment box is above the toolbar');
 	assert.equal(t.kids.at(-2), bar);
 	t.state.rect = { l: 100, t: 440, r: 300, b: 470, vw: 800, vh: 500 };
 	await new Promise((r) => setTimeout(r, 250));
-	assert.equal(box.bounds.y, 200 + 440 - 8 - 78, 'flipped above when there is no room below');
+	assert.equal(box.bounds.y, 200 + 440 - 8 - 78 - 8, 'flipped above when there is no room below');
 	t.emit(box, 'ask-overlay:submit', { id: 'other', text: 'x' });
 	t.emit(box, 'ask-toolbar:tool', { name: 'close' });
 	assert.deepEqual(t.said, []);
@@ -326,4 +326,56 @@ test('collapse and expand are kept by the app and drawn again', () => {
 	t.emit(view, 'ask-toolbar:tool', { name: 'expand' });
 	assert.equal(t.overlays.state().collapsed, false);
 	assert.deepEqual(t.said, [], 'neither is sent to the chat page');
+});
+
+test('the keyboard goes to the toolbar when the person opens the tools, never when the page comes back', () => {
+	const t = setup();
+	const view = readyToolbar(t);
+
+	assert.equal(view.webContents.focused, 1, 'opening the tools focuses them');
+	t.state.shown = false;
+	t.overlays.sync();
+	t.state.shown = true;
+	t.overlays.sync();
+	t.overlays.sync();
+	assert.equal(view.webContents.focused, 1, 'hidden and shown again: no new focus');
+	t.overlays.set({ toolbar: { ...t.toolbarState, on: false } });
+	t.overlays.set({ toolbar: t.toolbarState });
+	assert.equal(view.webContents.focused, 2, 'closed and opened again: focused again');
+});
+
+test('no tab named means nothing is shown', () => {
+	const t = setup();
+
+	t.overlays.set({ toolbar: { ...t.toolbarState, tab: null } });
+	assert.equal(t.made.length === 0 || t.made.every((v) => !v.visible || v.bounds.x < -1000), true);
+	assert.equal(t.overlays.state().regions.every((r) => !r.visible), true);
+});
+
+test('a size from the page can never make a view bigger than the live area', () => {
+	const t = setup();
+	const view = readyToolbar(t);
+
+	t.emit(view, 'ask-toolbar:size', { w: 5000, h: 5000, tx: 0, ty: 0, tw: 5000, th: 5000 });
+	assert.equal(view.bounds.width <= AREA.width && view.bounds.height <= AREA.height, true, JSON.stringify(view.bounds));
+});
+
+test('a drop far outside is kept at the edge: what is saved is the clamped spot', () => {
+	const t = setup();
+	const view = readyToolbar(t);
+
+	t.emit(view, 'ask-toolbar:drag-start', {});
+	t.emit(view, 'ask-toolbar:drag-end', { x: -5000, y: 100 });
+	// the left edge + 8 px margin, as a fraction of the area (the toolbar's centre: 108 + 186 - 100 over 800)
+	assert.ok(Math.abs(t.overlays.state().saved.fx - (108 + 186 - 100) / 800) < 0.001, JSON.stringify(t.overlays.state().saved));
+});
+
+test('the element\'s box is asked for one at a time', async () => {
+	let calls = 0;
+	const t = setup({ rect: () => { calls += 1; return new Promise((r) => setTimeout(() => r(null), 600)); } });
+
+	t.overlays.set({ toolbar: t.toolbarState, comment: { id: 'p1', label: 'paragraph', mode: 'pending', n: 1, preview: 'words', value: '' } });
+	await new Promise((r) => setTimeout(r, 500));
+	assert.equal(calls, 1, 'the slow answer is waited for');
+	t.overlays.dispose();
 });

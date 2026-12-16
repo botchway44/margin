@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { COLOURS, createDrag, readSend, readState } = require('./ask-overlay-ipc');
 const place = require('./toolbar-place');
+const { PAD } = require('./ask-overlay-core');
 
 const WATCHDOG_MS = 10_000;
 const RECT_MS = 120; // how often the picked element's box is asked for while its comment box is open (a scroll moves it)
@@ -80,7 +81,6 @@ function createOverlays(deps) {
 	let focusToolbar = false;
 	let focusComment = false;
 	let hooks = [];
-	let wasOn = false;
 	let hadComment = null;
 	let toolbarKey = '';
 
@@ -156,7 +156,8 @@ function createOverlays(deps) {
 		const t = active();
 
 		if (!t || !desired.toolbar.on) return null;
-		if (desired.toolbar.tab !== null && desired.toolbar.tab !== t.id) return null;
+		// no tab named is no tab: nothing is shown until the chat page says which tab the tools are for
+		if (desired.toolbar.tab === null || desired.toolbar.tab !== t.id) return null;
 		const w = windowOf(t);
 
 		return w && w === parent() && shown(t) ? t : null;
@@ -181,8 +182,10 @@ function createOverlays(deps) {
 		r.view.webContents.send('ask-overlay:render', spec);
 	}
 
-	function setBounds(r, b) {
-		const next = { x: Math.round(b.x), y: Math.round(b.y), width: Math.max(1, Math.round(b.width)), height: Math.max(1, Math.round(b.height)) };
+	/** A view is never bigger than the live area (+ the padding round its content): a wrong size from its page can not make one that swallows the clicks of the chat. */
+	function setBounds(r, b, area) {
+		const most = (v, cap) => (area ? Math.min(v, cap) : v);
+		const next = { x: Math.round(b.x), y: Math.round(b.y), width: Math.max(1, Math.round(most(b.width, area ? area.width : 0))), height: Math.max(1, Math.round(most(b.height, area ? area.height : 0))) };
 		const had = r.bounds;
 
 		if (!had || had.x !== next.x || had.y !== next.y || had.width !== next.width || had.height !== next.height) {
@@ -213,7 +216,7 @@ function createOverlays(deps) {
 	function hideAll() {
 		for (const r of regions.values()) hideRegion(r);
 		if (drag.active()) endDrag(false);
-		wasOn = false;
+		focusToolbar = false; // the tools came back after being out of sight: they do not take the keys
 	}
 
 	function layoutToolbar(main, area, f, touch) {
@@ -246,7 +249,7 @@ function createOverlays(deps) {
 
 		delete content.tab;
 		render(r, content, layout);
-		setBounds(r, dragging ? area : { x: spot.x - r.size.tx * f, y: spot.y - r.size.ty * f, width: r.size.w * f, height: r.size.h * f });
+		setBounds(r, dragging ? area : { x: spot.x - r.size.tx * f, y: spot.y - r.size.ty * f, width: r.size.w * f, height: r.size.h * f }, area);
 		if (!r.visible) {
 			r.view.setVisible(true);
 			r.visible = true;
@@ -274,15 +277,15 @@ function createOverlays(deps) {
 
 		// drawn first (with the room there is now), so a box measured for a wider live area is measured again before it is placed
 		render(reg, c, { avail, focus: focusComment, touch });
-		const at = place.popoverPlace(area, anchor, { width: reg.size.w * f, height: reg.size.h * f }, bar, f);
+		const at = place.popoverPlace(area, anchor, barSize(reg, f), bar, f);
 
 		if (!at) return void hideRegion(reg);
-		setBounds(reg, { x: at.x, y: at.y, width: reg.size.w * f, height: reg.size.h * f });
+		setBounds(reg, { x: at.x - reg.size.tx * f, y: at.y - reg.size.ty * f, width: reg.size.w * f, height: reg.size.h * f }, area);
 		if (!reg.visible) {
 			reg.view.setVisible(true);
 			reg.visible = true;
 		}
-		reg.box = { x: at.x, y: at.y, width: reg.size.w * f, height: reg.size.h * f };
+		reg.box = { x: at.x, y: at.y, width: reg.size.tw * f, height: reg.size.th * f };
 	}
 
 	/** On the chat window, LAST, in this order (the page < the cursor < the toolbar < the comment box): a re-dock puts the page above them, and this lays them on top again. */
@@ -301,8 +304,6 @@ function createOverlays(deps) {
 	function afterShow(t) {
 		const now = Boolean(regions.get('toolbar')?.visible && regions.get('toolbar').size);
 
-		if (now && !wasOn) focusToolbar = true;
-		wasOn = now;
 		const bar = regions.get('toolbar');
 
 		if (focusToolbar && bar?.visible && bar.size && alive(bar)) {
@@ -436,7 +437,7 @@ function createOverlays(deps) {
 		switch (channel) {
 			case 'ask-toolbar:size':
 			case 'ask-overlay:size':
-				r.size = channel === 'ask-toolbar:size' ? { h: msg.h, tw: msg.tw, th: msg.th, tx: msg.tx, ty: msg.ty, w: msg.w } : { h: msg.h, tw: msg.w, th: msg.h, tx: 0, ty: 0, w: msg.w };
+				r.size = channel === 'ask-toolbar:size' ? { h: msg.h, tw: msg.tw, th: msg.th, tx: msg.tx, ty: msg.ty, w: msg.w } : { h: msg.h, tw: Math.max(1, msg.w - 2 * PAD), th: Math.max(1, msg.h - 2 * PAD), tx: PAD, ty: PAD, w: msg.w };
 				sync();
 				break;
 			case 'ask-toolbar:tool':
@@ -490,11 +491,14 @@ function createOverlays(deps) {
 
 	// ---- the picked element's box ---------------------------------------------------------------------
 
+	let polling = false; // one look at a time: a slow page never gets a second question on top of the first
+
 	async function pollRect() {
 		const t = active();
 		const id = desired.comment && desired.comment.id;
 
-		if (!t || !id) return;
+		if (!t || !id || polling) return;
+		polling = true;
 		let box = null;
 
 		try {
@@ -507,6 +511,8 @@ function createOverlays(deps) {
 			}
 		} catch {
 			box = null;
+		} finally {
+			polling = false;
 		}
 
 		const same = JSON.stringify(box) === JSON.stringify(anchor);
@@ -537,6 +543,8 @@ function createOverlays(deps) {
 		const next = readState(raw);
 		const newComment = next.comment && (!desired.comment || desired.comment.id !== next.comment.id);
 
+		const opened = next.toolbar.on && !desired.toolbar.on;
+
 		desired = next;
 		if (newComment) {
 			focusComment = true;
@@ -547,8 +555,9 @@ function createOverlays(deps) {
 			collapsed = false;
 			for (const r of regions.values()) hideRegion(r);
 			if (drag.active()) endDrag(false);
-			wasOn = false;
 		}
+		// the keyboard goes to the toolbar only when the person opens the tools, never when the page comes back
+		if (opened) focusToolbar = true;
 		const key = JSON.stringify(next.toolbar);
 
 		if (key !== toolbarKey) toolbarKey = key;
