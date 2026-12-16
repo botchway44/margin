@@ -51,6 +51,7 @@ import {
 	noteBoardChat
 } from '#lib/services/board-tools.service.ts';
 import { appTabUrl, executeBrowserTool } from '#lib/services/browser.service.ts';
+import { type FallbackWhy, openFallbackBeforeAsk } from '#lib/services/browser-fallback.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { executeComputerTool } from '#lib/services/computer.service.ts';
 import { putPermissions } from '#lib/services/connector-permissions.service.ts';
@@ -672,6 +673,8 @@ class AgenticStore {
 		/** one object per assistant run (made in runAgenticFlow): not the abort controller, which the chat keeps across runs, and not the per-call signal */
 		runKey?: object;
 		effectiveModel: string;
+		/** the visible browser is not usable for this open (Blocked): it runs in the background browser */
+		fallbackWhy?: FallbackWhy;
 		/** the folders the person approved for this call in the outside card (the fence may write there, for this command only) */
 		once: string[];
 		toolCall: ToolCall;
@@ -796,7 +799,8 @@ class AgenticStore {
 					args,
 					conversationId,
 					signal,
-					approvedHost
+					approvedHost,
+					params.fallbackWhy
 				);
 			}
 
@@ -1195,7 +1199,9 @@ class AgenticStore {
 						context.signal
 					)
 				: null;
-		const connectorCall: CallDecision | null = boardGate?.call ?? ownCall;
+		// a page OPEN (where="app") that has no signed-in browser to use (no desktop bridge, or Blocked) goes to the background browser, with no card (services/browser-fallback.ts)
+		const blockedOpen = openFallbackBeforeAsk(toolName, signedInArgs, signedInCall);
+		const connectorCall: CallDecision | null = blockedOpen ? null : (boardGate?.call ?? ownCall);
 
 		if (connectorCall?.action === 'refuse') {
 			logEvent(signedIn ? 'tool.signed_in_refused' : 'tool.connector_blocked', conversationId, {
@@ -1404,12 +1410,13 @@ class AgenticStore {
 				permission === ToolPermissionDecision.DENY
 					? { content: 'Tool execution was denied by the user.', isError: true }
 					: await this.dispatchTool({
-							approvedHost: signedIn ? signedIn.host : undefined,
+							approvedHost: signedIn && !blockedOpen ? signedIn.host : undefined,
 							boardGrant: boardGate?.grant,
 							callbacks,
 							context,
 							conversationId,
 							effectiveModel,
+							fallbackWhy: blockedOpen ?? undefined,
 							once: shellOnce,
 							runKey: params.runKey,
 							toolCall
@@ -1427,7 +1434,7 @@ class AgenticStore {
 
 		const durationMs = performance.now() - toolStartTime;
 		// the chat shows what was approved: one line first, which the model reads too
-		const approved = signedIn && signedInHow ? `${approvedNote(signedInHow, signedIn)}\n` : '';
+		const approved = signedIn && signedInHow && !execution.fallback ? `${approvedNote(signedInHow, signedIn)}\n` : '';
 		const { attachments, cleanedResult } = this.extractBase64Attachments(
 			`${approved}${execution.content}`
 		);

@@ -116,10 +116,13 @@ class AgentRunner:
         self.max_steps = max_steps
         self.max_seconds = max_seconds
 
-    def plan(self, access: list[dict]) -> tuple[list[tuple[Connector, dict]], dict[str, Connector]]:
+    def plan(self, access: list[dict], state: dict | None = None) -> tuple[list[tuple[Connector, dict]], dict[str, Connector]]:
         """The connectors that apply in a run, and who answers each tool name (a later connector wins a name, so the person's own
-        browser replaces the hidden one). A connector that answers nothing it offers is left out of the instructions."""
+        browser replaces the hidden one). A connector that answers nothing it offers is left out of the instructions.
+        A connector that was not there when the run started (`state["off"]`, pinned once by _pin_unavailable) is left out, so the one it falls back to answers."""
         active = self.connectors.effective(access)
+        if state is not None and state.get("off"):
+            active = [(c, g) for c, g in active if c.id not in state["off"]]
         owners: dict[str, Connector] = {}
         for connector, _grant in active:
             for name in connector.tool_names():
@@ -130,15 +133,15 @@ class AgentRunner:
         """Is this tool of a connector Blocked in Connectors? (Never true without a settings file.)"""
         return self.permissions is not None and self.permissions.is_blocked(connector.id, name, READ_YES if connector.read_label(name) == "yes" else READ_NO)
 
-    def blocked_notes(self, access: list[dict]) -> list[dict]:
+    def blocked_notes(self, access: list[dict], state: dict | None = None) -> list[dict]:
         """The tools of this job's connectors that are Blocked, as `unavailable` entries: the run goes on without them and says so."""
-        active, owners = self.plan(access)
+        active, owners = self.plan(access, state)
         return [{"source": c.id, "label": c.label, "tool": name, "reason": f"'{name}' is blocked in Connectors"}
                 for c, _g in active for name in c.tool_names() if owners.get(name) is c and name not in c.chat_only and self.blocked(c, name)]
 
-    def tools(self, access: list[dict] | None = None) -> list[dict]:
+    def tools(self, access: list[dict] | None = None, state: dict | None = None) -> list[dict]:
         """The tool list for a job with this access: the core tools plus each active connector's, each name once."""
-        active, owners = self.plan(access if access is not None else self.connectors.defaults())
+        active, owners = self.plan(access if access is not None else self.connectors.defaults(), state)
         out = list(TOOLS)
         seen = {t["function"]["name"] for t in out}
         for connector, _grant in active:
@@ -217,7 +220,7 @@ class AgentRunner:
                 except ConnectorError as error:
                     self._hand_over(error, state)
                     return str(error), False
-            active, owners = self.plan(state.get("access", []))
+            active, owners = self.plan(state.get("access", []), state)
             owner = owners.get(name)
             if owner is None:
                 gone = self.connectors.excluded(state.get("access", []))
@@ -240,6 +243,23 @@ class AgentRunner:
         except (SandboxError, ValueError, TypeError, KeyError) as error:
             return f"Error: {error}", False
 
+    def _pin_unavailable(self, state: dict) -> None:
+        """Decide ONCE, at the start of a run, which connectors are not there (a connector with `fallback_to` that is not `available()`
+        while the one it falls back to is granted too). Those are left out for the whole run and the other answers, and the run says so.
+        Never decided again: a connector that goes away mid-run keeps the tabs it had and fails the way it always did, because the two
+        browsers' tabs differ. Nothing moves the other way."""
+        granted = {c.id: c for c, _g in self.connectors.effective(state["access"])}
+        # not when everything the other one offers is Blocked in Connectors: the run would be told it has a browser while every call is refused
+        def usable_target(c: Connector) -> bool:
+            target = granted[c.fallback_to]
+            return any(not self.blocked(target, name) for name in target.tool_names())
+
+        off = {c.id: c for c in granted.values() if c.fallback_to and c.fallback_to in granted and not c.available() and usable_target(c)}
+        if off:
+            state["off"] = set(off)
+            state["fallback"] = [{"source": c.id, "label": c.label, "reason": c.fallback_reason} for c in off.values()]
+            state["fallback_prompts"] = [c.fallback_prompt for c in off.values() if c.fallback_prompt]
+
     @staticmethod
     def _hand_over(error: ConnectorError, state: dict) -> None:
         """A tool could not go on without the person: put the note it came with on their list (at most 3, none twice)."""
@@ -256,13 +276,14 @@ class AgentRunner:
                        "access": [] if v2 else self.connectors.grants_of(job),
                        "run_tools": prepare_run(job, self.catalog, context.get("reportToolChanges")) if v2 else None,
                        "system_tools": self.system_tools.get(str(job.get("system")))}
-        state["blocked"] = self.blocked_notes(state["access"])
+        self._pin_unavailable(state)
+        state["blocked"] = self.blocked_notes(state["access"], state)
         try:
             result = self._loop(job, should_stop, state)
             result.alerts = state.get("alerts", [])
             result.handovers = state.get("handovers", [])
             result.system = state.get("system", {})
-            result.unavailable = state.get("blocked", [])
+            result.unavailable = [*state.get("fallback", []), *state.get("blocked", [])]
             if state["run_tools"] is not None:
                 result.unavailable = [*state["run_tools"].unavailable, *result.unavailable]
                 result.tool_changes = state["run_tools"].changes
@@ -270,7 +291,7 @@ class AgentRunner:
         finally:
             if state["run_tools"] is not None:
                 state["run_tools"].finish(state)
-            _active, owners = self.plan(state["access"])
+            _active, owners = self.plan(state["access"], state)
             for connector in {c.id: c for c in owners.values()}.values():  # always: a context may exist even when its first page failed to open
                 try:
                     connector.finish(state)
@@ -279,12 +300,13 @@ class AgentRunner:
 
     def _loop(self, job: dict, should_stop: Callable[[], bool], state: dict) -> RunResult:
         started = self.clock()
-        active, owners = self.plan(state["access"])
+        active, owners = self.plan(state["access"], state)
         run_tools: RunTools | None = state["run_tools"]
         own: SystemTools | None = state["system_tools"]
-        tools = self.tools(state["access"]) + (run_tools.tools if run_tools is not None else []) + (own.tools() if own is not None else [])
+        tools = self.tools(state["access"], state) + (run_tools.tools if run_tools is not None else []) + (own.tools() if own is not None else [])
         shown = [c for c, _g in active if not c.tool_names() or any(owners.get(n) is c for n in c.tool_names())]
         notes = [f"The tool {b['tool']} from {b['label']} is blocked, so you cannot use it. Say so in your report if you needed it." for b in state.get("blocked", [])]
+        notes.extend(state.get("fallback_prompts", []))
         access_text = "\n".join([text for c, g in active if c in shown if (text := c.prompt(g, job))] + notes + (run_tools.prompts if run_tools is not None else []) + ([own.prompt(job)] if own is not None and own.prompt(job) else []))
         raw_context = job.get("context")
         folder = raw_context.get("folder") if isinstance(raw_context, dict) else None

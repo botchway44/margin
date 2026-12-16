@@ -1,7 +1,7 @@
 // The signed-in browser gate as it is really wired: the agentic loop (executeTool), the pending-permission gate (gates.svelte.ts), the
 // permission store and the browser service, with only the desktop and the chat store's network calls replaced. Each test names a trap.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('#lib/services/database.service.ts', () => ({ DatabaseService: {} }));
 vi.mock('#lib/utils/cap-img-size.ts', () => ({ capImageDataURLSize: async (url: string) => url }));
@@ -79,6 +79,7 @@ beforeEach(() => {
 	run.putPermissions.mockReset().mockResolvedValue({});
 	run.logEvent.mockReset();
 	agenticStore.clearSession(CONV);
+	vi.stubGlobal('window', { desktop: { browser: { run: vi.fn() } } }); // the desktop app: a visible browser exists (the no-bridge case is its own test below)
 	vi.spyOn(console, 'log').mockImplementation(() => {});
 	vi.spyOn(ChatService, 'normalizeMessagesForApi').mockImplementation(async (m) => m as ApiChatMessageData[]);
 	vi.spyOn(toolsStore, 'fetchServerTools').mockResolvedValue();
@@ -89,7 +90,36 @@ beforeEach(() => {
 	vi.spyOn(permissionsStore, 'hasTool').mockReturnValue(true); // an old per-tool "always allow" in this app must NOT let a signed-in call through
 });
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe('the signed-in browser gate, as wired', () => {
+	it('with no desktop bridge (a phone) an app open shows NO signed-in card, whatever the level, and goes to the background browser', async () => {
+		vi.stubGlobal('window', {});
+
+		for (const level of ['ask', 'allow'] as const) {
+			run.executeBrowserTool.mockClear();
+			setting(level);
+			script(call('browser_open', '{"url":"https://mail.test/inbox","where":"app"}'));
+			await flow(results().callbacks);
+
+			expect(pending(), level).toBeNull();
+			expect(run.executeBrowserTool, level).toHaveBeenCalledTimes(1);
+			expect(run.executeBrowserTool.mock.calls[0][4], level).toBeUndefined(); // no approved site: nothing signed in was approved
+			expect(run.executeBrowserTool.mock.calls[0][5], level).toBe('no-bridge');
+		}
+	});
+
+	it('a fallback result never gets the signed-in approval line, even under Always allow', async () => {
+		setting('allow');
+		run.executeBrowserTool.mockResolvedValue({ content: '[Margin] Your browser is not available here (it is not running); I used the background browser, which is signed out.\nBrowser error: refused', fallback: true, isError: true });
+		script(call('browser_open', '{"url":"https://mail.test/inbox","where":"app"}'));
+		const { callbacks, text } = results();
+
+		await flow(callbacks);
+		expect(text()).not.toContain('[Signed-in browser');
+		expect(text()).toContain('Your browser is not available here');
+	});
+
 	it('a background open is not gated and carries no approved site', async () => {
 		setting('ask');
 		script(call('browser_open', '{"url":"https://example.com"}'));
