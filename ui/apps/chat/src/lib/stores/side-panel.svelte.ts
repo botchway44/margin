@@ -128,6 +128,20 @@ class SidePanelStore extends PanelSize {
 		this.openTab(boardItem());
 	}
 
+	/** True while the chat has a Board tab in the strip (selected or not). */
+	get boardTabOpen(): boolean {
+		return this.strip.items.some((i) => i.kind === 'board');
+	}
+
+	/** Closes the chat's Board tab (the board saves itself as it unmounts: components/app/board/Board.svelte). Returns false when there was no Board tab. */
+	closeBoard(): boolean {
+		if (!this.boardTabOpen) return false;
+
+		this.closeTab(boardItem().id);
+
+		return true;
+	}
+
 	/** The PDF viewer moved to this page. */
 	setPage(n: number) {
 		const now = this.active;

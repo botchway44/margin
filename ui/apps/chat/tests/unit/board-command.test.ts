@@ -61,6 +61,13 @@ describe('board permissions in the page', () => {
 		expect(level(stored({ board: { defaults: 'added', groups: { changes: 'blocked' }, known: {}, tools: {} } }), 'board_show')).toBe('allow');
 	});
 
+	it('board_hide (it only closes the tab; the drawing stays saved) is in the read group: Always allow, Blocked on its own or with the group, and it is not a change', () => {
+		expect(level(stored(), 'board_hide')).toBe('allow');
+		expect(level(stored({ board: { defaults: 'added', groups: {}, known: {}, tools: { board_hide: 'blocked' } } }), 'board_hide')).toBe('blocked');
+		expect(level(stored({ board: { defaults: 'added', groups: { reads: 'blocked' }, known: {}, tools: {} } }), 'board_hide')).toBe('blocked');
+		expect(level(stored({ board: { defaults: 'added', groups: { changes: 'blocked' }, known: {}, tools: {} } }), 'board_hide')).toBe('allow');
+	});
+
 	it('defaults: read and edit are Always allow, remove needs approval', () => {
 		const s = stored();
 

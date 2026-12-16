@@ -1,10 +1,11 @@
 /**
- * The model's four board tools (docs/plans/chat-whiteboard.md, section 5), run on this page: board_read, board_show, board_edit and board_remove. They work on the board that is open
+ * The model's five board tools (docs/plans/chat-whiteboard.md, section 5), run on this page: board_read, board_show, board_hide, board_edit and board_remove. They work on the board that is open
  * (through the drawing, so undo and the person's own autosave stay right), or, when the Board tab is closed, on the chat's saved file through the store.
  * Every answer is plain words for the model. Permissions are checked before this runs (stores/agentic); nothing here throws.
  */
 import { readBoard, writeBoard } from './board.service';
 import { confirmLanded } from './board-confirm';
+import { hideBoard } from './board-hide.service';
 import { showBoard } from './board-show.service';
 import { describeError } from './store-error';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
@@ -224,6 +225,9 @@ export async function executeBoardTool(
 
 	// opening the tab is not in the chat's line: the tab's own opening takes the line, and the call waits for it (board-show.service.ts)
 	if (name === 'board_show') return showBoard(chat, run.signal, run.run);
+
+	// closing the tab is not in the chat's line either: the board's own closing takes the line and saves, and the call waits for it (board-hide.service.ts)
+	if (name === 'board_hide') return hideBoard(chat, run.signal, run.run);
 
 	const args: Json | undefined = rawArguments.trim() === '' ? {} : parseJson(rawArguments);
 

@@ -316,7 +316,7 @@ describe('the tools', () => {
 		const defs = buildBoardToolDefinitions();
 
 		expect(defs.map((d) => d.function.name)).toEqual(BOARD_TOOLS);
-		expect(BOARD_TOOLS).toEqual(['board_show', 'board_read', 'board_edit', 'board_remove']);
+		expect(BOARD_TOOLS).toEqual(['board_show', 'board_hide', 'board_read', 'board_edit', 'board_remove']);
 		expect(JSON.stringify(defs).length).toBeLessThan(4000);
 	});
 });

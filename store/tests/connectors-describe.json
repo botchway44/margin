@@ -164,6 +164,7 @@
   "excludes": [],
   "tools": [
    "board_edit",
+   "board_hide",
    "board_read",
    "board_remove",
    "board_show"
@@ -173,6 +174,7 @@
   "chatOnly": [
    "board_read",
    "board_show",
+   "board_hide",
    "board_edit",
    "board_remove"
   ],

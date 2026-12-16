@@ -3,6 +3,10 @@
   "contract": "1",
   "schemaHash": "a423e1440213581baf076fa781ace915f6eb5bfc164a6a3ab9524f49e6882a9b"
  },
+ "board/board_hide": {
+  "contract": "1",
+  "schemaHash": "c8a1ac469a826ea3547ac220c7bbfdcd6b58080d4ec596ff2a0149c5ccb9b699"
+ },
  "board/board_read": {
   "contract": "1",
   "schemaHash": "c8a1ac469a826ea3547ac220c7bbfdcd6b58080d4ec596ff2a0149c5ccb9b699"

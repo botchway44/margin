@@ -19,6 +19,9 @@ export function settle(chat: string): void {
 	delete retryToasts[chat];
 }
 
+/** A save of this chat's board failed and the person was offered "Try again" (nothing newer has been saved since). */
+export const pendingRetry = (chat: string): boolean => retryToasts[chat] !== undefined;
+
 export function rememberRetry(chat: string, id: string | number): void {
 	retryToasts[chat] = id;
 }

@@ -38,8 +38,8 @@ def test_the_defaults_are_read_allow_edit_allow_remove_asks(tmp_path):
 
 def test_the_board_is_a_connector_in_the_registry_whose_tools_no_job_gets(tmp_path):
     _, board, _ = make(tmp_path)
-    assert board.tool_names() == set(TOOLS) | {"board_show"}
-    assert set(board.chat_only) == set(TOOLS) | {"board_show"}  # a scheduled job gets no board tools, not even the one that opens the tab
+    assert board.tool_names() == set(TOOLS) | {"board_show", "board_hide"}
+    assert set(board.chat_only) == set(TOOLS) | {"board_show", "board_hide"}  # a scheduled job gets no board tools, not even the one that opens the tab
     assert board.permission_everything is True
     assert board.private_data is True  # what is drawn is the person's own, so it stays out of the notebook and traces
 
@@ -60,6 +60,17 @@ def test_a_saved_choice_for_the_whole_changes_group_beats_the_edit_tools_start_a
     assert levels(perms, labels) == {"board_read": ALLOW, "board_edit": ASK, "board_remove": ASK}
     perms.update(SRC, labels, groups={"changes": ALLOW})
     assert levels(perms, labels)["board_edit"] == ALLOW and levels(perms, labels)["board_remove"] == ALLOW
+
+
+def test_board_hide_only_closes_the_tab_so_it_starts_at_always_allow_in_the_read_group_and_blocked_wins(tmp_path):
+    perms, board, labels = make(tmp_path)
+    labels = {**labels, "board_hide": board.read_label("board_hide")}
+    assert perms.setting(SRC, "board_hide", labels["board_hide"]) == ALLOW  # the drawing stays saved: nothing is lost
+    perms.update(SRC, labels, tools={"board_hide": BLOCKED})
+    assert perms.setting(SRC, "board_hide", labels["board_hide"]) == BLOCKED
+    assert perms.setting(SRC, "board_show", board.read_label("board_show")) == ALLOW  # one tool of the group blocked: the others stay
+    perms.update(SRC, labels, tools={"board_hide": ASK}, everything=True)
+    assert perms.setting(SRC, "board_hide", labels["board_hide"]) == ALLOW  # the one switch, as for the others
 
 
 def test_board_show_opens_a_tab_so_it_starts_at_always_allow_in_the_read_group_and_blocked_wins(tmp_path):
@@ -157,13 +168,13 @@ def test_the_connectors_page_shows_a_clear_name_a_plain_description_and_the_thre
 
         page = get("/api/connectors/board/permissions")
         assert page["label"] == "Whiteboard" and page["canEverything"] is True and page["everything"] is False
-        assert sorted((t["name"], t["setting"], t["group"]) for t in page["tools"]) == [("board_edit", "allow", "changes"), ("board_read", "allow", "reads"), ("board_remove", "ask", "changes"), ("board_show", "allow", "reads")]
+        assert sorted((t["name"], t["setting"], t["group"]) for t in page["tools"]) == [("board_edit", "allow", "changes"), ("board_hide", "allow", "reads"), ("board_read", "allow", "reads"), ("board_remove", "ask", "changes"), ("board_show", "allow", "reads")]
         assert all(t["description"] and not t["noAllow"] for t in page["tools"])  # each can be Blocked, Needs approval or Always allow
-        assert page["groups"]["reads"]["count"] == 2 and page["groups"]["changes"]["count"] == 2
+        assert page["groups"]["reads"]["count"] == 3 and page["groups"]["changes"]["count"] == 2
 
         listed = next(c for c in registry.describe() if c["id"] == "board")  # what the jobs Access tab reads (GET /api/connectors)
         assert listed["label"] == "Whiteboard" and listed["description"].startswith("Lets the assistant read what you draw") and "asks you first" in listed["description"]
-        assert sorted(listed["chatOnly"]) == sorted((*TOOLS, "board_show"))
+        assert sorted(listed["chatOnly"]) == sorted((*TOOLS, "board_show", "board_hide"))
     finally:
         server.shutdown()
         server.server_close()
