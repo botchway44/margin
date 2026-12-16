@@ -6,10 +6,13 @@
 	 */
 	import FilesBrowser from './FilesBrowser.svelte';
 	import FilesRow from './FilesRow.svelte';
+	import RevealNotice from './RevealNotice.svelte';
 	import Loadable from '#lib/components/app/misc/Loadable.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import type { FilesView } from '#lib/utils/files-browser.svelte.ts';
 	import type { PanelHome } from '#lib/utils/panel-home.svelte.ts';
+	import { revealNotice } from '#lib/utils/reveal-notice.svelte.ts';
+	import { untrack } from 'svelte';
 
 	let { home }: { home: PanelHome } = $props();
 
@@ -28,6 +31,16 @@
 			? { count: sandbox.length, failed: home.snap !== null && home.snap.artifacts === null, loaded: home.snap !== null }
 			: { count: mine.length + (project?.files.length ?? 0), failed: home.mineFailed, loaded: home.mine !== null }
 	);
+
+	// Show in Finder failed (the file is probably gone): the lists read again, so a row that is not there any more goes
+	$effect(() => {
+		if (revealNotice.failures === 0) return;
+
+		untrack(() => {
+			void home.load();
+			void home.browser.load(true);
+		});
+	});
 </script>
 
 <div class="h-full overflow-auto p-2 outline-none" data-testid="side-files" tabindex="-1">
@@ -38,6 +51,8 @@
 			{/each}
 		</div>
 	{/if}
+
+	<RevealNotice />
 
 	{#if !all && view === 'folders'}
 		<FilesBrowser {home} />

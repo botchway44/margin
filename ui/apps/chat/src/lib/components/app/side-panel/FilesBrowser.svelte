@@ -10,6 +10,7 @@
 	import Loadable from '#lib/components/app/misc/Loadable.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import { fileOf } from '#lib/services/chat-dir.service.ts';
+	import { revealable } from '#lib/services/reveal.service.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { EARLIER, isRoot } from '#lib/utils/files-path.ts';
 	import type { PanelHome } from '#lib/utils/panel-home.svelte.ts';
@@ -45,6 +46,8 @@
 	const hiddenCount = $derived(browser.hiddenSeen?.path === browser.path ? browser.hiddenSeen.count : 0);
 	const showSwitch = $derived(browser.hidden || hiddenCount > 0);
 	const stop = $derived(cursor !== null && (entries.some((e) => e.rel === cursor) || (earlier && cursor === EARLIER)) ? cursor : (entries[0]?.rel ?? (earlier ? EARLIER : null)));
+	/** the way out of a folder with more than it shows: Finder lists it all (only where Finder can be asked) */
+	const showMore = $derived(browser.chat !== null && browser.path !== EARLIER && revealable(`@chat/${browser.chat}/${browser.path}`) ? ' Show the folder in Finder to see them all.' : '');
 	const rest = $derived(dir === null ? 0 : dir.more);
 
 	function rows(): HTMLElement[] {
@@ -139,7 +142,7 @@
 </script>
 
 <div bind:this={root} class="outline-none" data-testid="files-browser" onkeydown={onkey} role="presentation" tabindex="-1">
-	<FilesPathBar ongo={(p) => browser.go(p)} onup={() => browser.up()} path={browser.path} />
+	<FilesPathBar ongo={(p) => browser.go(p)} onup={() => browser.up()} open={browser.chat !== null && browser.path !== EARLIER ? `@chat/${browser.chat}/${browser.path}` : ''} path={browser.path} />
 
 	{#if browser.gone}
 		<p class="px-2 pb-1 text-caption text-muted-foreground" data-testid="files-gone" role="status">That folder is gone, so this is the one above it.</p>
@@ -172,7 +175,7 @@
 				{#each entries as e (e.rel)}
 					<div role="listitem">
 						{#if e.kind === 'dir'}
-							<FilesDirRow modified={e.modified} name={e.name} onopen={() => browser.go(e.rel)} rel={e.rel} tabindex={stop === e.rel ? 0 : -1} />
+							<FilesDirRow modified={e.modified} name={e.name} onopen={() => browser.go(e.rel)} open={e.open} rel={e.rel} tabindex={stop === e.rel ? 0 : -1} />
 						{:else}
 							<FilesRow file={fileOf(e)} showPath={false} tabindex={stop === e.rel ? 0 : -1} />
 						{/if}
@@ -186,7 +189,7 @@
 		</div>
 
 		{#if rest > 0 || dir?.moreAtLeast}
-			<p class="px-2 pt-1 text-caption text-muted-foreground" data-testid="files-more">{dir?.moreAtLeast ? (rest > 0 ? `And at least ${rest} more are not shown.` : 'And more are not shown.') : `And ${rest} more are not shown.`}</p>
+			<p class="px-2 pt-1 text-caption text-muted-foreground" data-testid="files-more">{dir?.moreAtLeast ? (rest > 0 ? `And at least ${rest} more are not shown.` : 'And more are not shown.') : `And ${rest} more are not shown.`}{showMore}</p>
 		{/if}
 
 		{#if project && atRoot && dir !== null}
