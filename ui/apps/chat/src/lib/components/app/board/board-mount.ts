@@ -4,8 +4,7 @@
  *
  * What the board is, and is not (docs/plans/chat-whiteboard.md): the toolbar is Excalidraw's, trimmed here; the main menu is ours (save as PNG, SVG or JSON into the chat's
  * files, clear the board). Library browsing, embedded web pages, the text-to-diagram and AI dialogs and collaboration are not turned on, and the fonts are read from
- * our own folder (`window.EXCALIDRAW_ASSET_PATH`). One font is not shipped (Chinese, 12 MB): Excalidraw would ask https://esm.sh for it, and the desktop app refuses that host for
- * the chat window (desktop/lock-down.js), so Chinese text uses the system font and nothing leaves the app.
+ * our own folder (`window.EXCALIDRAW_ASSET_PATH`). One font is not shipped (Chinese, 12 MB): Excalidraw would build an address at https://esm.sh for it, so the build rewrites that address to the app's own origin (scripts/vite-plugin-board-font-fallback.ts, checked by scripts/check-board-chunks.mjs). The lookup is a 404 there, Chinese text uses the system font and nothing leaves the app.
  */
 import '@excalidraw/excalidraw/index.css';
 import { isForbidden, withoutForbidden } from './board-safe.ts';
