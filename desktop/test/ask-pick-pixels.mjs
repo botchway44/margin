@@ -4,6 +4,7 @@
 // "This whole page" is asked through the app's own action for each fixture (the same words path as a pick); a few covers are also picked with a real click.
 // Run: build the chat page first (cd ui/apps/chat && npm run build), then  node desktop/test/ask-pick-pixels.mjs   (1440 only: the same on every width)
 import { electron } from './helpers/launch.mjs';
+import { ovClick, pickState as pickState_, waitToolbar } from './helpers/overlay.mjs';
 import { newBrowserTab } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { inApp, setViewport } from './helpers/window.mjs';
@@ -124,8 +125,9 @@ try {
 		const n = await page.getByTestId('ask-card').count();
 
 		await panel.getByTestId('ask-browser').click();
-		await panel.getByTestId('ask-live-strip').waitFor({ timeout: 5000 });
-		await panel.getByTestId('ask-picture-whole').click();
+		await waitToolbar(page);
+		await sleep(500);
+		await ovClick(app, 'toolbar', 'ov-add');
 		await page.waitForFunction((k) => document.querySelectorAll('[data-testid=ask-card]').length === k, n + 1, { timeout: 20000 });
 		await page.getByTestId('ask-card-open').nth(n).click();
 		await page.getByTestId('ask-detail-quote').waitFor({ timeout: 5000 });
@@ -133,8 +135,8 @@ try {
 
 		await page.keyboard.press('Escape');
 		await sleep(200);
-		await panel.getByTestId('ask-live-close').click(); // the toolbar the arrow button opened (and its pick mode) ends here
-		await panel.getByTestId('ask-live-strip').waitFor({ state: 'detached', timeout: 5000 });
+		await ovClick(app, 'toolbar', 'ov-close'); // the toolbar the arrow button opened (and its pick mode) ends here
+		await waitToolbar(page, false);
 
 		return text;
 	};
@@ -172,18 +174,20 @@ try {
 	// I, with the layer on: pick mode is running, the page reads the host (it sees any change to the layer) and a click lands on the hidden words
 	await goTo('/timing-i.html');
 	await panel.getByTestId('ask-browser').click(); // the arrow button opens the toolbar and pick mode starts with it
-	await page.waitForSelector('[data-testid=ask-live-strip][data-picking=true]', { timeout: 8000 });
+	await waitToolbar(page);
+	await sleep(500);
 	const withLayer = await whole();
 	const at = await inView(onLive, 'return wc.executeJavaScript("(() => { const r = document.getElementById(\'s\').getBoundingClientRect(); return { x: Math.round(r.left + 20), y: Math.round(r.top + r.height / 2) }; })()");');
 
 	await inView(onLive, 'wc.sendInputEvent({ type: "mouseMove", x: a[0], y: a[1] }); wc.sendInputEvent({ type: "mouseDown", x: a[0], y: a[1], button: "left", clickCount: 1 }); wc.sendInputEvent({ type: "mouseUp", x: a[0], y: a[1], button: "left", clickCount: 1 }); return 1;', at.x, at.y);
 	await sleep(1500);
-	const pickMode = await panel.getByTestId('ask-live-strip').getAttribute('data-pick-mode');
-	const preview = await panel.getByTestId('ask-pick-preview').count() ? norm(await panel.getByTestId('ask-pick-preview').innerText()) : '';
+	const pickState = await pickState_(page);
+	const pickMode = pickState.mode;
+	const preview = pickState.comment ? norm(pickState.comment.preview) : '';
 
 	check('with the layer on: the whole page does not give the hidden words, and a click on them picks nothing', !norm(withLayer.text).includes('SECRETX') && pickMode === 'idle' && !preview.includes('SECRETX'), `${pickMode} ${preview}`);
-	await panel.getByTestId('ask-live-close').click();
-	await panel.getByTestId('ask-live-strip').waitFor({ state: 'detached', timeout: 5000 });
+	await ovClick(app, 'toolbar', 'ov-close');
+	await waitToolbar(page, false);
 
 	// the layer is not in what was captured, and the page is left as it was
 	await goTo('/keep2.html');

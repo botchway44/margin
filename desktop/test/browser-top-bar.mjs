@@ -10,6 +10,7 @@
 //   - in a narrow panel Forward (and Reload in the 44 px row) move into More; the sign-ins are a row of More at every width, and the address box keeps its room.
 // Run: node desktop/test/browser-top-bar.mjs   (TOPBAR_ONLY=1440 limits the widths; TOPBAR_SHOTS=dir keeps screenshots)
 import { electron } from './helpers/launch.mjs';
+import { ovAttr, ovBox, ovClick, ovEval, ovKey, ovText, overlayState } from './helpers/overlay.mjs';
 import { openTabs } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { inApp, setViewport } from './helpers/window.mjs';
@@ -101,6 +102,7 @@ try {
 		return !(ix > 1 && iy > 1);
 	}
 
+	const toolbar = async () => (await overlayState(page)).regions.find((r) => r.id === 'toolbar');
 	/** the native page is not on show (hidden or gone) */
 	const nativeGone = async () => { const n = await inApp(app, NATIVE, base); return !n || !n.shown || n.width === 0 || n.height === 0; };
 	const until = async (fn, ms = 5000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await page.waitForTimeout(150); } return false; };
@@ -223,57 +225,51 @@ try {
 		check(`${width}: More closed: the still is gone`, await until(async () => (await panel.getByTestId('live-menu-still').count()) === 0));
 		await agrees(`${width}: More closed: the page is back exactly over the live area, at the same rectangle`);
 
-		// ---- the arrow button: the toolbar is a strip under the page; the page area shrinks by exactly its height
+		// ---- the arrow button: the toolbar is Margin's own native overlay FLOATING over the page (no strip under it: the page area never changes)
 		const rest = await areaBox();
 
 		await panel.getByTestId('ask-browser').click();
-		await panel.getByTestId('ask-live-strip').waitFor({ timeout: 5000 });
+		check(`${width}: the arrow button opens the toolbar (a native view)`, await until(async () => Boolean((await toolbar())?.visible)));
 		await page.waitForTimeout(500);
 
-		const strip = await panel.getByTestId('ask-live-strip').boundingBox();
 		const open = await areaBox();
 
-		check(`${width}: the arrow button is pressed and the toolbar is the ONLY strip under the page: its pick row is inside it, the area shrank by the toolbar's own height (${Math.round(rest.height - open.height)} px = ${Math.round(strip.height)})`, (await panel.getByTestId('ask-browser').getAttribute('aria-pressed')) === 'true' && strip.y >= open.y + open.height - 1 && (await panel.getByTestId('ask-live-strip').getByTestId('ask-pick-bar').count()) === 1 && Math.abs(rest.height - open.height - strip.height) <= 3);
-		check(`${width}: the hint is visible in the strip (one line, role status) and no floating tip exists (it would lie over the native page)`, (await panel.getByTestId('ask-pick-hint').isVisible()) && (await panel.getByTestId('ask-pick-hint').getAttribute('role')) === 'status' && (await outsideNative('ask-pick-hint')) && (await page.locator('[role=tooltip]').count()) === 0);
+		check(`${width}: the arrow button is pressed, there is NO strip under the page (the area is ${Math.round(open.height)} px, was ${Math.round(rest.height)}) and no pick bar is in the chat page`, (await panel.getByTestId('ask-browser').getAttribute('aria-pressed')) === 'true' && Math.abs(open.height - rest.height) < 0.6 && (await panel.getByTestId('ask-live-strip').count()) === 0 && (await panel.getByTestId('ask-pick-bar').count()) === 0);
+		check(`${width}: the hint is a small floating label of the toolbar (one line, role status), not a band, and no floating tip exists in the chat page`, /Click a block/.test((await ovText(app, 'toolbar', 'ov-hint')) ?? '') && (await ovAttr(app, 'toolbar', 'ov-hint', 'role')) === 'status' && (await page.locator('[role=tooltip]').count()) === 0);
 		// the arrow button is a DARK rounded square with a blue arrow, pressed and while the pointer is still on it (the click left it there), never a pale fill
 		const look = await panel.getByTestId('ask-browser').evaluate((el) => { const c = (css) => (css.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number); const bg = c(getComputedStyle(el).backgroundColor); const ic = c(getComputedStyle(el.querySelector('svg')).color); return { dark: Math.max(...bg) < 90, blue: ic[2] > ic[0] + 60, round: parseFloat(getComputedStyle(el).borderRadius) >= 6, bg: bg.join(',') }; });
 		check(`${width}: the pressed arrow button is a dark rounded square with a blue arrow (bg ${look.bg})`, look.dark && look.blue && look.round);
-		await agrees(`${width}: toolbar open: the page sits exactly over the live area`);
+		check(`${width}: the toolbar is a dark rounded pill`, await ovEval(app, 'toolbar', "(() => { const t = document.querySelector('[data-testid=ov-toolbar]'); const c = (getComputedStyle(t).backgroundColor.match(/[\\d.]+/g) ?? []).slice(0, 3).map(Number); return Math.max(...c) < 60 && parseFloat(getComputedStyle(t).borderRadius) >= 10; })()"));
+		await agrees(`${width}: toolbar open: the LIVE page still sits exactly over the live area (nothing hid it)`);
 		await page.screenshot({ path: path.join(SHOTS, `top-bar-${width}-toolbar.png`) });
 
-		// the toolbar's own menus open in the strip's room (the strip grows, the page area shrinks, the native page is placed again), never under the native page
+		// the toolbar's own menus are part of the overlay: the page stays live and in place under them, and they are never under the native page
 		let menusTried = 0;
 
-		for (const [trigger, menu] of [['ask-tool-shape', 'ask-shape-menu'], ['ask-style', 'ask-style-menu'], ['ask-more', 'ask-more-menu']]) {
-			// the Style button only exists at the widest step of the pill; Shapes and More are on the bar at every step, so a missing one is a failure
-			if (trigger === 'ask-style' && !(await panel.getByTestId(trigger).count())) continue;
-
+		for (const [trigger, menu] of [['ov-colour', 'ov-colour-menu'], ['ov-more', 'ov-more-menu']]) {
 			menusTried += 1;
-			await panel.getByTestId(trigger).click();
-			await panel.getByTestId(menu).waitFor({ timeout: 5000 });
-			await page.waitForTimeout(1300);
-			const grown = await areaBox();
+			await ovClick(app, 'toolbar', trigger);
+			check(`${width}: the ${menu} opens`, await until(async () => Boolean(await ovBox(app, 'toolbar', menu))));
+			await page.waitForTimeout(900);
+			const same = await areaBox();
 
-			check(`${width}: the ${menu} opens inside the strip: outside the native page's rectangle, and the area shrank ${Math.round(open.height - grown.height)} px`, (await outsideNative(menu)) && grown.height < open.height - 20);
-			await agrees(`${width}: ${menu} open: the page sits exactly over the live area`);
-			await page.keyboard.press('Escape');
-			await panel.getByTestId(menu).waitFor({ state: 'detached', timeout: 5000 });
+			check(`${width}: the ${menu} floats over the live page: the area did not move (${Math.round(same.height)} px) and the page is still on screen`, Math.abs(same.height - open.height) < 0.6 && !(await nativeGone()));
+			await agrees(`${width}: ${menu} open: the live page sits exactly over the live area`);
+			await ovKey(app, 'toolbar', 'Escape');
+			check(`${width}: Escape closes the ${menu}`, await until(async () => !(await ovBox(app, 'toolbar', menu))));
 		}
 
-		check(`${width}: the toolbar's Shapes and More menus were both exercised (${menusTried} menus)`, menusTried >= 2);
+		check(`${width}: both of the toolbar's menus (colour and ...) were exercised (${menusTried} menus)`, menusTried === 2);
 
 		// Add to chat with nothing picked: the page's words, one card
 		const cards = () => page.getByTestId('ask-card').count();
 		const n0 = await cards();
 
-		await panel.getByTestId('ask-picture-whole').click();
+		await ovClick(app, 'toolbar', 'ov-add');
 		await page.waitForFunction((k) => document.querySelectorAll('[data-testid=ask-card]').length === k, n0 + 1, { timeout: 20000 });
 		check(`${width}: Add to chat with nothing picked made one card (${n0 + 1})`, (await cards()) === n0 + 1);
-		await page.keyboard.press('Escape').catch(() => {});
-		await page.waitForTimeout(400);
-		if (await panel.getByTestId('ask-live-strip').count()) await panel.getByTestId('ask-live-close').click();
-		await panel.getByTestId('ask-live-strip').waitFor({ state: 'detached', timeout: 5000 });
-		check(`${width}: the X closes the toolbar, the arrow is no longer pressed and the page area is back (${Math.round((await areaBox()).height)} = ${Math.round(rest.height)})`, (await panel.getByTestId('ask-browser').getAttribute('aria-pressed')) === 'false' && Math.abs((await areaBox()).height - rest.height) < 1.5);
+		await ovClick(app, 'toolbar', 'ov-close');
+		check(`${width}: the X closes the toolbar, the arrow is no longer pressed and the page area is unchanged (${Math.round((await areaBox()).height)} = ${Math.round(rest.height)})`, (await until(async () => !(await toolbar())?.visible)) && (await panel.getByTestId('ask-browser').getAttribute('aria-pressed')) === 'false' && Math.abs((await areaBox()).height - rest.height) < 1.5);
 		await agrees(`${width}: toolbar closed: the page sits exactly over the live area`);
 
 		// ---- the narrowest panel: Forward (and Reload in the 44 px row) move into More; the address box keeps its room
@@ -290,24 +286,31 @@ try {
 
 		check(`${width}: narrowest panel: no overlap, nothing outside the row${cn.crossing.length || cn.outside.length ? ` (${cn.crossing.concat(cn.outside).join(', ')})` : ''}`, cn.crossing.length === 0 && cn.outside.length === 0);
 		check(`${width}: narrowest panel: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
-		// the narrowest panel puts Area and Text into the toolbar's More: they must be reachable on a LIVE page (the menu opens in the strip, not under the native page)
+		// the narrowest panel folds Area, Pen, Rectangle and Text into the toolbar's ... menu: they must be reachable on a LIVE page (the menu is in the overlay, over the page)
 		await panel.getByTestId('ask-browser').click();
-		await panel.getByTestId('ask-live-strip').waitFor({ timeout: 5000 });
-		await page.waitForTimeout(500);
-		if (!(await panel.getByTestId('ask-tool-area').count())) {
-			await panel.getByTestId('ask-more').click();
-			await panel.getByTestId('ask-more-menu').waitFor({ timeout: 5000 });
-			await page.waitForTimeout(1300);
+		await until(async () => Boolean((await toolbar())?.visible));
+		await page.waitForTimeout(700);
+		const tools = await Promise.all(['ov-tool-area', 'ov-tool-text'].map((t) => ovBox(app, 'toolbar', t)));
+		const folded = tools.some((t) => !t);
+
+		if (folded) {
+			await ovClick(app, 'toolbar', 'ov-more');
+			await until(async () => Boolean(await ovBox(app, 'toolbar', 'ov-more-menu')));
+			await page.waitForTimeout(500);
 		}
 
-		check(`${width}: narrowest panel: Area and Text are reachable (${await panel.getByTestId('ask-pill').getAttribute('data-tier')} step) and not under the native page`, (await panel.getByTestId('ask-tool-area').isVisible()) && (await panel.getByTestId('ask-tool-text').isVisible()) && (await outsideNative('ask-tool-area')) && (await outsideNative('ask-tool-text')));
-		await panel.getByTestId('ask-tool-area').click();
+		const toolbarBox = (await toolbar())?.bounds;
+		const paneBox = await panel.boundingBox();
+
+		check(`${width}: narrowest panel: Area and Text are reachable (${folded ? 'in the ... menu' : 'on the bar'}), the toolbar is inside the panel and the page is still live under it`, (folded ? Boolean(await ovBox(app, 'toolbar', 'ov-more-area')) && Boolean(await ovBox(app, 'toolbar', 'ov-more-text')) : tools.every(Boolean)) && toolbarBox.x >= paneBox.x - 1 && toolbarBox.x + toolbarBox.width <= paneBox.x + paneBox.width + 1 && !(await nativeGone()));
+		await ovClick(app, 'toolbar', folded ? 'ov-more-area' : 'ov-tool-area');
 		await panel.getByTestId('ask-browser-frozen').waitFor({ timeout: 15000 });
-		check(`${width}: narrowest panel: pressing Area on the live page froze it into a picture`, (await panel.getByTestId('ask-browser-frozen').count()) === 1);
+		check(`${width}: narrowest panel: pressing Area on the live page froze it into a picture, and the native toolbar went away (the picture has its own pill)`, (await panel.getByTestId('ask-browser-frozen').count()) === 1 && (await until(async () => !(await toolbar())?.visible)));
 		await panel.getByTestId('ask-browser-done').click();
 		await panel.getByTestId('ask-browser-frozen').waitFor({ state: 'detached', timeout: 5000 });
-		await panel.getByTestId('ask-live-close').click();
-		await panel.getByTestId('ask-live-strip').waitFor({ state: 'detached', timeout: 5000 });
+		check(`${width}: Done brings the live page and the toolbar back`, await until(async () => Boolean((await toolbar())?.visible)));
+		await ovClick(app, 'toolbar', 'ov-close');
+		await until(async () => !(await toolbar())?.visible);
 		await page.waitForTimeout(600);
 		await panel.getByTestId('live-more').click();
 		await panel.getByTestId('live-more-menu').waitFor({ timeout: 5000 });

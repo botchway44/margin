@@ -34,6 +34,7 @@ interface Call {
 }
 
 let calls: Call[] = [];
+let overlayCallback: ((event: object) => void) | null = null;
 let answers: Record<string, Record<string, unknown>> = {};
 
 function png(): string {
@@ -72,12 +73,17 @@ beforeEach(() => {
 
 					return answers[action] ?? { ok: true };
 				}
+			},
+			// the desktop app's overlay (the toolbar and the comment box are native views of its own): what the person does in them arrives here
+			onAskOverlay: (callback: (event: object) => void) => {
+				overlayCallback = callback;
 			}
 		}
 	});
 });
 
 afterEach(() => {
+	overlayCallback = null;
 	Reflect.deleteProperty(window, 'desktop');
 });
 
@@ -99,15 +105,31 @@ async function open() {
 	await until(() => !byId('ask-browser')?.hasAttribute('disabled') && byId('ask-browser') !== null);
 }
 
-/** the arrow button opens the toolbar (once), then the named button in it is pressed */
+interface OverlayState {
+	toolbar: { on: boolean; picking: boolean; pending: boolean; ready: boolean; tool: string; colour: number; hint: string };
+	comment: { id: string; mode: string; n: number; label: string; preview: string; value: string } | null;
+}
+
+/** what the page last asked the desktop app's overlay to show (the toolbar and the comment box are native views: this page only says what they show) */
+const overlayState = (): OverlayState | null => {
+	const last = [...calls].reverse().find((c) => c.action === 'overlaySet');
+	const state = last?.args.state;
+
+	return state && typeof state === 'object' && 'toolbar' in state ? (state as OverlayState) : null;
+};
+const toolbarOn = () => overlayState()?.toolbar.on === true;
+/** the person did something in the overlay: the desktop app sends the page this message (checked again by the page) */
+const fromOverlay = (event: object) => overlayCallback?.(event);
+const TOOL_NAMES: Record<string, string> = { 'ask-picture-whole': 'add', 'ask-tool-area': 'area', 'ask-tool-draw': 'draw', 'ask-tool-select': 'select', 'ask-tool-text': 'text' };
+
+/** the arrow button opens the toolbar (once), then the named tool of it is pressed (as the overlay's message) */
 async function chooseTool(testid: string) {
-	if (!byId('ask-live-strip')) {
+	if (!toolbarOn()) {
 		byId('ask-browser')!.click();
-		await until(() => byId('ask-live-strip') !== null);
+		await until(() => toolbarOn());
 	}
 
-	await until(() => byId(testid) !== null && !byId(testid)!.hasAttribute('disabled'));
-	byId(testid)!.click();
+	fromOverlay({ name: TOOL_NAMES[testid], type: 'tool' });
 }
 
 describe('the bar: two rows, one decision at a time', () => {
@@ -247,28 +269,20 @@ describe('menus and lists keep to the bar', () => {
 		await until(() => byId('bookmark') === null);
 	});
 
-	it('a toolbar menu opens INSIDE the strip (its room is made in the strip), never over the page area', async () => {
+	it('opening the toolbar changes nothing in the page: there is no strip under the page, the area keeps its rectangle (the toolbar and its menus are the desktop app\'s own overlay)', async () => {
 		await page.viewport(1280, 800);
 		await open();
+
+		const before = byId('live-area')!.getBoundingClientRect().toJSON();
+
 		byId('ask-browser')!.click();
-		await until(() => byId('ask-live-strip') !== null);
+		await until(() => toolbarOn());
+		await new Promise((r) => setTimeout(r, 200));
 
-		const before = byId('ask-live-strip')!.getBoundingClientRect().height;
-
-		byId('ask-tool-shape')!.click();
-		await until(() => byId('ask-shape-menu') !== null);
-		await until(() => byId('ask-live-strip')!.getBoundingClientRect().height > before + 40);
-
-		const strip = byId('ask-live-strip')!.getBoundingClientRect();
-		const menu = byId('ask-shape-menu')!.getBoundingClientRect();
-		const area = byId('live-area')!.getBoundingClientRect();
-
-		expect(menu.top).toBeGreaterThanOrEqual(strip.top - 0.5);
-		expect(menu.bottom).toBeLessThanOrEqual(strip.bottom + 0.5);
-		expect(menu.top).toBeGreaterThanOrEqual(area.bottom - 0.5);
-		byId('ask-shape-menu')!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
-		await until(() => byId('ask-shape-menu') === null);
-		await until(() => Math.abs(byId('ask-live-strip')!.getBoundingClientRect().height - before) < 1);
+		expect(byId('ask-live-strip')).toBeNull();
+		expect(byId('ask-pick-bar')).toBeNull();
+		expect(byId('live-area')!.getBoundingClientRect().toJSON()).toEqual(before);
+		expect(overlayState()!.toolbar.tool).toBe('select');
 	});
 });
 
@@ -301,25 +315,46 @@ describe('the arrow button is one dark rounded square, never pale', () => {
 });
 
 describe('the arrow button opens the ask toolbar', () => {
-	it('opens the toolbar as a strip with pick mode on, and the X (or Escape) closes it and gives the focus back to the arrow', async () => {
+	it('opens the toolbar (the desktop app\'s overlay) with pick mode on, and its X (or Escape: the same message) closes it and gives the focus back to the arrow', async () => {
 		await page.viewport(1280, 800);
 		await open();
-		expect(byId('ask-live-strip')).toBeNull();
+		expect(toolbarOn()).toBe(false);
 		byId('ask-browser')!.click();
-		await until(() => byId('ask-live-strip') !== null && count('pickStart') === 1);
+		await until(() => toolbarOn() && count('pickStart') === 1);
 
 		expect(byId('ask-browser')!.getAttribute('aria-pressed')).toBe('true');
-		expect(byId('ask-tool-select')!.getAttribute('aria-pressed')).toBe('true');
-		byId('ask-live-close')!.click();
-		await until(() => byId('ask-live-strip') === null);
+		expect(overlayState()!.toolbar.tool).toBe('select');
+		fromOverlay({ name: 'close', type: 'tool' });
+		await until(() => !toolbarOn());
 		await until(() => count('pickStop') === 1);
 		expect(document.activeElement).toBe(byId('ask-browser'));
 
 		byId('ask-browser')!.click();
-		await until(() => byId('ask-live-strip') !== null);
-		byId('ask-live-strip')!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
-		await until(() => byId('ask-live-strip') === null);
+		await until(() => toolbarOn());
+		fromOverlay({ name: 'close', type: 'tool' });
+		await until(() => !toolbarOn());
 		expect(document.activeElement).toBe(byId('ask-browser'));
+	});
+
+	it('messages from the overlay are read again: an unknown tool, a wrong shape, or a comment for another pick is nothing', async () => {
+		await page.viewport(1280, 800);
+		answers.pickStart = { nonce: 'n', ok: true };
+		await open();
+		byId('ask-browser')!.click();
+		await until(() => toolbarOn());
+
+		const marks = count('markupCapture');
+
+		fromOverlay({ name: 'eval', type: 'tool' });
+		fromOverlay({ type: 'tool' });
+		fromOverlay({ name: 5, type: 'tool' });
+		fromOverlay({ i: 99, type: 'colour' });
+		fromOverlay({ id: 'nobody', text: 'x', type: 'submit' });
+		fromOverlay({ type: 'nonsense' });
+		await new Promise((r) => setTimeout(r, 300));
+		expect(count('markupCapture')).toBe(marks);
+		expect(added).toHaveLength(0);
+		expect(toolbarOn()).toBe(true);
 	});
 
 	it('is off on a blank tab', async () => {
@@ -329,7 +364,7 @@ describe('the arrow button opens the ask toolbar', () => {
 		await until(() => byId('ask-browser')!.hasAttribute('disabled'));
 	});
 
-	it('the bin drops a picked block that is waiting for its comment', async () => {
+	it('the toolbar\'s Delete drops a picked block that is waiting for its comment', async () => {
 		answers.pickStart = { nonce: 'n', ok: true };
 		await page.viewport(1280, 800);
 
@@ -352,10 +387,9 @@ describe('the arrow button opens the ask toolbar', () => {
 		};
 		await open();
 		byId('ask-browser')!.click();
-		await until(() => byId('ask-pick-input') !== null);
-		byId('ask-more')!.click();
-		await until(() => byId('ask-bin') !== null && !byId('ask-bin')!.hasAttribute('disabled'));
-		byId('ask-bin')!.click();
+		await until(() => overlayState()?.comment?.mode === 'pending');
+		expect(overlayState()!.toolbar.pending).toBe(true);
+		fromOverlay({ name: 'trash', type: 'tool' });
 		await until(() => count('pickDrop') === 1);
 		expect(calls.find((c) => c.action === 'pickDrop')?.args).toMatchObject({ id: 'N-1' });
 	});
@@ -521,56 +555,47 @@ describe('Pick sections', () => {
 		byId('ask-browser')!.click();
 	}
 
-	it('starts the layer with the arrow button; nothing picked shows ONE hint line inside the strip (no separate bottom bar), and the arrow stays pressed (and pressable) while picking', async () => {
+	it('starts the layer with the arrow button; nothing picked shows ONE hint line on the toolbar (no bottom bar), and the arrow stays pressed (and pressable) while picking', async () => {
 		answers.pickStart = { nonce: 'n', ok: true };
 		queue([]);
 		await pick();
-		await until(() => byId('ask-live-strip')?.getAttribute('data-picking') === 'true');
+		await until(() => overlayState()?.toolbar.picking === true);
 
 		expect(count('pickStart')).toBe(1);
-		expect(byId('ask-live-strip')!.getAttribute('data-pick-mode')).toBe('idle');
-		expect(byId('ask-live-strip')!.contains(byId('ask-pick-bar'))).toBe(true);
-		expect(byId('ask-pick-input')).toBeNull();
-		expect(byId('ask-pick-hint')!.textContent).toMatch(/Click a block/);
-		expect(byId('ask-pick-hint')!.getAttribute('role')).toBe('status');
+		expect(overlayState()!.comment).toBeNull();
+		expect(byId('ask-pick-bar')).toBeNull();
+		expect(byId('ask-live-strip')).toBeNull();
+		expect(overlayState()!.toolbar.hint).toMatch(/Click a block/);
 		expect(byId('ask-browser')!.getAttribute('aria-pressed')).toBe('true');
 		expect(byId('ask-browser')!.hasAttribute('disabled')).toBe(false);
 	});
 
-	it('the strip keeps ONE height for as long as the toolbar is open: idle, pick pending, after Add (the page is not resized per pick)', async () => {
+	it('the page area keeps ONE rectangle for as long as the toolbar is open: idle, pick pending, after Add (the page is not resized per pick)', async () => {
 		answers.pickStart = { nonce: 'n', ok: true };
 		answers.pickCommit = PICKED;
 		queue([PENDING]);
 		await open();
-		byId('ask-browser')!.click();
-		await until(() => byId('ask-live-strip') !== null);
 
-		const at = () => Math.round(byId('ask-live-strip')!.getBoundingClientRect().height);
-		const area = () => Math.round(byId('live-area')!.getBoundingClientRect().height);
-		const idle = at();
+		const area = () => JSON.stringify(byId('live-area')!.getBoundingClientRect().toJSON());
 		const areaIdle = area();
 
-		await until(() => byId('ask-pick-input') !== null);
-		expect(at(), 'pending').toBe(idle);
+		byId('ask-browser')!.click();
+		await until(() => overlayState()?.comment?.mode === 'pending');
 		expect(area(), 'area pending').toBe(areaIdle);
-		byId('ask-pick-input')!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+		fromOverlay({ id: 'N-1', text: '', type: 'submit' });
 		await until(() => added.length === 1);
-		await until(() => byId('ask-pick-input') === null);
-		expect(at(), 'after Add').toBe(idle);
+		await until(() => overlayState()?.comment === null);
 		expect(area(), 'area after Add').toBe(areaIdle);
 	});
 
-	it('a button under the pointer or focus says what it does in the strip\'s own line (a floating tip would lie over the native page), and no floating tip exists', async () => {
+	it('the hint on the toolbar says how to pick, and no tip is drawn in the chat page (the native page would cover it)', async () => {
 		answers.pickStart = { nonce: 'n', ok: true };
 		queue([]);
 		await open();
 		byId('ask-browser')!.click();
-		await until(() => byId('ask-pick-hint') !== null);
-		byId('ask-tool-area')!.focus();
-		await until(() => /^Area: /.test(byId('ask-pick-hint')!.textContent ?? ''));
+		await until(() => toolbarOn());
+		expect(overlayState()!.toolbar.hint).toMatch(/Click a block on the page to pick it/);
 		expect(document.querySelector('[role="tooltip"]')).toBeNull();
-		byId('ask-tool-area')!.blur();
-		await until(() => /Click a block on the page to pick it/.test(byId('ask-pick-hint')!.textContent ?? ''));
 	});
 
 	it('a page with a password box starts nothing and shows the lock line', async () => {
@@ -578,73 +603,96 @@ describe('Pick sections', () => {
 		await pick();
 		await until(() => byId('ask-password-notice') !== null);
 
-		expect(byId('ask-pick-bar')).toBeNull();
+		expect(toolbarOn()).toBe(false);
 	});
 
-	it('a pick asks for the comment in Margin own bar; Enter makes the card with that comment and the pick id; the comment is the typed one', async () => {
+	it('a pick asks for the comment in Margin own box (the overlay\'s popover); the submit message makes the card with that comment and the pick id; the comment is the typed one', async () => {
 		answers.pickStart = { nonce: 'n', ok: true };
 		answers.pickCommit = PICKED;
 		queue([PENDING]);
 		await pick();
-		await until(() => byId('ask-pick-input') !== null);
+		await until(() => overlayState()?.comment?.mode === 'pending');
 
-		expect(byId('ask-live-strip')!.getAttribute('data-pick-mode')).toBe('pending');
-
-		const input = byId('ask-pick-input') as HTMLInputElement;
-
-		input.value = 'make this shorter';
-		input.dispatchEvent(new Event('input', { bubbles: true }));
-		input.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+		expect(overlayState()!.comment).toMatchObject({ id: 'N-1', n: 1 });
+		fromOverlay({ id: 'N-1', text: 'make this shorter', type: 'submit' });
 		await until(() => added.length === 1);
 
 		expect(added[0]).toMatchObject({ at: { heading: 'Report > Totals' }, comment: 'make this shorter', id: 'N-1', kind: 'words', quote: 'Total 1,240.00', source: { from: 'web', title: 'Quarterly report' } });
 		expect(calls.find((c) => c.action === 'pickCommit')?.args).toMatchObject({ id: 'N-1' });
 	});
 
+	it('an empty comment is allowed: the card is made with no comment', async () => {
+		answers.pickStart = { nonce: 'n', ok: true };
+		answers.pickCommit = PICKED;
+		queue([PENDING]);
+		await pick();
+		await until(() => overlayState()?.comment?.mode === 'pending');
+		fromOverlay({ id: 'N-1', text: '', type: 'submit' });
+		await until(() => added.length === 1);
+
+		expect(added[0]).toMatchObject({ comment: '', id: 'N-1' });
+	});
+
 	it('shows the first words of what will be sent before they go, and says when part was covered', async () => {
 		answers.pickStart = { nonce: 'n', ok: true };
 		queue([PENDING, { note: 'covered', type: 'note' }]);
 		await pick();
-		await until(() => byId('ask-pick-preview') !== null);
+		await until(() => overlayState()?.comment !== null && overlayState()?.comment !== undefined);
 
-		expect(byId('ask-pick-preview')!.textContent).toBe('Total 1,240.00');
+		expect(overlayState()!.comment!.preview).toBe('Total 1,240.00');
 		await until(() => byId('ask-browser-note') !== null);
 		expect(byId('ask-browser-note')!.textContent).toMatch(/hidden or covered/);
 	});
 
-	it('Escape on a pending pick drops it and makes no card', async () => {
+	it('Escape in the comment box (the cancel message) drops the pending pick and makes no card', async () => {
 		answers.pickStart = { nonce: 'n', ok: true };
 		queue([PENDING]);
 		await pick();
-		await until(() => byId('ask-pick-input') !== null);
-		byId('ask-pick-bar')!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+		await until(() => overlayState()?.comment?.mode === 'pending');
+		fromOverlay({ id: 'N-1', type: 'cancel' });
 		await until(() => count('pickDrop') === 1);
 
 		expect(added).toHaveLength(0);
 		expect(calls.find((c) => c.action === 'pickDrop')?.args).toMatchObject({ id: 'N-1' });
 	});
 
-	it('the toolbar X stops picking and removes the layer, and Cancel on a pending pick drops only that pick', async () => {
+	it('the toolbar X stops picking and removes the layer', async () => {
 		answers.pickStart = { nonce: 'n', ok: true };
 		queue([]);
 		await pick();
-		await until(() => byId('ask-live-close') !== null && byId('ask-live-strip')?.getAttribute('data-picking') === 'true');
-		byId('ask-live-close')!.click();
+		await until(() => overlayState()?.toolbar.picking === true);
+		fromOverlay({ name: 'close', type: 'tool' });
 		await until(() => count('pickStop') === 1);
-		await until(() => byId('ask-live-strip') === null);
+		await until(() => !toolbarOn());
 	});
 
-	it('Cancel on a pending pick drops it, keeps pick mode on and the toolbar open', async () => {
+	it('cancelling a pending pick drops it, keeps pick mode on and the toolbar open', async () => {
 		answers.pickStart = { nonce: 'n', ok: true };
 		queue([PENDING]);
 		await pick();
-		await until(() => byId('ask-pick-done') !== null);
-		byId('ask-pick-done')!.click();
+		await until(() => overlayState()?.comment?.mode === 'pending');
+		fromOverlay({ id: 'N-1', type: 'cancel' });
 		await until(() => count('pickDrop') === 1);
-		await until(() => byId('ask-pick-input') === null);
+		await until(() => overlayState()?.comment === null);
 
-		expect(byId('ask-live-strip')!.getAttribute('data-picking')).toBe('true');
+		expect(overlayState()!.toolbar.picking).toBe(true);
+		expect(toolbarOn()).toBe(true);
 		expect(count('pickStop')).toBe(0);
+	});
+
+	it('a comment message for another pick than the one open is old and is ignored', async () => {
+		answers.pickStart = { nonce: 'n', ok: true };
+		answers.pickCommit = PICKED;
+		queue([PENDING]);
+		await pick();
+		await until(() => overlayState()?.comment?.mode === 'pending');
+		fromOverlay({ id: 'N-9', text: 'late', type: 'submit' });
+		fromOverlay({ id: 'N-9', type: 'cancel' });
+		await new Promise((r) => setTimeout(r, 300));
+
+		expect(added).toHaveLength(0);
+		expect(count('pickDrop')).toBe(0);
+		expect(overlayState()!.comment!.id).toBe('N-1');
 	});
 
 	it('a password box that appears mid-pick ends the mode with the lock line and no card', async () => {
@@ -653,7 +701,7 @@ describe('Pick sections', () => {
 		await pick();
 		await until(() => byId('ask-password-notice') !== null);
 
-		expect(byId('ask-pick-bar')).toBeNull();
+		expect(overlayState()!.toolbar.on).toBe(false);
 		expect(added).toHaveLength(0);
 	});
 
@@ -664,7 +712,7 @@ describe('Pick sections', () => {
 		await until(() => byId('ask-browser-note') !== null);
 
 		expect(byId('ask-browser-note')!.textContent).toMatch(/keeps removing the picker/);
-		expect(byId('ask-pick-bar')).toBeNull();
+		expect(toolbarOn()).toBe(false);
 	});
 });
 

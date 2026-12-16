@@ -91,3 +91,33 @@ export async function pickState(page) {
 
 	return { mode: s.wanted?.comment ? s.wanted.comment.mode : 'idle', picking: Boolean(s.wanted?.toolbar?.picking), on: Boolean(s.wanted?.toolbar?.on), comment: s.wanted?.comment ?? null };
 }
+
+/** The toolbar is on screen (the app says so), as a person would see it. */
+export async function toolbarUp(page) {
+	const s = await overlayState(page);
+
+	return s.regions.some((r) => r.id === 'toolbar' && r.visible && r.size);
+}
+
+/** Waits (at most `ms`) for the toolbar to be on screen, or, with `false`, gone. */
+export async function waitToolbar(page, up = true, ms = 8000) {
+	const end = Date.now() + ms;
+
+	while (Date.now() < end) {
+		if ((await toolbarUp(page)) === up) return true;
+
+		await new Promise((r) => setTimeout(r, 120));
+	}
+
+	return false;
+}
+
+/** Presses a tool of the toolbar: on the bar, or (a narrow panel folds the lesser ones) in its ... menu. `name`: select, area, draw, shape, text. */
+export async function ovTool(app, name) {
+	if (await ovBox(app, 'toolbar', `ov-tool-${name}`)) return ovClick(app, 'toolbar', `ov-tool-${name}`);
+
+	if (!(await ovBox(app, 'toolbar', 'ov-more-menu'))) await ovClick(app, 'toolbar', 'ov-more');
+	for (let i = 0; i < 30 && !(await ovBox(app, 'toolbar', `ov-more-${name}`)); i++) await new Promise((r) => setTimeout(r, 100));
+
+	return ovClick(app, 'toolbar', `ov-more-${name}`);
+}
