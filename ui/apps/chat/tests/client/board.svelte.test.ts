@@ -3,7 +3,7 @@
 // a saved board comes back, the new-chat page offers none, and opening it makes no request to anything but the app itself.
 import '../../src/app.css';
 import Board from '#lib/components/app/board/Board.svelte';
-import { toast } from 'svelte-sonner';
+import { type ExternalToast, toast } from 'svelte-sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cdp } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
@@ -321,7 +321,7 @@ describe('the "Try again" offered when closing could not save', () => {
 			Response.json({ error: 'The chat store ran into a problem.' }, { status: 500 })
 		);
 
-		let offered: { action?: { onClick: () => void } } | undefined;
+		let offered: ExternalToast | undefined;
 
 		vi.spyOn(toast, 'error').mockImplementation((_message, options) => {
 			offered = options;
@@ -346,8 +346,21 @@ describe('the "Try again" offered when closing could not save', () => {
 		expect(dismissed).toHaveBeenCalledWith('retry-toast');
 
 		const before = puts.length;
+		const action = offered?.action;
 
-		offered!.action!.onClick();
+		if (!action || typeof action !== 'object' || !('onClick' in action))
+			throw new Error('no Try again button was offered');
+
+		const button = document.createElement('button');
+		const isButtonClick = (
+			e: MouseEvent
+		): e is MouseEvent & { currentTarget: EventTarget & HTMLButtonElement } =>
+			e.currentTarget instanceof HTMLButtonElement;
+
+		button.addEventListener('click', (e) => {
+			if (isButtonClick(e)) action.onClick(e);
+		});
+		button.click();
 		await new Promise((r) => setTimeout(r, 500));
 		expect(puts.length).toBe(before);
 	});

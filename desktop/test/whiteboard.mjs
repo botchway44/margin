@@ -61,7 +61,7 @@ const until = async (fn, ms = 10000) => {
 async function saved(conv) {
 	const body = await (await fetch(`${STORE}/api/chats/${conv}/board`)).json();
 
-	return body.exists ? JSON.parse(body.text).elements.filter((e) => !e.isDeleted) : null;
+	return body.exists ? JSON.parse(body.text).elements.filter((e) => e !== null && !e.isDeleted) : null;
 }
 
 /** a file in a chat's folders (the board's own file, an export): found by name under the data folder, in the chat's own folder */
