@@ -19,6 +19,7 @@
 
 	const browser = $derived(home.browser);
 	let list = $state<HTMLElement | null>(null);
+	let root = $state<HTMLElement | null>(null);
 	let cursor = $state<string | null>(null);
 
 	// the folder is kept for the chat on screen by the side panel (so it survives a restart)
@@ -65,6 +66,9 @@
 	$effect(() => {
 		void [dir, browser.refocus];
 		void tick().then(place);
+
+		// while the next folder is being read the rows are gone: the focus waits on the browser itself, so Backspace or Cmd+Up pressed again still reaches it
+		if (dir === null && browser.refocus !== null && !root?.contains(document.activeElement)) untrack(() => root?.focus({ preventScroll: true }));
 	});
 
 	/** the list was drawn: the focus that was waiting for it can land */
@@ -73,6 +77,9 @@
 	}
 
 	function onkey(event: KeyboardEvent): void {
+		// only from a row or the browser itself (not from the Show hidden switch or the path bar's buttons)
+		if (event.target !== root && !(event.target instanceof HTMLElement && event.target.dataset.rel !== undefined)) return;
+
 		const all = rows();
 		const at = all.findIndex((r) => r === document.activeElement);
 
@@ -100,7 +107,7 @@
 	}
 </script>
 
-<div data-testid="files-browser">
+<div bind:this={root} class="outline-none" data-testid="files-browser" onkeydown={onkey} role="presentation" tabindex="-1">
 	<FilesPathBar ongo={(p) => browser.go(p)} onup={() => browser.up()} path={browser.path} />
 
 	{#if browser.gone}
@@ -125,7 +132,7 @@
 			<p class="p-2 text-body-sm text-muted-foreground" data-testid="side-files-empty">{empty()}</p>
 		{/if}
 
-		<div bind:this={list} use:drawn onfocusin={(e) => (cursor = e.target instanceof HTMLElement ? (e.target.dataset.rel ?? null) : null)} onkeydown={onkey} role="presentation">
+		<div bind:this={list} use:drawn onfocusin={(e) => (cursor = e.target instanceof HTMLElement ? (e.target.dataset.rel ?? null) : null)}>
 			<div aria-label="Files and folders" data-testid="files-list" role="list">
 				{#each entries as e (e.rel)}
 					<div role="listitem">

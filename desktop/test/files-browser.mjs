@@ -1,0 +1,239 @@
+// The Files tab's Folders view (docs/plans/files-browser.md, C-421 slice 2): a real folder browser, not a flat flood.
+// REAL Electron app on a THROWAWAY stack (helpers/stack-scripted-sandbox.mjs: its own store, data folder and ports; never :8123 / :8124 / ~/.margin).
+// Build the page first (cd ui/apps/chat && npm run build). At 1440, 1024 and 768 the whole flow runs; at 390 (a phone has no side panel) only: no panel, no overflow.
+// The chat's folder holds what the model's work leaves: work/report.md, work/charts/a.png, and a pip-like flood (work/pylibs/..., work/__pycache__/m.pyc).
+// Asserts STATE (rows by data-testid + data-rel, the path bar, the switch's aria-checked, the strip's tabs, the record kept for the chat, geometry):
+//   - the root lists exactly charts/ then report.md; the pylibs flood and __pycache__ are absent, and "Show hidden (2)" brings them back (and says so);
+//   - going into charts puts "charts" in the path bar (a bar of pieces at 1024+, an Up button and the name below), a file there opens as the tab @chat/<chat>/work/charts/a.png, Up and the crumbs go back;
+//   - the keyboard works like Finder (arrows, Enter, Backspace, Cmd+Up); Recent lists the real files newest first with no .pyc and no pylibs files;
+//   - another chat shows ITS root, and a slow answer for the chat left never lands on the chat on screen; coming back restores charts;
+//   - after a relaunch the folder is still charts (the record is in the store); deleting charts on disk shows "That folder is gone" and the root on the next read;
+//   - at 768 the targets are at least 44px; at every width scrollWidth <= clientWidth.
+import { electron } from './helpers/launch.mjs';
+import { activeTab, openTabs, openView } from './helpers/panel.mjs';
+import { fetchPageToken } from './helpers/page-token.mjs';
+import { DATA, STORE, UI, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
+import { setViewport } from './helpers/window.mjs';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const dir = path.resolve(import.meta.dirname, '..');
+const token = await fetchPageToken(STORE, UI);
+const post = async (p, body) => (await fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify(body) })).json();
+const results = [];
+const check = (name, ok) => (results.push(ok), console.log(ok ? 'ok  ' : 'FAIL', name));
+const id = () => crypto.randomUUID();
+const until = async (fn, ms = 10000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 150)); } return false; };
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+async function seed(label) {
+	const conv = id();
+	const root = { id: id(), convId: conv, role: 'system', type: 'root', content: '', parent: null, children: [], timestamp: Date.now() - 6000 };
+	const user = { id: id(), convId: conv, role: 'user', type: 'text', content: `hello ${label}`, extra: [], parent: root.id, children: [], timestamp: Date.now() - 5000 };
+
+	root.children.push(user.id);
+	await post('/api/conversations/put', { docs: [{ id: conv, name: `zz-browser-${label}`, lastModified: Date.now(), currNode: user.id }] });
+	await post('/api/messages/put', { docs: [root, user] });
+
+	return conv;
+}
+
+/** a file in the chat's own folder, written where the model's tools write (the folder is asked from the store) */
+async function folderOf(conv) {
+	return (await (await fetch(`${STORE}/api/memory?conv=${conv}`)).json()).chatDir;
+}
+
+async function make(conv, rel, data) {
+	const target = path.join(await folderOf(conv), rel);
+
+	fs.mkdirSync(path.dirname(target), { recursive: true });
+	fs.writeFileSync(target, data);
+}
+
+/** what the model's `pip install` leaves, and a few real files */
+async function fill(conv, label) {
+	await make(conv, 'work/report.md', `# report ${label}\n`);
+	await make(conv, 'work/charts/a.png', PNG);
+	await make(conv, 'work/charts/2026/q1.csv', 'a,b\n1,2\n');
+	await make(conv, 'work/__pycache__/m.pyc', 'x');
+	await make(conv, 'work/pylibs/x.dist-info/RECORD', 'x');
+	for (let i = 0; i < 120; i++) await make(conv, `work/pylibs/pkg/mod${i}.py`, '#');
+}
+
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-profile-'));
+const start = async () => {
+	const app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'] });
+	const page = await app.firstWindow();
+
+	await page.waitForURL(UI_RE, { timeout: 60000 });
+	await page.waitForTimeout(3000);
+
+	return { app, page };
+};
+
+let { app, page } = await start();
+
+try {
+	const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+	const go = async (hash, reload = false) => {
+		await page.evaluate(([h, r]) => { location.hash = h; if (r) location.reload(); }, [hash, reload]);
+		await page.waitForTimeout(reload ? 3500 : 900);
+	};
+	const rows = () => page.locator('[data-testid=files-list] [data-testid=side-dir], [data-testid=files-list] [data-testid=side-file]').evaluateAll((els) => els.map((e) => e.getAttribute('data-rel')));
+	const isRows = async (want, ms = 10000) => until(async () => JSON.stringify(await rows()) === JSON.stringify(want), ms);
+	const records = async () => {
+		const items = (await (await fetch(`${STORE}/api/prefs`)).json()).items;
+
+		return items['Margin.panelByChat'] ? Object.fromEntries(JSON.parse(items['Margin.panelByChat']).chats.map((c) => [c.key, c])) : {};
+	};
+	const folderKept = async (chat) => (await records())[chat]?.tabs?.find((t) => t.kind === 'view' && t.view === 'files')?.path ?? null;
+	const switchIs = async () => (await page.getByTestId('files-hidden-switch').getAttribute('aria-checked')) === 'true';
+	const switchText = async () => (await page.getByTestId('files-hidden-switch').textContent()).replace(/\s+/g, ' ').trim();
+	const openFiles = async () => {
+		if (!(await page.getByTestId('side-panel').count())) await page.getByTestId('side-panel-toggle').click();
+		await openView(page, 'files');
+		await page.getByTestId('files-view-folders').waitFor({ timeout: 10000 });
+
+		if ((await page.getByTestId('files-view-folders').getAttribute('aria-pressed')) !== 'true') await page.getByTestId('files-view-folders').click();
+	};
+	/** the path bar's pieces: the crumbs at 1024+, the Up button and the folder's name below */
+	const bar = async (width) => (width >= 1024 ? (await page.getByTestId('files-crumbs').locator('li').allTextContents()).map((t) => t.trim()) : [(await page.getByTestId('files-folder-name').textContent()).trim()]);
+
+	for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024]]) {
+		const L = `${width}`;
+		const touch = width <= 768;
+		const x = await seed(`x${L}`);
+		const y = await seed(`y${L}`);
+
+		await fill(x, `x${L}`);
+		await make(y, 'work/y-only.md', '# y\n');
+
+		await setViewport(app, page, width, height, 600);
+		await go(`#/chat/${x}`, true);
+		await openFiles();
+
+		// ---- the root: folders first, the flood is hidden
+		check(`${L}: the root lists charts then report.md, and no pylibs or __pycache__ (the flood is hidden)`, await isRows(['work/charts', 'work/report.md']));
+		check(`${L}: the Folders view is on and the path bar reads "This chat"`, (await page.getByTestId('files-view-folders').getAttribute('aria-pressed')) === 'true' && JSON.stringify(await bar(width)) === JSON.stringify(['This chat']));
+		check(`${L}: the switch reads "Show hidden (2)" and is off`, (await switchText()) === 'Show hidden (2)' && !(await switchIs()));
+		check(`${L}: the list is a list (role=list, role=listitem rows) and nothing expands`, (await page.getByTestId('files-list').getAttribute('role')) === 'list' && (await page.locator('[data-testid=files-list] [role=listitem]').count()) === 2 && (await page.locator('[data-testid=files-browser] [aria-expanded], [data-testid=files-browser] [role=tree]').count()) === 0);
+		check(`${L}: no horizontal overflow at the root`, (await overflow()) <= 0);
+
+		if (touch) {
+			const sizes = await page.evaluate(() => [...document.querySelectorAll('[data-testid=side-dir],[data-testid=side-file],[data-testid=files-hidden-switch],[data-testid=files-all-toggle],[data-testid=files-view-folders],[data-testid=files-view-recent]')].map((e) => e.getBoundingClientRect().height));
+
+			check(`${L}: rows, switches and the view buttons are at least 44px tall (${sizes.map(Math.round).join(',')})`, sizes.length === 6 && sizes.every((h) => h >= 43.5));
+		}
+
+		// ---- Show hidden: the flood comes back, and says how many it was
+		await page.getByTestId('files-hidden-switch').click();
+		check(`${L}: Show hidden adds __pycache__ and pylibs, and still reads (2)`, (await until(async () => { const r = await rows(); return r.includes('work/pylibs') && r.includes('work/__pycache__') && r.includes('work/charts') && r.includes('work/report.md'); })) && (await switchIs()) && (await switchText()) === 'Show hidden (2)');
+		await page.getByTestId('files-hidden-switch').click();
+		check(`${L}: turned off again, the root is charts and report.md`, await isRows(['work/charts', 'work/report.md']));
+
+		// ---- into a folder, a file opens as @chat/<chat>/<path>, and back up
+		await page.locator('[data-testid=side-dir][data-rel="work/charts"]').click();
+		check(`${L}: going into charts lists 2026 then a.png`, await isRows(['work/charts/2026', 'work/charts/a.png']));
+		check(`${L}: the path bar says This chat / charts (${(await bar(width)).join(' / ')})`, JSON.stringify(await bar(width)) === JSON.stringify(width >= 1024 ? ['This chat', 'charts'] : ['charts']));
+		check(`${L}: the folder is kept for this chat in its record (work/charts)`, await until(async () => (await folderKept(x)) === 'work/charts'));
+
+		if (touch) {
+			const up = await page.getByTestId('files-up').boundingBox();
+
+			check(`${L}: the Up button is at least 44px square (${Math.round(up.width)}x${Math.round(up.height)})`, up.width >= 43.5 && up.height >= 43.5);
+		}
+
+		check(`${L}: no horizontal overflow inside a folder`, (await overflow()) <= 0);
+		await page.locator('[data-testid=side-file][data-rel="work/charts/a.png"]').click();
+		await page.getByTestId('artifact-viewer').waitFor({ timeout: 10000 });
+		check(`${L}: opening a.png opens a file tab`, (await activeTab(page)) === 'file' && (await openTabs(page)).includes('files'));
+		check(`${L}: the tab id is @chat/<chat>/work/charts/a.png (unchanged)`, await until(async () => (await records())[x]?.tabs?.some((t) => t.kind === 'file' && t.path === `@chat/${x}/work/charts/a.png`)));
+		await openView(page, 'files');
+		check(`${L}: back on the Files tab it is still in charts`, await isRows(['work/charts/2026', 'work/charts/a.png']));
+
+		if (width >= 1024) {
+			await page.getByTestId('files-crumb').filter({ hasText: 'This chat' }).click();
+			check(`${L}: the crumb "This chat" goes back to the root`, await isRows(['work/charts', 'work/report.md']));
+			await page.locator('[data-testid=side-dir][data-rel="work/charts"]').click();
+			await isRows(['work/charts/2026', 'work/charts/a.png']);
+		}
+
+		await page.locator('[data-testid=side-dir][data-rel="work/charts/2026"]').click();
+		check(`${L}: a second level lists q1.csv`, await isRows(['work/charts/2026/q1.csv']));
+		check(`${L}: the second level is kept (work/charts/2026)`, await until(async () => (await folderKept(x)) === 'work/charts/2026'));
+
+		if (width >= 1024) check(`${L}: the bar has three pieces (${(await bar(width)).join(' / ')})`, JSON.stringify(await bar(width)) === JSON.stringify(['This chat', 'charts', '2026']));
+
+		// ---- keyboard, like Finder
+		await page.locator('[data-testid=side-file]').first().focus();
+		await page.keyboard.press('Backspace');
+		check(`${L}: Backspace goes up to charts, and the focus is on the folder just left (2026)`, (await isRows(['work/charts/2026', 'work/charts/a.png'])) && (await until(async () => (await page.evaluate(() => document.activeElement?.getAttribute('data-rel'))) === 'work/charts/2026')));
+		await page.keyboard.press('ArrowDown');
+		check(`${L}: ArrowDown moves to a.png`, (await page.evaluate(() => document.activeElement?.getAttribute('data-rel'))) === 'work/charts/a.png');
+		await page.keyboard.press('ArrowUp');
+		await page.keyboard.press('Enter');
+		check(`${L}: Enter on the folder goes into 2026`, await isRows(['work/charts/2026/q1.csv']));
+		await page.keyboard.press('Meta+ArrowUp');
+		await page.keyboard.press('Meta+ArrowUp');
+		check(`${L}: Cmd+Up twice goes back to the root`, await isRows(['work/charts', 'work/report.md']));
+
+		// ---- Recent: the real files, newest first, none of the flood
+		await page.getByTestId('files-view-recent').click();
+		await page.getByTestId('side-files-heading').waitFor({ timeout: 10000 });
+		const recent = await page.getByTestId('side-file').evaluateAll((els) => els.map((e) => e.getAttribute('data-rel')));
+
+		check(`${L}: Recent holds report.md, a.png and q1.csv and nothing of pylibs or .pyc (${recent.length} rows)`, recent.length === 3 && ['work/report.md', 'work/charts/a.png', 'work/charts/2026/q1.csv'].every((r) => recent.includes(r)) && !recent.some((r) => r.includes('pylibs') || r.endsWith('.pyc')));
+		check(`${L}: Recent is not in the Folders view (no path bar)`, (await page.getByTestId('files-path').count()) === 0);
+		await page.getByTestId('files-view-folders').click();
+		check(`${L}: Folders again, still at the root (the folder is kept)`, await isRows(['work/charts', 'work/report.md']));
+
+		// ---- another chat: its own root; a slow answer for the chat left never lands on the chat on screen
+		await page.locator('[data-testid=side-dir][data-rel="work/charts"]').click();
+		await isRows(['work/charts/2026', 'work/charts/a.png']);
+		await go(`#/chat/${y}`);
+		await openFiles();
+		check(`${L}: chat Y shows its own root (y-only.md), not X's charts`, await isRows(['work/y-only.md']));
+		check(`${L}: Y's own record has no folder (the top)`, (await folderKept(y)) === null);
+		await page.route(new RegExp(`/api/artifacts/dir\\?chat=${x}`), async (route) => { await new Promise((r) => setTimeout(r, 2500)); await route.continue(); });
+		await go(`#/chat/${x}`);
+		await go(`#/chat/${y}`);
+		check(`${L}: Y is on screen while X's answer is held`, await isRows(['work/y-only.md']));
+		await page.waitForTimeout(3500);
+		check(`${L}: X's late answer did not replace Y's rows`, await isRows(['work/y-only.md'], 2000));
+		await page.unroute(new RegExp(`/api/artifacts/dir\\?chat=${x}`));
+		await go(`#/chat/${x}`);
+		await openFiles();
+		check(`${L}: back in X it is in charts again (the folder is per chat)`, await isRows(['work/charts/2026', 'work/charts/a.png']));
+
+		// ---- relaunch (once): the folder is still charts
+		if (width === 1440) {
+			await page.waitForTimeout(800);
+			await app.close();
+			({ app, page } = await start());
+			await setViewport(app, page, width, height, 600);
+			await go(`#/chat/${x}`, true);
+			await page.getByTestId('files-view-folders').waitFor({ timeout: 15000 });
+			check(`${L}: after a relaunch the panel opens in charts`, await isRows(['work/charts/2026', 'work/charts/a.png'], 15000));
+		}
+
+		// ---- the folder is deleted on disk: the next read says so and shows the root
+		fs.rmSync(path.join(await folderOf(x), 'work/charts'), { recursive: true, force: true });
+		check(`${L}: the next read says "That folder is gone" and shows the root`, (await until(async () => (await page.getByTestId('files-gone').count()) === 1, 25000)) && (await isRows(['work/report.md'])));
+		check(`${L}: the kept folder is the root again`, await until(async () => (await folderKept(x)) === null));
+		check(`${L}: no horizontal overflow at the end`, (await overflow()) <= 0);
+	}
+
+	const phone = await seed('phone390');
+
+	await setViewport(app, page, 390, 844, 600);
+	await go(`#/chat/${phone}`, true);
+	check('390: no side panel (a stated skip: a phone has no panel) and no horizontal overflow', (await page.getByTestId('side-panel').count()) === 0 && (await overflow()) <= 0);
+} finally {
+	await app.close();
+	fs.rmSync(profile, { recursive: true, force: true });
+}
+
+console.log(`${results.filter(Boolean).length}/${results.length} checks passed (store data: ${path.basename(path.dirname(DATA))})`);
+process.exit(results.every(Boolean) ? 0 : 1);

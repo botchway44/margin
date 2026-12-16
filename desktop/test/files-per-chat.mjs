@@ -1,6 +1,7 @@
 // The Files view belongs to the chat on screen (owner report 2026-12-15: it listed every file of the shared sandbox folder, in a chat that made none of them).
 // REAL Electron app on a THROWAWAY stack (helpers/stack-scripted-sandbox.mjs: its own store, data folder and ports; never :8123 / :8124 / ~/.margin).
 // Build the page first (cd ui/apps/chat && npm run build). At 1440, 1024 and 768 the whole flow runs; at 390 (a phone has no side panel) only: no panel, no overflow.
+// These are the Recent view's flat lists (the Folders view, the default, has its own spec: files-browser.mjs).
 // Asserts STATE (the rows' names as data-testid=side-file reports them, the headings, the switch's aria-pressed, the strip's active tab, the record kept for the chat):
 //   - chat X and chat Y each made a different file in their own folder: X's Files lists only X's, Y's only Y's; the old sandbox file is in neither;
 //   - a chat in a project lists its own file under "This chat" and the project's OTHER chats' files under "Project", each row naming the chat; a chat outside it shows none of them;
@@ -8,7 +9,7 @@
 //   - opening a chat's file opens a file tab (the record keeps `@chat/<chat>/<path>`), and a project file opens the same way;
 //   - the Files tab follows the chat: with the panel open, going to the other chat shows ITS files; a phone has no panel; no horizontal overflow; touch targets are 44px.
 import { electron } from './helpers/launch.mjs';
-import { activeTab, openView, showAllFiles } from './helpers/panel.mjs';
+import { activeTab, openView, showAllFiles, showRecentFiles } from './helpers/panel.mjs';
 import { fetchPageToken } from './helpers/page-token.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { setViewport } from './helpers/window.mjs';
@@ -94,6 +95,7 @@ try {
 		await go(`#/chat/${x}`, true);
 		await page.getByTestId('side-panel-toggle').click();
 		await openView(page, 'files');
+		await showRecentFiles(page);
 		await page.getByTestId('side-files').waitFor({ timeout: 10000 });
 		check(`${L}: chat X lists only the file X made (not Y's, not the sandbox's)`, await listed(['x-only.md']));
 		check(`${L}: the heading says This chat, there is no Project group, All files is off`, (await page.getByTestId('side-files-heading').textContent()).trim() === 'This chat' && (await page.getByTestId('side-files-project-heading').count()) === 0 && !(await pressed()));
@@ -118,17 +120,20 @@ try {
 		await go(`#/chat/${y}`);
 		await page.getByTestId('side-panel-toggle').click();
 		await openView(page, 'files');
+		await showRecentFiles(page);
 		check(`${L}: chat Y lists only the file Y made`, await listed(['y-only.csv']));
 
 		await go(`#/chat/${empty}`);
 		await page.getByTestId('side-panel-toggle').click();
 		await openView(page, 'files');
+		await showRecentFiles(page);
 		check(`${L}: a chat with no files says so and lists none`, (await until(async () => (await page.getByTestId('side-files-empty').count()) === 1)) && (await page.getByTestId('side-file').count()) === 0);
 
 		// a project chat: its own file, then the project's other chat's files (in the folder's downloads too), never a chat outside the project
 		await go(`#/chat/${p1}`);
 		await page.getByTestId('side-panel-toggle').click();
 		await openView(page, 'files');
+		await showRecentFiles(page);
 		check(`${L}: a project chat lists its own file and the project's other chats' files`, await listed(['p1-own.md', 'p2-shared.md', 'p2-saved.pdf']));
 		const heads = await page.evaluate(() => [...document.querySelectorAll('[data-testid=side-files-heading],[data-testid=side-files-project-heading]')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
 
@@ -141,6 +146,7 @@ try {
 		check(`${L}: a project file opens as a tab and shows its text`, (await activeTab(page)) === 'file' && (await until(async () => (await page.getByTestId('artifact-viewer').textContent()).includes('other project chat'))));
 		check(`${L}: the record keeps the project file's own chat in its path`, await until(async () => (await records())[p1]?.tabs?.some((t) => t.kind === 'file' && t.path === `@chat/${p2}/work/p2-shared.md`)));
 		await openView(page, 'files');
+		await showRecentFiles(page);
 
 		// All files: the old list, on request only, opens its files, and is off again for the next chat
 		await showAllFiles(page);
@@ -150,6 +156,7 @@ try {
 		check(`${L}: a sandbox file opens from All files`, (await activeTab(page)) === 'file' && (await until(async () => (await page.getByTestId('artifact-viewer').textContent()).includes('old file from the shared sandbox'))));
 		await go(`#/chat/${x}`);
 		await openView(page, 'files');
+		await showRecentFiles(page);
 		check(`${L}: back in X the switch is off and X's file is listed`, !(await pressed()) && (await listed(['x-only.md'])));
 		check(`${L}: and X's panel still has its file tab`, await until(async () => (await records())[x]?.tabs?.some((t) => t.path === `@chat/${x}/work/x-only.md`)));
 		check(`${L}: no horizontal overflow at the end`, (await overflow()) <= 0);
