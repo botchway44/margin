@@ -86,6 +86,8 @@ export interface PendingPermissionRequest {
 	outside?: OutsideRequest;
 	/** The tool's setting in Connectors is "Needs approval": the card offers Allow once and Deny only (an "always" choice is that setting). */
 	managed?: boolean;
+	/** The whiteboard's removal card (Needs approval): a third button, "Allow removals in this chat". */
+	offersRemovals?: boolean;
 	/** The call uses the person's signed-in browser: the card says so in one line and offers Allow once, Always allow and Reject. */
 	signedIn?: { file?: string; kind: 'read' | 'open' | 'act' | 'code' | 'upload'; host: string };
 	/** The call's own question in plain words (board_remove: what would go from the board), shown in place of "Allow use of the tool?". */

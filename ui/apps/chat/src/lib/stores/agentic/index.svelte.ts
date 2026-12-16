@@ -90,6 +90,7 @@ import { executeWebTool } from '#lib/services/web.service.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { AgenticGates } from '#lib/stores/agentic/gates.svelte.ts';
 import { backgroundTasksStore } from '#lib/stores/background-tasks.svelte.ts';
+import { boardRemovals } from '#lib/stores/board-removals.svelte.ts';
 import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
@@ -316,6 +317,7 @@ class AgenticStore {
 	clearSession(conversationId: string): void {
 		this.sessions.delete(conversationId);
 		this.signedInChatGrants.delete(conversationId);
+		boardRemovals.revoke(conversationId);
 	}
 
 	/**
@@ -326,12 +328,16 @@ class AgenticStore {
 	}
 
 	constructor() {
+		// "Allow removals in this chat" ends when the person goes to another chat or a new one
+		boardRemovals.watch(() => conversationsStore.activeConversation?.id ?? null);
+
 		// drop per-conversation session state when the conversation is deleted,
 		// otherwise every conversation that ever ran a flow leaks a session here
 		conversationsStore.onConversationsDeleted((convIds) => {
 			for (const convId of convIds) {
 				this.sessions.delete(convId);
 				this.signedInChatGrants.delete(convId);
+				boardRemovals.revoke(convId);
 			}
 		});
 	}
@@ -1265,10 +1271,18 @@ class AgenticStore {
 					plan === 'outside-card' ? (outside ?? undefined) : undefined,
 					connectorCall?.action === 'ask' || unfencedShell,
 					signedIn && connectorCall?.action === 'ask' ? signedIn : undefined,
-					question
+					question,
+					connectorCall?.action === 'ask' && boardGate?.offersRemovals === true
 				);
 			} finally {
 				resumeClock();
+			}
+
+			if (permission === ToolPermissionDecision.ALLOW_REMOVALS_CHAT) {
+				// this call runs as the card said (only the shapes it listed); the REST of THIS chat's removals run with no card, kept in memory (stores/board-removals.svelte.ts)
+				permission = ToolPermissionDecision.ONCE;
+				boardRemovals.allow(conversationId);
+				logEvent('tool.board_removals_chat', conversationId, { tool: toolName });
 			}
 
 			if (signedIn && connectorCall?.action === 'ask') {
