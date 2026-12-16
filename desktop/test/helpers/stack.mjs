@@ -84,6 +84,10 @@ function withFakeModel(publicPort, realPort, router = false) {
 	return new Promise((resolve) => server.listen(publicPort, '127.0.0.1', () => resolve(server)));
 }
 
+// What run.sh serves for TOOLS=all on this Mac: never the host shell (the app runs that through the store's fence). A newer llama-server's own
+// `--tools all` also serves exec_shell_command, which the app treats as an unfenced shell (a card before every command), so a spec must not ask for it.
+const SERVED_TOOLS = { all: 'read_file,file_glob_search,grep_search,get_info,write_file,edit_file' };
+
 export async function startStack({ storeArgs = [], tools = 'all', fakeModel = Boolean(process.env.MARGIN_STACK_FAKE_MODEL), sandbox = Boolean(process.env.MARGIN_STACK_SANDBOX), router = Boolean(process.env.MARGIN_STACK_ROUTER) } = {}) {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'margin-stack-'));
 	const data = path.join(tmp, 'data');
@@ -105,7 +109,7 @@ export async function startStack({ storeArgs = [], tools = 'all', fakeModel = Bo
 	const storeLog = fs.openSync(path.join(data, 'logs', 'store.log'), 'a');
 
 	kids.push(spawn('uv', ['run', '-q', 'chatstore', '--port', String(storePort), ...(sandbox ? [] : ['--no-sandbox']), '--traces-url', '', '--agent-url', UI, '--allow-origin', UI, '--allow-origin', `http://localhost:${uiPort}`, ...storeArgs, ...(process.env.MARGIN_STACK_STORE_ARGS ? JSON.parse(process.env.MARGIN_STACK_STORE_ARGS) : [])], { cwd: path.join(root, 'store'), env: { ...env, HOME: path.join(tmp, 'home'), UV_CACHE_DIR: process.env.UV_CACHE_DIR ?? path.join(os.homedir(), '.cache/uv') }, stdio: ['ignore', storeLog, storeLog] }));
-	kids.push(spawn('llama-server', ['--models-dir', path.join(tmp, 'models'), '--path', path.join(tmp, 'dist'), '--port', String(modelPort), '--tools', tools], { env, stdio: 'ignore' }));
+	kids.push(spawn('llama-server', ['--models-dir', path.join(tmp, 'models'), '--path', path.join(tmp, 'dist'), '--port', String(modelPort), '--tools', SERVED_TOOLS[tools] ?? tools], { env, stdio: 'ignore' }));
 	let front = null;
 
 	if (fakeModel) {
