@@ -69,8 +69,8 @@ def _preview(path: Path, kind: str) -> str:
     return "".join(c for c in text if c in "\n\t" or c.isprintable())
 
 
-def listing(root: Path, top_ok: Callable[[str], bool] | None = None) -> list[dict[str, object]]:
-    """The newest files first. Links are not followed and hidden files and folders are skipped. `top_ok` (a chat's folder, chat_artifacts.py)
+def scan(root: Path, top_ok: Callable[[str], bool] | None = None) -> list[tuple[float, Path, int]]:
+    """(modified, path, size) of the newest files first, at most MAX_FILES; reads no file's content. Links are not followed and hidden files and folders are skipped. `top_ok` (a chat's folder, chat_artifacts.py)
     says which names at the top of `root` may be shown; a file with more than one hard link is skipped too (it may be another folder's file)."""
     if not root.is_dir():
         return []
@@ -98,18 +98,17 @@ def listing(root: Path, top_ok: Callable[[str], bool] | None = None) -> list[dic
         if scanned > MAX_SCAN:
             break
     found.sort(key=lambda item: item[0], reverse=True)
-    rows: list[dict[str, object]] = []
-    for mtime, path, size in found[:MAX_FILES]:
-        kind = kind_of(path.name)
-        rows.append({
-            "path": path.relative_to(root).as_posix(),
-            "name": path.name,
-            "kind": kind,
-            "size": size,
-            "modified": mtime,
-            "preview": _preview(path, kind),
-        })
-    return rows
+    return found[:MAX_FILES]
+
+
+def row(root: Path, mtime: float, path: Path, size: int) -> dict[str, object]:
+    """One listing row (this is where the preview is read: only for the rows that are shown)."""
+    kind = kind_of(path.name)
+    return {"path": path.relative_to(root).as_posix(), "name": path.name, "kind": kind, "size": size, "modified": mtime, "preview": _preview(path, kind)}
+
+
+def listing(root: Path, top_ok: Callable[[str], bool] | None = None) -> list[dict[str, object]]:
+    return [row(root, mtime, path, size) for mtime, path, size in scan(root, top_ok)]
 
 
 def resolve(root: Path, rel: str) -> Path:
@@ -133,7 +132,9 @@ def resolve(root: Path, rel: str) -> Path:
 def open_file(root: Path, rel: str) -> tuple[bytes, str]:
     """The file's bytes and the content type to serve them with (never one a browser would run as a page)."""
     target = resolve(root, rel)
-    content_type = IMAGE_TYPES.get(target.suffix.lower())
-    if content_type is None:
-        content_type = BINARY_DOCUMENT_TYPES.get(target.suffix.lower(), "text/plain; charset=utf-8")
-    return target.read_bytes(), content_type
+    return target.read_bytes(), content_type_of(target.name)
+
+
+def content_type_of(name: str) -> str:
+    suffix = Path(name).suffix.lower()
+    return IMAGE_TYPES.get(suffix) or BINARY_DOCUMENT_TYPES.get(suffix, "text/plain; charset=utf-8")

@@ -18,20 +18,25 @@ export class PanelHome {
 		if (id === this.chatId) return;
 
 		this.chatId = id;
-		this.mine = null;
+		// the new-chat page has no chat yet, so no files; another chat shows nothing until its own answer comes
+		this.mine = id === null ? { chat: '', files: [], project: null } : null;
 		this.mineFailed = false;
 		this.showAll = false;
 		void this.loadMine();
 	}
+
+	/** the newest read started; an older read that answers later (the 15 s poll overlapping a slow one) never replaces a newer answer */
+	private reads = 0;
 
 	async loadMine(): Promise<void> {
 		const id = this.chatId;
 
 		if (id === null) return;
 
+		const read = ++this.reads;
 		const next = await loadChatFiles(id);
 
-		if (this.chatId !== id) return; // the answer is for a chat that is no longer on screen
+		if (this.chatId !== id || read !== this.reads) return; // the answer is for a chat that is no longer on screen, or an older read
 
 		if (next) {
 			this.mine = next;

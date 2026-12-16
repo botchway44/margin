@@ -109,3 +109,43 @@ def test_the_listing_is_capped_and_newest_first(app: App):
 
 def test_a_plain_path_is_still_the_sandbox(app: App):
     assert raw(app, "report.md")[0] == 404  # no sandbox here: the old path format keeps meaning the sandbox, never a chat
+
+
+def test_a_dotted_path_cannot_reach_the_apps_own_files(app: App):
+    """Review findings 1 and 2: `work/../rules.md`, `./CHAT.md` and a link inside the folder to rules.md must not open the chat's private files."""
+    app.chat(A, "One")
+    for own in ("rules.md", "CHAT.md", "pins.jsonl", "notebook/index.md"):
+        put(app, A, own, "PRIVATE")
+    os.symlink("../rules.md", app.dirs.chat(A) / "work" / "r.txt")
+    os.symlink("../notebook", app.dirs.chat(A) / "work" / "nb")
+    for bad in ("work/../rules.md", "./rules.md", "./CHAT.md", "work/../notebook/index.md", "work/../pins.jsonl", "work/./f.txt", "work//f.txt", "work/r.txt", "work/nb/index.md", "rules.md"):
+        status, body = raw(app, f"@chat/{A}/{bad}")
+        assert status == 404 and b"PRIVATE" not in body, bad
+    assert raw(app, f"@chat/{A}/work/f.txt")[0] == 200
+
+
+def test_a_very_long_or_odd_path_is_a_404_not_a_500(app: App):
+    app.chat(A, "One")
+    for bad in ("x" * 5000, "work/" + "y" * 400, "/".join(["d"] * 60) + "/f.txt", "work/a\x01b"):
+        assert raw(app, f"@chat/{A}/{bad}")[0] == 404, bad[:30]
+    assert raw(app, f"@chat/{A}/work")[0] == 404  # a folder is not a file
+
+
+def test_a_missing_chat_param_is_the_sandbox_and_an_empty_one_is_refused(app: App):
+    assert app.get("/api/artifacts?chat=")[0] == 400
+    assert app.get("/api/artifacts")[0] == 200
+
+
+def test_the_project_group_reads_the_most_recent_chats_first(app: App, monkeypatch):
+    import chatstore.chat_artifacts as ca
+
+    monkeypatch.setattr(ca, "MAX_PROJECT_CHATS", 1)
+    app.chat(A, "Open")
+    app.chat(B, "Zebra")  # last alphabetically
+    app.chat(C, "Apple")
+    ws = app.post("/api/workspaces/create", {"name": "P"})[1]["id"]
+    for conv in (A, B, C):
+        app.post("/api/workspaces/move", {"conv": conv, "to": ws})
+    app.store.put("conversations", [{"id": B, "name": "Zebra", "lastModified": 1_800_000_000_000, "workspaceId": ws}, {"id": C, "name": "Apple", "lastModified": 1_600_000_000_000, "workspaceId": ws}])
+    group = app.get(f"/api/artifacts?chat={A}")[1]["project"]["files"]
+    assert {f["chatName"] for f in group} == {"Zebra"}  # the cut keeps the newest chat, not the first by name

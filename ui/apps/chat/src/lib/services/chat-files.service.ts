@@ -77,9 +77,7 @@ export async function loadChatFiles(chat: string): Promise<ChatFiles | null> {
 
 		if (!response.ok) return null;
 
-		const body: object | null = await response.json();
-
-		if (body === null) return null;
+		const body: object = await response.json().then((value: object | null) => value ?? {});
 
 		const project = field(body, 'project');
 		const projectName = project ? text(project, 'name') : undefined;

@@ -129,4 +129,30 @@ describe('the Files view', () => {
 		await new Promise((r) => setTimeout(r, 50));
 		expect(home.mine?.files.map((f) => f.name)).toEqual(['fast.txt']);
 	});
+
+	it('shows the empty state at once on the new-chat page (no chat yet, nothing to wait for)', async () => {
+		const home = new PanelHome();
+		const screen = render(FilesList, { home });
+
+		home.setChat('x');
+		home.setChat(null);
+		await expect.poll(() => screen.container.querySelector('[data-testid="side-files-empty"]')).not.toBeNull();
+	});
+
+	it('an older read of the same chat that answers last does not replace the newer answer', async () => {
+		const releases: ((value: Response) => void)[] = [];
+
+		vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => releases.push(resolve))));
+
+		const home = new PanelHome();
+
+		home.setChat('a');
+		const second = home.loadMine(); // the poll, while the first read is still out
+
+		releases[1](new Response(JSON.stringify({ files: [file('new.txt')], project: null })));
+		await second;
+		releases[0](new Response(JSON.stringify({ files: [file('old.txt')], project: null })));
+		await new Promise((r) => setTimeout(r, 50));
+		expect(home.mine?.files.map((f) => f.name)).toEqual(['new.txt']);
+	});
 });
