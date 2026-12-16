@@ -4,7 +4,11 @@ const { isAllowedFrameUrl, isMainFramePermission } = require('./lib');
 const { trackExplainFrames } = require('./explain-kill');
 
 /** the hosts the whiteboard's library falls back to for fonts (docs/SECURITY.md, The whiteboard) */
-const BOARD_FONT_HOSTS = ['*://esm.sh/*', '*://*.esm.sh/*'];
+const BOARD_FONT_HOSTS = ['esm.sh', '*.esm.sh'];
+/** a proxy-autoconfig script: the font hosts go to a proxy that is not listening (the request is made, and fails), everything else goes direct */
+const BOARD_FONT_PAC = `data:application/x-ns-proxy-autoconfig;charset=utf-8,${encodeURIComponent(
+	`function FindProxyForURL(url, host) { if (${BOARD_FONT_HOSTS.map((h) => `shExpMatch(host, '${h}')`).join(' || ')}) return 'PROXY 127.0.0.1:9'; return 'DIRECT'; }`
+)}`;
 
 /**
  * @param {*} webContents the chat window's web contents
@@ -18,9 +22,10 @@ function lockDownChatWindow(webContents, session, hooks = {}) {
 	session.setPermissionRequestHandler((_wc, _permission, callback, details) => callback(isMainFramePermission(details)));
 	session.setPermissionCheckHandler((_wc, _permission, _origin, details) => isMainFramePermission(details));
 	// The whiteboard (Excalidraw) always lists https://esm.sh/@excalidraw/... as the LAST place to look for a font it does not find in the app's own folder (a Chinese
-	// character, whose 12 MB font is not shipped). The board must make no outside request, so that host is refused here, for this window's session. Narrow on purpose:
-	// the chat window has other legitimate callers of the network, and nothing else of the app names this host.
-	session.webRequest.onBeforeRequest({ urls: BOARD_FONT_HOSTS }, (_details, callback) => callback({ cancel: true }));
+	// character, whose 12 MB font is not shipped). The board must make no outside request, so that host is sent to a proxy that is not there, for this window's session.
+	// Narrow on purpose: every other address goes DIRECT (the chat window has other legitimate callers of the network, and nothing else of the app names this host).
+	// NOT session.webRequest.onBeforeRequest: with that hook registered, Electron answers every request a test's page.route().fulfill() serves with status 0.
+	session.setProxy({ mode: 'pac_script', pacScript: BOARD_FONT_PAC }).catch(() => {});
 	// a new window is never opened by a page; a web address goes to the real browser
 	webContents.setWindowOpenHandler(({ url }) => {
 		if (hooks.onOpenExternal) hooks.onOpenExternal(url);
@@ -49,4 +54,4 @@ function fromChatPage(win, event) {
 	return Boolean(win) && !win.isDestroyed() && event.sender === win.webContents && Boolean(event.senderFrame) && event.senderFrame === win.webContents.mainFrame;
 }
 
-module.exports = { BOARD_FONT_HOSTS, lockDownChatWindow, fromChatPage };
+module.exports = { BOARD_FONT_HOSTS, BOARD_FONT_PAC, lockDownChatWindow, fromChatPage };

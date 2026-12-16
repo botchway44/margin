@@ -366,7 +366,7 @@ try {
 		const asked = [];
 		const refused = [];
 		const onRequest = (req) => { if (req.url().includes('esm.sh')) asked.push(req.url()); };
-		const onFailed = (req) => { if (req.url().includes('esm.sh') && /ERR_BLOCKED_BY_CLIENT/.test(req.failure()?.errorText ?? '')) refused.push(req.url()); };
+		const onFailed = (req) => { if (req.url().includes('esm.sh') && /ERR_PROXY_CONNECTION_FAILED/.test(req.failure()?.errorText ?? '')) refused.push(req.url()); };
 
 		page.on('request', onRequest);
 		page.on('requestfailed', onFailed);
@@ -381,7 +381,7 @@ try {
 		page.off('request', onRequest);
 		page.off('requestfailed', onFailed);
 		await guardNetwork(page);
-		check(`${label}: Chinese text asks for its font at esm.sh (${asked.length} requests) and the app refuses every one itself (${refused.length} refused)`, asked.length > 0 && refused.length === asked.length);
+		check(`${label}: Chinese text asks for its font at esm.sh (${asked.length} requests) and the app refuses every one itself (the proxy that is not there) (${refused.length} refused)`, asked.length > 0 && refused.length === asked.length);
 		check(`${label}: and the board still works after it (${await shapes()} shapes)`, (await shapes()) >= 2);
 
 		// ---- a relaunch of the whole app (once)
