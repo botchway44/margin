@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** One row of the Files view: icon, name, a path inside the folder, and how old it is. Picking it opens the file as a tab of its own. */
+	import RevealButton from './RevealButton.svelte';
 	import { LIST_ROW_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import type { ArtifactRow } from '#lib/services/home.service.ts';
 	import { fileItem } from '#lib/stores/panel-tabs.ts';
@@ -21,12 +22,16 @@
 	const where = $derived([showPath ? (file.rel ?? file.path) : '', file.chatName, age(file.modified)].filter((part) => part).join(' · '));
 </script>
 
-<button class="flex w-full min-w-0 items-center gap-2.5 text-left {LIST_ROW_CLASS}" data-rel={file.rel} data-testid="side-file" onclick={() => sidePanel.openTab(fileItem(file.path))} {tabindex} type="button">
-	<span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted"><Icon size={16} /></span>
+<div class="group/reveal relative">
+	<button class="flex w-full min-w-0 items-center gap-2.5 pr-12 text-left {LIST_ROW_CLASS}" data-rel={file.rel} data-testid="side-file" onclick={() => sidePanel.openTab(fileItem(file.path))} {tabindex} type="button">
+		<span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted"><Icon size={16} /></span>
 
-	<span class="min-w-0 flex-1">
-		<span class="block truncate text-body-sm [unicode-bidi:isolate]" dir="auto" title={file.name}>{displayName(file.name)}</span>
+		<span class="min-w-0 flex-1">
+			<span class="block truncate text-body-sm [unicode-bidi:isolate]" dir="auto" title={file.name}>{displayName(file.name)}</span>
 
-		<span class="block truncate text-caption text-muted-foreground">{where}</span>
-	</span>
-</button>
+			<span class="block truncate text-caption text-muted-foreground">{where}</span>
+		</span>
+	</button>
+
+	<RevealButton open={file.path} {tabindex} />
+</div>

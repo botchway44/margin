@@ -24,7 +24,8 @@ const SENTENCE = /Your browser is not available here \(([^)]+)\); I used the bac
 
 const rig = await startRig({ storePort: 8261, uiPort: 8262, name: 'fallback' });
 const token = (await (await fetch(`${rig.STORE}/api/ui-token`, { headers: { origin: rig.UI, 'sec-fetch-site': 'same-site' } })).json()).token;
-const putGroups = (groups) => fetch(`${rig.STORE}/api/connectors/${SOURCE}/permissions`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify({ groups }) });
+// the everything switch is ON here (slice 3: under plain Always allow the first where="app" open asks "Use your signed-in browser?", which desktop/test/browser-card.mjs covers); Blocked still wins over it
+const putGroups = (groups, everything = true) => fetch(`${rig.STORE}/api/connectors/${SOURCE}/permissions`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify({ groups, everything }) });
 
 /** The hidden browser, canned: records every request it gets, answers an open like the container would. */
 async function hiddenBrowser(page) {
@@ -194,7 +195,7 @@ try {
 	phoneHidden.reply = null;
 
 	// #2 no bridge, Needs approval: no signed-in card at all, and nothing signed-in is saved from this device
-	await putGroups({ reads: 'ask', changes: 'ask' });
+	await putGroups({ reads: 'ask', changes: 'ask' }, false);
 	await phone.reload();
 	await phone.waitForTimeout(3000);
 	const levelsBefore = await settings();

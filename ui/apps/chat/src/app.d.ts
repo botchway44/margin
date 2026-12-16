@@ -163,6 +163,8 @@ declare global {
 				panel: (rect: { x: number; y: number; width: number; height: number; within?: { x: number; y: number; width: number; height: number } }) => Promise<{ ok: boolean; url?: string; width?: number; height?: number; error?: string }>;
 			};
 			explain?: { killFrame: (name: string) => Promise<boolean> };
+			/** Show in Finder (desktop/reveal.js): the chat's id and a path RELATIVE to its folder, never a machine path. The app only reveals the item; it never opens it. */
+			files?: { reveal: (chat: string, path: string) => Promise<{ ok: boolean; error?: string }> };
 			pickFolder?: (options?: { title?: string }) => Promise<string | null>;
 			/** The native "open a folder" dialog for the whole app: sets the opened folder and reloads the page. */
 			openFolder?: () => Promise<string | null>;

@@ -3,12 +3,14 @@
 	 * Where the Files browser is: "This chat / charts / 2026", each piece a button back to that folder, the last one the folder on screen. Below 1024 px there is no room for
 	 * the whole path, so it is an Up button and the folder's name (44 px targets). The same words and the same moves, so one is never a different thing from the other.
 	 */
+	import RevealButton from './RevealButton.svelte';
 	import { crumbs, displayName, folderName, isRoot } from '#lib/utils/files-path.ts';
 	import ArrowUpIcon from 'phosphor-svelte/lib/ArrowUpIcon';
 	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 	import { MediaQuery } from 'svelte/reactivity';
 
-	let { ongo, onup, path }: { ongo: (path: string) => void; onup: () => void; path: string } = $props();
+	/** `open`: the folder on screen as `@chat/<id>/<path>`, for "Show folder in Finder" (empty: none, e.g. "Earlier files") */
+	let { ongo, onup, open = '', path }: { ongo: (path: string) => void; onup: () => void; open?: string; path: string } = $props();
 
 	const narrow = new MediaQuery('max-width: 1023.98px');
 	const pieces = $derived(crumbs(path));
@@ -36,4 +38,6 @@
 			{/each}
 		</ol>
 	{/if}
+
+	{#if open}<span class="ml-auto shrink-0"><RevealButton label="Show folder in Finder" {open} placement="bar" /></span>{/if}
 </nav>

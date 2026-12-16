@@ -38,6 +38,7 @@
     GET  /api/google/accounts | POST /api/google/exchange|disconnect|tool|client|client/remove   the connected Google accounts (email, scopes, needsReconnect: never a token) and
                           the Gmail, Calendar and other Google tools (google.py): they read, and the one change is cells of a Sheet (sheets_update, body {tool, args, convId}), which only PREPARES a change. exchange needs the desktop app's pairing token (x-bridge-token); client takes the Google client JSON file
     GET  /api/changes/<id> | POST /api/changes/approve {id, digest, signature}|deny {id, convId}|undo {id, convId}   a prepared change waiting for approval (changes.py, changes_routes.py): approve needs the desktop app's pairing token AND its signature; the rest need x-margin-ui
+    POST /api/artifacts/reveal {chat, path}   where a chat's file is on disk, for Show in Finder (the desktop app's pairing token only: chat_reveal.py)
     GET  /api/artifacts?chat= | /api/artifacts/dir?chat=&path= | /api/artifacts/file?path=   this chat's files and its project's (chat_artifacts.py); without `chat`, the files in the whole sandbox work folder (artifacts.py)
     POST /api/shell/run {command, timeout?, once?} with x-margin-ui and x-conversation-id -> {exit_code, output, timed_out, fence_refused, seconds}   one shell command inside the fence (shell_routes.py; 503 when the fence is not usable, never an unfenced run)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
@@ -99,7 +100,7 @@ from .digest import CHAT_CLIP, READ_DEFAULT, OutputStore, configure as configure
 from . import chat_path
 from .pager import clamp_limit
 from .prefs import Prefs, PrefsError
-from . import chat_artifacts, chat_dir, file_noise
+from . import chat_artifacts, chat_dir, chat_reveal, file_noise
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
 from .fence_jobs import JOBS, Job
@@ -687,6 +688,10 @@ def make_server(
                 return self._send(400, {"error": problem}) if problem else self._send(200, {"ok": True})
             if parts == ["api", "model", "interactive"]:  # the person is typing or sending: background model work steps aside (model_gate.py)
                 return self._send(200, {"ok": True, "cancelled": gate.interactive() if gate is not None else 0})
+            if parts == ["api", "artifacts", "reveal"]:  # where a chat's file is on disk: the desktop app's pairing token only (chat_reveal.py)
+                desktop = self._caller()[1]
+                body = self._json_body() if desktop else {}
+                return None if body is None else self._send(*chat_reveal.post(chat_dirs, body, desktop))
             if parts == ["api", "workspace"]:
                 return self._set_workspace()
             if parts == ["api", "episodes"]:

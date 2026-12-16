@@ -51,6 +51,7 @@ import {
 	noteBoardChat
 } from '#lib/services/board-tools.service.ts';
 import { appTabUrl, executeBrowserTool } from '#lib/services/browser.service.ts';
+import { firstUseEvent, gateFirstUse, settleFirstUse, typedUserText } from '#lib/services/browser-choice-gate.ts';
 import { type FallbackWhy, openFallbackBeforeAsk } from '#lib/services/browser-fallback.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { executeComputerTool } from '#lib/services/computer.service.ts';
@@ -101,6 +102,7 @@ import { mcpStore } from '#lib/stores/mcp/index.svelte.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
 import { projectsStore } from '#lib/stores/projects.svelte.ts';
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
+import { signedInFirstUse } from '#lib/stores/signed-in-first-use.svelte.ts';
 import { toolsStore } from '#lib/stores/tools.svelte.ts';
 import type {
 	AgenticFlowCallbacks,
@@ -319,6 +321,7 @@ class AgenticStore {
 		this.sessions.delete(conversationId);
 		this.signedInChatGrants.delete(conversationId);
 		boardRemovals.revoke(conversationId);
+		signedInFirstUse.forget(conversationId);
 	}
 
 	/**
@@ -331,6 +334,7 @@ class AgenticStore {
 	constructor() {
 		// "Allow removals in this chat" ends when the person goes to another chat or a new one
 		boardRemovals.watch(() => conversationsStore.activeConversation?.id ?? null);
+		signedInFirstUse.watch(() => conversationsStore.activeConversation?.id ?? null);
 
 		// drop per-conversation session state when the conversation is deleted,
 		// otherwise every conversation that ever ran a flow leaks a session here
@@ -339,6 +343,7 @@ class AgenticStore {
 				this.sessions.delete(convId);
 				this.signedInChatGrants.delete(convId);
 				boardRemovals.revoke(convId);
+				signedInFirstUse.forget(convId);
 			}
 		});
 	}
@@ -507,6 +512,7 @@ class AgenticStore {
 
 		// Clear any pending permissions/continue requests for this conversation when starting a new flow
 		this.gates.clear(conversationId);
+		signedInFirstUse.noteUser(conversationId, typedUserText(messages)); // what the person typed, for the card "Use your signed-in browser?"
 
 		const agenticConfig = this.getConfig(settingsStore.config);
 		const tools = await this.toolsFor(toolPolicy, conversationId);
@@ -1154,28 +1160,30 @@ class AgenticStore {
 			return { content: UNREADABLE_ARGS, details: [], durationMs: 0, isError: true, parts: [] };
 		}
 
-		const signedIn = isBrowserTool
+		const signedInPlain = isBrowserTool
 			? signedInUse(
 					toolName,
 					signedInArgs,
 					await appTabUrl(signedInArgs?.tab, context.signal, conversationId)
 				)
 			: null;
-		const signedInCall: SignedInDecision | null = signedIn
+		const plainCall: SignedInDecision | null = signedInPlain
 			? this.signedInRejected.has(conversationId)
 				? { action: 'refuse', message: SIGNED_IN_REJECTED }
 				: decideSignedIn(
 						await connectorPermissions.check(
 							SIGNED_IN_SOURCE,
 							toolName,
-							groupOfKind(signedIn.kind),
+							groupOfKind(signedInPlain.kind),
 							context.signal,
 							true
 						),
-						signedIn,
+						signedInPlain,
 						this.chatGrantsFor(conversationId)
 					)
 			: null;
+		// "Use your signed-in browser?": a page open that Always allow would run silently asks first, and its answers are settled below (services/browser-choice-gate.ts)
+		const { decision: signedInCall, use: signedIn } = gateFirstUse(toolName, signedInArgs, signedInPlain, plainCall, conversationId);
 		const ownCall: CallDecision | null = connectorTarget
 			? decideCall(
 					await connectorPermissions.check(
@@ -1240,6 +1248,7 @@ class AgenticStore {
 				: 'normal';
 
 		let permission: ToolPermissionDecision;
+		let chosenBackground: FallbackWhy | undefined;
 
 		// folders the store now keeps as always-allowed: the fence's `once` list carries only the others
 		const rememberedDirs: string[] = [];
@@ -1288,8 +1297,12 @@ class AgenticStore {
 			permission = settleBoardAnswer(boardGate, permission, conversationId, conversationsStore.activeConversation?.id ?? null);
 
 			if (signedIn && connectorCall?.action === 'ask') {
+				const first = settleFirstUse(signedIn, permission, conversationId, conversationsStore.activeConversation?.id ?? null);
+
 				logEvent(
-					permission === ToolPermissionDecision.DENY
+					first
+						? firstUseEvent(first)
+						: permission === ToolPermissionDecision.DENY
 						? 'tool.signed_in_rejected'
 						: permission === ToolPermissionDecision.ALWAYS
 							? 'tool.signed_in_always'
@@ -1302,7 +1315,11 @@ class AgenticStore {
 					{ host: signedIn.host, kind: signedIn.kind, tool: toolName }
 				);
 
-				if (permission === ToolPermissionDecision.DENY) {
+				if (first) {
+					permission = first.permission;
+					signedInHow = first.how;
+					chosenBackground = first.fallbackWhy;
+				} else if (permission === ToolPermissionDecision.DENY) {
 					this.signedInRejected.add(conversationId); // nothing of it is used again in this run, and the model is told so
 
 					return {
@@ -1354,7 +1371,7 @@ class AgenticStore {
 						toast.warning(`Allowed this time only. ${describeError(error)}`);
 						signedInHow = 'once';
 					}
-				} else {
+				} else if (!first) {
 					signedInHow = 'once';
 				}
 			}
@@ -1416,7 +1433,7 @@ class AgenticStore {
 							context,
 							conversationId,
 							effectiveModel,
-							fallbackWhy: blockedOpen ?? undefined,
+							fallbackWhy: blockedOpen ?? chosenBackground,
 							once: shellOnce,
 							runKey: params.runKey,
 							toolCall

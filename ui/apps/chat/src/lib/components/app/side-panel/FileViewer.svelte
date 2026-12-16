@@ -10,15 +10,17 @@
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonText from '#lib/components/app/misc/SkeletonText.svelte';
 	import PdfViewer from '#lib/components/app/side-panel/PdfViewer.svelte';
+	import RevealButton from '#lib/components/app/side-panel/RevealButton.svelte';
+	import RevealNotice from '#lib/components/app/side-panel/RevealNotice.svelte';
 	import { type ArtifactRow, artifactUrl } from '#lib/services/home.service.ts';
-	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
+	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { bytesFromUrl, pdfSurface } from '#lib/utils/annotate/pdf-surface.ts';
 	import { clampPdfDpi } from '#lib/utils/pdf-dpi.ts';
 	import { LOAD_TIMEOUT_MS } from '#lib/utils/store-timeout.ts';
-	import { untrack } from 'svelte';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon';
+	import { untrack } from 'svelte';
 
 	interface Props {
 		/** `rel` is the path inside the chat's folder (a chat's file); a sandbox file has only `path` */
@@ -125,8 +127,12 @@
 			<MarkUpButton image={{ kindLabel: 'a file in Margin', name: file.name, source: file.path, url: artifactUrl(file.path) }} variant="ghost" />
 		{/if}
 
+		<RevealButton open={file.path} placement="bar" />
+
 		<Button aria-label="Open the file in a new window" onclick={() => window.open(artifactUrl(file.path), '_blank', 'noopener')} size="sm" variant="ghost"><ArrowSquareOutIcon size={16} /></Button>
 	</div>
+
+	<RevealNotice />
 
 	{#if text !== null && !isPdf && !isDocx && file.kind !== 'image'}
 		<div class="flex items-center border-b border-border px-3 py-1">
