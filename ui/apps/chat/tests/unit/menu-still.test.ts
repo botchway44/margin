@@ -24,12 +24,12 @@ function rig(capture: () => Promise<FreezeShot | null>, key = () => 'tab1|a') {
 }
 
 describe('the page under a menu', () => {
-	it('asks for the picture BEFORE the page steps aside, steps aside at once, then shows the picture', async () => {
+	it('takes the picture BEFORE the page steps aside (a capture asked for at the same time as the undock comes back empty), then steps aside and shows it in the same tick', async () => {
 		const r = rig(async () => shot);
 
 		await r.still.open();
 
-		expect(r.log).toEqual(['capture', 'clear', 'aside', 'show']);
+		expect(r.log).toEqual(['capture', 'aside', 'show']);
 		expect(r.shown()).toEqual(shot);
 		expect(r.failed()).toBe(false);
 	});
@@ -188,6 +188,66 @@ describe('the wait for the picture leaves no timer behind', () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+});
+
+describe('a picture taken ahead, when the pointer is on the button that opens a menu', () => {
+	it('is used at once: no capture at open, the page steps aside and the picture shows in the same tick', async () => {
+		const r = rig(async () => shot);
+
+		r.still.prepare();
+		await new Promise((res) => setTimeout(res, 0));
+		r.log.length = 0;
+		await r.still.open();
+
+		expect(r.log).toEqual(['aside', 'show']);
+		expect(r.shown()).toEqual(shot);
+	});
+
+	it('is taken once a second at most, and never while a menu is open', async () => {
+		const r = rig(async () => shot);
+
+		r.still.prepare();
+		r.still.prepare();
+		await new Promise((res) => setTimeout(res, 0));
+		r.still.prepare();
+
+		expect(r.log.filter((l) => l === 'capture')).toHaveLength(1);
+
+		await r.still.open();
+		r.log.length = 0;
+		r.still.prepare();
+
+		expect(r.log).toEqual([]);
+	});
+
+	it('is of one page only: for another page it is not used (the picture is taken again)', async () => {
+		let at = 'tab1|a';
+
+		const r = rig(async () => shot, () => at);
+
+		r.still.prepare();
+		await new Promise((res) => setTimeout(res, 0));
+		at = 'tab2|b';
+		r.log.length = 0;
+		await r.still.open();
+
+		expect(r.log[0]).toBe('capture');
+	});
+
+	it('the page changing while the first picture is still being taken steps the page aside at once and says so', async () => {
+		let release: (s: FreezeShot) => void = () => undefined;
+
+		const r = rig(() => new Promise<FreezeShot>((res) => (release = res)));
+		const opening = r.still.open();
+
+		r.still.pageChanged('tab2|b');
+
+		expect(r.log).toContain('aside');
+		expect(r.failed()).toBe(true);
+		release(shot);
+		await opening;
+		expect(r.shown()).toBeNull();
 	});
 });
 

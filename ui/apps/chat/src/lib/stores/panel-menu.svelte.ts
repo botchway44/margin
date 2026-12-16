@@ -6,6 +6,12 @@ export type PanelMenuName = 'new' | 'views' | 'tabs';
 
 class PanelMenu {
 	open = $state<PanelMenuName | null>(null);
+	/** counted up when the pointer or the keyboard reaches a button that opens a menu: the live page takes its still picture now, so the menu has it the moment it opens (utils/menu-still.ts `prepare`) */
+	soon = $state(0);
+
+	expect() {
+		this.soon++;
+	}
 
 	set(name: PanelMenuName | null) {
 		if (name === this.open) return;

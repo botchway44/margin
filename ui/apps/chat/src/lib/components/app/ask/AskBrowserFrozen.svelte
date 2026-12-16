@@ -49,5 +49,5 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div bind:this={root} aria-label="{label}, frozen" class="absolute inset-0 z-10 flex min-h-0 flex-col bg-background outline-none" data-testid="ask-browser-frozen" {onkeydown} role="group" tabindex="-1">
-	<AskPictureView alt={label} class="min-h-0 flex-1 overflow-auto p-2" fill imgTestid="ask-picture-img" initialTool={startOn} {ink} {ondone} pill="strip" rootClass="min-h-0 flex-1" {surface} {url} wholeLabel="Ask about this whole page" {words} />
+	<AskPictureView alt={label} class="min-h-0 flex-1 overflow-auto p-2" fill imgTestid="ask-picture-img" initialTool={startOn} donetestid="ask-browser-done" {ink} {ondone} rootClass="min-h-0 flex-1" {surface} {url} wholeLabel="Ask about this whole page" {words} />
 </div>

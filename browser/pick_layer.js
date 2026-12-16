@@ -798,6 +798,13 @@ function (action, arg) {
 		return JSON.stringify({ rects: rects });
 	}
 
+	// where a pick is on the page now: its box in the page's viewport (CSS px) and the viewport's size, for the comment box beside it (null once it has gone)
+	if (action === 'rect') {
+		var found = S && arg && typeof arg.id === 'string' && S.rectOf ? S.rectOf(arg.id) : null;
+
+		return JSON.stringify(found ? { ok: true, rect: found, vh: window.innerHeight, vw: window.innerWidth } : { ok: false });
+	}
+
 	if (action === 'drop') {
 		if (S && S.pendingId && (!arg || arg.id === S.pendingId)) S.dropPending(false);
 
@@ -1015,6 +1022,13 @@ function (action, arg) {
 			marksBox.appendChild(button);
 		});
 	}
+
+	st.rectOf = function (id) {
+		var entry = st.entries.get(id);
+		var b = entry ? boxOf(entry.els) : null;
+
+		return b ? { b: b.bottom, l: b.left, r: b.right, t: b.top } : null;
+	};
 
 	st.draw = function () {
 		if (!raf) raf = requestAnimationFrame(draw);

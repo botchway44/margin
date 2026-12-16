@@ -3,7 +3,7 @@
 // test/quiet-specs.test.js fails any spec that does). Windows are found through their web contents (type 'window'), then
 // BrowserWindow.fromWebContents; the main window is the one showing the chat page (LLAMA_UI_URL).
 //   inApp(app, src, ...args)  runs `src` (a function body) in the app with: main (the chat window), all (every window),
-//                             others (all but main), a (the args array). It may `return` a value and `await`.
+//                             others (all but main), ipcMain (to listen to what a view sends), a (the args array). It may `return` a value and `await`.
 //   mainWindow(app)           win(src, ...args): like inApp with `w` = the main window (win('return w.getTitle();'))
 //   setViewport(app, page, width, height)   content size of the main window (lifts its minimum), then lets layout settle
 //   windowCounts(app)         { total, visible } top-level windows
@@ -17,7 +17,7 @@ const PRELUDE = `
 `;
 
 export const inApp = (app, src, ...args) => app.evaluate(
-	({ BrowserWindow, webContents }, [body, a, prelude]) => new (Object.getPrototypeOf(async () => {}).constructor)('BrowserWindow', 'webContents', 'a', `${prelude}\n${body}`)(BrowserWindow, webContents, a),
+	({ BrowserWindow, ipcMain, webContents }, [body, a, prelude]) => new (Object.getPrototypeOf(async () => {}).constructor)('BrowserWindow', 'webContents', 'ipcMain', 'a', `${prelude}\n${body}`)(BrowserWindow, webContents, ipcMain, a),
 	[src, args, PRELUDE]
 );
 
