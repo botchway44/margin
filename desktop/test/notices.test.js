@@ -23,7 +23,7 @@ test('stage-release.sh stages the license and notice files for the packaged app'
 			fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
 			fs.writeFileSync(path.join(root, rel), body);
 		};
-		for (const f of ['run.sh', 'scripts/memory.sh', 'scripts/logs.py', 'store/pyproject.toml', 'store/uv.lock', 'store/src/a.py', 'browser/b.py', 'docs/d.md', 'ui/LICENSE.llama.cpp', 'ui/apps/chat/dist/index.html']) put(f);
+		for (const f of ['run.sh', 'scripts/memory.sh', 'scripts/logs.py', 'store/pyproject.toml', 'store/uv.lock', 'store/src/a.py', 'browser/b.py', 'docs/d.md', 'templates/board/t/prompt.md', 'ui/LICENSE.llama.cpp', 'ui/apps/chat/dist/index.html']) put(f);
 		for (const f of NOTICES) put(f, `copy of ${f}`);
 		fs.mkdirSync(path.join(root, 'desktop', 'scripts'), { recursive: true });
 		fs.copyFileSync(script, path.join(root, 'desktop', 'scripts', 'stage-release.sh'));
