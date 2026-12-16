@@ -63,13 +63,13 @@
 
 	const BTN = 'inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 size-8 max-lg:size-11';
 	/**
-	 * The arrow button is always the same dark rounded square with the blue arrow (the toolbar's own colours, the same in light and dark themes); pressed and hovered are a slightly lighter dark, OPAQUE (the pill's own hover/active tokens are white at ~10-16% alpha, which over the light page paint pale).
-	 * It has its OWN hover colours: sharing BTN's `hover:bg-muted` painted it pale (light grey-blue) while the pointer was still on it after a click.
+	 * The arrow button has two plain looks (owner, 2026-12-16: "we dont even know the difference between when the button is clicked to activate and when its not"):
+	 * OFF is a plain icon button like its neighbours (no fill, muted arrow); ON is the toolbar's own dark fill with the blue arrow and a blue ring, in light and dark themes alike. The state is `aria-pressed` (and `data-state`).
 	 */
-	const ASK = 'inline-flex shrink-0 items-center justify-center rounded-lg border border-(--ask-pill-edge) text-sky-400 outline-none hover:text-sky-300 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 size-8 max-lg:size-11';
-	/** resting: dark, a little lighter on hover; pressed: the lighter dark, and hovering does NOT change it */
-	const ASK_REST = 'bg-(--ask-pill-bg) hover:bg-[color-mix(in_srgb,var(--ask-pill-bg)_85%,white)]';
-	const ASK_ON = 'bg-[color-mix(in_srgb,var(--ask-pill-bg)_75%,white)]';
+	const ASK = 'inline-flex shrink-0 items-center justify-center rounded-lg border outline-none disabled:pointer-events-none disabled:opacity-40 size-8 max-lg:size-11';
+	const ASK_REST = 'border-transparent text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring';
+	/** ON keeps its blue ring while it has the keyboard: the focus ring takes the same colour and moves out by an offset, so the lit square and the focus are both seen */
+	const ASK_ON = 'border-sky-400 bg-(--ask-pill-bg) text-sky-400 ring-2 ring-sky-400/40 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 </script>
 
 <div class="flex items-center gap-1 px-2 {layout.compact ? 'h-13 py-1' : 'h-9 py-0.5'}" data-testid="live-nav-row">
@@ -98,7 +98,7 @@
 	</div>
 
 	<div use:roving aria-label="Page tools" class="flex shrink-0 items-center gap-0.5" role="toolbar">
-		<button bind:this={askButton} aria-label="Ask about this page" aria-pressed={askOn} class="{ASK} {askOn ? ASK_ON : ASK_REST}" data-roving data-testid="ask-browser" disabled={askDisabled && !askOn} onclick={onask} title="Ask about this page" type="button"><CursorIcon aria-hidden="true" size={16} weight="fill" /></button>
+		<button bind:this={askButton} aria-label="Ask about this page" aria-pressed={askOn} class="{ASK} {askOn ? ASK_ON : ASK_REST}" data-roving data-state={askOn ? 'on' : 'off'} data-testid="ask-browser" disabled={askDisabled && !askOn} onclick={onask} title="Ask about this page" type="button"><CursorIcon aria-hidden="true" size={16} weight="fill" /></button>
 
 		<button bind:this={moreButton} aria-expanded={moreOpen} aria-haspopup="menu" aria-label="More" class="{BTN} {moreOpen ? 'bg-muted text-foreground' : ''}" data-roving data-testid="live-more" onclick={onmore} title="More" type="button"><DotsThreeVerticalIcon size={18} weight="bold" /></button>
 	</div>

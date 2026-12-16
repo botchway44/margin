@@ -4,11 +4,10 @@
  */
 import { type History, type Mark, newHistory } from '#lib/utils/annotate/model.ts';
 
-/** What a surface that can read its own words (a web page) says sits under the marks. A page with a password box says nothing. */
+/** What a surface that can read its own words (a web page) says sits under the marks. A password field's value is never one of them (the page says a placeholder). */
 export interface SurfaceWords {
 	/** mark id -> the words under it */
 	covered: Record<string, string>;
-	password: boolean;
 	/** words the person had selected when they froze the page */
 	selection: string;
 }

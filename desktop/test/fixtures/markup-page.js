@@ -51,7 +51,7 @@ function matches(n, selector) {
 
 const env = { scrollY: 0, scrollX: 0, selection: '' };
 
-function build({ password = false, selection = '' } = {}) {
+function build({ password = false, selection = '', focus = false } = {}) {
 	env.scrollY = 0;
 	env.selection = selection;
 	const body = el('body', [0, 0, 800, 3000], '', { ownText: '' });
@@ -70,6 +70,7 @@ function build({ password = false, selection = '' } = {}) {
 	const all = [body, ...kids];
 	const at = (x, y) => [...all].reverse().find((n) => n !== body && x >= n.rect.left && x < n.rect.right && y >= n.rect.top - env.scrollY && y < n.rect.bottom - env.scrollY) ?? body;
 	const document = {
+		activeElement: focus && password ? kids[kids.length - 1] : null,
 		title: WORDS.title,
 		body,
 		documentElement: { scrollHeight: 3000, scrollWidth: 800 },

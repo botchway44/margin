@@ -26,9 +26,10 @@ test('the controller has three one-line routes to ask.js', () => {
 	assert.match(controller, /require\('\.\/ask'\)/);
 	assert.match(controller, /action === 'askSelection'\) return ask\.askSelection\(args\)/);
 	assert.match(controller, /askSelection: \(\) => ask\.shortcut\(\)/);
-	assert.match(controller, /ask\.menuWords\(wc, params, clear\)/);
-	// pins ('Pin Selected Words') go through the same password probe (C-362), never straight from pinWordsOf
-	assert.match(controller, /ask\.pinWords\(wc, params, clear\)/);
+	assert.match(controller, /ask\.readSelection\(wc, params\)/);
+	assert.match(controller, /ask\.menuWords\(wc, params, picked\)/);
+	// pins ('Pin Selected Words') take the same one read (a selection in a password field is the placeholder, C-362), never straight from pinWordsOf
+	assert.match(controller, /ask\.pinWords\(wc, picked\)/);
 	assert.doesNotMatch(controller, /pinWordsOf\(params\.selectionText/);
 	// the words under an area can be asked for up to the quote cap (the page script clips it at 4,000)
 	assert.match(controller, /max: n\(args\.max\) \|\| undefined/);

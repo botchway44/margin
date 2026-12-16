@@ -4,6 +4,7 @@
 // Run: node desktop/test/pick-dom.mjs   (needs the Playwright Chromium; helpers/launch.mjs launchChromium)
 import { launchChromium } from './helpers/launch.mjs';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 
 const SRC = fs.readFileSync(path.resolve(import.meta.dirname, '../../browser/pick_layer.js'), 'utf8');
@@ -247,6 +248,101 @@ try {
 		return { n: records.length, style: document.getElementById('a').getAttribute('style') };`);
 
 	check('R2 a read changes nothing the page can see (no mutation records, style attributes as they were)', seen.n === 0 && seen.style === 'pointer-events:none;margin:8px', JSON.stringify(seen));
+
+	// ======== a page with a password box is picked like any other (owner decision, 2026-12-16): the box's VALUE never comes out, however it was put there ========
+	const login = await onPage(`<body style="margin:8px"><h1 id="h">Sign in</h1><form id="f"><p id="w">Welcome back.</p>
+		<input id="pw" type="password" value="PW-ATTR-VALUE"><input id="eye" type="text" autocomplete="current-password" value="PW-EYE-VALUE">
+		<input id="flip" type="password"><textarea id="ta" name="password">PW-TEXTAREA-VALUE</textarea><div id="host"></div><iframe id="fr" srcdoc="<input type=password value=PW-FRAME-VALUE>"></iframe></form>
+		<script>
+			document.getElementById('pw').value = 'PW-SCRIPT-VALUE'; // set by a script after load (or by autofill)
+			const flip = document.getElementById('flip'); flip.value = 'PW-FLIP-VALUE'; flip.type = 'text'; // the "show password" eye
+			document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<p>Shadow words</p><input type="password" value="PW-SHADOW-VALUE">';
+		</script></body>`, `
+		const every = H.wholeText() + ' ' + [...document.querySelectorAll('#h, #w, #pw, #eye, #flip, #ta, #host, #fr')].map((e) => { const b = H.blockOf(e); return b ? H.pickText(b.els) : ''; }).map((r) => JSON.stringify(r)).join(' ');
+		return { every, hasWords: every.includes('Welcome back') && every.includes('Sign in') };`);
+
+	check('a login page is read like any other: its heading and words come out', login.hasWords === true, JSON.stringify(login));
+	check('no password field value comes out of a pick or the whole page: set by attribute, by a script after load, by the eye (type flipped to text), in a textarea, in a shadow root or a frame', !/PW-[A-Z]+-VALUE/.test(login.every), login.every);
+
+	// the same, with the names a login page really uses in other languages and camelCase, text made to look like a secret, and a frame of ANOTHER origin (a real second server on another port)
+	const frameServer = http.createServer((_req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><p>PW2-FRAME-WORDS</p><input type="password" value="PW2-FRAME-VALUE">'));
+
+	await new Promise((r) => frameServer.listen(0, '127.0.0.1', r));
+	const login2 = await onPage(`<body style="margin:8px"><p id="w2">Anmelden bitte.</p>
+		<input id="de" name="Passwort" value="PW2-DE-VALUE"><input id="up" name="userPass" value="PW2-CAMEL-VALUE"><input id="pin" name="pin" value="PW2-PIN-VALUE">
+		<div id="ce" contenteditable="true">PW2-EDITABLE-WORDS</div><div id="dots" style="-webkit-text-security:disc">PW2-DOTS-WORDS</div>
+		<iframe id="xf" src="http://127.0.0.1:${frameServer.address().port}/" style="width:300px;height:60px"></iframe></body>`, `
+		await new Promise((r) => setTimeout(r, 600));
+		const every = H.wholeText() + ' ' + [...document.querySelectorAll('#w2, #de, #up, #pin, #ce, #dots, #xf')].map((e) => { const b = H.blockOf(e); return b ? H.pickText(b.els) : ''; }).map((r) => JSON.stringify(r)).join(' ');
+		return { every, hasWords: every.includes('Anmelden bitte') };`);
+
+	frameServer.close();
+	check('a login page in German is read like any other: its words come out', login2.hasWords === true, JSON.stringify(login2));
+	check('no value, no contenteditable words, no text drawn as dots and nothing of a frame of another origin comes out (Passwort, userPass, pin; a real second origin)', !/PW2-/.test(login2.every), login2.every);
+
+	// the SKIP_TAGS skip is the real guard: a text node of a field that DOES have a measured layout is still never read (planted: Chromium gives a textarea's text node no layout of its own, so this is forced)
+	const planted = await onPage('<body style="margin:8px"><p id="pp">Words of the page.</p><textarea id="pta">PLANTED-TEXTAREA-WORDS</textarea><select id="psel"><option>PLANTED-OPTION-WORDS</option></select></body>', `
+		const real = Range.prototype.getClientRects;
+		Range.prototype.getClientRects = function () { const p = this.startContainer && this.startContainer.parentElement; if (p && /^(TEXTAREA|OPTION)$/.test(p.tagName)) { const b = (p.closest('select') || p).getBoundingClientRect(); return [new DOMRect(b.left + 3, b.top + 3, Math.max(20, Math.min(100, b.width - 8)), Math.max(8, Math.min(16, b.height - 6)))]; } return real.call(this); };
+		const every = H.wholeText();
+		Range.prototype.getClientRects = real;
+		return { every };`);
+
+	check('a text node of a textarea or option with a measured layout is still not read (the skip, not the missing layout, is the guard)', planted.every.includes('Words of the page') && !/PLANTED-/.test(planted.every), planted.every);
+
+	// the tight box only counts words a person can SEE
+	const clipped = await onPage(`<body style="margin:0"><div id="t" style="margin:8px;width:200px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">A very long one-line title that is cut with an ellipsis long before its end</div>
+		<div id="sc" style="margin:8px;height:60px;overflow:auto"><div style="height:200px"></div><p id="out" style="margin:0">Scrolled out of its box.</p></div>
+		<span id="sr" style="position:absolute;width:1px;height:1px;overflow:hidden">screen reader words</span><p id="vis" style="margin:8px">Plainly visible.</p></body>`, `
+		const one = (id) => H.tightBox([document.getElementById(id)]);
+		const t = document.getElementById('t').getBoundingClientRect();
+		return { title: one('t'), titleBox: { l: t.left, r: t.right }, out: one('out'), sr: one('sr'), vis: one('vis') };`);
+
+	check('tight box: a one-line title cut with an ellipsis ends where it is cut, not at its full text width', clipped.title && clipped.title.r <= clipped.titleBox.r + 0.5, JSON.stringify(clipped));
+	check('tight box: words scrolled out of their box give no box (no bubble), and so do screen-reader-only words', clipped.out === null && clipped.sr === null, JSON.stringify(clipped));
+	check('tight box: visible words still get theirs (positive control)', clipped.vis !== null && clipped.vis.r > clipped.vis.l, JSON.stringify(clipped));
+
+	// a clip only counts for what is inside it by containing block: a fixed badge in an overflow:hidden parent, and an absolute dropdown out of a clipped menu bar, are seen where they are
+	const placed = await onPage(`<body style="margin:0"><div style="overflow:hidden;width:50px;height:20px"><span id="fx" style="position:fixed;left:200px;top:100px">Fixed badge</span></div>
+		<div style="position:relative;margin-top:40px"><div style="overflow:hidden;height:30px;width:100px"><ul id="dd" style="position:absolute;top:30px;left:0;margin:0;padding:0;list-style:none"><li id="dditem">Dropdown words</li></ul></div></div>
+		<div style="overflow:hidden;height:20px;width:100px"><div style="position:relative"><span id="inside" style="position:absolute;top:60px">Clipped for real</span></div></div>
+		<div style="transform:translate(0,0);overflow:hidden;width:50px;height:20px"><span id="tfx" style="position:fixed;left:200px;top:100px">Fixed in a transformed box</span></div></body>`, `
+		const one = (id) => H.tightBox([document.getElementById(id)]);
+		return { fx: one('fx'), dd: one('dditem'), inside: one('inside'), tfx: one('tfx') };`);
+
+	check('tight box: a fixed badge inside an overflow:hidden parent is seen where it is (200, 100), not clipped to its parent', placed.fx !== null && Math.abs(placed.fx.l - 200) <= 1 && Math.abs(placed.fx.t - 100) <= 1, JSON.stringify(placed.fx));
+	check('tight box: an absolute dropdown whose containing block is outside the clipped bar is seen below it', placed.dd !== null && placed.dd.t >= 69, JSON.stringify(placed.dd));
+	check('tight box: a fixed box inside a TRANSFORMED clipping ancestor is clipped by it (the transform is its containing block)', placed.tfx === null, JSON.stringify(placed.tfx));
+	check('tight box: an absolute box positioned INSIDE a clipping parent is still clipped by it (negative control)', placed.inside === null, JSON.stringify(placed.inside));
+
+	// ======== the round bubble sits next to its own pick, never at the window's edge (owner, 2026-12-16) ========
+	const spots = await call(`
+		const vw = 1000; const vh = 700;
+		const wide = { l: 20, r: 980, t: 100, b: 140, fl: 100, fh: 40 };     // a heading that spans the row
+		const link = { l: 400, r: 520, t: 300, b: 324, fl: 300, fh: 24 };    // a small link in the middle of a wide row
+		const edge = { l: 700, r: 990, t: 200, b: 224, fl: 200, fh: 24 };    // no room on the right
+		const full = { l: 4, r: 996, t: 4, b: 696, fl: 4, fh: 24 };          // fills the window
+		return { link: H.bubbleSpot(link, vw, vh), wide: H.bubbleSpot(wide, vw, vh), edge: H.bubbleSpot(edge, vw, vh), full: H.bubbleSpot(full, vw, vh), top: H.bubbleSpot({ l: 400, r: 520, t: -10, b: 14, fl: -10, fh: 24 }, vw, vh) };`);
+
+	check('bubble: a small link in a wide row gets its bubble 4 px right of the link, centred on its line', spots.link.left === 524 && spots.link.top === 298, JSON.stringify(spots.link));
+	check('bubble: a heading that spans the row (no room left or right) puts it above its right end, never over the words and never off the window', spots.wide.left === 952 && spots.wide.top === 68, JSON.stringify(spots.wide));
+	check('bubble: with no room on the right it goes to the left of the box', spots.edge.left === 700 - 4 - 28 && spots.edge.top === 198, JSON.stringify(spots.edge));
+	const below = await call(`return H.bubbleSpot({ l: 16, r: 990, t: 6, b: 30, fl: 6, fh: 24 }, 1000, 700);`);
+
+	check('bubble: a box at the very top that fills the row puts it under its right end', below.top === 34 && below.left === 962, JSON.stringify(below));
+	check('bubble: a box that fills the window keeps its bubble inside the window (4 px from the edges)', spots.full.left >= 4 && spots.full.left + 28 <= 996 && spots.full.top >= 4, JSON.stringify(spots.full));
+	check('bubble: a box scrolled half off the top keeps its bubble inside the window', spots.top.top >= 4, JSON.stringify(spots.top));
+
+	// the tight box: the lines the words take, not the block that holds them
+	const tight = await onPage(`<body style="margin:0"><div id="row" style="display:flex;justify-content:space-between;width:900px;padding:8px 0"><a id="lk" href="https://x.test/" style="margin-left:300px">Ghana &amp; West Africa</a><span>Your properties. Your control.</span></div>
+		<h1 id="hd" style="margin:20px 0">What brings you here?</h1><p id="mp" style="width:300px;margin:0">Many words that wrap over several lines because the paragraph is narrow, and so its box is taller than one line of text.</p></body>`, `
+		const rect = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; };
+		const one = (id) => H.tightBox([document.getElementById(id)]);
+		return { lk: { tight: one('lk'), own: rect('lk') }, hd: { tight: one('hd'), own: rect('hd') }, mp: { tight: one('mp'), own: rect('mp') } };`);
+
+	check('tight box: a small link is as wide as its own words (300 px in from the row start), not the row', Math.abs(tight.lk.tight.l - tight.lk.own.l) <= 1 && Math.abs(tight.lk.tight.r - tight.lk.own.r) <= 1 && tight.lk.tight.r < 700, JSON.stringify(tight.lk));
+	check('tight box: a block heading is as wide as its words, not the whole line', tight.hd.tight.r < tight.hd.own.r - 200 && Math.abs(tight.hd.tight.l - tight.hd.own.l) <= 1, JSON.stringify(tight.hd));
+	check('tight box: a wrapped paragraph spans its lines and its first line is one line tall', tight.mp.tight.b - tight.mp.tight.t > tight.mp.tight.fh * 2 && tight.mp.tight.fh < 30, JSON.stringify(tight.mp));
 } finally {
 	await browser.close();
 }

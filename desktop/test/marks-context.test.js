@@ -1,7 +1,7 @@
 'use strict';
 // Mark up on the Browser (docs/plans/annotate.md 5.1): the page function's "context" action returns, for each mark, the words under it.
 // Run on a fixture page with known words and rectangles (fixtures/markup-page.js): what comes back must EQUAL the page's own text,
-// nothing from the rest of the page, nothing at all from a page with a password box, and the live page is left where it was.
+// nothing from the rest of the page, the password field's value never (a page with a password box is otherwise like any other: owner decision 2026-12-16), and the live page is left where it was.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -19,7 +19,6 @@ function run(page, action, arg) {
 test('a point on a line of text answers with exactly that line, and a link answers with its address', () => {
 	const out = run(build(), 'context', { origin: 'viewport', marks: [{ id: 'a', kind: 'point', x: 100, y: 110 }, { id: 'b', kind: 'point', x: 50, y: 230 }] });
 
-	assert.equal(out.password, false);
 	assert.equal(out.marks.find((m) => m.id === 'a').text, WORDS.total);
 	assert.equal(out.marks.find((m) => m.id === 'b').text, WORDS.link);
 	assert.equal(out.marks.find((m) => m.id === 'b').href, 'https://example.test/invoice.pdf');
@@ -64,20 +63,25 @@ test('the words the person had selected come back as the selection (clipped), an
 	assert.ok(run(build({ selection: 'y'.repeat(5000) }), 'context', { origin: 'viewport', marks: [] }).selection.length <= 600);
 });
 
-test('a page with a password box answers with NO words at all: no marks text, no selection, no title', () => {
-	const out = run(build({ password: true, selection: 'secret words' }), 'context', { origin: 'viewport', marks: [{ id: 'a', kind: 'point', x: 100, y: 110 }] });
+test('a page with a password box answers like any other: the marks, the title and the words selected on the page', () => {
+	const out = run(build({ password: true, selection: 'the total' }), 'context', { origin: 'viewport', marks: [{ id: 'a', kind: 'point', x: 100, y: 110 }] });
 
-	assert.equal(out.password, true);
-	assert.deepEqual(out.marks, []);
-	assert.equal(out.selection, '');
-	assert.equal(out.title, '');
-	assert.ok(!JSON.stringify(out).includes(WORDS.total));
+	assert.equal(out.marks[0].text, WORDS.total);
+	assert.equal(out.title, WORDS.title);
+	assert.equal(out.selection, 'the total');
 });
 
-test('the probe says whether a password box is on the page, and gives the page size in CSS pixels', () => {
-	assert.equal(run(build({ password: true }), 'probe').password, true);
-	const out = run(build(), 'probe');
+test('with the keyboard in the password field the selection is the placeholder, and a point on the field gives the placeholder too', () => {
+	const out = run(build({ focus: true, password: true, selection: 'secret words' }), 'context', { origin: 'viewport', marks: [{ id: 'p', kind: 'point', x: 50, y: 310 }] });
 
-	assert.equal(out.password, false);
+	assert.equal(out.selection, '[password field, value not read]');
+	assert.deepEqual([out.marks[0].tag, out.marks[0].text], ['input', '[password field, value not read]']);
+	assert.ok(!JSON.stringify(out).includes('secret'));
+});
+
+test('the probe gives the page size in CSS pixels (and no longer says anything of password boxes)', () => {
+	const out = run(build({ password: true }), 'probe');
+
+	assert.equal('password' in out, false);
 	assert.deepEqual([out.width, out.height, out.pageHeight, out.scale], [800, 600, 3000, 2]);
 });

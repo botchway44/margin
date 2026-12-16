@@ -61,23 +61,21 @@ describe('what the page answers', () => {
 		const out = readWords({
 			marks: [{ href: 'https://example.test/x', id: 'a', tag: 'a', text: 'Total 1,240.00' }, { id: 'b', text: 7 }, 'junk'],
 			ok: true,
-			password: false,
 			selection: 'chosen words'
 		});
 
-		expect(out.password).toBe(false);
 		expect(out.selection).toBe('chosen words');
 		expect(out.covered).toEqual({ a: 'Total 1,240.00' });
 	});
 
-	it('a password page gives no words and says so', () => {
-		const out = readWords({ marks: [{ id: 'a', text: 'secret' }], ok: true, password: true, selection: 'secret' });
+	it('a page with a password box answers like any other: the words come through (the desktop app already replaced a password field with its placeholder)', () => {
+		const out = readWords({ marks: [{ id: 'a', text: '[password field, value not read]' }], ok: true, selection: '' });
 
-		expect(out).toEqual({ covered: {}, password: true, selection: '' });
+		expect(out).toEqual({ covered: { a: '[password field, value not read]' }, selection: '' });
 	});
 
-	it('a failed or odd answer gives no words and is not a password page', () => {
-		expect(readWords({ error: 'x', ok: false })).toEqual({ covered: {}, password: false, selection: '' });
+	it('a failed or odd answer gives no words', () => {
+		expect(readWords({ error: 'x', ok: false })).toEqual({ covered: {}, selection: '' });
 	});
 });
 
@@ -95,12 +93,6 @@ describe('the picture the page gave back', () => {
 		expect(out.size).toEqual({ cssHeight: 600, cssWidth: 800, mode: 'viewport' });
 		expect(out.png.size).toBeGreaterThan(0);
 		expect(out.selection).toBe('a b');
-	});
-
-	it('a password page: no picture, a plain sentence', () => {
-		const out = readCapture({ ok: false, password: true });
-
-		expect(out.kind).toBe('password');
 	});
 
 	it('an error keeps its words; a capture with no picture is an error', () => {

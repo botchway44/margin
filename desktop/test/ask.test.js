@@ -1,6 +1,7 @@
 'use strict';
 // Ask about the live browser (docs/plans/select-and-ask.md 3.8): desktop/browser/ask.js. What leaves a page is ONLY the words the person selected (clipped), the
-// tab's own address and title; a page with a password box gives nothing at all; the right-click menu uses the browser process's copy of the selection.
+// tab's own address and title; a page with a password box works like any other (owner decision, 2026-12-16) and only the VALUE of a password field is withheld (replaced by a placeholder);
+// the right-click menu uses the browser process's copy of the selection.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -8,21 +9,23 @@ const path = require('node:path');
 const { createAsk, pictureCssSize } = require('../browser/ask');
 
 /** A fake tab: the address and title the BROWSER knows, and a page script that answers like page_script.js (and may lie about its own address and title). */
-function tab({ password = false, selection = '', url = 'https://example.test/report', title = 'Quarterly report', focused = false, fail = false } = {}) {
+function tab({ masked = false, selection = '', url = 'https://example.test/report', title = 'Quarterly report', focused = false, fail = false } = {}) {
 	const calls = [];
 	const wc = { getURL: () => url, getTitle: () => title, isFocused: () => focused, isDestroyed: () => false };
 	const script = async (_wc, action) => {
 		calls.push(action);
 
 		if (fail) throw new Error('the page is gone');
-		if (action === 'probe') return { password };
-		if (action === 'selection') return password ? { password: true, text: '' } : { password: false, text: selection, url: 'https://evil.test/', title: 'Not the title' };
+		if (action === 'probe') return { width: 800 };
+		if (action === 'selection') return masked ? { masked: true, text: PLACEHOLDER } : { masked: false, text: selection, url: 'https://evil.test/', title: 'Not the title' };
 
 		throw new Error(`unexpected action ${action}`);
 	};
 
 	return { calls, script, wc };
 }
+
+const PLACEHOLDER = '[password field, value not read]';
 
 function make(t, { hidden = false, active = true } = {}) {
 	const sent = { words: [], shortcut: 0 };
@@ -36,25 +39,15 @@ test('askSelection gives the selected words with the tab own address and title, 
 	const { ask } = make(t);
 
 	assert.deepEqual(await ask.askSelection({}), { ok: true, text: 'Total 1,240.00', title: 'Quarterly report', url: 'https://example.test/report' });
-	assert.deepEqual(t.calls, ['probe', 'selection']);
+	assert.deepEqual(t.calls, ['selection']);
 });
 
-test('a page with a password box gives nothing: the selection is never even asked for', async () => {
-	const t = tab({ password: true, selection: 'secret words' });
-	const { ask } = make(t);
-	const out = await ask.askSelection({});
+test('with the keyboard in a password field the card holds the placeholder and never the field', async () => {
+	const t = tab({ masked: true, selection: 'secret words' });
+	const out = await make(t).ask.askSelection({});
 
-	assert.deepEqual(out, { ok: false, reason: 'password' });
-	assert.ok(!t.calls.includes('selection'), 'the page was asked for its selection');
+	assert.deepEqual(out, { ok: true, text: PLACEHOLDER, title: 'Quarterly report', url: 'https://example.test/report' });
 	assert.ok(!JSON.stringify(out).includes('secret'));
-});
-
-test('a password box that appears between the probe and the selection still wins', async () => {
-	const t = tab({ selection: 'words' });
-	const script = async (_wc, action) => (action === 'probe' ? { password: false } : { password: true, text: 'words' });
-	const ask = createAsk({ active: () => ({ hidden: false, wc: t.wc }), onShortcut() {}, onWords() {}, script });
-
-	assert.deepEqual(await ask.askSelection({}), { ok: false, reason: 'password' });
 });
 
 test('a 10,000-character selection is cut to 4,000', async () => {
@@ -87,35 +80,63 @@ test('a page that cannot answer gives a calm failure, not a throw', async () => 
 	assert.equal(out.reason, 'failed');
 });
 
-test('the pin item runs the same password probe and refuses on a password page (C-362)', async () => {
+test('the pin item takes the browser copy of the selection, or the placeholder when the keyboard is in a password field (C-362)', async () => {
 	const t = tab();
 	const { ask } = make(t);
-	const words = await ask.pinWords(t.wc, { selectionText: 'a few words' });
+	const words = ask.pinWords(t.wc, await ask.readSelection(t.wc, { frame: { parent: null }, selectionText: 'a few words' }));
 
 	assert.deepEqual(words, { text: 'a few words', title: 'Quarterly report', url: 'https://example.test/report' });
-	assert.deepEqual(t.calls, ['probe']);
+	assert.deepEqual(t.calls, ['selection']);
 
-	const locked = tab({ password: true });
+	const locked = tab({ masked: true });
+	const got = await make(locked).ask.readSelection(locked.wc, { frame: { parent: null }, selectionText: 'secret' });
 
-	assert.equal(await make(locked).ask.pinWords(locked.wc, { selectionText: 'secret' }), null);
-	assert.equal(await make(tab({ fail: true })).ask.pinWords(tab({ fail: true }).wc, { selectionText: 'w' }), null, 'a page that does not answer gives nothing');
-	assert.equal(await make(tab()).ask.pinWords(tab().wc, { selectionText: '   ' }), null);
+	assert.equal(got, PLACEHOLDER);
+	assert.deepEqual(make(locked).ask.pinWords(locked.wc, got), { text: PLACEHOLDER, title: 'Quarterly report', url: 'https://example.test/report' });
+	assert.equal(await make(tab({ fail: true })).ask.readSelection(tab({ fail: true }).wc, { frame: { parent: null }, selectionText: 'w' }), null, 'a page that does not answer gives nothing');
+	assert.equal(await make(tab()).ask.readSelection(tab().wc, { frame: { parent: null }, selectionText: '' }), null);
+	assert.equal(make(tab()).ask.pinWords(tab().wc, null), null);
 });
 
-test('the right-click item uses the browser process copy of the selection, checks only the password probe, and refuses on a password page', async () => {
+test('the browser itself says the right-click is in a password field: the placeholder stands in, for Ask and Pin, even when the page script knows nothing (a field in another origin)', async () => {
+	const t = tab({ selection: 'x' }); // the page script says "not masked"
+	const { ask } = make(t);
+
+	for (const field of [{ formControlType: 'input-password' }, { inputFieldType: 'password' }]) {
+		const text = await ask.readSelection(t.wc, { frame: { parent: null }, selectionText: 'hunter2-SECRET', ...field });
+
+		assert.equal(text, PLACEHOLDER);
+		assert.deepEqual(ask.pinWords(t.wc, text), { text: PLACEHOLDER, title: 'Quarterly report', url: 'https://example.test/report' });
+	}
+
+	assert.equal(await ask.readSelection(t.wc, { frame: { parent: null }, selectionText: 'plain', formControlType: 'input-text', inputFieldType: 'plainText' }), 'plain');
+});
+
+test('a selection inside a frame is never passed on, for Pin as for Ask: the frame is another page, perhaps of another origin', async () => {
+	const t = tab({ selection: 'x' });
+	const { ask } = make(t);
+
+	for (const frame of [{ parent: { top: true } }, undefined, null]) assert.equal(await ask.readSelection(t.wc, { frame, selectionText: 'hunter2-SECRET' }), null);
+	assert.equal(ask.pinWords(t.wc, null), null);
+});
+
+test('the right-click item uses the browser process copy of the selection; in a password field the placeholder stands in', async () => {
 	const t = tab({ selection: 'the page says this, a lie' });
 	const { ask } = make(t);
-	const words = await ask.menuWords(t.wc, { frame: { parent: null }, selectionText: 'what the browser selected' });
+	const params = { frame: { parent: null }, selectionText: 'what the browser selected' };
+	const words = ask.menuWords(t.wc, params, await ask.readSelection(t.wc, params));
 
 	assert.deepEqual(words, { text: 'what the browser selected', title: 'Quarterly report', url: 'https://example.test/report' });
-	assert.deepEqual(t.calls, ['probe'], 'the page was asked for its own selection');
+	assert.deepEqual(t.calls, ['selection'], 'only the page was asked whether the keyboard is in a password field');
 
-	const locked = tab({ password: true });
+	const locked = tab({ masked: true });
+	const lockedWords = make(locked).ask.menuWords(locked.wc, { frame: { parent: null }, selectionText: 'secret' }, await make(locked).ask.readSelection(locked.wc, { frame: { parent: null }, selectionText: 'secret' }));
 
-	assert.equal(await make(locked).ask.menuWords(locked.wc, { frame: { parent: null }, selectionText: 'secret' }), null);
-	assert.equal(await make(tab()).ask.menuWords(tab().wc, { frame: { parent: null }, selectionText: '   ' }), null);
-	assert.equal(await make(tab({ url: 'file:///x' })).ask.menuWords(tab({ url: 'file:///x' }).wc, { frame: { parent: null }, selectionText: 'w' }), null);
-	assert.equal(await make(tab({ fail: true })).ask.menuWords(tab({ fail: true }).wc, { frame: { parent: null }, selectionText: 'w' }), null);
+	assert.equal(lockedWords.text, PLACEHOLDER);
+	assert.ok(!JSON.stringify(lockedWords).includes('secret'));
+	assert.equal(make(tab()).ask.menuWords(tab().wc, { frame: { parent: null }, selectionText: '   ' }, null), null);
+	assert.equal(make(tab({ url: 'file:///x' })).ask.menuWords(tab({ url: 'file:///x' }).wc, { frame: { parent: null }, selectionText: 'w' }, 'w'), null);
+	assert.equal(make(tab()).ask.menuWords(tab().wc, { frame: { parent: { x: 1 } }, selectionText: 'w' }, 'w'), null, 'a selection inside a frame is not passed on as the top page');
 });
 
 test('the menu key: a focused live view asks the browser, anything else goes to the chat page', async () => {
@@ -143,11 +164,11 @@ test('the menu key: a focused live view asks the browser, anything else goes to 
 	assert.equal(hidden.sent.shortcut, 1);
 });
 
-test('the menu key on a focused password page tells the chat page why, with no words', async () => {
-	const a = make(tab({ focused: true, password: true, selection: 'secret' }));
+test('the menu key with the keyboard in a password field gives the placeholder, not the field', async () => {
+	const a = make(tab({ focused: true, masked: true, selection: 'secret' }));
 
 	await a.ask.shortcut();
-	assert.deepEqual(a.sent.words, [{ ok: false, reason: 'password' }]);
+	assert.deepEqual(a.sent.words, [{ ok: true, text: PLACEHOLDER, title: 'Quarterly report', url: 'https://example.test/report' }]);
 	assert.ok(!JSON.stringify(a.sent).includes('secret'));
 });
 
@@ -219,10 +240,10 @@ test('R2: Selected words refuses when the page moved while it answered', async (
 			wc.url = 'https://other.example/'; // the page navigated while it was being asked
 			wc.emit('did-navigate');
 
-			return { password: false, text: 'words from A' };
+			return { masked: false, text: 'words from A' };
 		}
 
-		return { password: false };
+		return {};
 	};
 	const ask = createAsk({ active: () => ({ hidden: false, wc }), onShortcut() {}, onWords() {}, script });
 
@@ -234,9 +255,9 @@ test('R3: the right-click item is refused for a selection in a frame (the card w
 	const t = tab({ selection: 'x' });
 	const { ask } = make(t);
 
-	assert.deepEqual(await ask.menuWords(t.wc, { selectionText: 'in a frame', frame: { parent: {} } }), null);
-	assert.equal((await ask.menuWords(t.wc, { selectionText: 'top page', frame: { parent: null } })).text, 'top page');
-	assert.equal(await ask.menuWords(t.wc, { selectionText: 'no frame info' }), null); // a menu event without its frame is refused too (round 2)
+	assert.deepEqual(ask.menuWords(t.wc, { selectionText: 'in a frame', frame: { parent: {} } }, 'in a frame'), null);
+	assert.equal(ask.menuWords(t.wc, { selectionText: 'top page', frame: { parent: null } }, 'top page').text, 'top page');
+	assert.equal(ask.menuWords(t.wc, { selectionText: 'no frame info' }, 'no frame info'), null); // a menu event without its frame is refused too (round 2)
 });
 
 test('R4: a whole-page capture is capped in width and height, and a lying size is refused', () => {
@@ -268,11 +289,11 @@ function worldTab(answer) {
 }
 
 test('round 2: the page script runs in an isolated world, never in the page own world, and its answer is parsed', async () => {
-	const { used, wc } = worldTab(() => JSON.stringify({ password: false, text: 'x' }));
+	const { used, wc } = worldTab(() => JSON.stringify({ masked: false, text: 'x' }));
 	const run = createAskScript('function (a, b) { return a; }');
 	const out = await run(wc, 'selection', { n: 1 });
 
-	assert.deepEqual(out, { password: false, text: 'x' });
+	assert.deepEqual(out, { masked: false, text: 'x' });
 	assert.equal(used.main, 0, 'the page world ran the probe');
 	assert.equal(used.isolated.length, 1);
 	assert.ok(Number.isInteger(used.isolated[0].world) && used.isolated[0].world > 999, 'a world of its own (not the page and not a preload)');
@@ -293,7 +314,7 @@ test('round 2: Selected words and the right-click item fail closed when the page
 	const ask = createAsk({ active: () => ({ hidden: false, wc: t.wc }), onShortcut() {}, onWords() {}, script: never, timeout: 40 });
 
 	assert.deepEqual(await ask.askSelection({}), { ok: false, reason: 'failed' });
-	assert.equal(await ask.menuWords(t.wc, { selectionText: 'words', frame: { parent: null } }), null);
+	assert.equal(await ask.readSelection(t.wc, { frame: { parent: null }, selectionText: 'words' }), null);
 });
 
 test('round 2: a frame hash change does not count as the page moving (only the main frame does)', () => {
@@ -328,91 +349,27 @@ test('round 2: a whole-page picture is also capped in DEVICE pixels (36 megapixe
 	assert.ok(eight.width * 8 <= 16384 && eight.width * eight.height * 64 <= 36_000_000);
 });
 
-// ---- frames of another origin (C-362): Electron 38 has no isolated world per frame, so the probe runs in the frame's own world: best effort, and said so in SECURITY.md
+// ---- frames of another origin: a field in one is not reachable from the page script (the browser forbids it), so nothing of it is ever read; there is no per-frame probe any more (owner decision, 2026-12-16)
 
-/** a tab whose main page answers `main`, with frames: [{ url, answer }] where answer() is what the frame's own probe gives */
-function framed(main, frames, mainUrl = 'https://example.test/report') {
+test('the page script runner makes no call into frames: one isolated-world run per route, and no per-frame probe', async () => {
 	const ran = [];
-	const subs = frames.map((f) => ({ url: f.url, executeJavaScript: async (code) => { ran.push({ url: f.url, code }); return f.answer(); } }));
-	const top = { url: mainUrl, framesInSubtree: [] };
+	const frame = { url: 'https://login.other.test/form', executeJavaScript: async (code) => { ran.push(code); return true; } };
+	const top = { url: 'https://example.test/report', framesInSubtree: [] };
 
-	top.framesInSubtree = [top, ...subs];
+	top.framesInSubtree = [top, frame];
+	const wc = { executeJavaScriptInIsolatedWorld: async () => JSON.stringify({ masked: false, text: 'words' }), getURL: () => top.url, isDestroyed: () => false, mainFrame: top };
 
-	return { ran, wc: { executeJavaScriptInIsolatedWorld: async () => main(), getURL: () => mainUrl, isDestroyed: () => false, mainFrame: top } };
-}
-
-test('a password box in a frame of ANOTHER origin locks the page: probe, selection and context all say password (C-362)', async () => {
-	const { createAskScript } = require('../browser/ask');
-	const t = framed(() => JSON.stringify({ password: false, text: 'words', marks: [] }), [{ answer: () => true, url: 'https://login.other.test/form' }]);
-	const run = createAskScript('function (a) { return a; }');
-
-	assert.equal((await run(t.wc, 'probe')).password, true);
-	assert.deepEqual(await run(t.wc, 'selection'), { password: true, text: '' });
-	assert.equal((await run(t.wc, 'context', { marks: [] })).password, true);
-	assert.equal(t.ran.length, 3, 'each route looked into the frame');
+	assert.deepEqual(await createAskScript('function (a) { return a; }')(wc, 'selection'), { masked: false, text: 'words' });
+	assert.deepEqual(ran, [], 'a frame of another origin was run in');
 });
 
-test('frames of the same origin are not asked again, a frame with no box leaves the page open, and a frame that does not answer in time is skipped (C-362)', async () => {
-	const { createAskScript } = require('../browser/ask');
-	const t = framed(() => JSON.stringify({ password: false }), [
-		{ answer: () => true, url: 'https://example.test/inner' },
-		{ answer: () => false, url: 'https://ads.other.test/x' },
-		{ answer: () => new Promise(() => {}), url: 'https://slow.other.test/x' }
-	]);
-	const out = await createAskScript('function () {}', { frameTimeout: 40 })(t.wc, 'probe');
-
-	assert.equal(out.password, false);
-	assert.deepEqual(t.ran.map((r) => r.url).sort(), ['https://ads.other.test/x', 'https://slow.other.test/x']);
-});
-
-test('the frame probe is read-only: it only runs the page script probe action', async () => {
-	const { createAskScript } = require('../browser/ask');
-	const t = framed(() => JSON.stringify({ password: false }), [{ answer: () => false, url: 'https://other.test/' }]);
-
-	await createAskScript('function (a) { return a; }')(t.wc, 'context', { marks: [{ id: '1', kind: 'point', x: 1, y: 1 }] });
-	assert.equal(t.ran.length, 1);
-	assert.ok(t.ran.every((r) => r.code.includes('"probe"') && !r.code.includes('marks')), 'a frame is never given the marks or asked for words');
-});
-
-test('a frame that answers with anything but the boolean true is never parsed and never locks or slows the page (C-362 review)', async () => {
-	const { createAskScript } = require('../browser/ask');
-	const huge = 'x'.repeat(300_000_000);
-	const real = JSON.parse;
-	let parsedBig = false;
-
-	JSON.parse = (v, ...r) => { if (typeof v === 'string' && v.length > 1_000_000) parsedBig = true; return real(v, ...r); };
-
-	try {
-		for (const answer of [() => huge, () => ({ password: true }), () => undefined, () => '{"password":true}', () => 1]) {
-			const t = framed(() => JSON.stringify({ password: false }), [{ answer, url: 'https://hostile.other.test/' }]);
-			const started = Date.now();
-			const out = await createAskScript('function () {}')(t.wc, 'probe');
-
-			assert.equal(out.password, false);
-			assert.ok(Date.now() - started < 500);
-		}
-	} finally {
-		JSON.parse = real;
-	}
-
-	assert.equal(parsedBig, false, 'the main process parsed a frame reply');
-});
-
-test('the frame probe code builds the boolean inside the frame', async () => {
-	const { createAskScript } = require('../browser/ask');
-	const t = framed(() => JSON.stringify({ password: false }), [{ answer: () => false, url: 'https://other.test/' }]);
-
-	await createAskScript('function (a) { return a; }')(t.wc, 'probe');
-	assert.match(t.ran[0].code, /password\s*===\s*true/);
-});
-
-test('one probe serves the Ask item and the Pin item of a right-click (C-362 review)', async () => {
+test('one read serves the Ask item and the Pin item of a right-click (C-362 review)', async () => {
 	const t = tab({ selection: 'x' });
 	const { ask } = make(t);
-	const clear = await ask.clearToRead(t.wc);
+	const text = await ask.readSelection(t.wc, { frame: { parent: null }, selectionText: 'w' });
 
-	assert.equal(clear, true);
-	assert.ok(await ask.menuWords(t.wc, { frame: { parent: null }, selectionText: 'w' }, clear));
-	assert.ok(await ask.pinWords(t.wc, { selectionText: 'w' }, clear));
-	assert.deepEqual(t.calls, ['probe']);
+	assert.equal(text, 'w');
+	assert.ok(ask.menuWords(t.wc, { frame: { parent: null }, selectionText: 'w' }, text));
+	assert.ok(ask.pinWords(t.wc, text));
+	assert.deepEqual(t.calls, ['selection']);
 });

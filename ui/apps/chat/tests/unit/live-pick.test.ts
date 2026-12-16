@@ -15,7 +15,6 @@ function host(answers: Record<string, Record<string, unknown>> = {}) {
 		},
 		clear: () => {},
 		ended: () => {},
-		lock: () => {},
 		place: () => {},
 		say: () => {}
 	};

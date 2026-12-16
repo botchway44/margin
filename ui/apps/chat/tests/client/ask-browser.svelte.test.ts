@@ -1,6 +1,6 @@
 // The live browser's bar and its ask toolbar (docs/plans/browser-top-bar.md), in a real browser, with a fake desktop bridge (the real app is in
 // desktop/test/ask-browser.mjs and desktop/test/browser-top-bar.mjs): the two rows, the arrow button that opens the toolbar (pick mode on), a frozen page with Area and its
-// words, Add to chat with nothing picked (the page's words), Done, the password rule. Selected words has no button: it is the key and the right-click item (desktop/test/ask-browser.mjs).
+// words, Add to chat with nothing picked (the page's words), Done, the password-field rule (a page with a password box works; only a field's value is withheld, in the desktop app). Selected words has no button: it is the key and the right-click item (desktop/test/ask-browser.mjs).
 import '../../src/app.css';
 import LiveBrowser from '#lib/components/app/side-panel/LiveBrowser.svelte';
 import { panelBrowser } from '#lib/stores/panel-browser.svelte.ts';
@@ -439,16 +439,6 @@ describe('An area of the page', () => {
 		}
 	});
 
-	it('a page with a password box freezes nothing: the lock line and no picture', async () => {
-		answers.markupCapture = { ok: false, password: true };
-		await open();
-		await chooseTool('ask-tool-area');
-		await until(() => byId('ask-password-notice') !== null);
-
-		expect(byId('ask-browser-frozen')).toBeNull();
-		expect(added).toHaveLength(0);
-	});
-
 	it('leaving the tab while frozen unfreezes the page', async () => {
 		await open();
 		await chooseTool('ask-tool-area');
@@ -506,15 +496,6 @@ describe('Add to chat with nothing picked is the page\'s words, not a picture', 
 		expect(added[0].picture).toBeUndefined();
 		expect(count('markupCapture')).toBe(0);
 		expect(byId('ask-browser-frozen')).toBeNull();
-	});
-
-	it('a password page gives no card and the lock line', async () => {
-		answers.pickWhole = { ok: false, reason: 'password' };
-		await open();
-		await chooseTool('ask-picture-whole');
-		await until(() => byId('ask-password-notice') !== null);
-
-		expect(added).toHaveLength(0);
 	});
 
 	it('a page that moved while it answered gives no card and one sentence', async () => {
@@ -602,12 +583,20 @@ describe('Pick sections', () => {
 		expect(document.querySelector('[role="tooltip"]')).toBeNull();
 	});
 
-	it('a page with a password box starts nothing and shows the lock line', async () => {
-		answers.pickStart = { ok: false, reason: 'password' };
+	it('a page with a password box is picked like any other: the toolbar opens and the arrow button is lit (owner decision, 2026-12-16)', async () => {
+		answers.pickStart = { nonce: 'n', ok: true };
 		await pick();
-		await until(() => byId('ask-password-notice') !== null);
+		await until(() => toolbarOn());
 
-		expect(toolbarOn()).toBe(false);
+		expect(byId('ask-browser')!.getAttribute('aria-pressed')).toBe('true');
+		expect(byId('ask-browser')!.getAttribute('data-state')).toBe('on');
+	});
+
+	it('the arrow button is plain when Ask is off, and lit (aria-pressed, data-state) when it is on', async () => {
+		await open();
+
+		expect(byId('ask-browser')!.getAttribute('aria-pressed')).toBe('false');
+		expect(byId('ask-browser')!.getAttribute('data-state')).toBe('off');
 	});
 
 	it('a pick asks for the comment in Margin own box (the overlay\'s popover); the submit message makes the card with that comment and the pick id; the comment is the typed one', async () => {
@@ -697,16 +686,6 @@ describe('Pick sections', () => {
 		expect(added).toHaveLength(0);
 		expect(count('pickDrop')).toBe(0);
 		expect(overlayState()!.comment!.id).toBe('N-1');
-	});
-
-	it('a password box that appears mid-pick ends the mode with the lock line and no card', async () => {
-		answers.pickStart = { nonce: 'n', ok: true };
-		queue([{ type: 'password' }]);
-		await pick();
-		await until(() => byId('ask-password-notice') !== null);
-
-		expect(overlayState()!.toolbar.on).toBe(false);
-		expect(added).toHaveLength(0);
 	});
 
 	it('the page keeps removing the picker: pick mode ends and says so', async () => {

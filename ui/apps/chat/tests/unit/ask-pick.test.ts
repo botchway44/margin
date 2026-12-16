@@ -13,7 +13,9 @@ describe('what the desktop app says about one pick', () => {
 	});
 
 	it('a refusal keeps only its reason; an unknown reason is "failed"', () => {
-		expect(readPicked({ ok: false, reason: 'password' })).toEqual({ ok: false, reason: 'password' });
+		expect(readPicked({ ok: false, reason: 'empty' })).toEqual({ ok: false, reason: 'empty' });
+		// an older desktop app that still says 'password' is an unknown reason now: a plain failure, never words
+		expect(readPicked({ ok: false, reason: 'password' })).toEqual({ ok: false, reason: 'failed' });
 		expect(readPicked({ ok: false, reason: 'drop table' })).toEqual({ ok: false, reason: 'failed' });
 		expect(readPicked({})).toEqual({ ok: false, reason: 'failed' });
 	});
@@ -33,7 +35,7 @@ describe('what the desktop app says about one pick', () => {
 	});
 
 	it('every refusal has one plain line', () => {
-		for (const reason of ['password', 'empty', 'address', 'failed', 'changed', 'unseen'] as const) expect(PICK_REFUSAL_TEXT[reason].length).toBeGreaterThan(10);
+		for (const reason of ['empty', 'address', 'failed', 'changed', 'unseen'] as const) expect(PICK_REFUSAL_TEXT[reason].length).toBeGreaterThan(10);
 	});
 });
 

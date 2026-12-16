@@ -1,6 +1,6 @@
 /**
  * Pick sections on the live page (docs/plans/pick-on-live-page.md): the calls to the desktop app's pick layer and the cards they make. The page is a stranger:
- * every answer is read again (utils/ask/pick.ts), a page with a password box gives nothing, and nothing is sent to the model (the card waits above the message box).
+ * every answer is read again (utils/ask/pick.ts), and nothing is sent to the model (the card waits above the message box).
  * The comment is typed in Margin's own bar and passed here; it never comes from the page. Logs hold the kind only.
  */
 import { addAskItem } from '#lib/services/ask.service.ts';
@@ -38,7 +38,7 @@ export async function addWholePage(bridge: BrowserBridge): Promise<PickOutcome> 
 	const read = readPicked(await bridge.run('pickWhole'));
 
 	if (!read.ok) {
-		if (read.reason !== 'password') toast.info(PICK_REFUSAL_TEXT[read.reason]);
+		toast.info(PICK_REFUSAL_TEXT[read.reason]);
 
 		return read.reason;
 	}

@@ -210,6 +210,7 @@ function (action, arg) {
 	function elementState(el, cs, parent) {
 		if (el.hasAttribute && (el.hasAttribute('hidden') || String(el.getAttribute('aria-hidden') || '').toLowerCase() === 'true')) return null;
 		if (el.isContentEditable) return null;
+		if (cs.webkitTextSecurity && cs.webkitTextSecurity !== 'none') return null; // text drawn as dots is a password box in disguise: its words are never read
 		if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse') return null;
 		if (cs.contentVisibility === 'hidden') return null;
 		var op = parent.op * Number(cs.opacity);
@@ -656,7 +657,130 @@ function (action, arg) {
 		return null;
 	}
 
-	var H = { blockAtPoint: blockAtPoint, pickText: pickText, blockOf: blockOf, fnv1a: fnv1a, headingPath: headingPath, locatorOf: locatorOf, resolve: resolve, textOf: textOf, tidy: tidy, walkParts: walkParts, assembleParts: assembleParts, wholeText: function () { return assembleParts(walkParts([document.body], { nodes: WHOLE_NODE_CAP }).parts, WORD_CAP); } };
+	var BUBBLE = 28; // the round bubble's size (px); .b in the layer's style
+
+	/**
+	 * The TIGHT box of what a pick shows, in window pixels: the lines its words really take (the rects of its text), never the width of the block that holds them (a heading or a
+	 * footer row spans the whole line, a small link in it does not). Each text rect is CLIPPED to every ancestor that clips (overflow other than visible: a one-line title cut with an
+	 * ellipsis, a nowrap line in a scrolled table, a scrolling box the words are scrolled out of, a screen-reader-only box), so only words a person can SEE count; words that are all
+	 * clipped away give null (no box, no bubble). Falls back to the element's own box only for a pick with no text at all (an image). `fh` is the height of the first line.
+	 * Capped by nodes; open shadow roots are not entered (their words fall back to the box of the host).
+	 */
+	function tightBox(els) {
+		var l = Infinity;
+		var t = Infinity;
+		var r = -Infinity;
+		var b = -Infinity;
+		var first = null;
+		var clips = new Map(); // parent element -> the boxes that clip what is in it
+
+		/** a transform, perspective, filter or paint containment makes an element the containing block of its fixed and absolute descendants */
+		function makesBlock(cs) {
+			return (cs.transform && cs.transform !== 'none') || (cs.perspective && cs.perspective !== 'none') || (cs.filter && cs.filter !== 'none') || /transform|perspective|filter/.test(cs.willChange || '') || /paint|layout|strict|content/.test(cs.contain || '');
+		}
+
+		function clipsOf(el) {
+			if (clips.has(el)) return clips.get(el);
+			var list = [];
+
+			// only the ancestors in the CONTAINING-BLOCK chain clip a box: a fixed one is clipped by none above it, and an absolutely positioned one by none between it and the
+			// ancestor it is positioned against (a dropdown opening out of an overflow:hidden menu bar)
+			for (var a = el, hops = 0; a && a.nodeType === 1 && a !== document.documentElement && a !== document.body && hops < 40; hops++) {
+				var cs = getComputedStyle(a);
+				var cx = cs.overflowX !== 'visible';
+				var cy = cs.overflowY !== 'visible';
+
+				if (cx || cy) {
+					var ar = a.getBoundingClientRect();
+
+					list.push({ b: ar.bottom, cx: cx, cy: cy, l: ar.left, r: ar.right, t: ar.top });
+				}
+
+				// the containing block of a fixed box is the window, unless an ancestor is transformed (or filtered, or contains paint): then it is that ancestor
+				if (cs.position === 'fixed') {
+					var tf = a.parentElement;
+
+					while (tf && tf !== document.body && tf !== document.documentElement && !makesBlock(getComputedStyle(tf))) tf = tf.parentElement;
+					if (!tf || tf === document.body || tf === document.documentElement) break;
+					a = tf;
+					continue;
+				}
+
+				var up = a.parentElement;
+
+				if (cs.position === 'absolute') while (up && up !== document.body && up !== document.documentElement && getComputedStyle(up).position === 'static' && !makesBlock(getComputedStyle(up))) up = up.parentElement;
+
+				a = up;
+			}
+
+			clips.set(el, list);
+
+			return list;
+		}
+
+		function add(rc, parent) {
+			if (rc.width <= 0 || rc.height <= 0) return;
+			var x0 = rc.left;
+			var x1 = rc.right;
+			var y0 = rc.top;
+			var y1 = rc.bottom;
+			var list = parent ? clipsOf(parent) : [];
+
+			for (var i = 0; i < list.length; i++) {
+				if (list[i].cx) { x0 = Math.max(x0, list[i].l); x1 = Math.min(x1, list[i].r); }
+				if (list[i].cy) { y0 = Math.max(y0, list[i].t); y1 = Math.min(y1, list[i].b); }
+			}
+
+			if (x1 - x0 < 2 || y1 - y0 < 2) return;
+			l = Math.min(l, x0);
+			r = Math.max(r, x1);
+			b = Math.max(b, y1);
+			if (!first || y0 < first.t - 0.5 || (Math.abs(y0 - first.t) <= 0.5 && x0 < first.l)) first = { h: y1 - y0, l: x0, t: y0 };
+			t = Math.min(t, y0);
+		}
+
+		for (var i = 0; i < els.length; i++) {
+			var seen = 0;
+			var walker = document.createTreeWalker(els[i], 4); // text nodes
+			var had = false;
+
+			for (var n = walker.nextNode(); n && seen < 400; n = walker.nextNode(), seen++) {
+				if (!n.nodeValue.trim() || (n.parentElement && SKIP_TAGS[n.parentElement.tagName])) continue;
+				var range = document.createRange();
+
+				range.selectNodeContents(n);
+				var rects = range.getClientRects();
+
+				for (var k = 0; k < rects.length; k++) {
+					if (rects[k].width > 0 && rects[k].height > 0) had = true;
+					add(rects[k], n.parentElement);
+				}
+			}
+
+			if (!had) add(els[i].getBoundingClientRect(), els[i].parentElement);
+		}
+
+		return l === Infinity ? null : { b: b, fh: first ? first.h : b - t, fl: first ? first.t : t, l: l, r: r, t: t };
+	}
+
+	/**
+	 * Where a pick's round bubble goes: just outside the top-right corner of its tight box, centred on the first line, inside the window (4 px from every edge). With no room on the
+	 * right it goes on the left of the box, then above its right end, then under it, and only then over the box's last 28 px (a box that fills the window). Never over the words when there is room.
+	 */
+	function bubbleSpot(box, vw, vh) {
+		var gap = 4;
+		var size = BUBBLE;
+		var top = Math.max(gap, Math.min(box.fl + (box.fh - size) / 2, vh - size - gap));
+
+		if (box.r + gap + size <= vw - gap) return { left: Math.round(box.r + gap), top: Math.round(top) };
+		if (box.l - gap - size >= gap) return { left: Math.round(box.l - gap - size), top: Math.round(top) };
+		if (box.t - gap - size >= gap) return { left: Math.round(Math.max(gap, Math.min(box.r - size, vw - size - gap))), top: Math.round(box.t - gap - size) };
+		if (box.b + gap + size <= vh - gap) return { left: Math.round(Math.max(gap, Math.min(box.r - size, vw - size - gap))), top: Math.round(box.b + gap) };
+
+		return { left: Math.round(vw - size - gap), top: Math.round(top) };
+	}
+
+	var H = { bubbleSpot: bubbleSpot, tightBox: tightBox, blockAtPoint: blockAtPoint, pickText: pickText, blockOf: blockOf, fnv1a: fnv1a, headingPath: headingPath, locatorOf: locatorOf, resolve: resolve, textOf: textOf, tidy: tidy, walkParts: walkParts, assembleParts: assembleParts, wholeText: function () { return assembleParts(walkParts([document.body], { nodes: WHOLE_NODE_CAP }).parts, WORD_CAP); } };
 
 	if (action === 'helpers') return H;
 
@@ -999,22 +1123,35 @@ function (action, arg) {
 				marksBox.appendChild(div);
 			});
 
-			if (whole.bottom > 0 && whole.top < vh) bubbles.push({ id: id, top: Math.max(4, Math.min(whole.top, vh - 32)), n: entry.card ? entry.n : 0 });
+			// the bubble hugs the FIRST element (a heading's section, a shift-click set): the one the person pointed at; no visible words of it on screen, no bubble
+			var tight = tightBox(entry.els.slice(0, 1));
+
+			if (tight && tight.b > 0 && tight.t < vh && tight.r > 0 && tight.l < window.innerWidth) bubbles.push({ id: id, n: entry.card ? entry.n : 0, spot: bubbleSpot(tight, window.innerWidth, vh) });
 		});
 
-		bubbles.sort(function (a, b) { return a.top - b.top; });
-		var floor = -Infinity;
+		bubbles.sort(function (a, c) { return a.spot.top - c.spot.top || a.spot.left - c.spot.left; });
+		var placed = [];
+		var vw = window.innerWidth;
 
 		bubbles.forEach(function (bub) {
-			var top = Math.max(bub.top, floor);
+			var spot = { left: bub.spot.left, top: bub.spot.top };
+			var clash = function (q) { return Math.abs(q.left - spot.left) < BUBBLE + 4 && Math.abs(q.top - spot.top) < BUBBLE + 4; };
 
-			floor = top + 32;
+			// two picks on the same row must not sit on each other: the later one moves down, or up when there is no room below, always inside the window
+			for (var step = 1; step < 40 && placed.some(clash); step++) {
+				var down = bub.spot.top + Math.ceil(step / 2) * (BUBBLE + 4) * (step % 2 ? 1 : -1);
+
+				spot.top = Math.max(4, Math.min(down, vh - BUBBLE - 4));
+			}
+
+			spot.left = Math.max(4, Math.min(spot.left, vw - BUBBLE - 4));
+			placed.push(spot);
 			var button = document.createElement('button');
 
 			button.className = 'b';
 			button.type = 'button';
-			button.style.top = top + 'px';
-			button.style.right = '6px';
+			button.style.top = spot.top + 'px';
+			button.style.left = spot.left + 'px';
 			button.setAttribute('aria-label', bub.n ? 'Comment on picked thing ' + bub.n : 'Comment on this pick');
 			if (bub.n) button.textContent = String(bub.n);
 			else button.appendChild(speech());

@@ -1,6 +1,7 @@
 'use strict';
-// The page function's "selection" action (docs/plans/select-and-ask.md 3.8): only the words the person selected, clipped to 4,000, and nothing at all from a
-// page with a password box. It returns no address and no title (those come from the tab, not from the page).
+// The page function's "selection" action (docs/plans/select-and-ask.md 3.8): only the words the person selected, clipped to 4,000. A page with a password box
+// works like any other page (owner decision, 2026-12-16); a selection that sits in a password field is replaced by a fixed placeholder, never read.
+// It returns no address and no title (those come from the tab, not from the page).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -18,7 +19,7 @@ function run(page, action, arg) {
 test('selection gives the selected words and only them', () => {
 	const out = run(build({ selection: 'Total 1,240.00' }), 'selection');
 
-	assert.deepEqual(out, { password: false, text: 'Total 1,240.00' });
+	assert.deepEqual(out, { masked: false, text: 'Total 1,240.00' });
 });
 
 test('selection keeps line breaks and spacing of what was selected (it is quoted as it is)', () => {
@@ -29,10 +30,16 @@ test('selection is clipped to 4,000 characters', () => {
 	assert.equal(run(build({ selection: 'z'.repeat(9000) }), 'selection').text.length, 4000);
 });
 
-test('a page with a password box answers with no words, even with a selection', () => {
-	const out = run(build({ password: true, selection: 'secret words' }), 'selection');
+test('a page with a password box answers with the words selected on the page (the box is not the page)', () => {
+	const out = run(build({ password: true, selection: 'Total 1,240.00' }), 'selection');
 
-	assert.deepEqual(out, { password: true, text: '' });
+	assert.deepEqual(out, { masked: false, text: 'Total 1,240.00' });
+});
+
+test('a selection with the keyboard in the password field is replaced by the placeholder: the value is never read', () => {
+	const out = run(build({ focus: true, password: true, selection: 'secret words' }), 'selection');
+
+	assert.deepEqual(out, { masked: true, text: '[password field, value not read]' });
 	assert.ok(!JSON.stringify(out).includes('secret'));
 });
 

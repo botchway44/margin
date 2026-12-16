@@ -1,6 +1,6 @@
 // Select and ask, slice S4 (docs/plans/select-and-ask.md 3.8, 4): the live browser in the side panel. Words selected on the page become cards two ways (the right-click
 // item, Shift+Cmd+A while the page has focus; the Ask menu's Selected words row is gone with the Ask row, docs/plans/browser-top-bar.md), an area of the page is cut from a frozen picture with the words under it, the
-// whole page is one picture with all its words, Done brings the live page back as it was (NOT reloaded), a page with a password box gives nothing, and the
+// whole page is one picture with all its words, Done brings the live page back as it was (NOT reloaded), a page with a password box works like any other (only a password field's typed value is withheld: the placeholder stands in), and the
 // hostile line on the page reaches the model only inside the fence. Ported from annotate-browser.mjs (the live browser's Mark up buttons are replaced by the arrow button's toolbar).
 // REAL Electron app on a THROWAWAY stack (helpers/stack-scripted-sandbox.mjs: its own store, data folder, ports, a scripted model; never :8123 / :8124 / ~/.margin).
 // The pages are LOCAL fixtures (fixtures/markup-page.html and markup-login.html on a throwaway 127.0.0.1 server), never a real site; they are put into the tab from the
@@ -358,28 +358,46 @@ try {
 			check(`${width}: once sent the waiting cards are gone`, (await cards().count()) === 0 || (await page.getByTestId('ask-list').count()) === 0);
 		}
 
-		// ---- 6. a page with a password box: nothing at all (width 1440 only: the same on every width, and the page is the same)
+		// ---- 6. a page with a password box works like any other (owner decision, 2026-12-16: "i want to use it to debug my login pages"); ONLY the value of a password field is withheld (1440 only: the page is the same)
 		if (width === 1440) {
+			const PLACEHOLDER = '[password field, value not read]';
+			const SECRET = 'hunter2-SECRET-VALUE';
+			// the password box gets a typed password, then every word of it is selected with the keyboard in the box
+			const typeSecret = (js) => loginEval(js);
+
 			await inView(onPage, 'await wc.loadURL(a[0]);', LOGIN_URL);
 			await page.waitForTimeout(2200);
 			const loginTab = (await page.evaluate(() => window.desktop.browser.run('tabs'))).active;
 			await loginEval('(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector("p")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return s.toString(); })()');
 			const before = await cards().count();
 			await askWords();
-			await page.getByText(/password box, so nothing was taken/).first().waitFor({ timeout: 10000 }); // the words path (key, right-click) tells it in one toast
-			check('1440: Selected words (the key) on a password page: no card, and one calm line', (await cards().count()) === before);
-			// the arrow button on a password page: the page refuses to be picked, so the toolbar does not stay open (no tool of it could work), and the calm lock line says why
+			await page.waitForFunction((n) => document.querySelectorAll('[data-testid=ask-card]').length === n, before + 1, { timeout: 10000 });
+			check('1440: Selected words (the key) on a password page makes a card with the page\'s words', (await cards().count()) === before + 1);
+			// the arrow button on a password page opens the toolbar like anywhere else, and no notice appears
 			await panel.getByTestId('ask-browser').click();
-			await panel.getByTestId('ask-password-notice').waitFor({ timeout: 10000 });
-			await page.waitForTimeout(600);
-			check('1440: the arrow button on a password page opens no toolbar, freezes nothing, adds no card, and the page is still visible', !(await toolbarUp(page)) && (await panel.getByTestId('ask-browser-frozen').count()) === 0 && (await cards().count()) === before && (await inView(onLogin, 'return v.getVisible ? v.getVisible() : null;')) === true);
+			await waitToolbar(page, true);
+			check('1440: the arrow button on a password page opens the toolbar, and the page is still visible', (await toolbarUp(page)) && (await inView(onLogin, 'return v.getVisible ? v.getVisible() : null;')) === true);
+			await closeAsk();
 			const direct = await page.evaluate((t) => window.desktop.browser.run('markupCapture', { tab: t }), loginTab);
+			await page.evaluate(() => window.desktop.browser.run('markupRelease'));
 			const ctx = await page.evaluate((t) => window.desktop.browser.run('marksContext', { tab: t, origin: 'viewport', marks: [{ id: 'a', kind: 'point', x: 30, y: 40 }], max: 4000 }), loginTab);
 			const sel = await page.evaluate(() => window.desktop.browser.run('askSelection'));
-			check('1440: the desktop app itself gives no picture, no words and no selection from a password page', direct.password === true && !direct.png && ctx.password === true && ctx.marks.length === 0 && ctx.selection === '' && ctx.title === '' && sel.ok === false && sel.reason === 'password' && !JSON.stringify([direct, ctx, sel]).includes('Welcome back') && !JSON.stringify(sel).includes('"text"'));
+			check('1440: the desktop app gives the picture, the words under a mark and the selection from a password page', direct.ok === true && Boolean(direct.png) && ctx.ok === true && ctx.title === 'Sign in' && sel.ok === true && /Welcome back/.test(sel.text));
 			const loginMenu = await rightClickOn(onLogin, 'Welcome back', false);
-			check('1440: the right-click menu of a password page has no Ask item (and the menu itself still opens)', loginMenu.built === true && !loginMenu.labels.includes('Ask About Selected Words'));
-			check('1440: the page is still visible (nothing was frozen)', (await inView(onLogin, 'return v.getVisible ? v.getVisible() : null;')) === true);
+			check('1440: the right-click menu of a password page opens', loginMenu.built === true);
+			// the typed password: with the keyboard in the box, the selection is the placeholder in every route, and the secret is in none of them
+			await typeSecret(`(() => { const i = document.getElementById("pw"); i.focus(); i.value = ${JSON.stringify(SECRET)}; i.select(); return i.value.length; })()`);
+			const secretSel = await page.evaluate(() => window.desktop.browser.run('askSelection'));
+			const secretCtx = await page.evaluate((t) => window.desktop.browser.run('marksContext', { tab: t, origin: 'viewport', marks: [{ id: 'pw', kind: 'point', x: 30, y: 120 }], max: 4000 }), loginTab);
+			const secretCap = await page.evaluate((t) => window.desktop.browser.run('markupCapture', { tab: t }), loginTab);
+			await page.evaluate(() => window.desktop.browser.run('markupRelease'));
+			check('1440: with the keyboard in the password box every route says the placeholder and none holds the typed password', secretSel.text === PLACEHOLDER && secretCtx.selection === PLACEHOLDER && secretCap.selection === PLACEHOLDER && !JSON.stringify([secretSel, secretCtx, { ...secretCap, png: '' }]).includes(SECRET));
+			// the toolbar's Add to chat (the whole page's words) and a picked paragraph hold the page's words but never the box's
+			const n1 = await cards().count();
+			await askWords();
+			await page.waitForFunction((n) => document.querySelectorAll('[data-testid=ask-card]').length === n, n1 + 1, { timeout: 10000 });
+			const cardsText = await page.getByTestId('ask-card').evaluateAll((els) => els.map((e) => e.textContent).join('\n'));
+			check('1440: the card made with the keyboard in the password box holds the placeholder and not the password', cardsText.includes(PLACEHOLDER) && !cardsText.includes(SECRET));
 			await page.screenshot({ path: path.join(SHOTS, 'ask-browser-1440-password.png') });
 		}
 		// ---- 7. review of #740: the page is not trusted for who it is, a page that changes while frozen is refused, more password boxes, a very wide page (1440 only)
@@ -433,39 +451,25 @@ try {
 				await page.evaluate(() => window.desktop.browser.run('markupRelease'));
 				check('1440: R2 the desktop app refuses to give words from a page other than the one it froze (reason changed, no words)', Boolean(cap.png) && ctx2.ok === false && ctx2.reason === 'changed' && !JSON.stringify(ctx2).includes('words of page A'));
 			}
-			// a password box that appears after the picture was taken
-			{
-				const n0 = await cards().count();
-				await go(`${base}/ask-nav.html?mode=late`);
-				await openAsk('area');
-				await panel.getByTestId('ask-browser-frozen').waitFor({ timeout: 15000 });
-				await panel.getByTestId('ask-picture-whole').waitFor({ timeout: 10000 });
-				for (let t = 0; t < 60 && !(await anyEval('Boolean(document.getElementById("late"))')); t++) await page.waitForTimeout(250);
-				await panel.getByTestId('ask-picture-whole').click();
-				await panel.getByTestId('ask-password-notice').waitFor({ timeout: 10000 });
-				await page.waitForTimeout(400);
-				check('1440: R2 a password box that appeared after the picture: no card, and the calm lock line', (await cards().count()) === n0 && /password box/.test(await panel.getByTestId('ask-password-notice').innerText()));
-				await panel.getByTestId('ask-browser-done').click();
-				await panel.getByTestId('ask-browser-frozen').waitFor({ state: 'detached', timeout: 5000 });
-			}
-
-			// R3: a password box in an open shadow root, a same-origin frame, or one the "show password" eye turned to text
+			// R3: a password field in an open shadow root, a same-origin frame, or one the "show password" eye turned to text: the page works, and the keyboard in the field gives the placeholder
 			for (const v of ['shadow', 'iframe', 'eye']) {
 				const n0 = await cards().count();
 				await go(`${base}/ask-pw.html?v=${v}`);
 				const t1 = await tabNow();
 				await anyEval('(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector("p")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return s.toString(); })()');
 				const dir7 = await page.evaluate((t) => window.desktop.browser.run('markupCapture', { tab: t }), t1);
+				await page.evaluate(() => window.desktop.browser.run('markupRelease'));
 				const sel7 = await page.evaluate(() => window.desktop.browser.run('askSelection'));
-				await askWords();
-				await page.getByText(/password box, so nothing was taken/).first().waitFor({ timeout: 10000 }); // the words path (key, right-click) tells it in one toast
-				check(`1440: R3 a ${v} password box counts: no picture, no words, no card, the lock line`, dir7.password === true && !dir7.png && sel7.ok === false && sel7.reason === 'password' && (await cards().count()) === n0 && (await panel.getByTestId('ask-browser-frozen').count()) === 0);
+				check(`1440: R3 a ${v} password field: the page still gives its picture and its words`, dir7.ok === true && Boolean(dir7.png) && sel7.ok === true && /Welcome back/.test(sel7.text));
+				await anyEval(`(() => { const host = document.getElementById("host"); const i = ${v === 'shadow' ? 'host.shadowRoot.querySelector("input")' : v === 'iframe' ? 'host.querySelector("iframe").contentDocument.querySelector("input")' : 'host.querySelector("input")'}; i.focus(); i.value = "hunter2-SECRET-VALUE"; i.select(); return 1; })()`);
+				const inField = await page.evaluate(() => window.desktop.browser.run('askSelection'));
+				check(`1440: R3 the keyboard in the ${v} password field: the placeholder, never the typed password`, inField.ok === true && inField.text === '[password field, value not read]' && !JSON.stringify(inField).includes('SECRET'));
 				const menu7 = await rightClickOn(onAny, 'Welcome back', false);
-				check(`1440: R3 and the right-click menu of the ${v} page has no Ask item`, menu7.built === true && !menu7.labels.includes('Ask About Selected Words'));
+				check(`1440: R3 and the right-click menu of the ${v} page opens`, menu7.built === true && (await cards().count()) === n0);
 			}
 
-			// round 2: a page that fights the lock. The probe runs in an isolated world, so a page that replaces JSON.stringify or querySelectorAll still has its
-			// password box found, and a spying page sees none of the probe's calls or answers
+			// round 2: a page that fights the mask. The page script runs in an isolated world, so a page that replaces JSON.stringify or querySelectorAll still has its
+			// password field masked, and a spying page sees none of the script's calls or answers
 			for (const v of ['stringify', 'query', 'spy']) {
 				await go(`${base}/ask-hostile.html?v=${v}`);
 				const tH = await tabNow();
@@ -475,8 +479,13 @@ try {
 				const ctxH = await page.evaluate((t) => window.desktop.browser.run('marksContext', { tab: t, origin: 'viewport', marks: [{ id: 'a', kind: 'point', x: 30, y: 40 }], max: 4000 }), tH);
 				await page.evaluate(() => window.desktop.browser.run('markupRelease'));
 				const spied = await anyEval('window.__spy.length');
-				if (v === 'spy') check('1440: round 2 a spying page (no password box) sees nothing of the probe: no stringify result, no querySelectorAll call, no rect read (spy list: ' + spied + ')', spied === 0 && Boolean(capH.png) && selH.ok === true);
-				else check(`1440: round 2 a page that replaces ${v === 'stringify' ? 'JSON.stringify' : 'querySelectorAll'} to switch the lock off is still a password page: no picture, no words, no selection`, capH.password === true && !capH.png && selH.ok === false && selH.reason === 'password' && ctxH.password === true && ctxH.marks.length === 0 && spied === 0);
+				if (v === 'spy') check('1440: round 2 a spying page sees nothing of the page script: no stringify result, no querySelectorAll call, no rect read (spy list: ' + spied + ')', spied === 0 && Boolean(capH.png) && selH.ok === true);
+				else {
+					check(`1440: round 2 a page that replaces ${v === 'stringify' ? 'JSON.stringify' : 'querySelectorAll'} changes nothing: picture, words and selection come through`, Boolean(capH.png) && selH.ok === true && /Some words on a page/.test(selH.text) && ctxH.ok === true && spied === 0);
+					await anyEval('(() => { const i = document.getElementById("pw"); i.focus(); i.value = "hunter2-SECRET-VALUE"; i.select(); return 1; })()');
+					const inH = await page.evaluate(() => window.desktop.browser.run('askSelection'));
+					check(`1440: round 2 and its password field is still masked: the placeholder, never the typed password`, inH.text === '[password field, value not read]' && !JSON.stringify(inH).includes('SECRET'));
+				}
 			}
 
 			// R4: a page 100,000 px wide: the picture is cut (6,000 css px), the app stays up

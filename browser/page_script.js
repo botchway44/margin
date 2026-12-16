@@ -13,15 +13,27 @@
 //   visible        is the page on screen (document.visibilityState is "visible")? A hidden page gets no pointer
 //   hovered <n>    is the pointer over element n now (:hover)? hover asks it after it moved, so it can say honestly that nothing happened
 //   info <n>       what element n is: tag and input type (upload checks it is a file box)
-//   probe          whether a password box is on the page, and the page size in CSS pixels (Mark up asks this BEFORE it takes a picture)
+//   probe          the page size in CSS pixels (Mark up asks this BEFORE it takes a picture)
 //   context <arg>  Mark up: for each mark ({id, kind: point|box, x, y, w, h} in CSS pixels; origin viewport|page) the words under it,
-//                  the page title and address, and the words the person had selected. A page with a password box answers with nothing.
+//                  the page title and address, and the words the person had selected.
 //                  `max` (default 600, at most 4000) is how many characters of words each mark may give back.
 //   selection      Ask about a selection: ONLY the words the person selected (clipped to 4,000), never the page's own address or title (the
-//                  desktop app takes those from the tab). A page with a password box answers with nothing.
+//                  desktop app takes those from the tab).
+// A page with a password box works like any other page (owner decision, 2026-12-16: docs/SECURITY.md). The ONE rule that stays: the VALUE of a password field is never read.
+// A password field is an input of type password, or one that says it is for a password (the "show password" eye flips the type to text); its value is never put in an
+// answer: a selection inside it, a mark on it and its line in a snapshot say PASSWORD_PLACEHOLDER instead. Words of the page itself (text nodes) never hold a field's value.
 function (action, arg) {
 	var MAX_ELEMENTS = 80;
 	var MAX_TEXT = 6000;
+	var PASSWORD_PLACEHOLDER = '[password field, value not read]';
+	var SECRET_WORDS = /passw(or)?d|passcode|passphrase|pwd|passwort|kennwort|mot ?de ?passe|motdepasse|contrase[nñ]a|senha|wachtwoord|пароль|hasło|haslo|パスワード|密码|密碼|şifre|lösenord|losenord|salasana|cvv2?|cvc2?|security[-_ ]?code|one[-_ ]?time[-_ ]?(code|pass)|api[-_ ]?key|apikey/i;
+	var SECRET_COMPOUND = /(client|app|api|access|auth|refresh|bearer|session|private|shared|secret)[-_ ]?(secret|token|key)|(secret|token)[-_ ]?(key|answer)/i;
+	var SECRET_OTP = /(^|[^a-z0-9])otp($|[^a-z0-9])/i;
+	var TEXT_LIKE = { '': 1, text: 1, password: 1, email: 1, tel: 1, search: 1, url: 1, number: 1, hidden: 1 };
+	var SECRET_BARE = /(^|[^a-z0-9])(secret|token)($|[^a-z0-9])/i;
+	var SECRET_CARD = /(^|[^a-z])(card[-_ ]?num(ber)?|cc[-_ ]?num(ber)?|verification[-_ ]?code|social[-_ ]?security|ssn)($|[^a-z])/i;
+	var SECRET_PASS = /(^|[^a-z0-9])pass($|[^a-z0-9])/i;
+	var SECRET_PIN = /(^|[^a-z0-9])pin($|[^a-z0-9])/i;
 	var CLICKABLE =
 		'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=tab],[role=checkbox],[role=menuitem],[role=option],[onclick],[contenteditable=""],[contenteditable=true]';
 
@@ -81,7 +93,7 @@ function (action, arg) {
 
 		if (tag === 'a' && el.href) out += ' -> ' + clip(el.href, 120);
 		if (tag === 'input' || tag === 'textarea' || tag === 'select') {
-			if (el.type === 'password') out += el.value ? ' (filled)' : ' (empty)';
+			if (isSecretField(el)) out += el.value ? ' (filled)' : ' (empty)';
 			else if (el.type === 'checkbox' || el.type === 'radio') out += el.checked ? ' (checked)' : ' (unchecked)';
 			else if (el.value) out += ' value="' + clip(el.value, 60) + '"';
 		}
@@ -121,13 +133,67 @@ function (action, arg) {
 		});
 	}
 
-	// A "password box" (docs/SECURITY.md): a visible input of type password, or one that says it is for a password (the "show password" eye flips the type to text,
-	// and a picture would then show it): autocomplete current-password, new-password or one-time-code, or a name, id, label or placeholder that says so. It is looked
-	// for in the page, in open shadow roots and in same-origin frames. Closed shadow roots and frames of another origin cannot be looked into (said in SECURITY.md).
-	// This script runs in an ISOLATED world for the ask routes (ask.js createAskScript), so the page cannot change the functions it uses or read what it answers.
-	function looksLikePassword(el) {
+	// A "secret field" (docs/SECURITY.md), ONE rule for every route (the selection, a mark, a point mark, the agent's snapshot and its `value` action). It applies ONLY to
+	// text-like inputs (text, password, email, tel, search, url, number, hidden, or no type) and textareas, never to a checkbox, radio, select, range, file, colour or button: their
+	// state is not a secret ("Remember password", "Pin to top"). A text-like field is secret when it is of type password (the "show password" eye flips the type to text, so the
+	// type alone is not enough), or its autocomplete says so (current-password, new-password, one-time-code, a card number, expiry or code), or its name, id, aria-label,
+	// placeholder or label says so: words (password, passcode, passphrase, pwd, passwort, kennwort, mot de passe, contraseña, senha, wachtwoord, пароль, hasło, パスワード, 密码,
+	// 密碼, şifre, lösenord, salasana, cvv, cvc, security code, one-time code, api key), compounds (clientSecret, access_token, secret key), and the whole words `otp`, `pass` and
+	// `pin` (never inside another word: passenger, compass, spinner; `pass` and `pin` only in a name, id, aria-label or placeholder, not in free label text such as "Boarding pass
+	// number"; `pin` is not read as secret when the field is a postal code), and the bare words `secret` and `token` only as a name or id. camelCase is read apart (userPass).
+	// Only its VALUE is ever withheld (PASSWORD_PLACEHOLDER); the page, its words and its picture are the person's to ask about. Checked at the moment of reading, so a type or
+	// name a script changes later still counts. A name in a language that is not listed is NOT recognised. This script runs in an ISOLATED world for the ask routes
+	// (ask.js createAskScript), so the page cannot change the functions it uses.
+
+	function spaced(text) {
+		// camelCase apart: userPass -> "user Pass", passWord -> "pass Word" (then "pass" is a whole word and "password" is rejoined by the word list)
+		return String(text || '').replace(/([a-z])([A-Z])/g, '$1 $2');
+	}
+
+	/** The secret rule on an element's own hints (name, id, aria-label, placeholder, label text, and with `loose` any data- attribute and title), without looking at its type. */
+	function secretHints(el, labelText, loose) {
+		var nameId = spaced([el.name, el.id].join(' '));
+		var soft = spaced([el.getAttribute('aria-label'), el.getAttribute('placeholder'), el.getAttribute('aria-placeholder')].join(' '));
+		var extra = '';
+
+		if (loose) {
+			extra = String(el.getAttribute('title') || '');
+
+			try {
+				for (var i = 0; el.attributes && i < el.attributes.length && i < 40; i++) if (/^data-/.test(el.attributes[i].name)) extra += ' ' + el.attributes[i].value + ' ' + el.attributes[i].name.replace(/^data-/, '');
+			} catch (e) {
+				/* no attribute list */
+			}
+		}
+
+		var all = [nameId, soft, spaced(labelText), spaced(extra)].join(' ');
+		var collapsed = all.replace(/[\s_-]+/g, '');
+
+		if (SECRET_WORDS.test(all) || SECRET_WORDS.test(collapsed) || SECRET_COMPOUND.test(all) || SECRET_COMPOUND.test(collapsed)) return true;
+		if (SECRET_OTP.test(all) || SECRET_CARD.test(all)) return true;
+
+		// the whole words secret, token and pin in ANY hint (a label "PIN", an aria-label "Token", a placeholder "Paste your token", "Answer to your secret question");
+		// not "token count/limit/usage/budget", and not `pin` in a postal-code field ("PIN code" in India)
+		var plain = all.replace(/token[-_ ]?(count|limit|usage|budget)s?/gi, ' ');
+
+		if (SECRET_BARE.test(plain)) return true;
+
+		if (SECRET_PIN.test(plain)) return !(/postal-code/.test(String(el.getAttribute('autocomplete') || '').toLowerCase()) || /zip|postal|post[-_ ]?code/i.test(all));
+
+		// `pass` as a whole word only in a name, id, aria-label, placeholder or data- hint (not free label text), and not as "boarding pass", "bus pass", "pass number"
+		var loud = [nameId, soft, spaced(extra)].join(' ').replace(/(boarding|bus|season|day|gate|free|press|guest|parking)[-_ ]?pass|pass[-_ ]?(number|no|id|type|through|code word)/gi, ' ');
+
+		return SECRET_PASS.test(loud);
+	}
+
+	function isSecretField(el) {
+		var tag = el.tagName;
+
+		if (tag !== 'TEXTAREA' && tag !== 'INPUT') return false;
+
 		var type = String(el.type || el.getAttribute('type') || '').toLowerCase();
 
+		if (tag === 'INPUT' && !TEXT_LIKE[type]) return false;
 		if (type === 'password') return true;
 
 		var auto = String(el.getAttribute('autocomplete') || '').toLowerCase();
@@ -144,42 +210,105 @@ function (action, arg) {
 			/* no labels */
 		}
 
-		var hints = [el.name, el.id, el.getAttribute('aria-label'), el.getAttribute('placeholder'), labelText].join(' ');
-
-		if (/passw(or)?d|passcode|pwd|cvv|cvc/i.test(hints)) return true;
-
-		// a bare "pass" as a whole word of the name or id (user-pass, pass_confirm), never inside another word (passenger, compass)
-		return /(^|[-_])pass($|[-_])/i.test(String(el.name || '')) || /(^|[-_])pass($|[-_])/i.test(String(el.id || ''));
+		return secretHints(el, labelText, false);
 	}
 
-	function hasPasswordIn(root, depth) {
-		if (depth > 6) return false;
+	/**
+	 * Text a page makes look like a secret without a field: anything drawn as dots with -webkit-text-security, or a contenteditable box that ALSO says it is for a secret (an aria-label,
+	 * placeholder, title, name, id or data- attribute on it or on its editing host that matches the secret rule). A plain editor (a mail composer, a notes page, a comment box) is
+	 * ordinary text and is read. Its words are never read when it is secret.
+	 */
+	function fakeSecret(el) {
+		if (!el || el.nodeType !== 1) return false;
 
-		var boxes = root.querySelectorAll('input');
+		try {
+			var ts = getComputedStyle(el).webkitTextSecurity;
 
-		for (var i = 0; i < boxes.length; i++) if (looksLikePassword(boxes[i]) && visible(boxes[i])) return true;
+			if (typeof ts === 'string' && ts !== '' && ts !== 'none') return true;
 
-		var every = root.querySelectorAll('*');
+			if (el.isContentEditable !== true) return false;
 
-		for (var j = 0; j < every.length && j < 20000; j++) if (every[j].shadowRoot && hasPasswordIn(every[j].shadowRoot, depth + 1)) return true;
+			var host = (el.closest && el.closest('[contenteditable]:not([contenteditable=false])')) || el;
 
-		var frames = root.querySelectorAll('iframe,frame');
+			return secretHints(host, '', true);
+		} catch (e) {
+			return false;
+		}
+	}
 
-		for (var k = 0; k < frames.length; k++) {
-			try {
-				var inner = frames[k].contentDocument;
+	/** The words of an element without any field's or fake secret's text in it (innerText would carry a contenteditable box's words). */
+	function safeText(el) {
+		var kids = typeof el.querySelectorAll === 'function' ? el.querySelectorAll('*') : [];
+		var risky = fakeSecret(el);
 
-				if (inner && hasPasswordIn(inner, depth + 1)) return true;
-			} catch (e) {
-				/* another origin: cannot be looked into */
-			}
+		for (var i = 0; i < kids.length && i < 400 && !risky; i++) if (fakeSecret(kids[i]) || /^(TEXTAREA|INPUT|SELECT)$/.test(kids[i].tagName)) risky = true;
+
+		if (!risky) return String(el.innerText || '');
+
+		var out = '';
+		var all = [el].concat(Array.prototype.slice.call(kids, 0, 400));
+
+		for (var j = 0; j < all.length; j++) if (!fakeSecret(all[j]) && !/^(TEXTAREA|INPUT|SELECT)$/.test(all[j].tagName) && !(all[j].closest && all[j].closest('textarea,input,select'))) out += ' ' + ownText(all[j]);
+
+		return out;
+	}
+
+	function isField(el) {
+		return Boolean(el && el.tagName && /^(INPUT|TEXTAREA)$/.test(el.tagName));
+	}
+
+	/** The element that has the keyboard, looking into open shadow roots and same-origin frames (a field inside them is the focus, not its host). */
+	function focused() {
+		var doc = document;
+		var el = doc.activeElement;
+
+		for (var depth = 0; el && depth < 8; depth++) {
+			if (el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+			else if (/^(IFRAME|FRAME)$/.test(el.tagName || '')) {
+				try {
+					var inner = el.contentDocument && el.contentDocument.activeElement;
+
+					if (!inner) break;
+					el = inner;
+				} catch (e) {
+					break; // another origin: its words are not ours to read
+				}
+			} else break;
 		}
 
-		return false;
+		return el;
 	}
 
-	function hasPassword() {
-		return hasPasswordIn(document, 0);
+	/** What the person has selected, clipped: PASSWORD_PLACEHOLDER (when anything is selected) when the keyboard is in a password field, never the field's value. */
+	function selectedWords(max) {
+		var held = focused();
+		var sel = String(window.getSelection ? window.getSelection().toString() : '');
+		var anchor = null;
+
+		try {
+			var an = window.getSelection().anchorNode;
+
+			anchor = an && (an.nodeType === 1 ? an : an.parentElement);
+		} catch (e) {
+			/* no selection object */
+		}
+
+		// a contenteditable box or text drawn as dots is a password box in disguise: its words are never read
+		if (fakeSecret(held) || fakeSecret(anchor)) return sel.trim() ? PASSWORD_PLACEHOLDER : '';
+
+		if (isField(held) && isSecretField(held)) {
+			var inField = false;
+
+			try {
+				inField = held.selectionStart !== held.selectionEnd;
+			} catch (e) {
+				/* a type that has no selection */
+			}
+
+			return inField || sel.trim() ? PASSWORD_PLACEHOLDER : '';
+		}
+
+		return sel;
 	}
 
 	function ownText(el) {
@@ -193,7 +322,6 @@ function (action, arg) {
 
 	if (action === 'probe') {
 		return JSON.stringify({
-			password: hasPassword(),
 			width: window.innerWidth,
 			height: window.innerHeight,
 			pageWidth: document.documentElement.scrollWidth,
@@ -205,14 +333,12 @@ function (action, arg) {
 	}
 
 	if (action === 'selection') {
-		if (hasPassword()) return JSON.stringify({ password: true, text: '' });
+		var chosen = selectedWords(4000);
 
-		return JSON.stringify({ password: false, text: cut(String(window.getSelection ? window.getSelection().toString() : ''), 4000) });
+		return JSON.stringify({ masked: chosen === PASSWORD_PLACEHOLDER, text: cut(chosen, 4000) });
 	}
 
 	if (action === 'context') {
-		if (hasPassword()) return JSON.stringify({ password: true, title: '', url: '', selection: '', marks: [] });
-
 		var MAX_WORDS = Math.max(1, Math.min(4000, Number(arg && arg.max) || 600));
 		var wanted = arg && Array.isArray(arg.marks) ? arg.marks : [];
 		var pageMode = arg && arg.origin === 'page';
@@ -222,6 +348,7 @@ function (action, arg) {
 		function meaningful(el) {
 			for (var up = 0; el && up < 4; up++, el = el.parentElement) {
 				if (el === document.body || el === document.documentElement) return null;
+				if (fakeSecret(el) || /^(TEXTAREA|INPUT|SELECT|OPTION)$/.test(el.tagName)) return null;
 				var r = el.getBoundingClientRect();
 				if (r.width * r.height > window.innerWidth * window.innerHeight * 0.6) return null;
 				if (ownText(el) || (!el.children || el.children.length === 0) && String(el.innerText || '').trim()) return el;
@@ -256,6 +383,8 @@ function (action, arg) {
 			var dx = pageMode ? window.scrollX : 0;
 
 			for (var i = 0; i < nodes.length; i++) {
+				if (/^(TEXTAREA|INPUT|SELECT|OPTION)$/.test(nodes[i].tagName) || fakeSecret(nodes[i]) || (nodes[i].closest && nodes[i].closest('textarea,input,select'))) continue; // never a field's text, never a fake secret's
+
 				var text = ownText(nodes[i]);
 
 				if (!text || !visible(nodes[i])) continue;
@@ -282,14 +411,18 @@ function (action, arg) {
 					var py = Number(m.y) || 0;
 
 					var hit = pageMode ? elementAtPagePoint(px, py) : document.elementFromPoint(px, py);
-					var found1 = meaningful(hit);
+					var secret = isField(hit) && isSecretField(hit);
+					var found1 = secret ? null : meaningful(hit);
 
-					if (found1) {
+					if (secret) {
+						entry.tag = hit.tagName.toLowerCase();
+						entry.text = PASSWORD_PLACEHOLDER;
+					} else if (found1) {
 						var link = found1.closest('a[href]');
 
 						entry.tag = found1.tagName.toLowerCase();
 						entry.href = link ? clip(link.href, 200) : '';
-						entry.text = clip(found1.innerText, MAX_WORDS);
+						entry.text = clip(safeText(found1), MAX_WORDS);
 					}
 				}
 				results.push(entry);
@@ -299,10 +432,9 @@ function (action, arg) {
 		}
 
 		return JSON.stringify({
-			password: false,
 			title: clip(document.title, 200),
 			url: location.href,
-			selection: clip(window.getSelection ? window.getSelection().toString() : '', MAX_WORDS),
+			selection: clip(selectedWords(MAX_WORDS), MAX_WORDS),
 			marks: results
 		});
 	}
@@ -408,7 +540,7 @@ function (action, arg) {
 
 		return JSON.stringify(true);
 	}
-	if (action === 'value') return JSON.stringify(el.value !== undefined ? el.value : el.innerText);
+	if (action === 'value') return JSON.stringify(isField(el) && isSecretField(el) ? PASSWORD_PLACEHOLDER : el.value !== undefined ? el.value : el.innerText);
 
 	return JSON.stringify(null);
 }

@@ -72,7 +72,14 @@ const SPA = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>S
 <script>window.rerender = () => { document.getElementById('app').innerHTML = '<p id="one">Different words entirely.</p>'; }; window.removeIt = () => { document.getElementById('app').innerHTML = ''; };</script></body></html>`;
 const BIG = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Big</title></head><body>${INSTRUMENT}<h1>Big page</h1><p id="target">The target paragraph.</p><div id="root"></div>
 <script>const r = document.getElementById('root'); const f = document.createDocumentFragment(); for (let i = 0; i < 40000; i++) { const d = document.createElement('div'); d.innerHTML = '<span><i></i><b></b></span><em>x</em>'; f.append(d); } r.append(f); window.__nodes = document.getElementsByTagName('*').length;</script></body></html>`;
-const PAGES = { '/main.html': MAIN, '/css.html': HOSTILE_CSS, '/remover.html': REMOVER, '/frames.html': FRAMES, '/pw.html': PW, '/later.html': LATER, '/spa.html': SPA, '/big.html': BIG };
+const BUBBLES = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Bubbles</title></head><body style="margin:0;padding:12px 16px;font:16px/24px sans-serif">${INSTRUMENT}
+<h1 id="bh" style="margin:8px 0">What brings you here?</h1>
+<div id="brow" style="display:flex;justify-content:space-between;gap:12px;margin:24px 0"><span>Start</span><a id="blink" href="https://example.test/ghana">Ghana &amp; West Africa</a><span>Your properties. Your control.</span></div>
+<p id="bp" style="margin:24px 0">A longer paragraph that wraps over several lines because the live panel is narrow, with plenty of words in it to make three lines or more.</p>
+<div id="scroller" style="height:120px;overflow:auto;border:1px solid #ccc"><div style="height:60px"></div><p id="sp" style="margin:0">A paragraph inside a scrolled container.</p><div style="height:400px"></div></div>
+<div id="ttl" style="font:600 20px/28px sans-serif;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin:16px 0">Cut by its own box a little</div>
+<div id="low" style="position:fixed;left:16px;bottom:112px;width:max-content"><p class="lw" style="margin:0">Same row</p><p class="lw" style="margin:0">Same row</p><p class="lw" style="margin:0">Same row</p><p class="lw" style="margin:0">Same row</p></div></body></html>`;
+const PAGES = { '/bubbles.html': BUBBLES, '/main.html': MAIN, '/css.html': HOSTILE_CSS, '/remover.html': REMOVER, '/frames.html': FRAMES, '/pw.html': PW, '/later.html': LATER, '/spa.html': SPA, '/big.html': BIG };
 
 const server = http.createServer((req, res) => {
 	const html = PAGES[req.url.split('?')[0]];
@@ -266,7 +273,7 @@ try {
 		check(`${width}: the typed comment is on the card and the page saw no key while it was typed (${JSON.stringify(await pageEval('window.__keys'))})`, (await page.getByTestId('ask-card-commented').count()) === 1 && (await pageEval('window.__keys.length')) === 0);
 		await sleep(400);
 		m = await marks();
-		check(`${width}: the pick is now card 1: a numbered bubble at the page's right edge`, m.boxes.length === 1 && m.bubbles.join() === '1');
+		check(`${width}: the pick is now card 1: a numbered bubble beside it`, m.boxes.length === 1 && m.bubbles.join() === '1');
 		check(`${width}: the card's title and address are the TAB's`, (await page.getByTestId('ask-card-label').first().innerText()) === 'Quarterly report');
 
 		// ---- 5. Shift-click adds another block to the same pick; one card with both, each on its own line
@@ -344,6 +351,80 @@ try {
 		check(`${width}: Escape on the page leaves pick mode: the layer is removed, the toolbar closes and the arrow button is back`, (await hostCount()) === 0 && !(await toolbarUp(page)) && (await panel.getByTestId('ask-browser').getAttribute('aria-pressed')) === 'false', `host ${await hostCount()}`);
 		check(`${width}: the page itself was untouched: same page (not reloaded), the field value is still its own`, (await pageEval('document.getElementById("name").value')) === 'SECRET-FIELD-VALUE' && (await pageEval('window.__btn || 0')) === 0);
 		check(`${width}: no horizontal overflow (${await overflow()}px)`, (await overflow()) <= 0);
+
+		// ---- 10b. each pick's round bubble (and its number once it is a card) hugs ITS OWN element: a wide heading, a small link in a wide row, a wrapped paragraph, a paragraph in a scrolled box
+		// (owner, 2026-12-16: the bubble sat at the window's right edge, on the same row but far from the element)
+		await goTo('/bubbles.html');
+		await openAsk('pick');
+		await waitPicking(true);
+		const tightOf = (sel) => pageEval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); const rg = document.createRange(); rg.selectNodeContents(e); const r = rg.getBoundingClientRect(); const f = rg.getClientRects()[0]; return { l: r.left, r: r.right, t: r.top, b: r.bottom, ft: f.top, fb: f.bottom }; })()`);
+		const bubbleRects = () => layerEval(`JSON.stringify([...globalThis.__marginPick.root.querySelectorAll('.b')].map((b) => { const r = b.getBoundingClientRect(); return { n: b.textContent, cx: r.left + r.width / 2, cy: r.top + r.height / 2, l: r.left, r: r.right, w: r.width }; }))`).then(JSON.parse);
+		/** distance from a point to a box (0 inside it) */
+		const away = (p, r) => Math.hypot(Math.max(r.l - p.cx, 0, p.cx - r.r), Math.max(r.t - p.cy, 0, p.cy - r.b));
+		const vw = await pageEval('innerWidth');
+		const picks = [['#bh', 'a wide heading'], ['#blink', 'a small link in a wide row'], ['#bp', 'a wrapped paragraph']];
+
+		for (const [i, [sel, what]] of picks.entries()) {
+			await pageEval('window.scrollTo(0, 0); 1');
+			await clickOn(sel);
+			await waitMode('pending');
+			await sleep(300);
+			const pending = (await bubbleRects()).at(-1);
+			const tight = await tightOf(sel);
+
+			check(`${width}: the bubble of a pending pick on ${what} hugs the element (${Math.round(away(pending, tight))} px from its words, inside the window at ${Math.round(pending.cx)}/${vw})`, away(pending, tight) <= 24 && pending.l >= 0 && pending.r <= vw, JSON.stringify({ pending, tight }));
+			await fillComment(`c${i + 1}`);
+			await commentEnter();
+			await noComment();
+			await sleep(300);
+		}
+
+		const done = await bubbleRects();
+
+		check(`${width}: three picks, three numbered bubbles, each beside its own element (not at the right edge): ${done.map((b) => `${b.n}@${Math.round(b.cx)}`).join(' ')}`, done.length === 3);
+
+		for (const [i, [sel, what]] of picks.entries()) {
+			const b = done[i]; // the layer lists the picks in the order they were made (the numbers are the chat's cards, which count on from earlier picks)
+			const tight = await tightOf(sel);
+
+			check(`${width}: after the comment, the number (${done[i]?.n}) sits beside ${what}: ${Math.round(away(b, tight))} px from its words, and not over them`, Boolean(b) && away(b, tight) <= 24 && away(b, tight) > 8 && b.l >= 0 && b.r <= vw, JSON.stringify({ b, tight }));
+		}
+
+		check(`${width}: the small link's number is not at the far right of the row: it is ${Math.round(done[1].cx - (await tightOf('#blink')).r)} px from the link's right end`, done[1].cx < (await tightOf('#blink')).r + 40);
+		// scroll the page: the bubbles follow their elements; a resize does too (the layer redraws on both)
+		await pageEval('window.scrollTo(0, 30); 1');
+		await sleep(400);
+		const afterScroll = await bubbleRects();
+		const linkAfter = await tightOf('#blink');
+		const sb = afterScroll[1];
+
+		check(`${width}: after a scroll the link's number moved with it (${Math.round(sb?.cy ?? -1)} vs link ${Math.round((linkAfter.ft + linkAfter.fb) / 2)})`, Boolean(sb) && away(sb, linkAfter) <= 24);
+		await pageEval('window.scrollTo(0, 0); 1');
+
+		// ---- 10c. words cut off by their box, a pick scrolled out of an inner scroller, and four bubbles stacked near the bottom: each stays beside what can be SEEN, inside the window
+		const commitPick = async (sel, text) => { await pageEval('window.scrollTo(0, 0); 1'); await clickOn(sel); await waitMode('pending'); await sleep(250); const pending = (await bubbleRects()).at(-1); await fillComment(text); await commentEnter(); await noComment(); await sleep(250); return pending; };
+		await pageEval('(() => { const e = document.getElementById("ttl"); const rg = document.createRange(); rg.selectNodeContents(e); e.style.width = Math.floor(rg.getBoundingClientRect().width * 0.94) + "px"; return 1; })()'); // 6% of the words are cut (more than 10% and the engine will not read it at all: only what is on screen can be picked)
+		const ttlBox = await pageEval('(() => { const r = document.getElementById("ttl").getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; })()');
+		const ttlBubble = await commitPick('#ttl', 'cut');
+
+		check(`${width}: a one-line title cut by its box: its bubble starts right after the part you can see (${Math.round(ttlBubble.l)}, the cut is at ${Math.round(ttlBox.r)}), not after the end of the hidden text`, ttlBubble.l >= ttlBox.r && ttlBubble.l <= ttlBox.r + 8, JSON.stringify({ ttlBubble, ttlBox }));
+		await commitPick('#sp', 'inner');
+		const withInner = (await bubbleRects()).length;
+
+		await pageEval('document.getElementById("scroller").scrollTop = 300; 1');
+		await sleep(500);
+		const withoutInner = (await bubbleRects()).length;
+
+		check(`${width}: a pick scrolled out of an inner scroller loses its bubble (${withInner} -> ${withoutInner}), and gets it back when scrolled in`, withoutInner === withInner - 1 && (await (async () => { await pageEval('document.getElementById("scroller").scrollTop = 0; 1'); await sleep(500); return (await bubbleRects()).length === withInner; })()));
+
+		for (const n of [1, 2, 3, 4]) await commitPick(`#low p:nth-child(${n})`, `row${n}`);
+		const vh = await pageEval('innerHeight');
+		const stacked = (await bubbleRects()).filter((b) => b.cy > vh - 280 && b.cx < 150);
+		const apart = stacked.every((a, i) => stacked.every((b, j) => i === j || Math.abs(a.cy - b.cy) >= 28 || Math.abs(a.cx - b.cx) >= 28));
+
+		check(`${width}: four picks on four rows low in the window (above the toolbar) get four bubbles inside the window that do not sit on each other (${stacked.map((b) => `${Math.round(b.cx)}/${Math.round(b.cy)}`).join(' ')} of ${vh})`, stacked.length === 4 && stacked.every((b) => b.cy >= 14 && b.cy <= vh - 14) && apart, JSON.stringify(stacked));
+		await stopPicking();
+		await goTo('/main.html');
 
 		if (touch) {
 			await openAsk('pick');
@@ -461,20 +542,31 @@ try {
 		check('1440: asked directly, the whole page is checked down to its footer (the page capture), none of it partial, no hidden words', direct.ok === true && !direct.partial && direct.text.includes('Page footer far down') && !direct.text.includes('HIDDEN-SR-WORDS') && !direct.text.includes('SECRET-FIELD-VALUE'), direct.text.slice(-80));
 		await page.screenshot({ path: path.join(SHOTS, 'ask-pick-1440-cards.png') });
 
-		// ---- 14. a password page: no layer at all, one calm line; and a password box that appears mid-pick ends the mode
+		// ---- 14. a page with a password box is picked like any other (owner decision, 2026-12-16); the typed password is never in a pick, and a box that appears mid-pick changes nothing
 		await goTo('/pw.html');
-		await panel.getByTestId('ask-browser').click(); // refused: no toolbar stays open, only the lock line
-		await panel.getByTestId('ask-password-notice').waitFor({ timeout: 8000 });
-		check('1440: a password page gets no layer and the lock line (the row says why)', (await hostCount()) === 0 && !(await toolbarUp(page)));
+		await openAsk('pick');
+		await waitPicking(true);
+		check('1440: a password page gets the layer and the toolbar, and pick mode is on', (await hostCount()) === 1 && (await toolbarUp(page)) && Boolean((await pickState(page)).picking));
+		await pageEval('(() => { const i = document.querySelector("input"); i.value = "hunter2-SECRET-VALUE"; return 1; })()');
+		const pwCards = await cards().count();
+		await clickOn('#one');
+		await waitMode('pending');
+		await commentEnter();
+		await waitCards(pwCards + 1);
+		const pwText = await page.getByTestId('ask-card').evaluateAll((els) => els.map((e) => e.textContent).join('\n'));
+		check('1440: the picked paragraph of a password page is a card, and the typed password is nowhere in the cards', /Welcome back/.test(pwText) && !pwText.includes('hunter2'));
+		await stopPicking();
 		await goTo('/later.html');
 		await openAsk('pick');
 		await waitPicking(true);
 		await pageEval('window.addLogin(); 1');
 		const nowCards = await cards().count();
 		await clickOn('#one');
-		await panel.getByTestId('ask-password-notice').waitFor({ timeout: 8000 });
-		await waitPicking(false);
-		check('1440: a password box that appeared mid-pick: the pick is refused, no card, the layer is removed, the lock line shows', (await cards().count()) === nowCards && (await hostCount()) === 0);
+		await waitMode('pending');
+		await commentEnter();
+		await waitCards(nowCards + 1);
+		check('1440: a password box that appeared mid-pick changes nothing: the pick still makes a card and pick mode stays on', (await cards().count()) === nowCards + 1 && (await hostCount()) === 1 && Boolean((await pickState(page)).picking));
+		await stopPicking();
 
 		// ---- 15. a page that removes the layer: it comes back, and after 3 removals in 10 s pick mode ends with a sentence
 		await goTo('/remover.html');

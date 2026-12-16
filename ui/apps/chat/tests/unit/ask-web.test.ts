@@ -19,7 +19,7 @@ describe('the words the desktop app sends are checked again', () => {
 	});
 
 	it('a refusal keeps only its reason, and an unknown one is "failed"', () => {
-		expect(readWebWords({ ok: false, reason: 'password' })).toEqual({ ok: false, reason: 'password' });
+		expect(readWebWords({ ok: false, reason: 'password' })).toEqual({ ok: false, reason: 'failed' }); // an older desktop app's word: unknown now
 		expect(readWebWords({ ok: false, reason: 'empty' })).toEqual({ ok: false, reason: 'empty' });
 		expect(readWebWords({ ok: false, reason: 'drop table' })).toEqual({ ok: false, reason: 'failed' });
 		expect(readWebWords({})).toEqual({ ok: false, reason: 'failed' });
@@ -33,17 +33,15 @@ describe('the words the desktop app sends are checked again', () => {
 		}
 	});
 
-	it('a message that carries a password reason carries no words even if it also holds some', () => {
-		const out = readWebWords({ ...good, ok: false, reason: 'password' });
+	it('a refusal carries no words even if the message also holds some', () => {
+		const out = readWebWords({ ...good, ok: false, reason: 'empty' });
 
-		expect(out).toEqual({ ok: false, reason: 'password' });
+		expect(out).toEqual({ ok: false, reason: 'empty' });
 		expect(JSON.stringify(out)).not.toContain('Total');
 	});
 
 	it('every refusal has one plain line', () => {
-		for (const reason of ['password', 'empty', 'address', 'failed'] as const) expect(WEB_REFUSAL_TEXT[reason].length).toBeGreaterThan(10);
-
-		expect(WEB_REFUSAL_TEXT.password).toMatch(/password/i);
+		for (const reason of ['empty', 'address', 'failed'] as const) expect(WEB_REFUSAL_TEXT[reason].length).toBeGreaterThan(10);
 	});
 });
 
@@ -78,11 +76,10 @@ describe('the words under an area, asked of the page in CSS pixels', () => {
 		expect(boxWordsRequest(box, { ...size, mode: 'viewport' }, 7).origin).toBe('viewport');
 	});
 
-	it('the words come back as text, flagged cut at the cap; a password page or a bad answer gives no words and a reason', () => {
+	it('the words come back as text, flagged cut at the cap; a bad answer gives no words and a reason', () => {
 		expect(readBoxWords({ marks: [{ id: 'ask', text: 'Total 1,240.00' }], ok: true })).toEqual({ cut: false, ok: true, text: 'Total 1,240.00' });
 		expect(readBoxWords({ marks: [{ id: 'ask', text: 'x'.repeat(4000) }], ok: true })).toMatchObject({ cut: true, ok: true });
 		expect(readBoxWords({ marks: [], ok: true })).toEqual({ cut: false, ok: true, text: '' });
-		expect(readBoxWords({ ok: true, password: true, marks: [{ id: 'ask', text: 'secret' }] })).toEqual({ ok: false, reason: 'password' });
 		expect(readBoxWords({ ok: false, error: 'boom' })).toEqual({ ok: false, reason: 'failed' });
 		expect(readBoxWords({ marks: [{ id: 'other', text: 'nope' }], ok: true })).toEqual({ cut: false, ok: true, text: '' });
 	});

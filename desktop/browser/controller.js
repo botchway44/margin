@@ -523,8 +523,8 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		// the system's own right-click menu, with the page's own actions in it
 		wc.on('context-menu', async (_event, params) => {
 			if ((quietMenu.get(wc) ?? 0) > Date.now()) return; // the model's own right-click: the page's own menu runs, the system's does not pop up over the person's screen
-			const clear = params.selectionText && !hidden ? await ask.clearToRead(wc) : false; // ONE password probe for the Ask and the Pin items
-			const asked = clear ? await ask.menuWords(wc, params, clear) : null; // the browser's own copy of the selection, never on a password page
+			const picked = params.selectionText && !hidden ? await ask.readSelection(wc, params) : null; // ONE read for the Ask and the Pin items (a selection in a password field is replaced)
+			const asked = picked ? ask.menuWords(wc, params, picked) : null;
 
 			if (wc.isDestroyed()) return;
 			const menu = new Menu();
@@ -544,7 +544,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			// "Pin selected words" (docs/plans/pins.md, pin from the Browser): only the words the person selected, with the page's address and title. It is a
 			// press by the person, never made by the page or the model, and a hidden tab (a scheduled job's) has no menu.
 			if (params.selectionText && !hidden) {
-				const words = await ask.pinWords(wc, params, clear); // the same password probe as the Ask items
+				const words = ask.pinWords(wc, picked);
 
 				if (words) add({ label: 'Pin Selected Words', click: () => onPinWords(words) });
 			}
@@ -727,9 +727,6 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (!who) return { ok: false, error: 'Margin can only ask about a web page it opened, not this address.' };
 		const was = ask.mark(wc);
 		const probe = await askScript(wc, 'probe');
-
-		// a page with a password box: no picture and no words leave it
-		if (probe.password) return { ok: false, password: true };
 		const clip = args.fullPage === true ? wholePageClip(probe) : null;
 
 		if ((args.fullPage === true && !clip) || !(Number.isFinite(probe.width) && probe.width > 0)) return { ok: false, error: 'This page did not give a usable size, so nothing was captured.' };
@@ -743,9 +740,8 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 			shot = { png: image.toPNG().toString('base64'), width, height, cut: false };
 			mode = 'viewport';
 		}
-		const here = await askScript(wc, 'context', { origin: 'viewport', marks: [] }); // asked after the picture: a password box that appeared meanwhile still wins
+		const here = await askScript(wc, 'context', { origin: 'viewport', marks: [] }); // asked after the picture: the selection the picture shows
 
-		if (here.password) return { ok: false, password: true };
 		if (ask.changed(wc, was)) return MOVED; // it moved while the picture was taken: the picture and the tab's address would be of different pages
 		const { width: cssWidth, height: cssHeight } = pictureCssSize({ mode, probe, shot }); // from the picture itself: a window taller than the screen shows less than innerHeight
 

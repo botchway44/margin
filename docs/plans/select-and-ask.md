@@ -4,6 +4,8 @@ Maintainer, 2026-12-13, with a screenshot of another app (a Word document shown 
 
 This plan replaces [annotate](annotate.md) (C-128, C-147, C-199; "Mark up"). The last slice removes Mark up. Open issue C-206 ("Annotate slice 5", the window capture) is closed as replaced by this plan when S1 merges. Risk: **HIGH** overall. It changes what goes into the model's prompt (the boundary between the person's words and words from strangers), it adds desktop IPC that reads a live web page, and it renders Word files inside the app. S1, S4, S5 and S6 need an Opus review before they merge.
 
+**Owner decision, 2026-12-16 (supersedes every password refusal below):** "i didnt ask for it to restrict any page right? please lets remove that restriction and allow it on all pages because when i want to use it to debug my login pages". A page with a password box now works like any other: no refusal at entry, at a pick, at a card, on a picture or on the words. The one rule that stays is that **the value of a password field is never read**: a selection with the keyboard in one, a point on one and the browser's copy of such a selection are replaced by the fixed line `[password field, value not read]`; a pick never reads any field's value. What is and is not read is in [SECURITY.md](../SECURITY.md#the-password-rule) ("The password rule") and [ASK.md](../ASK.md). The sentences below that say a password page "gives nothing", the per-frame probe and the lock line are the history, not the rule.
+
 Paths: `UI/` = `ui/apps/chat/src/lib/`.
 
 ## 0. What "done" looks like to someone who is not technical

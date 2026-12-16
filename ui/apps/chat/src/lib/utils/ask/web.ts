@@ -9,7 +9,7 @@ import { LABELS } from '#lib/utils/ask/place.ts';
 import type { BrowserSize } from '#lib/utils/annotate/browser-surface.ts';
 import { cpLength, cpSlice, sanitizePinText } from '#lib/utils/pins-block.ts';
 
-export type WebRefusal = 'password' | 'empty' | 'address' | 'failed' | 'changed';
+export type WebRefusal = 'empty' | 'address' | 'failed' | 'changed';
 
 export interface WebWords {
 	text: string;
@@ -24,11 +24,10 @@ export const WEB_REFUSAL_TEXT: Record<WebRefusal, string> = {
 	address: 'Margin can only ask about a web page it opened, not this address.',
 	empty: 'Select some words on the page first.',
 	changed: 'The page changed after the picture was taken, so nothing was taken from it. Ask again.',
-	failed: 'The page did not answer. Try again.',
-	password: 'This page has a password box, so nothing was taken from it.'
+	failed: 'The page did not answer. Try again.'
 };
 
-const REASONS: readonly string[] = ['password', 'empty', 'address', 'failed', 'changed'];
+const REASONS: readonly string[] = ['empty', 'address', 'failed', 'changed'];
 const MAX_URL = 2000;
 const WEB_ADDRESS = /^https?:\/\/[^\s\u0000-\u001f]+$/;
 
@@ -93,12 +92,10 @@ export function boxWordsRequest(box: AskBox, size: BrowserSize, tab: number): Bo
 	};
 }
 
-export type BoxWords = { ok: true; text: string; cut: boolean } | { ok: false; reason: 'password' | 'changed' | 'failed' };
+export type BoxWords = { ok: true; text: string; cut: boolean } | { ok: false; reason: 'changed' | 'failed' };
 
-/** The page's answer to a box: its words (cut at the cap), or why there are none. A page with a password box, now or since the picture, gives nothing. */
+/** The page's answer to a box: its words (cut at the cap), or why there are none. A password field's value is never in them (the desktop app says a placeholder instead). */
 export function readBoxWords(reply: Record<string, unknown>): BoxWords {
-	if (reply.password === true) return { ok: false, reason: 'password' };
-
 	if (reply.reason === 'changed') return { ok: false, reason: 'changed' };
 
 	if (reply.ok !== true) return { ok: false, reason: 'failed' };
