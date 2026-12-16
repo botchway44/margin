@@ -14,7 +14,6 @@ import pytest
 from test_workspace_routes import UI, A, App
 
 from chatstore.bridge import SignedInBrowser
-from chatstore.db import Store
 from chatstore.server import make_server
 
 PAIR = "p" * 24
