@@ -1,6 +1,7 @@
 """Artifacts: the files the assistant made for you, as a shelf on Home.
 
-They live in the sandbox's work folder (~/.margin/sandbox/work, which the sandbox sees as /work), because
+This module is the whole-sandbox view (the Files view's "All files" switch) and the fence both views share; one chat's own files, and its
+project's, are chat_artifacts.py, which calls `listing` and `open_file` here on the chat's folder. Sandbox files live in the sandbox's work folder (~/.margin/sandbox/work, which the sandbox sees as /work), because
 that is the only place the assistant can write. This module only READS that folder:
 
 - `listing(root)` gives the newest files first (hidden folders such as .runs are skipped), each with its kind

@@ -12,7 +12,7 @@
 import './helpers/sandbox-flag.mjs';
 import './helpers/fake-model-flag.mjs';
 import { electron } from './helpers/launch.mjs';
-import { openView } from './helpers/panel.mjs';
+import { openAllFiles } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack.mjs';
 import { setViewport } from './helpers/window.mjs';
 import crypto from 'node:crypto';
@@ -107,7 +107,7 @@ try {
 	const allBig = (root, wide = false) => root.locator('button').evaluateAll((bs, skipPill) => bs.filter((b) => b.getBoundingClientRect().width > 0 && !(skipPill && b.closest('[data-testid="ask-pill"]'))).every((b) => b.getBoundingClientRect().height >= 43.5), wide);
 
 	async function openFile(name) {
-		await openView(page, 'files');
+		await openAllFiles(page);
 		const back = page.getByTestId('artifact-viewer').getByRole('button', { name: 'Back to the files' });
 		if (await back.count()) await back.click();
 		await page.getByTestId('side-file').filter({ hasText: name }).first().click();
