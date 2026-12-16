@@ -674,6 +674,11 @@ function (action, arg) {
 		var first = null;
 		var clips = new Map(); // parent element -> the boxes that clip what is in it
 
+		/** a transform, perspective, filter or paint containment makes an element the containing block of its fixed and absolute descendants */
+		function makesBlock(cs) {
+			return (cs.transform && cs.transform !== 'none') || (cs.perspective && cs.perspective !== 'none') || (cs.filter && cs.filter !== 'none') || /transform|perspective|filter/.test(cs.willChange || '') || /paint|layout|strict|content/.test(cs.contain || '');
+		}
+
 		function clipsOf(el) {
 			if (clips.has(el)) return clips.get(el);
 			var list = [];
@@ -691,11 +696,19 @@ function (action, arg) {
 					list.push({ b: ar.bottom, cx: cx, cy: cy, l: ar.left, r: ar.right, t: ar.top });
 				}
 
-				if (cs.position === 'fixed') break;
+				// the containing block of a fixed box is the window, unless an ancestor is transformed (or filtered, or contains paint): then it is that ancestor
+				if (cs.position === 'fixed') {
+					var tf = a.parentElement;
+
+					while (tf && tf !== document.body && tf !== document.documentElement && !makesBlock(getComputedStyle(tf))) tf = tf.parentElement;
+					if (!tf || tf === document.body || tf === document.documentElement) break;
+					a = tf;
+					continue;
+				}
 
 				var up = a.parentElement;
 
-				if (cs.position === 'absolute') while (up && up !== document.body && up !== document.documentElement && getComputedStyle(up).position === 'static') up = up.parentElement;
+				if (cs.position === 'absolute') while (up && up !== document.body && up !== document.documentElement && getComputedStyle(up).position === 'static' && !makesBlock(getComputedStyle(up))) up = up.parentElement;
 
 				a = up;
 			}

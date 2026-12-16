@@ -31,6 +31,7 @@ function (action, arg) {
 	var SECRET_OTP = /(^|[^a-z0-9])otp($|[^a-z0-9])/i;
 	var TEXT_LIKE = { '': 1, text: 1, password: 1, email: 1, tel: 1, search: 1, url: 1, number: 1, hidden: 1 };
 	var SECRET_BARE = /(^|[^a-z0-9])(secret|token)($|[^a-z0-9])/i;
+	var SECRET_CARD = /(^|[^a-z])(card[-_ ]?num(ber)?|cc[-_ ]?num(ber)?|verification[-_ ]?code|social[-_ ]?security|ssn)($|[^a-z])/i;
 	var SECRET_PASS = /(^|[^a-z0-9])pass($|[^a-z0-9])/i;
 	var SECRET_PIN = /(^|[^a-z0-9])pin($|[^a-z0-9])/i;
 	var CLICKABLE =
@@ -169,17 +170,20 @@ function (action, arg) {
 		var collapsed = all.replace(/[\s_-]+/g, '');
 
 		if (SECRET_WORDS.test(all) || SECRET_WORDS.test(collapsed) || SECRET_COMPOUND.test(all) || SECRET_COMPOUND.test(collapsed)) return true;
-		if (SECRET_OTP.test(all)) return true;
-		if (SECRET_BARE.test(nameId)) return true; // name="token", id="secret"
+		if (SECRET_OTP.test(all) || SECRET_CARD.test(all)) return true;
 
-		var loud = [nameId, soft, spaced(extra)].join(' ');
+		// the whole words secret, token and pin in ANY hint (a label "PIN", an aria-label "Token", a placeholder "Paste your token", "Answer to your secret question");
+		// not "token count/limit/usage/budget", and not `pin` in a postal-code field ("PIN code" in India)
+		var plain = all.replace(/token[-_ ]?(count|limit|usage|budget)s?/gi, ' ');
 
-		if (SECRET_PASS.test(loud)) return true;
+		if (SECRET_BARE.test(plain)) return true;
 
-		// a bare `pin` in a name, id, aria-label or placeholder, unless the field is a postal code ("PIN code" in India)
-		if (SECRET_PIN.test(loud)) return !(/postal-code/.test(String(el.getAttribute('autocomplete') || '').toLowerCase()) || /zip|postal|post[-_ ]?code/i.test(all));
+		if (SECRET_PIN.test(plain)) return !(/postal-code/.test(String(el.getAttribute('autocomplete') || '').toLowerCase()) || /zip|postal|post[-_ ]?code/i.test(all));
 
-		return false;
+		// `pass` as a whole word only in a name, id, aria-label, placeholder or data- hint (not free label text), and not as "boarding pass", "bus pass", "pass number"
+		var loud = [nameId, soft, spaced(extra)].join(' ').replace(/(boarding|bus|season|day|gate|free|press|guest|parking)[-_ ]?pass|pass[-_ ]?(number|no|id|type|through|code word)/gi, ' ');
+
+		return SECRET_PASS.test(loud);
 	}
 
 	function isSecretField(el) {

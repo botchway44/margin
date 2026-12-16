@@ -305,12 +305,14 @@ try {
 	// a clip only counts for what is inside it by containing block: a fixed badge in an overflow:hidden parent, and an absolute dropdown out of a clipped menu bar, are seen where they are
 	const placed = await onPage(`<body style="margin:0"><div style="overflow:hidden;width:50px;height:20px"><span id="fx" style="position:fixed;left:200px;top:100px">Fixed badge</span></div>
 		<div style="position:relative;margin-top:40px"><div style="overflow:hidden;height:30px;width:100px"><ul id="dd" style="position:absolute;top:30px;left:0;margin:0;padding:0;list-style:none"><li id="dditem">Dropdown words</li></ul></div></div>
-		<div style="overflow:hidden;height:20px;width:100px"><div style="position:relative"><span id="inside" style="position:absolute;top:60px">Clipped for real</span></div></div></body>`, `
+		<div style="overflow:hidden;height:20px;width:100px"><div style="position:relative"><span id="inside" style="position:absolute;top:60px">Clipped for real</span></div></div>
+		<div style="transform:translate(0,0);overflow:hidden;width:50px;height:20px"><span id="tfx" style="position:fixed;left:200px;top:100px">Fixed in a transformed box</span></div></body>`, `
 		const one = (id) => H.tightBox([document.getElementById(id)]);
-		return { fx: one('fx'), dd: one('dditem'), inside: one('inside') };`);
+		return { fx: one('fx'), dd: one('dditem'), inside: one('inside'), tfx: one('tfx') };`);
 
 	check('tight box: a fixed badge inside an overflow:hidden parent is seen where it is (200, 100), not clipped to its parent', placed.fx !== null && Math.abs(placed.fx.l - 200) <= 1 && Math.abs(placed.fx.t - 100) <= 1, JSON.stringify(placed.fx));
 	check('tight box: an absolute dropdown whose containing block is outside the clipped bar is seen below it', placed.dd !== null && placed.dd.t >= 69, JSON.stringify(placed.dd));
+	check('tight box: a fixed box inside a TRANSFORMED clipping ancestor is clipped by it (the transform is its containing block)', placed.tfx === null, JSON.stringify(placed.tfx));
 	check('tight box: an absolute box positioned INSIDE a clipping parent is still clipped by it (negative control)', placed.inside === null, JSON.stringify(placed.inside));
 
 	// ======== the round bubble sits next to its own pick, never at the window's edge (owner, 2026-12-16) ========

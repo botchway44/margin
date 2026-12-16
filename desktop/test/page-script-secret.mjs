@@ -43,7 +43,19 @@ const SECRETS = {
 	oneTime: '<input id="oneTime" placeholder="one-time code" type="text">',
 	accessToken: '<input id="accessToken" name="access_token" type="text">',
 	bareToken: '<input id="bareToken" name="token" type="text">',
-	secretKey: '<input id="secretKey" aria-label="Secret key" type="text">'
+	secretKey: '<input id="secretKey" aria-label="Secret key" type="text">',
+	// the six that the narrowing once let through: the word is in the label, the aria-label or the placeholder, the name says nothing
+	lblpin: '<label>PIN <input id="lblpin" name="f1" inputmode="numeric"></label>',
+	lbltoken: '<label>Token <input id="lbltoken" name="f2"></label>',
+	arialtoken: '<input id="arialtoken" name="f3" aria-label="Token">',
+	phtoken: '<input id="phtoken" name="f4" placeholder="Paste your token">',
+	lblsecret: '<label>Secret <input id="lblsecret" name="f5"></label>',
+	secretq: '<label>Answer to your secret question <input id="secretq" name="f6"></label>',
+	cardnum: '<input id="cardnum" name="card_number" type="text">',
+	ccnum: '<input id="ccnum" name="ccnum" type="text">',
+	verif: '<input id="verif" name="x7" placeholder="Verification code" autocomplete="off" type="text">',
+	ssn: '<input id="ssn" name="ssn" type="text">',
+	socsec: '<label>Social security number <input id="socsec" name="x8"></label>'
 };
 // fields that must NOT be treated as secret (their value is the person's ordinary data): free label text, a postal PIN code, and non-text inputs
 const ORDINARY = {
@@ -53,6 +65,12 @@ const ORDINARY = {
 	o4: '<label>Token count <input id="o4" name="count" type="text"></label>',
 	o5: '<label>PIN code <input id="o5" name="pincode" autocomplete="postal-code" type="text"></label>',
 	o7: '<input id="o7" name="secretary_name" type="text">',
+	o8: '<input id="o8" name="f9" placeholder="Boarding pass number" type="text">',
+	o9: '<input id="o9" name="f10" aria-label="Boarding pass number" type="text">',
+	o10: '<label>Token limit <input id="o10" name="f11"></label>',
+	o11: '<input id="o11" name="passenger_name" type="text">',
+	o12: '<input id="o12" name="business_name" type="text">',
+	o13: '<input id="o13" name="discard_number" type="text">',
 	o6: '<input id="o6" name="pin" autocomplete="postal-code" type="text">'
 };
 const MAIN = (frameUrl) => `<!doctype html><html><head><meta charset="utf-8"><title>Sign in</title></head><body style="margin:0;font:16px/24px sans-serif">

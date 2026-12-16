@@ -172,3 +172,34 @@ test('compounds and more languages count: clientSecret, access_token, secret key
 	for (const name of ['clientSecret', 'access_token', 'secret_key', 'passphrase', 'hasło', 'パスワード', '密码', '密碼', 'şifre', 'lösenord', 'salasana', 'cvv2', 'securityCode', 'token', 'secret']) assert.ok(masked(input({ type: 'text', name })), name);
 	assert.ok(masked(input({ type: 'text', attrs: { placeholder: 'one-time code' } })));
 });
+
+test('the word secret, token or pin in ANY hint counts (label, aria-label, placeholder), as before the narrowing', () => {
+	assert.ok(masked(input({ type: 'text', name: 'f1', labels: [{ textContent: 'PIN' }] })));
+	assert.ok(masked(input({ type: 'text', name: 'f1', labels: [{ textContent: 'Token' }] })));
+	assert.ok(masked(input({ type: 'text', name: 'f1', attrs: { 'aria-label': 'Token' } })));
+	assert.ok(masked(input({ type: 'text', name: 'f1', attrs: { placeholder: 'Paste your token' } })));
+	assert.ok(masked(input({ type: 'text', name: 'f1', labels: [{ textContent: 'Secret' }] })));
+	assert.ok(masked(input({ type: 'text', name: 'f1', labels: [{ textContent: 'Answer to your secret question' }] })));
+});
+
+test('and the ordinary cases stay ordinary: Token count/limit, Company secretary, Secretariat, passenger, a postal PIN, a boarding pass in a label, a placeholder or an aria-label', () => {
+	for (const f of [
+		input({ type: 'text', name: 'f1', labels: [{ textContent: 'Token count' }] }),
+		input({ type: 'text', name: 'f1', labels: [{ textContent: 'Token limit' }] }),
+		input({ type: 'text', name: 'f1', labels: [{ textContent: 'Company secretary' }] }),
+		input({ type: 'text', name: 'f1', labels: [{ textContent: 'Secretariat' }] }),
+		input({ type: 'text', name: 'passenger_name' }),
+		input({ type: 'text', name: 'f1', attrs: { autocomplete: 'postal-code' }, labels: [{ textContent: 'PIN' }] }),
+		input({ type: 'text', name: 'f1', labels: [{ textContent: 'Boarding pass number' }] }),
+		input({ type: 'text', name: 'f1', attrs: { placeholder: 'Boarding pass number' } }),
+		input({ type: 'text', name: 'f1', attrs: { 'aria-label': 'Boarding pass number' } }),
+		input({ type: 'text', name: 'business_name' }),
+		input({ type: 'text', name: 'discard_number' })
+	]) assert.ok(open(f));
+});
+
+test('card numbers, verification codes and social security numbers count', () => {
+	for (const name of ['card_number', 'cardNumber', 'ccnum', 'cc-number', 'ssn']) assert.ok(masked(input({ type: 'text', name })), name);
+	assert.ok(masked(input({ type: 'text', name: 'x', attrs: { placeholder: 'Verification code', autocomplete: 'off' } })));
+	assert.ok(masked(input({ type: 'text', name: 'x', labels: [{ textContent: 'Social security number' }] })));
+});
