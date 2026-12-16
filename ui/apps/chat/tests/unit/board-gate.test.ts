@@ -1,7 +1,7 @@
 // The approval beyond a tool's own level: an edit of the person's own shapes asks like a removal, and a removal card covers what was on the board when it was shown.
 import flowchart from '../../../../../templates/board/flowchart/start.excalidraw?raw';
 import { gateBoardCall } from '#lib/services/board-gate.ts';
-import { executeBoardTool } from '#lib/services/board-tools.service.ts';
+import { executeBoardTool, STOPPED } from '#lib/services/board-tools.service.ts';
 import { setLiveBoard } from '#lib/utils/board/board-live.ts';
 import { runExclusive } from '#lib/utils/board/board-queue.ts';
 import type { CallDecision } from '#lib/utils/connector-permissions.ts';
@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
 	failReads: 0,
+	reads: 0,
 	file: '' as string,
 	removeLevel: 'ask' as 'allow' | 'ask' | 'blocked',
 	writes: [] as string[]
@@ -19,6 +20,8 @@ vi.mock('#lib/stores/connector-permissions.svelte.ts', () => ({
 }));
 vi.mock('#lib/services/board.service.ts', () => ({
 	readBoard: async () => {
+		state.reads++;
+
 		if (state.failReads > 0) {
 			state.failReads--;
 
@@ -43,6 +46,7 @@ beforeEach(() => {
 	chat = `gate-${++n}`;
 	state.file = flowchart;
 	state.failReads = 0;
+	state.reads = 0;
 	state.removeLevel = 'ask';
 	state.writes = [];
 	setLiveBoard(chat, null);
@@ -107,7 +111,7 @@ describe('board_edit', () => {
 		expect(gate.grant?.editIds).toContain('s2t');
 	});
 
-	it('a call that is stopped while it waits for the chat line is refused, not run', async () => {
+	it('a call that is stopped is refused with the stopped line, makes no warning and never reads the board', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 		const stop = new AbortController();
 
@@ -121,7 +125,29 @@ describe('board_edit', () => {
 			stop.signal
 		);
 
+		expect(gate.call).toEqual({ action: 'refuse', message: STOPPED });
+		expect(warn).not.toHaveBeenCalled();
+		expect(state.reads).toBe(0);
+		warn.mockRestore();
+	});
+
+	it('a damaged board file is refused with its own reason, at once (no retry, no "try again")', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+		state.file = '{not json';
+
+		const gate = await gateBoardCall(
+			'board_edit',
+			edit({ id: 's2', label: '', op: 'relabel' }),
+			chat,
+			run
+		);
+
 		expect(gate.call.action).toBe('refuse');
+		expect(gate.call.action === 'refuse' && gate.call.message).toMatch(/not valid JSON/);
+		expect(gate.call.action === 'refuse' && gate.call.message).not.toMatch(/try the same call/i);
+		expect(state.reads).toBe(1);
+		expect(warn).not.toHaveBeenCalled();
 		warn.mockRestore();
 	});
 
@@ -200,6 +226,47 @@ describe('board_remove', () => {
 
 		expect(after.elements.find((e) => e.id === 'late')?.isDeleted).toBeFalsy();
 		expect(after.elements.find((e) => e.id === 's1')?.isDeleted).toBe(true);
+	});
+});
+
+describe('board_remove when the board cannot be read', () => {
+	const ask: CallDecision = { action: 'ask' };
+	const clear = JSON.stringify({ clear: true });
+
+	it('clear is refused after two failed reads: never a card without the frozen ids', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+		state.failReads = 2;
+
+		const gate = await gateBoardCall('board_remove', clear, chat, ask);
+
+		expect(gate.call.action).toBe('refuse');
+		expect(gate.grant).toBeUndefined();
+		expect(warn).toHaveBeenCalledTimes(1);
+		warn.mockRestore();
+	});
+
+	it('a first failed read is made once more, and the card then freezes the ids', async () => {
+		state.failReads = 1;
+
+		const gate = await gateBoardCall('board_remove', clear, chat, ask);
+
+		expect(gate.call).toEqual(ask);
+		expect(gate.grant?.removeIds).toEqual(['s1', 's2', 's3', 'ar1', 'ar2']);
+	});
+
+	it('a stop is refused with the stopped line, with no warning and no read', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		const stop = new AbortController();
+
+		stop.abort();
+
+		const gate = await gateBoardCall('board_remove', clear, chat, ask, stop.signal);
+
+		expect(gate.call).toEqual({ action: 'refuse', message: STOPPED });
+		expect(warn).not.toHaveBeenCalled();
+		expect(state.reads).toBe(0);
+		warn.mockRestore();
 	});
 });
 

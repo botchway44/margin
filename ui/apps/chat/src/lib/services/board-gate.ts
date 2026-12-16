@@ -2,11 +2,11 @@
  * The approval for the model's board calls, beyond the level of the tool itself (stores/agentic/index.svelte.ts asks this after it has the tool's own level):
  *   - a board_edit that would change the person's OWN shapes (not ones the model added) is asked about at the level of board_remove: Blocked refuses it, Needs approval shows a
  *     card that names the shapes, Always allow lets it run. An edit that only adds, or only changes what the model added, runs at board_edit's own level.
- *   - when the board cannot be looked at, the edit is refused with a plain message (never run as if it touched nothing of the person's).
+ *   - when the board cannot be looked at, the edit is refused with a plain message (never run as if it touched nothing of the person's); a removal that would ask is refused the same way (a card never shows without the ids it freezes).
  *   - a board_remove that asks shows a card for the shapes on the board AT THAT MOMENT, and removes only those (`clear` becomes that list).
  * Either way the grant that comes back is what executeBoardTool checks again when it runs, so a call that skipped this gate still cannot touch the person's shapes.
  */
-import { type BoardGrant, editPlanFor, removalPlanFor } from './board-tools.service.ts';
+import { type BoardGrant, editPlanFor, removalPlanFor, STOPPED } from './board-tools.service.ts';
 import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 import { type CallDecision, decideCall } from '#lib/utils/connector-permissions.ts';
 
@@ -29,6 +29,21 @@ const EDIT_REFUSED =
 const UNCHECKED =
 	"Not done: the board could not be checked just now (it may still be opening), so this board_edit was not run, because it might change the person's own shapes. Try the same call again in a moment.";
 
+const REMOVE_UNCHECKED =
+	'Not done: the board could not be read just now (it may still be opening), so this board_remove was not run: the card must name exactly the shapes it covers. Try the same call again in a moment.';
+
+/** A call the gate could not look at, as the refusal the model reads: Stop gets the plain stopped line, a board that is unusable says why, the rest says to try again. */
+function refusal(
+	look: { kind: 'failed' } | { kind: 'reason'; reason: string } | { kind: 'stopped' },
+	tryAgain: string
+): CallDecision {
+	if (look.kind === 'stopped') return { action: 'refuse', message: STOPPED };
+
+	if (look.kind === 'reason') return { action: 'refuse', message: `Not done: ${look.reason}` };
+
+	return { action: 'refuse', message: tryAgain };
+}
+
 export async function gateBoardCall(
 	toolName: string,
 	rawArguments: string,
@@ -44,9 +59,9 @@ export async function gateBoardCall(
 		if (found.kind === 'none') return { call: own };
 
 		// the board could not be looked at: never let it through as if it touched nothing of the person's
-		if (found.kind === 'unchecked') return { call: { action: 'refuse', message: UNCHECKED } };
+		if (found.kind !== 'found') return { call: refusal(found, UNCHECKED) };
 
-		const plan = found.plan;
+		const plan = found.value;
 
 		const removal = decideCall(
 			await connectorPermissions.check('board', 'board_remove', 'changes', signal),
@@ -59,11 +74,14 @@ export async function gateBoardCall(
 	}
 
 	if (toolName === 'board_remove' && own.action === 'ask') {
-		const plan = await removalPlanFor(chat, rawArguments, signal);
+		const found = await removalPlanFor(chat, rawArguments, signal);
 
-		return plan
-			? { call: own, grant: { removeIds: plan.ids }, question: plan.question }
-			: { call: own };
+		if (found.kind === 'none') return { call: own };
+
+		// never a card without the frozen ids: an approved `clear` with none would remove whatever is on the board when it runs, shapes drawn after the card included
+		if (found.kind !== 'found') return { call: refusal(found, REMOVE_UNCHECKED) };
+
+		return { call: own, grant: { removeIds: found.value.ids }, question: found.value.question };
 	}
 
 	return { call: own };
