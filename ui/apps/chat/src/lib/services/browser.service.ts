@@ -75,15 +75,6 @@ export async function appTabUrl(tab: unknown, signal?: AbortSignal, conversation
 	}
 }
 
-/** Does this chat already have a page open in the person's own browser? Read for the chat that is asking (a chat owns its tabs), never the chat on screen. null: it could not be told. */
-export async function chatHasAppTab(conversationId: string, signal?: AbortSignal): Promise<boolean | null> {
-	try {
-		return ((await runApp({ action: 'tabs', chat: conversationId, report: true }, signal)).tabs ?? []).length > 0;
-	} catch {
-		return null;
-	}
-}
-
 export async function executeBrowserTool(
 	toolName: BrowserToolName,
 	args: Record<string, unknown>,

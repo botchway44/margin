@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('#lib/services/database.service.ts', () => ({ DatabaseService: {} }));
 vi.mock('#lib/utils/cap-img-size.ts', () => ({ capImageDataURLSize: async (url: string) => url }));
 
-const run = vi.hoisted(() => ({ appTabUrl: vi.fn(), chatHasAppTab: vi.fn(), executeBrowserTool: vi.fn(), logEvent: vi.fn(), putPermissions: vi.fn() }));
+const run = vi.hoisted(() => ({ appTabUrl: vi.fn(), executeBrowserTool: vi.fn(), logEvent: vi.fn(), putPermissions: vi.fn() }));
 
-vi.mock('#lib/services/browser.service.ts', () => ({ appTabUrl: run.appTabUrl, chatHasAppTab: run.chatHasAppTab, executeBrowserTool: run.executeBrowserTool }));
+vi.mock('#lib/services/browser.service.ts', () => ({ appTabUrl: run.appTabUrl, executeBrowserTool: run.executeBrowserTool }));
 vi.mock('#lib/services/runlog.ts', async (original) => ({ ...(await original<object>()), logEvent: run.logEvent }));
 vi.mock('#lib/services/connector-permissions.service.ts', async (original) => ({ ...(await original<object>()), putPermissions: run.putPermissions }));
 
@@ -75,7 +75,6 @@ const pending = () => agenticStore.getPendingPermissionRequest(CONV);
 beforeEach(() => {
 	vi.restoreAllMocks();
 	run.appTabUrl.mockReset().mockResolvedValue('');
-	run.chatHasAppTab.mockReset().mockResolvedValue(true); // the chat already has a tab in the visible browser: no first-use card unless a test says otherwise
 	run.executeBrowserTool.mockReset().mockResolvedValue({ content: 'PAGE', isError: false });
 	run.putPermissions.mockReset().mockResolvedValue({});
 	run.logEvent.mockReset();
@@ -115,15 +114,17 @@ describe('the signed-in browser gate, as wired', () => {
 		run.executeBrowserTool.mockResolvedValue({ content: '[Margin] Your browser is not available here (it is not running); I used the background browser, which is signed out.\nBrowser error: refused', fallback: true, isError: true });
 		script(call('browser_open', '{"url":"https://mail.test/inbox","where":"app"}'));
 		const { callbacks, text } = results();
+		const done = flow(callbacks);
 
-		await flow(callbacks);
+		await vi.waitFor(() => expect(pending()?.signedIn?.firstUse).toBe(true)); // Always allow acting: the first use asks
+		agenticStore.resolvePermission(CONV, ToolPermissionDecision.ONCE);
+		await done;
 		expect(text()).not.toContain('[Signed-in browser');
 		expect(text()).toContain('Your browser is not available here');
 	});
 
 	it('Always allow, no tab yet: the first-use card asks; Allow once runs it with the approved site and saves nothing', async () => {
 		setting('allow');
-		run.chatHasAppTab.mockResolvedValue(false);
 		script(call('browser_open', '{"url":"https://mail.test/inbox","where":"app"}'));
 		const { callbacks, text } = results();
 		const done = flow(callbacks);
@@ -141,7 +142,6 @@ describe('the signed-in browser gate, as wired', () => {
 
 	it('Use the background browser: the open is handed the chose-background fallback, and it is NOT a rejection (the next open asks again)', async () => {
 		setting('allow');
-		run.chatHasAppTab.mockResolvedValue(false);
 		script(call('browser_open', '{"url":"https://mail.test","where":"app"}', 'c1'), call('browser_open', '{"url":"https://other.test","where":"app"}', 'c2'));
 		const { callbacks, text } = results();
 		const done = flow(callbacks);

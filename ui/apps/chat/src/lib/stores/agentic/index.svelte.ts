@@ -51,7 +51,7 @@ import {
 	noteBoardChat
 } from '#lib/services/board-tools.service.ts';
 import { appTabUrl, executeBrowserTool } from '#lib/services/browser.service.ts';
-import { gateFirstUse, latestUserText, settleFirstUse } from '#lib/services/browser-choice-gate.ts';
+import { firstUseEvent, gateFirstUse, settleFirstUse, typedUserText } from '#lib/services/browser-choice-gate.ts';
 import { type FallbackWhy, openFallbackBeforeAsk } from '#lib/services/browser-fallback.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { executeComputerTool } from '#lib/services/computer.service.ts';
@@ -512,6 +512,7 @@ class AgenticStore {
 
 		// Clear any pending permissions/continue requests for this conversation when starting a new flow
 		this.gates.clear(conversationId);
+		signedInFirstUse.noteUser(conversationId, typedUserText(messages)); // what the person typed, for the card "Use your signed-in browser?"
 
 		const agenticConfig = this.getConfig(settingsStore.config);
 		const tools = await this.toolsFor(toolPolicy, conversationId);
@@ -882,7 +883,6 @@ class AgenticStore {
 		await this.takeBackSavedState(conversationId, messages);
 		this.loopStopped.delete(conversationId);
 		this.signedInRejected.delete(conversationId);
-		signedInFirstUse.noteUser(conversationId, latestUserText(messages));
 		const events = harness.run(toAgenticMessages(messages) as Message[], harnessTools, signal, {
 			interrupted: () =>
 				this.gates.hasPendingSteeringMessage(conversationId) ||
@@ -1183,7 +1183,7 @@ class AgenticStore {
 					)
 			: null;
 		// "Use your signed-in browser?": a page open that Always allow would run silently asks first, and its answers are settled below (services/browser-choice-gate.ts)
-		const { decision: signedInCall, use: signedIn } = await gateFirstUse(toolName, signedInArgs, signedInPlain, plainCall, conversationId, context.signal);
+		const { decision: signedInCall, use: signedIn } = gateFirstUse(toolName, signedInArgs, signedInPlain, plainCall, conversationId);
 		const ownCall: CallDecision | null = connectorTarget
 			? decideCall(
 					await connectorPermissions.check(
@@ -1297,8 +1297,12 @@ class AgenticStore {
 			permission = settleBoardAnswer(boardGate, permission, conversationId, conversationsStore.activeConversation?.id ?? null);
 
 			if (signedIn && connectorCall?.action === 'ask') {
+				const first = settleFirstUse(signedIn, permission, conversationId, conversationsStore.activeConversation?.id ?? null);
+
 				logEvent(
-					permission === ToolPermissionDecision.DENY
+					first
+						? firstUseEvent(first)
+						: permission === ToolPermissionDecision.DENY
 						? 'tool.signed_in_rejected'
 						: permission === ToolPermissionDecision.ALWAYS
 							? 'tool.signed_in_always'
@@ -1310,8 +1314,6 @@ class AgenticStore {
 					conversationId,
 					{ host: signedIn.host, kind: signedIn.kind, tool: toolName }
 				);
-
-				const first = settleFirstUse(signedIn, permission, conversationId, conversationsStore.activeConversation?.id ?? null);
 
 				if (first) {
 					permission = first.permission;

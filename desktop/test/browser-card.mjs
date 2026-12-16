@@ -4,7 +4,7 @@
 // on purpose ("not a public web address"), so nothing reaches the internet, and that refusal in the tool result is the proof the call went on to the visible browser.
 // Per width (1440, 1024, 768, 390 in the Electron window; and a plain Chromium page at 390 with no desktop bridge):
 //   Always allow acting asks (and the old card does not)  *  Allow once asks again  *  Allow for this chat: no second card, the line shows, a new chat asks again
-//   *  an open in my browser words: no card  *  the everything switch: no card  *  this chat already has an app tab: no card  *  Use the background browser: one hidden request
+//   *  my-browser words (typed, not negated): no card  *  the everything switch: no card  *  a REAL tab in the chat does not skip the card  *  a long host name stays inside the card  *  Use the background browser: one hidden request
 //   *  Needs approval: only the OLD card (nobody is asked twice)  *  Blocked: no card, hidden browser  *  the card: no overflow, buttons at least 44 px on touch widths.
 // Built page first:  (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:8271 npm run build)   (the store address is rewritten in a copy: helpers/page.mjs)
 import fs from 'node:fs';
@@ -112,6 +112,9 @@ try {
 		check(tag('Allow once: the call went on to the visible browser (its own refusal came back), no hidden request'), REFUSED_BY_BROWSER.test(r.out[0]) && hidden.length === h0);
 		const chat = (await conversations()).find((id) => !known.has(id));
 		check(tag('the chat has an id'), Boolean(chat));
+		// a REAL tab in the person's browser, opened for this chat (an agent open, as a job or an earlier turn would): it must never make the answer permanent
+		const realTab = await agentRun('open', { url: 'about:blank', chat, report: true });
+		check(tag('a real tab is open in this chat'), Number.isInteger(realTab.tab) && ((await agentRun('tabs', { chat, report: true })).tabs ?? []).length >= 1);
 
 		// the card at this width: one question, three buttons inside the window, 44 px tall on touch widths (shown again, so it can be measured)
 		await ask([open()]);
@@ -121,7 +124,7 @@ try {
 			const rects = ids.map((id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect());
 			return { ok: rects.every(Boolean), h: rects.map((x) => x && Math.round(x.height)), inside: rects.every((x) => x && x.left >= 0 && x.right <= window.innerWidth), text: document.querySelector('[data-testid="signedin-use-card"]')?.textContent };
 		});
-		check(tag('Allow once keeps nothing: the same chat is asked again'), geo.ok);
+		check(tag('Allow once keeps nothing: with a real tab open, the same chat is asked again'), geo.ok);
 		check(tag('the card: three buttons, all inside the window'), geo.ok && geo.inside && geo.text === 'Use your signed-in browser?');
 		check(tag('the card: buttons at least 44 px tall on touch widths'), width >= 1024 || geo.h.every((h) => h >= 44));
 		check(tag('the card: no horizontal overflow'), await noOverflow());
@@ -138,6 +141,13 @@ try {
 		check(tag('a second where="app" open in the same chat shows no card and reaches the visible browser'), REFUSED_BY_BROWSER.test(out[0]) && (await card.count()) === 0);
 		await page.getByTestId('signedin-use-ask-again').click();
 		check(tag('Ask again ends it'), (await page.getByTestId('signedin-use-on').count()) === 0);
+		// the grant again, then a reload IN PLACE (same chat, its real tab still open): the grant is gone and the card asks
+		r = await runCard('signedin-use-chat');
+		await page.evaluate(() => location.reload());
+		await page.waitForTimeout(4000);
+		check(tag('after a reload of the same chat (real tab still open) the grant is gone'), (await page.getByTestId('signedin-use-on').count()) === 0);
+		r = await runCard('signedin-use-once');
+		check(tag('and the same chat is asked again'), r.shown);
 		await page.evaluate(() => { location.hash = '#/'; });
 		await page.waitForTimeout(1500);
 		await page.getByTestId('signedin-use-ask-again').click({ timeout: 500 }).catch(() => {});
@@ -148,6 +158,8 @@ try {
 		check(tag('after a reload the chat is asked again'), r.shown);
 
 		// ---- skip rules ----
+		r = await runCard('signedin-use-once', [open()], "please do NOT use my browser");
+		check(tag('a negated "my browser" still asks'), r.shown);
 		out = await runQuiet([open()], 'please open it in my browser');
 		check(tag('the person says "my browser": no card'), REFUSED_BY_BROWSER.test(out[0]) && (await card.count()) === 0);
 		r = await runCard('signedin-use-once', [open()], 'open it in the browser');
@@ -158,15 +170,16 @@ try {
 		check(tag('the everything switch is on: no card'), REFUSED_BY_BROWSER.test(out[0]) && (await card.count()) === 0);
 		await reset();
 
-		// this chat already has an app tab: one background open makes the chat, then a tab is opened for it
-		const beforeBg = new Set(await conversations());
-		await runQuiet([open('https://example.com/', 'background')]);
-		const chat2 = (await conversations()).find((id) => !beforeBg.has(id));
-		check(tag('the background open made a chat to count tabs for'), Boolean(chat2));
-		await agentRun('open', { url: 'about:blank', chat: chat2, report: true });
-		out = await runQuiet([open()]);
-		check(tag('this chat already has an app tab: no card'), REFUSED_BY_BROWSER.test(out[0]) && (await card.count()) === 0);
-		await agentRun('tabs', { chat: chat2, report: true }).then(async (t) => { for (const x of t.tabs ?? []) await agentRun('close', { tab: x.tab, chat: chat2, report: true }); });
+		// a long host name stays inside the card, at this width
+		const LONG = `http://${'a'.repeat(60)}.${'b'.repeat(60)}.${'c'.repeat(60)}.example.com/`;
+		await ask([open(LONG)]);
+		await waitCard();
+		const fits = await page.evaluate(() => { const el = document.querySelector('[data-testid="signedin-use-line"]'); const r = el?.getBoundingClientRect(); return Boolean(r) && r.right <= window.innerWidth && r.left >= 0; });
+		check(tag('a very long host name wraps inside the card (no overflow)'), fits && (await noOverflow()));
+		await page.getByTestId('signedin-use-once').click();
+		await wait(() => handed.length > 0, 40000);
+		await settle();
+		for (const t of (await agentRun('tabs', { chat, report: true })).tabs ?? []) await agentRun('close', { tab: t.tab, chat, report: true });
 		await fresh();
 
 		// ---- Use the background browser ----

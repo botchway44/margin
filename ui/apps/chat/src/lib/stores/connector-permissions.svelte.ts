@@ -13,7 +13,7 @@ const ASK_SECONDS = 3000;
 
 class ConnectorPermissionsStore {
 	/** Goes up every time the signed-in browser's "Acting as you" level (opening a page) differs from the last answer: a chat's "Allow for this chat" on the first-use card is kept only while it stays the same. */
-	changesEpoch = 0;
+	changesEpoch = $state(0);
 
 	/** Goes up every time the signed-in browser's run-code level (as the store answers it) differs from the last answer: a chat's "Allow for this chat" is kept only while it stays the same. */
 	codeEpoch = 0;

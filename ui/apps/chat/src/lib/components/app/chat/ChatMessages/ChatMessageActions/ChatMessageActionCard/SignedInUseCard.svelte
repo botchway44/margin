@@ -8,6 +8,7 @@
 	import { ChatMessageActionCard } from '#lib/components/app/index.ts';
 	import { ToolPermissionDecision } from '#lib/enums/index.ts';
 	import { FIRST_USE_BACKGROUND, FIRST_USE_CHAT, FIRST_USE_ONCE, FIRST_USE_TITLE, firstUseLine } from '#lib/utils/browser-choice.ts';
+	import { cardText } from '#lib/utils/signed-in-access.ts';
 
 	let { host, onDecision }: { host: string; onDecision: (decision: ToolPermissionDecision) => void } = $props();
 </script>
@@ -16,7 +17,7 @@
 	{#snippet message()}
 		<span class="font-semibold" data-testid="signedin-use-card">{FIRST_USE_TITLE}</span>
 
-		<span class="block text-caption text-muted-foreground" data-testid="signedin-use-line">{firstUseLine(host)}</span>
+		<span class="block text-caption text-muted-foreground break-all" data-testid="signedin-use-line">{firstUseLine(cardText(host))}</span>
 	{/snippet}
 
 	{#snippet actions()}

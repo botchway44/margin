@@ -4,30 +4,27 @@
  * not the permission card. Nothing else changes: Blocked, Needs approval and every other call pass through untouched.
  * Its answer is settled here too, and ONLY a card this gate made can start the chat's grant (the same guard as the whiteboard's removals).
  */
-import { ContentPartType, ToolPermissionDecision } from '#lib/enums/index.ts';
-import { chatHasAppTab } from '#lib/services/browser.service.ts';
+import { ToolPermissionDecision } from '#lib/enums/index.ts';
 import { type FallbackWhy,hasAppBrowser } from '#lib/services/browser-fallback.ts';
 import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 import { signedInFirstUse } from '#lib/stores/signed-in-first-use.svelte.ts';
-import type { ApiChatMessageData } from '#lib/types/api.d.ts';
+import type { AgenticFlowParams } from '#lib/types/agentic.d.ts';
 import { firstUseAsk, type FirstUseInput } from '#lib/utils/browser-choice.ts';
 import { SIGNED_IN_SOURCE, type SignedInDecision, type SignedInUse } from '#lib/utils/signed-in-access.ts';
 
-export async function gateFirstUse(
+export function gateFirstUse(
 	toolName: string,
 	args: Record<string, unknown> | null,
 	use: SignedInUse | null,
 	decision: SignedInDecision | null,
-	chat: string | null,
-	signal?: AbortSignal
-): Promise<{ use: SignedInUse | null; decision: SignedInDecision | null }> {
+	chat: string | null
+): { use: SignedInUse | null; decision: SignedInDecision | null } {
 	const passed = { decision, use };
 
 	if (!use || use.kind !== 'open') return passed;
 
 	const input: FirstUseInput = {
 		chatGranted: signedInFirstUse.allowed(chat, connectorPermissions.changesEpoch),
-		chatHasTab: false,
 		decision,
 		everything: connectorPermissions.stored?.connectors[SIGNED_IN_SOURCE]?.everything === true,
 		hasBridge: hasAppBrowser(),
@@ -36,10 +33,8 @@ export async function gateFirstUse(
 		where: args?.where
 	};
 
-	// every cheap rule first; the one read of the chat's tabs only when they all say ask. A draft chat (no id) has no tabs and no grant, so it asks.
+	// a draft chat (no id) has no grant and no typed words, so it asks
 	if (!firstUseAsk(input)) return passed;
-
-	if (chat && (await chatHasAppTab(chat, signal)) === true) return passed;
 
 	return { decision: { action: 'ask' }, use: { ...use, firstUse: true } };
 }
@@ -66,11 +61,18 @@ export function settleFirstUse(
 	return { how: 'once', permission: ToolPermissionDecision.ONCE };
 }
 
-/** The person's latest message in the list a run starts with: its text only (their own words; never a tool's result, which has another role). '' when there is none. */
-export function latestUserText(messages: readonly ApiChatMessageData[]): string {
+/**
+ * What the person TYPED in their latest message: the stored message's own `content`. Never the request's parts (attached text files, PDF text, MCP resources, a side-panel
+ * selection of a live page, a voice transcript are all put there when the message is normalized): a page could hide "my browser" in any of those. A list that is not the chat's
+ * stored messages (no `convId`) gives ''. '' when there is none.
+ */
+export function typedUserText(messages: AgenticFlowParams['messages']): string {
 	const last = messages.findLast((message) => message.role === 'user');
 
-	if (!last) return '';
+	return last && 'convId' in last && typeof last.content === 'string' ? last.content : '';
+}
 
-	return typeof last.content === 'string' ? last.content : last.content.map((part) => (part.type === ContentPartType.TEXT && typeof part.text === 'string' ? part.text : '')).join(' ');
+/** The run-log name of an answer to this card, by what really happened (after the settling: a background chat's "this chat" ran as once, the background browser is not a rejection). */
+export function firstUseEvent(settled: NonNullable<ReturnType<typeof settleFirstUse>>): string {
+	return settled.fallbackWhy ? 'tool.signed_in_background' : settled.how === 'chat' ? 'tool.signed_in_chat' : 'tool.signed_in_once';
 }

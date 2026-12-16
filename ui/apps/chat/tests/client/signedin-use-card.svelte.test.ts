@@ -3,10 +3,22 @@ import ChatMessageActionCardPermissionRequest from '#lib/components/app/chat/Cha
 import SignedInUseCard from '#lib/components/app/chat/ChatMessages/ChatMessageActions/ChatMessageActionCard/SignedInUseCard.svelte';
 import SignedInUseLine from '#lib/components/app/chat/ChatScreen/SignedInUseLine.svelte';
 import { ToolPermissionDecision } from '#lib/enums/index.ts';
+import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 import { signedInFirstUse } from '#lib/stores/signed-in-first-use.svelte.ts';
+import type { PermissionSetting, StoredPermissions } from '#lib/utils/connector-permissions.ts';
 import { tick } from 'svelte';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+
+const held = vi.hoisted(() => ({ level: 'allow' as PermissionSetting }));
+
+vi.mock('#lib/services/connector-permissions.service.ts', async (original) => ({
+	...(await original<object>()),
+	getStoredPermissions: async (): Promise<StoredPermissions> => ({
+		connectors: { signed_in_browser: { defaults: 'strict', groups: { changes: held.level, reads: 'allow' }, known: {}, tools: {} } },
+		damaged: false
+	})
+}));
 
 const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const settle = async () => {
@@ -43,6 +55,16 @@ describe('the card', () => {
 		expect(byId('signedin-use-line')?.textContent).toContain('To open a page as you.');
 	});
 
+	it('a very long host name is cut to a short text (the wrapping is checked in the e2e, which has the real styles)', async () => {
+		render(SignedInUseCard, { host: `${'a'.repeat(300)}.example.com`, onDecision: () => {} });
+		await settle();
+
+		const text = byId('signedin-use-line')?.textContent ?? '';
+
+		expect(text).toContain('…');
+		expect(text.length).toBeLessThan(260);
+	});
+
 	it('the existing signed-in card is untouched: its own testids, Always allow and Reject', async () => {
 		render(ChatMessageActionCardPermissionRequest, { managed: true, onDecision: () => {}, serverLabel: '', signedIn: { host: 'a.com', kind: 'open' }, toolName: 'browser_open' });
 		await settle();
@@ -67,6 +89,25 @@ describe('the line above the message box', () => {
 
 		expect(byId('signedin-use-on')).toBeNull();
 		expect(signedInFirstUse.allowed('line-chat', 0)).toBe(false);
+	});
+
+	it('goes away by itself when the Acting as you level changes (the grant is kept only while it stays the same)', async () => {
+		held.level = 'allow';
+		await connectorPermissions.refresh();
+		signedInFirstUse.keepOnly(null);
+		signedInFirstUse.allow('level-chat', connectorPermissions.changesEpoch);
+		render(SignedInUseLine, { chat: 'level-chat' });
+		await settle();
+
+		expect(byId('signedin-use-on')).not.toBeNull();
+
+		held.level = 'ask';
+		await connectorPermissions.refresh();
+		await settle();
+
+		expect(byId('signedin-use-on')).toBeNull();
+		held.level = 'allow';
+		await connectorPermissions.refresh();
 	});
 
 	it('shows nothing for another chat', async () => {
