@@ -89,7 +89,7 @@ def _preview(root: Path, path: Path, kind: str) -> str:
         return ""
     try:
         raw = read_nofollow(root, list(path.relative_to(root).parts), PREVIEW_CHARS * 2)
-    except (ArtifactError, ValueError):
+    except (ArtifactError, ValueError, OSError):  # a file that changed under the listing (swapped for a link, removed, a close that failed) has no preview; it never fails the listing
         return ""
     if b"\x00" in raw:
         return ""
@@ -120,7 +120,11 @@ def scan(root: Path, top_ok: Callable[[str], bool] | None = None) -> list[tuple[
                 st = path.lstat()
             except OSError:
                 continue
-            if not path.is_file() or path.is_symlink() or st.st_nlink > 1:
+            try:
+                plain = path.is_file() and not path.is_symlink() and st.st_nlink <= 1
+            except OSError:
+                continue
+            if not plain:
                 continue
             found.append((st.st_mtime, path, st.st_size))
         if scanned > MAX_SCAN:

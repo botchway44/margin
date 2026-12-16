@@ -186,10 +186,30 @@ def test_a_file_swapped_for_a_link_while_listing_never_shows_the_private_text(ap
     try:
         deadline = time.time() + 3
         while time.time() < deadline:
-            for row in app.get(f"/api/artifacts?chat={A}")[1]["files"]:
+            status, body = app.get(f"/api/artifacts?chat={A}")
+            assert status == 200, body  # a file changing under the listing never fails it
+            for row in body["files"]:
                 looked += row["name"] == "sw.md"
                 leaked += "SECRET" in row["preview"]
     finally:
         stop.set()
         thread.join()
     assert looked > 0 and leaked == 0
+
+
+def test_a_disk_error_on_one_file_never_fails_the_listing_or_the_open(app: App, monkeypatch):
+    """Forced, not raced: whatever OSError the preview read raises (ELOOP, ENOENT, EMLINK, a failed close ...), the row is kept with no preview and an open is a 404."""
+    import errno
+
+    import chatstore.artifacts as art
+
+    app.chat(A, "One")
+    put(app, A, "work/a.md", "# fine")
+
+    def broken(*args, **kwargs):
+        raise OSError(errno.EMLINK, "too many links")
+
+    monkeypatch.setattr(art, "read_nofollow", broken)
+    status, body = app.get(f"/api/artifacts?chat={A}")
+    assert status == 200 and {f["rel"] for f in body["files"]} == {"work/f.txt", "work/a.md"} and all(f["preview"] == "" for f in body["files"])
+    assert raw(app, f"@chat/{A}/work/a.md")[0] == 404

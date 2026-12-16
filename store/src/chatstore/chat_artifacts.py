@@ -92,7 +92,10 @@ def open_file(dirs: ChatDirs, path: str) -> tuple[bytes, str]:
         raise ArtifactError(_NO) from error
     if any(part.startswith(".") for part in parts) or not top_ok(parts[0]):
         raise ArtifactError(_NO)
-    return artifacts.read_nofollow(root, parts, artifacts.MAX_SERVE, artifacts.MAX_SERVE), artifacts.content_type_of(parts[-1])
+    try:
+        return artifacts.read_nofollow(root, parts, artifacts.MAX_SERVE, artifacts.MAX_SERVE), artifacts.content_type_of(parts[-1])
+    except OSError as error:  # every disk error is "no such file", never a 500
+        raise ArtifactError("no such file") from error
 
 
 def answer(dirs: ChatDirs | None, ops: WorkspaceOps | None, conv: str) -> tuple[int, dict[str, object]]:
