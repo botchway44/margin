@@ -16,7 +16,7 @@ import { type BrowserPage, panelBrowser } from './panel-browser.svelte.ts';
 import { adoptDraft, tellBrowser } from './panel-draft.ts';
 import type { PanelDoc } from './panel-doc.ts';
 import { PanelSize } from './panel-size.svelte.ts';
-import { activeItem, boardItem, closeItem, docItem, emptyState, fileItem, fromRecord, listedStrip, openItem, type PanelItem, type PanelState, selectItem, toRecord, updateFile, viewItem } from './panel-tabs.ts';
+import { activeItem, boardItem, closeItem, docItem, emptyState, fileItem, fromRecord, listedStrip, openItem, type PanelItem, type PanelState, selectItem, toRecord, updateFile, updateFolder, viewItem } from './panel-tabs.ts';
 
 export type { PanelDoc, PanelImageDoc, PanelPdfDoc } from './panel-doc.ts';
 export { SIDE_PANEL_MIN } from './panel-size.svelte.ts';
@@ -109,6 +109,20 @@ class SidePanelStore extends PanelSize {
 		const now = this.active;
 
 		return now?.kind === 'file' ? now.scroll : null;
+	}
+
+	/** The folder the Files view was in for the chat on screen (a path inside the chat's folder), or null: the top. */
+	get folder(): string | null {
+		const files = this.strip.items.find((i) => i.kind === 'view' && i.view === 'files');
+
+		return files?.kind === 'view' ? files.path : null;
+	}
+
+	/** The Files view moved to a folder (null: the top): kept for this chat, so it is the same folder after a restart. */
+	setFolder(path: string | null) {
+		if (this.folder === path) return;
+
+		this.apply(updateFolder(this.strip, path));
 	}
 
 	/** The chat whose board the panel can open, or null: the new-chat page has no chat folder yet, so it has no board until its first message makes the chat. */

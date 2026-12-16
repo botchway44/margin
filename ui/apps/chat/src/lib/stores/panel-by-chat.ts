@@ -9,6 +9,7 @@
  * Kept as one list, least recently used first, at most MAX_CHATS long.
  */
 import { NEW_CHAT_DRAFT_KEY } from '#lib/constants/chat-form.constants.ts';
+import { pathOk } from '#lib/utils/files-path.ts';
 
 /** the system views a tab can show; 'runs' exists only on a scheduled run's own chat and is never saved */
 export type PanelView = 'files' | 'tasks' | 'context' | 'logs';
@@ -18,7 +19,7 @@ export const MAX_TABS = 40;
 export const MAX_BROWSER_PLACES = 12;
 const SAVED_VIEWS: string[] = ['files', 'tasks', 'context', 'logs'];
 
-/** One tab as kept in the file. `view` is set for kind 'view', `path` (with page and scroll) for kind 'file'. */
+/** One tab as kept in the file. `view` is set for kind 'view', `path` (with page and scroll) for kind 'file'; the Files view keeps in `path` the folder the browser was in (null: the top). */
 export interface SavedTab {
 	kind: 'browser' | 'board' | 'file' | 'view';
 	view: string | null;
@@ -74,7 +75,12 @@ function readTab(raw: object | null): SavedTab | null {
 	if (kind === 'view') {
 		const view = str(raw, 'view');
 
-		return view && SAVED_VIEWS.includes(view) ? { ...bareTab('view'), view } : null;
+		if (!view || !SAVED_VIEWS.includes(view)) return null;
+
+		// the Files view's folder: a path the store would refuse (`..`, a leading `/`, too long) is dropped, and the browser starts at the top
+		const folder = view === 'files' ? str(raw, 'path') : null;
+
+		return { ...bareTab('view'), path: folder !== null && pathOk(folder) ? folder : null, view };
 	}
 
 	if (kind === 'file') {

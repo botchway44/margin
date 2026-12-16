@@ -12,15 +12,15 @@
 	import ImageIcon from 'phosphor-svelte/lib/ImageIcon';
 	import TableIcon from 'phosphor-svelte/lib/TableIcon';
 
-	/** `rel`: the path inside the chat's folder (shown instead of `path`, which a chat's file keeps as `@chat/<chat>/...`); `chatName`: the project chat that made it */
-	let { file }: { file: ArtifactRow & { rel?: string; chatName?: string } } = $props();
+	/** `showPath` false: the Folders view, where the path bar already says where the file is; `tabindex`: -1 for the rows of a list that moves the focus with the arrow keys; `rel`: the path inside the chat's folder (shown instead of `path`, which a chat's file keeps as `@chat/<chat>/...`); `chatName`: the project chat that made it */
+	let { file, showPath = true, tabindex = 0 }: { file: ArtifactRow & { rel?: string; chatName?: string }; showPath?: boolean; tabindex?: number } = $props();
 
 	const icons = { code: FileCodeIcon, data: TableIcon, document: FileTextIcon, image: ImageIcon, other: FileIcon, web: GlobeIcon };
 	const Icon = $derived(icons[file.kind]);
-	const where = $derived([file.rel ?? file.path, file.chatName, age(file.modified)].filter((part) => part).join(' · '));
+	const where = $derived([showPath ? (file.rel ?? file.path) : '', file.chatName, age(file.modified)].filter((part) => part).join(' · '));
 </script>
 
-<button class="flex w-full min-w-0 items-center gap-2.5 text-left {LIST_ROW_CLASS}" data-testid="side-file" onclick={() => sidePanel.openTab(fileItem(file.path))} type="button">
+<button class="flex w-full min-w-0 items-center gap-2.5 text-left {LIST_ROW_CLASS}" data-rel={file.rel} data-testid="side-file" {tabindex} onclick={() => sidePanel.openTab(fileItem(file.path))} type="button">
 	<span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted"><Icon size={16} /></span>
 
 	<span class="min-w-0 flex-1">

@@ -2,6 +2,7 @@
 import { type ChatFiles, loadChatFiles, rememberChatFiles } from '#lib/services/chat-files.service.ts';
 import { type HomeSnapshot } from '#lib/services/home.service.ts';
 import { lastHome, loadHomeCached } from '#lib/services/home-cache.ts';
+import { FilesBrowser } from './files-browser.svelte.ts';
 
 export class PanelHome {
 	snap = $state<HomeSnapshot | null>(lastHome());
@@ -12,6 +13,8 @@ export class PanelHome {
 	mineFailed = $state(false);
 	/** the "All files" switch: the whole sandbox, as before; off for every chat that comes on screen */
 	showAll = $state(false);
+	/** the Folders view of the same tab: the chat's folders, one at a time (read in step with `mine`, for the same chat) */
+	readonly browser = new FilesBrowser();
 
 	/** Another chat came on screen: its files, never the last chat's. A new chat has none until it makes some. */
 	setChat(id: string | null): void {
@@ -22,6 +25,7 @@ export class PanelHome {
 		this.mine = id === null ? { chat: '', files: [], project: null } : null;
 		this.mineFailed = false;
 		this.showAll = false;
+		this.browser.setChat(id);
 		void this.loadMine();
 	}
 
@@ -47,7 +51,7 @@ export class PanelHome {
 	}
 
 	async load(): Promise<void> {
-		const [next] = await Promise.all([loadHomeCached(), this.loadMine()]);
+		const [next] = await Promise.all([loadHomeCached(), this.loadMine(), this.browser.load(true)]);
 
 		if (next.store || !this.snap) this.snap = next;
 	}

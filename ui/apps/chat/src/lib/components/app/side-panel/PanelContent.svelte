@@ -17,9 +17,11 @@
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import RunsTab from '#lib/components/app/scheduled/RunsTab.svelte';
+	import { type ChatFile } from '#lib/services/chat-files.service.ts';
+	import { locateFile } from '#lib/services/chat-dir.service.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import type { PanelHome } from '#lib/utils/panel-home.svelte.ts';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 
 	let { home }: { home: PanelHome } = $props();
 
@@ -28,9 +30,24 @@
 	const now = $derived(sidePanel.active);
 	// a file tab holds `@chat/<chat>/<path>` (this chat's or its project's file) or a plain path (the whole sandbox)
 	const known = $derived(now?.kind === 'file' ? [...(home.mine?.files ?? []), ...(home.mine?.project?.files ?? []), ...(home.snap?.artifacts ?? [])] : []);
-	const opened = $derived(now?.kind === 'file' ? known.find((f) => f.path === now.path) : undefined);
 	const ofChat = $derived(now?.kind === 'file' && now.path.startsWith('@chat/'));
+	// a file opened from a folder of the Folders view can be one the Recent list does not hold: it is looked up in its own folder (and again when the lists are read, so a deleted file is noticed)
+	let located = $state<{ path: string; row: ChatFile | null } | null>(null);
+	const inKnown = $derived(now?.kind === 'file' ? known.find((f) => f.path === now.path) : undefined);
+	const opened = $derived(inKnown ?? (now?.kind === 'file' && located?.path === now.path ? (located.row ?? undefined) : undefined));
+	const searched = $derived(!ofChat || inKnown !== undefined || (now?.kind === 'file' && located?.path === now.path));
 	const lists = $derived(ofChat ? home.mine !== null : Boolean(home.snap?.artifacts));
+
+	$effect(() => {
+		const path = now?.kind === 'file' ? now.path : null;
+
+		// only a chat's file that the lists do not hold; read again whenever the lists are (the 15 s poll), so a deleted file is noticed
+		if (path === null || !path.startsWith('@chat/') || home.mine === null || inKnown !== undefined) return;
+
+		void locateFile(path).then((row) => {
+			if (row !== undefined && untrack(() => sidePanel.active?.kind === 'file' && sidePanel.active.path === path)) located = { path, row };
+		});
+	});
 
 	/** Back from an attachment: the Files list returns and takes the focus, so a keyboard user is not left on nothing */
 	async function backToFiles(): Promise<void> {
@@ -61,7 +78,7 @@
 		{#key opened.path}
 			<FileViewer file={opened} onback={() => sidePanel.backToFiles()} />
 		{/key}
-	{:else if lists}
+	{:else if lists && searched}
 		<div class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center" data-testid="side-file-missing">
 			<p class="text-body-sm text-muted-foreground">That file is not in the folder any more.</p>
 
