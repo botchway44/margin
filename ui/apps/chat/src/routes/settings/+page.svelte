@@ -4,7 +4,9 @@
 	import { page } from '$app/state';
 
 	// `#/settings?section=tools` opens that section (the Home note about "This is my own Mac" links here). The app routes by the hash, so the query is inside it.
-	const section = $derived(new URLSearchParams(page.url.hash.split('?')[1] ?? '').get('section') ?? undefined);
+	const section = $derived(
+		new URLSearchParams(page.url.hash.split('?')[1] ?? '').get('section') ?? undefined
+	);
 </script>
 
 <svelte:head>
