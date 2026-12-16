@@ -7,6 +7,7 @@
 //   - the fake model reads the board (board_read: fenced text of what is drawn), edits it (board_edit: a box and a note, drawn at once on the open board, no card: Always allow),
 //     tries to clear it (board_remove: the approval card says what would go; Deny leaves the board as it was), then removes the box it added (Allow once: it is gone);
 //   - the saved file holds the box (marked as the model's) and then has it deleted; a chat with no board is not offered the board's tools, only board_show, which opens one (the page's own tool list), a chat with one is;
+//   - board_show opens the Board tab, board_edit lands, board_hide closes it (the tab is gone, the saved file keeps the edit, board_read still reads it); on a phone board_hide says there is no side panel;
 //   - at 390 px (a phone has no side panel, so no Board tab and no Get feedback) the same script runs through the SAVED file: the store is read and written, the card still asks;
 //   - no horizontal overflow at 1440, 1024, 768 and 390.
 // Run: node desktop/test/whiteboard-model.mjs   (WHITEBOARD_MODEL_ONLY=1440 limits the widths; WHITEBOARD_MODEL_SHOTS=dir keeps screenshots)
@@ -161,6 +162,15 @@ try {
 		await page.waitForTimeout(reload ? 3500 : 1000);
 	};
 	const shapes = async () => Number((await board().getAttribute('data-shapes')) ?? -1);
+	/** closes the board tab with its x: in the row of tabs from 1024 px, in the tab list below it */
+	async function closeTab() {
+		if (await page.getByTestId('side-tabs').count()) return page.getByTestId('side-tab-close').click();
+
+		await page.getByTestId('side-tabs-button').click();
+		await page.getByTestId('side-tabs-menu').waitFor({ timeout: 5000 });
+		await page.getByTestId('side-tabs-menu').getByRole('button', { name: /^Close / }).first().click();
+		if (await page.getByTestId('side-tabs-menu').count()) await page.getByTestId('side-tabs-button').click();
+	}
 	const ready = () => board().waitFor({ timeout: 20000 }).then(() => page.waitForSelector('[data-testid=board][data-phase=ready] .excalidraw', { timeout: 30000 }));
 	const composer = () => page.locator('textarea, [contenteditable="true"]').first();
 	const messages = async (conv) => (await (await fetch(`${STORE}/api/messages`)).json()).filter((m) => m.convId === conv);
@@ -392,13 +402,16 @@ try {
 			await go(`#/chat/${g}`, true);
 			SCRIPT = [
 				() => ['board_show', {}],
-				() => ['board_edit', { operations: [{ id: 'sh1', kind: 'box', label: 'Shown', op: 'add', x: 420, y: 500 }] }]
+				() => ['board_edit', { operations: [{ id: 'sh1', kind: 'box', label: 'Shown', op: 'add', x: 420, y: 500 }] }],
+				() => ['board_hide', {}],
+				() => ['board_read', {}]
 			];
 			asked.length = 0;
-			probe = async (step) => ({ step, tabs: phone || !(await page.getByTestId('side-strip').count()) ? [] : await openTabs(page) });
+			// the state is taken when the model comes back after board_edit (step 2): the board is still open then, and board_hide is the next call
+			probe = async (step) => ({ step, active: phone || !(await page.getByTestId('side-strip').count()) ? '' : await activeTab(page), shapes: step === 2 && (await page.getByTestId('board').count()) ? await shapes() : null, tabs: phone || !(await page.getByTestId('side-strip').count()) ? [] : await openTabs(page) });
 			await send('Show me the board and add a box.');
 			check(`${label}: board_show was offered to the chat`, await until(() => asked.some((r) => r.names.includes('board_show')), 30000), asked.map((r) => r.names.length).join());
-			await until(() => asked.filter((r) => r.names.some((n) => n.startsWith('board_'))).length >= 3, 30000);
+			await until(() => asked.filter((r) => r.names.some((n) => n.startsWith('board_'))).length >= 5, 30000);
 
 			const shown = asked.find((r) => r.step === 1)?.results[0] ?? '';
 
@@ -407,11 +420,30 @@ try {
 			} else {
 				check(`${label}: before the call no Board tab was open (${asked.find((r) => r.step === 0)?.state?.tabs})`, !(asked.find((r) => r.step === 0)?.state?.tabs ?? []).includes('board'));
 				check(`${label}: board_show answered "Board opened." (${shown.slice(0, 40)})`, shown.startsWith('Board opened'));
-				check(`${label}: the Board tab is open and on show`, (await openTabs(page)).includes('board') && (await activeTab(page)) === 'board');
-				await ready();
-				check(`${label}: the next board_edit landed on the live board (it shows the box at once: ${await shapes()} things)`, await until(async () => (await shapes()) >= 10, 15000));
+
+				const open = asked.find((r) => r.step === 2)?.state;
+
+				check(`${label}: the Board tab was open and on show after board_show (${open?.tabs}, ${open?.active})`, (open?.tabs ?? []).includes('board') && open?.active === 'board');
+				check(`${label}: the next board_edit landed on the live board (it showed the box at once: ${open?.shapes} things)`, (open?.shapes ?? 0) >= 10);
 				check(`${label}: and the saved file has the box`, await until(async () => ((await saved(g)) ?? []).some((x) => x.id === 'sh1' && !x.isDeleted), 15000));
 			}
+
+			// ---- board_hide: the model closes the Board tab; the drawing stays saved and the other board tools use the saved file
+			const hidden = asked.find((r) => r.step === 3)?.results[2] ?? '';
+			const afterRead = asked.find((r) => r.step === 4)?.results[3] ?? '';
+
+			check(`${label}: board_hide was offered to the chat`, asked.some((r) => r.names.includes('board_hide')), asked[0]?.names.join());
+
+			if (phone) {
+				check(`${label}: on a phone board_hide says plainly there is no side panel (${hidden.slice(0, 50)})`, /no side panel/.test(hidden));
+			} else {
+				check(`${label}: board_hide answered "Board closed. The drawing is saved." (${hidden.slice(0, 50)})`, hidden.startsWith('Board closed. The drawing is saved.'));
+				check(`${label}: the Board tab is gone (${(await openTabs(page)).join(',')})`, !(await openTabs(page)).includes('board') && (await board().count()) === 0);
+				check(`${label}: the saved file still has the model's edit after the hide`, ((await saved(g)) ?? []).some((x) => x.id === 'sh1' && !x.isDeleted));
+				check(`${label}: no horizontal overflow after the hide (${await overflow()}px)`, (await overflow()) <= 0);
+			}
+
+			check(`${label}: board_read after the hide read the saved board, with the model's box`, afterRead.includes('The board has') && afterRead.includes('Shown'), afterRead.slice(0, 120));
 
 			SCRIPT = MAIN_SCRIPT;
 			probe = async () => ({});
