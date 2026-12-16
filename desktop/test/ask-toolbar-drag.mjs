@@ -103,6 +103,8 @@ try {
 	/** the toolbar's box and the live area, both in window px */
 	const geometry = async () => { const r = await toolbarRegion(); const area = await areaPx(); const f = await zoomNow(); return { area, box: r?.box, f, view: r?.bounds, region: r }; };
 
+	/** the app menu's "Take Over / Hand Back to Agent" (the person's own switch, the way the menu and Cmd+Shift+T do it) */
+	const takeOver = () => app.evaluate(({ Menu }) => { const find = (items) => { for (const i of items) { if (i.label === 'Take Over / Hand Back to Agent') return i; const f = i.submenu ? find(i.submenu.items) : null; if (f) return f; } return null; }; find(Menu.getApplicationMenu().items).click(); });
 	/** the page view's CSS px (what the page measures) to window px, from the live area and the page's own viewport */
 	const rectInWindow = async (selector) => {
 		const area = await areaPx();
@@ -454,9 +456,9 @@ try {
 		check(`${label}: widened again, the toolbar is inside the wider area and the page is back exactly over it`, Boolean(gw.region?.visible) && gw.box.x >= gw.area.x && gw.box.x + gw.box.width <= gw.area.x + gw.area.width);
 
 		// ---- taken over: the model's actions are refused and the overlay goes; handing the browser back brings it
-		await inApp(app, 'global.__testBrowser.bar.setPaused(true); return 1;');
+		await takeOver();
 		check(`${label}: when the person takes the browser over the overlay goes`, await waitFor(async () => !(await toolbarRegion())?.visible));
-		await inApp(app, 'global.__testBrowser.bar.setPaused(false); return 1;');
+		await takeOver();
 		check(`${label}: handing it back brings the toolbar back`, await waitFor(async () => Boolean((await toolbarRegion())?.visible)));
 
 		// ---- the toolbar closes with its X (and Esc), and the keyboard goes back to the arrow button
