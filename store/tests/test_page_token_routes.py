@@ -68,6 +68,8 @@ ROUTES: list[Gated] = [
     *[Gated("_ui_post", "POST", f"/api/workspaces/{a}") for a in workspace_routes.ACTIONS],
     *[Gated("_pins_body", "POST", f"/api/pins/{a}") for a in pins_routes.ACTIONS],
     Gated("_pins_body", "PATCH", "/api/pins"),
+    Gated("_board_put", "PUT", "/api/chats/c1/board"),
+    Gated("_board_put", "PUT", "/api/chats/c1/board/export/png"),
     Gated("_folder_guard", "POST", "/api/folderguard/allow"),
     Gated("_set_workspace", "POST", "/api/workspace"),
 ]
