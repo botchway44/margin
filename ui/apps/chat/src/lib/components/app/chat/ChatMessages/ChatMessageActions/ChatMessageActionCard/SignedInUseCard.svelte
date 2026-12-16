@@ -20,15 +20,15 @@
 	{/snippet}
 
 	{#snippet actions()}
-		<Button class="max-md:min-h-11" data-testid="signedin-use-once" onclick={() => onDecision(ToolPermissionDecision.ONCE)} size="sm" variant="outline">
+		<Button class="max-lg:min-h-11" data-testid="signedin-use-once" onclick={() => onDecision(ToolPermissionDecision.ONCE)} size="sm" variant="outline">
 			{FIRST_USE_ONCE}
 		</Button>
 
-		<Button class="max-md:min-h-11" data-testid="signedin-use-chat" onclick={() => onDecision(ToolPermissionDecision.ALLOW_CHAT)} size="sm" variant="outline">
+		<Button class="max-lg:min-h-11" data-testid="signedin-use-chat" onclick={() => onDecision(ToolPermissionDecision.ALLOW_CHAT)} size="sm" variant="outline">
 			{FIRST_USE_CHAT}
 		</Button>
 
-		<Button class="max-md:min-h-11" data-testid="signedin-use-bg" onclick={() => onDecision(ToolPermissionDecision.DENY)} size="sm" variant="outline">
+		<Button class="max-lg:min-h-11" data-testid="signedin-use-bg" onclick={() => onDecision(ToolPermissionDecision.DENY)} size="sm" variant="outline">
 			{FIRST_USE_BACKGROUND}
 		</Button>
 	{/snippet}

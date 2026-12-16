@@ -105,6 +105,7 @@ try {
 		const tag = (s) => `${width}: ${s}`;
 
 		// ---- Always allow acting: the card asks, the old card does not ----
+		let out;
 		let r = await runCard('signedin-use-once');
 		check(tag('Always allow acting: the card "Use your signed-in browser?" shows'), r.shown);
 		check(tag('the old signed-in card is not shown with it'), r.old === 0);
@@ -120,7 +121,7 @@ try {
 			const rects = ids.map((id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect());
 			return { ok: rects.every(Boolean), h: rects.map((x) => x && Math.round(x.height)), inside: rects.every((x) => x && x.left >= 0 && x.right <= window.innerWidth), text: document.querySelector('[data-testid="signedin-use-card"]')?.textContent };
 		});
-		check(tag('Allow once does not keep anything: the same chat is asked again'), geo.ok);
+		check(tag('Allow once keeps nothing: the same chat is asked again'), geo.ok);
 		check(tag('the card: three buttons, all inside the window'), geo.ok && geo.inside && geo.text === 'Use your signed-in browser?');
 		check(tag('the card: buttons at least 44 px tall on touch widths'), width >= 1024 || geo.h.every((h) => h >= 44));
 		check(tag('the card: no horizontal overflow'), await noOverflow());
@@ -133,8 +134,8 @@ try {
 		await settle();
 		check(tag('Allow for this chat: the call went on to the visible browser'), REFUSED_BY_BROWSER.test(handed.at(-1)));
 		check(tag('the line "allowed in this chat" shows above the message box'), (await page.getByTestId('signedin-use-on').count()) === 1);
-		[r.out] = [await runQuiet([open()])];
-		check(tag('a second where="app" open in the same chat shows no card and reaches the visible browser'), REFUSED_BY_BROWSER.test(r.out[0]) && (await card.count()) === 0);
+		out = await runQuiet([open()]);
+		check(tag('a second where="app" open in the same chat shows no card and reaches the visible browser'), REFUSED_BY_BROWSER.test(out[0]) && (await card.count()) === 0);
 		await page.getByTestId('signedin-use-ask-again').click();
 		check(tag('Ask again ends it'), (await page.getByTestId('signedin-use-on').count()) === 0);
 		await page.evaluate(() => { location.hash = '#/'; });
@@ -147,13 +148,10 @@ try {
 		check(tag('after a reload the chat is asked again'), r.shown);
 
 		// ---- skip rules ----
-		let out = await runQuiet([open()], 'please open it in my browser');
+		out = await runQuiet([open()], 'please open it in my browser');
 		check(tag('the person says "my browser": no card'), REFUSED_BY_BROWSER.test(out[0]) && (await card.count()) === 0);
-		out = await runQuiet([open()], 'open it in the browser');
-		check(tag('negative control: "the browser" alone still asks'), (await card.count()) === 0 ? false : true);
-		if (await card.count()) await page.getByTestId('signedin-use-once').click();
-		await wait(() => handed.length >= 0, 1000);
-		await settle();
+		r = await runCard('signedin-use-once', [open()], 'open it in the browser');
+		check(tag('negative control: "the browser" alone still asks'), r.shown);
 		await putGroups({ reads: 'allow', changes: 'allow' }, true);
 		await fresh();
 		out = await runQuiet([open()]);
@@ -161,9 +159,10 @@ try {
 		await reset();
 
 		// this chat already has an app tab: one background open makes the chat, then a tab is opened for it
+		const beforeBg = new Set(await conversations());
 		await runQuiet([open('https://example.com/', 'background')]);
-		const known2 = new Set(await conversations());
-		const chat2 = [...known2].find((id) => !known.has(id) && id !== chat) ?? [...known2].at(-1);
+		const chat2 = (await conversations()).find((id) => !beforeBg.has(id));
+		check(tag('the background open made a chat to count tabs for'), Boolean(chat2));
 		await agentRun('open', { url: 'about:blank', chat: chat2, report: true });
 		out = await runQuiet([open()]);
 		check(tag('this chat already has an app tab: no card'), REFUSED_BY_BROWSER.test(out[0]) && (await card.count()) === 0);

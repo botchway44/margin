@@ -1,4 +1,4 @@
-// "Use your signed-in browser?": one question, one line, three answers; the Ask again line; and the trace routes a first-use card here and every other signed-in card to the old one.
+// "Use your signed-in browser?": one question, one line, three answers; the Ask again line; and the existing signed-in card keeps its own look (the routing between them is in ChatMessageAgentTrace and is covered by the e2e).
 import ChatMessageActionCardPermissionRequest from '#lib/components/app/chat/ChatMessages/ChatMessageActions/ChatMessageActionCard/ChatMessageActionCardPermissionRequest.svelte';
 import SignedInUseCard from '#lib/components/app/chat/ChatMessages/ChatMessageActions/ChatMessageActionCard/SignedInUseCard.svelte';
 import SignedInUseLine from '#lib/components/app/chat/ChatScreen/SignedInUseLine.svelte';
