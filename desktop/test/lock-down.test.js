@@ -2,8 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { EventEmitter } = require('node:events');
-const vm = require('node:vm');
-const { BOARD_FONT_HOSTS, BOARD_FONT_PAC, fromChatPage, lockDownChatWindow } = require('../lock-down.js');
+const { fromChatPage, lockDownChatWindow } = require('../lock-down.js');
 
 function fakes() {
 	const calls = { webrtc: [], opened: [] };
@@ -16,9 +15,9 @@ function fakes() {
 	const session = {
 		setPermissionRequestHandler: (fn) => { calls.request = fn; },
 		setPermissionCheckHandler: (fn) => { calls.check = fn; },
-		// a webRequest hook must NEVER be registered: it makes Electron answer every page.route().fulfill() with status 0 (every scripted spec)
-		webRequest: new Proxy({}, { get: () => () => { throw new Error('a webRequest hook was registered'); } }),
-		setProxy: (config) => { calls.proxy = config; return Promise.resolve(); }
+		// TRAPS: a webRequest listener makes Electron answer every page.route().fulfill() with status 0 (every scripted spec); setProxy replaces the person's own proxy
+		webRequest: new Proxy({}, { get: (_t, name) => () => { throw new Error(`webRequest.${String(name)} was called`); } }),
+		setProxy: () => { throw new Error('setProxy was called'); }
 	};
 
 	lockDownChatWindow(webContents, session, { onOpenExternal: (u) => calls.opened.push(u) });
@@ -26,20 +25,8 @@ function fakes() {
 	return { calls, webContents, session };
 }
 
-test('the whiteboard library\'s last-resort font host goes to a proxy that is not there, every other address goes direct, and no webRequest hook is registered', () => {
-	const { calls } = fakes();
-	const pac = decodeURIComponent(calls.proxy.pacScript.split(',').slice(1).join(','));
-	const glob = (h, g) => (g.startsWith('*') ? h.endsWith(g.slice(1)) : h === g);
-	const where = (host) => vm.runInNewContext(`${pac}; FindProxyForURL('https://${host}/x', '${host}')`, { shExpMatch: glob });
-
-	assert.equal(calls.proxy.mode, 'pac_script');
-	assert.equal(calls.proxy.pacScript, BOARD_FONT_PAC);
-	assert.deepEqual(BOARD_FONT_HOSTS, ['esm.sh', '*.esm.sh']);
-	assert.equal(where('esm.sh'), 'PROXY 127.0.0.1:9');
-	assert.equal(where('cdn.esm.sh'), 'PROXY 127.0.0.1:9');
-	assert.equal(where('127.0.0.1'), 'DIRECT');
-	assert.equal(where('example.com'), 'DIRECT');
-	assert.equal(where('notesm.sh'), 'DIRECT');
+test('the chat window registers NO request hook and sets NO proxy (the font fallback is rewritten at build time, not refused at run time)', () => {
+	assert.doesNotThrow(() => fakes());
 });
 
 test('WebRTC is limited to proxied traffic', () => {
