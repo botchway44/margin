@@ -3,8 +3,8 @@
  * (desktop/browser/overlays.js), so this page only says what they should show (`overlaySet`, plain data) and hears what the person did in them (`onAskOverlay`). Nothing typed there is
  * ever read from the page: a comment arrives as its own `submit` message from Margin's own view, and goes to the card the pick made. It sends nothing to the model.
  */
-import { currentAskKey } from '#lib/services/ask.service.ts';
 import { ASK_INK } from '#lib/constants/ask.constants.ts';
+import { currentAskKey } from '#lib/services/ask.service.ts';
 import { askStore } from '#lib/stores/ask.svelte.ts';
 import type { AskInk, InkTool } from '#lib/utils/ask/ink.svelte.ts';
 import type { LivePick } from '#lib/utils/ask/live-pick.svelte.ts';
@@ -50,44 +50,13 @@ export interface LiveOverlayHost {
 export class LiveOverlay {
 	private last = '';
 
-	constructor(private readonly host: LiveOverlayHost) {}
-
-	/** Plain data for `overlaySet`. Reads reactive state, so an $effect that calls `push` runs again when any of it changes. */
-	state(): Record<string, object | string | number | boolean | null> {
-		const { ink, pick } = this.host;
-		const key = currentAskKey();
-		const cards = askStore.items(key);
-		const mapped = ink.tool === 'box' ? 'shape' : ink.tool;
-		const tool = ['select', 'area', 'draw', 'text'].includes(mapped) || mapped === 'shape' ? mapped : 'select';
-		const at = pick.commenting ? cards.findIndex((i) => i.id === pick.commenting) : -1;
-		const comment = pick.pending
-			? { id: pick.pending.id, label: pick.pending.label, mode: 'pending', n: cards.length + 1, preview: pick.pending.preview, value: pick.typed }
-			: pick.commenting
-				? { id: pick.commenting, label: `Card ${at + 1}`, mode: 'editing', n: at + 1, preview: '', value: pick.typed }
-				: null;
-
-		return {
-			comment,
-			toolbar: { colour: Math.max(0, ASK_INK.palette.findIndex((c) => c === ink.colour)), hint: LIVE_HINT, on: this.host.on(), palette: [...ASK_INK.palette], pending: pick.pending !== null, picking: pick.picking, ready: this.host.ready(), tab: this.host.tab(), tool }
-		};
-	}
-
-	/** Tells the desktop app what to show, when it changed. */
-	push(): void {
-		const state = this.state();
-		const text = JSON.stringify(state);
-
-		if (text === this.last) return;
-
-		this.last = text;
-		void this.host.call('overlaySet', { state });
-	}
-
 	/** The overlay is gone from the page (the tab, the panel): nothing is shown, and the next push is sent again. */
 	clear(): void {
 		this.last = '';
 		void this.host.call('overlaySet', { state: { toolbar: { on: false } } });
 	}
+
+	constructor(private readonly host: LiveOverlayHost) {}
 
 	/** What the person did in the toolbar or the comment box. */
 	handle(event: OverlayEvent): void {
@@ -137,6 +106,37 @@ export class LiveOverlay {
 
 		return () => {
 			live = false;
+		};
+	}
+
+	/** Tells the desktop app what to show, when it changed. */
+	push(): void {
+		const state = this.state();
+		const text = JSON.stringify(state);
+
+		if (text === this.last) return;
+
+		this.last = text;
+		void this.host.call('overlaySet', { state });
+	}
+
+	/** Plain data for `overlaySet`. Reads reactive state, so an $effect that calls `push` runs again when any of it changes. */
+	state(): Record<string, object | string | number | boolean | null> {
+		const { ink, pick } = this.host;
+		const key = currentAskKey();
+		const cards = askStore.items(key);
+		const mapped = ink.tool === 'box' ? 'shape' : ink.tool;
+		const tool = ['select', 'area', 'draw', 'text'].includes(mapped) || mapped === 'shape' ? mapped : 'select';
+		const at = pick.commenting ? cards.findIndex((i) => i.id === pick.commenting) : -1;
+		const comment = pick.pending
+			? { id: pick.pending.id, label: pick.pending.label, mode: 'pending', n: cards.length + 1, preview: pick.pending.preview, value: pick.typed }
+			: pick.commenting
+				? { id: pick.commenting, label: `Card ${at + 1}`, mode: 'editing', n: at + 1, preview: '', value: pick.typed }
+				: null;
+
+		return {
+			comment,
+			toolbar: { colour: Math.max(0, ASK_INK.palette.findIndex((c) => c === ink.colour)), hint: LIVE_HINT, on: this.host.on(), palette: [...ASK_INK.palette], pending: pick.pending !== null, picking: pick.picking, ready: this.host.ready(), tab: this.host.tab(), tool }
 		};
 	}
 }

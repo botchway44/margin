@@ -317,7 +317,7 @@
 	const isBookmarked = $derived(bookmarks.has(current?.url));
 
 	// the ask toolbar and the comment box next to a picked element are the desktop app's own overlay above the page (desktop/browser/overlays.js): this page says what they show and hears what the person did
-	const overlay = new LiveOverlay({ call, ink, ontool: (tool) => void askTool(tool), onclose: () => void closeAsk(), onwhole: () => void askWholePage(), on: () => askOn && frozen === null, pick, ready: () => askReady, tab: () => active });
+	const overlay = new LiveOverlay({ call, ink, on: () => askOn && frozen === null, onclose: () => void closeAsk(), ontool: (tool) => void askTool(tool), onwhole: () => void askWholePage(), pick, ready: () => askReady, tab: () => active });
 
 	$effect(() => overlay.push());
 
@@ -490,6 +490,25 @@
 
 	// any menu over the page (the panel's +, views and tab list, or the three-dots menu): the page is a still and the menu floats above it. A frozen Ask picture is already a picture in place.
 	const menuUp = $derived((panelMenu.open !== null || moreOpen) && frozen === null);
+
+	// the pointer or the keyboard is on a button that opens a menu (the strip's, or the three-dots): the picture is taken now, while the page is plainly on screen
+	$effect(() => {
+		void panelMenu.soon;
+		untrack(() => still.prepare());
+	});
+
+	$effect(() => {
+		const button = moreButton;
+		const soon = () => still.prepare();
+
+		button?.addEventListener('pointerenter', soon);
+		button?.addEventListener('focus', soon);
+
+		return () => {
+			button?.removeEventListener('pointerenter', soon);
+			button?.removeEventListener('focus', soon);
+		};
+	});
 
 	$effect(() => {
 		if (menuUp) void still.open();

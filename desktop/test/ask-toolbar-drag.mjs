@@ -139,9 +139,7 @@ try {
 		await clearLog();
 		await pageEval('window.scrollTo(0, 0)');
 		await sleep(300);
-		if (process.env.TOOLBAR_DEBUG) console.log('DEBUG7', JSON.stringify(await overlayState(page)));
 		await pick('#p1');
-		if (process.env.TOOLBAR_DEBUG) { await sleep(1500); console.log('DEBUG7b', JSON.stringify((await overlayState(page)).wanted.comment), JSON.stringify((await overlayState(page)).regions.map((r) => [r.id, r.visible]))); }
 		check(`${label}: a click on a block opens the comment box`, await commentOpen());
 		await sleep(500);
 		const anchor = await rectInWindow('#p1');
@@ -156,9 +154,7 @@ try {
 		// typed in Margin's own view, Enter adds the card with the comment
 		await clearLog();
 		await ovType(app, 'popover', 'make the total bold');
-		if (process.env.TOOLBAR_DEBUG) console.log('DEBUG6', JSON.stringify(await ovEval(app, 'popover', "JSON.stringify({ v: document.querySelector('[data-testid=ov-comment-field]').value, active: document.activeElement && document.activeElement.tagName, focus: document.hasFocus() })")), JSON.stringify((await overlayState(page)).wanted.comment));
 		await ovKey(app, 'popover', 'Return');
-		if (process.env.TOOLBAR_DEBUG) { await sleep(800); console.log('DEBUG6b', await cardCount(), JSON.stringify((await overlayState(page)).wanted.comment), JSON.stringify((await commentRegion())?.visible)); }
 		await commentClosed();
 		check(`${label}: Enter added the card WITH the comment (one card, commented)`, (await waitFor(async () => (await cardCount()) === 1)) && (await page.getByTestId('ask-card-commented').count()) === 1);
 		check(`${label}: the page saw no key, no input and no click while it was typed (${JSON.stringify((await log()).filter((e) => e[0] !== 'mousedown' && e[0] !== 'mouseup' && e[0] !== 'pointerdown').slice(0, 3))})`, (await log()).filter((e) => ['keydown', 'keypress', 'input', 'beforeinput'].includes(e[0])).length === 0);
@@ -246,7 +242,6 @@ try {
 
 		check(`${label}: before the arrow button there is no overlay on screen (${noToolbar})`, noToolbar === 0);
 		await panel.getByTestId('ask-browser').click();
-		if (process.env.TOOLBAR_DEBUG) { await sleep(1500); console.log('DEBUG', JSON.stringify(await overlayState(page)), JSON.stringify(await inApp(app, 'return webContents.getAllWebContents().map((c) => c.getURL());'))); console.log('DEBUG consoles', JSON.stringify(await ovEval(app, 'toolbar', "JSON.stringify({ html: document.body.innerHTML.slice(0, 300), core: typeof globalThis.AskOverlayCore, api: typeof globalThis.askOverlay, tb: Boolean(document.querySelector('.tb')), wrap: JSON.stringify(document.getElementById('wrap').getBoundingClientRect()) })"))); }
 
 		check(`${label}: the arrow button opens the toolbar (a native view, tight)`, await waitFor(async () => Boolean((await toolbarRegion())?.visible)));
 		await page.waitForTimeout(600);
@@ -286,7 +281,6 @@ try {
 		const cy = Math.round(g0.area.y + p1.y * f0);
 
 		await clickPage(cx, cy);
-		if (process.env.TOOLBAR_DEBUG) { await sleep(2500); console.log('DEBUG2', JSON.stringify((await overlayState(page)).wanted), JSON.stringify((await overlayState(page)).regions.map((r) => [r.id, r.visible, r.size, r.bounds])), JSON.stringify(await log()), cx, cy); }
 		check(`${label}: a click outside the toolbar's box reaches the page (the pick layer took it as a pick: the comment box opened)`, await waitFor(async () => Boolean((await commentRegion())?.visible)));
 		await ovKey(app, 'popover', 'Escape'); // empty: the first Esc closes the box (a second one would stop picking)
 		await waitFor(async () => !(await commentRegion())?.visible);
@@ -302,16 +296,12 @@ try {
 		const gb = await ovBox(app, 'toolbar', 'ov-grip');
 		const targetX = -Math.max(0, Math.min(20, Math.floor((g1.box.x - g1.area.x) / f0 - 8))); // as far left as the room allows, 20 px at most
 		const targetY = -150; // up and a little to the left (the panel is narrow at 1440: the toolbar has little room sideways), in CSS px of the view
-		if (process.env.TOOLBAR_DEBUG) await ovEval(app, 'toolbar', "window.__ev = []; for (const t of ['pointerdown','pointermove','pointerup','lostpointercapture','mousedown','mouseup']) window.addEventListener(t, (e) => window.__ev.push([e.type, e.screenX, e.screenY, e.clientX, e.clientY, e.buttons]), true); 1");
-		if (process.env.TOOLBAR_DEBUG) await inApp(app, "const v = webContents.getAllWebContents().find((c) => c.getURL().includes('kind=toolbar')); globalThis.__ovLog = []; v.on('console-message', (e, level, msg) => globalThis.__ovLog.push(msg)); for (const ch of ['ask-toolbar:drag-start', 'ask-toolbar:drag-end', 'ask-toolbar:drag-cancel']) ipcMain.on(ch, (e, p) => globalThis.__ovLog.push(ch + ' ' + JSON.stringify(p))); return 1;");
 		await ovDrag(app, 'toolbar', 'ov-grip', [{ x: targetX / 2, y: targetY / 2 }, { x: targetX, y: targetY }], { release: false });
 		await sleep(250);
 		const held = await geometry();
 
 		check(`${label}: while the grip is held the view is the whole live area (${held.view.width}x${held.view.height} vs ${held.area.width}x${held.area.height}) and the app says dragging`, (await overlayState(page)).dragging === true && near(held.view.x, held.area.x, 1) && near(held.view.y, held.area.y, 1) && near(held.view.width, held.area.width, 1) && near(held.view.height, held.area.height, 1));
-		if (process.env.TOOLBAR_DEBUG) console.log('DEBUG4', JSON.stringify(await ovEval(app, 'toolbar', 'window.__ev')));
 		await ovRelease(app, 'overlay');
-		if (process.env.TOOLBAR_DEBUG) { await sleep(800); console.log('DEBUG3', JSON.stringify(await inApp(app, 'return globalThis.__ovLog;')), JSON.stringify((await overlayState(page)).dragging), JSON.stringify(await inApp(app, 'return globalThis.__ovLast;'))); }
 		check(`${label}: after the drop the drag is over`, await waitFor(async () => (await overlayState(page)).dragging === false));
 		await sleep(300);
 		const g2 = await geometry();
@@ -374,9 +364,7 @@ try {
 		await ovClick(app, 'toolbar', 'ov-more');
 		await sleep(300);
 		check(`${label}: the ... menu lists Move to the bottom and Delete (no Undo or Redo: there are no marks on a live page)`, (await ovBox(app, 'toolbar', 'ov-more-reset')) !== null && (await ovBox(app, 'toolbar', 'ov-more-trash')) !== null);
-		if (process.env.TOOLBAR_DEBUG) console.log('DEBUG5 before', JSON.stringify((await overlayState(page)).saved), JSON.stringify(await ovBox(app, 'toolbar', 'ov-more-reset')), JSON.stringify((await toolbarRegion()).bounds));
 		await ovClick(app, 'toolbar', 'ov-more-reset');
-		if (process.env.TOOLBAR_DEBUG) { await sleep(600); console.log('DEBUG5 after', JSON.stringify((await overlayState(page)).saved), JSON.stringify((await toolbarRegion()).box)); }
 		await sleep(800);
 		const g4 = await geometry();
 
@@ -424,7 +412,6 @@ try {
 				await pageEval('window.scrollTo(0, 0)');
 				await sleep(300);
 				await pick('#p1');
-				if (process.env.TOOLBAR_DEBUG) { await sleep(1500); console.log('DEBUG8', z, JSON.stringify((await overlayState(page)).regions), JSON.stringify(await rectInWindow('#p1')), JSON.stringify(await pageEval('JSON.stringify({ iw: innerWidth, ih: innerHeight, dpr: devicePixelRatio, y: scrollY })')), JSON.stringify(await inLive('return [wc.getZoomFactor(), v.getBounds()];'))); }
 				check(`${label}: at chat zoom ${z} a pick opens the comment box`, await commentOpen());
 				await sleep(600);
 				const za = await rectInWindow('#p1');
