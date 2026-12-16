@@ -88,7 +88,7 @@ try {
 
 		return items['Margin.panelByChat'] ? Object.fromEntries(JSON.parse(items['Margin.panelByChat']).chats.map((c) => [c.key, c])) : {};
 	};
-	const folderKept = async (chat) => (await records())[chat]?.tabs?.find((t) => t.kind === 'view' && t.view === 'files')?.path ?? null;
+	const folderKept = async (chat) => (await records())[chat]?.folder ?? null;
 	const switchIs = async () => (await page.getByTestId('files-hidden-switch').getAttribute('aria-checked')) === 'true';
 	const switchText = async () => (await page.getByTestId('files-hidden-switch').textContent()).replace(/\s+/g, ' ').trim();
 	const openFiles = async () => {
@@ -206,6 +206,28 @@ try {
 		await go(`#/chat/${x}`);
 		await openFiles();
 		check(`${L}: back in X it is in charts again (the folder is per chat)`, await isRows(['work/charts/2026', 'work/charts/a.png']));
+
+		// ---- a file the Recent list does not hold (65 newer files push it out): opened from its folder, it is found there and shown
+		const z = await seed(`z${L}`);
+
+		for (let i = 0; i < 65; i++) await make(z, `work/bulk/f${i}.txt`, `bulk ${i}\n`);
+		await make(z, 'work/deep/old.txt', 'the old one\n');
+		fs.utimesSync(path.join(await folderOf(z), 'work/deep/old.txt'), new Date(Date.now() - 400 * 86400000), new Date(Date.now() - 400 * 86400000));
+		await go(`#/chat/${z}`);
+		await openFiles();
+		await page.locator('[data-testid=side-dir][data-rel="work/deep"]').click();
+		await isRows(['work/deep/old.txt']);
+		await page.getByTestId('files-view-recent').click();
+		await page.getByTestId('side-files-heading').waitFor({ timeout: 10000 });
+		check(`${L}: Recent holds the 60 newest and not the old file`, (await page.getByTestId('side-file').count()) === 60 && (await page.locator('[data-testid=side-file][data-rel="work/deep/old.txt"]').count()) === 0);
+		await page.getByTestId('files-view-folders').click();
+		await isRows(['work/deep/old.txt']);
+		await page.locator('[data-testid=side-file][data-rel="work/deep/old.txt"]').click();
+		await page.getByTestId('artifact-viewer').waitFor({ timeout: 10000 });
+		check(`${L}: the old file opens from its folder (looked up there, not "not in the folder any more")`, (await until(async () => (await page.getByTestId('artifact-viewer').textContent()).includes('the old one'))) && (await page.getByTestId('side-file-missing').count()) === 0);
+		check(`${L}: the file tab keeps @chat/<chat>/work/deep/old.txt`, await until(async () => (await records())[z]?.tabs?.some((t) => t.kind === 'file' && t.path === `@chat/${z}/work/deep/old.txt`)));
+		await go(`#/chat/${x}`);
+		await openFiles();
 
 		// ---- relaunch (once): the folder is still charts
 		if (width === 1440) {

@@ -51,7 +51,7 @@ export class PanelHome {
 	}
 
 	async load(): Promise<void> {
-		const [next] = await Promise.all([loadHomeCached(), this.loadMine(), this.browser.load(true)]);
+		const [next] = await Promise.all([loadHomeCached(), this.loadMine()]);
 
 		if (next.store || !this.snap) this.snap = next;
 	}

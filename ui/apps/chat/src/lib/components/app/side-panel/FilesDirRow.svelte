@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** One folder row of the Files browser: a folder icon, its name, how old it is, and a chevron. Picking it goes into the folder (it does not expand in place). */
 	import { LIST_ROW_CLASS, ROW_AFFORDANCE_CLASS } from '#lib/constants/css-classes.constants.ts';
+	import { displayName } from '#lib/utils/files-path.ts';
 	import { age } from '#lib/utils/panel-home.svelte.ts';
 	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 	import ClockCounterClockwiseIcon from 'phosphor-svelte/lib/ClockCounterClockwiseIcon';
@@ -16,7 +17,7 @@
 	</span>
 
 	<span class="min-w-0 flex-1">
-		<span class="block truncate text-body-sm">{name}</span>
+		<span class="block truncate text-body-sm [unicode-bidi:isolate]" dir="auto" title={name}>{displayName(name)}</span>
 
 		<span class="block truncate text-caption text-muted-foreground">{note || age(modified)}</span>
 	</span>

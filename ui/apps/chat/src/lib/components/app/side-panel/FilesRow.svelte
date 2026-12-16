@@ -4,6 +4,7 @@
 	import type { ArtifactRow } from '#lib/services/home.service.ts';
 	import { fileItem } from '#lib/stores/panel-tabs.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import { displayName } from '#lib/utils/files-path.ts';
 	import { age } from '#lib/utils/panel-home.svelte.ts';
 	import FileCodeIcon from 'phosphor-svelte/lib/FileCodeIcon';
 	import FileIcon from 'phosphor-svelte/lib/FileIcon';
@@ -24,7 +25,7 @@
 	<span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted"><Icon size={16} /></span>
 
 	<span class="min-w-0 flex-1">
-		<span class="block truncate text-body-sm">{file.name}</span>
+		<span class="block truncate text-body-sm [unicode-bidi:isolate]" dir="auto" title={file.name}>{displayName(file.name)}</span>
 
 		<span class="block truncate text-caption text-muted-foreground">{where}</span>
 	</span>

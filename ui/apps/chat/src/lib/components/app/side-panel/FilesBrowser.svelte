@@ -13,7 +13,9 @@
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { EARLIER, isRoot } from '#lib/utils/files-path.ts';
 	import type { PanelHome } from '#lib/utils/panel-home.svelte.ts';
-	import { tick, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
+
+	const POLL_MS = 15_000;
 
 	let { home }: { home: PanelHome } = $props();
 
@@ -49,17 +51,30 @@
 		return list ? [...list.querySelectorAll<HTMLElement>('[data-testid=side-dir], [data-testid=side-file]')] : [];
 	}
 
-	/** After going in or up the focus lands on the folder just left, or on the first row (never moved by the quiet 15 s read). The rows may not be drawn yet (the skeleton holds them back a moment), so it waits for them. */
+	/** True while the focus is somewhere the browser may move it: on the page's body (the row that had it is gone) or inside the browser. Never when the person went on to the message box. */
+	function mayMoveFocus(): boolean {
+		const at = document.activeElement;
+
+		return at === null || at === document.body || Boolean(root?.contains(at));
+	}
+
+	/** After the person went in or up the focus lands on the folder just left, or on the first row (never moved by a quiet read, and never taken from another part of the page). The rows may not be drawn yet (the skeleton holds them back a moment), so it waits for them. */
 	function place(): void {
-		if (browser.refocus === null) return;
+		const want = browser.refocus;
+
+		if (want === null) return;
+
+		if (!mayMoveFocus()) {
+			browser.refocus = null;
+
+			return;
+		}
 
 		const all = rows();
 
 		if (all.length === 0) return;
 
-		const want = browser.refocus;
-
-		(all.find((r) => want !== '' && r.dataset.rel === want) ?? all[0]).focus();
+		(all.find((r) => want.rel !== null && r.dataset.rel === want.rel) ?? all[0]).focus();
 		browser.refocus = null;
 	}
 
@@ -68,7 +83,20 @@
 		void tick().then(place);
 
 		// while the next folder is being read the rows are gone: the focus waits on the browser itself, so Backspace or Cmd+Up pressed again still reaches it
-		if (dir === null && browser.refocus !== null && !root?.contains(document.activeElement)) untrack(() => root?.focus({ preventScroll: true }));
+		if (dir === null && browser.refocus !== null && document.activeElement === document.body) untrack(() => root?.focus({ preventScroll: true }));
+	});
+
+	// the folder is read again every 15 seconds, only while it is on screen (not on Recent, another tab or a closed panel); coming back to it reads it at once
+	onMount(() => {
+		if (untrack(() => browser.restored)) void browser.load(true);
+	});
+
+	$effect(() => {
+		if (!browser.restored) return;
+
+		const timer = setInterval(() => void browser.load(true), POLL_MS);
+
+		return () => clearInterval(timer);
 	});
 
 	/** the list was drawn: the focus that was waiting for it can land */
@@ -99,6 +127,9 @@
 	}
 
 	function empty(): string {
+		// the new-chat page has no folder yet: nothing to read, and nothing made
+		if (browser.chat === null) return 'No files in this chat yet. What I make or download here shows up here.';
+
 		if (dir === null) return '';
 
 		if (dir.hiddenCount > 0 && !browser.hidden) return 'Only hidden files here. Show hidden to see them.';
@@ -123,12 +154,16 @@
 				Show hidden{hiddenCount > 0 ? ` (${hiddenCount})` : ''}
 			</button>
 		</div>
+
+		{#if browser.switchFailed}
+			<p class="px-2 pb-1 text-right text-caption text-muted-foreground" data-testid="files-switch-failed" role="status">The folder could not be read just now, so Show hidden stays as it was.</p>
+		{/if}
 	{/if}
 
 	<Loadable back={false} onretry={() => browser.load()} state={gate} testid="side-files" what="the folder">
 		{#snippet skeleton()}<SkeletonRows count={5} rowClass="h-[3.25rem] rounded-lg" />{/snippet}
 
-		{#if dir !== null && entries.length === 0 && !earlier}
+		{#if (dir !== null || browser.chat === null) && entries.length === 0 && !earlier}
 			<p class="p-2 text-body-sm text-muted-foreground" data-testid="side-files-empty">{empty()}</p>
 		{/if}
 

@@ -59,13 +59,15 @@ export function parseChatDir(chat: string, body: object): ChatDir {
 	return { chat, entries, hiddenCount: Math.max(0, Math.round(num(body, 'hiddenCount'))), more: Math.max(0, Math.round(num(body, 'more'))), moreAtLeast: flag(body, 'moreAtLeast'), older: flag(body, 'older'), path: text(body, 'path') ?? '' };
 }
 
-/** Reads one folder. `'gone'` when the folder is not there (any more); null when the store did not answer (the view says so and offers Retry). */
-export async function loadChatDir(chat: string, path: string, hidden: boolean): Promise<ChatDir | 'gone' | null> {
+/** Reads one folder. `'gone'` when the folder is not there (any more); `'refused'` when the store says it is not a folder of the chat at all (a 400: a remembered path it will not take); null when the store did not answer (the view says so and offers Retry). */
+export async function loadChatDir(chat: string, path: string, hidden: boolean): Promise<ChatDir | 'gone' | 'refused' | null> {
 	try {
 		const query = `chat=${encodeURIComponent(chat)}&path=${encodeURIComponent(path)}&hidden=${hidden ? 1 : 0}`;
 		const response = await fetch(`${STORE_URL}/api/artifacts/dir?${query}`, { signal: AbortSignal.timeout(4000) });
 
 		if (response.status === 404) return 'gone';
+
+		if (response.status === 400) return 'refused';
 
 		if (!response.ok) return null;
 
@@ -95,7 +97,7 @@ export async function locateFile(path: string): Promise<ChatFile | null | undefi
 	const at = rel.lastIndexOf('/');
 	const read = await loadChatDir(chat, at === -1 ? '' : rel.slice(0, at), true);
 
-	if (read === 'gone') return null;
+	if (read === 'gone' || read === 'refused') return null;
 
 	if (read === null) return undefined;
 

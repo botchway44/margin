@@ -69,21 +69,27 @@ describe('the panel records', () => {
 	});
 });
 
-describe("the Files view's folder", () => {
-	const files = (path: unknown) => parse({ key: 'a', open: true, tabs: [{ kind: 'view', path, view: 'files' }] }).get('a')?.tabs[0];
+describe("the Files browser's folder", () => {
+	const kept = (folder: unknown) => parse({ folder, key: 'a', open: true, tabs: [] }).get('a')?.folder;
 
-	it('is kept on the Files view and read back', () => {
-		const map = new Map<string, ChatPanel>([['a', { active: 0, open: true, tabs: [{ ...view('files'), path: 'work/charts' }] }]]);
+	it('is kept with the chat, whatever tabs are open, and read back', () => {
+		const map = new Map<string, ChatPanel>([['a', { active: null, folder: 'work/charts', open: false, tabs: [] }]]);
 
-		expect(parsePanels(serializePanels(map)).get('a')?.tabs[0].path).toBe('work/charts');
-		expect(files('')?.path).toBe(''); // the top of the chat folder (Earlier files) is a folder too
+		expect(parsePanels(serializePanels(map)).get('a')?.folder).toBe('work/charts');
+		expect(kept('')).toBe(''); // the top of the chat folder (Earlier files) is a folder too
+		expect(isClean({ active: null, folder: 'work/x', open: false, tabs: [] })).toBe(false);
 	});
 
-	it('drops a path the store would refuse: `..`, a leading slash, a very long one, a dot piece, or not a string', () => {
-		for (const bad of ['work/../x', '..', '/etc', 'x'.repeat(2000), 'work/./x', 'work//x', 5, null, ['a']]) expect(files(bad)?.path, JSON.stringify(bad)).toBeNull();
+	it('drops a path the store would refuse: dot pieces, a leading slash, a very long or deep one, the app\'s own names, not a string', () => {
+		const deep = Array.from({ length: 33 }, () => 'a').join('/');
+
+		for (const bad of ['work/../x', '..', '/etc', 'x'.repeat(2000), 'work/./x', 'work//x', 'work/.ssh', '.versions', 'work/.versions/x', 'Rules.MD', 'notebook/a', 'pins.jsonl', 'rules.md.tmp', deep, 'a/' + 'é'.repeat(130), 5, null, ['a']]) expect(kept(bad), JSON.stringify(bad)).toBeUndefined();
+
+		expect(kept('work/ok')).toBe('work/ok');
+		expect(kept(Array.from({ length: 32 }, () => 'a').join('/'))).toBeDefined();
 	});
 
-	it('is only for the Files view: another view keeps none', () => {
+	it('is not part of a tab: a view tab keeps no path', () => {
 		const logs = parse({ key: 'a', open: true, tabs: [{ kind: 'view', path: 'work/x', view: 'logs' }] }).get('a')?.tabs[0];
 
 		expect(logs?.path).toBeNull();

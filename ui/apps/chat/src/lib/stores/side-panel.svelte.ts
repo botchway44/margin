@@ -16,7 +16,7 @@ import { type BrowserPage, panelBrowser } from './panel-browser.svelte.ts';
 import { adoptDraft, tellBrowser } from './panel-draft.ts';
 import type { PanelDoc } from './panel-doc.ts';
 import { PanelSize } from './panel-size.svelte.ts';
-import { activeItem, boardItem, closeItem, docItem, emptyState, fileItem, fromRecord, listedStrip, openItem, type PanelItem, type PanelState, selectItem, toRecord, updateFile, updateFolder, viewItem } from './panel-tabs.ts';
+import { activeItem, boardItem, closeItem, docItem, emptyState, fileItem, fromRecord, listedStrip, openItem, type PanelItem, type PanelState, selectItem, toRecord, updateFile, viewItem } from './panel-tabs.ts';
 
 export type { PanelDoc, PanelImageDoc, PanelPdfDoc } from './panel-doc.ts';
 export { SIDE_PANEL_MIN } from './panel-size.svelte.ts';
@@ -47,6 +47,8 @@ class SidePanelStore extends PanelSize {
 	private wantBrowser = false;
 	/** the panel is open for the chat on screen; a chat the panel was never opened in has it closed */
 	isOpen = $state(false);
+	/** the Files browser's folder for the chat on screen (null: the top); not a tab, so it is kept whether or not the Files view is open */
+	private kept: string | null = null;
 	/** the records of every chat, in memory (and in the settings file, but for the new-chat page's) */
 	private panels = parsePanels(appStorage.getItem(PANEL_BY_CHAT_KEY));
 	private scrollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -111,18 +113,17 @@ class SidePanelStore extends PanelSize {
 		return now?.kind === 'file' ? now.scroll : null;
 	}
 
-	/** The folder the Files view was in for the chat on screen (a path inside the chat's folder), or null: the top. */
+	/** The folder the Files browser was in for the chat on screen (a path inside the chat's folder), or null: the top. Kept with the chat's panel whatever tabs are open. */
 	get folder(): string | null {
-		const files = this.strip.items.find((i) => i.kind === 'view' && i.view === 'files');
-
-		return files?.kind === 'view' ? files.path : null;
+		return this.kept;
 	}
 
-	/** The Files view moved to a folder (null: the top): kept for this chat, so it is the same folder after a restart. */
+	/** The Files browser moved to a folder (null: the top): kept for this chat, so it is the same folder after a restart. */
 	setFolder(path: string | null) {
-		if (this.folder === path) return;
+		if (this.kept === path) return;
 
-		this.apply(updateFolder(this.strip, path));
+		this.kept = path;
+		this.save();
 	}
 
 	/** The chat whose board the panel can open, or null: the new-chat page has no chat folder yet, so it has no board until its first message makes the chat. */
@@ -191,7 +192,9 @@ class SidePanelStore extends PanelSize {
 
 	/** What the panel shows for the chat on screen, as a record (the Runs tab and a picture are never saved: they are memory only). */
 	private snapshot(): ChatPanel {
-		return toRecord(this.strip, this.isOpen);
+		const record = toRecord(this.strip, this.isOpen);
+
+		return this.kept === null ? record : { ...record, folder: this.kept };
 	}
 
 	/** Shows a new strip (every change of the tabs goes through here): the browser page of the active tab is brought to the front on the desktop app, then it is kept. */
@@ -358,6 +361,7 @@ class SidePanelStore extends PanelSize {
 			this.hiddenBrowser = false;
 			this.doc = this.docs.get(key) ?? null;
 			this.strip = fromRecord(saved);
+			this.kept = saved.folder ?? null;
 
 			// a picture or PDF opened from an attachment is memory only: its tab comes back with the chat
 			if (this.doc) this.strip = { active: this.strip.active, items: [...this.strip.items, docItem()] };

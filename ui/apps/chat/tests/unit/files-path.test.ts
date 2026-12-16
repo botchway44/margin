@@ -1,5 +1,5 @@
 // The Files browser's folder paths (utils/files-path.ts): the path bar's pieces, the folder above, and the check of a path before it is remembered or sent.
-import { crumbs, EARLIER, folderName, isRoot, MAX_PATH, parentOf, pathOk, ROOT } from '#lib/utils/files-path.ts';
+import { crumbs, displayName, EARLIER, folderName, isRoot, MAX_PATH, parentOf, pathOk, ROOT } from '#lib/utils/files-path.ts';
 import { describe, expect, it } from 'vitest';
 
 describe('the path bar', () => {
@@ -47,13 +47,34 @@ describe('the folder above', () => {
 });
 
 describe('a path worth keeping', () => {
-	it('takes the top of the chat folder and plain folders', () => {
-		for (const ok of ['', 'work', 'work/a b/c.d', 'wörk/ñ']) expect(pathOk(ok), ok).toBe(true);
+	it('takes the top of the chat folder, work and plain folders (also below the old files)', () => {
+		for (const ok of ['', 'work', 'work/a b/c.d', 'wörk/ñ', 'old/sub', 'a\\b']) expect(pathOk(ok), ok).toBe(true);
 	});
 
-	it('refuses what the store would: dot pieces, a leading slash, empty pieces, control characters, backslashes, a very long path', () => {
-		for (const bad of ['..', 'work/../x', './x', 'work/./x', '/etc', 'work//x', 'work/', 'a\u0000b', 'a\nb', 'a\\b', 'x'.repeat(MAX_PATH + 1)]) expect(pathOk(bad), JSON.stringify(bad)).toBe(false);
+	it('refuses what the store does: dot pieces and dotfiles, a leading slash, empty pieces, control characters, a long or deep path, a long piece', () => {
+		for (const bad of ['..', 'work/../x', './x', 'work/./x', '/etc', 'work//x', 'work/', 'a\u0000b', 'a\nb', 'x'.repeat(MAX_PATH + 1), 'work/.ssh', 'work/.versions', Array.from({ length: 33 }, () => 'a').join('/'), 'work/' + 'é'.repeat(128)]) expect(pathOk(bad), JSON.stringify(bad)).toBe(false);
 
-		expect(pathOk('x'.repeat(MAX_PATH))).toBe(true);
+		expect(pathOk('x'.repeat(MAX_PATH))).toBe(false); // one piece of 1024 bytes
+		expect(pathOk(Array.from({ length: 32 }, () => 'a').join('/'))).toBe(true);
+		expect(pathOk('work/' + 'é'.repeat(127))).toBe(true); // 254 bytes
+	});
+
+	it("refuses the app's own names at the top in any case or Unicode form, and temp copies, but not below work", () => {
+		for (const bad of ['rules.md', 'Rules.MD', 'CHAT.md', 'notebook', 'notebook/a', 'episodes', 'jobs/x', 'runs', 'history', 'pins.jsonl', 'pins.older.jsonl', 'pins.x', 'rules.md.tmp', 'notes.jsonl.abc.tmp', 'board.excalidraw', 'Work/a', 'notebo\u006fk'.normalize('NFD')]) expect(pathOk(bad), bad).toBe(false);
+
+		expect(pathOk('no\u0301tebook')).toBe(true); // not the name `notebook` in any form: a different word
+		expect(pathOk('work/rules.md')).toBe(true); // a file the model made, below work
+		expect(pathOk('rules.md.keep/x')).toBe(false); // starts with the own name and a dot: a copy of it
+		expect(pathOk('rulesx.md')).toBe(true);
+	});
+});
+
+describe('names shown to a person', () => {
+	it('writes out the characters that are invisible or turn the text around', () => {
+		expect(displayName('plain.md')).toBe('plain.md');
+		expect(displayName('a\u200bb')).toBe('a<U+200B>b');
+		expect(displayName('x\u202Egpj.exe')).toBe('x<U+202E>gpj.exe');
+		expect(displayName('a\u2066b\ufeff')).toBe('a<U+2066>b<U+FEFF>');
+		expect(displayName('a\u200bb')).not.toBe(displayName('ab'));
 	});
 });

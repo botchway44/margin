@@ -31,8 +31,6 @@ export interface BoardItem extends ItemBase {
 export interface ViewItem extends ItemBase {
 	kind: 'view';
 	view: ViewId;
-	/** the Files view's current folder inside the chat's folder (null: the top, `work`); no other view has one */
-	path: string | null;
 }
 
 export interface FileItem extends ItemBase {
@@ -57,7 +55,7 @@ export interface PanelState {
 export const emptyState = (): PanelState => ({ active: null, items: [] });
 
 export const browserItem = (tab: number): BrowserItem => ({ id: `b${tab}`, kind: 'browser', tab });
-export const viewItem = (view: ViewId, path: string | null = null): ViewItem => ({ id: `view:${view}`, kind: 'view', path, view });
+export const viewItem = (view: ViewId): ViewItem => ({ id: `view:${view}`, kind: 'view', view });
 export const fileItem = (path: string, page: number | null = null, scroll: number | null = null): FileItem => ({ id: `file:${path}`, kind: 'file', page, path, scroll });
 export const docItem = (): DocItem => ({ id: 'doc', kind: 'doc' });
 export const boardItem = (): BoardItem => ({ id: 'board', kind: 'board' });
@@ -94,11 +92,6 @@ export function closeItem(state: PanelState, id: string): PanelState {
 /** Changes the page or scroll kept on a file tab. */
 export function updateFile(state: PanelState, id: string, change: { page?: number | null; scroll?: number | null }): PanelState {
 	return { ...state, items: state.items.map((i) => (i.kind === 'file' && i.id === id ? { ...i, ...change } : i)) };
-}
-
-/** Changes the folder kept on the Files view's tab. */
-export function updateFolder(state: PanelState, path: string | null): PanelState {
-	return { ...state, items: state.items.map((i) => (i.kind === 'view' && i.view === 'files' ? { ...i, path } : i)) };
 }
 
 /**
@@ -169,7 +162,7 @@ export function toRecord(state: PanelState, open: boolean): ChatPanel {
 function savedTab(item: PanelItem): SavedTab {
 	if (item.kind === 'file') return { kind: 'file', page: item.page, path: item.path, scroll: item.scroll, view: null };
 
-	if (item.kind === 'view') return { ...bareTab('view'), path: item.view === 'files' ? item.path : null, view: item.view };
+	if (item.kind === 'view') return { ...bareTab('view'), view: item.view };
 
 	return bareTab(item.kind === 'board' ? 'board' : 'browser');
 }
@@ -199,7 +192,7 @@ function readItem(t: SavedTab, n: number): PanelItem | null {
 
 	if (t.kind === 'file') return t.path ? fileItem(t.path, t.page, t.scroll) : null;
 
-	return t.view === 'files' || t.view === 'tasks' || t.view === 'context' || t.view === 'logs' ? viewItem(t.view, t.view === 'files' ? t.path : null) : null;
+	return t.view === 'files' || t.view === 'tasks' || t.view === 'context' || t.view === 'logs' ? viewItem(t.view) : null;
 }
 
 /**

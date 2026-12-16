@@ -19,7 +19,7 @@ export const MAX_TABS = 40;
 export const MAX_BROWSER_PLACES = 12;
 const SAVED_VIEWS: string[] = ['files', 'tasks', 'context', 'logs'];
 
-/** One tab as kept in the file. `view` is set for kind 'view', `path` (with page and scroll) for kind 'file'; the Files view keeps in `path` the folder the browser was in (null: the top). */
+/** One tab as kept in the file. `view` is set for kind 'view', `path` (with page and scroll) for kind 'file'. */
 export interface SavedTab {
 	kind: 'browser' | 'board' | 'file' | 'view';
 	view: string | null;
@@ -36,6 +36,8 @@ export interface ChatPanel {
 	/** the index in `tabs` of the active tab, or null (nothing open: the empty state) */
 	active: number | null;
 	tabs: SavedTab[];
+	/** the folder the Files browser was in (a path inside the chat's folder), kept whatever tabs are open; absent: the top (`work`) */
+	folder?: string;
 }
 
 export const PANEL_BY_CHAT_KEY = 'Margin.panelByChat';
@@ -77,10 +79,7 @@ function readTab(raw: object | null): SavedTab | null {
 
 		if (!view || !SAVED_VIEWS.includes(view)) return null;
 
-		// the Files view's folder: a path the store would refuse (`..`, a leading `/`, too long) is dropped, and the browser starts at the top
-		const folder = view === 'files' ? str(raw, 'path') : null;
-
-		return { ...bareTab('view'), path: folder !== null && pathOk(folder) ? folder : null, view };
+		return { ...bareTab('view'), view };
 	}
 
 	if (kind === 'file') {
@@ -117,8 +116,10 @@ function readEntry(item: object | null): [string, ChatPanel] | null {
 
 	const open = 'open' in item && item.open === true;
 	const panel = 'tabs' in item ? readNew(item, open) : migrateOld(item);
+	// the Files browser's folder: a path the store would refuse (`..`, a leading `/`, a dot piece, the app's own names, too deep or too long) is dropped, and the browser starts at the top
+	const folder = str(item, 'folder');
 
-	return [item.key, panel];
+	return [item.key, folder !== null && pathOk(folder) ? { ...panel, folder } : panel];
 }
 
 /** the identity of a tab as the strip knows it (panel-tabs.ts ids): a view, a file path and the board are one tab each; browser places have none (they are counted instead) */
@@ -215,5 +216,5 @@ export function remember(panels: Map<string, ChatPanel>, key: string, panel: Cha
 
 /** A record that says nothing a clean chat would not: not worth keeping. */
 export function isClean(p: ChatPanel): boolean {
-	return !p.open && p.tabs.length === 0;
+	return !p.open && p.tabs.length === 0 && p.folder === undefined;
 }

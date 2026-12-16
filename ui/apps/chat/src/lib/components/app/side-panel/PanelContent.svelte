@@ -17,9 +17,8 @@
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import RunsTab from '#lib/components/app/scheduled/RunsTab.svelte';
-	import { locateFile } from '#lib/services/chat-dir.service.ts';
-	import { type ChatFile } from '#lib/services/chat-files.service.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import { FileLocator } from '#lib/utils/file-locator.svelte.ts';
 	import type { PanelHome } from '#lib/utils/panel-home.svelte.ts';
 	import { tick, untrack } from 'svelte';
 
@@ -31,22 +30,20 @@
 	// a file tab holds `@chat/<chat>/<path>` (this chat's or its project's file) or a plain path (the whole sandbox)
 	const known = $derived(now?.kind === 'file' ? [...(home.mine?.files ?? []), ...(home.mine?.project?.files ?? []), ...(home.snap?.artifacts ?? [])] : []);
 	const ofChat = $derived(now?.kind === 'file' && now.path.startsWith('@chat/'));
-	// a file opened from a folder of the Folders view can be one the Recent list does not hold: it is looked up in its own folder (and again when the lists are read, so a deleted file is noticed)
-	let located = $state<{ path: string; row: ChatFile | null } | null>(null);
+	// a file opened from a folder of the Folders view can be one the Recent list does not hold: it is looked up in its own folder, once when its tab comes on screen
+	const locator = new FileLocator();
 	const inKnown = $derived(now?.kind === 'file' ? known.find((f) => f.path === now.path) : undefined);
-	const opened = $derived(inKnown ?? (now?.kind === 'file' && located?.path === now.path ? (located.row ?? undefined) : undefined));
-	const searched = $derived(!ofChat || inKnown !== undefined || (now?.kind === 'file' && located?.path === now.path));
+	const here = $derived(now?.kind === 'file' && locator.path === now.path);
+	const opened = $derived(inKnown ?? (here ? (locator.row ?? undefined) : undefined));
+	const searched = $derived(!ofChat || inKnown !== undefined || (here && locator.row !== undefined));
+	const lookup = $derived(now?.kind === 'file' && ofChat && home.mine !== null && inKnown === undefined ? now.path : null);
 	const lists = $derived(ofChat ? home.mine !== null : Boolean(home.snap?.artifacts));
 
 	$effect(() => {
-		const path = now?.kind === 'file' ? now.path : null;
+		const path = lookup;
 
-		// only a chat's file that the lists do not hold; read again whenever the lists are (the 15 s poll), so a deleted file is noticed
-		if (path === null || !path.startsWith('@chat/') || home.mine === null || inKnown !== undefined) return;
-
-		void locateFile(path).then((row) => {
-			if (row !== undefined && untrack(() => sidePanel.active?.kind === 'file' && sidePanel.active.path === path)) located = { path, row };
-		});
+		if (path === null) untrack(() => locator.forget());
+		else untrack(() => void locator.find(path));
 	});
 
 	/** Back from an attachment: the Files list returns and takes the focus, so a keyboard user is not left on nothing */
@@ -84,8 +81,8 @@
 
 			<Button class="max-lg:min-h-11" onclick={() => sidePanel.closeTab(now.id)} variant="outline">Close this tab</Button>
 		</div>
-	{:else if ofChat && home.mineFailed}
-		<LoadError back={false} onretry={() => home.loadMine()} testid="side-file" what="the file" />
+	{:else if ofChat && (home.mineFailed || (here && locator.failed))}
+		<LoadError back={false} onretry={() => (home.mineFailed ? home.loadMine() : locator.find(now.path))} testid="side-file" what="the file" />
 	{:else}
 		<div class="p-2"><SkeletonRows count={3} rowClass="h-[3.25rem] rounded-lg" /></div>
 	{/if}

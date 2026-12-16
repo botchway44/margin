@@ -91,7 +91,7 @@ describe('the folder browser state', () => {
 		await vi.waitFor(() => expect(b.dir?.path).toBe('work/charts'));
 		b.up();
 		expect(b.path).toBe('work');
-		expect(b.refocus).toBe('work/charts');
+		expect(b.refocus).toEqual({ rel: 'work/charts' });
 		await vi.waitFor(() => expect(b.dir?.path).toBe('work'));
 		b.up(); // already at the top: nothing happens
 		expect(moves).toEqual(['c1:work/charts', 'c1:work']);
@@ -216,6 +216,91 @@ describe('the folder browser state', () => {
 		expect(b.dir?.entries).toHaveLength(1);
 		b.go('work/x');
 		await vi.waitFor(() => expect(b.failed).toBe(true));
+	});
+
+	it('puts the focus back on Earlier files (rel "") when going up from it, not on the first row', async () => {
+		stubStore({ 'c1:': ['old.md'], 'c1:work': ['a.md'] });
+
+		const b = await make();
+
+		b.setChat('c1');
+		b.restore('');
+		await vi.waitFor(() => expect(b.dir?.path).toBe(''));
+		b.up();
+		expect(b.refocus).toEqual({ rel: '' });
+		expect(b.refocus).not.toEqual({ rel: null });
+	});
+
+	it('a quiet read that finds the folder gone never asks for the focus (the person may be typing elsewhere)', async () => {
+		stubStore({ 'c1:work': ['a.md'], 'c1:work/x': ['b.md'] });
+
+		const b = await make();
+
+		b.setChat('c1');
+		b.restore('work/x');
+		await vi.waitFor(() => expect(b.dir?.path).toBe('work/x'));
+		stubStore({ 'c1:work': ['a.md'] });
+		await b.load(true);
+		expect(b.gone).toBe(true);
+		expect(b.path).toBe('work');
+		expect(b.refocus).toBeNull();
+	});
+
+	it('takes the top, with the gone line, for a remembered path the client refuses (and forgets it)', async () => {
+		stubStore({ 'c1:work': ['a.md'] });
+
+		const b = await make();
+		const moves: string[] = [];
+
+		b.onmove = (_c, path) => moves.push(path);
+		b.setChat('c1');
+		b.restore('work/.ssh');
+		await vi.waitFor(() => expect(b.dir?.path).toBe('work'));
+		expect(b.gone).toBe(true);
+		expect(moves).toEqual(['work']);
+		expect(calls).toEqual(['c1|work|0']); // the refused path was never sent
+	});
+
+	it('takes the top, with the gone line, when the store answers 400 for a restored path', async () => {
+		vi.stubGlobal('fetch', (input: string) => {
+			const url = new URL(input);
+
+			if (url.pathname === '/api/prefs') return Promise.resolve(new Response(JSON.stringify({ items: {} })));
+
+			const path = url.searchParams.get('path') ?? '';
+
+			calls.push(path);
+
+			return Promise.resolve(path === 'work' ? dirBody('c1', 'work', ['a.md']) : new Response('{"error":"That is not a folder of this chat."}', { status: 400 }));
+		});
+
+		const b = await make();
+
+		b.setChat('c1');
+		b.restore('work/a/b/c');
+		await vi.waitFor(() => expect(b.dir?.path).toBe('work'));
+		expect(b.gone).toBe(true);
+		expect(b.failed).toBe(false);
+		expect(calls).toEqual(['work/a/b/c', 'work']); // straight to the top, not one level at a time
+	});
+
+	it('puts the switch back and says so when the read for the new setting fails', async () => {
+		stubStore({ 'c1:work': ['a.md'] });
+
+		const b = await make();
+
+		b.setChat('c1');
+		b.restore(null);
+		await vi.waitFor(() => expect(b.dir).not.toBeNull());
+		vi.stubGlobal('fetch', () => Promise.reject(new Error('down')));
+		await b.toggleHidden();
+		expect(b.hidden).toBe(false);
+		expect(b.switchFailed).toBe(true);
+		expect(b.dir?.entries).toHaveLength(1);
+		stubStore({ 'c1:work': ['a.md'] });
+		await b.toggleHidden();
+		expect(b.hidden).toBe(true);
+		expect(b.switchFailed).toBe(false);
 	});
 
 	it('has nothing to read on the new-chat page', async () => {

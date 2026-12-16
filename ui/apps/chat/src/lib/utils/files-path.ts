@@ -15,16 +15,55 @@ export interface Crumb {
 	path: string;
 }
 
-/** A path the store would take: no empty, `.` or `..` piece, no leading `/`, no control character, at most MAX_PATH long. `""` is allowed (Earlier files). */
+/** The most pieces the store takes in one path (versions.MAX_DEPTH), and the longest piece in bytes (versions.MAX_PART). */
+const MAX_DEPTH = 32;
+const MAX_PIECE_BYTES = 255;
+/** the same folding the store compares private names with (jobguard._fold: NFD, then case-folded) */
+const fold = (name: string): string => name.normalize('NFD').toLowerCase();
+/**
+ * The app's own names at the top of a chat's folder, folded (chatdirs.OWN_NAMES without `work`, which is the chat's own). The store refuses to list or open them,
+ * and so does a temp or set-aside copy of the ones that are files (`rules.md.tmp`) and any `pins.*`. Kept in step with store/src/chatstore/files_page.py `_top_ok`.
+ */
+const OWN_TOP = ['.versions', 'work', 'rules.md', 'progress.md', 'notes.md', 'notes.jsonl', 'notes.history.jsonl', 'chat.md', 'notebook', 'episodes', 'jobs', 'runs', 'history', 'pins.jsonl', 'pins.older.jsonl', 'board.excalidraw', 'board.excalidraw.bad', 'board.excalidraw.tmp'];
+const OWN_TOP_FILE_PREFIXES = OWN_TOP.filter((n) => n.includes('.') && !n.startsWith('.')).map((n) => `${n}.`);
+
+function topOk(name: string): boolean {
+	const folded = fold(name);
+
+	// `work` exactly: `Work` folds to an own name and is refused, as the store does
+	return name === ROOT || !(OWN_TOP.includes(folded) || folded.startsWith('pins.') || OWN_TOP_FILE_PREFIXES.some((p) => folded.startsWith(p)));
+}
+
+/**
+ * A path the store would take (store chat_artifacts.checked_parts, the one fence for listing and opening): no empty, `.` or `..` piece, no piece that starts with a dot
+ * (so no history folder either), no control character, at most MAX_PATH long, MAX_DEPTH deep, 255 bytes a piece, and a first piece that is `work` or not one of the app's own
+ * names. `""` is allowed (Earlier files). A path this refuses is never sent or remembered; the store has the last word (its 400 is "go to the top").
+ */
 export function pathOk(path: string): boolean {
 	if (path.length > MAX_PATH) return false;
 
 	if (path === '') return true;
 
 	// eslint-disable-next-line no-control-regex
-	if (/[\u0000-\u001f\u007f\\]/.test(path)) return false;
+	if (/[\u0000-\u001f\u007f]/.test(path)) return false;
 
-	return path.split('/').every((piece) => piece !== '' && piece !== '.' && piece !== '..');
+	const pieces = path.split('/');
+	const encoder = new TextEncoder();
+
+	if (pieces.length > MAX_DEPTH) return false;
+
+	if (!pieces.every((piece) => piece !== '' && !piece.startsWith('.') && encoder.encode(piece).length <= MAX_PIECE_BYTES)) return false;
+
+	return topOk(pieces[0]);
+}
+
+/** Characters with no width or that change the direction of the text around them: shown as `<U+200B>` so two names never look alike, and a name cannot reverse what follows it. */
+ 
+const INVISIBLE = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g;
+
+/** A name as the person reads it: the invisible and direction-changing characters are written out. */
+export function displayName(name: string): string {
+	return name.replace(INVISIBLE, (c) => `<U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}>`);
 }
 
 export function isRoot(path: string): boolean {

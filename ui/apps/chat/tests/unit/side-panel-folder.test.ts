@@ -42,6 +42,23 @@ describe("the Files view's folder", () => {
 		expect(panel.folder).toBe('work/data');
 	});
 
+	it('is kept when the Files view is not in the strip (the panel was opened straight onto a file)', async () => {
+		const panel = await fresh();
+
+		panel.showingChat('A');
+		panel.show('files', '/work/a.pdf');
+		panel.setFolder('work/charts');
+		expect(panel.items.some((i) => i.kind === 'view')).toBe(false);
+
+		const kept = appStorage.getItem('Margin.panelByChat') ?? '';
+		const again = await fresh({ 'Margin.panelByChat': kept });
+
+		again.showingChat('A');
+		expect(again.folder).toBe('work/charts');
+		again.showingChat('B');
+		expect(again.folder).toBeNull();
+	});
+
 	it('survives a restart, and the top is kept as nothing', async () => {
 		const panel = await fresh();
 
@@ -57,6 +74,6 @@ describe("the Files view's folder", () => {
 
 		again.setFolder(null);
 		expect(again.folder).toBeNull();
-		expect(JSON.parse(appStorage.getItem('Margin.panelByChat') ?? '{}').chats[0].tabs[0].path).toBeNull();
+		expect(JSON.parse(appStorage.getItem('Margin.panelByChat') ?? '{}').chats[0].folder).toBeUndefined(); // the top is kept as nothing
 	});
 });

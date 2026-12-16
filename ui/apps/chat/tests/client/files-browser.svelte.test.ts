@@ -3,11 +3,12 @@
 // coming on screen showing ITS folder and never the last chat's.
 import '../../src/app.css';
 import FilesList from '#lib/components/app/side-panel/FilesList.svelte';
+import PanelContent from '#lib/components/app/side-panel/PanelContent.svelte';
 import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 import { PanelHome } from '#lib/utils/panel-home.svelte.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { render } from 'vitest-browser-svelte';
+import { cleanup, render } from 'vitest-browser-svelte';
 
 interface Folder {
 	names: string[];
@@ -59,6 +60,7 @@ beforeEach(() => {
 afterEach(() => {
 	vi.unstubAllGlobals();
 	sidePanel.closeTab('view:files');
+	sidePanel.setFolder(null);
 });
 
 /** the panel is showing this chat's Files view, as the page does it */
@@ -336,5 +338,188 @@ describe('the Folders view', () => {
 		expect(home.showAll).toBe(true);
 		expect(screen.container.querySelector('[data-testid=files-views]')).toBeNull();
 		expect(screen.container.querySelector('[data-testid=files-browser]')).toBeNull();
+	});
+
+	it('on the new-chat page (no chat yet) says there are no files, with no blank view under the path bar', async () => {
+		const home = new PanelHome();
+
+		home.browser.view = 'folders';
+		home.setChat(null);
+
+		const screen = render(FilesList, { home });
+
+		await expect.element(page.getByTestId('side-files-empty')).toHaveTextContent('No files in this chat yet.');
+		expect(screen.container.querySelectorAll('[data-testid=side-file], [data-testid=side-dir]')).toHaveLength(0);
+		expect(asked).toEqual([]); // nothing was asked of the store
+	});
+
+	it('does not take the focus from the message box when a quiet read finds the folder gone', async () => {
+		tree['c1:work'] = { names: ['charts/'] };
+		tree['c1:work/charts'] = { names: ['a.png'] };
+
+		const box = document.createElement('textarea');
+
+		document.body.append(box);
+
+		const { home, screen } = show('c1');
+
+		await expect.poll(() => rowNames(screen.container)).toEqual(['charts']);
+		await page.getByTestId('side-dir').click();
+		await expect.poll(() => rowNames(screen.container)).toEqual(['a.png']);
+		box.focus();
+		delete tree['c1:work/charts'];
+		tree['c1:work'] = { names: ['report.md'] };
+		await home.browser.load(true); // the 15 s read finds the folder deleted while the person types
+		await expect.poll(() => rowNames(screen.container)).toEqual(['report.md']);
+		await new Promise((r) => setTimeout(r, 80));
+		expect(document.activeElement).toBe(box);
+		box.remove();
+	});
+
+	it('shows the top with the gone line for a hostile remembered folder, and never asks the store for it', async () => {
+		tree['c1:work'] = { names: ['a.md'] };
+		sidePanel.showingChat('c1');
+		sidePanel.show('files');
+		sidePanel.setFolder('work/.ssh/keys');
+
+		const { screen } = show('c1');
+
+		await expect.poll(() => rowNames(screen.container)).toEqual(['a.md']);
+		await expect.element(page.getByTestId('files-gone')).toBeVisible();
+		expect(asked).toEqual(['c1|work|0']);
+		expect(sidePanel.folder).toBeNull(); // forgotten
+	});
+
+	it('shows the top with the gone line when the store answers 400 for the remembered folder, not an error', async () => {
+		tree['c1:work'] = { names: ['a.md'] };
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: string) => {
+				const url = new URL(input);
+
+				if (url.pathname !== '/api/artifacts/dir') return new Response(JSON.stringify({ files: [], project: null }));
+
+				const path = url.searchParams.get('path') ?? '';
+
+				asked.push(path);
+
+				return path === 'work' ? body('c1', 'work', tree['c1:work'], false) : new Response('{"error":"no"}', { status: 400 });
+			})
+		);
+		sidePanel.showingChat('c1');
+		sidePanel.show('files');
+		sidePanel.setFolder('work/ok/deeper');
+
+		const { screen } = show('c1');
+
+		await expect.poll(() => rowNames(screen.container)).toEqual(['a.md']);
+		await expect.element(page.getByTestId('files-gone')).toBeVisible();
+		expect(screen.container.querySelector('[data-testid=side-files-error]')).toBeNull();
+		expect(asked).toEqual(['work/ok/deeper', 'work']);
+	});
+
+	it('reads the open folder every 15 seconds only while the Folders view is on screen', async () => {
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+		tree['c1:work'] = { names: ['a.md'] };
+
+		try {
+			const { home, screen } = show('c1');
+
+			await expect.poll(() => rowNames(screen.container)).toEqual(['a.md']);
+
+			const before = asked.length;
+
+			await vi.advanceTimersByTimeAsync(15_100);
+			expect(asked.length).toBe(before + 1); // positive control: the poll reads the folder while it is shown
+			home.browser.setView('recent'); // the Folders view goes away
+			await expect.poll(() => screen.container.querySelector('[data-testid=files-browser]')).toBeNull();
+
+			const after = asked.length;
+
+			await vi.advanceTimersByTimeAsync(31_000);
+			expect(asked.length).toBe(after);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('Show hidden that cannot be read puts the switch back and says so', async () => {
+		tree['c1:work'] = { hidden: 2, names: ['a.md'] };
+
+		const { screen } = show('c1');
+
+		await expect.poll(() => screen.container.querySelector('[data-testid=files-hidden-switch]')).not.toBeNull();
+		await expect.element(page.getByTestId('files-hidden-switch')).toHaveAttribute('aria-checked', 'false');
+		down = true;
+		await page.getByTestId('files-hidden-switch').click();
+		await expect.element(page.getByTestId('files-switch-failed')).toBeVisible();
+		await expect.element(page.getByTestId('files-hidden-switch')).toHaveAttribute('aria-checked', 'false');
+		await expect.poll(() => rowNames(screen.container)).toEqual(['a.md']);
+	});
+
+	it('writes out invisible characters in a name, shows the whole name in a tooltip, and isolates its direction', async () => {
+		tree['c1:work'] = { names: ['a\u200bb/', 'x\u202Egpj.exe'] };
+
+		const { screen } = show('c1');
+
+		await expect.poll(() => rowNames(screen.container)).toEqual(['a<U+200B>b', 'x<U+202E>gpj.exe']);
+
+		const name = screen.container.querySelector('[data-testid=side-dir] span span');
+
+		expect(name?.getAttribute('title')).toBe('a\u200bb');
+		expect(name?.getAttribute('dir')).toBe('auto');
+	});
+});
+
+describe('a file tab the Recent list does not hold', () => {
+	function tab(path: string): { home: PanelHome; screen: ReturnType<typeof render> } {
+		const home = new PanelHome();
+
+		sidePanel.showingChat('c1');
+		sidePanel.show('files', path);
+		home.mine = { chat: 'c1', files: [], project: null };
+
+		const screen = render(PanelContent, { home });
+
+		return { home, screen };
+	}
+
+	afterEach(() => {
+		cleanup(); // the view goes first, so it never draws a tab that was just closed
+		sidePanel.closeTab('file:@chat/c1/work/deep/old.md');
+	});
+
+	it('is found in its own folder, and the viewer opens', async () => {
+		tree['c1:work/deep'] = { names: ['old.md'] };
+		vi.stubGlobal('fetch', vi.fn(async (input: string) => (new URL(input).pathname === '/api/artifacts/dir' ? body('c1', 'work/deep', tree['c1:work/deep'], true) : new Response('# old', { status: 200 }))));
+
+		const { screen } = tab('@chat/c1/work/deep/old.md');
+
+		await expect.poll(() => screen.container.querySelector('[data-testid=artifact-viewer]')).not.toBeNull();
+		expect(screen.container.querySelector('[data-testid=side-file-missing]')).toBeNull();
+	});
+
+	it('says the file is gone when its folder says so', async () => {
+		tree['c1:work/deep'] = { names: [] };
+		vi.stubGlobal('fetch', vi.fn(async (input: string) => (new URL(input).pathname === '/api/artifacts/dir' ? body('c1', 'work/deep', tree['c1:work/deep'], true) : new Response('', { status: 404 }))));
+
+		const { screen } = tab('@chat/c1/work/deep/old.md');
+
+		await expect.poll(() => screen.container.querySelector('[data-testid=side-file-missing]')).not.toBeNull();
+	});
+
+	it('offers Retry (never a skeleton for ever) when the lookup gets no answer, and Retry finds it', async () => {
+		let up = false;
+
+		tree['c1:work/deep'] = { names: ['old.md'] };
+		vi.stubGlobal('fetch', vi.fn(async (input: string) => (new URL(input).pathname !== '/api/artifacts/dir' ? new Response('# old') : up ? body('c1', 'work/deep', tree['c1:work/deep'], true) : new Response('{}', { status: 500 }))));
+
+		const { screen } = tab('@chat/c1/work/deep/old.md');
+
+		await expect.poll(() => screen.container.querySelector('[data-testid=side-file-error]')).not.toBeNull();
+		expect(screen.container.querySelector('[data-testid=side-file-missing]')).toBeNull();
+		up = true;
+		await page.getByTestId('side-file-retry').click();
+		await expect.poll(() => screen.container.querySelector('[data-testid=artifact-viewer]')).not.toBeNull();
 	});
 });
