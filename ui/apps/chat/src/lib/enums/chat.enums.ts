@@ -92,6 +92,7 @@ export enum ChatFormCommandAction {
 	COMPACT = 'compact',
 	COPY = 'copy',
 	CWD = 'cwd',
+	INTERVIEW = 'interview',
 	MODEL = 'model',
 	MOVE = 'move',
 	PIN = 'pin',

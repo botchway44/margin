@@ -42,8 +42,10 @@ export interface UseChatFormPickersOptions {
 	hasCwdTools: () => boolean;
 	/** Gates `/board`. */
 	canOpenBoard: () => boolean;
+	/** The names of the whiteboard templates, listed beside `/board` and `/interview`. */
+	boardTemplates?: () => readonly string[];
 	/** Runs `/board`: the chat's whiteboard opens in the side panel. */
-	onOpenBoard: () => void;
+	onOpenBoard: (argument: string) => void;
 	/** Gates `/compact`. */
 	canCompact: () => boolean;
 	/** Runs `/compact`. */
@@ -54,6 +56,7 @@ export interface UseChatFormPickersOptions {
 	onShowPins: () => void;
 	/** /autopins [on|off] */
 	onAutoPins: (argument: string) => void;
+	onInterview: (argument: string) => void;
 	/** /move <folder> [all], /copy <folder> [all] */
 	onTransfer: (mode: 'move' | 'copy', argument: string) => void;
 	/** Gates `/system-message`. */
@@ -100,6 +103,7 @@ export function useChatFormPickers(opts: UseChatFormPickersOptions) {
 	const mentionScopePath = $derived(opts.getCwd() ?? opts.getServerHome() ?? null);
 	const availableCommands = $derived(
 		getChatCommands({
+			boardTemplates: opts.boardTemplates,
 			canCompact: opts.canCompact,
 			canEditSystemMessage: opts.canEditSystemMessage,
 			canOpenBoard: opts.canOpenBoard,
@@ -160,7 +164,7 @@ export function useChatFormPickers(opts: UseChatFormPickersOptions) {
 
 		switch (command.action) {
 			case ChatFormCommandAction.BOARD:
-				opts.onOpenBoard();
+				opts.onOpenBoard(token.args.trim());
 
 				break;
 			case ChatFormCommandAction.COMPACT:
@@ -189,6 +193,10 @@ export function useChatFormPickers(opts: UseChatFormPickersOptions) {
 				break;
 			case ChatFormCommandAction.AUTOPINS:
 				opts.onAutoPins(token.args);
+
+				break;
+			case ChatFormCommandAction.INTERVIEW:
+				opts.onInterview(token.args.trim());
 
 				break;
 			case ChatFormCommandAction.PROMPT:

@@ -45,11 +45,13 @@
 		useChatFormVoice,
 		type VoiceRecorderLike
 	} from '#lib/hooks/use-chat-form-voice.svelte.ts';
+	import { startBoard } from '#lib/services/board-start.service.ts';
+	import { startInterview } from '#lib/services/board-template.service.ts';
+	import { boardTemplateNames } from '#lib/stores/board-templates.svelte.ts';
 	import { signalInteractive } from '#lib/services/model-interactive.ts';
 	import { autoPinsCommand } from '#lib/services/pin-auto.service.ts';
 	import { onShortcut } from '#lib/shortcuts.ts';
-	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
-	import { page } from '$app/state';
+	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import {
 		chatStore,
 		conversationsStore,
@@ -62,7 +64,6 @@
 		uiStore,
 		voiceTranscriptsStore
 	} from '#lib/stores/index.ts';
-	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { projectsStore } from '#lib/stores/projects.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import type {
@@ -72,6 +73,7 @@
 		MCPResourceInfo,
 		PromptMessage
 	} from '#lib/types/index.ts';
+	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import {
 		buildMentionInsertion,
 		findMentionToken,
@@ -80,6 +82,7 @@
 		parseClipboardContent,
 		uuid
 	} from '#lib/utils/index.ts';
+	import { page } from '$app/state';
 	import { onMount, tick, untrack } from 'svelte';
 	import type { ClassValue } from 'svelte/elements';
 	import { toast } from 'svelte-sonner';
@@ -207,8 +210,10 @@
 	);
 
 	const pickers = useChatFormPickers({
+		boardTemplates: () => boardTemplateNames.names,
 		canCompact: () => chatStore.canCompact(conversationsStore.branchForCounts),
 		canEditSystemMessage: () => !!onSystemPromptClick && !systemMode,
+		canOpenBoard: () => sidePanel.boardChat !== null && !deviceStore.isMobile, // a phone has no side panel to open it in
 		// a phone picks in a drawer with its own search field, and a touch screen opens no
 		// typed pickers (see opensOnInput)
 		editsCwdInline: () => !deviceStore.isMobile && !deviceStore.isTouch,
@@ -232,9 +237,9 @@
 				.some((s) => s.enabled && prefs.isServerToolsEnabled(s.id) && s.url.trim());
 		},
 		onAutoPins: (argument: string) => void autoPinsCommand(argument),
-		canOpenBoard: () => sidePanel.boardChat !== null && !deviceStore.isMobile, // a phone has no side panel to open it in
 		onCompact: () => chatStore.compactConversation(),
-		onOpenBoard: () => sidePanel.openBoard(),
+		onInterview: (argument: string) => void startInterview(argument),
+		onOpenBoard: (argument: string) => void startBoard(argument),
 		onPin: (text: string) => void chatStore.pinFact(text),
 		onShowPins: () => void chatStore.showPinnedFacts(),
 		onSystemMessage: () => onSystemPromptClick?.({ files: uploadedFiles, message: value }),
@@ -441,6 +446,8 @@
 
 	// the message box and its model button answer their keys while they are on screen (registry: constants/shortcut-registry.ts)
 	onMount(() => {
+		void boardTemplateNames.load(); // the picker lists the templates beside /board and /interview
+
 		const unbindKeys = [
 			onShortcut('focus-message', () => inputRef?.focus()),
 			onShortcut('model-picker', () => chatFormActionsRef?.openModelSelector())

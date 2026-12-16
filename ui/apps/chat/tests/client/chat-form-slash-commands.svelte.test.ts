@@ -64,7 +64,68 @@ describe('slash command dispatch', () => {
 		await tick();
 
 		expect(screen.component.getValue()).toBe('');
-		expect(screen.component.getCalls()).toContain('onOpenBoard');
+		expect(screen.component.getCalls()).toContain('onOpenBoard:');
+	});
+
+	it('hands the template name after /board to the board command', async () => {
+		const screen = render(ChatFormPickersHarness);
+
+		await tick();
+
+		screen.component.type('/board flowchart');
+		await tick();
+
+		const pickers = screen.component.getPickers();
+		const command = pickers.availableCommands.find((c) => c.name === 'board');
+
+		if (!command) throw new Error('board command missing');
+
+		pickers.handleCommandSelect(command);
+		await tick();
+
+		expect(screen.component.getCalls()).toContain('onOpenBoard:flowchart');
+	});
+
+	it('lists /interview in the picker and runs it with no name as the generic interview', async () => {
+		const screen = render(ChatFormPickersHarness);
+
+		await tick();
+
+		screen.component.type('/inter');
+		await tick();
+
+		const pickers = screen.component.getPickers();
+		const command = pickers.availableCommands.find((c) => c.name === 'interview');
+
+		if (!command) throw new Error('interview command missing');
+
+		expect(command.disabled).toBe(false);
+		expect(pickers.isCommandPickerOpen).toBe(true);
+
+		pickers.handleCommandSelect(command);
+		await tick();
+
+		expect(screen.component.getValue()).toBe('');
+		expect(screen.component.getCalls()).toContain('interview:');
+	});
+
+	it('hands the template name after /interview to the interview command', async () => {
+		const screen = render(ChatFormPickersHarness);
+
+		await tick();
+
+		screen.component.type('/interview system-design');
+		await tick();
+
+		const pickers = screen.component.getPickers();
+		const command = pickers.availableCommands.find((c) => c.name === 'interview');
+
+		if (!command) throw new Error('interview command missing');
+
+		pickers.handleCommandSelect(command);
+		await tick();
+
+		expect(screen.component.getCalls()).toContain('interview:system-design');
 	});
 
 	it('opens the system message editor on /system-message and consumes the token', async () => {

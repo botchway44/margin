@@ -148,5 +148,34 @@
   "noAllow": [],
   "chatOnly": [],
   "approvesInResult": []
+ },
+ {
+  "id": "board",
+  "label": "Whiteboard",
+  "description": "Lets the assistant read what you draw on a chat's whiteboard, add to it and leave notes. It adds things and notes freely and moves or rewords only what it added itself; taking things off it, or changing your own shapes, asks you first.",
+  "readOnly": false,
+  "hasAccounts": false,
+  "default": false,
+  "maxAccounts": 0,
+  "setupNeeded": null,
+  "hint": "",
+  "keywords": [],
+  "accounts": [],
+  "excludes": [],
+  "tools": [
+   "board_edit",
+   "board_read",
+   "board_remove",
+   "board_show"
+  ],
+  "tag": "board",
+  "noAllow": [],
+  "chatOnly": [
+   "board_read",
+   "board_show",
+   "board_edit",
+   "board_remove"
+  ],
+  "approvesInResult": []
  }
 ]

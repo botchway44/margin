@@ -13,7 +13,7 @@ REPO="$(cd "$HERE/.." && pwd)"
 OUT="$HERE/build/stage/margin"
 
 if [ "$DRY" = 1 ]; then
-	echo "dry run: would stage run.sh, scripts/, store/, browser/, ui dist, docs and the notices into $OUT"
+	echo "dry run: would stage run.sh, scripts/, store/, browser/, templates/, ui dist, docs and the notices into $OUT"
 	if [ "$RUNTIME" = 1 ]; then bash "$HERE/scripts/stage-runtime.sh" "$OUT/runtime" --dry-run; echo "would sign every Mach-O under $OUT/runtime ad-hoc, libraries first (sign-runtime.sh)"; else echo "would skip the bundled runtime (--no-runtime)"; fi
 	exit 0
 fi
@@ -26,6 +26,7 @@ cp "$REPO/scripts/memory.sh" "$REPO/scripts/logs.py" "$OUT/scripts/"
 cp "$REPO/store/pyproject.toml" "$REPO/store/uv.lock" "$OUT/store/"
 rsync -a --exclude '__pycache__' --exclude '*.pyc' "$REPO/store/src" "$OUT/store/"
 rsync -a --exclude '__pycache__' "$REPO/browser" "$OUT/"
+rsync -a "$REPO/templates" "$OUT/"  # the whiteboard templates the store ships (board_templates.py)
 rsync -a "$REPO/ui/apps/chat/dist" "$OUT/ui/apps/chat/"
 rsync -a "$REPO/docs" "$OUT/"
 cp "$REPO/ui/LICENSE.llama.cpp" "$OUT/ui/"

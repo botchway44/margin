@@ -19,6 +19,7 @@
 	import { uiStore } from '#lib/stores/index.ts';
 	import { actionFor, type ConnectorEntry, filterEntries, groupEntries, type KindFilter, statusView } from '#lib/utils/connector-entries.ts';
 	import { SAVED_LINE } from '#lib/utils/connector-text.ts';
+	import ChalkboardIcon from 'phosphor-svelte/lib/ChalkboardIcon';
 	import DotsThreeIcon from 'phosphor-svelte/lib/DotsThreeIcon';
 	import GoogleLogoIcon from 'phosphor-svelte/lib/GoogleLogoIcon';
 	import MagnifyingGlassIcon from 'phosphor-svelte/lib/MagnifyingGlassIcon';
@@ -35,12 +36,12 @@
 	onDestroy(() => store.stop());
 
 	const entries = $derived(store.entries);
-	const hasGoogle = $derived(entries.some((e) => e.kind !== 'mcp'));
+	const hasGoogle = $derived(entries.some((e) => e.kind === 'google'));
 	const hasMcp = $derived(entries.some((e) => e.kind === 'mcp'));
 	const filters = $derived<{ id: KindFilter; label: string }[]>(hasGoogle && hasMcp ? [{ id: 'all', label: 'All' }, { id: 'google', label: 'Google' }, { id: 'mcp', label: 'MCP servers' }] : []);
 	const shown = $derived(filterEntries(entries, query, filters.length ? kind : 'all'));
 	const groups = $derived(groupEntries(shown, store.health));
-	const iconOf = (entry: ConnectorEntry) => (entry.kind === 'mcp' ? PlugIcon : GoogleLogoIcon);
+	const iconOf = (entry: ConnectorEntry) => (entry.kind === 'mcp' ? PlugIcon : entry.kind === 'board' ? ChalkboardIcon : GoogleLogoIcon);
 	const viewOf = (entry: ConnectorEntry) => statusView(store.healthOfEntry(entry), { failed: store.healthState === 'failed', loaded: store.healthState === 'ready' });
 </script>
 

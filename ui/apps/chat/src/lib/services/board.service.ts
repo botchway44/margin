@@ -22,10 +22,13 @@ export interface BoardRead {
 	setAside: boolean;
 }
 
+/** how long a call to the store may take before it is given up (a board call that hangs would hold every other call of that chat) */
+const CALL_MS = 10_000;
+const EXPORT_MS = 60_000;
 const route = (chat: string) => `${STORE_URL}/api/chats/${encodeURIComponent(chat)}/board`;
 
 export async function readBoard(chat: string): Promise<BoardRead> {
-	const response = await storeFetch(route(chat));
+	const response = await storeFetch(route(chat), { signal: AbortSignal.timeout(CALL_MS) });
 
 	if (!response.ok) throw await storeFailure(response);
 
@@ -42,19 +45,21 @@ async function put(
 	body: Blob | string,
 	type: string,
 	keepalive: boolean,
-	retried = false
+	retried = false,
+	ms = CALL_MS
 ): Promise<{ name?: string }> {
 	const response = await storeFetch(url, {
 		body,
 		headers: { 'content-type': type, [UI_TOKEN_HEADER]: await uiToken.get() },
 		keepalive,
-		method: 'PUT'
+		method: 'PUT',
+		signal: AbortSignal.timeout(ms)
 	});
 
 	if (response.status === 403 && !retried) {
 		uiToken.reset(); // the store was restarted: it has a new page token
 
-		return put(url, body, type, keepalive, true);
+		return put(url, body, type, keepalive, true, ms);
 	}
 
 	if (!response.ok) throw await storeFailure(response);
@@ -68,9 +73,19 @@ async function put(
 const KEEPALIVE_MAX = 60_000;
 
 /** Saves the scene. `leaving`: the page is closing, so the request is sent so that it can finish after the page is gone (when it is small enough). */
-export async function writeBoard(chat: string, text: string, leaving = false, keepOld = false): Promise<void> {
+export async function writeBoard(
+	chat: string,
+	text: string,
+	leaving = false,
+	keepOld = false
+): Promise<void> {
 	// `keepOld`: the board could not open the file that is there, so the store keeps a copy (board.excalidraw.bad) before this first save replaces it
-	await put(keepOld ? `${route(chat)}?keep=1` : route(chat), text, 'application/json', leaving && text.length < KEEPALIVE_MAX);
+	await put(
+		keepOld ? `${route(chat)}?keep=1` : route(chat),
+		text,
+		'application/json',
+		leaving && text.length < KEEPALIVE_MAX
+	);
 }
 
 /** Saves a PNG, SVG or JSON export as a file in the chat's files; returns the new file's name (board-<date>-<time>.png, .svg or .json). */
@@ -79,7 +94,9 @@ export async function exportBoard(chat: string, kind: BoardKind, data: Blob): Pr
 		`${route(chat)}/export/${kind}`,
 		data,
 		'application/octet-stream',
-		false
+		false,
+		false,
+		EXPORT_MS
 	);
 
 	return answer.name ?? `board.${kind}`;

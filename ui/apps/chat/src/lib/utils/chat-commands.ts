@@ -2,6 +2,9 @@ import { CWD_COMMAND_NAME, SET_WORKING_DIRECTORY_LABEL } from '#lib/constants/in
 import { ChatFormCommandAction } from '#lib/enums/index.ts';
 import type { ChatCommandsOptions, ChatFormCommand } from '#lib/types/index.ts';
 
+/** the most template names a picker line lists (the rest are "+N more": a line is never crammed) */
+const NAMES_SHOWN = 8;
+
 /**
  * The slash commands surfaced by the `/` command picker, in display order.
  *
@@ -11,6 +14,11 @@ import type { ChatCommandsOptions, ChatFormCommand } from '#lib/types/index.ts';
  * themselves import from `#lib/utils/index.ts`).
  */
 export function getChatCommands(options: ChatCommandsOptions): ChatFormCommand[] {
+	const templates = options.boardTemplates?.() ?? [];
+	const shown = templates.slice(0, NAMES_SHOWN).join(', ');
+	const more = templates.length > NAMES_SHOWN ? ` +${templates.length - NAMES_SHOWN} more` : '';
+	const named = templates.length > 0 ? ` Templates: ${shown}${more}.` : '';
+
 	return [
 		{
 			action: ChatFormCommandAction.PROMPT,
@@ -29,10 +37,19 @@ export function getChatCommands(options: ChatCommandsOptions): ChatFormCommand[]
 		},
 		{
 			action: ChatFormCommandAction.BOARD,
-			description: 'Open this chat\'s whiteboard',
+			description: `Open this chat's whiteboard (add a template name, like flowchart).${named}`,
 			disabled: !options.canOpenBoard(),
 			keywords: ['draw', 'diagram', 'whiteboard', 'excalidraw'],
-			name: 'board'
+			name: 'board',
+			takesArgument: true
+		},
+		{
+			action: ChatFormCommandAction.INTERVIEW,
+			description: `Start a whiteboard interview (add a template name, like system-design).${named}`,
+			disabled: false,
+			keywords: ['practice', 'design'],
+			name: 'interview',
+			takesArgument: true
 		},
 		{
 			action: ChatFormCommandAction.MODEL,
@@ -57,7 +74,7 @@ export function getChatCommands(options: ChatCommandsOptions): ChatFormCommand[]
 		},
 		{
 			action: ChatFormCommandAction.COPY,
-			description: 'Copy this chat\'s files to another folder and work there',
+			description: "Copy this chat's files to another folder and work there",
 			disabled: false,
 			keywords: ['folder', 'directory', 'transfer'],
 			name: 'copy',

@@ -20,6 +20,7 @@ This is the list of all the guides. Back to the [main README](../README.md).
 - [SCREENSHOTS](SCREENSHOTS.md): every screenshot of Margin, in dark and light.
 - [NOTEBOOK](NOTEBOOK.md): how each chat is saved as a notebook the model can search, with a write-and-read diagram.
 - [google-connector](google-connector.md): connect Google, read, and change Sheet cells after you approve, with a connect-and-use diagram.
+- [WHITEBOARD-TEMPLATES](WHITEBOARD-TEMPLATES.md): the templates a chat's whiteboard can start from (`/interview`, `/board`), and how to add your own.
 - [DESKTOP](DESKTOP.md): the Electron app and working in a folder, with a diagram of what the model is told.
 
 ## More

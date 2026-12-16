@@ -253,6 +253,8 @@ export interface ChatCommandsOptions {
 	hasCwdTools: () => boolean;
 	/** Gates `/board`: the chat has a folder to keep a board in (not the new-chat page). */
 	canOpenBoard: () => boolean;
+	/** The names of the whiteboard templates, listed in the descriptions of `/board` and `/interview` (none: the plain text). */
+	boardTemplates?: () => readonly string[];
 	/** Gates `/system-message`. */
 	canEditSystemMessage: () => boolean;
 }

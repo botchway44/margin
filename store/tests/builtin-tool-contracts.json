@@ -1,4 +1,20 @@
 {
+ "board/board_edit": {
+  "contract": "1",
+  "schemaHash": "a423e1440213581baf076fa781ace915f6eb5bfc164a6a3ab9524f49e6882a9b"
+ },
+ "board/board_read": {
+  "contract": "1",
+  "schemaHash": "c8a1ac469a826ea3547ac220c7bbfdcd6b58080d4ec596ff2a0149c5ccb9b699"
+ },
+ "board/board_remove": {
+  "contract": "1",
+  "schemaHash": "792b92455e0dd8f200813156ff4e7ad290e1dee644417761513f59d723b7acc6"
+ },
+ "board/board_show": {
+  "contract": "1",
+  "schemaHash": "c8a1ac469a826ea3547ac220c7bbfdcd6b58080d4ec596ff2a0149c5ccb9b699"
+ },
  "google/calendar_list": {
   "contract": "1",
   "schemaHash": "69f67e67348341a59b215c11b27edabf33ffc917db6a723b52b215998904c59e"

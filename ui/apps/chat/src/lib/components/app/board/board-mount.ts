@@ -17,6 +17,7 @@ import {
 	getSceneVersion,
 	loadFromBlob,
 	MainMenu,
+	restoreElements,
 	serializeAsJSON
 } from '@excalidraw/excalidraw';
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types';
@@ -43,11 +44,29 @@ export interface BoardMount {
 	setTheme: (dark: boolean) => void;
 	/** the scene as the file's text */
 	serialize: () => string;
+	/** every element, deleted ones too, as JSON text (what the model's board tools read and change) */
+	elementsText: () => string;
+	/** the model changed the board: these elements (JSON text, deleted ones too) replace the scene, as ONE undo step */
+	replaceElements: (text: string) => void;
 	/** the PNG, SVG or JSON export; throws a sentence a person can read when the board is empty */
 	exportAs: (kind: BoardKind) => Promise<Blob>;
 	/** puts the keyboard focus on the drawing (once it is drawn: a moment after the board is ready) */
 	focus: () => void;
 	destroy: () => void;
+}
+
+/** A list of things that can be elements: every entry is an object with a text `type` and `id` (restoreElements fills in the rest). */
+function isElementList(value: object): value is ExcalidrawElement[] {
+	return (
+		Array.isArray(value) &&
+		value.every(
+			(e) =>
+				typeof e === 'object' &&
+				e !== null &&
+				typeof e.type === 'string' &&
+				typeof e.id === 'string'
+		)
+	);
 }
 
 /** The fonts are in `<app>/board-assets/fonts/` (scripts/copy-board-assets.mjs copies them at build time). */
@@ -79,9 +98,16 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 	let destroyed = false;
 	let announce: (restored: boolean, shapes: number) => void = () => undefined;
 
-	const ready = new Promise<{ restored: boolean; shapes: number }>((resolve) => {
+	let apiSet: () => void = () => undefined;
+
+	// ready only when the scene is read AND the drawing's own handle exists: the model's board tools use that handle the moment the board is ready
+	const apiReady = new Promise<void>((resolve) => {
+		apiSet = resolve;
+	});
+	const sceneRead = new Promise<{ restored: boolean; shapes: number }>((resolve) => {
 		announce = (restored, shapes) => resolve({ restored, shapes });
 	});
+	const ready = Promise.all([sceneRead, apiReady]).then(([scene]) => scene);
 	const initial = (async () => {
 		if (options.saved === null) return null;
 
@@ -148,6 +174,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 					autoFocus: false,
 					excalidrawAPI: (next: ExcalidrawImperativeAPI) => {
 						api = next;
+						apiSet();
 					},
 					initialData: initial,
 					langCode: 'en',
@@ -155,7 +182,10 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 					onChange: (elements: readonly ExcalidrawElement[]) => {
 						// anything that got in by another way (a paste, a drop, an undo) is taken out again at once
 						if (api && elements.some(isForbidden)) {
-							api.updateScene({ captureUpdate: CaptureUpdateAction.NEVER, elements: withoutForbidden(elements) });
+							api.updateScene({
+								captureUpdate: CaptureUpdateAction.NEVER,
+								elements: withoutForbidden(elements)
+							});
 
 							return;
 						}
@@ -224,6 +254,11 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 			root.unmount();
 			api = null;
 		},
+		elementsText() {
+			if (!api) throw new Error('The board is still opening.');
+
+			return JSON.stringify(api.getSceneElementsIncludingDeleted());
+		},
 		exportAs: async (kind) => {
 			const { appState, elements, files } = scene();
 
@@ -267,6 +302,20 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 			attempt();
 		},
 		ready,
+		replaceElements(text) {
+			if (!api) throw new Error('The board is still opening.');
+
+			const parsed: object = JSON.parse(text);
+
+			if (!isElementList(parsed)) throw new Error('That is not a list of board elements.');
+
+			const list = parsed;
+
+			api.updateScene({
+				captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+				elements: withoutForbidden(restoreElements(list, null, { refreshDimensions: true }))
+			});
+		},
 		serialize() {
 			const { appState, elements, files } = scene();
 

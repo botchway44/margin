@@ -4,8 +4,8 @@
  */
 import { logEvent } from './runlog';
 import { ASK_REFUSAL_TEXT, ASK_SELECTION_REFUSAL } from '#lib/constants/ask.constants.ts';
-import { askFloat, unionRect } from '#lib/stores/ask-float.svelte.ts';
 import { askStore } from '#lib/stores/ask.svelte.ts';
+import { askFloat, unionRect } from '#lib/stores/ask-float.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
 import type { AskItem } from '#lib/types/index.ts';
 import { type EdgeRect, textRects } from '#lib/utils/ask/line-rects.ts';
@@ -21,8 +21,9 @@ import { toast } from 'svelte-sonner';
  * Adds a selected thing as a card in the chat on screen (or the new chat's): over a cap the person is told in plain words and nothing is added. One path for
  * words, files and pictures. Returns whether it was added. Logs hold the kind and where it came from, never a word, an address, a comment or a picture.
  */
-export async function addAskItem(item: AskItem): Promise<boolean> {
-	const chatId = chatIdOnPage(page.route.id, page.params.id);
+export async function addAskItem(item: AskItem, chat?: string): Promise<boolean> {
+	// `chat`: the card belongs to that chat (the whiteboard's Get feedback: the board's own chat), not to whatever the page shows
+	const chatId = chat ?? chatIdOnPage(page.route.id, page.params.id);
 	const target = askTarget(chatId, page.route.id);
 	const result = askStore.add(target.key, item);
 

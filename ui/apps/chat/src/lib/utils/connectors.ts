@@ -42,6 +42,10 @@ export interface ConnectorInfo {
 	approvesInResult?: string[];
 }
 
+/** A connector whose every tool works in a chat only (the whiteboard): a scheduled task could be given it but would get nothing, so the Access tab does not offer it. */
+export const jobCanUse = (connector: ConnectorInfo): boolean =>
+	connector.tools.length === 0 || !connector.tools.every((tool) => connector.chatOnly?.includes(tool));
+
 /** One grant on a job: `accounts` only for a connector that has accounts. */
 export interface Grant {
 	connector: string;

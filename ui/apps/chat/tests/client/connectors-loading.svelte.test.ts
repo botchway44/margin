@@ -53,4 +53,17 @@ describe('Connectors page while the store has not answered', () => {
 		expect(screen.container.querySelector('[data-testid="connectors-loading"]')).toBeNull();
 		expect(screen.container.querySelector('[data-testid="connectors-error"]')).toBeNull();
 	});
+
+	it('lists the built-in Whiteboard beside Google once the store has answered, with its own words and status', async () => {
+		never.answer = true;
+		const screen = render(ConnectorsListHarness);
+
+		await vi.waitFor(() => expect(screen.container.querySelector('[data-connector="board"]')).not.toBeNull(), { timeout: 5000 });
+
+		const row = screen.container.querySelector('[data-connector="board"]');
+
+		expect(row?.textContent).toContain('Whiteboard');
+		expect(row?.textContent).toContain("Read, add to and clear a chat's whiteboard");
+		expect(row?.getAttribute('data-status')).toBe('connected');
+	});
 });

@@ -37,7 +37,7 @@ export interface StoredEntry {
 	levels?: Record<string, PermissionSetting>;
 	/** the class each tool had when the store last listed the connector (the store reads the server's hints; a chat may not hold them) */
 	known: Record<string, PermissionGroup>;
-	/** the one switch "Always allow everything" (the signed-in browser only; the store ignores it for any other connector) */
+	/** the one switch "Always allow everything" (the signed-in browser and the board; the store ignores it for any other connector) */
 	everything?: boolean;
 }
 
@@ -57,6 +57,12 @@ export function defaultSetting(group: PermissionGroup, defaults: StoredEntry['de
 
 /** Tools with a level of their own (the store's `permission_own`): the signed-in browser's running of code and sending of files, and a Google Sheets change. They ask until the person chooses, never follow the group's Always allow, and are Blocked when the group is. */
 const OWN_LEVEL: Record<string, readonly string[]> = { google: ['sheets_update'], signed_in_browser: ['browser_eval', 'browser_upload'] };
+/** Tools that count as `reads` for permissions only (the store's `permission_reads`), for a page that has not yet read the store's `known`. */
+const PERMISSION_READS: Record<string, readonly string[]> = { board: ['board_read', 'board_show'] };
+/** Tools that change things but start at Always allow (the store's `permission_allow`): the board's `board_edit`. `board_remove` asks. A saved group or tool setting beats it. */
+const DEFAULT_ALLOW: Record<string, readonly string[]> = { board: ['board_edit'] };
+/** Connectors that offer the one "Always allow everything" switch (the store's `permission_everything`). */
+const EVERYTHING_SOURCES: readonly string[] = ['board', 'signed_in_browser'];
 const NONE: StoredEntry = { defaults: 'added', groups: {}, known: {}, tools: {} };
 const STRICT_NONE: StoredEntry = { defaults: 'strict', groups: {}, known: {}, tools: {} };
 
@@ -69,21 +75,21 @@ export function effectiveSetting(stored: StoredPermissions, sourceId: string, to
 
 	// `strict`: a connector that acts as the person. With no entry yet it is "everything asks", never the default of a server added by hand (reads allowed)
 	const entry = stored.connectors[sourceId] ?? (strict ? STRICT_NONE : NONE);
-	const group = entry.known[tool] ?? unknown;
-	// the switch (signed-in browser only): everything that is not Blocked runs without asking; Blocked at any level still wins
-	const everything = entry.everything === true && sourceId === 'signed_in_browser';
+	const group: PermissionGroup = PERMISSION_READS[sourceId]?.includes(tool) ? 'reads' : (entry.known[tool] ?? unknown);
+	// the switch (the signed-in browser and the board): everything that is not Blocked runs without asking; Blocked at any level still wins
+	const everything = entry.everything === true && EVERYTHING_SOURCES.includes(sourceId);
 
 	if (OWN_LEVEL[sourceId]?.includes(tool)) {
 		// Blocked when Reading OR Acting is (running code can do both), or when an older file blocked this tool by itself; else its own level, else ask.
 		// An older per-tool Allow or Needs approval is not a choice of this level.
 		const blocked = GROUPS.some((g) => (entry.groups[g] ?? defaultSetting(g, entry.defaults)) === 'blocked') || entry.tools[tool] === 'blocked';
-
 		const level = entry.levels?.[tool] ?? 'ask';
 
 		return blocked || level === 'blocked' ? 'blocked' : everything ? 'allow' : level;
 	}
 
-	const found = entry.tools[tool] ?? entry.groups[group] ?? defaultSetting(group, entry.defaults);
+	const start = DEFAULT_ALLOW[sourceId]?.includes(tool) ? 'allow' : defaultSetting(group, entry.defaults);
+	const found = entry.tools[tool] ?? entry.groups[group] ?? start;
 
 	return everything && found !== 'blocked' ? 'allow' : found;
 }

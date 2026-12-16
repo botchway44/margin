@@ -29,11 +29,12 @@
 		getValue: () => value,
 		hasCwdTools: () => true,
 		hasPrompts: () => true,
-		onOpenBoard: () => calls.push('onOpenBoard'),
 		onAutoPins: (argument: string) => calls.push(`autopins:${argument}`),
 		onCompact: () => {
 			calls.push('onCompact');
 		},
+		onInterview: (argument: string) => calls.push(`interview:${argument}`),
+		onOpenBoard: (argument: string) => calls.push(`onOpenBoard:${argument}`),
 		onPin: (text: string) => calls.push(`pin:${text}`),
 		onShowPins: () => calls.push('pins'),
 		onSystemMessage: () => {
