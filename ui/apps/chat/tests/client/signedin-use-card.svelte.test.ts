@@ -1,0 +1,80 @@
+// "Use your signed-in browser?": one question, one line, three answers; the Ask again line; and the trace routes a first-use card here and every other signed-in card to the old one.
+import ChatMessageActionCardPermissionRequest from '#lib/components/app/chat/ChatMessages/ChatMessageActions/ChatMessageActionCard/ChatMessageActionCardPermissionRequest.svelte';
+import SignedInUseCard from '#lib/components/app/chat/ChatMessages/ChatMessageActions/ChatMessageActionCard/SignedInUseCard.svelte';
+import SignedInUseLine from '#lib/components/app/chat/ChatScreen/SignedInUseLine.svelte';
+import { ToolPermissionDecision } from '#lib/enums/index.ts';
+import { signedInFirstUse } from '#lib/stores/signed-in-first-use.svelte.ts';
+import { tick } from 'svelte';
+import { describe, expect, it } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+
+const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const settle = async () => {
+	await tick();
+	await new Promise((r) => setTimeout(r, 60));
+};
+
+describe('the card', () => {
+	it('asks one question with one line and exactly three buttons, none of them an Always', async () => {
+		const decisions: ToolPermissionDecision[] = [];
+
+		render(SignedInUseCard, { host: 'shop.example.com', onDecision: (d: ToolPermissionDecision) => decisions.push(d) });
+		await settle();
+
+		expect(byId('signedin-use-card')?.textContent).toBe('Use your signed-in browser?');
+		expect(byId('signedin-use-line')?.textContent).toBe('To open shop.example.com as you. Background work normally uses the hidden browser, which is signed out.');
+		expect(document.querySelectorAll('button').length).toBe(3);
+		expect(byId('signedin-use-once')?.textContent).toContain('Allow once');
+		expect(byId('signedin-use-chat')?.textContent).toContain('Allow for this chat');
+		expect(byId('signedin-use-bg')?.textContent).toContain('Use the background browser');
+		expect(document.body.textContent).not.toMatch(/always/i);
+
+		byId('signedin-use-once')?.click();
+		byId('signedin-use-chat')?.click();
+		byId('signedin-use-bg')?.click();
+
+		expect(decisions).toEqual([ToolPermissionDecision.ONCE, ToolPermissionDecision.ALLOW_CHAT, ToolPermissionDecision.DENY]);
+	});
+
+	it('names no site when it cannot be told', async () => {
+		render(SignedInUseCard, { host: '', onDecision: () => {} });
+		await settle();
+
+		expect(byId('signedin-use-line')?.textContent).toContain('To open a page as you.');
+	});
+
+	it('the existing signed-in card is untouched: its own testids, Always allow and Reject', async () => {
+		render(ChatMessageActionCardPermissionRequest, { managed: true, onDecision: () => {}, serverLabel: '', signedIn: { host: 'a.com', kind: 'open' }, toolName: 'browser_open' });
+		await settle();
+
+		expect(byId('signedin-use-card')).toBeNull();
+		expect(byId('signedin-card')).not.toBeNull();
+		expect(byId('signedin-always')).not.toBeNull();
+	});
+});
+
+describe('the line above the message box', () => {
+	it('shows while the chat is allowed, and Ask again ends it', async () => {
+		signedInFirstUse.keepOnly(null);
+		signedInFirstUse.allow('line-chat', 0);
+		render(SignedInUseLine, { chat: 'line-chat' });
+		await settle();
+
+		expect(byId('signedin-use-on')?.textContent).toBe('Your signed-in browser is allowed in this chat.');
+
+		byId('signedin-use-ask-again')?.click();
+		await settle();
+
+		expect(byId('signedin-use-on')).toBeNull();
+		expect(signedInFirstUse.allowed('line-chat', 0)).toBe(false);
+	});
+
+	it('shows nothing for another chat', async () => {
+		signedInFirstUse.allow('mine', 0);
+		render(SignedInUseLine, { chat: 'other' });
+		await settle();
+
+		expect(byId('signedin-use-on')).toBeNull();
+		signedInFirstUse.revoke('mine');
+	});
+});
