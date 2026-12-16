@@ -54,6 +54,14 @@ def test_each_tool_has_a_level_of_its_own_that_is_saved(tmp_path):
     assert levels(again, labels) == {"board_read": ALLOW, "board_edit": ASK, "board_remove": ALLOW}
 
 
+def test_a_saved_choice_for_the_whole_changes_group_beats_the_edit_tools_start_at_always_allow(tmp_path):
+    perms, _, labels = make(tmp_path)
+    perms.update(SRC, labels, groups={"changes": ASK})
+    assert levels(perms, labels) == {"board_read": ALLOW, "board_edit": ASK, "board_remove": ASK}
+    perms.update(SRC, labels, groups={"changes": ALLOW})
+    assert levels(perms, labels)["board_edit"] == ALLOW and levels(perms, labels)["board_remove"] == ALLOW
+
+
 def test_blocked_wins_over_everything_and_the_switch_never_loosens_it(tmp_path):
     perms, _, labels = make(tmp_path)
     perms.update(SRC, labels, tools={"board_remove": BLOCKED})

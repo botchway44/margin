@@ -4,6 +4,7 @@ import '../../src/app.css';
 import Board from '#lib/components/app/board/Board.svelte';
 import { executeBoardTool } from '#lib/services/board-tools.service.ts';
 import { askStore } from '#lib/stores/ask.svelte.ts';
+import { liveBoard } from '#lib/utils/board/board-live.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 
@@ -132,6 +133,19 @@ describe('the model uses the open board', () => {
 		expect(out.isError).toBe(false);
 
 		await until(() => shapes() === '2');
+	});
+
+	it('elements that carry a page (an iframe) never get into the open drawing, even straight from replaceElements', async () => {
+		const { chat } = await open(scene(1));
+		const handle = liveBoard(chat);
+
+		if (!handle) throw new Error('the board did not register');
+
+		handle.replaceElements(JSON.stringify([rect(0), { ...rect(7), id: 'evil', type: 'iframe' }]));
+
+		// read at once (before the board's own change handler could clean up): the iframe was never put in
+		expect(JSON.parse(handle.elementsText()).map((e: { id: string }) => e.id)).toEqual(['r0']);
+		expect(() => handle.replaceElements('{"not":"a list"}')).toThrow();
 	});
 
 	it('Get feedback is off for an empty board, and adds a card about the board once there is a drawing', async () => {
