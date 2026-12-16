@@ -32,7 +32,6 @@ import { createRoot, type Root } from 'react-dom/client';
 export interface BoardOptions {
 	/** the saved scene (the file's text), or null for an empty board */
 	saved: string | null;
-	dark: boolean;
 	/** the scene changed (not a scroll or a selection): the page saves it soon. `shapes`: how many drawn things the board holds now */
 	onChange: (shapes: number) => void;
 	/** the selected shapes changed (or a text began or ended being typed): how many shapes are selected now. Not a save: selecting changes no file */
@@ -46,7 +45,6 @@ export interface BoardOptions {
 export interface BoardMount {
 	/** the board's scene is read; `restored` says whether the saved scene could be (false: it could not, and the board starts empty); `shapes` is how many drawn things it brought back */
 	ready: Promise<{ restored: boolean; shapes: number }>;
-	setTheme: (dark: boolean) => void;
 	/** the scene as the file's text */
 	serialize: () => string;
 	/** every element, deleted ones too, as JSON text (what the model's board tools read and change) */
@@ -72,7 +70,6 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 	const root: Root = createRoot(host);
 
 	let api: ExcalidrawImperativeAPI | null = null;
-	let dark = options.dark;
 	let lastVersion = 0;
 	let lastSelection = '';
 	/** the selected-ids object of the last look: Excalidraw makes a new one when the selection changes, so the same one means nothing to read again */
@@ -197,7 +194,8 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 					},
 					// pasted Excalidraw data that carries a forbidden element is not pasted at all
 					onPaste: (data) => !(data.elements ?? []).some(isForbidden),
-					theme: dark ? 'dark' : 'light',
+					// the drawing area is always white, whatever Margin's theme is: Excalidraw's dark theme draws a white page as a dark one
+					theme: 'light',
 					UIOptions: {
 						canvasActions: {
 							changeViewBackgroundColor: true,
@@ -268,7 +266,7 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 				});
 
 			const common = {
-				appState: { ...appState, exportBackground: true, exportWithDarkMode: dark },
+				appState: { ...appState, exportBackground: true, exportWithDarkMode: false },
 				elements,
 				files
 			};
@@ -334,9 +332,5 @@ export function mountBoard(host: HTMLElement, options: BoardOptions): BoardMount
 
 			return serializeAsJSON(elements, appState, files, 'local');
 		},
-		setTheme(next) {
-			dark = next;
-			draw();
-		}
 	};
 }
