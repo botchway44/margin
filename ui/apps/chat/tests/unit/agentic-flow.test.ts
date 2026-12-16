@@ -8,6 +8,29 @@ vi.mock('#lib/services/database.service.ts', () => ({
 	DatabaseService: {}
 }));
 
+// board_show's "once per run" is counted by the key the flow passes as `run`: a spy sees what each call was given
+const boardRuns = vi.hoisted(() => ({
+	runs: [] as (object | undefined)[],
+	signals: [] as (AbortSignal | undefined)[]
+}));
+
+vi.mock('#lib/services/board-tools.service.ts', () => ({
+	editPlanFor: async () => null,
+	executeBoardTool: async (
+		_name: string,
+		_args: string,
+		_chat: string | null,
+		run: { run?: object; signal?: AbortSignal }
+	) => {
+		boardRuns.runs.push(run.run);
+		boardRuns.signals.push(run.signal);
+
+		return { content: 'ok', isError: false };
+	},
+	noteBoardChat: async () => undefined,
+	removalPlanFor: async () => null
+}));
+
 // the cap draws on a canvas, which the unit tests do not have
 let capImage: (url: string) => Promise<string>;
 
@@ -148,6 +171,37 @@ beforeEach(() => {
 	vi.spyOn(toolsStore, 'getToolServerLabel').mockReturnValue('Browser');
 	vi.spyOn(toolsStore, 'getPermissionKey').mockReturnValue('tool-key');
 	vi.spyOn(permissionsStore, 'hasTool').mockReturnValue(true);
+});
+
+describe('board_show run key', () => {
+	it('is one object per run, shared by every call of the run, and new for the next run in a chat that keeps ONE abort controller', async () => {
+		mockTools(ToolSource.BROWSER, 'board_show');
+		boardRuns.runs.length = 0;
+		boardRuns.signals.length = 0;
+
+		const chatController = new AbortController(); // the chat keeps this one between messages (stores/chat getOrCreateAbortController)
+		const twoCalls = () =>
+			mockTurns(
+				(o) => o.onToolCallChunk?.(toolCalls('board_show')),
+				(o) => o.onToolCallChunk?.(toolCalls('board_show')),
+				(o) => o.onChunk?.('done')
+			);
+
+		twoCalls();
+		await runFlow(recorder().callbacks, chatController.signal);
+		twoCalls();
+		await runFlow(recorder().callbacks, chatController.signal);
+
+		const [a1, a2, b1, b2] = boardRuns.runs;
+
+		expect(boardRuns.runs).toHaveLength(4);
+		expect(a1).toBeDefined();
+		expect(a1).toBe(a2); // two calls of one run
+		expect(b1).toBe(b2);
+		expect(b1).not.toBe(a1); // the next message is a new run
+		expect(a1).not.toBe(chatController.signal);
+		expect(new Set(boardRuns.signals).size).toBe(4); // every call has its own signal
+	});
 });
 
 describe('agentic flow', () => {
@@ -503,7 +557,8 @@ describe('agentic flow', () => {
 			// moves 1 ms at a time with a few real ticks between steps: the yield fires first, the tool starts, then the limit passes.
 			// Capped: a flow that never ends (the limit removed) fails below instead of hanging the file.
 			for (let tick = 0; tick < 4000 && result === undefined; tick++) {
-				for (let settle = 0; settle < 5; settle++) await new Promise<void>((resolve) => setImmediate(resolve));
+				for (let settle = 0; settle < 5; settle++)
+					await new Promise<void>((resolve) => setImmediate(resolve));
 
 				await vi.advanceTimersByTimeAsync(1);
 			}

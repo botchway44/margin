@@ -208,44 +208,44 @@ describe('gap 2: a write that timed out is checked before it is called a failure
 
 describe('gap 3: board_show selects the tab once per assistant run', () => {
 	/** the harness gives every tool call its OWN controller, linked to the run's: the run's signal is the only thing the calls share */
-	const callOf = (runController: AbortController) => {
+	const callOf = (chatController: AbortController, runKey: object) => {
 		const perCall = new AbortController();
 
-		runController.signal.addEventListener('abort', () => perCall.abort());
+		chatController.signal.addEventListener('abort', () => perCall.abort());
 
-		return executeBoardTool('board_show', '{}', 'c1', {
-			run: runController.signal,
-			signal: perCall.signal
-		});
+		return executeBoardTool('board_show', '{}', 'c1', { run: runKey, signal: perCall.signal });
 	};
 
 	it('two calls with their own signals in one run open the tab once', async () => {
-		const runController = new AbortController();
+		const chat = new AbortController(); // the chat's one controller, kept between runs
+		const run = {};
 
 		panel.onOpen = () =>
 			setLiveBoard('c1', { elementsText: () => '[]', replaceElements: () => undefined });
 
-		await callOf(runController);
+		await callOf(chat, run);
 		expect(panel.opened).toBe(1);
 
 		setLiveBoard('c1', null);
 
-		const again = await callOf(runController);
+		const again = await callOf(chat, run);
 
 		expect(again.isError).toBe(false);
 		expect(again.content).toContain('did not switch your view');
 		expect(panel.opened).toBe(1);
 
-		await callOf(new AbortController()); // a new run may show it again
+		// the next message: a new run in the same chat with the SAME controller shows it again
+		await callOf(chat, {});
 		expect(panel.opened).toBe(2);
 	});
 
 	it('a first call that did not open the board does not use up the run', async () => {
-		const runController = new AbortController();
+		const chat = new AbortController(); // the chat's one controller, kept between runs
+		const run = {};
 
 		vi.useFakeTimers();
 
-		const first = callOf(runController); // no board registers: it gives up after the late wait
+		const first = callOf(chat, run); // no board registers: it gives up after the late wait
 
 		await vi.advanceTimersByTimeAsync(3000);
 		expect((await first).isError).toBe(true);
@@ -255,7 +255,7 @@ describe('gap 3: board_show selects the tab once per assistant run', () => {
 			setLiveBoard('c1', { elementsText: () => '[]', replaceElements: () => undefined });
 		vi.useRealTimers();
 
-		const second = await callOf(runController);
+		const second = await callOf(chat, run);
 
 		expect(second.content).not.toContain('did not switch');
 		expect(panel.opened).toBe(2);

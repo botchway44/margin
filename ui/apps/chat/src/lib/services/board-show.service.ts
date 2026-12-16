@@ -14,12 +14,12 @@ import { tick } from 'svelte';
 /** how much longer to look for the board after the line was free (a tab that mounted late) */
 const LATE_MS = 2000;
 /** the chats whose Board tab this assistant run already selected: once per run, so a model that keeps calling board_show cannot keep pulling the person off another tab */
-const shownThisRun = new WeakMap<AbortSignal, Set<string>>();
+const shownThisRun = new WeakMap<object, Set<string>>();
 export const NOT_SWITCHED =
 	'I already showed the board once this turn; I did not switch your view.';
 
 /** only a board that really opened counts as shown: a failed or stopped first call must not stop the next one from trying */
-function noteShown(run: AbortSignal | undefined, chat: string): void {
+function noteShown(run: object | undefined, chat: string): void {
 	if (!run) return;
 
 	const seen = shownThisRun.get(run) ?? new Set<string>();
@@ -33,7 +33,7 @@ const fail = (content: string): ToolExecutionResult => ({ content, isError: true
 export async function showBoard(
 	chat: string | null,
 	signal?: AbortSignal,
-	run?: AbortSignal
+	run?: object
 ): Promise<ToolExecutionResult> {
 	if (!chat) return fail('There is no chat yet, so there is no board to open.');
 

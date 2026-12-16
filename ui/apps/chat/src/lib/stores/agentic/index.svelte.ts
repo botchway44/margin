@@ -663,8 +663,8 @@ class AgenticStore {
 		conversationId: string;
 		/** what the person agreed to on a board card (services/board-gate.ts) */
 		boardGrant?: BoardGrant;
-		/** the signal of the whole assistant run (the harness gives every tool call its own signal, so a per-call one cannot say "this run") */
-		runSignal?: AbortSignal;
+		/** one object per assistant run (made in runAgenticFlow): not the abort controller, which the chat keeps across runs, and not the per-call signal */
+		runKey?: object;
 		effectiveModel: string;
 		/** the folders the person approved for this call in the outside card (the fence may write there, for this command only) */
 		once: string[];
@@ -767,7 +767,7 @@ class AgenticStore {
 			if (isBoardTool(toolName)) {
 				return executeBoardTool(toolName, toolCall.function.arguments, conversationId, {
 					grant: params.boardGrant,
-					run: params.runSignal,
+					run: params.runKey,
 					signal
 				});
 			}
@@ -842,6 +842,8 @@ class AgenticStore {
 		const startedAt = this.sessions.get(conversationId)?.startedAt ?? Date.now();
 		const effectiveModel = options.model || modelsStore.models[0]?.model || '';
 		const harness = createHarness(this.inferenceClient(options, conversationId));
+		// this run's own key (what board_show counts "once per run" by): a new object for every run, however long the chat's abort controller lives
+		const runKey: object = {};
 		const harnessTools: Tool[] = tools.map((definition) => ({
 			definition,
 			execute: (toolCall, context) =>
@@ -850,7 +852,7 @@ class AgenticStore {
 					context,
 					conversationId,
 					effectiveModel,
-					runSignal: signal,
+					runKey,
 					toolCall
 				})
 		}));
@@ -1054,7 +1056,7 @@ class AgenticStore {
 		context: ToolContext;
 		conversationId: string;
 		effectiveModel: string;
-		runSignal?: AbortSignal;
+		runKey?: object;
 		toolCall: ToolCall;
 	}): Promise<ToolResult> {
 		const { callbacks, context, conversationId, effectiveModel, toolCall } = params;
@@ -1399,7 +1401,7 @@ class AgenticStore {
 							conversationId,
 							effectiveModel,
 							once: shellOnce,
-							runSignal: params.runSignal,
+							runKey: params.runKey,
 							toolCall
 						});
 		} catch (error) {

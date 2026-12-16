@@ -49,8 +49,8 @@ export interface BoardRun {
 	grant?: BoardGrant;
 	/** the Stop button: checked before anything is written */
 	signal?: AbortSignal;
-	/** the signal of the whole assistant run (the same for every call of the run; `signal` is per call): board_show selects the tab once per run */
-	run?: AbortSignal;
+	/** one object per assistant run (the same for every call of the run; `signal` is per call, and the chat's abort controller outlives runs): board_show selects the tab once per run */
+	run?: object;
 }
 
 const fail = (content: string): ToolExecutionResult => ({ content, isError: true });
