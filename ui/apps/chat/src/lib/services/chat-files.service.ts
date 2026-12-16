@@ -4,6 +4,7 @@
  * what a file tab keeps. A plain path still means the whole sandbox (the "All files" switch).
  */
 import type { ArtifactRow } from './home.service';
+import { field, num, text } from './json-fields';
 import { STORE_URL } from './remote-db';
 
 export interface ChatFile extends ArtifactRow {
@@ -25,18 +26,6 @@ const KINDS = ['image', 'code', 'document', 'data', 'web', 'other'] as const;
 
 function kindOf(value: string | undefined): ArtifactRow['kind'] {
 	return KINDS.find((k) => k === value) ?? 'other';
-}
-
-function text(item: object, key: string): string | undefined {
-	const value = Object.entries(item).find(([name]) => name === key)?.[1];
-
-	return typeof value === 'string' ? value : undefined;
-}
-
-function num(item: object, key: string): number {
-	const value = Object.entries(item).find(([name]) => name === key)?.[1];
-
-	return typeof value === 'number' ? value : 0;
 }
 
 function rowOf(item: object): ChatFile | null {
@@ -64,12 +53,6 @@ function rowsOf(list: object | null | undefined): ChatFile[] {
 	return list.flatMap((item) => (typeof item === 'object' && item !== null ? (rowOf(item) ?? []) : []));
 }
 
-function field(body: object, key: string): object | null {
-	const value = Object.entries(body).find(([name]) => name === key)?.[1];
-
-	return typeof value === 'object' ? value : null;
-}
-
 /** Reads one chat's files; null when the store did not answer (the view says so and offers Retry). */
 export async function loadChatFiles(chat: string): Promise<ChatFiles | null> {
 	try {
@@ -78,7 +61,6 @@ export async function loadChatFiles(chat: string): Promise<ChatFiles | null> {
 		if (!response.ok) return null;
 
 		const body: object = await response.json().then((value: object | null) => value ?? {});
-
 		const project = field(body, 'project');
 		const projectName = project ? text(project, 'name') : undefined;
 		const projectId = project ? text(project, 'id') : undefined;

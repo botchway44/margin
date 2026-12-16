@@ -69,6 +69,33 @@ describe('the panel records', () => {
 	});
 });
 
+describe("the Files browser's folder", () => {
+	const kept = (folder: unknown) => parse({ folder, key: 'a', open: true, tabs: [] }).get('a')?.folder;
+
+	it('is kept with the chat, whatever tabs are open, and read back', () => {
+		const map = new Map<string, ChatPanel>([['a', { active: null, folder: 'work/charts', open: false, tabs: [] }]]);
+
+		expect(parsePanels(serializePanels(map)).get('a')?.folder).toBe('work/charts');
+		expect(kept('')).toBe(''); // the top of the chat folder (Earlier files) is a folder too
+		expect(isClean({ active: null, folder: 'work/x', open: false, tabs: [] })).toBe(false);
+	});
+
+	it('drops a path the store would refuse: dot pieces, a leading slash, a very long or deep one, the app\'s own names, not a string', () => {
+		const deep = Array.from({ length: 33 }, () => 'a').join('/');
+
+		for (const bad of ['work/../x', '..', '/etc', 'x'.repeat(2000), 'work/./x', 'work//x', 'work/.ssh', '.versions', 'work/.versions/x', 'Rules.MD', 'notebook/a', 'pins.jsonl', 'rules.md.tmp', deep, 'a/' + 'é'.repeat(130), 5, null, ['a']]) expect(kept(bad), JSON.stringify(bad)).toBeUndefined();
+
+		expect(kept('work/ok')).toBe('work/ok');
+		expect(kept(Array.from({ length: 32 }, () => 'a').join('/'))).toBeDefined();
+	});
+
+	it('is not part of a tab: a view tab keeps no path', () => {
+		const logs = parse({ key: 'a', open: true, tabs: [{ kind: 'view', path: 'work/x', view: 'logs' }] }).get('a')?.tabs[0];
+
+		expect(logs?.path).toBeNull();
+	});
+});
+
 describe('the old record, converted once when read', () => {
 	const old = (extra: object) => parse({ key: 'a', open: true, page: null, scroll: null, ...extra }).get('a');
 

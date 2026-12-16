@@ -9,6 +9,7 @@
  * Kept as one list, least recently used first, at most MAX_CHATS long.
  */
 import { NEW_CHAT_DRAFT_KEY } from '#lib/constants/chat-form.constants.ts';
+import { pathOk } from '#lib/utils/files-path.ts';
 
 /** the system views a tab can show; 'runs' exists only on a scheduled run's own chat and is never saved */
 export type PanelView = 'files' | 'tasks' | 'context' | 'logs';
@@ -35,6 +36,8 @@ export interface ChatPanel {
 	/** the index in `tabs` of the active tab, or null (nothing open: the empty state) */
 	active: number | null;
 	tabs: SavedTab[];
+	/** the folder the Files browser was in (a path inside the chat's folder), kept whatever tabs are open; absent: the top (`work`) */
+	folder?: string;
 }
 
 export const PANEL_BY_CHAT_KEY = 'Margin.panelByChat';
@@ -74,7 +77,9 @@ function readTab(raw: object | null): SavedTab | null {
 	if (kind === 'view') {
 		const view = str(raw, 'view');
 
-		return view && SAVED_VIEWS.includes(view) ? { ...bareTab('view'), view } : null;
+		if (!view || !SAVED_VIEWS.includes(view)) return null;
+
+		return { ...bareTab('view'), view };
 	}
 
 	if (kind === 'file') {
@@ -111,8 +116,10 @@ function readEntry(item: object | null): [string, ChatPanel] | null {
 
 	const open = 'open' in item && item.open === true;
 	const panel = 'tabs' in item ? readNew(item, open) : migrateOld(item);
+	// the Files browser's folder: a path the store would refuse (`..`, a leading `/`, a dot piece, the app's own names, too deep or too long) is dropped, and the browser starts at the top
+	const folder = str(item, 'folder');
 
-	return [item.key, panel];
+	return [item.key, folder !== null && pathOk(folder) ? { ...panel, folder } : panel];
 }
 
 /** the identity of a tab as the strip knows it (panel-tabs.ts ids): a view, a file path and the board are one tab each; browser places have none (they are counted instead) */
@@ -209,5 +216,5 @@ export function remember(panels: Map<string, ChatPanel>, key: string, panel: Cha
 
 /** A record that says nothing a clean chat would not: not worth keeping. */
 export function isClean(p: ChatPanel): boolean {
-	return !p.open && p.tabs.length === 0;
+	return !p.open && p.tabs.length === 0 && p.folder === undefined;
 }

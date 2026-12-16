@@ -40,6 +40,15 @@ export async function showAllFiles(page) {
 	if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
 }
 
+/** The Files view's Recent list (newest first, with the project group), which is where a spec looks for "what this chat made, flat"; the Folders view is the default. */
+export async function showRecentFiles(page) {
+	const recent = page.getByTestId('files-view-recent');
+
+	await recent.waitFor({ timeout: 10000 });
+
+	if ((await recent.getAttribute('aria-pressed')) !== 'true') await recent.click();
+}
+
 /** A new blank browser tab from the + (the panel opens first when it is closed): it is the tab on show. */
 export async function newBrowserTab(page) {
 	await ensurePanel(page);

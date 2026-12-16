@@ -4,7 +4,6 @@
 	 * Only a browser tab shows the live page (a native view): leaving it for anything else unmounts LiveBrowser, which gives the page back to its window.
 	 */
 	import AttachmentDocViewer from './AttachmentDocViewer.svelte';
-	import Board from '#lib/components/app/board/Board.svelte';
 	import BrowserPeek from './BrowserPeek.svelte';
 	import FilesList from './FilesList.svelte';
 	import FileViewer from './FileViewer.svelte';
@@ -13,13 +12,15 @@
 	import PanelEmpty from './PanelEmpty.svelte';
 	import TasksList from './TasksList.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
+	import Board from '#lib/components/app/board/Board.svelte';
 	import ContextView from '#lib/components/app/context/ContextView.svelte';
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import RunsTab from '#lib/components/app/scheduled/RunsTab.svelte';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
+	import { FileLocator } from '#lib/utils/file-locator.svelte.ts';
 	import type { PanelHome } from '#lib/utils/panel-home.svelte.ts';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 
 	let { home }: { home: PanelHome } = $props();
 
@@ -28,9 +29,22 @@
 	const now = $derived(sidePanel.active);
 	// a file tab holds `@chat/<chat>/<path>` (this chat's or its project's file) or a plain path (the whole sandbox)
 	const known = $derived(now?.kind === 'file' ? [...(home.mine?.files ?? []), ...(home.mine?.project?.files ?? []), ...(home.snap?.artifacts ?? [])] : []);
-	const opened = $derived(now?.kind === 'file' ? known.find((f) => f.path === now.path) : undefined);
 	const ofChat = $derived(now?.kind === 'file' && now.path.startsWith('@chat/'));
+	// a file opened from a folder of the Folders view can be one the Recent list does not hold: it is looked up in its own folder, once when its tab comes on screen
+	const locator = new FileLocator();
+	const inKnown = $derived(now?.kind === 'file' ? known.find((f) => f.path === now.path) : undefined);
+	const here = $derived(now?.kind === 'file' && locator.path === now.path);
+	const opened = $derived(inKnown ?? (here ? (locator.row ?? undefined) : undefined));
+	const searched = $derived(!ofChat || inKnown !== undefined || (here && locator.row !== undefined));
+	const lookup = $derived(now?.kind === 'file' && ofChat && home.mine !== null && inKnown === undefined ? now.path : null);
 	const lists = $derived(ofChat ? home.mine !== null : Boolean(home.snap?.artifacts));
+
+	$effect(() => {
+		const path = lookup;
+
+		if (path === null) untrack(() => locator.forget());
+		else untrack(() => void locator.find(path));
+	});
 
 	/** Back from an attachment: the Files list returns and takes the focus, so a keyboard user is not left on nothing */
 	async function backToFiles(): Promise<void> {
@@ -61,14 +75,14 @@
 		{#key opened.path}
 			<FileViewer file={opened} onback={() => sidePanel.backToFiles()} />
 		{/key}
-	{:else if lists}
+	{:else if lists && searched}
 		<div class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center" data-testid="side-file-missing">
 			<p class="text-body-sm text-muted-foreground">That file is not in the folder any more.</p>
 
 			<Button class="max-lg:min-h-11" onclick={() => sidePanel.closeTab(now.id)} variant="outline">Close this tab</Button>
 		</div>
-	{:else if ofChat && home.mineFailed}
-		<LoadError back={false} onretry={() => home.loadMine()} testid="side-file" what="the file" />
+	{:else if ofChat && (home.mineFailed || (here && locator.failed))}
+		<LoadError back={false} onretry={() => (home.mineFailed ? home.loadMine() : locator.find(now.path))} testid="side-file" what="the file" />
 	{:else}
 		<div class="p-2"><SkeletonRows count={3} rowClass="h-[3.25rem] rounded-lg" /></div>
 	{/if}
