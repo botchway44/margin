@@ -42,6 +42,8 @@ export const STOPPED = 'Stopped before the board was changed.';
  * (`clear` too) removes only the ids that were on the card, never what was drawn after the card was shown.
  */
 export interface BoardGrant {
+	/** this chat's "Allow removals" is on: the person's own shapes may change, and a removal takes what is on the board when it runs */
+	chatRemovals?: boolean;
 	editIds?: readonly string[];
 	removeIds?: readonly string[];
 }
@@ -153,7 +155,7 @@ async function runBoardTool(
 		const touched = personsTouched(now.elements, done.elements, ownedBy(chat));
 
 		// the person's own drawing is changed only for the ids an approval card named; a call that was never asked about changes nothing of theirs
-		if (touched.length > 0 && !sameIds(touched, run.grant?.editIds))
+		if (touched.length > 0 && !run.grant?.chatRemovals && !sameIds(touched, run.grant?.editIds))
 			return fail(
 				`Not done: this would change ${touched.length} of the person's own ${touched.length === 1 ? 'shape' : 'shapes'} (a move, new words or a label taken off), and that needs their approval first. You can move and reword only what you added yourself. Ask the person.`
 			);

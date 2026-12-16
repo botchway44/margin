@@ -44,7 +44,7 @@ import {
 	MimeTypePrefix,
 	ToolCallType
 } from '#lib/enums/index.ts';
-import { gateBoardCall } from '#lib/services/board-gate.ts';
+import { gateBoardCall, settleBoardAnswer } from '#lib/services/board-gate.ts';
 import {
 	type BoardGrant,
 	executeBoardTool,
@@ -90,6 +90,7 @@ import { executeWebTool } from '#lib/services/web.service.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { AgenticGates } from '#lib/stores/agentic/gates.svelte.ts';
 import { backgroundTasksStore } from '#lib/stores/background-tasks.svelte.ts';
+import { boardRemovals } from '#lib/stores/board-removals.svelte.ts';
 import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
 import { connectorsStore } from '#lib/stores/connectors.svelte.ts';
 import { conversationsStore } from '#lib/stores/conversations/index.svelte.ts';
@@ -316,6 +317,7 @@ class AgenticStore {
 	clearSession(conversationId: string): void {
 		this.sessions.delete(conversationId);
 		this.signedInChatGrants.delete(conversationId);
+		boardRemovals.revoke(conversationId);
 	}
 
 	/**
@@ -326,12 +328,16 @@ class AgenticStore {
 	}
 
 	constructor() {
+		// "Allow removals in this chat" ends when the person goes to another chat or a new one
+		boardRemovals.watch(() => conversationsStore.activeConversation?.id ?? null);
+
 		// drop per-conversation session state when the conversation is deleted,
 		// otherwise every conversation that ever ran a flow leaks a session here
 		conversationsStore.onConversationsDeleted((convIds) => {
 			for (const convId of convIds) {
 				this.sessions.delete(convId);
 				this.signedInChatGrants.delete(convId);
+				boardRemovals.revoke(convId);
 			}
 		});
 	}
@@ -1265,11 +1271,15 @@ class AgenticStore {
 					plan === 'outside-card' ? (outside ?? undefined) : undefined,
 					connectorCall?.action === 'ask' || unfencedShell,
 					signedIn && connectorCall?.action === 'ask' ? signedIn : undefined,
-					question
+					question,
+					connectorCall?.action === 'ask' && boardGate?.offersRemovals === true
 				);
 			} finally {
 				resumeClock();
 			}
+
+			// "Allow removals in this chat": the whiteboard's gate decides whether this answer starts the grant (services/board-gate.ts); anywhere else it is Allow once
+			permission = settleBoardAnswer(boardGate, permission, conversationId, conversationsStore.activeConversation?.id ?? null);
 
 			if (signedIn && connectorCall?.action === 'ask') {
 				logEvent(

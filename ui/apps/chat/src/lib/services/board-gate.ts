@@ -4,10 +4,14 @@
  *     card that names the shapes, Always allow lets it run. An edit that only adds, or only changes what the model added, runs at board_edit's own level.
  *   - when the board cannot be looked at, the edit is refused with a plain message (never run as if it touched nothing of the person's); a removal that would ask is refused the same way (a card never shows without the ids it freezes).
  *   - a board_remove that asks shows a card for the shapes on the board AT THAT MOMENT, and removes only those (`clear` becomes that list).
+ * - "Allow removals in this chat" (stores/board-removals.svelte.ts): for that chat, what would ask at board_remove's level runs with no card. Blocked is decided first and wins; a grant never
+ *   skips the look at the board when the call runs (a `clear` then removes what is on the board AT THAT MOMENT, because the person pre-approved removals).
  * Either way the grant that comes back is what executeBoardTool checks again when it runs, so a call that skipped this gate still cannot touch the person's shapes.
  */
 import { type BoardGrant, editPlanFor, removalPlanFor, STOPPED } from './board-tools.service.ts';
+import { boardRemovals } from '#lib/stores/board-removals.svelte.ts';
 import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
+import { ToolPermissionDecision } from '#lib/enums/index.ts';
 import { type CallDecision, decideCall } from '#lib/utils/connector-permissions.ts';
 
 export interface BoardGate {
@@ -15,6 +19,8 @@ export interface BoardGate {
 	grant?: BoardGrant;
 	/** the card's question, when the card is about something the tool's name does not say */
 	question?: string;
+	/** the card is only about board_remove's level, so it also offers "Allow removals in this chat" */
+	offersRemovals?: boolean;
 }
 
 const RANK: Record<CallDecision['action'], number> = { ask: 1, refuse: 2, run: 0 };
@@ -70,10 +76,21 @@ export async function gateBoardCall(
 
 		if (removal.action === 'refuse') return { call: { action: 'refuse', message: EDIT_REFUSED } };
 
-		return { call: stricter(own, removal), grant: { editIds: plan.ids }, question: plan.question };
+		const allowed = removal.action === 'ask' && boardRemovals.allowed(chat);
+		const call = stricter(own, allowed ? { action: 'run' } : removal);
+
+		return {
+			call,
+			grant: { chatRemovals: allowed || undefined, editIds: plan.ids },
+			offersRemovals: call.action === 'ask' && own.action === 'run' && removal.action === 'ask' ? true : undefined,
+			question: plan.question
+		};
 	}
 
 	if (toolName === 'board_remove' && own.action === 'ask') {
+		// this chat's "Allow removals": no card; the call looks at the board when it runs (a `clear` takes what is there then)
+		if (boardRemovals.allowed(chat)) return { call: { action: 'run' }, grant: { chatRemovals: true } };
+
 		const found = await removalPlanFor(chat, rawArguments, signal);
 
 		if (found.kind === 'none') return { call: own };
@@ -81,8 +98,25 @@ export async function gateBoardCall(
 		// never a card without the frozen ids: an approved `clear` with none would remove whatever is on the board when it runs, shapes drawn after the card included
 		if (found.kind !== 'found') return { call: refusal(found, REMOVE_UNCHECKED) };
 
-		return { call: own, grant: { removeIds: found.value.ids }, question: found.value.question };
+		return { call: own, grant: { removeIds: found.value.ids }, offersRemovals: true, question: found.value.question };
 	}
 
 	return { call: own };
+}
+
+/**
+ * What the loop does with the answer to a card: "Allow removals in this chat" starts the grant ONLY when this card offered it (a removal card at board_remove's level) and the person is
+ * looking at the chat that made the call; on any other card, or for a chat that is not on screen, the same answer counts as Allow once. Every other answer is returned unchanged.
+ */
+export function settleBoardAnswer(
+	gate: BoardGate | null,
+	answer: ToolPermissionDecision,
+	chat: string,
+	activeChat: string | null
+): ToolPermissionDecision {
+	if (answer !== ToolPermissionDecision.ALLOW_REMOVALS_CHAT) return answer;
+
+	if (gate?.offersRemovals === true && gate.call.action === 'ask' && activeChat === chat) boardRemovals.allow(chat);
+
+	return ToolPermissionDecision.ONCE;
 }

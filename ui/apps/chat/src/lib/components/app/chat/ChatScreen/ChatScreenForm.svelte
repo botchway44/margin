@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BoardRemovalsLine from '#lib/components/app/chat/ChatScreen/BoardRemovalsLine.svelte';
 	import LiveRunRefresh from '#lib/components/app/chat/LiveRunRefresh.svelte';
 	import { ChatForm } from '#lib/components/app/index.ts';
 	import ChatJobsLine from '#lib/components/app/scheduled/ChatJobsLine.svelte';
@@ -55,10 +56,12 @@
 			// the task card of a run chat (if shown) sits right above the form and takes room too
 			const card = formWrapperEl?.querySelector('[data-testid="task-card"]');
 			const pinLine = formWrapperEl?.querySelector('[data-testid="pin-line"]');
+			const removalsLine = formWrapperEl?.querySelector('[data-testid="board-removals-line"]');
 			const height = Math.round(
 				formEl.getBoundingClientRect().height +
 					(card ? card.getBoundingClientRect().height + 8 : 0) +
-					(pinLine ? pinLine.getBoundingClientRect().height + 8 : 0)
+					(pinLine ? pinLine.getBoundingClientRect().height + 8 : 0) +
+					(removalsLine ? removalsLine.getBoundingClientRect().height + 8 : 0)
 			);
 
 			document.documentElement.style.setProperty('--chat-form-height', `${height}px`);
@@ -244,7 +247,7 @@
 <svelte:window onkeydown={handleWindowKeydown} />
 
 <div bind:this={formWrapperEl} class="chat-screen-form-wrapper">
-	{#if page.params.id}<LiveRunRefresh /><TaskRunCard /><PinLine /><ChatJobsLine />{/if}
+	{#if page.params.id}<LiveRunRefresh /><TaskRunCard /><PinLine /><BoardRemovalsLine chat={chatId} /><ChatJobsLine />{/if}
 
 	<ChatForm
 		bind:this={chatFormRef}

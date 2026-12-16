@@ -19,6 +19,7 @@
 		fenceOutsideQuestion,
 		fenceSettingsLine
 	} from '#lib/utils/fence-words.ts';
+	import { REMOVALS_CHAT_LABEL, REMOVALS_CHAT_NOTE } from '#lib/utils/board/board-removals-words.ts';
 	import { alwaysLabel, chatGrantLabel, EVERYTHING_LABEL, signedInLine, type SignedInUse,signedInWhy } from '#lib/utils/signed-in-access.ts';
 
 	interface Props {
@@ -33,6 +34,8 @@
 		outside?: OutsideRequest;
 		/** The tool's setting in Connectors is "Needs approval": only Allow once and Deny; "always" is that setting. */
 		managed?: boolean;
+		/** The whiteboard's removal card in "Needs approval": a third button, "Allow removals in this chat" (kept in memory for this chat only). */
+		offersRemovals?: boolean;
 		/** The call uses the person's signed-in browser: one line saying what it can do, then Allow once, an Always allow that says what it covers (running code: a More allow options menu with this chat and always) and Reject. */
 		signedIn?: SignedInUse;
 		/** The call's own question in plain words (the whiteboard's remove): shown in place of "Allow use of the tool?". */
@@ -43,6 +46,7 @@
 	let {
 		command,
 		managed = false,
+		offersRemovals = false,
 		onDecision,
 		outside,
 		question,
@@ -107,6 +111,12 @@
 				{:else}
 					Set to "Needs approval" in Connectors. Change it there to stop being asked.
 				{/if}
+			</p>
+		{/if}
+
+		{#if offersRemovals && managed}
+			<p class="mb-3 text-caption text-muted-foreground" data-testid="removals-note">
+				{REMOVALS_CHAT_NOTE}
 			</p>
 		{/if}
 
@@ -233,6 +243,18 @@
 			>
 				{isShell ? FENCE_UNFENCED_LABELS[0] : 'Allow once'}
 			</Button>
+
+			{#if offersRemovals}
+				<Button
+					class="max-md:min-h-11"
+					data-testid="permission-allow-removals-chat"
+					onclick={() => onDecision(ToolPermissionDecision.ALLOW_REMOVALS_CHAT)}
+					size="sm"
+					variant="outline"
+				>
+					{REMOVALS_CHAT_LABEL}
+				</Button>
+			{/if}
 		{:else}
 			<DropdownMenu.Root>
 				<ButtonGroup.Root>

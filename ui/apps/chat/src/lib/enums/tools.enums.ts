@@ -14,6 +14,8 @@ export enum ToolPermissionDecision {
 	ALWAYS_FOLDER = 'always_folder',
 	ALWAYS_SERVER = 'always_server',
 	DENY = 'deny',
+	/** the whiteboard removal card's "Allow removals in this chat": kept in memory by stores/board-removals.svelte.ts */
+	ALLOW_REMOVALS_CHAT = 'allow_removals_chat',
 	ONCE = 'once'
 }
 

@@ -420,6 +420,7 @@
 		<ChatMessageActionCardPermissionRequest
 			command={pendingCommand}
 			managed={visiblePermission.managed}
+			offersRemovals={visiblePermission.offersRemovals}
 			onDecision={handlePermission}
 			outside={visiblePermission.outside}
 			question={visiblePermission.question}

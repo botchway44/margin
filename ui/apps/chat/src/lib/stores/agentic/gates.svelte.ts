@@ -139,7 +139,8 @@ export class AgenticGates {
 		outside?: OutsideRequest,
 		managed = false,
 		signedIn?: SignedInUse,
-		question?: string
+		question?: string,
+		offersRemovals = false
 	): Promise<ToolPermissionDecision> {
 		const permissionKey = toolsStore.getPermissionKey(toolName);
 
@@ -150,7 +151,7 @@ export class AgenticGates {
 			return ToolPermissionDecision.ONCE;
 		}
 
-		this.pendingPermissions.set(conversationId, { managed: managed && !outside ? true : undefined, outside, question, serverLabel, signedIn, toolCallId, toolName });
+		this.pendingPermissions.set(conversationId, { managed: managed && !outside ? true : undefined, offersRemovals: offersRemovals && managed && !outside ? true : undefined, outside, question, serverLabel, signedIn, toolCallId, toolName });
 
 		return new Promise<ToolPermissionDecision>((resolve) => {
 			if (signal?.aborted) {
@@ -182,7 +183,13 @@ export class AgenticGates {
 				}
 
 				if (managed) {
-					resolve(decision === ToolPermissionDecision.DENY ? decision : ToolPermissionDecision.ONCE); // only this call: the setting is kept in Connectors
+					// the whiteboard's removal card may also answer "this chat": the caller keeps it in memory (stores/board-removals.svelte.ts)
+					resolve(
+						decision === ToolPermissionDecision.DENY ||
+							(offersRemovals && decision === ToolPermissionDecision.ALLOW_REMOVALS_CHAT)
+							? decision
+							: ToolPermissionDecision.ONCE
+					); // only this call: the setting is kept in Connectors
 
 					return;
 				}
