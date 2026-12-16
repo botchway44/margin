@@ -1,0 +1,111 @@
+"""The Files view of one chat (chat_artifacts.py): GET /api/artifacts?chat= lists ONLY that chat's files (and, in a project, the other chats' as a second
+group); GET /api/artifacts/file?path=@chat/<id>/<rel> opens one under the same fence as the sandbox's. Real routes over throwaway folders."""
+
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+import pytest
+from test_workspace_routes import A, B, App
+
+C = "cccccccc-3333-4333-8333-333333333333"
+
+
+@pytest.fixture
+def app(tmp_path: Path):
+    made = App(tmp_path)
+    yield made
+    made.server.shutdown()
+
+
+def put(app: App, conv: str, rel: str, text: str = "x") -> Path:
+    path = app.dirs.chat(conv) / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+def raw(app: App, path: str) -> tuple[int, bytes]:
+    try:
+        with urllib.request.urlopen(app.base + "/api/artifacts/file?path=" + urllib.parse.quote(path)) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.read()
+
+
+def test_a_chat_lists_only_its_own_files(app: App):
+    app.chat(A, "One")
+    app.chat(B, "Two")
+    put(app, A, "work/report.md", "# A")
+    put(app, B, "work/other.csv", "a,b")
+    status, body = app.get(f"/api/artifacts?chat={A}")
+    assert status == 200 and body["project"] is None
+    assert {f["rel"] for f in body["files"]} == {"work/f.txt", "work/report.md"}
+    assert {f["path"] for f in body["files"]} == {f"@chat/{A}/work/f.txt", f"@chat/{A}/work/report.md"}
+    assert "other.csv" not in str(body)
+
+
+def test_the_apps_own_files_are_not_files_of_the_chat(app: App):
+    app.chat(A, "One")
+    for own in ("rules.md", "progress.md", "pins.jsonl", "notebook/index.md", "episodes/e.md", "CHAT.md", "jobs/j/job.json", ".versions/x"):
+        put(app, A, own)
+    put(app, A, "old-note.txt")  # a file an older chat made at the top of its folder stays a file
+    rels = {f["rel"] for f in app.get(f"/api/artifacts?chat={A}")[1]["files"]}
+    assert rels == {"work/f.txt", "old-note.txt"}
+
+
+def test_a_new_chat_and_hostile_ids_give_nothing(app: App):
+    assert app.get(f"/api/artifacts?chat={C}")[1] == {"files": [], "project": None}
+    for bad in ("..", "..%2F..%2Fetc", "a%2Fb", "x" * 200, ""):
+        assert app.get(f"/api/artifacts?chat={bad}")[0] == 400
+    assert app.get("/api/artifacts")[1] == {"files": [], "root": None}  # no `chat`: the whole sandbox (none here)
+
+
+def test_a_project_chat_adds_the_projects_files_as_a_second_group(app: App):
+    app.chat(A, "Essay")
+    app.chat(B, "Notes")
+    app.chat(C, "Loose")
+    ws = app.post("/api/workspaces/create", {"name": "School"})[1]["id"]
+    for conv in (A, B):
+        assert app.post("/api/workspaces/move", {"conv": conv, "to": ws})[0] == 200
+    put(app, B, "work/paper.pdf", "p")
+    put(app, C, "work/secret.txt", "s")
+    body = app.get(f"/api/artifacts?chat={A}")[1]
+    assert {f["rel"] for f in body["files"]} == {"work/f.txt"}
+    assert body["project"]["name"] == "School"
+    group = body["project"]["files"]
+    assert {(f["rel"], f["chatId"], f["chatName"]) for f in group} == {("work/f.txt", B, "Notes"), ("work/paper.pdf", B, "Notes")}
+    assert "secret.txt" not in str(body)
+    assert app.get(f"/api/artifacts?chat={C}")[1]["project"] is None
+
+
+def test_opening_a_chat_file_and_the_fence(app: App, tmp_path: Path):
+    app.chat(A, "One")
+    put(app, A, "work/report.md", "# hello")
+    assert raw(app, f"@chat/{A}/work/report.md") == (200, b"# hello")
+    (tmp_path / "outside.txt").write_text("no")
+    os.symlink(tmp_path / "outside.txt", app.dirs.chat(A) / "work" / "link.txt")
+    os.link(tmp_path / "outside.txt", app.dirs.chat(A) / "work" / "hard.txt")
+    put(app, A, "rules.md", "private")
+    put(app, A, "work/.hidden", "h")
+    for bad in (f"@chat/{A}/work/link.txt", f"@chat/{A}/work/hard.txt", f"@chat/{A}/rules.md", f"@chat/{A}/notebook/x", f"@chat/{A}/work/.hidden",
+                f"@chat/{A}/work/../../../outside.txt", f"@chat/{A}/../{B}/work/f.txt", f"@chat/{A}//etc/passwd", "@chat/../x/y", f"@chat/{C}/work/f.txt", f"@chat/{A}"):
+        assert raw(app, bad)[0] == 404, bad
+    rows = {f["rel"] for f in app.get(f"/api/artifacts?chat={A}")[1]["files"]}
+    assert "work/link.txt" not in rows and "work/hard.txt" not in rows and "rules.md" not in rows
+
+
+def test_the_listing_is_capped_and_newest_first(app: App):
+    app.chat(A, "Many")
+    for i in range(75):
+        os.utime(put(app, A, f"work/f{i:02}.txt"), (1_700_000_000 + i, 1_700_000_000 + i))
+    rows = app.get(f"/api/artifacts?chat={A}")[1]["files"]
+    assert len(rows) == 60 and rows[0]["rel"] == "work/f.txt" and rows[1]["rel"] == "work/f74.txt"
+    times = [r["modified"] for r in rows]
+    assert times == sorted(times, reverse=True)
+
+
+def test_a_plain_path_is_still_the_sandbox(app: App):
+    assert raw(app, "report.md")[0] == 404  # no sandbox here: the old path format keeps meaning the sandbox, never a chat

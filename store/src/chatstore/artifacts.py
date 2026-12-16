@@ -17,6 +17,7 @@ store's address, which would let it call the store's API.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 MAX_FILES = 60
@@ -67,8 +68,9 @@ def _preview(path: Path, kind: str) -> str:
     return "".join(c for c in text if c in "\n\t" or c.isprintable())
 
 
-def listing(root: Path) -> list[dict[str, object]]:
-    """The newest files first. Links are not followed and hidden files and folders are skipped."""
+def listing(root: Path, top_ok: Callable[[str], bool] | None = None) -> list[dict[str, object]]:
+    """The newest files first. Links are not followed and hidden files and folders are skipped. `top_ok` (a chat's folder, chat_artifacts.py)
+    says which names at the top of `root` may be shown; a file with more than one hard link is skipped too (it may be another folder's file)."""
     if not root.is_dir():
         return []
     found: list[tuple[float, Path, int]] = []
@@ -76,19 +78,20 @@ def listing(root: Path) -> list[dict[str, object]]:
     scanned = 0
     for current, dirs, files in os.walk(root, followlinks=False):
         here = Path(current)
-        dirs[:] = [d for d in dirs if not d.startswith(".") and len(here.parts) - base < MAX_DEPTH]
+        at_top = here == root
+        dirs[:] = [d for d in dirs if not d.startswith(".") and len(here.parts) - base < MAX_DEPTH and (not at_top or top_ok is None or top_ok(d))]
         for name in files:
             scanned += 1
             if scanned > MAX_SCAN:
                 break
-            if name.startswith("."):
+            if name.startswith(".") or (at_top and top_ok is not None and not top_ok(name)):
                 continue
             path = here / name
             try:
                 st = path.lstat()
             except OSError:
                 continue
-            if not path.is_file() or path.is_symlink():
+            if not path.is_file() or path.is_symlink() or st.st_nlink > 1:
                 continue
             found.append((st.st_mtime, path, st.st_size))
         if scanned > MAX_SCAN:
@@ -119,6 +122,8 @@ def resolve(root: Path, rel: str) -> Path:
         raise ArtifactError("hidden files are not shown")
     if not target.is_file():
         raise ArtifactError("no such file")
+    if target.stat().st_nlink > 1:
+        raise ArtifactError("that file is linked from another place")
     if target.stat().st_size > MAX_SERVE:
         raise ArtifactError("that file is over 10 MB")
     return target
