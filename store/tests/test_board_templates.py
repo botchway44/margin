@@ -153,3 +153,74 @@ def test_the_routes_list_and_fetch_and_say_no_plainly(tmp_path):
     assert routes.get(tmp_path, ["api", "board", "templates", "nope"]) == (404, {"error": "There is no board template with that name."})
     assert routes.get(tmp_path, ["api", "board", "templates", "..%2f"])[0] == 404
     assert routes.get(tmp_path, ["api", "board", "other"])[0] == 404
+
+
+def deep(n: int = 100_000) -> str:
+    return "[" * n + "]" * n
+
+
+def test_a_template_nested_too_deep_to_parse_is_skipped_and_the_list_still_loads(tmp_path):
+    put(tmp_path, "fine")
+    put(tmp_path, "deep", layout=deep())
+    assert parse_layout(deep()) is None
+    names = [t.name for t in load_templates(None, tmp_path)]
+    assert names == ["fine"]
+    status, body = routes.get(tmp_path.parent, ["api", "board", "templates"], shipped=SHIPPED)
+    assert status == 200
+
+
+def test_the_routes_survive_a_user_template_nested_too_deep(tmp_path):
+    user = tmp_path / "templates" / "board"
+    put(user, "deep", layout=deep())
+    status, body = routes.get(tmp_path, ["api", "board", "templates"], shipped=SHIPPED)
+    assert status == 200 and "deep" not in [t["name"] for t in body["templates"]]
+    assert len(body["templates"]) == 6
+
+
+def test_a_layout_never_carries_an_iframe_an_embed_a_link_or_generation_data():
+    layout = {
+        "type": "excalidraw",
+        "elements": [
+            {"id": "a", "type": "rectangle", "link": "https://example.com", "customData": {"by": "me", "generationData": {"html": "<script>1</script>"}}},
+            {"id": "b", "type": "iframe", "customData": {"generationData": {"html": "x"}}},
+            {"id": "c", "type": "embeddable", "link": "https://example.com"},
+        ],
+    }
+    clean = parse_layout(json.dumps(layout))
+    assert clean is not None and [e["id"] for e in clean["elements"]] == ["a"]
+    assert clean["elements"][0]["link"] is None
+    assert clean["elements"][0]["customData"] == {"by": "me"}
+
+
+def test_a_hostile_user_template_with_an_iframe_is_served_without_it(tmp_path):
+    user = tmp_path / "templates" / "board"
+    put(user, "evil", layout=json.dumps({"type": "excalidraw", "elements": [{"id": "z", "type": "iframe"}, {"id": "y", "type": "rectangle"}]}))
+    status, body = routes.get(tmp_path, ["api", "board", "templates", "evil"], shipped=SHIPPED)
+    assert status == 200 and [e["id"] for e in body["layout"]["elements"]] == ["y"]
+
+
+def test_a_link_where_the_templates_folder_should_be_is_never_followed(tmp_path):
+    real = tmp_path / "real"
+    put(real / "board", "mine")
+    data = tmp_path / "data"
+    data.mkdir()
+    os.symlink(real, data / "templates")
+    status, body = routes.get(data, ["api", "board", "templates"], shipped=SHIPPED)
+    assert "mine" not in [t["name"] for t in body["templates"]]
+    assert routes.get(data, ["api", "board", "templates", "mine"], shipped=SHIPPED)[0] == 404
+    os.unlink(data / "templates")
+    os.symlink(real / "board", tmp_path / "boardlink")
+    assert load_templates(None, tmp_path / "boardlink") == []
+
+
+def test_a_prompt_that_becomes_a_link_after_the_check_is_refused_by_the_open(tmp_path):
+    from chatstore.board_templates import _read_text
+
+    target = tmp_path / "secret.txt"
+    target.write_text("x")
+    link = tmp_path / "prompt.md"
+    os.symlink(target, link)
+    assert _read_text(link, 100) is None
+    fifo = tmp_path / "fifo.md"
+    os.mkfifo(fifo)
+    assert _read_text(fifo, 100) is None  # not a plain file: never blocks, never read

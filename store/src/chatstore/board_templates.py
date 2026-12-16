@@ -9,7 +9,9 @@ SKIPPED (the shipped one of that name, if any, is used instead), never shown and
 from __future__ import annotations
 
 import json
+import os
 import re
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +25,7 @@ MAX_TEMPLATES = 100  # folders looked at in each place
 PROMPT_FILE = "prompt.md"
 LAYOUT_FILE = "start.excalidraw"
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+FORBIDDEN_TYPES = frozenset({"iframe", "embeddable"})  # what the board never draws (the page drops them too); a template never carries them into a chat's file
 
 
 @dataclass(frozen=True)
@@ -44,9 +47,11 @@ class Template:
 def _read_text(path: Path, limit: int) -> str | None:
     """The file as text, or None when it is missing, is not a plain file (a link is never followed), is longer than `limit` bytes or is not UTF-8. Never reads more than `limit` bytes."""
     try:
-        if path.is_symlink() or not path.is_file():
-            return None
-        with path.open("rb") as handle:
+        # O_NOFOLLOW: a link swapped in after any check is refused by the open itself, so there is no gap between "is it a link" and "open it"
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0))
+        with os.fdopen(fd, "rb") as handle:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                return None
             data = handle.read(limit + 1)
         if len(data) > limit:
             return None
@@ -80,19 +85,28 @@ def parse_layout(text: str) -> dict | None:
     """The starter board from a start.excalidraw, or None when it is not valid JSON, not a board object, or has too many elements."""
     try:
         data = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):  # a file nested so deep that the parser gives up is a bad layout, not an error for the whole list
         return None
     if not isinstance(data, dict) or not isinstance(data.get("elements"), list) or len(data["elements"]) > MAX_LAYOUT_ELEMENTS:
         return None
     if not all(isinstance(e, dict) and isinstance(e.get("type"), str) for e in data["elements"]):
         return None
-    return data
+    return {**data, "elements": [_clean(e) for e in data["elements"] if e["type"] not in FORBIDDEN_TYPES]}
+
+
+def _clean(element: dict) -> dict:
+    """The element without what could carry a page or a link into the board: no `link`, and no `customData.generationData` (the HTML an iframe would draw)."""
+    out = {**element, "link": None}
+    data = out.get("customData")
+    if isinstance(data, dict) and "generationData" in data:
+        out["customData"] = {k: v for k, v in data.items() if k != "generationData"}
+    return out
 
 
 def load_one(folder: Path, builtin: bool) -> Template | None:
     """One template from its folder, or None when the name is not allowed or anything in it is bad."""
     name = folder.name
-    if not NAME.match(name) or folder.is_symlink() or not folder.is_dir():
+    if not NAME.match(name) or folder.is_symlink() or not folder.is_dir() or folder.parent.is_symlink() or folder.parent.parent.is_symlink():
         return None
     text = _read_text(folder / PROMPT_FILE, MAX_PROMPT_CHARS * 4 + 2000)  # UTF-8 may take 4 bytes a character
     parsed = parse_prompt(text) if text is not None else None
@@ -109,7 +123,7 @@ def load_one(folder: Path, builtin: bool) -> Template | None:
 
 def _load_dir(root: Path | None, builtin: bool) -> dict[str, Template]:
     found: dict[str, Template] = {}
-    if root is None:
+    if root is None or root.is_symlink() or root.parent.is_symlink():  # a link where the templates folder (or the one above it) should be is never followed
         return found
     try:
         folders = sorted(root.iterdir())[:MAX_TEMPLATES]
