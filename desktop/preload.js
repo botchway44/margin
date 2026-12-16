@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('desktop', {
 	explain: { killFrame: (name) => ipcRenderer.invoke('desktop:explain-kill', name).then((r) => r.ok === true) },
 	// a picture of a region of this window's own side panel, for Area and Draw on text (desktop/capture.js): capture.panel({ x, y, width, height, within })
 	capture: { panel: (rect) => ipcRenderer.invoke('desktop:capture-panel', rect) },
+	// Show in Finder (desktop/reveal.js): the chat's id and a path RELATIVE to its folder, never a machine path. Resolves { ok: true } or { ok: false, error }
+	files: { reveal: (chat, path) => ipcRenderer.invoke('desktop:reveal', { chat, path }) },
 	openFolder: () => ipcRenderer.invoke('desktop:open-folder'),
 	pickFolder: (options) => ipcRenderer.invoke('desktop:pick-folder', options),
 	workspace: () => ipcRenderer.invoke('desktop:workspace'),
