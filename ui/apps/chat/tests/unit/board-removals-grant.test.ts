@@ -7,12 +7,14 @@ import { setLiveBoard } from '#lib/utils/board/board-live.ts';
 import type { CallDecision } from '#lib/utils/connector-permissions.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({
-	failReads: 0,
-	file: '' as string,
-	removeLevel: 'ask' as 'allow' | 'ask' | 'blocked',
-	writes: [] as string[]
-}));
+interface State {
+	failReads: number;
+	file: string;
+	removeLevel: 'allow' | 'ask' | 'blocked';
+	writes: string[];
+}
+
+const state = vi.hoisted((): State => ({ failReads: 0, file: '', removeLevel: 'ask', writes: [] }));
 
 vi.mock('#lib/stores/connector-permissions.svelte.ts', () => ({
 	connectorPermissions: { check: async () => state.removeLevel }

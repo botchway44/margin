@@ -9,6 +9,7 @@
 //   - the saved file holds the box (marked as the model's) and then has it deleted; a chat with no board is not offered the board's tools, only board_show, which opens one (the page's own tool list), a chat with one is;
 //   - board_show opens the Board tab, board_edit lands, board_hide closes it (the tab is gone, the saved file keeps the edit, board_read still reads it); on a phone board_hide says there is no side panel;
 //   - at 390 px (a phone has no side panel, so no Board tab and no Get feedback) the same script runs through the SAVED file: the store is read and written, the card still asks;
+//   - "Allow removals in this chat" (C-420): the card's third button; after it the rest of that chat removes with no card; a Blocked board_remove is still refused; another chat, and this one after a switch, ask again;
 //   - no horizontal overflow at 1440, 1024, 768 and 390.
 // Run: node desktop/test/whiteboard-model.mjs   (WHITEBOARD_MODEL_ONLY=1440 limits the widths; WHITEBOARD_MODEL_SHOTS=dir keeps screenshots)
 import { electron } from './helpers/launch.mjs';
@@ -160,6 +161,12 @@ try {
 
 		await page.evaluate(([h, r]) => { location.hash = h; if (r) location.reload(); }, [hash, reload]);
 		await page.waitForTimeout(reload ? 3500 : 1000);
+	};
+	/** switches chat the way a click on a chat link does (the router, no page load: `location.hash =` reloads the whole page, which would end any in-memory grant by itself) */
+	const inApp = async (hash) => {
+		focus = `hello ${labelOf.get(hash.split('/').pop())}`;
+		await page.evaluate((h) => { const a = document.createElement('a'); a.href = h; document.body.append(a); a.click(); a.remove(); }, hash);
+		await page.waitForTimeout(1500);
 	};
 	const shapes = async () => Number((await board().getAttribute('data-shapes')) ?? -1);
 	/** closes the board tab with its x: in the row of tabs from 1024 px, in the tab list below it */
@@ -366,6 +373,73 @@ try {
 		await setLevels(token, { board_read: 'allow', board_edit: 'allow' });
 		SCRIPT = MAIN_SCRIPT;
 		probe = async () => ({});
+
+		// ---- "Allow removals in this chat" (C-420): the card's third button, the rest of that chat with no card, another chat asks, Blocked still wins
+		{
+			const h = await seed(`h${label}`);
+			const i = await seed(`i${label}`);
+			const rm = (...ids) => () => ['board_remove', { ids }];
+			const S = [rm('ar1'), rm('ar2'), rm('s3'), rm('s1'), rm('s2')];
+			const deleted = async (conv, one) => ((await saved(conv)) ?? []).some((e) => e.id === one && e.isDeleted);
+			const idle = async () => { await until(() => asked.some((r) => r.step >= SCRIPT.length), 30000); await page.waitForTimeout(500); };
+
+			for (const conv of [h, i]) await fetch(`${STORE}/api/chats/${conv}/board`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify(layout) });
+
+			await setLevels(token, { board_edit: 'allow', board_read: 'allow', board_remove: 'ask' });
+			probe = async () => ({});
+			await go(`#/chat/${h}`, true);
+			SCRIPT = S.slice(0, 2);
+			asked.length = 0;
+			await send('Clean up the arrows.');
+
+			const grant = page.getByTestId('permission-allow-removals-chat');
+
+			check(`${label}: the removal card has a third button, Allow removals in this chat`, await grant.waitFor({ timeout: 60000 }).then(() => true, () => false));
+
+			const box = await grant.boundingBox();
+
+			check(`${label}: the third button is on screen${width < 768 ? ' and at least 44px tall' : ''} (${Math.round(box?.height ?? 0)}px)`, Boolean(box) && box.x >= 0 && box.x + box.width <= width && (width >= 768 || box.height >= 44));
+			check(`${label}: no horizontal overflow with the three-button card up (${await overflow()}px)`, (await overflow()) <= 0);
+			await grant.click();
+			check(`${label}: after the third button the first arrow is gone, and the second removal ran with no second card`, await until(async () => (await deleted(h, 'ar1')) && (await deleted(h, 'ar2')), 30000) && (await page.getByTestId('permission-deny').count()) === 0);
+			await idle();
+
+			// Blocked wins over the grant: nothing is removed and no card shows
+			await setLevels(token, { board_remove: 'blocked' });
+			SCRIPT = S.slice(0, 3);
+			asked.length = 0;
+			await send('Remove the last box.');
+			await idle();
+			check(`${label}: with the grant on, a Blocked board_remove is still refused in words, with no card, and the box stays`, /blocked in Connectors|Unknown tool/.test(asked.find((r) => r.step === 3)?.results[2] ?? '') && !(await deleted(h, 's3')) && (await page.getByTestId('permission-deny').count()) === 0, asked.find((r) => r.step === 3)?.results[2]);
+
+			// the level is back to Needs approval and the grant is still on: another message in the SAME chat removes with no card (so what ends it below is the switch)
+			await setLevels(token, { board_remove: 'ask' });
+			SCRIPT = S.slice(0, 4);
+			asked.length = 0;
+			await send('Remove the first box.');
+			check(`${label}: the grant lasts for the rest of the chat: a later message removes with no card`, await until(async () => deleted(h, 's1'), 30000) && (await page.getByTestId('permission-deny').count()) === 0);
+			await idle();
+
+			// another chat asks again, and so does this one after the person has been away
+			await inApp(`#/chat/${i}`);
+			SCRIPT = [rm('s3')];
+			asked.length = 0;
+			await send('Clean up the last box.');
+			check(`${label}: another chat asks, with the third button on its card`, await grant.waitFor({ timeout: 60000 }).then(() => true, () => false));
+			await page.getByTestId('permission-deny').click();
+			await idle();
+			check(`${label}: Reject in the other chat left its box`, !(await deleted(i, 's3')));
+			await inApp(`#/chat/${h}`);
+			SCRIPT = S;
+			asked.length = 0;
+			await send('And the second box.');
+			check(`${label}: back in the first chat after switching, the removal asks again`, await grant.waitFor({ timeout: 60000 }).then(() => true, () => false));
+			await page.getByTestId('permission-deny').click();
+			await idle();
+			check(`${label}: and Reject left the box (the grant ended with the switch)`, !(await deleted(h, 's2')));
+			SCRIPT = MAIN_SCRIPT;
+			probe = async () => ({});
+		}
 
 		// ---- a tool call that lands while the Board tab is closing (desktop widths: a phone has no tab): both the drawing's change and the call's are in the file
 		if (!phone) {

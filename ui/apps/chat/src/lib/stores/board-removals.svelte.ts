@@ -4,6 +4,7 @@
  * and when the window closes or reloads. Keyed by the chat that MADE the call (the calling chat), never the chat on screen. It never changes the Connectors level, and Blocked is
  * decided before this is ever read (services/board-gate.ts).
  */
+import { untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 
 class BoardRemovals {
@@ -25,7 +26,11 @@ class BoardRemovals {
 	/** Ends every other chat's grant each time the chat on screen changes (`active` reads it). Returns the stop function. */
 	watch(active: () => string | null): () => void {
 		return $effect.root(() => {
-			$effect(() => this.keepOnly(active()));
+			$effect(() => {
+				const now = active();
+
+				untrack(() => this.keepOnly(now)); // only a change of the chat on screen ends a grant, never a grant being given
+			});
 		});
 	}
 
