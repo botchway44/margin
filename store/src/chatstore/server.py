@@ -38,7 +38,7 @@
     GET  /api/google/accounts | POST /api/google/exchange|disconnect|tool|client|client/remove   the connected Google accounts (email, scopes, needsReconnect: never a token) and
                           the Gmail, Calendar and other Google tools (google.py): they read, and the one change is cells of a Sheet (sheets_update, body {tool, args, convId}), which only PREPARES a change. exchange needs the desktop app's pairing token (x-bridge-token); client takes the Google client JSON file
     GET  /api/changes/<id> | POST /api/changes/approve {id, digest, signature}|deny {id, convId}|undo {id, convId}   a prepared change waiting for approval (changes.py, changes_routes.py): approve needs the desktop app's pairing token AND its signature; the rest need x-margin-ui
-    GET  /api/artifacts?chat= | /api/artifacts/file?path=   this chat's files and its project's (chat_artifacts.py); without `chat`, the files in the whole sandbox work folder (artifacts.py)
+    GET  /api/artifacts?chat= | /api/artifacts/dir?chat=&path= | /api/artifacts/file?path=   this chat's files and its project's (chat_artifacts.py); without `chat`, the files in the whole sandbox work folder (artifacts.py)
     POST /api/shell/run {command, timeout?, once?} with x-margin-ui and x-conversation-id -> {exit_code, output, timed_out, fence_refused, seconds}   one shell command inside the fence (shell_routes.py; 503 when the fence is not usable, never an unfenced run)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
     POST /api/summarize {messages, prompt, background?} -> {summary}    a small model writes the compaction summary (summarize_routes.py); background:true (a draft, needs x-margin-ui) is small-local-only and 409s when busy; the call stops when the page hangs up
@@ -99,7 +99,7 @@ from .digest import CHAT_CLIP, READ_DEFAULT, OutputStore, configure as configure
 from . import chat_path
 from .pager import clamp_limit
 from .prefs import Prefs, PrefsError
-from . import chat_artifacts
+from . import chat_artifacts, chat_dir, file_noise
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
 from .fence_jobs import JOBS, Job
@@ -486,13 +486,15 @@ def make_server(
                     return self._send(404, {"error": "settings are not kept here"})
                 return self._send(200, {"items": prefs.all()})
             if parts == ["api", "artifacts"] and "chat" in parse_qs(url.query, keep_blank_values=True):  # one chat's files, and its project's (chat_artifacts.py)
-                return self._send(*chat_artifacts.answer(chat_dirs, ops, parse_qs(url.query, keep_blank_values=True)["chat"][0]))
+                return self._send(*chat_artifacts.answer(chat_dirs, ops, parse_qs(url.query, keep_blank_values=True)["chat"][0], file_noise.wants_hidden(url.query)))
             if parts == ["api", "artifacts"]:
                 if sandbox is None:
                     return self._send(200, {"files": [], "root": None})
-                return self._send(200, {"files": artifact_listing(sandbox.work), "root": str(sandbox.work)})
+                return self._send(200, {"files": artifact_listing(sandbox.work, None, file_noise.skip_for(file_noise.wants_hidden(url.query))), "root": str(sandbox.work)})
             if parts[:3] == ["api", "shell", "jobs"]:
                 return self._shell_jobs("GET", parts, url.query)
+            if parts == ["api", "artifacts", "dir"]:
+                return self._send(*chat_dir.answer(chat_dirs, url.query))
             if parts == ["api", "artifacts", "file"]:
                 return self._artifact_file(url.query)
             if parts == ["api", "sandbox"]:

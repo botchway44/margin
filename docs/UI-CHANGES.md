@@ -559,3 +559,7 @@ The side panel's Files view used to list every file in the shared sandbox work f
 
 - Store: `GET /api/artifacts?chat=<id>` (`chat_artifacts.py`); without `chat` it is still the whole sandbox. A file tab keeps `@chat/<chat>/<path in the folder>` (a project file keeps its own chat's id); an old tab with a plain path still means the sandbox. Files open under the same fence as before (no links, no hidden names, no path out of the folder) and a file with a second hard link is skipped everywhere.
 - Page: `FilesList.svelte`, `FilesRow.svelte`, `PanelHome.setChat`, `chat-files.service.ts`. A project's files are the files its chats made in their folders; files attached to a message are not listed here (they open from their message).
+
+## Files tab: folder listing and hidden noise (store, C-421 slice 1)
+
+The store can now list one folder of a chat (`GET /api/artifacts/dir?chat=&path=&hidden=`): folders first, then names in Finder's order, at most 500 rows with a "N more" count, and a `hiddenCount` of what the noise filter left out. Package-install noise (`pylibs`, `__pycache__`, `node_modules`, `*.dist-info`, `*.egg-info` folders and `*.pyc` files) is hidden by default and shown with `hidden=1`. The same filter is applied while the Recent list (`GET /api/artifacts?chat=`), the project group and All files scan, so a `pip install` no longer uses up the scan before the real files are reached. The Files tab's folder browser and Show in Finder (slices 2 and 3) are not built yet. See [Security](SECURITY.md).
