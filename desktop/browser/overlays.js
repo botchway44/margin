@@ -267,12 +267,16 @@ function createOverlays(deps) {
 		if (!alive(reg) || !anchor) return void hideRegion(reg);
 		reg.view.webContents.setZoomFactor(f);
 
-		if (!reg.size) return void probe(reg, c, { focus: false, touch }, area);
+		// a hair under what fits (the margin on both sides and the box's own border): rounding must never make the box wider than the room it is placed in
+		const avail = Math.floor(area.width / f) - 18;
 
+		if (!reg.size) return void probe(reg, c, { avail, focus: false, touch }, area);
+
+		// drawn first (with the room there is now), so a box measured for a wider live area is measured again before it is placed
+		render(reg, c, { avail, focus: focusComment, touch });
 		const at = place.popoverPlace(area, anchor, { width: reg.size.w * f, height: reg.size.h * f }, bar, f);
 
 		if (!at) return void hideRegion(reg);
-		render(reg, c, { focus: focusComment, touch });
 		setBounds(reg, { x: at.x, y: at.y, width: reg.size.w * f, height: reg.size.h * f });
 		if (!reg.visible) {
 			reg.view.setVisible(true);

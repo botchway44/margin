@@ -201,9 +201,11 @@
 		close.setAttribute('data-roving', '');
 		close.addEventListener('click', () => api.send('ask-toolbar:tool', { name: 'close' }));
 
-		const bar = el('div', { class: 'tb', role: 'toolbar', 'aria-label': 'Ask tools', 'data-testid': 'ov-toolbar' }, [grip, tool('select', 'Pick sections of the page', c.tool === 'select'), tool('area', 'Draw a box around part of the page', c.tool === 'area'), tool('draw', 'Pen', c.tool === 'draw')]);
+		const bar = el('div', { class: 'tb', role: 'toolbar', 'aria-label': 'Ask tools', 'data-testid': 'ov-toolbar' }, [grip, tool('select', 'Pick sections of the page', c.tool === 'select')]);
 
-		if (tier !== 'tiny') bar.append(tool('shape', 'Rectangle', c.tool === 'shape'), tool('text', 'Text note', c.tool === 'text'));
+		if (tier !== 'micro') bar.append(tool('area', 'Draw a box around part of the page', c.tool === 'area'), tool('draw', 'Pen', c.tool === 'draw'));
+
+		if (tier === 'full' || tier === 'small') bar.append(tool('shape', 'Rectangle', c.tool === 'shape'), tool('text', 'Text note', c.tool === 'text'));
 
 		bar.append(colour, more, add, close);
 
@@ -227,7 +229,9 @@
 		} else if (menu === 'more') {
 			const items = [];
 
-			if (tier === 'tiny') items.push(['shape', 'Rectangle', () => api.send('ask-toolbar:tool', { name: 'shape' })], ['text', 'Text note', () => api.send('ask-toolbar:tool', { name: 'text' })]);
+			if (tier === 'micro') items.push(['area', 'Draw a box around part of the page', () => api.send('ask-toolbar:tool', { name: 'area' })], ['draw', 'Pen', () => api.send('ask-toolbar:tool', { name: 'draw' })]);
+
+			if (tier === 'tiny' || tier === 'micro') items.push(['shape', 'Rectangle', () => api.send('ask-toolbar:tool', { name: 'shape' })], ['text', 'Text note', () => api.send('ask-toolbar:tool', { name: 'text' })]);
 
 			items.push(['trash', 'Delete the picked block', () => api.send('ask-toolbar:tool', { name: 'trash' }), c.pending !== true], ['reset', 'Move to the bottom', () => { api.send('ask-toolbar:reset', {}); say('Back at the bottom'); }], ['collapse', 'Collapse', () => { collapsed = true; api.send('ask-toolbar:tool', { name: 'collapse' }); }]);
 			const m = el('div', { class: `menu ${side}`, role: 'menu', 'aria-label': 'More', 'data-testid': 'ov-more-menu' });
@@ -376,6 +380,13 @@
 			api.send('ask-overlay:submit', { id: c.id, text: input.value });
 		});
 		input.addEventListener('keydown', (e) => {
+			if (e.key === 'Enter' && !e.isComposing) {
+				e.preventDefault();
+				api.send('ask-overlay:submit', { id: c.id, text: input.value });
+
+				return;
+			}
+
 			if (e.key !== 'Escape') return;
 			e.preventDefault();
 			e.stopPropagation();
@@ -389,6 +400,8 @@
 			}
 		});
 		document.documentElement.classList.toggle('touch', (spec.layout || {}).touch === true);
+		// never wider than the live area (a 320 px panel): the box takes what there is, up to 340 px
+		if ((spec.layout || {}).avail > 0) box.style.width = `${Math.min(340, spec.layout.avail)}px`;
 		wrap.replaceChildren(box);
 		if (spec.layout && spec.layout.focus === true) input.focus();
 		report();
