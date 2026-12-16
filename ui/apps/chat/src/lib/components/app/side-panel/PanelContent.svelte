@@ -14,6 +14,7 @@
 	import TasksList from './TasksList.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import ContextView from '#lib/components/app/context/ContextView.svelte';
+	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import RunsTab from '#lib/components/app/scheduled/RunsTab.svelte';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
@@ -25,7 +26,11 @@
 	/** the live page needs the desktop app; the hidden browser (the one scheduled jobs use) is shown as pictures */
 	const hasLive = typeof window !== 'undefined' && Boolean(window.desktop?.browser);
 	const now = $derived(sidePanel.active);
-	const opened = $derived(now?.kind === 'file' ? home.snap?.artifacts?.find((f) => f.path === now.path) : undefined);
+	// a file tab holds `@chat/<chat>/<path>` (this chat's or its project's file) or a plain path (the whole sandbox)
+	const known = $derived(now?.kind === 'file' ? [...(home.mine?.files ?? []), ...(home.mine?.project?.files ?? []), ...(home.snap?.artifacts ?? [])] : []);
+	const opened = $derived(now?.kind === 'file' ? known.find((f) => f.path === now.path) : undefined);
+	const ofChat = $derived(now?.kind === 'file' && now.path.startsWith('@chat/'));
+	const lists = $derived(ofChat ? home.mine !== null : Boolean(home.snap?.artifacts));
 
 	/** Back from an attachment: the Files list returns and takes the focus, so a keyboard user is not left on nothing */
 	async function backToFiles(): Promise<void> {
@@ -56,12 +61,14 @@
 		{#key opened.path}
 			<FileViewer file={opened} onback={() => sidePanel.backToFiles()} />
 		{/key}
-	{:else if home.snap?.artifacts}
+	{:else if lists}
 		<div class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center" data-testid="side-file-missing">
 			<p class="text-body-sm text-muted-foreground">That file is not in the folder any more.</p>
 
 			<Button class="max-lg:min-h-11" onclick={() => sidePanel.closeTab(now.id)} variant="outline">Close this tab</Button>
 		</div>
+	{:else if ofChat && home.mineFailed}
+		<LoadError back={false} onretry={() => home.loadMine()} testid="side-file" what="the file" />
 	{:else}
 		<div class="p-2"><SkeletonRows count={3} rowClass="h-[3.25rem] rounded-lg" /></div>
 	{/if}

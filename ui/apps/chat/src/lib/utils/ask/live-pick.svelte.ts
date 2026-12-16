@@ -1,6 +1,6 @@
 /**
  * Pick sections on the live page (docs/plans/pick-on-live-page.md), the panel's side of it: the layer goes on the page (never on a password page), events come back one at a
- * time from the desktop app, and a pick waits for its comment in Margin's own field (`AskPickBar`, a key typed in a page is seen by the page's own listeners). It never sends
+ * time from the desktop app, and a pick waits for its comment in Margin's own box (the overlay above the page, desktop/browser/overlays.js: a key typed in a page is seen by the page's own listeners). It never sends
  * anything to the model. The live browser owns one of these; it says what to do with the lines (`say`, `lock`) and when pick mode ended by itself (`ended`).
  */
 import { currentAskKey } from '#lib/services/ask.service.ts';
@@ -108,8 +108,10 @@ export class LivePick {
 		this.host.place();
 	}
 
-	/** Enter in the comment field: a pending pick becomes a card with this comment (may be empty); an edit just closes. */
-	async submit() {
+	/** Enter or the check in the comment box (Margin's own overlay view): a pending pick becomes a card with this comment (may be empty); an edit saves it and closes. */
+	async submit(text: string) {
+		this.typed = text;
+
 		if (this.pending) {
 			const id = this.pending.id;
 			const outcome = await commitPick({ run: this.host.call }, id, this.typed);
@@ -126,14 +128,10 @@ export class LivePick {
 			return;
 		}
 
+		if (this.commenting) askStore.setComment(currentAskKey(), this.commenting, text);
+
 		this.commenting = null;
 		this.typed = '';
-	}
-
-	type(value: string) {
-		this.typed = value;
-
-		if (this.commenting) askStore.setComment(currentAskKey(), this.commenting, value);
 	}
 
 	private end(line = '', keepToolbar = false) {

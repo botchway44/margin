@@ -1,7 +1,7 @@
 // The side panel: files open there (not inside the page), it is resized by dragging its edge, the width and
 // open state are kept, and the Browser and Tasks tabs work. Run against a throwaway store (--prefs-file <temp>).
 import { electron } from './helpers/launch.mjs';
-import { openView, showBrowser } from './helpers/panel.mjs';
+import { openAllFiles, openView, showBrowser } from './helpers/panel.mjs';
 import { setViewport } from './helpers/window.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack-sandbox.mjs';
 import fs from 'node:fs';
@@ -63,7 +63,7 @@ try {
 	await panel.getByTestId('logs-tab-store').click();
 	await page.waitForTimeout(1500);
 	check('5e: the Logs tab shows the store\'s log lines in the app', /chatstore|GET|POST|\d{2}:\d{2}/.test(await panel.getByTestId('logs-lines').innerText()));
-	await openView(page, 'files');
+	await openAllFiles(page);
 	await page.waitForTimeout(800);
 	check('6: the Files tab lists the files', (await panel.getByTestId('side-file').count()) > 0);
 	await panel.getByRole('button', { name: 'Close the side panel' }).click();

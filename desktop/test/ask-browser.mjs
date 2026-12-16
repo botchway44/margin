@@ -9,6 +9,7 @@
 // It asserts STATE (cards, their order and places, bounds, counters, the request the scripted model got), no overflow, and 44px targets on touch widths.
 import { commentFloat, waitCardsFor } from './helpers/ask-float.mjs';
 import { electron } from './helpers/launch.mjs';
+import { ovBox, ovClick, ovKey, ovTool, toolbarUp, waitToolbar } from './helpers/overlay.mjs';
 import { newBrowserTab } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { inApp, setViewport } from './helpers/window.mjs';
@@ -159,21 +160,21 @@ try {
 		return pageEval(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); const k = ${nat.w} / innerWidth; return { l: r.left * k / ${nat.w}, t: r.top * k / ${nat.h}, r: r.right * k / ${nat.w}, b: r.bottom * k / ${nat.h} }; })()`);
 	};
 	const edit = (label) => app.evaluate(({ Menu }, l) => Menu.getApplicationMenu().items.find((i) => i.label === 'Edit').submenu.items.find((i) => i.label === l).click(), label);
-	const strip = () => panel.getByTestId('ask-live-strip');
-	/** the arrow button opens the ask toolbar (once; it stays open until its X), then the named thing is pressed: `area` is the Area tool, `page` is Add to chat with nothing picked */
+	/** the arrow button opens the ask toolbar (Margin's native overlay above the page: once; it stays open until its X), then the named thing is pressed: `area` is the Area tool, `page` is Add to chat with nothing picked */
 	const openAsk = async (what) => {
-		if (!(await strip().count())) {
+		if (!(await toolbarUp(page))) {
 			await panel.getByTestId('ask-browser').click();
-			await strip().waitFor({ timeout: 5000 });
+			await waitToolbar(page);
+			await page.waitForTimeout(500);
 		}
 
-		if (what === 'page') await panel.getByTestId('ask-picture-whole').click();
-		else await tool(`ask-tool-${what}`);
+		if (what === 'page') await ovClick(app, 'toolbar', 'ov-add');
+		else await ovTool(app, what);
 	};
 	const closeAsk = async () => {
-		if (await strip().count()) {
-			await panel.getByTestId('ask-live-close').click();
-			await strip().waitFor({ state: 'detached', timeout: 5000 });
+		if (await toolbarUp(page)) {
+			await ovClick(app, 'toolbar', 'ov-close');
+			await waitToolbar(page, false);
 		}
 	};
 	/** Selected words: Shift+Cmd+A with the live page focused (the Edit menu item is the key's handler; the harness's off-screen window never reports the view focused, so the routing answers what it would on a person's screen) */
@@ -218,12 +219,12 @@ try {
 
 		// ---- the arrow button: the toolbar opens as a strip under the page (pick mode on); nothing is asked of the page by opening it
 		await askBtn.click();
-		await strip().waitFor({ timeout: 5000 });
-		check(`${width}: the arrow button is pressed and the toolbar is one strip (Select, Area, Pen, Shapes, Text, More, Add to chat, close)`, (await askBtn.getAttribute('aria-pressed')) === 'true' && (await panel.getByTestId('ask-tool-select').count()) === 1 && (await panel.getByTestId('ask-live-close').count()) === 1 && (await panel.getByTestId('ask-picture-whole').count()) === 1);
+		await waitToolbar(page);
+		check(`${width}: the arrow button is pressed and the toolbar is the native overlay (Select, Add to chat, the X; no strip under the page)`, (await askBtn.getAttribute('aria-pressed')) === 'true' && (await ovBox(app, 'toolbar', 'ov-tool-select')) !== null && (await ovBox(app, 'toolbar', 'ov-close')) !== null && (await ovBox(app, 'toolbar', 'ov-add')) !== null && (await panel.getByTestId('ask-live-strip').count()) === 0);;
 		check(`${width}: opening the toolbar changed nothing: no card, no frozen page, and the live page is still the one on screen`, (await cards().count()) === 0 && (await panel.getByTestId('ask-browser-frozen').count()) === 0 && (await inView(onPage, 'return v.getVisible ? v.getVisible() : null;')) === true);
 		await page.screenshot({ path: path.join(SHOTS, `ask-browser-${width}-toolbar.png`) });
-		await page.keyboard.press('Escape');
-		await strip().waitFor({ state: 'detached', timeout: 5000 });
+		await ovKey(app, 'toolbar', 'Escape');
+		await waitToolbar(page, false);
 		check(`${width}: Escape closes the toolbar and the focus is back on the arrow button`, await askBtn.evaluate((el) => el === document.activeElement));
 
 		// ---- state of the live page before anything is asked
@@ -371,7 +372,7 @@ try {
 			await panel.getByTestId('ask-browser').click();
 			await panel.getByTestId('ask-password-notice').waitFor({ timeout: 10000 });
 			await page.waitForTimeout(600);
-			check('1440: the arrow button on a password page opens no toolbar, freezes nothing, adds no card, and the page is still visible', (await strip().count()) === 0 && (await panel.getByTestId('ask-browser-frozen').count()) === 0 && (await cards().count()) === before && (await inView(onLogin, 'return v.getVisible ? v.getVisible() : null;')) === true);
+			check('1440: the arrow button on a password page opens no toolbar, freezes nothing, adds no card, and the page is still visible', !(await toolbarUp(page)) && (await panel.getByTestId('ask-browser-frozen').count()) === 0 && (await cards().count()) === before && (await inView(onLogin, 'return v.getVisible ? v.getVisible() : null;')) === true);
 			const direct = await page.evaluate((t) => window.desktop.browser.run('markupCapture', { tab: t }), loginTab);
 			const ctx = await page.evaluate((t) => window.desktop.browser.run('marksContext', { tab: t, origin: 'viewport', marks: [{ id: 'a', kind: 'point', x: 30, y: 40 }], max: 4000 }), loginTab);
 			const sel = await page.evaluate(() => window.desktop.browser.run('askSelection'));

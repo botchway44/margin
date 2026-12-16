@@ -13,7 +13,7 @@
 //   - no horizontal overflow, 44 px targets under 1024 px, and the strip's row is one fixed height.
 // Run: node desktop/test/panel-tabs.mjs   (PANELTABS_ONLY=1440 limits the widths; PANELTABS_SHOTS=dir keeps screenshots; PANELTABS_NO_RELAUNCH=1 skips the relaunch)
 import { electron } from './helpers/launch.mjs';
-import { activeTab, openTabs, openView } from './helpers/panel.mjs';
+import { activeTab, openTabs, openView, showAllFiles } from './helpers/panel.mjs';
 import { DATA, STORE, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { inApp, setViewport } from './helpers/window.mjs';
 import crypto from 'node:crypto';
@@ -237,6 +237,7 @@ try {
 		await page.getByTestId('side-files').waitFor({ timeout: 15000 });
 		check(`${label}: File... opens the Files list as a tab, after the browser tab (${(await openTabs(page)).join(',')})`, (await activeTab(page)) === 'files' && JSON.stringify(await openTabs(page)) === JSON.stringify(['browser', 'files']));
 		check(`${label}: leaving the browser tab parks its native page`, await until(nativeGone));
+		await showAllFiles(page); // the file is in the sandbox folder, not this chat's own
 		await page.getByTestId('side-file').filter({ hasText: FILE }).first().click();
 		await page.getByTestId('artifact-viewer').waitFor({ timeout: 15000 });
 		check(`${label}: picking a file opens it as a tab of its own, the list stays a tab (${(await openTabs(page)).join(',')})`, (await activeTab(page)) === 'file' && JSON.stringify(await openTabs(page)) === JSON.stringify(['browser', 'files', 'file']));
