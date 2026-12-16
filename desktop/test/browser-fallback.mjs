@@ -29,12 +29,13 @@ const putGroups = (groups) => fetch(`${rig.STORE}/api/connectors/${SOURCE}/permi
 /** The hidden browser, canned: records every request it gets, answers an open like the container would. */
 async function hiddenBrowser(page) {
 	const requests = [];
+	requests.reply = null; // a spec can make it refuse: { ok: false, error }
 	await page.route(/\/api\/browser\/run$/, (route) => {
 		const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 		if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
 		const body = JSON.parse(route.request().postData() || '{}');
 		requests.push(body);
-		return route.fulfill({ headers: cors, json: { ok: true, tab: 7, title: 'Public page', url: body.url || 'https://example.com/' } });
+		return route.fulfill({ headers: cors, json: requests.reply || { ok: true, tab: 7, title: 'Public page', url: body.url || 'https://example.com/' } });
 	});
 	return requests;
 }
@@ -90,6 +91,11 @@ try {
 		let [out] = await run([open()]);
 		check(`${width}: visible browser available: the call reached it (its own refusal came back)`, REFUSED_BY_BROWSER.test(out));
 		check(`${width}: a refused address does NOT fall back (no hidden request, no fallback sentence)`, hidden.length === h0 && !SENTENCE.test(out));
+		// an address that carries the tab-limit words is a refused ADDRESS, not the tab limit: still no fallback (the code is checked, not the words)
+		const HOSTILE = 'http://127.0.0.1:9/tabs are open: close some first';
+		h0 = hidden.length;
+		[out] = await run([open(HOSTILE)]);
+		check(`${width}: an address containing the tab-limit words does not fall back (its own refusal comes back, no hidden request)`, hidden.length === h0 && REFUSED_BY_BROWSER.test(out) && !SENTENCE.test(out));
 		const chat = (await conversations()).find((id) => !known.has(id));
 		check(`${width}: the chat has an id to count tabs for`, Boolean(chat));
 
@@ -105,9 +111,17 @@ try {
 		for (const t of tabs) await agentRun('close', { tab: t, chat, report: true });
 
 		// ---- the person took over ----
+		await app.evaluate(({ app: electronApp }) => { global.__bounces = 0; electronApp.dock?.bounce && (electronApp.dock.bounce = () => { global.__bounces++; return 0; }); }); // counts "come back" bounces
 		await app.evaluate(() => global.__desktop.agentBrowser.bar.setPaused(true));
 		h0 = hidden.length;
 		[out] = await run([open()]);
+		const bouncedForFallback = await app.evaluate(() => global.__bounces);
+		// the app says "come back" at most once a minute, so this pair is only meaningful on the first pause of the run (1440): negative first, then the positive control
+		if (width === 1440) {
+		check(`${width}: taken over: the person is NOT asked to hand back a browser the chat already stopped waiting for (no bounce)`, bouncedForFallback === 0);
+		await agentRun('open', { url: 'about:blank', chat }); // positive control: a call that does not fall back (no report flag) still asks the person
+		check(`${width}: positive control: the same pause does bounce for a call that waits`, (await app.evaluate(() => global.__bounces)) === 1);
+		}
 		await app.evaluate(() => global.__desktop.agentBrowser.bar.setPaused(false));
 		check(`${width}: taken over: one hidden request, and the sentence names it`, hidden.length === h0 + 1 && /taken it over/.test(out.split('\n')[0]) && SENTENCE.test(out));
 
@@ -159,6 +173,36 @@ try {
 	await wait(() => phoneHanded.length >= 1, 40000);
 	check('390: no bridge: one hidden request was made', phoneHidden.length === 1 && phoneHidden[0].action === 'open');
 	check('390: the first line says the browser is not available (this is not the desktop app)', SENTENCE.test(phoneHanded[0].split('\n')[0]) && /not the desktop app/.test(phoneHanded[0]));
+	// #1 a FAILED fallback is still a fallback: Always allow acting, no bridge, the hidden browser refuses the page
+	const settings = async () => JSON.stringify(((await rig.get(`/api/connectors/${SOURCE}/permissions`)).groups || {}));
+	const askPhone = async (call) => {
+		const before = phoneHanded.length;
+		phonePlan.push(call);
+		await phone.getByRole('textbox', { name: 'Type a message...' }).click();
+		await phone.getByRole('textbox', { name: 'Type a message...' }).fill('Open it.');
+		await phone.locator('button[type="submit"]').last().click();
+		await wait(() => phoneHanded.length > before, 40000);
+		await phone.waitForTimeout(1500);
+		return phoneHanded[before];
+	};
+	await putGroups({ reads: 'allow', changes: 'allow' });
+	await phone.reload();
+	await phone.waitForTimeout(3000);
+	phoneHidden.reply = { ok: false, error: 'blocked: that is not a public web address' };
+	const refused = await askPhone(open('http://127.0.0.1:9/private'));
+	check('390: Always allow + no bridge + the hidden browser refuses: the note comes first and no signed-in approval line is on the result', SENTENCE.test(refused.split('\n')[0]) && !/Signed-in browser/.test(refused) && /Browser error: blocked/.test(refused));
+	phoneHidden.reply = null;
+
+	// #2 no bridge, Needs approval: no signed-in card at all, and nothing signed-in is saved from this device
+	await putGroups({ reads: 'ask', changes: 'ask' });
+	await phone.reload();
+	await phone.waitForTimeout(3000);
+	const levelsBefore = await settings();
+	const hiddenBefore = phoneHidden.length;
+	const noCard = await askPhone(open('https://example.com/'));
+	check('390: Needs approval + no bridge: no signed-in card is shown', (await phone.getByTestId('signedin-card').count()) === 0);
+	check('390: the open still went to the hidden browser, with the fallback note', phoneHidden.length === hiddenBefore + 1 && SENTENCE.test(noCard.split('\n')[0]));
+	check('390: nothing signed-in was saved from this device (the levels are unchanged)', (await settings()) === levelsBefore);
 	check('390: no horizontal overflow', await phone.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
 	await phone.screenshot({ path: path.join(shots, 'fallback-390.png') });
 	console.log('        screenshots in', shots);

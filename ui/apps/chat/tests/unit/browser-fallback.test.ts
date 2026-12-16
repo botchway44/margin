@@ -1,5 +1,5 @@
 import { executeBrowserTool } from '#lib/services/browser.service.ts';
-import { blockedOpenFallback, FALLBACK_WHY, fallbackNote, isFallbackResult, openWithFallback } from '#lib/services/browser-fallback.ts';
+import { FALLBACK_WHY, fallbackNote, openFallbackBeforeAsk, openWithFallback } from '#lib/services/browser-fallback.ts';
 import { SIGNED_IN_BLOCKED, SIGNED_IN_REJECTED } from '#lib/utils/signed-in-access.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -175,26 +175,84 @@ describe('never from the hidden browser to the visible one', () => {
 	});
 });
 
-describe('the Blocked hook', () => {
+describe('what is known before the signed-in card', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
 	const blocked = { action: 'refuse', message: SIGNED_IN_BLOCKED } as const;
+	const withBridge = () => vi.stubGlobal('window', { desktop: { browser: { run: vi.fn() } } });
 
-	it('only a Blocked refusal of a where="app" browser_open is a fallback', () => {
-		expect(blockedOpenFallback('browser_open', { where: 'app' }, blocked)).toBe('blocked');
-		expect(blockedOpenFallback('browser_open', { where: 'background' }, blocked)).toBeNull();
-		expect(blockedOpenFallback('browser_snapshot', { tab: 'app-1' }, blocked)).toBeNull();
-		expect(blockedOpenFallback('browser_open', { where: 'app' }, { action: 'refuse', message: SIGNED_IN_REJECTED })).toBeNull();
-		expect(blockedOpenFallback('browser_open', { where: 'app' }, { action: 'ask' })).toBeNull();
-		expect(blockedOpenFallback('browser_open', { where: 'app' }, { action: 'run', by: 'setting' })).toBeNull();
-		expect(blockedOpenFallback('browser_open', null, blocked)).toBeNull();
+	it('a Blocked refusal of a where="app" browser_open is a fallback; nothing else with a bridge is', () => {
+		withBridge();
+		expect(openFallbackBeforeAsk('browser_open', { where: 'app' }, blocked)).toBe('blocked');
+		expect(openFallbackBeforeAsk('browser_open', { where: 'background' }, blocked)).toBeNull();
+		expect(openFallbackBeforeAsk('browser_snapshot', { tab: 'app-1' }, blocked)).toBeNull();
+		expect(openFallbackBeforeAsk('browser_open', { where: 'app' }, { action: 'refuse', message: SIGNED_IN_REJECTED })).toBeNull();
+		expect(openFallbackBeforeAsk('browser_open', { where: 'app' }, { action: 'ask' })).toBeNull();
+		expect(openFallbackBeforeAsk('browser_open', { where: 'app' }, { action: 'run', by: 'setting' })).toBeNull();
+		expect(openFallbackBeforeAsk('browser_open', null, blocked)).toBeNull();
 	});
 
-	it('a fallback result is told apart from a signed-in result, so the approval line is never put on it', () => {
-		expect(isFallbackResult(`${fallbackNote('tab-limit', 2)}\nOpened tab bg-2`)).toBe(true);
-		expect(isFallbackResult('Opened tab app-2: https://example.com/')).toBe(false);
-		expect(isFallbackResult('Browser error: [Margin] Your browser is not available here (x)')).toBe(false);
+	it('with no desktop bridge a where="app" open is decided BEFORE the card, whatever the level says (no signed-in card, no signed-in permission saved from here)', () => {
+		vi.stubGlobal('window', {});
+
+		for (const decision of [{ action: 'ask' }, { action: 'run', by: 'setting' }, blocked] as const) expect(openFallbackBeforeAsk('browser_open', { where: 'app' }, decision)).toBe('no-bridge');
+
+		expect(openFallbackBeforeAsk('browser_open', { where: 'background' }, { action: 'ask' })).toBeNull();
+		expect(openFallbackBeforeAsk('browser_snapshot', { tab: 'app-1' }, { action: 'ask' })).toBeNull();
 	});
 
-	it('the note has one fixed phrase per reason and no page words', () => {
+	it('with a bridge, taken-over and the tab limit are not known in advance: the card stays', () => {
+		withBridge();
+		expect(openFallbackBeforeAsk('browser_open', { where: 'app' }, { action: 'ask' })).toBeNull();
+	});
+});
+
+describe('a fallback that fails is still a fallback', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('the hidden browser refusing the page: the note comes first, the flag is set, so no signed-in approval line goes on it', async () => {
+		background({ error: 'blocked: that is not a public web address', ok: false });
+		vi.stubGlobal('window', {});
+		const result = await open();
+
+		expect(result.isError).toBe(true);
+		expect(result.fallback).toBe(true);
+		expect(result.content.split('\n')[0]).toContain(SENTENCE);
+		expect(result.content).toContain('Browser error: blocked');
+		expect(result.content).not.toMatch(/bg-N|The tab is/); // no tab was opened: no tab is named
+	});
+
+	it('the hidden browser being unreachable (a thrown error) is a fallback too', async () => {
+		vi.stubGlobal('window', {});
+		vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('store is down'); }));
+		const result = await open();
+
+		expect(result.isError).toBe(true);
+		expect(result.fallback).toBe(true);
+		expect(result.content.split('\n')[0]).toContain(SENTENCE);
+	});
+
+	it('a success carries the flag; a visible-browser result and a plain background open do not', async () => {
+		background({ ok: true, tab: 3, url: 'https://example.com/' });
+		vi.stubGlobal('window', {});
+		expect((await open()).fallback).toBe(true);
+		expect((await open('background')).fallback).toBeUndefined();
+		bridge(async () => ({ ok: true, tab: 2, url: 'https://example.com/' }));
+		expect((await open()).fallback).toBeUndefined();
+	});
+
+	it('an error from the visible browser (a real answer) has no flag and no note', async () => {
+		background({ ok: true, tab: 3 });
+		bridge(async () => ({ error: 'net::ERR_NAME_NOT_RESOLVED', ok: false }));
+		const result = await open();
+
+		expect(result.fallback).toBeUndefined();
+		expect(result.content).not.toContain(SENTENCE);
+	});
+});
+
+describe('the note', () => {
+	it('has one fixed phrase per reason and no page words', () => {
 		for (const why of Object.keys(FALLBACK_WHY) as (keyof typeof FALLBACK_WHY)[]) expect(fallbackNote(why, 4)).toMatch(/^\[Margin\] Your browser is not available here \([a-z0-9' -]+\); I used the background browser, which is signed out\. The tab is bg-4/);
 	});
 });

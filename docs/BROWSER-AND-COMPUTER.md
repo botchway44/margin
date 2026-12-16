@@ -36,8 +36,9 @@ A `browser_open` with `where="app"` never fails just because the visible browser
 
 - **Not there** means: no desktop bridge (a phone or a plain web page), the controller is not running, the person has taken over the browser, the 12-tab limit of the chat is reached, or the signed-in browser is Blocked. A narrow desktop window is not "not there": it opens in its own window.
 - **Never** a fallback for a refused address, a redirect to another site, a time-out or any page error: those are real answers. And never the other way: nothing moves a call from the hidden browser to the visible one.
+- **No card for a browser that will not be used:** with no desktop bridge, or with the signed-in browser Blocked, the open is decided before any signed-in card, so the person is never asked about it and nothing signed-in is saved from a device that has none. A taken-over browser or a full tab limit cannot be known in advance: the card stays there, and then the desktop answers `unavailable` (a code on the error, never matched by words; the person is not asked to hand back a browser the chat stopped waiting for).
 - Only the page open falls back. A snapshot or click on `app-N` keeps its own rules (Blocked still refuses it with "Do not try again").
-- `executeBrowserTool` takes an optional last `fallbackWhy`, which is how the next slice's "Use the background browser" answer will hand in the same fallback. When a result is a fallback, the signed-in approval line ("[Signed-in browser, always allowed ...]") is not put on it.
+- `executeBrowserTool` takes an optional last `fallbackWhy`, which is how the next slice's "Use the background browser" answer will hand in the same fallback. Every result after the switch carries `fallback: true` (also an error from the background browser: it is never reported as the person's browser refusing), and the signed-in approval line ("[Signed-in browser, always allowed ...]") is not put on it.
 
 ## What the model can do in the app browser (C-389)
 
