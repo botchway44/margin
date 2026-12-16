@@ -5,7 +5,7 @@ import type { OpenAIToolDefinition } from '#lib/types/index.ts';
 /** The one permission source of the board's tools (store/src/chatstore/connectors/board.py). */
 export const BOARD_SOURCE = 'board';
 
-export const BOARD_TOOLS = ['board_show', 'board_read', 'board_edit', 'board_remove'];
+export const BOARD_TOOLS = ['board_show', 'board_hide', 'board_read', 'board_edit', 'board_remove'];
 
 export const isBoardTool = (name: string): boolean => BOARD_TOOLS.includes(name);
 
@@ -34,6 +34,12 @@ export function buildBoardToolDefinitions(): OpenAIToolDefinition[] {
 		tool(
 			'board_show',
 			'Open the whiteboard of this chat in the side panel so the person can see it (it opens the tab, or shows it when it is already open). Call it FIRST when the person asks to see or open the board, then use board_read and board_edit. You do not need it just to read or edit: those work with the tab closed.',
+			{},
+			[]
+		),
+		tool(
+			'board_hide',
+			'Close the whiteboard tab of this chat in the side panel. The drawing stays saved and board_read and board_edit keep working on it. Call it only when the person asks you to close the board or to get it out of the way; never close it just because you finished.',
 			{},
 			[]
 		),

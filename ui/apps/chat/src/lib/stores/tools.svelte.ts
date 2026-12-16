@@ -546,7 +546,7 @@ class ToolsStore {
 
 		if (!entry) return null;
 
-		if (isBoardTool(toolName)) return { source: BOARD_SOURCE, tool: toolName, unknown: toolName === 'board_read' || toolName === 'board_show' ? 'reads' : 'changes' };
+		if (isBoardTool(toolName)) return { source: BOARD_SOURCE, tool: toolName, unknown: toolName === 'board_read' || toolName === 'board_show' || toolName === 'board_hide' ? 'reads' : 'changes' };
 
 		if (entry.source === ToolSource.MCP && entry.serverId) return { source: `mcp-${entry.serverId}`, tool: toolName, unknown: 'changes' };
 

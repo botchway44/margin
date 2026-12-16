@@ -27,6 +27,10 @@ function noteShown(run: object | undefined, chat: string): void {
 	seen.add(chat);
 	shownThisRun.set(run, seen);
 }
+/** board_hide lets a later board_show of the same run open the board again: the once-per-run limit only guards against repeated pulls, and a hide is the person's own request to put it away */
+export function forgetShown(run: object | undefined, chat: string): void {
+	if (run) shownThisRun.get(run)?.delete(chat);
+}
 const ok = (content: string): ToolExecutionResult => ({ content, isError: false });
 const fail = (content: string): ToolExecutionResult => ({ content, isError: true });
 

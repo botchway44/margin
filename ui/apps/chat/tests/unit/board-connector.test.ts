@@ -8,7 +8,7 @@ describe('the Whiteboard connector in the lists', () => {
 	it('has a clear name and a plain description (this is the store\'s own list)', () => {
 		expect(board?.label).toBe('Whiteboard');
 		expect(board?.description).toMatch(/^Lets the assistant read what you draw/);
-		expect(board?.tools).toEqual(['board_edit', 'board_read', 'board_remove', 'board_show']);
+		expect(board?.tools).toEqual(['board_edit', 'board_hide', 'board_read', 'board_remove', 'board_show']);
 	});
 
 	it('is not offered to a scheduled task, because all four tools work in a chat only; every other connector still is', () => {

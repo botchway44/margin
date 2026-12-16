@@ -40,4 +40,4 @@ A template's starter drawing never keeps iframes, embeds, links or generation da
 
 ## What the assistant can do on the board
 
-Four tools, with their own levels under Connectors, Whiteboard: `board_show` (Always allow: it only opens the Board tab for this chat, so the model can show you the board when you ask to see it), `board_read` (Always allow), `board_edit` (Always allow for what it adds and for changing what it added; Needs board_remove's approval for the person's own shapes) and `board_remove` (Needs approval). See [SECURITY](SECURITY.md).
+Five tools, with their own levels under Connectors, Whiteboard: `board_show` (Always allow: it only opens the Board tab for this chat, so the model can show you the board when you ask to see it), `board_hide` (Always allow: it only closes the Board tab when you ask; the drawing stays saved and the board tools keep working on it), `board_read` (Always allow), `board_edit` (Always allow for what it adds and for changing what it added; Needs board_remove's approval for the person's own shapes) and `board_remove` (Needs approval). See [SECURITY](SECURITY.md).

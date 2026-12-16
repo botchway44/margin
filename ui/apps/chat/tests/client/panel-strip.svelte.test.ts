@@ -99,6 +99,27 @@ describe('the + menu on the new-chat page', () => {
 	});
 });
 
+describe('closeBoard (the model\'s board_hide)', () => {
+	it('closes the Board tab and leaves the others, says false when there is none, and never touches a chat with no folder', async () => {
+		await page.viewport(1280, 800);
+		expect(sidePanel.closeBoard()).toBe(false);
+		expect(sidePanel.boardTabOpen).toBe(false);
+
+		sidePanel.backToFiles();
+		sidePanel.openBoard();
+		expect(sidePanel.boardTabOpen).toBe(true);
+		expect(sidePanel.items.map((i) => i.kind)).toContain('board');
+
+		expect(sidePanel.closeBoard()).toBe(true);
+		expect(sidePanel.boardTabOpen).toBe(false);
+		expect(sidePanel.items.map((i) => i.kind)).toEqual(['view']); // the Files tab stays
+		expect(sidePanel.closeBoard()).toBe(false);
+
+		sidePanel.showingChat('__new_chat__');
+		expect(sidePanel.closeBoard()).toBe(false);
+	});
+});
+
 describe('the + menu', () => {
 	it('is a plain menu: Browser tab, Board, a line, File...; File... opens the Files list as a tab; Esc closes it and the + takes the focus back', async () => {
 		await page.viewport(1280, 800);
