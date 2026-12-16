@@ -151,3 +151,24 @@ test('a point mark on the whole page is found WITHOUT scrolling the page (the pa
 	assert.equal(out.marks[0].text, 'Rent is due');
 	assert.equal(out.marks[0].tag, 'p');
 });
+
+test('the rule applies to text-like fields only: a checkbox, radio, select or button keeps its state even when it is called password or pin', () => {
+	for (const type of ['checkbox', 'radio', 'range', 'file', 'color', 'button', 'submit']) assert.ok(open(input({ type, name: 'rememberPassword' })), type);
+	assert.ok(open(input({ type: 'checkbox', labels: [{ textContent: 'Show password' }] })));
+	assert.ok(masked(input({ type: 'tel', name: 'pin' })));
+	assert.ok(masked(input({ type: 'number', attrs: { 'aria-label': 'your PIN' } })));
+});
+
+test('ordinary words that only contain secret, token, pass or pin are not secret: Company secretary, Secretariat, Boarding pass number, Token count, a postal PIN code', () => {
+	assert.ok(open(input({ type: 'text', name: 'q1', labels: [{ textContent: 'Company secretary' }] })));
+	assert.ok(open(input({ type: 'text', name: 'q2', labels: [{ textContent: 'Secretariat' }] })));
+	assert.ok(open(input({ type: 'text', name: 'q3', labels: [{ textContent: 'Boarding pass number' }] })));
+	assert.ok(open(input({ type: 'text', name: 'count', labels: [{ textContent: 'Token count' }] })));
+	assert.ok(open(input({ type: 'text', name: 'pincode', attrs: { autocomplete: 'postal-code' }, labels: [{ textContent: 'PIN code' }] })));
+	assert.ok(open(input({ type: 'text', name: 'pin', attrs: { autocomplete: 'postal-code' } })));
+});
+
+test('compounds and more languages count: clientSecret, access_token, secret key, passphrase, hasło, パスワード, 密码, şifre, lösenord, salasana, cvv2, security code, one-time code', () => {
+	for (const name of ['clientSecret', 'access_token', 'secret_key', 'passphrase', 'hasło', 'パスワード', '密码', '密碼', 'şifre', 'lösenord', 'salasana', 'cvv2', 'securityCode', 'token', 'secret']) assert.ok(masked(input({ type: 'text', name })), name);
+	assert.ok(masked(input({ type: 'text', attrs: { placeholder: 'one-time code' } })));
+});

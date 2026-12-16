@@ -26,8 +26,13 @@ function (action, arg) {
 	var MAX_ELEMENTS = 80;
 	var MAX_TEXT = 6000;
 	var PASSWORD_PLACEHOLDER = '[password field, value not read]';
-	var SECRET_WORDS = /passw(or)?d|passcode|pwd|passwort|kennwort|mot ?de ?passe|motdepasse|contrase[nñ]a|senha|wachtwoord|пароль|secret|token|api[-_ ]?key|apikey|cvv|cvc/i;
-	var SECRET_WHOLE = /(^|[^a-z0-9])(pin|otp|pass)($|[^a-z0-9])/i;
+	var SECRET_WORDS = /passw(or)?d|passcode|passphrase|pwd|passwort|kennwort|mot ?de ?passe|motdepasse|contrase[nñ]a|senha|wachtwoord|пароль|hasło|haslo|パスワード|密码|密碼|şifre|lösenord|losenord|salasana|cvv2?|cvc2?|security[-_ ]?code|one[-_ ]?time[-_ ]?(code|pass)|api[-_ ]?key|apikey/i;
+	var SECRET_COMPOUND = /(client|app|api|access|auth|refresh|bearer|session|private|shared|secret)[-_ ]?(secret|token|key)|(secret|token)[-_ ]?(key|answer)/i;
+	var SECRET_OTP = /(^|[^a-z0-9])otp($|[^a-z0-9])/i;
+	var TEXT_LIKE = { '': 1, text: 1, password: 1, email: 1, tel: 1, search: 1, url: 1, number: 1, hidden: 1 };
+	var SECRET_BARE = /(^|[^a-z0-9])(secret|token)($|[^a-z0-9])/i;
+	var SECRET_PASS = /(^|[^a-z0-9])pass($|[^a-z0-9])/i;
+	var SECRET_PIN = /(^|[^a-z0-9])pin($|[^a-z0-9])/i;
 	var CLICKABLE =
 		'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=tab],[role=checkbox],[role=menuitem],[role=option],[onclick],[contenteditable=""],[contenteditable=true]';
 
@@ -127,22 +132,64 @@ function (action, arg) {
 		});
 	}
 
-	// A "secret field" (docs/SECURITY.md), ONE rule for every route (the selection, a mark, a point mark, the agent's snapshot and its `value` action): an input of type
-	// password, or one that says it is for a secret (the "show password" eye flips the type to text, so the type alone is not enough): autocomplete current-password,
-	// new-password, one-time-code or a card number, expiry or code; or a name, id, aria-label, placeholder or label that says so, in English or one of the listed languages
-	// (password, passcode, pwd, passwort, kennwort, mot de passe, contraseña, senha, wachtwoord, пароль; pin, otp, secret, token, api key, cvv, cvc; `pass` as a whole word,
-	// also in camelCase: userPass, passWord is read as "pass word"). Only its VALUE is ever withheld (PASSWORD_PLACEHOLDER); the page, its words and its picture are the person's
-	// to ask about. Checked at the moment of reading, so a type or name a script changes later still counts. A name in a language that is not listed is NOT recognised.
-	// This script runs in an ISOLATED world for the ask routes (ask.js createAskScript), so the page cannot change the functions it uses.
+	// A "secret field" (docs/SECURITY.md), ONE rule for every route (the selection, a mark, a point mark, the agent's snapshot and its `value` action). It applies ONLY to
+	// text-like inputs (text, password, email, tel, search, url, number, hidden, or no type) and textareas, never to a checkbox, radio, select, range, file, colour or button: their
+	// state is not a secret ("Remember password", "Pin to top"). A text-like field is secret when it is of type password (the "show password" eye flips the type to text, so the
+	// type alone is not enough), or its autocomplete says so (current-password, new-password, one-time-code, a card number, expiry or code), or its name, id, aria-label,
+	// placeholder or label says so: words (password, passcode, passphrase, pwd, passwort, kennwort, mot de passe, contraseña, senha, wachtwoord, пароль, hasło, パスワード, 密码,
+	// 密碼, şifre, lösenord, salasana, cvv, cvc, security code, one-time code, api key), compounds (clientSecret, access_token, secret key), and the whole words `otp`, `pass` and
+	// `pin` (never inside another word: passenger, compass, spinner; `pass` and `pin` only in a name, id, aria-label or placeholder, not in free label text such as "Boarding pass
+	// number"; `pin` is not read as secret when the field is a postal code), and the bare words `secret` and `token` only as a name or id. camelCase is read apart (userPass).
+	// Only its VALUE is ever withheld (PASSWORD_PLACEHOLDER); the page, its words and its picture are the person's to ask about. Checked at the moment of reading, so a type or
+	// name a script changes later still counts. A name in a language that is not listed is NOT recognised. This script runs in an ISOLATED world for the ask routes
+	// (ask.js createAskScript), so the page cannot change the functions it uses.
 
 	function spaced(text) {
-		// camelCase and digits apart: userPass -> "user Pass", passWord -> "pass Word" (then "pass" is a whole word and "password" is rejoined by the word list below)
+		// camelCase apart: userPass -> "user Pass", passWord -> "pass Word" (then "pass" is a whole word and "password" is rejoined by the word list)
 		return String(text || '').replace(/([a-z])([A-Z])/g, '$1 $2');
 	}
 
+	/** The secret rule on an element's own hints (name, id, aria-label, placeholder, label text, and with `loose` any data- attribute and title), without looking at its type. */
+	function secretHints(el, labelText, loose) {
+		var nameId = spaced([el.name, el.id].join(' '));
+		var soft = spaced([el.getAttribute('aria-label'), el.getAttribute('placeholder'), el.getAttribute('aria-placeholder')].join(' '));
+		var extra = '';
+
+		if (loose) {
+			extra = String(el.getAttribute('title') || '');
+
+			try {
+				for (var i = 0; el.attributes && i < el.attributes.length && i < 40; i++) if (/^data-/.test(el.attributes[i].name)) extra += ' ' + el.attributes[i].value + ' ' + el.attributes[i].name.replace(/^data-/, '');
+			} catch (e) {
+				/* no attribute list */
+			}
+		}
+
+		var all = [nameId, soft, spaced(labelText), spaced(extra)].join(' ');
+		var collapsed = all.replace(/[\s_-]+/g, '');
+
+		if (SECRET_WORDS.test(all) || SECRET_WORDS.test(collapsed) || SECRET_COMPOUND.test(all) || SECRET_COMPOUND.test(collapsed)) return true;
+		if (SECRET_OTP.test(all)) return true;
+		if (SECRET_BARE.test(nameId)) return true; // name="token", id="secret"
+
+		var loud = [nameId, soft, spaced(extra)].join(' ');
+
+		if (SECRET_PASS.test(loud)) return true;
+
+		// a bare `pin` in a name, id, aria-label or placeholder, unless the field is a postal code ("PIN code" in India)
+		if (SECRET_PIN.test(loud)) return !(/postal-code/.test(String(el.getAttribute('autocomplete') || '').toLowerCase()) || /zip|postal|post[-_ ]?code/i.test(all));
+
+		return false;
+	}
+
 	function isSecretField(el) {
+		var tag = el.tagName;
+
+		if (tag !== 'TEXTAREA' && tag !== 'INPUT') return false;
+
 		var type = String(el.type || el.getAttribute('type') || '').toLowerCase();
 
+		if (tag === 'INPUT' && !TEXT_LIKE[type]) return false;
 		if (type === 'password') return true;
 
 		var auto = String(el.getAttribute('autocomplete') || '').toLowerCase();
@@ -159,24 +206,27 @@ function (action, arg) {
 			/* no labels */
 		}
 
-		var hints = [el.name, el.id, el.getAttribute('aria-label'), el.getAttribute('placeholder'), labelText].join(' ');
-		var apart = spaced(hints);
-
-		if (SECRET_WORDS.test(hints) || SECRET_WORDS.test(apart.replace(/[\s_-]+/g, ''))) return true;
-
-		// a bare "pass", "pin" or "otp" as a whole word of any hint (user-pass, pass_confirm, userPass, "your PIN"), never inside another word (passenger, compass, spinner)
-		return SECRET_WHOLE.test(apart);
+		return secretHints(el, labelText, false);
 	}
 
-	/** Text a page makes look like a secret without a field: a contenteditable box, or anything drawn as dots with -webkit-text-security. Its words are never read. */
+	/**
+	 * Text a page makes look like a secret without a field: anything drawn as dots with -webkit-text-security, or a contenteditable box that ALSO says it is for a secret (an aria-label,
+	 * placeholder, title, name, id or data- attribute on it or on its editing host that matches the secret rule). A plain editor (a mail composer, a notes page, a comment box) is
+	 * ordinary text and is read. Its words are never read when it is secret.
+	 */
 	function fakeSecret(el) {
 		if (!el || el.nodeType !== 1) return false;
 
 		try {
-			if (el.isContentEditable === true) return true;
 			var ts = getComputedStyle(el).webkitTextSecurity;
 
-			return typeof ts === 'string' && ts !== '' && ts !== 'none';
+			if (typeof ts === 'string' && ts !== '' && ts !== 'none') return true;
+
+			if (el.isContentEditable !== true) return false;
+
+			var host = (el.closest && el.closest('[contenteditable]:not([contenteditable=false])')) || el;
+
+			return secretHints(host, '', true);
 		} catch (e) {
 			return false;
 		}
@@ -194,7 +244,7 @@ function (action, arg) {
 		var out = '';
 		var all = [el].concat(Array.prototype.slice.call(kids, 0, 400));
 
-		for (var j = 0; j < all.length; j++) if (!fakeSecret(all[j]) && !/^(TEXTAREA|INPUT|SELECT)$/.test(all[j].tagName) && !(all[j].closest && all[j].closest('textarea,input,select,[contenteditable]:not([contenteditable=false])'))) out += ' ' + ownText(all[j]);
+		for (var j = 0; j < all.length; j++) if (!fakeSecret(all[j]) && !/^(TEXTAREA|INPUT|SELECT)$/.test(all[j].tagName) && !(all[j].closest && all[j].closest('textarea,input,select'))) out += ' ' + ownText(all[j]);
 
 		return out;
 	}

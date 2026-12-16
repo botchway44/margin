@@ -678,7 +678,9 @@ function (action, arg) {
 			if (clips.has(el)) return clips.get(el);
 			var list = [];
 
-			for (var a = el, hops = 0; a && a.nodeType === 1 && a !== document.documentElement && a !== document.body && hops < 40; a = a.parentElement, hops++) {
+			// only the ancestors in the CONTAINING-BLOCK chain clip a box: a fixed one is clipped by none above it, and an absolutely positioned one by none between it and the
+			// ancestor it is positioned against (a dropdown opening out of an overflow:hidden menu bar)
+			for (var a = el, hops = 0; a && a.nodeType === 1 && a !== document.documentElement && a !== document.body && hops < 40; hops++) {
 				var cs = getComputedStyle(a);
 				var cx = cs.overflowX !== 'visible';
 				var cy = cs.overflowY !== 'visible';
@@ -688,6 +690,14 @@ function (action, arg) {
 
 					list.push({ b: ar.bottom, cx: cx, cy: cy, l: ar.left, r: ar.right, t: ar.top });
 				}
+
+				if (cs.position === 'fixed') break;
+
+				var up = a.parentElement;
+
+				if (cs.position === 'absolute') while (up && up !== document.body && up !== document.documentElement && getComputedStyle(up).position === 'static') up = up.parentElement;
+
+				a = up;
 			}
 
 			clips.set(el, list);
