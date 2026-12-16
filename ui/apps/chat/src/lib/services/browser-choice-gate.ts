@@ -4,7 +4,7 @@
  * not the permission card. Nothing else changes: Blocked, Needs approval and every other call pass through untouched.
  * Its answer is settled here too, and ONLY a card this gate made can start the chat's grant (the same guard as the whiteboard's removals).
  */
-import { ToolPermissionDecision } from '#lib/enums/index.ts';
+import { ContentPartType, ToolPermissionDecision } from '#lib/enums/index.ts';
 import { chatHasAppTab } from '#lib/services/browser.service.ts';
 import { type FallbackWhy,hasAppBrowser } from '#lib/services/browser-fallback.ts';
 import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
@@ -72,5 +72,5 @@ export function latestUserText(messages: readonly ApiChatMessageData[]): string 
 
 	if (!last) return '';
 
-	return typeof last.content === 'string' ? last.content : last.content.map((part) => (part.type === 'text' && typeof part.text === 'string' ? part.text : '')).join(' ');
+	return typeof last.content === 'string' ? last.content : last.content.map((part) => (part.type === ContentPartType.TEXT && typeof part.text === 'string' ? part.text : '')).join(' ');
 }

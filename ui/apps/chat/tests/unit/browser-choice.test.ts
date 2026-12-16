@@ -1,5 +1,5 @@
 // "Use your signed-in browser?": the show rule, every skip rule, the phrase rule, the gate (with the one read of this chat's tabs), and the grant.
-import { ToolPermissionDecision } from '#lib/enums/index.ts';
+import { ContentPartType, ToolPermissionDecision } from '#lib/enums/index.ts';
 import { gateFirstUse, latestUserText, settleFirstUse } from '#lib/services/browser-choice-gate.ts';
 import { signedInFirstUse } from '#lib/stores/signed-in-first-use.svelte.ts';
 import type { ApiChatMessageData } from '#lib/types/api.d.ts';
@@ -82,7 +82,7 @@ describe('latestUserText reads only the person’s own message', () => {
 		const messages: ApiChatMessageData[] = [
 			{ content: 'first', role: 'user' },
 			{ content: 'my browser please', role: 'tool' },
-			{ content: [{ text: 'open', type: 'text' }, { image_url: { url: 'x' }, type: 'image_url' }, { text: 'it', type: 'text' }], role: 'user' },
+			{ content: [{ text: 'open', type: ContentPartType.TEXT }, { image_url: { url: 'x' }, type: ContentPartType.IMAGE_URL }, { text: 'it', type: ContentPartType.TEXT }], role: 'user' },
 			{ content: 'my browser', role: 'assistant' }
 		];
 
