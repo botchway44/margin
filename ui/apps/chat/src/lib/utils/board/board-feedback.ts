@@ -1,3 +1,4 @@
+import { BOARD_SOURCE } from './board-pick-item.ts';
 import { boardSummary } from './board-text.ts';
 import type { AskItem } from '#lib/types/index.ts';
 
@@ -19,6 +20,6 @@ export function feedbackItem(elementsText: string, id: string, readBlocked = fal
 		id,
 		kind: 'file',
 		quote: feedbackQuote(elementsText),
-		source: { from: 'file', label: "this chat's whiteboard", title: 'Board', where: '' }
+		source: BOARD_SOURCE
 	};
 }

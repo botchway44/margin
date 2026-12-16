@@ -37,6 +37,10 @@ export interface AskPartsOptions {
 	next?: () => string;
 }
 
+/** Our own words, outside the fence: a board card is a snapshot, and an id in it grants nothing. */
+const BOARD_SHAPES_NOTE =
+	"These are shapes on this chat's whiteboard as they were when I selected them. [id] names a shape you can use with board_read, board_edit and board_remove; read the board again before changing them.";
+
 const TOKEN_TRIES = 8;
 // what every quoted line starts with
 const PREFIX = 2;
@@ -301,6 +305,7 @@ export function buildAskParts(
 				drawing: 'A drawing',
 				file: 'A picture of the file',
 				page: 'A picture of the whole page',
+				shapes: 'A picture of the selected shapes',
 				words: 'A picture'
 			}[item.kind];
 
@@ -311,6 +316,8 @@ export function buildAskParts(
 				head += ` ${what}. The picture is not attached.`;
 			}
 		}
+
+		if (item.kind === 'shapes') head += ` ${BOARD_SHAPES_NOTE}`;
 
 		if (item.changed) head += ' The file changed after I selected this.';
 

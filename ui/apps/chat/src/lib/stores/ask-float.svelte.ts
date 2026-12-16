@@ -19,6 +19,8 @@ export type FloatTarget =
 	| (Common & {
 			kind: 'new';
 			item: AskItem;
+			/** the chat the card belongs to (the whiteboard's own chat, fixed when its tab opened); unset: the chat on screen */
+			chat?: string;
 			/** the outline of the pending selection (one box per line); the popover draws it while the selection is no longer a live one */
 			boxes?: () => EdgeRect[];
 			/** told the id once the card is really added (a surface that keeps its own markers) */

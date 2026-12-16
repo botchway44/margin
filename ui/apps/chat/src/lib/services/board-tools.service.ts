@@ -34,7 +34,7 @@ import { describeBoard } from '#lib/utils/board/board-text.ts';
 import { isObject, type Json, type JsonObject, parseJson, str } from '#lib/utils/board/json.ts';
 
 const NO_CHAT = 'There is no chat yet, so there is no board to use.';
-const STOPPED = 'Stopped before the board was changed.';
+export const STOPPED = 'Stopped before the board was changed.';
 
 /**
  * What the person agreed to on an approval card, for the one call that ran after it. A board_edit that changes the person's OWN shapes runs only for those ids; a board_remove
@@ -244,37 +244,70 @@ export interface BoardPreview {
 	question: string;
 }
 
+/** One look at the board by the gate: what it found, or why it found nothing (never read a failed look as "nothing to ask about"). */
+export type Look<T> =
+	| { kind: 'failed' } // could not read it, twice (still opening, gone): a transient failure
+	| { kind: 'found'; value: T }
+	| { kind: 'reason'; reason: string } // the board is unusable as it is (not JSON, too big, too many shapes): permanent, the reason is the person's words
+	| { kind: 'stopped' }; // the call was stopped (Stop, or the harness's time limit) while it waited: no retry, no warning
+
+/** Looks at the board inside the chat's line. A failed read is made once more (the board's own opening may have been holding the line), unless the call was stopped. */
+async function lookAtBoard<T>(
+	chat: string,
+	signal: AbortSignal | undefined,
+	read: (now: { elements: JsonObject[] }) => T
+): Promise<Look<T>> {
+	for (let attempt = 1; ; attempt++) {
+		try {
+			const out = await runExclusive(
+				chat,
+				async (): Promise<Look<T>> => {
+					const now = await load(chat);
+
+					return typeof now === 'string'
+						? { kind: 'reason', reason: now }
+						: { kind: 'found', value: read(now) };
+				},
+				signal
+			);
+
+			return out;
+		} catch (error) {
+			if (error instanceof DOMException && isStopped(error)) return { kind: 'stopped' };
+
+			if (attempt === 1 && !signal?.aborted) continue;
+
+			// the error's name and message only (a message may be a board's own words for a damaged file, never the board's text)
+			console.warn(
+				'a board gate could not read the board:',
+				error instanceof Error ? `${error.name}: ${error.message.slice(0, 120)}` : 'not an Error'
+			);
+
+			return { kind: 'failed' };
+		}
+	}
+}
+
+/** What the gate learned about a board_remove call: the card and the ids it freezes, or why there is none. `none`: nothing to freeze (no chat, arguments the tool itself refuses). */
+export type RemovalPlan = Look<BoardPreview> | { kind: 'none' };
+
 /** The card for a board_remove call ("Remove 3 shapes ...?") and the ids it covers right now (for `clear`, every shape on the board at this moment). */
 export async function removalPlanFor(
 	chat: string | null,
 	rawArguments: string,
 	signal?: AbortSignal
-): Promise<BoardPreview | null> {
-	if (!chat) return null;
+): Promise<RemovalPlan> {
+	if (!chat) return { kind: 'none' };
 
 	const args: Json | undefined = parseJson(rawArguments.trim() === '' ? '{}' : rawArguments);
 	const wanted: RemoveArgs | string = parseRemoveArgs(args);
 
-	if (typeof wanted === 'string') return null;
+	if (typeof wanted === 'string') return { kind: 'none' };
 
-	try {
-		return await runExclusive(
-			chat,
-			async () => {
-				const now = await load(chat);
-
-				return typeof now === 'string'
-					? null
-					: {
-							ids: removalIds(now.elements, wanted),
-							question: removalQuestion(now.elements, wanted)
-						};
-			},
-			signal
-		);
-	} catch {
-		return null;
-	}
+	return lookAtBoard(chat, signal, (now) => ({
+		ids: removalIds(now.elements, wanted),
+		question: removalQuestion(now.elements, wanted)
+	}));
 }
 
 /** The question on the approval card for a board_remove call, or null when the call is not one that can run. */
@@ -282,40 +315,37 @@ export async function removalQuestionFor(
 	chat: string | null,
 	rawArguments: string
 ): Promise<string | null> {
-	return (await removalPlanFor(chat, rawArguments))?.question ?? null;
+	const plan = await removalPlanFor(chat, rawArguments);
+
+	return plan.kind === 'found' ? plan.value.question : null;
 }
 
-/** For a board_edit: the ids of the person's own shapes it would change and the card's question, or null when it changes none of theirs (or cannot run). */
+/** What the gate learned about a board_edit: it touches none of the person's shapes (`none`, also for a call that cannot run at all), it touches some (the card), or the board could not be looked at (never the same as "none"). */
+export type EditPlan = Look<BoardPreview & { touched: string[] }> | { kind: 'none' };
+
+/** For a board_edit: the person's own shapes it would change with the card's question, or why that is not known. */
 export async function editPlanFor(
 	chat: string | null,
 	rawArguments: string,
 	signal?: AbortSignal
-): Promise<(BoardPreview & { touched: string[] }) | null> {
-	if (!chat) return null;
+): Promise<EditPlan> {
+	if (!chat) return { kind: 'none' };
 
 	const args: Json | undefined = parseJson(rawArguments.trim() === '' ? '{}' : rawArguments);
 
-	if (!isObject(args)) return null;
+	if (!isObject(args)) return { kind: 'none' };
 
-	try {
-		return await runExclusive(
-			chat,
-			async () => {
-				const now = await load(chat);
+	const look = await lookAtBoard(chat, signal, (now) => {
+		const { ops } = parseEditOps(args.operations);
+		const done = applyEdits(now.elements, ops, 0);
+		const touched = personsTouched(now.elements, done.elements, ownedBy(chat));
 
-				if (typeof now === 'string') return null;
+		return touched.length === 0
+			? null
+			: { ids: touched, question: editQuestion(now.elements, done.elements, touched), touched };
+	});
 
-				const { ops } = parseEditOps(args.operations);
-				const done = applyEdits(now.elements, ops, 0);
-				const touched = personsTouched(now.elements, done.elements, ownedBy(chat));
+	if (look.kind !== 'found') return look;
 
-				return touched.length === 0
-					? null
-					: { ids: touched, question: editQuestion(now.elements, done.elements, touched), touched };
-			},
-			signal
-		);
-	} catch {
-		return null;
-	}
+	return look.value === null ? { kind: 'none' } : { kind: 'found', value: look.value };
 }

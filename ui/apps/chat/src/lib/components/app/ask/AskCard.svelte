@@ -33,7 +33,7 @@
 
 	const place = $derived(placeText({ ...item.at, heading: undefined }));
 	const label = $derived(`${item.source.title}${place ? ` · ${place}` : ''}`);
-	const line = $derived(item.quote ? item.quote.replace(/\s+/g, ' ').trim() : item.kind === 'drawing' ? 'Drawing' : item.kind === 'page' ? 'Picture of the page' : item.kind === 'file' ? 'The whole picture' : 'Picture of an area');
+	const line = $derived(item.kind === 'shapes' ? (item.quote?.split('\n')[0].trim() || 'Shapes on the board') : item.quote ? item.quote.replace(/\s+/g, ' ').trim() : item.kind === 'drawing' ? 'Drawing' : item.kind === 'page' ? 'Picture of the page' : item.kind === 'file' ? 'The whole picture' : 'Picture of an area');
 	const spoken = $derived(`Selected ${n} of ${total}: ${item.source.title}${place ? `, ${place}` : ''}, "${line.slice(0, 80)}"${item.comment ? ', with a comment' : ''}`);
 
 	function onkeydown(e: KeyboardEvent) {

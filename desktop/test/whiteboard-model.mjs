@@ -28,6 +28,10 @@ const id = () => crypto.randomUUID();
 const SHOTS = process.env.WHITEBOARD_MODEL_SHOTS || os.tmpdir();
 const ONLY = process.env.WHITEBOARD_MODEL_ONLY?.split(',');
 const made = [];
+/** chat id -> the label of its seeded first message ('hello <label>'): how a request of the fake model is told to belong to the chat under test */
+const labelOf = new Map();
+/** the first message of the chat the test is working in (set by go); a request of any OTHER chat (a late one of the chat before) is answered plainly, never scripted, probed or recorded */
+let focus = null;
 
 /** a level of the board's tools in the store (Connectors, Whiteboard): 'blocked' | 'ask' | 'allow' for each tool named */
 const setLevels = async (token, tools) => (await fetch(`${STORE}/api/connectors/board/permissions`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify({ tools }) })).status;
@@ -41,6 +45,7 @@ async function seed(label) {
 	await post('/api/conversations/put', { docs: [{ id: conv, name: `zz-whiteboard-model-${label}`, lastModified: Date.now(), currNode: user.id }] });
 	await post('/api/messages/put', { docs: [root, user] });
 	made.push(conv);
+	labelOf.set(conv, label);
 
 	return conv;
 }
@@ -119,6 +124,11 @@ try {
 
 		const headers = { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' };
 
+		const who = (body.messages ?? []).find((m) => m.role === 'user');
+		const first = typeof who?.content === 'string' ? who.content : JSON.stringify(who?.content ?? '');
+
+		if (focus !== null && first !== focus) return route.fulfill({ status: 200, headers, body: textReply('Nothing to read here.') });
+
 		if (!names.some((n) => n.startsWith('board_'))) {
 			if (names.length > 0) asked.push({ names, results: [] });
 
@@ -127,6 +137,7 @@ try {
 
 		const results = (body.messages ?? []).filter((m) => m.role === 'tool').map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)));
 		const step = results.length;
+		// (a request of another chat never gets here: see `focus`)
 		const state = await probe(step).catch((error) => ({ card: -1, error: String(error).slice(0, 120), step }));
 
 		asked.push({ names, results, state, step });
@@ -142,6 +153,10 @@ try {
 	const board = () => page.getByTestId('board');
 	const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 	const go = async (hash, reload = false) => {
+		const conv = hash.split('/').pop();
+
+		if (labelOf.has(conv)) focus = `hello ${labelOf.get(conv)}`;
+
 		await page.evaluate(([h, r]) => { location.hash = h; if (r) location.reload(); }, [hash, reload]);
 		await page.waitForTimeout(reload ? 3500 : 1000);
 	};
@@ -277,7 +292,7 @@ try {
 		probe = async () => ({});
 		await go(`#/chat/${b}`, true);
 		await send('hello there');
-		await until(() => asked.length > 0, 30000);
+		await until(() => asked.some((r) => r.step >= SCRIPT.length), 30000); // chat b's run is over: nothing of it can land in the next section
 		check(`${label}: a chat with no board is not offered the board's tools, only board_show, which opens one (${asked[0]?.names.length} tools offered)`, asked.length > 0 && !asked[0].names.some((n) => n.startsWith('board_') && n !== 'board_show'), asked[0]?.names.join());
 		check(`${label}: no horizontal overflow at the end (${await overflow()}px)`, (await overflow()) <= 0);
 
