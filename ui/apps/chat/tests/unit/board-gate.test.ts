@@ -8,6 +8,7 @@ import type { CallDecision } from '#lib/utils/connector-permissions.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
+	failReads: 0,
 	file: '' as string,
 	removeLevel: 'ask' as 'allow' | 'ask' | 'blocked',
 	writes: [] as string[]
@@ -17,7 +18,15 @@ vi.mock('#lib/stores/connector-permissions.svelte.ts', () => ({
 	connectorPermissions: { check: async () => state.removeLevel }
 }));
 vi.mock('#lib/services/board.service.ts', () => ({
-	readBoard: async () => ({ setAside: false, text: state.file }),
+	readBoard: async () => {
+		if (state.failReads > 0) {
+			state.failReads--;
+
+			throw new Error('The store did not answer.');
+		}
+
+		return { setAside: false, text: state.file };
+	},
 	writeBoard: async (_chat: string, text: string) => {
 		state.writes.push(text);
 		state.file = text;
@@ -33,6 +42,7 @@ let n = 0;
 beforeEach(() => {
 	chat = `gate-${++n}`;
 	state.file = flowchart;
+	state.failReads = 0;
 	state.removeLevel = 'ask';
 	state.writes = [];
 	setLiveBoard(chat, null);
@@ -62,6 +72,57 @@ describe('board_edit', () => {
 		expect(gate.call).toEqual({ action: 'ask' });
 		expect(gate.question).toMatch(/^Change 1 of your shape on this chat's board.*"Step"/);
 		expect(gate.grant?.editIds).toContain('s2t');
+	});
+
+	it("a board that cannot be looked at is never let through as 'touches nothing of the person's'", async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+		state.failReads = 2; // the look and its one more try both fail
+
+		const gate = await gateBoardCall(
+			'board_edit',
+			edit({ id: 's2', label: '', op: 'relabel' }),
+			chat,
+			run
+		);
+
+		expect(gate.call.action).toBe('refuse');
+		expect(gate.call).not.toEqual(run);
+		expect(gate.grant).toBeUndefined();
+		expect(warn).toHaveBeenCalledTimes(1);
+		warn.mockRestore();
+	});
+
+	it('a first look that fails is made once more, and then the card shows', async () => {
+		state.failReads = 1;
+
+		const gate = await gateBoardCall(
+			'board_edit',
+			edit({ id: 's2', label: '', op: 'relabel' }),
+			chat,
+			run
+		);
+
+		expect(gate.call).toEqual({ action: 'ask' });
+		expect(gate.grant?.editIds).toContain('s2t');
+	});
+
+	it('a call that is stopped while it waits for the chat line is refused, not run', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		const stop = new AbortController();
+
+		stop.abort();
+
+		const gate = await gateBoardCall(
+			'board_edit',
+			edit({ id: 's2', label: '', op: 'relabel' }),
+			chat,
+			run,
+			stop.signal
+		);
+
+		expect(gate.call.action).toBe('refuse');
+		warn.mockRestore();
 	});
 
 	it('Blocked for board_remove refuses it, and Always allow for it lets it run', async () => {

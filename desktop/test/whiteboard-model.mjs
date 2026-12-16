@@ -127,7 +127,10 @@ try {
 
 		const results = (body.messages ?? []).filter((m) => m.role === 'tool').map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)));
 		const step = results.length;
-		const state = await probe(step).catch((error) => ({ card: -1, error: String(error).slice(0, 120), step }));
+		// the probe belongs to the chat under test (it offers the board's own tools). A late request of the chat before it (no board: it is offered board_show only, and its two "Unknown tool" results make step 2)
+		// would otherwise run the probe early and flip the levels under the first call of this chat
+		const scoped = names.some((n) => n === 'board_read' || n === 'board_edit' || n === 'board_remove');
+		const state = await (scoped ? probe(step) : Promise.resolve({ card: -1, step })).catch((error) => ({ card: -1, error: String(error).slice(0, 120), step }));
 
 		asked.push({ names, results, state, step });
 

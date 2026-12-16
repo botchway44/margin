@@ -2,6 +2,7 @@
  * The approval for the model's board calls, beyond the level of the tool itself (stores/agentic/index.svelte.ts asks this after it has the tool's own level):
  *   - a board_edit that would change the person's OWN shapes (not ones the model added) is asked about at the level of board_remove: Blocked refuses it, Needs approval shows a
  *     card that names the shapes, Always allow lets it run. An edit that only adds, or only changes what the model added, runs at board_edit's own level.
+ *   - when the board cannot be looked at, the edit is refused with a plain message (never run as if it touched nothing of the person's).
  *   - a board_remove that asks shows a card for the shapes on the board AT THAT MOMENT, and removes only those (`clear` becomes that list).
  * Either way the grant that comes back is what executeBoardTool checks again when it runs, so a call that skipped this gate still cannot touch the person's shapes.
  */
@@ -25,6 +26,9 @@ export const stricter = (a: CallDecision, b: CallDecision): CallDecision =>
 const EDIT_REFUSED =
 	"This board_edit would change the person's own shapes, which counts as taking things off the board, and that is blocked in Connectors. Only move or reword what you added yourself. Do not try again.";
 
+const UNCHECKED =
+	"Not done: the board could not be checked just now (it may still be opening), so this board_edit was not run, because it might change the person's own shapes. Try the same call again in a moment.";
+
 export async function gateBoardCall(
 	toolName: string,
 	rawArguments: string,
@@ -35,9 +39,14 @@ export async function gateBoardCall(
 	if (own.action === 'refuse') return { call: own };
 
 	if (toolName === 'board_edit') {
-		const plan = await editPlanFor(chat, rawArguments, signal);
+		const found = await editPlanFor(chat, rawArguments, signal);
 
-		if (!plan) return { call: own };
+		if (found.kind === 'none') return { call: own };
+
+		// the board could not be looked at: never let it through as if it touched nothing of the person's
+		if (found.kind === 'unchecked') return { call: { action: 'refuse', message: UNCHECKED } };
+
+		const plan = found.plan;
 
 		const removal = decideCall(
 			await connectorPermissions.check('board', 'board_remove', 'changes', signal),

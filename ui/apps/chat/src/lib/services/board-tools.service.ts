@@ -230,7 +230,13 @@ export async function removalPlanFor(
 			},
 			signal
 		);
-	} catch {
+	} catch (error) {
+		// null here is safe: the call asks at its own level, with the card's generic question, and the tool re-reads the board when it runs
+		console.warn(
+			'board_remove gate could not read the board:',
+			error instanceof Error ? `${error.name}: ${error.message.slice(0, 120)}` : 'not an Error'
+		);
+
 		return null;
 	}
 }
@@ -243,37 +249,75 @@ export async function removalQuestionFor(
 	return (await removalPlanFor(chat, rawArguments))?.question ?? null;
 }
 
-/** For a board_edit: the ids of the person's own shapes it would change and the card's question, or null when it changes none of theirs (or cannot run). */
+/** What the gate learned about a board_edit: it touches none of the person's shapes, it touches some (the card), or it could not be checked (never the same as "none"). */
+export type EditPlan =
+	| { kind: 'asks'; plan: BoardPreview & { touched: string[] } }
+	| { kind: 'none' }
+	| { kind: 'unchecked' };
+
+/** One look at the board for a board_edit, inside the chat's line. Throws when the board cannot be read (still opening, gone) or the line gives up. */
+async function lookAtEdit(
+	chat: string,
+	args: JsonObject,
+	signal: AbortSignal | undefined
+): Promise<EditPlan> {
+	return runExclusive(
+		chat,
+		async (): Promise<EditPlan> => {
+			const now = await load(chat);
+
+			if (typeof now === 'string') throw new Error(now);
+
+			const { ops } = parseEditOps(args.operations);
+			const done = applyEdits(now.elements, ops, 0);
+			const touched = personsTouched(now.elements, done.elements, ownedBy(chat));
+
+			return touched.length === 0
+				? { kind: 'none' }
+				: {
+						kind: 'asks',
+						plan: {
+							ids: touched,
+							question: editQuestion(now.elements, done.elements, touched),
+							touched
+						}
+					};
+		},
+		signal
+	);
+}
+
+/**
+ * For a board_edit: the person's own shapes it would change with the card's question ('asks'), 'none' when it changes none of theirs (or cannot run at all: no chat, arguments
+ * that are not JSON, which the tool itself refuses), or 'unchecked' when the board could not be looked at. 'unchecked' is NOT 'none': the caller must not let the call through on it.
+ * A look that fails for a reason other than the call being stopped is made once more (the board's own opening may have been holding the chat's line).
+ */
 export async function editPlanFor(
 	chat: string | null,
 	rawArguments: string,
 	signal?: AbortSignal
-): Promise<(BoardPreview & { touched: string[] }) | null> {
-	if (!chat) return null;
+): Promise<EditPlan> {
+	if (!chat) return { kind: 'none' };
 
 	const args: Json | undefined = parseJson(rawArguments.trim() === '' ? '{}' : rawArguments);
 
-	if (!isObject(args)) return null;
+	if (!isObject(args)) return { kind: 'none' };
 
-	try {
-		return await runExclusive(
-			chat,
-			async () => {
-				const now = await load(chat);
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return await lookAtEdit(chat, args, signal);
+		} catch (error) {
+			const stopped = error instanceof DOMException && isStopped(error);
 
-				if (typeof now === 'string') return null;
+			if (!stopped && attempt === 1 && !signal?.aborted) continue;
 
-				const { ops } = parseEditOps(args.operations);
-				const done = applyEdits(now.elements, ops, 0);
-				const touched = personsTouched(now.elements, done.elements, ownedBy(chat));
+			// the error's name and message only (a message may be a board's own words for a damaged file, never the board's text)
+			console.warn(
+				'board_edit gate could not check the board:',
+				error instanceof Error ? `${error.name}: ${error.message.slice(0, 120)}` : 'not an Error'
+			);
 
-				return touched.length === 0
-					? null
-					: { ids: touched, question: editQuestion(now.elements, done.elements, touched), touched };
-			},
-			signal
-		);
-	} catch {
-		return null;
+			return { kind: 'unchecked' };
+		}
 	}
 }
