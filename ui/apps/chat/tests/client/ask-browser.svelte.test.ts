@@ -608,6 +608,9 @@ describe('Pick sections', () => {
 		await until(() => byId('ask-password-notice') !== null);
 
 		expect(toolbarOn()).toBe(false);
+		// the line says plainly that Ask is off here, and the arrow button is back to off (not left lit)
+		expect(byId('ask-password-notice')!.textContent).toMatch(/Ask is off on pages with a password box/);
+		expect(byId('ask-browser')!.getAttribute('aria-pressed')).toBe('false');
 	});
 
 	it('a pick asks for the comment in Margin own box (the overlay\'s popover); the submit message makes the card with that comment and the pick id; the comment is the typed one', async () => {

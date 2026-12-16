@@ -247,6 +247,15 @@ try {
 
 		check(`${label}: the arrow button opens the toolbar (a native view, tight)`, await waitFor(async () => Boolean((await toolbarRegion())?.visible)));
 		await page.waitForTimeout(600);
+		// the overlay's OWN page drew the toolbar (a view that is "visible" with a page that never ran its script, or was blocked by its CSP, is an empty box): the script ran, the bar has a size,
+		// and the pixels the view paints are not all transparent
+		{
+			const drawn = await ovEval(app, 'toolbar', `(() => { const g = document.querySelector('[data-testid="ov-grip"]'); const t = document.querySelector('.tb'); const r = t ? t.getBoundingClientRect() : null; return { grip: Boolean(g), width: r ? r.width : 0, height: r ? r.height : 0, buttons: document.querySelectorAll('button').length }; })()`);
+			const painted = await inApp(app, "const v = webContents.getAllWebContents().find((c) => !c.isDestroyed() && c.getURL().includes('ask-overlay.html') && c.getURL().includes('kind=toolbar')); const img = await v.capturePage(); const px = img.toBitmap(); let solid = 0; for (let i = 3; i < px.length; i += 4) if (px[i] > 200) solid++; return { solid, w: img.getSize().width };");
+
+			check(`${label}: the overlay page ran its script and drew the toolbar (grip ${drawn.grip}, ${Math.round(drawn.width)}x${Math.round(drawn.height)} px, ${drawn.buttons} buttons)`, drawn.grip === true && drawn.width > 100 && drawn.height > 30 && drawn.buttons >= 5);
+			check(`${label}: the overlay's own pixels are painted (${painted.solid} opaque px)`, painted.solid > 2000);
+		}
 		// the spot is kept for the whole app (the last width's drag): every width starts from the default, by the grip's double-click
 		if ((await overlayState(page)).saved) { await ovClick(app, 'toolbar', 'ov-grip', { double: true }); await waitFor(async () => (await overlayState(page)).saved === null); await sleep(400); }
 		const g0 = await geometry();

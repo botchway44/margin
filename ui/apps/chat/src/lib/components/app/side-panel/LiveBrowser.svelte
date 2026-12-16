@@ -156,7 +156,7 @@
 		void countSignIns();
 	}
 
-	const LOCKED_TEXT = 'This page has a password box, so nothing was taken from it: no picture and no words.';
+	const LOCKED_TEXT = 'Ask is off on pages with a password box, so nothing was taken from it: no picture and no words.';
 
 	/** The toolbar's Area, Pen, shapes and Text: freeze the page into a picture (the desktop app refuses on a page with a password box) and hide the live view in place. */
 	async function freeze(fullPage: boolean, keepMarks = false, tool: InkTool = fullPage ? 'select' : 'area') {
