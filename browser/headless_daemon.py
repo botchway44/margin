@@ -17,6 +17,9 @@ import os
 import socket
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # wall_probe.py sits next to this file
+from wall_probe import WallProbe
+
 SOCKET = "/tmp/agent-browser.sock"
 PAGE_SCRIPT = "/opt/agent/page_script.js"
 PROXY_URL = os.environ.get("PROXY_URL", "http://proxy:3128")
@@ -86,6 +89,7 @@ class Tabs:
         self.dialogs: dict[int, list[dict]] = {}  # tab -> the pop-up dialogs it opened since the last answer
         self.accept: dict[int, bool] = {}  # tab -> answer dialogs with OK (default: dismiss)
         self.script = open(PAGE_SCRIPT, encoding="utf-8").read()
+        self.walls = WallProbe()  # is a page a login wall? (wall_probe.py)
 
     async def start(self) -> None:
         from playwright.async_api import async_playwright
@@ -129,6 +133,7 @@ class Tabs:
         try:
             page = self.pages.pop(int(tab))
             self.owner.pop(int(tab), None)
+            self.walls.forget(int(tab))
         except (KeyError, TypeError, ValueError):
             return
         try:
@@ -194,7 +199,8 @@ class Tabs:
                 return {"ok": False, "error": f"could not open {request['url']}: {str(error).splitlines()[0][:200]}"}
             await self.settle(page)
             status = response.status if response else None
-            return {"ok": True, "tab": tab, "url": page.url, "title": await page.title(), "status": status}
+            self.walls.loaded(tab, str(request["url"]), status, page.url)
+            return {"ok": True, "tab": tab, "url": page.url, "title": await page.title(), "status": status, **await self.walls.check(page, tab)}
         if action == "tabs":
             return {"ok": True, "tabs": [{"tab": t, "url": p.url, "title": await p.title()} for t, p in self.pages.items() if self.owner.get(t) == run]}
         try:
@@ -218,7 +224,7 @@ class Tabs:
 
     async def on_tab(self, action: object, request: dict, page) -> dict:
         if action == "snapshot":
-            return {"ok": True, **await self.run_script(page, "snapshot")}
+            return {"ok": True, **await self.run_script(page, "snapshot"), **await self.walls.check(page, int(request["tab"]))}
         if action == "screenshot":
             if request.get("fullPage") is True:
                 height = min(MAX_SHOT_HEIGHT, int(await page.evaluate("document.documentElement.scrollHeight")))
@@ -297,7 +303,9 @@ class Tabs:
             except Exception as error:  # noqa: BLE001
                 return {"ok": False, "error": f"could not open {request['url']}: {str(error).splitlines()[0][:200]}"}
             await self.settle(page)
-            return {"ok": True, "tab": int(request["tab"]), "url": page.url, "title": await page.title(), "status": response.status if response else None}
+            status = response.status if response else None
+            self.walls.loaded(int(request["tab"]), str(request["url"]), status, page.url)
+            return {"ok": True, "tab": int(request["tab"]), "url": page.url, "title": await page.title(), "status": status, **await self.walls.check(page, int(request["tab"]))}
         if action == "find":
             text = str(request.get("text") or "").strip()
             if not text:

@@ -28,6 +28,7 @@ Where in the code: `ui/apps/chat/src/lib/utils/browser-tool.ts` (`where`), `stor
 - A tab is named like `bg-1` or `app-2`.
 - A snapshot lists everything clickable with a number. The model works from numbers, not from guessed pixels.
 - Pages are text from strangers. Every result is marked as data, never as instructions.
+- The hidden browser is the default and is signed out. When a page there is a login wall (HTTP 401/403, a redirect to a sign-in page, a robot check, or a sign-in form and little else), the result starts with an app-written line, before the page's fenced text: "This page needs a login ... Tell the person, or if they want you to use their browser, open it with where="app"." A scheduled job gets the job version (do not type a password; call `hand_over`). The browser sends only one fixed word for it (`browser/login_wall.js`, `browser/wall_probe.py`), never a word of the page, so a page cannot write the line. A sign-in box in a page's header does not count. The tool text tells the model to use `where="app"` only when the person asks to see or use their browser, or when a login, CAPTCHA or payment needs it and they agreed.
 
 ## What the model can do in the app browser (C-389)
 

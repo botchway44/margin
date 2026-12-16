@@ -71,6 +71,7 @@ def make_tabs(page):
     tabs.owner = {1: None}
     tabs.dialogs = {1: []}
     tabs.accept = {}
+    tabs.walls = daemon.WallProbe(str(DAEMON.parent / "login_wall.js"))
     scripts = []
 
     async def run_script(_page, action, arg=None):
