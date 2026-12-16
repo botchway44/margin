@@ -15,7 +15,7 @@
 //   - no horizontal overflow, 44 px targets on the strip and the board's own toolbar under 1024 px.
 // Run: node desktop/test/whiteboard.mjs   (WHITEBOARD_ONLY=1440 limits the widths; WHITEBOARD_SHOTS=dir keeps screenshots; WHITEBOARD_NO_RELAUNCH=1 skips the relaunch)
 import { electron } from './helpers/launch.mjs';
-import { activeTab, openTabs } from './helpers/panel.mjs';
+import { activeTab, openTabs, openView } from './helpers/panel.mjs';
 import { fetchPageToken } from './helpers/page-token.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack-scripted-sandbox.mjs';
 import { setViewport } from './helpers/window.mjs';
@@ -291,18 +291,32 @@ try {
 			await gate;
 			await route.continue();
 		});
+		await page.waitForTimeout(800);
 		await canvas().click({ position: { x: boxA.width * 0.9, y: boxA.height * 0.9 } });
 		await page.keyboard.press('r');
 		await drag({ x: boxA.x + boxA.width * 0.7, y: boxA.y + boxA.height * 0.85 }, { x: boxA.x + boxA.width * 0.8, y: boxA.y + boxA.height * 0.95 });
+		await until(async () => (await shapes()) === before + 1, 5000);
 		check(`${label}: a save of the first chat is held on its way`, await until(() => putsHeld.n >= 1, 8000));
 		await page.keyboard.press('r');
 		await drag({ x: boxA.x + boxA.width * 0.45, y: boxA.y + boxA.height * 0.85 }, { x: boxA.x + boxA.width * 0.55, y: boxA.y + boxA.height * 0.95 });
+		await until(async () => (await shapes()) === before + 2, 5000);
 		await go(`#/chat/${b}`);
 		release();
 		check(`${label}: after the switch the held save and the one behind it both landed in the FIRST chat's file (${(await saved(a))?.length} things, ${before + 2} expected)`, await until(async () => (await saved(a))?.length === before + 2, 10000));
 		check(`${label}: the second chat's file was not touched by them (${(await saved(b))?.length} thing)`, (await saved(b))?.length === 1);
 		await page.unroute(`**/api/chats/${a}/board`);
 		before += 2;
+
+		// ---- the exports show in the chat's Files view
+		await go(`#/chat/${a}`);
+		await openView(page, 'files');
+		await page.getByTestId('side-files').waitFor({ timeout: 10000 });
+		const fileNames = () => page.getByTestId('side-file').evaluateAll((els) => els.map((e) => e.querySelector('span span')?.textContent?.trim() ?? ''));
+
+		check(`${label}: the PNG, SVG and JSON exports of this chat are rows of its Files view`, await until(async () => { const names = await fileNames(); return ['png', 'svg', 'json'].every((k) => names.some((n) => new RegExp(`^board-\\d{8}-\\d{6}(-\\d+)?\\.${k}$`).test(n))); }, 20000));
+		await page.getByTestId('panel-new').click();
+		await page.getByTestId('panel-new-board').click();
+		await ready();
 
 		// ---- a hostile board file: an iframe with script, an embedded page; and the same arriving by paste
 		const h = await seed(`h${label}`);
@@ -381,7 +395,7 @@ try {
 			await setViewport(app, page, width, height, 600);
 			await go(`#/chat/${a}`, true);
 			await ready();
-			check(`${label}: after a relaunch the board tab and the drawing are back (${(await openTabs(page)).join(',')}, ${await shapes()} shapes)`, (await openTabs(page)).join() === 'board' && (await shapes()) === before);
+			check(`${label}: after a relaunch the board tab and the drawing are back (${(await openTabs(page)).join(',')}, ${await shapes()} shapes)`, (await openTabs(page)).join() === 'board,files' && (await activeTab(page)) === 'board' && (await shapes()) === before);
 		}
 
 		// ---- touch widths: 44 px targets
