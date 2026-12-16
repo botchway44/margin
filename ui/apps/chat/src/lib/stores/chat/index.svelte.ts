@@ -229,7 +229,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		return message;
 	}
-	async addSystemPrompt(draft?: { message: string; files: ChatUploadedFile[] }): Promise<void> {
+	/** Adds the chat's system message (or finds it) and returns its id. `edit: false`: the message does not open for editing (a caller that writes its words itself). */
+	async addSystemPrompt(draft?: { message: string; files: ChatUploadedFile[] }, { edit = true }: { edit?: boolean } = {}): Promise<string | null> {
 		let activeConv = conversationsStore.activeConversation;
 
 		if (!activeConv) {
@@ -237,7 +238,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			activeConv = conversationsStore.activeConversation;
 		}
 
-		if (!activeConv) return;
+		if (!activeConv) return null;
 
 		try {
 			const allMessages = await conversationsStore.getConversationMessages(activeConv.id);
@@ -250,14 +251,14 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			);
 
 			if (existingSystemMessage) {
-				this.pendingEditMessageId = existingSystemMessage.id;
+				if (edit) this.pendingEditMessageId = existingSystemMessage.id;
 
 				if (!conversationsStore.activeMessages.some((m) => m.id === existingSystemMessage.id)) {
 					conversationsStore.paging.supersede(); // a branch switch still loading must not put its answer back over this
 					conversationsStore.activeMessages.unshift(existingSystemMessage);
 				}
 
-				return;
+				return existingSystemMessage.id;
 			}
 
 			// the first message of the branch, wherever it is: the window may not hold it (a long chat is drawn a page at a time)
@@ -296,10 +297,16 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 			conversationsStore.paging.supersede();
 			conversationsStore.activeMessages.unshift(systemMessage);
-			this.pendingEditMessageId = systemMessage.id;
+
+			if (edit) this.pendingEditMessageId = systemMessage.id;
+
 			conversationsStore.updateConversationTimestamp();
+
+			return systemMessage.id;
 		} catch (error) {
 			console.error('Failed to add system prompt:', error);
+
+			return null;
 		}
 	}
 	cancelPreEncode(): void {
@@ -2179,7 +2186,6 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 					[...summaryMessages, { content: compactionPrompt, role: MessageRole.USER }],
 					{
 						...this.getApiOptions(),
-						waitKind: 'compaction',
 						model: effectiveModel,
 						onChunk: (chunk: string) => {
 							summary += chunk;
@@ -2212,7 +2218,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 						},
 						stream: true,
 						timings_per_token: true,
-						tools: request.tools
+						tools: request.tools,
+						waitKind: 'compaction'
 					},
 					// Registered under the prefixed identity: the visibility kick
 					// and byte-offset resume protect the summary through tab

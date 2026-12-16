@@ -28,19 +28,19 @@ export function getChatCommands(options: ChatCommandsOptions): ChatFormCommand[]
 			takesArgument: true
 		},
 		{
-			action: ChatFormCommandAction.INTERVIEW,
-			description: 'Start a whiteboard interview (add a template name, like system-design)',
-			disabled: false,
-			keywords: ['whiteboard', 'board', 'practice', 'design'],
-			name: 'interview',
-			takesArgument: true
-		},
-		{
 			action: ChatFormCommandAction.BOARD,
 			description: 'Open this chat\'s whiteboard (add a template name, like flowchart)',
 			disabled: !options.canOpenBoard(),
 			keywords: ['draw', 'diagram', 'whiteboard', 'excalidraw'],
 			name: 'board',
+			takesArgument: true
+		},
+		{
+			action: ChatFormCommandAction.INTERVIEW,
+			description: 'Start a whiteboard interview (add a template name, like system-design)',
+			disabled: false,
+			keywords: ['practice', 'design'],
+			name: 'interview',
 			takesArgument: true
 		},
 		{

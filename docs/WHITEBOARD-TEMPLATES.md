@@ -5,7 +5,7 @@ A chat can have a whiteboard. A template gives it a starting prompt for the assi
 ## Start one
 
 - `/interview` (in the `/` list now) adds the built-in generic interview to the chat's system message. `/interview system-design` adds the template with that name.
-- `/board` and `/board flowchart` come with the Board tab (not in the `/` list yet): they open the board, started from the template.
+- `/board` and `/board flowchart` are in the `/` list: they open the Board tab, and with a name they also draw the template's starter layout on an empty board (a board with a drawing on it is never replaced) and add the template's instructions to the chat.
 
 ## The templates Margin ships
 

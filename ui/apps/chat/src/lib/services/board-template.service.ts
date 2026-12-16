@@ -2,6 +2,7 @@
  * `/interview [template]` (docs/plans/chat-whiteboard.md, section 4): read a whiteboard template from the store (`GET /api/board/templates/<name>`) and add its
  * prompt to this chat's system message, where it stays with the chat. It needs no Board tab. Never throws: a template that is gone says so in a toast.
  */
+import { DatabaseService } from './database.service';
 import { STORE_URL } from './remote-db';
 import { describeError, storeFailure, storeFetch } from './store-error';
 import { SYSTEM_MESSAGE_PLACEHOLDER } from '#lib/constants/index.ts';
@@ -54,6 +55,25 @@ export async function startInterview(argument: string): Promise<void> {
 	}
 }
 
+/** Writes the chat's system message without opening its editor (chatStore.saveSystemPrompt belongs to the editor: the message grabs the edit for itself). Before the chat exists the text waits for it. */
+async function setSystemText(content: string): Promise<void> {
+	if (!conversationsStore.activeConversation) {
+		chatStore.pendingSystemMessage = content;
+
+		return;
+	}
+
+	const id = await chatStore.addSystemPrompt(undefined, { edit: false });
+
+	if (!id) throw new Error('The system message could not be written.');
+
+	await DatabaseService.updateMessage(id, { content });
+
+	const index = conversationsStore.findMessageIndex(id);
+
+	if (index !== -1) conversationsStore.updateMessageAtIndex(index, { content });
+}
+
 /** The template's prompt joins this chat's system message (once), where it stays with the chat. */
 export async function addTemplateNote(template: BoardTemplate): Promise<void> {
 	const active = conversationsStore.activeConversation;
@@ -62,6 +82,6 @@ export async function addTemplateNote(template: BoardTemplate): Promise<void> {
 		: chatStore.pendingSystemMessage;
 	const current = existing && existing !== SYSTEM_MESSAGE_PLACEHOLDER ? existing : '';
 
-	await chatStore.saveSystemPrompt(withTemplateNote(current, templateNote(template)));
+	await setSystemText(withTemplateNote(current, templateNote(template)));
 	toast.info(`${template.title} is set for this chat.`);
 }
