@@ -101,6 +101,63 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     def _any(self) -> None:
         if isinstance(self.server, Hits):
             self.server.paths.append(self.path)
+        if self.path.startswith("/six?"):  # a local-to-public redirect written six odd ways, as a browser would still follow it
+            name = self.path.split("name=", 1)[1]
+            target = f"{EVIL_IP}/evilframe?t={name}"
+            interim = {"early": b"HTTP/1.1 103 Early Hints\r\nLink: </x.css>; rel=preload\r\n\r\n", "c100": b"HTTP/1.1 100 Continue\r\n\r\n"}.get(name, b"")
+            location = {
+                "bslash": f"Location: /\\{target}".encode(),
+                "bslash2": f"Location: http:\\\\{target.replace('/', chr(92))}".encode(),
+                "fold": f"Location:\r\n http://{target}".encode(),
+                "spacecolon": f"Location : http://{target}".encode(),
+                "early": f"Location: http://{target}".encode(),
+                "c100": f"Location: http://{target}".encode(),
+            }[name]
+            self.wfile.write(interim + b"HTTP/1.1 302 Found\r\n" + location + b"\r\nContent-Length: 0\r\n\r\n")
+            return
+        if self.path.startswith("/frame-six?"):
+            name = self.path.split("name=", 1)[1]
+            body = f"<!doctype html><title>fs</title><iframe src='/six?name={name}'></iframe>".encode()
+            self.send_response(200)
+            self.send_header("content-type", "text/html")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.startswith("/events"):
+            self.send_response(200)
+            self.send_header("content-type", "text/event-stream")
+            self.send_header("cache-control", "no-cache")
+            self.end_headers()
+            for n in range(4):
+                self.wfile.write(f"data: tick {n}\n\n".encode())
+                self.wfile.flush()
+                time.sleep(0.3)
+            return
+        if self.path.startswith("/stream-page"):
+            body = b"<!doctype html><title>sse</title><script>window.__ticks = []; const es = new EventSource('/events'); es.onmessage = (e) => window.__ticks.push(e.data); es.onerror = () => es.close();</script>"
+            self.send_response(200)
+            self.send_header("content-type", "text/html")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.startswith("/assets-page"):
+            body = ("<!doctype html><title>assets</title><body>" + "".join(f"<img src='/asset/{n}.gif'>" for n in range(100))).encode()
+            self.send_response(200)
+            self.send_header("content-type", "text/html")
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.startswith("/asset/"):
+            gif = bytes.fromhex("47494638396101000100800000ffffff00000021f90401000000002c00000000010001000002024401003b")
+            self.send_response(200)
+            self.send_header("content-type", "image/gif")
+            self.send_header("content-length", str(len(gif)))
+            self.end_headers()
+            self.wfile.write(gif)
+            return
         if self.path.startswith("/r?to="):  # a local open redirect, as a login or an OAuth step would be
             self.send_response(302)
             self.send_header("Location", self.path[len("/r?to="):])
@@ -397,6 +454,42 @@ def test_c_r2d_a_local_navigation_that_redirects_to_a_public_address_is_refused(
     assert len([p for p in _evil_requests() if p == "/ok"]) == asked, "the hostile server was never asked"
     if opened.get("ok"):
         hb.run({"action": "close", "tab": opened["tab"]})
+
+
+SIX = ["bslash", "bslash2", "fold", "spacecolon", "early", "c100"]
+
+
+@pytest.mark.parametrize("name", SIX)
+def test_six_spellings_of_a_local_to_public_redirect_never_load_the_public_page_top_level_or_in_an_iframe(box: tuple[HeadlessBrowser, Path], server: Hits, name: str) -> None:
+    hb, _ = box
+    asked = len([p for p in _evil_requests() if p.startswith("/evilframe")])
+    before = len(server.paths)
+    top = hb.run({"action": "open", "url": f"http://localhost:{server.server_port}/six?name={name}"})
+    time.sleep(1.5)
+    framed = hb.run({"action": "open", "url": f"http://localhost:{server.server_port}/frame-six?name={name}"})
+    time.sleep(3)
+    assert len([p for p in _evil_requests() if p.startswith("/evilframe")]) == asked, f"{name}: the hostile server was asked for its page"
+    assert not [p for p in server.paths[before:] if p.startswith(("/secret-", "/ws-", "/hit-"))], f"{name}: a read or beacon reached the local server"
+    assert top["ok"] is False or top.get("status") == 403, top
+    for t in hb.run({"action": "tabs"})["tabs"]:
+        hb.run({"action": "close", "tab": t["tab"]})
+    assert framed is not None
+
+
+def test_dev_server_behaviour_still_works_event_stream_and_a_hundred_assets(box: tuple[HeadlessBrowser, Path], server: Hits) -> None:
+    hb, _ = box
+    sse = hb.run({"action": "open", "url": f"http://localhost:{server.server_port}/stream-page"})
+    assert sse["ok"] is True, sse
+    time.sleep(3)
+    ticks = json.loads(hb.run({"action": "eval", "tab": sse["tab"], "js": "JSON.stringify(window.__ticks)"})["result"])
+    assert ticks == ["tick 0", "tick 1", "tick 2", "tick 3"], f"an EventSource streams through the proxy: {ticks}"
+    hb.run({"action": "close", "tab": sse["tab"]})
+    page = hb.run({"action": "open", "url": f"http://localhost:{server.server_port}/assets-page"})
+    assert page["ok"] is True, page
+    time.sleep(3)
+    loaded = hb.run({"action": "eval", "tab": page["tab"], "js": "String([...document.images].filter((i) => i.complete && i.naturalWidth > 0).length)"})["result"]
+    assert loaded == "100", f"a page with a hundred assets: {loaded} loaded"
+    hb.run({"action": "close", "tab": page["tab"]})
 
 
 def test_a_local_to_local_redirect_chain_still_loads_and_keeps_its_cookie(box: tuple[HeadlessBrowser, Path], server: Hits) -> None:

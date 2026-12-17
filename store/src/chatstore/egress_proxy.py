@@ -27,10 +27,11 @@ import base64
 import hmac
 import ipaddress
 import os
+import re
 import socket
 import sys
 from collections.abc import Awaitable, Callable
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urlsplit
 from functools import cache
 from typing import TYPE_CHECKING
 
@@ -220,33 +221,106 @@ async def system_resolver(host: str, port: int) -> list[str]:
     return list(dict.fromkeys(str(i[4][0]) for i in infos))
 
 
-def refuse_redirect(head: bytes, request_url: str) -> bytes | None:
-    """For a client that may reach local addresses: a response that redirects BETWEEN a local and a public address is replaced by a refusal. Playwright never shows the browser's guard a
-    redirect hop, so this is where it is stopped (plain http: an https tunnel cannot be read). `head` is the response's status line and headers."""
-    lines = head.split(b"\r\n")
-    parts = lines[0].split(b" ", 2)
-    if len(parts) < 2 or not parts[1].isdigit() or not 300 <= int(parts[1]) < 400:
-        return None
-    location = next((l.split(b":", 1)[1].strip().decode("latin-1") for l in lines[1:] if l.lower().startswith(b"location:")), "")
-    if not location:
-        return None
-    rules = _rules()
-    here, there = rules.classify(urlsplit(request_url).hostname or ""), rules.classify(urlsplit(urljoin(request_url, location)).hostname or "")
-    local = (rules.LOCAL, rules.LOCAL_NAME)
-    if (here in local) == (there in local) and there != rules.NEVER:
-        return None
-    body = b"blocked by the sandbox proxy: a redirect between a local and a public address\n"
+REDIRECTS = (301, 302, 303, 307, 308)  # the only statuses a browser follows
+MAX_INTERIM = 8
+
+
+def _blocked(why: str) -> bytes:
+    body = f"blocked by the sandbox proxy: {why}\n".encode()
     return b"HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nConnection: close\r\nContent-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body
 
 
-async def pipe_response(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, request_url: str) -> None:
-    """`pipe`, except that the first response's head is checked by `refuse_redirect` before it goes on."""
+def target_host(value: str, base_host: str) -> str | None:
+    """The host a browser would follow `Location: value` to, read the way a browser reads it (WHATWG): a backslash is a slash, tab, CR and LF vanish, leading and trailing controls and space
+    are trimmed, `//host`, `///host` and `http:///host` all name `host`, userinfo and port are dropped, the host is percent-decoded and folded. None when the value is not unambiguously
+    a relative or an absolute http(s) URL (a scheme with no `//`, another scheme, an empty host): the caller refuses."""
+    text = "".join(c for c in value.replace("\\", "/") if c not in "\t\r\n").strip("".join(chr(i) for i in range(0x21)))
+    if not text:
+        return None
+    match = re.match(r"^([A-Za-z][A-Za-z0-9+.-]*):", text)
+    if match:
+        if match.group(1).lower() not in ("http", "https"):
+            return None
+        rest = text[match.end():]
+        if not rest.startswith("/"):
+            return None  # `http:host/x` is relative to a base of the same scheme in a browser: ambiguous, so refused
+        authority_text = rest
+    elif text.startswith("//"):
+        authority_text = text
+    else:
+        return base_host  # a path, query or fragment: the same host
+    authority = re.split(r"[/?#]", authority_text.lstrip("/"), maxsplit=1)[0].rpartition("@")[2]
+    host = split_authority(authority)[0]
+    host = unquote(host).strip()
+    return host or None
+
+
+def inspect_head(head: bytes, request_url: str) -> bytes | None:
+    """For a client that may reach local addresses: the 403 that replaces this FINAL response head, or None to let it through. Playwright never shows the browser's guard a redirect hop, so the
+    proxy decides here whether a redirect goes BETWEEN a local and a public address, and fails closed on anything it cannot read the way a browser does (a folded line, a header name with
+    whitespace, a second Location, a control character, a Location that is not an unambiguous URL)."""
+    lines = head.split(b"\r\n")
+    if any(line[:1] in (b" ", b"\t") for line in lines[1:]):
+        return _blocked("a response with a folded header line")
+    parts = lines[0].split(b" ", 2)
+    if len(parts) < 2 or not parts[1].isdigit():
+        return _blocked("a response whose status line cannot be read")
+    status = int(parts[1])
+    if not 300 <= status < 400:
+        return None
+    locations: list[bytes] = []
+    for line in lines[1:]:
+        name, colon, value = line.partition(b":")
+        if not colon or not re.fullmatch(rb"[!#$%&'*+\-.^_`|~0-9A-Za-z]+", name):
+            return _blocked("a redirect with a header line that cannot be read")  # whitespace or a control character in a header name, or no colon at all
+        if name.lower() == b"location":
+            locations.append(value)
+    if status not in REDIRECTS:
+        return _blocked("a redirect-like response with a Location") if locations else None
+    if len(locations) != 1:
+        return _blocked("a redirect with no Location or more than one")
+    raw = locations[0].strip(b" \t")
+    if not raw or any(c < 0x20 or c == 0x7F for c in raw):
+        return _blocked("a redirect whose Location is empty or has a control character")
+    rules = _rules()
+    base = urlsplit(request_url).hostname or ""
     try:
-        head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), IDLE_SECONDS)
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("latin-1")
+    host = target_host(text, base)
+    if host is None:
+        return _blocked("a redirect whose Location is not an unambiguous address")
+    here, there = rules.classify(base), rules.classify(host)
+    local = (rules.LOCAL, rules.LOCAL_NAME)
+    if (here in local) == (there in local) and there != rules.NEVER:
+        return None
+    return _blocked("a redirect between a local and a public address")
+
+
+def final_head(head: bytes) -> bytes:
+    """The head as it goes on: `Connection: close`, and nothing that says otherwise, so the browser cannot reuse this connection for a second response nobody checked."""
+    kept = [line for line in head.split(b"\r\n") if not line.lower().startswith((b"connection:", b"keep-alive:"))]
+    return b"\r\n".join(kept) + b"\r\nConnection: close\r\n\r\n"
+
+
+async def pipe_response(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, request_url: str) -> None:
+    """`pipe`, except that the response is checked first: every 1xx head (Early Hints, Continue) is passed on and never trusted, the FINAL head is judged by `inspect_head`, and the
+    connection ends after that one response."""
+    try:
+        for _ in range(MAX_INTERIM):
+            head = (await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), IDLE_SECONDS))[:-4]
+            status_line = head.split(b"\r\n", 1)[0].split(b" ", 2)
+            interim = len(status_line) >= 2 and status_line[1].isdigit() and 100 <= int(status_line[1]) < 200 and int(status_line[1]) != 101
+            if not interim:
+                break
+            writer.write(head + b"\r\n\r\n")
+        else:
+            writer.write(_blocked("too many interim responses"))
+            return
     except (asyncio.TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, ConnectionError, OSError):
-        writer.close()
         return
-    refusal = refuse_redirect(head[:-4], request_url)
+    refusal = inspect_head(head, request_url)
     if refusal is not None:
         writer.write(refusal)
         try:
@@ -254,7 +328,8 @@ async def pipe_response(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
         finally:
             writer.close()
         return
-    writer.write(head)
+    status_line = head.split(b"\r\n", 1)[0].split(b" ", 2)
+    writer.write(head + b"\r\n\r\n" if status_line[1:2] == [b"101"] else final_head(head))  # (a protocol upgrade keeps its own Connection header)
     await pipe(reader, writer)
 
 

@@ -7,6 +7,7 @@ import json
 import os
 import socket
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
@@ -363,27 +364,127 @@ def test_the_user_agent_rule_changes_nothing_for_plain_requests_and_public_conne
         assert hits[0] == 1
 
 
-# ---- a redirect between a local and a public address is refused by the proxy (round 2, C-R2d) ----------------------------------------------------------------------
+# ---- a redirect between a local and a public address is refused by the proxy (round 2, C-R2d and the six spellings of it) ---------------------------------------------
+
+def head_of(*lines: str, status: str = "302 Found") -> bytes:
+    return ("HTTP/1.1 " + status + "\r\n" + "\r\n".join(lines)).encode("utf-8")
+
+
+HERE = "http://localhost:3000/r"
+
 
 @pytest.mark.parametrize(
-    ("here", "location", "refused"),
+    ("lines", "refused"),
     [
-        ("http://localhost:3000/r", "http://11.200.200.10/evil", True),
-        ("http://127.0.0.1:3000/r", "http://example.com/x", True),
-        ("http://11.200.200.10/r", "http://127.0.0.1:3000/x", True),
-        ("http://example.com/r", "http://localhost:3000/x", True),
-        ("http://localhost:3000/r", "/home", False),
-        ("http://localhost:3000/r", "http://127.0.0.1:3001/x", False),
-        ("http://example.com/r", "http://other.example.org/x", False),
-        ("http://localhost:3000/r", "http://169.254.169.254/x", True),
+        (("Location: http://11.200.200.10/evil",), True),
+        (("LOCATION: http://11.200.200.10/evil",), True),
+        (("location:http://11.200.200.10/evil",), True),
+        (("Location: //11.200.200.10/x",), True),
+        (("Location: ///11.200.200.10/x",), True),
+        (("Location: http:///11.200.200.10/x",), True),
+        (("Location: /\\11.200.200.10/x",), True),  # bslash: a browser reads \ as /
+        (("Location: http:\\\\11.200.200.10\\x",), True),  # bslash2
+        (("Location: \\\\11.200.200.10\\x",), True),
+        (("Location: ht\ttp://11.200.200.10/x",), True),  # (a tab inside is a control character: refused outright)
+        (("Location: http://11.200.200.10%2Fx",), True),
+        (("Location: http://%31%31.200.200.10/x",), True),  # a percent-encoded host
+        (("Location: http://user:pw@11.200.200.10:81/x",), True),
+        (("Location: http://\uff11\uff11.200.200.10/x",), True),  # full-width digits fold to the address
+        (("Location:", " http://11.200.200.10/x"), True),  # fold: the URL on a continuation line
+        (("Location : http://11.200.200.10/x",), True),  # spacecolon
+        (("Location\t: http://11.200.200.10/x",), True),
+        (("Location: /a", "Location: http://11.200.200.10/x"), True),  # two Locations
+        (("Location: http://11.200.200.10/x", "Location: /a"), True),
+        (("Location: ",), True),  # empty
+        ((), True),  # a redirect with none
+        (("Location: javascript:alert(1)",), True),
+        (("Location: http:11.200.200.10/x",), True),  # ambiguous: relative to a base of the same scheme in a browser
+        (("Location: http://",), True),
+        (("Location: http://example.com/x",), True),
+        (("Location: http://169.254.169.254/x",), True),
+        (("Location: /home",), False),
+        (("Location: home?next=1#top",), False),
+        (("Location: ?x=1",), False),
+        (("Location: http://127.0.0.1:3001/x", "Set-Cookie: sid=1; Path=/"), False),
+        (("Location: http://localhost:3000/x",), False),
+        (("Location: //localhost:3001/x",), False),
+        (("Location: /\\localhost/x",), False),  # (a local host, written the odd way: fine)
     ],
 )
-def test_refuse_redirect_only_between_local_and_public(here: str, location: str, refused: bool) -> None:
-    from chatstore.egress_proxy import refuse_redirect
+def test_inspect_head_reads_a_redirect_the_way_a_browser_does_and_fails_closed(lines: tuple[str, ...], refused: bool) -> None:
+    from chatstore.egress_proxy import inspect_head
 
-    head = f"HTTP/1.1 302 Found\r\nLocation: {location}\r\nSet-Cookie: a=b".encode()
-    assert (refuse_redirect(head, here) is not None) is refused
-    assert refuse_redirect(b"HTTP/1.1 200 OK\r\nLocation: http://11.200.200.10/x", here) is None, "only a 3xx counts"
+    assert (inspect_head(head_of(*lines), HERE) is not None) is refused, lines
+
+
+def test_inspect_head_leaves_everything_that_is_not_a_redirect_alone_and_reads_a_public_base_the_other_way() -> None:
+    from chatstore.egress_proxy import inspect_head
+
+    assert inspect_head(head_of("Content-Type: text/html", status="200 OK"), HERE) is None
+    assert inspect_head(head_of("ETag: x", status="304 Not Modified"), HERE) is None, "a conditional request's 304 has no Location and is not a redirect"
+    assert inspect_head(head_of("Location: http://11.200.200.10/x", status="300 Multiple Choices"), HERE) is not None, "a 3xx a browser does not follow but that names a Location is doubt"
+    assert inspect_head(head_of("Location: /next"), "http://11.200.200.10/r") is None, "public to public (relative)"
+    assert inspect_head(head_of("Location: http://localhost:3000/x"), "http://11.200.200.10/r") is not None, "public to local"
+    assert inspect_head(head_of("Location: /x", status="200 OK", ), HERE) is None
+    assert inspect_head(head_of("X-A: 1", " folded", status="200 OK"), HERE) is not None, "a folded line anywhere is doubt, whatever the status"
+    assert inspect_head(b"HTTP/1.1 banana\r\nX: 1", HERE) is not None
+
+
+def _serve_raw(chunks_for: dict[bytes, list[bytes]]) -> tuple[socket.socket, int]:
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(8)
+
+    def serve() -> None:
+        while True:
+            try:
+                conn, _ = server.accept()
+            except OSError:
+                return
+            line = conn.recv(4096).split(b"\r\n")[0]
+            for key, chunks in chunks_for.items():
+                if key in line:
+                    for chunk in chunks:
+                        conn.sendall(chunk)
+                        time.sleep(0.05)
+            conn.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    return server, server.getsockname()[1]
+
+
+@pytest.mark.parametrize(
+    "chunks",
+    [
+        [b"HTTP/1.1 302 Found\r\nLocation: http://11.200.200.10/e\r\nContent-Length: 0\r\n\r\n"],
+        [b"HTTP/1.1 103 Early Hints\r\nLink: </a.css>; rel=preload\r\n\r\nHTTP/1.1 302 Found\r\nLocation: http://11.200.200.10/e\r\nContent-Length: 0\r\n\r\n"],
+        [b"HTTP/1.1 100 Continue\r\n\r\n", b"HTTP/1.1 302 Found\r\nLocation: /\\11.200.200.10/e\r\nContent-Length: 0\r\n\r\n"],
+        [b"HTTP/1.1 103 Early Hints\r\n\r\n", b"HTTP/1.1 103 Early Hints\r\n\r\n", b"HTTP/1.1 100 Continue\r\n\r\n", b"HTTP/1.1 302 Found\r\nLocation:\r\n http://11.200.200.10/e\r\nContent-Length: 0\r\n\r\n"],
+        [b"HTTP/1.1 302 Found\r\nLocation : http://11.200.200.10/e\r\nContent-Length: 0\r\n\r\n"],
+    ],
+    ids=["plain", "early-hints", "continue-backslash", "1xx-storm-fold", "spacecolon"],
+)
+def test_a_1xx_head_in_front_of_a_hostile_redirect_does_not_hide_it(tmp_path: Path, chunks: list[bytes]) -> None:
+    server, port = _serve_raw({b"/go": chunks})
+    try:
+        proxy = Proxy("open", DEFAULT_ALLOW, local=policy(tmp_path / "m", on=True))
+        answer = run(through(proxy, f"GET http://127.0.0.1:{port}/go HTTP/1.1\r\nHost: x\r\n\r\n".encode()))
+        assert b"403 Forbidden" in answer, answer
+        assert b"11.200.200.10" not in answer.split(b"403 Forbidden", 1)[1], "the hostile address never reaches the browser"
+    finally:
+        server.close()
+
+
+def test_a_response_goes_on_with_connection_close_and_the_interim_heads_pass_through(tmp_path: Path) -> None:
+    server, port = _serve_raw({b"/ok": [b"HTTP/1.1 103 Early Hints\r\nLink: </a.css>\r\n\r\n", b"HTTP/1.1 200 OK\r\nConnection: keep-alive\r\nKeep-Alive: timeout=5\r\nContent-Length: 2\r\n\r\nhi"]})
+    try:
+        proxy = Proxy("open", DEFAULT_ALLOW, local=policy(tmp_path / "m", on=True))
+        answer = run(through(proxy, f"GET http://127.0.0.1:{port}/ok HTTP/1.1\r\nHost: x\r\n\r\n".encode()))
+        assert b"103 Early Hints" in answer and b"200 OK" in answer and answer.endswith(b"hi")
+        final = answer.split(b"200 OK", 1)[1].lower()
+        assert b"connection: close" in final and b"keep-alive" not in final and b"connection: keep-alive" not in final
+    finally:
+        server.close()
 
 
 def test_the_real_proxy_turns_a_local_to_public_redirect_into_a_refusal_and_keeps_a_local_one_with_its_cookie(tmp_path: Path) -> None:
