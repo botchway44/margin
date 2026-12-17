@@ -34,7 +34,7 @@ const { startFirstRun } = require('./firstrun/bridge');
 const { changeWindowOptions, closesChooser, useModelHash, useModelUrl } = require('./firstrun/change-window');
 const { killExplainFrame } = require('./explain-kill');
 const { fromChatPage, lockDownChatWindow } = require('./lock-down');
-const { argvFolderAllowed, argvFolderQuestion } = require('./argv-folder');
+const { argvFolderAllowed, argvFolderQuestion, trustedByTest } = require('./argv-folder');
 const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, checkSetup } = require('./lib');
 const { startStatus, checkHelpers, lastLine, failureText, needsChooser, PRIVACY_SETTINGS_URL } = require('./startup');
 
@@ -134,8 +134,8 @@ async function setWorkspace(folder) {
 	return workspace;
 }
 
-/** A folder named by a launch (not picked by the person in this window): a packaged app asks first (argv-folder.js, C-422). */
-const askArgvFolder = (folder) => argvFolderAllowed(folder, { packaged: isPackagedApp(app), ask: async (f) => (await dialog.showMessageBox(win ?? undefined, argvFolderQuestion(f))).response === 1 });
+/** A folder named by a launch (not picked by the person in this window): the app asks first (argv-folder.js, C-422). */
+const askArgvFolder = (folder) => argvFolderAllowed(folder, { trusted: trustedByTest({ packaged: isPackagedApp(app), env: process.env }), ask: async (f) => (await dialog.showMessageBox(win ?? undefined, argvFolderQuestion(f))).response === 1 });
 
 async function chooseFolder() {
 	const result = await dialog.showOpenDialog(win ?? undefined, {

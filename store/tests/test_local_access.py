@@ -32,15 +32,15 @@ def test_keys_match_the_fields_in_order() -> None:
     assert len(KEYS) == len(ALL_ON.as_json())
 
 
-def test_a_missing_key_or_no_config_means_the_default() -> None:
-    assert own_mac_from({}) == ALL_ON
+def test_a_fresh_store_or_a_config_without_the_keys_means_the_default() -> None:
+    assert own_mac_from({}, fresh=True) == ALL_ON
     assert own_mac_from(stored({})) == ALL_ON
     assert own_mac_from(stored({"theme": "dark"})) == ALL_ON
 
 
 def test_a_missing_key_follows_the_constant(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(local_access, "OWN_MAC_DEFAULT", False)
-    assert own_mac_from({}) == ALL_OFF
+    assert own_mac_from({}, fresh=True) == ALL_OFF
     assert own_mac_from(stored({"ownMacShellLocal": True})) == OwnMac(shell_local=True)
 
 
@@ -96,7 +96,7 @@ def test_without_a_settings_file_every_switch_is_off(tmp_path: Path) -> None:
 
 def test_the_mirror_is_written_private_and_whole(tmp_path: Path) -> None:
     prefs = Prefs(tmp_path / "prefs.json")
-    access = LocalAccess(prefs.all, tmp_path, (8124,))
+    access = LocalAccess(prefs, tmp_path, (8124,))
     access.write_mirror()
     state = tmp_path / "local-access" / "state.json"
     assert json.loads(state.read_text()) == {"switches": ALL_ON.as_json(), "ports": [6026, 8124]}
@@ -107,7 +107,7 @@ def test_the_mirror_is_written_private_and_whole(tmp_path: Path) -> None:
 
 def test_saving_the_config_rewrites_the_mirror_and_a_flip_is_seen_at_once(tmp_path: Path) -> None:
     prefs = Prefs(tmp_path / "prefs.json")
-    access = LocalAccess(prefs.all, tmp_path, (8124,))
+    access = LocalAccess(prefs, tmp_path, (8124,))
     access.write_mirror()
     status, _ = change(prefs, lambda: json.dumps({"key": local_access.CONFIG_KEY, "value": json.dumps({"ownMacShellLocal": False})}).encode(), False, access.write_mirror)
     assert status == 200
@@ -117,7 +117,7 @@ def test_saving_the_config_rewrites_the_mirror_and_a_flip_is_seen_at_once(tmp_pa
 
 def test_importing_settings_also_rewrites_the_mirror(tmp_path: Path) -> None:
     prefs = Prefs(tmp_path / "prefs.json")
-    access = LocalAccess(prefs.all, tmp_path)
+    access = LocalAccess(prefs, tmp_path)
     items = {local_access.CONFIG_KEY: json.dumps({key: False for key in KEYS})}
     status, _ = change(prefs, lambda: json.dumps({"items": items}).encode(), True, access.write_mirror)
     assert status == 200
@@ -132,7 +132,7 @@ def test_a_refused_save_does_not_touch_the_mirror(tmp_path: Path) -> None:
 
 
 def test_the_mirror_is_not_rewritten_when_nothing_changed(tmp_path: Path) -> None:
-    access = LocalAccess(Prefs(tmp_path / "prefs.json").all, tmp_path)
+    access = LocalAccess(Prefs(tmp_path / "prefs.json"), tmp_path)
     access.write_mirror()
     state = tmp_path / "local-access" / "state.json"
     before = state.stat().st_ino
@@ -144,3 +144,47 @@ def test_an_unwritable_mirror_folder_never_raises(tmp_path: Path) -> None:
     blocker = tmp_path / "blocked"
     blocker.write_text("a file where the folder should be")
     LocalAccess(None, blocker).write_mirror()  # no exception
+
+
+# ---- A1: a store that lost its settings must not come back with every switch on ---------------------------------------------------------------------------------
+
+def test_a_settings_file_with_no_config_means_off_not_the_default() -> None:
+    assert own_mac_from({"Margin.other": "x"}) == ALL_OFF
+    assert own_mac_from({}) == ALL_OFF
+
+
+def _access(tmp_path: Path) -> tuple[Prefs, LocalAccess]:
+    prefs = Prefs(tmp_path / "prefs.json")
+    return prefs, LocalAccess(prefs, tmp_path)
+
+
+def test_only_a_store_with_no_settings_file_at_all_gets_the_default(tmp_path: Path) -> None:
+    _, access = _access(tmp_path)
+    assert access.own_mac() == ALL_ON
+
+
+def test_a_corrupt_settings_file_turns_every_switch_off_and_stays_off_after_a_restart(tmp_path: Path) -> None:
+    prefs, access = _access(tmp_path)
+    prefs.set("Margin.config", json.dumps({key: True for key in KEYS}))
+    assert access.own_mac() == ALL_ON
+    (tmp_path / "prefs.json").write_text("{this is not json")  # the exact reproduction
+    assert access.own_mac() == ALL_OFF
+    assert prefs.all() == {}  # reading sets the broken file aside (prefs.corrupt-*.json) and the file is gone
+    assert not (tmp_path / "prefs.json").exists() and list(tmp_path.glob("prefs.corrupt-*.json"))
+    assert access.own_mac() == ALL_OFF, "the file is gone now: it must not look like a first start"
+    restarted = LocalAccess(Prefs(tmp_path / "prefs.json"), tmp_path)
+    assert restarted.own_mac() == ALL_OFF
+    restarted.write_mirror()
+    assert json.loads((tmp_path / "local-access" / "state.json").read_text())["switches"] == ALL_OFF.as_json()
+    Prefs(tmp_path / "prefs.json").set("Margin.config", json.dumps({"ownMacShellLocal": True}))  # the person saves a config again: it speaks for itself
+    assert restarted.own_mac().shell_local is True
+
+
+def test_removing_margin_config_through_the_settings_route_turns_everything_off(tmp_path: Path) -> None:
+    prefs, access = _access(tmp_path)
+    prefs.set("Margin.other", "1")
+    prefs.set("Margin.config", json.dumps({key: True for key in KEYS}))
+    assert access.own_mac() == ALL_ON
+    status, _ = change(prefs, lambda: json.dumps({"key": local_access.CONFIG_KEY, "value": None}).encode(), False, access.write_mirror)  # POST /api/prefs {"key": "Margin.config", "value": null}
+    assert status == 200 and access.own_mac() == ALL_OFF
+    assert json.loads((tmp_path / "local-access" / "state.json").read_text())["switches"] == ALL_OFF.as_json()

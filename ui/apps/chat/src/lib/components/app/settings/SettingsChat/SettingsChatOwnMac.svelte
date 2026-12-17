@@ -28,7 +28,7 @@
 	<div class="space-y-1">
 		{#each OWN_MAC_SWITCHES as entry (entry.key)}
 			<label
-				class="flex min-h-11 items-start gap-3 rounded-md px-1 py-2 text-body-sm lg:min-h-9"
+				class="flex min-h-11 items-start gap-3 rounded-md px-1 py-2 text-body-sm"
 				data-testid="own-mac-row-{entry.key}"
 			>
 				<Checkbox
@@ -46,4 +46,8 @@
 			</label>
 		{/each}
 	</div>
+
+	<p class="text-caption text-muted-foreground" data-testid="own-mac-restart">
+		{OWN_MAC_TEXT.RESTART}
+	</p>
 </section>

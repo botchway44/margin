@@ -15,13 +15,15 @@ export const OWN_MAC_TEXT = {
 	/** What giving the model a folder is for, and what these switches are not. */
 	FILES:
 		'To let the model read or change files on your Mac outside the opened folder, give it the folder: Margin asks, and "Always allow for this project" remembers it. These switches are not that: they let commands reach more of this Mac.',
-	NOTE: 'This is my own Mac is on: the shell and browsers can reach local things.',
+	NOTE: "This is my own Mac is on: the shell and browsers can reach local things, and the shell's file limits are best-effort while sockets, apps or Apple Events are on.",
 	NOTE_SETTINGS: 'Settings > Tools',
+	/** The model server (llama-server) reads the switches only when it starts. */
+	RESTART: 'The model server picks up a change when it restarts.',
 	SECTION: 'tools',
 	TITLE: 'This is my own Mac',
-	/** Above the group. It says what the switches give up, and what stays protected. */
+	/** Above the group. It says which switches give up the file limits (only sockets, apps and Apple Events do), and what stays protected. */
 	WARNING:
-		"With these on, the shell's sandbox limits files only on a best-effort basis. Your approvals, file guard and Margin's own ports stay protected."
+		"Local sockets, starting apps and controlling other apps let a command run outside the sandbox: with any of those on, the shell's file limits are best-effort and it can do what you can do. Local ports and longer runs do not change the file limits. Margin's own ports stay closed."
 } as const;
 
 /**
@@ -56,7 +58,7 @@ export const OWN_MAC_SWITCHES: readonly { key: string; label: string; line: stri
 	{
 		key: SETTINGS_KEYS.OWN_MAC_SHELL_LONG_RUNS,
 		label: 'Let commands run longer and in parallel',
-		line: 'Foreground up to an hour, background up to a day, 16 at a time. The model server picks up the other switches when it restarts.'
+		line: 'Foreground up to an hour, background up to a day, 16 at a time.'
 	}
 ];
 

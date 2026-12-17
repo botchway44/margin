@@ -2,6 +2,7 @@ import {
 	OWN_MAC_DEFAULT,
 	OWN_MAC_SETTINGS,
 	OWN_MAC_SWITCHES,
+	OWN_MAC_TEXT,
 	SETTING_CONFIG_DEFAULT,
 	SETTINGS_KEYS
 } from '#lib/constants/index.ts';
@@ -48,7 +49,18 @@ describe('This is my own Mac (C-422)', () => {
 		}
 	});
 
-	it('names the setting in a shell refusal', () => {
-		expect(fenceModelText('/x')).toContain('Settings > Tools > This is my own Mac');
+	it('names the setting only when no file was refused, never for a refused file', () => {
+		expect(fenceModelText(undefined)).toContain('Settings > Tools > This is my own Mac');
+		expect(fenceModelText('/x')).not.toContain('This is my own Mac');
+	});
+
+	it('says which switches give up the file limits, and keeps the restart note out of the rows', () => {
+		expect(OWN_MAC_TEXT.WARNING).toMatch(/sockets, starting apps and controlling other apps/);
+		expect(OWN_MAC_TEXT.WARNING).not.toMatch(/approvals, file guard/);
+		expect(OWN_MAC_TEXT.NOTE).toMatch(/best-effort/);
+
+		for (const entry of OWN_MAC_SWITCHES) expect(entry.line).not.toMatch(/restarts/);
+
+		expect(OWN_MAC_TEXT.RESTART).toMatch(/restarts/);
 	});
 });

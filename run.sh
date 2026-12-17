@@ -286,6 +286,7 @@ else
   wrap_args=(--print --data-dir "$DATA_DIR" --alias "$HOME/.llama-ui-lab" --home "$HOME" --code-dir "$HERE" --code-dir "$LLAMA_SERVER" --allow-dir "$HOME/.cache/llama-slots")
   # "This is my own Mac" (C-422): the switches are read from the settings file now, so a change reaches llama-server when it restarts; Margin's own ports stay refused
   wrap_args+=(--own-mac-prefs "$DATA_DIR/prefs.json" --margin-port "$PORT" --margin-port "$STORE_PORT")
+  case "${TOOLS_RUNTIME:-}" in docker:*) wrap_args+=(--docker-runtime) ;; esac  # only then may the sockets switch open a socket for llama-server
   [ -n "$wrap_real" ] && wrap_args+=(--code-dir "$wrap_real")
   # Homebrew (C-268): the version folder is not all of it. bin/ holds the link run.sh follows (a swapped link would make the next start run unwrapped), and the
   # server loads libraries from opt/<name>/lib, which links into Cellar. Each of those folders is read-only too.

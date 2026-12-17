@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -77,16 +78,23 @@ def test_a_port_that_is_not_a_port_is_refused_never_written(bad: object) -> None
 HOME, DATA = Path("/Volumes/Data/me"), Path("/Volumes/Data/me/.margin")
 
 
-def test_llama_servers_profile_uses_the_same_rules_and_ports() -> None:
+def test_llama_servers_profile_uses_the_same_rules_and_ports_but_the_switches_never_widen_launch_apple_events_or_sockets() -> None:
+    all_on = OwnMac(True, True, True, True, True, True)
     off = llama_profile(data_dir=DATA, aliases=[], code_dirs=[], home=HOME, margin_ports=[8123, 8124])
-    on = llama_profile(data_dir=DATA, aliases=[], code_dirs=[], home=HOME, own_mac=OwnMac(True, True, True, True, True, True), margin_ports=[8123, 8124])
+    on = llama_profile(data_dir=DATA, aliases=[], code_dirs=[], home=HOME, own_mac=all_on, margin_ports=[8123, 8124])
+    docker = llama_profile(data_dir=DATA, aliases=[], code_dirs=[], home=HOME, own_mac=all_on, margin_ports=[8123, 8124], docker_runtime=True)
     for line in (LOCAL, AE, LSOPEN, LS_MACH, SOCKETS):
         assert line in off.splitlines()
-    for line in (LOCAL, AE, LSOPEN, LS_MACH):
-        assert line not in on.splitlines()
-    for text in (off, on):
+    assert LOCAL not in on.splitlines(), "local PORTS follow the switch"
+    for line in (AE, LSOPEN, LS_MACH, SOCKETS):
+        assert line in on.splitlines(), f"{line}: never lifted for llama-server by a switch"
+    assert ALLOW_SOCKETS not in on.splitlines()
+    assert ALLOW_SOCKETS in docker.splitlines() and AE in docker.splitlines() and LSOPEN in docker.splitlines(), "a docker runtime gets its socket and nothing else"
+    for text in (off, on, docker):
         assert '(deny network-outbound (remote ip "*:8123"))' in text and SINGLETON in text
-    assert on.index(ALLOW_SOCKETS) < on.index(SINGLETON)
+    assert docker.index(ALLOW_SOCKETS) < docker.index(SINGLETON)
+    no_docker_switch = llama_profile(data_dir=DATA, aliases=[], code_dirs=[], home=HOME, own_mac=OwnMac(shell_sockets=False), docker_runtime=True)
+    assert ALLOW_SOCKETS not in no_docker_switch.splitlines(), "the docker runtime does not open a socket by itself: the switch must be on too"
 
 
 def test_main_reads_the_switches_from_the_settings_file_and_adds_the_fixed_ports(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -98,8 +106,8 @@ def test_main_reads_the_switches_from_the_settings_file_and_adds_the_fixed_ports
     argv = ["--print", "--data-dir", str(data), "--home", str(tmp_path / "home"), "--own-mac-prefs", str(prefs), "--margin-port", "9001"]
     assert main(argv) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert LOCAL not in lines and LSOPEN in lines  # the file says local on, launch off; the rest take the default
-    assert AE not in lines and ALLOW_SOCKETS in lines
+    assert LOCAL not in lines and LSOPEN in lines  # the file says local on, launch off
+    assert AE in lines and ALLOW_SOCKETS not in lines, "whatever the file says, llama-server never gets Apple Events, launch or sockets (no docker runtime)"
     for port in (8123, 8124, 6026, 9001, 51111):
         assert f'(deny network-outbound (remote ip "*:{port}"))' in lines
 
@@ -114,10 +122,25 @@ def test_main_without_the_flag_or_with_an_unreadable_file_keeps_everything_close
         assert {LOCAL, AE, LSOPEN, SOCKETS} <= set(lines) and ALLOW_SOCKETS not in lines
 
 
+def test_main_with_a_settings_file_that_has_no_config_or_a_broken_one_set_aside_before_keeps_everything_closed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    base = ["--print", "--data-dir", str(tmp_path / "data"), "--home", str(tmp_path / "home")]
+    no_config = tmp_path / "a.json"
+    no_config.write_text(json.dumps({"Margin.theme": "dark"}))
+    aside = tmp_path / "b"
+    aside.mkdir()
+    (aside / "prefs.corrupt-1.json").write_text("{")  # a store that lost its file: the next start must not look fresh
+    for prefs in (no_config, aside / "prefs.json"):
+        assert main([*base, "--own-mac-prefs", str(prefs)]) == 0
+        lines = capsys.readouterr().out.splitlines()
+        assert {LOCAL, AE, LSOPEN, SOCKETS} <= set(lines) and ALLOW_SOCKETS not in lines, prefs
+
+
 def test_main_with_no_settings_file_yet_is_a_fresh_install_and_takes_the_default(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["--print", "--data-dir", str(tmp_path / "data"), "--home", str(tmp_path / "home"), "--own-mac-prefs", str(tmp_path / "none.json")]) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert LOCAL not in lines and AE not in lines and LSOPEN not in lines and ALLOW_SOCKETS in lines
+    assert LOCAL not in lines and AE in lines and LSOPEN in lines and ALLOW_SOCKETS not in lines
+    assert main(["--print", "--data-dir", str(tmp_path / "data"), "--home", str(tmp_path / "home"), "--own-mac-prefs", str(tmp_path / "none.json"), "--docker-runtime"]) == 0
+    assert ALLOW_SOCKETS in capsys.readouterr().out.splitlines()
 
 
 @pytest.mark.skipif(not os.access(SANDBOX_EXEC, os.X_OK), reason="sandbox-exec is missing")
@@ -126,3 +149,14 @@ def test_the_rules_are_valid_sandbox_syntax_in_every_combination() -> None:
         profile = "(version 1)\n(allow default)\n" + "\n".join(network_rules(own, [8123, 6026])) + "\n"
         done = subprocess.run([SANDBOX_EXEC, "-p", profile, "/usr/bin/true"], capture_output=True, text=True, check=False)
         assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.skipif(not os.access(SANDBOX_EXEC, os.X_OK), reason="sandbox-exec is missing")
+def test_llama_servers_real_profile_refuses_to_start_an_app_even_with_every_switch_on(tmp_path: Path) -> None:
+    from test_fence_own_mac import throwaway_app
+
+    app, marker = throwaway_app(tmp_path)
+    profile = llama_profile(data_dir=tmp_path / "d", aliases=[], code_dirs=[], home=tmp_path / "h", own_mac=OwnMac(True, True, True, True, True, True))
+    done = subprocess.run([SANDBOX_EXEC, "-p", profile, "/usr/bin/open", "-g", "-j", "-a", str(app)], capture_output=True, text=True, check=False)
+    time.sleep(1.5)
+    assert done.returncode != 0 and not marker.exists(), done.stderr

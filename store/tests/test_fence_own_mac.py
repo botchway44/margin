@@ -14,6 +14,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -183,31 +184,34 @@ def test_the_single_instance_socket_is_refused_with_sockets_on_even_through_a_li
 
 # ---- starting apps (shell_launch) and Apple Events -----------------------------------------------------------------------------------------------------------
 
-CALCULATOR = Path("/System/Applications/Calculator.app")
+def throwaway_app(folder: Path) -> tuple[Path, Path]:
+    """A tiny app bundle built here (never an app that may be running): launching it only touches a marker file. Returns (the bundle, the marker)."""
+    app, marker = folder / "Throw.app", folder / "launched.marker"
+    (app / "Contents" / "MacOS").mkdir(parents=True)
+    (app / "Contents" / "Info.plist").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>run</string>'
+        "<key>CFBundleIdentifier</key><string>test.margin.throwaway</string><key>CFBundleName</key><string>Throw</string>"
+        "<key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>"
+    )
+    script = app / "Contents" / "MacOS" / "run"
+    script.write_text(f"#!/bin/sh\ntouch '{marker}'\n")
+    script.chmod(0o755)
+    return app, marker
 
 
-def _calculator_pids() -> list[int]:
-    out = subprocess.run(["/usr/bin/pgrep", "-x", "Calculator"], capture_output=True, text=True, check=False).stdout
-    return [int(p) for p in out.split()]
-
-
-def test_open_is_refused_off_and_starts_the_app_on(world: World) -> None:
-    if not CALCULATOR.exists() or _calculator_pids():
-        pytest.skip("needs Calculator installed and not running (the test starts it hidden, then ends only the process it started)")
-    command = "/usr/bin/open -g -j -a Calculator"
-    try:
-        off = run(world, command)
-        assert off.exit_code != 0 and not _calculator_pids(), off.output
-        on = run(world, command, OwnMac(shell_launch=True))
-        assert on.exit_code == 0, on.output
-        for _ in range(30):
-            if _calculator_pids():
-                break
-            subprocess.run(["/bin/sleep", "0.2"], check=False)
-        assert _calculator_pids()
-    finally:
-        for pid in _calculator_pids():
-            os.kill(pid, 15)
+def test_open_is_refused_off_and_starts_the_app_on(world: World, tmp_path: Path) -> None:
+    app, marker = throwaway_app(tmp_path)
+    command = f"/usr/bin/open -g -j -a '{app}'"
+    off = run(world, command)
+    time.sleep(1.5)
+    assert off.exit_code != 0 and not marker.exists(), off.output
+    on = run(world, command, OwnMac(shell_launch=True))
+    assert on.exit_code == 0, on.output
+    for _ in range(40):
+        if marker.exists():
+            break
+        time.sleep(0.25)
+    assert marker.exists(), "the app the command started ran (outside the sandbox)"
 
 
 def test_an_apple_event_is_refused_off(world: World) -> None:
@@ -233,3 +237,68 @@ def test_a_long_foreground_wait_is_cut_to_the_standard_max_and_allowed_longer_on
     """The timeout the route hands the runner is min(asked, max): 700 s becomes 600 off and stays 700 on (the route test checks the value; no 700 s run is made)."""
     assert min(700, OwnMac().limits().max_timeout) == 600
     assert min(700, OwnMac(shell_long_runs=True).limits().max_timeout) == 700
+
+
+# ---- A2: a command must not LISTEN on Margin's ports or signal other processes -----------------------------------------------------------------------------
+
+BIND = "/usr/bin/python3 -c \"import socket,sys; s = socket.socket(socket.AF_INET6 if ':' in sys.argv[1] else socket.AF_INET); s.bind((sys.argv[1], int(sys.argv[2]))); print('bound')\" {host} {port}"
+
+
+def _free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+@pytest.mark.parametrize("own", [OFF, ALL_ON], ids=["switches off", "switches on"])
+def test_a_command_cannot_listen_on_a_margin_port_on_any_address_but_can_on_another(world: World, own: OwnMac) -> None:
+    taken, other = _free_port(), _free_port()
+    for host in ("127.0.0.1", "0.0.0.0", "::1"):
+        refused = run(world, BIND.format(host=host, port=taken), own, ports=(taken,))
+        assert "bound" not in refused.output and refused.exit_code != 0, (host, refused.output)
+        assert "bound" in run(world, BIND.format(host=host, port=other), own, ports=(taken,)).output, (host, "positive control")
+
+
+def test_the_fixed_ports_are_in_every_profile_even_with_no_ports_given(world: World) -> None:
+    from chatstore.fence_profile import profile_for
+
+    text = profile_for(fenced_scope(world), world.scratch)
+    for port in (8123, 8124, 6026, 8888):
+        assert f'(deny network-bind (local ip "*:{port}"))' in text
+
+
+@pytest.mark.parametrize("own", [OFF, ALL_ON], ids=["switches off", "switches on"])
+def test_a_command_cannot_signal_another_process_but_can_end_its_own_children(world: World, own: OwnMac) -> None:
+    victim = subprocess.Popen(["/bin/sleep", "100"])  # a process this test started, and ends itself
+    try:
+        done = run(world, f"kill -TERM {victim.pid}; echo other-rc=$?; sleep 50 & c=$!; kill $c; echo child-rc=$?; sleep 100 & kill $!; echo job-rc=$?; timeout 1 sleep 20; echo timeout-rc=$?", own)
+        assert "other-rc=1" in done.output and "child-rc=0" in done.output and "job-rc=0" in done.output and "timeout-rc=124" in done.output, done.output
+        assert victim.poll() is None, "the other process is still running"
+    finally:
+        victim.kill()
+        victim.wait()
+
+
+def test_stop_and_the_time_limit_still_end_a_command_and_its_children(world: World) -> None:
+    slow = run(world, "sleep 41.37 & sleep 41.37", timeout=1)
+    assert slow.timed_out is True and slow.seconds < 10
+    time.sleep(0.5)
+    left = subprocess.run(["/bin/ps", "-axo", "command"], capture_output=True, text=True, check=False).stdout
+    assert "sleep 41.37" not in left, "the command's own children are gone"
+
+
+# ---- A8: a command stopped by the NETWORK rules is told as a fence refusal -------------------------------------------------------------------------------------
+
+def test_a_refused_connect_is_marked_as_the_fences_so_the_model_is_told(world: World) -> None:
+    with listening() as server:
+        port = server.server_port
+        command = f"/usr/bin/curl -s -o /dev/null -w '%{{http_code}}' --max-time 4 http://127.0.0.1:{port}/"
+        off = run(world, command)
+        assert off.fence_refused is True and server.hits == 0, off.output  # the switch is off: curl prints 000 and nothing else
+        on = run(world, command, OwnMac(shell_local=True))
+        assert on.fence_refused is False and on.output.strip() == "200", on.output
+        mine = run(world, command, OwnMac(shell_local=True), ports=(port,))
+        assert mine.fence_refused is True and server.hits == 1, "a Margin port, switch on"
+    closed = run(world, f"/usr/bin/curl -s --max-time 4 http://127.0.0.1:{_free_port()}/", OwnMac(shell_local=True))
+    assert closed.exit_code != 0 and closed.fence_refused is False, "a server that is simply not there is not the fence's doing"
+    assert run(world, "/usr/bin/curl -s --max-time 4 http://127.0.0.1:1/ ; false", OwnMac(shell_local=True)).fence_refused is False

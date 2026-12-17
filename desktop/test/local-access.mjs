@@ -50,6 +50,8 @@ const model = (action, args = {}) => run(action, { report: true, chat: 'e2e', ..
 const setConfig = (config) => rig.post('/api/prefs', { key: 'Margin.config', value: JSON.stringify(config) });
 
 try {
+	// the page writes its settings file on its first load: until Margin.config is in it the store reads "no config" as all off (fail closed), so wait for it
+	await wait(async () => (await rig.get('/api/prefs')).items['Margin.config'] !== undefined && switches()?.browser_local === true, 30000);
 	check('0: the store wrote the mirror at start, the browsers\' switch on by default, and the store\'s own port is listed', switches()?.browser_local === true && ports().includes(storePort) && ports().includes(8123) && ports().includes(8124));
 
 	// ---- the model opens a local page (switch on) ----
@@ -59,6 +61,10 @@ try {
 	const title = await model('eval', { tab, js: 'document.title' });
 	check('1b: and reads it', title.ok && title.result === 'Local A', JSON.stringify(title));
 	check('1c: its own subresource from another local port loaded (an image)', await wait(async () => hitsB.pixel > 0, 8000));
+	const rtc = await model('eval', { tab, js: "typeof RTCPeerConnection + ',' + typeof webkitRTCPeerConnection" });
+	check('1c2: WebRTC is gone from the page (a TURN server over TCP would reach a local port through the proxy)', rtc.ok && rtc.result === 'undefined,undefined', JSON.stringify(rtc));
+	const framed = await model('eval', { tab, js: "(() => { const f = document.createElement('iframe'); f.srcdoc = '<p>x</p>'; document.body.appendChild(f); return new Promise((r) => setTimeout(() => r(typeof f.contentWindow.RTCPeerConnection), 800)); })()" });
+	check('1c3: and from a frame the page makes', framed.ok && framed.result === 'undefined', JSON.stringify(framed));
 	const called = await wait(async () => { const r = await model('eval', { tab, js: 'window.__api' }); return r.ok && r.result !== 'undefined' ? r.result : null; }, 8000);
 	check('1d: and it called the local API on that port (fetch, through the proxy)', called === 'pong' && hitsB.api > 0, String(called));
 	check('1e: also with the other ways of writing 127.0.0.1 and with localhost', await (async () => { for (const h of ['127.1', 'localhost', '0x7f.1']) if ((await model('open', { url: local(h, portA), hidden: false })).ok !== true) return false; return true; })());
@@ -79,7 +85,7 @@ try {
 		check(`2d: ${url} is refused`, r.ok === false && /not a web address/.test(r.error), JSON.stringify(r));
 	}
 	const job = await run('open', { url: local('127.0.0.1', portA), hidden: true });
-	check('3: a scheduled job\'s tab gets nothing local even with the switch on', job.ok === false && /local addresses are off/.test(job.error), JSON.stringify(job));
+	check('3: a scheduled job\'s tab gets nothing local even with the switch on, with a text of its own', job.ok === false && /scheduled runs never open local addresses/.test(job.error) && !/Settings/.test(job.error), JSON.stringify(job));
 
 	// ---- the person ----
 	const went = await run('go', { url: local('127.0.0.1', portA, '/?person') });
@@ -114,21 +120,41 @@ try {
 		const tag = `@${width}`;
 		const group = page.getByTestId('own-mac');
 		await group.scrollIntoViewIfNeeded();
-		check(`6a${tag}: the group has the warning line and ${6} switches`, /best-effort basis/.test(await page.getByTestId('own-mac-warning').innerText()) && (await group.locator('button[role=checkbox]').count()) === 6);
+		check(`6a${tag}: the group has the warning line and ${6} switches`, /best-effort/.test(await page.getByTestId('own-mac-warning').innerText()) && (await group.locator('button[role=checkbox]').count()) === 6);
 		check(`6b${tag}: no horizontal overflow`, await noOverflow());
 		check(`6c${tag}: the right nav is there`, navOk(await navKind(page), width));
 		const rows = await group.locator('label').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
-		if (width <= 768) check(`6d${tag}: every row is at least 44px tall (smallest ${Math.min(...rows)})`, rows.length === 6 && rows.every((h) => h >= 44));
+		check(`6d${tag}: every row is at least 44px tall at every width (smallest ${Math.min(...rows)})`, rows.length === 6 && rows.every((h) => h >= 44));
 		const box = await group.evaluate((e) => { const r = e.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), client: document.documentElement.clientWidth }; });
 		check(`6e${tag}: the group fits the screen (${box.left}..${box.right} of ${box.client})`, box.left >= 0 && box.right <= box.client);
 	}
 	await size(1440, 900);
+	await page.reload();
+	await page.getByTestId('own-mac').waitFor({ timeout: 30000 });
 	await page.getByTestId('own-mac-ownMacShellLocal').click();
 	check('7: a switch turned off on the page reaches the store\'s mirror', await wait(async () => switches()?.shell_local === false, 10000));
 	await page.getByTestId('own-mac-ownMacShellLocal').click();
 	check('7b: and on again', await wait(async () => switches()?.shell_local === true, 10000));
+	// ---- the Home note ----
+	const noteSeen = async () => JSON.parse((await rig.get('/api/prefs')).items['Margin.config'] ?? '{}').ownMacNoteSeen === true;
+	const config = async () => JSON.parse((await rig.get('/api/prefs')).items['Margin.config'] ?? '{}');
+	await setConfig({ ...(await config()), ownMacNoteSeen: false });
+	await page.evaluate(() => { location.hash = '#/home'; location.reload(); });
+	await page.getByTestId('own-mac-note').waitFor({ timeout: 30000 });
+	check('8a: the Home note shows after the upgrade, says the file limits are best-effort and links to Settings', /best-effort/.test(await page.getByTestId('own-mac-note').innerText()) && (await page.getByTestId('own-mac-note-open').count()) === 1);
+	await page.getByTestId('own-mac-note-close').click();
+	check('8b: closing the note sets ownMacNoteSeen for good and hides it', (await wait(noteSeen, 8000)) && (await page.getByTestId('own-mac-note').count()) === 0);
+	await setConfig({ ...(await config()), ownMacNoteSeen: false });
+	await page.evaluate(() => { location.hash = '#/home'; location.reload(); });
+	await page.getByTestId('own-mac-note').waitFor({ timeout: 30000 });
+	await page.getByTestId('own-mac-note-open').click();
+	await page.getByTestId('own-mac').waitFor({ timeout: 30000 });
+	check('8c: its Settings button opens Settings > Tools at the group, and counts as seen', page.url().includes('section=tools') && (await wait(noteSeen, 8000)));
+
+	// (The phone's sheet, SettingsSheetTools.svelte, has the same six rows from the same list; this Electron window at 390 reaches Settings as the page above, which the 390 checks of check 6 cover. The sheet itself is not driven here.)
 } catch (error) {
 	console.log('FAIL', error);
+	if (process.env.DEBUG_E2E) console.log('        prefs keys:', JSON.stringify(Object.keys((await rig.get('/api/prefs').catch(() => ({ items: {} }))).items)), 'mirror:', JSON.stringify(switches()));
 	if (process.env.DEBUG_E2E) console.log('        page:', page.url(), (await page.locator('body').innerText().catch(() => '')).slice(0, 600).replace(/\s+/g, ' '));
 	results.push(false);
 } finally {

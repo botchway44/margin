@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -44,6 +45,24 @@ def fence_env(scratch: Path, base: Mapping[str, str]) -> dict[str, str]:
     env["UV_CACHE_DIR"] = str(scratch / "uv")
     env["XDG_CACHE_HOME"] = str(scratch / "xdg")
     return env
+
+
+LOCAL_TARGET = re.compile(r"localhost|127\.\d+\.\d+\.\d+|\b127\.\d\b|\[?::1\]?|0\.0\.0\.0|\.local\b", re.IGNORECASE)
+CONNECT_FAILED = ("couldn't connect", "could not connect", "failed to connect", "connection refused", "operation not permitted", "network is unreachable", "no route to host", "unable to connect")
+
+
+def refused_by_network_rules(command: str, output: str, code: int | None, scope: FenceScope) -> bool:
+    """Did the fence's NETWORK rules (not a file rule) stop this command? A refused connect prints nothing of its own (`curl -w %{http_code}` says 000), so this is a heuristic and says so only
+    when the command names a target the rules refuse (a local address while "Let the shell reach local ports" is off, or one of Margin's own ports) and the command failed to connect.
+    Telling the model matters: it would otherwise retry, or conclude the server is down."""
+    if code in (None, 0):
+        return False
+    text = output.lower()
+    if not (any(word in text for word in CONNECT_FAILED) or text.strip().endswith("000")):
+        return False
+    if not scope.own_mac.shell_local and LOCAL_TARGET.search(command):
+        return True
+    return any(re.search(rf"[:\s/]{port}\b", command) for port in scope.margin_ports)
 
 
 def _refusal(message: str, started: float) -> ShellResult:
@@ -186,7 +205,7 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
         _kill_group(proc)  # a command that backgrounded work and exited leaves a group behind
         code = None if timed_out or stopped else proc.returncode
         out = keeper.text()
-        refused = code is not None and code != 0 and REFUSED in out.lower()
+        refused = (code is not None and code != 0 and REFUSED in out.lower()) or refused_by_network_rules(command, out, code, scope)
         return ShellResult(code, out, timed_out, refused, time.monotonic() - started)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)

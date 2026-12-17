@@ -3,7 +3,10 @@
 The six switches are keys inside `Margin.config`, the JSON the settings page keeps in prefs.json (prefs.py). They are READ HERE, per command, never cached
 past a save, so a flip works on the next call without a restart (D8). Rules for a value (D2, fail closed):
 
-- the key is missing from the config (an install that never saved it), or there is no config at all: `OWN_MAC_DEFAULT` applies;
+- there is no settings file and none was ever set aside (a store that never ran): every switch takes `OWN_MAC_DEFAULT`;
+- the file is broken, or was set aside as broken and nothing was saved since: every switch is OFF (a store that lost its settings does not come back with everything on);
+- the file exists but has no `Margin.config` (it was removed, or never written): every switch is OFF;
+- a config that has no such key (an install from before the switch existed): that switch takes `OWN_MAC_DEFAULT`;
 - the value is exactly `true` or `false`: that is the answer;
 - anything else (a string, a number, null, a broken config text): OFF.
 
@@ -23,10 +26,11 @@ import json
 import os
 import tempfile
 import threading
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, fields
 from pathlib import Path
 
+from .prefs import Prefs
 from .shell_limits import ShellLimits, limits_for
 
 OWN_MAC_DEFAULT = True  # THE one constant: what a missing switch means (D2). A public release sets it to False.
@@ -35,6 +39,7 @@ MIRROR_DIR = "local-access"
 STATE_FILE = "state.json"
 DESKTOP_PORTS_FILE = "desktop-ports.json"  # written by the desktop app: its proxy listener and, while a sign-in waits, the Google OAuth listener
 PHOENIX_PORT = 6026  # the trace viewer the desktop app starts
+SEARXNG_PORT = 8888  # the local search engine Margin can start (Systems > Search)
 
 
 @dataclass(frozen=True)
@@ -76,8 +81,12 @@ def _config(stored: Mapping[str, str]) -> Mapping[str, object] | None:
     return value if isinstance(value, dict) else None
 
 
-def own_mac_from(stored: Mapping[str, str]) -> OwnMac:
-    """The switches from the settings file's contents (`Prefs.all()`)."""
+def own_mac_from(stored: Mapping[str, str], *, fresh: bool = False) -> OwnMac:
+    """The switches from the settings file's contents (`Prefs.all()`). `fresh`: the store has no settings file at all (Prefs.status() == "fresh"): the default for every switch."""
+    if fresh:
+        return OwnMac(*([OWN_MAC_DEFAULT] * len(KEYS)))
+    if CONFIG_KEY not in stored:
+        return OFF  # a settings file with no config in it says nothing: closed
     config = _config(stored)
     if config is None:
         return OFF  # a config that cannot be read says nothing: closed
@@ -89,6 +98,14 @@ def own_mac_from(stored: Mapping[str, str]) -> OwnMac:
         value = config[key]
         flags.append(value if isinstance(value, bool) else False)  # present but not a boolean: off
     return OwnMac(*flags)
+
+
+def own_mac_for(prefs: Prefs) -> OwnMac:
+    """The switches for a settings store: closed unless it is fresh or says otherwise (see the top of this file)."""
+    status = prefs.status()
+    if status == "corrupt":
+        return OFF
+    return own_mac_from(prefs.all(), fresh=status == "fresh")
 
 
 def _port_list(raw: object) -> list[int]:
@@ -108,26 +125,33 @@ def desktop_ports(folder: Path) -> list[int]:
 class LocalAccess:
     """Reads the switches and names Margin's own ports. One per store; `prefs` is None only in tests (then every switch is off)."""
 
-    def __init__(self, read_prefs: Callable[[], Mapping[str, str]] | None, root: Path | None, static_ports: Iterable[int] = ()) -> None:
-        self._read = read_prefs
+    def __init__(self, prefs: Prefs | None, root: Path | None, static_ports: Iterable[int] = ()) -> None:
+        self._prefs = prefs
         self.folder = root / MIRROR_DIR if root is not None else None
-        self._static = frozenset(p for p in (*static_ports, PHOENIX_PORT) if 0 < p < 65536)
+        self._static = frozenset(p for p in (*static_ports, PHOENIX_PORT, SEARXNG_PORT) if 0 < p < 65536)
         self._lock = threading.Lock()
         self._written: str | None = None
+        self._dynamic: set[int] = set()  # ports of Margin's own helpers that start later (the summary model's random one)
 
     def own_mac(self) -> OwnMac:
-        return own_mac_from(self._read()) if self._read is not None else OFF
+        return own_mac_for(self._prefs) if self._prefs is not None else OFF
 
     def ports(self) -> tuple[int, ...]:
         """Margin's own TCP ports: the app's, the model's, the trace viewer's and the desktop app's live ones. Refused on every local address, whatever a switch says."""
         live = desktop_ports(self.folder) if self.folder is not None else []
-        return tuple(sorted(self._static | set(live)))
+        return tuple(sorted(self._static | self._dynamic | set(live)))
+
+    def add_port(self, port: int) -> None:
+        """One more of Margin's own ports (a helper picked a free one). Written to the mirror at once, so the proxies and the browsers refuse it too."""
+        if 0 < port < 65536:
+            self._dynamic.add(port)
+            self.write_mirror()
 
     def write_mirror(self) -> None:
         """Write state.json when it differs from the last write. Never raises: a mirror that cannot be written leaves the readers on their last copy or, with none, closed."""
         if self.folder is None:
             return
-        text = json.dumps({"switches": self.own_mac().as_json(), "ports": sorted(self._static)}, sort_keys=True)  # the desktop's live ports are in its own file (desktop-ports.json)
+        text = json.dumps({"switches": self.own_mac().as_json(), "ports": sorted(self._static | self._dynamic)}, sort_keys=True)  # the desktop's live ports are in its own file (desktop-ports.json)
         with self._lock:
             if text == self._written:
                 return

@@ -222,7 +222,7 @@ def make_server(
     started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     workspace = WorkspaceFile(workspace_file) if workspace_file else None
     guard_home = home or Path.home()
-    access = local_access or LocalAccess(prefs.all if prefs is not None else None, data_root, (8123, 8124, port))  # "This is my own Mac" switches and Margin's own ports (local_access.py)
+    access = local_access or LocalAccess(prefs, data_root, (8123, 8124, port))  # "This is my own Mac" switches and Margin's own ports (local_access.py)
     access.write_mirror()
     folder_access = FolderAccess(prefs, data_root, guard_home) if prefs is not None and data_root is not None else None
     lane = small_lane or SmallLane()  # the small model does one job at a time (small_lane.py); main() shares its lane with the scheduled consolidation
@@ -1740,6 +1740,9 @@ def main() -> None:
     instance = Instance(Path(args.db).parent, build, boot_time=boot_time())
     started = instance.record_start()
     print(f"chatstore: start recorded ({started['reason']})", file=sys.stderr)
+    prefs_book = Prefs(Path(args.prefs_file))
+    own_ports = frozenset({8123, 8124, args.port, urlparse(args.agent_url).port or 0})  # an outside tool server can never be pointed at Margin itself
+    access = LocalAccess(prefs_book, Path(args.db).parent, (*own_ports, urlparse(args.traces_url).port or 0))  # "This is my own Mac": the switches and Margin's own ports, the summary model's random one included (local_access.py)
     on_demand = (
         OnDemandServer(
             args.llama_server,
@@ -1747,6 +1750,7 @@ def main() -> None:
             args.summary_idle,
             log_path=Path(args.log_dir) / "summary-model.log",
             pid_path=Path(args.db).parent / "summary-model.pid",
+            on_port=lambda port: access.add_port(port),
         )
         if args.summary_model
         else None
@@ -1788,12 +1792,10 @@ def main() -> None:
     lane = SmallLane()  # shared by the page's summaries and the scheduled consolidation: the small model does one job at a time (small_lane.py)
     providers = Providers(Path(args.summarizer_file), dirs.claude_run(), local_available=bool(args.summary_model or args.summary_url))  # the summary-writer choice: read by the tree, the pins and the consolidation
     bridge = SignedInBrowser()
-    prefs_book = Prefs(Path(args.prefs_file))
     google = GoogleAccounts()  # tokens in the macOS Keychain (memory only where there is no `security`)
     permissions = ConnectorPermissions(Path(args.prefs_file).parent / "connector-permissions.json")
     changes = ChangeBook({"google": google.sheets_write}, lambda connector, tool: permissions.setting(connector, tool, "no"))  # prepared changes wait here for the desktop app's signed approval (changes.py)
     google.sheets_write.book = changes
-    own_ports = frozenset({8123, 8124, args.port, urlparse(args.agent_url).port or 0})  # an outside tool server can never be pointed at Margin itself
     if not args.no_schedule:
         from .agent_run import AgentRunner
         from .schedule import JobBook
@@ -1873,7 +1875,7 @@ def main() -> None:
         permissions=permissions,
         small_lane=lane,
         changes=changes,
-        local_access=LocalAccess(prefs_book.all, Path(args.db).parent, (*own_ports, urlparse(args.traces_url).port or 0)),
+        local_access=access,
     )
     if started["reason"] == "restarted-after-crash" and scheduler is not None and scheduler.updates is not None and server_watcher.status().installed:
         scheduler.updates.add("watcher", "Background watcher", "The store restarted itself",

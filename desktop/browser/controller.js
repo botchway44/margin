@@ -504,10 +504,11 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		if (!hidden && onScreen) ensureWindow(); // a job's tab needs no window: it must not pop one up
 		if (!hidden && onScreen && !quiet) onWantPanel(); // and the person's page belongs in the side panel: open it there
 		const id = again ?? nextId++;
-		const view = new WebContentsView({ webPreferences: { session: ses(), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: !hidden } });
+		const view = new WebContentsView({ webPreferences: { session: ses(), contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true, preload: path.join(__dirname, 'no-webrtc-preload.js'), sandbox: true, backgroundThrottling: !hidden } }); // (the preload only removes WebRTC, in every frame)
 		const wc = view.webContents;
 
 		wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp'); // WebRTC's UDP skips the proxy: with local addresses allowed it would be a way round every rule above
+		wc.on('did-stop-loading', () => access.settled(id)); // however a navigation ended (loaded, failed, a 204, a download), the local redirects it was allowed are over
 		ask.track(wc); // counts navigations, so a frozen picture is never paired with the words of another page (ask.js)
 		// a link that wants a new window becomes a new tab here
 		// (never while the person has the browser, at most one a second, and it opens behind the tab you are looking at)

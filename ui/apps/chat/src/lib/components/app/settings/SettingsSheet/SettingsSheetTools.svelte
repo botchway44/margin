@@ -23,7 +23,13 @@
 		TOOL_SHOWN_ARG_PICK
 	} from '#lib/constants/index.ts';
 	import { useToolSettings } from '#lib/hooks/use-tool-settings.svelte.ts';
-	import { conversationsStore, mcpStore, permissionsStore, settingsStore, toolsStore } from '#lib/stores/index.ts';
+	import {
+		conversationsStore,
+		mcpStore,
+		permissionsStore,
+		settingsStore,
+		toolsStore
+	} from '#lib/stores/index.ts';
 	import type { ToolEntry, ToolGroup } from '#lib/types/index.ts';
 	import { getToolArgNames, getToolDisplay } from '#lib/utils/index.ts';
 
@@ -109,7 +115,10 @@
 	{/if}
 
 	<!-- "This is my own Mac" (C-422): the phone's rows for the switches the desktop draws in SettingsChatOwnMac.svelte -->
-	<InsetList caption="{OWN_MAC_TEXT.WARNING} {OWN_MAC_TEXT.FILES}" title={OWN_MAC_TEXT.TITLE}>
+	<InsetList
+		caption="{OWN_MAC_TEXT.WARNING} {OWN_MAC_TEXT.FILES} {OWN_MAC_TEXT.RESTART}"
+		title={OWN_MAC_TEXT.TITLE}
+	>
 		{#each OWN_MAC_SWITCHES as entry (entry.key)}
 			<InsetListRow as="label">
 				<span class="min-w-0 flex-1">

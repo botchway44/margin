@@ -11,7 +11,9 @@ proxy that may also reach local things, so it gets a second container beside the
 - It reads the switch live from the mirror FOLDER (never one file: an atomic rename swaps the inode under a single-file mount), mounted read-only.
 - Only a client that sends the SECRET (the Basic-auth password) may reach local addresses. The browser's chat contexts send it; its scheduled jobs' contexts and the
   sandbox machine (which is on the same internal network and can see this proxy) send none, so they get the strict, public-only behaviour (D7).
-- The secret lives in files only the store reads (0600, in the sandbox home): `--env-file`, never `-e VALUE`, so it is not in a process list. A container carries a
+- The secret lives in files only the store reads (0600, in the sandbox home) and is given to the containers with `--env-file`, never `-e VALUE`, so it is not in a process list. It IS in the two
+  containers' environment (`docker inspect` shows it to anyone who can run docker: the sockets switch, documented in SECURITY.md); a test checks it is nowhere else (not a command line, label or mount).
+- The secret never reaches a public page: the browser's MAIN context sends none. Only a tab the model opened on a local address has a context of its own that sends it (headless_daemon.py). A container carries a
   label with a hash of its own settings; a store that finds an older container recreates it (the browser's tabs do not survive that, once).
 """
 

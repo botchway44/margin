@@ -12,11 +12,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { hostAllowed, ipv6Bytes, urlAllowed } = require('./public-address');
 
-const FIXED_PORTS = [8123, 8124, 6026]; // the app, the store, the trace viewer: the store's mirror lists them too; these hold when no mirror can be read
+const FIXED_PORTS = [8123, 8124, 6026, 8888]; // the app, the store, the trace viewer, SearXNG: the store's mirror lists them too (and the summary model's random one); these hold when no mirror can be read
 const GRANT_MS = 30_000;
 const TEXT = {
 	badUrl: (url) => `blocked: ${url} is not a web address (only http and https open here)`,
 	never: (url) => `blocked: ${url} is an address that never opens here (cloud metadata, link-local, shared network ranges, reserved), whatever the settings say.`,
+	job: (url) => `blocked: ${url} is a local address, and scheduled runs never open local addresses.`,
 	off: (url) => `blocked: ${url} is a local address, and local addresses are off. The person can turn them on in Settings > Tools > This is my own Mac.`,
 	own: (url) => `blocked: ${url} is one of Margin's own ports: it never opens, whatever the settings say.`,
 	rebind: (url) => `blocked: ${url} is a name that points at a local address: use localhost, an IP address or a .local name.`,
@@ -107,8 +108,8 @@ const validPorts = (list) => (Array.isArray(list) ? list.filter((p) => Number.is
 function createLocalAccess({ dataDir = null, tabs, resolveName = (host) => dns.lookup(host, { all: true }).then((all) => all.map((r) => r.address)) }) {
 	const state = dataDir ? liveJson(path.join(dataDir, 'local-access', 'state.json')) : () => null;
 	const desktop = dataDir ? liveJson(path.join(dataDir, 'local-access', 'desktop-ports.json')) : () => null;
-	const per = new Map(); // tab id -> { localNav, grant: { url, until } }
-	const of = (id) => per.get(id) ?? per.set(id, { grant: null, localNav: false }).get(id);
+	const per = new Map(); // tab id -> { chain (until when a navigation that was asked for may chain local redirects), grant: { url, until } }
+	const of = (id) => per.get(id) ?? per.set(id, { chain: 0, grant: null }).get(id);
 	const switchOn = () => state()?.switches?.browser_local === true;
 	const ownPorts = () => new Set([...FIXED_PORTS, ...validPorts(state()?.ports), ...validPorts(Object.values(desktop() ?? {}))]);
 	const portOf = (u) => Number(u.port) || (u.protocol === 'https:' ? 443 : 80);
@@ -117,7 +118,8 @@ function createLocalAccess({ dataDir = null, tabs, resolveName = (host) => dns.l
 
 	/** A local host's verdict for a person or the model opening it (or a page already on a local address): null to allow, else the refusal text. */
 	async function localRefusal(url, u, cls, hidden) {
-		if (hidden || !switchOn()) return TEXT.off(url);
+		if (hidden) return TEXT.job(url);
+		if (!switchOn()) return TEXT.off(url);
 		if (ownPorts().has(portOf(u))) return TEXT.own(url);
 		if (cls === 'local-name') {
 			try {
@@ -169,7 +171,7 @@ function createLocalAccess({ dataDir = null, tabs, resolveName = (host) => dns.l
 		const refused = await localRefusal(url, u, cls, hidden);
 
 		if (refused) return { ok: false, text: refused };
-		if (kind === 'page' && !(tab !== null && of(tab).localNav)) return { ok: false, text: TEXT.page(url) };
+		if (kind === 'page' && !(tab !== null && isLocalUrl(committed(tab)))) return { ok: false, text: TEXT.page(url) };
 		if (tab !== null) grant(tab, url);
 
 		return { ok: true, text: '' };
@@ -187,6 +189,38 @@ function createLocalAccess({ dataDir = null, tabs, resolveName = (host) => dns.l
 		}
 	}
 
+	/** The URL a tab's page is showing now (committed), never what it is about to show. */
+	function committed(tab) {
+		try {
+			return tabs.get(tab)?.view.webContents.getURL() ?? '';
+		} catch {
+			return '';
+		}
+	}
+
+	/** Is `url` an http(s) address written as local? */
+	function isLocalUrl(url) {
+		try {
+			const u = new URL(url);
+
+			return (u.protocol === 'http:' || u.protocol === 'https:') && ['local', 'local-name'].includes(classifyHost(u.hostname));
+		} catch {
+			return false;
+		}
+	}
+
+	/** The page the request belongs to (its TOP frame) and the frame that made it, by their own current addresses. A frame we cannot read is not local. */
+	function whereFrom(details, tab) {
+		try {
+			const frame = details.frame;
+			const requester = details.resourceType === 'subFrame' ? (frame?.parent ?? frame) : frame;
+
+			return { frameUrl: requester?.url ?? '', topUrl: frame?.top?.url ?? committed(tab) };
+		} catch {
+			return { frameUrl: '', topUrl: committed(tab) };
+		}
+	}
+
 	/** The `onBeforeRequest` verdict for one request of any page (subresources, redirects and a service worker's included): true to let it go. */
 	async function request(details) {
 		let u;
@@ -196,32 +230,45 @@ function createLocalAccess({ dataDir = null, tabs, resolveName = (host) => dns.l
 		} catch {
 			return false;
 		}
-		if (u.protocol !== 'http:' && u.protocol !== 'https:') return urlAllowed(details.url); // as before: only about:blank passes; ws:, data:, file: and the rest do not
+		const socket = u.protocol === 'ws:' || u.protocol === 'wss:';
+
+		if (u.protocol !== 'http:' && u.protocol !== 'https:' && !socket) return urlAllowed(details.url); // as before: only about:blank passes; data:, file: and the rest do not
 		const cls = classifyHost(u.hostname);
 		const tab = tabOfWebContents(details.webContentsId);
 		const top = details.resourceType === 'mainFrame';
 
 		if (cls === 'public') {
+			if (socket) return false; // as before: no WebSocket reaches the public internet from here
 			const ok = await urlAllowed(details.url);
 
-			if (ok && top && tab !== null) of(tab).localNav = false; // the tab left the local address: a public page reaches nothing local
+			if (ok && top && tab !== null) of(tab).chain = 0; // a public page: whatever local navigation was in flight is over
 			return ok;
 		}
 		if (cls === 'never' || tab === null) return false; // (a request with no tab, a service worker's, never reaches local)
 		if (await localRefusal(details.url, u, cls, Boolean(tabs.get(tab)?.hidden))) return false;
 		const mine = of(tab);
 
-		if (top && mine.grant && mine.grant.url === bare(u) && mine.grant.until > Date.now()) {
-			mine.grant = null;
-			mine.localNav = true;
+		if (top && !socket) {
+			if (mine.grant && mine.grant.url === bare(u) && mine.grant.until > Date.now()) {
+				mine.grant = null;
+				mine.chain = Date.now() + GRANT_MS; // this navigation, and the redirects it makes, may stay local until it settles
+				return true;
+			}
 
-			return true;
+			return mine.chain > Date.now() || isLocalUrl(committed(tab)); // a link or redirect from a local page; or the redirects of the navigation that was asked for
 		}
+		// a subresource, a frame or a WebSocket: from the page that is THERE now (not one that is about to be), and only if the frame that makes it is local too
+		const here = whereFrom(details, tab);
 
-		return mine.localNav; // inside a page opened on a local address: links, redirects and subresources to local addresses; nowhere else
+		return isLocalUrl(here.topUrl) && isLocalUrl(here.frameUrl);
 	}
 
-	return { check, classifyHost, forget: (tab) => per.delete(tab), grant, request };
+	/** A navigation of this tab ended, however it ended (loaded, failed, aborted, a 204, a download): what it was allowed to chain is over. */
+	function settled(tab) {
+		of(tab).chain = 0;
+	}
+
+	return { check, classifyHost, forget: (tab) => per.delete(tab), grant, request, settled };
 }
 
 /** The old boolean check, for a test that gives the controller its own `network.allow`: everything else about local addresses is then the test's business. */
@@ -231,7 +278,8 @@ function fromAllow(allow) {
 		classifyHost,
 		forget: () => {},
 		grant: () => {},
-		request: async (details) => Boolean(await allow(details.url))
+		request: async (details) => Boolean(await allow(details.url)),
+		settled: () => {}
 	};
 }
 

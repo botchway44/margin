@@ -18,7 +18,7 @@ import subprocess
 import threading
 import time
 import urllib.request
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
 from .summarize import SummaryUnavailable
@@ -100,11 +100,13 @@ class OnDemandServer:
         # The small model's window. providers.py limits one summary request to 24,000 tokens, about 75% of it:
         # change both together.
         extra_args: tuple[str, ...] | None = None,
+        on_port: Callable[[int], None] | None = None,  # told the port the model is about to listen on (Margin's own: refused to the shell and the browsers, local_access.py)
     ) -> None:
         self.binary, self.model = binary, model
         self.idle_seconds, self.start_timeout = idle_seconds, start_timeout
         self.log_path = log_path
         self.pid_path = pid_path
+        self.on_port = on_port
         if pid_path is not None:
             sweep_orphan(pid_path, binary)  # a model left behind by a store that was killed
         self.extra_args = summary_server_args() if extra_args is None else extra_args
@@ -123,6 +125,8 @@ class OnDemandServer:
         if not Path(self.model).exists():
             raise SummaryUnavailable(f"summary model not found: {self.model}")
         self._port = free_port()
+        if self.on_port is not None:
+            self.on_port(self._port)
         log = open(self.log_path, "ab") if self.log_path else subprocess.DEVNULL
         try:
             self._process = subprocess.Popen(

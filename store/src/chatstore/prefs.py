@@ -56,6 +56,17 @@ class Prefs:
             os.fsync(f.fileno())
         os.replace(tmp, self.path)
 
+    def status(self) -> str:
+        """`fresh`: there is no settings file and none was ever set aside (a store that never ran). `corrupt`: the file cannot be read now, or a broken one was set aside before and nothing was saved since.
+        `ok`: a file that reads. "This is my own Mac" (local_access.py) takes its default ONLY for `fresh`: a store that lost its settings must not come back with every switch on."""
+        try:
+            json.loads(self.path.read_text())
+        except FileNotFoundError:
+            return "corrupt" if any(self.path.parent.glob(f"{self.path.stem}.corrupt-*.json")) else "fresh"
+        except (OSError, ValueError):
+            return "corrupt"
+        return "ok"
+
     def _copy_old_keys(self, data: dict[str, str]) -> bool:
         """Once: every LlamaUi.x with no Margin.x gets a Margin.x copy. The old key stays, so no setting is ever lost."""
         if MOVED_MARK in data or not any(key.startswith(OLD_PREFIX) for key in data):

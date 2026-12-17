@@ -2,21 +2,30 @@
 // With "Let the shell start apps" on (Settings > Tools > This is my own Mac, board C-422), a command can run `open -n -a Margin --args ~/`:
 // macOS starts the packaged app OUTSIDE the shell's sandbox and it hands its arguments to the running window (`second-instance`), or opens
 // as the first window with them. The sandbox cannot refuse that launch (`lsopen` takes no filter that works), so the app asks first.
-// A packaged app only: a dev run (`electron . ~/project`) is the person's own terminal and is never asked.
+// It asks in a dev run too (`electron . ~/project`): the question is cheap, and who started the program is not something a launch can prove.
 
 /**
  * @param {string} folder the folder the launch named
- * @param {{ packaged: boolean, ask: (folder: string) => Promise<boolean> }} options
+ * @param {{ trusted?: boolean, ask: (folder: string) => Promise<boolean> }} options
  * @returns {Promise<boolean>} true when the folder may become the project
  */
-async function argvFolderAllowed(folder, { packaged, ask }) {
-	if (!packaged) return true;
+async function argvFolderAllowed(folder, { trusted = false, ask }) {
+	if (trusted) return true;
 
 	try {
 		return (await ask(folder)) === true;
 	} catch {
 		return false; // a question that cannot be asked is a no
 	}
+}
+
+/**
+ * Only an end-to-end test run skips the question (a spec that opens the app with a folder), and never a packaged app: the shell can start a packaged Margin
+ * with an environment of its own (`open --env`), so a switch in the environment must not be able to say yes for it.
+ * @param {{ packaged: boolean, env: Record<string, string | undefined> }} where
+ */
+function trustedByTest({ packaged, env }) {
+	return !packaged && env.MARGIN_TEST_ARGV_FOLDER_OK === '1';
 }
 
 /**
@@ -35,4 +44,4 @@ function argvFolderQuestion(folder) {
 	};
 }
 
-module.exports = { argvFolderAllowed, argvFolderQuestion };
+module.exports = { argvFolderAllowed, argvFolderQuestion, trustedByTest };

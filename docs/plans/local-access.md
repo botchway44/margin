@@ -50,7 +50,7 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`.
 
 **Hidden browser:** a container on the sandbox's `--internal` network (`STORE/sandbox.py:123`), sharing **one** proxy container with the sandbox machine (`sandbox.py:125-132,146`, `STORE/browser.py:38`, `browser/headless_daemon.py:25,99`). `sandbox.py:9` and `docs/UI-CHANGES.md:302` record why it is internal: a normal network reached the chat store at `0.250.250.254:8124`. Scheduled jobs use the same daemon, in private contexts (`STORE/connectors/web.py:55,83`).
 
-**Settings:** `~/.margin/prefs.json` (`STORE/prefs.py:1`). UI fields are keys inside `Margin.config` (`UI/constants/storage.constants.ts:22`), and writes need the page token (`STORE/server.py:1104`).
+**Settings:** `~/.margin/prefs.json` (`STORE/prefs.py:1`). UI fields are keys inside `Margin.config` (`UI/constants/storage.constants.ts:22`), and `POST /api/prefs` has NO page-token check today (verified in review; `server.py:1104` is `_search_config_post`, which does have one). Prefs writes need the token: a follow-up.
 
 **The precedent for carve-outs:** `STORE/server.py:1787` `own_ports = {8123, 8124, args.port, agent port}`, "an outside tool server can never be pointed at Margin itself".
 

@@ -26,18 +26,19 @@ function world({ on = true, ports = [8123, 8124, 6026], names = {} } = {}) {
 		fs.writeFileSync(file, JSON.stringify(value));
 		fs.utimesSync(file, 1, tick++); // a rewrite within one clock tick must still be seen
 	};
-	const tabs = new Map([
-		[1, { hidden: false, view: { webContents: { id: 101 } } }],
-		[2, { hidden: true, view: { webContents: { id: 102 } } }]
-	]);
+	const urls = { 1: 'about:blank', 2: 'about:blank' }; // what each tab's page is showing NOW (committed)
+	const tab = (n, wc, hidden) => ({ hidden, view: { webContents: { getURL: () => urls[n], id: wc } } });
+	const tabs = new Map([[1, tab(1, 101, false)], [2, tab(2, 102, true)]]);
 	const access = createLocalAccess({ dataDir: dir, tabs, resolveName: async (host) => names[host] ?? [] });
 
 	write('state.json', { switches: { browser_local: on }, ports });
 
-	return { access, dir, flip: (value) => write('state.json', { switches: { browser_local: value }, ports }), write };
+	return { access, dir, flip: (value) => write('state.json', { switches: { browser_local: value }, ports }), show: (n, url) => (urls[n] = url), write };
 }
 
-const req = (url, wc, type = 'xhr') => ({ resourceType: type, url, webContentsId: wc });
+const req = (url, wc, type = 'xhr', frame = undefined) => ({ frame, resourceType: type, url, webContentsId: wc });
+/** The frames of a request: the page's top address, and the frame that makes it (the top itself unless `frameUrl` says another). */
+const from = (top, frameUrl = top) => ({ parent: { url: top }, top: { url: top }, url: frameUrl });
 
 test('with the switch off nothing local opens for anyone, and the refusal names the setting', async () => {
 	const { access } = world({ on: false });
@@ -62,7 +63,7 @@ test("Margin's own ports and the never ranges are refused with the switch on, on
 
 	write('desktop-ports.json', { oauth: 51222, proxy: 51111 });
 	for (const host of ['localhost', '127.0.0.1', '127.1', '[::1]', '192.168.1.20', '10.0.0.5', '[::ffff:127.0.0.1]']) {
-		for (const port of [8123, 8124, 6026, 51111, 51222]) {
+		for (const port of [8123, 8124, 6026, 8888, 51111, 51222]) {
 			const verdict = await access.check(`http://${host}:${port}/`, { kind: 'model' });
 
 			assert.equal(verdict.ok, false, `${host}:${port}`);
@@ -72,6 +73,13 @@ test("Margin's own ports and the never ranges are refused with the switch on, on
 	for (const url of ['http://0.0.0.0:3000/', 'http://169.254.169.254/', 'http://[fd00:ec2::254]/', 'http://100.108.1.1/', 'http://0.250.250.254/', 'http://224.0.0.1/']) {
 		assert.equal((await access.check(url, { kind: 'model' })).text, TEXT.never(url), url);
 	}
+});
+
+test('the fixed ports hold when the store lists none (B5: emptying FIXED_PORTS must go red)', async () => {
+	const { access } = world({ ports: [] });
+
+	for (const port of [8123, 8124, 6026, 8888]) assert.equal((await access.check(`http://localhost:${port}/`, { kind: 'model' })).text, TEXT.own(`http://localhost:${port}/`), String(port));
+	assert.equal((await access.check('http://localhost:8889/', { kind: 'model' })).ok, true, 'the next port opens');
 });
 
 test('schemes other than http and https never open', async () => {
@@ -84,72 +92,123 @@ test('schemes other than http and https never open', async () => {
 });
 
 test('a public page never reaches local, by anything it loads or any redirect (D5)', async () => {
-	const { access } = world();
+	const { access, show } = world();
 
-	assert.equal(await access.request(req('http://8.8.8.8/', 101, 'mainFrame')), true); // the tab is on a public page
-	for (const type of ['xhr', 'image', 'script', 'subFrame', 'webSocket', 'other']) assert.equal(await access.request(req('http://localhost:3000/x', 101, type)), false, type);
+	show(1, 'http://8.8.8.8/');
+	assert.equal(await access.request(req('http://8.8.8.8/', 101, 'mainFrame')), true);
+	for (const type of ['xhr', 'image', 'script', 'subFrame', 'webSocket', 'other']) assert.equal(await access.request(req('http://localhost:3000/x', 101, type, from('http://8.8.8.8/'))), false, type);
 	assert.equal(await access.request(req('http://localhost:3000/', 101, 'mainFrame')), false, 'a page-started navigation or redirect to local');
 	assert.equal(await access.request(req('http://localhost:3000/x', undefined, 'xhr')), false, 'a request with no tab (a service worker)');
 	assert.equal(await access.request(req('http://localhost:3000/x', 999, 'xhr')), false, 'a tab this controller does not know');
 });
 
 test('an address the model opens is let through once, and its page may reach local addresses', async () => {
-	const { access } = world();
+	const { access, show } = world();
 
 	assert.equal((await access.check('http://localhost:3000/', { kind: 'model', tab: 1 })).ok, true);
 	assert.equal(await access.request(req('http://localhost:3000/other', 101, 'mainFrame')), false, 'only exactly the address that was approved');
 	assert.equal(await access.request(req('http://localhost:3000/', 101, 'mainFrame')), true);
-	assert.equal(await access.request(req('http://localhost:3000/', 101, 'mainFrame')), true, 'a reload or redirect inside the local page');
-	assert.equal(await access.request(req('http://localhost:8000/api', 101, 'xhr')), true, 'the dev app calls its own API');
-	assert.equal(await access.request(req('http://10.0.0.5:9000/x', 101, 'image')), true);
-	assert.equal(await access.request(req('http://localhost:8124/api/chats', 101, 'xhr')), false, "even a local page never reaches Margin's own port");
-	assert.equal(await access.request(req('http://169.254.169.254/latest', 101, 'xhr')), false);
-	assert.equal(await access.request(req('http://8.8.8.8/', 101, 'xhr')), true, 'public subresources are fine as before');
-	assert.equal(await access.request(req('http://localhost:3000/x', 102, 'xhr')), false, "another tab's page is not this one");
+	assert.equal(await access.request(req('http://localhost:3000/login', 101, 'mainFrame')), true, 'a redirect of that navigation');
+	show(1, 'http://localhost:3000/login'); // it loaded: the tab shows the local page
+	access.settled(1);
+	const mine = from('http://localhost:3000/login');
+
+	assert.equal(await access.request(req('http://localhost:3000/', 101, 'mainFrame')), true, 'a reload or a link inside the local page');
+	assert.equal(await access.request(req('http://localhost:8000/api', 101, 'xhr', mine)), true, 'the dev app calls its own API');
+	assert.equal(await access.request(req('http://10.0.0.5:9000/x', 101, 'image', mine)), true);
+	assert.equal(await access.request(req('http://localhost:8124/api/chats', 101, 'xhr', mine)), false, "even a local page never reaches Margin's own port");
+	assert.equal(await access.request(req('http://169.254.169.254/latest', 101, 'xhr', mine)), false);
+	assert.equal(await access.request(req('http://8.8.8.8/', 101, 'xhr', mine)), true, 'public subresources are fine as before');
+	assert.equal(await access.request(req('http://localhost:3000/x', 102, 'xhr', mine)), false, "another tab's page is not this one");
 });
 
-test('leaving the local page for a public one ends it: the public page reaches nothing local', async () => {
-	const { access } = world();
+test('B1: a local open that never loads leaves the public page where it was, with no local reach', async () => {
+	const { access, show } = world();
 
-	await access.check('http://localhost:3000/', { kind: 'model', tab: 1 });
-	await access.request(req('http://localhost:3000/', 101, 'mainFrame'));
-	assert.equal(await access.request(req('http://8.8.8.8/', 101, 'mainFrame')), true);
-	assert.equal(await access.request(req('http://localhost:3000/x', 101, 'xhr')), false);
-	assert.equal(await access.request(req('http://localhost:3000/', 101, 'mainFrame')), false, 'a redirect back to local from the public page');
+	show(1, 'http://8.8.8.8/'); // the tab shows a public page
+	assert.equal((await access.check('http://localhost:3000/x', { kind: 'model', tab: 1 })).ok, true); // the model's goto: the request goes out ...
+	assert.equal(await access.request(req('http://localhost:3000/x', 101, 'mainFrame')), true);
+	// ... and it answers 204, fails or becomes a download: nothing commits, the tab still shows the public page
+	for (const url of ['http://localhost:5000/admin', 'http://127.0.0.1:5000/admin']) assert.equal(await access.request(req(url, 101, 'xhr', from('http://8.8.8.8/'))), false, url);
+	access.settled(1);
+	assert.equal(await access.request(req('http://localhost:3000/y', 101, 'mainFrame')), false, 'the chain ended with the navigation');
+});
+
+test('B2: a public frame inside a local page gets no local reach, and a local frame does', async () => {
+	const { access, show } = world();
+
+	show(1, 'http://localhost:3000/');
+	assert.equal(await access.request(req('http://localhost:8000/x', 101, 'xhr', from('http://localhost:3000/', 'http://8.8.8.8/'))), false, 'a request made by a public iframe');
+	assert.equal(await access.request(req('http://localhost:8000/x', 101, 'xhr', from('http://localhost:3000/', 'http://localhost:3000/'))), true);
+	assert.equal(await access.request(req('http://localhost:8000/x', 101, 'xhr', from('http://localhost:3000/', ''))), false, 'a frame whose address cannot be read is not local');
+	assert.equal(await access.request(req('http://localhost:8000/x', 101, 'xhr')), false, 'no frame at all (a worker)');
+});
+
+test('B7: WebSockets to local addresses open only from a local page, never to Margin, never from a public one', async () => {
+	const { access, show } = world();
+
+	show(1, 'http://localhost:3000/');
+	assert.equal(await access.request(req('ws://localhost:3000/hmr', 101, 'webSocket', from('http://localhost:3000/'))), true, 'hot reload from a local page');
+	assert.equal(await access.request(req('ws://127.0.0.1:8124/', 101, 'webSocket', from('http://localhost:3000/'))), false, "Margin's port");
+	assert.equal(await access.request(req('wss://example.com/s', 101, 'webSocket', from('http://localhost:3000/'))), false, 'a public WebSocket stays refused');
+	show(1, 'http://8.8.8.8/');
+	assert.equal(await access.request(req('ws://localhost:3000/hmr', 101, 'webSocket', from('http://8.8.8.8/'))), false, 'from a public page');
+	show(2, 'http://localhost:3000/');
+	assert.equal(await access.request(req('ws://localhost:3000/hmr', 102, 'webSocket', from('http://localhost:3000/'))), false, "a job's tab");
+});
+
+test('B5: the grant for an open expires after 30 seconds', async () => {
+	const { access } = world();
+	const real = Date.now;
+
+	try {
+		await access.check('http://localhost:3000/', { kind: 'model', tab: 1 });
+		Date.now = () => real() + 31_000;
+		assert.equal(await access.request(req('http://localhost:3000/', 101, 'mainFrame')), false);
+		Date.now = real;
+		await access.check('http://localhost:3000/', { kind: 'model', tab: 1 });
+		Date.now = () => real() + 29_000;
+		assert.equal(await access.request(req('http://localhost:3000/', 101, 'mainFrame')), true, 'inside the window it is let through');
+	} finally {
+		Date.now = real;
+	}
 });
 
 test('a link or pop-up from a page is a page request: local only from a local page', async () => {
-	const { access } = world();
+	const { access, show } = world();
 
 	assert.equal((await access.check('http://localhost:3000/', { kind: 'page', tab: 1 })).text, TEXT.page('http://localhost:3000/'));
-	await access.check('http://localhost:3000/', { kind: 'model', tab: 1 });
-	await access.request(req('http://localhost:3000/', 101, 'mainFrame'));
+	show(1, 'http://localhost:3000/');
 	assert.equal((await access.check('http://localhost:3001/', { kind: 'page', tab: 1 })).ok, true);
 });
 
-test('a scheduled job acts as if every switch were off, even for an address a person could open', async () => {
-	const { access } = world();
+test('a scheduled job acts as if every switch were off, with a text of its own', async () => {
+	const { access, show } = world();
 
-	assert.equal((await access.check('http://localhost:3000/', { kind: 'job' })).text, TEXT.off('http://localhost:3000/'));
+	assert.equal((await access.check('http://localhost:3000/', { kind: 'job' })).text, TEXT.job('http://localhost:3000/'));
+	assert.match(TEXT.job('x'), /scheduled runs never open local addresses/);
+	assert.doesNotMatch(TEXT.job('x'), /Settings/);
 	assert.equal((await access.check('http://localhost:3000/', { kind: 'model', tab: 2 })).ok, false, 'a hidden tab is a job tab');
 	await access.check('http://localhost:3000/', { kind: 'model', tab: 1 });
+	show(2, 'http://localhost:3000/');
 	assert.equal(await access.request(req('http://localhost:3000/', 102, 'mainFrame')), false);
 });
 
 test('a flip takes effect on the next request with no restart, and a broken file means off', async () => {
-	const { access, dir, flip } = world();
+	const { access, dir, flip, show } = world();
 
-	await access.check('http://localhost:3000/', { kind: 'model', tab: 1 });
-	await access.request(req('http://localhost:3000/', 101, 'mainFrame'));
-	assert.equal(await access.request(req('http://localhost:3000/x', 101, 'xhr')), true);
+	show(1, 'http://localhost:3000/');
+	const mine = from('http://localhost:3000/');
+
+	assert.equal(await access.request(req('http://localhost:3000/x', 101, 'xhr', mine)), true);
 	flip(false);
-	assert.equal(await access.request(req('http://localhost:3000/x', 101, 'xhr')), false);
+	assert.equal(await access.request(req('http://localhost:3000/x', 101, 'xhr', mine)), false);
 	flip(true);
-	assert.equal(await access.request(req('http://localhost:3000/x', 101, 'xhr')), true);
+	assert.equal(await access.request(req('http://localhost:3000/x', 101, 'xhr', mine)), true);
 	fs.writeFileSync(path.join(dir, 'local-access', 'state.json'), '{"switches": {"browser_');
 	fs.utimesSync(path.join(dir, 'local-access', 'state.json'), 1, 999);
-	assert.equal(await access.request(req('http://localhost:3000/x', 101, 'xhr')), false);
-	assert.equal(createLocalAccess({ dataDir: null, tabs: new Map() }) && (await createLocalAccess({ dataDir: null, tabs: new Map() }).check('http://localhost/', { kind: 'model' })).ok, false, 'no data folder: off');
+	assert.equal(await access.request(req('http://localhost:3000/x', 101, 'xhr', mine)), false);
+	assert.equal((await createLocalAccess({ dataDir: null, tabs: new Map() }).check('http://localhost/', { kind: 'model' })).ok, false, 'no data folder: off');
 });
 
 test('a .local name must resolve only to local addresses; a public name that resolves local gets the rebinding text', async () => {

@@ -129,6 +129,22 @@ def network_rules(own_mac: OwnMac, margin_ports: Iterable[object]) -> list[str]:
     return out
 
 
+BINDABLE_NEVER = (8123, 8124, 6026, 8888)  # Margin's fixed ports (the store's own list adds the rest): a command must never LISTEN on them
+
+
+def listen_and_signal_rules(margin_ports: Iterable[object]) -> list[str]:
+    """Rules the "This is my own Mac" switches never lift, for the fenced shell only (llama-server binds its own port and runs its own children, so its profile has neither):
+
+    - a command must not LISTEN on one of Margin's ports (the connect rules only refuse going out): if llama-server or the trace viewer is not running, a command that takes
+      the port would be answered as the trusted app;
+    - a command may signal itself and its own process group (its children, `timeout`, `kill %1`) and nothing else: no killing llama-server or the store to free a port.
+      (`(deny signal (target others))` does not refuse anything on macOS 26, tested: the allowlist form below does.) The store ends a command from outside the sandbox, so Stop and time limits work."""
+    ports = list(dict.fromkeys([*BINDABLE_NEVER, *(_port(p) for p in margin_ports)]))
+    out = [f'(deny network-bind (local ip "*:{p}"))' for p in ports]
+    out += ["(deny signal)", "(allow signal (target self))", "(allow signal (target pgrp))"]
+    return out
+
+
 def profile_for(scope: FenceScope, scratch: Path) -> str:
     """The profile for one command: writes only into `scope.writable` and `scratch`, no reads or writes in the data folder (but this chat's own private folders may be read), no local network, no Apple Events, no app launching. Same input, same text."""
     for folder in (*scope.writable, scratch):
@@ -154,4 +170,5 @@ def profile_for(scope: FenceScope, scratch: Path) -> str:
     out += _own_chat_rules(scope)
     out += [f"(deny file-write* {item})" for item in extra]
     out += network_rules(scope.own_mac, scope.margin_ports)
+    out += listen_and_signal_rules(scope.margin_ports)
     return "\n".join(out) + "\n"

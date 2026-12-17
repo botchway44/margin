@@ -5,7 +5,7 @@
 
 A request is {"action": ..., ...}; the answer is {"ok": true, ...} or {"ok": false, "error": "..."}.
 Tabs are numbered 1, 2, 3 ... and live until closed. All traffic goes through the egress proxy
-(PROXY_URL), which refuses private addresses, so this browser cannot reach the Mac or other containers.
+(PROXY_URL), which refuses private addresses unless "Let the browsers open local addresses" is on (local_guard.py; the proxy secret only ever reaches a tab the model opened on a local address), so this browser cannot reach the Mac or other containers otherwise.
 """
 
 from __future__ import annotations
