@@ -28,7 +28,8 @@ class Page:
 
 class Frame:
     def __init__(self, page: Page, top: bool = True, url: str = "") -> None:
-        self.page, self.parent_frame, self.url = page, None if top else object(), url
+        self.page, self.url = page, url
+        self.parent_frame: Frame | None = None if top else Frame(page, True, "http://localhost:3000/")  # (the top frame of a local tab)
 
 
 class Request:
@@ -218,11 +219,25 @@ def test_c_r1_a_popups_first_request_that_has_no_frame_is_aborted_not_left_unans
 def test_c_r2_a_frame_whose_own_address_is_public_gets_no_local_request_but_a_local_frame_does(guard: LocalGuard) -> None:
     page = Page()
     guard.grant(page, "http://localhost:3000/")
-    assert guard.allows(page, "http://localhost:3000/", True, False, True, "")  # the local tab itself
-    assert guard.allows(page, "http://localhost:8000/api", False, False, True, "http://localhost:3000/") is True
-    assert guard.allows(page, "http://localhost:8000/api", False, False, True, "http://11.200.200.10/frame") is False, "an iframe at a public address inside the local page"
-    assert guard.allows(page, "http://localhost:8000/api", False, False, True, "about:srcdoc") is True, "an srcdoc frame is the page's own"
-    assert guard.allows(page, "https://example.com/x", False, False, True, "http://11.200.200.10/frame") is True, "its public requests are untouched"
+    assert guard.allows(page, "http://localhost:3000/", True, False, True, ())  # the local tab itself
+    assert guard.allows(page, "http://localhost:8000/api", False, False, True, ("http://localhost:3000/",)) is True
+    assert guard.allows(page, "http://localhost:8000/api", False, False, True, ("http://11.200.200.10/frame",)) is False, "an iframe at a public address inside the local page"
+    assert guard.allows(page, "http://localhost:8000/api", False, False, True, ("about:srcdoc",)) is True, "an srcdoc frame of the LOCAL page is the page's own"
+    assert guard.allows(page, "http://localhost:8000/api", False, False, True, ("about:blank",)) is True
+    assert guard.allows(page, "http://localhost:8000/api", False, False, True, ("blob:http://localhost:3000/abc",)) is True
+    assert guard.allows(page, "https://example.com/x", False, False, True, ("http://11.200.200.10/frame",)) is True, "its public requests are untouched"
+
+
+def test_c_r2b_a_frame_below_a_public_frame_is_public_whatever_its_own_address_says(guard: LocalGuard) -> None:
+    page = Page()
+    guard.grant(page, "http://localhost:3000/")
+    guard.allows(page, "http://localhost:3000/", True, False, True, ())
+    public = "http://11.200.200.10/inner"
+    for chain in (("about:blank", public), ("about:srcdoc", public), ("", public), ("data:text/html,x", public), ("blob:http://11.200.200.10/abc", public),
+                  ("about:blank", "about:blank", public), ("blob:http://11.200.200.10/abc",), ("about:blank", "about:srcdoc", public)):
+        assert guard.allows(page, "http://127.0.0.1:8000/secret", False, False, True, chain) is False, chain
+    for chain in (("about:blank", "http://localhost:3000/"), ("about:blank", "about:blank"), ("blob:http://localhost:3000/x", "http://localhost:3000/"), ("about:srcdoc", "about:blank", "http://127.0.0.1:3000/")):
+        assert guard.allows(page, "http://127.0.0.1:8000/api", False, False, True, chain) is True, chain
 
 
 def test_install_passes_the_frames_own_address_to_the_verdict(guard: LocalGuard) -> None:

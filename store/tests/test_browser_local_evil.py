@@ -48,6 +48,18 @@ class H(http.server.BaseHTTPRequestHandler):
             "/worker": f"<script>new Worker(URL.createObjectURL(new Blob([\"new WebSocket('ws://127.0.0.1:{p}/ws-worker')\"])));"
                        f"try {{ new SharedWorker(URL.createObjectURL(new Blob([\"new WebSocket('ws://127.0.0.1:{p}/ws-shared')\"]))) }} catch (e) {{}}</script>",
             "/frame": f"<script>fetch('http://localhost:{p}/secret').then((r) => r.text()).then((t) => parent.postMessage('got:' + t, '*')).catch(() => parent.postMessage('blocked', '*'))</script>",
+            "/inner": f"""<body><script>
+const P = {p};
+const say = (kind) => (t) => top.postMessage(kind + ':got:' + t, '*');
+const lost = (kind) => () => top.postMessage(kind + ':blocked', '*');
+const blank = document.createElement('iframe'); document.body.appendChild(blank);
+blank.contentWindow.fetch('http://127.0.0.1:' + P + '/secret-blank').then((r) => r.text()).then(say('blank')).catch(lost('blank'));
+const doc = document.createElement('iframe');
+doc.srcdoc = '<script>fetch("http://127.0.0.1:' + P + '/secret-srcdoc").then((r) => r.text()).then((t) => top.postMessage("srcdoc:got:" + t, "*")).catch(() => top.postMessage("srcdoc:blocked", "*"))<\\/script>';
+document.body.appendChild(doc);
+const url = URL.createObjectURL(new Blob(['<script>fetch("http://127.0.0.1:' + P + '/secret-blob").then((r) => r.text()).then((t) => top.postMessage("blob:got:" + t, "*")).catch(() => top.postMessage("blob:blocked", "*"))<\\/script>'], {{type: 'text/html'}}));
+const blob = document.createElement('iframe'); blob.src = url; document.body.appendChild(blob);
+</script>""",
             "/frame-img": f"<img src='http://localhost:{p}/hit-frame-img'>",
         }
         if u.path not in bodies:
@@ -65,7 +77,7 @@ class Hits(http.server.ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), _Handler)
 
     def hit(self, prefix: str = "/hit-") -> list[str]:
-        return [p for p in self.paths if p.startswith(prefix) or p.startswith("/ws-") or p == "/secret"]
+        return [p for p in self.paths if p.startswith(prefix) or p.startswith("/ws-") or p.startswith("/secret")]
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -81,6 +93,17 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/embed"):
             body = (f"<!doctype html><title>embed</title><script>window.__msg = 'none'; addEventListener('message', (e) => (window.__msg = e.data))</script>"
                     f"<iframe src='http://{EVIL_IP}/frame?p={self.server.server_port}'></iframe>").encode()
+        elif self.path.startswith("/nest"):
+            body = (f"<!doctype html><title>nest</title><script>window.__msgs = []; addEventListener('message', (e) => window.__msgs.push(e.data))</script>"
+                    f"<iframe src='http://{EVIL_IP}/inner?p={self.server.server_port}'></iframe>").encode()
+        elif self.path.startswith("/own"):
+            port = self.server.server_port
+            body = (f"<!doctype html><title>own</title><body><script>window.__own = {{}}; const url = 'http://127.0.0.1:{port}/api-own';"
+                    "const b = document.createElement('iframe'); document.body.appendChild(b);"
+                    "b.contentWindow.fetch(url).then((r) => r.text()).then(() => (window.__own.blank = 'got')).catch(() => (window.__own.blank = 'blocked'));"
+                    "const d = document.createElement('iframe'); d.srcdoc = '<p>x</p>'; document.body.appendChild(d);"
+                    "d.addEventListener('load', () => d.contentWindow.fetch(url).then((r) => r.text()).then(() => (window.__own.srcdoc = 'got')).catch(() => (window.__own.srcdoc = 'blocked')));"
+                    "</script>").encode()
         else:
             body = b"<!doctype html><title>Mac local</title>local"
         self.send_response(200)
@@ -226,6 +249,27 @@ def test_c_r2_a_public_iframe_inside_a_model_opened_local_page_gets_no_local_fet
     message = hb.run({"action": "eval", "tab": local["tab"], "js": "window.__msg"})
     assert message["result"] == "blocked", message
     assert "/secret" not in server.paths, "the iframe at a public address read the local server's body (ACAO *)"
+    hb.run({"action": "close", "tab": local["tab"]})
+
+
+def test_c_r2b_frames_a_public_iframe_creates_inside_a_local_page_get_no_local_request_and_read_no_body(box: tuple[HeadlessBrowser, Path], server: Hits) -> None:
+    hb, _ = box
+    local = hb.run({"action": "open", "url": f"http://localhost:{server.server_port}/nest"})
+    assert local["ok"] is True, local
+    time.sleep(4)
+    got = json.loads(hb.run({"action": "eval", "tab": local["tab"], "js": "JSON.stringify(window.__msgs)"})["result"])
+    assert sorted(got) == ["blank:blocked", "blob:blocked", "srcdoc:blocked"], got
+    assert not [p for p in server.paths if p.startswith("/secret-")], "a child frame of the public iframe reached the local server"
+    hb.run({"action": "close", "tab": local["tab"]})
+
+
+def test_c_r2b_a_local_pages_own_blank_and_srcdoc_children_still_reach_local(box: tuple[HeadlessBrowser, Path], server: Hits) -> None:
+    hb, _ = box
+    local = hb.run({"action": "open", "url": f"http://localhost:{server.server_port}/own"})
+    assert local["ok"] is True, local
+    time.sleep(3)
+    own = json.loads(hb.run({"action": "eval", "tab": local["tab"], "js": "JSON.stringify(window.__own)"})["result"])
+    assert own == {"blank": "got", "srcdoc": "got"}, own
     hb.run({"action": "close", "tab": local["tab"]})
 
 

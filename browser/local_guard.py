@@ -38,9 +38,11 @@ import egress_local as rules  # the file the store mounts beside this one: egres
 
 class _Frame(Protocol):
     @property
-    def parent_frame(self) -> object | None: ...
+    def parent_frame(self) -> _Frame | None: ...
     @property
     def page(self) -> object: ...
+    @property
+    def url(self) -> str: ...
 
 
 class _Request(Protocol):
@@ -143,16 +145,22 @@ class LocalGuard:
     def forget(self, page: object) -> None:
         self.pages.pop(page, None)
 
-    def _public_frame(self, frame_url: str) -> bool:
-        parts = self._parts(frame_url) if frame_url else None
-        return parts is not None and parts[0].scheme in WEB and rules.classify(parts[1]) == rules.PUBLIC
+    def _public_frame(self, frames: tuple[str, ...]) -> bool:
+        """Is any frame in the chain (the requesting frame first, then each ancestor below the top one) a public address? A frame with no address of its own (about:blank, srcdoc,
+        data:, empty) takes its parent's, so a blank child of a public frame is public; a `blob:http://host/...` frame is judged by the host it was made by."""
+        for url in frames:
+            inner = url[5:] if url.startswith("blob:") else url
+            parts = self._parts(inner) if inner else None
+            if parts is not None and parts[0].scheme in WEB and rules.classify(parts[1]) == rules.PUBLIC:
+                return True
+        return False
 
     def is_local(self, url: str) -> bool:
         """Is `url` written as a local address (the kind that needs a local tab)?"""
         parts = self._parts(url)
         return parts is not None and parts[0].scheme in WEB and rules.classify(parts[1]) in (rules.LOCAL, rules.LOCAL_NAME)
 
-    def allows(self, page: object, url: str, top: bool, job: bool, local_tab: bool = False, frame_url: str = "") -> bool:
+    def allows(self, page: object, url: str, top: bool, job: bool, local_tab: bool = False, frames: tuple[str, ...] = ()) -> bool:
         """The verdict for one request of `page` (a subresource or a navigation). True lets it go on to the proxy. `job`: a context that gets nothing local (the main and a run's contexts).
         `local_tab`: the page's own context carries the secret, so a top-level move to a public address is refused here."""
         parts = self._parts(url)
@@ -167,8 +175,8 @@ class LocalGuard:
             return not (top and local_tab)  # a local tab never moves on to a public page (the context carries the secret)
         if kind == rules.NEVER or self._local_refusal(url, host, port, job):
             return False
-        if not top and self._public_frame(frame_url):
-            return False  # a frame whose own address is public (an iframe inside a local page) gets no local request of its own
+        if not top and self._public_frame(frames):
+            return False  # a frame that is public, or sits below a public one (an iframe inside a local page, and what it makes), gets no local request of its own
         grant = mine["grant"]
         if top and isinstance(grant, tuple) and grant[0] == self._same(url) and grant[0] is not None and grant[1] > time.monotonic():
             mine["grant"] = None
@@ -189,11 +197,16 @@ class LocalGuard:
             try:
                 frame = request.frame  # Playwright raises for the first navigation request of a pop-up ("Frame for this navigation request is not available")
                 top = request.is_navigation_request() and frame.parent_frame is None
-                page, frame_url = frame.page, frame.url
+                page = frame.page
+                frames: list[str] = []  # the requesting frame and every ancestor below the top one, innermost first
+                walk = frame
+                while walk.parent_frame is not None:
+                    frames.append(walk.url)
+                    walk = walk.parent_frame
             except Exception:  # noqa: BLE001
                 await route.abort("blockedbyclient")  # left unanswered, the request would leave its error for the NEXT call of the daemon
                 return
-            if self.allows(page, request.url, top, job, local_tab, frame_url):
+            if self.allows(page, request.url, top, job, local_tab, tuple(frames)):
                 await route.continue_()
             else:
                 await route.abort("blockedbyclient")
