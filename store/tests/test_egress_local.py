@@ -403,12 +403,21 @@ HERE = "http://localhost:3000/r"
         (("Location: http://example.com/x",), True),
         (("Location: http://169.254.169.254/x",), True),
         (("Location: /home",), False),
-        (("Location: home?next=1#top",), False),
-        (("Location: ?x=1",), False),
-        (("Location: http://127.0.0.1:3001/x", "Set-Cookie: sid=1; Path=/"), False),
-        (("Location: http://localhost:3000/x",), False),
-        (("Location: //localhost:3001/x",), False),
-        (("Location: /\\localhost/x",), False),  # (a local host, written the odd way: fine)
+        (("Location: /",), False),
+        (("Location: /dir/",), False),  # a trailing-slash path
+        (("Location: /login?next=%2Fapp%2F&x=1#top", "Set-Cookie: sid=1; Path=/"), False),  # a query and a fragment in a relative path
+        (("Location: http://localhost:3000/x",), False),  # absolute, byte-identical host and port
+        (("Location: http://localhost:3000",), False),
+        (("Location: home?next=1#top",), True),  # the structural rule: only a path that starts with / is accepted
+        (("Location: ?x=1",), True),
+        (("Location: http://127.0.0.1:3001/x", "Set-Cookie: sid=1; Path=/"), True),  # another host and port, even a local one
+        (("Location: http://localhost:3001/x",), True),
+        (("Location: http://LOCALHOST:3000/x",), True),  # not byte-identical
+        (("Location: //localhost:3001/x",), True),
+        (("Location: /\\localhost/x",), True),
+        (("Location: /a b",), True),
+        (("Location: /a\x01b",), True),
+        (("Location: /caf\u00e9",), True),  # not ASCII
     ],
 )
 def test_inspect_head_reads_a_redirect_the_way_a_browser_does_and_fails_closed(lines: tuple[str, ...], refused: bool) -> None:
@@ -513,5 +522,82 @@ def test_the_real_proxy_turns_a_local_to_public_redirect_into_a_refusal_and_keep
         assert b"403" in refused.split(b"\r\n")[0] and b"11.200.200.10" not in refused
         kept = run(through(proxy, f"GET http://127.0.0.1:{port}/login HTTP/1.1\r\nHost: x\r\n\r\n".encode()))
         assert b"302" in kept.split(b"\r\n")[0] and b"Set-Cookie: sid=1" in kept and b"Location: /home" in kept
+    finally:
+        server.close()
+
+
+# ---- where a head ENDS (round 2, the fourth class): the proxy and a browser must read the same head -------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    "head",
+    [
+        b"HTTP/1.1 302 Found\nLocation: http://11.200.200.10/x\n\r\nLocation: /local-decoy\r\n\r\n",  # lfcrlf
+        b"HTTP/1.1 302 Found\r\nX: y\nLocation: http://11.200.200.10/x\n\r\nLocation: /local-decoy\r\n\r\n",  # xlf
+        b"HTTP/1.1 302 Found\r\nX: y\nLocation: http://11.200.200.10/x\n\n\r\nLocation: /local-decoy\r\n\r\n",  # lflf
+        b"HTTP/1.1 302 Found\r\nX: y\r\n\nLocation: http://11.200.200.10/x\r\n\r\n",  # CRLF then a bare LF
+        b"HTTP/1.1 302 Found\r\nX: y\r\rLocation: http://11.200.200.10/x\r\n\r\n",  # a bare CR
+        b"HTTP/1.1 302 Found\r\nLocation: /ok\r\nX: a\rb\r\n\r\n",
+        b"HTTP/1.1 200 OK\nContent-Length: 0\r\n\r\n",  # not even a redirect: an odd line ending is refused whatever the status
+    ],
+    ids=["lfcrlf", "xlf", "lflf", "crlf-lf", "bare-cr", "cr-inside", "200-bare-lf"],
+)
+def test_a_head_with_any_line_ending_that_is_not_crlf_is_refused(head: bytes) -> None:
+    from chatstore.egress_proxy import BARE_ENDING, inspect_head
+
+    assert BARE_ENDING.search(head)
+    assert inspect_head(head[:-4], HERE) is not None
+
+
+def test_a_canonical_head_has_no_bare_ending() -> None:
+    from chatstore.egress_proxy import BARE_ENDING
+
+    assert not BARE_ENDING.search(b"HTTP/1.1 302 Found\r\nLocation: /a\r\nSet-Cookie: a=b\r\n\r\n")
+
+
+@pytest.mark.parametrize(
+    ("value", "ok"),
+    [
+        ("/", True), ("/a", True), ("/a/b/", True), ("/a.b-c_d~e", True), ("/a?x=1&y=%20z", True), ("/a#/hash/route", True), ("/a;b=c,d:e@f", True), ("/(x)'*+!$", True),
+        ("//host/x", False), ("///host", False), ("/\\host", False), ("\\host", False), ("host/x", False), ("?x", False), ("#x", False), ("", False), (" /a", False), ("/a b", False),
+        ("/a\tb", False), ("/a\"b", False), ("/a<b", False), ("/a{b}", False), ("/a|b", False), ("/a^b", False), ("/a`b", False),
+        ("http://localhost:3000", True), ("http://localhost:3000/", True), ("http://localhost:3000/x?y=1", True),
+        ("http://localhost:3000@evil.com/", False), ("http://localhost:30000/x", False), ("http://localhost/x", False), ("https://localhost:3000/x", False), ("http://localhost:3000.evil.com/", False),
+        ("http://localhost:3000\\x", False), ("http://localhost:3000//evil.com", False), ("http:localhost:3000/x", False), ("ftp://localhost:3000/x", False),
+    ],
+)
+def test_the_strict_location_rule_accepts_only_a_plain_path_or_the_same_host_and_port(value: str, ok: bool) -> None:
+    from chatstore.egress_proxy import location_is_same_host
+
+    assert location_is_same_host(value, "http://localhost:3000/r") is ok, value
+
+
+def test_a_300_305_306_and_a_duplicate_or_missing_location_are_refused_and_a_304_without_one_passes() -> None:
+    from chatstore.egress_proxy import inspect_head
+
+    for status in ("300 Multiple Choices", "305 Use Proxy", "306 Switch", "399 X"):
+        assert inspect_head(head_of("Location: /a", status=status), HERE) is not None, status
+        assert inspect_head(head_of("X: 1", status=status), HERE) is not None, status
+    assert inspect_head(head_of("ETag: x", status="304 Not Modified"), HERE) is None
+    assert inspect_head(head_of("Location: /a", status="304 Not Modified"), HERE) is not None
+    assert inspect_head(head_of("Location: /a", "Location: /b"), HERE) is not None
+    assert inspect_head(head_of("Location: /a", "location: /a"), HERE) is not None
+    assert inspect_head(head_of("X: 1"), HERE) is not None
+
+
+def test_the_real_proxy_refuses_the_three_bare_lf_repros_and_keeps_the_login_chain(tmp_path: Path) -> None:
+    repros = {
+        b"/lfcrlf": b"HTTP/1.1 302 Found\nLocation: http://11.200.200.10/x\n\r\nLocation: /local-decoy\r\n\r\n",
+        b"/xlf": b"HTTP/1.1 302 Found\r\nX: y\nLocation: http://11.200.200.10/x\n\r\nLocation: /local-decoy\r\n\r\n",
+        b"/lflf": b"HTTP/1.1 302 Found\r\nX: y\nLocation: http://11.200.200.10/x\n\n\r\nLocation: /local-decoy\r\n\r\n",
+        b"/login": b"HTTP/1.1 302 Found\r\nLocation: /home?next=%2Fa\r\nSet-Cookie: sid=1\r\nContent-Length: 0\r\n\r\n",
+    }
+    server, port = _serve_raw({k: [v] for k, v in repros.items()})
+    try:
+        proxy = Proxy("open", DEFAULT_ALLOW, local=policy(tmp_path / "m", on=True))
+        for path in (b"/lfcrlf", b"/xlf", b"/lflf"):
+            answer = run(through(proxy, b"GET http://127.0.0.1:%d%s HTTP/1.1\r\nHost: x\r\n\r\n" % (port, path)))
+            assert b"403 Forbidden" in answer and b"11.200.200.10" not in answer.split(b"403 Forbidden", 1)[1], path
+        kept = run(through(proxy, b"GET http://127.0.0.1:%d/login HTTP/1.1\r\nHost: x\r\n\r\n" % port))
+        assert b" 302 " in kept.split(b"\r\n")[0] and b"Set-Cookie: sid=1" in kept and b"Location: /home?next=%2Fa" in kept
     finally:
         server.close()

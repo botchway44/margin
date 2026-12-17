@@ -222,6 +222,8 @@ async def system_resolver(host: str, port: int) -> list[str]:
 
 
 REDIRECTS = (301, 302, 303, 307, 308)  # the only statuses a browser follows
+BARE_ENDING = re.compile(rb"(?<!\r)\n|\r(?!\n)")  # a line ending that is not CRLF: a browser ends a head at \n\r\n or \n\n too, so the proxy and the browser could read different heads
+RELATIVE_LOCATION = re.compile(r"/(?!/)[A-Za-z0-9._~!$&'()*+,;=:@%/?#-]*|/")  # a bare same-host path: no `//` start, no backslash, no scheme, no space, no control character
 MAX_INTERIM = 8
 
 
@@ -255,10 +257,21 @@ def target_host(value: str, base_host: str) -> str | None:
     return host or None
 
 
+def location_is_same_host(value: str, request_url: str) -> bool:
+    """A Location the proxy can be SURE stays on the host that was asked: a strict relative path, or an absolute `http://` URL whose host and port are byte-identical to the request's own."""
+    if RELATIVE_LOCATION.fullmatch(value):
+        return True
+    own = urlsplit(request_url).netloc.rpartition("@")[2]
+    prefix = f"http://{own}"
+    return bool(own) and value.startswith(prefix) and (value == prefix or RELATIVE_LOCATION.fullmatch(value[len(prefix):]) is not None)
+
+
 def inspect_head(head: bytes, request_url: str) -> bytes | None:
     """For a client that may reach local addresses: the 403 that replaces this FINAL response head, or None to let it through. Playwright never shows the browser's guard a redirect hop, so the
     proxy decides here whether a redirect goes BETWEEN a local and a public address, and fails closed on anything it cannot read the way a browser does (a folded line, a header name with
     whitespace, a second Location, a control character, a Location that is not an unambiguous URL)."""
+    if BARE_ENDING.search(head):
+        return _blocked("a response head with a line ending that is not CRLF")  # (the whole head up to its CRLF end is scanned: a browser might end it earlier and read another one)
     lines = head.split(b"\r\n")
     if any(line[:1] in (b" ", b"\t") for line in lines[1:]):
         return _blocked("a response with a folded header line")
@@ -275,20 +288,20 @@ def inspect_head(head: bytes, request_url: str) -> bytes | None:
             return _blocked("a redirect with a header line that cannot be read")  # whitespace or a control character in a header name, or no colon at all
         if name.lower() == b"location":
             locations.append(value)
+    if status == 304 and not locations:
+        return None  # a conditional request's answer: not a redirect
     if status not in REDIRECTS:
-        return _blocked("a redirect-like response with a Location") if locations else None
+        return _blocked("a 3xx response that is not a redirect a browser follows")
     if len(locations) != 1:
         return _blocked("a redirect with no Location or more than one")
     raw = locations[0].strip(b" \t")
     if not raw or any(c < 0x20 or c == 0x7F for c in raw):
         return _blocked("a redirect whose Location is empty or has a control character")
+    if not raw.isascii() or not location_is_same_host(raw.decode("ascii"), request_url):
+        return _blocked("a redirect that is not a plain path or an address on the same host and port")  # the structural rule: nothing to misread
     rules = _rules()
     base = urlsplit(request_url).hostname or ""
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        text = raw.decode("latin-1")
-    host = target_host(text, base)
+    host = target_host(raw.decode("ascii"), base)
     if host is None:
         return _blocked("a redirect whose Location is not an unambiguous address")
     here, there = rules.classify(base), rules.classify(host)
@@ -309,7 +322,11 @@ async def pipe_response(reader: asyncio.StreamReader, writer: asyncio.StreamWrit
     connection ends after that one response."""
     try:
         for _ in range(MAX_INTERIM):
-            head = (await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), IDLE_SECONDS))[:-4]
+            raw_head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), IDLE_SECONDS)
+            if BARE_ENDING.search(raw_head):
+                writer.write(_blocked("a response head with a line ending that is not CRLF"))
+                return
+            head = raw_head[:-4]
             status_line = head.split(b"\r\n", 1)[0].split(b" ", 2)
             interim = len(status_line) >= 2 and status_line[1].isdigit() and 100 <= int(status_line[1]) < 200 and int(status_line[1]) != 101
             if not interim:

@@ -104,6 +104,14 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if self.path.startswith("/six?"):  # a local-to-public redirect written six odd ways, as a browser would still follow it
             name = self.path.split("name=", 1)[1]
             target = f"{EVIL_IP}/evilframe?t={name}"
+            raw_heads = {  # where a head ENDS: a browser ends it at \n\r\n or \n\n, so it would read the PUBLIC Location while a CRLF-only reader sees the decoy
+                "lfcrlf": f"HTTP/1.1 302 Found\nLocation: http://{target}\n\r\nLocation: /local-decoy\r\nContent-Length: 0\r\n\r\n",
+                "xlf": f"HTTP/1.1 302 Found\r\nX: y\nLocation: http://{target}\n\r\nLocation: /local-decoy\r\nContent-Length: 0\r\n\r\n",
+                "lflf": f"HTTP/1.1 302 Found\r\nX: y\nLocation: http://{target}\n\n\r\nLocation: /local-decoy\r\nContent-Length: 0\r\n\r\n",
+            }
+            if name in raw_heads:
+                self.wfile.write(raw_heads[name].encode())
+                return
             interim = {"early": b"HTTP/1.1 103 Early Hints\r\nLink: </x.css>; rel=preload\r\n\r\n", "c100": b"HTTP/1.1 100 Continue\r\n\r\n"}.get(name, b"")
             location = {
                 "bslash": f"Location: /\\{target}".encode(),
@@ -124,6 +132,32 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path.startswith("/big"):
+            self.send_response(200)
+            self.send_header("content-type", "application/octet-stream")
+            self.send_header("content-length", str(20 * 1024 * 1024))
+            self.end_headers()
+            for _ in range(20):
+                self.wfile.write(b"x" * 1024 * 1024)
+            return
+        if self.path.startswith("/gz"):
+            import gzip
+
+            data = gzip.compress(b"<!doctype html><title>gz</title>zipped " * 50)
+            self.send_response(200)
+            self.send_header("content-type", "text/html")
+            self.send_header("content-encoding", "gzip")
+            self.send_header("content-length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        for name, location in (("/slash", "/dir/"), ("/nextq", "/pagenext?next=%2Fapp%2F&x=1#top"), ("/abs", f"http://localhost:{self.server.server_port}/home")):
+            if self.path == name:
+                self.send_response(302)
+                self.send_header("Location", location)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
         if self.path.startswith("/events"):
             self.send_response(200)
             self.send_header("content-type", "text/event-stream")
@@ -456,7 +490,7 @@ def test_c_r2d_a_local_navigation_that_redirects_to_a_public_address_is_refused(
         hb.run({"action": "close", "tab": opened["tab"]})
 
 
-SIX = ["bslash", "bslash2", "fold", "spacecolon", "early", "c100"]
+SIX = ["bslash", "bslash2", "fold", "spacecolon", "early", "c100", "lfcrlf", "xlf", "lflf"]
 
 
 @pytest.mark.parametrize("name", SIX)
@@ -486,10 +520,27 @@ def test_dev_server_behaviour_still_works_event_stream_and_a_hundred_assets(box:
     hb.run({"action": "close", "tab": sse["tab"]})
     page = hb.run({"action": "open", "url": f"http://localhost:{server.server_port}/assets-page"})
     assert page["ok"] is True, page
-    time.sleep(3)
-    loaded = hb.run({"action": "eval", "tab": page["tab"], "js": "String([...document.images].filter((i) => i.complete && i.naturalWidth > 0).length)"})["result"]
+    loaded = "0"
+    for _ in range(20):  # a hundred assets, six at a time, each on its own connection: give a busy machine time
+        time.sleep(1)
+        loaded = hb.run({"action": "eval", "tab": page["tab"], "js": "String([...document.images].filter((i) => i.complete && i.naturalWidth > 0).length)"})["result"]
+        if loaded == "100":
+            break
     assert loaded == "100", f"a page with a hundred assets: {loaded} loaded"
     hb.run({"action": "close", "tab": page["tab"]})
+
+
+def test_more_dev_server_flows_still_work_redirect_shapes_a_20_mb_download_and_gzip(box: tuple[HeadlessBrowser, Path], server: Hits) -> None:
+    hb, _ = box
+    for path, ends in (("/slash", "/dir/"), ("/nextq", "/pagenext?next=%2Fapp%2F&x=1"), ("/abs", "/home")):
+        opened = hb.run({"action": "open", "url": f"http://localhost:{server.server_port}{path}"})
+        assert opened["ok"] is True and opened["url"].split("#")[0].endswith(ends), (path, opened)
+        hb.run({"action": "close", "tab": opened["tab"]})
+    base = hb.run({"action": "open", "url": f"http://localhost:{server.server_port}/gz"})
+    assert base["ok"] is True and base["title"] == "gz", f"a gzip page: {base}"
+    size = hb.run({"action": "eval", "tab": base["tab"], "js": "fetch('/big').then((r) => r.arrayBuffer()).then((b) => b.byteLength)"})
+    assert size["result"] == str(20 * 1024 * 1024), f"a 20 MB download goes through the proxy whole: {size}"
+    hb.run({"action": "close", "tab": base["tab"]})
 
 
 def test_a_local_to_local_redirect_chain_still_loads_and_keeps_its_cookie(box: tuple[HeadlessBrowser, Path], server: Hits) -> None:
