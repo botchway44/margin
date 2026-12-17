@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from chatstore import digest
+from chatstore import digest, downloads_api, models_catalog_routes
 
 
 @pytest.fixture(autouse=True)
@@ -24,3 +24,14 @@ def _a_fixed_amount_of_memory(monkeypatch: pytest.MonkeyPatch) -> None:
     """The download guard, the catalog bands and the model switch read this Mac's memory (models_fit.ram_bytes). A test must not depend on the machine it runs on (a CI runner
     has little), so every test starts with 64 GiB; a test that is about memory sets its own value (monkeypatch.setenv of MARGIN_RAM_BYTES, or an injected `ram_bytes`)."""
     monkeypatch.setenv("MARGIN_RAM_BYTES", str(HOST_FREE_RAM))
+
+
+HOST_FREE_DISK = 10 * 1024**4
+
+
+@pytest.fixture(autouse=True)
+def _a_fixed_amount_of_disk(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The catalog route and the download manager read the free disk (models_catalog_routes._free, downloads_api._free_space). A test must not depend on how full the machine
+    it runs on is (a 34 GB model does not fit a Mac with 26 GiB free), so every test starts with 10 TiB free; a test about room patches the same functions with its own number."""
+    monkeypatch.setattr(models_catalog_routes, "_free", lambda _folder: HOST_FREE_DISK)
+    monkeypatch.setattr(downloads_api, "_free_space", lambda _folder: HOST_FREE_DISK)
