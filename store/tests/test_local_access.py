@@ -215,3 +215,15 @@ def test_the_summary_model_tells_the_store_its_port_before_it_listens(tmp_path: 
     with pytest.raises(ondemand.SummaryUnavailable):
         server._start()  # (the binary exits at once: only the order matters here)
     assert told == [54321]
+
+
+def test_a_r4_the_switches_and_the_state_of_the_file_come_from_one_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    prefs = Prefs(tmp_path / "prefs.json")
+    prefs.set("Margin.config", json.dumps({key: True for key in KEYS}))
+    reads: list[int] = []
+    real = Prefs._read_status
+    monkeypatch.setattr(Prefs, "_read_status", lambda self: (reads.append(1), real(self))[1])
+    assert local_access.own_mac_for(prefs) == ALL_ON
+    assert reads == [1], "one read of the file for both the settings and the file's state"
+    (tmp_path / "prefs.json").write_text("{nope")
+    assert prefs.snapshot()[1] == "corrupt" and list(tmp_path.glob("prefs.corrupt-*.json"))

@@ -102,16 +102,25 @@ def own_mac_from(stored: Mapping[str, str], *, fresh: bool = False) -> OwnMac:
 
 def own_mac_for(prefs: Prefs) -> OwnMac:
     """The switches for a settings store: closed unless it is fresh or says otherwise (see the top of this file)."""
-    status = prefs.status()
+    stored, status = prefs.snapshot()
     if status == "corrupt":
         return OFF
-    return own_mac_from(prefs.all(), fresh=status == "fresh")
+    return own_mac_from(stored, fresh=status == "fresh")
 
 
 def _port_list(raw: object) -> list[int]:
     if not isinstance(raw, dict):
         return []
     return [v for v in raw.values() if isinstance(v, int) and not isinstance(v, bool) and 0 < v < 65536]
+
+
+def mirror_ports(folder: Path) -> list[int]:
+    """The ports the store last wrote to the mirror (its helpers' random ones included); [] when there is none."""
+    try:
+        listed = json.loads((folder / STATE_FILE).read_text()).get("ports")
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [p for p in listed if isinstance(p, int) and not isinstance(p, bool) and 0 < p < 65536] if isinstance(listed, list) else []
 
 
 def desktop_ports(folder: Path) -> list[int]:

@@ -333,3 +333,23 @@ def test_a_plain_http_request_to_an_ipv6_literal_reaches_the_server(tmp_path: Pa
         assert b"hit" in run(through(proxy, f"GET http://[::1]:{port}/ HTTP/1.1\r\nHost: x\r\n\r\n".encode())) and hits[0] == 1
     finally:
         server.close()
+
+
+# ---- round 2: WebRTC's CONNECT carries no User-Agent (B-R3) ---------------------------------------------------------------------------------------------------
+
+def test_a_local_connect_without_a_user_agent_is_refused_and_a_pages_connect_is_served(tmp_path: Path) -> None:
+    """Chromium 140 (Electron 38): a page's CONNECT has Host, Proxy-Connection and User-Agent; WebRTC's TURN-over-TCP CONNECT has no User-Agent. The proxy treats such a CONNECT as the strict one."""
+    with web_server() as (port, hits):
+        proxy = Proxy("open", DEFAULT_ALLOW, local=policy(tmp_path / "m", on=True))
+        target = f"127.0.0.1:{port}"
+        webrtc = f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\nProxy-Connection: keep-alive\r\n\r\n".encode()
+        page = f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\nProxy-Connection: keep-alive\r\nUser-Agent: Mozilla/5.0 Chromium/140\r\n\r\n".encode()
+        assert b" 403 " in run(through(proxy, webrtc)).split(b"\r\n")[0] + b" " and hits[0] == 0
+        assert b"200 Connection established" in run(through(proxy, page))
+
+
+def test_the_user_agent_rule_changes_nothing_for_plain_requests_and_public_connects(tmp_path: Path) -> None:
+    with web_server() as (port, hits):
+        proxy = Proxy("open", DEFAULT_ALLOW, local=policy(tmp_path / "m", on=True))
+        assert b"hit" in run(through(proxy, f"GET http://127.0.0.1:{port}/ HTTP/1.1\r\nHost: x\r\n\r\n".encode())), "a plain request has no CONNECT"
+        assert hits[0] == 1

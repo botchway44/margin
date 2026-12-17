@@ -27,13 +27,20 @@ class Page:
 
 
 class Frame:
-    def __init__(self, page: Page, top: bool = True) -> None:
-        self.page, self.parent_frame = page, None if top else object()
+    def __init__(self, page: Page, top: bool = True, url: str = "") -> None:
+        self.page, self.parent_frame, self.url = page, None if top else object(), url
 
 
 class Request:
-    def __init__(self, url: str, page: Page, navigation: bool = False, top: bool = True) -> None:
-        self.url, self.frame, self._nav = url, Frame(page, top), navigation
+    def __init__(self, url: str, page: Page, navigation: bool = False, top: bool = True, frame_url: str = "", broken: bool = False) -> None:
+        self.url, self._frame, self._nav = url, Frame(page, top, frame_url), navigation
+        self._broken = broken
+
+    @property
+    def frame(self) -> Frame:
+        if self._broken:
+            raise RuntimeError("Frame for this navigation request is not available")  # what Playwright does for a pop-up's first navigation request
+        return self._frame
 
     def is_navigation_request(self) -> bool:
         return self._nav
@@ -193,5 +200,42 @@ def test_install_routes_through_the_verdict(guard: LocalGuard) -> None:
         socket = Socket()
         await context.ws_handler(socket)
         assert socket.closed == (1008, "blocked")
+
+    asyncio.run(go())
+
+
+def test_c_r1_a_popups_first_request_that_has_no_frame_is_aborted_not_left_unanswered(guard: LocalGuard) -> None:
+    async def go() -> None:
+        context = Context()
+        await guard.install(context, True)
+        route = Route()
+        await context.handler(route, Request("http://11.200.200.10/redir", Page(), navigation=True, broken=True))
+        assert route.done == "abort:blockedbyclient", "the handler must answer, or its error lands on the daemon's next call"
+
+    asyncio.run(go())
+
+
+def test_c_r2_a_frame_whose_own_address_is_public_gets_no_local_request_but_a_local_frame_does(guard: LocalGuard) -> None:
+    page = Page()
+    guard.grant(page, "http://localhost:3000/")
+    assert guard.allows(page, "http://localhost:3000/", True, False, True, "")  # the local tab itself
+    assert guard.allows(page, "http://localhost:8000/api", False, False, True, "http://localhost:3000/") is True
+    assert guard.allows(page, "http://localhost:8000/api", False, False, True, "http://11.200.200.10/frame") is False, "an iframe at a public address inside the local page"
+    assert guard.allows(page, "http://localhost:8000/api", False, False, True, "about:srcdoc") is True, "an srcdoc frame is the page's own"
+    assert guard.allows(page, "https://example.com/x", False, False, True, "http://11.200.200.10/frame") is True, "its public requests are untouched"
+
+
+def test_install_passes_the_frames_own_address_to_the_verdict(guard: LocalGuard) -> None:
+    async def go() -> None:
+        context = Context()
+        await guard.install(context, False, True)
+        page = Page()
+        guard.grant(page, "http://localhost:3000/")
+        route = Route()
+        await context.handler(route, Request("http://localhost:3000/", page, navigation=True, frame_url="http://localhost:3000/"))
+        assert route.done == "continue"
+        route = Route()
+        await context.handler(route, Request("http://localhost:8000/x", page, navigation=False, top=False, frame_url="http://11.200.200.10/frame"))
+        assert route.done == "abort:blockedbyclient"
 
     asyncio.run(go())

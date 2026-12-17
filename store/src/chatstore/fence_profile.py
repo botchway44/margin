@@ -108,7 +108,7 @@ def _port(value: object) -> int:
     return value
 
 
-def network_rules(own_mac: OwnMac, margin_ports: Iterable[object]) -> list[str]:
+def network_rules(own_mac: OwnMac, margin_ports: Iterable[object], docker_socket: bool = False) -> list[str]:
     """The last rules of the profile (also used for llama-server's, llama_profile.py): each block is refused unless its switch is on, then Margin's own ports and socket are refused LAST.
     The order is the point: SBPL takes the last match, so every carve-out deny sits after the allow it carves out of."""
     out = [
@@ -117,6 +117,8 @@ def network_rules(own_mac: OwnMac, margin_ports: Iterable[object]) -> list[str]:
     ]
     if own_mac.shell_sockets:
         out.append("(allow network-outbound (remote unix-socket))")
+    elif docker_socket:  # llama-server's tools run in docker: its one socket, whatever the sockets switch says (the sandbox judges the real path: ~/.orbstack/run/docker.sock)
+        out.append('(allow network-outbound (remote unix-socket (path-regex #".*/docker\\.sock$")))')
     if not own_mac.shell_local:
         out.append('(deny network-outbound (remote ip "localhost:*"))')  # 127.x, ::1 and this Mac's own addresses
     if not own_mac.shell_apple_events:

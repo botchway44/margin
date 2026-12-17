@@ -273,6 +273,8 @@ class Proxy:
                 writer.write(b'HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="margin"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
                 return
             local = self.local if self.local is not None and self.local.permits(auth) else None  # a client with other credentials is the strict proxy
+            if method.upper() == "CONNECT" and not any(l.lower().startswith(b"user-agent:") for l in rest.split(b"\r\n")):
+                local = None  # a page's own connections carry a User-Agent; WebRTC's TURN-over-TCP socket never does (Chromium 140: only Host and Proxy-Connection), so it is the strict proxy
             candidates = await decide_all(host, port, self.mode, self.allow, self.resolve, local)
             address, failure = candidates[0], None
             for address in candidates:  # `localhost` may listen on 127.0.0.1 or ::1: try each checked address in turn, never the name again

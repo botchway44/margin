@@ -20,6 +20,7 @@ SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 LOCAL = '(deny network-outbound (remote ip "localhost:*"))'
 SOCKETS = "(deny network-outbound (remote unix-socket))"
 ALLOW_SOCKETS = "(allow network-outbound (remote unix-socket))"
+DOCKER = '(allow network-outbound (remote unix-socket (path-regex #".*/docker\\.sock$")))'
 AE = "(deny appleevent-send)"
 LSOPEN = "(deny lsopen)"
 LS_MACH = '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd"))'
@@ -89,12 +90,13 @@ def test_llama_servers_profile_uses_the_same_rules_and_ports_but_the_switches_ne
     for line in (AE, LSOPEN, LS_MACH, SOCKETS):
         assert line in on.splitlines(), f"{line}: never lifted for llama-server by a switch"
     assert ALLOW_SOCKETS not in on.splitlines()
-    assert ALLOW_SOCKETS in docker.splitlines() and AE in docker.splitlines() and LSOPEN in docker.splitlines(), "a docker runtime gets its socket and nothing else"
+    assert DOCKER in docker.splitlines() and ALLOW_SOCKETS not in docker.splitlines() and AE in docker.splitlines() and LSOPEN in docker.splitlines(), "a docker runtime gets the docker socket and nothing else"
+    assert DOCKER not in on.splitlines()
     for text in (off, on, docker):
         assert '(deny network-outbound (remote ip "*:8123"))' in text and SINGLETON in text
-    assert docker.index(ALLOW_SOCKETS) < docker.index(SINGLETON)
+    assert docker.index(DOCKER) < docker.index(SINGLETON)
     no_docker_switch = llama_profile(data_dir=DATA, aliases=[], code_dirs=[], home=HOME, own_mac=OwnMac(shell_sockets=False), docker_runtime=True)
-    assert ALLOW_SOCKETS not in no_docker_switch.splitlines(), "the docker runtime does not open a socket by itself: the switch must be on too"
+    assert DOCKER in no_docker_switch.splitlines() and ALLOW_SOCKETS not in no_docker_switch.splitlines(), "the docker socket does not wait for the sockets switch"
 
 
 def test_main_reads_the_switches_from_the_settings_file_and_adds_the_fixed_ports(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -140,7 +142,7 @@ def test_main_with_no_settings_file_yet_is_a_fresh_install_and_takes_the_default
     lines = capsys.readouterr().out.splitlines()
     assert LOCAL not in lines and AE in lines and LSOPEN in lines and ALLOW_SOCKETS not in lines
     assert main(["--print", "--data-dir", str(tmp_path / "data"), "--home", str(tmp_path / "home"), "--own-mac-prefs", str(tmp_path / "none.json"), "--docker-runtime"]) == 0
-    assert ALLOW_SOCKETS in capsys.readouterr().out.splitlines()
+    assert DOCKER in capsys.readouterr().out.splitlines()
 
 
 @pytest.mark.skipif(not os.access(SANDBOX_EXEC, os.X_OK), reason="sandbox-exec is missing")
@@ -160,3 +162,31 @@ def test_llama_servers_real_profile_refuses_to_start_an_app_even_with_every_swit
     done = subprocess.run([SANDBOX_EXEC, "-p", profile, "/usr/bin/open", "-g", "-j", "-a", str(app)], capture_output=True, text=True, check=False)
     time.sleep(1.5)
     assert done.returncode != 0 and not marker.exists(), done.stderr
+
+
+@pytest.mark.skipif(not os.access(SANDBOX_EXEC, os.X_OK), reason="sandbox-exec is missing")
+def test_llama_servers_real_profile_reaches_only_the_docker_socket_and_only_with_a_docker_runtime(tmp_path: Path) -> None:
+    from test_fence_own_mac import unix_listener
+
+    all_on = OwnMac(True, True, True, True, True, True)
+
+    def connect(profile: str, sock: Path) -> str:
+        script = f"import socket; s = socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect({str(sock)!r}); print('connected')"
+        return subprocess.run([SANDBOX_EXEC, "-p", profile, "/usr/bin/python3", "-c", script], capture_output=True, text=True, check=False).stdout
+
+    plain = llama_profile(data_dir=tmp_path / "d", aliases=[], code_dirs=[], home=tmp_path / "h", own_mac=all_on)
+    docker = llama_profile(data_dir=tmp_path / "d", aliases=[], code_dirs=[], home=tmp_path / "h", own_mac=all_on, docker_runtime=True)
+    with unix_listener("docker.sock") as (docker_sock, docker_hits), unix_listener("other.sock") as (other_sock, other_hits):
+        assert "connected" not in connect(plain, docker_sock) and docker_hits[0] == 0, "no docker runtime: not even the docker socket"
+        assert "connected" in connect(docker, docker_sock) and docker_hits[0] == 1, "the docker runtime reaches the docker socket"
+        assert "connected" not in connect(docker, other_sock) and other_hits[0] == 0, "and no other socket"
+
+
+def test_a_r2_llama_servers_ports_include_searxng_and_the_ones_the_store_wrote_to_the_mirror(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    data = tmp_path / "data"
+    (data / "local-access").mkdir(parents=True)
+    (data / "local-access" / "state.json").write_text(json.dumps({"switches": {}, "ports": [53211, 8124]}))
+    assert main(["--print", "--data-dir", str(data), "--home", str(tmp_path / "home")]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    for port in (8123, 8124, 6026, 8888, 53211):
+        assert f'(deny network-outbound (remote ip "*:{port}"))' in lines, port

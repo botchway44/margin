@@ -44,8 +44,10 @@ from .local_access import (
     MIRROR_DIR,
     OFF,
     PHOENIX_PORT,
+    SEARXNG_PORT,
     OwnMac,
     desktop_ports,
+    mirror_ports,
     own_mac_for,
 )
 
@@ -146,9 +148,9 @@ def llama_profile(*, data_dir: Path, aliases: list[Path], code_dirs: list[Path],
     out += [f"(deny file-write* (subpath {sbpl_quote(str(p))}))" for p in guarded]
     out += [f"(deny file-write-unlink (literal {sbpl_quote(str(p))}))" for p in _above([*names, *guarded, *(home / n for n in LOGIN_FILES)])]
     # llama-server runs no host commands of its own except through its tools: it may reach local PORTS when the switch says so, but never start apps, send Apple Events or use
-    # local sockets (a socket only for a docker runtime, TOOLS_RUNTIME=docker:*, which talks to the docker socket). The switches do not widen this profile beyond that.
-    own_mac = replace(own_mac, shell_launch=False, shell_apple_events=False, shell_sockets=own_mac.shell_sockets and docker_runtime)
-    out += network_rules(own_mac, margin_ports)  # last, so nothing above allows them back: the same rules as the fenced shell (fence_profile.py)
+    # local sockets. A docker runtime (TOOLS_RUNTIME=docker:*) gets the docker socket ALONE, whatever the sockets switch says (and the switch never opens the rest for llama-server).
+    own_mac = replace(own_mac, shell_launch=False, shell_apple_events=False, shell_sockets=False)
+    out += network_rules(own_mac, margin_ports, docker_socket=docker_runtime)  # last, so nothing above allows them back: the same rules as the fenced shell (fence_profile.py)
     return "\n".join(out) + "\n"
 
 
@@ -174,7 +176,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--allow-dir", action="append", default=[], help="a folder the server may write in, besides the ones the store knows (llama_projects.py)")
     parser.add_argument("--home", default=str(Path.home()))
     parser.add_argument("--own-mac-prefs", default=None, help="the settings file (prefs.json): its 'This is my own Mac' switches are applied (a missing file is a fresh install; one that cannot be read means all off)")
-    parser.add_argument("--docker-runtime", action="store_true", help="llama-server's tools run in docker (TOOLS_RUNTIME=docker:*): the local-sockets switch may then open its socket (nothing else)")
+    parser.add_argument("--docker-runtime", action="store_true", help="llama-server's tools run in docker (TOOLS_RUNTIME=docker:*): its profile then allows the docker socket (nothing else)")
     parser.add_argument("--margin-port", action="append", type=int, default=[], help="one of Margin's own ports (refused whatever a switch says); 8123, 8124 and the trace viewer's are always added")
     args = parser.parse_args(argv)
     if not args.show:
@@ -189,7 +191,7 @@ def main(argv: list[str]) -> int:
             project_dirs=project_folders(Path(args.data_dir), Path(args.home), args.allow_dir, args.code_dir),
             own_mac=_own_mac(args.own_mac_prefs),
             docker_runtime=args.docker_runtime,
-            margin_ports=sorted({8123, 8124, PHOENIX_PORT, *args.margin_port, *desktop_ports(Path(args.data_dir) / MIRROR_DIR)}),
+            margin_ports=sorted({8123, 8124, PHOENIX_PORT, SEARXNG_PORT, *args.margin_port, *desktop_ports(Path(args.data_dir) / MIRROR_DIR), *mirror_ports(Path(args.data_dir) / MIRROR_DIR)}),
         )
     except ProfileError as err:
         print(f"llama_profile: {err}", file=sys.stderr)
