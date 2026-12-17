@@ -182,3 +182,30 @@ def test_the_route_is_post_only_and_a_get_is_not_found(app: Revealer):
     status, _ = app.get(f"/api/artifacts/reveal?chat={A}&path=work")
     assert status in (404, 405)
 
+
+
+def test_the_answer_names_the_chats_own_folder_for_the_desktop_recheck(app: Revealer):
+    put(app, "work/a.md")
+    status, answer = app.reveal("work/a.md")
+    assert status == 200 and answer["chatRoot"] == os.path.realpath(app.dirs.chat(A))
+    assert answer["path"].startswith(answer["chatRoot"] + os.sep)
+
+
+def test_a_body_above_the_cap_is_a_413_before_it_is_read_and_one_at_the_cap_is_answered(app: Revealer):
+    from chatstore.chat_reveal import MAX_BODY
+
+    put(app, "work/a.md")
+    big = {"chat": A, "path": "work/a.md", "pad": "x" * (5 * 1024 * 1024)}
+    status, answer = app.reveal("", body=big)
+    assert status == 413 and "too big" in answer["error"]
+    exact = {"chat": A, "path": "work/a.md", "pad": ""}
+    exact["pad"] = "x" * (MAX_BODY - len(json.dumps(exact)))
+    assert len(json.dumps(exact).encode()) == MAX_BODY
+    assert app.reveal("", body=exact)[0] == 200
+    exact["pad"] += "x"
+    assert app.reveal("", body=exact)[0] == 413
+
+
+def test_the_page_token_alone_is_still_a_403_not_a_413(app: Revealer):
+    status, _ = app.reveal("", page=True, desktop=False, body={"chat": A, "path": "x", "pad": "x" * 10000})
+    assert status == 403

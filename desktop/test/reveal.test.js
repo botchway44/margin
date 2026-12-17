@@ -28,7 +28,7 @@ function setup() {
 		openPath: (p) => calls.opened.push(p),
 		openExternal: (u) => calls.opened.push(u)
 	};
-	const state = { status: 200, body: { path: path.join(work, 'report.md'), kind: 'file' }, token: 'pair-token-pair-token' };
+	const state = { status: 200, body: { path: path.join(work, 'report.md'), kind: 'file', chatRoot: path.join(data, 'chats', CHAT) }, token: 'pair-token-pair-token' };
 	const fetchFake = async (url, init) => {
 		calls.asked.push({ url, init });
 		if (state.status === 'boom') throw new Error('down');
@@ -61,7 +61,7 @@ test('a folder is revealed (selected in its parent), never opened', async () => 
 	const t = setup();
 
 	try {
-		t.state.body = { path: path.join(t.work, 'charts'), kind: 'dir' };
+		t.state.body = { path: path.join(t.work, 'charts'), kind: 'dir', chatRoot: path.join(t.data, 'chats', CHAT) };
 		assert.deepEqual(await t.reveal({ chat: CHAT, path: 'work/charts' }), { ok: true });
 		assert.deepEqual(t.calls.shown, [path.join(t.work, 'charts')]);
 		assert.deepEqual(t.calls.opened, []);
@@ -113,7 +113,7 @@ test('were the store fooled into answering outside the data folder, the re-check
 	const t = setup();
 
 	try {
-		t.state.body = { path: path.join(t.outside, 'secret.txt'), kind: 'file' };
+		t.state.body = { path: path.join(t.outside, 'secret.txt'), kind: 'file', chatRoot: path.join(t.data, 'chats', CHAT) };
 		assert.deepEqual(await t.reveal({ chat: CHAT, path: 'work/outside/secret.txt' }), { ok: false, error: REFUSED });
 		assert.deepEqual(t.calls.shown, []);
 	} finally {
@@ -126,7 +126,7 @@ test('a store answer that is not an absolute, normal path inside the data folder
 
 	try {
 		for (const answer of ['work/report.md', '/etc/passwd', '', t.data, path.join(t.work, '..', '..', '..', '..', 'outside', 'secret.txt'), `${t.work}/../work/report.md`, `${t.work}/report.md/`, `${t.data}x/chats`, path.join(t.work, 'a\0b')]) {
-			t.state.body = { path: answer, kind: 'file' };
+			t.state.body = { path: answer, kind: 'file', chatRoot: path.join(t.data, 'chats', CHAT) };
 			assert.equal((await t.reveal({ chat: CHAT, path: 'work/report.md' })).ok, false, answer);
 		}
 
@@ -150,7 +150,7 @@ test('a link anywhere on the answered path is refused: the file, a folder on the
 		fs.symlinkSync(path.join(t.work, 'report.md'), path.join(t.work, 'insidelink'));
 
 		for (const answer of [path.join(t.work, 'filelink'), path.join(t.work, 'dirlink'), path.join(t.work, 'dirlink', 'secret.txt'), path.join(t.work, 'insidelink')]) {
-			t.state.body = { path: answer, kind: 'file' };
+			t.state.body = { path: answer, kind: 'file', chatRoot: path.join(t.data, 'chats', CHAT) };
 			assert.deepEqual(await t.reveal({ chat: CHAT, path: 'work/x' }), { ok: false, error: REFUSED }, answer);
 		}
 
@@ -168,10 +168,61 @@ test('a data folder that is itself behind a link still works (the data folder is
 
 		fs.symlinkSync(t.data, front);
 
-		const reveal = createReveal({ fetch: async () => ({ status: 200, ok: true, json: async () => ({ path: path.join(t.work, 'report.md') }) }), storeUrl: 'http://s', token: () => 'tt', shell: { showItemInFolder: (p) => t.calls.shown.push(p) }, dataDir: front, fs });
+		const reveal = createReveal({ fetch: async () => ({ status: 200, ok: true, json: async () => ({ path: path.join(t.work, 'report.md'), chatRoot: path.join(t.data, 'chats', CHAT) }) }), storeUrl: 'http://s', token: () => 'tt', shell: { showItemInFolder: (p) => t.calls.shown.push(p) }, dataDir: front, fs });
 
 		assert.deepEqual(await reveal({ chat: CHAT, path: 'work/report.md' }), { ok: true });
 		assert.deepEqual(t.calls.shown, [path.join(t.work, 'report.md')]);
+	} finally {
+		t.done();
+	}
+});
+
+test('the answer must sit under THIS chat\'s own folder: another chat\'s private files, and anything in the data folder outside a chat, are refused even from a fooled store', async () => {
+	const t = setup();
+
+	try {
+		const other = '22222222-2222-4222-8222-222222222222';
+		const otherDir = path.join(t.data, 'chats', other);
+
+		fs.mkdirSync(otherDir, { recursive: true });
+		fs.writeFileSync(path.join(otherDir, 'rules.md'), 'private');
+		fs.writeFileSync(path.join(t.data, 'settings.json'), '{}');
+
+		const own = path.join(t.data, 'chats', CHAT);
+		const asks = [
+			{ path: path.join(otherDir, 'rules.md'), chatRoot: own }, // honest root, answer in another chat
+			{ path: path.join(otherDir, 'rules.md'), chatRoot: otherDir }, // the root is lied about too: it is not this chat's folder
+			{ path: path.join(t.data, 'settings.json'), chatRoot: t.data }, // the data folder as the "chat" folder
+			{ path: path.join(t.data, 'settings.json'), chatRoot: own }, // in the data folder, outside any chat
+			{ path: path.join(own, 'rules.md'), chatRoot: t.outside }, // a root outside the data folder
+			{ path: path.join(t.outside, 'not-there.txt'), chatRoot: own }, // a missing path outside the chat is refused, never "gone" (the unchecked answer is not probed)
+			{ path: path.join(t.work, 'report.md') } // no root at all
+		];
+
+		for (const ask of asks) {
+			t.state.body = { ...ask, kind: 'file' };
+			assert.deepEqual(await t.reveal({ chat: CHAT, path: 'work/report.md' }), { ok: false, error: REFUSED }, JSON.stringify(ask));
+		}
+
+		assert.deepEqual(t.calls.shown, []);
+		t.state.body = { path: path.join(t.work, 'report.md'), kind: 'file', chatRoot: own };
+		assert.deepEqual(await t.reveal({ chat: CHAT, path: 'work/report.md' }), { ok: true });
+	} finally {
+		t.done();
+	}
+});
+
+test('a run opened as a chat is revealed from its folder in jobs/<job>/runs/<run>, and only that run\'s', async () => {
+	const t = setup();
+
+	try {
+		const run = path.join(t.data, 'chats', 'parent', 'jobs', 'j1', 'runs', 'r1');
+
+		fs.mkdirSync(path.join(run, 'work'), { recursive: true });
+		fs.writeFileSync(path.join(run, 'work', 'a.md'), 'x');
+		t.state.body = { path: path.join(run, 'work', 'a.md'), kind: 'file', chatRoot: run };
+		assert.deepEqual(await t.reveal({ chat: 'sched-j1-r1', path: 'work/a.md' }), { ok: true });
+		assert.deepEqual(await t.reveal({ chat: 'sched-j1-r2', path: 'work/a.md' }), { ok: false, error: REFUSED });
 	} finally {
 		t.done();
 	}
