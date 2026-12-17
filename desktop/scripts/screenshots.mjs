@@ -12,6 +12,8 @@
 // The UI is built here with the throwaway store baked in (VITE_STORE_URL), the way test/scheduled-page.mjs does it.
 import { _electron as electron } from 'playwright-core';
 import { showBrowser } from '../test/helpers/panel.mjs';
+import { demoBoard, boardShot, filesShot, ownMacShot, signedInCardShot, toolbarShot, writeDemoFiles } from './screenshots-features.mjs';
+import { mockServer } from '../test/support/rig.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -136,7 +138,7 @@ try {
 		call: { name: 'sandbox_run', args: { command: 'python3 parse_dates.py 2026-13-01' }, result: 'Traceback (most recent call last):\n  File "parse_dates.py", line 5, in parse\n    return datetime.strptime(text, "%Y-%m-%d")\nValueError: time data \'2026-13-01\' does not match format \'%Y-%m-%d\'' },
 		answer: '## What the error means\n\n`strptime` read `2026-13-01` as year 2026, **month 13**, day 1. There is no 13th month, so it refuses the value. The format string is fine; the *date* is wrong.\n\n## The fix\n\nCheck the input and say which value was bad:\n\n```python\nfrom datetime import datetime\n\n\ndef parse(text: str) -> datetime:\n    try:\n        return datetime.strptime(text, "%Y-%m-%d")\n    except ValueError as error:\n        raise ValueError(f"not a real date: {text!r}") from error\n```',
 	}]);
-	await chat('Trip planning', 40, [{ user: 'Plan 4 days in Lisbon on a modest budget.', answer: 'Here is a relaxed plan: Alfama and tram 28 on day one, Belem on day two, Sintra on day three and LX Factory on the last day.' }]);
+	const tripChat = await chat('Trip planning', 40, [{ user: 'Plan 4 days in Lisbon on a modest budget.', answer: 'Here is a relaxed plan: Alfama and tram 28 on day one, Belem on day two, Sintra on day three and LX Factory on the last day.' }]);
 	await chat('Summarize meeting notes', 95, [{ user: 'Summarize these notes in three bullets.', answer: '- Launch moved to the 14th\n- Design review on Friday\n- Two open questions on pricing' }]);
 	await chat('Recipe ideas for the week', 180, [{ user: 'Give me five quick dinners with rice.', answer: 'Fried rice, burrito bowls, a rice and bean skillet, congee and stuffed peppers.' }]);
 	await chat('Regex for phone numbers', 1500, [{ user: 'A regex for US phone numbers?', answer: 'Try `^\\(?\\d{3}\\)?[ -]?\\d{3}[ -]?\\d{4}$`.' }]);
@@ -177,8 +179,16 @@ try {
 	]));
 	const job = inbox.job;
 
+	// the whiteboard of the trip chat, and files in its folder (Files tab): written through the store, as the app does
+	const token = (await (await fetch(`${STORE}/api/ui-token`, { headers: { origin: UI, 'sec-fetch-site': 'same-site' } })).json()).token;
+	const board = await fetch(`${STORE}/api/chats/${tripChat}/board`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: demoBoard() });
+	if (!board.ok) throw new Error('the demo whiteboard was not saved');
+	const chatDir = (await (await fetch(`${STORE}/api/memory?conv=${tripChat}`)).json()).chatDir;
+	if (!chatDir) throw new Error('the trip chat has no folder');
+	writeDemoFiles(chatDir);
+
 	const profile = path.join(tmp, 'profile');
-	app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, HOME: home, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE, MARGIN_TEST_OFFSCREEN: '1' } });
+	app = await electron.launch({ executablePath: path.join(dir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'), args: [dir, `--user-data-dir=${profile}`, '--use-mock-keychain'], env: { ...process.env, HOME: home, LLAMA_UI_URL: UI, LLAMA_STORE_URL: STORE, MARGIN_TEST_OFFSCREEN: '1', DOCKER_HOST: 'unix:///nonexistent/margin-shots.sock' /* the person's own Docker is never asked */ } });
 	const page = await app.firstWindow();
 	await page.waitForURL(new RegExp(UI.replace(/[.]/g, '\\.')), { timeout: 90000 });
 	await app.evaluate(() => { global.__desktop.scheduleJobs.setConfirm(async () => true); }); // the native approval dialog is a test hook; the signing is real
@@ -194,6 +204,8 @@ try {
 		await page.evaluate(() => { for (const e of document.querySelectorAll('*')) if (e.scrollTop > 0) e.scrollTop = 0; });
 		const isDark = await page.evaluate(() => document.documentElement.classList.contains('dark'));
 		if (isDark !== (theme === 'dark')) throw new Error(`${name}: the ${theme} theme did not apply`);
+		// the one-time Home note about "This is my own Mac" would sit over every Home picture: the person closes it once, and so does this
+		for (const x of await page.getByTestId('own-mac-note-close').all()) await x.click().catch(() => {});
 		// a toast ("2 new updates ...") would sit over the picture: close it
 		for (const x of await page.locator('[data-sonner-toast] [data-close-button], [data-sonner-toast] button[aria-label*=lose]').all()) await x.click().catch(() => {});
 		await page.waitForTimeout(700);
@@ -203,6 +215,7 @@ try {
 		await page.emulateMedia({ colorScheme: theme }); // the app's mode is "system": it follows the page's colour scheme
 		await page.evaluate((h) => { location.hash = h; location.reload(); }, hash);
 		await page.waitForTimeout(2500);
+		for (const x of await page.locator('[data-sonner-toast] [data-close-button], [data-sonner-toast] button[aria-label*=lose]').all()) await x.click().catch(() => {}); // a toast would sit over what the next step clicks
 	};
 	const checkNoError = async (name) => {
 		const text = (await page.locator('body').innerText()).replace(/ValueError[^\n]*/g, '').replace(/Explain this error/g, '').replace(/does not match format[^\n]*/g, '');
@@ -212,9 +225,11 @@ try {
 		if (overflow) throw new Error(`${name}: the page overflows sideways`);
 	};
 	const written = [];
+	const FILTER = process.env.SHOTS_ONLY?.split(',');
 	const shot = async (name, theme, only) => {
 		await settle(name, theme);
 		await checkNoError(name);
+		if (FILTER && !FILTER.includes(name)) return;
 		const file = `${name}${theme === 'light' ? '-light' : ''}.png`;
 		if (only === 'catchup') {
 			// from the "Catch up" heading down to the bottom of the topic cards
@@ -327,8 +342,22 @@ try {
 		if (!dataUrl) throw new Error('side-panel-browser: no docked page to capture');
 		await page.evaluate(([src, a]) => { const img = document.createElement('img'); img.src = src; Object.assign(img.style, { position: 'fixed', left: a.x + 'px', top: a.y + 'px', width: a.width + 'px', height: a.height + 'px', zIndex: 99999, objectFit: 'fill' }); document.body.append(img); return img.decode(); }, [dataUrl, area]);
 		await shot('side-panel-browser', theme);
+		await toolbarShot({ page, app, q, need, shot, wait }, theme, panel);
 		await page.getByRole('button', { name: 'Close the side panel' }).click(); // close it again so the next theme starts clean
 		await page.waitForTimeout(600);
+	}
+
+	// the features added after the first set: each has its own page. The model is scripted only for the signed-in card, and only from here on, so no picture above shows it.
+	const ctx = { page, app, q, need, shot, go, wait, STORE, UI, boardChat: tripChat, filesChat: tripChat };
+	const plan = [];
+	await mockServer(page, { toolServer: () => ({ error: 'no server tools here' }), modelReply: (n, body) => (body.messages.at(-1)?.role === 'tool' ? { text: 'Done.' } : plan.length ? { call: plan.shift() } : { text: 'Nothing to do.' }) });
+	await page.route(/\/props(\?|$)/, (r) => r.fulfill({ json: { build_info: 'mock', model_path: 'none', role: 'router', ui_agent: true, ui_settings: {} } }));
+	for (const theme of ['dark', 'light']) {
+		await size(1440, 900);
+		await boardShot(ctx, theme);
+		await filesShot(ctx, theme);
+		await ownMacShot(ctx, theme);
+		await signedInCardShot(ctx, theme, { plan });
 	}
 
 	// the whole set worked: now (and only now) replace the pictures

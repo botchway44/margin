@@ -22,7 +22,9 @@ Open it at `#/home`, or with Home in the sidebar.
 - A greeting, then one line with live counts: "You have 7 to-dos and 4 topics to catch up on." A small chip says when **Catch me up** last really ran ("Updated 12 minutes ago"), and a click runs it now.
 - **For you**: what needs an answer or an approval, as cards. Each has one button that opens the chat or page where you deal with it. Three show at first; "Show N more" shows the rest.
 - **Catch up**: the topics **Catch me up** wrote (see below). A card opens the update, task or run it came from, and counts as seen. Before Catch me up has ever run, this shows the unread updates grouped by task instead, and nothing says "Updated".
-- Below, closed at first: On my list, Scheduled tasks, Made for you, Recent chats, each with a "See all".
+- **Needs you**: urgent updates from your scheduled tasks. They stay on Home until you open, finish (the check) or postpone (the clock) them. It shows the newest three, then "+N more", and there is no such row when nothing is urgent. The greeting counts them first ("2 urgent items need you."). Code: `HomeNeedsYou.svelte`, `NeedsYouCard.svelte`.
+- Below, closed at first: On my list, Scheduled tasks, Made for you, Recent chats. Most have a "See all". A **Pinned chats** group sits above Recent chats, open, only while some chat is pinned.
+- Once, after an upgrade, Home can show a small note that "This is my own Mac" is on, with a button to Settings > Tools and a close button. Closing it, or opening Settings from it, hides it for good ([SECURITY](SECURITY.md#this-is-my-own-mac)). Other one-time notices (a model Margin picked for you, a model switch, "no model set up") use the same place at the top.
 - One **Systems** row shows whether the model and the store run, and says so in plain words when something is stopped. It opens the Systems page.
 
 ## Catch me up
@@ -46,7 +48,7 @@ Where in the code: `store/src/chatstore/catchup.py`, `catchup_routes.py`, `tasks
 
 ## Systems
 
-The full control panel: the model activity chart, Chat model, Chat store, Sandbox machine, Traces, Web search, Approvals and Logs. Open it from the sidebar or from the Systems row on Home (`#/systems`).
+The full control panel: the model activity chart, Chat model (with Configure and Change model), Chat store, Background watcher, Sandbox machine, Traces, Web search, Approvals and Logs. Open it from the sidebar or from the Systems row on Home (`#/systems`).
 
 **The model activity chart (C-237).** The store records the model's speed every 2 seconds and keeps 30 days (`store/src/chatstore/model_activity.py`): the last 24 hours as raw samples, older time as one row per minute (peak speed, mean context) in the same `model-activity.log`. Time with nothing recorded stays a gap ("Not recording"). The small chart on the Systems page is live. Its expand button opens the Model activity page (`/systems/activity`, a full page with a Systems breadcrumb as the way back; it was a dialog until C-390), which has the 1m / 10m / 1h / 24h ranges for now and one date-range picker (C-280, `ActivityRangePicker.svelte`: a button that reads "8 Dec to 12 Dec", the year only when the two dates are in different years, opening a calendar popover with Today / 7 days / 30 days and a month grid; first tap is the first day, second tap the last, the same day twice is one day) for any days of the last 30: a range is whole local days, midnight to midnight, at most 30 days (a longer pick is cut to 30 with a sentence saying so), drawn still (`DayChart.svelte`, with dated marks over a day), with "Recorded N% of the time". A range that reaches today asks up to now and refreshes every 30 s; the chart and the percentage use the end of the last answer. The store route takes an optional `end` (`GET /api/model/activity?window=&points=&end=`, unix seconds; a future `end` means now, older than 30 days is refused with a sentence). The day maths is `utils/activity-days.ts`, the range maths (the 30-day cap, the request, the label, the two-click rules) is `utils/activity-range.ts`, the calendar grid and keyboard moves are `utils/calendar-grid.ts`, and the chart geometry is `utils/day-chart.ts`.
 
@@ -65,7 +67,7 @@ Tasks live in `store/src/chatstore/tasks.py`. The tools are `task_add/list/updat
 
 Code: `store/src/chatstore/artifacts.py`.
 
-- These are files in the sandbox's `/work`. You can only read them.
+- On Home these are files in the sandbox's `/work`. "See all" opens the side panel's Files tab. Inside a chat, the Files tab shows that chat's own folder as a folder browser, with Show in Finder in the desktop app ([DESKTOP](DESKTOP.md#work-beside-the-chat-files-board-and-the-browser)). You can only read them.
 - Paths that leave the folder are refused.
 - Every file is shown as a picture or as plain text, inside a CSP sandbox, so nothing in it can run.
 
@@ -88,7 +90,7 @@ Good to know:
 
 ## Real-app check
 
-The check is `desktop/test/home-model.mjs`, with the real Qwen model. It passed 28 of 29.
+The check is `desktop/test/home-model.mjs`, which needs a real model running. The result written down when it was first made was 28 of 29 checks passing; it has not been re-run for this update, and Home has changed since (Needs you, Pinned chats, the one-time note). What it found then:
 
 - The model added a task, did it, and handed it back for review with a note. Send back and Looks good both worked.
 - A job waiting for approval showed up.

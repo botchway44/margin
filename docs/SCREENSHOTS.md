@@ -1,6 +1,6 @@
 # Screenshots
 
-More pictures of Margin. The [README](../README.md) shows four. Margin follows your Mac's light or dark setting, and so do these pictures. All of them use invented demo content.
+More pictures of Margin. The [README](../README.md) shows the main ones. Margin follows your Mac's light or dark setting, and so do these pictures. All of them use invented demo content.
 
 ## Home
 
@@ -60,3 +60,26 @@ More pictures of Margin. The [README](../README.md) shows four. Margin follows y
 
 <sub><b>Connectors.</b> Google with a demo account, read-only, shown as connected.</sub>
 
+## Beside the chat
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/board.png"><img alt="The Board tab beside a chat: a four-step plan with arrows and a budget box" src="images/board-light.png"></picture>
+
+<sub><b>Whiteboard.</b> The Board tab of a chat. You and the assistant both draw on it. It saves by itself and comes back as you left it. Templates and the model's tools: [WHITEBOARD-TEMPLATES](WHITEBOARD-TEMPLATES.md).</sub>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/files.png"><img alt="The Files tab as a folder browser, with the Show in Finder button on one file" src="images/files-light.png"></picture>
+
+<sub><b>Files.</b> The chat's own folder, one level at a time. The folder icon on a row is <b>Show in Finder</b> (desktop app only): it selects the file there and never opens it. See [DESKTOP](DESKTOP.md#work-beside-the-chat-files-board-and-the-browser).</sub>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/ask-toolbar.png"><img alt="The floating Ask toolbar over the side-panel browser, with a block of the page outlined" src="images/ask-toolbar-light.png"></picture>
+
+<sub><b>Ask toolbar.</b> A small toolbar floats over the browser page. Pick a block, draw an area or add words, then <b>Add to chat</b>. It can be dragged. See [ASK](ASK.md).</sub>
+
+## Settings and approvals
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/own-mac.png"><img alt="Settings, Tools: the group This is my own Mac with its warning and seven switches" src="images/own-mac-light.png"></picture>
+
+<sub><b>This is my own Mac.</b> Settings &gt; Tools. Seven switches for what the model's browsers and shell may reach on this Mac. Margin's own ports stay closed whatever they say. See [SECURITY](SECURITY.md#this-is-my-own-mac).</sub>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/signed-in-card.png"><img alt="The card Use your signed-in browser? with three answers, above the message box" src="images/signed-in-card-light.png"></picture>
+
+<sub><b>Use your signed-in browser?</b> Before the model opens a page in your own browser, Margin asks: allow once, allow for this chat, or use the hidden browser instead. See [BROWSER-AND-COMPUTER](BROWSER-AND-COMPUTER.md#use-your-signed-in-browser-c-418-slice-3).</sub>
