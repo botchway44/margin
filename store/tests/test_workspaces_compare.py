@@ -57,6 +57,15 @@ def test_a_duplicate_row_is_not_swallowed(tmp_path: Path):
     assert not same_content(a, b)
 
 
+def test_duplicate_rows_count(tmp_path: Path):
+    """(A,A) vs (A) and (A,B) vs (A,A): where an xor of the row hashes would cancel or collide, the sum plus the count must not."""
+    a, b = ROWS[0], ROWS[1]
+    assert not same_content(make(tmp_path / "aa.db", [a, a]), make(tmp_path / "a.db", [a]))
+    assert not same_content(make(tmp_path / "aab.db", [a, a, b]), make(tmp_path / "b.db", [b]))  # xor would call these equal
+    assert not same_content(make(tmp_path / "ab.db", [a, b]), make(tmp_path / "aa2.db", [a, a]))
+    assert same_content(make(tmp_path / "ab1.db", [a, b]), make(tmp_path / "ba.db", [b, a]))
+
+
 def test_different_table_sets(tmp_path: Path):
     a = make(tmp_path / "a.db", ROWS)
     b = make(tmp_path / "b.db", ROWS, schema=SCHEMA[:1])
@@ -78,7 +87,8 @@ def test_an_index_is_part_of_the_schema(tmp_path: Path):
 
 def test_null_empty_blob_text_and_number_types_all_differ(tmp_path: Path):
     kinds: list[object] = [None, "", b"", 0, 0.0, "0", b"0", 1, 1.0, "1"]
-    dbs = [make(tmp_path / f"k{i}.db", [("c", "1", v)]) for i, v in enumerate(kinds)]
+    untyped = ["CREATE TABLE docs (tbl, id, data)"]  # no column affinity: 0 stays 0 and is not turned into '0'
+    dbs = [make(tmp_path / f"k{i}.db", [("c", "1", v)], schema=untyped) for i, v in enumerate(kinds)]
     for i, x in enumerate(dbs):
         for j, y in enumerate(dbs):
             assert same_content(x, y) == (i == j), (kinds[i], kinds[j])
