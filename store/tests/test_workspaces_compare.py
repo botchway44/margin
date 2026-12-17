@@ -66,6 +66,13 @@ def test_duplicate_rows_count(tmp_path: Path):
     assert same_content(make(tmp_path / "ab1.db", [a, b]), make(tmp_path / "ba.db", [b, a]))
 
 
+def test_duplicated_rows_that_differ_with_the_same_count_and_xor(tmp_path: Path):
+    """(A,A,X) vs (B,B,X) and (A,A,B,B) vs (C,C,D,D): same row count, and the xor of the row hashes is the same (a duplicate cancels itself), so only the sum tells them apart."""
+    a, b, c, d, x = ("c", "1", "a"), ("c", "2", "b"), ("c", "3", "c"), ("c", "4", "d"), ("n", "9", "x")
+    assert not same_content(make(tmp_path / "aax.db", [a, a, x]), make(tmp_path / "bbx.db", [b, b, x]))
+    assert not same_content(make(tmp_path / "aabb.db", [a, a, b, b]), make(tmp_path / "ccdd.db", [c, c, d, d]))
+
+
 def test_different_table_sets(tmp_path: Path):
     a = make(tmp_path / "a.db", ROWS)
     b = make(tmp_path / "b.db", ROWS, schema=SCHEMA[:1])
