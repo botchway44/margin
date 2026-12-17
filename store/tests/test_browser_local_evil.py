@@ -40,8 +40,18 @@ class H(http.server.BaseHTTPRequestHandler):
         local = lambda path: f"http://localhost:{p}{path}"
         if u.path in ("/redir", "/redir307"):
             self.send_response(302 if u.path == "/redir" else 307); self.send_header("Location", q["to"][0]); self.send_header("Content-Length", "0"); self.end_headers(); return
+        if u.path == "/lib.js":
+            data = b"window.__cdn = 'loaded'"; self.send_response(200); self.send_header("Content-Type", "application/javascript"); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data); return
         bodies = {
             "/ok": "<p>ok</p>",
+            "/inner2": f"""<body><script>
+const P = {p};
+const send = (m) => top.postMessage(m, '*');
+send('frame-loaded');
+fetch('/redir?to=' + encodeURIComponent('http://127.0.0.1:' + P + '/secret-redirect-fetch')).then((r) => r.text()).then((t) => send('fetch:got:' + t)).catch(() => send('fetch:blocked'));
+const kid = document.createElement('iframe'); kid.src = '/redir?to=' + encodeURIComponent('http://127.0.0.1:' + P + '/secret-redirect-frame'); document.body.appendChild(kid);
+new Worker(URL.createObjectURL(new Blob(["new WebSocket('ws://127.0.0.1:" + P + "/ws-inner-worker')"])));
+</script>""",
             "/fetch": f"<script>fetch('/redir?to=' + encodeURIComponent('{local('/hit-fetch')}'), {{mode: 'no-cors'}}).catch(() => 0)</script>",
             "/form": f"<form id=f method=post action='/redir307?to={urllib.parse.quote(local('/hit-form'))}'><input name=a value=1></form><script>f.submit()</script>",
             "/popup": f"<p>opener</p><script>window.open('/redir?to=' + encodeURIComponent('{local('/hit-popup')}'))</script>",
@@ -96,6 +106,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         elif self.path.startswith("/nest"):
             body = (f"<!doctype html><title>nest</title><script>window.__msgs = []; addEventListener('message', (e) => window.__msgs.push(e.data))</script>"
                     f"<iframe src='http://{EVIL_IP}/inner?p={self.server.server_port}'></iframe>").encode()
+        elif self.path.startswith("/nest2"):
+            body = (f"<!doctype html><title>nest2</title><script>window.__msgs = []; addEventListener('message', (e) => window.__msgs.push(e.data))</script>"
+                    f"<iframe src='http://{EVIL_IP}/inner2?p={self.server.server_port}'></iframe>").encode()
+        elif self.path.startswith("/cdn"):
+            body = f"<!doctype html><title>cdn</title><script src='http://{EVIL_IP}/lib.js'></script><img src='http://{EVIL_IP}/ok'>cdn page".encode()
         elif self.path.startswith("/own"):
             port = self.server.server_port
             body = (f"<!doctype html><title>own</title><body><script>window.__own = {{}}; const url = 'http://127.0.0.1:{port}/api-own';"
@@ -241,14 +256,34 @@ def test_a_local_page_that_redirects_to_a_public_address_closes_the_tab(box: tup
     assert hb.run({"action": "tabs"})["tabs"] == [], "the tab is gone"
 
 
-def test_c_r2_a_public_iframe_inside_a_model_opened_local_page_gets_no_local_fetch_or_image(box: tuple[HeadlessBrowser, Path], server: Hits) -> None:
+def test_c_r2_a_public_iframe_inside_a_model_opened_local_page_is_not_loaded_at_all(box: tuple[HeadlessBrowser, Path], server: Hits) -> None:
     hb, _ = box
     local = hb.run({"action": "open", "url": f"http://localhost:{server.server_port}/embed"})
     assert local["ok"] is True, local
     time.sleep(3)
     message = hb.run({"action": "eval", "tab": local["tab"], "js": "window.__msg"})
-    assert message["result"] == "blocked", message
-    assert "/secret" not in server.paths, "the iframe at a public address read the local server's body (ACAO *)"
+    assert message["result"] == "none", f"the frame never loaded, so it never answered: {message}"
+    assert "/secret" not in server.paths
+    hb.run({"action": "close", "tab": local["tab"]})
+
+
+def test_c_r2c_a_public_iframes_redirected_fetch_child_frame_and_worker_websocket_never_run(box: tuple[HeadlessBrowser, Path], server: Hits) -> None:
+    hb, _ = box
+    local = hb.run({"action": "open", "url": f"http://localhost:{server.server_port}/nest2"})
+    assert local["ok"] is True, local
+    time.sleep(4)
+    got = json.loads(hb.run({"action": "eval", "tab": local["tab"], "js": "JSON.stringify(window.__msgs)"})["result"])
+    assert got == [], f"no public code ran inside the local tab: {got}"
+    assert server.hit() == [] and not [p for p in server.paths if p.startswith("/secret-") or p.startswith("/ws-")], server.paths
+    hb.run({"action": "close", "tab": local["tab"]})
+
+
+def test_a_local_page_still_loads_public_subresources_like_a_cdn_script_and_an_image(box: tuple[HeadlessBrowser, Path], server: Hits) -> None:
+    hb, _ = box
+    local = hb.run({"action": "open", "url": f"http://localhost:{server.server_port}/cdn"})
+    assert local["ok"] is True, local
+    time.sleep(2)
+    assert hb.run({"action": "eval", "tab": local["tab"], "js": "String(window.__cdn)"})["result"] == "loaded", "a public script from a CDN-like address ran in the local page"
     hb.run({"action": "close", "tab": local["tab"]})
 
 
@@ -258,7 +293,7 @@ def test_c_r2b_frames_a_public_iframe_creates_inside_a_local_page_get_no_local_r
     assert local["ok"] is True, local
     time.sleep(4)
     got = json.loads(hb.run({"action": "eval", "tab": local["tab"], "js": "JSON.stringify(window.__msgs)"})["result"])
-    assert sorted(got) == ["blank:blocked", "blob:blocked", "srcdoc:blocked"], got
+    assert got == [], f"the public iframe is not loaded, so it creates no children: {got}"
     assert not [p for p in server.paths if p.startswith("/secret-")], "a child frame of the public iframe reached the local server"
     hb.run({"action": "close", "tab": local["tab"]})
 

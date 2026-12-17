@@ -5,7 +5,9 @@ The same rule as the visible browser (desktop/browser/local-access.js), with the
 - An address is local by how it is WRITTEN (egress_local.classify), never by what a name resolves to.
 - Only an address the model OPENS counts (`open`, `goto`). A page that was opened on a local address may reach other local addresses (a dev app on :3000 calling :8000, its
   links and redirects). A public page never does: not by fetch, image, link or redirect (it has no secret, see below). A frame whose OWN address is public (an iframe inside a
-  local page) gets no local fetch, image or form either. A WebSocket opened by a Worker has no page behind it that this guard can see: inside a local tab it is not closed.
+  local page) gets no local fetch, image or form either, and in a local tab a frame at a public address is not loaded at all (Playwright never shows a redirect hop to this guard, and
+  the local tab's proxy credentials carry the secret, so public code must not run there). Public SUBRESOURCES (images, scripts, CSS, fonts) still load. A WebSocket opened by a
+  Worker has no page behind it that this guard can see: inside a local tab it is not closed.
   Service workers are blocked outright in these contexts.
 - Scheduled jobs' contexts get none of it: every non-public address is refused there (D7). Their proxy credentials carry no secret either.
 - The proxy secret never reaches a public page. The chat's MAIN context (where public pages live) sends no secret, so nothing a public page does (a redirect, a Worker's WebSocket,
@@ -160,7 +162,7 @@ class LocalGuard:
         parts = self._parts(url)
         return parts is not None and parts[0].scheme in WEB and rules.classify(parts[1]) in (rules.LOCAL, rules.LOCAL_NAME)
 
-    def allows(self, page: object, url: str, top: bool, job: bool, local_tab: bool = False, frames: tuple[str, ...] = ()) -> bool:
+    def allows(self, page: object, url: str, top: bool, job: bool, local_tab: bool = False, frames: tuple[str, ...] = (), navigation: bool = False) -> bool:
         """The verdict for one request of `page` (a subresource or a navigation). True lets it go on to the proxy. `job`: a context that gets nothing local (the main and a run's contexts).
         `local_tab`: the page's own context carries the secret, so a top-level move to a public address is refused here."""
         parts = self._parts(url)
@@ -172,7 +174,7 @@ class LocalGuard:
         kind = rules.classify(host)
         mine = self._of(page)
         if kind == rules.PUBLIC:
-            return not (top and local_tab)  # a local tab never moves on to a public page (the context carries the secret)
+            return not ((top or navigation) and local_tab)  # a local tab never moves on to a public page, and never LOADS a public frame (its context carries the secret): no public code runs where the secret is
         if kind == rules.NEVER or self._local_refusal(url, host, port, job):
             return False
         if not top and self._public_frame(frames):
@@ -206,7 +208,7 @@ class LocalGuard:
             except Exception:  # noqa: BLE001
                 await route.abort("blockedbyclient")  # left unanswered, the request would leave its error for the NEXT call of the daemon
                 return
-            if self.allows(page, request.url, top, job, local_tab, tuple(frames)):
+            if self.allows(page, request.url, top, job, local_tab, tuple(frames), request.is_navigation_request()):
                 await route.continue_()
             else:
                 await route.abort("blockedbyclient")

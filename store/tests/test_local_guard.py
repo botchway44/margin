@@ -254,3 +254,14 @@ def test_install_passes_the_frames_own_address_to_the_verdict(guard: LocalGuard)
         assert route.done == "abort:blockedbyclient"
 
     asyncio.run(go())
+
+
+def test_c_r2c_a_local_tab_never_loads_a_public_frame_but_loads_public_subresources_and_local_frames(guard: LocalGuard) -> None:
+    page = Page()
+    guard.grant(page, "http://localhost:3000/")
+    guard.allows(page, "http://localhost:3000/", True, False, True, ())
+    assert guard.allows(page, "http://11.200.200.10/widget", False, False, True, ("about:blank",), navigation=True) is False, "a public iframe is not loaded"
+    assert guard.allows(page, "http://11.200.200.10/widget", False, False, True, (), navigation=True) is False
+    assert guard.allows(page, "http://11.200.200.10/lib.js", False, False, True, ()) is True, "a public script, image or font still loads"
+    assert guard.allows(page, "http://localhost:3000/inner", False, False, True, ("about:blank",), navigation=True) is True, "a local frame loads"
+    assert guard.allows(page, "http://11.200.200.10/x", False, False, False, (), navigation=True) is True, "a public tab (no secret) loads its public frames"
