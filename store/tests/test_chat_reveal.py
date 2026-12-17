@@ -196,7 +196,7 @@ def test_a_body_above_the_cap_is_a_413_before_it_is_read_and_one_at_the_cap_is_a
     from chatstore.chat_reveal import MAX_BODY
 
     put(app, "work/a.md")
-    conn = http.client.HTTPConnection("127.0.0.1", app.server.server_port)
+    conn = http.client.HTTPConnection("127.0.0.1", app.server.server_port, timeout=5)
     conn.putrequest("POST", "/api/artifacts/reveal")
     for name, value in {"content-type": "application/json", "x-bridge-token": PAIR, "content-length": str(5 * 1024 * 1024)}.items():
         conn.putheader(name, value)
@@ -215,3 +215,15 @@ def test_a_body_above_the_cap_is_a_413_before_it_is_read_and_one_at_the_cap_is_a
 def test_the_page_token_alone_is_still_a_403_not_a_413(app: Revealer):
     status, _ = app.reveal("", page=True, desktop=False, body={"chat": A, "path": "x", "pad": "x" * 10000})
     assert status == 403
+
+
+@pytest.mark.parametrize("length", ["\xb2", "abc", "-1", "1.5"])
+def test_a_content_length_that_is_not_a_plain_number_is_a_400_never_a_500(app: Revealer, length: str):
+    conn = http.client.HTTPConnection("127.0.0.1", app.server.server_port, timeout=5)
+    conn.putrequest("POST", "/api/artifacts/reveal")
+    for name, value in {"content-type": "application/json", "x-bridge-token": PAIR}.items():
+        conn.putheader(name, value)
+    conn.putheader("content-length", length)
+    conn.endheaders()
+    assert conn.getresponse().status == 400
+    conn.close()

@@ -690,8 +690,8 @@ def make_server(
                 return self._send(200, {"ok": True, "cancelled": gate.interactive() if gate is not None else 0})
             if parts == ["api", "artifacts", "reveal"]:  # where a chat's file is on disk: the desktop app's pairing token only (chat_reveal.py)
                 desktop = self._caller()[1]
-                if desktop and chat_reveal.too_big(self.headers.get("content-length")):
-                    return self._send(413, {"error": chat_reveal.TOO_BIG})
+                if desktop and (problem := chat_reveal.length_problem(self.headers.get("content-length"))):
+                    return self._send(*problem)
                 body = self._json_body() if desktop else {}
                 return None if body is None else self._send(*chat_reveal.post(chat_dirs, body, desktop))
             if parts == ["api", "workspace"]:

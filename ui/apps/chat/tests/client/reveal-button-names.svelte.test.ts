@@ -4,10 +4,12 @@ import '../../src/app.css';
 import FilesDirRow from '#lib/components/app/side-panel/FilesDirRow.svelte';
 import FilesPathBar from '#lib/components/app/side-panel/FilesPathBar.svelte';
 import FilesRow from '#lib/components/app/side-panel/FilesRow.svelte';
+import { revealLabel } from '#lib/utils/files-path.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-svelte';
 
+const RLO = String.fromCodePoint(0x202e);
 const CHAT = 'aaaaaaaa-1111-4111-8111-111111111111';
 const FILE = { kind: 'document' as const, modified: Date.now() / 1000, name: 'report.md', path: `@chat/${CHAT}/work/report.md`, preview: '', rel: 'work/report.md', size: 1, type: 'document' };
 
@@ -45,14 +47,23 @@ describe('Show in Finder names', () => {
 
 	it('a hostile name is written out and cut short in the label', async () => {
 		withDesktop(true);
-		const name = `a‮b${'x'.repeat(200)}.md`;
+		const name = `a${RLO}b${'x'.repeat(200)}.md`;
 
 		render(FilesRow, { file: { ...FILE, name } });
 		const label = document.querySelector('[data-testid="reveal-button"]')?.getAttribute('aria-label') ?? '';
 
 		expect(label).toContain('<U+202E>');
-		expect(label).not.toContain('‮');
+		expect(label).not.toContain(RLO);
 		expect(label.length).toBeLessThan(100);
+	});
+
+	it('a label is cut by whole characters: an emoji pair or a <U+...> escape is never split', () => {
+		const emoji = revealLabel(`${'x'.repeat(58)}\u{1F600}\u{1F600}.md`, 'file');
+		const escape = revealLabel(`${'x'.repeat(55)}${RLO}${RLO}.md`, 'file');
+
+		expect(emoji).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+		expect(escape).not.toMatch(/<U\+[0-9A-F]{0,3}…/);
+		expect(escape).not.toMatch(/<[^>]*…/);
 	});
 
 	it('the room on the right is kept only when the button is drawn', () => {

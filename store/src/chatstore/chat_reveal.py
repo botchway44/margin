@@ -29,9 +29,16 @@ MAX_BODY = 4096
 TOO_BIG = "That request is too big."
 
 
-def too_big(length: str | None) -> bool:
-    """Is a declared content-length above MAX_BODY or not a plain number? The route answers 413 before it reads a byte."""
-    return bool(length) and (not length.isdigit() or int(length) > MAX_BODY)
+def length_problem(length: str | None) -> tuple[int, dict[str, object]] | None:
+    """The answer to send for a declared content-length the route will not read: 400 when it is not a plain ASCII number, 413 above MAX_BODY, else None.
+    Decided before a byte is read."""
+    if not length:
+        return None
+    if not (length.isascii() and length.isdigit()):
+        return 400, {"error": "content-length must be a number"}
+    return (413, {"error": TOO_BIG}) if int(length) > MAX_BODY else None
+
+
 _FLAGS = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
 _GONE = "That file is not there any more."
 
