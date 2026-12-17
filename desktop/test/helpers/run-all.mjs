@@ -33,7 +33,6 @@ export const SKIP = {
 	'limits.mjs': NEEDS_MODEL,
 	'loopguard.mjs': NEEDS_MODEL,
 	'notebook-model.mjs': NEEDS_MODEL,
-	'pins.mjs': NEEDS_MODEL,
 	'privacy.mjs': NEEDS_MODEL,
 	'recover.mjs': NEEDS_MODEL,
 	'sandbox-model.mjs': `${NEEDS_MODEL}, and the sandbox machine`,

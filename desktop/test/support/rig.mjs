@@ -1,10 +1,11 @@
 // A throwaway Margin for end-to-end specs: its own store (own folder, own port), its own page server (the built UI plus a
 // canned llama-server: /props, /models, /tools and the model are answered in the browser, see mockServer), a temp profile and
 // a temp data folder. Nothing here touches the real store, ports 8123/8124, or the person's data.
-// The UI must be built for the store port:  (cd ui/apps/chat && VITE_STORE_URL=http://127.0.0.1:<storePort> npm run build)
+// The UI is built once (cd ui/apps/chat && npm run build); pageFor() points a copy of it at the store port.
 import { electron } from '../helpers/launch.mjs';
 import { pageFor } from '../helpers/page.mjs';
 import { setViewport } from '../helpers/window.mjs';
+import { ROUTER_PROPS } from './props.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -75,7 +76,7 @@ export async function mockServer(page, { tools = [], modelReply, toolServer }) {
 	const runs = [];
 	let asked = 0;
 	const data = [{ id: 'canned-model', object: 'model', owned_by: 'llamacpp', status: { value: 'loaded' } }];
-	await page.route(/\/props(\?|$)/, (r) => r.fulfill({ json: { build_info: 'mock', model_path: 'none', role: 'router', ui_settings: {} } }));
+	await page.route(/\/props(\?|$)/, (r) => r.fulfill({ json: ROUTER_PROPS }));
 	await page.route(/\/(v1\/)?models(\?|$)/, (r) => r.fulfill({ json: { data, object: 'list' } }));
 	await page.route(/\/models\/(load|unload)$/, (r) => r.fulfill({ json: { success: true } }));
 	await page.route(/\/models\/sse$/, (r) => r.abort());
