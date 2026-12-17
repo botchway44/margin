@@ -1,6 +1,6 @@
 """Where a chat's file or folder is on this machine, for the desktop app's "Show in Finder" (and for nobody else).
 
-    POST /api/artifacts/reveal {chat, path}  ->  {path, kind: file|dir}
+    POST /api/artifacts/reveal {chat, path}  ->  {path, kind: file|dir, chatRoot}
 
 ONLY the desktop app's pairing token (x-bridge-token) is answered: a web page, a tab or the model holds at most the page token, and gets 403, so none of
 them can turn a name into a machine path. The app sends the chat's id and a path RELATIVE to the chat's folder, never an absolute path; only the store
@@ -11,7 +11,7 @@ length and depth, no hidden piece, no history or bookkeeping name, the first pie
 refused), and the entry is reached from the chat's folder piece by piece with O_NOFOLLOW, so a link anywhere on the way (a linked folder included) is
 refused. The OPEN entry is checked with fstat: a folder, or a plain file with one hard link; a FIFO, a device or a hard-linked file is refused. Nothing
 is opened for reading and nothing is made. The answer is the real path of the chat's folder joined with the checked pieces; the desktop app checks it
-again before it reveals it (desktop/reveal.js), and it only ever REVEALS the item (selects it in Finder), never opens it.
+again before it reveals it (desktop/reveal.js), together with `chatRoot` (this chat's real folder), so the app can require the answer to sit under THIS chat's folder, and it only ever REVEALS the item (selects it in Finder), never opens it.
 """
 
 from __future__ import annotations
@@ -26,6 +26,19 @@ from .chat_dir import clean_name
 from .chatdirs import ChatDirs, check_id
 
 MAX_BODY = 4096
+TOO_BIG = "That request is too big."
+
+
+def length_problem(length: str | None) -> tuple[int, dict[str, object]] | None:
+    """The answer to send for a declared content-length the route will not read: 400 when it is not a plain ASCII number, 413 above MAX_BODY, else None.
+    Decided before a byte is read."""
+    if not length:
+        return None
+    if not (length.isascii() and length.isdigit()):
+        return 400, {"error": "content-length must be a number"}
+    return (413, {"error": TOO_BIG}) if int(length) > MAX_BODY else None
+
+
 _FLAGS = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
 _GONE = "That file is not there any more."
 
@@ -73,4 +86,4 @@ def post(dirs: ChatDirs | None, body: dict[str, object], desktop: bool) -> tuple
         real = os.path.realpath(root)
     except OSError:
         return 404, {"error": _GONE}
-    return 200, {"path": os.path.join(real, *parts), "kind": kind}
+    return 200, {"path": os.path.join(real, *parts), "kind": kind, "chatRoot": real}

@@ -16,6 +16,7 @@
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { bytesFromUrl, pdfSurface } from '#lib/utils/annotate/pdf-surface.ts';
+	import { revealLabel } from '#lib/utils/files-path.ts';
 	import { clampPdfDpi } from '#lib/utils/pdf-dpi.ts';
 	import { LOAD_TIMEOUT_MS } from '#lib/utils/store-timeout.ts';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
@@ -127,7 +128,7 @@
 			<MarkUpButton image={{ kindLabel: 'a file in Margin', name: file.name, source: file.path, url: artifactUrl(file.path) }} variant="ghost" />
 		{/if}
 
-		<RevealButton open={file.path} placement="bar" />
+		<RevealButton label={revealLabel(file.name, 'file')} open={file.path} placement="bar" />
 
 		<Button aria-label="Open the file in a new window" onclick={() => window.open(artifactUrl(file.path), '_blank', 'noopener')} size="sm" variant="ghost"><ArrowSquareOutIcon size={16} /></Button>
 	</div>

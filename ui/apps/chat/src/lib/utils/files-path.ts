@@ -66,6 +66,17 @@ export function displayName(name: string): string {
 	return name.replace(INVISIBLE, (c) => `<U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}>`);
 }
 
+const LABEL_NAME_MAX = 60;
+
+/** The accessible name of a row's Show in Finder button: "Show report.md in Finder" (a folder: "Show folder docs in Finder"). The name is model-made text, so it is shown the way the row shows it (invisible and direction characters written out) and cut to a sane length. */
+export function revealLabel(name: string, kind: 'file' | 'folder'): string {
+	// cut the ORIGINAL name by whole characters (code points), then write the invisible ones out: a `<U+202E>` escape or an emoji pair is never split
+	const letters = Array.from(name);
+	const short = displayName(letters.length > LABEL_NAME_MAX ? `${letters.slice(0, LABEL_NAME_MAX - 1).join('')}…` : name);
+
+	return kind === 'folder' ? `Show folder ${short} in Finder` : `Show ${short} in Finder`;
+}
+
 export function isRoot(path: string): boolean {
 	return path === ROOT;
 }
