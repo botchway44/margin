@@ -30,6 +30,7 @@ import os
 import socket
 import sys
 from collections.abc import Awaitable, Callable
+from urllib.parse import urljoin, urlsplit
 from functools import cache
 from typing import TYPE_CHECKING
 
@@ -219,6 +220,44 @@ async def system_resolver(host: str, port: int) -> list[str]:
     return list(dict.fromkeys(str(i[4][0]) for i in infos))
 
 
+def refuse_redirect(head: bytes, request_url: str) -> bytes | None:
+    """For a client that may reach local addresses: a response that redirects BETWEEN a local and a public address is replaced by a refusal. Playwright never shows the browser's guard a
+    redirect hop, so this is where it is stopped (plain http: an https tunnel cannot be read). `head` is the response's status line and headers."""
+    lines = head.split(b"\r\n")
+    parts = lines[0].split(b" ", 2)
+    if len(parts) < 2 or not parts[1].isdigit() or not 300 <= int(parts[1]) < 400:
+        return None
+    location = next((l.split(b":", 1)[1].strip().decode("latin-1") for l in lines[1:] if l.lower().startswith(b"location:")), "")
+    if not location:
+        return None
+    rules = _rules()
+    here, there = rules.classify(urlsplit(request_url).hostname or ""), rules.classify(urlsplit(urljoin(request_url, location)).hostname or "")
+    local = (rules.LOCAL, rules.LOCAL_NAME)
+    if (here in local) == (there in local) and there != rules.NEVER:
+        return None
+    body = b"blocked by the sandbox proxy: a redirect between a local and a public address\n"
+    return b"HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nConnection: close\r\nContent-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body
+
+
+async def pipe_response(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, request_url: str) -> None:
+    """`pipe`, except that the first response's head is checked by `refuse_redirect` before it goes on."""
+    try:
+        head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), IDLE_SECONDS)
+    except (asyncio.TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, ConnectionError, OSError):
+        writer.close()
+        return
+    refusal = refuse_redirect(head[:-4], request_url)
+    if refusal is not None:
+        writer.write(refusal)
+        try:
+            await writer.drain()
+        finally:
+            writer.close()
+        return
+    writer.write(head)
+    await pipe(reader, writer)
+
+
 async def pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
     try:
         while data := await asyncio.wait_for(reader.read(65536), IDLE_SECONDS):
@@ -256,6 +295,7 @@ class Proxy:
             if len(parts) != 3:
                 raise Refused("not an HTTP proxy request")
             method, target, version = parts
+            request_url = ""
             if method.upper() == "CONNECT":
                 host, _, port_text = target.rpartition(":")
                 upstream_request = None
@@ -268,6 +308,7 @@ class Proxy:
                 port = int(port_text) if port_text.isdigit() else 80
                 headers = b"\r\n".join(l for l in rest.split(b"\r\n") if l and not l.lower().startswith(b"proxy-"))
                 upstream_request = f"{method} /{path} {version}\r\n".encode("latin-1") + headers + b"\r\n\r\n"
+                request_url = f"http://{authority.rpartition('@')[2]}/{path}"
             auth = next((l.split(b":", 1)[1].strip().decode("latin-1") for l in rest.split(b"\r\n") if l.lower().startswith(b"proxy-authorization:")), "")
             if self.local is not None and self.local.secret and not auth:  # a browser sends credentials only after it is asked for them
                 writer.write(b'HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="margin"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
@@ -275,6 +316,9 @@ class Proxy:
             local = self.local if self.local is not None and self.local.permits(auth) else None  # a client with other credentials is the strict proxy
             if method.upper() == "CONNECT" and not any(l.lower().startswith(b"user-agent:") for l in rest.split(b"\r\n")):
                 local = None  # a page's own connections carry a User-Agent; WebRTC's TURN-over-TCP socket never does (Chromium 140: only Host and Proxy-Connection), so it is the strict proxy
+            if upstream_request is not None and local is not None:  # a client that may reach local addresses: one request per connection, so its response is checked (refuse_redirect), not piped blind
+                kept = b"\r\n".join(l for l in upstream_request[:-4].split(b"\r\n") if not l.lower().startswith(b"connection:"))
+                upstream_request = kept + b"\r\nConnection: close\r\n\r\n"
             candidates = await decide_all(host, port, self.mode, self.allow, self.resolve, local)
             address, failure = candidates[0], None
             for address in candidates:  # `localhost` may listen on 127.0.0.1 or ::1: try each checked address in turn, never the name again
@@ -291,7 +335,7 @@ class Proxy:
             else:
                 up_writer.write(upstream_request)
             print(f"allow {method} {host}:{port} -> {address}", flush=True)
-            await asyncio.gather(pipe(reader, up_writer), pipe(up_reader, writer))
+            await asyncio.gather(pipe(reader, up_writer), pipe_response(up_reader, writer, request_url) if upstream_request is not None and local is not None else pipe(up_reader, writer))
         except Refused as why:
             print(f"DENY  {why}", flush=True)
             deny(writer, str(why))

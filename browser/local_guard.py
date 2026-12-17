@@ -6,7 +6,8 @@ The same rule as the visible browser (desktop/browser/local-access.js), with the
 - Only an address the model OPENS counts (`open`, `goto`). A page that was opened on a local address may reach other local addresses (a dev app on :3000 calling :8000, its
   links and redirects). A public page never does: not by fetch, image, link or redirect (it has no secret, see below). A frame whose OWN address is public (an iframe inside a
   local page) gets no local fetch, image or form either, and in a local tab a frame at a public address is not loaded at all (Playwright never shows a redirect hop to this guard, and
-  the local tab's proxy credentials carry the secret, so public code must not run there). Public SUBRESOURCES (images, scripts, CSS, fonts) still load. A WebSocket opened by a
+  the local tab's proxy credentials carry the secret, so public code must not run there; the proxy also refuses a redirect between a local and a public address, see
+  egress_proxy.py, and the daemon closes a local tab whose frame lands on a public address anyway). Public SUBRESOURCES (images, scripts, CSS, fonts) still load. A WebSocket opened by a
   Worker has no page behind it that this guard can see: inside a local tab it is not closed.
   Service workers are blocked outright in these contexts.
 - Scheduled jobs' contexts get none of it: every non-public address is refused there (D7). Their proxy credentials carry no secret either.
@@ -157,6 +158,12 @@ class LocalGuard:
                 return True
         return False
 
+    def is_public(self, url: str) -> bool:
+        """Is `url` (a `blob:` one by the host that made it) written as a public web address?"""
+        inner = url[5:] if url.startswith("blob:") else url
+        parts = self._parts(inner) if inner else None
+        return parts is not None and parts[0].scheme in WEB and rules.classify(parts[1]) == rules.PUBLIC
+
     def is_local(self, url: str) -> bool:
         """Is `url` written as a local address (the kind that needs a local tab)?"""
         parts = self._parts(url)
@@ -208,10 +215,11 @@ class LocalGuard:
             except Exception:  # noqa: BLE001
                 await route.abort("blockedbyclient")  # left unanswered, the request would leave its error for the NEXT call of the daemon
                 return
-            if self.allows(page, request.url, top, job, local_tab, tuple(frames), request.is_navigation_request()):
-                await route.continue_()
-            else:
+            navigation = request.is_navigation_request()
+            if not self.allows(page, request.url, top, job, local_tab, tuple(frames), navigation):
                 await route.abort("blockedbyclient")
+            else:
+                await route.continue_()
 
         async def socket(ws: _Socket) -> None:
             await ws.close(code=1008, reason="blocked")

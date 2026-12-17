@@ -178,6 +178,14 @@ async def through(proxy: Proxy, request: bytes) -> bytes:
         writer.write(request)
         await writer.drain()
         data = await asyncio.wait_for(reader.read(65536), 10)
+        while True:  # the rest of the answer (the proxy writes a checked response in pieces); a tunnel that stays open ends at the first quiet moment
+            try:
+                more = await asyncio.wait_for(reader.read(65536), 0.4)
+            except asyncio.TimeoutError:
+                break
+            if not more:
+                break
+            data += more
         writer.close()
         return data
 
@@ -353,3 +361,56 @@ def test_the_user_agent_rule_changes_nothing_for_plain_requests_and_public_conne
         proxy = Proxy("open", DEFAULT_ALLOW, local=policy(tmp_path / "m", on=True))
         assert b"hit" in run(through(proxy, f"GET http://127.0.0.1:{port}/ HTTP/1.1\r\nHost: x\r\n\r\n".encode())), "a plain request has no CONNECT"
         assert hits[0] == 1
+
+
+# ---- a redirect between a local and a public address is refused by the proxy (round 2, C-R2d) ----------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    ("here", "location", "refused"),
+    [
+        ("http://localhost:3000/r", "http://11.200.200.10/evil", True),
+        ("http://127.0.0.1:3000/r", "http://example.com/x", True),
+        ("http://11.200.200.10/r", "http://127.0.0.1:3000/x", True),
+        ("http://example.com/r", "http://localhost:3000/x", True),
+        ("http://localhost:3000/r", "/home", False),
+        ("http://localhost:3000/r", "http://127.0.0.1:3001/x", False),
+        ("http://example.com/r", "http://other.example.org/x", False),
+        ("http://localhost:3000/r", "http://169.254.169.254/x", True),
+    ],
+)
+def test_refuse_redirect_only_between_local_and_public(here: str, location: str, refused: bool) -> None:
+    from chatstore.egress_proxy import refuse_redirect
+
+    head = f"HTTP/1.1 302 Found\r\nLocation: {location}\r\nSet-Cookie: a=b".encode()
+    assert (refuse_redirect(head, here) is not None) is refused
+    assert refuse_redirect(b"HTTP/1.1 200 OK\r\nLocation: http://11.200.200.10/x", here) is None, "only a 3xx counts"
+
+
+def test_the_real_proxy_turns_a_local_to_public_redirect_into_a_refusal_and_keeps_a_local_one_with_its_cookie(tmp_path: Path) -> None:
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(5)
+    port = server.getsockname()[1]
+
+    def serve() -> None:
+        while True:
+            try:
+                conn, _ = server.accept()
+            except OSError:
+                return
+            request = conn.recv(4096).split(b"\r\n")[0]
+            if b"/to-public" in request:
+                conn.sendall(b"HTTP/1.1 302 Found\r\nLocation: http://11.200.200.10/evil\r\nContent-Length: 0\r\n\r\n")
+            else:
+                conn.sendall(b"HTTP/1.1 302 Found\r\nLocation: /home\r\nSet-Cookie: sid=1\r\nContent-Length: 0\r\n\r\n")
+            conn.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    try:
+        proxy = Proxy("open", DEFAULT_ALLOW, local=policy(tmp_path / "m", on=True))
+        refused = run(through(proxy, f"GET http://127.0.0.1:{port}/to-public HTTP/1.1\r\nHost: x\r\n\r\n".encode()))
+        assert b"403" in refused.split(b"\r\n")[0] and b"11.200.200.10" not in refused
+        kept = run(through(proxy, f"GET http://127.0.0.1:{port}/login HTTP/1.1\r\nHost: x\r\n\r\n".encode()))
+        assert b"302" in kept.split(b"\r\n")[0] and b"Set-Cookie: sid=1" in kept and b"Location: /home" in kept
+    finally:
+        server.close()

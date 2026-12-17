@@ -139,10 +139,11 @@ class Tabs:
                 pass
 
     def watch_landing(self, tab: int, page) -> None:
-        """A local tab that ends up on a public page (a redirect, which the request guard never sees) is closed at once: its context carries the proxy secret."""
+        """A local tab where ANY frame ends up on a public page (a redirect, which the request guard never sees) is closed at once: its context carries the proxy secret. Backstop to the redirect check in local_guard._navigate."""
         def moved(frame) -> None:
-            if frame == page.main_frame and frame.url not in ("", "about:blank") and not self.guard.is_local(frame.url):
-                self.landed.add(tab)
+            main = frame == page.main_frame
+            if (main and frame.url not in ("", "about:blank") and not self.guard.is_local(frame.url)) or (not main and self.guard.is_public(frame.url)):
+                self.landed.add(tab)  # any frame that commits a public address, whatever got it there
                 asyncio.ensure_future(self.drop(tab))
 
         page.on("framenavigated", moved)
