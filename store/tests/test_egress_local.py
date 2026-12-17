@@ -601,3 +601,84 @@ def test_the_real_proxy_refuses_the_three_bare_lf_repros_and_keeps_the_login_cha
         assert b" 302 " in kept.split(b"\r\n")[0] and b"Set-Cookie: sid=1" in kept and b"Location: /home?next=%2Fa" in kept
     finally:
         server.close()
+
+
+# ---- the status line is read exactly (C-427): a browser skips up to 4 junk bytes before `HTTP/`, so the proxy accepts only an exact first line from byte 0 ----------------
+
+STATUS_TABLE = [
+    (b"HTTP/1.0 200 OK\r\n", True), (b"HTTP/1.1 200 OK\r\n", True), (b"HTTP/1.1 302\r\n", True), (b"HTTP/1.1 302 Found\r\n", True), (b"HTTP/1.1 302 \r\n", True),
+    (b"HTTP/2 200\r\n", False), (b"HTTP/1.11 200 OK\r\n", False), (b"HTTP/1.1\t302 Found\r\n", False), (b"HTTP/1.1  302 Found\r\n", False), (b"HTTP/1.1 302\tFound\r\n", False),
+    (b"1 2 HTTP/1.1 302 Found\r\n", False), (b"\r\nHTTP/1.1 302 Found\r\n", False), (b"http/1.1 302 Found\r\n", False), (b"HTTP/1.1 302\x00 Found\r\n", False),
+    (b"HTTP/1.1 30 Found\r\n", False), (b"HTTP/1.1 3020 Found\r\n", False), (b"HTTP/1.1 +302 Found\r\n", False), (b"HTTP/1.1 302x Found\r\n", False), (b"ICY 302 Found\r\n", False),
+    (b" HTTP/1.1 302 Found\r\n", False), (b"HTTP/1.1 302 Found\n", False), (b"HTTP/0.9 200\r\n", False), (b"", False),
+]
+
+
+@pytest.mark.parametrize(("line", "ok"), STATUS_TABLE)
+def test_the_status_line_check_accepts_only_an_exact_http_1x_line(line: bytes, ok: bool) -> None:
+    from chatstore.egress_proxy import STATUS_LINE, inspect_head
+
+    assert (STATUS_LINE.fullmatch(line) is not None) is ok, line
+    if line.endswith(b"\r\n") and b"\n" not in line[:-2] and b"\r" not in line[:-2]:
+        refused = inspect_head(line[:-2] + b"\r\nContent-Length: 0", HERE) is not None
+        if not ok:
+            assert refused, line
+        elif not line.split(b" ")[1].startswith(b"3"):
+            assert not refused, line
+
+
+@pytest.mark.parametrize("junk", ["1", "1 ", "1 2", "1 2 ", "1 2 3", "\r\n", "\x00", "ICY "])
+def test_a_junk_prefix_before_http_is_refused_even_for_a_redirect_the_proxy_would_read_as_non_3xx(junk: str) -> None:
+    from chatstore.egress_proxy import inspect_head
+
+    head = junk.encode() + b"HTTP/1.1 302 Found\r\nLocation: http://11.200.200.10/evilframe\r\nContent-Length: 0"
+    assert inspect_head(head, HERE) is not None
+
+
+def test_the_real_proxy_refuses_a_junk_prefix_on_a_final_and_on_an_interim_head_and_keeps_a_clean_one(tmp_path: Path) -> None:
+    routes: dict[bytes, list[bytes]] = {}
+    for n in range(1, 6):
+        routes[b"/junk%d " % n] = [("1 2 3 4"[:n]).encode() + b"HTTP/1.1 302 Found\r\nLocation: http://11.200.200.10/evilframe\r\nContent-Length: 0\r\n\r\n"]
+    routes[b"/interim "] = [b"1 2 HTTP/1.1 103 Early Hints\r\nLink: </x>; rel=preload\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi"]
+    routes[b"/blank "] = [b"\r\nHTTP/1.1 302 Found\r\nLocation: http://11.200.200.10/evilframe\r\nContent-Length: 0\r\n\r\n"]
+    routes[b"/clean "] = [b"HTTP/1.1 103 Early Hints\r\nLink: </x>; rel=preload\r\n\r\nHTTP/1.1 200\r\nContent-Length: 2\r\n\r\nhi"]
+    server, port = _serve_raw(routes)
+    try:
+        proxy = Proxy("open", DEFAULT_ALLOW, local=policy(tmp_path / "m", on=True))
+        for path in [b"/junk%d" % n for n in range(1, 6)] + [b"/interim", b"/blank"]:
+            answer = run(through(proxy, b"GET http://127.0.0.1:%d%s HTTP/1.1\r\nHost: x\r\n\r\n" % (port, path)))
+            assert answer.startswith(b"HTTP/1.1 403 Forbidden") and b"evilframe" not in answer and b"hi" not in answer, (path, answer)
+        kept = run(through(proxy, b"GET http://127.0.0.1:%d/clean HTTP/1.1\r\nHost: x\r\n\r\n" % port))
+        assert kept.startswith(b"HTTP/1.1 103") and b"HTTP/1.1 200\r\n" in kept and kept.endswith(b"hi")
+    finally:
+        server.close()
+
+
+@pytest.mark.parametrize("head", [b"HTTP/1.1 302 Found\nLocation: http://11.200.200.10/x\n\n", b"HTTP/1.1 200 OK\r\nX: y\nContent-Length: 0\n\n"])
+def test_a_bare_lf_upstream_that_keeps_the_connection_open_gets_a_403_at_once_not_after_the_idle_timeout(tmp_path: Path, head: bytes) -> None:
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(2)
+    port = server.getsockname()[1]
+    release = threading.Event()
+
+    def serve() -> None:
+        try:
+            conn, _ = server.accept()
+        except OSError:
+            return
+        conn.recv(4096)
+        conn.sendall(head)
+        release.wait(15)  # (the upstream keeps the connection open and says nothing more)
+        conn.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    try:
+        proxy = Proxy("open", DEFAULT_ALLOW, local=policy(tmp_path / "m", on=True))
+        started = time.monotonic()
+        answer = run(through(proxy, b"GET http://127.0.0.1:%d/x HTTP/1.1\r\nHost: x\r\n\r\n" % port))
+        assert answer.startswith(b"HTTP/1.1 403 Forbidden"), answer
+        assert time.monotonic() - started < 2, "the 403 came at the idle timeout, not at once"
+    finally:
+        release.set()
+        server.close()
