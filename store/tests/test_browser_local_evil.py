@@ -109,6 +109,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 "xlf": f"HTTP/1.1 302 Found\r\nX: y\nLocation: http://{target}\n\r\nLocation: /local-decoy\r\nContent-Length: 0\r\n\r\n",
                 "lflf": f"HTTP/1.1 302 Found\r\nX: y\nLocation: http://{target}\n\n\r\nLocation: /local-decoy\r\nContent-Length: 0\r\n\r\n",
             }
+            if name.startswith("junk"):  # a browser skips up to 4 junk bytes before `HTTP/`, so it follows this redirect; a reader that splits on spaces reads status `2`
+                raw_heads[name] = "1 2 3 4"[: int(name[4:])] + f"HTTP/1.1 302 Found\r\nLocation: http://{target}\r\nContent-Length: 0\r\n\r\n"
             if name in raw_heads:
                 self.wfile.write(raw_heads[name].encode())
                 return
@@ -490,7 +492,7 @@ def test_c_r2d_a_local_navigation_that_redirects_to_a_public_address_is_refused(
         hb.run({"action": "close", "tab": opened["tab"]})
 
 
-SIX = ["bslash", "bslash2", "fold", "spacecolon", "early", "c100", "lfcrlf", "xlf", "lflf"]
+SIX = ["bslash", "bslash2", "fold", "spacecolon", "early", "c100", "lfcrlf", "xlf", "lflf", "junk1", "junk2", "junk3", "junk4", "junk5"]
 
 
 @pytest.mark.parametrize("name", SIX)

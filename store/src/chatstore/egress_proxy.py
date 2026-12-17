@@ -225,6 +225,12 @@ REDIRECTS = (301, 302, 303, 307, 308)  # the only statuses a browser follows
 BARE_ENDING = re.compile(rb"(?<!\r)\n|\r(?!\n)")  # a line ending that is not CRLF: a browser ends a head at \n\r\n or \n\n too, so the proxy and the browser could read different heads
 RELATIVE_LOCATION = re.compile(r"/(?!/)[A-Za-z0-9._~!$&'()*+,;=:@%/?#-]*|/")  # a bare same-host path: no `//` start, no backslash, no scheme, no space, no control character
 MAX_INTERIM = 8
+STATUS_LINE = re.compile(rb"HTTP/1\.[01] [0-9]{3}( [^\r\n\x00]*)?\r\n")  # the ONLY first line of a response the proxy accepts, from byte 0: a browser skips junk before `HTTP/` and reads other spellings, so anything else is refused
+MAX_HEAD_LINES = 200
+
+
+class HeadRefused(Exception):
+    """The upstream's response head is not one the proxy can read exactly the way a browser would."""
 
 
 def _blocked(why: str) -> bytes:
@@ -273,6 +279,8 @@ def inspect_head(head: bytes, request_url: str) -> bytes | None:
     if BARE_ENDING.search(head):
         return _blocked("a response head with a line ending that is not CRLF")  # (the whole head up to its CRLF end is scanned: a browser might end it earlier and read another one)
     lines = head.split(b"\r\n")
+    if STATUS_LINE.fullmatch(lines[0] + b"\r\n") is None:
+        return _blocked("a response whose status line is not exactly HTTP/1.x and three digits")
     if any(line[:1] in (b" ", b"\t") for line in lines[1:]):
         return _blocked("a response with a folded header line")
     parts = lines[0].split(b" ", 2)
@@ -317,25 +325,58 @@ def final_head(head: bytes) -> bytes:
     return b"\r\n".join(kept) + b"\r\nConnection: close\r\n\r\n"
 
 
+async def read_head(reader: asyncio.StreamReader) -> bytes:
+    """One response head, line by line, ending at the blank line, as bytes that end `\\r\\n\\r\\n`. A line that ends in a bare LF (or at the end of the stream, or is too long, or too many) raises
+    `HeadRefused` at once, so a bare-LF upstream gets its 403 now and not after the idle timeout."""
+    head = b""
+    for _ in range(MAX_HEAD_LINES):
+        try:
+            line = await asyncio.wait_for(reader.readline(), IDLE_SECONDS)
+        except ValueError:
+            raise HeadRefused("a response head line that is too long") from None
+        if not line.endswith(b"\r\n"):
+            raise HeadRefused("a response head with a line ending that is not CRLF" if line.endswith(b"\n") else "a response head that ends before it is complete")
+        head += line
+        if not head.startswith(b"HTTP/") or (len(head) == len(line) and STATUS_LINE.match(line) is None):
+            raise HeadRefused("a response whose status line is not exactly HTTP/1.x and three digits")
+        if line == b"\r\n":
+            if BARE_ENDING.search(head):
+                raise HeadRefused("a response head with a line ending that is not CRLF")
+            return head
+    raise HeadRefused("a response head with too many lines")
+
+
+async def refuse(writer: asyncio.StreamWriter, why: str) -> None:
+    print(f"DENY  {why}", flush=True)
+    writer.write(_blocked(why))
+    try:
+        await writer.drain()
+    except (ConnectionError, OSError):
+        pass
+    finally:
+        writer.close()
+
+
 async def pipe_response(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, request_url: str) -> None:
     """`pipe`, except that the response is checked first: every 1xx head (Early Hints, Continue) is passed on and never trusted, the FINAL head is judged by `inspect_head`, and the
-    connection ends after that one response."""
+    connection ends after that one response. Every head, interim or final, must begin with an exact status line at byte 0; whatever the proxy cannot read that way gets a 403 and a close."""
     try:
         for _ in range(MAX_INTERIM):
-            raw_head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), IDLE_SECONDS)
-            if BARE_ENDING.search(raw_head):
-                writer.write(_blocked("a response head with a line ending that is not CRLF"))
-                return
+            raw_head = await read_head(reader)
             head = raw_head[:-4]
             status_line = head.split(b"\r\n", 1)[0].split(b" ", 2)
-            interim = len(status_line) >= 2 and status_line[1].isdigit() and 100 <= int(status_line[1]) < 200 and int(status_line[1]) != 101
+            interim = 100 <= int(status_line[1]) < 200 and int(status_line[1]) != 101
             if not interim:
                 break
             writer.write(head + b"\r\n\r\n")
         else:
-            writer.write(_blocked("too many interim responses"))
+            await refuse(writer, "too many interim responses")
             return
+    except HeadRefused as why:
+        await refuse(writer, str(why))
+        return
     except (asyncio.TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, ConnectionError, OSError):
+        await refuse(writer, "a response head that did not arrive")
         return
     refusal = inspect_head(head, request_url)
     if refusal is not None:
