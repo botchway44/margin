@@ -35,7 +35,7 @@ their own dependencies are in `ui/apps/chat/package-lock.json` and `desktop/pack
 
 | Name | Version / source | License (SPDX) | Copyright holder | Project | How Margin uses it | Attribution required |
 |---|---|---|---|---|---|---|
-| llama.cpp web UI (`tools/server/webui`) and its UI libraries | copied into `ui/` in the first commit; upstream commit not recorded | MIT | The ggml authors (2023-2026); `ui/**/LICENSE`: "Copyright (c) ggml" | https://github.com/ggml-org/llama.cpp | Margin's chat interface (`ui/`) is a modified copy: the chat app, `lib/ui`, `lib/voice`, `lib/harness`, `lib/huggingface`, `lib/demo` | yes |
+| llama.cpp web UI (`tools/server/webui`) and its UI libraries | copied into `ui/` in Margin's first commit (753f1bc2, 2026-12-05) from llama.cpp `ui/` at upstream commit c3e91d6 (2026-12-04) | MIT | The ggml authors (2023-2026); `ui/**/LICENSE`: "Copyright (c) ggml" | https://github.com/ggml-org/llama.cpp | Margin's chat interface (`ui/`) is a modified copy: the chat app, `lib/ui`, `lib/voice`, `lib/harness`, `lib/huggingface`, `lib/demo` | yes |
 | nerdamer-prime | snapshot of commit 1936145f8af306ec0d883b9bfd7730aedd175c24 (1.4.x) | MIT | together-science (2023); original Nerdamer by Martin Donk | https://github.com/together-science/nerdamer-prime | Vendored in `ui/apps/chat/src/lib/vendors/`, the calculator tool, loaded on first use | yes |
 | decimal.js | 10.6.0 | MIT | Michael Mclaughlin (2025) | https://github.com/MikeMcl/decimal.js | Vendored, used by nerdamer-prime | yes |
 | BigInteger.js (`big-integer`) | vendored snapshot | Unlicense (public domain) | Peter Olson | https://github.com/peterolson/BigInteger.js | Vendored, used by nerdamer-prime | no (kept anyway) |

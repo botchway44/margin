@@ -84,6 +84,9 @@ def main(argv: list[str]) -> int:
     listed = {n.lower(): (i, v) for i, _, n, v in parse(lines)}
     all_names = {cells(ln)[0].strip("`").lower() for ln in lines if ln.startswith("|")}
     problems: list[str] = []
+    for n, ln in enumerate(lines, 1):
+        if "commit not recorded" in ln:
+            problems.append(f"line {n}: the upstream commit is still marked not recorded; record the real one")
     changed = False
     drop: list[int] = []
     for name, (ver, lic) in sorted(deps.items()):
