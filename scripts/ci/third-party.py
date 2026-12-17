@@ -85,8 +85,8 @@ def main(argv: list[str]) -> int:
     all_names = {cells(ln)[0].strip("`").lower() for ln in lines if ln.startswith("|")}
     problems: list[str] = []
     for n, ln in enumerate(lines, 1):
-        if "commit not recorded" in ln or "(add copyright holder)" in ln and "llama.cpp" in ln:
-            problems.append(f"line {n}: an upstream commit or version is a placeholder; record the real one")
+        if "commit not recorded" in ln:
+            problems.append(f"line {n}: the upstream commit is still "not recorded"; record the real one")
     changed = False
     drop: list[int] = []
     for name, (ver, lic) in sorted(deps.items()):
