@@ -70,9 +70,9 @@ More pictures of Margin. The [README](../README.md) shows the main ones. Margin 
 
 <sub><b>Files.</b> The chat's own folder, one level at a time. The folder icon on a row is <b>Show in Finder</b> (desktop app only): it selects the file there and never opens it. See [DESKTOP](DESKTOP.md#work-beside-the-chat-files-board-and-the-browser).</sub>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="images/ask-toolbar.png"><img alt="The floating Ask toolbar over the side-panel browser, with a block of the page outlined" src="images/ask-toolbar-light.png"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="images/ask-toolbar.png"><img alt="The floating Ask toolbar over the side-panel browser: a dark bar with Select, Area, Pen, Shape, Text, colour, More, Add to chat and close, and a hint line above it" src="images/ask-toolbar-light.png"></picture>
 
-<sub><b>Ask toolbar.</b> A small toolbar floats over the browser page. Pick a block, draw an area or add words, then <b>Add to chat</b>. It can be dragged. See [ASK](ASK.md).</sub>
+<sub><b>Ask toolbar.</b> Press the arrow button in the browser's address bar and a small toolbar floats over the page. Select picks a block of the page; the other tools mark an area, draw, add a shape or a note; <b>Add to chat</b> sends the result. You can drag it. See [ASK](ASK.md).</sub>
 
 ## Settings and approvals
 

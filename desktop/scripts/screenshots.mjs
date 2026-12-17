@@ -241,6 +241,7 @@ try {
 		else if (only) await q(only).screenshot({ path: path.join(stage, file) });
 		else await page.screenshot({ path: path.join(stage, file) });
 		written.push(file);
+		if (FILTER) fs.copyFileSync(path.join(stage, file), path.join(out, file)); // a partial run (SHOTS_ONLY) keeps each picture as it is made, so it can be looked at while the rest runs
 		console.log('saved', file);
 	};
 	// pictures are made in a staging folder and moved into `out` only when the whole set worked
@@ -357,8 +358,8 @@ try {
 		await boardShot(ctx, theme);
 		await filesShot(ctx, theme);
 		await ownMacShot(ctx, theme);
-		await signedInCardShot(ctx, theme, { plan });
 	}
+	for (const theme of ['dark', 'light']) await signedInCardShot(ctx, theme, { plan }); // last: its chat would otherwise show in the sidebar of the pictures above
 
 	// the whole set worked: now (and only now) replace the pictures
 	for (const file of written) fs.copyFileSync(path.join(stage, file), path.join(out, file));
