@@ -1,6 +1,7 @@
 """POST /api/artifacts/reveal (chat_reveal.py): where a chat's file is on disk, for the desktop app's Show in Finder. Only the desktop pairing token is
 answered; the fence is the one opening a file runs. Real routes over throwaway folders, with the hostile cases earlier Files reviews found."""
 
+import http.client
 import json
 import os
 import shutil
@@ -66,8 +67,8 @@ def put(app: Revealer, rel: str, text: str = "x", conv: str = A) -> Path:
 def test_a_file_and_a_folder_answer_their_real_path_and_kind(app: Revealer):
     put(app, "work/charts/a.png")
     chat = os.path.realpath(app.dirs.chat(A))
-    assert app.reveal("work/charts/a.png") == (200, {"path": f"{chat}/work/charts/a.png", "kind": "file"})
-    assert app.reveal("work/charts") == (200, {"path": f"{chat}/work/charts", "kind": "dir"})
+    assert app.reveal("work/charts/a.png") == (200, {"path": f"{chat}/work/charts/a.png", "kind": "file", "chatRoot": chat})
+    assert app.reveal("work/charts") == (200, {"path": f"{chat}/work/charts", "kind": "dir", "chatRoot": chat})
     assert app.reveal("work")[1]["kind"] == "dir"
 
 
@@ -195,9 +196,14 @@ def test_a_body_above_the_cap_is_a_413_before_it_is_read_and_one_at_the_cap_is_a
     from chatstore.chat_reveal import MAX_BODY
 
     put(app, "work/a.md")
-    big = {"chat": A, "path": "work/a.md", "pad": "x" * (5 * 1024 * 1024)}
-    status, answer = app.reveal("", body=big)
-    assert status == 413 and "too big" in answer["error"]
+    conn = http.client.HTTPConnection("127.0.0.1", app.server.server_port)
+    conn.putrequest("POST", "/api/artifacts/reveal")
+    for name, value in {"content-type": "application/json", "x-bridge-token": PAIR, "content-length": str(5 * 1024 * 1024)}.items():
+        conn.putheader(name, value)
+    conn.endheaders()  # the answer comes from the header alone: the 5 MB body is never read, so none is sent
+    reply = conn.getresponse()
+    assert reply.status == 413 and "too big" in json.load(reply)["error"]
+    conn.close()
     exact = {"chat": A, "path": "work/a.md", "pad": ""}
     exact["pad"] = "x" * (MAX_BODY - len(json.dumps(exact)))
     assert len(json.dumps(exact).encode()) == MAX_BODY

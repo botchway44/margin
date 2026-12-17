@@ -3,9 +3,9 @@
 	import RevealButton from './RevealButton.svelte';
 	import { LIST_ROW_CLASS } from '#lib/constants/css-classes.constants.ts';
 	import type { ArtifactRow } from '#lib/services/home.service.ts';
+	import { revealable } from '#lib/services/reveal.service.ts';
 	import { fileItem } from '#lib/stores/panel-tabs.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
-	import { revealable } from '#lib/services/reveal.service.ts';
 	import { displayName, revealLabel } from '#lib/utils/files-path.ts';
 	import { age } from '#lib/utils/panel-home.svelte.ts';
 	import FileCodeIcon from 'phosphor-svelte/lib/FileCodeIcon';

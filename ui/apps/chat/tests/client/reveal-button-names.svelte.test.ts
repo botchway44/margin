@@ -9,7 +9,7 @@ import { page } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-svelte';
 
 const CHAT = 'aaaaaaaa-1111-4111-8111-111111111111';
-const FILE = { kind: 'document' as const, modified: Date.now() / 1000, name: 'report.md', path: `@chat/${CHAT}/work/report.md`, rel: 'work/report.md', size: 1, type: 'document' };
+const FILE = { kind: 'document' as const, modified: Date.now() / 1000, name: 'report.md', path: `@chat/${CHAT}/work/report.md`, preview: '', rel: 'work/report.md', size: 1, type: 'document' };
 
 function withDesktop(on: boolean): void {
 	Object.defineProperty(window, 'desktop', { configurable: true, value: on ? { files: { reveal: async () => ({ ok: true }) } } : undefined });
