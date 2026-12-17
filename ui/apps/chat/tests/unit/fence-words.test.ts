@@ -1,17 +1,16 @@
 import { SETTINGS_KEYS, SETTINGS_REGISTRY } from '#lib/constants/index.ts';
-import { describe, expect, it } from 'vitest';
 import {
 	FENCE_ALWAYS_LABEL,
+	FENCE_NOTE,
 	FENCE_ONCE_LABEL,
 	FENCE_REJECT_LABEL,
+	FENCE_UNFENCED_LABELS,
+	FENCE_UNFENCED_QUESTION,
 	fenceModelText,
 	fenceNoteFor,
 	fenceOutsideQuestion,
-	fenceSettingsLine,
-	FENCE_NOTE,
-	FENCE_UNFENCED_LABELS,
-	FENCE_UNFENCED_QUESTION
-} from '#lib/utils/fence-words.ts';
+	fenceSettingsLine} from '#lib/utils/fence-words.ts';
+import { describe, expect, it } from 'vitest';
 
 describe('fence words', () => {
 	it('asks one question about the folder', () => {
@@ -33,7 +32,11 @@ describe('fence words', () => {
 		);
 		expect(text).toContain('Do not try another way around it.');
 		expect(text).toContain('Ask the person to attach the folder if it is needed.');
-		expect(fenceModelText(undefined)).toContain("outside this chat's folders)");
+		// no file named: the hint about the setting appears here, and never for a refused file (D1: a switch would weaken the fence for a file)
+		expect(fenceModelText(undefined)).toContain('Settings > Tools > This is my own Mac');
+		expect(fenceModelText(undefined)).toContain('no file was named');
+		expect(fenceModelText('/Users/me/x.txt')).not.toContain('This is my own Mac');
+		expect(fenceModelText('/Users/me/x.txt')).toContain('attach the folder');
 	});
 
 	it('shows the note only for a result the fence refused', () => {

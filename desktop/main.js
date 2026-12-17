@@ -34,6 +34,7 @@ const { startFirstRun } = require('./firstrun/bridge');
 const { changeWindowOptions, closesChooser, useModelHash, useModelUrl } = require('./firstrun/change-window');
 const { killExplainFrame } = require('./explain-kill');
 const { fromChatPage, lockDownChatWindow } = require('./lock-down');
+const { argvFolderAllowed, argvFolderQuestion, trustedByTest } = require('./argv-folder');
 const { isPackagedApp, folderFromArgv, isInternalUrl, isOpenableExternally, windowTitle, resourceRoot, bundledRuntime, checkSetup } = require('./lib');
 const { startStatus, checkHelpers, lastLine, failureText, needsChooser, PRIVACY_SETTINGS_URL } = require('./startup');
 
@@ -65,6 +66,7 @@ let expectedBuild; // the build id of the store source this app ships (computed 
 // The in-app browser the model drives (desktop/browser/controller.js). Only the chat window may ask for it.
 // Downloads are saved: staged in <data>/cache/downloads-in, then the store moves each one into its chat's work/downloads (browser/downloads.js, C-359).
 const browserOptions = { parent: () => win, onLog: (line) => log(`browser: ${line}`), onWantPanel: () => win && !win.isDestroyed() && win.webContents.send('browser:open-panel'), onPinWords: (words) => win && !win.isDestroyed() && win.webContents.send('browser:pin-words', words), onAskWords: (payload) => win && !win.isDestroyed() && win.webContents.send('ask:words', payload), onAskShortcut: () => win && !win.isDestroyed() && win.webContents.send('ask:shortcut'), dataDir: DATA, saveDownload: (chat, body) => postBrowserDownload(fetch, STORE_URL, UI_URL, chat, body) };
+require('./local-ports').configure(DATA); // the ports this app listens on, for the address rules (C-422)
 const agentBrowser = createBrowserController(browserOptions);
 let storeKeeper = null; // start the chat store / the chat model when nothing answers on its port, at open and while the app runs (store-keeper.js, C-187)
 let modelKeeper = null;
@@ -131,6 +133,9 @@ async function setWorkspace(folder) {
 
 	return workspace;
 }
+
+/** A folder named by a launch (not picked by the person in this window): the app asks first (argv-folder.js, C-422). */
+const askArgvFolder = (folder) => argvFolderAllowed(folder, { trusted: trustedByTest({ packaged: isPackagedApp(app), env: process.env }), ask: async (f) => (await dialog.showMessageBox(win ?? undefined, argvFolderQuestion(f))).response === 1 });
 
 async function chooseFolder() {
 	const result = await dialog.showOpenDialog(win ?? undefined, {
@@ -817,7 +822,7 @@ if (!single) {
 
 		const folder = folderFromArgv(argv);
 
-		if (folder) setWorkspace(folder).catch((e) => log(`open failed: ${e.message}`));
+		if (folder) void askArgvFolder(folder).then((ok) => ok && setWorkspace(folder).catch((e) => log(`open failed: ${e.message}`)));
 	});
 
 	app.whenReady().then(async () => {
@@ -883,7 +888,7 @@ if (!single) {
 		// For the end-to-end test only: lets a script drive the same functions the menu uses (set BEFORE the window starts up, which can wait for the model for minutes).
 		global.__desktop = { makeBrowser: (extra) => (global.__testBrowser = createBrowserController({ ...browserOptions, ...extra })), showChooseLink, chooseModel, keepers: () => ({ model: modelKeeper?.watching(), store: storeKeeper?.watching(), modelGaveUp: modelKeeper?.gaveUp() }), openLink, checkStoreBuild, agentBrowser, computerControl, scheduleJobs, signedInBridge, services, setWorkspace, chooseFolder, state: () => ({ workspace, recent, startedServers: Boolean(child) }) };
 		await createWindow();
-		if (requested) await setWorkspace(requested).catch((e) => dialog.showErrorBox('Could not open that folder', String(e.message || e)));
+		if (requested && (await askArgvFolder(requested))) await setWorkspace(requested).catch((e) => dialog.showErrorBox('Could not open that folder', String(e.message || e)));
 
 	});
 

@@ -37,7 +37,7 @@ let session;
 try {
 	// "inside the folder runs, outside asks": the middle level of the approval setting, kept by the store like every setting
 	await rig.post('/api/prefs', { key: 'Margin.config', value: JSON.stringify({ toolApproval: 'folder' }) });
-	session = await launch(rig, [proj]);
+	session = await launch(rig, [proj], { MARGIN_TEST_ARGV_FOLDER_OK: '1' }) // (a folder named by a launch is asked about; a test run may say yes in advance, a packaged app never);
 	const { page, size, noOverflow } = session;
 	const server = await mockServer(page, {
 		tools: [READ_FILE_TOOL],

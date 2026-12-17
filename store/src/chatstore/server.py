@@ -154,6 +154,7 @@ from .workspaces import ConversationRules, Workspaces
 from .workspace_notes import ensure as ensure_notes, legacy_allowed
 from .folderguard import WRITE_TOOLS, FolderAccess, GuardRoots, check as guard_check
 from . import prefs_routes
+from .local_access import LocalAccess
 from .guardscope import aliases as data_aliases, allowed_private, attached_always
 from .folderstate import status as folder_status
 from .ondemand import OnDemandServer, exit_on_signals
@@ -213,6 +214,7 @@ def make_server(
     tree_background: bool = True,
     small_lane: SmallLane | None = None,
     changes: ChangeBook | None = None,
+    local_access: LocalAccess | None = None,
 ) -> StoreHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page."""
 
@@ -220,6 +222,8 @@ def make_server(
     started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     workspace = WorkspaceFile(workspace_file) if workspace_file else None
     guard_home = home or Path.home()
+    access = local_access or LocalAccess(prefs, data_root, (8123, 8124, port))  # "This is my own Mac" switches and Margin's own ports (local_access.py)
+    access.write_mirror()
     folder_access = FolderAccess(prefs, data_root, guard_home) if prefs is not None and data_root is not None else None
     lane = small_lane or SmallLane()  # the small model does one job at a time (small_lane.py); main() shares its lane with the scheduled consolidation
     ui_token = secrets.token_urlsafe(32)  # new at every start; only the page's own origin can fetch it (GET /api/ui-token)
@@ -894,7 +898,7 @@ def make_server(
                 return
             folder = workspace.current() if workspace else None
             args = {"conv": self.headers.get("x-conversation-id") or "", "dirs": chat_dirs or ChatDirs.at(data_root), "data_dir": data_root, "home": guard_home,
-                    "opened": Path(folder) if folder else None}
+                    "opened": Path(folder) if folder else None, "own_mac": access.own_mac(), "margin_ports": access.ports()}
             if not stream:
                 return self._send(*shell_routes.handle(body, **args))
             ready = shell_routes.handle_stream(body, **args)
@@ -1109,7 +1113,7 @@ def make_server(
         def _prefs_post(self, importing: bool) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
-            self._send(*prefs_routes.change(prefs, lambda: self.rfile.read(int(self.headers.get("content-length", 0))), importing))
+            self._send(*prefs_routes.change(prefs, lambda: self.rfile.read(int(self.headers.get("content-length", 0))), importing, access.write_mirror))
 
         def _tasks_post(self, action: str) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -1736,6 +1740,9 @@ def main() -> None:
     instance = Instance(Path(args.db).parent, build, boot_time=boot_time())
     started = instance.record_start()
     print(f"chatstore: start recorded ({started['reason']})", file=sys.stderr)
+    prefs_book = Prefs(Path(args.prefs_file))
+    own_ports = frozenset({8123, 8124, args.port, urlparse(args.agent_url).port or 0})  # an outside tool server can never be pointed at Margin itself
+    access = LocalAccess(prefs_book, Path(args.db).parent, (*own_ports, urlparse(args.traces_url).port or 0))  # "This is my own Mac": the switches and Margin's own ports, the summary model's random one included (local_access.py)
     on_demand = (
         OnDemandServer(
             args.llama_server,
@@ -1743,12 +1750,13 @@ def main() -> None:
             args.summary_idle,
             log_path=Path(args.log_dir) / "summary-model.log",
             pid_path=Path(args.db).parent / "summary-model.pid",
+            on_port=lambda port: access.add_port(port),
         )
         if args.summary_model
         else None
     )
     sandbox = None if args.no_sandbox else Sandbox(data_dir() / "sandbox")
-    headless = None if sandbox is None else HeadlessBrowser(sandbox)
+    headless = None if sandbox is None else HeadlessBrowser(sandbox, local_dir=Path(args.db).parent / "local-access")  # its own proxy may reach local addresses while the switch is on (browser_proxy.py)
     if sandbox is not None:
         import threading
         import time
@@ -1784,12 +1792,10 @@ def main() -> None:
     lane = SmallLane()  # shared by the page's summaries and the scheduled consolidation: the small model does one job at a time (small_lane.py)
     providers = Providers(Path(args.summarizer_file), dirs.claude_run(), local_available=bool(args.summary_model or args.summary_url))  # the summary-writer choice: read by the tree, the pins and the consolidation
     bridge = SignedInBrowser()
-    prefs_book = Prefs(Path(args.prefs_file))
     google = GoogleAccounts()  # tokens in the macOS Keychain (memory only where there is no `security`)
     permissions = ConnectorPermissions(Path(args.prefs_file).parent / "connector-permissions.json")
     changes = ChangeBook({"google": google.sheets_write}, lambda connector, tool: permissions.setting(connector, tool, "no"))  # prepared changes wait here for the desktop app's signed approval (changes.py)
     google.sheets_write.book = changes
-    own_ports = frozenset({8123, 8124, args.port, urlparse(args.agent_url).port or 0})  # an outside tool server can never be pointed at Margin itself
     if not args.no_schedule:
         from .agent_run import AgentRunner
         from .schedule import JobBook
@@ -1869,6 +1875,7 @@ def main() -> None:
         permissions=permissions,
         small_lane=lane,
         changes=changes,
+        local_access=access,
     )
     if started["reason"] == "restarted-after-crash" and scheduler is not None and scheduler.updates is not None and server_watcher.status().installed:
         scheduler.updates.add("watcher", "Background watcher", "The store restarted itself",

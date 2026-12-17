@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -17,9 +18,10 @@ from pathlib import Path
 from .fence_profile import ProfileError, profile_for
 from .fence_scope import FenceScope
 from .sandbox import MAX_OUTPUT_CHARS, cut_output
+from .shell_limits import STANDARD
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
-BACKGROUND_SECONDS = 4 * 3600  # the longest a background command may run
+BACKGROUND_SECONDS = STANDARD.background_seconds  # the longest a background command may run (the "run longer" switch raises it: shell_limits.py)
 GRACE = 3  # seconds to wait for output after the kill
 REFUSED = "operation not permitted"  # zsh prints it lower-case, other tools capitalised: compare folded
 
@@ -43,6 +45,24 @@ def fence_env(scratch: Path, base: Mapping[str, str]) -> dict[str, str]:
     env["UV_CACHE_DIR"] = str(scratch / "uv")
     env["XDG_CACHE_HOME"] = str(scratch / "xdg")
     return env
+
+
+LOCAL_TARGET = re.compile(r"localhost|127\.\d+\.\d+\.\d+|\b127\.\d\b|\[?::1\]?|0\.0\.0\.0|\.local\b", re.IGNORECASE)
+CONNECT_FAILED = ("couldn't connect", "could not connect", "failed to connect", "connection refused", "operation not permitted", "network is unreachable", "no route to host", "unable to connect")
+
+
+def refused_by_network_rules(command: str, output: str, code: int | None, scope: FenceScope) -> bool:
+    """Did the fence's NETWORK rules (not a file rule) stop this command? A refused connect prints nothing of its own (`curl -w %{http_code}` says 000), so this is a heuristic and says so only
+    when the command names a target the rules refuse (a local address while "Let the shell reach local ports" is off, or one of Margin's own ports) and the command failed to connect.
+    Telling the model matters: it would otherwise retry, or conclude the server is down."""
+    if code in (None, 0):
+        return False
+    text = output.lower()
+    if not (any(word in text for word in CONNECT_FAILED) or text.strip().endswith("000")):
+        return False
+    if not scope.own_mac.shell_local and LOCAL_TARGET.search(command):
+        return True
+    return any(re.search(rf"[:\s/]{port}\b", command) for port in scope.margin_ports)
 
 
 def _refusal(message: str, started: float) -> ShellResult:
@@ -133,10 +153,10 @@ def _kill_group(proc: subprocess.Popen[bytes]) -> None:
 
 
 def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapping[str, str] | None = None, sandbox_exec: str | None = None,
-               on_chunk: Callable[[bytes], None] | None = None, stop: threading.Event | None = None, longer: threading.Event | None = None) -> ShellResult:
+               on_chunk: Callable[[bytes], None] | None = None, stop: threading.Event | None = None, longer: threading.Event | None = None, background_seconds: int = BACKGROUND_SECONDS) -> ShellResult:
     """Run `command` in zsh under sandbox-exec, starting in `scope.cwd`. `env` replaces the base environment (tests pass a fake home); by default the store's own.
     `on_chunk` sees each piece of output as it is read (S9, see fence_stream.py); `stop`, once set, kills the process group like a timeout does (but `timed_out` stays False).
-    `longer`, once set (the command moved to the background), restarts the time limit as `BACKGROUND_SECONDS` from then."""
+    `longer`, once set (the command moved to the background), restarts the time limit as `background_seconds` from then."""
     started = time.monotonic()
     sandbox_exec = SANDBOX_EXEC if sandbox_exec is None else sandbox_exec  # looked up per call so tests can repoint the constant
     if not os.access(sandbox_exec, os.X_OK):
@@ -172,7 +192,7 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
         while reader.is_alive() and time.monotonic() < deadline and not (stop and stop.is_set()):
             reader.join(0.1)
             if longer is not None and longer.is_set() and not extended:
-                extended, deadline = True, time.monotonic() + BACKGROUND_SECONDS
+                extended, deadline = True, time.monotonic() + background_seconds
         stopped = bool(stop and stop.is_set()) and reader.is_alive()
         timed_out = reader.is_alive() and not stopped
         if timed_out or stopped:
@@ -185,7 +205,7 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
         _kill_group(proc)  # a command that backgrounded work and exited leaves a group behind
         code = None if timed_out or stopped else proc.returncode
         out = keeper.text()
-        refused = code is not None and code != 0 and REFUSED in out.lower()
+        refused = (code is not None and code != 0 and REFUSED in out.lower()) or refused_by_network_rules(command, out, code, scope)
         return ShellResult(code, out, timed_out, refused, time.monotonic() - started)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)

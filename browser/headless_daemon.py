@@ -5,7 +5,7 @@
 
 A request is {"action": ..., ...}; the answer is {"ok": true, ...} or {"ok": false, "error": "..."}.
 Tabs are numbered 1, 2, 3 ... and live until closed. All traffic goes through the egress proxy
-(PROXY_URL), which refuses private addresses, so this browser cannot reach the Mac or other containers.
+(PROXY_URL), which refuses private addresses unless "Let the browsers open local addresses" is on (local_guard.py; the proxy secret only ever reaches a tab the model opened on a local address), so this browser cannot reach the Mac or other containers otherwise.
 """
 
 from __future__ import annotations
@@ -16,18 +16,24 @@ import json
 import os
 import socket
 import sys
+from typing import TYPE_CHECKING
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # wall_probe.py sits next to this file
 from wall_probe import WallProbe
 
+if TYPE_CHECKING:
+    from local_guard import LocalGuard
+
 SOCKET = "/tmp/agent-browser.sock"
 PAGE_SCRIPT = "/opt/agent/page_script.js"
 PROXY_URL = os.environ.get("PROXY_URL", "http://proxy:3128")
+CHAT_SECRET = os.environ.get("PROXY_CHAT_SECRET", "")  # the browser's own proxy lets only a client that sends this reach local addresses (store/src/chatstore/browser_proxy.py)
 NAV_TIMEOUT_MS = 30_000
 ACTION_TIMEOUT_S = float(os.environ.get("ACTION_TIMEOUT_S", "60"))  # a page that hangs must not freeze the browser for good
 MAX_SHOT_HEIGHT = 6000  # a full-page screenshot of a very tall page is cut here
 MAX_EVAL_CHARS = 4000
 MAX_PRIVATE = 8  # private contexts alive at once
+MAX_LOCAL = 8  # local tabs (each has a context of its own) alive at once
 MAX_WAIT_S = 15  # browser_wait never holds the browser longer than this
 MODIFIERS = {"alt": "Alt", "cmd": "Meta", "command": "Meta", "control": "Control", "ctrl": "Control", "meta": "Meta", "option": "Alt", "shift": "Shift", "super": "Meta"}
 
@@ -78,6 +84,8 @@ def refused_key(name: str) -> str | None:
 
 
 class Tabs:
+    guard: LocalGuard | None = None  # set in __init__ when LOCAL_DIR is; a class default so a Tabs made without __init__ (a test) has none
+
     def __init__(self) -> None:
         self.playwright = None
         self.browser = None
@@ -90,14 +98,55 @@ class Tabs:
         self.accept: dict[int, bool] = {}  # tab -> answer dialogs with OK (default: dismiss)
         self.script = open(PAGE_SCRIPT, encoding="utf-8").read()
         self.walls = WallProbe()  # is a page a login wall? (wall_probe.py)
+        self.local_ctx: dict[int, object] = {}  # tab -> the context of its own, for a tab the model opened on a local address (it alone carries the proxy secret)
+        self.landed: set[int] = set()  # local tabs that were sent to a public address and closed
+        self.guard = None
+        if os.environ.get("LOCAL_DIR"):  # "This is my own Mac": the address rule (local_guard.py, which needs the egress_local.py the store mounts with the folder); none without the mirror folder
+            from local_guard import LocalGuard
+
+            self.guard = LocalGuard(os.environ["LOCAL_DIR"])
 
     async def start(self) -> None:
         from playwright.async_api import async_playwright
 
         self.playwright = await async_playwright().start()
         # the container is the sandbox, so Chromium's own sandbox (which needs privileges) is turned off
-        self.browser = await self.playwright.chromium.launch(args=["--no-sandbox", "--disable-dev-shm-usage"], proxy={"server": PROXY_URL})
-        self.context = await self.browser.new_context(viewport={"width": 1280, "height": 800})
+        # with the browser's own proxy each context names its own credentials (a chat's carry the secret, a job's do not): Chromium needs a placeholder proxy for that
+        self.browser = await self.playwright.chromium.launch(args=["--no-sandbox", "--disable-dev-shm-usage"], proxy={"server": "http://per-context" if CHAT_SECRET else PROXY_URL})
+        self.context = await self.make_context("main")
+
+    async def make_context(self, kind: str):
+        """A browser context. kind: "main" (the chat's public pages), "job" (one scheduled run) or "local" (one tab the model opened on a local address). ONLY a local tab's context
+        sends the proxy secret, so nothing a public page does (a redirect, a Worker's WebSocket, a preconnect) can reach a local address. With a guard: service workers blocked,
+        every request judged (local_guard.py)."""
+        options: dict[str, object] = {"viewport": {"width": 1280, "height": 800}}
+        if CHAT_SECRET:
+            options["proxy"] = {"server": PROXY_URL, "username": "chat" if kind == "local" else "page", "password": CHAT_SECRET if kind == "local" else ""}
+        if self.guard is not None:
+            options["service_workers"] = "block"
+        context = await self.browser.new_context(**options)
+        if self.guard is not None:
+            await self.guard.install(context, kind != "local", kind == "local")
+        return context
+
+    async def free_local(self, tab: object) -> None:
+        """Close the context of a local tab (it has one of its own)."""
+        context = self.local_ctx.pop(int(tab), None) if isinstance(tab, int) or str(tab).isdigit() else None
+        if context is not None:
+            try:
+                await asyncio.wait_for(context.close(), 10)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def watch_landing(self, tab: int, page) -> None:
+        """A local tab where ANY frame ends up on a public page (a redirect, which the request guard never sees) is closed at once: its context carries the proxy secret. Backstop to the redirect check in local_guard._navigate."""
+        def moved(frame) -> None:
+            main = frame == page.main_frame
+            if (main and frame.url not in ("", "about:blank") and not self.guard.is_local(frame.url)) or (not main and not self.guard.state.third_party_frames() and self.guard.is_public(frame.url)):
+                self.landed.add(tab)  # any frame that commits a public address, whatever got it there
+                asyncio.ensure_future(self.drop(tab))
+
+        page.on("framenavigated", moved)
 
     def page(self, tab: object):
         try:
@@ -140,6 +189,7 @@ class Tabs:
             await asyncio.wait_for(page.close(run_before_unload=False), 10)
         except Exception:  # noqa: BLE001  it is being thrown away anyway
             pass
+        await self.free_local(tab)
 
     async def where(self, page) -> dict:
         """Where the tab is now. A click or a typed Enter may navigate, so wait for that to finish first."""
@@ -180,22 +230,42 @@ class Tabs:
                             await asyncio.wait_for(stale.close(), 10)
                         except Exception:  # noqa: BLE001
                             pass
-                    self.private[run] = await self.browser.new_context(viewport={"width": 1280, "height": 800})
+                    self.private[run] = await self.make_context("job")
                 context = self.private[run]
             else:
                 context = self.context
+            refused = self.guard.refusal(str(request["url"]), job=bool(run)) if self.guard is not None else None
+            if refused:
+                return {"ok": False, "error": refused}
+            local = self.guard is not None and not run and self.guard.is_local(str(request["url"]))
+            if local:
+                if len(self.local_ctx) >= MAX_LOCAL:
+                    return {"ok": False, "error": f"{MAX_LOCAL} local pages are open already: close one first"}
+                context = await self.make_context("local")
             page = await context.new_page()
+            if self.guard is not None:
+                self.guard.grant(page, str(request["url"]))
             tab = self.next_id
             self.next_id += 1
             self.watch(tab, page)
             self.pages[tab] = page
             self.owner[tab] = run
+            if local:
+                self.local_ctx[tab] = context
+                self.watch_landing(tab, page)
             try:
                 response = await page.goto(str(request["url"]), timeout=NAV_TIMEOUT_MS, wait_until="domcontentloaded")
             except Exception as error:  # noqa: BLE001
-                await page.close()
-                del self.pages[tab]
+                if tab in self.landed:
+                    self.landed.discard(tab)
+                    return {"ok": False, "error": f"blocked: {request['url']} sent the page to a public address, so the tab was closed (a local page never moves on to a public one: open that address in a new tab)."}
+                self.pages.pop(tab, None)
                 self.owner.pop(tab, None)
+                try:
+                    await page.close()
+                except Exception:  # noqa: BLE001
+                    pass
+                await self.free_local(tab)
                 return {"ok": False, "error": f"could not open {request['url']}: {str(error).splitlines()[0][:200]}"}
             await self.settle(page)
             status = response.status if response else None
@@ -298,9 +368,35 @@ class Tabs:
             await page.reload(timeout=NAV_TIMEOUT_MS, wait_until="domcontentloaded")
             return {"ok": True, **await self.where(page)}
         if action == "goto":
+            refused = self.guard.refusal(str(request["url"]), job=bool(self.owner.get(int(request["tab"])))) if self.guard is not None else None
+            if refused:
+                return {"ok": False, "error": refused}
+            if self.guard is not None and not self.owner.get(int(request["tab"])):
+                tab_id = int(request["tab"])
+                target = str(request["url"])
+                if tab_id in self.local_ctx and target != "about:blank" and not self.guard.is_local(target):
+                    return {"ok": False, "error": f"blocked: this tab is on a local address and does not move on to {target}: open that address in a new tab."}
+                if tab_id not in self.local_ctx and self.guard.is_local(target):  # a public tab's context has no secret: the local page gets a context (and a page) of its own, under the same tab number
+                    if len(self.local_ctx) >= MAX_LOCAL:
+                        return {"ok": False, "error": f"{MAX_LOCAL} local pages are open already: close one first"}
+                    fresh_context = await self.make_context("local")
+                    fresh = await fresh_context.new_page()
+                    old, self.pages[tab_id], self.local_ctx[tab_id] = page, fresh, fresh_context
+                    self.watch(tab_id, fresh)
+                    self.watch_landing(tab_id, fresh)
+                    page = fresh
+                    try:
+                        await old.close(run_before_unload=False)
+                    except Exception:  # noqa: BLE001
+                        pass
+            if self.guard is not None:
+                self.guard.grant(page, str(request["url"]))
             try:
                 response = await page.goto(str(request["url"]), timeout=NAV_TIMEOUT_MS, wait_until="domcontentloaded")
             except Exception as error:  # noqa: BLE001
+                if int(request["tab"]) in self.landed:
+                    self.landed.discard(int(request["tab"]))
+                    return {"ok": False, "error": f"blocked: {request['url']} sent the page to a public address, so the tab was closed (a local page never moves on to a public one: open that address in a new tab)."}
                 return {"ok": False, "error": f"could not open {request['url']}: {str(error).splitlines()[0][:200]}"}
             await self.settle(page)
             status = response.status if response else None
@@ -336,6 +432,7 @@ class Tabs:
         if action == "close":
             await page.close()
             del self.pages[int(request["tab"])]
+            await self.free_local(request["tab"])
             return {"ok": True}
         return {"ok": False, "error": f"unknown action {action!r}"}
 

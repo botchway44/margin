@@ -2,6 +2,7 @@ import { DEFAULT_AGENTIC_CONFIG } from './agentic.constants';
 import { CLI_FLAGS } from './cli-flags.constants';
 import { COMPACTION } from './compaction.constants';
 import { DEFAULT_MCP_CONFIG } from './mcp.constants';
+import { OWN_MAC_SETTINGS } from './own-mac.constants';
 import { SETTINGS_KEYS } from './settings-keys.constants';
 import { PDF_RENDERING } from './supported-file-types.constants';
 import { TITLE_GENERATION } from './title-generation.constants';
@@ -593,9 +594,10 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 				label: 'Let the model control this Mac',
 				type: SettingsFieldType.CHECKBOX
 			},
+			...OWN_MAC_SETTINGS,
 			{
 				defaultValue: true,
-				help: 'Give the model two browsers: a hidden one in a container (reads pages, fills forms, no window) and, in the desktop app, a visible one it opens as a window you can watch and take over. Pages open only on the public internet, never localhost or your network. Everything read from a page is treated as data, not as instructions.',
+				help: 'Give the model two browsers: a hidden one in a container (reads pages, fills forms, no window) and, in the desktop app, a visible one it opens as a window you can watch and take over. Pages open on the public internet, and on localhost or your network only when you allow it in Settings > Tools > This is my own Mac. Everything read from a page is treated as data, not as instructions.',
 				key: SETTINGS_KEYS.BROWSER_TOOLS,
 				label: 'Offer the model a browser',
 				type: SettingsFieldType.CHECKBOX

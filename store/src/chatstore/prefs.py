@@ -56,6 +56,36 @@ class Prefs:
             os.fsync(f.fileno())
         os.replace(tmp, self.path)
 
+    def status(self) -> str:
+        """`fresh`: there is no settings file and none was ever set aside (a store that never ran). `corrupt`: the file cannot be read now, or a broken one was set aside before and nothing was saved since.
+        `ok`: a file that reads. "This is my own Mac" (local_access.py) takes its default ONLY for `fresh`: a store that lost its settings must not come back with every switch on."""
+        try:
+            json.loads(self.path.read_text())
+        except FileNotFoundError:
+            return "corrupt" if any(self.path.parent.glob(f"{self.path.stem}.corrupt-*.json")) else "fresh"
+        except (OSError, ValueError):
+            return "corrupt"
+        return "ok"
+
+    def _read_status(self) -> tuple[dict[str, str], str]:
+        """(the settings, how the file was). One read: the file as `fresh` (no file, none set aside), `corrupt` (unreadable now, or set aside as broken before) or `ok`."""
+        try:
+            data = json.loads(self.path.read_text())
+        except FileNotFoundError:
+            return {}, "corrupt" if any(self.path.parent.glob(f"{self.path.stem}.corrupt-*.json")) else "fresh"
+        except (OSError, ValueError):
+            self.path.rename(self.path.with_name(f"prefs.corrupt-{int(time.time())}.json"))  # a broken file is kept aside, never silently overwritten
+            return {}, "corrupt"
+        return ({k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(data, dict) else {}), "ok"
+
+    def snapshot(self) -> tuple[dict[str, str], str]:
+        """`all()` and `status()` from ONE read (a file replaced between two reads must not give a state and a status of different files)."""
+        with self.lock:
+            data, status = self._read_status()
+            if status == "ok" and self._copy_old_keys(data):
+                self._write(data)
+            return data, status
+
     def _copy_old_keys(self, data: dict[str, str]) -> bool:
         """Once: every LlamaUi.x with no Margin.x gets a Margin.x copy. The old key stays, so no setting is ever lost."""
         if MOVED_MARK in data or not any(key.startswith(OLD_PREFIX) for key in data):

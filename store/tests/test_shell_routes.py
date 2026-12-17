@@ -227,3 +227,27 @@ def test_server_preflight_allows_the_conversation_header_and_ignores_body_cwd(wo
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_the_time_limits_follow_the_scopes_own_switch(world: World, dirs: ChatDirs, rec: Recorder) -> None:
+    """C-422 D9: the route reads the table of the switches the STORE passes in, never anything from the body."""
+    from chatstore.local_access import OwnMac
+
+    longer = OwnMac(shell_long_runs=True)
+    assert shell_routes.handle({"command": "ls", "timeout": 700}, conv="a", dirs=dirs, data_dir=world.data, home=world.home, opened=None, own_mac=longer)[0] == 200
+    assert shell_routes.handle({"command": "ls", "timeout": 700}, conv="a", dirs=dirs, data_dir=world.data, home=world.home, opened=None)[0] == 200
+    assert shell_routes.handle({"command": "ls"}, conv="a", dirs=dirs, data_dir=world.data, home=world.home, opened=None, own_mac=longer)[0] == 200
+    assert shell_routes.handle({"command": "ls"}, conv="a", dirs=dirs, data_dir=world.data, home=world.home, opened=None)[0] == 200
+    assert [call_[2] for call_ in rec.calls] == [700, 600, 600, 120]
+    assert shell_routes.handle({"command": "ls", "timeout": 10**6, "own_mac": {"shell_long_runs": True}}, conv="a", dirs=dirs, data_dir=world.data, home=world.home, opened=None)[0] == 200
+    assert rec.calls[-1][2] == 600  # a body cannot raise it
+
+
+def test_the_scope_carries_the_switches_and_ports_the_store_gave(world: World, dirs: ChatDirs, rec: Recorder) -> None:
+    from chatstore.local_access import OwnMac
+
+    own = OwnMac(shell_local=True)
+    shell_routes.handle({"command": "ls"}, conv="a", dirs=dirs, data_dir=world.data, home=world.home, opened=None, own_mac=own, margin_ports=(8123, 8124))
+    assert rec.calls[-1][1].own_mac == own and rec.calls[-1][1].margin_ports == (8123, 8124)
+    shell_routes.handle({"command": "ls"}, conv="a", dirs=dirs, data_dir=world.data, home=world.home, opened=None)
+    assert rec.calls[-1][1].own_mac == OwnMac() and rec.calls[-1][1].margin_ports == ()

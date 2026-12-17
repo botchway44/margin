@@ -17,7 +17,8 @@ folders, the devices and the named project folders (the open folder, the recent 
 4. last, so nothing above allows them back: writes to the login files and other files that run commands or hold keys, the launch-agent folders, Margin's
    code folders and the llama.cpp binary folder, and `file-write-unlink` (the source side of a rename) on every folder ABOVE those: a deny names a path, so
    `mv outer outer.tmp && edit && mv back` would otherwise get round it (Opus review of #480);
-5. no connection to this Mac (`localhost`), no Apple Events and no `open`/LaunchServices: an app started with `open -g` runs OUTSIDE this profile, and a
+5. (C-422: each of these blocks is lifted by its "This is my own Mac" switch, read when the server STARTS, so a switch flipped later reaches llama-server at its next restart;
+   Margin's own ports and its single-instance socket are refused whatever a switch says.) No connection to this Mac (`localhost`), no Apple Events and no `open`/LaunchServices: an app started with `open -g` runs OUTSIDE this profile, and a
    curl to the store on :8124 with a forged Origin header gets a token that unlocks its routes (Opus review of #480). llama-server itself never calls the
    store (the page in the browser does; the store calls the server, which is inbound), so nothing it needs is lost. The internet stays open: it fetches models.
 
@@ -33,10 +34,22 @@ import argparse
 import os
 import sys
 from collections.abc import Iterable
+from dataclasses import replace
 from pathlib import Path
 
-from .fence_profile import ProfileError, sbpl_quote
+from .fence_profile import ProfileError, network_rules, sbpl_quote
 from .llama_projects import project_folders
+from .prefs import Prefs
+from .local_access import (
+    MIRROR_DIR,
+    OFF,
+    PHOENIX_PORT,
+    SEARXNG_PORT,
+    OwnMac,
+    desktop_ports,
+    mirror_ports,
+    own_mac_for,
+)
 
 LOGIN_FILES = (".zshrc", ".zprofile", ".zshenv", ".zlogin", ".zlogout", ".bashrc", ".bash_profile", ".bash_login", ".profile", ".cshrc", ".tcshrc", ".gitconfig", ".npmrc")  # run commands later as you
 HOME_FOLDERS = (  # launch agents, keys, shell and git config, and the places in home that hold programs a later start runs (home itself is writable: the user's projects)
@@ -104,7 +117,8 @@ def read_regex(data_dir: Path) -> str:
     return "^" + _escaped(str(data_dir).rstrip("/")) + "/(.*/)?job\\.json$"
 
 
-def llama_profile(*, data_dir: Path, aliases: list[Path], code_dirs: list[Path], home: Path, project_dirs: list[Path] | None = None) -> str:
+def llama_profile(*, data_dir: Path, aliases: list[Path], code_dirs: list[Path], home: Path, project_dirs: list[Path] | None = None,
+                  own_mac: OwnMac = OFF, margin_ports: Iterable[int] = (), docker_runtime: bool = False) -> str:
     """The profile for llama-server. Same input, same text. `ProfileError` for a name that is not absolute or holds a quote, backslash, bracket or control character,
     for a data folder or a code folder that is `/` or the home folder, and for a code folder that holds the data folder."""
     names = _unique([data_dir, *aliases])
@@ -133,13 +147,19 @@ def llama_profile(*, data_dir: Path, aliases: list[Path], code_dirs: list[Path],
     guarded = [home / rel for rel in HOME_FOLDERS] + [*LAUNCH_FOLDERS, *code]
     out += [f"(deny file-write* (subpath {sbpl_quote(str(p))}))" for p in guarded]
     out += [f"(deny file-write-unlink (literal {sbpl_quote(str(p))}))" for p in _above([*names, *guarded, *(home / n for n in LOGIN_FILES)])]
-    out += [  # last, so nothing above allows them back: the same four rules as the fenced shell (fence_profile.py)
-        '(deny network-outbound (remote ip "localhost:*"))',
-        "(deny appleevent-send)",
-        "(deny lsopen)",
-        '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd"))',
-    ]
+    # llama-server runs no host commands of its own except through its tools: it may reach local PORTS when the switch says so, but never start apps, send Apple Events or use
+    # local sockets. With TOOLS_RUNTIME=docker:*, llama-server may reach a socket named docker.sock, whatever the switches say. Docker can mount any folder, so llama-server is then not a file fence.
+    # A docker runtime (TOOLS_RUNTIME=docker:*) gets the docker socket ALONE, whatever the sockets switch says (and the switch never opens the rest for llama-server).
+    own_mac = replace(own_mac, shell_launch=False, shell_apple_events=False, shell_sockets=False)
+    out += network_rules(own_mac, margin_ports, docker_socket=docker_runtime)  # last, so nothing above allows them back: the same rules as the fenced shell (fence_profile.py)
     return "\n".join(out) + "\n"
+
+
+def _own_mac(prefs_file: str | None) -> OwnMac:
+    """The switches from the settings file, by the store's own rules (local_access.own_mac_for): no file given means all off; a file that is missing (a store that never ran) takes the default; one that cannot be read, or has no config, means all off."""
+    if prefs_file is None:
+        return OFF
+    return own_mac_for(Prefs(Path(prefs_file)))
 
 
 def _real(path: str) -> Path:
@@ -156,6 +176,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--code-dir", action="append", default=[])
     parser.add_argument("--allow-dir", action="append", default=[], help="a folder the server may write in, besides the ones the store knows (llama_projects.py)")
     parser.add_argument("--home", default=str(Path.home()))
+    parser.add_argument("--own-mac-prefs", default=None, help="the settings file (prefs.json): its 'This is my own Mac' switches are applied (a missing file is a fresh install; one that cannot be read means all off)")
+    parser.add_argument("--docker-runtime", action="store_true", help="llama-server's tools run in docker (TOOLS_RUNTIME=docker:*): its profile then allows the docker socket (nothing else)")
+    parser.add_argument("--margin-port", action="append", type=int, default=[], help="one of Margin's own ports (refused whatever a switch says); 8123, 8124 and the trace viewer's are always added")
     args = parser.parse_args(argv)
     if not args.show:
         print("llama_profile: nothing to do without --print", file=sys.stderr)
@@ -167,6 +190,9 @@ def main(argv: list[str]) -> int:
             code_dirs=[*(_real(c) for c in args.code_dir), *(Path(c) for c in args.code_dir)],
             home=_real(args.home),
             project_dirs=project_folders(Path(args.data_dir), Path(args.home), args.allow_dir, args.code_dir),
+            own_mac=_own_mac(args.own_mac_prefs),
+            docker_runtime=args.docker_runtime,
+            margin_ports=sorted({8123, 8124, PHOENIX_PORT, SEARXNG_PORT, *args.margin_port, *desktop_ports(Path(args.data_dir) / MIRROR_DIR), *mirror_ports(Path(args.data_dir) / MIRROR_DIR)}),
         )
     except ProfileError as err:
         print(f"llama_profile: {err}", file=sys.stderr)

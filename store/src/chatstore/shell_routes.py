@@ -16,18 +16,20 @@ from pathlib import Path
 
 from . import sourcelog
 from .chatdirs import SAFE_ID, ChatDirs
+from .fence_jobs import JOBS, Job
 from .fence_probe import fence_available
 from .fence_profile import ProfileError
-from .fence_jobs import JOBS, Job
-from .fence_run import BACKGROUND_SECONDS, ShellResult, run_fenced
-from .fence_stream import Chunk, Gap, Moved, follow
+from .fence_run import ShellResult, run_fenced
 from .fence_scope import FenceScope, fence_scope
+from .fence_stream import Chunk, Gap, Moved, follow
 from .folderguard import GuardRoots, check
 from .guardscope import allowed_private, attached_always
+from .local_access import OFF, OwnMac
+from .shell_limits import STANDARD
 
 MAX_COMMAND = 20_000  # characters
-DEFAULT_TIMEOUT = 120
-MAX_TIMEOUT = 600  # seconds
+DEFAULT_TIMEOUT = STANDARD.default_timeout  # the standard limits: with "Let commands run longer" on, the scope's own table applies (shell_limits.py)
+MAX_TIMEOUT = STANDARD.max_timeout  # seconds
 MAX_ONCE = 20
 SEND_TIMEOUT = 30.0  # seconds one write of the stream may block: a page that stops reading must not hold a request thread (and its command) for ever
 UNAVAILABLE = "The shell fence is not available on this Mac, so the shell is off. Restart Margin to retry."
@@ -49,20 +51,22 @@ def once_paths(raw: object) -> list[Path] | None:
     return [Path(str(item)) for item in raw]
 
 
-def handle(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, opened: Path | None) -> Answer:
-    """Read `once` out of the body, then `shell_run`."""
+def handle(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, opened: Path | None,
+           own_mac: OwnMac = OFF, margin_ports: tuple[int, ...] = ()) -> Answer:
+    """Read `once` out of the body, then `shell_run`. `own_mac` and `margin_ports` come from the store (local_access.py), never from the page; the default is every switch off."""
     once = once_paths(body.get("once"))
     if once is None:
         return _no(400, "once is a short list of full folder paths.")
-    return shell_run(body, conv=conv, dirs=dirs, data_dir=data_dir, home=home, opened=opened, once=once)
+    return shell_run(body, conv=conv, dirs=dirs, data_dir=data_dir, home=home, opened=opened, once=once, own_mac=own_mac, margin_ports=margin_ports)
 
 
-def handle_stream(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, opened: Path | None) -> Answer | Prepared:
+def handle_stream(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, opened: Path | None,
+                  own_mac: OwnMac = OFF, margin_ports: tuple[int, ...] = ()) -> Answer | Prepared:
     """The checks of `handle`, but a command that passes is returned for `stream_run` instead of being run."""
     once = once_paths(body.get("once"))
     if once is None:
         return _no(400, "once is a short list of full folder paths.")
-    return prepare(body, conv=conv, dirs=dirs, data_dir=data_dir, home=home, opened=opened, once=once)
+    return prepare(body, conv=conv, dirs=dirs, data_dir=data_dir, home=home, opened=opened, once=once, own_mac=own_mac, margin_ports=margin_ports)
 
 
 def _asked(command: str, folder: Path, *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, always: list[Path]) -> dict[str, object]:
@@ -79,16 +83,18 @@ class Prepared:
     timeout: int
 
 
-def prepare(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, opened: Path | None, once: list[Path]) -> Answer | Prepared:
+def prepare(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, opened: Path | None, once: list[Path],
+            own_mac: OwnMac = OFF, margin_ports: tuple[int, ...] = ()) -> Answer | Prepared:
     """All the checks of a run, in order, ending with the scope. An `Answer` is a refusal: nothing was run or made."""
-    command, timeout = body.get("command"), body.get("timeout", DEFAULT_TIMEOUT)
+    limits = own_mac.limits()
+    command, timeout = body.get("command"), body.get("timeout", limits.default_timeout)
     if not isinstance(command, str) or not command.strip() or "\x00" in command:
         return _no(400, "Send the command to run as text.")
     if len(command) > MAX_COMMAND:
         return _no(400, f"That command is too long (the limit is {MAX_COMMAND} characters).")
     if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout < 1:
         return _no(400, "The time limit must be a whole number of seconds, 1 or more.")
-    timeout = min(timeout, MAX_TIMEOUT)
+    timeout = min(timeout, limits.max_timeout)
     if not SAFE_ID.fullmatch(conv):
         return _no(400, "Send the conversation id (x-conversation-id).")
     if not fence_available():  # before anything else is looked at or made: no fence, no shell
@@ -106,7 +112,8 @@ def prepare(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Pat
         return _no(403, "That folder was not asked about for this command, so it was not allowed.")
     try:
         scope = fence_scope(data_dir=data_dir, home=home, chat_dir=chat, opened=opened, always=always, once=once,
-                            readable_private=allowed_private(dirs, conv, data_dir), code_dirs=[Path(__file__).resolve().parent])
+                            readable_private=allowed_private(dirs, conv, data_dir), code_dirs=[Path(__file__).resolve().parent],
+                            own_mac=own_mac, margin_ports=margin_ports)
     except (ProfileError, ValueError) as error:
         return _no(400, f"The command was not run: {error}")
     scope.cwd.mkdir(parents=True, exist_ok=True)  # a new chat's work/ is made on the first command
@@ -120,8 +127,9 @@ def answer_of(result: ShellResult, command: str) -> dict[str, object]:
     return {"exit_code": result.exit_code, "output": result.output, "timed_out": result.timed_out, "fence_refused": result.fence_refused, "seconds": round(result.seconds, 2)}
 
 
-def shell_run(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, opened: Path | None, once: list[Path]) -> Answer:
-    ready = prepare(body, conv=conv, dirs=dirs, data_dir=data_dir, home=home, opened=opened, once=once)
+def shell_run(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, opened: Path | None, once: list[Path],
+              own_mac: OwnMac = OFF, margin_ports: tuple[int, ...] = ()) -> Answer:
+    ready = prepare(body, conv=conv, dirs=dirs, data_dir=data_dir, home=home, opened=opened, once=once, own_mac=own_mac, margin_ports=margin_ports)
     if not isinstance(ready, Prepared):
         return ready
     if body.get("background") is True:
@@ -136,7 +144,7 @@ FIRST_LOOK = 1.5  # seconds a background start waits to bring back the first out
 
 def start_background(ready: Prepared, conv: str) -> Answer:
     """Start the command as a background job (always in the fence) and answer with its id and what it printed in the first moments."""
-    job = JOBS.start(conv, ready.command, ready.scope, timeout=BACKGROUND_SECONDS, background=True)
+    job = JOBS.start(conv, ready.command, ready.scope, timeout=ready.scope.own_mac.limits().background_seconds, background=True)
     if job is None:
         return _no(429, TOO_MANY)
     end = time.monotonic() + FIRST_LOOK

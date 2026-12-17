@@ -99,7 +99,7 @@ No schedule may fire more often than every 5 minutes.
 
 It stops the model's tools, a forged request, a hand-edited `jobs.json` that keeps the old key, a job edited while you read it, and a web page steering the model (an Opus review, [history](history/scheduled-jobs-history.md)).
 
-It does **not** stop a model with a shell on your Mac from everything. The shell runs in a macOS sandbox that writes only in the chat's folders, but it reads what your user reads, and the sandbox leaves the Keychain open on purpose (board C-259, accepted), so it could ask for the key. The write fence is the strong layer ([SECURITY](SECURITY.md)); a text check on commands is a hint.
+It does **not** stop a model with a shell on your Mac from everything. The shell runs in a macOS sandbox that writes only in the chat's folders, but it reads what your user reads, and the sandbox leaves the Keychain open on purpose (board C-259, accepted), so it could ask for the key. The write fence is the strong layer only while "This is my own Mac" keeps local sockets, starting apps and Apple Events off; with any of those on, a command can start a process outside the sandbox and the fence is best-effort ([SECURITY](SECURITY.md#this-is-my-own-mac)). A text check on commands is a hint. A scheduled job never uses the fenced shell.
 
 **If you let the model run shell commands without asking ("Approve tool calls: everything"), treat scheduled jobs as trusting it. For the strong guarantee, use "Ask before tools run"** (or turn the shell tool off).
 

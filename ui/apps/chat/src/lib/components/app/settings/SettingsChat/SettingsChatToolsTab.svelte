@@ -1,11 +1,12 @@
 <script lang="ts">
+	import SettingsChatAgentPointer from './SettingsChatAgentPointer.svelte';
+	import SettingsChatOwnMac from './SettingsChatOwnMac.svelte';
+	import SettingsChatSearchEngine from './SettingsChatSearchEngine.svelte';
 	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
 	import * as Collapsible from '@ggml-org/llama-ui/ui/collapsible';
 	import * as Select from '@ggml-org/llama-ui/ui/select';
-	import DisclosureTrigger from '#lib/components/app/misc/DisclosureTrigger.svelte';
-	import SettingsChatAgentPointer from './SettingsChatAgentPointer.svelte';
-	import SettingsChatSearchEngine from './SettingsChatSearchEngine.svelte';
 	import { McpServerIdentity, TruncatedText } from '#lib/components/app/index.ts';
+	import DisclosureTrigger from '#lib/components/app/misc/DisclosureTrigger.svelte';
 	import {
 		ICON_CLASS_DEFAULT,
 		TOOL_SETTINGS_TEXT,
@@ -49,6 +50,8 @@
 	<div class="py-8 text-center text-body-sm text-muted-foreground">
 		{TOOL_SETTINGS_TEXT.NO_TOOLS}
 	</div>
+
+	<SettingsChatOwnMac />
 {:else}
 	<div class="min-w-0 space-y-2">
 		<p class="text-body-sm text-muted-foreground">
@@ -61,6 +64,8 @@
 		</label>
 
 		<SettingsChatSearchEngine />
+
+		<SettingsChatOwnMac />
 
 		<SettingsChatAgentPointer />
 

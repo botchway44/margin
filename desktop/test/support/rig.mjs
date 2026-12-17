@@ -48,13 +48,13 @@ export async function startRig({ storePort, uiPort, name }) {
 	return rig;
 }
 
-/** The real Electron app against the rig. `args` after the standard ones (a folder to open, say). */
-export async function launch(rig, extraArgs = []) {
+/** The real Electron app against the rig. `args` after the standard ones (a folder to open, say); `extraEnv` over the standard environment (`MARGIN_DATA_DIR: rig.tmp` makes the app read the folder the rig's store writes its local-access mirror to, as the real app and store share ~/.margin). */
+export async function launch(rig, extraArgs = [], extraEnv = {}) {
 	const profile = fs.mkdtempSync(path.join(rig.tmp, 'profile-'));
 	const app = await electron.launch({
 		executablePath: path.join(desktopDir, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'),
 		args: [desktopDir, `--user-data-dir=${profile}`, '--use-mock-keychain', ...extraArgs],
-		env: { ...process.env, LLAMA_UI_URL: rig.UI, LLAMA_STORE_URL: rig.STORE, MARGIN_DATA_DIR: path.join(rig.tmp, 'app-data') }
+		env: { ...process.env, LLAMA_UI_URL: rig.UI, LLAMA_STORE_URL: rig.STORE, MARGIN_DATA_DIR: path.join(rig.tmp, 'app-data'), ...extraEnv }
 	});
 	const page = await app.firstWindow();
 	await page.waitForURL(new RegExp(rig.UI.replace(/[.]/g, '\\.')), { timeout: 90000 });

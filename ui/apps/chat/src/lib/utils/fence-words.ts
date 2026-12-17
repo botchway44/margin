@@ -14,6 +14,8 @@ export const FENCE_NOTE =
 const MODEL_HEAD = "Margin's fence refused part of this command";
 const MODEL_TAIL =
 	'Do not try another way around it. Ask the person to attach the folder if it is needed.';
+const MODEL_TAIL_NETWORK =
+	'Do not try another way around it. Ask the person to attach the folder if it is needed. If it was a connection, a socket, an app or an Apple Event, tell them it was refused: they can allow it in Settings > Tools > This is my own Mac.';
 
 export const FENCE_UNFENCED_QUESTION = 'Run this command? It is not fenced on this Mac.';
 export const FENCE_UNFENCED_LABELS = ['Run once', 'Reject'] as const;
@@ -24,9 +26,12 @@ export function fenceOutsideQuestion(folder: string): string {
 
 /** What the model reads when the fence refused part of a command; the first refused path when known. */
 export function fenceModelText(firstPath: string | undefined): string {
-	const where = firstPath ? `: ${firstPath}` : '';
+	if (firstPath) {
+		return `${MODEL_HEAD} (Operation not permitted outside this chat's folders: ${firstPath}). ${MODEL_TAIL}`;
+	}
 
-	return `${MODEL_HEAD} (Operation not permitted outside this chat's folders${where}). ${MODEL_TAIL}`;
+	// no file named: a connection, a socket, an app start or an Apple Event is the person's choice in Settings (board C-422); the hint appears only here, never for a refused file
+	return `${MODEL_HEAD} (no file was named: it may be a connection to a local address, a local socket, starting an app or an Apple Event). ${MODEL_TAIL_NETWORK}`;
 }
 
 /** The first path in a line like "touch: /x/y: Operation not permitted", if the output names one. */

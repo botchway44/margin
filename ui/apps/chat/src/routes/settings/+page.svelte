@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { SettingsChat } from '#lib/components/app/settings/index.ts';
 	import { APP_NAME } from '#lib/constants/index.ts';
+	import { page } from '$app/state';
+
+	// `#/settings?section=tools` opens that section (the Home note about "This is my own Mac" links here). The app routes by the hash, so the query is inside it.
+	const section = $derived(
+		new URLSearchParams(page.url.hash.split('?')[1] ?? '').get('section') ?? undefined
+	);
 </script>
 
 <svelte:head>
@@ -23,6 +29,7 @@
 	</div>
 
 	<SettingsChat
+		initialSection={section}
 		mobileHeaderClass="top-(--settings-tabs-top) z-25 data-stuck:before:absolute data-stuck:before:inset-x-0 data-stuck:before:bottom-full data-stuck:before:h-(--settings-tabs-top) data-stuck:before:bg-background"
 	/>
 </div>

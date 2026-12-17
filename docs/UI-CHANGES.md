@@ -301,6 +301,8 @@ A disposable Debian Linux container (Python 3.12, root inside) in OrbStack/Docke
 
 **Why not a plain container.** Measured on OrbStack: a container on a normal network reaches this Mac's chat store at `0.250.250.254:8124` and reads every chat, and llama-server's `/tools` (tools that run shell commands on the Mac) was readable with a forged `Host` header. So the sandbox sits on an `--internal` Docker network: the Mac's address is unreachable, no names resolve and there is no internet. Its only way out is a small proxy container on both networks.
 
+**The hidden browser has its own proxy container** since "This is my own Mac" (C-422, `browser_proxy.py`): it shares the sandbox's internal network but not its proxy, so the sandbox machine stays strictly public-only. See [BROWSER-AND-COMPUTER.md](BROWSER-AND-COMPUTER.md#this-is-my-own-mac-the-browsers).
+
 **The proxy** (`egress_proxy.py`, 52 tests in `tests/test_egress_proxy.py`):
 
 - It resolves every name itself and connects to the address it checked.

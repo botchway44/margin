@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from chatstore.fence_scope import FenceScope, fence_scope
+from chatstore.local_access import OFF, OwnMac
 
 SECRET_B = "notes of chat b: do not leak"
 
@@ -164,7 +165,7 @@ FENCE_RUN_READY = importlib.util.find_spec("chatstore.fence_run") is not None
 NEEDS_S4 = pytest.mark.skipif(not FENCE_RUN_READY, reason="needs S4 fence_run")
 
 
-def fenced_scope(world: World, *, always: list[Path] | None = None, once: list[Path] | None = None) -> FenceScope:
+def fenced_scope(world: World, *, always: list[Path] | None = None, once: list[Path] | None = None, own_mac: OwnMac = OFF, margin_ports: tuple[int, ...] = ()) -> FenceScope:
     """The scope the store would build for chat `a`: nothing opened, so the command starts in `work/`."""
     return fence_scope(
         data_dir=world.data,
@@ -175,6 +176,8 @@ def fenced_scope(world: World, *, always: list[Path] | None = None, once: list[P
         once=once or [],
         readable_private=[world.chat_a, world.data / "workspaces" / "w" / "rules.md"],
         code_dirs=[world.repo],
+        own_mac=own_mac,
+        margin_ports=margin_ports,
     )
 
 

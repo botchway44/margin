@@ -9,16 +9,18 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 
-from .fence_run import BACKGROUND_SECONDS, ShellResult, run_fenced
+from .fence_run import ShellResult, run_fenced
 from .fence_scope import FenceScope
 from .sandbox import cut_output
+from .shell_limits import STANDARD, ShellLimits
 
-RING_BYTES = 1_000_000  # what a job keeps of its output: the end of it
-MAX_RUNNING = 8  # commands running at once in the whole store
-PER_CONVERSATION = 4
-KEEP_FINISHED = 600  # seconds a finished job can still be read
-MAX_FINISHED = 40  # finished jobs kept at once in the whole store (oldest dropped first)
-MAX_FINISHED_BYTES = 16_000_000  # what all finished jobs together may keep of their output
+# The standard numbers (shell_limits.py has them, and the larger table "Let commands run longer and in parallel" switches to; each job and each start uses the table of its own scope)
+RING_BYTES = STANDARD.ring_bytes  # what a job keeps of its output: the end of it
+MAX_RUNNING = STANDARD.max_running  # commands running at once in the whole store
+PER_CONVERSATION = STANDARD.per_conversation
+KEEP_FINISHED = STANDARD.keep_finished  # seconds a finished job can still be read
+MAX_FINISHED = STANDARD.max_finished  # finished jobs kept at once in the whole store (oldest dropped first)
+MAX_FINISHED_BYTES = STANDARD.max_finished_bytes  # what all finished jobs together may keep of their output
 
 
 def _whole(data: bytes) -> bytes:
@@ -33,8 +35,9 @@ def _whole(data: bytes) -> bytes:
 
 
 class Job:
-    def __init__(self, job_id: int, conv: str, command: str, cwd: str, background: bool, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, job_id: int, conv: str, command: str, cwd: str, background: bool, clock: Callable[[], float] = time.monotonic, limits: ShellLimits = STANDARD) -> None:
         self._clock = clock
+        self._ring_bytes, self._keep_finished = limits.ring_bytes, limits.keep_finished
         self.id, self.conv, self.command, self.cwd = job_id, conv, command, cwd
         self.started_at = time.time()
         self.background = background
@@ -69,8 +72,8 @@ class Job:
     def feed(self, chunk: bytes) -> None:
         with self._cond:
             self._ring += chunk
-            if len(self._ring) > RING_BYTES:
-                drop = len(self._ring) - RING_BYTES
+            if len(self._ring) > self._ring_bytes:
+                drop = len(self._ring) - self._ring_bytes
                 del self._ring[:drop]
                 self._base += drop
             self._cond.notify_all()
@@ -107,7 +110,7 @@ class Job:
         return cut_output(self.read(0)[0])
 
     def expired(self) -> bool:
-        return self.finished and self._clock() - self._finished_at > KEEP_FINISHED
+        return self.finished and self._clock() - self._finished_at > self._keep_finished
 
 
 class JobManager:
@@ -115,6 +118,7 @@ class JobManager:
                  max_finished_bytes: int = MAX_FINISHED_BYTES, clock: Callable[[], float] = time.monotonic) -> None:
         self._max, self._per = max_running, per_conversation
         self._max_finished, self._max_finished_bytes, self._clock = max_finished, max_finished_bytes, clock
+        self._base_caps = (max_running, per_conversation, max_finished, max_finished_bytes)  # what this manager was made with: the standard table's caps
         self._lock = threading.Lock()
         self._jobs: dict[int, Job] = {}
         self._ids = itertools.count(1)
@@ -134,18 +138,24 @@ class JobManager:
 
     def start(self, conv: str, command: str, scope: FenceScope, *, timeout: int, background: bool, env: Mapping[str, str] | None = None,
               sandbox_exec: str | None = None) -> Job | None:
-        """Start `command` in the fence and return at once; None when a cap is reached. It runs only through `run_fenced`: there is no other way to start a job."""
+        """Start `command` in the fence and return at once; None when a cap is reached. It runs only through `run_fenced`: there is no other way to start a job.
+        The caps and the output limits are those of `scope.own_mac` ("run longer" or not), read now; a start that finds the settings changed uses the new table, jobs already running keep theirs.
+        A manager made with its own numbers (tests) keeps them while the scope does not ask for the longer table."""
+        limits = scope.own_mac.limits()
         with self._lock:
+            caps = (limits.max_running, limits.per_conversation, limits.max_finished, limits.max_finished_bytes) if scope.own_mac.shell_long_runs else self._base_caps
+            self._max, self._per, self._max_finished, self._max_finished_bytes = caps
             self._sweep()
             live = [job for job in self._jobs.values() if not job.finished]
             if len(live) >= self._max or sum(job.conv == conv for job in live) >= self._per:
                 return None
-            job = Job(next(self._ids), conv, command, str(scope.cwd), background, self._clock)
+            job = Job(next(self._ids), conv, command, str(scope.cwd), background, self._clock, limits)
             self._jobs[job.id] = job
 
             def work() -> None:
                 try:
-                    result = run_fenced(command, scope, timeout=timeout, env=env, sandbox_exec=sandbox_exec, on_chunk=job.feed, stop=job.stop_event, longer=job.longer)
+                    result = run_fenced(command, scope, timeout=timeout, env=env, sandbox_exec=sandbox_exec, on_chunk=job.feed, stop=job.stop_event, longer=job.longer,
+                                       background_seconds=limits.background_seconds)
                 except Exception as error:  # noqa: BLE001 - a worker that fails must still end its job, or every reader waits for ever
                     result = ShellResult(None, f"The command was not run: the fence failed ({type(error).__name__}).", False, True, 0.0)
                 job.finish(result)
