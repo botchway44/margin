@@ -184,3 +184,24 @@ So far none of the three verified harnesses uses embeddings. Two use FTS5 like M
 3. **CPU only for embedding and reranking (C-113), even if it rules out the 438 MB reranker?** *Recommended: yes. Drop a model that is too slow rather than use the GPU.*
 4. **Is the pass bar right** (+5 points recall@8 on both sets, 95% interval above 0, no loss on exact codes, latency caps)? *Recommended: yes, fixed before any run.*
 5. **What if hybrid passes the retrieval bench but end to end shows no gain** (the model rarely searches)? *Recommended: do not ship it then. Record the result, and treat "get the model to search, or put facts in front of it" as the bigger lever. A1 pins gave +39 points.*
+
+## 9. Decisions and setup state (2026-12-17, after the owner's review)
+
+Decided by the owner in conversation:
+
+- **Main public set: LongMemEval-S.** LoCoMo is secondary and RULER-style needle tests are dropped (they measure a model's long context, not a memory system). MemoryAgentBench and LongMemEval-V2 are looked at after the first results.
+- **Run order changes.** First run LongMemEval on the **current architecture** (arm R0, FTS5 as today) to get a baseline, then compare hybrid and reranking against it. Slice 2 therefore runs **before** slice 1 (the A3 night run, C-174), which does not depend on any public set.
+- **Built inside Margin first, extracted later.** The benchmark code lives in this repo behind one narrow interface ("given a corpus and a question, return ranked pieces"). When we compare other harnesses it moves to its own repo; by then we know what the interface needs.
+- **The data stays out of git.** It is in a folder outside every repo, listed in `.gitignore`, with the checksums below. The repo holds code, scripts, the pinned subset ids and result tables only.
+- **The owner reviews every step.** Setup is done step by step in one conversation, with no agents, and each step is shown before the next.
+
+Questions 1 to 5 in section 8 are **not yet answered**; their recommendations stand as proposals.
+
+What was downloaded (checked against the server's reported size, MIT per the dataset card):
+
+| File | Bytes | SHA-256 |
+|---|---|---|
+| `longmemeval_s_cleaned.json` | 277,383,467 | `d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442` |
+| `longmemeval_oracle.json` | 15,388,478 | `821a2034d219ab45846873dd14c14f12cfe7776e73527a483f9dac095d38620c` |
+
+What the S file holds (measured, not taken from the paper): 500 questions; 38 to 62 sessions each (median 48) and a median of 491 turns; 30 abstention questions (id ends `_abs`). Types: multi-session 133, temporal-reasoning 133, knowledge-update 78, single-session-user 70, single-session-assistant 56, single-session-preference 30 (six types in the data; sources describe five or seven). Evidence sessions per question: 1 for 176, 2 for 250, 3 to 6 for 74. Each turn has `role` and `content`; evidence turns carry `has_answer`. Session-level recall is therefore well defined for 470 questions (the 30 abstention questions have no gold session).
