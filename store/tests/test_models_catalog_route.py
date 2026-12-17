@@ -39,9 +39,17 @@ def test_every_chat_model_is_listed_smallest_first_with_what_it_brings(tmp_path:
 
 
 def test_the_band_comes_from_the_store_and_tight_is_still_downloadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    xl_entry = model_catalog.entry("xl")
+    assert xl_entry is not None
+    need = xl_entry.download_bytes + model_catalog.MARGIN  # the free disk is a fake number, never this machine's
+    monkeypatch.setattr(models_catalog_routes, "_free", lambda _folder: need)
     monkeypatch.setenv("MARGIN_RAM_BYTES", str(48 * GIB))  # the owner's Mac: Qwen4 35B A3B is Tight, not Too big
     xl = entries(get(tmp_path))["xl"]
-    assert xl["band"] == "tight" and xl["words"] == "Tight: replies may be slow"
+    assert xl["band"] == "tight" and xl["words"] == "Tight: replies may be slow" and xl["room"] is True
+    monkeypatch.setattr(models_catalog_routes, "_free", lambda _folder: need - 1)  # one byte short: Tight, but no room
+    xl = entries(get(tmp_path))["xl"]
+    assert xl["band"] == "tight" and xl["room"] is False and xl["words"] == models_catalog_routes.NO_ROOM
+    monkeypatch.setattr(models_catalog_routes, "_free", lambda _folder: need)
     monkeypatch.setenv("MARGIN_RAM_BYTES", str(16 * GIB))
     xl = entries(get(tmp_path))["xl"]
     assert xl["band"] == "too-big" and xl["words"] == "Needs more memory than this Mac has."
