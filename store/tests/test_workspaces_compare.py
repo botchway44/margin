@@ -1,0 +1,120 @@
+"""same_content (workspaces_migrate): compares two SQLite databases by streaming per-table digests, never a full dump held in memory (C-289 item 1)."""
+
+from __future__ import annotations
+
+import sqlite3
+import tracemalloc
+from collections.abc import Sequence
+from pathlib import Path
+
+from chatstore.workspaces_migrate import differing_parts, same_content
+
+SCHEMA = ["CREATE TABLE docs (tbl TEXT, id TEXT, data TEXT)", "CREATE TABLE extra (k INTEGER PRIMARY KEY, v)"]
+
+
+def make(path: Path, rows: Sequence[tuple[object, ...]], schema: Sequence[str] = SCHEMA, extra: Sequence[tuple[object, ...]] = ()) -> Path:
+    db = sqlite3.connect(path)
+    try:
+        for stmt in schema:
+            db.execute(stmt)
+        db.executemany("INSERT INTO docs VALUES (?, ?, ?)", rows)
+        if extra:
+            db.executemany("INSERT INTO extra VALUES (?, ?)", extra)
+        db.commit()
+    finally:
+        db.close()
+    return path
+
+
+ROWS = [("c", "1", "alpha"), ("c", "2", "beta"), ("n", "1", "gamma")]
+
+
+def test_equal_copies_are_the_same_and_leave_no_side_files(tmp_path: Path):
+    a, b = make(tmp_path / "a.db", ROWS), make(tmp_path / "b.db", ROWS)
+    assert same_content(a, b) and differing_parts(a, b) == []
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["a.db", "b.db"]
+
+
+def test_row_order_is_not_a_difference(tmp_path: Path):
+    assert same_content(make(tmp_path / "a.db", ROWS), make(tmp_path / "b.db", ROWS[::-1]))
+
+
+def test_one_cell_differs(tmp_path: Path):
+    a, b = make(tmp_path / "a.db", ROWS), make(tmp_path / "b.db", [*ROWS[:2], ("n", "1", "gammA")])
+    assert differing_parts(a, b) == ["docs"]  # same row counts, other content, and it says which table
+
+
+def test_an_extra_and_a_missing_row(tmp_path: Path):
+    a = make(tmp_path / "a.db", ROWS)
+    assert differing_parts(a, make(tmp_path / "more.db", [*ROWS, ("n", "2", "x")])) == ["docs"]
+    assert differing_parts(a, make(tmp_path / "less.db", ROWS[:2])) == ["docs"]
+    assert not same_content(make(tmp_path / "less2.db", ROWS[:2]), a)
+
+
+def test_a_duplicate_row_is_not_swallowed(tmp_path: Path):
+    a = make(tmp_path / "a.db", [*ROWS, ROWS[0]])
+    b = make(tmp_path / "b.db", [*ROWS, ROWS[1]])
+    assert not same_content(a, b)
+
+
+def test_different_table_sets(tmp_path: Path):
+    a = make(tmp_path / "a.db", ROWS)
+    b = make(tmp_path / "b.db", ROWS, schema=SCHEMA[:1])
+    assert not same_content(a, b) and not same_content(b, a)
+    assert "extra" in differing_parts(a, b)
+
+
+def test_different_schema_with_the_same_rows(tmp_path: Path):
+    a = make(tmp_path / "a.db", ROWS)
+    b = make(tmp_path / "b.db", ROWS, schema=["CREATE TABLE docs (tbl TEXT, id TEXT, data TEXT NOT NULL)", SCHEMA[1]])
+    assert differing_parts(a, b) == ["schema"]
+
+
+def test_an_index_is_part_of_the_schema(tmp_path: Path):
+    a = make(tmp_path / "a.db", ROWS)
+    b = make(tmp_path / "b.db", ROWS, schema=[*SCHEMA, "CREATE INDEX i ON docs (id)"])
+    assert differing_parts(a, b) == ["schema"]
+
+
+def test_null_empty_blob_text_and_number_types_all_differ(tmp_path: Path):
+    kinds: list[object] = [None, "", b"", 0, 0.0, "0", b"0", 1, 1.0, "1"]
+    dbs = [make(tmp_path / f"k{i}.db", [("c", "1", v)]) for i, v in enumerate(kinds)]
+    for i, x in enumerate(dbs):
+        for j, y in enumerate(dbs):
+            assert same_content(x, y) == (i == j), (kinds[i], kinds[j])
+
+
+def test_floats_compare_exactly(tmp_path: Path):
+    a, b = make(tmp_path / "a.db", [("c", "1", 0.1)]), make(tmp_path / "b.db", [("c", "1", 0.1)])
+    c = make(tmp_path / "c.db", [("c", "1", 0.1 + 1e-17 * 3)])
+    d = make(tmp_path / "d.db", [("c", "1", 0.30000000000000004)])
+    assert same_content(a, b) and not same_content(a, d) and (same_content(a, c) == (0.1 == 0.1 + 1e-17 * 3))
+
+
+def test_columns_that_swap_values_differ(tmp_path: Path):
+    a = make(tmp_path / "a.db", [("c", "1", "x")])
+    b = make(tmp_path / "b.db", [("1", "c", "x")])
+    assert not same_content(a, b)
+
+
+def test_an_unreadable_file_is_different(tmp_path: Path):
+    a = make(tmp_path / "a.db", ROWS)
+    junk = tmp_path / "junk.db"
+    junk.write_bytes(b"this is not a database at all" * 50)
+    assert not same_content(a, junk) and not same_content(junk, a)
+    assert not same_content(a, tmp_path / "missing.db")
+
+
+def test_a_big_database_is_compared_in_bounded_memory(tmp_path: Path):
+    rows = [("c", str(i), f"row {i} " + "x" * 200) for i in range(200_000)]  # about 45 MB of text: a full dump would be at least that
+    a, b = make(tmp_path / "a.db", rows), make(tmp_path / "b.db", rows)
+    c = make(tmp_path / "c.db", [*rows[:-1], ("c", "199999", "changed")])
+    tracemalloc.start()
+    try:
+        same = same_content(a, b)
+        different = same_content(a, c)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert same and not different
+    assert peak < 5_000_000, peak

@@ -19,6 +19,7 @@ overwrites it and never deletes it (a copy that already equals the database is l
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -251,19 +252,68 @@ def database_edits(op: Op, old: dict[str, dict[str, object]]) -> dict[str, dict[
     return {c: e for c, e in edits.items() if c in old}
 
 
+Digest = tuple[int, int]  # (row count, sum of the row hashes mod 2**256)
+_MODULUS = 1 << 256
+
+
+def _encode_cell(value: object) -> bytes:
+    """A canonical, unambiguous encoding: a type tag, then the length and bytes, so NULL, '', b'', 0 and '0' all differ."""
+    if value is None:
+        return b"n"
+    if isinstance(value, bool):  # not produced by sqlite3, but never let it pass as an int by accident
+        return b"i" + str(int(value)).encode()
+    if isinstance(value, int):
+        return b"i" + str(value).encode() + b";"
+    if isinstance(value, float):
+        return b"f" + value.hex().encode() + b";"
+    if isinstance(value, bytes):
+        return b"b" + str(len(value)).encode() + b":" + value
+    if isinstance(value, str):
+        raw = value.encode("utf-8", "surrogatepass")
+        return b"t" + str(len(raw)).encode() + b":" + raw
+    raise sqlite3.Error(f"unexpected cell type {type(value).__name__}")
+
+
+def _table_digest(db: sqlite3.Connection, table: str) -> Digest:
+    """Hashes each row alone and adds the hashes up: bounded memory, and the order the rows are read in does not matter (a copy made by the backup API
+    can lay rows out differently; that is not a real difference)."""
+    count, total = 0, 0
+    quoted = '"' + table.replace('"', '""') + '"'
+    for row in db.execute(f"SELECT * FROM {quoted}"):
+        h = hashlib.sha256()
+        for cell in row:
+            h.update(_encode_cell(cell))
+        count += 1
+        total = (total + int.from_bytes(h.digest(), "big")) % _MODULUS
+    return count, total
+
+
+def _fingerprint(path: Path, flags: str) -> tuple[list[tuple[str, str, str, str | None]], dict[str, Digest]]:
+    """The schema (every table, index, view and trigger, sorted) and one digest per table. Streams the rows; never holds a dump."""
+    db = sqlite3.connect(f"file:{path}?{flags}", uri=True)
+    try:
+        schema = sorted(db.execute("SELECT type, name, tbl_name, sql FROM sqlite_master"), key=lambda r: tuple("" if c is None else c for c in r))
+        tables = [name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+        return [(t, n, tn, sql) for t, n, tn, sql in schema], {name: _table_digest(db, name) for name in tables}
+    finally:
+        db.close()
+
+
+def differing_parts(first: Path, second: Path) -> list[str]:
+    """Names of what differs ('schema' and/or table names) between two SQLite databases; empty when they hold the same rows. Unreadable raises sqlite3.Error."""
+    schema_a, rows_a = _fingerprint(first, "mode=ro&immutable=1")  # the old backup is a finished file: immutable leaves no -shm or -wal beside it
+    schema_b, rows_b = _fingerprint(second, "mode=ro")
+    parts = ["schema"] if schema_a != schema_b else []
+    parts += sorted(name for name in rows_a.keys() | rows_b.keys() if rows_a.get(name) != rows_b.get(name))
+    return parts
+
+
 def same_content(first: Path, second: Path) -> bool:
-    """True when both files are SQLite databases holding the same rows (a backup is not byte-equal to its source). Unreadable counts as different."""
-    texts: list[str] = []
-    for path, flags in ((first, "mode=ro&immutable=1"), (second, "mode=ro")):  # the old backup is a finished file: immutable leaves no -shm or -wal beside it
-        try:
-            db = sqlite3.connect(f"file:{path}?{flags}", uri=True)
-            try:
-                texts.append("\n".join(db.iterdump()))
-            finally:
-                db.close()
-        except sqlite3.Error:
-            return False
-    return texts[0] == texts[1]
+    """True when both files are SQLite databases holding the same schema and rows (a backup is not byte-equal to its source). Unreadable counts as different."""
+    try:
+        return not differing_parts(first, second)
+    except (sqlite3.Error, UnicodeError):
+        return False
 
 
 def backup_database(root: Path, plan_id: str) -> None:
