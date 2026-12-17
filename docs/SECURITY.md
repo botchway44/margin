@@ -233,7 +233,7 @@ Settings > Tools > This is my own Mac has six switches. They are **on by default
 - A fenced command cannot LISTEN on those ports (a command taking the port of a program that is not running would be answered as the trusted app: Phoenix would hand it the trace spans, a stopped model's port would serve its page) and cannot signal any process but itself and its own process group. Stop and the time limits end a command from outside the sandbox, so they still work.
 - The desktop app's single-instance socket (any unix socket named `SingletonSocket`). Chromium links it from the user-data folder into a temp folder and the sandbox judges the real path, so the rule names the file, not the folder.
 - Starting Margin with a folder. The sandbox cannot refuse `open -a Margin` (`lsopen` takes no filter that works: tested), so Margin asks in a window before it opens a folder that a launch named (`desktop/argv-folder.js`; only an end-to-end test run can say yes in advance, never a packaged app). `margin://` links only open a Margin page, never a folder.
-- llama-server's own profile never gets launch, Apple Events or unix sockets from a switch (a socket only when its tools run in Docker, `TOOLS_RUNTIME=docker:*`, and the sockets switch is on). It gets local ports when that switch is on.
+- llama-server's own profile never gets launch, Apple Events or general unix sockets from a switch. With TOOLS_RUNTIME=docker:*, llama-server may reach a socket named docker.sock, whatever the switches say. Docker can mount any folder, so llama-server is then not a file fence. It gets local ports when that switch is on.
 - Scheduled jobs never use the fenced shell and get none of the switches.
 
 **What survives with the shell switches on** (the honest part):

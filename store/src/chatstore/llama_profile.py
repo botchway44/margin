@@ -148,7 +148,8 @@ def llama_profile(*, data_dir: Path, aliases: list[Path], code_dirs: list[Path],
     out += [f"(deny file-write* (subpath {sbpl_quote(str(p))}))" for p in guarded]
     out += [f"(deny file-write-unlink (literal {sbpl_quote(str(p))}))" for p in _above([*names, *guarded, *(home / n for n in LOGIN_FILES)])]
     # llama-server runs no host commands of its own except through its tools: it may reach local PORTS when the switch says so, but never start apps, send Apple Events or use
-    # local sockets. A docker runtime (TOOLS_RUNTIME=docker:*) gets the docker socket ALONE, whatever the sockets switch says (and the switch never opens the rest for llama-server).
+    # local sockets. With TOOLS_RUNTIME=docker:*, llama-server may reach a socket named docker.sock, whatever the switches say. Docker can mount any folder, so llama-server is then not a file fence.
+    # A docker runtime (TOOLS_RUNTIME=docker:*) gets the docker socket ALONE, whatever the sockets switch says (and the switch never opens the rest for llama-server).
     own_mac = replace(own_mac, shell_launch=False, shell_apple_events=False, shell_sockets=False)
     out += network_rules(own_mac, margin_ports, docker_socket=docker_runtime)  # last, so nothing above allows them back: the same rules as the fenced shell (fence_profile.py)
     return "\n".join(out) + "\n"
