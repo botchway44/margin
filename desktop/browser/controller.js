@@ -212,6 +212,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 	function installGuards() {
 		const s = ses();
 
+		s.webRequest.onBeforeRedirect((details) => access.redirected(details)); // which hop of a navigation was public (local-access.js)
 		s.webRequest.onBeforeRequest(async (details, callback) => {
 			const allowed = await access.request(details);
 

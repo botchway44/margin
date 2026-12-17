@@ -27,13 +27,14 @@ function world({ on = true, ports = [8123, 8124, 6026], names = {} } = {}) {
 		fs.utimesSync(file, 1, tick++); // a rewrite within one clock tick must still be seen
 	};
 	const urls = { 1: 'about:blank', 2: 'about:blank' }; // what each tab's page is showing NOW (committed)
-	const tab = (n, wc, hidden) => ({ hidden, view: { webContents: { getURL: () => urls[n], id: wc } } });
+	const origins = {}; // a frame's origin when it is not the address's own (an error page: 'null')
+	const tab = (n, wc, hidden) => ({ hidden, view: { webContents: { getURL: () => urls[n], id: wc, mainFrame: { get origin() { return origins[n] ?? new URL(urls[n]).origin; } } } } });
 	const tabs = new Map([[1, tab(1, 101, false)], [2, tab(2, 102, true)]]);
 	const access = createLocalAccess({ dataDir: dir, tabs, resolveName: async (host) => names[host] ?? [] });
 
 	write('state.json', { switches: { browser_local: on }, ports });
 
-	return { access, dir, flip: (value) => write('state.json', { switches: { browser_local: value }, ports }), show: (n, url) => (urls[n] = url), write };
+	return { access, dir, flip: (value) => write('state.json', { switches: { browser_local: value }, ports }), show: (n, url, origin) => { urls[n] = url; if (origin) origins[n] = origin; else delete origins[n]; }, write };
 }
 
 const req = (url, wc, type = 'xhr', frame = undefined) => ({ frame, resourceType: type, url, webContentsId: wc });
@@ -102,12 +103,14 @@ test('a public page never reaches local, by anything it loads or any redirect (D
 	assert.equal(await access.request(req('http://localhost:3000/x', 999, 'xhr')), false, 'a tab this controller does not know');
 });
 
-test('an address the model opens is let through once, and its page may reach local addresses', async () => {
+test('an address the model opens is let through once, with exactly the redirect hops it makes, and its page may reach local addresses', async () => {
 	const { access, show } = world();
 
 	assert.equal((await access.check('http://localhost:3000/', { kind: 'model', tab: 1 })).ok, true);
 	assert.equal(await access.request(req('http://localhost:3000/other', 101, 'mainFrame')), false, 'only exactly the address that was approved');
 	assert.equal(await access.request(req('http://localhost:3000/', 101, 'mainFrame')), true);
+	assert.equal(await access.request(req('http://localhost:3000/login', 101, 'mainFrame')), false, 'a hop nobody redirected to is not part of the chain');
+	access.redirected({ redirectURL: 'http://localhost:3000/login', resourceType: 'mainFrame', url: 'http://localhost:3000/', webContentsId: 101 });
 	assert.equal(await access.request(req('http://localhost:3000/login', 101, 'mainFrame')), true, 'a redirect of that navigation');
 	show(1, 'http://localhost:3000/login'); // it loaded: the tab shows the local page
 	access.settled(1);
@@ -134,6 +137,45 @@ test('B1: a local open that never loads leaves the public page where it was, wit
 	assert.equal(await access.request(req('http://localhost:3000/y', 101, 'mainFrame')), false, 'the chain ended with the navigation');
 });
 
+test('B-R1: while the model\'s local navigation is loading, a public page cannot send its own tab to a local address (timer, link, form POST)', async () => {
+	const { access, show } = world();
+
+	show(1, 'http://8.8.8.8/'); // evil.test is showing
+	assert.equal((await access.check('http://localhost:3000/slow', { kind: 'model', tab: 1 })).ok, true);
+	assert.equal(await access.request(req('http://localhost:3000/slow', 101, 'mainFrame')), true, 'the model\'s navigation, still loading');
+	// 1.2 s later the page runs location.href = ... or form.submit(): main-frame requests the model never asked for
+	for (const url of ['http://localhost:3999/hit', 'http://127.0.0.1:3000/slow', 'http://localhost:3000/slow?other=1', 'http://localhost:3000/slow/']) {
+		assert.equal(await access.request(req(url, 101, 'mainFrame')), false, `${url}: not the approved address nor a hop of it`);
+	}
+	assert.equal(await access.request(req('http://localhost:3999/hit', 101, 'mainFrame', from('http://8.8.8.8/'))), false, 'also with the page\'s frame named');
+	access.settled(1);
+	assert.equal(await access.request(req('http://localhost:3999/hit', 101, 'mainFrame')), false, 'and with no navigation in flight (the control)');
+});
+
+test('B-R2: a public hop taints the navigation: a later local hop is refused even from a local page', async () => {
+	const { access, show } = world();
+
+	show(1, 'http://localhost:3000/docs'); // the dev app's docs page
+	assert.equal(await access.request(req('http://8.8.8.8/out', 101, 'mainFrame')), true, 'the link out to a public site');
+	access.redirected({ redirectURL: 'http://localhost:5000/admin', resourceType: 'mainFrame', url: 'http://8.8.8.8/out', webContentsId: 101 }); // ... which answers 302 to localhost
+	assert.equal(await access.request(req('http://localhost:5000/admin', 101, 'mainFrame')), false);
+	access.settled(1);
+	assert.equal(await access.request(req('http://localhost:3000/next', 101, 'mainFrame')), true, 'control: a plain link inside the local page, once the navigation ended');
+	access.redirected({ redirectURL: 'http://localhost:3000/next2', resourceType: 'mainFrame', url: 'http://localhost:3000/next', webContentsId: 101 });
+	assert.equal(await access.request(req('http://localhost:3000/next2', 101, 'mainFrame')), true, 'a local to local redirect without a public hop');
+});
+
+test('B-R4: a blocked navigation leaves an error page whose origin is null: it is not a local page', async () => {
+	const { access, show } = world();
+
+	show(1, 'http://localhost:3000/blocked', 'null'); // getURL() answers the blocked address, the frame's origin is null
+	assert.equal((await access.check('http://localhost:3001/', { kind: 'page', tab: 1 })).text, TEXT.page('http://localhost:3001/'));
+	assert.equal(await access.request(req('http://localhost:8000/x', 101, 'xhr', { parent: { url: 'http://localhost:3000/blocked' }, top: { origin: 'null', url: 'http://localhost:3000/blocked' }, url: 'http://localhost:3000/blocked', origin: 'null' })), false);
+	assert.equal(await access.request(req('http://localhost:3002/', 101, 'mainFrame')), false, 'a link from it is not a link from a local page');
+	show(1, 'http://localhost:3000/ok'); // control: the same address when the page really loaded
+	assert.equal((await access.check('http://localhost:3001/', { kind: 'page', tab: 1 })).ok, true);
+});
+
 test('B2: a public frame inside a local page gets no local reach, and a local frame does', async () => {
 	const { access, show } = world();
 
@@ -151,6 +193,7 @@ test('B7: WebSockets to local addresses open only from a local page, never to Ma
 	assert.equal(await access.request(req('ws://localhost:3000/hmr', 101, 'webSocket', from('http://localhost:3000/'))), true, 'hot reload from a local page');
 	assert.equal(await access.request(req('ws://127.0.0.1:8124/', 101, 'webSocket', from('http://localhost:3000/'))), false, "Margin's port");
 	assert.equal(await access.request(req('wss://example.com/s', 101, 'webSocket', from('http://localhost:3000/'))), false, 'a public WebSocket stays refused');
+	assert.equal(await access.request(req('ws://8.8.8.8/s', 101, 'webSocket', from('http://localhost:3000/'))), false, 'also to a public address that needs no lookup (B-R5: this line is the only thing refusing it)');
 	show(1, 'http://8.8.8.8/');
 	assert.equal(await access.request(req('ws://localhost:3000/hmr', 101, 'webSocket', from('http://8.8.8.8/'))), false, 'from a public page');
 	show(2, 'http://localhost:3000/');
