@@ -77,17 +77,17 @@ def test_shell_outside_sandbox_is_sockets_launch_or_apple_events() -> None:
 
 def test_ports_are_the_fixed_ones_plus_phoenix_plus_the_desktops_live_ones(tmp_path: Path) -> None:
     access = LocalAccess(None, tmp_path, (8123, 8124, 9001, 0))
-    assert access.ports() == (6026, 8123, 8124, 9001)
+    assert access.ports() == (6026, 8123, 8124, 8888, 9001)
     (tmp_path / "local-access").mkdir()
     (tmp_path / "local-access" / "desktop-ports.json").write_text(json.dumps({"proxy": 51234, "oauth": 51999}))
-    assert access.ports() == (6026, 8123, 8124, 9001, 51234, 51999)
+    assert access.ports() == (6026, 8123, 8124, 8888, 9001, 51234, 51999)
 
 
 @pytest.mark.parametrize("junk", ["{broken", "[1]", json.dumps({"proxy": "x", "oauth": True, "other": 70000, "neg": -1})])
 def test_a_broken_desktop_ports_file_adds_nothing(tmp_path: Path, junk: str) -> None:
     (tmp_path / "local-access").mkdir()
     (tmp_path / "local-access" / "desktop-ports.json").write_text(junk)
-    assert LocalAccess(None, tmp_path, (8124,)).ports() == (6026, 8124)
+    assert LocalAccess(None, tmp_path, (8124,)).ports() == (6026, 8124, 8888)
 
 
 def test_without_a_settings_file_every_switch_is_off(tmp_path: Path) -> None:
@@ -99,7 +99,7 @@ def test_the_mirror_is_written_private_and_whole(tmp_path: Path) -> None:
     access = LocalAccess(prefs, tmp_path, (8124,))
     access.write_mirror()
     state = tmp_path / "local-access" / "state.json"
-    assert json.loads(state.read_text()) == {"switches": ALL_ON.as_json(), "ports": [6026, 8124]}
+    assert json.loads(state.read_text()) == {"switches": ALL_ON.as_json(), "ports": [6026, 8124, 8888]}
     assert stat.S_IMODE(state.stat().st_mode) == 0o600
     assert stat.S_IMODE(state.parent.stat().st_mode) == 0o700
     assert sorted(os.listdir(state.parent)) == ["state.json"]  # the temporary file is gone: an atomic rename
@@ -188,3 +188,30 @@ def test_removing_margin_config_through_the_settings_route_turns_everything_off(
     status, _ = change(prefs, lambda: json.dumps({"key": local_access.CONFIG_KEY, "value": None}).encode(), False, access.write_mirror)  # POST /api/prefs {"key": "Margin.config", "value": null}
     assert status == 200 and access.own_mac() == ALL_OFF
     assert json.loads((tmp_path / "local-access" / "state.json").read_text())["switches"] == ALL_OFF.as_json()
+
+
+# ---- A5: ports of helpers that start later ------------------------------------------------------------------------------------------------------------------------
+
+def test_searxng_and_a_helpers_random_port_are_margins_and_reach_the_mirror(tmp_path: Path) -> None:
+    access = LocalAccess(Prefs(tmp_path / "prefs.json"), tmp_path, (8123, 8124))
+    assert 8888 in access.ports() and 6026 in access.ports()
+    access.write_mirror()
+    access.add_port(53211)  # the summary model picked a free port
+    assert 53211 in access.ports()
+    assert 53211 in json.loads((tmp_path / "local-access" / "state.json").read_text())["ports"], "the proxies read it from the mirror"
+    access.add_port(0)
+    access.add_port(70000)
+    assert 0 not in access.ports() and 70000 not in access.ports()
+
+
+def test_the_summary_model_tells_the_store_its_port_before_it_listens(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from chatstore import ondemand
+
+    told: list[int] = []
+    monkeypatch.setattr(ondemand, "free_port", lambda: 54321)
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"x")
+    server = ondemand.OnDemandServer("/bin/false", str(model), on_port=told.append, extra_args=())
+    with pytest.raises(ondemand.SummaryUnavailable):
+        server._start()  # (the binary exits at once: only the order matters here)
+    assert told == [54321]
