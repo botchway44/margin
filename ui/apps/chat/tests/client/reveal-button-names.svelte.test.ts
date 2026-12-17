@@ -37,6 +37,12 @@ describe('Show in Finder names', () => {
 		await expect.element(page.getByRole('button', { name: 'Show folder docs in Finder' })).toBeVisible();
 	});
 
+	it("the path bar at the chat's top folder says so", async () => {
+		withDesktop(true);
+		render(FilesPathBar, { ongo: () => {}, onup: () => {}, open: `@chat/${CHAT}/work`, path: 'work' });
+		await expect.element(page.getByRole('button', { name: "Show this chat's folder in Finder" })).toBeVisible();
+	});
+
 	it('a hostile name is written out and cut short in the label', async () => {
 		withDesktop(true);
 		const name = `a‮b${'x'.repeat(200)}.md`;

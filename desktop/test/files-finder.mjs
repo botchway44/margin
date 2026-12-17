@@ -116,7 +116,7 @@ try {
 		const btn = await button(reportId).boundingBox();
 
 		check(`${L}: a file row has a Show in Finder button inside the row`, btn !== null && btn.x >= onReport.x && btn.x + btn.width <= onReport.x + onReport.width + 1 && Math.abs((btn.y + btn.height / 2) - (onReport.y + onReport.height / 2)) < 4);
-		check(`${L}: the button is named "Show in Finder"`, (await button(reportId).getAttribute('aria-label')) === 'Show in Finder');
+		check(`${L}: the button is named for its row ("Show report.md in Finder")`, (await button(reportId).getAttribute('aria-label')) === 'Show report.md in Finder');
 
 		if (touch) check(`${L}: the button is at least 44px square (${Math.round(btn.width)}x${Math.round(btn.height)})`, btn.width >= 43.5 && btn.height >= 43.5);
 		else check(`${L}: at 1024 and up the button is shown on hover (hidden at rest)`, (await button(reportId).evaluate((e) => getComputedStyle(e).opacity)) === '0' && (await page.locator('[data-testid=side-file][data-rel="work/report.md"]').hover(), await until(async () => (await button(reportId).evaluate((e) => getComputedStyle(e).opacity)) === '1', 3000)));
@@ -136,7 +136,7 @@ try {
 		const barId = `@chat/${x}/work`;
 		const barButton = page.locator('[data-testid=files-path] [data-testid=reveal-button]');
 
-		check(`${L}: the path bar says "Show folder in Finder"`, (await barButton.getAttribute('aria-label')) === 'Show folder in Finder' && (await barButton.getAttribute('data-open')) === barId);
+		check(`${L}: the path bar names the folder on screen ("Show this chat's folder in Finder")`, (await barButton.getAttribute('aria-label')) === "Show this chat's folder in Finder" && (await barButton.getAttribute('data-open')) === barId);
 		check(`${L}: the path bar reveals this chat's work folder`, (await press(barId, true)) && (await last()) === path.join(home, 'work'));
 		await page.locator('[data-testid=side-dir][data-rel="work/charts"]').click();
 		await isRows(['work/charts/a.png']);

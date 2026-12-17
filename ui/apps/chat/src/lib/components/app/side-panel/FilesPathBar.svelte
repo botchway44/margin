@@ -39,5 +39,5 @@
 		</ol>
 	{/if}
 
-	{#if open}<span class="ml-auto shrink-0"><RevealButton label={revealLabel(folderName(path), 'folder')} {open} placement="bar" /></span>{/if}
+	{#if open}<span class="ml-auto shrink-0"><RevealButton label={isRoot(path) ? 'Show this chat\'s folder in Finder' : revealLabel(folderName(path), 'folder')} {open} placement="bar" /></span>{/if}
 </nav>
