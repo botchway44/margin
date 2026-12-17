@@ -202,6 +202,14 @@ def throwaway_app(folder: Path) -> tuple[Path, Path]:
 def test_open_is_refused_off_and_starts_the_app_on(world: World, tmp_path: Path) -> None:
     app, marker = throwaway_app(tmp_path)
     command = f"/usr/bin/open -g -j -a '{app}'"
+    subprocess.run(["/usr/bin/open", "-g", "-j", "-a", str(app)], capture_output=True, check=False)  # unsandboxed: can THIS host start an app at all? (a headless CI runner may not)
+    for _ in range(20):
+        if marker.exists():
+            break
+        time.sleep(0.25)
+    if not marker.exists():
+        pytest.skip("this host cannot start an app with `open` (no login session), so the switch cannot be shown to start one")
+    marker.unlink()
     off = run(world, command)
     time.sleep(1.5)
     assert off.exit_code != 0 and not marker.exists(), off.output
@@ -241,7 +249,7 @@ def test_a_long_foreground_wait_is_cut_to_the_standard_max_and_allowed_longer_on
 
 # ---- A2: a command must not LISTEN on Margin's ports or signal other processes -----------------------------------------------------------------------------
 
-BIND = "/usr/bin/python3 -c \"import socket,sys; s = socket.socket(socket.AF_INET6 if ':' in sys.argv[1] else socket.AF_INET); s.bind((sys.argv[1], int(sys.argv[2]))); print('bound')\" {host} {port}"
+BIND = sys.executable + " -c \"import socket,sys; s = socket.socket(socket.AF_INET6 if ':' in sys.argv[1] else socket.AF_INET); s.bind((sys.argv[1], int(sys.argv[2]))); print('bound')\" {host} {port}"
 
 
 def _free_port() -> int:
@@ -271,8 +279,8 @@ def test_the_fixed_ports_are_in_every_profile_even_with_no_ports_given(world: Wo
 def test_a_command_cannot_signal_another_process_but_can_end_its_own_children(world: World, own: OwnMac) -> None:
     victim = subprocess.Popen(["/bin/sleep", "100"])  # a process this test started, and ends itself
     try:
-        done = run(world, f"kill -TERM {victim.pid}; echo other-rc=$?; sleep 50 & c=$!; kill $c; echo child-rc=$?; sleep 100 & kill $!; echo job-rc=$?; timeout 1 sleep 20; echo timeout-rc=$?", own)
-        assert "other-rc=1" in done.output and "child-rc=0" in done.output and "job-rc=0" in done.output and "timeout-rc=124" in done.output, done.output
+        done = run(world, f"kill -TERM {victim.pid}; echo other-rc=$?; sleep 50 & c=$!; kill $c; echo child-rc=$?; sleep 100 & kill $!; echo job-rc=$?; /usr/bin/perl -e 'alarm 1; sleep 20'; echo alarm-rc=$?", own)
+        assert "other-rc=1" in done.output and "child-rc=0" in done.output and "job-rc=0" in done.output and "alarm-rc=142" in done.output, done.output
         assert victim.poll() is None, "the other process is still running"
     finally:
         victim.kill()

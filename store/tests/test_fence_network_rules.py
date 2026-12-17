@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -172,7 +173,7 @@ def test_llama_servers_real_profile_reaches_only_the_docker_socket_and_only_with
 
     def connect(profile: str, sock: Path) -> str:
         script = f"import socket; s = socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect({str(sock)!r}); print('connected')"
-        return subprocess.run([SANDBOX_EXEC, "-p", profile, "/usr/bin/python3", "-c", script], capture_output=True, text=True, check=False).stdout
+        return subprocess.run([SANDBOX_EXEC, "-p", profile, sys.executable, "-c", script], capture_output=True, text=True, check=False).stdout
 
     plain = llama_profile(data_dir=tmp_path / "d", aliases=[], code_dirs=[], home=tmp_path / "h", own_mac=all_on)
     docker = llama_profile(data_dir=tmp_path / "d", aliases=[], code_dirs=[], home=tmp_path / "h", own_mac=all_on, docker_runtime=True)
