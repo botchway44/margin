@@ -11,6 +11,9 @@ import type { SettingsEntry } from '#lib/types/index.ts';
  */
 export const OWN_MAC_DEFAULT = true;
 
+/** The seventh switch has a constant of its own and is OFF by default (the store has its twin, THIRD_PARTY_FRAMES_DEFAULT; a test keeps them in step): with it on, a public iframe in a local page runs where the local-reach key is. */
+export const OWN_MAC_THIRD_PARTY_DEFAULT = false;
+
 export const OWN_MAC_TEXT = {
 	/** What giving the model a folder is for, and what these switches are not. */
 	FILES:
@@ -59,6 +62,11 @@ export const OWN_MAC_SWITCHES: readonly { key: string; label: string; line: stri
 		key: SETTINGS_KEYS.OWN_MAC_SHELL_LONG_RUNS,
 		label: 'Let commands run longer and in parallel',
 		line: 'Foreground up to an hour, background up to a day, 16 at a time.'
+	},
+	{
+		key: SETTINGS_KEYS.OWN_MAC_THIRD_PARTY_FRAMES,
+		label: 'Let third-party frames load in local pages',
+		line: 'Embedded ads, widgets and sign-in frames in local pages can then reach your local servers.'
 	}
 ];
 
@@ -69,7 +77,10 @@ export const OWN_MAC_SWITCHES: readonly { key: string; label: string; line: stri
 export const OWN_MAC_SETTINGS: SettingsEntry[] = [
 	...OWN_MAC_SWITCHES.map(
 		(entry): SettingsEntry => ({
-			defaultValue: OWN_MAC_DEFAULT,
+			defaultValue:
+				entry.key === SETTINGS_KEYS.OWN_MAC_THIRD_PARTY_FRAMES
+					? OWN_MAC_THIRD_PARTY_DEFAULT
+					: OWN_MAC_DEFAULT,
 			help: entry.line,
 			key: entry.key,
 			label: entry.label,

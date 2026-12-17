@@ -59,6 +59,7 @@ const setConfig = (config) => rig.post('/api/prefs', { key: 'Margin.config', val
 try {
 	// the page writes its settings file on its first load: until Margin.config is in it the store reads "no config" as all off (fail closed), so wait for it
 	await wait(async () => (await rig.get('/api/prefs')).items['Margin.config'] !== undefined && switches()?.browser_local === true, 30000);
+	check('0b: the seventh switch (third-party frames in local pages) is OFF by default in the mirror while the other six are on', switches()?.third_party_frames === false && switches()?.shell_local === true);
 	check('0: the store wrote the mirror at start, the browsers\' switch on by default, and the store\'s own port is listed', switches()?.browser_local === true && ports().includes(storePort) && ports().includes(8123) && ports().includes(8124));
 
 	// ---- the model opens a local page (switch on) ----
@@ -139,11 +140,11 @@ try {
 		const tag = `@${width}`;
 		const group = page.getByTestId('own-mac');
 		await group.scrollIntoViewIfNeeded();
-		check(`6a${tag}: the group has the warning line and ${6} switches`, /best-effort/.test(await page.getByTestId('own-mac-warning').innerText()) && (await group.locator('button[role=checkbox]').count()) === 6);
+		check(`6a${tag}: the group has the warning line and ${7} switches`, /best-effort/.test(await page.getByTestId('own-mac-warning').innerText()) && (await group.locator('button[role=checkbox]').count()) === 7);
 		check(`6b${tag}: no horizontal overflow`, await noOverflow());
 		check(`6c${tag}: the right nav is there`, navOk(await navKind(page), width));
 		const rows = await group.locator('label').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
-		check(`6d${tag}: every row is at least 44px tall at every width (smallest ${Math.min(...rows)})`, rows.length === 6 && rows.every((h) => h >= 44));
+		check(`6d${tag}: every row is at least 44px tall at every width (smallest ${Math.min(...rows)})`, rows.length === 7 && rows.every((h) => h >= 44));
 		const box = await group.evaluate((e) => { const r = e.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), client: document.documentElement.clientWidth }; });
 		check(`6e${tag}: the group fits the screen (${box.left}..${box.right} of ${box.client})`, box.left >= 0 && box.right <= box.client);
 	}

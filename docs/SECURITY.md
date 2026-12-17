@@ -216,7 +216,7 @@ Limits we accept:
 
 ## This is my own Mac
 
-Settings > Tools > This is my own Mac has six switches. They are **on by default in this build** (the default is ONE value kept in TWO places, `OWN_MAC_DEFAULT` in `store/src/chatstore/local_access.py` and in `ui/apps/chat/src/lib/constants/own-mac.constants.ts`; a test fails when they differ, and a public release flips both). Only a store with NO settings file at all (and none ever set aside as broken) takes the default for every switch. A settings file that cannot be read, a broken one that was set aside, a file with no `Margin.config`, and a value that is not `true` or `false` all count as **off**; a config that merely lacks a switch (an install from before it existed) takes the default for that switch. Each switch is read on every command, so a change works at once with no restart. llama-server's own profile reads them when it starts, so it picks a change up at its next restart.
+Settings > Tools > This is my own Mac has seven switches: six on by default, and "Let third-party frames load in local pages", which is OFF by default (its own constant, `THIRD_PARTY_FRAMES_DEFAULT` in the store and `OWN_MAC_THIRD_PARTY_DEFAULT` in the page, pinned by tests; a missing or non-boolean value is OFF, and so is every lost-settings case). They are **on by default in this build** (the default is ONE value kept in TWO places, `OWN_MAC_DEFAULT` in `store/src/chatstore/local_access.py` and in `ui/apps/chat/src/lib/constants/own-mac.constants.ts`; a test fails when they differ, and a public release flips both). Only a store with NO settings file at all (and none ever set aside as broken) takes the default for every switch. A settings file that cannot be read, a broken one that was set aside, a file with no `Margin.config`, and a value that is not `true` or `false` all count as **off**; a config that merely lacks a switch (an install from before it existed) takes the default for that switch. Each switch is read on every command, so a change works at once with no restart. llama-server's own profile reads them when it starts, so it picks a change up at its next restart.
 
 | Switch | What it lifts |
 |---|---|
@@ -226,6 +226,7 @@ Settings > Tools > This is my own Mac has six switches. They are **on by default
 | Let the shell start apps | `open` and LaunchServices |
 | Let the shell control other apps | Apple Events (`osascript`) |
 | Let commands run longer and in parallel | the time and count limits above |
+| Let third-party frames load in local pages (**off by default**, the only one that is) | hidden browser: a public iframe may load inside a tab the model opened on a local address. With it ON that frame runs in the context that holds the local-reach key and can read local servers (a redirect, a Worker's WebSocket), except Margin's own ports, which stay closed; the proxy's local/public redirect refusal, the fixed ports, the main context without a secret and the job contexts' refusal all stay |
 
 **Never lifted, whatever the switches say** (each one lets a page or a command get around approvals). These are rules of the macOS sandbox and of the proxies; they hold only for a process that is inside them (see the next list):
 

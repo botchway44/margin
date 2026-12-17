@@ -170,10 +170,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         return None
 
 
-def set_mirror(folder: Path, on: bool, ports: list[int]) -> None:
+def set_mirror(folder: Path, on: bool, ports: list[int], third_party: bool = False) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     tmp = folder / ".state.tmp"
-    tmp.write_text(json.dumps({"switches": {"browser_local": on}, "ports": ports}))
+    tmp.write_text(json.dumps({"switches": {"browser_local": on, "third_party_frames": third_party}, "ports": ports}))
     os.replace(tmp, folder / "state.json")
 
 
@@ -307,14 +307,37 @@ def test_c_r2_a_public_iframe_inside_a_model_opened_local_page_is_not_loaded_at_
     hb.run({"action": "close", "tab": local["tab"]})
 
 
+def test_third_party_frames_switch_on_a_public_iframe_loads_in_a_local_tab_and_off_it_does_not(box: tuple[HeadlessBrowser, Path], server: Hits) -> None:
+    hb, mirror = box
+    set_mirror(mirror, True, [8123, 8124, 6026], third_party=True)
+    time.sleep(0.4)
+    local = hb.run({"action": "open", "url": f"http://localhost:{server.server_port}/embed"})
+    assert local["ok"] is True, local
+    time.sleep(3)
+    message = hb.run({"action": "eval", "tab": local["tab"], "js": "window.__msg"})["result"]
+    assert message.startswith("got:"), f"ON: the public iframe loaded, and (as the label says) it read a local server: {message}"
+    hb.run({"action": "close", "tab": local["tab"]})
+    for port in (8124, 6026):  # what stays closed with it ON: Margin's own ports
+        refused = hb.run({"action": "open", "url": f"http://localhost:{port}/"})
+        assert refused["ok"] is False and "Margin's own ports" in refused["error"], refused
+    set_mirror(mirror, True, [8123, 8124, 6026], third_party=False)
+    time.sleep(0.4)
+    local = hb.run({"action": "open", "url": f"http://localhost:{server.server_port}/embed"})
+    time.sleep(3)
+    assert hb.run({"action": "eval", "tab": local["tab"], "js": "window.__msg"})["result"] == "none", "OFF: the frame is not loaded"
+    hb.run({"action": "close", "tab": local["tab"]})
+
+
 def test_c_r2c_a_public_iframes_redirected_fetch_child_frame_and_worker_websocket_never_run(box: tuple[HeadlessBrowser, Path], server: Hits) -> None:
     hb, _ = box
+    before = len(server.paths)
     local = hb.run({"action": "open", "url": f"http://localhost:{server.server_port}/nest2"})
     assert local["ok"] is True, local
     time.sleep(4)
     got = json.loads(hb.run({"action": "eval", "tab": local["tab"], "js": "JSON.stringify(window.__msgs)"})["result"])
     assert got == [], f"no public code ran inside the local tab: {got}"
-    assert server.hit() == [] and not [p for p in server.paths if p.startswith("/secret-") or p.startswith("/ws-")], server.paths
+    mine = server.paths[before:]
+    assert not [p for p in mine if p.startswith(("/secret", "/ws-", "/hit-"))], mine
     hb.run({"action": "close", "tab": local["tab"]})
 
 

@@ -181,10 +181,10 @@ class LocalGuard:
         kind = rules.classify(host)
         mine = self._of(page)
         if kind == rules.PUBLIC:
-            return not ((top or navigation) and local_tab)  # a local tab never moves on to a public page, and never LOADS a public frame (its context carries the secret): no public code runs where the secret is
+            return not ((top or (navigation and not self.state.third_party_frames())) and local_tab)  # a local tab never moves on to a public page, and never LOADS a public frame (its context carries the secret): no public code runs where the secret is
         if kind == rules.NEVER or self._local_refusal(url, host, port, job):
             return False
-        if not top and self._public_frame(frames):
+        if not top and not self.state.third_party_frames() and self._public_frame(frames):
             return False  # a frame that is public, or sits below a public one (an iframe inside a local page, and what it makes), gets no local request of its own
         grant = mine["grant"]
         if top and isinstance(grant, tuple) and grant[0] == self._same(url) and grant[0] is not None and grant[1] > time.monotonic():

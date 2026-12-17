@@ -152,6 +152,12 @@ class LocalState:
         switches = state.get("switches") if isinstance(state, dict) else None
         return isinstance(switches, dict) and switches.get("browser_local") is True
 
+    def third_party_frames(self) -> bool:
+        """The seventh switch (hidden browser): may a PUBLIC frame load in a local tab? Off unless the mirror says exactly true."""
+        state = self._read(STATE_FILE)
+        switches = state.get("switches") if isinstance(state, dict) else None
+        return isinstance(switches, dict) and switches.get("third_party_frames") is True
+
     def ports(self) -> frozenset[int]:
         found: set[int] = set()
         state = self._read(STATE_FILE)

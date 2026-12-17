@@ -61,6 +61,7 @@ export const SETTINGS_KEYS = {
 	OWN_MAC_SHELL_LOCAL: 'ownMacShellLocal',
 	OWN_MAC_SHELL_LONG_RUNS: 'ownMacShellLongRuns',
 	OWN_MAC_SHELL_SOCKETS: 'ownMacShellSockets',
+	OWN_MAC_THIRD_PARTY_FRAMES: 'ownMacThirdPartyFrames',
 	// Display
 	PASTE_LONG_TEXT_TO_FILE_LEN: 'pasteLongTextToFileLen',
 	PDF_AS_IMAGE: 'pdfAsImage',

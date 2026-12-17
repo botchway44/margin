@@ -142,7 +142,7 @@ class Tabs:
         """A local tab where ANY frame ends up on a public page (a redirect, which the request guard never sees) is closed at once: its context carries the proxy secret. Backstop to the redirect check in local_guard._navigate."""
         def moved(frame) -> None:
             main = frame == page.main_frame
-            if (main and frame.url not in ("", "about:blank") and not self.guard.is_local(frame.url)) or (not main and self.guard.is_public(frame.url)):
+            if (main and frame.url not in ("", "about:blank") and not self.guard.is_local(frame.url)) or (not main and not self.guard.state.third_party_frames() and self.guard.is_public(frame.url)):
                 self.landed.add(tab)  # any frame that commits a public address, whatever got it there
                 asyncio.ensure_future(self.drop(tab))
 

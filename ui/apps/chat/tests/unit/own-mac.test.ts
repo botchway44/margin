@@ -3,6 +3,7 @@ import {
 	OWN_MAC_SETTINGS,
 	OWN_MAC_SWITCHES,
 	OWN_MAC_TEXT,
+	OWN_MAC_THIRD_PARTY_DEFAULT,
 	SETTING_CONFIG_DEFAULT,
 	SETTINGS_KEYS
 } from '#lib/constants/index.ts';
@@ -16,9 +17,17 @@ describe('This is my own Mac (C-422)', () => {
 	it('pins the default: ON for this build, one constant', () => {
 		expect(OWN_MAC_DEFAULT).toBe(true);
 
-		for (const entry of OWN_MAC_SETTINGS.filter((e) => e.key !== SETTINGS_KEYS.OWN_MAC_NOTE_SEEN)) {
+		for (const entry of OWN_MAC_SETTINGS.filter(
+			(e) =>
+				e.key !== SETTINGS_KEYS.OWN_MAC_NOTE_SEEN &&
+				e.key !== SETTINGS_KEYS.OWN_MAC_THIRD_PARTY_FRAMES
+		)) {
 			expect(SETTING_CONFIG_DEFAULT[entry.key]).toBe(OWN_MAC_DEFAULT);
 		}
+
+		// the seventh switch is its own constant and defaults OFF, in the page and in the store
+		expect(OWN_MAC_THIRD_PARTY_DEFAULT).toBe(false);
+		expect(SETTING_CONFIG_DEFAULT[SETTINGS_KEYS.OWN_MAC_THIRD_PARTY_FRAMES]).toBe(false);
 
 		expect(SETTING_CONFIG_DEFAULT[SETTINGS_KEYS.OWN_MAC_NOTE_SEEN]).toBe(false);
 	});
@@ -27,6 +36,9 @@ describe('This is my own Mac (C-422)', () => {
 		const python = readFileSync(STORE, 'utf8');
 
 		expect(python).toContain(`OWN_MAC_DEFAULT = ${OWN_MAC_DEFAULT ? 'True' : 'False'}`);
+		expect(python).toContain(
+			`THIRD_PARTY_FRAMES_DEFAULT = ${OWN_MAC_THIRD_PARTY_DEFAULT ? 'True' : 'False'}`
+		);
 
 		const keys = /KEYS = \(([^)]*)\)/
 			.exec(python)?.[1]
@@ -37,6 +49,15 @@ describe('This is my own Mac (C-422)', () => {
 		);
 
 		expect(new Set(keys)).toEqual(new Set(registry));
+	});
+
+	it('shows seven switches, the seventh with its honest line', () => {
+		expect(OWN_MAC_SWITCHES).toHaveLength(7);
+		expect(OWN_MAC_SWITCHES[6].key).toBe(SETTINGS_KEYS.OWN_MAC_THIRD_PARTY_FRAMES);
+		expect(OWN_MAC_SWITCHES[6].label).toBe('Let third-party frames load in local pages');
+		expect(OWN_MAC_SWITCHES[6].line).toBe(
+			'Embedded ads, widgets and sign-in frames in local pages can then reach your local servers.'
+		);
 	});
 
 	it('draws every shown switch as a label and one line, with nothing standalone', () => {

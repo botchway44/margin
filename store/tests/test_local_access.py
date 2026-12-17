@@ -14,7 +14,8 @@ from chatstore.local_access import KEYS, LocalAccess, OwnMac, own_mac_from
 from chatstore.prefs import Prefs
 from chatstore.prefs_routes import change
 
-ALL_ON = OwnMac(True, True, True, True, True, True)
+ALL_ON = OwnMac(True, True, True, True, True, True, False)  # a fresh store: six on by default, the seventh (third-party frames) off
+ALL_TRUE = OwnMac(*([True] * 7))
 ALL_OFF = OwnMac()
 
 
@@ -28,7 +29,7 @@ def test_the_default_is_pinned_and_is_on_for_this_build() -> None:
 
 
 def test_keys_match_the_fields_in_order() -> None:
-    assert KEYS == ("ownMacBrowserLocal", "ownMacShellLocal", "ownMacShellSockets", "ownMacShellLaunch", "ownMacShellAppleEvents", "ownMacShellLongRuns")
+    assert KEYS == ("ownMacBrowserLocal", "ownMacShellLocal", "ownMacShellSockets", "ownMacShellLaunch", "ownMacShellAppleEvents", "ownMacShellLongRuns", "ownMacThirdPartyFrames")
     assert len(KEYS) == len(ALL_ON.as_json())
 
 
@@ -46,8 +47,8 @@ def test_a_missing_key_follows_the_constant(monkeypatch: pytest.MonkeyPatch) -> 
 
 def test_a_boolean_is_the_answer_and_wins_over_the_default() -> None:
     assert own_mac_from(stored({key: False for key in KEYS})) == ALL_OFF
-    assert own_mac_from(stored({"ownMacShellSockets": False})) == OwnMac(True, True, False, True, True, True)
-    assert own_mac_from(stored({key: True for key in KEYS})) == ALL_ON
+    assert own_mac_from(stored({"ownMacShellSockets": False})) == OwnMac(True, True, False, True, True, True, False)
+    assert own_mac_from(stored({key: True for key in KEYS})) == ALL_TRUE
 
 
 @pytest.mark.parametrize("value", ["true", "false", "1", 1, 0, None, [], {}, "", "yes"])
@@ -166,7 +167,7 @@ def test_only_a_store_with_no_settings_file_at_all_gets_the_default(tmp_path: Pa
 def test_a_corrupt_settings_file_turns_every_switch_off_and_stays_off_after_a_restart(tmp_path: Path) -> None:
     prefs, access = _access(tmp_path)
     prefs.set("Margin.config", json.dumps({key: True for key in KEYS}))
-    assert access.own_mac() == ALL_ON
+    assert access.own_mac() == ALL_TRUE
     (tmp_path / "prefs.json").write_text("{this is not json")  # the exact reproduction
     assert access.own_mac() == ALL_OFF
     assert prefs.all() == {}  # reading sets the broken file aside (prefs.corrupt-*.json) and the file is gone
@@ -184,7 +185,7 @@ def test_removing_margin_config_through_the_settings_route_turns_everything_off(
     prefs, access = _access(tmp_path)
     prefs.set("Margin.other", "1")
     prefs.set("Margin.config", json.dumps({key: True for key in KEYS}))
-    assert access.own_mac() == ALL_ON
+    assert access.own_mac() == ALL_TRUE
     status, _ = change(prefs, lambda: json.dumps({"key": local_access.CONFIG_KEY, "value": None}).encode(), False, access.write_mirror)  # POST /api/prefs {"key": "Margin.config", "value": null}
     assert status == 200 and access.own_mac() == ALL_OFF
     assert json.loads((tmp_path / "local-access" / "state.json").read_text())["switches"] == ALL_OFF.as_json()
@@ -223,7 +224,33 @@ def test_a_r4_the_switches_and_the_state_of_the_file_come_from_one_read(tmp_path
     reads: list[int] = []
     real = Prefs._read_status
     monkeypatch.setattr(Prefs, "_read_status", lambda self: (reads.append(1), real(self))[1])
-    assert local_access.own_mac_for(prefs) == ALL_ON
+    assert local_access.own_mac_for(prefs) == ALL_TRUE
     assert reads == [1], "one read of the file for both the settings and the file's state"
     (tmp_path / "prefs.json").write_text("{nope")
     assert prefs.snapshot()[1] == "corrupt" and list(tmp_path.glob("prefs.corrupt-*.json"))
+
+
+# ---- the seventh switch: third-party frames in a local tab (hidden browser), OFF by default ------------------------------------------------------------------------
+
+def test_the_third_party_frames_default_is_its_own_constant_and_is_off() -> None:
+    """Pinned: the six others default ON; this one defaults OFF (a public iframe in a local tab runs where the local-reach key is)."""
+    assert local_access.THIRD_PARTY_FRAMES_DEFAULT is False and local_access.OWN_MAC_DEFAULT is True
+    assert local_access.default_for("ownMacThirdPartyFrames") is False and local_access.default_for("ownMacShellLocal") is True
+    assert own_mac_from({}, fresh=True).third_party_frames is False
+    assert own_mac_from(stored({})).third_party_frames is False, "a missing key is OFF"
+    assert own_mac_from(stored({"ownMacThirdPartyFrames": True})).third_party_frames is True
+
+
+@pytest.mark.parametrize("value", ["true", 1, None, "yes", [], {}])
+def test_a_third_party_frames_value_that_is_not_a_boolean_is_off(value: object) -> None:
+    assert own_mac_from(stored({"ownMacThirdPartyFrames": value})).third_party_frames is False
+
+
+def test_third_party_frames_is_in_the_mirror_and_off_when_the_settings_are_lost(tmp_path: Path) -> None:
+    prefs = Prefs(tmp_path / "prefs.json")
+    access = LocalAccess(prefs, tmp_path)
+    prefs.set("Margin.config", json.dumps({"ownMacThirdPartyFrames": True}))
+    access.write_mirror()
+    assert json.loads((tmp_path / "local-access" / "state.json").read_text())["switches"]["third_party_frames"] is True
+    (tmp_path / "prefs.json").write_text("{broken")
+    assert access.own_mac().third_party_frames is False

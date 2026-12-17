@@ -34,6 +34,7 @@ from .prefs import Prefs
 from .shell_limits import ShellLimits, limits_for
 
 OWN_MAC_DEFAULT = True  # THE one constant: what a missing switch means (D2). A public release sets it to False.
+THIRD_PARTY_FRAMES_DEFAULT = False  # the seventh switch is a separate constant and is OFF by default: with it on a public iframe in a local tab runs where the local-reach key is (pinned by a test)
 CONFIG_KEY = "Margin.config"  # the prefs.json key the settings page keeps its whole config under (storage.constants.ts)
 MIRROR_DIR = "local-access"
 STATE_FILE = "state.json"
@@ -44,7 +45,7 @@ SEARXNG_PORT = 8888  # the local search engine Margin can start (Systems > Searc
 
 @dataclass(frozen=True)
 class OwnMac:
-    """The six switches (UI keys in KEYS, in this order)."""
+    """The seven switches (UI keys in KEYS, in this order)."""
 
     browser_local: bool = False  # ownMacBrowserLocal
     shell_local: bool = False  # ownMacShellLocal
@@ -52,6 +53,7 @@ class OwnMac:
     shell_launch: bool = False  # ownMacShellLaunch
     shell_apple_events: bool = False  # ownMacShellAppleEvents
     shell_long_runs: bool = False  # ownMacShellLongRuns
+    third_party_frames: bool = False  # ownMacThirdPartyFrames (hidden browser: public frames may load in a local tab)
 
     def limits(self) -> ShellLimits:
         return limits_for(self.shell_long_runs)
@@ -66,7 +68,12 @@ class OwnMac:
 
 
 OFF = OwnMac()
-KEYS = ("ownMacBrowserLocal", "ownMacShellLocal", "ownMacShellSockets", "ownMacShellLaunch", "ownMacShellAppleEvents", "ownMacShellLongRuns")
+KEYS = ("ownMacBrowserLocal", "ownMacShellLocal", "ownMacShellSockets", "ownMacShellLaunch", "ownMacShellAppleEvents", "ownMacShellLongRuns", "ownMacThirdPartyFrames")
+
+
+def default_for(key: str) -> bool:
+    """What a missing key means: the third-party-frames switch has its own constant (off), every other switch `OWN_MAC_DEFAULT`."""
+    return THIRD_PARTY_FRAMES_DEFAULT if key == "ownMacThirdPartyFrames" else OWN_MAC_DEFAULT
 
 
 def _config(stored: Mapping[str, str]) -> Mapping[str, object] | None:
@@ -84,7 +91,7 @@ def _config(stored: Mapping[str, str]) -> Mapping[str, object] | None:
 def own_mac_from(stored: Mapping[str, str], *, fresh: bool = False) -> OwnMac:
     """The switches from the settings file's contents (`Prefs.all()`). `fresh`: the store has no settings file at all (Prefs.status() == "fresh"): the default for every switch."""
     if fresh:
-        return OwnMac(*([OWN_MAC_DEFAULT] * len(KEYS)))
+        return OwnMac(*(default_for(key) for key in KEYS))
     if CONFIG_KEY not in stored:
         return OFF  # a settings file with no config in it says nothing: closed
     config = _config(stored)
@@ -93,7 +100,7 @@ def own_mac_from(stored: Mapping[str, str], *, fresh: bool = False) -> OwnMac:
     flags = []
     for key in KEYS:
         if key not in config:
-            flags.append(OWN_MAC_DEFAULT)
+            flags.append(default_for(key))
             continue
         value = config[key]
         flags.append(value if isinstance(value, bool) else False)  # present but not a boolean: off

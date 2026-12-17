@@ -79,10 +79,10 @@ class Socket:
         self.closed = (code, reason)
 
 
-def mirror(folder: Path, on: bool = True, ports: tuple[int, ...] = (8123, 8124, 6026)) -> None:
+def mirror(folder: Path, on: bool = True, ports: tuple[int, ...] = (8123, 8124, 6026), third_party: bool | str = False) -> None:
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "state.json").write_text(json.dumps({"switches": {"browser_local": on}, "ports": list(ports)}))
-    os.utime(folder / "state.json", ns=(1, 1_000_000_000 + len(list(folder.iterdir())) + int(on) * 7 + sum(ports)))
+    (folder / "state.json").write_text(json.dumps({"switches": {"browser_local": on, "third_party_frames": third_party}, "ports": list(ports)}))
+    os.utime(folder / "state.json", ns=(1, 1_000_000_000 + len(list(folder.iterdir())) + int(on) * 7 + sum(ports) + (13 if third_party is True else 29 if third_party else 0)))
 
 
 @pytest.fixture
@@ -265,3 +265,25 @@ def test_c_r2c_a_local_tab_never_loads_a_public_frame_but_loads_public_subresour
     assert guard.allows(page, "http://11.200.200.10/lib.js", False, False, True, ()) is True, "a public script, image or font still loads"
     assert guard.allows(page, "http://localhost:3000/inner", False, False, True, ("about:blank",), navigation=True) is True, "a local frame loads"
     assert guard.allows(page, "http://11.200.200.10/x", False, False, False, (), navigation=True) is True, "a public tab (no secret) loads its public frames"
+
+
+def test_third_party_frames_switch_both_ways_live(tmp_path: Path) -> None:
+    page, public = Page(), "http://11.200.200.10/widget"
+    mirror(tmp_path)
+    guard = LocalGuard(str(tmp_path))
+    guard.grant(page, "http://localhost:3000/")
+    guard.allows(page, "http://localhost:3000/", True, False, True, ())
+    for third in (False, "true", 1):  # off, and anything that is not exactly true
+        mirror(tmp_path, third_party=third)
+        assert guard.allows(page, public, False, False, True, ("about:blank",), navigation=True) is False, third
+        assert guard.allows(page, "http://localhost:8000/x", False, False, True, (public,)) is False, third
+    mirror(tmp_path, third_party=True)  # no restart
+    assert guard.allows(page, public, False, False, True, ("about:blank",), navigation=True) is True, "ON: the public frame loads"
+    assert guard.allows(page, "http://localhost:8000/x", False, False, True, (public,)) is True, "ON: and, honestly, it can reach local servers"
+    # what stays closed with it ON
+    assert guard.allows(page, "http://localhost:8124/api/chats", False, False, True, (public,)) is False, "Margin's own ports"
+    assert guard.allows(page, "http://169.254.169.254/", False, False, True, (public,)) is False
+    assert guard.allows(page, "http://localhost:8000/x", False, True, True, (public,)) is False, "a job's context"
+    assert guard.allows(page, public, True, False, True, ()) is False, "a local tab still never MOVES to a public page"
+    mirror(tmp_path, third_party=False)
+    assert guard.allows(page, public, False, False, True, ("about:blank",), navigation=True) is False, "and off again, live"
