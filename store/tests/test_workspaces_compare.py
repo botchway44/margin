@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import struct
 import tracemalloc
 from collections.abc import Sequence
 from pathlib import Path
@@ -102,10 +103,17 @@ def test_null_empty_blob_text_and_number_types_all_differ(tmp_path: Path):
 
 
 def test_floats_compare_exactly(tmp_path: Path):
-    a, b = make(tmp_path / "a.db", [("c", "1", 0.1)]), make(tmp_path / "b.db", [("c", "1", 0.1)])
-    c = make(tmp_path / "c.db", [("c", "1", 0.1 + 1e-17 * 3)])
-    d = make(tmp_path / "d.db", [("c", "1", 0.30000000000000004)])
-    assert same_content(a, b) and not same_content(a, d) and (same_content(a, c) == (0.1 == 0.1 + 1e-17 * 3))
+    """The comparator defines float equality as the same double: the digest uses float.hex(), so two doubles one step apart are different. Explicit
+    literals only, no arithmetic in the expectation; the test first proves the literals really are different doubles. (-0.0 and NaN are not asserted:
+    whether SQLite keeps them is a build detail.)"""
+    tenth, next_up, sum_error = 0.1, 0.10000000000000002, 0.30000000000000004
+    assert struct.pack("<d", tenth) != struct.pack("<d", next_up)
+    assert struct.pack("<d", tenth) != struct.pack("<d", sum_error)
+    dbs = {v: make(tmp_path / f"{i}.db", [("c", "1", v)], schema=["CREATE TABLE docs (tbl, id, data)"]) for i, v in enumerate([tenth, next_up, sum_error])}
+    twin = make(tmp_path / "twin.db", [("c", "1", 0.1)], schema=["CREATE TABLE docs (tbl, id, data)"])
+    assert same_content(dbs[tenth], twin)
+    assert not same_content(dbs[tenth], dbs[next_up])
+    assert not same_content(dbs[tenth], dbs[sum_error])
 
 
 def test_columns_that_swap_values_differ(tmp_path: Path):
