@@ -30,7 +30,14 @@ const api = http.createServer((req, res) => {
 }).listen(0, '127.0.0.1');
 await new Promise((r) => api.once('listening', r));
 const portB = api.address().port;
+const turnConnections = { n: 0 }; // a local TCP listener: WebRTC's TURN-over-TCP socket must never reach it, even from a page that is itself local
+const turn = net.createServer((sock) => { turnConnections.n++; sock.destroy(); }).listen(0, '127.0.0.1');
+await new Promise((r) => turn.once('listening', r));
+const turnPort = turn.address().port;
 const appServer = http.createServer((req, res) => {
+	const where = new URL(req.url, 'http://x').pathname; // (a second request on a kept-alive connection reaches the server in absolute form: the proxy pipes it on)
+	if (where === '/redir') return res.writeHead(302, { location: '/final' }).end();
+	if (where === '/final') return res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>Final</title>final');
 	res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><title>Local A</title><body>local app<img src="http://127.0.0.1:${portB}/pixel">
 <script>fetch('http://127.0.0.1:${portB}/api').then((r) => r.text()).then((t) => (window.__api = t)).catch((e) => (window.__api = 'failed: ' + e));</script>`);
 }).listen(0, '127.0.0.1');
@@ -68,6 +75,18 @@ try {
 	const called = await wait(async () => { const r = await model('eval', { tab, js: 'window.__api' }); return r.ok && r.result !== 'undefined' ? r.result : null; }, 8000);
 	check('1d: and it called the local API on that port (fetch, through the proxy)', called === 'pong' && hitsB.api > 0, String(called));
 	check('1e: also with the other ways of writing 127.0.0.1 and with localhost', await (async () => { for (const h of ['127.1', 'localhost', '0x7f.1']) if ((await model('open', { url: local(h, portA), hidden: false })).ok !== true) return false; return true; })());
+
+	const redirected = await model('open', { url: local('127.0.0.1', portA, '/redir'), hidden: false });
+	const landed = redirected.ok ? await model('eval', { tab: redirected.tab, js: "document.title + ' ' + location.href" }) : redirected;
+	check('1f: a redirect the model\'s own local navigation makes is followed (B-R1: the approved navigation\'s own hops)', redirected.ok === true && /^Final /.test(String(landed.result)), JSON.stringify(landed));
+	// B-R3: a frame the page makes SYNCHRONOUSLY, and a sandboxed one, may still have RTCPeerConnection: the proxy refuses the TURN socket because it has no User-Agent
+	const turnScript = (frame) => `new Promise((res) => { ${frame}; const pc = new f.contentWindow.RTCPeerConnection({ iceServers: [{ urls: 'turn:127.0.0.1:${turnPort}?transport=tcp', username: 'u', credential: 'c' }] }); pc.createDataChannel('x'); pc.createOffer().then((o) => pc.setLocalDescription(o)); setTimeout(() => res('done'), 4000); })`;
+	const rtcA = await model('eval', { tab, js: turnScript("const f = document.createElement('iframe'); document.body.appendChild(f)") });
+	const rtcB = await model('eval', { tab, js: turnScript("const f = document.createElement('iframe'); f.srcdoc = '<p>x</p>'; document.body.appendChild(f)") });
+	check('1g: WebRTC TURN over TCP from a synchronous about:blank frame never reaches a local listener (even from a local page)', rtcA.ok && turnConnections.n === 0, `${JSON.stringify(rtcA)} connections=${turnConnections.n}`);
+	check('1h: nor from a srcdoc frame', rtcB.ok !== undefined && turnConnections.n === 0, `${JSON.stringify(rtcB)} connections=${turnConnections.n}`);
+	const plain = await model('eval', { tab, js: `fetch('http://127.0.0.1:${turnPort}/', { mode: 'no-cors' }).then(() => 'x').catch(() => 'y')` });
+	check('1i: positive control: a plain fetch to the same listener from the same page does connect', plain.ok && (await wait(async () => turnConnections.n > 0, 5000)), JSON.stringify(plain));
 
 	// ---- always closed ----
 	const own = await model('open', { url: local('127.0.0.1', storePort, '/api/ui-token'), hidden: false });
@@ -162,6 +181,7 @@ try {
 	await rig.stop().catch(() => {}); // (the rig removes its folder while the store is still closing it: not this spec's business)
 	api.close();
 	appServer.close();
+	turn.close();
 	console.log(`${results.filter(Boolean).length}/${results.length} checks passed`);
 	process.exit(results.every(Boolean) ? 0 : 1);
 }

@@ -2,7 +2,7 @@
 local addresses" is on, and not otherwise. Skipped when Docker is not running or the images are not pulled. Own container and network names (lblocal*), removed at the end.
 
 What it proves: host-gateway reaches a server bound to 127.0.0.1 only; a chat context reaches it, a scheduled run's context and the sandbox machine do not (no secret);
-Margin's own port, cloud metadata and file: never open with the switch on; a flip is live; a public page cannot fetch a local address (needs internet; skipped offline).
+Margin's own port, cloud metadata and file: never open with the switch on; a flip is live. The hostile-public-page cases live in test_browser_local_evil.py (no internet needed).
 """
 
 from __future__ import annotations
@@ -11,7 +11,6 @@ import http.server
 import json
 import os
 import shutil
-import socket
 import subprocess
 import threading
 import time
@@ -27,14 +26,6 @@ PREFIX = "lblocal"
 docker_up = shutil.which("docker") is not None and subprocess.run(["docker", "info"], capture_output=True).returncode == 0
 images_here = docker_up and all(subprocess.run(["docker", "image", "inspect", i], capture_output=True).returncode == 0 for i in (BROWSER_IMAGE, IMAGE))
 pytestmark = pytest.mark.skipif(not (docker_up and images_here), reason="needs Docker and the pulled browser and python images")
-
-
-def online() -> bool:
-    try:
-        socket.create_connection(("example.com", 443), timeout=4).close()
-        return True
-    except OSError:
-        return False
 
 
 class Hits(http.server.ThreadingHTTPServer):
@@ -148,24 +139,6 @@ def test_a_flip_is_live_and_a_flip_back_opens_again(box: tuple[HeadlessBrowser, 
     hb.run({"action": "close", "tab": on["tab"]})
 
 
-@pytest.mark.skipif(not online(), reason="a public page needs the internet")
-def test_a_public_page_cannot_fetch_a_local_address_but_a_local_page_can(box: tuple[HeadlessBrowser, Path], server: Hits) -> None:
-    hb, _ = box
-    public = hb.run({"action": "open", "url": "https://example.com/"})
-    assert public["ok"] is True, public
-    before = server.hits
-    script = f"fetch('http://localhost:{server.server_port}/', {{mode: 'no-cors'}}).then(() => 'reached').catch(() => 'blocked')"
-    assert hb.run({"action": "eval", "tab": public["tab"], "js": script})["result"] == "blocked"
-    ws = "new Promise((r) => { const w = new WebSocket('ws://localhost:" + str(server.server_port) + "/'); w.onopen = () => r('open'); w.onerror = () => r('blocked'); w.onclose = () => r('blocked'); })"
-    assert hb.run({"action": "eval", "tab": public["tab"], "js": ws})["result"] == "blocked"
-    assert server.hits == before, "the server saw nothing from the public page"
-    local = hb.run({"action": "open", "url": url(server)})
-    other = f"fetch('http://127.0.0.1:{server.server_port}/', {{mode: 'no-cors'}}).then(() => 'reached').catch(() => 'blocked')"
-    assert hb.run({"action": "eval", "tab": local["tab"], "js": other})["result"] == "reached", "a page opened on a local address may call another local address"
-    for tab in (public["tab"], local["tab"]):
-        hb.run({"action": "close", "tab": tab})
-
-
 def test_the_secret_is_only_in_the_private_env_files_and_the_containers_environment(box: tuple[HeadlessBrowser, Path]) -> None:
     """Where the secret lives (documented in browser_proxy.py): the 0600 env files and the two containers' Config.Env. Not in a command line, not in the mount list, not in a label."""
     hb, _ = box
@@ -181,15 +154,6 @@ def test_the_secret_is_only_in_the_private_env_files_and_the_containers_environm
         assert secret not in json.dumps({k: v for k, v in inspect["Config"].items() if k != "Env"}), f"{name}: not in its command or labels"
     mounts = {m["Destination"]: m["RW"] for m in json.loads(hb.sandbox._docker("inspect", hb.name).stdout)[0]["Mounts"]}
     assert mounts.get("/local-access") is False and mounts.get("/opt/egress/egress_local.py") is False
-
-
-def _public_page(hb: HeadlessBrowser) -> dict:
-    page = hb.run({"action": "open", "url": "https://example.com/"})
-    assert page["ok"] is True, page
-    return page
-
-
-needs_internet = pytest.mark.skipif(not online(), reason="a public page needs the internet")
 
 
 def test_c1_what_a_redirect_hop_looks_like_to_the_proxy_the_main_contexts_credentials_reach_nothing_local(box: tuple[HeadlessBrowser, Path], server: Hits) -> None:
@@ -232,20 +196,6 @@ def test_c1_the_main_context_sends_no_secret_and_only_a_local_tab_has_a_context_
     # a public tab with a local WebSocket/fetch cannot use it: C2 below; a local tab is a different tab id with its own context, closed with the tab
     hb.run({"action": "close", "tab": local["tab"]})
     hb.run({"action": "close", "tab": public_tab["tab"]})
-
-
-@needs_internet
-def test_c2_a_websocket_opened_inside_a_worker_is_refused(box: tuple[HeadlessBrowser, Path], server: Hits) -> None:
-    hb, _ = box
-    public = _public_page(hb)
-    before = server.hits
-    worker = (
-        "new Promise((r) => { const src = \"new WebSocket('ws://127.0.0.1:" + str(server.server_port) + "/x'); new WebSocket('ws://localhost:" + str(server.server_port) + "/y'); postMessage('sent')\"; "
-        "const w = new Worker(URL.createObjectURL(new Blob([src]))); w.onmessage = () => setTimeout(() => r('sent'), 1500); w.onerror = () => r('error'); })"
-    )
-    hb.run({"action": "eval", "tab": public["tab"], "js": worker})
-    assert server.hits == before, "a Worker's WebSocket reached the local server"
-    hb.run({"action": "close", "tab": public["tab"]})
 
 
 def test_a_model_opened_local_page_reaches_other_local_addresses_and_only_it(box: tuple[HeadlessBrowser, Path], server: Hits) -> None:
