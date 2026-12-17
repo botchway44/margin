@@ -86,7 +86,7 @@ def main(argv: list[str]) -> int:
     problems: list[str] = []
     for n, ln in enumerate(lines, 1):
         if "commit not recorded" in ln:
-            problems.append(f"line {n}: the upstream commit is still "not recorded"; record the real one")
+            problems.append(f"line {n}: the upstream commit is still marked not recorded; record the real one")
     changed = False
     drop: list[int] = []
     for name, (ver, lic) in sorted(deps.items()):
