@@ -26,6 +26,8 @@ export interface AskDeps {
   question: string;
   /** the date `get_datetime` answers with (`--date`; the clock when none) */
   clock: () => Date;
+  /** the owner's live folders (guard.ts liveFolders) */
+  live: readonly string[];
   folder: string | null;
   home: string | null;
   /** compaction settings when `--window` is given; null: the check is skipped */
@@ -85,7 +87,7 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
   branch = [...branch, await writer.append({ content: deps.question, role: MessageRole.USER, timestamp: now(), type: MessageType.TEXT, ...note })];
 
   const definitions = await v1Definitions(deps.modelUrl, deps.fetchImpl);
-  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, home: deps.home, modelUrl: deps.modelUrl, notes, store });
+  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, live: deps.live, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, home: deps.home, modelUrl: deps.modelUrl, notes, store });
   const recorder = createRecorder(sink, deps.dumpDir);
   const inference = createCliInference({ builder: deps.builder, context, fetchImpl: deps.fetchImpl, modelUrl: deps.modelUrl, model: deps.modelName, recorder });
   const messages = deps.builder.normalize({ ...context, branch: sliceAtLastCompaction(branch) });

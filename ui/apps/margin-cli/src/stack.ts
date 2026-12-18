@@ -6,7 +6,7 @@ import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { CLI_ORIGIN } from "./store-client.js";
-import { refuseLiveFolder, refuseLivePort, refuseLiveUrl } from "./guard.js";
+import { LiveRefusal, refuseLiveFolder, refuseLivePort, refuseLiveUrl } from "./guard.js";
 
 export interface StackOptions {
   /** the checkout that holds store/ (default: found from this file) */
@@ -64,7 +64,17 @@ async function healthy(url: string): Promise<boolean> {
   }
 }
 
+/**
+ * `--repo` names a checkout to run the store from. A main clone (its `.git` is a folder) may be the one the owner's own Margin runs from, and `uv run`
+ * there would touch its environment: only a linked worktree (its `.git` is a file) is taken when the checkout is named.
+ */
+export function refuseMainClone(repoRoot: string): void {
+  if (existsSync(join(repoRoot, ".git", "HEAD"))) throw new LiveRefusal(`--repo ${repoRoot} is a main clone (its .git is a folder): the owner's own Margin may run from it. Use a git worktree of it`);
+}
+
 export async function startStack(options: StackOptions = {}): Promise<Stack> {
+  if (options.repoRoot) refuseMainClone(options.repoRoot);
+
   const repoRoot = options.repoRoot ?? findRepoRoot();
   const port = options.port ?? (await freePort());
 

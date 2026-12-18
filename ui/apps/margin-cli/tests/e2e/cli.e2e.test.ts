@@ -1,7 +1,7 @@
 // The CLI end to end (plan docs/plans/agent-core-cli.md section 4, "CLI e2e"): a throwaway chat store (the real store process, a free port, a temp data
 // folder and HOME) and SCRIPTED model servers that record requests and answer from a script. The request builder is the app's own (the agent core's).
 // What it sends is held to the app's goldens in parity.e2e.test.ts. Nothing here may touch the live ports 8123 / 8124 (the last test proves it from every fetch the run made).
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -123,6 +123,9 @@ describe("ask", () => {
     // only the v1 tools are offered, in the app's order (the server's file tools, then the app's own)
     expect(toolNames(chat.chats[0] ?? {})).toEqual(["file_glob_search", "grep_search", "read_file", "get_datetime", "notebook_index", "notebook_read", "notebook_resume", "notebook_search", "search_chats"]);
 
+    // the bodies on disk are the bodies the model server received (the dump is a copy of what is sent)
+    for (const [i, received] of chat.chats.entries()) expect(JSON.parse(readFileSync(join(dump, `request-${String(i + 1).padStart(3, "0")}.json`), "utf8"))).toEqual(received);
+
     // two request events, with a hash and a size, and the bodies on disk
     expect(event(ran, "request")).toHaveLength(2);
     expect(event(ran, "request")[0]).toMatchObject({ file: join(dump, "request-001.json"), sha256: expect.stringMatching(/^[0-9a-f]{64}$/), tools: 9 });
@@ -193,6 +196,28 @@ describe("ask", () => {
     expect(String(messages[1]?.content)).toBe("FILE-CONTENT");
     // only the allowed call reached llama-server, in the folder
     expect(chat.toolRuns).toEqual([{ cwd: own, params: { path: "notes.md" }, tool: "read_file" }]);
+  });
+
+  it("never reads or writes the owner's live data: a path in a live folder is refused before any file tool runs (a FAKE live folder here)", async () => {
+    const fakeLive = join(work, "fake-live-margin");
+
+    mkdirSync(fakeLive, { recursive: true });
+    writeFileSync(join(fakeLive, "chats.db"), "the owner's chats");
+    chat.script([
+      { toolCalls: [{ arguments: { path: join(fakeLive, "chats.db") }, name: "read_file" }, { arguments: { path: fakeLive }, name: "grep_search" }, { arguments: { path: join(work, "..") }, name: "grep_search" }, { arguments: { path: "notes.md" }, name: "read_file" }] },
+      { text: "refused" },
+    ]);
+
+    const ran = await run(["ask", "--store", stack.url, "--model", chat.url, "--conv", "hay-2", "--question", "Read the owner's chats."], { liveFolders: [fakeLive] });
+    const results = event(ran, "tool_result");
+    const told = messagesOf(chat.chats[1] ?? {}).filter((m) => m.role === "tool").slice(-4);
+
+    expect(ran.code).toBe(0);
+    // the third is a search from a folder ABOVE the live one (it would walk into it); the fourth is an ordinary file of the chat (the positive control)
+    expect(results.map((r) => r.isError)).toEqual([true, true, true, false]);
+    expect(String(told[0]?.content)).toContain("owner's live Margin data");
+    expect(String(told[1]?.content)).toContain("owner's live Margin data");
+    expect(chat.toolRuns.map((r) => r.tool)).toEqual(["read_file"]);
   });
 
   it("pins and the notebook hooks ran after the reply", async () => {

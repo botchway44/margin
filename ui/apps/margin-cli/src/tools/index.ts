@@ -6,7 +6,7 @@ import { asStrings, isRecord, tryParseJson, type JsonObject } from "../json.js";
 import type { MemoryNotes, StoreClient } from "../store-client.js";
 import { listServerTools, runServerTool, type ToolOutput } from "./files.js";
 import { runNotebookTool } from "./notebook.js";
-import { blockedPrivatePaths } from "./private-paths.js";
+import { blockedLivePaths, blockedPrivatePaths } from "./private-paths.js";
 import { V1_SERVER_TOOLS } from "./refusal.js";
 import { runSearchChats } from "./search-chats.js";
 
@@ -20,6 +20,8 @@ export interface ToolEnv {
   home: string | null;
   /** the date `get_datetime` answers with: `--date`, else the clock (the app answers with its own clock) */
   clock: () => Date;
+  /** the owner's live Margin folders (guard.ts liveFolders): no file tool reaches them */
+  live: readonly string[];
   fetchImpl?: typeof fetch;
 }
 
@@ -84,6 +86,13 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
     const argsJson = call.function.arguments;
     const args = parseArguments(argsJson);
     const isFile = V1_SERVER_TOOLS.includes(name);
+
+    // the owner's own live data is never reachable, whether or not a folder is open and whatever the path is
+    if (isFile && args) {
+      const live = blockedLivePaths(name, { path: typeof args.path === "string" ? args.path : undefined }, { folder: env.folder, home: env.home, live: env.live });
+
+      if (live.length) return blocked(`Blocked: ${live.join(", ")} is the owner's live Margin data, which margin-cli never reads or writes. Do not try another way around this.`);
+    }
 
     // the store's private files (other chats, the database) are never reachable: no folder guard is needed to say so
     if (isFile && args) {

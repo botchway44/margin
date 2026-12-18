@@ -2,9 +2,10 @@
 // The same rule as desktop/test/helpers/guard.mjs (LIVE_PORTS, liveFolders, inside).
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 
-export const LIVE_PORTS: readonly number[] = [8123, 8124];
+/** The ports of the owner's live Margin: the model and page (8123), the chat store (8124), the trace viewer (6026) and the local browser's page (8888; store/src/chatstore/browser/local_guard.py). */
+export const LIVE_PORTS: readonly number[] = [8123, 8124, 6026, 8888];
 
 export class LiveRefusal extends Error {
   constructor(message: string) {
@@ -13,11 +14,16 @@ export class LiveRefusal extends Error {
   }
 }
 
+/** The real path: links followed as far as the path exists (a folder that is not made yet is judged by where its nearest existing parent really is). */
 function real(path: string): string {
+  const full = resolve(path);
+
   try {
-    return realpathSync(path);
+    return realpathSync(full);
   } catch {
-    return resolve(path);
+    const parent = dirname(full);
+
+    return parent === full ? full : join(real(parent), basename(full));
   }
 }
 
@@ -63,7 +69,17 @@ export function refuseLivePort(port: number): void {
   if (LIVE_PORTS.includes(port)) throw new LiveRefusal(`port ${port} is a live port (${LIVE_PORTS.join(" and ")})`);
 }
 
-/** Throws when `folder` is, or lies inside, a live folder. */
+/** True when `child` is `parent` or lies inside it (links followed where the path exists). */
+export function isInsideFolder(child: string, parent: string): boolean {
+  return inside(child, parent);
+}
+
+/** Throws when `folder` is, or lies inside, one of `folders` (the live ones). */
+export function refuseInside(folder: string, what: string, folders: readonly string[]): void {
+  if (folders.some((live) => inside(folder, live))) throw new LiveRefusal(`${what} ${folder} is a live folder`);
+}
+
+/** Throws when `folder` is, or lies inside, a live folder of `home`. */
 export function refuseLiveFolder(folder: string, what: string, home: string = homedir()): void {
-  if (liveFolders(home).some((live) => inside(folder, live))) throw new LiveRefusal(`${what} ${folder} is a live folder`);
+  refuseInside(folder, what, liveFolders(home));
 }

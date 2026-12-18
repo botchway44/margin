@@ -73,3 +73,22 @@ export function blockedPrivatePaths(toolName: string, args: { path?: string }, s
 
   return (inside && !scope.allowed.some((root) => isInside(p, root))) || above ? [p] : [];
 }
+
+/** The file tools margin-cli can run, read or write. */
+const FILE_TOOLS_ALL = new Set(["read_file", "file_glob_search", "grep_search", "write_file", "edit_file"]);
+
+/**
+ * The owner's own Margin data (the live folders `stack` refuses) is never reachable by a file tool, whatever the path says and whether or not a folder
+ * is open: this run's store is a throwaway one, so the block on ITS folder does not cover them. A path inside a live folder is blocked, and so is a
+ * search that starts above one (it would walk into it).
+ */
+export function blockedLivePaths(toolName: string, args: { path?: string }, scope: { folder: string | null; home: string | null; live: readonly string[] }): string[] {
+  if (!FILE_TOOLS_ALL.has(toolName)) return [];
+
+  const raw = args.path;
+  const base = scope.folder ?? "/";
+  const p = typeof raw === "string" && raw.trim() ? normalizePath(raw, base, scope.home) : normalizePath(".", base, scope.home);
+  const search = SEARCH_TOOLS.has(toolName);
+
+  return scope.live.filter((root) => isInside(p, root) || (search && isInside(root, p))).length ? [p] : [];
+}

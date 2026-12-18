@@ -4,7 +4,7 @@
 // what it is sent, and both are normalised by the app's own normaliser (desktop/test/helpers/request-normalise.mjs) and compared byte for byte.
 // The only differences allowed are the three transformations in tests/helpers/golden.ts (the tool subset, the connector notes, the work-folder note).
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -50,23 +50,20 @@ interface Sent {
   headers: JsonObject[];
 }
 
-/** One `margin-cli ask` against the scripted model: what the model was sent (bodies, the headers the CLI sets) and the run's answer. */
+/**
+ * One `margin-cli ask` against the scripted model. What is compared is what the model server RECEIVED on the wire (its own record of each request body and
+ * the headers), never the CLI's own dump or event: a change made after the body is recorded would not show in those.
+ */
 async function ask(conv: string, question: string, steps: Step[]): Promise<Sent> {
-  const dump = join(work, `dump-${randomUUID()}`);
-
-  mkdirSync(dump);
   chat.script(steps);
 
-  const ran = await run(["ask", "--store", stack.url, "--model", chat.url, "--conv", conv, "--question", question, "--window", WINDOW, "--dump-requests", dump]);
+  const ran = await run(["ask", "--store", stack.url, "--model", chat.url, "--conv", conv, "--question", question, "--window", WINDOW]);
 
   expect(ran.stderr).toBe("");
   expect(ran.code).toBe(0);
+  expect(chat.chats.length).toBeGreaterThan(0);
 
-  const bodies = readdirSync(dump).sort().map((f) => parseJson(readFileSync(join(dump, f), "utf8"))).filter(isRecord);
-
-  expect(bodies).toHaveLength(chat.chats.length);
-
-  return { bodies, headers: chat.chatHeaders.map((h) => ({ "content-type": h["content-type"] ?? null, "x-conversation-id": h["x-conversation-id"] ?? null })) };
+  return { bodies: [...chat.chats], headers: chat.chatHeaders.map((h) => ({ "content-type": h["content-type"] ?? null, "x-conversation-id": h["x-conversation-id"] ?? null })) };
 }
 
 /** Normalises what the CLI sent like the golden was, and compares it with what the golden says the app sent for the same chat, byte for byte. */

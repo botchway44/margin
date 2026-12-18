@@ -6,7 +6,7 @@ import { runAsk } from "./ask.js";
 import { defaultCompaction, type CompactionSettings } from "./compaction.js";
 import { ConsolidationRefused, runConsolidate } from "./consolidate.js";
 import { jsonLines, type EventSink, type RunStartEvent } from "./events.js";
-import { LiveRefusal, refuseLiveUrl } from "./guard.js";
+import { liveFolders, LiveRefusal, refuseInside, refuseLiveUrl } from "./guard.js";
 import { readTurns, runIngest } from "./ingest.js";
 import { createRealBuilder } from "./real-builder.js";
 import type { RequestBuilder } from "./request-builder.js";
@@ -35,6 +35,8 @@ export interface CliDeps {
   /** `stack` waits here until it is told to stop (SIGTERM, SIGINT). */
   untilStopped(): Promise<void>;
   signal?: AbortSignal;
+  /** the owner's live folders; tests give a fake list so the real ones are never touched */
+  liveFolders?: string[];
   fetchImpl?: typeof fetch;
 }
 
@@ -71,6 +73,14 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
 
   refuseLiveUrl(modelUrl, "the model");
 
+  const live = deps.liveFolders ?? liveFolders();
+
+  for (const [flag, what] of [["folder", "--folder"], ["dump-requests", "--dump-requests"]] as const) {
+    const path = flags.string(flag);
+
+    if (path) refuseInside(path, what, live);
+  }
+
   const builder = await builderFor(store, deps);
   const clock = clockFor(flags.string("date"));
   const settings = await loadSettings(store, flags.string("settings"));
@@ -88,6 +98,7 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
     fetchImpl: deps.fetchImpl,
     folder: flags.string("folder") ?? null,
     home: homedir(),
+    live,
     maxTurns: flags.number("max-turns") ?? 20,
     modelName: flags.string("model-name"),
     modelUrl,
