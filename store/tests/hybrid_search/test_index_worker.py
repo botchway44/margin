@@ -182,7 +182,9 @@ def test_log_lines_never_hold_the_text_being_embedded(tmp_path: Path) -> None:
     (tmp_path / "two").mkdir()
     w2 = world(tmp_path / "two")
     w2.store.put("messages", [message("m1", "c1", "my-secret-phrase-zzz")])
-    IndexWorker(w2.indexer.sources, Boom(), w2.indexer.is_private, lambda: True, w2.logs.append, w2.clock).step()
+    worker = IndexWorker(w2.indexer.sources, Boom(), w2.indexer.is_private, lambda: True, w2.logs.append, w2.clock)
+    while worker.step():  # three attempts on that one row, then it is dropped with one line
+        pass
     assert w2.logs and all("my-secret-phrase-zzz" not in line for line in w2.logs) and "KeyError" in w2.logs[0]
 
 

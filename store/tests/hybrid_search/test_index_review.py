@@ -118,3 +118,41 @@ def test_s1_a_message_moved_to_another_chat_with_the_same_text_gets_its_chat_and
     assert w.embedder.calls == calls  # the text did not change: not embedded again
     assert w.store._db.execute("SELECT conv, ts FROM msg_vecs WHERE mid='m1'").fetchall() == [("B", 5000.0)]
     assert w.store._db.execute("SELECT conv, ts FROM docs_fts WHERE mid='m1'").fetchall() == [("B", 5000)]
+
+
+def run_all(w, embedder, limit: int = 50) -> int:
+    from chatstore.hybrid_worker import IndexWorker
+
+    worker = IndexWorker(w.indexer.sources, embedder, w.indexer.is_private, lambda: True, w.logs.append, w.clock)
+    steps = 0
+    while steps < limit and worker.step():
+        steps += 1
+    return steps
+
+
+def test_s2_one_bad_row_does_not_stall_the_queue_and_is_dropped_after_three_attempts(tmp_path: Path) -> None:
+    from array import array
+
+    from hybrid_index_fakes import HashEmbedder
+
+    class Nan(HashEmbedder):
+        def embed(self, texts: list[str]):
+            out = super().embed([t if "poison-zzz" not in t else "x" for t in texts])
+            return [array("f", [float("nan")] * 12) if "poison-zzz" in t else v for t, v in zip(texts, out, strict=True)]
+
+    for mode in ("nan vector", "embed raises"):
+        sub = tmp_path / mode.replace(" ", "-")
+        sub.mkdir()
+        w = world(sub)
+        w.store.put("messages", [message(f"g{i:02d}", "c1", f"good words number {i}") for i in range(20)] + [message("bad", "c1", "poison-zzz row")])
+
+        class Raises(HashEmbedder):
+            def embed(self, texts: list[str]):
+                if any("poison-zzz" in t for t in texts):
+                    raise ValueError(texts[0])
+                return super().embed(texts)
+
+        run_all(w, Nan() if mode == "nan vector" else Raises())
+        assert w.store._db.execute("SELECT COUNT(DISTINCT mid) FROM msg_vecs").fetchone()[0] == 20, mode
+        assert w.store._db.execute("SELECT COUNT(*) FROM vec_todo").fetchone()[0] == 0, mode  # the bad row left the queue
+        assert len(w.logs) == 1 and "ValueError" in w.logs[0] and "poison" not in w.logs[0], (mode, w.logs)

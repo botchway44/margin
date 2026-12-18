@@ -39,6 +39,7 @@ PART_SCHEMA = (  # created by FileIndex beside `parts`
     "CREATE TABLE IF NOT EXISTS part_text (rid INTEGER PRIMARY KEY, text TEXT NOT NULL);"
     "CREATE TABLE IF NOT EXISTS part_todo (rid INTEGER PRIMARY KEY, backfill INTEGER NOT NULL DEFAULT 0);"
     "CREATE TABLE IF NOT EXISTS vec_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
+    "CREATE TABLE IF NOT EXISTS vec_failed (key TEXT PRIMARY KEY, attempts INTEGER NOT NULL);"  # rows that failed ALONE (hybrid_worker.py); dropped from the queue after 3
 )
 MESSAGE_TABLES = (
     "CREATE TABLE IF NOT EXISTS msg_vecs (mid TEXT NOT NULL, piece INTEGER NOT NULL, conv TEXT NOT NULL, ts REAL, textsha TEXT NOT NULL, "
@@ -47,6 +48,7 @@ MESSAGE_TABLES = (
     # S3: the queue of messages still to embed (filled by the `docs` triggers in fts.py, only for a message FTS5 indexes); backfill=1 is an old row (migration, new stamp)
     "CREATE TABLE IF NOT EXISTS vec_todo (mid TEXT PRIMARY KEY, backfill INTEGER NOT NULL DEFAULT 0);"
     "CREATE TABLE IF NOT EXISTS vec_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
+    "CREATE TABLE IF NOT EXISTS vec_failed (key TEXT PRIMARY KEY, attempts INTEGER NOT NULL);"
 )
 # fires on the same event as `docs_fts_delete`, in the same transaction; a deleted message loses its vectors and its place in the queue
 MESSAGE_DELETE_TRIGGER = (

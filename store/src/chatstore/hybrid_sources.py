@@ -36,6 +36,7 @@ class Source(Protocol):
     def commit(self, unit: Unit, pieces: Sequence[tuple[str, Sequence[float]]]) -> bool: ...
     def settle(self, unit: Unit) -> bool: ...
     def gone(self, key: Key) -> None: ...
+    def fail(self, key: Key) -> int: ...
     def counts(self) -> tuple[int, int]: ...
     def requeue_all(self) -> None: ...
     def requeue_conv(self, conv: str) -> None: ...
@@ -78,7 +79,11 @@ class _Base:
         return guard
 
     def _finish(self, unit: Unit) -> Callable[[sqlite3.Connection], None]:
-        return lambda db: db.execute(f"DELETE FROM {self.todo} WHERE {self.table.key}=?", (unit.key,)).close()
+        def finish(db: sqlite3.Connection) -> None:
+            db.execute(f"DELETE FROM {self.todo} WHERE {self.table.key}=?", (unit.key,)).close()
+            db.execute("DELETE FROM vec_failed WHERE key=?", (str(unit.key),)).close()
+
+        return finish
 
     def commit(self, unit: Unit, pieces: Sequence[tuple[str, Sequence[float]]]) -> bool:
         return self.vectors.put(unit.key, unit.conv, unit.ts, pieces, self._same(unit), self._finish(unit))
@@ -97,6 +102,13 @@ class _Base:
         with self._lock, self._conn() as db:
             db.execute(f"DELETE FROM {self.table.name} WHERE {self.table.key}=?", (key,))
             db.execute(f"DELETE FROM {self.todo} WHERE {self.table.key}=?", (key,))
+            db.execute("DELETE FROM vec_failed WHERE key=?", (str(key),))
+
+    def fail(self, key: Key) -> int:
+        """One more failed attempt for this row ALONE; the new count."""
+        with self._lock, self._conn() as db:
+            row = db.execute("INSERT INTO vec_failed(key, attempts) VALUES (?, 1) ON CONFLICT(key) DO UPDATE SET attempts=attempts+1 RETURNING attempts", (str(key),)).fetchone()
+        return int(row[0])
 
     def counts(self) -> tuple[int, int]:
         with self._lock:

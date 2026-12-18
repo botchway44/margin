@@ -7,6 +7,7 @@ A model that is unavailable pauses the worker (1, 5, then 30 minutes) and leaves
 
 from __future__ import annotations
 
+import sqlite3
 import time
 from collections.abc import Callable, Sequence
 
@@ -18,6 +19,7 @@ from .hybrid_vectors import Key
 NEW_BATCH = 8
 OLD_BATCH = 64
 PIECE_BATCH = 64  # pieces in one request to the embedding server
+MAX_ATTEMPTS = 3  # a row that fails on its own this many times is dropped from the queue
 BACKOFF = (60.0, 300.0, 1800.0)  # seconds after the 1st, 2nd and later failures in a row
 
 
@@ -51,14 +53,37 @@ class IndexWorker:
                 for source in self.sources:
                     keys = source.batch(OLD_BATCH if backfill else NEW_BATCH, backfill)
                     if keys:
-                        self._embed(source, keys)
+                        self._run(source, keys)
                         self._failures = 0
                         return True
         except EmbeddingUnavailable as error:
             self._pause(str(error))  # written by this package; it never holds a person's words
-        except Exception as error:  # noqa: BLE001  a background thread must outlive any one failure; the class only, a message could hold text
+        except Exception as error:  # noqa: BLE001  (a sqlite error or anything outside a row) a background thread must outlive any one failure; the class only, a message could hold text
             self._pause(type(error).__name__)
         return False
+
+    def _run(self, source: Source, keys: Sequence[Key]) -> None:
+        """Embed a batch. A failure that is not "the model is unavailable" is blamed on a row, not on the batch: the rows are retried ONE AT A TIME so the good ones go through."""
+        try:
+            self._embed(source, keys)
+        except (EmbeddingUnavailable, sqlite3.Error):
+            raise  # the model or the database, not a row: the whole worker pauses
+        except Exception as error:  # noqa: BLE001  any other failure belongs to some row
+            if len(keys) == 1:
+                self._blame(source, keys[0], error)
+                return
+            for key in keys:
+                try:
+                    self._embed(source, [key])
+                except (EmbeddingUnavailable, sqlite3.Error):
+                    raise
+                except Exception as alone:  # noqa: BLE001
+                    self._blame(source, key, alone)
+
+    def _blame(self, source: Source, key: Key, error: Exception) -> None:
+        if source.fail(key) >= MAX_ATTEMPTS:
+            source.gone(key)
+            self.log(f"chatstore: meaning index skipped one row after {MAX_ATTEMPTS} failed attempts ({type(error).__name__})")  # the class only, never the row's text
 
     def _pause(self, reason: str) -> None:
         wait = BACKOFF[min(self._failures, len(BACKOFF) - 1)]
