@@ -1,5 +1,4 @@
 import json
-import stat
 import threading
 import urllib.error
 import urllib.request
@@ -10,30 +9,15 @@ import pytest
 from chatstore.db import Store
 from chatstore.providers import Providers, ProviderError, build_input
 from chatstore.server import make_server
+from providers_rig import fake_claude, make, script
 
 MESSAGES = [{"role": "user", "content": "The secret word is BANANA-7731."}, {"role": "assistant", "content": "Noted."}]
-
-
-def script(tmp_path: Path, name: str, body: str) -> str:
-    path = tmp_path / name
-    path.write_text("#!/bin/bash\n" + body)
-    path.chmod(path.stat().st_mode | stat.S_IEXEC)
-    return str(path)
-
-
-def fake_claude(tmp_path: Path, reply="CLAUDE SUMMARY", error=False) -> str:
-    payload = json.dumps({"result": reply, "is_error": error})
-    return script(tmp_path, "claude", f"echo \"$@\" > {tmp_path}/claude.args\ncat > {tmp_path}/claude.stdin\necho '{payload}'\n")
 
 
 def fake_codex(tmp_path: Path, reply="CODEX SUMMARY") -> str:
     # codex writes its last message to the file named after -o
     return script(tmp_path, "codex", f"echo \"$@\" > {tmp_path}/codex.args\ncat > {tmp_path}/codex.stdin\n"
                   f"while [ $# -gt 0 ]; do if [ \"$1\" = \"-o\" ]; then echo '{reply}' > \"$2\"; fi; shift; done\n")
-
-
-def make(tmp_path: Path, **bins) -> Providers:
-    return Providers(tmp_path / "cfg" / "summarizer.json", tmp_path / "run", local_available=True, binaries=bins)
 
 
 def test_the_default_is_the_local_small_model_or_the_chat_model(tmp_path: Path):

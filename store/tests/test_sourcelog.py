@@ -14,8 +14,8 @@ from chatstore.db import Store
 from chatstore.schedule import JobBook, RunResult, Scheduler
 from chatstore.server import make_server
 
-from test_sandbox_unit import make as make_sandbox
-from test_schedule import make as make_scheduler, settle, yes
+from sandbox_rig import make as make_sandbox
+from schedule_rig import make as make_scheduler, settle, yes
 
 
 @pytest.fixture

@@ -13,9 +13,10 @@ from pathlib import Path
 import pytest
 
 from chatstore import model_catalog
+from repo_paths import REPO
 
 GB = 1024**3
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = REPO
 JSON_PATH = Path(model_catalog.__file__).with_name("model_catalog.json")
 REQUIRED = {"id", "label", "role", "tier", "repo", "license", "context", "files"}
 

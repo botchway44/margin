@@ -7,6 +7,7 @@ from pathlib import Path
 from chatstore import notify_send
 from chatstore.notify_guard import LOG_NAME, fallback_for, suppressed
 from chatstore.updates import Updates, item_link
+from repo_paths import SRC
 
 
 def spy(monkeypatch, binary: Path | None = None):
@@ -69,6 +70,6 @@ def test_a_link_never_carries_text_that_is_not_plain():
 
 
 def test_only_the_notifier_and_the_approval_dialog_may_run_osascript():
-    src = Path(__file__).resolve().parents[1] / "src" / "chatstore"
+    src = SRC / "chatstore"
     users = sorted(p.name for p in src.glob("*.py") if "osascript" in p.read_text(encoding="utf-8").replace("MARGIN", ""))
     assert users == ["approval_confirm.py", "notify_send.py"], users

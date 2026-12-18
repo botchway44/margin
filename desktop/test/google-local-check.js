@@ -1,5 +1,5 @@
 'use strict';
-// Driven by store/tests/google_local_check.py: runs the REAL desktop sign-in code (controller + oauth) against a fake Google and a real store,
+// Driven by store/tests/evals/google_local_check.py: runs the REAL desktop sign-in code (controller + oauth) against a fake Google and a real store,
 // with a scripted "browser" that opens the consent URL and follows Google's redirect back to the loopback server. Prints one JSON line.
 const { createGoogleController } = require('../google/controller');
 

@@ -6,7 +6,6 @@ import re
 import threading
 import urllib.error
 import urllib.request
-from pathlib import Path
 
 import pytest
 
@@ -19,17 +18,17 @@ from chatstore.schedule import JobBook, JobError, Scheduler, fingerprint
 from chatstore.server import make_server
 from chatstore.updates import Updates
 
-from test_schedule import SECRET, Clock, FakeBrowser, FakeModel, FakeSandbox, call, settle, yes
+from schedule_rig import SECRET, Clock, FakeBrowser, FakeModel, FakeSandbox, call, settle, yes
+from repo_paths import SRC as SRC_DIR, VECTORS
 
-HERE = Path(__file__).parent
-SRC = HERE.parent / "src" / "chatstore"
+SRC = SRC_DIR / "chatstore"
 
 
 # ---- the approval signature does not change for jobs that already exist ---------------------------
 
 def test_fingerprints_of_older_jobs_are_byte_for_byte_what_the_old_code_made():
     """fingerprint-compat.json was made by the code BEFORE connectors existed, from jobs with signedIn / googleAccounts."""
-    vectors = json.loads((HERE / "fingerprint-compat.json").read_text())
+    vectors = json.loads((VECTORS / "fingerprint-compat.json").read_text())
     assert len(vectors) >= 15
     registry = default_registry()
     for item in vectors:
@@ -259,6 +258,6 @@ def test_notes_are_capped_and_a_job_without_memory_has_no_notes_tool(tmp_path):
 
 def test_the_shared_grant_vectors_and_registry_description_match_the_registry():
     """desktop/test checks its own fingerprint code against these two files; this keeps them from drifting from the store."""
-    for item in json.loads((HERE / "fingerprint-grants.json").read_text()):
+    for item in json.loads((VECTORS / "fingerprint-grants.json").read_text()):
         assert fingerprint(item["job"]) == item["fingerprint"], item["job"]["access"]
-    assert json.loads((HERE / "connectors-describe.json").read_text()) == default_registry().describe()
+    assert json.loads((VECTORS / "connectors-describe.json").read_text()) == default_registry().describe()

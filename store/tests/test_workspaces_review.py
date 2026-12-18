@@ -17,6 +17,7 @@ from chatstore.importer import import_file
 from chatstore.workspaces import ConversationRules, Workspaces
 from chatstore.workspaces_migrate import Refused, apply, build_plan, dry_run, rollback
 from chatstore.workspaces_plan import Op
+from repo_paths import SRC
 
 REC = Path("migrations") / "workspaces-v1"
 
@@ -311,7 +312,7 @@ def test_the_cli_abandon_and_the_refusals_name_it(fx: Fixture):
     with pytest.raises(SimulatedCrash):
         apply(fx.root, confirm=plan.plan_id, crash_after_line=4)
     assert main(["--data-dir", str(fx.root), "--abandon"]) == 0
-    server = (Path(__file__).parent.parent / "src" / "chatstore" / "server.py").read_text()
+    server = (SRC / "chatstore" / "server.py").read_text()
     assert "--abandon" in server
 
 

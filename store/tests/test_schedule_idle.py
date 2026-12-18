@@ -11,7 +11,7 @@ from chatstore.limits import IDLE_RETRY_SECONDS, IDLE_TRIGGER_SECONDS
 from chatstore.model_gate import ModelGate
 from chatstore.schedule import RunResult
 from chatstore.small_lane import LaneBusy, SmallLane
-from test_schedule import NOW, make, settle, yes
+from schedule_rig import NOW, make, settle, yes
 
 DAY = 86400
 

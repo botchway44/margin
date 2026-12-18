@@ -1,6 +1,6 @@
 """A real local check with no Google: the desktop's sign-in code (node) against a fake Google and a real store server.
 
-    cd store && uv run python tests/google_local_check.py
+    cd store && uv run python tests/evals/google_local_check.py
 
 Steps: upload a client file to the store, run the desktop connect flow (scripted browser, PKCE, loopback), see the account in
 GET /api/google/accounts (no tokens), then run a scheduled job's agent loop whose model calls gmail_search through the fake.
@@ -14,7 +14,7 @@ import threading
 import urllib.request
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "helpers"))  # run by path: the helpers folder is not on the path yet (pytest gets it from pyproject.toml)
 
 from chatstore.agent_run import AgentRunner  # noqa: E402
 from chatstore.bridge import SignedInBrowser  # noqa: E402
@@ -23,8 +23,9 @@ from chatstore.google import Endpoints, GoogleAccounts  # noqa: E402
 from chatstore.keychain import MemoryKeychain  # noqa: E402
 from chatstore.server import make_server  # noqa: E402
 from fake_google import FakeGoogle, text_message  # noqa: E402
-from test_google import UI_HEADERS, UI_ORIGIN, client_file  # noqa: E402
-from test_schedule import FakeModel, FakeSandbox, call  # noqa: E402
+from google_rig import UI_HEADERS, UI_ORIGIN, client_file  # noqa: E402
+from repo_paths import REPO  # noqa: E402
+from schedule_rig import FakeModel, FakeSandbox, call  # noqa: E402
 
 PORT = 8131
 
@@ -53,7 +54,7 @@ def main() -> int:
 
     try:
         print("1. upload the client file:", http("POST", "/api/google/client", client_file()))
-        node = Path(__file__).resolve().parents[2] / "desktop" / "test" / "google-local-check.js"
+        node = REPO / "desktop" / "test" / "google-local-check.js"
         env = {**os.environ, "STORE_URL": base, "FAKE_GOOGLE": fake.base, "BRIDGE_TOKEN": token}
         done = subprocess.run(["node", str(node)], env=env, capture_output=True, text=True, timeout=60)
         print("2. desktop connect flow:", done.stdout.strip() or done.stderr.strip()[:300])

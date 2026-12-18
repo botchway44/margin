@@ -12,6 +12,7 @@ from chatstore.db import Store
 from chatstore.ondemand import OnDemandServer, summary_server_args
 from chatstore.server import make_server
 from chatstore.summarize import SummaryUnavailable
+from repo_paths import SRC
 
 FAKE = '''#!{python}
 import sys, json
@@ -181,7 +182,7 @@ def alive(pid: int) -> bool:
 
 def run_helper(tmp_path: Path, fake, signals: str, after: str):
     import subprocess
-    src = str(Path(__file__).resolve().parents[1] / "src")
+    src = str(SRC)
     code = HELPER.format(src=src, binary=fake[0], model=fake[1], pid=str(tmp_path / "pid"), signals=signals, after=after)
     proc = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
     assert proc.stdout is not None

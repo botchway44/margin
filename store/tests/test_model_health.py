@@ -11,7 +11,7 @@ from chatstore.db import Store
 from chatstore.model_gate import ModelGate
 from chatstore.model_health import PROBE_GAP_SECONDS
 from chatstore.server import make_server
-from test_schedule import FakeBrowser, FakeSandbox
+from schedule_rig import FakeBrowser, FakeSandbox
 
 COMPUTE_ERROR = {"error": {"code": 500, "message": "Compute error.", "type": "server_error"}}
 

@@ -10,7 +10,7 @@ import pytest
 from chatstore import jobmoves
 from chatstore.workspaces import WorkspaceError
 from test_job_follow_delete import World, project_with_chat
-from test_workspace_ops import C
+from workspace_ops_rig import C
 
 
 @pytest.fixture

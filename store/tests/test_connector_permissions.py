@@ -7,7 +7,6 @@ import os
 import threading
 import urllib.error
 import urllib.request
-from pathlib import Path
 
 import pytest
 
@@ -25,13 +24,13 @@ from chatstore.updates import Updates
 
 from fake_google import FakeGoogle
 from fake_mcp import FakeMcp, prefs_with, tool
-from test_google import BOTH, CLIENT, build, connect
-from test_schedule import SECRET, Clock
+from google_rig import CLIENT
+from test_google import BOTH, build, connect
+from schedule_rig import SECRET, Clock
+from repo_paths import VECTORS
+from connector_permissions_rig import UI_HEADERS, UI_ORIGIN
 
-HERE = Path(__file__).parent
 NEEDLE = "header-needle-value"
-UI_ORIGIN = "http://127.0.0.1:8123"
-UI_HEADERS = {"Origin": UI_ORIGIN, "Sec-Fetch-Site": "same-site"}
 
 
 @pytest.fixture
@@ -61,7 +60,7 @@ LABELS = {"get_file": "claimed", "get_node": "claimed", "create_frame": "no", "m
 # ---- classification ------------------------------------------------------------------------------------
 
 def test_the_shared_vectors_give_the_same_group_on_the_store_side():
-    for v in json.loads((HERE / "permission-vectors.json").read_text())["vectors"]:
+    for v in json.loads((VECTORS / "permission-vectors.json").read_text())["vectors"]:
         assert group_of(read_hint(v["annotations"] or {})) == v["group"], v["why"]
 
 

@@ -10,8 +10,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from repo_paths import REPO
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = REPO
 SCRIPT = ROOT / "scripts" / "precommit" / "lint_check.py"
 
 INSIDE = "store/src/chatstore/toolsources/new_mod.py"

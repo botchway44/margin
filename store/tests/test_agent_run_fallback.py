@@ -2,8 +2,8 @@
 means the hidden browser does the whole run (signed out), and the result says so. Never switched in the middle of a run."""
 from __future__ import annotations
 
-from test_bridge import FakeDesktop
-from test_schedule import FakeModel, FakeSandbox, call
+from bridge_rig import FakeDesktop
+from schedule_rig import FakeModel, FakeSandbox, call
 
 from chatstore.agent_run import AgentRunner
 from chatstore.bridge import SignedInBrowser

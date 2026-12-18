@@ -1,6 +1,6 @@
 """The chat store for desktop/test/change-approval.mjs, with a Google that is entirely fake: an in-memory Keychain (the owner's real Keychain is
 never touched) and one account, ana@example.com, who ticked Drive and "Sheets: edit", whose fake token endpoint and fake Sheets API run on
-127.0.0.1 (FAKE_GOOGLE_PORT, from store/tests/fake_google.py, which also answers /__state and /__edit so the spec can read and change the sheet).
+127.0.0.1 (FAKE_GOOGLE_PORT, from store/tests/helpers/fake_google.py, which also answers /__state and /__edit so the spec can read and change the sheet).
 Run from store/ as `uv run python <this file> --port ... <the usual chatstore flags>`."""
 
 import json
@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "store" / "tests"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "store" / "tests" / "helpers"))
 
 import chatstore.server as server  # noqa: E402
 from chatstore.google import Endpoints, GoogleAccounts  # noqa: E402

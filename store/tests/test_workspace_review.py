@@ -9,7 +9,7 @@ import urllib.request
 from pathlib import Path
 
 from memeval import arm_w
-from test_workspace_isolation import Served
+from workspace_isolation_rig import Served
 
 from chatstore.memory_folders import ChatFolder, describe_folders
 from chatstore.workspace import describe_parts

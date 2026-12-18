@@ -15,6 +15,7 @@ import pytest
 
 from chatstore.fence_profile import ProfileError
 from chatstore.llama_profile import llama_profile, main, read_regex, writable_regex
+from repo_paths import REPO
 
 HOME = Path("/Users/me")
 DATA = Path("/Users/me/.margin")
@@ -60,7 +61,7 @@ def test_the_internet_is_not_denied_llama_server_fetches_models_and_the_person_m
 
 def test_the_server_never_calls_the_store_so_no_localhost_rule_is_needed_for_it() -> None:
     """The page in the browser talks to the store on :8124; llama-server only answers on :8123 (inbound is not outbound)."""
-    run_sh = (Path(__file__).resolve().parents[2] / "run.sh").read_text()
+    run_sh = (REPO / "run.sh").read_text()
     start = run_sh[run_sh.index('"$LLAMA_SERVER" -m') : run_sh.index("llama-server.log")]
     assert "STORE_PORT" not in start and "8124" not in start
 

@@ -9,7 +9,7 @@ from chatstore.google import MAX_BODY_CHARS, UNTRUSTED, GoogleAccounts, GoogleEr
 
 from fake_google import FakeGoogle
 from test_google import build, connect, fake, script  # noqa: F401  (fake is a fixture)
-from test_schedule import FakeModel, FakeSandbox, call
+from schedule_rig import FakeModel, FakeSandbox, call
 
 ALL = ["calendar", "contacts", "drive", "gmail", "tasks"]
 DOC = "application/vnd.google-apps.document"

@@ -10,8 +10,8 @@ import time
 from pathlib import Path
 
 from test_me_consolidate import A_GOAL, World
-from test_notebook import _turns
-from test_summarize_background import ASK, SlowModel, in_thread, post, token_of
+from notebook_rig import _turns
+from summarize_rig import ASK, SlowModel, in_thread, post, token_of
 
 from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
@@ -129,7 +129,7 @@ def test_typing_cancels_a_running_learn_job_it_ends_busy_and_is_tried_again_in_h
     from chatstore.model_gate import ModelGate
     from chatstore.schedule import JobBook, Scheduler
     from chatstore.updates import Updates
-    from test_schedule import NOW, SECRET, Clock, settle, yes
+    from schedule_rig import NOW, SECRET, Clock, settle, yes
 
     model = SlowModel(pieces=300)
     lane = SmallLane()

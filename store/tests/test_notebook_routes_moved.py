@@ -5,8 +5,6 @@ from __future__ import annotations
 import http.client
 import json
 import threading
-import urllib.error
-import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
@@ -14,22 +12,13 @@ from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
 from chatstore.notebook import Notebook
 from chatstore.server import make_server
+from notebook_routes_rig import ask
 
 
 def serve(tmp_path: Path, model_idle: Callable[[], bool] | None = None):
     server = make_server(Store(str(tmp_path / "c.db")), 0, notebook=Notebook(ChatDirs.at(tmp_path / "nb")), model_idle=model_idle)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
-
-
-def ask(server, path: str, body: dict | None = None) -> tuple[int, dict]:
-    url = f"http://127.0.0.1:{server.server_port}{path}"
-    request = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(), headers={"content-type": "application/json", "x-margin-ui": "1"})
-    try:
-        with urllib.request.urlopen(request) as response:
-            return response.status, json.load(response)
-    except urllib.error.HTTPError as error:
-        return error.code, json.load(error)
 
 
 def test_summarize_says_why_when_the_chat_model_is_busy(tmp_path: Path) -> None:

@@ -18,8 +18,8 @@ from chatstore.server import make_server
 from chatstore.updates import Updates
 from chatstore.workspaces import WorkspaceError
 from test_jobfolders import sha, tree
-from test_schedule import SECRET, Clock, FakeModel, FakeSandbox, settle
-from test_workspace_ops import A, B, C, Rig
+from schedule_rig import SECRET, Clock, FakeModel, FakeSandbox, settle
+from workspace_ops_rig import A, B, C, Rig
 
 
 class World(Rig):

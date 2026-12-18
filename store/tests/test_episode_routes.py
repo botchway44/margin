@@ -18,7 +18,7 @@ from chatstore.prefs import Prefs
 from chatstore.server import make_server
 
 from test_consolidate import CONV, fake_claude, make_episodes
-from test_privacy import messages as private_messages
+from privacy_rig import messages as private_messages
 
 BAD_ID = "bad conversation id"
 NOT_OBJECT = {"error": "the store hit an unexpected problem"}

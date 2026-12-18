@@ -16,8 +16,9 @@ from chatstore.keychain import MemoryKeychain
 from chatstore.prefs import Prefs
 from chatstore.server import make_server
 from chatstore.webtools import Brave, Engine, Fetcher, Result, WebError
+from repo_paths import FIXTURES
 
-FIXTURE = Path(__file__).parent / "fixtures" / "brave.json"
+FIXTURE = FIXTURES / "brave.json"
 KEY = "BSAfake-key-for-tests-0123456789"
 UI_ORIGIN = "http://127.0.0.1:5173"
 UI_HEADERS = {"Origin": UI_ORIGIN, "Sec-Fetch-Site": "same-site"}

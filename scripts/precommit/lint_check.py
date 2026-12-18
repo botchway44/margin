@@ -50,7 +50,8 @@ find_ruff, git_bytes = load_format_helpers()
 LINT_FOLDERS: tuple[str, ...] = (
     "store/src/chatstore/toolsources/",
     "store/src/chatstore/connectors/",
-    "store/tests/memeval/",
+    "store/tests/helpers/",
+    "store/tests/evals/",
 )
 
 RUFF_ARGS: tuple[str, ...] = (

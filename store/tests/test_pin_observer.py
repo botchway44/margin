@@ -431,7 +431,7 @@ def test_no_small_model_set_up_is_silent(tmp_path: Path):
 
 
 def test_the_observe_route_uses_the_observer_when_the_server_has_a_small_model_and_an_idle_gate(rig: Rig, tmp_path: Path):
-    from test_autopins import hit  # the same server helpers the P4 route tests use
+    from autopins_rig import hit  # the same server helpers the P4 route tests use
     from chatstore.db import Store
     from chatstore.server import make_server
 

@@ -14,9 +14,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from repo_paths import REPO
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
-REPO = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.skipif(not os.path.exists(SANDBOX_EXEC), reason="sandbox-exec is not on this machine")
 
 STUB = """#!/bin/sh

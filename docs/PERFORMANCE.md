@@ -65,7 +65,7 @@ For a machine whose GPU memory is short, set `MARGIN_SUMMARY_GPU_LAYERS=0` in th
 
 The small model thinks before it writes. llama-server returns that thinking in `reasoning_content`, and it counts against `max_tokens`, so a limit that is too small leaves the answer empty (`finish_reason: "length"`). Turning the thinking off (`enable_thinking: false`) made it answer "no conversation provided" on a 24k-token chat, so it stays on and the fixed limit (4096) leaves room for it.
 
-We tried deriving the limit from the input size (a quarter of it, between 4096 and 8192). The measurements (`store/tests/summary_eval.py`, real model) showed no gain in how often the summary finished, and fact survival was worse at 30 and 40 turn pairs, so the limit stays fixed.
+We tried deriving the limit from the input size (a quarter of it, between 4096 and 8192). The measurements (`store/tests/evals/summary_eval.py`, real model) showed no gain in how often the summary finished, and fact survival was worse at 30 and 40 turn pairs, so the limit stays fixed.
 
 A reply that is cut off or empty is retried ONCE on the small model with a stricter "be brief" instruction. Only after that does the store answer 502 and the chat page may use the chat model. The log says which path ran (`summary path=small-ok`, `small-retry` or `fallback`, with running counts), and `/api/summarize` returns it as `path`. The store reads the answer as a stream and closes the call when the page hangs up or a summary the person asked for needs the small model (`summary_call.py`, `small_lane.py`).
 

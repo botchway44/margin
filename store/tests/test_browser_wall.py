@@ -5,9 +5,9 @@ A fake page stands in for Playwright (no Chromium). Whether login_wall.js itself
 
 import asyncio
 import importlib.util
-from pathlib import Path
+from repo_paths import REPO
 
-DAEMON = Path(__file__).resolve().parents[2] / "browser" / "headless_daemon.py"
+DAEMON = REPO / "browser" / "headless_daemon.py"
 spec = importlib.util.spec_from_file_location("headless_daemon_wall", DAEMON)
 daemon = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(daemon)

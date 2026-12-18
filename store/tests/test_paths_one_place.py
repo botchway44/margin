@@ -5,8 +5,9 @@ can never grow back."""
 
 import re
 from pathlib import Path
+from repo_paths import SRC as SRC_DIR
 
-SRC = Path(__file__).resolve().parent.parent / "src" / "chatstore"
+SRC = SRC_DIR / "chatstore"
 # the names of the data folder's own top-level folders, joined to a path with `/` or named in a default
 FOLDER_NAMES = ("chats", "notebooks", "episodes", "workspaces", "outputs", "claude-run", "schedule", "migrations", "trash", "cache")
 FOLDER_ALTERNATION = "|".join(FOLDER_NAMES)

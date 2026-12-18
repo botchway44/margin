@@ -12,7 +12,7 @@ from chatstore.db import Store
 from chatstore.providers import Providers
 from chatstore.server import make_server
 
-from test_providers import fake_claude, make
+from providers_rig import fake_claude, make
 from test_summarize import fake_model
 
 ASK = {"messages": [{"role": "user", "content": "hi"}], "prompt": "Summarize."}
