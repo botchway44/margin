@@ -1,18 +1,28 @@
 {
-  "scenario": "new-chat",
-  "title": "A new chat typed into the real message box: the default principles, the notes, the default tool list, the classic body fields",
-  "sources": [
-    "ui/apps/chat/src/lib/services/chat.service.ts (normalizeMessagesForApi, withLearningNotes, sendMessage)",
-    "ui/apps/chat/src/lib/stores/agentic/index.svelte.ts (requestFor, runAgenticFlow, toolsFor)",
-    "ui/apps/chat/src/lib/stores/chat/index.svelte.ts (the send, the compaction)",
-    "ui/apps/chat/src/lib/utils/prompt-parts.ts",
-    "ui/apps/chat/src/lib/utils/pins-block.ts",
-    "ui/apps/chat/src/lib/utils/compaction.ts"
-  ],
+  "header": {
+    "scenario": "new-chat",
+    "title": "A new chat typed into the real message box: the default principles, the notes, the default tool list, the classic body fields",
+    "llamaServer": "version: 1.1.0 (build 12774, commit 171527522)",
+    "sources": [
+      "ui/apps/chat/src/lib/services/chat.service.ts (normalizeMessagesForApi, withLearningNotes, sendMessage)",
+      "ui/apps/chat/src/lib/stores/agentic/index.svelte.ts (requestFor, runAgenticFlow, toolsFor)",
+      "ui/apps/chat/src/lib/stores/chat/index.svelte.ts (the send, the compaction)",
+      "ui/apps/chat/src/lib/utils/prompt-parts.ts",
+      "ui/apps/chat/src/lib/utils/pins-block.ts",
+      "ui/apps/chat/src/lib/utils/compaction.ts"
+    ]
+  },
   "requests": [
     {
       "headers": {
+        "accept": "*/*",
         "content-type": "application/json",
+        "origin": "http://<UI>",
+        "referer": "http://<UI>/",
+        "sec-ch-ua": "\"Not=A?Brand\";v=\"24\", \"Chromium\";v=\"140\"",
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": "\"macOS\"",
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Margin/0.2.0 Chrome/140.0.7339.249 Electron/38.8.6 Safari/537.36",
         "x-conversation-id": "<ID-1>"
       },
       "body": {
@@ -22,7 +32,7 @@
             "role": "system"
           },
           {
-            "content": "Set working directory to [file://<DATA>/workspaces/<WS>/chats/<ID-1>/work](work).",
+            "content": "Set working directory to [file://<DATA>/workspaces/<WS-1>/chats/<ID-1>/work](work).",
             "role": "user"
           },
           {

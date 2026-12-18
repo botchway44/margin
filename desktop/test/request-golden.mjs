@@ -2,10 +2,11 @@
 // THROWAWAY stack (helpers/stack-scripted.mjs: its own store, data folder, ports, the real tool server, a scripted model; never :8123 / :8124 / ~/.margin).
 // Only the model is scripted: page.route on /v1/chat/completions records every request body and answers from a script (as annotate-image.mjs does), and on
 // POST /api/summarize it writes the compaction summary. Pre-encode (n_predict 0) and title requests are answered and NOT recorded.
-// Three chats, each typed into the real message box at 1440 wide:
+// Four chats, each typed into the real message box at 1440 wide:
 //   new-chat         a new chat: the default principles, the notes, the whole default tool list, the classic body fields
 //   tool-round       a chat of earlier turns (about an invoice, so the notebook and the chat search find them): one model turn calls notebook_search, search_chats and read_file (all real, against the store and the tool
 //                    server), the second request carries the three results
+//   pins-chat        a chat with two pins: the pins block with its fence token, then a pin removed and one added, told on the next message (a second token)
 //   auto-compaction  a seeded long chat (~24k tokens in a 32k window): the real auto-compaction runs (summary scripted), the store writes the episode, and the
 //                    request that follows carries the framed summary with its ledger and manifest
 // It writes desktop/test/golden/requests/<name>.json with `--record`, and COMPARES otherwise (a mismatch fails with the first differing path and both values;
@@ -21,6 +22,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fetchPageToken } from './helpers/page-token.mjs';
 
 const dir = path.resolve(import.meta.dirname, '..');
 const GOLDEN = path.join(import.meta.dirname, 'golden/requests');
@@ -75,48 +78,92 @@ const sse = (delta, finish) => chunk({ choices: [{ index: 0, delta, finish_reaso
 const answerBody = (a) => (a.calls
 	? sse({ role: 'assistant', content: '', tool_calls: a.calls.map((c, i) => ({ index: i, id: `call_${i + 1}`, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } })) }, 'tool_calls')
 	: sse({ role: 'assistant', content: a.say }, 'stop'));
-const jsonOf = (req) => { try { return JSON.parse(req.postData() || '{}'); } catch { return {}; } };
+const badBodies = [];
+// a request body that is not JSON is recorded as a failure (the check at the end), never dropped
+const jsonOf = (req) => {
+	const text = req.postData() || '{}';
 
-async function scenario(page, { name, startAt, text, answers, seeded, expected }) {
+	try {
+		return JSON.parse(text);
+	} catch (error) {
+		badBodies.push(`${req.method()} ${req.url()}: ${error.message}`);
+
+		return {};
+	}
+};
+const llamaServerVersion = () => {
+	const run = spawnSync('llama-server', ['--version'], { encoding: 'utf8' });
+	const lines = `${run.stdout ?? ''}\n${run.stderr ?? ''}`.split('\n').map((l) => l.trim()).filter(Boolean);
+
+	return lines.find((l) => /version/i.test(l)) ?? lines[0] ?? 'unknown';
+};
+const LLAMA_SERVER = llamaServerVersion();
+
+// the page is ready when it has asked the tool server, the model's properties and the store's connector list (the notes it builds a request from),
+// has read the model state and has a message box that takes text: not after a fixed wait (a loaded machine would send the first request early)
+async function openChat(page, startAt) {
+	const loaded = Promise.all([
+		page.waitForResponse((r) => r.url() === `${UI}/tools` && r.request().method() === 'GET', { timeout: 60000 }),
+		page.waitForResponse((r) => r.url().startsWith(`${UI}/props`), { timeout: 60000 }),
+		page.waitForResponse((r) => r.url() === `${STORE}/api/connectors`, { timeout: 60000 }),
+		page.waitForResponse((r) => r.url() === `${STORE}/api/models/state`, { timeout: 60000 })
+	]);
+
+	await page.evaluate((h) => { location.hash = h; location.reload(); }, startAt);
+	await loaded;
+	const box = page.getByRole('textbox');
+
+	await box.waitFor({ state: 'visible', timeout: 60000 });
+	const ready = await until(async () => await box.isEditable(), 60000, 'the message box to take text');
+
+	check(`the page was ready (tools, model properties, connectors and model state read; message box open) at ${startAt}`, ready);
+
+	return box;
+}
+
+async function scenario(page, { name, startAt, steps, answers }) {
 	state.answers = answers;
 	state.completions = [];
 	state.summaries = [];
 	const before = new Set((await get('/api/conversations')).map((c) => c.id));
+	const box = await openChat(page, startAt);
 
-	await page.evaluate((h) => { location.hash = h; location.reload(); }, startAt);
-	await page.waitForTimeout(4000);
-	const box = page.getByRole('textbox');
+	for (const step of steps) {
+		if (step.before) await step.before();
+		await box.click();
+		await box.fill(step.text);
+		await page.keyboard.press('Enter');
+		const done = await until(async () => state.completions.length >= step.expected && (await get('/api/messages')).some((m) => m.role === 'assistant' && m.content === step.final), 120000, `${name}: the answer "${step.final}"`);
 
-	await box.click();
-	await box.fill(text);
-	await page.keyboard.press('Enter');
-	const done = await until(async () => state.completions.length >= expected && (await get('/api/messages')).some((m) => m.role === 'assistant' && m.content === answers[answers.length - 1].say), 120000, `${name}: the last answer`);
+		if (!done) {
+			// say what the app did instead, so a failed run explains itself
+			const ids = (await get('/api/conversations')).filter((c) => !before.has(c.id) || c.id === startAt.split('/').pop()).map((c) => c.id);
 
-	if (!done) {
-		// say what the app did instead, so a failed run explains itself
-		const ids = (await get('/api/conversations')).filter((c) => !before.has(c.id) || c.id === startAt.split('/').pop()).map((c) => c.id);
-
-		for (const m of (await get('/api/messages')).filter((x) => ids.includes(x.convId)).slice(-6)) console.log('   ', m.role, String(m.content).slice(0, 160).replace(/\n/g, ' '));
-		console.log('    the page says:', (await page.locator('body').innerText()).slice(-400).replace(/\n/g, ' | '));
+			for (const m of (await get('/api/messages')).filter((x) => ids.includes(x.convId)).slice(-6)) console.log('   ', m.role, String(m.content).slice(0, 160).replace(/\n/g, ' '));
+			console.log('    the page says:', (await page.locator('body').innerText()).slice(-400).replace(/\n/g, ' | '));
+		}
+		check(`${name}: the scripted model was called ${step.expected} time(s) in all and the answer was saved`, done && state.completions.length === step.expected, `got ${state.completions.length} calls`);
+		await page.waitForTimeout(1500); // the after-reply work (notebook sync, title) lands before the next message or the removal
 	}
-	check(`${name}: the scripted model was called ${expected} time(s) and its last answer was saved`, done && state.completions.length === expected, `got ${state.completions.length} calls`);
-	await page.waitForTimeout(1500); // the after-reply work (notebook sync, title) lands before the chat is removed
 
-	return { conv: (await get('/api/conversations')).filter((c) => !before.has(c.id)).map((c) => c.id), seeded };
+	return (await get('/api/conversations')).filter((c) => !before.has(c.id)).map((c) => c.id);
 }
 
+// the chats are removed through the store; the folders of a chat sit in the stack's temp folder, which is removed when the spec ends
 async function remove(convIds) {
 	for (const convId of convIds) {
 		await post('/api/messages/delete-where', { field: 'convId', op: 'eq', value: convId });
 		await post('/api/conversations/delete', { ids: [convId] });
-		fs.rmSync(path.join(DATA, 'chats', convId), { recursive: true, force: true });
 	}
 }
 
 function golden(name, title, normalise) {
-	const requests = state.completions.map((c) => ({ headers: { 'content-type': c.headers['content-type'], 'x-conversation-id': c.headers['x-conversation-id'] }, body: c.body }));
-	const doc = normalise.value({ scenario: name, title, sources: SOURCES, requests, summaries: state.summaries });
-	const text = `${JSON.stringify(doc, null, 2)}\n`;
+	// ALL the headers of the call, as the app sent them (normalised like the rest): a changed header is a changed request
+	const requests = state.completions.map((c) => ({ headers: Object.fromEntries(Object.entries(c.headers).sort(([x], [y]) => (x < y ? -1 : 1))), body: c.body }));
+	const body = normalise.value({ requests, summaries: state.summaries });
+	// the header says where the golden came from; it is NOT compared (the installed llama-server decides the server tools and read_file's text)
+	const header = { scenario: name, title, llamaServer: LLAMA_SERVER, sources: SOURCES };
+	const text = `${JSON.stringify({ header, ...body }, null, 2)}\n`;
 	const file = path.join(GOLDEN, `${name}.json`);
 	const loose = leftovers(text);
 
@@ -125,16 +172,20 @@ function golden(name, title, normalise) {
 	if (RECORD) {
 		fs.mkdirSync(GOLDEN, { recursive: true });
 		fs.writeFileSync(file, text);
-		console.log('recorded', path.relative(process.cwd(), file), text.length, 'characters');
+		console.log('recorded', path.relative(process.cwd(), file), text.length, 'characters, llama-server', LLAMA_SERVER);
 
 		return;
 	}
 
 	if (!fs.existsSync(file)) return check(`${name}: the golden exists (run with --record, read the diff, commit it)`, false);
 
-	const kept = fs.readFileSync(file, 'utf8');
+	const { header: keptHeader, ...kept } = JSON.parse(fs.readFileSync(file, 'utf8'));
+	const same = JSON.stringify(kept) === JSON.stringify(body);
 
-	check(`${name}: the requests equal the golden byte for byte`, kept === text, firstDifference(JSON.parse(kept), doc));
+	if (!same && keptHeader?.llamaServer !== LLAMA_SERVER) {
+		console.log(`NOTE: this golden was recorded with llama-server "${keptHeader?.llamaServer}", and the installed one is "${LLAMA_SERVER}". The server tool definitions and the text of its tools can differ between the two: if the difference below is in the tools, record again with the installed version (--record) and read the diff.`);
+	}
+	check(`${name}: the requests equal the golden byte for byte`, same, firstDifference(kept, body));
 }
 
 function firstDifference(a, b, at = '$') {
@@ -192,16 +243,15 @@ try {
 		await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ model: 'scripted-summary', summary: 'Summary of the earlier talk: the person asked about harbours, beekeeping, volcanoes and more; each was explained in careful detail.' }) });
 	});
 	await setViewport(app, page, 1440, 900, 600);
-	await page.waitForTimeout(3000);
 
-	const places = (extra = []) => ({ data: DATA, stack: stackRoot, store: STORE, tmp: extra, ui: UI });
+	const places = () => ({ data: DATA, stack: stackRoot, store: STORE, tmp: [profile], ui: UI });
 
 	// 1. a new chat
 	{
-		const r = await scenario(page, { name: 'new-chat', startAt: '#/', text: 'Explain how a heat pump works.', answers: [{ say: 'A heat pump moves heat instead of making it.' }], expected: 1 });
+		const made = await scenario(page, { name: 'new-chat', startAt: '#/', answers: [{ say: 'A heat pump moves heat instead of making it.' }], steps: [{ text: 'Explain how a heat pump works.', expected: 1, final: 'A heat pump moves heat instead of making it.' }] });
 
 		golden('new-chat', 'A new chat typed into the real message box: the default principles, the notes, the default tool list, the classic body fields', normaliser(places()));
-		await remove(r.conv);
+		await remove(made);
 	}
 
 	// 2. a tool round in a chat that already has turns (its notebook is read back from the store's own copy of the chat)
@@ -218,7 +268,7 @@ try {
 			{ say: 'The invoice total was 1,240 cedis, and notes.txt lists paper, ink and stamps.' }
 		];
 
-		await scenario(page, { name: 'tool-round', startAt: `#/chat/${own}`, text: 'What did we decide about the invoice, and what is in notes.txt?', answers, expected: 2 });
+		await scenario(page, { name: 'tool-round', startAt: `#/chat/${own}`, answers, steps: [{ text: 'What did we decide about the invoice, and what is in notes.txt?', expected: 2, final: answers[1].say }] });
 		golden('tool-round', 'A tool round in a chat with earlier turns about an invoice: notebook_search, search_chats (include_current) and read_file in one model turn, then the second request with the three results', normaliser(places()));
 		await remove([own]);
 	}
@@ -228,7 +278,7 @@ try {
 		const rows = topics.map((t, i) => [i % 2 === 0 ? 'user' : 'assistant', (i % 2 === 0 ? `Tell me about ${t}. ` : '') + longText(t)]);
 		const long = await seed('zz-golden-auto-compaction', rows);
 
-		await scenario(page, { name: 'auto-compaction', startAt: `#/chat/${long}`, text: 'Reply with only the word pong.', answers: [{ say: 'pong' }], expected: 1 });
+		await scenario(page, { name: 'auto-compaction', startAt: `#/chat/${long}`, answers: [{ say: 'pong' }], steps: [{ text: 'Reply with only the word pong.', expected: 1, final: 'pong' }] });
 		const saved = (await get('/api/messages')).filter((m) => m.convId === long && m.type === 'compaction' && m.content.trim());
 
 		check('auto-compaction: the app compacted by itself (a compaction node with the scripted summary was saved)', saved.length === 1 && saved[0].content.includes('Summary of the earlier talk'), `${saved.length} node(s)`);
@@ -236,9 +286,30 @@ try {
 		golden('auto-compaction', 'A long chat over the auto-compact point: the real compaction (scripted summary writer), then the request that carries the framed summary, its ledger and manifest, and the kept steps', normaliser(places()));
 		await remove([long]);
 	}
+
+	// 4. a chat with pins: the pins block in the system message (its fence token), then one pin added and one removed, told on the next message (a second token)
+	{
+		const token = await fetchPageToken(STORE, UI);
+		const pinCall = (action, body) => fetch(`${STORE}/api/pins/${action}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify(body) });
+		const own = await seed('zz-golden-pins', [['user', 'Plan the launch party.'], ['assistant', 'Sure: what is the budget?']]);
+
+		for (const text of ['the budget is 48,500 cedis', 'the party is on Friday']) await pinCall('add', { conv: own, pin: { from: 'you', text } });
+		const answers = [{ say: 'The budget is 48,500 cedis.' }, { say: 'The venue is the rooftop; the budget is unchanged.' }];
+		const changePins = async () => {
+			const { pins } = await get(`/api/pins?conv=${own}`);
+
+			await pinCall('remove', { conv: own, id: pins.find((p) => p.text === 'the party is on Friday').id });
+			await pinCall('add', { conv: own, pin: { from: 'you', text: 'the venue is the rooftop' } });
+		};
+
+		await scenario(page, { name: 'pins-chat', startAt: `#/chat/${own}`, answers, steps: [{ text: 'Remind me of the budget.', expected: 1, final: answers[0].say }, { before: changePins, text: 'And where is it?', expected: 2, final: answers[1].say }] });
+		golden('pins-chat', 'A chat with two pins: the pins block (held, with its fence token) in the system message; then one pin removed and one added, told once on the next message in a note of its own (a second token)', normaliser(places()));
+		await remove([own]);
+	}
 } finally {
 	await app.close();
 	for (const x of [profile]) fs.rmSync(x, { recursive: true, force: true });
 }
+check('every request body the page sent to the model or the summary writer was JSON', badBodies.length === 0, badBodies.join(' | '));
 console.log(RECORD ? 'recorded: read the diff and commit it.' : `${results.filter(Boolean).length} of ${results.length} checks passed`);
 process.exit(results.every(Boolean) ? 0 : 1);
