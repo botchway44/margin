@@ -1,0 +1,89 @@
+{
+  "normalized": [
+    {
+      "content": "ME/rules.md: the person likes worked examples first.\nME/progress.md: finished fractions last week.\n\nConnectors a scheduled job may use (the `access` argument of schedule_create and schedule_update):\nThe list of what a job may use could not be loaded: leave access out to give it the usual (the public web and the sandbox machine).\n\nYou are a patient maths tutor. Answer in short steps.",
+      "role": "system"
+    },
+    {
+      "content": "What is half of 3/4?",
+      "role": "user"
+    },
+    {
+      "content": "Half of 3/4 is 3/8.",
+      "role": "assistant"
+    },
+    {
+      "content": "And a third of it?",
+      "role": "user"
+    }
+  ],
+  "requestFor": {
+    "messages": [
+      {
+        "content": "ME/rules.md: the person likes worked examples first.\nME/progress.md: finished fractions last week.\n\nConnectors a scheduled job may use (the `access` argument of schedule_create and schedule_update):\nThe list of what a job may use could not be loaded: leave access out to give it the usual (the public web and the sandbox machine).\n\nYou are a patient maths tutor. Answer in short steps.",
+        "role": "system"
+      },
+      {
+        "content": "What is half of 3/4?",
+        "role": "user"
+      },
+      {
+        "content": "Half of 3/4 is 3/8.",
+        "role": "assistant"
+      },
+      {
+        "content": "And a third of it?",
+        "role": "user"
+      }
+    ],
+    "tools": []
+  },
+  "requests": [
+    {
+      "body": {
+        "messages": [
+          {
+            "content": "ME/rules.md: the person likes worked examples first.\nME/progress.md: finished fractions last week.\n\nConnectors a scheduled job may use (the `access` argument of schedule_create and schedule_update):\nThe list of what a job may use could not be loaded: leave access out to give it the usual (the public web and the sandbox machine).\n\nYou are a patient maths tutor. Answer in short steps.",
+            "role": "system"
+          },
+          {
+            "content": "What is half of 3/4?",
+            "role": "user"
+          },
+          {
+            "content": "Half of 3/4 is 3/8.",
+            "role": "assistant"
+          },
+          {
+            "content": "And a third of it?",
+            "role": "user"
+          }
+        ],
+        "return_progress": true,
+        "sse_ping_interval": 1,
+        "stream": true,
+        "reasoning_format": "auto",
+        "reasoning_control": true,
+        "temperature": 0.7,
+        "max_tokens": 1024,
+        "top_p": 0.9,
+        "backend_sampling": false,
+        "timings_per_token": true
+      },
+      "headers": {
+        "content-type": "application/json",
+        "x-conversation-id": "c-own"
+      }
+    }
+  ],
+  "scenario": "own-system-message",
+  "sources": [
+    "ui/apps/chat/src/lib/services/chat.service.ts (normalizeMessagesForApi, withLearningNotes, sendMessage)",
+    "ui/apps/chat/src/lib/stores/agentic/index.svelte.ts (requestFor, runAgenticFlow)",
+    "ui/apps/chat/src/lib/utils/prompt-parts.ts",
+    "ui/apps/chat/src/lib/utils/pins-block.ts",
+    "ui/apps/chat/src/lib/utils/compaction.ts",
+    "ui/apps/chat/src/lib/utils/context-fit.ts"
+  ],
+  "title": "The person's own system message wins: the default principles stay out, the notes go in front of it; sampling settings set (temperature, top_p, max_tokens); no tools"
+}

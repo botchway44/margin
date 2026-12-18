@@ -65,6 +65,7 @@
 		"demo:traces": "node demo/cli.ts traces",
 		"test:client": "vitest --project=client",
 		"test:client:batched": "node scripts/client-batches.mjs",
+		"goldens:record": "MARGIN_RECORD_GOLDENS=1 vitest run --project=unit tests/unit/request-golden.test.ts",
 		"test:unit": "vitest --project=unit",
 		"test:unit:pwa": "vitest --project=unit --run tests/unit/pwa.spec.ts",
 		"test:pwa": "npm run test:unit:pwa && npm run test:e2e:pwa",

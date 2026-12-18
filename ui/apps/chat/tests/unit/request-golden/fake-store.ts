@@ -1,0 +1,238 @@
+// A fake chat store plus a fake model server for the request goldens (C-436 S0). It answers the few endpoints a request is built from
+// (notes, defaults, pins, settings, tool list, the notebook) and records every call to the model's /v1/chat/completions, headers and body.
+// Nothing here changes what the app sends: it only supplies the inputs the real code reads.
+export interface FakePin {
+	id: string;
+	text: string;
+	kind: 'hand' | 'auto';
+}
+
+export interface FakeMemory {
+	text: string;
+	folderText?: string;
+	episodesDir?: string | null;
+}
+
+export interface RecordedCall {
+	body: string;
+	headers: Record<string, string>;
+}
+
+/** One scripted model answer: plain words, or tool calls (name and JSON arguments). */
+export type ModelAnswer = { say: string } | { calls: { arguments: string; name: string }[] };
+
+export interface FakeStoreSetup {
+	/** the built-in default principles (GET /api/defaults) */
+	principles: string;
+	/** GET /api/memory?conv= for each chat; a chat not listed gets `me` */
+	memory: Record<string, FakeMemory>;
+	me: FakeMemory;
+	/** the pins each chat has now; a test may change this between two requests */
+	pins: Record<string, FakePin[]>;
+	/** the tools llama-server lists on GET /tools */
+	serverTools: { description: string; name: string; parameters: object }[];
+	/** the notebook's answers by `what` (GET /api/notebook?what=...) */
+	notebook: Record<string, object>;
+	/** what a server tool answers (POST /tools), by tool name */
+	serverToolResults: Record<string, string>;
+	/** what POST /api/summarize answers (the summary model's text) */
+	summary: string;
+	/** what the model answers to the 1st, 2nd, ... call */
+	answers: ModelAnswer[];
+}
+
+export interface FakeStore {
+	completions: RecordedCall[];
+	setup: FakeStoreSetup;
+	/** every URL asked that nothing here answers (a golden test fails when this is not empty) */
+	unanswered: string[];
+}
+
+const json = (body: object, status = 200): Response =>
+	new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' }, status });
+
+function pinView(pins: FakePin[]): object {
+	return {
+		counts: {
+			active: pins.length,
+			auto: 0,
+			autoCharsMax: 3000,
+			autoMax: 15,
+			chars: 0,
+			charsMax: 6000,
+			max: 30,
+			older: 0
+		},
+		migrated: null,
+		older: [],
+		pins: pins.map((p, i) => ({
+			edited: false,
+			from: 'you',
+			id: p.id,
+			key: null,
+			kind: p.kind,
+			label: null,
+			legacy: false,
+			origin: p.kind,
+			quote: null,
+			ref: null,
+			status: 'active',
+			supersededBy: null,
+			supersedes: null,
+			t: i + 1,
+			text: p.text,
+			tool: null
+		}))
+	};
+}
+
+function memoryBody(memory: FakeMemory): object {
+	return {
+		aliases: [],
+		allowed: [],
+		chatDir: null,
+		dataDir: '/data',
+		episodesDir: memory.episodesDir ?? null,
+		folderText: memory.folderText ?? '',
+		memoryDir: '/data/me',
+		parts: [],
+		project: false,
+		text: memory.text
+	};
+}
+
+function sse(answer: ModelAnswer): string {
+	const chunk = (delta: object, finish: string | null): string =>
+		`data: ${JSON.stringify({ choices: [{ delta, finish_reason: finish, index: 0 }], id: 'chatcmpl-scripted', model: 'scripted', object: 'chat.completion.chunk' })}\n\n`;
+
+	if ('say' in answer)
+		return (
+			chunk({ content: answer.say, role: 'assistant' }, null) +
+			chunk({}, 'stop') +
+			'data: [DONE]\n\n'
+		);
+
+	const calls = answer.calls.map((c, index) => ({
+		function: { arguments: c.arguments, name: c.name },
+		id: `call_${index}`,
+		index,
+		type: 'function'
+	}));
+
+	return (
+		chunk({ content: '', role: 'assistant', tool_calls: calls }, null) +
+		chunk({}, 'tool_calls') +
+		'data: [DONE]\n\n'
+	);
+}
+
+/** Replaces the global fetch with the fake store; `restore()` puts the old one back. */
+export function installFakeStore(setup: FakeStoreSetup): { restore: () => void; store: FakeStore } {
+	const store: FakeStore = { completions: [], setup, unanswered: [] };
+	const original = globalThis.fetch;
+	const prefs = new Map<string, string>();
+
+	globalThis.fetch = async (
+		input: RequestInfo | URL,
+		init: RequestInit = {}
+	): Promise<Response> => {
+		const url = new URL(
+			typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
+			'http://127.0.0.1:8124/'
+		);
+		const method = init.method ?? 'GET';
+		const body = typeof init.body === 'string' ? init.body : '';
+
+		if (url.pathname.endsWith('/v1/chat/completions')) {
+			const headers: Record<string, string> = {};
+
+			new Headers(init.headers).forEach((value, name) => (headers[name] = value));
+			store.completions.push({ body, headers });
+
+			const answer = setup.answers[store.completions.length - 1] ?? { say: 'ok' };
+
+			return new Response(sse(answer), {
+				headers: { 'content-type': 'text/event-stream' },
+				status: 200
+			});
+		}
+
+		if (url.pathname === '/api/prefs') {
+			if (method === 'GET') return json({ items: Object.fromEntries(prefs) });
+
+			const write: { key: string; value: string | null } = JSON.parse(body);
+
+			if (write.value === null) prefs.delete(write.key);
+			else prefs.set(write.key, write.value);
+
+			return json({ ok: true });
+		}
+
+		if (url.pathname === '/api/defaults') return json({ principles: setup.principles });
+
+		if (url.pathname === '/api/memory')
+			return json(memoryBody(setup.memory[url.searchParams.get('conv') ?? ''] ?? setup.me));
+
+		if (url.pathname === '/api/pins' && method === 'GET')
+			return json(pinView(setup.pins[url.searchParams.get('conv') ?? ''] ?? []));
+
+		if (url.pathname === '/tools' && method === 'GET') {
+			return json(
+				setup.serverTools.map((t) => ({
+					definition: {
+						function: { description: t.description, name: t.name, parameters: t.parameters },
+						type: 'function'
+					},
+					display_name: t.name,
+					permissions: { write: false },
+					tool: t.name,
+					type: 'server',
+					uses_cwd: false
+				}))
+			);
+		}
+
+		if (url.pathname === '/api/notebook' && method === 'GET')
+			return json(setup.notebook[url.searchParams.get('what') ?? ''] ?? {});
+
+		if (url.pathname === '/tools' && method === 'POST') {
+			const call: { tool: string } = JSON.parse(body);
+
+			return json({ plain_text_response: setup.serverToolResults[call.tool] ?? '' });
+		}
+
+		// the answers of a chat with nothing special: no whiteboard, no rows to read back, the log and the wait report accepted, no folder of its own
+		if (/^\/api\/chats\/[^/]+\/board$/.test(url.pathname)) return json({ exists: false });
+
+		if (url.pathname === '/api/log' || url.pathname === '/api/model/waits')
+			return json({ ok: true });
+
+		if (url.pathname === '/api/conversations/get') return json([]);
+
+		if (url.pathname === '/api/chatfolder')
+			return json({ error: 'no folder of its own in the fake store' }, 404);
+
+		// the summary model, for the mid-run compaction a long run starts: one fixed summary
+		if (url.pathname === '/api/summarizer')
+			return json({
+				allowExternal: false,
+				model: 'summary-fixture',
+				provider: 'local',
+				providers: []
+			});
+
+		if (url.pathname === '/api/summarize')
+			return json({ model: 'summary-fixture', summary: setup.summary });
+
+		store.unanswered.push(`${method} ${url.pathname}`);
+
+		return json({ error: 'not answered by the fake store' }, 404);
+	};
+
+	return {
+		restore: () => {
+			globalThis.fetch = original;
+		},
+		store
+	};
+}

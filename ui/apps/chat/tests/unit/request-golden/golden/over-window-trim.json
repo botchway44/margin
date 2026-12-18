@@ -1,0 +1,303 @@
+{
+  "normalized": [
+    {
+      "content": "Default principles (fixture): explain from first principles, check understanding with one question, say when you are not sure.\n\nInteractive drawings.\nOnly when the person asks to see, try or explore something, or a control would teach it much better than words, answer with ONE small page in a fenced block: ```explain-html. Otherwise answer in words. Say one sentence in words before the block.\nThe page runs in a locked box: no internet (no links, fonts, scripts, images or fetch; use only what you write), no forms, no popups. It is checked before it is shown; if it fails you get the error text and may write it again.\nKeep it small: under 120 lines, plain HTML, inline <style> and <script> (no onclick= or other on... attributes in the markup: they are dropped, use addEventListener in the script), at least 3 visible things, nothing that runs forever.\nReady-made helpers (already loaded, use them instead of writing your own):\n- slider(label, min, max, step, onChange, initial): adds a slider, calls onChange(number) at once and on every move.\n- chart(id, series): draws lines into an <svg id=\"...\"> (made if missing). series = [{label, points: [[x, y], ...]}]. Call it again to redraw.\n- stepper(steps): Back/Next player. steps = [{title, text, draw(index)}].\nPut sliders in <div id=\"controls\"></div> and steppers in <div id=\"stepper\"></div> if you want them in a place.\nExample:\n```explain-html\n<p>Distance after <b id=\"t\">1</b> s.</p><svg id=\"plot\"></svg>\n<script>\nslider(\"Seconds\", 1, 10, 1, function (t) {\n  document.getElementById(\"t\").textContent = t;\n  chart(\"plot\", [{label: \"distance\", points: [0,1,2,3,4,5].map(function (s) { return [s, 0.5 * 9.8 * s * s * (t / 10)]; })}]);\n});\n</script>\n```\n\nME/rules.md: the person likes worked examples first.\nME/progress.md: finished fractions last week.\n\nConnectors a scheduled job may use (the `access` argument of schedule_create and schedule_update):\nThe list of what a job may use could not be loaded: leave access out to give it the usual (the public web and the sandbox machine).",
+      "role": "system"
+    },
+    {
+      "content": "Read the four ledgers and tell me which one is wrong.",
+      "role": "user"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"path\":\"/work/ledger-1.txt\"}",
+            "name": "read_file"
+          },
+          "id": "call_1",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "[This tool result was removed to fit the context window (it had 14035 characters). Call the tool again if you still need it.]",
+      "role": "tool",
+      "tool_call_id": "call_1"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"path\":\"/work/ledger-2.txt\"}",
+            "name": "read_file"
+          },
+          "id": "call_2",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "[This tool result was removed to fit the context window (it had 14035 characters). Call the tool again if you still need it.]",
+      "role": "tool",
+      "tool_call_id": "call_2"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"path\":\"/work/ledger-3.txt\"}",
+            "name": "read_file"
+          },
+          "id": "call_3",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "Part 1 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 2 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 3 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 4 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 5 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 6 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 7 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 8 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 9 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 10 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 11 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 12 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 13 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 14 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 15 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 16 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 17 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 18 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 19 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 20 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 21 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 22 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 23 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 24 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 25 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 26 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 27 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 28 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 29 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 30 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 31 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 32 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 33 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 34 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 35 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 36 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 37 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 38 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 39 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 40 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 41 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 42 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 43 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 44 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 45 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 46 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 47 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 48 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 49 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 50 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 51 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 52 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 53 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 54 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 55 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 56 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 57 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 58 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 59 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 60 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 61 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 62 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 63 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 64 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 65 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 66 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 67 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 68 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 69 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 70 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 71 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 72 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 73 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 74 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 75 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 76 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 77 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 78 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 79 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 80 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 81 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 82 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 83 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 84 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 85 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 86 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 87 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 88 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 89 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 90 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 91 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 92 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 93 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 94 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 95 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 96 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 97 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 98 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 99 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 100 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 101 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 102 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 103 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 104 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 105 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 106 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 107 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 108 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 109 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 110 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 111 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 112 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 113 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 114 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 115 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 116 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 117 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 118 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 119 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 120 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 121 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 122 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 123 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 124 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 125 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 126 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 127 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 128 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 129 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 130 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 131 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 132 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 133 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 134 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 135 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 136 of the ledger 3 record: the figures were checked twice and the page numbers were written down.",
+      "role": "tool",
+      "tool_call_id": "call_3"
+    },
+    {
+      "content": "",
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "function": {
+            "arguments": "{\"path\":\"/work/ledger-4.txt\"}",
+            "name": "read_file"
+          },
+          "id": "call_4",
+          "type": "function"
+        }
+      ]
+    },
+    {
+      "content": "ledger 4: all lines add up.",
+      "role": "tool",
+      "tool_call_id": "call_4"
+    },
+    {
+      "content": "So which one is it?",
+      "role": "user"
+    }
+  ],
+  "requestFor": {
+    "messages": [
+      {
+        "content": "Default principles (fixture): explain from first principles, check understanding with one question, say when you are not sure.\n\nInteractive drawings.\nOnly when the person asks to see, try or explore something, or a control would teach it much better than words, answer with ONE small page in a fenced block: ```explain-html. Otherwise answer in words. Say one sentence in words before the block.\nThe page runs in a locked box: no internet (no links, fonts, scripts, images or fetch; use only what you write), no forms, no popups. It is checked before it is shown; if it fails you get the error text and may write it again.\nKeep it small: under 120 lines, plain HTML, inline <style> and <script> (no onclick= or other on... attributes in the markup: they are dropped, use addEventListener in the script), at least 3 visible things, nothing that runs forever.\nReady-made helpers (already loaded, use them instead of writing your own):\n- slider(label, min, max, step, onChange, initial): adds a slider, calls onChange(number) at once and on every move.\n- chart(id, series): draws lines into an <svg id=\"...\"> (made if missing). series = [{label, points: [[x, y], ...]}]. Call it again to redraw.\n- stepper(steps): Back/Next player. steps = [{title, text, draw(index)}].\nPut sliders in <div id=\"controls\"></div> and steppers in <div id=\"stepper\"></div> if you want them in a place.\nExample:\n```explain-html\n<p>Distance after <b id=\"t\">1</b> s.</p><svg id=\"plot\"></svg>\n<script>\nslider(\"Seconds\", 1, 10, 1, function (t) {\n  document.getElementById(\"t\").textContent = t;\n  chart(\"plot\", [{label: \"distance\", points: [0,1,2,3,4,5].map(function (s) { return [s, 0.5 * 9.8 * s * s * (t / 10)]; })}]);\n});\n</script>\n```\n\nME/rules.md: the person likes worked examples first.\nME/progress.md: finished fractions last week.\n\nConnectors a scheduled job may use (the `access` argument of schedule_create and schedule_update):\nThe list of what a job may use could not be loaded: leave access out to give it the usual (the public web and the sandbox machine).",
+        "role": "system"
+      },
+      {
+        "content": "Read the four ledgers and tell me which one is wrong.",
+        "role": "user"
+      },
+      {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "function": {
+              "arguments": "{\"path\":\"/work/ledger-1.txt\"}",
+              "name": "read_file"
+            },
+            "id": "call_1",
+            "type": "function"
+          }
+        ]
+      },
+      {
+        "content": "[This tool result was removed to fit the context window (it had 14035 characters). Call the tool again if you still need it.]",
+        "role": "tool",
+        "tool_call_id": "call_1"
+      },
+      {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "function": {
+              "arguments": "{\"path\":\"/work/ledger-2.txt\"}",
+              "name": "read_file"
+            },
+            "id": "call_2",
+            "type": "function"
+          }
+        ]
+      },
+      {
+        "content": "[This tool result was removed to fit the context window (it had 14035 characters). Call the tool again if you still need it.]",
+        "role": "tool",
+        "tool_call_id": "call_2"
+      },
+      {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "function": {
+              "arguments": "{\"path\":\"/work/ledger-3.txt\"}",
+              "name": "read_file"
+            },
+            "id": "call_3",
+            "type": "function"
+          }
+        ]
+      },
+      {
+        "content": "Part 1 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 2 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 3 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 4 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 5 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 6 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 7 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 8 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 9 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 10 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 11 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 12 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 13 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 14 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 15 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 16 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 17 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 18 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 19 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 20 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 21 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 22 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 23 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 24 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 25 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 26 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 27 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 28 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 29 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 30 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 31 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 32 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 33 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 34 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 35 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 36 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 37 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 38 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 39 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 40 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 41 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 42 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 43 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 44 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 45 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 46 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 47 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 48 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 49 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 50 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 51 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 52 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 53 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 54 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 55 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 56 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 57 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 58 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 59 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 60 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 61 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 62 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 63 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 64 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 65 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 66 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 67 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 68 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 69 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 70 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 71 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 72 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 73 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 74 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 75 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 76 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 77 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 78 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 79 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 80 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 81 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 82 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 83 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 84 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 85 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 86 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 87 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 88 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 89 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 90 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 91 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 92 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 93 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 94 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 95 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 96 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 97 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 98 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 99 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 100 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 101 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 102 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 103 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 104 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 105 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 106 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 107 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 108 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 109 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 110 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 111 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 112 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 113 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 114 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 115 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 116 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 117 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 118 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 119 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 120 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 121 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 122 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 123 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 124 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 125 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 126 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 127 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 128 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 129 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 130 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 131 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 132 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 133 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 134 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 135 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 136 of the ledger 3 record: the figures were checked twice and the page numbers were written down.",
+        "role": "tool",
+        "tool_call_id": "call_3"
+      },
+      {
+        "content": "",
+        "role": "assistant",
+        "tool_calls": [
+          {
+            "function": {
+              "arguments": "{\"path\":\"/work/ledger-4.txt\"}",
+              "name": "read_file"
+            },
+            "id": "call_4",
+            "type": "function"
+          }
+        ]
+      },
+      {
+        "content": "ledger 4: all lines add up.",
+        "role": "tool",
+        "tool_call_id": "call_4"
+      },
+      {
+        "content": "So which one is it?",
+        "role": "user"
+      }
+    ],
+    "tools": []
+  },
+  "requests": [
+    {
+      "body": {
+        "messages": [
+          {
+            "content": "Default principles (fixture): explain from first principles, check understanding with one question, say when you are not sure.\n\nInteractive drawings.\nOnly when the person asks to see, try or explore something, or a control would teach it much better than words, answer with ONE small page in a fenced block: ```explain-html. Otherwise answer in words. Say one sentence in words before the block.\nThe page runs in a locked box: no internet (no links, fonts, scripts, images or fetch; use only what you write), no forms, no popups. It is checked before it is shown; if it fails you get the error text and may write it again.\nKeep it small: under 120 lines, plain HTML, inline <style> and <script> (no onclick= or other on... attributes in the markup: they are dropped, use addEventListener in the script), at least 3 visible things, nothing that runs forever.\nReady-made helpers (already loaded, use them instead of writing your own):\n- slider(label, min, max, step, onChange, initial): adds a slider, calls onChange(number) at once and on every move.\n- chart(id, series): draws lines into an <svg id=\"...\"> (made if missing). series = [{label, points: [[x, y], ...]}]. Call it again to redraw.\n- stepper(steps): Back/Next player. steps = [{title, text, draw(index)}].\nPut sliders in <div id=\"controls\"></div> and steppers in <div id=\"stepper\"></div> if you want them in a place.\nExample:\n```explain-html\n<p>Distance after <b id=\"t\">1</b> s.</p><svg id=\"plot\"></svg>\n<script>\nslider(\"Seconds\", 1, 10, 1, function (t) {\n  document.getElementById(\"t\").textContent = t;\n  chart(\"plot\", [{label: \"distance\", points: [0,1,2,3,4,5].map(function (s) { return [s, 0.5 * 9.8 * s * s * (t / 10)]; })}]);\n});\n</script>\n```\n\nME/rules.md: the person likes worked examples first.\nME/progress.md: finished fractions last week.\n\nConnectors a scheduled job may use (the `access` argument of schedule_create and schedule_update):\nThe list of what a job may use could not be loaded: leave access out to give it the usual (the public web and the sandbox machine).",
+            "role": "system"
+          },
+          {
+            "content": "Read the four ledgers and tell me which one is wrong.",
+            "role": "user"
+          },
+          {
+            "content": "",
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{\"path\":\"/work/ledger-1.txt\"}",
+                  "name": "read_file"
+                },
+                "id": "call_1",
+                "type": "function"
+              }
+            ]
+          },
+          {
+            "content": "[This tool result was removed to fit the context window (it had 14035 characters). Call the tool again if you still need it.]",
+            "role": "tool",
+            "tool_call_id": "call_1"
+          },
+          {
+            "content": "",
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{\"path\":\"/work/ledger-2.txt\"}",
+                  "name": "read_file"
+                },
+                "id": "call_2",
+                "type": "function"
+              }
+            ]
+          },
+          {
+            "content": "[This tool result was removed to fit the context window (it had 14035 characters). Call the tool again if you still need it.]",
+            "role": "tool",
+            "tool_call_id": "call_2"
+          },
+          {
+            "content": "",
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{\"path\":\"/work/ledger-3.txt\"}",
+                  "name": "read_file"
+                },
+                "id": "call_3",
+                "type": "function"
+              }
+            ]
+          },
+          {
+            "content": "Part 1 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 2 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 3 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 4 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 5 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 6 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 7 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 8 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 9 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 10 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 11 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 12 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 13 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 14 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 15 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 16 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 17 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 18 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 19 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 20 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 21 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 22 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 23 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 24 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 25 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 26 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 27 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 28 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 29 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 30 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 31 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 32 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 33 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 34 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 35 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 36 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 37 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 38 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 39 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 40 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 41 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 42 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 43 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 44 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 45 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 46 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 47 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 48 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 49 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 50 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 51 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 52 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 53 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 54 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 55 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 56 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 57 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 58 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 59 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 60 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 61 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 62 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 63 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 64 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 65 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 66 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 67 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 68 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 69 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 70 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 71 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 72 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 73 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 74 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 75 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 76 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 77 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 78 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 79 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 80 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 81 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 82 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 83 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 84 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 85 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 86 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 87 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 88 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 89 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 90 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 91 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 92 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 93 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 94 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 95 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 96 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 97 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 98 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 99 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 100 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 101 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 102 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 103 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 104 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 105 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 106 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 107 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 108 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 109 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 110 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 111 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 112 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 113 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 114 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 115 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 116 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 117 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 118 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 119 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 120 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 121 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 122 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 123 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 124 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 125 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 126 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 127 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 128 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 129 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 130 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 131 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 132 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 133 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 134 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 135 of the ledger 3 record: the figures were checked twice and the page numbers were written down. Part 136 of the ledger 3 record: the figures were checked twice and the page numbers were written down.",
+            "role": "tool",
+            "tool_call_id": "call_3"
+          },
+          {
+            "content": "",
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{\"path\":\"/work/ledger-4.txt\"}",
+                  "name": "read_file"
+                },
+                "id": "call_4",
+                "type": "function"
+              }
+            ]
+          },
+          {
+            "content": "ledger 4: all lines add up.",
+            "role": "tool",
+            "tool_call_id": "call_4"
+          },
+          {
+            "content": "So which one is it?",
+            "role": "user"
+          }
+        ],
+        "return_progress": true,
+        "sse_ping_interval": 1,
+        "stream": true,
+        "reasoning_format": "auto",
+        "reasoning_control": true,
+        "top_k": 40,
+        "backend_sampling": false,
+        "timings_per_token": true
+      },
+      "headers": {
+        "content-type": "application/json",
+        "x-conversation-id": "c-window"
+      }
+    }
+  ],
+  "scenario": "over-window-trim",
+  "sources": [
+    "ui/apps/chat/src/lib/services/chat.service.ts (normalizeMessagesForApi, withLearningNotes, sendMessage)",
+    "ui/apps/chat/src/lib/stores/agentic/index.svelte.ts (requestFor, runAgenticFlow)",
+    "ui/apps/chat/src/lib/utils/prompt-parts.ts",
+    "ui/apps/chat/src/lib/utils/pins-block.ts",
+    "ui/apps/chat/src/lib/utils/compaction.ts",
+    "ui/apps/chat/src/lib/utils/context-fit.ts"
+  ],
+  "title": "Over the window: three 14,000-character tool results in a 6,000-token window, so the request is trimmed (old results stubbed, the newest kept); no tools"
+}
