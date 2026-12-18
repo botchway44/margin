@@ -7,7 +7,7 @@
  * can be tested with a fake store (C-444 S2).
  */
 import type { FolderStatus, GuardAnswer } from '#lib/services/folder-guard.ts';
-import { unansweredReason } from '#lib/services/folder-guard.ts';
+import { unansweredReason } from '@margin/agent-core';
 import type { OutsideRequest } from '#lib/types/index.ts';
 
 /** What the store says about one call that touches files. */

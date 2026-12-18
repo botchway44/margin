@@ -1,6 +1,6 @@
 // The v1 tool set and the gate every call passes through, in the order of the app's executeTool (stores/agentic/index.svelte.ts):
 // private-path block, loop guard, folder guard, memory budget, then the call itself, then the loop guard and budget are told what came back.
-import { buildGetDatetimeToolDefinition, buildNotebookToolDefinitions, buildOutputToolDefinitions, blockedLivePaths, blockedPrivatePathsResolved, buildSearchChatsToolDefinition, BuiltInTool, datetimeToolContent, isInside, listServerTools, LoopGuard, MemoryBudget, NOTEBOOK_TOOLS, REPEAT_BLOCKED_MESSAGE, runOutputRead, runServerTool, type NotebookToolName, type ToolOutput } from "@margin/agent-core";
+import { buildGetDatetimeToolDefinition, buildNotebookToolDefinitions, buildOutputToolDefinitions, blockedLivePaths, blockedPrivatePathsResolved, buildSearchChatsToolDefinition, BuiltInTool, datetimeToolContent, isInside, listServerTools, LoopGuard, MemoryBudget, NOTEBOOK_TOOLS, REPEAT_BLOCKED_MESSAGE, runOutputRead, runServerTool, type NotebookToolName, type ToolOutput, unansweredReason } from "@margin/agent-core";
 import type { Tool, ToolCall, ToolDefinition, ToolResult } from "@ggml-org/llama-harness";
 import { isRecord, tryParseJson, type JsonObject } from "../json.js";
 import type { MemoryNotes, StoreClient } from "../store-client.js";
@@ -86,7 +86,7 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
   const llama = llamaPorts(env.modelUrl, env.fetchImpl);
   const storePorts = env.store.storePorts();
 
-  const dispatch = async (name: string, args: JsonObject, call: ToolCall, signal?: AbortSignal): Promise<ToolOutput> => {
+  const dispatch = async (name: string, args: JsonObject, call: ToolCall, cwd: string | null, signal?: AbortSignal): Promise<ToolOutput> => {
     if (isNotebookTool(name)) return runNotebookTool(env.store, name, args, env.conversationId, signal);
 
     if (name === "output_read") return runOutputRead(storePorts, args, env.conversationId, signal);
@@ -95,7 +95,7 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
 
     if (name === BuiltInTool.BROWSER_GET_DATETIME) return { content: datetimeToolContent(env.clock(), Intl.DateTimeFormat().resolvedOptions().timeZone), isError: false };
 
-    return runServerTool(llama, { conversationId: env.conversationId, cwd: env.folder, params: args, signal, tool: name });
+    return runServerTool(llama, { conversationId: env.conversationId, cwd, params: args, signal, tool: name });
   };
 
   const execute = async (call: ToolCall, signal?: AbortSignal): Promise<ToolResult> => {
@@ -140,31 +140,38 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
       if (!env.folder || target === null || ![env.folder, ...env.extraRoots].some((root) => isInside(target, real(root)))) return blocked(refusalText(`${name} outside the chat's work folder`, "approvals"));
     }
 
-    // the store looks where the call really leads (links, .., ~, case) and whether the folder is still there
-    if (isFile && env.folder) {
+    // the store looks where the call really leads (links, .., ~, case) and whether the folder is still there. It is asked for every file call, with a folder or
+    // without one (it then judges from the chat's own work folder), and FAILS CLOSED: no verdict, no run, for reads and searches as well as writes.
+    let cwd = env.folder;
+
+    if (isFile) {
       const answer = await env.store.folderGuard(env.conversationId, name, args, env.folder, call.id);
 
-      if (answer?.verdict === "blocked") {
-        return blocked(answer.reason ? `Not written: ${answer.reason}` : `Blocked: ${answer.blocked.join(", ")} is private to the chat app (it holds other chats).`);
+      if (answer === null) return blocked(`${writes ? "Not written" : "Not run"}: ${unansweredReason(name)}`);
+
+      if (answer.verdict === "blocked") {
+        return blocked(answer.reason ? `${writes ? "Not written" : "Not run"}: ${answer.reason}` : `Blocked: ${answer.blocked.join(", ")} is private to the chat app (it holds other chats).`);
       }
+
+      // the tool runs from the folder the store judged from, so a relative path means what the store judged
+      cwd = answer.folder || env.folder;
+
+      if (!cwd) return blocked(`${writes ? "Not written" : "Not run"}: ${unansweredReason(name)}`);
 
       // "ask": the app would put a card in front of the person; a headless run has nobody to ask
       // "ask" for a path inside the current folder is no question: it is opened, like the app's opened folder
       // judged on where the path REALLY leads: a link that only looks inside the current folder does not override the store's answer
-      const asked = typeof args.path === "string" ? realWalk(args.path, env.folder, env.home) : null;
+      const asked = typeof args.path === "string" ? realWalk(args.path, cwd, env.home) : null;
       const inExtra = asked !== null && env.extraRoots.some((root) => isInside(asked, real(root)));
 
-      if (answer?.verdict === "ask" && !inExtra) return blocked(refusalText(`${name} outside the chat's folder`, "approvals"));
-
-      // the store keeps the earlier version of a work file just before a write and cannot do that unasked: with no answer nothing is written (folder-guard.ts unansweredWriteReason)
-      if (answer === null && writes) return blocked("Not written: Margin's store could not be reached, so it could not keep the earlier version of the file. Nothing was written. Try again in a moment.");
+      if (answer.verdict === "ask" && !inExtra) return blocked(refusalText(`${name} outside the chat's folder`, "approvals"));
     }
 
     const overBudget = budget.charge(name, argsJson);
 
     if (overBudget) return blocked(overBudget);
 
-    const output = await dispatch(name, args, call, signal);
+    const output = await dispatch(name, args, call, cwd, signal);
 
     loopGuard.record(name, argsJson, output.content);
 

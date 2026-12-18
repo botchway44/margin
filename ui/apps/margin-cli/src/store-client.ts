@@ -53,6 +53,8 @@ export interface ObserveOutcome {
 export interface GuardVerdict {
   verdict: "allow" | "ask" | "blocked";
   blocked: string[];
+  /** the folder the store judged from (the one sent, else the chat's own work folder); "" from a store that does not say */
+  folder: string;
   reason: string;
 }
 
@@ -249,16 +251,16 @@ export class StoreClient extends StoreHttp {
 
   // ---- the folder guard
 
-  /** `POST /api/folderguard/check` (services/folder-guard.ts checkToolCall). Null when the store cannot be asked. */
-  async folderGuard(convId: string, tool: string, args: JsonObject, folder: string, toolCallId: string): Promise<GuardVerdict | null> {
+  /** `POST /api/folderguard/check` (services/folder-guard.ts checkToolCall). Null when the store cannot be asked. With no folder the store judges from the chat's own work folder and says which. */
+  async folderGuard(convId: string, tool: string, args: JsonObject, folder: string | null, toolCallId: string): Promise<GuardVerdict | null> {
     try {
-      const body = await this.call("/api/folderguard/check", { body: { args, convId, folder, tool, toolCallId } });
+      const body = await this.call("/api/folderguard/check", { body: { args, convId, ...(folder ? { folder } : {}), tool, toolCallId } });
       const row = isRecord(body) ? body : {};
       const verdict = row.verdict;
 
       if (verdict !== "allow" && verdict !== "ask" && verdict !== "blocked") return null;
 
-      return { blocked: asStrings(row.blocked), reason: asString(row.reason) ?? "", verdict };
+      return { blocked: asStrings(row.blocked), folder: asString(row.folder) ?? "", reason: asString(row.reason) ?? "", verdict };
     } catch (error) {
       if (error instanceof StoreError) return null;
 
