@@ -113,7 +113,7 @@ async function ingest(flags: Flags, deps: CliDeps, sink: EventSink): Promise<num
 
   const result = await runIngest({
     builder,
-    chatName: flags.string("name") ?? conv,
+    chatName: flags.string("name"),
     compaction,
     context: { conversationId: conv, settings: await loadSettings(store, flags.string("settings")), windowTokens: compaction.window },
     conversationId: conv,

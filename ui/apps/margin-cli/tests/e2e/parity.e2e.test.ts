@@ -70,7 +70,7 @@ async function ask(conv: string, question: string, steps: Step[]): Promise<Sent>
 }
 
 /** Normalises what the CLI sent like the golden was, and compares it with what the golden says the app sent for the same chat, byte for byte. */
-async function expectParity(golden: Golden, sent: Sent, options: { workDirNote: boolean; duplicatedNotes?: boolean; summaries?: string[] }): Promise<void> {
+async function expectParity(golden: Golden, sent: Sent, options: { duplicatedNotes?: boolean; summaries?: string[] }): Promise<void> {
   const { normaliser, leftovers } = await normalise;
   const { firstDifference } = await kit;
   const normaliserFor = normaliser({ data: stack.dataDir, stack: dirname(stack.dataDir), store: stack.url, tmp: [], ui: chat.url });
@@ -136,7 +136,7 @@ describe("margin-cli sends the model what the app sends", () => {
   it("new chat: the default principles, the notes, the classic body fields", async () => {
     const sent = await ask(randomUUID(), "Explain how a heat pump works.", [{ text: "A heat pump moves heat instead of making it." }]);
 
-    await expectParity(readGolden("new-chat"), sent, { workDirNote: true });
+    await expectParity(readGolden("new-chat"), sent, {});
   });
 
   it("tool round: notebook_search, search_chats and read_file in one model turn, then the second request with the three results", async () => {
@@ -157,7 +157,7 @@ describe("margin-cli sends the model what the app sends", () => {
       { text: "The invoice total was 1,240 cedis, and notes.txt lists paper, ink and stamps." },
     ]);
 
-    await expectParity(readGolden("tool-round"), sent, { workDirNote: false });
+    await expectParity(readGolden("tool-round"), sent, {});
   });
 
   it("pins: the held block in the system message, then a pin removed and one added, told on the next message", async () => {
@@ -177,7 +177,7 @@ describe("margin-cli sends the model what the app sends", () => {
 
     const second = await ask(conv, "And where is it?", [{ text: "The venue is the rooftop; the budget is unchanged." }]);
 
-    await expectParity(readGolden("pins-chat"), { bodies: [...first.bodies, ...second.bodies], headers: [...first.headers, ...second.headers] }, { duplicatedNotes: true, workDirNote: false });
+    await expectParity(readGolden("pins-chat"), { bodies: [...first.bodies, ...second.bodies], headers: [...first.headers, ...second.headers] }, { duplicatedNotes: true });
   });
 
   it("after a compaction: the real auto-compaction (scripted summary writer), then the request with the framed summary, its ledger and manifest", async () => {
@@ -199,7 +199,7 @@ describe("margin-cli sends the model what the app sends", () => {
     expect(nodes).toHaveLength(1);
     expect(nodes[0]?.content).toBe(SUMMARY);
 
-    await expectParity(readGolden("auto-compaction"), sent, { summaries: summaryBodies, workDirNote: false });
+    await expectParity(readGolden("auto-compaction"), sent, { summaries: summaryBodies });
   });
 
   it("me/: what the store holds about the person goes into the system message where the app puts it (after the drawings text), and the setting that turns it off does", async () => {

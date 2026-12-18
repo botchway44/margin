@@ -76,6 +76,24 @@ export class StoreClient extends StoreHttp {
     return Array.isArray(rows) ? rows.flatMap((row) => toCoreConversation(row) ?? []) : [];
   }
 
+  /** `POST /api/chatfolder {convId}`: the folder of the chat's own to work in (<chat folder>/work), made if missing (services/chat-folder.ts). */
+  async chatFolder(convId: string): Promise<string> {
+    const body = await this.call("/api/chatfolder", { body: { convId } });
+    const path = isRecord(body) ? asString(body.path) : undefined;
+
+    if (!path) throw new StoreError(200, "the store did not say where the chat's folder is");
+
+    return path;
+  }
+
+  /** The folder the chat works in: its own `cwd`, else the chat's folder (stores/agentic cwdFor). */
+  async workingFolder(convId: string): Promise<string> {
+    const [row] = await this.getRows("conversations", [convId]);
+    const own = row ? asString(row.cwd) : undefined;
+
+    return own || (await this.chatFolder(convId));
+  }
+
   /** The chats of the asking chat's workspace, itself included (services/search-chats.service.ts loadWorkspaceChats): a chat with no workspace shares the pool of chats that have none. */
   async workspaceChats(askingId: string, read = false): Promise<CoreConversation[]> {
     const rows = await this.call("/api/conversations", { read });

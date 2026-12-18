@@ -3,6 +3,7 @@
 import { filterByLeafNodeId, MessageRole, MessageType, type CoreConversation, type CoreMessage } from "@margin/agent-core";
 import { randomUUID } from "node:crypto";
 import { asArray, isRecord, type JsonObject } from "./json.js";
+import { formatCwdMessage } from "./cwd-note.js";
 import type { StoreClient } from "./store-client.js";
 import { messageDoc, toCoreMessage } from "./store-docs.js";
 
@@ -17,6 +18,8 @@ export interface NewMessage {
   toolCalls?: string;
   /** the call a tool message answers */
   toolCallId?: string;
+  /** a message the app writes itself (the working-directory note) */
+  synthetic?: boolean;
   /** the pin note a user message carries (pins.ts takeDelta) */
   pinDelta?: string;
   pinSeen?: string;
@@ -29,11 +32,32 @@ export class ChatWriter {
   ) {}
 
   /** A new chat: the conversation row and its root message. Returns the root's id. */
-  async create(name: string, timestamp: number, workspaceId?: string): Promise<string> {
+  async create(name: string, timestamp: number, workspaceId?: string, cwd?: string): Promise<string> {
     const rootId = randomUUID();
 
     await this.store.putRows("messages", [messageDoc({ content: "", convId: this.convId, id: rootId, parent: null, role: MessageRole.SYSTEM, timestamp, type: MessageType.ROOT })]);
-    await this.store.putRows("conversations", [{ currNode: rootId, id: this.convId, lastModified: timestamp, name, ...(workspaceId ? { workspaceId } : {}) }]);
+    const [stored] = await this.store.getRows("conversations", [this.convId]);
+
+    await this.store.putRows("conversations", [{ ...stored, ...(cwd ? { cwd } : {}), currNode: rootId, id: this.convId, lastModified: timestamp, name, ...(workspaceId ? { workspaceId } : {}) }]);
+
+    return rootId;
+  }
+
+  /**
+   * A new chat as the app makes one on its first send (stores/conversations createConversation, stores/chat sendMessage): the conversation with a folder
+   * of its own to work in (`cwd`: the one asked for, else the store's `<chat folder>/work`), the root message, the person's own system message when the settings
+   * have one, and the working-directory note that tells the model where it works.
+   */
+  async start(options: { name: string; timestamp: number; workspaceId?: string; cwd?: string; systemPrompt?: string; home: string | null }): Promise<string> {
+    // the conversation is written first: the store gives it its workspace then, and the chat's folder is made inside that workspace
+    await this.store.putRows("conversations", [{ currNode: "", id: this.convId, lastModified: options.timestamp, name: options.name, ...(options.workspaceId ? { workspaceId: options.workspaceId } : {}) }]);
+
+    const cwd = options.cwd ?? (await this.store.chatFolder(this.convId));
+    const rootId = await this.create(options.name, options.timestamp, options.workspaceId, cwd);
+
+    if (options.systemPrompt?.trim()) await this.append({ content: options.systemPrompt.trim(), role: MessageRole.SYSTEM, timestamp: options.timestamp, type: MessageType.SYSTEM });
+
+    await this.append({ content: formatCwdMessage(cwd, options.home), role: MessageRole.USER, synthetic: true, timestamp: options.timestamp, type: MessageType.TEXT });
 
     return rootId;
   }
@@ -66,6 +90,7 @@ export class ChatWriter {
       parent: conversation.currNode,
       role: message.role,
       timestamp: message.timestamp,
+      synthetic: message.synthetic,
       pinDelta: message.pinDelta,
       pinSeen: message.pinSeen,
       toolCallId: message.toolCallId,

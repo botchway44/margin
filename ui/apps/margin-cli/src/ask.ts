@@ -8,6 +8,7 @@ import type { AnswerEvent, EventSink } from "./events.js";
 import { afterReply, type HookTasks } from "./hooks.js";
 import { createCliInference } from "./inference.js";
 import { HeldPins } from "./pins.js";
+import { chatTitle } from "./title.js";
 import type { JsonObject } from "./json.js";
 import { readNotes } from "./notes.js";
 import { createRecorder } from "./recorder.js";
@@ -50,10 +51,17 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
   const now = deps.now ?? Date.now;
   const writer = new ChatWriter(store, deps.conversationId);
   const tasks: HookTasks = { pending: [] };
-  const chat = await writer.conversation();
-  const chatName = chat?.name ?? deps.conversationId;
+  const existing = await writer.conversation();
+  const chatName = existing?.name ?? chatTitle(deps.question, deps.settings);
 
-  if (!chat) await writer.create(chatName, now());
+  // a new chat is made as the app makes one: a folder of its own, the root, the working-directory note, a name from its first message
+  if (!existing) {
+    const system = deps.settings.systemMessage;
+
+    await writer.start({ cwd: deps.folder ?? undefined, home: deps.home, name: chatName, systemPrompt: typeof system === "string" ? system : undefined, timestamp: now() });
+  }
+
+  const folder = deps.folder ?? (await store.workingFolder(deps.conversationId));
 
   const window = deps.compaction?.window ?? null;
   const held = new HeldPins(store, now);
@@ -77,7 +85,7 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
   branch = [...branch, await writer.append({ content: deps.question, role: MessageRole.USER, timestamp: now(), type: MessageType.TEXT, ...note })];
 
   const definitions = await v1Definitions(deps.modelUrl, deps.fetchImpl);
-  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder: deps.folder, home: deps.home, modelUrl: deps.modelUrl, notes, store });
+  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, home: deps.home, modelUrl: deps.modelUrl, notes, store });
   const recorder = createRecorder(sink, deps.dumpDir);
   const inference = createCliInference({ builder: deps.builder, context, fetchImpl: deps.fetchImpl, modelUrl: deps.modelUrl, model: deps.modelName, recorder });
   const messages = deps.builder.normalize({ ...context, branch: sliceAtLastCompaction(branch) });

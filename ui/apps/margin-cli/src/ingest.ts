@@ -5,6 +5,7 @@
 // Of the request builder it needs only `normalize`, for the summary request (the app's summary request is its normalized messages).
 import { MessageRole, MessageType } from "@margin/agent-core";
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { ChatWriter } from "./chat-writer.js";
 import { compactBranch, shouldCompact, type CompactionSettings } from "./compaction.js";
 import type { EventSink } from "./events.js";
@@ -12,6 +13,7 @@ import { HeldPins } from "./pins.js";
 import { afterReply, type HookTasks } from "./hooks.js";
 import { asNumber, asString, isRecord, tryParseJson, type JsonObject } from "./json.js";
 import { readNotes } from "./notes.js";
+import { chatTitle } from "./title.js";
 import type { ChatContext, RequestBuilder } from "./request-builder.js";
 import type { StoreClient } from "./store-client.js";
 
@@ -70,7 +72,8 @@ export interface IngestDeps {
   store: StoreClient;
   builder: RequestBuilder;
   conversationId: string;
-  chatName: string;
+  /** the chat's name; none: made from the first message, as the app does */
+  chatName?: string;
   turns: IngestTurn[];
   compaction: CompactionSettings;
   context: Omit<ChatContext, "notes" | "pinned" | "pinsBuiltAt">;
@@ -88,7 +91,16 @@ export async function runIngest(deps: IngestDeps): Promise<IngestResult> {
   const tasks: HookTasks = { pending: [] };
   let compactions = 0;
 
-  if (!(await writer.conversation())) await writer.create(deps.chatName, deps.turns[0]?.user.timestamp ?? Date.now());
+  const existing = await writer.conversation();
+  const first = deps.turns[0]?.user;
+  const chatName = deps.chatName ?? existing?.name ?? chatTitle(first?.content ?? "", deps.context.settings);
+
+  // a new chat is made as the app makes one (see ask.ts)
+  if (!existing) {
+    const system = deps.context.settings.systemMessage;
+
+    await writer.start({ home: homedir(), name: chatName, systemPrompt: typeof system === "string" ? system : undefined, timestamp: first?.timestamp ?? Date.now() });
+  }
 
   const held = new HeldPins(store);
 
@@ -103,7 +115,7 @@ export async function runIngest(deps: IngestDeps): Promise<IngestResult> {
     if (verdict.fire) {
       const before = branch.length;
 
-      branch = await compactBranch({ ...deps, context: contextNow(), held, settings: deps.compaction, writer }, branch);
+      branch = await compactBranch({ ...deps, chatName, context: contextNow(), held, settings: deps.compaction, writer }, branch);
 
       if (branch.length !== before) compactions++;
 

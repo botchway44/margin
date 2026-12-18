@@ -5,10 +5,10 @@ import { isRecord, parseJson, tryParseJson, type JsonObject } from "./json.js";
 import type { StoreClient } from "./store-client.js";
 
 /**
- * The settings of the app's settings registry that reach a request, at their default (ui/apps/chat/src/lib/constants/settings.constants.ts: `backend_sampling`
- * is false). A saved setting wins over these.
+ * The settings of the app's settings registry that reach a request or a chat's name, at their default (ui/apps/chat/src/lib/constants/settings.constants.ts:
+ * `backend_sampling` is false, the title is the first non-empty line). A saved setting wins over these.
  */
-export const DEFAULT_SETTINGS: JsonObject = { backend_sampling: false };
+export const DEFAULT_SETTINGS: JsonObject = { backend_sampling: false, titleGenerationUseFirstLine: true };
 
 /** The saved settings of the store (`Margin.config`, the key the app's settings page writes), over the defaults, over by a `--settings` file. */
 export async function loadSettings(store: StoreClient, file: string | undefined): Promise<JsonObject> {

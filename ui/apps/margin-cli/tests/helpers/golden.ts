@@ -97,11 +97,6 @@ export function withoutJobsPart(messages: JsonValue[]): JsonValue[] {
   });
 }
 
-/** T3, the working-directory note: the app, creating a chat, makes its work folder and tells the model with a first user message. margin-cli creates no folder. */
-export function withoutWorkDirNote(messages: JsonValue[]): JsonValue[] {
-  return messages.filter((m) => !(isRecord(m) && m.role === "user" && typeof m.content === "string" && m.content.startsWith("Set working directory to ")));
-}
-
 /**
  * T4, the notes twice (a defect of the APP, found by this test; reported, not copied): when a chat holds pins, the app puts the notes into the system
  * message twice. Its request is built once from the stored messages (the chat's id is known, so the held pins block goes in) and then again from
@@ -120,11 +115,11 @@ export function withoutDuplicatedNotes(messages: JsonValue[]): JsonValue[] {
   });
 }
 
-export function expectedBody(body: JsonObject, tools: JsonValue[], options: { workDirNote: boolean; duplicatedNotes?: boolean }): JsonObject {
+export function expectedBody(body: JsonObject, tools: JsonValue[], options: { duplicatedNotes?: boolean }): JsonObject {
   const once = options.duplicatedNotes ? withoutDuplicatedNotes(Array.isArray(body.messages) ? body.messages : []) : Array.isArray(body.messages) ? body.messages : [];
   const messages = withoutJobsPart(once);
 
-  return { ...body, messages: options.workDirNote ? withoutWorkDirNote(messages) : messages, tools };
+  return { ...body, messages, tools };
 }
 
 export function expectedSummary(summary: JsonObject): JsonObject {

@@ -228,7 +228,11 @@ describe("ingest", () => {
     expect(compactions[0]).toMatchObject({ episode: 1, kind: "auto", threshold: 0.7, window: 7000 });
     // hand-worked: a message is "Turn i: " + 3,500 characters = 3,508 / 3.5 = 1,003 tokens. Before turn 2 the branch holds four of them (4,012) and the new
     // message adds 1,003 more: 5,015 is above 7,000 x 0.7 = 4,900, and before turn 1 it was 2,006 + 1,003 = 3,009, which is not.
-    expect(compactions[0]?.tokensBefore).toBe(4012);
+    // The new chat also holds the app's working-directory note (a message of its own, counted like any other).
+    const note = (await store.messagesOf(["ing-1"])).find((m) => m.isSynthetic === true);
+
+    expect(note?.content).toContain("Set working directory to [file://");
+    expect(compactions[0]?.tokensBefore).toBe(4012 + Math.ceil((note?.content.length ?? 0) / 3.5));
     // 3,000 tokens keep two steps (2 x 1,003); the frame (the summary, and the manifest of the stored notes) adds a few hundred
     expect(Number(compactions[0]?.tokensAfter)).toBeGreaterThan(2006);
     expect(Number(compactions[0]?.tokensAfter)).toBeLessThan(2500);
@@ -241,7 +245,7 @@ describe("ingest", () => {
     expect(nodes).toHaveLength(compactions.length);
     expect(nodes[0]?.content).toContain("FIRST SUMMARY");
     expect(nodes[0]?.kept).toBeGreaterThan(0);
-    expect(all.filter((m) => m.type === "text")).toHaveLength(12);
+    expect(all.filter((m) => m.type === "text")).toHaveLength(13); // 12 turns and the working-directory note
     expect(summary.chats.length).toBe(compactions.length);
     expect(String(JSON.stringify(summary.chats[0]))).toContain("Turn 0");
     expect(event(ran, "run_end")[0]).toMatchObject({ exit: "complete", turns: 6 });
