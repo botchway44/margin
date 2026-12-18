@@ -72,4 +72,18 @@ describe("the command line", () => {
       await tunnel.close();
     }
   });
+
+  it("--tools shell is still refused: exit 2, the refusal sentence, nothing sent", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    for (const value of ["shell", "v1,files-write,shell"]) {
+      const ran = await run(["ask", "--store", "http://127.0.0.1:41000", "--model", "http://127.0.0.1:41001", "--conv", "c", "--question", "q", "--tools", value]);
+
+      expect(ran.code, value).toBe(2);
+      expect(ran.stderr).toContain("Not available in margin-cli:");
+      expect(ran.stderr).toContain("shell");
+    }
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

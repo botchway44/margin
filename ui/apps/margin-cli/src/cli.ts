@@ -125,7 +125,7 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
     sink,
     store,
     workspace: flags.string("workspace"),
-    toolOptions: { searchChats: !flags.boolean("no-search-chats"), write: groups.write },
+    toolOptions: { searchChats: !flags.boolean("no-search-chats"), shell: false, write: groups.write },
     window,
   });
 
