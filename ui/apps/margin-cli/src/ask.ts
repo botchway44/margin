@@ -1,12 +1,12 @@
 // `margin-cli ask`: one user turn through the harness loop with the v1 tools, the way the app runs a send:
 // the auto-compaction check, the user message, the loop (model call, tool calls, repeat), the saved messages, the after-reply hooks.
-import { createHarness, type HarnessEvent, type Tool } from "@ggml-org/llama-harness";
+import { createHarness, DEFAULT_TOOL_TIMEOUT_MS, type HarnessEvent, type Tool } from "@ggml-org/llama-harness";
 import { MessageRole, MessageType, sliceAtLastCompaction } from "@margin/agent-core";
 import { resolve } from "node:path";
 import { ChatWriter } from "./chat-writer.js";
 import { compactBranch, shouldCompact, type CompactionSettings } from "./compaction.js";
-import type { AnswerEvent, CliEvent, EventSink, RunStartEvent } from "./events.js";
-import { isInsideFolder, LiveRefusal, refuseWorkingFolder } from "./guard.js";
+import { type AnswerEvent, type CliEvent, type EventSink, type RunStartEvent, SHELL_NOT_COVERED, SHELL_TIMEOUT_CAP } from "./events.js";
+import { isInsideFolder, LiveRefusal, real, refuseWorkingFolder } from "./guard.js";
 import { ignoredSettings } from "./run-options.js";
 import { createMidRun } from "./midrun.js";
 import { afterReply, type HookTasks } from "./hooks.js";
@@ -20,7 +20,12 @@ import type { ChatContext, RequestBuilder } from "./request-builder.js";
 import type { StoreClient } from "./store-client.js";
 import { createRunTools, type ToolOptions, v1Definitions } from "./tools/index.js";
 import { needFor, refusalText, unknownToolName } from "./tools/refusal.js";
+import { SHELL_TOOL } from "./tools/shell.js";
+import { cleanupShell, openShellFolder } from "./shell-run.js";
 import { ensureProject } from "./workspace.js";
+
+/** The shell gets 15 minutes before the loop stops waiting, as the app gives it (utils/tool-timeout.ts); the store's own timeout (280 s at most) ends a command long before. */
+const SHELL_TOOL_TIMEOUT_MS = 15 * 60_000;
 
 export interface AskDeps {
   store: StoreClient;
@@ -71,7 +76,29 @@ async function sharesStoreData(store: StoreClient, conv: string, folder: string)
   return dataDir !== null && (isInsideFolder(folder, dataDir) || isInsideFolder(dataDir, folder));
 }
 
+/**
+ * One ask. With the shell on, the store's opened folder is set for the run and ALWAYS cleared after it (and any command still running stopped), whether the
+ * run ended, threw or was aborted: the folder decides where a command may write, and nothing may keep it open for the next caller of this store.
+ */
 export async function runAsk(deps: AskDeps): Promise<AskResult> {
+  if (!deps.toolOptions.shell) return runAskInner(deps);
+
+  let result: AskResult;
+
+  try {
+    result = await runAskInner(deps);
+  } catch (error) {
+    await cleanupShell(deps.store, deps.conversationId).catch(() => undefined); // the run's own error is the one to report
+
+    throw error;
+  }
+
+  await cleanupShell(deps.store, deps.conversationId);
+
+  return result;
+}
+
+async function runAskInner(deps: AskDeps): Promise<AskResult> {
   const { store, sink } = deps;
   const now = deps.now ?? Date.now;
   const writer = new ChatWriter(store, deps.conversationId);
@@ -122,18 +149,29 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
 
   branch = [...branch, await writer.append({ content: deps.question, role: MessageRole.USER, timestamp: now(), type: MessageType.TEXT, ...note })];
 
+  // the shell: the store opens the folder commands start in and may write; it is set, and read back, before the model is asked anything
+  const shellFolder = deps.toolOptions.shell ? await openShellFolder(store, current) : null;
   const definitions = await v1Definitions(deps.modelUrl, deps.toolOptions, deps.fetchImpl);
 
   for (const ignored of ignoredSettings(deps.settings)) sink.emit(ignored);
 
+  const approval = deps.settings.toolApproval;
+
+  if (shellFolder !== null && (approval === "all" || approval === "ask")) {
+    sink.emit({ event: "setting_ignored", setting: "toolApproval", value: approval, why: "margin-cli runs the shell only inside the working folder and never asks" });
+  }
+
+  const startFolder = shellFolder === null ? null : (shellFolder.path ?? folder);
+
   sink.emit({
     ...deps.runStart,
+    ...(shellFolder === null ? {} : { notCovered: [...deps.runStart.notCovered, ...SHELL_NOT_COVERED], shell: { fence: "headless" as const, network: false as const, startFolder: startFolder ?? folder, timeoutCap: SHELL_TIMEOUT_CAP } }),
     folders: { chat: { path: folder, source: "chat-folder" }, current: { path: current, source: currentSource } },
-    tools: { groups: deps.toolOptions.write ? ["v1", "files-write"] : ["v1"], offered: definitions.map((d) => d.function.name), searchChats: deps.toolOptions.searchChats },
+    tools: { groups: [...(deps.toolOptions.write ? ["v1", "files-write"] : ["v1"]), ...(deps.toolOptions.shell ? ["shell"] : [])], offered: definitions.map((d) => d.function.name), searchChats: deps.toolOptions.searchChats },
     window: { source: deps.window.source, tokens: window },
   });
 
-  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, extraRoots: current ? [current] : [], home: deps.home, modelUrl: deps.modelUrl, notes, store });
+  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, extraRoots: current ? [current] : [], home: deps.home, modelUrl: deps.modelUrl, notes, shell: startFolder === null ? null : { conversationId: deps.conversationId, emit: (event) => sink.emit(event), home: deps.home, live: deps.live, startFolder, store }, store });
   const recorder = createRecorder(sink, deps.dumpDir);
   const midRun = createMidRun({ failures, notes: () => notes, signal: deps.signal, sink, settings: deps.settings, store, threshold: deps.compaction?.threshold ?? null, windowTokens: window });
   const inference = createCliInference({ builder: deps.builder, context, fetchImpl: deps.fetchImpl, midRun, modelUrl: deps.modelUrl, model: deps.modelName, recorder });
@@ -146,7 +184,7 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
   let predictedN = 0;
   const started = now();
 
-  for await (const event of createHarness(inference).run(messages, tools, deps.signal, { maxTurns: deps.maxTurns })) {
+  for await (const event of createHarness(inference).run(messages, tools, deps.signal, { maxTurns: deps.maxTurns, ...(deps.toolOptions.shell ? { toolTimeoutMs: (call) => (call.function.name === SHELL_TOOL ? SHELL_TOOL_TIMEOUT_MS : DEFAULT_TOOL_TIMEOUT_MS) } : {}) })) {
     if (event.type === "turn_start") turns = event.turn;
 
     if (event.type === "tool_call") toolCalls++;

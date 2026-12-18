@@ -13,6 +13,7 @@ import { createRealBuilder } from "./real-builder.js";
 import type { RequestBuilder } from "./request-builder.js";
 import { clockFor, ignoredSettings, loadSettings, readWindow } from "./run-options.js";
 import { readSeedFile, seedChats } from "./seed.js";
+import { refuseSharedRepository } from "./shell-folder.js";
 import { snapshotFolder } from "./snapshot.js";
 import { startStack } from "./stack.js";
 import { StoreClient, StoreError } from "./store-client.js";
@@ -79,6 +80,9 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
 
   if (flags.string("folder") && flags.boolean("no-cwd")) throw new UsageError("--folder names the second working folder and --no-cwd takes it away: give one");
 
+  // the shell must never start wherever margin-cli happened to be started: a folder is named, or none is used
+  if (groups.shell && !flags.string("folder") && !flags.boolean("no-cwd")) throw new UsageError("--tools shell needs --folder DIR (a git clone --no-hardlinks, or a temp folder) or --no-cwd: it never runs in the folder margin-cli was started in");
+
   const store = new StoreClient(flags.require("store"));
   const modelUrl = flags.require("model");
 
@@ -94,10 +98,20 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
   // once, and before anything is sent: the folder named with --folder (the default current folder is judged in ask.ts, where it is known)
   if (folderFlag) refuseWorkingFolder(resolve(folderFlag), "--folder", live, deps.home ?? homedir());
 
+  // the shell writes in the folder: a linked worktree, a folder inside a repository or a clone that shares objects by hard link is refused
+  if (groups.shell && folderFlag) refuseSharedRepository(resolve(folderFlag), "--folder");
+
   const asked = compactionFlags(flags);
 
   // only a store this tool started hands out its page token: a live store (or a tunnel to it) is never written to
   await store.identify();
+
+  // the shell runs only in a store started with --headless-shell (margin-cli stack always does): a store that does not say so, or cannot say, is refused
+  if (groups.shell) {
+    const mode = await store.shellMode();
+
+    if (mode === null || !mode.available || !mode.headless) throw new LiveRefusal(`the store at ${store.url} is not running its shell in headless mode (margin-cli stack starts it so; an app store or an older store does not): --tools shell was not offered`);
+  }
 
   const window = await readWindow(flags.number("window"), modelUrl, deps.fetchImpl);
 
@@ -125,7 +139,7 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
     sink,
     store,
     workspace: flags.string("workspace"),
-    toolOptions: { searchChats: !flags.boolean("no-search-chats"), shell: false, write: groups.write },
+    toolOptions: { searchChats: !flags.boolean("no-search-chats"), shell: groups.shell, write: groups.write },
     window,
   });
 

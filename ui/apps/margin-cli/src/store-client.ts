@@ -268,6 +268,52 @@ export class StoreClient extends StoreHttp {
     }
   }
 
+  // ---- the fenced shell (margin-cli --tools shell)
+
+  /** `GET /api/shell/mode`: is the fence usable on this Mac, and was the store started with --headless-shell? Null for any answer that is not exactly that: a store that cannot say is not trusted. */
+  async shellMode(): Promise<{ available: boolean; headless: boolean } | null> {
+    try {
+      const body = await this.call("/api/shell/mode", { headers: await this.uiHeaders() });
+
+      return isRecord(body) && typeof body.available === "boolean" && typeof body.headless === "boolean" ? { available: body.available, headless: body.headless } : null;
+    } catch (error) {
+      if (error instanceof StoreError) return null;
+
+      throw error;
+    }
+  }
+
+  /** `POST /api/workspace {path}`: the folder the shell starts in and may write (null clears it). Returns the real path the store keeps, or null when cleared. */
+  async setOpenedFolder(path: string | null): Promise<string | null> {
+    const body = await this.call("/api/workspace", { body: { path }, headers: await this.uiHeaders() });
+
+    return isRecord(body) ? (asString(body.path) ?? null) : null;
+  }
+
+  /** `GET /api/workspace/remembered`: the folder the store has open now (read from its file each time; null when none or when it is gone). */
+  async openedFolder(): Promise<string | null> {
+    const body = await this.call("/api/workspace/remembered");
+
+    return isRecord(body) ? (asString(body.path) ?? null) : null;
+  }
+
+  private async shellHeaders(conv: string): Promise<Record<string, string>> {
+    return { ...(await this.uiHeaders()), "x-conversation-id": conv };
+  }
+
+  /** `GET /api/shell/jobs`: the ids of this chat's commands that are still running. */
+  async shellJobs(conv: string): Promise<number[]> {
+    const body = await this.call("/api/shell/jobs", { headers: await this.shellHeaders(conv) });
+    const jobs = isRecord(body) && Array.isArray(body.jobs) ? body.jobs : [];
+
+    return jobs.flatMap((job) => (isRecord(job) && typeof job.id === "number" ? [job.id] : []));
+  }
+
+  /** `DELETE /api/shell/jobs?id=`: stop one running command (its process group is killed). */
+  async stopShellJob(conv: string, id: number): Promise<void> {
+    await this.call(`/api/shell/jobs?id=${id}`, { headers: await this.shellHeaders(conv), method: "DELETE" });
+  }
+
   // ---- the scheduled "Learn from my chats" job (me/)
 
   /** `GET /api/memory/learned`: the built-in consolidation job, looked up by the store, with its id. */

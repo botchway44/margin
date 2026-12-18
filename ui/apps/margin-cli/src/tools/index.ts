@@ -9,6 +9,7 @@ import { llamaPorts } from "./ports.js";
 import { fsPaths, real, realWalk } from "../guard.js";
 import { refusalText, V1_SERVER_TOOLS, WRITE_SERVER_TOOLS } from "./refusal.js";
 import { runSearchChats } from "./search-chats.js";
+import { createShellRunner, SHELL_TOOL, type ShellEnv } from "./shell.js";
 
 export interface ToolEnv {
   store: StoreClient;
@@ -26,6 +27,8 @@ export interface ToolEnv {
   live: readonly string[];
   /** `--tools files-write`: write_file and edit_file run (inside the chat's work folder only) */
   write: boolean;
+  /** `--tools shell`: where and how exec_shell_command runs (tools/shell.ts); absent: the tool is not offered */
+  shell?: ShellEnv | null;
   fetchImpl?: typeof fetch;
 }
 
@@ -40,7 +43,7 @@ function sortedByName(defs: ToolDefinition[]): ToolDefinition[] {
 export interface ToolOptions {
   /** `--tools files-write` */
   write: boolean;
-  /** the shell tool (`exec_shell_command`), which needs `write`: not reachable from a flag yet */
+  /** `--tools shell`: the shell tool (`exec_shell_command`), which needs `write` */
   shell: boolean;
   /** off with `--no-search-chats`: the app switches it off for a chat made from the page (migration.service.ts), so the owner's choice is a flag */
   searchChats: boolean;
@@ -104,8 +107,13 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
     return runServerTool(llama, { conversationId: env.conversationId, cwd, params: args, signal, tool: name });
   };
 
+  const runShell = env.shell ? createShellRunner(env.shell, loopGuard, budget) : null;
+
   const execute = async (call: ToolCall, signal?: AbortSignal): Promise<ToolResult> => {
     const name = call.function.name;
+
+    if (name === SHELL_TOOL && runShell) return runShell(call, signal);
+
     const argsJson = call.function.arguments;
     const args = parseArguments(argsJson);
     const isFile = V1_SERVER_TOOLS.includes(name) || (env.write && WRITE_SERVER_TOOLS.includes(name));

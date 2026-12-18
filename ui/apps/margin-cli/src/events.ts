@@ -14,11 +14,23 @@ export interface RunStartEvent {
   tools?: { groups: string[]; searchChats: boolean; offered: string[] };
   /** `ask`: the two folders the file tools reach with no prompt: the chat's own folder in the store, and the current folder (`flag`, `cwd`, or `none` with --no-cwd) */
   folders?: { chat: { path: string; source: "chat-folder" }; current: { path: string | null; source: "flag" | "cwd" | "none" } };
+  /** `ask --tools shell`: how the fenced shell runs (the store's headless fence, the folder the commands start in, the timeout cap in seconds, no network) */
+  shell?: { fence: "headless"; startFolder: string; timeoutCap: number; network: false };
   /** the model's window in tokens, and where it came from (`flag`, or `props` read from the model server) */
   window?: { tokens: number | null; source: "flag" | "props" | "none" };
   /** what the parity test does NOT cover: the request may differ from the app's in these */
   notCovered: string[];
 }
+
+/** The longest a shell command may run in margin-cli (seconds): Node's fetch gives up at 300 s, so a longer timeout is cut to this. */
+export const SHELL_TIMEOUT_CAP = 280;
+
+/** Added to `notCovered` when the shell is on. */
+export const SHELL_NOT_COVERED: string[] = [
+  `a shell command's timeout is cut to ${SHELL_TIMEOUT_CAP} s (Node's fetch gives up at 300 s); the app allows up to 600 s`,
+  "the shell never runs in the background and never asks: a command that would show the app's outside-the-folder card is refused",
+  "the download fence on tool results (a margin-cli chat has no browser downloads)",
+];
 
 /** What margin-cli's request is NOT held to the app's for (docs in ui/apps/margin-cli/README.md). Written into every run_start. */
 export const PARITY_NOT_COVERED: string[] = [
@@ -58,6 +70,23 @@ export interface ToolResultEvent {
   chars: number;
   isError: boolean;
   refused: boolean;
+}
+
+/** Why a shell call did not run (or null when it did). */
+export type ShellRefusal = "arguments" | "background" | "live-path" | "repeat" | "guard-ask" | "guard-blocked" | "guard-unanswered" | "budget" | "store-503" | "store-4xx" | "store-unreachable";
+
+/** One per exec_shell_command call. The output text itself is not printed (it is in the chat and in --dump-requests): only its size and digest. */
+export interface ShellEvent {
+  event: "shell";
+  id: string;
+  ran: boolean;
+  exitCode: number | null;
+  timedOut: boolean;
+  fenceRefused: boolean;
+  seconds: number;
+  outputChars: number;
+  outputSha256: string;
+  refusal: ShellRefusal | null;
 }
 
 export interface CompactionEvent {
@@ -124,6 +153,7 @@ export type CliEvent =
   | RequestEvent
   | ToolCallEvent
   | ToolResultEvent
+  | ShellEvent
   | CompactionEvent
   | CompactionFailedEvent
   | PinsEvent

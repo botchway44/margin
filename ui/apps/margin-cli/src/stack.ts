@@ -26,6 +26,8 @@ export interface StackOptions {
   keep?: boolean;
   /** `--background-jobs`: false starts the store with `--no-background-jobs` (skips page summaries, tree upgrades and the model pin observer; code-rule pins stay; the scheduler and the health probe are not covered: see `storeArgs` and `--no-schedule`). Default true, as the app. */
   backgroundJobs?: boolean;
+  /** tests only (no flag reaches it): a fake home the store's shell fence denies as well as the real one (MARGIN_HEADLESS_EXTRA_HOME) */
+  testExtraHome?: string;
 }
 
 export interface Stack {
@@ -98,6 +100,8 @@ export function stackArgs(options: StackOptions, port: number): string[] {
     "--port",
     String(port),
     "--no-sandbox",
+    // the shell of a stack store is always the headless one (no network, no reads of the real home, an environment allowlist): margin-cli refuses a store without it
+    "--headless-shell",
     "--traces-url",
     "",
     "--allow-origin",
@@ -109,6 +113,17 @@ export function stackArgs(options: StackOptions, port: number): string[] {
     ...(options.backgroundJobs === false ? ["--no-background-jobs"] : []),
     ...(options.storeArgs ?? []),
   ];
+}
+
+/** The store's environment: the caller's, with the stack's own folders, and never the variable that adds a fake home to the shell's denies (a test-only seam of the store, passed on only when a test asks). */
+export function stackEnv(base: NodeJS.ProcessEnv, own: Record<string, string>, testExtraHome?: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...base, ...own };
+
+  delete env.MARGIN_HEADLESS_EXTRA_HOME;
+
+  if (testExtraHome) env.MARGIN_HEADLESS_EXTRA_HOME = testExtraHome;
+
+  return env;
 }
 
 export async function startStack(options: StackOptions = {}): Promise<Stack> {
@@ -150,7 +165,7 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
   const args = stackArgs(options, port);
   const child: ChildProcess = spawn("uv", args, {
     cwd: join(repoRoot, "store"),
-    env: { ...process.env, HOME: home, MARGIN_DATA_DIR: dataDir, UV_CACHE_DIR: uvCache },
+    env: stackEnv(process.env, { HOME: home, MARGIN_DATA_DIR: dataDir, UV_CACHE_DIR: uvCache }, options.testExtraHome),
     stdio: ["ignore", log, log],
   });
   const exited = new Promise<void>((done) => child.once("exit", () => done()));

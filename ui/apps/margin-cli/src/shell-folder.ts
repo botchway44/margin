@@ -1,0 +1,72 @@
+// The folder a shell may work in: a self-contained copy, never the owner's own clone. Commands write there (git mv, git commit), so the layout is judged
+// before anything runs: a linked worktree or submodule would write into another repository, a folder inside a repository would write that repository's
+// `.git` from outside the fence, and a clone that shares object files by hard link would let a write inside the fence change the owner's clone.
+import { lstatSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { LiveRefusal, real } from "./guard.js";
+
+/** The most entries looked at under `.git/objects`: a bigger object store cannot be shown free of hard links, and is refused. */
+const OBJECT_LIMIT = 400_000;
+
+function kind(path: string): "dir" | "file" | "link" | "none" {
+  try {
+    const stat = lstatSync(path);
+
+    return stat.isSymbolicLink() ? "link" : stat.isDirectory() ? "dir" : "file";
+  } catch {
+    return "none";
+  }
+}
+
+/** True when a file under `dir` has more than one hard link (or when there are too many entries to tell). */
+function sharesObjects(dir: string): boolean {
+  const pending = [dir];
+  let seen = 0;
+
+  while (pending.length > 0) {
+    const here = pending.pop() ?? "";
+    let entries;
+
+    try {
+      entries = readdirSync(here, { withFileTypes: true });
+    } catch {
+      return true; // unreadable: it cannot be shown clean
+    }
+
+    for (const entry of entries) {
+      if (++seen > OBJECT_LIMIT) return true;
+
+      const path = join(here, entry.name);
+
+      if (entry.isDirectory()) pending.push(path);
+      else if (lstatSync(path).nlink > 1) return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Throws a LiveRefusal (exit 4) unless `folder` is a temp folder or a `git clone --no-hardlinks` that nothing else shares. `what` names the flag in the message.
+ */
+export function refuseSharedRepository(folder: string, what: string): void {
+  const path = real(folder);
+  const git = join(path, ".git");
+  const own = kind(git);
+
+  if (own === "file" || own === "link") {
+    throw new LiveRefusal(`${what} ${folder} has a .git that is a file or a link (a linked worktree or a submodule): its repository lives elsewhere and commands would write there. Clone it instead: git clone --no-hardlinks <source> <dir>`);
+  }
+
+  for (let up = dirname(path); ; up = dirname(up)) {
+    if (kind(join(up, ".git")) !== "none") throw new LiveRefusal(`${what} ${folder} lies inside another repository (${up}): commands would write a .git outside the fence's working folder. Use a folder of its own, for example a git clone --no-hardlinks`);
+
+    if (dirname(up) === up) break;
+  }
+
+  if (own === "dir") {
+    if (kind(join(git, "objects", "info", "alternates")) !== "none") throw new LiveRefusal(`${what} ${folder} borrows objects from another repository (.git/objects/info/alternates): clone it with git clone --no-hardlinks`);
+
+    if (sharesObjects(join(git, "objects"))) throw new LiveRefusal(`${what} ${folder} shares object files with another clone by hard link (or its object store cannot be checked): clone it with git clone --no-hardlinks`);
+  }
+}
