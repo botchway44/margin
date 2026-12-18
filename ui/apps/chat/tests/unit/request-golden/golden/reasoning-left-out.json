@@ -62,9 +62,6 @@
         ],
         "stream": false,
         "reasoning_format": "auto",
-        "chat_template_kwargs": {
-          "enable_thinking": false
-        },
         "reasoning_control": true,
         "backend_sampling": false,
         "timings_per_token": true,
