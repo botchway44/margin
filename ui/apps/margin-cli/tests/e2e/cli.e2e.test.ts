@@ -1,7 +1,7 @@
 // The CLI end to end (plan docs/plans/agent-core-cli.md section 4, "CLI e2e"): a throwaway chat store (the real store process, a free port, a temp data
 // folder and HOME) and SCRIPTED model servers that record requests and answer from a script. The request builder is the test double: the app's own is
 // wired in phase 2. Nothing here may touch the live ports 8123 / 8124 (the last test proves it from every fetch the run made).
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -70,6 +70,7 @@ afterAll(async () => {
   await stack?.stop();
   await chat?.close();
   await summary?.close();
+  rmSync(work, { force: true, recursive: true });
 });
 
 describe("seed", () => {
