@@ -37,5 +37,6 @@ export * from './tools/output-read.js';
 export * from './tools/refusal.js';
 export * from './tools/registry.js';
 export * from './tools/server-tools.js';
+export * from './tools/shell-run.js';
 export * from './tools/types.js';
 export * from './types.js';
