@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build:deps": "npm --prefix ../../lib/agent-core run build && npm --prefix ../../lib/harness run build",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "npm run build:deps && tsc -p tsconfig.build.json",
     "check": "npm run build:deps && tsc --noEmit",
     "test": "vitest --run --project unit",
     "test:e2e": "vitest --run --project e2e",

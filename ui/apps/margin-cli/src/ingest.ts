@@ -5,7 +5,6 @@
 // Of the request builder it needs only `normalize`, for the summary request (the app's summary request is its normalized messages).
 import { MessageRole, MessageType } from "@margin/agent-core";
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { ChatWriter } from "./chat-writer.js";
 import { compactBranch, shouldCompact, type CompactionSettings } from "./compaction.js";
 import type { EventSink } from "./events.js";
@@ -72,6 +71,8 @@ export interface IngestDeps {
   store: StoreClient;
   builder: RequestBuilder;
   conversationId: string;
+  /** the home folder, for the working-directory note */
+  home: string | null;
   /** the chat's name; none: made from the first message, as the app does */
   chatName?: string;
   turns: IngestTurn[];
@@ -102,7 +103,7 @@ export async function runIngest(deps: IngestDeps): Promise<IngestResult> {
   if (!existing) {
     const system = deps.context.settings.systemMessage;
 
-    await writer.start({ home: homedir(), name: chatName, systemPrompt: typeof system === "string" ? system : undefined, timestamp: first?.timestamp ?? Date.now() });
+    await writer.start({ home: deps.home, name: chatName, systemPrompt: typeof system === "string" ? system : undefined, timestamp: first?.timestamp ?? Date.now() });
   }
 
   const held = new HeldPins(store);

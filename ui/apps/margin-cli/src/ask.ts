@@ -7,6 +7,7 @@ import { ChatWriter } from "./chat-writer.js";
 import { compactBranch, shouldCompact, type CompactionSettings } from "./compaction.js";
 import type { AnswerEvent, CliEvent, EventSink, RunStartEvent } from "./events.js";
 import { isInsideFolder, LiveRefusal, refuseWorkingFolder } from "./guard.js";
+import { ignoredSettings } from "./run-options.js";
 import { createMidRun } from "./midrun.js";
 import { afterReply, type HookTasks } from "./hooks.js";
 import { createCliInference } from "./inference.js";
@@ -83,7 +84,10 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
   const currentSource: "flag" | "cwd" | "none" = deps.folder.noCwd ? "none" : flagged ? "flag" : "cwd";
   const current = deps.folder.noCwd ? null : (flagged ?? deps.folder.cwd);
 
-  if (current) refuseWorkingFolder(current, flagged ? "--folder" : "the current folder", deps.live, deps.home);
+  // --folder was judged once in cli.ts, before anything was sent; the folder margin-cli was started in is judged here
+  if (current && !flagged) refuseWorkingFolder(current, "the current folder", deps.live, deps.home);
+
+  if (current && (await sharesStoreData(store, deps.conversationId, current))) throw new LiveRefusal(`the current folder ${current} is, holds or lies in the store's own data folder: name a project folder, or pass --no-cwd`);
 
   // a new chat is made as the app makes one: the root, the working-directory note, a name from its first message
   if (!existing) {
@@ -93,8 +97,6 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
   }
 
   const folder = stored ?? (await store.chatFolder(deps.conversationId));
-
-  if (current && store && (await sharesStoreData(store, deps.conversationId, current))) throw new LiveRefusal(`the current folder ${current} is, holds or lies in the store's own data folder: name a project folder, or pass --no-cwd`);
 
   const window = deps.window.tokens;
   const held = new HeldPins(store, now);
@@ -118,6 +120,8 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
   branch = [...branch, await writer.append({ content: deps.question, role: MessageRole.USER, timestamp: now(), type: MessageType.TEXT, ...note })];
 
   const definitions = await v1Definitions(deps.modelUrl, deps.toolOptions, deps.fetchImpl);
+
+  for (const ignored of ignoredSettings(deps.settings)) sink.emit(ignored);
 
   sink.emit({
     ...deps.runStart,

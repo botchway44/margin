@@ -47,10 +47,11 @@ export interface CompactionFlags {
   preserveTokens?: number;
 }
 
-function positive(value: number | string | boolean | object | null | undefined): number | undefined {
+/** A saved count: 0 is a real choice (the app keeps no steps as written), a blank or a word is no choice. */
+function count(value: number | string | boolean | object | null | undefined): number | undefined {
   const n = Number(value);
 
-  return value !== undefined && value !== null && value !== "" && Number.isFinite(n) && n > 0 ? n : undefined;
+  return value !== undefined && value !== null && value !== "" && typeof value !== "boolean" && Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 
 /**
@@ -67,8 +68,8 @@ export function compactionFor(settings: JsonObject, window: number, flags: Compa
 
   return {
     ...base,
-    preserveSteps: flags.preserveSteps ?? positive(settings.compactionPreservedSteps) ?? base.preserveSteps,
-    preserveTokens: flags.preserveTokens ?? positive(settings.compactionPreservedTokens) ?? base.preserveTokens,
+    preserveSteps: flags.preserveSteps ?? count(settings.compactionPreservedSteps) ?? base.preserveSteps,
+    preserveTokens: flags.preserveTokens ?? count(settings.compactionPreservedTokens) ?? base.preserveTokens,
     prompt: typeof prompt === "string" && prompt.trim() ? prompt : base.prompt,
   };
 }

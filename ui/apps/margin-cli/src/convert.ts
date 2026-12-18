@@ -21,28 +21,19 @@ function toApiContent(content: string | ContentPart[]): string | ApiChatMessageC
   return typeof content === "string" ? content : content.flatMap(toApiPart);
 }
 
-/**
- * The harness's messages as the request builder reads them. An assistant message that only made tool calls has NO `content` in the harness (and so in
- * the app's request: JSON leaves it out). ApiChatMessageData types `content` as required, so the field is taken off after the message is made;
- * the core reads it as `message.content ?? ...` everywhere it matters.
- */
+/** The harness's messages as the request builder reads them. An assistant message that only made tool calls has no `content` (and so none in the request). */
 export function toApiMessages(messages: readonly Message[]): ApiChatMessageData[] {
   return messages.map((m): ApiChatMessageData => {
     if (m.role === "tool") return { content: toApiContent(m.content), role: m.role, tool_call_id: m.tool_call_id };
 
     if (m.role !== "assistant") return { content: toApiContent(m.content), role: m.role };
 
-    const made: ApiChatMessageData = {
-      content: "",
+    return {
+      ...(m.content === undefined ? {} : { content: toApiContent(m.content) }),
       role: m.role,
       ...(m.reasoning_content ? { reasoning_content: m.reasoning_content } : {}),
       ...(m.tool_calls ? { tool_calls: m.tool_calls.map((c) => ({ function: { arguments: c.function.arguments, name: c.function.name }, id: c.id, type: c.type })) } : {}),
     };
-
-    if (m.content === undefined) Reflect.deleteProperty(made, "content");
-    else made.content = toApiContent(m.content);
-
-    return made;
   });
 }
 

@@ -3,6 +3,8 @@
 // file_glob_search. The shell half is left out, margin-cli has no shell. tests/unit/private-paths.test.ts runs both with the same inputs, so a
 // change to the app's rule turns that test red.
 
+import { real, realWalk, treeLeadsInto } from "../guard.js";
+
 export interface PrivateScope {
   /** The chat store's folder (~/.margin). */
   dataDir: string;
@@ -87,8 +89,16 @@ export function blockedLivePaths(toolName: string, args: { path?: string }, scop
 
   const raw = args.path;
   const base = scope.folder ?? "/";
-  const p = typeof raw === "string" && raw.trim() ? normalizePath(raw, base, scope.home) : normalizePath(".", base, scope.home);
+  const text = typeof raw === "string" && raw.trim() ? raw : ".";
+  // the typed path AND where the disk leads it (links followed, real case): either one in a live folder is enough
+  const typed = normalizePath(text, base, scope.home);
+  const led = realWalk(text, base, scope.home);
   const search = SEARCH_TOOLS.has(toolName);
+  const roots = scope.live.flatMap((root) => [root, real(root)]);
+  const hit = (p: string) => roots.some((root) => isInside(p, root) || (search && isInside(root, p)));
 
-  return scope.live.filter((root) => isInside(p, root) || (search && isInside(root, p))).length ? [p] : [];
+  if (hit(typed) || hit(led)) return [led];
+
+  // a search follows links: a harmless folder can hold a link into a live one
+  return search && treeLeadsInto(led, scope.live) ? [led] : [];
 }

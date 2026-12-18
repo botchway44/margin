@@ -219,15 +219,14 @@ describe("margin-cli sends the model what the app sends", () => {
 
     // the app leaves me/ out when "learning memory" is off
     const settings = join(work, "no-memory.json");
-    const dump = join(work, "dump-no-memory");
 
     writeFileSync(settings, JSON.stringify({ learningMemory: false }));
-    mkdirSync(dump);
     chat.script([{ text: "no idea" }]);
-    expect((await run(["ask", "--store", stack.url, "--model", chat.url, "--conv", randomUUID(), "--question", "q", "--settings", settings, "--no-cwd", "--dump-requests", dump])).code).toBe(0);
+    expect((await run(["ask", "--store", stack.url, "--model", chat.url, "--conv", randomUUID(), "--question", "q", "--settings", settings, "--no-cwd"])).code).toBe(0);
 
-    const off = parseJson(readFileSync(join(dump, "request-001.json"), "utf8"));
+    // what the model server RECEIVED, not the CLI's own dump
+    const off = chat.chats[0];
 
-    expect(isRecord(off) && content(off)).toBe(`${principles}\n\n${explain}`);
+    expect(off !== undefined && content(off)).toBe(`${principles}\n\n${explain}`);
   });
 });

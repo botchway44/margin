@@ -11,7 +11,7 @@ import { liveFolders, LiveRefusal, refuseInside, refuseLiveUrl, refuseWorkingFol
 import { readTurns, runIngest } from "./ingest.js";
 import { createRealBuilder } from "./real-builder.js";
 import type { RequestBuilder } from "./request-builder.js";
-import { clockFor, loadSettings, readWindow } from "./run-options.js";
+import { clockFor, ignoredSettings, loadSettings, readWindow } from "./run-options.js";
 import { readSeedFile, seedChats } from "./seed.js";
 import { startStack } from "./stack.js";
 import { StoreClient, StoreError } from "./store-client.js";
@@ -89,6 +89,7 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
 
   const folderFlag = flags.string("folder");
 
+  // once, and before anything is sent: the folder named with --folder (the default current folder is judged in ask.ts, where it is known)
   if (folderFlag) refuseWorkingFolder(resolve(folderFlag), "--folder", live, deps.home ?? homedir());
 
   const asked = compactionFlags(flags);
@@ -150,6 +151,8 @@ async function ingest(flags: Flags, deps: CliDeps, sink: EventSink): Promise<num
   const builder = await builderFor(store, deps);
   const conv = flags.require("conv");
 
+  for (const ignored of ignoredSettings(settings)) sink.emit(ignored);
+
   sink.emit({ ...runStart("ingest", flags, { feed: "ingest", store: { build: await store.build(), url: store.url } }), window: { source: "flag", tokens: window } });
 
   const result = await runIngest({
@@ -158,6 +161,7 @@ async function ingest(flags: Flags, deps: CliDeps, sink: EventSink): Promise<num
     compaction,
     context: { conversationId: conv, settings, windowTokens: window },
     conversationId: conv,
+    home: deps.home ?? homedir(),
     sink,
     store,
     turns: readTurns(flags.require("file"), flags.number("start") ?? Date.now()),

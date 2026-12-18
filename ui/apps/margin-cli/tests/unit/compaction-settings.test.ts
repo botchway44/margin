@@ -25,4 +25,9 @@ describe("compactionFor", () => {
     expect(compactionFor(settings, 10000, { preserveSteps: 3, preserveTokens: 900, threshold: 0.9 })).toMatchObject({ preserveSteps: 3, preserveTokens: 900, threshold: 0.9 });
     expect(compactionFor(settings, 10000, {})).toMatchObject({ preserveSteps: 5, prompt: COMPACTION.DEFAULT_PROMPT, threshold: 0.6 });
   });
+
+  it("keeps 0 steps when the settings say 0 (the app keeps none as written), and a blank is no choice", () => {
+    expect(compactionFor({ compactionPreservedSteps: 0, compactionPreservedTokens: "0" }, 10000, {})).toMatchObject({ preserveSteps: 0, preserveTokens: 0 });
+    expect(compactionFor({ compactionPreservedSteps: "" }, 10000, {})?.preserveSteps).toBe(5);
+  });
 });

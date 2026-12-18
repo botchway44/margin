@@ -30,6 +30,7 @@ export const PARITY_NOT_COVERED: string[] = [
   "the summary written by the chat model (compactionUseSummaryModel off)",
   "a mid-run summary saved for a reload",
   "connector notes in the system message",
+  "tool results trimmed to fit the window are not remembered between two asks (the app keeps them on the chat, so its next request has the same bytes)",
 ];
 
 export interface RequestEvent {
@@ -109,7 +110,16 @@ export interface InfoEvent {
   data: Record<string, string | number | boolean | string[]>;
 }
 
+/** A saved setting the app honours and margin-cli does not: said, so a run is never taken for what it is not. */
+export interface SettingIgnoredEvent {
+  event: "setting_ignored";
+  setting: string;
+  value: string | number | boolean;
+  why: string;
+}
+
 export type CliEvent =
+  | SettingIgnoredEvent
   | RunStartEvent
   | RequestEvent
   | ToolCallEvent

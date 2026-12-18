@@ -43,6 +43,16 @@ export function freePort(): Promise<number> {
   });
 }
 
+/** True when nothing listens on `port` (a health answer from an existing listener is no proof it is ours: the port is tried, not asked). */
+export function portIsFree(port: number): Promise<boolean> {
+  return new Promise((done) => {
+    const server = createServer();
+
+    server.once("error", () => done(false));
+    server.listen(port, "127.0.0.1", () => server.close(() => done(true)));
+  });
+}
+
 /** The checkout this file lives in: the nearest parent that has store/pyproject.toml. */
 export function findRepoRoot(from: string = import.meta.dirname): string {
   let dir = resolve(from);
@@ -79,6 +89,8 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
   const port = options.port ?? (await freePort());
 
   refuseLivePort(port);
+
+  if (options.port !== undefined && !(await portIsFree(port))) throw new Error(`port ${port} is already in use: margin-cli stack only starts a store on a port nothing listens on`);
 
   if (options.modelUrl) refuseLiveUrl(options.modelUrl, "--model");
 

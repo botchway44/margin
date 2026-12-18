@@ -1,6 +1,6 @@
 // The rule that no run touches the owner's live Margin: never the live ports (8123 model + page, 8124 chat store), never the live data folders.
 // The same rule as desktop/test/helpers/guard.mjs (LIVE_PORTS, liveFolders, inside).
-import { realpathSync } from "node:fs";
+import { readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 
@@ -14,12 +14,15 @@ export class LiveRefusal extends Error {
   }
 }
 
-/** The real path: links followed as far as the path exists (a folder that is not made yet is judged by where its nearest existing parent really is). */
-function real(path: string): string {
+/**
+ * The real path, with the real case: links followed as far as the path exists, and the case the disk keeps (this Mac's disk ignores case, so `.MARGIN` is
+ * `.margin`). A folder that is not made yet is judged by where its nearest existing parent really is.
+ */
+export function real(path: string): string {
   const full = resolve(path);
 
   try {
-    return realpathSync(full);
+    return realpathSync.native(full);
   } catch {
     const parent = dirname(full);
 
@@ -96,4 +99,66 @@ export function refuseWorkingFolder(folder: string, what: string, live: readonly
   for (const root of live) {
     if (inside(folder, root) || inside(root, folder)) throw new LiveRefusal(`${what} ${folder} is, holds or lies in a live folder (${root})`);
   }
+}
+
+/**
+ * Where a tool's path really leads, as the operating system walks it: from `base`, each part in turn, links followed at every step (so `link/..` is the
+ * folder ABOVE what the link points to, not the folder above the link), `~` and `$HOME` taken as the home folder. The real case is kept.
+ */
+export function realWalk(raw: string, base: string, home: string | null): string {
+  let text = raw.trim();
+
+  if (home !== null) {
+    if (text === "~" || text.startsWith("~/")) text = home + text.slice(1);
+    else if (text === "$HOME" || text.startsWith("$HOME/")) text = home + text.slice(5);
+    else if (text === "${HOME}" || text.startsWith("${HOME}/")) text = home + text.slice(7);
+  }
+
+  let current = real(text.startsWith("/") ? "/" : base);
+
+  for (const part of text.split("/")) {
+    if (part === "" || part === ".") continue;
+
+    current = part === ".." ? dirname(current) : real(join(current, part));
+  }
+
+  return current;
+}
+
+/**
+ * True when a link anywhere under `dir` leads into, or to a folder that holds, one of `roots` (the live folders). A search from `dir` follows links, so
+ * the folder it starts in can be harmless and the tree under it is not. Links are checked, not followed; the walk is bounded (a tree bigger than the
+ * bound is refused: it cannot be shown clean).
+ */
+export function treeLeadsInto(dir: string, roots: readonly string[], limit = 50_000): boolean {
+  const live = roots.flatMap((root) => [root, real(root)]);
+  const pending = [real(dir)];
+  let seen = 0;
+
+  while (pending.length > 0) {
+    const here = pending.pop() ?? "";
+    let entries;
+
+    try {
+      entries = readdirSync(here, { withFileTypes: true });
+    } catch {
+      continue; // unreadable: the tool cannot read it either
+    }
+
+    for (const entry of entries) {
+      if (++seen > limit) return true;
+
+      const path = join(here, entry.name);
+
+      if (entry.isSymbolicLink()) {
+        const target = real(path);
+
+        if (live.some((root) => inside(target, root) || inside(root, target))) return true;
+      } else if (entry.isDirectory()) {
+        pending.push(path);
+      }
+    }
+  }
+
+  return false;
 }

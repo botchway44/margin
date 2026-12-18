@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { UsageError } from "./args.js";
 import { isRecord, parseJson, tryParseJson, type JsonObject } from "./json.js";
+import type { SettingIgnoredEvent } from "./events.js";
 import type { StoreClient } from "./store-client.js";
 
 /**
@@ -43,7 +44,6 @@ export function clockFor(date: string | undefined): () => Date {
   return () => fixed;
 }
 
-export type FolderSource = "flag" | "chat-folder" | "chat" | "cwd";
 
 /**
  * The window of the model, in tokens: `--window`, else what the model server says (`GET /props`, default_generation_settings.n_ctx: the app reads the
@@ -64,4 +64,11 @@ export async function readWindow(flag: number | undefined, modelUrl: string, fet
 
     throw error;
   }
+}
+
+/** The saved settings the app honours that margin-cli does not (yet): one event each. */
+export function ignoredSettings(settings: JsonObject): SettingIgnoredEvent[] {
+  return settings.compactionUseSummaryModel === false
+    ? [{ event: "setting_ignored", setting: "compactionUseSummaryModel", value: false, why: "the summary is always written through the store's /api/summarize; the chat model is not asked to write it" }]
+    : [];
 }

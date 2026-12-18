@@ -6,7 +6,8 @@ import { isRecord, tryParseJson, type JsonObject } from "../json.js";
 import type { MemoryNotes, StoreClient } from "../store-client.js";
 import { listServerTools, runServerTool, type ToolOutput } from "./files.js";
 import { runNotebookTool } from "./notebook.js";
-import { blockedLivePaths, blockedPrivatePaths, isInside, normalizePath } from "./private-paths.js";
+import { real, realWalk } from "../guard.js";
+import { blockedLivePaths, blockedPrivatePaths, isInside } from "./private-paths.js";
 import { runOutputTool } from "./output.js";
 import { refusalText, V1_SERVER_TOOLS, WRITE_SERVER_TOOLS } from "./refusal.js";
 import { runSearchChats } from "./search-chats.js";
@@ -114,9 +115,10 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
     if (isFile && args) {
       const root = env.notes.dataDir;
       const path = typeof args.path === "string" ? args.path : undefined;
-      const hits = root
-        ? blockedPrivatePaths(name, { path }, { aliases: env.notes.aliases, allowed: env.notes.allowed, dataDir: root, folder: env.folder, home: env.home })
-        : [];
+      const scope = { aliases: env.notes.aliases, allowed: env.notes.allowed, dataDir: root ?? "", folder: env.folder, home: env.home };
+      // the typed path and where the disk leads it (a link in the current folder into the store's folder)
+      const led = realWalk(path ?? ".", env.folder ?? "/", env.home);
+      const hits = root ? [...new Set([...blockedPrivatePaths(name, { path }, scope), ...blockedPrivatePaths(name, { path: led }, scope)])] : [];
 
       if (hits.length) {
         return blocked(`Blocked: ${hits.join(", ")} is private to the chat app (it holds other chats). You may use this chat's own saved files and the notes your instructions name (yours, your project's, and this chat's). Do not try another way around this.`);
@@ -132,9 +134,10 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
     // a write stays inside the chat's work folder: outside it the app would ask the person, and a headless run has nobody to ask
     if (writes && isFile) {
       const path = typeof args.path === "string" ? args.path : "";
-      const target = env.folder ? normalizePath(path, env.folder, env.home) : null;
+      // where the disk leads the path (links followed, real case), not what it looks like
+      const target = env.folder ? realWalk(path, env.folder, env.home) : null;
 
-      if (!env.folder || target === null || ![env.folder, ...env.extraRoots].some((root) => isInside(target, root))) return blocked(refusalText(`${name} outside the chat's work folder`, "approvals"));
+      if (!env.folder || target === null || ![env.folder, ...env.extraRoots].some((root) => isInside(target, real(root)))) return blocked(refusalText(`${name} outside the chat's work folder`, "approvals"));
     }
 
     // the store looks where the call really leads (links, .., ~, case) and whether the folder is still there
@@ -147,8 +150,9 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
 
       // "ask": the app would put a card in front of the person; a headless run has nobody to ask
       // "ask" for a path inside the current folder is no question: it is opened, like the app's opened folder
-      const asked = typeof args.path === "string" ? normalizePath(args.path, env.folder, env.home) : null;
-      const inExtra = asked !== null && env.extraRoots.some((root) => isInside(asked, root));
+      // judged on where the path REALLY leads: a link that only looks inside the current folder does not override the store's answer
+      const asked = typeof args.path === "string" ? realWalk(args.path, env.folder, env.home) : null;
+      const inExtra = asked !== null && env.extraRoots.some((root) => isInside(asked, real(root)));
 
       if (answer?.verdict === "ask" && !inExtra) return blocked(refusalText(`${name} outside the chat's folder`, "approvals"));
 
