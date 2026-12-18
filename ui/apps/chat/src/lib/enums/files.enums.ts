@@ -30,12 +30,6 @@ export enum FileTypeImage {
 	WEBP = 'webp'
 }
 
-export enum FileTypeAudio {
-	MP3 = 'mp3',
-	WAV = 'wav',
-	WEBM = 'webm'
-}
-
 export enum FileTypeVideo {
 	MP4 = 'mp4',
 	OGG = 'ogg',
@@ -270,3 +264,5 @@ export enum MimeTypeText {
 	YAML_APP = 'application/yaml',
 	YAML_TEXT = 'text/yaml'
 }
+
+export { FileTypeAudio } from '@margin/agent-core';

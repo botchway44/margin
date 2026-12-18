@@ -29,37 +29,6 @@ export enum ReasoningFormat {
 }
 
 /**
- * Message roles for chat messages.
- */
-export enum MessageRole {
-	ASSISTANT = 'assistant',
-	SYSTEM = 'system',
-	TOOL = 'tool',
-	USER = 'user'
-}
-
-/**
- * Message types for different content kinds.
- */
-export enum MessageType {
-	COMPACTION = 'compaction',
-	ROOT = 'root',
-	SYSTEM = 'system',
-	TEXT = 'text',
-	THINK = 'think'
-}
-
-/**
- * Content part types for API chat message content.
- */
-export enum ContentPartType {
-	IMAGE_URL = 'image_url',
-	INPUT_AUDIO = 'input_audio',
-	INPUT_VIDEO = 'input_video',
-	TEXT = 'text'
-}
-
-/**
  * Error dialog types for displaying server/timeout errors.
  */
 export enum ErrorDialogType {
@@ -106,3 +75,5 @@ export enum FileMentionEntryType {
 	DIRECTORY = 'directory',
 	FILE = 'file'
 }
+
+export { MessageRole, MessageType, ContentPartType } from '@margin/agent-core';

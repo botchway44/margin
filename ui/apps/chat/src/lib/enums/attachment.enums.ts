@@ -1,20 +1,4 @@
 /**
- * Attachment type enum for database message extras
- */
-export enum AttachmentType {
-	AUDIO = 'AUDIO',
-	IMAGE = 'IMAGE',
-	LEGACY_CONTEXT = 'context', // Legacy attachment type for backward compatibility
-	MCP_PROMPT = 'MCP_PROMPT',
-	MCP_RESOURCE = 'MCP_RESOURCE',
-	PDF = 'PDF',
-	/** words, an area or a drawing the person selected in the side panel (docs/plans/select-and-ask.md 3.5) */
-	SELECTION = 'SELECTION',
-	TEXT = 'TEXT',
-	VIDEO = 'VIDEO'
-}
-
-/**
  * Unique identifiers for attachment menu items in the chat form action dropdowns.
  * Used to select which file upload or attachment action is triggered.
  */
@@ -55,3 +39,5 @@ export enum AttachmentLabel {
 	PDF_FILE = 'PDF File',
 	VOICE_TRANSCRIPT = 'Voice message transcript'
 }
+
+export { AttachmentType } from '@margin/agent-core';

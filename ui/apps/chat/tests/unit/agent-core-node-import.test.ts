@@ -2,17 +2,16 @@
 // Each module is bundled by esbuild with every package left external, so the bundle's import list is exactly what a
 // plain Node process would need: only `node:` built-ins are allowed (no .svelte file, no UI library, no SvelteKit).
 // Then the bundle is loaded by a real `node` child process.
+import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { build } from 'esbuild';
 import { afterAll, describe, expect, it } from 'vitest';
 
 const APP_ROOT = resolve(__dirname, '../..');
 const LIB = resolve(APP_ROOT, 'src/lib');
-
-/** The 17 modules of section 1b that must stay Node-importable, plus the harness. */
+/** The 17 modules of section 1b that must stay Node-importable (by their app paths), plus the core's index and the harness. */
 const MODULES: string[] = [
 	'utils/prompt-parts.ts',
 	'utils/pins-block.ts',
@@ -32,9 +31,9 @@ const MODULES: string[] = [
 	'utils/request-shape.ts',
 	'utils/incomplete-tool-calls.ts'
 ].map((p) => join(LIB, p));
-
 const HARNESS = resolve(APP_ROOT, '../../lib/harness/src/index.ts');
-
+/** The agent core (ui/lib/agent-core): most of the 17 now live here and their old paths re-export it. The app reaches it by this alias. */
+const AGENT_CORE = resolve(APP_ROOT, '../../lib/agent-core/src/index.ts');
 const outDir = mkdtempSync(join(tmpdir(), 'agent-core-import-'));
 
 afterAll(() => rmSync(outDir, { force: true, recursive: true }));
@@ -43,6 +42,8 @@ async function bundle(entry: string, name: string): Promise<{ file: string; exte
 	const file = join(outDir, `${name}.mjs`);
 	const result = await build({
 		absWorkingDir: APP_ROOT,
+		// the app reaches the core by this name (vite.config.ts, tsconfig.json); everything else bare stays external and is reported
+		alias: { '@margin/agent-core': AGENT_CORE },
 		bundle: true,
 		entryPoints: [entry],
 		format: 'esm',
@@ -64,7 +65,7 @@ async function bundle(entry: string, name: string): Promise<{ file: string; exte
 }
 
 describe('Node-importable modules', () => {
-	const entries: [string, string][] = [...MODULES, HARNESS].map((p) => [
+	const entries: [string, string][] = [...MODULES, AGENT_CORE, HARNESS].map((p) => [
 		p.replace(`${resolve(APP_ROOT, '../..')}/`, ''),
 		p
 	]);

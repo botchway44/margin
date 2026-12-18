@@ -1,4 +1,21 @@
 import type { ChatMessagePromptProgress, ChatRole } from './chat';
+import type {
+	ApiChatCompletionToolCall,
+	ApiChatCompletionToolCallDelta,
+	ApiChatCompletionToolCallFunctionDelta,
+	ApiChatMessageContentPart,
+	ApiChatMessageData,
+	AudioInputFormat
+} from '@margin/agent-core';
+
+export type {
+	ApiChatCompletionToolCall,
+	ApiChatCompletionToolCallDelta,
+	ApiChatCompletionToolCallFunctionDelta,
+	ApiChatMessageContentPart,
+	ApiChatMessageData,
+	AudioInputFormat
+} from '@margin/agent-core';
 import type { ModelSidecar } from '#lib/constants/index.ts';
 import type {
 	ContentPartType,
@@ -9,8 +26,6 @@ import type {
 	ServerRole
 } from '#lib/enums/index.ts';
 
-export type AudioInputFormat = FileTypeAudio.WAV | FileTypeAudio.MP3;
-
 export interface ApiChatCompletionToolFunction {
 	name: string;
 	description?: string;
@@ -20,22 +35,6 @@ export interface ApiChatCompletionToolFunction {
 export interface ApiChatCompletionTool {
 	type: 'function';
 	function: ApiChatCompletionToolFunction;
-}
-
-export interface ApiChatMessageContentPart {
-	type: ContentPartType;
-	text?: string;
-	image_url?: {
-		url: string;
-	};
-	input_audio?: {
-		data: string;
-		format: AudioInputFormat;
-	};
-	input_video?: {
-		data: string;
-		format: 'mp4' | 'ogg' | 'auto';
-	};
 }
 
 export interface ApiContextSizeError {
@@ -54,15 +53,6 @@ export interface ApiErrorResponse {
 				message: string;
 				type?: string;
 		  };
-}
-
-export interface ApiChatMessageData {
-	role: ChatRole;
-	content: string | ApiChatMessageContentPart[];
-	reasoning_content?: string;
-	tool_calls?: ApiChatCompletionToolCall[];
-	tool_call_id?: string;
-	timestamp?: number;
 }
 
 /**
@@ -355,22 +345,6 @@ export interface ApiChatCompletionRequest {
 	// Continuation control (vLLM compat)
 	add_generation_prompt?: boolean;
 	continue_final_message?: boolean;
-}
-
-export interface ApiChatCompletionToolCallFunctionDelta {
-	name?: string;
-	arguments?: string;
-}
-
-export interface ApiChatCompletionToolCallDelta {
-	index?: number;
-	id?: string;
-	type?: string;
-	function?: ApiChatCompletionToolCallFunctionDelta;
-}
-
-export interface ApiChatCompletionToolCall extends ApiChatCompletionToolCallDelta {
-	function?: ApiChatCompletionToolCallFunctionDelta & { arguments?: string };
 }
 
 export interface ApiChatCompletionStreamChunk {
