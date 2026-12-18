@@ -28,7 +28,7 @@ const SPECS: Record<string, FlagSpec> = {
   ingest: { conv: "string", file: "string", name: "string", "preserve-steps": "number", "preserve-tokens": "number", settings: "string", start: "number", store: "string", threshold: "number", window: "number", workspace: "string" },
   seed: { file: "string", store: "string" },
   snapshot: { "data-dir": "string", to: "string" },
-  stack: { "data-dir": "string", keep: "boolean", model: "string", port: "number", repo: "string", "summary-url": "string" },
+  stack: { "background-jobs": "string", "data-dir": "string", keep: "boolean", model: "string", port: "number", repo: "string", "summary-url": "string" },
 };
 
 export interface CliDeps {
@@ -180,9 +180,13 @@ async function command(parsed: { command: string; flags: Flags }, deps: CliDeps,
   const { flags } = parsed;
 
   if (parsed.command === "stack") {
-    const stack = await startStack({ dataDir: flags.string("data-dir"), keep: flags.boolean("keep"), modelUrl: flags.string("model"), port: flags.number("port"), repoRoot: flags.string("repo"), summaryUrl: flags.string("summary-url") });
+    const jobs = flags.string("background-jobs") ?? "on";
 
-    sink.emit({ command: "stack", data: { dataDir: stack.dataDir, home: stack.home, pid: stack.pid, url: stack.url }, event: "info" });
+    if (jobs !== "on" && jobs !== "off") throw new UsageError("--background-jobs must be on or off");
+
+    const stack = await startStack({ backgroundJobs: jobs === "on", dataDir: flags.string("data-dir"), keep: flags.boolean("keep"), modelUrl: flags.string("model"), port: flags.number("port"), repoRoot: flags.string("repo"), summaryUrl: flags.string("summary-url") });
+
+    sink.emit({ command: "stack", data: { backgroundJobs: jobs, dataDir: stack.dataDir, home: stack.home, pid: stack.pid, url: stack.url }, event: "info" });
     await deps.untilStopped();
     await stack.stop();
 
