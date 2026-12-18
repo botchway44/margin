@@ -1,4 +1,4 @@
-// The JSON lines margin-cli prints, one object per event (docs/plans/agent-core-cli.md section 4).
+// The JSON lines margin-cli prints, one object per event (the agent-core-cli plan (not in this repo) section 4).
 
 export interface RunStartEvent {
   event: "run_start";

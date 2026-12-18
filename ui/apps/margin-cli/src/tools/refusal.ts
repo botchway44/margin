@@ -1,4 +1,4 @@
-// What margin-cli refuses, and the words it says. The plan's exact sentence (docs/plans/agent-core-cli.md section 4, "Refusal").
+// What margin-cli refuses, and the words it says. The plan's exact sentence (the agent-core-cli plan (not in this repo) section 4, "Refusal").
 import { BuiltInTool, needFor, refusalText } from "@margin/agent-core";
 import type { Message } from "@ggml-org/llama-harness";
 

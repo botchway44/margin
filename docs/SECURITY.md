@@ -194,6 +194,35 @@ Limits we accept:
 - In an older chat whose own folder differs from the opened folder, a command starts in the opened folder and can write there with no card (C-269, [planned](plans/c269-chat-folder.md)).
 - A daemon that double-forked (its parent already exited) cannot be found and keeps running. If the store is killed with SIGKILL (or crashes), nothing can stop its commands, and the next start does not look for them, so they run on until they end.
 
+### The headless shell (margin-cli)
+
+`margin-cli ask --tools shell` runs `exec_shell_command` through the same store route as the app (`POST /api/shell/stream`), but the app's fence was built for a person at the screen, so a store started with `--headless-shell` (`margin-cli stack` always passes it; `GET /api/shell/mode` says `{"available": true, "headless": true}`, and margin-cli exits 4 on anything else) adds a stricter layer, appended last to the profile (the last match wins). Nobody is asked anything: a command the guard would put the outside-the-folder card in front of is refused, background commands are refused, and `once` is always empty. The benchmark must never pass this flag.
+
+| Must never be reached | How it is blocked | Residual |
+|---|---|---|
+| `~/.margin`, `~/.llama-ui-lab`, `~/Library/Application Support/{Margin,llama-chat-desktop,Llama Chat,llama-ui-lab}` | Kernel: the REAL home (the passwd entry, never `$HOME`, which is a temp folder in a throwaway stack) is read-refused, and these six names are read- and write-refused again after every allow. margin-cli also scans the paths a command names and refuses before sending | none known |
+| The rest of the home (ssh keys, `~/.config/gh`, `~/.aws`, `~/.netrc`, `~/Library/Keychains`) | Kernel: the whole real home is read-refused, then read back only for the writable folders, this chat's private folders and the install prefix of each `PATH` entry under the home (`~/.nvm/versions/node/vX`, `~/.cargo`) | Files inside a `PATH` prefix under the home are readable (toolchains, not secrets) |
+| Other stacks' data folders in the temp folder | Kernel: the temp root is read-refused, then the command's scratch folder and the working folders are read back | none known |
+| The internet, localhost, DNS | Kernel: `network-outbound`, `network-inbound` and `network-bind` are denied last, so `git push`, `curl` and a test that needs a local server fail | Tests that need a server cannot run in the model's turn (accepted) |
+| Live ports 8123, 8124, 6026, 8888 | Already refused by the app's fence, and the network deny covers everything | none |
+| `/Applications/Margin.app` | Writes refused (allowlist); app launch and Launch Services refused with the own-Mac switches ignored (all off in this mode); running its binary runs inside the same sandbox | Readable (it is code) |
+| Secrets in the store's environment | The command's environment is an allowlist (`PATH`, a scratch `HOME`, `USER`, `LANG`, git identity and no-prompt variables, `TMPDIR`, a per-command marker), never the store's own | none |
+| Keychain, clipboard, windowserver, Apple Events, `sudo`, `su`, `login`, `osascript` | Kernel: `mach-lookup` denies for the security, pasteboard and windowserver services; `process-exec` denies for those programs; Apple Events refused (own-Mac switches off) | Each mach-lookup deny is kept only while git, node, tsc and vitest still run under it |
+| Git hooks and config planted for later | Kernel: `.git/hooks` and `.git/config` of each working folder are write-refused, and `.git` cannot be unlinked or renamed; `GIT_CONFIG_NOSYSTEM` and `GIT_CONFIG_GLOBAL=/dev/null` are set | See the residuals below |
+| A linked worktree or a shared clone writing into the owner's repository | margin-cli refuses (exit 4) a folder whose `.git` is a file or link, a folder inside another repository, a clone with `objects/info/alternates`, and a clone whose object files have more than one hard link: use `git clone --no-hardlinks` | none |
+| Processes that outlive a command | The tree is killed on timeout or stop (as in the app) and, in this mode, a sweep after EVERY command kills processes carrying the command's marker; margin-cli lists and stops the chat's jobs and clears the opened folder when the run ends, fails or is aborted | A daemon that double-forks AND clears its environment (`env -i`) escapes the sweep; it is still inside the sandbox (no network, writes only in the folder) |
+| Writing outside, or deleting things | Kernel: the allowlist of writable folders (as in the app) | The model can delete or rewrite anything INSIDE the working folder (a throwaway clone) |
+| Resource exhaustion | Timeouts kill the tree; margin-cli cuts a command's timeout to 280 s | A fork bomb or a disk fill lasts until the timeout. `ulimit -H -f 4194304` (2 GB per file, zsh counts 512-byte blocks) on the command's first line is an accident guard, NOT a fence: the command is its own shell and can lower or ignore it, and it limits one file, not the total |
+
+Residual risks, stated plainly:
+
+- **The `.git` protection covers only a `.git` that exists when the command starts.** A command that creates a repository (`git init`, `git clone`) inside a writable folder makes a `.git` whose hooks and config were not protected at that start; the next command is protected, but a hook planted by the first can already be in place. Use a folder that already holds its `.git`.
+- **Code planted for a later run outside the fence.** The model can write `package.json` scripts, `vitest.config.ts`, a `Makefile` or `node_modules/.bin` in the folder. Harvest with `git diff` or `git format-patch` and run checks in a fresh fenced run or in a sandbox; never run `npm test` on the raw folder outside a fence.
+- **Everything is judged by the kernel, not by text.** margin-cli's scan of the paths in a command is a courtesy that refuses first; a command can build a path while it runs, and then only the fence decides.
+- No unknown macOS IPC path can be shown absent; the network deny limits the damage of one.
+- An app store, an older store or a store without the fence cannot be used: margin-cli refuses it (exit 4) rather than running with the app's weaker fence.
+- Real-sandbox tests: `store/tests/test_shell_headless_system.py` (the fence) and `ui/apps/margin-cli/tests/e2e/shell.e2e.test.ts` (the same list through `ask`, with a fake home and a fake live folder).
+
 ### A shell that llama-server serves itself
 
 - A llama-server serving its own host shell (an old `run.sh`, or a custom `TOOLS` list that names it) is not behind the fence. Margin asks before every command, at every level, with no "always".

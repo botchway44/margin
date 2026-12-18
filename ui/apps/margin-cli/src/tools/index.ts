@@ -62,7 +62,7 @@ export async function v1Definitions(modelUrl: string, options: ToolOptions, fetc
   const served = server.flatMap((t) => (isToolDefinition(t.definition) ? [t.definition] : []));
   // the app adds the shell to the server's tools before it sorts them (withFencedShell, then the by-name sort): edit_file, exec_shell_command, file_glob_search
   const serverDefs = options.shell ? [...served, buildShellToolDefinition()] : served;
-  // get_datetime (the date: --date, or the clock) is the one piece that stands in for a date line in the prompt: the app has none (docs/plans/agent-core-cli.md)
+  // get_datetime (the date: --date, or the clock) is the one piece that stands in for a date line in the prompt: the app has none (the agent-core-cli plan (not in this repo))
   const own = [...buildNotebookToolDefinitions(), ...buildOutputToolDefinitions(), ...(options.searchChats ? [buildSearchChatsToolDefinition()] : []), buildGetDatetimeToolDefinition()];
 
   return [...sortedByName(serverDefs), ...sortedByName(own)];

@@ -1,4 +1,4 @@
-// The core's rule (docs/plans/agent-core-cli.md section 2): nothing here may reach the UI toolchain, the app, or the browser.
+// The core's rule (the agent-core-cli plan (not in this repo) section 2): nothing here may reach the UI toolchain, the app, or the browser.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
