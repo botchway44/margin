@@ -215,8 +215,10 @@ def make_server(
     small_lane: SmallLane | None = None,
     changes: ChangeBook | None = None,
     local_access: LocalAccess | None = None,
+    background_jobs: bool = True,
 ) -> StoreHTTPServer:
-    """allowed_origins: browser origins that may call this API. None means any local page."""
+    """allowed_origins: browser origins that may call this API. None means any local page.
+    background_jobs: False switches off every background model job (page summaries, tree-node upgrades, the pin observer): none waits for an idle model or calls one. The code-rule pins are unchanged."""
 
     build_id = build or source_build_id(Path(__file__).parent)  # which code this process loaded (buildid.py)
     started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -227,9 +229,11 @@ def make_server(
     folder_access = FolderAccess(prefs, data_root, guard_home) if prefs is not None and data_root is not None else None
     lane = small_lane or SmallLane()  # the small model does one job at a time (small_lane.py); main() shares its lane with the scheduled consolidation
     ui_token = secrets.token_urlsafe(32)  # new at every start; only the page's own origin can fetch it (GET /api/ui-token)
+    if not background_jobs:
+        model_idle = None  # the notebook's page summaries answer "skipped" at once, with no wait
     # the model pass of the summary tree (memory_tree.py): in the background, one node at a time, only while the chat model is idle
     upgrader = Upgrader(chat_dirs, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url, lane)), model_idle,
-                        background=tree_background) if chat_dirs is not None else None
+                        background=tree_background) if chat_dirs is not None and background_jobs else None  # no upgrader: no model pass over the tree
 
     def private_allowed(conv_id: str, folder: str | None) -> list[Path]:
         """What this chat's file tools may reach inside the data folder (guardscope.py): the guard route and the page's pre-check both call this (the same list for a chat with a workspace)."""
@@ -268,7 +272,8 @@ def make_server(
         except (OSError, ValueError) as error:
             sourcelog.write("workspaces", "group.convert_failed", error=type(error).__name__)
     # the model observer for automatic pins (pin_observer.py, P7): the summary-writer choice, only while the chat model is idle; without an idle check it never runs
-    observer = PinObserver(model_idle, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url, lane))) if model_idle is not None else None
+    observer = PinObserver(model_idle or (lambda: False), lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url, lane)),
+                           background=background_jobs) if model_idle is not None or not background_jobs else None
     auto_pins = AutoPins(pin_store, prefs, observer=observer) if pin_store is not None else None  # automatic pins: code rules, then the model observer (autopins.py)
 
     class Handler(BaseHTTPRequestHandler):
@@ -1719,6 +1724,8 @@ def main() -> None:
     parser.add_argument("--summarizer-file", default=str(data_dir() / "summarizer.json"))
     parser.add_argument("--workspace-file", default=str(data_dir() / "workspace.json"))
     parser.add_argument("--memory-dir", default=str(data_dir() / "memory"), help="where rules.md and progress.md were before memory v2 (copied into me/ once; kept as a backup)")
+    parser.add_argument("--no-background-jobs", action="store_true", default=os.environ.get("MARGIN_BACKGROUND_JOBS", "").strip().lower() == "off",
+                        help="switch off background model jobs (page summaries, tree-node upgrades, the pin observer): none waits for an idle model or calls one; code-rule pins still work (env: MARGIN_BACKGROUND_JOBS=off)")
     parser.add_argument(
         "--allow-origin",
         action="append",
@@ -1878,6 +1885,7 @@ def main() -> None:
         small_lane=lane,
         changes=changes,
         local_access=access,
+        background_jobs=not args.no_background_jobs,
     )
     if started["reason"] == "restarted-after-crash" and scheduler is not None and scheduler.updates is not None and server_watcher.status().installed:
         scheduler.updates.add("watcher", "Background watcher", "The store restarted itself",
