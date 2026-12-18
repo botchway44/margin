@@ -12,7 +12,11 @@ const { dataDir } = require('../datadir');
 const HOME = process.env.MARGIN_COMPUTER_DIR || dataDir();
 const BUILD = path.join(__dirname, 'helper', 'build.sh');
 
-function createHelper({ allowPeers = [process.execPath], allowPid = process.pid, deny = [], denyPrefixes = [], onLog = () => {} } = {}) {
+/** What a callback that is not given does: nothing, typed with what the real one is called with. */
+/** @type {(message: string) => void} */
+const noLog = () => {};
+
+function createHelper({ allowPeers = [process.execPath], allowPid = process.pid, deny = [], denyPrefixes = [], onLog = noLog } = {}) {
 	const socketPath = path.join(HOME, 'computer.sock');
 	const tokenFile = path.join(HOME, 'computer.token');
 	let token = null;

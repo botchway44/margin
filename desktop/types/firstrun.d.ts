@@ -8,6 +8,7 @@ interface FirstRunBridge {
 	skip(arg?: string): Promise<{ ok: boolean; error?: string } | null>;
 	pickFile(arg?: string): Promise<{ ok: boolean; error?: string } | null>;
 	checkAgain(arg?: string): Promise<{ ok: boolean; error?: string } | null>;
+	go(action: 'canLeave'): Promise<boolean | null>; // the one action that answers yes or no (bridge.js)
 	go(action: string, arg?: string): Promise<{ ok: boolean; error?: string } | null>;
 }
 

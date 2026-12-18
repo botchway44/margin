@@ -10,7 +10,10 @@ const WORDS = 'Close Margin and open it again. If that does not help, open Syste
  * deps: pendingOnDisk(), storeUp() -> Promise<boolean>, ensureStore() -> Promise, isPaired() -> boolean (the app's bridge has paired with the store),
  *       run(action, args) -> the services controller's run, sleep(ms), log(line), pairWaitMs, unpairedWindowMs
  */
-async function recoverAtStart({ pendingOnDisk, storeUp, ensureStore, isPaired, run, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => {}, pairWaitMs = 30_000, unpairedWindowMs = 20_000 }) {
+/** @type {(message: string) => void} */
+const noLog = () => {};
+
+async function recoverAtStart({ pendingOnDisk, storeUp, ensureStore, isPaired, run, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = noLog, pairWaitMs = 30_000, unpairedWindowMs = 20_000 }) {
 	try {
 		if (!pendingOnDisk()) return null; // the normal start: nothing to recover, and the store is not started early
 		if (!(await storeUp())) await ensureStore();

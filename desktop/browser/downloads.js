@@ -51,7 +51,11 @@ function chatFor({ driving = null, hidden = false, front = false, owner = null }
 	return driving ?? (!hidden && front ? own : null) ?? null;
 }
 
-function createDownloads({ dataDir, saveTo, onLog = () => {}, freeBytes = freeOn, capBytes = CAP_FILE, maxAtOnce = MAX_AT_ONCE, randomName = () => crypto.randomBytes(8).toString('hex') }) {
+/** What a callback that is not given does: nothing. It is typed with what the real one is called with: a bare `() => {}` default is typed as taking no arguments, so tsc rejects every call that passes one. */
+/** @type {(message: string) => void} */
+const noLog = () => {};
+
+function createDownloads({ dataDir, saveTo, onLog = noLog, freeBytes = freeOn, capBytes = CAP_FILE, maxAtOnce = MAX_AT_ONCE, randomName = () => crypto.randomBytes(8).toString('hex') }) {
 	const staging = path.join(dataDir, 'cache', 'downloads-in');
 	const notices = new Map(); // chat (or '') -> what was saved or refused, told in the next browser result
 	const inflight = new Set(); // { chat, started, done }
