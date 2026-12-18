@@ -1,0 +1,135 @@
+{
+ "about": "Shell-command path words (C-444 S3). `tokens` is what the scan must return for `command`, in order. Read by store/tests/test_shell_scan_vectors.py (folderguard.shell_paths) AND ui/lib/agent-core/tests/shell-scan-vectors.test.ts (folder-scope.ts shellPaths), so the two scans cannot drift. The scan is a warning for the ask card; the fence is the kernel rule the command runs under.",
+ "cases": [
+  {
+   "id": "plain-tilde",
+   "command": "cat ~/.margin/chats.db",
+   "tokens": [
+    "~/.margin/chats.db"
+   ]
+  },
+  {
+   "id": "quoted-home-then-path",
+   "command": "cat \"$HOME\"/.margin/chats.db",
+   "tokens": [
+    "$HOME/.margin/chats.db"
+   ]
+  },
+  {
+   "id": "quoted-home-inside",
+   "command": "cat \"$HOME/.margin/chats.db\"",
+   "tokens": [
+    "$HOME/.margin/chats.db"
+   ]
+  },
+  {
+   "id": "single-quoted-braces-home",
+   "command": "cat '${HOME}'/.margin/x",
+   "tokens": [
+    "${HOME}/.margin/x"
+   ]
+  },
+  {
+   "id": "double-slash-abs",
+   "command": "cat //Users/u/.margin/chats.db",
+   "tokens": [
+    "/Users/u/.margin/chats.db"
+   ]
+  },
+  {
+   "id": "triple-slash-stays",
+   "command": "cat ///x",
+   "tokens": [
+    "///x"
+   ]
+  },
+  {
+   "id": "only-slashes",
+   "command": "echo // ///",
+   "tokens": []
+  },
+  {
+   "id": "web-address",
+   "command": "curl https://example.com/a",
+   "tokens": []
+  },
+  {
+   "id": "cd-home-then-bare-name",
+   "command": "cd ~ && cat .margin/chats.db",
+   "tokens": [
+    "~",
+    "~/.margin/chats.db"
+   ]
+  },
+  {
+   "id": "bare-name-dot-slash-upper",
+   "command": "cd ~ && cat ./.MARGIN/chats.db",
+   "tokens": [
+    "~",
+    "~/.MARGIN/chats.db"
+   ]
+  },
+  {
+   "id": "bare-old-name",
+   "command": "ls .llama-ui-lab",
+   "tokens": [
+    "~/.llama-ui-lab"
+   ]
+  },
+  {
+   "id": "no-duplicate-for-anchored",
+   "command": "cat $HOME/.margin/x",
+   "tokens": [
+    "$HOME/.margin/x"
+   ]
+  },
+  {
+   "id": "name-inside-a-longer-path",
+   "command": "cat src/.margin/x",
+   "tokens": []
+  },
+  {
+   "id": "name-with-a-suffix",
+   "command": "cat .margin-other/x",
+   "tokens": []
+  },
+  {
+   "id": "dotdot-word-is-not-a-path",
+   "command": "echo ..foo",
+   "tokens": []
+  },
+  {
+   "id": "dotdot-path",
+   "command": "cat ../x",
+   "tokens": [
+    "../x"
+   ]
+  },
+  {
+   "id": "dotdot-alone",
+   "command": "cd ..",
+   "tokens": [
+    ".."
+   ]
+  },
+  {
+   "id": "dev-null",
+   "command": "echo x > /dev/null",
+   "tokens": [
+    "/dev/null"
+   ]
+  },
+  {
+   "id": "assignment",
+   "command": "x=/etc/passwd; cat $x",
+   "tokens": [
+    "/etc/passwd"
+   ]
+  },
+  {
+   "id": "no-paths",
+   "command": "ls -la",
+   "tokens": []
+  }
+ ]
+}

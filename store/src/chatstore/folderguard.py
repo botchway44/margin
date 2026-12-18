@@ -16,7 +16,7 @@ Three answers:
             allow" for (an attached folder at level `always` in the chat's workspace: folders.json).
 
 The shell tool carries free text, so this check only scans it for obvious paths (`/abs`, `~`, `$HOME`, `..`) to ask first. That scan is a
-courtesy and not the fence: the fence is the macOS sandbox the command runs in (`fence_run.py`, `fence_profile.py`, via POST /api/shell/run),
+courtesy and not the fence (it cannot see `cd ~ && cat .margin/x` except by the data folder's bare name, variables, scripts or a program that opens the file itself): the fence is the macOS sandbox the command runs in (`fence_run.py`, `fence_profile.py`, via POST /api/shell/run),
 which lets it write only in the chat's folders, the always-allowed folders and the folders approved for that one command. Reads are not fenced.
 Saved decisions live in the chat's workspace
 (`folders.json`, workspaces.py `attach`); a chat with no workspace yet uses the older list in the settings (prefs.py, Margin.folderAccess,
@@ -48,6 +48,9 @@ PATH_KEYS = ("path", "file_path", "filepath", "file", "directory", "dir", "cwd",
 HARMLESS = re.compile(r"^/dev/(?:null|stdin|stdout|stderr|tty|zero|urandom)$")
 # a word that starts a path in a command: /abs, ~, $HOME, ${HOME}, .. (not the // of a web address)
 SHELL_PATH = re.compile(r"""(?:^|[\s"'=;|&(<>])((?:\$\{HOME\}|\$HOME|~|\.\.|/)[^\s"';|&)<>]*)""")
+# the data folder named with no anchor (`cd ~ && cat .margin/chats.db`): judged as if it were under home. Same pattern in folder-scope.ts (agent-core).
+BARE_DATA_NAME = re.compile(r"""(?:^|[\s"'=;|&(<>])((?:\./)?\.(?:margin|llama-ui-lab)(?:/[^\s"';|&)<>]*)?)(?=$|[\s"';|&)<>])""", re.IGNORECASE)
+QUOTED_HOME = re.compile(r"""(["'])(\$\{HOME\}|\$HOME)\1(?=/|\s|$)""")
 GRANTS_KEY = "Margin.folderAccess"
 MAX_FOLDERS = 200
 MAX_DIRS_PER_FOLDER = 100
@@ -141,6 +144,19 @@ def _include_path(pattern: str) -> str | None:
     return "/".join(kept) or "/"
 
 
+def shell_paths(command: str) -> list[str]:
+    """The path words a shell command names, as the scan reads them. A WARNING for the ask card, never the fence (the kernel rule the command runs under
+    is). It cannot see variables, scripts, `eval` or a program that opens the file itself. Shared test vectors with the page's copy (agent-core folder-scope.ts):
+    tests/vectors/shell-scan.json."""
+    text = QUOTED_HOME.sub(lambda m: m.group(2), command)  # "$HOME"/.margin reads as one path
+    found = [m.group(1) for m in SHELL_PATH.finditer(text)]
+    found = [t for t in found if t == ".." or t.startswith("../") or not t.startswith("..")]
+    found = [t[1:] if re.match(r"//[^/]", t) else t for t in found]  # //Users/x is /Users/x
+    found = [t for t in found if not (set(t) == {"/"} and len(t) > 1)]
+    bare = ["~/" + m.group(1).removeprefix("./") for m in BARE_DATA_NAME.finditer(text)]
+    return found + bare
+
+
 def _candidates(tool: str, args: dict[str, object]) -> list[str] | None:
     """The path strings a call carries (None: not a tool this judges)."""
     if tool in FILE_TOOLS:
@@ -153,8 +169,7 @@ def _candidates(tool: str, args: dict[str, object]) -> list[str] | None:
         command = args.get("command")
         if not isinstance(command, str):
             return []
-        tokens = [m.group(1) for m in SHELL_PATH.finditer(command)]
-        return [t for t in tokens if not (t.startswith("//") or (set(t) == {"/"} and len(t) > 1))]
+        return shell_paths(command)
     return None
 
 

@@ -103,3 +103,15 @@ def test_the_allow_action_still_needs_a_folder(app):
     with pytest.raises(urllib.error.HTTPError) as e:
         urllib.request.urlopen(req)
     assert e.value.code in {400, 403}
+
+
+@pytest.mark.parametrize("command", [
+    "cat //{data}/chats.db",  # // before the path
+    'cat "$HOME"/.margin/chats.db',  # quoted home, then the path
+    "cd ~ && cat .margin/chats.db",  # the data folder named with no anchor
+    "cd ~ && cat ./.MARGIN/chats.db",
+])
+def test_the_shell_scan_sees_the_hard_spellings_with_no_folder(app, command):
+    """A courtesy scan (the kernel fence is the protection): the verdict must at least not be a plain allow. `~` is the test's fake home here."""
+    home_cmd = command.replace("{data}", str(app["data"]).lstrip("/"))
+    assert verdict(app, "exec_shell_command", {"command": home_cmd}) in {"blocked", "ask"}
