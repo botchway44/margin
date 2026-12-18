@@ -137,7 +137,9 @@ describe("the gate, in order, with the exact sentences", () => {
   it("the timeout is cut to 280 s (a longer one would outlive Node's fetch); a short one, and none, pass", async () => {
     const routes = { "POST /api/folderguard/check": verdict("allow"), "POST /api/shell/stream": stream(DONE) };
 
-    for (const [asked, sentTimeout] of [[600, 280], [281, 280], [100, 100], [undefined, undefined], [0, undefined], [12.6, 13]] as const) {
+    const cases: [number | undefined, number | undefined][] = [[600, 280], [281, 280], [100, 100], [undefined, undefined], [0, undefined], [12.6, 13]];
+
+    for (const [asked, sentTimeout] of cases) {
       const { sent } = await gate(routes, { command: `echo ${String(asked)}`, ...(asked === undefined ? {} : { timeout: asked }) });
       const body = sent("/api/shell/stream")[0]?.body;
 
