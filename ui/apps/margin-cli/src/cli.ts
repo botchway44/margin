@@ -22,7 +22,7 @@ import { versions } from "./versions.js";
 export const EXIT: Record<"ok" | "failed" | "usage" | "refused" | "compactionFailed", number> = { compactionFailed: 5, failed: 1, ok: 0, refused: 4, usage: 2 };
 
 const SPECS: Record<string, FlagSpec> = {
-  ask: { "conv": "string", "date": "string", "chat-folder": "boolean", "dump-requests": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-search-chats": "boolean", "question": "string", "settings": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number" },
+  ask: { "conv": "string", "date": "string", "dump-requests": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "question": "string", "settings": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number" },
   consolidate: { approved: "boolean", store: "string", "wait-seconds": "number" },
   ingest: { conv: "string", file: "string", name: "string", "preserve-steps": "number", "preserve-tokens": "number", settings: "string", start: "number", store: "string", threshold: "number", window: "number" },
   seed: { file: "string", store: "string" },
@@ -75,7 +75,7 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
     return EXIT.usage;
   }
 
-  if (flags.string("folder") && flags.boolean("chat-folder")) throw new UsageError("--folder and --chat-folder say two different working folders: give one");
+  if (flags.string("folder") && flags.boolean("no-cwd")) throw new UsageError("--folder names the second working folder and --no-cwd takes it away: give one");
 
   const store = new StoreClient(flags.require("store"));
   const modelUrl = flags.require("model");
@@ -109,7 +109,7 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
     conversationId: flags.require("conv"),
     dumpDir: dump,
     fetchImpl: deps.fetchImpl,
-    folder: { chatFolder: flags.boolean("chat-folder"), cwd: deps.cwd ?? process.cwd(), flag: flags.string("folder") ?? null },
+    folder: { noCwd: flags.boolean("no-cwd"), cwd: deps.cwd ?? process.cwd(), flag: flags.string("folder") ?? null },
     home: deps.home ?? homedir(),
     live,
     maxTurns: flags.number("max-turns") ?? 20,

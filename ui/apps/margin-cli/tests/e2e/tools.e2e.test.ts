@@ -51,57 +51,75 @@ afterAll(async () => {
   rmSync(work, { force: true, recursive: true });
 });
 
-describe("the working folder", () => {
-  it("is the folder margin-cli was started in when none is named, and run_start says so", async () => {
+describe("the working folders", () => {
+  it("the chat's own folder and the folder margin-cli was started in are both open by default; run_start says where each came from", async () => {
     writeFileSync(join(project, "notes.md"), "line one\nline two\n");
 
-    const ran = await ask(`cwd-${Date.now()}`, [{ toolCalls: [{ arguments: { path: "notes.md" }, name: "read_file" }] }, { text: "read it" }]);
+    const ran = await ask(`cwd-${Date.now()}`, [{ toolCalls: [{ arguments: { path: join(project, "notes.md") }, name: "read_file" }] }, { text: "read it" }]);
     const start = ran.events[0];
 
     expect(ran.code).toBe(0);
-    expect(start?.folder).toEqual({ path: project, source: "cwd" });
+    expect(start?.folders).toMatchObject({ chat: { source: "chat-folder" }, current: { path: project, source: "cwd" } });
+    expect(String(isRecord(start?.folders) && isRecord(start?.folders.chat) && start?.folders.chat.path)).toContain(join(stack.dataDir, "workspaces"));
     expect(toolMessages(chat.chats[1]).at(-1)).toContain("line one");
-    expect(chat.toolRuns.find((r) => r.tool === "read_file")?.cwd).toBe(project);
+    // relative paths and the working-directory note are the chat's own folder, as in the app
+    expect(chat.toolRuns.find((r) => r.tool === "read_file")?.cwd).toContain(join(stack.dataDir, "workspaces"));
   });
 
-  it("the chat keeps its first folder: the next run in the same chat uses it ('chat'), and the working-directory note names it", async () => {
-    const conv = `keep-${Date.now()}`;
+  it("--no-cwd takes the current folder away completely: a fixture file under it is NOT readable with the flag, and IS readable without it", async () => {
+    const secret = join(project, "secret.txt");
 
-    await ask(conv, [{ text: "first" }]);
+    writeFileSync(secret, "the experiment must not know this");
 
-    const again = await ask(conv, [{ text: "second" }], [], { cwd: fakeHome });
-    const note = (await store.messagesOf([conv])).find((m) => m.isSynthetic === true);
+    const read = [{ toolCalls: [{ arguments: { path: secret }, name: "read_file" }, { arguments: { path: project }, name: "file_glob_search" }] }, { text: "done" }];
+    const without = await ask(`nocwd-${Date.now()}`, read, ["--no-cwd"]);
+    const told = toolMessages(chat.chats[1]).slice(-2);
 
-    expect(again.events[0]?.folder).toEqual({ path: project, source: "chat" });
-    expect(note?.content).toContain(`file://${project}`);
+    expect(without.events[0]?.folders).toMatchObject({ current: { path: null, source: "none" } });
+    expect(told[0]).toBe(refusalText("read_file outside the chat's folder", "approvals"));
+    expect(told[1]).toBe(refusalText("file_glob_search outside the chat's folder", "approvals"));
+    expect(chat.toolRuns.filter((r) => ["read_file", "file_glob_search"].includes(r.tool))).toHaveLength(0);
+
+    const withCwd = await ask(`cwdok-${Date.now()}`, read);
+
+    expect(withCwd.code).toBe(0);
+    expect(toolMessages(chat.chats[1])[0]).toContain("the experiment must not know this");
   });
 
-  it("--folder names it (source 'flag'), --chat-folder takes the chat's own folder in the store", async () => {
+  it("--folder DIR replaces the current folder (source 'flag'); it cannot be given with --no-cwd", async () => {
     const other = join(work, "other");
 
     mkdirSync(other);
+    writeFileSync(join(other, "o.txt"), "from other");
 
-    const flagged = await ask(`flag-${Date.now()}`, [{ text: "ok" }], ["--folder", other]);
-    const own = await ask(`own-${Date.now()}`, [{ text: "ok" }], ["--chat-folder"]);
+    const flagged = await ask(`flag-${Date.now()}`, [{ toolCalls: [{ arguments: { path: join(other, "o.txt") }, name: "read_file" }, { arguments: { path: join(project, "notes.md") }, name: "read_file" }] }, { text: "ok" }], ["--folder", other]);
+    const told = toolMessages(chat.chats[1]).slice(-2);
 
-    expect(flagged.events[0]?.folder).toEqual({ path: other, source: "flag" });
-    expect(own.events[0]?.folder).toMatchObject({ source: "chat-folder" });
-    expect(String(isRecord(own.events[0]?.folder) && own.events[0]?.folder.path)).toContain(join(stack.dataDir, "workspaces"));
-    expect((await ask("both", [], ["--folder", other, "--chat-folder"])).code).toBe(2);
+    expect(flagged.events[0]?.folders).toMatchObject({ current: { path: other, source: "flag" } });
+    expect(told[0]).toContain("from other");
+    expect(told[1]).toBe(refusalText("read_file outside the chat's folder", "approvals"));
+    expect((await ask("both", [], ["--folder", other, "--no-cwd"])).code).toBe(2);
   });
 
-  it("a path outside it is refused headless (the app would show a card), with the plan's sentence; a path inside is read with no prompt", async () => {
+  it("the chat's note names its own folder, and a path outside both folders is refused headless with the plan's sentence", async () => {
+    const conv = `note-${Date.now()}`;
     const outside = join(work, "outside.txt");
 
     writeFileSync(outside, "not for the model");
+    await ask(conv, [{ toolCalls: [{ arguments: { path: outside }, name: "read_file" }] }, { text: "done" }]);
 
-    const ran = await ask(`out-${Date.now()}`, [{ toolCalls: [{ arguments: { path: outside }, name: "read_file" }, { arguments: { path: "notes.md" }, name: "read_file" }] }, { text: "done" }]);
-    const told = toolMessages(chat.chats[1]).slice(-2);
+    const note = (await store.messagesOf([conv])).find((m) => m.isSynthetic === true);
 
-    expect(ran.code).toBe(0);
-    expect(told[0]).toBe(refusalText("read_file outside the chat's folder", "approvals"));
-    expect(told[1]).toContain("line one");
-    expect(chat.toolRuns.filter((r) => r.tool === "read_file")).toHaveLength(1);
+    expect(note?.content).toContain("/workspaces/");
+    expect(note?.content).toContain("/work]");
+    expect(toolMessages(chat.chats[1]).at(-1)).toBe(refusalText("read_file outside the chat's folder", "approvals"));
+  });
+
+  it("the current folder is never the store's own data folder (the chat's folder inside it is fine)", async () => {
+    const ran = await ask("datadir", [], [], { cwd: stack.dataDir });
+
+    expect(ran.code).toBe(4);
+    expect(ran.stderr).toContain("store's own data folder");
   });
 
   it("is never a live folder, a folder that holds one, the home folder or the filesystem root", async () => {
@@ -129,7 +147,7 @@ describe("the working folder", () => {
 
 describe("the tool groups", () => {
   it("write_file and edit_file are off by default: asked for, they get the refusal and nothing is written", async () => {
-    const ran = await ask(`nowrite-${Date.now()}`, [{ toolCalls: [{ arguments: { content: "x", path: "never.txt" }, name: "write_file" }] }, { text: "no" }]);
+    const ran = await ask(`nowrite-${Date.now()}`, [{ toolCalls: [{ arguments: { content: "x", path: join(project, "never.txt") }, name: "write_file" }] }, { text: "no" }]);
 
     expect(ran.events[0]?.tools).toMatchObject({ groups: ["v1"], searchChats: true });
     expect(isRecord(ran.events[0]?.tools) && ran.events[0]?.tools.offered).not.toContain("write_file");
@@ -142,8 +160,8 @@ describe("the tool groups", () => {
     const ran = await ask(
       `write-${Date.now()}`,
       [
-        { toolCalls: [{ arguments: { content: "hello\nworld\n", path: "out.txt" }, name: "write_file" }] },
-        { toolCalls: [{ arguments: { path: "out.txt" }, name: "read_file" }, { arguments: { edits: [{ new_text: "there", old_text: "world" }], path: "out.txt" }, name: "edit_file" }, { arguments: { path: "out.txt" }, name: "read_file" }] },
+        { toolCalls: [{ arguments: { content: "hello\nworld\n", path: join(project, "out.txt") }, name: "write_file" }] },
+        { toolCalls: [{ arguments: { path: join(project, "out.txt") }, name: "read_file" }, { arguments: { edits: [{ new_text: "there", old_text: "world" }], path: join(project, "out.txt") }, name: "edit_file" }, { arguments: { path: join(project, "out.txt") }, name: "read_file" }] },
         { toolCalls: [{ arguments: { content: "x", path: outside }, name: "write_file" }, { arguments: { content: "x", path: "../escaped2.txt" }, name: "write_file" }] },
         { text: "done" },
       ],

@@ -6,9 +6,8 @@ import { resolve } from "node:path";
 import { ChatWriter } from "./chat-writer.js";
 import { compactBranch, shouldCompact, type CompactionSettings } from "./compaction.js";
 import type { AnswerEvent, CliEvent, EventSink, RunStartEvent } from "./events.js";
-import { refuseWorkingFolder } from "./guard.js";
+import { isInsideFolder, LiveRefusal, refuseWorkingFolder } from "./guard.js";
 import { createMidRun } from "./midrun.js";
-import type { FolderSource } from "./run-options.js";
 import { afterReply, type HookTasks } from "./hooks.js";
 import { createCliInference } from "./inference.js";
 import { HeldPins } from "./pins.js";
@@ -32,8 +31,8 @@ export interface AskDeps {
   clock: () => Date;
   /** the owner's live folders (guard.ts liveFolders) */
   live: readonly string[];
-  /** where the file tools run: `--folder`, `--chat-folder` (the chat's own folder in the store), else the folder margin-cli was started in */
-  folder: { flag: string | null; chatFolder: boolean; cwd: string };
+  /** the second working folder: `--folder DIR`, else the folder margin-cli was started in; `--no-cwd` takes it away (only the chat's own folder is reachable) */
+  folder: { flag: string | null; noCwd: boolean; cwd: string };
   home: string | null;
   /** the model's window in tokens and where it came from */
   window: { tokens: number; source: "flag" | "props" };
@@ -61,6 +60,13 @@ export interface AskResult {
   compactionFailed: number;
 }
 
+/** True when `folder` is, holds or lies in the store's data folder (the chat's own folder inside it is fine: this is only for the second folder). */
+async function sharesStoreData(store: StoreClient, conv: string, folder: string): Promise<boolean> {
+  const dataDir = (await store.memory(conv, null)).dataDir;
+
+  return dataDir !== null && (isInsideFolder(folder, dataDir) || isInsideFolder(dataDir, folder));
+}
+
 export async function runAsk(deps: AskDeps): Promise<AskResult> {
   const { store, sink } = deps;
   const now = deps.now ?? Date.now;
@@ -70,24 +76,25 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
   const existing = await writer.conversation();
   const chatName = existing?.name ?? chatTitle(deps.question, deps.settings);
 
-  // the working folder: the one asked for, the chat's own folder in the store, what the chat already has, else where margin-cli was started
-  const flagged = deps.folder.flag ? resolve(deps.folder.flag) : null;
+  // two working folders, both with no prompt: the chat's own folder in the store (what the app gives every chat; the note and the relative paths use it)
+  // and the folder margin-cli was started in (or --folder), unless --no-cwd removes it
   const stored = existing ? await store.conversationCwd(deps.conversationId) : undefined;
-  const source: FolderSource = flagged ? "flag" : deps.folder.chatFolder ? "chat-folder" : stored ? "chat" : "cwd";
-  const asked = flagged ?? (deps.folder.chatFolder ? undefined : (stored ?? deps.folder.cwd));
+  const flagged = deps.folder.flag ? resolve(deps.folder.flag) : null;
+  const currentSource: "flag" | "cwd" | "none" = deps.folder.noCwd ? "none" : flagged ? "flag" : "cwd";
+  const current = deps.folder.noCwd ? null : (flagged ?? deps.folder.cwd);
 
-  if (asked) refuseWorkingFolder(asked, source === "flag" ? "--folder" : "the working folder", deps.live, deps.home);
+  if (current) refuseWorkingFolder(current, flagged ? "--folder" : "the current folder", deps.live, deps.home);
 
   // a new chat is made as the app makes one: the root, the working-directory note, a name from its first message
   if (!existing) {
     const system = deps.settings.systemMessage;
 
-    await writer.start({ cwd: asked, home: deps.home, name: chatName, systemPrompt: typeof system === "string" ? system : undefined, timestamp: now() });
+    await writer.start({ home: deps.home, name: chatName, systemPrompt: typeof system === "string" ? system : undefined, timestamp: now() });
   }
 
-  const folder = asked ?? (await store.chatFolder(deps.conversationId));
+  const folder = stored ?? (await store.chatFolder(deps.conversationId));
 
-  refuseWorkingFolder(folder, "the working folder", deps.live, deps.home);
+  if (current && store && (await sharesStoreData(store, deps.conversationId, current))) throw new LiveRefusal(`the current folder ${current} is, holds or lies in the store's own data folder: name a project folder, or pass --no-cwd`);
 
   const window = deps.window.tokens;
   const held = new HeldPins(store, now);
@@ -114,12 +121,12 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
 
   sink.emit({
     ...deps.runStart,
-    folder: { path: folder, source },
+    folders: { chat: { path: folder, source: "chat-folder" }, current: { path: current, source: currentSource } },
     tools: { groups: deps.toolOptions.write ? ["v1", "files-write"] : ["v1"], offered: definitions.map((d) => d.function.name), searchChats: deps.toolOptions.searchChats },
     window: { source: deps.window.source, tokens: window },
   });
 
-  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, home: deps.home, modelUrl: deps.modelUrl, notes, store });
+  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, extraRoots: current ? [current] : [], home: deps.home, modelUrl: deps.modelUrl, notes, store });
   const recorder = createRecorder(sink, deps.dumpDir);
   const midRun = createMidRun({ failures, notes: () => notes, signal: deps.signal, sink, settings: deps.settings, store, threshold: deps.compaction?.threshold ?? null, windowTokens: window });
   const inference = createCliInference({ builder: deps.builder, context, fetchImpl: deps.fetchImpl, midRun, modelUrl: deps.modelUrl, model: deps.modelName, recorder });

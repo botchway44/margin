@@ -17,6 +17,8 @@ export interface ToolEnv {
   conversationId: string;
   /** the folder the chat was opened on (`--folder`), or null */
   folder: string | null;
+  /** more folders reachable with no prompt (the current folder): reads, and writes with the write group */
+  extraRoots: readonly string[];
   notes: MemoryNotes;
   home: string | null;
   /** the date `get_datetime` answers with: `--date`, else the clock (the app answers with its own clock) */
@@ -132,7 +134,7 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
       const path = typeof args.path === "string" ? args.path : "";
       const target = env.folder ? normalizePath(path, env.folder, env.home) : null;
 
-      if (!env.folder || target === null || !isInside(target, env.folder)) return blocked(refusalText(`${name} outside the chat's work folder`, "approvals"));
+      if (!env.folder || target === null || ![env.folder, ...env.extraRoots].some((root) => isInside(target, root))) return blocked(refusalText(`${name} outside the chat's work folder`, "approvals"));
     }
 
     // the store looks where the call really leads (links, .., ~, case) and whether the folder is still there
@@ -144,7 +146,11 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
       }
 
       // "ask": the app would put a card in front of the person; a headless run has nobody to ask
-      if (answer?.verdict === "ask") return blocked(refusalText(`${name} outside the chat's folder`, "approvals"));
+      // "ask" for a path inside the current folder is no question: it is opened, like the app's opened folder
+      const asked = typeof args.path === "string" ? normalizePath(args.path, env.folder, env.home) : null;
+      const inExtra = asked !== null && env.extraRoots.some((root) => isInside(asked, root));
+
+      if (answer?.verdict === "ask" && !inExtra) return blocked(refusalText(`${name} outside the chat's folder`, "approvals"));
 
       // the store keeps the earlier version of a work file just before a write and cannot do that unasked: with no answer nothing is written (folder-guard.ts unansweredWriteReason)
       if (answer === null && writes) return blocked("Not written: Margin's store could not be reached, so it could not keep the earlier version of the file. Nothing was written. Try again in a moment.");

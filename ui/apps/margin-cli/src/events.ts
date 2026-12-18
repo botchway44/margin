@@ -12,8 +12,8 @@ export interface RunStartEvent {
   model?: { url: string };
   /** `ask`: the tool groups on, whether search_chats is offered, and the names of the tools the model is offered */
   tools?: { groups: string[]; searchChats: boolean; offered: string[] };
-  /** `ask`: the working folder the file tools run in, and where it came from (`flag`, `chat-folder`, `chat`, `cwd`) */
-  folder?: { path: string; source: "flag" | "chat-folder" | "chat" | "cwd" };
+  /** `ask`: the two folders the file tools reach with no prompt: the chat's own folder in the store, and the current folder (`flag`, `cwd`, or `none` with --no-cwd) */
+  folders?: { chat: { path: string; source: "chat-folder" }; current: { path: string | null; source: "flag" | "cwd" | "none" } };
   /** the model's window in tokens, and where it came from (`flag`, or `props` read from the model server) */
   window?: { tokens: number | null; source: "flag" | "props" | "none" };
   /** what the parity test does NOT cover: the request may differ from the app's in these */

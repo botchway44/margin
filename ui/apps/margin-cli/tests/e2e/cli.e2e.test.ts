@@ -195,7 +195,7 @@ describe("ask", () => {
     expect(String(messages[0]?.content)).toContain("is private to the chat app");
     expect(String(messages[1]?.content)).toBe("FILE-CONTENT");
     // only the allowed call reached llama-server, in the folder
-    expect(chat.toolRuns).toEqual([{ cwd: own, params: { path: "notes.md" }, tool: "read_file" }]);
+    expect(chat.toolRuns).toEqual([{ cwd: expect.stringContaining("/workspaces/haystack/chats/hay-2/work"), params: { path: "notes.md" }, tool: "read_file" }]);
   });
 
   it("never reads or writes the owner's live data: a path in a live folder is refused before any file tool runs (a FAKE live folder here)", async () => {
