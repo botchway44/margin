@@ -54,13 +54,39 @@ def test_a_message_that_stops_qualifying_loses_its_vectors_and_its_place(tmp_pat
     assert store._db.execute("SELECT COUNT(*) FROM msg_vecs").fetchone()[0] == 0
 
 
-def test_an_edited_message_is_queued_again_and_keeps_its_old_vectors_until_then(tmp_path: Path) -> None:
+def test_an_edited_message_loses_its_old_vectors_at_the_edit_and_is_queued_again(tmp_path: Path) -> None:
+    """A vector must never hold text FTS5 no longer holds, even while hybrid is off or no model runs: the edit itself drops it."""
     store = Store(str(tmp_path / "s.db"))
     store.put("messages", [message("m1", "c1", "first text")])
     store._db.execute("DELETE FROM vec_todo")
     vec(store, "m1")
     store.put("messages", [message("m1", "c1", "second text")])
     assert todo(store) == {"m1"}
+    assert store._db.execute("SELECT COUNT(*) FROM msg_vecs").fetchone()[0] == 0
+
+
+def test_a_message_saved_again_with_the_same_text_keeps_its_vectors(tmp_path: Path) -> None:
+    store = Store(str(tmp_path / "s.db"))
+    store.put("messages", [message("m1", "c1", "same text")])
+    vec(store, "m1")
+    store.put("messages", [message("m1", "c1", "same text", ts=2000.0)])
+    assert store._db.execute("SELECT COUNT(*) FROM msg_vecs").fetchone()[0] == 1
+
+
+def test_a_store_with_the_first_queue_triggers_gets_the_edit_rule_once(tmp_path: Path) -> None:
+    path = tmp_path / "v1.db"
+    store = Store(str(path))
+    store.put("messages", [message("m1", "c1", "first text")])
+    store.close()
+    old = sqlite3.connect(path)  # as a file written by the first version of the queue: old marker, triggers without the edit rule
+    old.executescript("UPDATE fts_meta SET value='queue-v1' WHERE key='triggers'; DROP TRIGGER docs_fts_insert_messages; DROP TRIGGER docs_fts_update_messages;")
+    old.commit()
+    old.close()
+    again = Store(str(path))
+    assert again._db.execute("SELECT value FROM fts_meta WHERE key='triggers'").fetchone() == ("queue-v2",)
+    vec(again, "m1")
+    again.put("messages", [message("m1", "c1", "changed text")])
+    assert again._db.execute("SELECT COUNT(*) FROM msg_vecs").fetchone()[0] == 0
 
 
 def test_deleting_a_message_removes_its_vectors_and_its_queue_row(tmp_path: Path) -> None:

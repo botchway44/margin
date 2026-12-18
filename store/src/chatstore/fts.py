@@ -25,7 +25,7 @@ MAX_TERMS = 12
 MAX_INDEXED_CHARS = 20_000  # a pasted file must not double the database
 MAX_CONVS = 500
 VERSION = "messages-v1"
-TRIGGERS_VERSION = "queue-v1"  # the insert/update triggers also queue a message for the meaning index (hybrid_vectors.py); a file that has older triggers gets these once
+TRIGGERS_VERSION = "queue-v2"  # the insert/update triggers also queue a message for the meaning index (hybrid_vectors.py); a file that has older triggers gets these once
 OLD_TRIGGERS = ("docs_fts_insert_messages", "docs_fts_update_messages", "docs_fts_insert_conversations", "docs_fts_update_conversations", "docs_fts_delete", "docs_vec_delete")
 USER_WEIGHT = 3.0  # a word the person typed counts this many times a word in an answer (the same weight as the notebook, fts_files.py)
 MARKS = ("[", "]")
@@ -49,6 +49,14 @@ def _fill(table: str, data: str, ident: str, ok: str, text: str, kind: str, role
             f"FROM fts_rows WHERE tbl='{table}' AND id={ident} AND {ok.format(d=data)}")
 
 
+def _stale(table: str, text: str) -> str:
+    """An edited message loses the vectors of its OLD text in the same statement that replaces its word-index row (before it), so a vector never holds text FTS5 no longer holds,
+    whether or not a worker ever runs. A message saved again with the same words keeps them (the worker only refreshes its chat and time)."""
+    if table != "messages":
+        return ""
+    return (f"DELETE FROM msg_vecs WHERE mid=new.id AND NOT EXISTS (SELECT 1 FROM docs_fts WHERE rowid IN (SELECT rid FROM fts_rows WHERE tbl='messages' AND id=new.id) AND content IS {text}); ")
+
+
 def _queue(table: str, ok: str) -> str:
     """A message is queued for the meaning index under the SAME condition FTS5 indexes it by, so nothing is queued that the word index does not hold. A message
     that stops qualifying (an update or a replace) loses its vectors and its place in the queue at once."""
@@ -68,7 +76,7 @@ def _triggers() -> str:
         ):
             out.append(
                 f"CREATE TRIGGER IF NOT EXISTS docs_fts_{event.lower()}_{table} AFTER {event} ON docs WHEN new.tbl='{table}' BEGIN "
-                f"DELETE FROM docs_fts WHERE rowid IN (SELECT rid FROM fts_rows WHERE tbl='{table}' AND id=new.id); "
+                f"{_stale(table, text)}DELETE FROM docs_fts WHERE rowid IN (SELECT rid FROM fts_rows WHERE tbl='{table}' AND id=new.id); "
                 f"INSERT OR IGNORE INTO fts_rows(tbl, id) VALUES ('{table}', new.id); "
                 f"{_fill(table, 'new.data', 'new.id', ok, text, kind, role, ts)}; {_queue(table, ok)}END;"
             )
