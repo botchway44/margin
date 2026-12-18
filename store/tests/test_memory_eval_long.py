@@ -21,7 +21,7 @@ from memeval.world_long import COMPACTIONS, build_long, context_estimate, make_w
 
 SEEDS = (20261209, 20261210, 20261211)
 SUMMARIES = [" ".join(f"point{i}" for i in range(250)) for _ in range(4)]  # 1,900 characters, about 450 tokens each: the length of the real summaries (240 to 320 words)
-UI_CONSTANTS = Path(__file__).resolve().parents[2] / "ui/apps/chat/src/lib/constants/compaction.constants.ts"
+UI_CONSTANTS = Path(__file__).resolve().parents[2] / "ui/lib/agent-core/src/constants/compaction.ts"
 WINDOWS = (16384, 32768)
 
 

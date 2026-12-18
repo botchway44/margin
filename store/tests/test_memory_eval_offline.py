@@ -19,7 +19,7 @@ from memeval.world import KINDS, build
 
 SEED = 20261209
 SUMMARIES = [f"Summary {k}: the user and the assistant talked about general things." for k in range(1, 5)]
-UI_CONSTANTS = Path(__file__).resolve().parents[2] / "ui/apps/chat/src/lib/constants/compaction.constants.ts"
+UI_CONSTANTS = Path(__file__).resolve().parents[2] / "ui/lib/agent-core/src/constants/compaction.ts"
 
 
 def item_of(world, item_id):
