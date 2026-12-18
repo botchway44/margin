@@ -200,3 +200,80 @@ def test_n2_a_worker_that_did_not_stop_in_time_is_not_joined_by_a_second_one(tmp
         time.sleep(0.01)
     w.indexer.close()
     assert workers() == 0
+
+
+class RealParsing:
+    """A LlamaEmbedder with its REAL reply parsing over a fake `post`: a text with POISON comes back as NaN, one with WRONGSIZE as 3 numbers."""
+
+    def __init__(self) -> None:
+        import contextlib
+
+        from chatstore.hybrid_embedder import LlamaEmbedder
+
+        class Server:
+            ready = True
+
+            def check(self) -> None: ...
+
+            @contextlib.contextmanager
+            def use(self, start: bool = True):
+                yield "http://127.0.0.1:1"
+
+            def close(self) -> None: ...
+
+        self.calls = 0
+        self.embedder = LlamaEmbedder(Server(), post=self.post)
+
+    def post(self, url: str, body: dict, timeout: float) -> object:
+        self.calls += 1
+        vectors = []
+        for i, t in enumerate(body["input"]):
+            vec = [float("nan")] * 384 if "POISON" in t else [1.0, 2.0, 3.0] if "WRONGSIZE" in t else [1.0] + [0.0] * 383
+            vectors.append({"index": i, "embedding": vec})
+        return {"data": vectors}
+
+
+def test_s2_with_the_real_reply_parsing_one_bad_row_among_good_ones_is_dropped_and_the_rest_go_through(tmp_path: Path) -> None:
+    for bad in ("POISON", "WRONGSIZE"):
+        sub = tmp_path / bad
+        sub.mkdir()
+        w = world(sub)
+        w.store.put("messages", [message(f"m{i:02d}", "c1", f"good row {i}") for i in range(20)] + [message("zz", "c1", f"{bad} row")])
+        real = RealParsing()
+        run_all(w, real.embedder)
+        db = w.store._db
+        assert db.execute("SELECT COUNT(DISTINCT mid) FROM msg_vecs").fetchone()[0] == 20, bad
+        assert db.execute("SELECT COUNT(*) FROM vec_todo").fetchone()[0] == 0, bad
+        assert db.execute("SELECT COUNT(*) FROM vec_failed").fetchone()[0] == 0, bad  # cleaned when the row was dropped
+        assert len(w.logs) == 1 and "skipped one row" in w.logs[0] and bad not in w.logs[0], (bad, w.logs)
+        assert real.calls < 40, real.calls
+
+
+def test_s2_a_batch_where_every_row_is_bad_pauses_the_worker_instead_of_burning_attempts(tmp_path: Path) -> None:
+    from chatstore.hybrid_worker import IndexWorker
+
+    w = world(tmp_path)
+    w.store.put("messages", [message(f"b{i:02d}", "c1", f"POISON row {i}") for i in range(64)])
+    w.store._db.execute("UPDATE vec_todo SET backfill=1")
+    w.store._db.commit()
+    real = RealParsing()
+    worker = IndexWorker(w.indexer.sources, real.embedder, w.indexer.is_private, lambda: True, w.logs.append, w.clock)
+    assert worker.step() is False and worker.paused
+    assert real.calls <= 70  # the batch once, then each row once
+    assert worker.step() is False and real.calls <= 70  # paused: nothing more is sent
+    db = w.store._db
+    assert db.execute("SELECT COUNT(*) FROM vec_todo").fetchone()[0] == 64 and db.execute("SELECT COUNT(*) FROM vec_failed").fetchone()[0] == 0
+    assert len(w.logs) == 1 and "paused" in w.logs[0]
+
+
+def test_s2_a_model_that_is_unavailable_pauses_and_burns_no_attempts(tmp_path: Path) -> None:
+    from chatstore.hybrid_worker import IndexWorker
+
+    w = world(tmp_path)
+    w.store.put("messages", [message(f"m{i}", "c1", f"row {i}") for i in range(5)])
+    w.embedder.fail = "server down"
+    worker = IndexWorker(w.indexer.sources, w.embedder, w.indexer.is_private, lambda: True, w.logs.append, w.clock)
+    for _ in range(5):
+        worker.step()
+        w.clock.now += 10_000
+    assert w.store._db.execute("SELECT COUNT(*) FROM vec_failed").fetchone()[0] == 0 and w.store._db.execute("SELECT COUNT(*) FROM vec_todo").fetchone()[0] == 5

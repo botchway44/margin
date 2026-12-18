@@ -29,6 +29,10 @@ class EmbeddingUnavailable(Exception):
     """No vector this time (model missing, server down or slow). Never shown to the person."""
 
 
+class RowRejected(ValueError):
+    """The server answered, but this one text came back unusable (not finite, too large, or the wrong size). The fault is the row's, not the model's: the worker retries rows alone."""
+
+
 class LivePortRefused(ValueError):
     pass
 
@@ -98,11 +102,11 @@ def _vectors(reply: object, count: int) -> list[array[float]]:
         try:
             numbers = [float(x) for x in vector if isinstance(x, (int, float)) and not isinstance(x, bool)]
         except OverflowError as error:  # an integer too large for a float
-            raise EmbeddingUnavailable("a vector holds a number that is too large") from error
+            raise RowRejected("a vector holds a number that is too large") from error
         if not all(math.isfinite(x) for x in numbers):
-            raise EmbeddingUnavailable("a vector holds a number that is not finite")
+            raise RowRejected("a vector holds a number that is not finite")
         if len(numbers) != DIMENSION:
-            raise EmbeddingUnavailable(f"a vector has {len(numbers)} numbers, not {DIMENSION}")
+            raise RowRejected(f"a vector has {len(numbers)} numbers, not {DIMENSION}")
         out[index] = normalise(numbers)
     if sorted(out) != list(range(count)):
         raise EmbeddingUnavailable("the embeddings rows are not numbered 0..n-1")

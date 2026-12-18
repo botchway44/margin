@@ -39,6 +39,7 @@ class IndexWorker:
         self.hold = hold  # True: do nothing at all and leave every queue as it is (the private chat list is not known)
         self._failures = 0
         self._retry_at = 0.0
+        self._healthy = False  # an embedding came back since the last pause
 
     @property
     def paused(self) -> bool:
@@ -65,22 +66,30 @@ class IndexWorker:
         return False
 
     def _run(self, source: Source, keys: Sequence[Key]) -> None:
-        """Embed a batch. A failure that is not "the model is unavailable" is blamed on a row, not on the batch: the rows are retried ONE AT A TIME so the good ones go through."""
+        """Embed a batch. A failure that is not "the model is unavailable" is blamed on a row, not on the batch: the rows are retried ONE AT A TIME so the good ones go through.
+        If EVERY row fails, the fault is the model's (or the batch's), so the worker pauses and no row is charged an attempt. Only a row that fails alone while its siblings succeed counts
+        an attempt (a lone row counts too once this worker has embedded something since it last paused, so a poison row at the end of the queue still goes)."""
         try:
             self._embed(source, keys)
+            return
         except (EmbeddingUnavailable, sqlite3.Error):
             raise  # the model or the database, not a row: the whole worker pauses
         except Exception as error:  # noqa: BLE001  any other failure belongs to some row
-            if len(keys) == 1:
-                self._blame(source, keys[0], error)
-                return
-            for key in keys:
-                try:
-                    self._embed(source, [key])
-                except (EmbeddingUnavailable, sqlite3.Error):
-                    raise
-                except Exception as alone:  # noqa: BLE001
-                    self._blame(source, key, alone)
+            first = error
+        failed: list[tuple[Key, Exception]] = []
+        for key in keys if len(keys) > 1 else ():
+            try:
+                self._embed(source, [key])
+            except (EmbeddingUnavailable, sqlite3.Error):
+                raise
+            except Exception as alone:  # noqa: BLE001
+                failed.append((key, alone))
+        if len(keys) == 1:
+            failed = [(keys[0], first)]
+        if len(failed) == len(keys) and not (len(keys) == 1 and self._healthy):
+            raise EmbeddingUnavailable(f"every row of a batch failed ({type(first).__name__})")  # pauses with back-off; no attempt is counted against any row
+        for key, error in failed:
+            self._blame(source, key, error)
 
     def _blame(self, source: Source, key: Key, error: Exception) -> None:
         if source.fail(key) >= MAX_ATTEMPTS:
@@ -90,6 +99,7 @@ class IndexWorker:
     def _pause(self, reason: str) -> None:
         wait = BACKOFF[min(self._failures, len(BACKOFF) - 1)]
         self._failures += 1
+        self._healthy = False
         self._retry_at = self.clock() + wait
         self.log(f"chatstore: meaning index paused ({reason}); trying again in {int(wait // 60)} min")
 
@@ -111,6 +121,8 @@ class IndexWorker:
             if self.stopping():
                 return
             vectors.extend(self.embedder.embed(flat[start : start + PIECE_BATCH]))
+        if flat:
+            self._healthy = True
         if len(vectors) != len(flat):
             raise EmbeddingUnavailable("the embedder returned a different number of vectors")
         at = 0

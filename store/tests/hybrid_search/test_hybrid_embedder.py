@@ -16,6 +16,7 @@ from hybrid_fakes import FakeClock, fake_llama_server
 from chatstore import hybrid_server
 from chatstore.hybrid_config import EmbeddingConfig, search_enabled
 from chatstore.hybrid_embedder import (
+    RowRejected,
     EmbeddingUnavailable,
     LivePortRefused,
     LlamaEmbedder,
@@ -194,10 +195,17 @@ def test_documents_get_no_prefix() -> None:
     assert seen == [["one", "two"]]
 
 
-@pytest.mark.parametrize("bad", ({"data": []}, {"data": [{"index": 0, "embedding": [1.0, 2.0]}]}, {"data": [{"index": 5, "embedding": VEC}]}, "text", {"data": [{"embedding": VEC}]}))
+@pytest.mark.parametrize("bad", ({"data": []}, {"data": [{"index": 5, "embedding": VEC}]}, "text", {"data": [{"embedding": VEC}]}))
 def test_a_reply_that_is_not_a_vector_per_text_is_unavailable(bad: object) -> None:
     with pytest.raises(EmbeddingUnavailable):
         LlamaEmbedder(StubServer(), post=lambda u, b, t: bad).embed_query("hello")
+
+
+@pytest.mark.parametrize("vector", ([1.0, 2.0], [float("nan")] * 384, [float("inf")] * 384))
+def test_one_unusable_vector_is_a_row_fault_not_an_unavailable_model(vector: list[float]) -> None:
+    """The server answered; this text's vector is wrong. The worker retries rows alone for it (RowRejected), it does not pause for it."""
+    with pytest.raises(RowRejected):
+        LlamaEmbedder(StubServer(), post=lambda u, b, t: {"data": [{"index": 0, "embedding": vector}]}).embed_query("hello")
 
 
 def test_a_real_socket_that_never_answers_times_out_as_unavailable() -> None:
@@ -417,8 +425,8 @@ def test_close_reaches_the_child_process(tmp_path: Path) -> None:
     fixed.close()  # a no-op
 
 
-def test_a_huge_integer_in_the_reply_is_unavailable_not_an_overflow() -> None:
+def test_a_huge_integer_in_the_reply_is_a_row_fault_not_an_overflow() -> None:
     huge = 10**400
     bad = {"data": [{"index": 0, "embedding": [huge] + [0.0] * 383}]}
-    with pytest.raises(EmbeddingUnavailable):
+    with pytest.raises(RowRejected):
         LlamaEmbedder(StubServer(), post=lambda u, b, t: bad).embed_query("hello")
