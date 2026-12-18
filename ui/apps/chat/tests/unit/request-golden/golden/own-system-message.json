@@ -1,7 +1,7 @@
 {
   "normalized": [
     {
-      "content": "ME/rules.md: the person likes worked examples first.\nME/progress.md: finished fractions last week.\n\nConnectors a scheduled job may use (the `access` argument of schedule_create and schedule_update):\nThe list of what a job may use could not be loaded: leave access out to give it the usual (the public web and the sandbox machine).\n\nYou are a patient maths tutor. Answer in short steps.",
+      "content": "ME/rules.md: the person likes worked examples first.\nME/progress.md: finished fractions last week.\n\nConnectors a scheduled job may use (the `access` argument of schedule_create and schedule_update):\n- web: The web. Read web pages and search the web. On by default.\n- sandbox: The sandbox machine. Run commands on the sandbox machine.\n\nYou are a patient maths tutor. Answer in short steps.",
       "role": "system"
     },
     {
@@ -20,7 +20,7 @@
   "requestFor": {
     "messages": [
       {
-        "content": "ME/rules.md: the person likes worked examples first.\nME/progress.md: finished fractions last week.\n\nConnectors a scheduled job may use (the `access` argument of schedule_create and schedule_update):\nThe list of what a job may use could not be loaded: leave access out to give it the usual (the public web and the sandbox machine).\n\nYou are a patient maths tutor. Answer in short steps.",
+        "content": "ME/rules.md: the person likes worked examples first.\nME/progress.md: finished fractions last week.\n\nConnectors a scheduled job may use (the `access` argument of schedule_create and schedule_update):\n- web: The web. Read web pages and search the web. On by default.\n- sandbox: The sandbox machine. Run commands on the sandbox machine.\n\nYou are a patient maths tutor. Answer in short steps.",
         "role": "system"
       },
       {
@@ -43,7 +43,7 @@
       "body": {
         "messages": [
           {
-            "content": "ME/rules.md: the person likes worked examples first.\nME/progress.md: finished fractions last week.\n\nConnectors a scheduled job may use (the `access` argument of schedule_create and schedule_update):\nThe list of what a job may use could not be loaded: leave access out to give it the usual (the public web and the sandbox machine).\n\nYou are a patient maths tutor. Answer in short steps.",
+            "content": "ME/rules.md: the person likes worked examples first.\nME/progress.md: finished fractions last week.\n\nConnectors a scheduled job may use (the `access` argument of schedule_create and schedule_update):\n- web: The web. Read web pages and search the web. On by default.\n- sandbox: The sandbox machine. Run commands on the sandbox machine.\n\nYou are a patient maths tutor. Answer in short steps.",
             "role": "system"
           },
           {
@@ -85,5 +85,6 @@
     "ui/apps/chat/src/lib/utils/compaction.ts",
     "ui/apps/chat/src/lib/utils/context-fit.ts"
   ],
+  "summaries": [],
   "title": "The person's own system message wins: the default principles stay out, the notes go in front of it; sampling settings set (temperature, top_p, max_tokens); no tools"
 }

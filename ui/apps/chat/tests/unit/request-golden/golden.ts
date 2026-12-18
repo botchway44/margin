@@ -1,7 +1,7 @@
 // Golden files for the request goldens: where they live, how one is written (only on an explicit record run), and how a difference is named.
 // A golden is NEVER rewritten by a normal run: a normal run compares and fails with the first differing path and both values.
 import type { Recorded } from './record';
-import type { Scenario } from './scenarios';
+import type { Scenario } from './scenario-types';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -28,9 +28,9 @@ export function goldenPath(name: string): string {
 
 /** The text of a scenario's golden: stable key order, two-space indent, one trailing newline. */
 export function renderGolden(scenario: Scenario, recorded: Recorded): string {
-	const { normalized, requestFor, requests } = recorded;
+	const { normalized, requestFor, requests, summaries } = recorded;
 
-	return `${JSON.stringify({ normalized, requestFor, requests, scenario: scenario.name, sources: SOURCES, title: scenario.title }, null, 2)}\n`;
+	return `${JSON.stringify({ normalized, requestFor, requests, scenario: scenario.name, sources: SOURCES, summaries, title: scenario.title }, null, 2)}\n`;
 }
 
 /** Writes a golden. Refused anywhere but an explicit record run, and in CI. */

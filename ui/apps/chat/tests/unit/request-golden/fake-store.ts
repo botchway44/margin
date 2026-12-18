@@ -1,6 +1,8 @@
 // A fake chat store plus a fake model server for the request goldens (C-436 S0). It answers the few endpoints a request is built from
 // (notes, defaults, pins, settings, tool list, the notebook) and records every call to the model's /v1/chat/completions, headers and body.
 // Nothing here changes what the app sends: it only supplies the inputs the real code reads.
+import type { DatabaseMessage } from '#lib/types/database.js';
+
 export interface FakePin {
 	id: string;
 	text: string;
@@ -11,6 +13,14 @@ export interface FakeMemory {
 	text: string;
 	folderText?: string;
 	episodesDir?: string | null;
+}
+
+/** A stored chat the store can read back (search_chats and the other table reads go through these rows). */
+export interface FakeChat {
+	id: string;
+	messages: DatabaseMessage[];
+	name: string;
+	workspaceId: string;
 }
 
 export interface RecordedCall {
@@ -35,6 +45,12 @@ export interface FakeStoreSetup {
 	notebook: Record<string, object>;
 	/** what a server tool answers (POST /tools), by tool name */
 	serverToolResults: Record<string, string>;
+	/** the chats the store holds besides the one being sent in (a read of a table or a word search answers from these) */
+	chats: FakeChat[];
+	/** GET /api/connectors */
+	connectors: object[];
+	/** what GET /api/search/messages answers: the hits of the word search */
+	searchHits: { convId: string; id: string; kind: 'chat' | 'message'; score: number }[];
 	/** what POST /api/summarize answers (the summary model's text) */
 	summary: string;
 	/** what the model answers to the 1st, 2nd, ... call */
@@ -44,8 +60,22 @@ export interface FakeStoreSetup {
 export interface FakeStore {
 	completions: RecordedCall[];
 	setup: FakeStoreSetup;
+	/** every body sent to POST /api/summarize, in order (what the summary model is asked) */
+	summaries: object[];
 	/** every URL asked that nothing here answers (a golden test fails when this is not empty) */
 	unanswered: string[];
+}
+
+function conversationRow(chat: FakeChat | undefined): object | null {
+	if (!chat) return null;
+
+	return {
+		currNode: chat.messages[chat.messages.length - 1]?.id ?? null,
+		id: chat.id,
+		lastModified: chat.messages[chat.messages.length - 1]?.timestamp ?? 0,
+		name: chat.name,
+		workspaceId: chat.workspaceId
+	};
 }
 
 const json = (body: object, status = 200): Response =>
@@ -128,7 +158,7 @@ function sse(answer: ModelAnswer): string {
 
 /** Replaces the global fetch with the fake store; `restore()` puts the old one back. */
 export function installFakeStore(setup: FakeStoreSetup): { restore: () => void; store: FakeStore } {
-	const store: FakeStore = { completions: [], setup, unanswered: [] };
+	const store: FakeStore = { completions: [], setup, summaries: [], unanswered: [] };
 	const original = globalThis.fetch;
 	const prefs = new Map<string, string>();
 
@@ -207,7 +237,26 @@ export function installFakeStore(setup: FakeStoreSetup): { restore: () => void; 
 		if (url.pathname === '/api/log' || url.pathname === '/api/model/waits')
 			return json({ ok: true });
 
-		if (url.pathname === '/api/conversations/get') return json([]);
+		if (url.pathname === '/api/conversations/get') {
+			const ids: string[] = JSON.parse(body).ids;
+
+			return json(ids.map((id) => conversationRow(setup.chats.find((c) => c.id === id))));
+		}
+
+		if (url.pathname === '/api/conversations' && method === 'GET')
+			return json(setup.chats.map(conversationRow));
+
+		if (url.pathname === '/api/messages/query') {
+			const query: { field: string; op: string; value: string | string[] } = JSON.parse(body);
+			const wanted = Array.isArray(query.value) ? query.value : [query.value];
+
+			return json(setup.chats.filter((c) => wanted.includes(c.id)).flatMap((c) => c.messages));
+		}
+
+		if (url.pathname === '/api/search/messages')
+			return json({ hasMore: false, items: setup.searchHits, nextCursor: null });
+
+		if (url.pathname === '/api/connectors') return json({ connectors: setup.connectors });
 
 		if (url.pathname === '/api/chatfolder')
 			return json({ error: 'no folder of its own in the fake store' }, 404);
@@ -221,8 +270,11 @@ export function installFakeStore(setup: FakeStoreSetup): { restore: () => void; 
 				providers: []
 			});
 
-		if (url.pathname === '/api/summarize')
+		if (url.pathname === '/api/summarize') {
+			store.summaries.push(JSON.parse(body));
+
 			return json({ model: 'summary-fixture', summary: setup.summary });
+		}
 
 		store.unanswered.push(`${method} ${url.pathname}`);
 

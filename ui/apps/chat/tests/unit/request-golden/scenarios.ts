@@ -1,46 +1,9 @@
 // The six chats the request goldens are recorded from (docs/plans/agent-core-cli.md section 3, S0). Each is a stored chat plus what the store holds
 // for it (notes, pins, tools) plus the settings in force. Only inputs live here: what the app builds from them is what the goldens pin down.
-import type { FakeStoreSetup } from './fake-store';
 import { callsOf, chat, filler } from './messages';
+import { base, type Scenario, TOOL_NAMES } from './scenario-types';
+import { moreScenarios } from './scenarios-more';
 import type { DatabaseMessage } from '#lib/types/database.js';
-
-/** The built-in default principles as the store serves them (a fixture: the real text lives in store/src/chatstore/principles.py). */
-export const PRINCIPLES =
-	'Default principles (fixture): explain from first principles, check understanding with one question, say when you are not sure.';
-const ME_NOTES =
-	'ME/rules.md: the person likes worked examples first.\nME/progress.md: finished fractions last week.';
-const TOOL_NAMES = ['read_file', 'notebook_search', 'search_chats'];
-
-/** What a scenario may use while it builds its chat (the pins service as the page holds it, and the fake store to change what the store answers). */
-export interface BuildEnv {
-	pinDelta: (
-		conv: string,
-		path: DatabaseMessage[]
-	) => Promise<{ pinDelta: string; pinSeen: string } | null>;
-	setup: FakeStoreSetup;
-}
-
-export interface Scenario {
-	/** the golden's file name (without .json) */
-	name: string;
-	title: string;
-	conv: string;
-	build: (env: BuildEnv) => Promise<DatabaseMessage[]>;
-	/** settings in force, over the defaults */
-	config: Record<string, string | number | boolean>;
-	contextSize: number;
-	/** only these tools are offered (the "v1 subset" policy of the CLI parity test); none: the plain request with no tools */
-	tools: string[];
-	/** extra store answers over the base set */
-	setup: Partial<FakeStoreSetup>;
-	/** what the model answers, call by call (the base answer is one short line) */
-	answers: FakeStoreSetup['answers'];
-}
-
-const base = (conv: string, over: Partial<FakeStoreSetup> = {}): Partial<FakeStoreSetup> => ({
-	memory: { [conv]: { episodesDir: `/data/chats/${conv}/episodes`, text: ME_NOTES } },
-	...over
-});
 
 function newChat(): Scenario {
 	const conv = 'c-new';
@@ -178,6 +141,25 @@ function afterCompaction(): Scenario {
 	};
 }
 
+function toolChat(conv: string): DatabaseMessage[] {
+	const c = chat(conv);
+
+	c.root('');
+	c.user('What did we decide about the invoice, and what is in notes.txt?');
+
+	return c.list();
+}
+
+function oldInvoices(): DatabaseMessage[] {
+	const c = chat('c-old');
+
+	c.root('');
+	c.user('Please note: the invoice total for the stationery order is 1,240 cedis.');
+	c.assistant('Noted: the invoice total is 1,240 cedis, paid on the 4th.');
+
+	return c.list();
+}
+
 function toolRound(): Scenario {
 	const conv = 'c-tools';
 
@@ -187,7 +169,7 @@ function toolRound(): Scenario {
 				calls: [
 					{ arguments: '{"query":"invoice"}', name: 'notebook_search' },
 					{
-						arguments: '{"by_matches":["invoice total"],"include_current":true}',
+						arguments: '{"by_matches":["invoice total"]}',
 						name: 'search_chats'
 					},
 					{ arguments: '{"path":"/work/notes.txt"}', name: 'read_file' }
@@ -195,28 +177,26 @@ function toolRound(): Scenario {
 			},
 			{ say: 'The invoice total was 1,240 cedis; notes.txt lists three items.' }
 		],
-		build: async () => {
-			const c = chat(conv);
-
-			c.root('');
-			c.user('What did we decide about the invoice, and what is in notes.txt?');
-
-			return c.list();
-		},
+		build: async () => toolChat(conv),
 		config: {},
 		contextSize: 32768,
 		conv,
 		name: 'tool-round',
 		setup: base(conv, {
+			chats: [
+				{ id: conv, messages: toolChat(conv), name: 'Stationery order', workspaceId: 'w-1' },
+				{ id: 'c-old', messages: oldInvoices(), name: 'Invoices', workspaceId: 'w-1' }
+			],
 			notebook: {
 				search: {
 					found: [{ page: 3, score: 2, snippet: 'invoice total 1,240 cedis, paid on the 4th' }]
 				}
 			},
+			searchHits: [{ convId: 'c-old', id: 'c-old-m1', kind: 'message', score: 2 }],
 			serverToolResults: { read_file: '1. paper\n2. ink\n3. stamps' }
 		}),
 		title:
-			'A tool round: three calls in one turn (notebook_search, search_chats, read_file), their results, then the second request; tools: the v1 subset',
+			'A tool round: three calls in one turn (notebook_search, search_chats over a second stored chat with the real formatting, read_file), their results, then the second request; tools: the v1 subset',
 		tools: TOOL_NAMES
 	};
 }
@@ -281,27 +261,6 @@ export const SCENARIOS: Scenario[] = [
 	afterCompaction(),
 	toolRound(),
 	overWindow(),
-	midRun()
+	midRun(),
+	...moreScenarios()
 ];
-
-/** The setup every scenario starts from. */
-export function baseSetup(): FakeStoreSetup {
-	return {
-		answers: [],
-		me: { text: ME_NOTES },
-		memory: {},
-		notebook: {},
-		pins: {},
-		principles: PRINCIPLES,
-		serverToolResults: {},
-		serverTools: [
-			{
-				description: 'Read a file from disk (fixture).',
-				name: 'read_file',
-				parameters: { properties: { path: { type: 'string' } }, required: ['path'], type: 'object' }
-			}
-		],
-		summary:
-			'Summary fixture: the person asked which ledger is wrong; the first ledgers were read and checked.'
-	};
-}
