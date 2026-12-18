@@ -28,6 +28,9 @@ import { answerBody, firstDifference, llamaServerVersion, longText, pinnedHeader
 const dir = path.resolve(import.meta.dirname, '..');
 const GOLDEN = path.join(import.meta.dirname, 'golden/requests');
 const RECORD = process.argv.includes('--record');
+// RG_ONLY=tool-round,pins-chat runs only those chats (for working on one); a full run, the only one that counts, runs all five
+const ONLY = process.env.RG_ONLY?.split(',');
+const want = (name) => !ONLY || ONLY.includes(name);
 const post = (p, body) => fetch(STORE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 const get = async (p) => (await fetch(STORE + p)).json();
 const seed = seeder(post);
@@ -192,7 +195,7 @@ try {
 	const places = () => ({ data: DATA, stack: stackRoot, store: STORE, tmp: [profile], ui: UI });
 
 	// 1. a new chat
-	{
+	if (want('new-chat')) {
 		const made = await scenario(page, { name: 'new-chat', startAt: '#/', answers: [{ say: 'A heat pump moves heat instead of making it.' }], steps: [{ text: 'Explain how a heat pump works.', expected: 1, final: 'A heat pump moves heat instead of making it.' }] });
 
 		golden('new-chat', 'A new chat typed into the real message box: the default principles, the notes, the default tool list, the classic body fields', normaliser(places()));
@@ -200,7 +203,7 @@ try {
 	}
 
 	// 2. a tool round in a chat that already has turns (its notebook is read back from the store's own copy of the chat)
-	{
+	if (want('tool-round')) {
 		// the store gives every chat a workspace of its own, and search_chats looks only inside the asking chat's workspace: so the hit is in this chat's own earlier turns (include_current)
 		const own = await seed('zz-golden-tool-round', [['user', 'Please note: the invoice total for the stationery order is 1,240 cedis.'], ['assistant', 'Noted: the invoice total for the stationery order is 1,240 cedis, paid on the 4th.']]);
 		// the file is in the chat's own folder, so the read needs no approval card (a path outside it asks first)
@@ -219,7 +222,7 @@ try {
 	}
 
 	// 3. a long chat: the real auto-compaction, then the request that follows it
-	{
+	if (want('auto-compaction')) {
 		const rows = topics.map((t, i) => [i % 2 === 0 ? 'user' : 'assistant', (i % 2 === 0 ? `Tell me about ${t}. ` : '') + longText(t)]);
 		const long = await seed('zz-golden-auto-compaction', rows);
 
@@ -233,7 +236,7 @@ try {
 	}
 
 	// 4. a chat with pins: the pins block in the system message (its fence token), then one pin added and one removed, told on the next message (a second token)
-	{
+	if (want('pins-chat')) {
 		const token = await fetchPageToken(STORE, UI);
 		const pinCall = (action, body) => fetch(`${STORE}/api/pins/${action}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify(body) });
 		const own = await seed('zz-golden-pins', [['user', 'Plan the launch party.'], ['assistant', 'Sure: what is the budget?']]);
@@ -254,7 +257,7 @@ try {
 
 	// 5. the pre-encode: with "Pre-fill KV cache after response" on, the app re-sends the chat with n_predict 0 after a reply (the setting is off by default,
 	// so only this chat turns it on, through the store's settings like approval.mjs does)
-	{
+	if (want('pre-encode')) {
 		const token = await fetchPageToken(STORE, UI);
 		const setConfig = async (change) => {
 			const config = JSON.parse(((await get('/api/prefs')).items ?? {})['Margin.config'] || '{}');

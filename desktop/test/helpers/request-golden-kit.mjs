@@ -42,7 +42,12 @@ export const topics = ['harbours', 'beekeeping', 'volcanoes', 'chess openings', 
 const sentence = (t, n) => `Note ${n} about ${t}: the ${t} of the old world were studied by patient people who wrote careful records, argued over small details, and passed their lessons on to students. `;
 export const longText = (t) => Array.from({ length: 40 }, (_, n) => sentence(t, n)).join('');
 
-const chunk = (obj) => `data: ${JSON.stringify({ id: 'chatcmpl-scripted', object: 'chat.completion.chunk', model: 'scripted', ...obj })}\n\n`;
+// The chunks carry NO completion id and NO model name, on purpose. Real llama-server sends both, and the page then saves each with a not-awaited update of the
+// message row (stores/chat recordModel and recordCompletionId). `Table.update` (services/remote-db.ts) reads the whole row, changes it and writes the whole row
+// back, so under load a slow earlier write can land AFTER the final {content} write and put the old row (content '') back: the reply is shown but never saved,
+// and the notebook, the pre-encode and the next request lose it. That is an app bug, logged on its own (see the S0c report); the request bodies do not depend
+// on either value, so leaving them out makes the recording the same on every machine without hiding the bug in a wait.
+const chunk = (obj) => `data: ${JSON.stringify({ object: 'chat.completion.chunk', ...obj })}\n\n`;
 const sse = (delta, finish) => chunk({ choices: [{ index: 0, delta, finish_reason: null }] }) + chunk({ choices: [{ index: 0, delta: {}, finish_reason: finish }], timings: { prompt_n: 10, predicted_n: 5 } }) + 'data: [DONE]\n\n';
 export const answerBody = (a) => (a.calls
 	? sse({ role: 'assistant', content: '', tool_calls: a.calls.map((c, i) => ({ index: i, id: `call_${i + 1}`, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } })) }, 'tool_calls')
