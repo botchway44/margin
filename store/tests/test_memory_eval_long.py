@@ -264,3 +264,29 @@ def test_an_answer_that_copies_the_filler_is_a_miss_and_is_counted_apart():
     assert scoring.copies_filler(copy) and not scoring.copies_filler("The budget is 49,400 cedis.")
     assert scoring.score(item_of(world, "u-budget"), copy) == scoring.WRONG  # not recovered; "wrong" because it is neither the value nor "I do not have it"
     assert sum(1 for m in world.messages if m["role"] == "assistant" and scoring.copies_filler(m["content"])) > 50  # the chat holds many such answers
+
+
+def test_a_search_call_is_recorded_with_whether_its_result_held_the_right_value():
+    world = build_long(SEEDS[0], 16384)
+    n = 3
+    items = world.asked(n)
+    looks_for_it, looks_elsewhere, never_searches = items[0], items[1], items[2]
+    script = Script()
+    script.questions[looks_for_it.question] = [("tool", "notebook_search", json.dumps({"query": looks_for_it.pin})), ("say", "done")]
+    script.questions[looks_elsewhere.question] = [("tool", "notebook_search", json.dumps({"query": "zzzqqq xxyyzz"})), ("say", "done")]
+    script.questions[never_searches.question] = [("say", "done")]
+    with ScriptedServer(script) as server:
+        traces, _, _ = runner.run_arm(server.url, world, ARMS["A0"], n, SUMMARIES[:n])
+    by_id = {t.item.id: t for t in traces}
+    searched, missed, none = by_id[looks_for_it.id], by_id[looks_elsewhere.id], by_id[never_searches.id]
+    assert (searched.search_calls, missed.search_calls, none.search_calls) == (1, 1, 0)
+    assert missed.search_hits == 0 and none.search_hits == 0  # words that match no page cannot hold the answer; no search holds nothing
+    assert searched.search_hits == 1  # the pinned words find the planted page (checked by hand on the first six items of this world: six of six)
+    summary = scoring.summarise_runs([traces])
+    assert summary["search.calls"] == 2 and summary["search.hits"] == 1
+    assert "search calls (with the answer)" in report.tables([{"type": "arm", "arm": "A0", "n": n, "seed": SEEDS[0], "repeat": 0, "segments": 5, "window": 16384, "fill": 0.84, "frame_tokens": 1, "traces": [report.trace_record(t) for t in traces]}])
+
+
+def test_old_result_rows_without_search_counts_still_load():
+    row = {"seed": SEEDS[0], "segments": 5, "window": 16384, "fill": 0.84, "traces": []}
+    assert report.traces_of(row) == []
