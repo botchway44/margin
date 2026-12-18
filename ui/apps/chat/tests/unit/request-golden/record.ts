@@ -150,6 +150,8 @@ export async function inScenario<T>(
 			store
 		});
 	} finally {
+		// work a send left running (the episode saved after a compaction, the notebook sync) finishes against THIS fake store, not the next scenario's or the real fetch
+		await new Promise((resolve) => setTimeout(resolve, 50));
 		restore();
 		vi.unstubAllGlobals();
 		vi.restoreAllMocks();
@@ -212,7 +214,15 @@ export async function recordScenario(scenario: Scenario): Promise<Recorded> {
 				);
 				const next = await agenticStore.requestFor(again, policy, scenario.conv);
 
-				await ChatService.preEncode(next.messages, options, undefined, next.tools);
+				// the options the way `preEncodeBranch` builds them: the page's own, and the model: never the scenario's own (continue, thinking), which the next turn does not carry
+				const model = scenario.options?.model;
+
+				await ChatService.preEncode(
+					next.messages,
+					{ ...chatStore.getApiOptions(), ...(model ? { model } : {}) },
+					undefined,
+					next.tools
+				);
 			}
 
 			return {
