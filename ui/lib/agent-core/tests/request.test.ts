@@ -5,7 +5,7 @@ import {
   AttachmentType,
   authHeaders,
   buildChatBody,
-  buildPreEncodeBody,
+  toPreEncodeBody,
   ContentPartType,
   estimateRequestTokens,
   finalizeRequest,
@@ -333,18 +333,22 @@ describe("fitting the window", () => {
 });
 
 describe("pre-encode body and headers", () => {
-  it("is the conversation with n_predict 0 and no stream, tools only when there are some, the model when given", () => {
-    const body = buildPreEncodeBody({ messages: [user("hi")], model: "m", tools: [] });
+  it("is the send's own body with n_predict 0, no stream and no token limit: the same prompt fields, so the server caches the very prefix", () => {
+    const send = buildChatBody({
+      messages: [user("hi")],
+      options: { stream: true, model: "m", enableThinking: false, reasoningEffort: "high", max_tokens: 50, excludeReasoningFromContext: true },
+      tools: []
+    });
+    const warm = toPreEncodeBody(send);
 
-    expect(JSON.parse(JSON.stringify(body))).toEqual({ messages: [{ content: "hi", role: "user" }], n_predict: 0, stream: false, model: "m" });
-    expect(Object.keys(JSON.parse(JSON.stringify(body)))).toEqual(["messages", "n_predict", "stream", "model"]);
-  });
-
-  it("with the reasoning excluded the field goes and the text is cleaned by the caller's function", () => {
-    const messages: ApiChatMessageData[] = [{ role: "assistant", content: "a<r>", reasoning_content: "why" }];
-    const body = buildPreEncodeBody({ messages, excludeReasoning: true, stripReasoning: (c) => (typeof c === "string" ? c.replace("<r>", "") : c) });
-
-    expect(body.messages[0]).toEqual({ content: "a", role: "assistant" });
+    expect(warm.n_predict).toBe(0);
+    expect(warm.stream).toBe(false);
+    expect(warm.max_tokens).toBeUndefined();
+    expect(warm.return_progress).toBeUndefined();
+    expect(warm.sse_ping_interval).toBeUndefined();
+    expect({ ...warm, max_tokens: send.max_tokens, n_predict: undefined, return_progress: send.return_progress, sse_ping_interval: send.sse_ping_interval, stream: send.stream }).toEqual({ ...send, n_predict: undefined });
+    expect(warm.chat_template_kwargs).toEqual({ enable_thinking: false });
+    expect(send.max_tokens).toBe(50);
   });
 
   it("the Bearer header goes only for a key with something in it", () => {
