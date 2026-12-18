@@ -68,6 +68,7 @@ class HybridIndexer:
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self._embedder: IndexEmbedder | None = None
+        self._pending = False  # switched on again while an old worker was still stopping
         self._private: frozenset[str] = frozenset()
         self._prev: frozenset[str] | None = None  # the list in the last READABLE snapshot that had the key; None after damage or when the key was missing
         self._known = False  # True once a list is known: kept from an earlier run, or read from a readable settings file
@@ -187,7 +188,9 @@ class HybridIndexer:
 
     def _start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
+            self._pending = True  # the old worker is still inside a request: it hands over to a new one when it ends
             return
+        self._pending = False
         embedder = self.make_embedder()
         if embedder is None:
             return
@@ -200,12 +203,28 @@ class HybridIndexer:
         self._thread.start()
 
     def _run(self, worker: IndexWorker, stop: threading.Event) -> None:
-        while not stop.is_set():
-            self._sync_private()
-            if not worker.step():
-                stop.wait(self.poll)
+        try:
+            while not stop.is_set():
+                self._sync_private()
+                if not worker.step():
+                    stop.wait(self.poll)
+        finally:
+            self._hand_over()
+
+    def _hand_over(self) -> None:
+        """This worker is leaving. If hybrid search was switched on again while it was still finishing a request, start the one new worker now (never two: this one is on its last line).
+        If the control lock is busy the next settings change does it (`refresh` calls `_start`)."""
+        if not self._ctl.acquire(blocking=False):
+            return
+        try:
+            if self._pending and self.enabled() and self._thread is threading.current_thread():
+                self._thread = None
+                self._start()
+        finally:
+            self._ctl.release()
 
     def _halt(self) -> None:
+        self._pending = False
         thread, embedder = self._thread, self._embedder
         self._stop.set()
         if embedder is not None:

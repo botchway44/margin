@@ -277,3 +277,48 @@ def test_s2_a_model_that_is_unavailable_pauses_and_burns_no_attempts(tmp_path: P
         worker.step()
         w.clock.now += 10_000
     assert w.store._db.execute("SELECT COUNT(*) FROM vec_failed").fetchone()[0] == 0 and w.store._db.execute("SELECT COUNT(*) FROM vec_todo").fetchone()[0] == 5
+
+
+def test_n2b_on_again_while_the_old_worker_is_stuck_starts_one_worker_when_it_ends(tmp_path: Path, monkeypatch) -> None:
+    import time
+
+    from hybrid_index_fakes import HashEmbedder
+
+    from chatstore import hybrid_indexer
+
+    monkeypatch.setattr(hybrid_indexer, "JOIN_WAIT", 0.05)
+    entered, release = threading.Event(), threading.Event()
+
+    class Stuck(HashEmbedder):
+        def embed(self, texts: list[str]):
+            if not release.is_set():
+                entered.set()
+                release.wait(10)
+            return super().embed(texts)
+
+    def workers() -> int:
+        return sum(1 for t in threading.enumerate() if t.name == "meaning-index" and t.is_alive())
+
+    w = world(tmp_path, on=True)
+    emb = Stuck()
+    w.indexer.make_embedder = lambda: emb
+    w.store.put("messages", [message("m1", "c1", "some words")])
+    w.indexer.start()
+    assert entered.wait(5)
+    w.prefs["Margin.hybridSearch"] = "0"
+    w.indexer.refresh()
+    w.prefs["Margin.hybridSearch"] = "1"
+    w.indexer.refresh()
+    assert workers() == 1
+    release.set()
+    end = time.monotonic() + 5
+    while time.monotonic() < end and not (workers() == 1 and w.indexer._thread is not None and w.indexer._thread.is_alive() and w.indexer._stop is not None):
+        time.sleep(0.01)
+    time.sleep(0.2)
+    w.store.put("messages", [message("m2", "c1", "new words after")])
+    end = time.monotonic() + 5
+    while time.monotonic() < end and "new words after" not in emb.seen:
+        time.sleep(0.01)
+    assert workers() == 1 and "new words after" in emb.seen  # one worker is running again, with no further settings change
+    w.indexer.close()
+    assert workers() == 0
