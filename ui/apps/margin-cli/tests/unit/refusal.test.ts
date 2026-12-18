@@ -14,6 +14,11 @@ describe("the refusal", () => {
     expect(needFor("browser_click")).toBe("the browser");
     expect(needFor("run_javascript")).toBe("the browser");
     expect(needFor("board_show")).toBe("the board");
+    expect(needFor("task_add")).toBe("the board");
+    expect(needFor("sandbox_run")).toBe("approvals");
+    expect(needFor("schedule_create")).toBe("approvals");
+    expect(needFor("web_search")).toBe("the browser");
+    expect(needFor("web_fetch")).toBe("the browser");
     expect(needFor("computer_click")).toBe("computer control");
     expect(needFor("gmail_search")).toBe("a connector");
   });

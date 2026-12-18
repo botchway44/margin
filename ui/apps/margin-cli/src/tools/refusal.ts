@@ -23,7 +23,9 @@ export function needFor(tool: string): Need {
 
   if (BROWSER_TOOLS.includes(tool) || /^(browser|web|page)_/.test(tool)) return "the browser";
 
-  if (tool.startsWith("board_")) return "the board";
+  if (tool.startsWith("board_") || tool.startsWith("task_")) return "the board";
+
+  if (tool.startsWith("sandbox_") || tool.startsWith("schedule_")) return "approvals";
 
   if (tool.startsWith("computer_") || tool.startsWith("screen_")) return "computer control";
 
