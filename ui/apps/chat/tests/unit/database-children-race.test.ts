@@ -1,7 +1,7 @@
 // C-442 (2): a message's `children` list is read-modify-written, so two branches made at once (or an add with a remove) must not drop one.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DatabaseService } from '#lib/services/database.service.ts';
-import type { DatabaseMessage } from '#lib/types/database';
+import type { DatabaseMessage } from '#lib/types/index.ts';
 
 type Doc = { id: string; children?: string[] };
 type StoreBody = { ids?: string[]; docs?: Doc[] };

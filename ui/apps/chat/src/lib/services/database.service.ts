@@ -731,7 +731,7 @@ export class DatabaseService {
 	 */
 	private static async addChildToParent(parentId: string, childId: string): Promise<void> {
 		// the list is read inside the row's update turn, so two branches made at once both stay in it
-		await db[IDXDB_TABLES.messages].update(parentId, (parent) => ({
+		await db[IDXDB_TABLES.messages].update(parentId, (parent: DatabaseMessage) => ({
 			children: [...parent.children, childId]
 		}));
 	}
@@ -744,7 +744,7 @@ export class DatabaseService {
 
 		if (!message?.parent) return;
 
-		await db[IDXDB_TABLES.messages].update(message.parent, (parent) => ({
+		await db[IDXDB_TABLES.messages].update(message.parent, (parent: DatabaseMessage) => ({
 			children: parent.children.filter((childId: string) => childId !== messageId)
 		}));
 	}
