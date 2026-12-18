@@ -228,6 +228,7 @@ is a trademark of Google; Margin names it only to identify the model.
 | vitest | 4.1.12 | MIT | 2021-Present VoidZero Inc. and Vitest contributors | https://vitest.dev | Dev only | yes |
 | vitest-browser-svelte | 2.1.1 | MIT | Vitest Community (package author) | https://github.com/vitest-community/vitest-browser-svelte#readme | Dev only | yes |
 | parse5 | 8.1.1 | MIT | (add copyright holder) | https://www.npmjs.com/package/parse5 | Dev only | yes |
+| esbuild | 0.28.2 | MIT | (add copyright holder) | https://www.npmjs.com/package/esbuild | Dev only | yes |
 
 Store tests use pytest (MIT, https://github.com/pytest-dev/pytest, Copyright (c) 2004 Holger Krekel and others).
 Desktop tests use `playwright-core` (Apache-2.0, listed above).
