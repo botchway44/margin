@@ -15,6 +15,7 @@ import { readNotes } from "./notes.js";
 import { chatTitle } from "./title.js";
 import type { ChatContext, RequestBuilder } from "./request-builder.js";
 import type { StoreClient } from "./store-client.js";
+import { ensureProject } from "./workspace.js";
 
 export interface IngestTurn {
   user: { content: string; timestamp: number };
@@ -75,6 +76,8 @@ export interface IngestDeps {
   home: string | null;
   /** the chat's name; none: made from the first message, as the app does */
   chatName?: string;
+  /** `--workspace`: the project a new chat is made in */
+  workspace?: string;
   turns: IngestTurn[];
   compaction: CompactionSettings;
   context: Omit<ChatContext, "notes" | "pinned" | "pinsBuiltAt">;
@@ -103,7 +106,7 @@ export async function runIngest(deps: IngestDeps): Promise<IngestResult> {
   if (!existing) {
     const system = deps.context.settings.systemMessage;
 
-    await writer.start({ home: deps.home, name: chatName, systemPrompt: typeof system === "string" ? system : undefined, timestamp: first?.timestamp ?? Date.now() });
+    await writer.start({ home: deps.home, name: chatName, systemPrompt: typeof system === "string" ? system : undefined, timestamp: first?.timestamp ?? Date.now(), workspaceId: deps.workspace ? await ensureProject(store, deps.workspace) : undefined });
   }
 
   const held = new HeldPins(store);
