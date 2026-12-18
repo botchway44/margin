@@ -12,12 +12,13 @@ from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from typing import Protocol
 
-from .hybrid_config import DIMENSION, QUERY_BUDGET
+from .hybrid_config import DIMENSION, QUERY_BUDGET, START_WAIT
 from .hybrid_text import QUERY_PREFIX
 from .hybrid_vectors import normalise
 
 DOC_TIMEOUT = 120.0
 QUERY_CACHE = 256
+POLL = 0.02
 LIVE_PORTS = frozenset({8123, 8124, 6026, 8888})  # the app, the store, the trace viewer, SearXNG: the embedding server never uses them
 
 
@@ -92,8 +93,17 @@ def _vectors(reply: object, count: int) -> list[array[float]]:
 
 
 class LlamaEmbedder:
-    def __init__(self, server: EmbeddingServer, post: Post = post_json, clock: Callable[[], float] = time.monotonic, query_budget: float = QUERY_BUDGET) -> None:
+    def __init__(
+        self,
+        server: EmbeddingServer,
+        post: Post = post_json,
+        clock: Callable[[], float] = time.monotonic,
+        query_budget: float = QUERY_BUDGET,
+        sleep: Callable[[float], None] = time.sleep,
+        start_wait: float = START_WAIT,
+    ) -> None:
         self.server, self.post, self.clock, self.query_budget = server, post, clock, query_budget
+        self.sleep, self.start_wait = sleep, start_wait
         self._queries: OrderedDict[str, array[float]] = OrderedDict()
 
     def embed(self, texts: Sequence[str]) -> list[array[float]]:
@@ -103,15 +113,23 @@ class LlamaEmbedder:
         with self.server.use() as url:
             return _vectors(self.post(f"{url}/v1/embeddings", {"input": list(texts)}, DOC_TIMEOUT), len(texts))
 
+    def _wait_for_start(self) -> None:
+        """Queue and wait for a cold start, bounded by `start_wait`. Concurrent queries share one start (`warm` is single-flight); a failed start ends the wait at once."""
+        deadline = self.clock() + self.start_wait
+        while not self.server.ready:
+            self.server.warm()
+            if self.clock() >= deadline:
+                raise EmbeddingUnavailable("the embedding model is starting")
+            self.sleep(POLL)
+            self.server.check()  # a start that failed raises its own reason here
+
     def embed_query(self, text: str) -> array[float]:
         if (cached := self._queries.get(text)) is not None:
             self._queries.move_to_end(text)
             return cached
-        started = self.clock()
         self.server.check()
-        if not self.server.ready:
-            self.server.warm()
-            raise EmbeddingUnavailable("the embedding model is starting")
+        self._wait_for_start()
+        started = self.clock()  # the 2 s budget is for the embedding, not for the start
         with self.server.use() as url:
             vector = _vectors(self.post(f"{url}/v1/embeddings", {"input": [QUERY_PREFIX + text]}, self.query_budget), 1)[0]
         took = self.clock() - started

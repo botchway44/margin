@@ -17,6 +17,8 @@ SEARCH_ENV = "MARGIN_SEARCH"
 PREF_KEY = "Margin.hybridSearch"
 PREFILTER_ENV = "MARGIN_SEARCH_PREFILTER"
 IDLE_SECONDS = 600.0
+START_WAIT = 5.0  # a query that finds the model stopped waits up to this long for it to start, then answers with words alone (0: never wait)
+START_WAIT_ENV = "MARGIN_SEARCH_START_WAIT"
 QUERY_BUDGET = 2.0  # a query that takes longer than this to embed is answered by the word search alone
 DIMENSION = 384  # bge-small-en-v1.5
 
@@ -28,6 +30,15 @@ def search_enabled(pref: str | None, env: Mapping[str, str] | None = None) -> bo
     if mode == "hybrid":
         return True
     return pref == "1"
+
+
+def start_wait_from_env(env: Mapping[str, str] | None = None) -> float:
+    """Seconds a query waits for a cold start. A value that is not a number is ignored; below 0 counts as 0 (the old immediate fallback)."""
+    raw = (os.environ if env is None else env).get(START_WAIT_ENV, "").strip()
+    try:
+        return max(0.0, float(raw)) if raw else START_WAIT
+    except ValueError:
+        return START_WAIT
 
 
 def prefilter_from_env(env: Mapping[str, str] | None = None) -> Prefilter | None:

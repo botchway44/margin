@@ -118,12 +118,12 @@ def test_a_model_file_with_the_wrong_checksum_is_refused(tmp_path: Path) -> None
         embedder.embed_query("hello")
 
 
-def test_a_query_while_the_model_is_cold_answers_unavailable_and_warms_it_for_the_next(tmp_path: Path) -> None:
+def test_with_wait_zero_a_cold_query_answers_unavailable_and_warms_it_for_the_next(tmp_path: Path) -> None:
     model = tmp_path / "m.gguf"
     model.write_bytes(b"weights")
     config = EmbeddingConfig(llama_server=fake_llama_server(tmp_path), model_path=model, model_sha256=hashlib.sha256(b"weights").hexdigest(), idle_seconds=600, pid_path=tmp_path / "e.pid")
     managed = ManagedServer(config)
-    embedder = LlamaEmbedder(managed)
+    embedder = LlamaEmbedder(managed, start_wait=0.0)
     try:
         with pytest.raises(EmbeddingUnavailable, match="starting"):
             embedder.embed_query("hello")  # never waits for a cold start
@@ -319,3 +319,13 @@ def test_two_concurrent_cold_queries_start_one_server(tmp_path: Path) -> None:
         assert managed.server.starts == 1
     finally:
         managed.close()
+
+
+def test_the_start_wait_setting() -> None:
+    from chatstore.hybrid_config import start_wait_from_env
+
+    assert start_wait_from_env({}) == 5.0
+    assert start_wait_from_env({"MARGIN_SEARCH_START_WAIT": "2.5"}) == 2.5
+    assert start_wait_from_env({"MARGIN_SEARCH_START_WAIT": "0"}) == 0.0
+    assert start_wait_from_env({"MARGIN_SEARCH_START_WAIT": "-3"}) == 0.0  # the floor
+    assert start_wait_from_env({"MARGIN_SEARCH_START_WAIT": "soon"}) == 5.0
