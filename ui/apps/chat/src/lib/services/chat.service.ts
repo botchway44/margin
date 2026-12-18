@@ -12,6 +12,7 @@ import { defaultPrinciplesText, learningFolderText, learningMemoryText } from '.
 import { foldPinNotes, heldPinsBlock } from './pins.service';
 import { describeTail, logEvent } from './runlog';
 import {
+	buildPreEncodeBody,
 	finalizeRequest,
 	finishRequestMessages,
 	fitRequest,
@@ -1029,29 +1030,13 @@ export class ChatService {
 			messages,
 			model
 		);
-		const requestBody: Record<string, unknown> = {
-			messages: normalizedMessages.map((msg: ApiChatMessageData) => {
-				const mapped: Record<string, unknown> = {
-					content: excludeReasoning ? ChatService.stripReasoningContent(msg.content) : msg.content,
-					role: msg.role,
-					tool_call_id: msg.tool_call_id,
-					tool_calls: msg.tool_calls
-				};
-
-				if (!excludeReasoning && msg.reasoning_content) {
-					mapped.reasoning_content = msg.reasoning_content;
-				}
-
-				return mapped;
-			}),
-			n_predict: 0,
-			stream: false,
-			tools: tools && tools.length > 0 ? tools : undefined
-		};
-
-		if (model) {
-			requestBody.model = model;
-		}
+		const requestBody = buildPreEncodeBody({
+			excludeReasoning,
+			messages: normalizedMessages,
+			model,
+			stripReasoning: ChatService.stripReasoningContent,
+			tools
+		});
 
 		try {
 			const response = await fetch(API_CHAT.COMPLETIONS, {

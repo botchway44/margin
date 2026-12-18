@@ -3,7 +3,7 @@
 
 import { ContentPartType, ReasoningFormat } from '../enums.js';
 import type { ApiChatMessageData } from '../types.js';
-import type { ChatBodyMessage, ChatBodyOptions, ChatBodyTool, ChatCompletionBody } from './types.js';
+import type { ChatBodyMessage, ChatBodyOptions, ChatBodyTool, ChatCompletionBody, PreEncodeBody } from './types.js';
 
 export interface BuildBodyInput {
 	messages: readonly ApiChatMessageData[];
@@ -13,9 +13,13 @@ export interface BuildBodyInput {
 	onCustomError?: (error: Error) => void;
 }
 
-function bodyMessage(message: ApiChatMessageData, withReasoning: boolean): ChatBodyMessage {
+function bodyMessage(
+	message: ApiChatMessageData,
+	withReasoning: boolean,
+	content: ApiChatMessageData['content'] = message.content
+): ChatBodyMessage {
 	const mapped: ChatBodyMessage = {
-		content: message.content,
+		content,
 		role: message.role,
 		tool_call_id: message.tool_call_id,
 		tool_calls: message.tool_calls
@@ -152,4 +156,34 @@ export function withoutImages(messages: readonly ApiChatMessageData[], onSkip?: 
 
 		return { ...message, content: kept };
 	});
+}
+
+export interface PreEncodeInput {
+	messages: readonly ApiChatMessageData[];
+	model?: string | null;
+	tools?: readonly ChatBodyTool[];
+	/** True: the reasoning stays out of the warm-up (the field is dropped and `stripReasoning` cleans the text). */
+	excludeReasoning?: boolean;
+	/** The text without its reasoning block; used only with `excludeReasoning`. */
+	stripReasoning?: (content: ApiChatMessageData['content']) => ApiChatMessageData['content'];
+}
+
+/**
+ * The body of the cache warm-up: the whole conversation with `n_predict: 0`, so the server reads the prompt and writes nothing. The tools the next
+ * turn offers render ahead of the messages, so they go along to warm that very prefix.
+ */
+export function buildPreEncodeBody(input: PreEncodeInput): PreEncodeBody {
+	const strip = input.excludeReasoning ? input.stripReasoning : undefined;
+	const body: PreEncodeBody = {
+		messages: input.messages.map((message) =>
+			bodyMessage(message, !input.excludeReasoning, strip ? strip(message.content) : message.content)
+		),
+		n_predict: 0,
+		stream: false,
+		tools: input.tools && input.tools.length > 0 ? [...input.tools] : undefined
+	};
+
+	if (input.model) body.model = input.model;
+
+	return body;
 }
