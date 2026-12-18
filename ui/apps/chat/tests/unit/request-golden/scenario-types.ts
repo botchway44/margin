@@ -1,5 +1,6 @@
 // What every request scenario is made of, and the setup each one starts from (see scenarios.ts and scenarios-more.ts).
 import type { FakeStoreSetup } from './fake-store';
+import type { ReasoningEffort } from '#lib/enums/index.ts';
 import type { DatabaseMessage } from '#lib/types/database.js';
 import type { SettingsChatServiceOptions } from '#lib/types/settings.d.ts';
 
@@ -90,6 +91,8 @@ export interface Scenario {
 	answers: FakeStoreSetup['answers'];
 	/** request options the page derives from stores a unit run does not drive (the chosen model, the reasoning choice), over `getApiOptions()`: a misspelled name does not compile */
 	options?: ScenarioOptions;
+	/** the reasoning choice the page resolves from the chat's preference and the model's template (stores a unit run does not drive): the effort, and the levels the template honors itself */
+	reasoningChoice?: { effort: ReasoningEffort; templateLevels: ReasoningEffort[] };
 	/** also pre-encode the chat after the reply, as the app does with the setting on, and record that request */
 	preEncode?: boolean;
 	/** what the chosen model can take in: pictures and sound (the model's props, which a unit run does not load) */

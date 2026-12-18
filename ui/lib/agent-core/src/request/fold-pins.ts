@@ -14,6 +14,10 @@ export interface NoteMessage {
 export const isCompactionBoundary = (m: NoteMessage): boolean =>
 	m.type === 'compaction' && typeof m.content === 'string' && m.content.trim().length > 0;
 
+/** True when the held block was built after this compaction node: the node's pin notes are in it. `builtAt` is when the block was built (a time), or undefined when none is held. */
+export const blockCoversNode = (builtAt: number | undefined, node: NoteMessage): boolean =>
+	(builtAt ?? 0) >= (node.timestamp ?? Infinity);
+
 /** The last compaction node of the list, or undefined. */
 function lastBoundary<T extends NoteMessage>(messages: readonly T[]): T | undefined {
 	for (let i = messages.length - 1; i >= 0; i--) {
@@ -34,7 +38,7 @@ export function foldPinNotes<T extends NoteMessage>(
 ): T[] {
 	const node = lastBoundary(messages);
 
-	if (!node?.convId || !((builtAt(node.convId) ?? 0) >= (node.timestamp ?? Infinity))) return [...messages];
+	if (!node?.convId || !blockCoversNode(builtAt(node.convId), node)) return [...messages];
 
 	// the request lists a compaction's kept steps AFTER its node, so "before the compaction" is told by time, not by place
 	return messages.map((m) =>

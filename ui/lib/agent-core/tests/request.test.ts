@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   apiOptionsFromSettings,
+  AttachmentType,
   authHeaders,
   buildChatBody,
   buildPreEncodeBody,
@@ -13,6 +14,7 @@ import {
   foldPinNotes,
   jsonHeaders,
   normalizeRequest,
+  REASONING_EFFORT_TOKENS,
   REMOVED_NOTE,
   resetTrimMemory,
   RUN_JOB_BLOCK_START,
@@ -21,6 +23,7 @@ import {
   withNotes,
   withoutImages,
   type ApiChatMessageData,
+  type ChatBodyTool,
   type CoreMessage,
   type RequestNotes
 } from "../src/index.js";
@@ -84,8 +87,8 @@ describe("buildChatBody", () => {
   });
 
   it("the tools list is left out when empty and kept in order otherwise", () => {
-    const a = { type: "function" as const, function: { name: "a", parameters: {} } };
-    const b = { type: "function" as const, function: { name: "b" } };
+    const a: ChatBodyTool = { type: "function", function: { name: "a", parameters: {} } };
+    const b: ChatBodyTool = { type: "function", function: { name: "b" } };
 
     expect(buildChatBody({ messages: [], options: {}, tools: [] }).tools).toBeUndefined();
     expect(buildChatBody({ messages: [], options: {}, tools: [a, b] }).tools).toEqual([a, b]);
@@ -144,6 +147,15 @@ describe("thinking and options from settings", () => {
     expect(thinkingOptions({ effort: "medium", templateLevels: [] }).thinkingBudgetTokens).toBe(2048);
     expect(thinkingOptions({ effort: "high", templateLevels: [] }).thinkingBudgetTokens).toBe(8192);
     expect(thinkingOptions({ effort: "max", templateLevels: [] })).toEqual({ enableThinking: true });
+  });
+
+  it("the token budgets are pinned: low 512, medium 2048, high 8192, max unlimited (-1), none for the others", () => {
+    expect(REASONING_EFFORT_TOKENS).toEqual({ high: 8192, low: 512, max: -1, medium: 2048 });
+    expect(thinkingOptions({ effort: "low", templateLevels: [] }).thinkingBudgetTokens).toBe(512);
+    expect(thinkingOptions({ effort: "medium", templateLevels: [] }).thinkingBudgetTokens).toBe(2048);
+    expect(thinkingOptions({ effort: "high", templateLevels: [] }).thinkingBudgetTokens).toBe(8192);
+    expect(thinkingOptions({ effort: "minimal", templateLevels: [] }).thinkingBudgetTokens).toBeUndefined();
+    expect(thinkingOptions({ effort: "xhigh", templateLevels: [] }).thinkingBudgetTokens).toBeUndefined();
   });
 
   it("numbers come from text, empty values are skipped, switches and lists are read", () => {
@@ -239,6 +251,13 @@ describe("normalizeRequest and finishRequestMessages", () => {
     expect(out).toEqual([user("hi")]);
   });
 
+  it("a message with attachments is refused by name, never sent as its text alone", () => {
+    const withPicture = stored({ id: "m7", content: "look", extra: [{ type: AttachmentType.IMAGE, name: "a.png", base64Url: "data:x" }] });
+
+    expect(() => normalizeRequest({ branch: [withPicture], notes: NO_NOTES })).toThrow(/message m7 carries 1 attachment/);
+    expect(normalizeRequest({ branch: [stored({ id: "m8", content: "plain", extra: [] })], notes: NO_NOTES })).toEqual([user("plain")]);
+  });
+
   it("goes from the stored branch with the pin delta in, in order", () => {
     const out = normalizeRequest({ branch: [stored({ id: "1", content: "q", pinDelta: "D" })], notes: { ...NO_NOTES, pinned: "P" } });
 
@@ -258,8 +277,26 @@ describe("fitting the window", () => {
     expect(out[1].content).toBe(REMOVED_NOTE(3500));
     expect(out[2].content).toBe(REMOVED_NOTE(3500));
     expect(estimateRequestTokens(out)).toBeLessThanOrEqual(850);
-    expect((out[4].content as string).length).toBeLessThan(3500);
+    expect(out[4].content.length).toBeLessThan(3500);
     expect(out[0]).toEqual(user("q"));
+  });
+
+  it("the limit is 85% of the window: a request of 831 tokens fits a 1000 token window (limit 850) and is cut at 80% (800)", () => {
+    // one user token plus one tool result of 2905 characters: ceil(2905 / 3.5) = 830, so 831 in all
+    const messages = [user("q"), tool("x".repeat(2905), "1")];
+
+    expect(estimateRequestTokens(messages)).toBe(831);
+    expect(fitRequest(messages, { settings: on, windowTokens: 1000 })).toBe(messages);
+
+    // 1 token more than the limit 850 (a 1,000 token window): cut
+    const over = [user("q"), tool("x".repeat(2990), "1")];
+
+    expect(estimateRequestTokens(over)).toBe(856);
+    expect(fitRequest(over, { settings: on, windowTokens: 1000 })[1].content.length).toBeLessThan(2990);
+    // the whole saved settings (with a key) are accepted and only the auto-compact keys are read
+    const saved = { ...on, apiKey: "k" };
+
+    expect(fitRequest(over, { settings: saved, windowTokens: 1000 })[1].content.length).toBeLessThan(2990);
   });
 
   it("a request that fits is returned as it is; so is one with an unknown window or auto-compact Off", () => {

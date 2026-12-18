@@ -20,22 +20,22 @@ What the app sends the model, as functions that read nothing but their arguments
 
 ### Mapping to `margin-cli`'s `request-builder.ts` (builder B4)
 
-`normalize(NormalizeInput)` is `normalizeRequest`; `finalize(FinalizeInput)` is `apiOptionsFromSettings` then `finalizeRequest`.
+`normalize(NormalizeInput)` is `normalizeRequest`; `finalize(FinalizeInput)` is `apiOptionsFromSettings` then `finalizeRequest`. B4's `real-builder.ts` (`createRealBuilder`) does exactly this; the table says what it feeds in.
 
 | B4 field | Core |
 |---|---|
-| `branch: CoreMessage[]` | `normalizeRequest({branch})`. `CoreMessage` has gained optional `pinDelta`, `pinSeen` (the pin note on a user message). |
-| `notes: MemoryNotes` (`GET /api/memory`) | `RequestNotes.learning` = its `text`, `.folder` = its `folderText` |
-| `pins: BlockPin[]` | `RequestNotes.pinned` = `pinsBlock(pins)` (the held block; the app keeps it fixed per chat and rebuilds it at a new chat and at a compaction). `pinsBuiltAt` stays unset in the CLI: no held block, so the pin notes stay in the messages. |
-| (not in B4) default principles | `RequestNotes.fallback`: the text of `GET /api/defaults` |
-| (not in B4) interactive-drawing text | `RequestNotes.explain`: the app's `EXPLAIN_INSTRUCTIONS` (`apps/chat/src/lib/explain/instructions.ts`). It is not in the core yet because it contains page code the boundary test forbids; **the CLI must pass the same text or the system prompt differs**. Left for the parity step. |
-| connector notes | `RequestNotes.google`, `.jobConnectors`: `''` in the CLI (no connectors) |
-| `windowTokens`, `settings` | `WindowLimit` (`windowTokens`, `settings`); `settings` is the prefs object as saved |
-| `settings` (sampling, reasoning) | `apiOptionsFromSettings(settings, {effort, templateLevels})`; the CLI chooses `effort` (the app resolves it from the model and the chat's preference) |
-| `model?` | `ChatBodyOptions.model`; `stream` is also set there (the app: `true`, plus `timings_per_token`) |
-| `tools: ToolDefinition[]` | `ChatBodyTool[]` (the harness's `ToolDefinition` fits as it is). In `normalize` the app does not look at the tool list: half-written tool calls are dropped whatever the tools are, so B4's "repaired against them" has no counterpart. |
-| `today` | no counterpart: the app's request has no date line of its own |
-| `Message` (harness) | `ApiChatMessageData`: same `role`, `content`, `tool_calls`, `tool_call_id`, `reasoning_content`; the adapter converts. |
+| `branch: CoreMessage[]` | `normalizeRequest({branch})`. Text only: a message with `extra` makes it throw, naming the message id (the app converts attachments itself and calls `finishRequestMessages`). `CoreMessage` has optional `pinDelta`, `pinSeen` (the pin note on a user message). |
+| `notes: MemoryNotes` (`GET /api/memory`) | `RequestNotes.learning` = its `text` (`''` when the setting `learningMemory` is false), `.folder` = its `folderText` |
+| `pinned: string` (the CLI's held pins block, built once) | `RequestNotes.pinned`, as it is: the held block, like the app's `heldPinsBlock(conv)`. Not rebuilt per call. |
+| `pinsBuiltAt?: number` (when that block was built) | wrapped as `(conv) => conv === conversationId ? builtAt : undefined` for the core's `pinsBuiltAt`. With it set, and the block built after the last compaction node, the pin notes of the steps before the compaction leave the messages (the block holds them). **Left unset, the stored pin deltas stay in the messages: right only while the block has not been rebuilt since the compaction.** A caller that rebuilds the block after a compaction must pass the time, or those pins are told twice. |
+| default principles (`GET /api/defaults`) | `RequestNotes.fallback` (`RealBuilderOptions.principles`) |
+| interactive-drawing text | `RequestNotes.explain`. Not in the core on this branch (the app's `EXPLAIN_INSTRUCTIONS` contains page code the boundary test forbids); B4's branch supplies it from the core. The CLI must send the same text as the app or the system prompt differs. |
+| connector notes | `RequestNotes.google`, `.jobConnectors`: `''` (no connectors) |
+| `windowTokens`, `settings` | `WindowLimit`: `windowTokens`, and `settings` (only `compactionAuto` and `compactionAutoAt` are read, so the whole saved object may be passed) |
+| `settings` (sampling, reasoning) | `apiOptionsFromSettings(settings, {effort, templateLevels})`; the caller chooses `effort` (the app resolves it from the model and the chat's preference) |
+| `model?` | `ChatBodyOptions.model`; `stream: true` and `timings_per_token: true` are also set there, as the app's `getApiOptions` does |
+| `tools: ToolDefinition[]` | `ChatBodyTool[]` (the harness's `ToolDefinition` fits as it is). `normalize` does not look at the tool list: half-written tool calls are dropped whatever the tools are. |
+| `Message` (harness) | `ApiChatMessageData`: same `role`, `content`, `tool_calls`, `tool_call_id`, `reasoning_content`; `convert.ts` converts. |
 | `ChatRequestBody` | `ChatCompletionBody`: the same JSON; typed fields instead of an index signature |
 
 Not in the core, on purpose: converting attachments (pictures, files, audio need the page), the connector notes, the held pins block's storage, and the transport (`fetch`, headers other than `jsonHeaders`, stream state).

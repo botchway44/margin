@@ -20,9 +20,6 @@ export enum StreamConnectionState {
 	STREAMING = 'streaming'
 }
 
-/**
- * Reasoning format options for API requests.
- */
 export { ReasoningFormat } from '@margin/agent-core';
 
 /**

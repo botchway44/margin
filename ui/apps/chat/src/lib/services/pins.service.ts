@@ -15,6 +15,7 @@ import { appStorage } from './app-storage';
 import { STORE_URL } from './remote-db';
 import { describeError, storeFailure, storeFetch } from './store-error';
 import {
+	blockCoversNode,
 	foldPinNotes as foldPinNotesAt,
 	isCompactionBoundary as isBoundary,
 	type NoteMessage
@@ -463,7 +464,7 @@ export function heldPinsBlock(conv: string | undefined | null): string {
 
 /** True when the held block was built after this compaction node: the node's pin notes are in it. */
 function folded(conv: string, node: NoteMessage): boolean {
-	return (held.get(conv)?.at ?? 0) >= (node.timestamp ?? Infinity);
+	return blockCoversNode(held.get(conv)?.at, node);
 }
 
 /**

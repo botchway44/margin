@@ -14,13 +14,20 @@ import type { ApiChatMessageData, CoreMessage } from '../types.js';
 import { buildChatBody, withoutImages } from './body.js';
 import { foldPinNotes } from './fold-pins.js';
 import { type RequestNotes, withNotes } from './notes.js';
-import type { SavedSettings } from './options.js';
+import type { SettingValue } from './options.js';
 import { storedTextToApi } from './stored.js';
 import type { ChatBodyOptions, ChatBodyTool, ChatCompletionBody } from './types.js';
 
+/** The two saved keys that say whether the request is held to the window. */
+export interface AutoCompactSettings {
+	readonly compactionAuto?: SettingValue;
+	readonly compactionAutoAt?: SettingValue;
+}
+
 /** What the model's window allows: its size in tokens (null when unknown: nothing is trimmed) and the settings that say whether the request is held to it. */
 export interface WindowLimit {
-	settings: SavedSettings;
+	/** The auto-compact keys of the saved settings; the whole saved object fits (nothing else of it is read). */
+	settings: AutoCompactSettings;
 	windowTokens: number | null;
 }
 
@@ -48,8 +55,17 @@ export interface NormalizeRequestInput {
 	pinsBuiltAt?: (conv: string) => number | undefined;
 }
 
-/** Stored branch to request messages. */
+/** Stored branch to request messages. Throws for a message with attachments (the app converts those itself and calls `finishRequestMessages`). */
 export function normalizeRequest(input: NormalizeRequestInput): ApiChatMessageData[] {
+	// attachments (pictures, files, audio, tool-result media) need the caller's own conversion: say so, never send the text alone
+	for (const message of input.branch) {
+		if (message.extra && message.extra.length > 0) {
+			throw new Error(
+				`normalizeRequest reads text only: message ${message.id} carries ${message.extra.length} attachment(s). Convert it yourself and call finishRequestMessages.`
+			);
+		}
+	}
+
 	const folded = foldPinNotes(input.branch, input.pinsBuiltAt ?? (() => undefined));
 
 	return finishRequestMessages(folded.map(storedTextToApi), input.notes);
@@ -57,7 +73,9 @@ export function normalizeRequest(input: NormalizeRequestInput): ApiChatMessageDa
 
 /** The request shrunk to the window: the last line of defence, as a tool loop can outgrow the window between two compactions. Untouched when it fits, when the window is unknown or when auto-compact is Off. */
 export function fitRequest(messages: ApiChatMessageData[], limit: WindowLimit): ApiChatMessageData[] {
-	if (autoCompactFraction(limit.settings) === null || !limit.windowTokens) return messages;
+	const { compactionAuto, compactionAutoAt } = limit.settings;
+
+	if (autoCompactFraction({ compactionAuto, compactionAutoAt }) === null || !limit.windowTokens) return messages;
 
 	return fitToContext(messages, Math.floor(limit.windowTokens * COMPACTION.REQUEST_LIMIT));
 }

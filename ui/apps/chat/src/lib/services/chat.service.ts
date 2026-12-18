@@ -16,7 +16,6 @@ import {
 	finalizeRequest,
 	finishRequestMessages,
 	fitRequest,
-	isOwnSystemMessage as isOwnSystem,
 	notePartsFor as notePartsOf,
 	type RequestNotes,
 	storedTextToApi,
@@ -129,7 +128,7 @@ export function connectorNotesFor(conversationId?: string): [string, string] {
 }
 
 /** What of the first message decides who wrote the system message: its role and its text (a list of parts is never the person's own). */
-function firstOf(first: { content?: unknown; role?: string } | undefined) {
+function firstOf(first: { content?: string | object; role?: string } | undefined) {
 	return (
 		first && {
 			content: typeof first.content === 'string' ? first.content : undefined,
@@ -157,25 +156,13 @@ function requestNotes(
 }
 
 /**
- * True when the first message is the person's own system message (so the default principles stay out). A message that
- * already starts with the default is `withLearningNotes`' own output, not theirs; a run chat's job note is the store's, so the
- * default principles still go first there.
- */
-export function isOwnSystemMessage(
-	first: { content?: unknown; role?: string } | undefined,
-	fallback: string
-): boolean {
-	return isOwnSystem(firstOf(first), fallback);
-}
-
-/**
  * The parts of the notes at the start of the system message, for the chat `convId`. The request joins them
  * (`withLearningNotes`) and the Context tab counts them one by one: one function, so the tab shows what is sent.
  * Same text on every request, so the server's cache stays valid: it changes only when the chat's notes are read again
  * (a new chat, a compaction, or the person moving the chat or attaching a folder).
  */
 export function notePartsFor(
-	first: { content?: unknown; role?: string } | undefined,
+	first: { content?: string | object; role?: string } | undefined,
 	pinned: string,
 	google: string,
 	jobConnectors: string,
@@ -188,7 +175,7 @@ export function notePartsFor(
  * Puts the user's learning notes (me/ plus this chat's own folder: rules, progress, notes) at the start of the system
  * message, or adds a system message when the chat has none. Every request is built here, so the notes are in all of
  * them, and the text is the same each time (see learning-memory.ts), so the prompt start stays
- * identical and the server's cache stays valid.
+ * identical and the server's cache stays valid. (The request itself goes through `requestMessagesFor`; this is the seam the unit tests of the notes use.)
  */
 export function withLearningNotes(
 	messages: ApiChatMessageData[],

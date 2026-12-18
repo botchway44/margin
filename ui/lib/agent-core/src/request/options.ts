@@ -40,7 +40,7 @@ type NumberKey =
 	| 'dry_allowed_length'
 	| 'dry_penalty_last_n';
 
-const NUMBER_KEYS: NumberKey[] = [
+const NUMBER_KEYS: readonly NumberKey[] = [
 	'temperature',
 	'max_tokens',
 	'dynatemp_range',
