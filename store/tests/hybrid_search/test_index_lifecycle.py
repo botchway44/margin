@@ -169,7 +169,7 @@ def test_the_status_route_returns_only_counts_and_words(tmp_path: Path) -> None:
     finally:
         server.shutdown()
     assert code == 200
-    assert body == {"mode": "off", "model": "missing", "queued_messages": 1, "queued_pages": 0, "embedded_messages": 1, "embedded_pages": 1}
+    assert body == {"mode": "off", "model": "missing", "queued_messages": 1, "queued_pages": 0, "embedded_messages": 1, "embedded_pages": 1, "waiting": None}
     assert "secret" not in raw
 
 
@@ -180,7 +180,7 @@ def test_the_status_route_without_an_indexer_says_off_with_zeros(tmp_path: Path)
         code, body = get(server, "/api/search/hybrid/status")
     finally:
         server.shutdown()
-    assert code == 200 and body == {"mode": "off", "model": "missing", "queued_messages": 0, "queued_pages": 0, "embedded_messages": 0, "embedded_pages": 0}
+    assert code == 200 and body == {"mode": "off", "model": "missing", "queued_messages": 0, "queued_pages": 0, "embedded_messages": 0, "embedded_pages": 0, "waiting": None}
 
 
 def test_the_status_route_is_refused_on_the_read_channel_like_the_other_reads_it_does_not_name(tmp_path: Path) -> None:

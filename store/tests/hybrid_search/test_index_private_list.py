@@ -168,3 +168,13 @@ def test_an_upgrade_with_a_good_file_and_no_list_is_not_held(tmp_path: Path) -> 
     put(r, "open", "o1", "open words")
     r.drain()
     assert r.emb.seen == ["open words"]
+
+
+def test_the_status_says_why_the_worker_waits(tmp_path: Path) -> None:
+    r = Rig(tmp_path, damaged=True)
+    put(r, "priv", "p1", "private words zebra")
+    assert r.ix.status()["waiting"] == "private-list-unknown" and r.ix.status()["queued_messages"] == 1
+    r.list_private("priv")
+    assert r.ix.status()["waiting"] is None
+    ok = Rig(tmp_path / "ok") if (tmp_path / "ok").mkdir() is None else None
+    assert ok is not None and ok.ix.status()["waiting"] is None

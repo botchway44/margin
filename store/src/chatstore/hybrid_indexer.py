@@ -255,11 +255,12 @@ class HybridIndexer:
             "mode": "on" if self.enabled() else "off",
             "model": embedder.state() if embedder is not None else "missing",
             "queued_messages": queued_m, "queued_pages": queued_p, "embedded_messages": embedded_m, "embedded_pages": embedded_p,
+            "waiting": "private-list-unknown" if self.enabled() and not self._known else None,  # the worker is held: which chats are private is not known (damaged settings at start)
         }
 
 
 def hybrid_status(indexer: HybridIndexer | None) -> dict[str, object]:
     """The body of GET /api/search/hybrid/status. No indexer (not built here): off, nothing queued or embedded."""
     if indexer is None:
-        return {"mode": "off", "model": "missing", "queued_messages": 0, "queued_pages": 0, "embedded_messages": 0, "embedded_pages": 0}
+        return {"mode": "off", "model": "missing", "queued_messages": 0, "queued_pages": 0, "embedded_messages": 0, "embedded_pages": 0, "waiting": None}
     return indexer.status()
