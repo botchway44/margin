@@ -49,6 +49,18 @@ function clip(value: Json | undefined): string {
 	return text.length > 400 ? `${text.slice(0, 400)}... (${text.length} characters)` : text;
 }
 
+/** Two different strings: where they first differ, with the words around that place from each (a long text can agree for thousands of characters first). */
+function stringDifference(expected: string, actual: string, path: string): string {
+	let at = 0;
+
+	while (at < expected.length && at < actual.length && expected[at] === actual[at]) at++;
+
+	const around = (text: string): string =>
+		JSON.stringify(text.slice(Math.max(0, at - 40), at + 60));
+
+	return `${path} (a text; first different character at ${at} of ${expected.length} golden / ${actual.length} now)\n  golden: ...${around(expected)}\n  now:    ...${around(actual)}`;
+}
+
 /** The first place two JSON values differ, as a path like `requests[0].body.messages[0].content`, with both values. */
 export function firstDifference(
 	expected: Json | undefined,
@@ -56,6 +68,9 @@ export function firstDifference(
 	path = '$'
 ): string | null {
 	if (JSON.stringify(expected) === JSON.stringify(actual)) return null;
+
+	if (typeof expected === 'string' && typeof actual === 'string')
+		return stringDifference(expected, actual, path);
 
 	if (Array.isArray(expected) && Array.isArray(actual)) {
 		for (let i = 0; i < Math.max(expected.length, actual.length); i++) {

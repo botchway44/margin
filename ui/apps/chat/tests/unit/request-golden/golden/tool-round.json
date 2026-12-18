@@ -291,7 +291,7 @@
               },
               {
                 "function": {
-                  "arguments": "{\"query\":\"invoice total\"}",
+                  "arguments": "{\"by_matches\":[\"invoice total\"],\"include_current\":true}",
                   "name": "search_chats"
                 },
                 "id": "call_1",

@@ -186,7 +186,10 @@ function toolRound(): Scenario {
 			{
 				calls: [
 					{ arguments: '{"query":"invoice"}', name: 'notebook_search' },
-					{ arguments: '{"query":"invoice total"}', name: 'search_chats' },
+					{
+						arguments: '{"by_matches":["invoice total"],"include_current":true}',
+						name: 'search_chats'
+					},
 					{ arguments: '{"path":"/work/notes.txt"}', name: 'read_file' }
 				]
 			},
