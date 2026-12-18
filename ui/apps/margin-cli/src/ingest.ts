@@ -51,7 +51,9 @@ export function parseTurns(text: string, start: number): IngestTurn[] {
 
     if (!assistant || assistant.role !== "assistant") throw new Error(`line ${at + 2}: a user message must be followed by an assistant message`);
 
-    turns.push({ assistant: { content: assistant.content, timestamp: next(assistant.row) }, user: { content: user.content, timestamp: next(user.row) } });
+    const userAt = next(user.row);
+
+    turns.push({ assistant: { content: assistant.content, timestamp: next(assistant.row) }, user: { content: user.content, timestamp: userAt } });
     at += 2;
   }
 

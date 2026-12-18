@@ -1,0 +1,95 @@
+// A scripted llama-server for tests: it records every request and answers from a script. `POST /v1/chat/completions` streams the next scripted step
+// (text, or tool calls); `GET /tools` lists tools; `POST /tools` runs one (it only records and answers a fixed text).
+import { createServer, type IncomingMessage, type Server } from "node:http";
+import { isRecord, parseJson, type JsonObject, type JsonValue } from "../../src/json.js";
+
+export interface Step {
+  text?: string;
+  toolCalls?: { name: string; arguments: JsonObject }[];
+}
+
+export interface ScriptedModel {
+  url: string;
+  port: number;
+  /** every chat completion body, in order */
+  chats: JsonObject[];
+  /** every POST /tools: the tool, its params and the x-tool-cwd header */
+  toolRuns: { tool: string; params: JsonValue; cwd: string | undefined }[];
+  close(): Promise<void>;
+}
+
+const TOOL_NAMES = ["read_file", "grep_search", "file_glob_search", "write_file", "exec_shell_command"];
+
+function definition(name: string): JsonObject {
+  return {
+    definition: { function: { description: `the ${name} tool`, name, parameters: { properties: { path: { type: "string" } }, type: "object" } }, type: "function" },
+    display_name: name,
+    permissions: { write: name === "write_file" },
+    tool: name,
+    type: "server",
+    uses_cwd: true,
+  };
+}
+
+function readBody(request: IncomingMessage): Promise<string> {
+  return new Promise((done) => {
+    let text = "";
+
+    request.on("data", (chunk) => (text += chunk));
+    request.on("end", () => done(text));
+  });
+}
+
+export async function startScriptedModel(steps: Step[], toolAnswer = "FILE-CONTENT"): Promise<ScriptedModel> {
+  const queue = [...steps];
+  const model: ScriptedModel = { chats: [], close: () => Promise.resolve(), port: 0, toolRuns: [], url: "" };
+  const server: Server = createServer(async (request, response) => {
+    const path = request.url ?? "";
+
+    if (request.method === "GET" && path === "/tools") return void response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(TOOL_NAMES.map(definition)));
+
+    const parsed = parseJson((await readBody(request)) || "{}");
+    const body = isRecord(parsed) ? parsed : {};
+
+    if (request.method === "POST" && path === "/tools") {
+      model.toolRuns.push({ cwd: request.headers["x-tool-cwd"]?.toString(), params: body.params ?? null, tool: String(body.tool) });
+
+      return void response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ plain_text_response: toolAnswer }));
+    }
+
+    if (request.method === "POST" && path === "/v1/chat/completions") {
+      model.chats.push(body);
+
+      const step = queue.shift() ?? { text: "(the script ran out)" };
+      const timings = { cache_n: 0, predicted_ms: 5, predicted_n: 5, prompt_ms: 5, prompt_n: 10 };
+
+      if (body.stream === false) return void response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ choices: [{ message: { content: step.text ?? "" } }], model: "scripted" }));
+
+      response.writeHead(200, { "content-type": "text/event-stream" });
+
+      const send = (delta: JsonObject, extra: JsonObject = {}) => response.write(`data: ${JSON.stringify({ choices: [{ delta, index: 0 }], id: "cmpl-1", model: "scripted", ...extra })}\n\n`);
+
+      if (step.text) send({ content: step.text });
+
+      (step.toolCalls ?? []).forEach((call, index) => send({ tool_calls: [{ function: { arguments: JSON.stringify(call.arguments), name: call.name }, id: `call_${model.chats.length}_${index}`, index, type: "function" }] }));
+      response.write(`data: ${JSON.stringify({ choices: [], timings, id: "cmpl-1" })}\n\n`);
+      response.write("data: [DONE]\n\n");
+
+      return void response.end();
+    }
+
+    response.writeHead(404).end();
+  });
+
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+
+  const address = server.address();
+
+  if (!address || typeof address !== "object") throw new Error("no port");
+
+  model.port = address.port;
+  model.url = `http://127.0.0.1:${address.port}`;
+  model.close = () => new Promise<void>((done) => server.close(() => done()));
+
+  return model;
+}
