@@ -1624,6 +1624,8 @@ class AgenticStore {
 							prepared,
 							{
 								...options,
+								// built once by `normalizeMessagesForApi` (the notes are in): the send builds nothing again
+								requestReady: true,
 								onChunk: (chunk: string) =>
 									events.push({ delta: chunk, type: InferenceEventType.TEXT }),
 								onComplete: () => {

@@ -59,7 +59,23 @@ function parsed(call: RecordedCall): RecordedRequest {
 	return { body, headers: call.headers };
 }
 
-export async function recordScenario(scenario: Scenario): Promise<Recorded> {
+/** What a scenario's steps run against: the page's own modules (loaded fresh), the fake store, and the chat's branch and tool policy. */
+export interface ScenarioRun {
+	agenticStore: typeof import('#lib/stores/agentic/index.svelte.ts').agenticStore;
+	branch: DatabaseMessage[];
+	chatStore: typeof import('#lib/stores/chat/index.svelte.ts').chatStore;
+	ChatService: typeof import('#lib/services/chat.service.ts').ChatService;
+	policy: { disabledToolCategories: string[]; disabledTools: string[] };
+	sliceAtLastCompaction: typeof import('#lib/utils/compaction.ts').sliceAtLastCompaction;
+	sliced: DatabaseMessage[];
+	store: ReturnType<typeof installFakeStore>['store'];
+}
+
+/** Sets a scenario up (fake store, stores, the chat built) and runs `use` on it; everything is put back afterwards. */
+export async function inScenario<T>(
+	scenario: Scenario,
+	use: (run: ScenarioRun) => Promise<T>
+): Promise<T> {
 	vi.resetModules();
 	process.env.TZ = 'UTC'; // times in the text (a chat's updated time) read the same on every machine
 	stubRandom();
@@ -114,7 +130,6 @@ export async function recordScenario(scenario: Scenario): Promise<Recorded> {
 
 		const branch = await scenario.build({ pinDelta: takePinDelta, setup });
 		const sliced = sliceAtLastCompaction(branch);
-		const normalized = await ChatService.normalizeMessagesForApi(sliced, scenario.options?.model);
 		const disabledTools = toolsStore.allTools
 			.filter((t) => !scenario.tools.includes(t.definition.function.name))
 			.map((t) => t.key);
@@ -122,67 +137,92 @@ export async function recordScenario(scenario: Scenario): Promise<Recorded> {
 			scenario.tools.length > 0
 				? { disabledToolCategories: [], disabledTools }
 				: { disabledToolCategories: [], disabledTools: toolsStore.allTools.map((t) => t.key) };
-		const request = await agenticStore.requestFor(normalized, policy, scenario.conv);
-		const options = { ...chatStore.getApiOptions(), ...scenario.options };
 
-		if (scenario.tools.length === 0) {
-			// a chat with no tools sends the classic request
-			await ChatService.sendMessage(sliced, { ...options, waitKind: 'send' }, scenario.conv);
-		} else {
-			const errors: Error[] = [];
-			const result = await agenticStore.runAgenticFlow({
-				callbacks: { onError: (error) => errors.push(error) },
-				conversationId: scenario.conv,
-				messages: sliced,
-				options,
-				toolPolicy: policy
-			});
-
-			if (!result.handled || errors.length > 0)
-				throw new Error(`the agentic flow did not run: ${errors.map((e) => e.message).join('; ')}`);
-		}
-
-		if (scenario.preEncode) {
-			// what the app does after the reply with the setting on (stores/chat preEncodeBranch): the branch with the reply, built again, sent with n_predict 0
-			const last = branch[branch.length - 1];
-			const answer = scenario.answers[scenario.answers.length - 1];
-			const reply: DatabaseMessage = {
-				...last,
-				children: [],
-				content: 'say' in answer ? answer.say : '',
-				id: `${last.id}-reply`,
-				parent: last.id,
-				role: MessageRole.ASSISTANT,
-				timestamp: last.timestamp + 60_000,
-				type: MessageType.TEXT
-			};
-			const again = await ChatService.normalizeMessagesForApi(
-				sliceAtLastCompaction([...branch, reply]),
-				scenario.options?.model
-			);
-			const next = await agenticStore.requestFor(again, policy, scenario.conv);
-
-			await ChatService.preEncode(
-				next.messages,
-				scenario.options?.model,
-				Boolean(settingsStore.config.excludeReasoningFromContext),
-				undefined,
-				next.tools
-			);
-		}
-
-		return {
-			normalized,
-			preEncodes: store.preEncodes.map(parsed),
-			requestFor: request,
-			requests: store.completions.map(parsed),
-			searches: store.searches,
-			summaries: store.summaries,
-			unanswered: store.unanswered
-		};
+		return await use({
+			agenticStore,
+			branch,
+			chatStore,
+			ChatService,
+			policy,
+			sliceAtLastCompaction,
+			sliced,
+			store
+		});
 	} finally {
 		restore();
 		vi.unstubAllGlobals();
 		vi.restoreAllMocks();
 	}
+}
+
+export async function recordScenario(scenario: Scenario): Promise<Recorded> {
+	return inScenario(
+		scenario,
+		async ({
+			agenticStore,
+			branch,
+			chatStore,
+			ChatService,
+			policy,
+			sliceAtLastCompaction,
+			sliced,
+			store
+		}) => {
+			const normalized = await ChatService.normalizeMessagesForApi(sliced, scenario.options?.model);
+			const request = await agenticStore.requestFor(normalized, policy, scenario.conv);
+			const options = { ...chatStore.getApiOptions(), ...scenario.options };
+
+			if (scenario.tools.length === 0) {
+				// a chat with no tools sends the classic request
+				await ChatService.sendMessage(sliced, { ...options, waitKind: 'send' }, scenario.conv);
+			} else {
+				const errors: Error[] = [];
+				const result = await agenticStore.runAgenticFlow({
+					callbacks: { onError: (error) => errors.push(error) },
+					conversationId: scenario.conv,
+					messages: sliced,
+					options,
+					toolPolicy: policy
+				});
+
+				if (!result.handled || errors.length > 0)
+					throw new Error(
+						`the agentic flow did not run: ${errors.map((e) => e.message).join('; ')}`
+					);
+			}
+
+			if (scenario.preEncode) {
+				// what the app does after the reply with the setting on (stores/chat preEncodeBranch): the branch with the reply, built again, sent with n_predict 0
+				const last = branch[branch.length - 1];
+				const answer = scenario.answers[scenario.answers.length - 1];
+				const reply: DatabaseMessage = {
+					...last,
+					children: [],
+					content: 'say' in answer ? answer.say : '',
+					id: `${last.id}-reply`,
+					parent: last.id,
+					role: MessageRole.ASSISTANT,
+					timestamp: last.timestamp + 60_000,
+					type: MessageType.TEXT
+				};
+				const again = await ChatService.normalizeMessagesForApi(
+					sliceAtLastCompaction([...branch, reply]),
+					scenario.options?.model
+				);
+				const next = await agenticStore.requestFor(again, policy, scenario.conv);
+
+				await ChatService.preEncode(next.messages, options, undefined, next.tools);
+			}
+
+			return {
+				normalized,
+				preEncodes: store.preEncodes.map(parsed),
+				requestFor: request,
+				requests: store.completions.map(parsed),
+				searches: store.searches,
+				summaries: store.summaries,
+				unanswered: store.unanswered
+			};
+		}
+	);
 }

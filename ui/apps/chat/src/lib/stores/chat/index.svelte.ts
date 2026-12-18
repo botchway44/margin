@@ -1784,10 +1784,10 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			convId
 		);
 
+		// the options the next turn's send carries (the model of this turn), so the warm-up renders the same prompt
 		return ChatService.preEncode(
 			request.messages,
-			model,
-			Boolean(settingsStore.config.excludeReasoningFromContext),
+			{ ...this.getApiOptions(), ...(model ? { model } : {}) },
 			signal,
 			request.tools
 		);
@@ -2118,6 +2118,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 					[...summaryMessages, { content: compactionPrompt, role: MessageRole.USER }],
 					{
 						...this.getApiOptions(),
+						// the frame is built above (`requestFor`, notes in): the send builds nothing again
+						requestReady: true,
 						model: effectiveModel,
 						onChunk: (chunk: string) => {
 							summary += chunk;

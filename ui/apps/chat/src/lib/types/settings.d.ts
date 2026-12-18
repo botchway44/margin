@@ -82,6 +82,8 @@ export interface SettingsSection {
 }
 
 export interface SettingsChatServiceOptions {
+	// The messages are already the request's (built once by `normalizeMessagesForApi`, the notes in): `sendMessage` builds nothing again
+	requestReady?: boolean;
 	stream?: boolean;
 	// Model (required in ROUTER mode, optional in MODEL mode)
 	model?: string;
