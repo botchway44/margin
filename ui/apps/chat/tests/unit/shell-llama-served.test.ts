@@ -20,7 +20,7 @@ vi.mock('#lib/services/database.service.ts', () => ({ DatabaseService: {} }));
 const ALLOW = vi.hoisted(() => ({
 	blocked: [],
 	canRemember: false,
-	folder: '',
+	folder: '/work',
 	folderStatus: 'ok',
 	paths: [],
 	reason: '',
