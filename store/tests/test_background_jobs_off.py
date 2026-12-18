@@ -1,5 +1,5 @@
-"""C-434 S5b: `--no-background-jobs` / MARGIN_BACKGROUND_JOBS=off. With it, no background model job waits for an idle model or calls one (the pin observer, page
-summaries, tree-node upgrades); the code-rule pins are unchanged. Without it, everything is as before. Offline: fake clocks, fake writers, an in-memory store."""
+"""C-434 S5b: `--no-background-jobs` / MARGIN_BACKGROUND_JOBS=off. With it, the pin observer, page
+summaries and tree-node upgrades never wait for an idle model or call one; the code-rule pins are unchanged. The scheduler is not covered (--no-schedule). Without it, everything is as before. Offline: fake clocks, fake writers, an in-memory store."""
 
 import threading
 import time
@@ -96,6 +96,10 @@ def test_the_observe_route_with_background_off_is_fast_logs_the_reason_calls_no_
         server.server_close()
 
 
+TWO_TURNS = [{"id": "u1", "role": "user", "content": LINE, "timestamp": 1}, {"id": "a1", "role": "assistant", "content": "Noted.", "timestamp": 2},
+             {"id": "u2", "role": "user", "content": "And the movers come in March.", "timestamp": 3}, {"id": "a2", "role": "assistant", "content": "Ok.", "timestamp": 4}]  # two pages: the first is not the latest, so it is due a summary
+
+
 def test_page_summaries_are_skipped_at_once_with_background_off_and_run_with_it_on(tmp_path: Path) -> None:
     summarised: list[str] = []
 
@@ -105,15 +109,17 @@ def test_page_summaries_are_skipped_at_once_with_background_off_and_run_with_it_
 
     off = serve(tmp_path / "off", notebook_summarizer=summarizer, background_jobs=False)
     try:
-        status, answer = ask(off, "/api/notebook/summarize", {"conv": "c-1"})
+        assert ask(off, "/api/notebook/sync", {"conv": CONV, "messages": TWO_TURNS})[0] == 200  # a page is waiting for its summary
+        status, answer = ask(off, "/api/notebook/summarize", {"conv": CONV})
         assert status == 200 and answer["summarized"] == 0 and "skipped" in answer and summarised == []
     finally:
         off.shutdown()
         off.server_close()
     on = serve(tmp_path / "on", notebook_summarizer=summarizer)
     try:
-        status, answer = ask(on, "/api/notebook/summarize", {"conv": "c-1"})
-        assert status == 200 and "skipped" not in answer  # the old path is unchanged
+        assert ask(on, "/api/notebook/sync", {"conv": CONV, "messages": TWO_TURNS})[0] == 200
+        status, answer = ask(on, "/api/notebook/summarize", {"conv": CONV})
+        assert status == 200 and "skipped" not in answer and answer["summarized"] == 1 and len(summarised) == 1  # the same chat, summarised: the switch is what differs
     finally:
         on.shutdown()
         on.server_close()
