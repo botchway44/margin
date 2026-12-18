@@ -127,6 +127,7 @@ import type {
 } from '#lib/types/index.ts';
 import type { OpenAIToolDefinition } from '#lib/types/mcp.js';
 import { createAsyncQueue } from '#lib/utils/async-queue.ts';
+import { dropSentImages } from '#lib/utils/blind-history.ts';
 import { isBoardTool } from '#lib/utils/board/board-tools.ts';
 import { BROWSER_TOOLS, type BrowserToolName } from '#lib/utils/browser-tool.ts';
 import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
@@ -1605,6 +1606,8 @@ class AgenticStore {
 	private inferenceClient(options: AgenticFlowOptions, conversationId: string): InferenceClient {
 		// the first model call of a run answers the person; the calls after it read tool results (Model activity counts them apart)
 		let calls = 0;
+		// the messages the last call carried (after the mid-run summary), for `dropSentImages`
+		let sent: ApiChatMessageData[] = [];
 
 		return {
 			stream: ({ messages, signal, tools }) => {
@@ -1614,8 +1617,10 @@ class AgenticStore {
 				// (in this request only; the stored chat is untouched)
 				this.midRun
 					.prepare(conversationId, messages as ApiChatMessageData[])
-					.then((prepared) =>
-						ChatService.sendMessage(
+					.then((prepared) => {
+						sent = prepared;
+
+						return ChatService.sendMessage(
 							prepared,
 							{
 								...options,
@@ -1650,10 +1655,15 @@ class AgenticStore {
 							},
 							conversationId,
 							signal
-						)
-					)
+						);
+					})
 					.then(
 						() => {
+							// a model that cannot see never got the pictures: the run's own history forgets them too, so its size estimates count what was sent
+							if (options.model && !modelsStore.props.modelSupportsVision(options.model)) {
+								dropSentImages(sent);
+							}
+
 							// the results the request stubbed are saved with the chat, so a reload stubs the same ones
 							const stubbed = stubbedKeysIn(messages as ApiChatMessageData[]);
 
