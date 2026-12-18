@@ -7,6 +7,7 @@ import type { Scenario } from './scenario-types';
 import { baseSetup } from './scenario-types';
 import { MessageRole, MessageType } from '#lib/enums/index.ts';
 import type { ApiChatMessageData } from '#lib/types/api.js';
+import type { AgenticToolPolicy } from '#lib/types/agentic.d.ts';
 import type { DatabaseMessage } from '#lib/types/database.js';
 import { vi } from 'vitest';
 
@@ -65,7 +66,7 @@ export interface ScenarioRun {
 	branch: DatabaseMessage[];
 	chatStore: typeof import('#lib/stores/chat/index.svelte.ts').chatStore;
 	ChatService: typeof import('#lib/services/chat.service.ts').ChatService;
-	policy: { disabledToolCategories: string[]; disabledTools: string[] };
+	policy: AgenticToolPolicy;
 	sliceAtLastCompaction: typeof import('#lib/utils/compaction.ts').sliceAtLastCompaction;
 	sliced: DatabaseMessage[];
 	store: ReturnType<typeof installFakeStore>['store'];
