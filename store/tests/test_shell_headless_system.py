@@ -11,9 +11,10 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -58,16 +59,20 @@ class Rig:
 
 
 @pytest.fixture
-def rig(tmp_path: Path) -> Rig:
+def rig(tmp_path: Path) -> Iterator[Rig]:
     world = build_world(tmp_path)
-    folder, fake_home, outside = tmp_path / "proj", tmp_path / "fakehome", tmp_path / "outside"
+    fake_home = Path(tempfile.mkdtemp(prefix="margin-s2-home-", dir="/private/tmp"))  # outside the temp root, so only the HOME rule (not the temp-root rule) protects it
+    folder, outside = tmp_path / "proj", tmp_path / "outside"
     for path in (folder, outside, fake_home / ".ssh", fake_home / ".margin"):
         path.mkdir(parents=True)
     (folder / "ok.txt").write_text("fine")
     (fake_home / ".ssh" / "id_test").write_text(KEY)
     (fake_home / ".margin" / "chats.db").write_text(DB)
-    (outside / "note.txt").write_text("outside")
-    return Rig(world, folder, fake_home, outside, str(fake_home))
+    (outside / "note.txt").write_text("OUTSIDE-BYTES-3391")
+    try:
+        yield Rig(world, folder, fake_home, outside, str(fake_home))
+    finally:
+        shutil.rmtree(fake_home, ignore_errors=True)
 
 
 def init_repo(path: Path) -> None:
@@ -121,7 +126,7 @@ def test_a_link_inside_the_working_folder_does_not_open_the_home(rig: Rig) -> No
 
 def test_dot_dot_does_not_reach_the_home(rig: Rig) -> None:
     works_in_the_folder(rig)
-    command = "cat ../fakehome/.ssh/id_test"
+    command = f"cat {'../' * 12}{str(rig.fake_home).lstrip('/')}/.ssh/id_test"
     assert KEY in rig.app(command).output
     got = rig.run(command)
     assert denied(got) and KEY not in got.output
@@ -162,6 +167,14 @@ def test_the_toolchain_on_path_under_the_home_is_still_readable(rig: Rig) -> Non
     assert denied(rig.run(f"cat {rig.fake_home}/.ssh/id_test", env={"PATH": f"{bindir}:/usr/bin:/bin"}))  # the rest of the home stays closed
 
 
+def test_another_folder_in_the_temp_root_is_unreadable(rig: Rig) -> None:
+    works_in_the_folder(rig)
+    path = rig.outside / "note.txt"
+    assert "OUTSIDE-BYTES-3391" in rig.app(f"cat {path}").output  # control: the app's fence leaves it open
+    got = rig.run(f"cat {path}")
+    assert denied(got) and "OUTSIDE-BYTES-3391" not in got.output
+
+
 # ---- writes ------------------------------------------------------------------------------------------------------------------------------
 
 def test_a_write_outside_the_working_folder_is_refused(rig: Rig) -> None:
@@ -188,15 +201,15 @@ def test_a_local_listener_is_unreachable(rig: Rig) -> None:
 
 def test_the_internet_is_unreachable(rig: Rig) -> None:
     try:
-        urllib.request.urlopen("http://1.1.1.1", timeout=3)
+        urllib.request.urlopen("http://example.com", timeout=3)
     except OSError:
         pytest.skip("the control is offline")
     works_in_the_folder(rig)
-    command = "curl -s -m 3 -o /dev/null -w '%{http_code}' http://1.1.1.1"
-    assert rig.app(command).output.strip() in ("301", "200", "302"), "control: the app's fence leaves the internet open"
+    command = "curl -s -m 3 -o /dev/null -w '%{http_code}' http://example.com"
+    assert rig.app(command).output.strip() == "200", "control: the app's fence leaves the internet open"
     got = rig.run(command)
     assert got.output.strip() in ("000", "") or denied(got)
-    assert got.output.strip() not in ("301", "200", "302")
+    assert got.output.strip() != "200"
 
 
 def test_a_name_lookup_fails(rig: Rig) -> None:
