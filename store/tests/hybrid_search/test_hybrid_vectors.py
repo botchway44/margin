@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 from array import array
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -200,3 +201,81 @@ def test_pieces_cut_at_spaces_and_stamp_changes_with_text() -> None:
 
 def test_normalise_of_a_zero_vector_is_zero_not_an_error() -> None:
     assert list(normalise([0.0, 0.0])) == [0.0, 0.0]
+
+
+def test_non_finite_numbers_are_refused_on_put_and_in_a_query(tmp_path: Path) -> None:
+    store = Store(str(tmp_path / "chats.db"))
+    index = messages_index(store)
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValueError):
+            index.put("m1", "c1", 1.0, [("s", (bad, 0.0))])
+        with pytest.raises(ValueError):
+            index.search((bad, 0.0))
+    assert index.count() == 0
+
+
+def test_a_vector_of_another_dimension_or_a_corrupt_blob_is_skipped_not_scored(tmp_path: Path) -> None:
+    store = Store(str(tmp_path / "chats.db"))
+    index = messages_index(store)
+    index.put("two", "c1", 1.0, [("s", (1.0, 0.0))])
+    index.put("three", "c1", 1.0, [("s", (1.0, 0.0, 0.0))])
+    index.put("corrupt", "c1", 1.0, [("s", (1.0, 0.0))])
+    store._db.execute("UPDATE msg_vecs SET vec=? WHERE mid='corrupt'", (b"abcde",))
+    assert [h.key for h in index.search((1.0, 0.0))] == ["two"]  # 3-dim and corrupt rows are not scored
+
+
+def test_scoring_happens_outside_the_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """While one thread scores, the lock is free: another thread can take it (deterministic: probed from inside the scoring function)."""
+    store = Store(str(tmp_path / "chats.db"))
+    index = messages_index(store)
+    for i in range(3):
+        index.put(f"m{i}", "c1", 1.0, [("s", (1.0, 0.0))])
+    free: list[bool] = []
+    real = hybrid_vectors.dot
+
+    def probe(a: Sequence[float], b: Sequence[float]) -> float:
+        got = store._lock.acquire(blocking=False)
+        free.append(got)
+        if got:
+            store._lock.release()
+        return real(a, b)
+
+    monkeypatch.setattr(hybrid_vectors, "dot", probe)
+    index.search((1.0, 0.0))
+    assert free == [True, True, True]
+
+
+def test_equal_scores_break_the_benchmarks_way_for_messages(tmp_path: Path) -> None:
+    """'ok' and 'thanks' have identical vectors. The benchmark orders equal cosines by (conv, timestamp, id), the order its reader sorts messages in."""
+    store = Store(str(tmp_path / "chats.db"))
+    index = messages_index(store)
+    same = (1.0, 0.0)
+    for key, conv, ts in (("m-a", "c1", 9.0), ("m-b", "c1", 5.0), ("m-z", "c0", 99.0), ("m-c", "c1", 5.0)):
+        index.put(key, conv, ts, [("s", same)])
+    assert [h.key for h in index.search(same)] == ["m-z", "m-b", "m-c", "m-a"]
+
+
+def test_equal_scores_break_by_page_number_for_pages(tmp_path: Path) -> None:
+    """Pages are tied by page NUMBER (stored in `ts`), not by row id: page 10 has the smaller rid here."""
+    files = FileIndex(tmp_path / "notebook.sqlite")
+    vectors = page_index(files)
+    files.put("c1", "10", "a", "b")
+    files.put("c1", "2", "a", "b")
+    files.put("c1", "9", "a", "b")
+    for key in ("10", "2", "9"):
+        vectors.put(rid(files, "c1", key), "c1", float(key), [("s", (1.0, 0.0))])
+    assert [h.key for h in vectors.search((1.0, 0.0))] == [rid(files, "c1", k) for k in ("2", "9", "10")]
+
+
+def test_the_prefilter_threshold_is_a_strict_greater_than(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    store = Store(str(tmp_path / "chats.db"))
+    index = messages_index(store, Prefilter(threshold=10, keep=5))
+    ran: list[int] = []
+    monkeypatch.setattr(hybrid_vectors, "hamming", lambda a, b: ran.append(1) or 0)
+    for i in range(10):
+        index.put(f"m{i}", "c1", float(i), [("s", (1.0, 0.0))])
+    index.search((1.0, 0.0))
+    assert ran == []  # exactly 10 in scope: not above the threshold
+    index.put("m10", "c1", 10.0, [("s", (1.0, 0.0))])
+    index.search((1.0, 0.0))
+    assert ran != []  # 11 in scope: the filter runs

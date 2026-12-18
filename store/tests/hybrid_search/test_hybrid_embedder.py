@@ -230,7 +230,7 @@ class ColdServer(StubServer):
         return self.comes_up is not None and self.clock() - self.t0 >= self.comes_up
 
 
-def waiting(server: ColdServer, clock: FakeClock, wait: float, seen: list[float] | None = None) -> LlamaEmbedder:
+def waiting(server: ColdServer, clock: FakeClock, wait: float) -> LlamaEmbedder:
     def quick(url: str, body: dict[str, object], timeout: float) -> object:
         clock.advance(0.004)
         return reply(1)
@@ -388,3 +388,30 @@ def test_the_query_path_never_starts_a_process_even_when_it_stopped_after_the_re
         assert managed.server.starts == 0 and not managed.server.running
     finally:
         managed.close()
+
+
+def test_the_start_wait_env_reaches_the_embedder_and_is_capped(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("MARGIN_SEARCH_START_WAIT", "2.5")
+    config = EmbeddingConfig(url="http://127.0.0.1:45999")
+    assert config.start_wait == 2.5
+    embedder = build_embedder(True, config)
+    assert embedder is not None and embedder.start_wait == 2.5
+    monkeypatch.setenv("MARGIN_SEARCH_START_WAIT", "9999")
+    capped = build_embedder(True, EmbeddingConfig(url="http://127.0.0.1:45999"))
+    assert capped is not None and capped.start_wait == 30.0  # never longer than the server's own start timeout
+    monkeypatch.setenv("MARGIN_SEARCH_START_WAIT", "0")
+    managed = build_embedder(True, EmbeddingConfig(model_path=tmp_path / "m.gguf"))
+    assert managed is not None and managed.start_wait == 0.0
+
+
+def test_close_reaches_the_child_process(tmp_path: Path) -> None:
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"weights")
+    managed = ManagedServer(EmbeddingConfig(llama_server=fake_llama_server(tmp_path), model_path=model, pid_path=tmp_path / "e.pid"))
+    embedder = LlamaEmbedder(managed)
+    assert len(embedder.embed(["hello"])) == 1 and managed.server.running
+    embedder.close()
+    assert not managed.server.running
+    fixed = build_embedder(True, EmbeddingConfig(url="http://127.0.0.1:45999"))
+    assert fixed is not None
+    fixed.close()  # a no-op
