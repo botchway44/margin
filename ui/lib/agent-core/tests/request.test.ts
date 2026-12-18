@@ -107,6 +107,13 @@ describe("buildChatBody", () => {
     expect(bad.temperature).toBe(0.5);
   });
 
+  it("a message with no content (an assistant that only calls tools) goes with no content field", () => {
+    const calls = [{ id: "t1", type: "function", function: { name: "f", arguments: "{}" } }];
+    const body = buildChatBody({ messages: [{ role: "assistant", tool_calls: calls }], options: {} });
+
+    expect(JSON.parse(JSON.stringify(body)).messages[0]).toEqual({ role: "assistant", tool_calls: calls });
+  });
+
   it("messages keep content, role, tool fields; reasoning goes back unless excluded", () => {
     const messages: ApiChatMessageData[] = [{ content: "a", role: "assistant", reasoning_content: "why" }];
 
@@ -277,7 +284,7 @@ describe("fitting the window", () => {
     expect(out[1].content).toBe(REMOVED_NOTE(3500));
     expect(out[2].content).toBe(REMOVED_NOTE(3500));
     expect(estimateRequestTokens(out)).toBeLessThanOrEqual(850);
-    expect(out[4].content.length).toBeLessThan(3500);
+    expect(out[4].content?.length).toBeLessThan(3500);
     expect(out[0]).toEqual(user("q"));
   });
 
@@ -292,11 +299,11 @@ describe("fitting the window", () => {
     const over = [user("q"), tool("x".repeat(2990), "1")];
 
     expect(estimateRequestTokens(over)).toBe(856);
-    expect(fitRequest(over, { settings: on, windowTokens: 1000 })[1].content.length).toBeLessThan(2990);
+    expect(fitRequest(over, { settings: on, windowTokens: 1000 })[1].content?.length).toBeLessThan(2990);
     // the whole saved settings (with a key) are accepted and only the auto-compact keys are read
     const saved = { ...on, apiKey: "k" };
 
-    expect(fitRequest(over, { settings: saved, windowTokens: 1000 })[1].content.length).toBeLessThan(2990);
+    expect(fitRequest(over, { settings: saved, windowTokens: 1000 })[1].content?.length).toBeLessThan(2990);
   });
 
   it("a request that fits is returned as it is; so is one with an unknown window or auto-compact Off", () => {

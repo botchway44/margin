@@ -45,7 +45,8 @@ export interface ApiChatMessageContentPart {
 
 export interface ApiChatMessageData {
 	role: `${MessageRole}`;
-	content: string | ApiChatMessageContentPart[];
+	/** Absent on an assistant message that only calls tools (the body then has no `content` field). */
+	content?: string | ApiChatMessageContentPart[];
 	reasoning_content?: string;
 	tool_calls?: ApiChatCompletionToolCall[];
 	tool_call_id?: string;

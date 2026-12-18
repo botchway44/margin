@@ -17,7 +17,7 @@ export interface ChatBodyTool {
 
 /** One message of the body, with only the fields the model server reads. */
 export interface ChatBodyMessage {
-	content: string | ApiChatMessageContentPart[];
+	content?: string | ApiChatMessageContentPart[];
 	role: ApiChatMessageData['role'];
 	tool_call_id?: string;
 	tool_calls?: ApiChatCompletionToolCall[];

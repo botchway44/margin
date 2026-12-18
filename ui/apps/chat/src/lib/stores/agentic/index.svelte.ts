@@ -235,14 +235,14 @@ function toAgenticMessages(messages: ApiChatMessageData[]): AgenticMessage[] {
 		if (message.role === MessageRole.TOOL && message.tool_call_id) {
 			return {
 				// a stored tool result can hold media parts after its text
-				content: message.content,
+				content: message.content ?? '',
 				role: MessageRole.TOOL,
 				tool_call_id: message.tool_call_id
 			} satisfies AgenticMessage;
 		}
 
 		return {
-			content: message.content,
+			content: message.content ?? '',
 			role: message.role as MessageRole.SYSTEM | MessageRole.USER
 		} satisfies AgenticMessage;
 	});

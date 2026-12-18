@@ -2,7 +2,7 @@
    (the order is part of the bytes the model server caches on, and the goldens pin it). */
 
 import { ContentPartType, ReasoningFormat } from '../enums.js';
-import type { ApiChatMessageData } from '../types.js';
+import type { ApiChatMessageContentPart, ApiChatMessageData } from '../types.js';
 import type { ChatBodyMessage, ChatBodyOptions, ChatBodyTool, ChatCompletionBody, PreEncodeBody } from './types.js';
 
 export interface BuildBodyInput {
@@ -165,7 +165,7 @@ export interface PreEncodeInput {
 	/** True: the reasoning stays out of the warm-up (the field is dropped and `stripReasoning` cleans the text). */
 	excludeReasoning?: boolean;
 	/** The text without its reasoning block; used only with `excludeReasoning`. */
-	stripReasoning?: (content: ApiChatMessageData['content']) => ApiChatMessageData['content'];
+	stripReasoning?: (content: string | ApiChatMessageContentPart[]) => string | ApiChatMessageContentPart[];
 }
 
 /**
@@ -176,7 +176,11 @@ export function buildPreEncodeBody(input: PreEncodeInput): PreEncodeBody {
 	const strip = input.excludeReasoning ? input.stripReasoning : undefined;
 	const body: PreEncodeBody = {
 		messages: input.messages.map((message) =>
-			bodyMessage(message, !input.excludeReasoning, strip ? strip(message.content) : message.content)
+			bodyMessage(
+				message,
+				!input.excludeReasoning,
+				strip && message.content !== undefined ? strip(message.content) : message.content
+			)
 		),
 		n_predict: 0,
 		stream: false,
