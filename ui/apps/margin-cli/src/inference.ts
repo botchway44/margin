@@ -1,6 +1,7 @@
 // The model client the harness loop runs on: the harness's own OpenAI client (it parses the stream), with the request body replaced by the one the
 // RequestBuilder makes, so the body is the app's and not the harness's default.
 import { createOpenAIClient, type InferenceClient, type InferenceEvent, type InferenceRequest } from "@ggml-org/llama-harness";
+import { rewriteUnknownToolResults } from "./tools/refusal.js";
 import type { ChatContext, ChatRequestBody, RequestBuilder } from "./request-builder.js";
 
 export interface RequestRecorder {
@@ -24,7 +25,7 @@ export function createCliInference(options: CliInferenceOptions): InferenceClien
     async *stream(request: InferenceRequest): AsyncGenerator<InferenceEvent> {
       const body = options.builder.finalize({
         ...options.context,
-        messages: request.messages,
+        messages: rewriteUnknownToolResults(request.messages),
         model: options.model,
         tools: request.tools ?? [],
       });

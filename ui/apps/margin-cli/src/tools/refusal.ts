@@ -1,5 +1,6 @@
 // What margin-cli refuses, and the words it says. The plan's exact sentence (docs/plans/agent-core-cli.md section 4, "Refusal").
 import { BuiltInTool } from "@margin/agent-core";
+import type { Message } from "@ggml-org/llama-harness";
 
 export type Need = "approvals" | "the browser" | "the board" | "a connector" | "computer control";
 
@@ -36,4 +37,31 @@ export function unknownToolName(content: string): string | null {
 /** What `--tools VALUE` says when it asks for more than v1 has. */
 export function flagRefusal(value: string): string {
   return refusalText(`--tools ${value}`, "approvals, the browser, the board, a connector or computer control");
+}
+
+
+/**
+ * The harness answers a call to a tool it was not given with its own words. The model must read ours instead, and a refusal is a refusal, not
+ * an "unknown tool": every such tool message becomes the refusal sentence for the name the call used.
+ */
+export function rewriteUnknownToolResults(messages: Message[]): Message[] {
+  const names = new Map<string, string>();
+
+  return messages.map((m) => {
+    if (m.role === "assistant") {
+      for (const call of m.tool_calls ?? []) names.set(call.id, call.function.name);
+
+      return m;
+    }
+
+    if (m.role !== "tool" || typeof m.content !== "string") return m;
+
+    const unknown = unknownToolName(m.content);
+
+    if (unknown === null) return m;
+
+    const tool = names.get(m.tool_call_id) ?? unknown;
+
+    return { ...m, content: refusalText(tool, needFor(tool)) };
+  });
 }

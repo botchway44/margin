@@ -1,0 +1,114 @@
+// `margin-cli ingest`: replay a chat turn by turn the way the app would treat each turn, with NO chat model. The app's assistant text always comes
+// from the model, so this path does not exist in the app: the run says so (`"feed":"ingest"` in run_start) and the benchmark report must too.
+//   before each user turn: the auto-compaction check (shouldCompact with --window and --threshold), the summary through /api/summarize, the node and
+//   the episode through the same endpoints the chat store uses; then the user and assistant messages from the file; then the after-reply hooks.
+// Of the request builder it needs only `normalize`, for the summary request (the app's summary request is its normalized messages).
+import { MessageRole, MessageType } from "@margin/agent-core";
+import { readFileSync } from "node:fs";
+import { ChatWriter } from "./chat-writer.js";
+import { compactBranch, shouldCompact, type CompactionSettings } from "./compaction.js";
+import type { EventSink } from "./events.js";
+import { afterReply, type HookTasks } from "./hooks.js";
+import { asNumber, asString, isRecord, tryParseJson, type JsonObject } from "./json.js";
+import type { ChatContext, RequestBuilder } from "./request-builder.js";
+import type { StoreClient } from "./store-client.js";
+
+export interface IngestTurn {
+  user: { content: string; timestamp: number };
+  assistant: { content: string; timestamp: number };
+}
+
+/** One message per line: {"role":"user"|"assistant","content","timestamp"?}. A user line must be followed by an assistant line. */
+export function parseTurns(text: string, start: number): IngestTurn[] {
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const turns: IngestTurn[] = [];
+  let at = 0;
+  let clock = start;
+  const next = (row: JsonObject): number => {
+    const stamped = asNumber(row.timestamp);
+
+    clock = stamped ?? clock + 1000;
+
+    return clock;
+  };
+  const read = (index: number): { role: string; content: string; row: JsonObject } => {
+    const row = tryParseJson(lines[index] ?? "");
+
+    if (row === null || !isRecord(row)) throw new Error(`line ${index + 1}: not a JSON object`);
+
+    const content = asString(row.content);
+
+    if (content === undefined) throw new Error(`line ${index + 1}: "content" must be text`);
+
+    return { content, role: asString(row.role) ?? "", row };
+  };
+
+  while (at < lines.length) {
+    const user = read(at);
+    const assistant = at + 1 < lines.length ? read(at + 1) : null;
+
+    if (user.role !== "user") throw new Error(`line ${at + 1}: expected a user message, got "${user.role}"`);
+
+    if (!assistant || assistant.role !== "assistant") throw new Error(`line ${at + 2}: a user message must be followed by an assistant message`);
+
+    turns.push({ assistant: { content: assistant.content, timestamp: next(assistant.row) }, user: { content: user.content, timestamp: next(user.row) } });
+    at += 2;
+  }
+
+  return turns;
+}
+
+export function readTurns(path: string, start: number): IngestTurn[] {
+  return parseTurns(readFileSync(path, "utf8"), start);
+}
+
+export interface IngestDeps {
+  store: StoreClient;
+  builder: RequestBuilder;
+  conversationId: string;
+  chatName: string;
+  turns: IngestTurn[];
+  compaction: CompactionSettings;
+  context: Omit<ChatContext, "notes" | "pins">;
+  sink: EventSink;
+}
+
+export interface IngestResult {
+  turns: number;
+  compactions: number;
+}
+
+export async function runIngest(deps: IngestDeps): Promise<IngestResult> {
+  const { store, conversationId, sink } = deps;
+  const writer = new ChatWriter(store, conversationId);
+  const tasks: HookTasks = { pending: [] };
+  let compactions = 0;
+
+  if (!(await writer.conversation())) await writer.create(deps.chatName, deps.turns[0]?.user.timestamp ?? Date.now());
+
+  for (const turn of deps.turns) {
+    let branch = await writer.branch();
+    let notes = await store.memory(conversationId, deps.compaction.window);
+    const pins = await store.pins(conversationId);
+    const verdict = shouldCompact(branch, notes.text.length + notes.folderText.length, turn.user.content.length, deps.compaction);
+
+    if (verdict.fire) {
+      const before = branch.length;
+
+      branch = await compactBranch({ ...deps, context: { ...deps.context, notes, pins }, settings: deps.compaction, writer }, branch);
+
+      if (branch.length !== before) compactions++;
+
+      // the notes are read again after a compaction (refreshChatMemory)
+      notes = await store.memory(conversationId, deps.compaction.window);
+    }
+
+    await writer.append({ content: turn.user.content, role: MessageRole.USER, timestamp: turn.user.timestamp, type: MessageType.TEXT });
+    await writer.append({ content: turn.assistant.content, role: MessageRole.ASSISTANT, timestamp: turn.assistant.timestamp, type: MessageType.TEXT });
+    await afterReply(store, conversationId, await writer.branch(), sink, tasks);
+  }
+
+  await Promise.all(tasks.pending);
+
+  return { compactions, turns: deps.turns.length };
+}

@@ -13,6 +13,10 @@ export interface NewMessage {
   timestamp: number;
   kept?: number;
   id?: string;
+  /** an assistant step's calls, as JSON text (the app's `toolCalls` field) */
+  toolCalls?: string;
+  /** the call a tool message answers */
+  toolCallId?: string;
 }
 
 export class ChatWriter {
@@ -22,11 +26,11 @@ export class ChatWriter {
   ) {}
 
   /** A new chat: the conversation row and its root message. Returns the root's id. */
-  async create(name: string, timestamp: number): Promise<string> {
+  async create(name: string, timestamp: number, workspaceId?: string): Promise<string> {
     const rootId = randomUUID();
 
     await this.store.putRows("messages", [messageDoc({ content: "", convId: this.convId, id: rootId, parent: null, role: MessageRole.SYSTEM, timestamp, type: MessageType.ROOT })]);
-    await this.store.putRows("conversations", [{ currNode: rootId, id: this.convId, lastModified: timestamp, name }]);
+    await this.store.putRows("conversations", [{ currNode: rootId, id: this.convId, lastModified: timestamp, name, ...(workspaceId ? { workspaceId } : {}) }]);
 
     return rootId;
   }
@@ -59,6 +63,8 @@ export class ChatWriter {
       parent: conversation.currNode,
       role: message.role,
       timestamp: message.timestamp,
+      toolCallId: message.toolCallId,
+      toolCalls: message.toolCalls,
       type: message.type ?? MessageType.TEXT,
     });
     const [parentRow] = await this.store.getRows("messages", [conversation.currNode]);

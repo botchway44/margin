@@ -107,6 +107,8 @@ export interface MessageDocInput {
   parent: string | null;
   timestamp: number;
   kept?: number;
+  toolCalls?: string;
+  toolCallId?: string;
 }
 
 /** A message row the way the chat store keeps it (what DatabaseService.createMessageBranch writes). */
@@ -120,7 +122,8 @@ export function messageDoc(input: MessageDocInput): JsonObject {
     parent: input.parent,
     role: input.role,
     timestamp: input.timestamp,
-    toolCalls: "",
+    toolCalls: input.toolCalls ?? "",
+    ...(input.toolCallId ? { toolCallId: input.toolCallId } : {}),
     type: input.type,
     ...(input.kept === undefined ? {} : { kept: input.kept }),
   };

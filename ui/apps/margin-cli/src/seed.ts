@@ -17,6 +17,8 @@ export interface SeedChat {
   name: string;
   /** when the chat was made: its root message's time (default: the first message's) */
   createdAt?: number;
+  /** a project name: chats with the same name share one project, so search_chats finds across them */
+  workspace?: string;
   messages: SeedMessage[];
 }
 
@@ -35,7 +37,7 @@ function toSeedMessage(value: JsonValue, where: string): SeedMessage {
   return { content, role, timestamp: time };
 }
 
-/** One chat per line: {"id", "name"?, "createdAt"?, "messages":[{"role","content","timestamp"}]}. */
+/** One chat per line: {"id", "name"?, "workspace"?, "createdAt"?, "messages":[{"role","content","timestamp"}]}. */
 export function parseSeedFile(text: string): SeedChat[] {
   return text
     .split("\n")
@@ -53,7 +55,7 @@ export function parseSeedFile(text: string): SeedChat[] {
 
       const list = Array.isArray(row.messages) ? row.messages : [];
 
-      return { createdAt: asNumber(row.createdAt), id, messages: list.map((m, at) => toSeedMessage(m, `${where} message ${at + 1}`)), name: asString(row.name) ?? id };
+      return { createdAt: asNumber(row.createdAt), id, workspace: asString(row.workspace), messages: list.map((m, at) => toSeedMessage(m, `${where} message ${at + 1}`)), name: asString(row.name) ?? id };
     });
 }
 
@@ -63,11 +65,19 @@ export function readSeedFile(path: string): SeedChat[] {
 
 export async function seedChats(store: StoreClient, chats: SeedChat[]): Promise<{ chats: number; messages: number }> {
   let messages = 0;
+  const projects = new Map<string, string>();
 
   for (const chat of chats) {
+    let workspaceId: string | undefined;
+
+    if (chat.workspace) {
+      workspaceId = projects.get(chat.workspace) ?? (await store.createProject(chat.workspace));
+      projects.set(chat.workspace, workspaceId);
+    }
+
     const writer = new ChatWriter(store, chat.id);
 
-    await writer.create(chat.name, chat.createdAt ?? chat.messages[0]?.timestamp ?? Date.now());
+    await writer.create(chat.name, chat.createdAt ?? chat.messages[0]?.timestamp ?? Date.now(), workspaceId);
 
     for (const m of chat.messages) {
       await writer.append({ content: m.content, role: m.role === "user" ? MessageRole.USER : MessageRole.ASSISTANT, timestamp: m.timestamp, type: MessageType.TEXT });

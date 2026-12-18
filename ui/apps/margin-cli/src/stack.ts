@@ -1,0 +1,134 @@
+// `margin-cli stack`: a throwaway chat store on a free port, with its own data folder and its own HOME (as desktop/test/helpers/stack.mjs does).
+// The model server is started by the caller and passed on as --model / --summary-url. Refuses the live ports and folders (guard.ts).
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { CLI_ORIGIN } from "./store-client.js";
+import { refuseLiveFolder, refuseLivePort, refuseLiveUrl } from "./guard.js";
+
+export interface StackOptions {
+  /** the checkout that holds store/ (default: found from this file) */
+  repoRoot?: string;
+  port?: number;
+  /** llama-server for scheduled jobs and `consolidate` (the store's --agent-url) */
+  modelUrl?: string;
+  /** llama-server that writes compaction summaries (the store's --summary-url) */
+  summaryUrl?: string;
+  /** more store flags, e.g. --no-schedule */
+  storeArgs?: string[];
+  timeoutMs?: number;
+}
+
+export interface Stack {
+  url: string;
+  port: number;
+  dataDir: string;
+  home: string;
+  pid: number;
+  stop(): Promise<void>;
+}
+
+export function freePort(): Promise<number> {
+  return new Promise((done, fail) => {
+    const server = createServer();
+
+    server.once("error", fail);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+
+      server.close(() => (address && typeof address === "object" ? done(address.port) : fail(new Error("no port"))));
+    });
+  });
+}
+
+/** The checkout this file lives in: the nearest parent that has store/pyproject.toml. */
+export function findRepoRoot(from: string = import.meta.dirname): string {
+  let dir = resolve(from);
+
+  while (dir !== dirname(dir)) {
+    if (existsSync(join(dir, "store", "pyproject.toml"))) return dir;
+
+    dir = dirname(dir);
+  }
+
+  throw new Error("could not find store/pyproject.toml above margin-cli: pass --repo");
+}
+
+async function healthy(url: string): Promise<boolean> {
+  try {
+    return (await fetch(`${url}/health`, { signal: AbortSignal.timeout(1500) })).ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function startStack(options: StackOptions = {}): Promise<Stack> {
+  const repoRoot = options.repoRoot ?? findRepoRoot();
+  const port = options.port ?? (await freePort());
+
+  refuseLivePort(port);
+
+  if (options.modelUrl) refuseLiveUrl(options.modelUrl, "--model");
+
+  if (options.summaryUrl) refuseLiveUrl(options.summaryUrl, "--summary-url");
+
+  const uvCache = process.env.UV_CACHE_DIR ?? join(homedir(), ".cache", "uv");
+  const tmp = mkdtempSync(join(tmpdir(), "margin-cli-stack-"));
+  const dataDir = join(tmp, "data");
+  const home = join(tmp, "home");
+
+  refuseLiveFolder(tmp, "the stack folder");
+  mkdirSync(join(dataDir, "logs"), { recursive: true });
+  mkdirSync(home);
+
+  const log = openSync(join(dataDir, "logs", "store.log"), "a");
+  const url = `http://127.0.0.1:${port}`;
+  const args = [
+    "run",
+    "-q",
+    "chatstore",
+    "--port",
+    String(port),
+    "--no-sandbox",
+    "--traces-url",
+    "",
+    "--allow-origin",
+    CLI_ORIGIN,
+    // never the live chat model: a store with no model of its own points scheduled jobs at a port nothing listens on
+    "--agent-url",
+    options.modelUrl ?? "http://127.0.0.1:9",
+    ...(options.summaryUrl ? ["--summary-url", options.summaryUrl] : []),
+    ...(options.storeArgs ?? []),
+  ];
+  const child: ChildProcess = spawn("uv", args, {
+    cwd: join(repoRoot, "store"),
+    env: { ...process.env, HOME: home, MARGIN_DATA_DIR: dataDir, UV_CACHE_DIR: uvCache },
+    stdio: ["ignore", log, log],
+  });
+  const exited = new Promise<void>((done) => child.once("exit", () => done()));
+
+  const stop = async (): Promise<void> => {
+    if (child.exitCode === null) {
+      child.kill("SIGTERM");
+      await Promise.race([exited, new Promise<void>((done) => setTimeout(done, 5000))]);
+    }
+
+    rmSync(tmp, { force: true, maxRetries: 8, recursive: true, retryDelay: 250 });
+  };
+
+  const deadline = Date.now() + (options.timeoutMs ?? 60000);
+
+  while (!(await healthy(url))) {
+    if (child.exitCode !== null || Date.now() > deadline) {
+      await stop();
+
+      throw new Error(`the chat store did not start on ${url} (see its log in the stack folder, now removed)`);
+    }
+
+    await new Promise<void>((done) => setTimeout(done, 250));
+  }
+
+  return { dataDir, home, pid: child.pid ?? 0, port, stop, url };
+}

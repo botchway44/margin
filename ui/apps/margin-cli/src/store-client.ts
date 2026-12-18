@@ -213,6 +213,16 @@ export class StoreClient {
     return { [TOKEN_HEADER]: await this.pageToken() };
   }
 
+  /** `POST /api/workspaces/create {name}`: a project. A chat only finds the chats of its own workspace (search_chats), and the store gives each loose chat a workspace of its own. */
+  async createProject(name: string): Promise<string> {
+    const body = await this.call("/api/workspaces/create", { body: { name }, headers: await this.withToken() });
+    const id = isRecord(body) ? asString(body.id) : undefined;
+
+    if (!id) throw new StoreError(200, "the store did not say which project it made");
+
+    return id;
+  }
+
   // ---- memory, notebook, search
 
   async memory(conv: string | undefined, windowTokens: number | null): Promise<MemoryNotes> {
