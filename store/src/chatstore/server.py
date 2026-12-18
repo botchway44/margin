@@ -1885,7 +1885,7 @@ def main() -> None:
     notebook = Notebook(dirs, prefs_book, keep_private=lambda: prefs_book.all().get(KEEP_MAIL_PREF) != "0")
     embedding = EmbeddingConfig()  # slice S4 adds --embedding-model/--embedding-url; until then a store that is switched on finds no model: it reports "missing" and waits (queues intact)
     indexer = HybridIndexer(
-        chat_store, notebook.index_file, prefs_book.all, lambda: build_embedder(True, embedding, lambda port: access.add_port(port)),
+        chat_store, notebook.index_file, prefs_book.snapshot, lambda: build_embedder(True, embedding, lambda port: access.add_port(port)),
         IndexStamp(embedding.model_path.name if embedding.model_path else "none", embedding.model_sha256), gate.is_free,
     )
     indexer.start()  # does nothing unless hybrid search is switched on (MARGIN_SEARCH, or the Margin.hybridSearch setting)

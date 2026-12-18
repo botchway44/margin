@@ -90,6 +90,9 @@ class Prefs:
     def all(self) -> dict[str, str]:
         return dict(self.data)
 
+    def snapshot(self) -> tuple[dict[str, str], str]:
+        return dict(self.data), "ok"
+
 
 def world(tmp_path: Path, on: bool = False, stamp: IndexStamp | None = None, poll: float = 0.01, private_tool: Callable[[str], bool] = lambda name: name == "mail_read") -> World:
     store = Store(str(tmp_path / "chats.db"))
@@ -101,7 +104,7 @@ def world(tmp_path: Path, on: bool = False, stamp: IndexStamp | None = None, pol
         made.append(1)
         return embedder
 
-    indexer = HybridIndexer(store, notebook.index_file, lambda: prefs, make, stamp or IndexStamp("bge-small", "sha-a"), idle=lambda: idle[0], env={}, log=logs.append, poll=poll)
+    indexer = HybridIndexer(store, notebook.index_file, Prefs(prefs).snapshot, make, stamp or IndexStamp("bge-small", "sha-a"), idle=lambda: idle[0], env={}, log=logs.append, poll=poll)
     return World(store, notebook, prefs, embedder, indexer, clock, idle, logs, made)
 
 

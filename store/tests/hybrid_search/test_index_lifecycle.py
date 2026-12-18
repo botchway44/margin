@@ -52,7 +52,7 @@ def test_the_environment_can_force_it_off_or_on_over_the_setting(tmp_path: Path)
         sub.mkdir()
         store = Store(str(sub / "c.db"))
         made: list[int] = []
-        indexer = HybridIndexer(store, None, lambda p=pref: {"Margin.hybridSearch": p}, lambda made=made: made.append(1) or HashEmbedder(), IndexStamp("m", "s"), env=env, poll=0.01)
+        indexer = HybridIndexer(store, None, lambda p=pref: ({"Margin.hybridSearch": p}, "ok"), lambda made=made: made.append(1) or HashEmbedder(), IndexStamp("m", "s"), env=env, poll=0.01)
         indexer.start()
         assert (threads() == ["meaning-index"]) is expect and bool(made) is expect, (env, pref)
         indexer.close()
@@ -97,7 +97,7 @@ def test_turning_it_off_stops_the_thread_and_the_model_and_keeps_the_vectors(tmp
 
 def test_no_embedder_means_no_thread_and_a_missing_model_status(tmp_path: Path) -> None:
     store = Store(str(tmp_path / "c.db"))
-    indexer = HybridIndexer(store, None, lambda: {"Margin.hybridSearch": "1"}, lambda: None, IndexStamp("m", "s"), env={})
+    indexer = HybridIndexer(store, None, lambda: ({"Margin.hybridSearch": "1"}, "ok"), lambda: None, IndexStamp("m", "s"), env={})
     indexer.start()
     assert threads() == []
     assert indexer.status()["mode"] == "on" and indexer.status()["model"] == "missing"
@@ -121,7 +121,7 @@ def test_replies_are_byte_identical_to_the_ones_before_the_slice_off_and_on(tmp_
     on.mkdir()
     store = Store(str(on / "chats.db"))
     notebook = Notebook(ChatDirs.at(on / "data"))
-    indexer = HybridIndexer(store, notebook.index_file, Prefs({"Margin.hybridSearch": "1"}).all, lambda: HashEmbedder(), IndexStamp("m", "s"), env={}, poll=0.01)
+    indexer = HybridIndexer(store, notebook.index_file, Prefs({"Margin.hybridSearch": "1"}).snapshot, lambda: HashEmbedder(), IndexStamp("m", "s"), env={}, poll=0.01)
     indexer.start()  # hybrid on, a worker running over the same files while the replies are made
     try:
         assert replies_with(store, notebook) == golden

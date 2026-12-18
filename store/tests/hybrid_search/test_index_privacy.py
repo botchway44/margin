@@ -109,7 +109,7 @@ def test_a_start_with_a_chat_already_listed_removes_its_old_vectors(tmp_path: Pa
     from chatstore.hybrid_stamp import IndexStamp
 
     prefs = {PRIVATE_PREF: json.dumps(["priv"])}
-    HybridIndexer(w.store, w.notebook.index_file, Prefs(prefs).all, lambda: None, IndexStamp("m", "s"), env={})
+    HybridIndexer(w.store, w.notebook.index_file, Prefs(prefs).snapshot, lambda: None, IndexStamp("m", "s"), env={})
     assert vector_owners(w) == set()
 
 

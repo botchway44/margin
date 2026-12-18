@@ -71,7 +71,7 @@ def test_deleting_a_chat_also_removes_its_message_and_page_vectors(tmp_path: Pat
     from chatstore.hybrid_stamp import IndexStamp
 
     store, dirs, notebook = seeded(tmp_path)
-    indexer = HybridIndexer(store, notebook.index_file, Prefs({}).all, lambda: None, IndexStamp("m", "s"), idle=lambda: True, env={})
+    indexer = HybridIndexer(store, notebook.index_file, Prefs({}).snapshot, lambda: None, IndexStamp("m", "s"), idle=lambda: True, env={})
     from hybrid_index_fakes import Clock
 
     from chatstore.hybrid_worker import IndexWorker

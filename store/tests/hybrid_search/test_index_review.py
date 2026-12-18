@@ -23,8 +23,8 @@ def test_b1_two_list_updates_cannot_interleave_and_undo_the_newer_one(tmp_path: 
     slow = threading.current_thread()  # the test thread is NOT the slow reader
     real = w.indexer.prefs
 
-    def prefs() -> dict[str, str]:
-        data = dict(real())  # read now ...
+    def prefs() -> tuple[dict[str, str], str]:
+        data = real()  # read now ...
         if threading.current_thread().name == "slow-reader" and not reading.is_set():
             reading.set()
             release.wait(5)  # ... and be slow before the caller uses it
@@ -45,3 +45,44 @@ def test_b1_two_list_updates_cannot_interleave_and_undo_the_newer_one(tmp_path: 
     assert w.indexer.is_private("priv")  # the newer list won
     drain(w)
     assert w.embedder.seen == [] and owners(w) == set()
+
+
+def real_prefs_indexer(tmp_path: Path, listed: list[str]):
+    """An indexer over a REAL Prefs file (a damaged one is set aside and reads as nothing)."""
+    from hybrid_index_fakes import HashEmbedder
+
+    from chatstore.chatdirs import ChatDirs
+    from chatstore.db import Store
+    from chatstore.hybrid_indexer import HybridIndexer
+    from chatstore.hybrid_stamp import IndexStamp
+    from chatstore.notebook import Notebook
+    from chatstore.prefs import Prefs
+
+    prefs = Prefs(tmp_path / "prefs.json")
+    prefs.set(PRIVATE_PREF, json.dumps(listed))
+    store = Store(str(tmp_path / "chats.db"))
+    notebook = Notebook(ChatDirs.at(tmp_path / "data"))
+    indexer = HybridIndexer(store, notebook.index_file, prefs.snapshot, lambda: HashEmbedder(), IndexStamp("m", "s"), idle=lambda: True, env={})
+    return prefs, store, indexer
+
+
+def test_b2_a_damaged_settings_file_never_takes_a_chat_off_the_private_list(tmp_path: Path) -> None:
+    from hybrid_index_fakes import Clock, HashEmbedder
+
+    from chatstore.hybrid_worker import IndexWorker
+
+    prefs, store, indexer = real_prefs_indexer(tmp_path, ["priv"])
+    assert indexer.is_private("priv")
+    prefs.path.write_text("{not json")  # damaged behind the store's back
+    store.put("messages", [message("p1", "priv", "private words zebra")])
+    for _ in range(2):  # the first read sets the file aside, the second finds it gone
+        indexer.refresh()
+        assert indexer.is_private("priv")  # frozen, not emptied
+    embedder = HashEmbedder()
+    worker = IndexWorker(indexer.sources, embedder, indexer.is_private, lambda: True, clock=Clock())
+    while worker.step():
+        pass
+    assert embedder.seen == [] and store._db.execute("SELECT COUNT(*) FROM msg_vecs").fetchone()[0] == 0
+    prefs.set(PRIVATE_PREF, json.dumps([]))  # the person saves a good file with the chat taken off: now it is honoured
+    indexer.refresh()
+    assert not indexer.is_private("priv")

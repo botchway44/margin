@@ -45,7 +45,7 @@ class HybridIndexer:
         self,
         store: Store,
         pages: FileIndex | None,
-        prefs: Callable[[], Mapping[str, str]],
+        prefs: Callable[[], tuple[Mapping[str, str], str]],
         make_embedder: Callable[[], IndexEmbedder | None],
         stamp: IndexStamp,
         idle: Callable[[], bool] | None = None,
@@ -77,11 +77,17 @@ class HybridIndexer:
         return conv in self._private
 
     def _listed(self) -> frozenset[str] | None:
+        """The private list now. `prefs` is `Prefs.snapshot` (the settings and how the file was, from ONE read). A damaged file reads as no settings at all, so while its status
+        is `corrupt` only ADDITIONS are taken and nothing is taken off the list: a damaged file must never make a private chat embeddable."""
         try:
-            listed = json.loads(self.prefs().get(PRIVATE_PREF, "[]"))
+            data, status = self.prefs()
+            listed = json.loads(data.get(PRIVATE_PREF, "[]"))
         except (ValueError, AttributeError, OSError):
-            return None  # unreadable settings: the list we had stays (fail closed: a chat is not taken off it)
-        return frozenset(c for c in listed if isinstance(c, str)) if isinstance(listed, list) else None
+            return None  # unreadable: the list we had stays
+        if not isinstance(listed, list):
+            return None
+        now = frozenset(c for c in listed if isinstance(c, str))
+        return self._private | now if status == "corrupt" else now
 
     def _sync_private(self, first: bool = False) -> None:
         with self._plock:  # read, assign and purge/requeue are ONE step: the worker's pass and the settings route must not interleave, or an older read could overwrite a newer list
@@ -101,7 +107,7 @@ class HybridIndexer:
     # --- life cycle ----------------------------------------------------------------------------------
 
     def enabled(self) -> bool:
-        return search_enabled(self.prefs().get(PREF_KEY), self.env)
+        return search_enabled(self.prefs()[0].get(PREF_KEY), self.env)
 
     def refresh(self) -> None:
         """Called after any setting changed: update the private list, then start or stop the worker to match the setting."""
