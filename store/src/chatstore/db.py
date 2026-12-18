@@ -10,12 +10,11 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from typing import Protocol
 
 from . import fts, fts_chats
-from .hybrid_vectors import ensure_messages
 from .pager import MAX_PAGE, clamp_limit, decode_cursor, encode_cursor
 
 TABLES = {"conversations", "messages", "groups"}
@@ -66,8 +65,7 @@ class Store:
         self._db = sqlite3.connect(path, check_same_thread=False)
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.executescript(SCHEMA)
-        fts.ensure(self._db)  # the search index: created, and filled from documents that were there before it
-        ensure_messages(self._db)  # meaning vectors: the table and the trigger that removes a deleted message's vectors (hybrid_vectors.py)
+        fts.ensure(self._db)  # the search index (created, and filled from documents that were there before it) and the meaning-vector tables and queue (hybrid_vectors.py)
         # One connection is shared by every request thread, and SQLite does not allow two
         # statements on it at once: reads take this lock too, or an overlapping read and write
         # fails with 'bad parameter or other API misuse'.
@@ -340,6 +338,10 @@ class Store:
             deleted = self._db.execute(f"DELETE FROM docs WHERE tbl = ? AND {where}", (table, *params)).rowcount
         self._changed(table, None)
         return deleted
+
+    def vectors_access(self) -> tuple[Callable[[], sqlite3.Connection], threading.Lock]:
+        """The connection and its lock, for the meaning-vector worker (hybrid_sources.py): it reads `docs_fts` and writes `msg_vecs` and `vec_todo` through the same lock as every request."""
+        return (lambda: self._db), self._lock
 
     def close(self) -> None:
         self._db.close()

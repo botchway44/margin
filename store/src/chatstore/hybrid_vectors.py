@@ -1,8 +1,9 @@
 """Meaning vectors in the SQLite files that already hold the word index (C-445, plan docs/plans/hybrid-search.md section 2.1).
 
-Messages: `msg_vecs` in chats.db, removed by a trigger on the `docs` delete, in the delete's own transaction.
-Notebook pages: `part_vecs` in index/notebook.sqlite, removed by `FileIndex.put` / `rebuild` in the same transaction that replaces the `parts` row.
-A vector is `array('f', L2-normalised).tobytes()` (machine byte order: the byte order goes into S3's `vec_meta` format stamp) (so the dot product is the cosine); `code` is its 384-bit sign code (bit i set when component i > 0).
+Messages: `msg_vecs` in chats.db, removed by a trigger on the `docs` delete, in the delete's own transaction. `vec_todo` is the queue of messages still to embed (S3).
+Notebook pages: `part_vecs` in index/notebook.sqlite, removed by `FileIndex.put` / `rebuild` / `forget` in the same transaction that replaces the `parts` row. `part_text` holds the text a page
+embeds and `part_todo` is the queue (S3). `vec_meta` (both files) holds the version stamp (hybrid_stamp.py).
+A vector is `array('f', L2-normalised).tobytes()` (machine byte order: the byte order is part of the `vec_meta` stamp) (so the dot product is the cosine); `code` is its 384-bit sign code (bit i set when component i > 0).
 Standard library only. Ranking is EXACT cosine. The sign-code prefilter exists but is OFF unless a `Prefilter` is passed (see hybrid_config.py): it is
 approximate and its loss is not measured yet.
 """
@@ -34,19 +35,24 @@ PART_SCHEMA = (  # created by FileIndex beside `parts`
     "CREATE TABLE IF NOT EXISTS part_vecs (rid INTEGER NOT NULL, piece INTEGER NOT NULL, conv TEXT NOT NULL, ts REAL, textsha TEXT NOT NULL, "
     "vec BLOB NOT NULL, code BLOB NOT NULL, PRIMARY KEY (rid, piece));"
     "CREATE INDEX IF NOT EXISTS part_vecs_conv ON part_vecs (conv);"
+    # S3: what a page embeds (the person's words plus the answers, already redacted; never thinking or tool traffic) and the queue of pages still to embed
+    "CREATE TABLE IF NOT EXISTS part_text (rid INTEGER PRIMARY KEY, text TEXT NOT NULL);"
+    "CREATE TABLE IF NOT EXISTS part_todo (rid INTEGER PRIMARY KEY, backfill INTEGER NOT NULL DEFAULT 0);"
+    "CREATE TABLE IF NOT EXISTS vec_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
 )
-MESSAGE_SCHEMA = (
+MESSAGE_TABLES = (
     "CREATE TABLE IF NOT EXISTS msg_vecs (mid TEXT NOT NULL, piece INTEGER NOT NULL, conv TEXT NOT NULL, ts REAL, textsha TEXT NOT NULL, "
     "vec BLOB NOT NULL, code BLOB NOT NULL, PRIMARY KEY (mid, piece));"
     "CREATE INDEX IF NOT EXISTS msg_vecs_conv ON msg_vecs (conv);"
-    # the existing docs_fts_delete trigger is not replaced (it may already exist in a user's file); this one fires on the same event, in the same transaction
-    "CREATE TRIGGER IF NOT EXISTS docs_vec_delete AFTER DELETE ON docs WHEN old.tbl='messages' BEGIN DELETE FROM msg_vecs WHERE mid=old.id; END;"
+    # S3: the queue of messages still to embed (filled by the `docs` triggers in fts.py, only for a message FTS5 indexes); backfill=1 is an old row (migration, new stamp)
+    "CREATE TABLE IF NOT EXISTS vec_todo (mid TEXT PRIMARY KEY, backfill INTEGER NOT NULL DEFAULT 0);"
+    "CREATE TABLE IF NOT EXISTS vec_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
 )
-
-
-def ensure_messages(db: sqlite3.Connection) -> None:
-    """Create `msg_vecs` and its delete trigger in chats.db (the `docs` table must exist)."""
-    db.executescript(MESSAGE_SCHEMA)
+# fires on the same event as `docs_fts_delete`, in the same transaction; a deleted message loses its vectors and its place in the queue
+MESSAGE_DELETE_TRIGGER = (
+    "CREATE TRIGGER IF NOT EXISTS docs_vec_delete AFTER DELETE ON docs WHEN old.tbl='messages' BEGIN "
+    "DELETE FROM msg_vecs WHERE mid=old.id; DELETE FROM vec_todo WHERE mid=old.id; END;"
+)
 
 
 def normalise(vector: Sequence[float]) -> array[float]:
@@ -96,17 +102,35 @@ class VectorIndex:
     def __init__(self, conn: Callable[[], sqlite3.Connection], lock: threading.Lock | threading.RLock, table: VecTable, prefilter: Prefilter | None = None) -> None:
         self._conn, self._lock, self.table, self.prefilter = conn, lock, table, prefilter
 
-    def put(self, key: Key, conv: str, ts: float | None, pieces: Sequence[tuple[str, Sequence[float]]]) -> None:
+    def put(
+        self, key: Key, conv: str, ts: float | None, pieces: Sequence[tuple[str, Sequence[float]]],
+        guard: Callable[[sqlite3.Connection], bool] | None = None, finish: Callable[[sqlite3.Connection], None] | None = None,
+    ) -> bool:
         """Replace every vector of one document with `pieces` ((textsha, vector) per piece, in order). All or nothing. A non-finite number raises ValueError before anything changes.
-        `ts` is the message's timestamp; for a PAGE it is the page number, which is what breaks equal cosines (see `search`)."""
+        `ts` is the message's timestamp; for a PAGE it is the page number, which is what breaks equal cosines (see `search`).
+        `guard` runs inside the same lock and transaction, before the write: False writes nothing and returns False (the worker uses it to prove the text it embedded is still the
+        indexed text, so a message deleted or changed meanwhile never gets a vector). `finish` runs after the write in the same transaction (the worker takes the row off its queue)."""
         t = self.table
         rows = [(key, i, conv, ts, sha, (v := normalise(vector)).tobytes(), sign_code(v)) for i, (sha, vector) in enumerate(pieces)]
         with self._lock, self._conn() as db:
+            if guard is not None and not guard(db):
+                return False
             db.execute(f"DELETE FROM {t.name} WHERE {t.key}=?", (key,))
             db.executemany(
                 f"INSERT INTO {t.name}({t.key}, piece, conv, ts, textsha, vec, code) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 rows,
             )
+            if finish is not None:
+                finish(db)
+        return True
+
+    def settle(self, guard: Callable[[sqlite3.Connection], bool], finish: Callable[[sqlite3.Connection], None]) -> bool:
+        """`finish` under `guard`, without writing a vector (the stored pieces already match the text)."""
+        with self._lock, self._conn() as db:
+            if not guard(db):
+                return False
+            finish(db)
+        return True
 
     def forget(self, key: Key) -> None:
         with self._lock, self._conn() as db:

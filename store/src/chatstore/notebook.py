@@ -154,7 +154,7 @@ class Notebook:
                     self._write_page(folder, page, by_page[page])
                 self._write_index(folder, entries)
                 for page in touched:
-                    self.index_file.put(str(conv), str(page), *self._page_parts(by_page[page]), stamp=self._stamp(folder))
+                    self.index_file.put(str(conv), str(page), *self._page_parts(by_page[page]), stamp=self._stamp(folder), embed=self._embed_of(conv, by_page[page]))
                 tmp = written_file.with_suffix(".tmp")
                 tmp.write_text(json.dumps(sorted(written)))
                 os.replace(tmp, written_file)
@@ -173,6 +173,16 @@ class Notebook:
         other = " ".join(str(e.get(k) or "") for e in entries for k in fields(e))
         return mine, other
 
+    @staticmethod
+    def _page_embed(entries: list[dict]) -> str:
+        """What the meaning index may hold of a page: the person's words and the answers, nothing else (no thinking, no tool calls, no tool results; C-445 owner decision).
+        A subset of the word-search text, and already redacted like it."""
+        return "\n".join(str(e.get("text") or "") for e in entries if e["role"] in ("user", "assistant") and e.get("text"))
+
+    def _embed_of(self, conv: object, entries: list[dict]) -> str | None:
+        """None for a chat on the private list (the meaning worker also checks the list again before it embeds anything)."""
+        return None if conv in self.private else self._page_embed(entries)
+
     def _ensure_index(self, conv: object, folder: Path, entries: list[dict]) -> None:
         """Rebuild the chat's search rows from its log when the index is behind it (a notebook written before the index
         existed, a deleted index file). Cheap when nothing changed: one comparison."""
@@ -182,7 +192,7 @@ class Notebook:
         by_page: dict[int, list[dict]] = {}
         for e in entries:
             by_page.setdefault(e["page"], []).append(e)
-        self.index_file.rebuild(str(conv), {str(p): self._page_parts(es) for p, es in by_page.items()}, stamp)
+        self.index_file.rebuild(str(conv), {str(p): self._page_parts(es) for p, es in by_page.items()}, stamp, {str(p): self._embed_of(conv, es) for p, es in by_page.items()})
 
     @staticmethod
     def _entry(m: dict, turn: int, traffic: ToolTraffic, reasoning: str, private: bool) -> dict:
