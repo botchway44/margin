@@ -2,7 +2,7 @@
 // Approving a prepared change (store/src/chatstore/changes.py), the desktop app's part: the digest and the native dialog's text, both computed
 // HERE from the record the app fetched from the store itself (never from anything the page sends). The app signs
 // `llama-ui-lab change v1:<id>:<digest>` only if the person presses Approve in the dialog built from that same record.
-// Shared vectors: store/tests/change-digest-vectors.json (the store's tests read the same file).
+// Shared vectors: store/tests/vectors/change-digest-vectors.json (the store's tests read the same file).
 const crypto = require('node:crypto');
 const { canonicalJson } = require('./toolsigning');
 

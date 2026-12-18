@@ -1,5 +1,5 @@
 // Pins P4 (docs/plans/pins.md section 6, C-198): what the app sends after a reply (only the latest turn, clipped), how it reads the store's answer
-// (field by field, a malformed pin is left out), and what the quiet line under the reply says. The rules themselves are the store's (store/tests/test_autopins.py).
+// (field by field, a malformed pin is left out), and what the quiet line under the reply says. The rules themselves are the store's (store/tests/pins/test_autopins.py).
 import {
 	autoWords,
 	OBSERVE_CONTENT_MAX,

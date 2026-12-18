@@ -74,7 +74,7 @@ def test_built_in_tools_are_listed_with_an_id_a_label_and_a_hash_that_ignores_th
 
 
 def test_a_built_in_tool_that_changes_must_bump_its_contract():
-    """tests/builtin-tool-contracts.json holds, for each built-in tool, its contract and a hash of its schema. Change a tool's
+    """tests/vectors/builtin-tool-contracts.json holds, for each built-in tool, its contract and a hash of its schema. Change a tool's
     schema and this fails until the connector's `contract` is raised AND the file is updated: a Margin update that gives a
     tool more power must void the approvals of the jobs that hold it."""
     seen = {}

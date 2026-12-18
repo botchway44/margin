@@ -1,5 +1,5 @@
 // The Board tab in a real browser, the store's board route answered by a stand-in (the throwaway store gives its page token only to the app's own origin; the real store and the real app are
-// store/tests/test_board_routes.py and desktop/test/whiteboard.mjs): the drawing library is loaded only when the tab opens,
+// store/tests/board/test_board_routes.py and desktop/test/whiteboard.mjs): the drawing library is loaded only when the tab opens,
 // a saved board comes back, the new-chat page offers none, and opening it makes no request to anything but the app itself.
 import '../../src/app.css';
 import Board from '#lib/components/app/board/Board.svelte';

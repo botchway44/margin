@@ -113,7 +113,7 @@ const loader = {
 	}
 };
 
-/** Stand-in for the store's word search (python: tests/test_fts.py covers the real one): every word, user and assistant text, titles, no tool output. */
+/** Stand-in for the store's word search (python: tests/fts/test_fts.py covers the real one): every word, user and assistant text, titles, no tool output. */
 const finds: { words: string; ids: string[] | null }[] = [];
 
 async function find(words: string, ids: string[] | null, range?: { from?: number; to?: number }): Promise<SearchChatsHit[]> {

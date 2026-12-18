@@ -134,7 +134,7 @@ A project made from a chat keeps its `c-...` id. The folder is not renamed to a 
 
 The `ChatDirs` methods: `me`, `workspace(ws)`, `chat(conv)` (looks up the chat's workspace through a bound callable, as the job book binds `parent_of` for jobs), `work(conv)`, `notebook(conv)`, `episodes(conv)`, `job(...)`, `index`, `cache`, `trash`, `logs`, `schedule`, `migrations`, and `allowed_for(conv)` (section 6.1). During the change it also knows the old places, so a half-migrated folder is still found.
 
-No other module builds these paths. `store/tests/test_paths_one_place.py` fails if a source file builds `<data> / "chats"` (or notebooks, episodes, workspaces, outputs, and so on) itself.
+No other module builds these paths. `store/tests/repo/test_paths_one_place.py` fails if a source file builds `<data> / "chats"` (or notebooks, episodes, workspaces, outputs, and so on) itself.
 
 ### 4.4 Who may write what
 

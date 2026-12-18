@@ -183,7 +183,7 @@ test('the controller sends all five read-only scopes to the consent page when al
 	assert.ok(!scope.includes('auth/drive ') && !scope.endsWith('auth/drive') && !/\.send|\.modify|\.file/.test(scope)); // nothing that writes
 });
 
-const CONNECTORS = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../store/tests/connectors-describe.json'), 'utf8'));
+const CONNECTORS = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../store/tests/vectors/connectors-describe.json'), 'utf8'));
 
 test('fingerprintOf: accounts are sorted and lowercased, an empty list changes nothing', () => {
 	const base = { name: 'n', prompt: 'p', schedule: 'every 1h', access: [{ connector: 'web' }, { connector: 'sandbox' }] };

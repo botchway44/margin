@@ -55,7 +55,7 @@ function accessParts(job, connectors) {
 }
 
 /** The same fingerprint the store computes (schedule.py): length-prefixed name, prompt and schedule, then the access parts, all 256 bits.
- *  Shared test vectors: store/tests/fingerprint-grants.json (both sides are tested against them).
+ *  Shared test vectors: store/tests/vectors/fingerprint-grants.json (both sides are tested against them).
  *  Computed HERE from the job record the dialog is built from, so the app never signs a fingerprint the store merely claims. */
 function fingerprintOf(job, connectors) {
 	if (isV2(job)) return fingerprintV2(job); // a job that holds tools: every tool hash is recomputed from the record first (toolsigning.js)

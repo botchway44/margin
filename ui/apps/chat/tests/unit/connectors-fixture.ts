@@ -1,6 +1,6 @@
-/** The store's own connector list (store/tests/connectors-describe.json: a store test keeps it equal to the registry), plus one
+/** The store's own connector list (store/tests/vectors/connectors-describe.json: a store test keeps it equal to the registry), plus one
  *  made-up connector ("notes") the app has never heard of: the tests prove it works with no change to the app. */
-import registry from '../../../../../store/tests/connectors-describe.json';
+import registry from '../../../../../store/tests/vectors/connectors-describe.json';
 import type { ConnectorInfo } from '#lib/utils/connectors.ts';
 
 export const NOTES: ConnectorInfo = {

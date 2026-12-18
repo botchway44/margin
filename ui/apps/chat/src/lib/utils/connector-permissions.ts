@@ -1,7 +1,7 @@
 /**
  * What the assistant may do with each connector's tools (docs/plans/connectors.md, section 5), as the page and the chat see it. Pure: no store,
  * no network. The chat store owns the settings (store/src/chatstore/connectors/permissions.py); this file mirrors only the rules a chat needs to
- * decide for itself, and the shared vectors (store/tests/permission-vectors.json) keep the two giving the same group for the same hints.
+ * decide for itself, and the shared vectors (store/tests/vectors/permission-vectors.json) keep the two giving the same group for the same hints.
  *
  *   blocked  the tool is not offered to the model (zero tokens), and a call to it is refused
  *   ask      a card asks first, every time
