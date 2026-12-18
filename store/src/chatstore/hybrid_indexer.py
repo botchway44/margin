@@ -52,8 +52,10 @@ class HybridIndexer:
         env: Mapping[str, str] | None = None,
         log: Callable[[str], None] = stderr_log,
         poll: float = POLL,
+        model_file: Callable[[], bool] | None = None,
     ) -> None:
         self.prefs, self.make_embedder, self.stamp, self.idle, self.env, self.log, self.poll = prefs, make_embedder, stamp, idle, env, log, poll
+        self.model_file = model_file  # is the downloaded model file on disk now (the status route says so; the store reads it at start)
         conn, lock = store.vectors_access()
         self.messages = MessageSource(conn, lock, VectorIndex(conn, lock, MESSAGES), self.is_private)
         self.sources: list[Source] = [self.messages]
@@ -250,6 +252,17 @@ class HybridIndexer:
         """A chat was deleted: its message vectors and queue rows go (the page vectors go with `FileIndex.forget`)."""
         self.messages.purge_conv(conv)
 
+    def remove_index(self) -> bool:
+        """"Remove the meaning index" (Settings): every vector, queue row and the stamp go; words, chats and the model file stay. False, and nothing is touched, while hybrid search is on
+        (the worker would only make them again). Under the control lock, so a switch-on cannot start a worker half way through."""
+        with self._ctl:
+            if self.enabled():
+                return False
+            self._halt()
+            for source in self.sources:
+                source.clear()
+            return True
+
     def status(self) -> dict[str, object]:
         """Counts and words only, never any text."""
         queued_m, embedded_m = self.messages.counts()
@@ -260,11 +273,16 @@ class HybridIndexer:
             "model": embedder.state() if embedder is not None else "missing",
             "queued_messages": queued_m, "queued_pages": queued_p, "embedded_messages": embedded_m, "embedded_pages": embedded_p,
             "waiting": "private-list-unknown" if self.enabled() and not self._known else None,  # the worker is held: which chats are private is not known (damaged settings at start)
+            "model_file": model_file_word(self.model_file),
         }
+
+
+def model_file_word(check: Callable[[], bool] | None) -> str:
+    return "present" if check is not None and check() else "missing"
 
 
 def hybrid_status(indexer: HybridIndexer | None) -> dict[str, object]:
     """The body of GET /api/search/hybrid/status. No indexer (not built here): off, nothing queued or embedded."""
     if indexer is None:
-        return {"mode": "off", "model": "missing", "queued_messages": 0, "queued_pages": 0, "embedded_messages": 0, "embedded_pages": 0, "waiting": None}
+        return {"mode": "off", "model": "missing", "queued_messages": 0, "queued_pages": 0, "embedded_messages": 0, "embedded_pages": 0, "waiting": None, "model_file": "missing"}
     return indexer.status()
