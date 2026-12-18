@@ -1567,9 +1567,17 @@ def make_server(
             if data_root is None:
                 return self._send(404, {"error": "the folder guard is not enabled"})
             folder = body.get("folder")
+            dirs_here = chat_dirs or ChatDirs.at(data_root)
+            if folder is None and action == "check":  # no folder opened: the chat's own work folder, named here by the store and not by the page (C-444)
+                folder_id = body.get("convId")
+                if not isinstance(folder_id, str) or not SAFE_ID.fullmatch(folder_id):
+                    return self._send(400, {"error": "send convId, tool and args"})
+                try:
+                    folder = str(dirs_here.work(folder_id).resolve())
+                except (ValueError, OSError):
+                    return self._send(400, {"error": "this chat has no work folder"})
             if not isinstance(folder, str) or not folder.startswith("/"):
                 return self._send(400, {"error": "folder is the opened folder's full path"})
-            dirs_here = chat_dirs or ChatDirs.at(data_root)
             if action == "allow":
                 directory, conv_id = body.get("dir"), body.get("convId")
                 try:
@@ -1608,7 +1616,7 @@ def make_server(
                 refused = keep_before_write(dirs_here, tool, args, Path(folder), guard_home, call_id if isinstance(call_id, str) else "")
                 if refused is not None:
                     answer = {"verdict": "blocked", "paths": [], "blocked": [refused[0]], "canRemember": False, "reason": refused[1]}
-            self._send(200, {**answer, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal
+            self._send(200, {**answer, "folder": folder, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal
 
         def _set_workspace(self) -> None:
             if self._token_refused():  # the opened folder decides where the shell starts and what it may write (C-265)

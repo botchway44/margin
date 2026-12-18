@@ -16,6 +16,7 @@ describe('parseGuardAnswer', () => {
 		expect(got).toEqual({
 			blocked: [],
 			canRemember: true,
+			folder: '',
 			folderStatus: 'ok',
 			paths: [{ dir: '/Users/me/other', path: '/Users/me/other/s.txt' }],
 			reason: '',
@@ -23,7 +24,7 @@ describe('parseGuardAnswer', () => {
 		});
 	});
 
-	it('never trusts a malformed answer: no verdict means no answer, so the caller falls back to its own scan', () => {
+	it('never trusts a malformed answer: no verdict means no answer, and a judged call is then refused (guard-verdict.ts)', () => {
 		expect(parseGuardAnswer(null)).toBeNull();
 		expect(parseGuardAnswer([])).toBeNull();
 		expect(parseGuardAnswer({ verdict: 'maybe' })).toBeNull();

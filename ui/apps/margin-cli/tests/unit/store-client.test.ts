@@ -92,7 +92,7 @@ describe("the store client narrows what the store says", () => {
   it("the folder guard answers null when the store cannot be asked and the verdict otherwise", async () => {
     store = await fakeStore({ "POST /api/folderguard/check": { body: { blocked: ["/x"], reason: "r", verdict: "blocked" } } });
 
-    expect(await new StoreClient(store.url).folderGuard("c", "read_file", {}, "/f", "id")).toEqual({ blocked: ["/x"], reason: "r", verdict: "blocked" });
+    expect(await new StoreClient(store.url).folderGuard("c", "read_file", {}, "/f", "id")).toEqual({ blocked: ["/x"], folder: "", reason: "r", verdict: "blocked" });
 
     const down = await fakeStore({ "POST /api/folderguard/check": { body: { error: "x" }, status: 500 } });
 

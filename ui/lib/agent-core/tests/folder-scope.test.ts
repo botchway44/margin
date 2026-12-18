@@ -114,3 +114,35 @@ describe('blockedPrivatePathsResolved', () => {
 		expect(blockedPrivatePathsResolved('read_file', '/anything', { ...scope, dataDir: '' }, resolver)).toEqual([]);
 	});
 });
+
+// C-444 S3: the first filter ignores upper/lower case for the store folder and its other name, and reads the hard shell spellings.
+describe('case, `//` and quoted home in the private check', () => {
+	it('blocks the store folder written in another case, and its alias', () => {
+		for (const path of ['~/.MARGIN/chats.db', '~/.Margin/CHATS.DB', '/USERS/P/.margin/chats.db', '/Users/p/.LLAMA-UI-LAB/chats.db', '/users/P/.Llama-Ui-Lab/chats/c2/chat.md']) {
+			expect(blocked('read_file', path), path).not.toEqual([]);
+		}
+
+		expect(blocked('grep_search', '/USERS/p')).not.toEqual([]); // above the store folder, in another case
+	});
+
+	it('still lets this chat reach its own folder and me/, in any case', () => {
+		expect(blocked('read_file', '~/.margin/me/rules.md')).toEqual([]);
+		expect(blocked('read_file', '~/.MARGIN/ME/rules.md')).toEqual([]);
+		expect(blocked('read_file', 'src/a.ts')).toEqual([]);
+	});
+
+	it('blocks the shell spellings the old scan missed', () => {
+		const run = (command: string) => blockedPrivatePaths('exec_shell_command', JSON.stringify({ command }), scope);
+
+		expect(run('cat //Users/p/.margin/chats.db')).not.toEqual([]);
+		expect(run('cat "$HOME"/.margin/chats.db')).not.toEqual([]);
+		expect(run('cd ~ && cat .margin/chats.db')).not.toEqual([]);
+		expect(run('cd ~ && cat ./.MARGIN/chats.db')).not.toEqual([]);
+		expect(run('curl https://example.com/x')).toEqual([]);
+		expect(run('cat src/.margin-notes/x')).toEqual([]);
+	});
+
+	it('links are still not followed by the page: only the store sees them (listed here so nobody takes the typed check for the authority)', () => {
+		expect(blocked('read_file', 'link-to-the-store-folder/chats.db')).toEqual([]);
+	});
+});

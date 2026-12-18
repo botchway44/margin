@@ -66,8 +66,8 @@ import {
 	allowFolder,
 	checkToolCall,
 	folderProblemText,
-	type FolderStatus,
-	unansweredWriteReason
+	JUDGED_TOOLS,
+	unansweredReason
 } from '#lib/services/folder-guard.ts';
 import { executeGoogleTool } from '#lib/services/google.service.ts';
 import { ChatService } from '#lib/services/index.ts';
@@ -91,6 +91,7 @@ import { ToolsService } from '#lib/services/tools.service.ts';
 import { executeWebTool } from '#lib/services/web.service.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { AgenticGates } from '#lib/stores/agentic/gates.svelte.ts';
+import { type GuardOutcome, judgeToolCall } from '#lib/stores/agentic/guard-verdict.ts';
 import { backgroundTasksStore } from '#lib/stores/background-tasks.svelte.ts';
 import { boardRemovals } from '#lib/stores/board-removals.svelte.ts';
 import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
@@ -109,7 +110,6 @@ import type {
 	AgenticFlowOptions,
 	AgenticMessage,
 	AgenticToolPolicy,
-	OutsideRequest,
 	PendingPermissionRequest,
 	SteeringMessage
 } from '#lib/types/agentic.js';
@@ -176,15 +176,6 @@ import { toast } from 'svelte-sonner';
 
 /** How much of a running shell command's output the page keeps for the live view. */
 const LIVE_SHELL_CHARS = 60_000;
-
-/** What the store says about one call that touches files (see guardCall). */
-interface GuardOutcome {
-	blocked: string[];
-	/** why a refusal is not the private-folder one (the store could not keep the old content of a work file) */
-	reason: string;
-	folderGone: { folder: string; status: FolderStatus } | null;
-	outside: OutsideRequest | null;
-}
 
 function createDefaultSession(): AgenticSession {
 	return {
@@ -622,7 +613,7 @@ class AgenticStore {
 
 		return {
 			content: reason
-				? `Not written: ${reason}`
+				? `${toolName === BuiltInTool.SERVER_WRITE_FILE || toolName === BuiltInTool.SERVER_EDIT_FILE ? 'Not written' : 'Not run'}: ${reason}`
 				: `Blocked: ${blocked.join(', ')} is private to the chat app (it holds other chats). You may use this chat's own saved files and the notes your instructions name (yours, your project's, and this chat's). Do not try another way around this.`,
 			details: [],
 			durationMs: 0,
@@ -682,6 +673,8 @@ class AgenticStore {
 		effectiveModel: string;
 		/** the visible browser is not usable for this open (Blocked): it runs in the background browser */
 		fallbackWhy?: FallbackWhy;
+		/** the folder the store judged this call from (guard.folder): a judged call runs from it, never from a second look at the chat's folder */
+		judgedFolder?: string;
 		/** the folders the person approved for this call in the outside card (the fence may write there, for this command only) */
 		once: string[];
 		toolCall: ToolCall;
@@ -732,7 +725,21 @@ class AgenticStore {
 
 		if (toolSource === ToolSource.SERVER) {
 			const args = this.parseToolArguments(toolCall.function.arguments);
-			const cwd = await this.cwdFor(conversationId);
+			// a file call runs from the folder the store judged it from; with none, it does not run (the guard and the tool must not use two folders)
+			const cwd =
+				params.judgedFolder ??
+				(JUDGED_TOOLS.includes(toolName) ? undefined : await this.cwdFor(conversationId));
+
+			if (cwd === undefined && JUDGED_TOOLS.includes(toolName)) {
+				const writes =
+					toolName === BuiltInTool.SERVER_WRITE_FILE || toolName === BuiltInTool.SERVER_EDIT_FILE;
+
+				return {
+					content: `${writes ? 'Not written' : 'Not run'}: ${unansweredReason(toolName)}`,
+					isError: true
+				};
+			}
+
 			const read = await ToolsService.executeTool(toolName, args, signal, cwd, conversationId);
 
 			// a read of a downloaded file, and shell output that may hold one, is a stranger's text: it comes back fenced as data (utils/download-fence.ts, C-359)
@@ -1451,6 +1458,7 @@ class AgenticStore {
 							conversationId,
 							effectiveModel,
 							fallbackWhy: blockedOpen ?? chosenBackground,
+							judgedFolder: guard.folder,
 							once: shellOnce,
 							runKey: params.runKey,
 							toolCall
@@ -1560,7 +1568,9 @@ class AgenticStore {
 	 * What the chat store says about one call that touches files: private files (blocked, whatever else is
 	 * set), a folder that went away, or a path outside the opened folder that needs the person's answer.
 	 * The store follows links, `..`, `~` and case the way the disk does and keeps the "always allow" list.
-	 * If the store cannot be asked, the browser-side scan stands in (it cannot see links, and cannot remember).
+	 * FAIL CLOSED: if the store gives no verdict (down, 404, an error, slower than 10 s), a file tool, the media
+	 * reader and the shell are refused, reads and searches too, with a folder open or not (guard-verdict.ts). The
+	 * page's own text scan can not see links, so it is never a stand-in for the store on these.
 	 */
 	private async guardCall(conversationId: string, toolCall: ToolCall): Promise<GuardOutcome> {
 		const name = toolCall.function.name;
@@ -1568,9 +1578,6 @@ class AgenticStore {
 			toolsStore.getToolSource(name) === ToolSource.SERVER ||
 			name === BuiltInTool.BROWSER_READ_MEDIA;
 		const folder = judged ? await this.cwdFor(conversationId) : undefined;
-		const clear: GuardOutcome = { blocked: [], folderGone: null, outside: null, reason: '' };
-
-		if (!folder) return clear;
 
 		let args: Record<string, unknown> = {};
 
@@ -1580,46 +1587,22 @@ class AgenticStore {
 			/* the call itself will report unreadable arguments */
 		}
 
-		const answer = await checkToolCall(conversationId, name, args, folder, toolCall.id);
-
-		if (answer) {
-			if (answer.verdict === 'blocked') {
-				return { ...clear, blocked: answer.blocked, reason: answer.reason };
-			}
-
-			if (answer.folderStatus !== 'ok' && answer.folderStatus !== 'none') {
-				return { ...clear, folderGone: { folder, status: answer.folderStatus } };
-			}
-
-			if (answer.verdict !== 'ask' || settingsStore.config.confineToFolder === false) return clear;
-
-			return {
-				...clear,
-				outside: {
-					canRemember: answer.canRemember,
-					dirs: [...new Set(answer.paths.map((p) => p.dir))],
-					folder,
-					paths: answer.paths.map((p) => p.path)
-				}
-			};
-		}
-
-		const silent = unansweredWriteReason(name);
-
-		if (silent) return { ...clear, blocked: [name], reason: silent };
-
-		if (settingsStore.config.confineToFolder === false) return clear;
-
-		const paths = outsidePaths(name, toolCall.function.arguments, {
-			// what the store says this chat may use inside its own folder (its notebook, episodes and notes, and its workspace's notes)
-			extraRoots: learningPrivateScope(conversationId).allowed,
+		// No folder (the store did not hand out the chat's own, or is down) is not "clear": the store is asked anyway, and a call it gives no verdict on
+		// is refused (guard-verdict.ts). The folder is left out and the store judges from the chat's own work folder.
+		return judgeToolCall({
+			ask: () => checkToolCall(conversationId, name, args, folder, toolCall.id),
+			confine: settingsStore.config.confineToFolder !== false,
 			folder,
-			home: await toolsStore.resolveServerHome()
+			judged,
+			name,
+			scan: async () =>
+				outsidePaths(name, toolCall.function.arguments, {
+					// what the store says this chat may use inside its own folder (its notebook, episodes and notes, and its workspace's notes)
+					extraRoots: learningPrivateScope(conversationId).allowed,
+					folder: folder ?? '/',
+					home: await toolsStore.resolveServerHome()
+				})
 		});
-
-		return paths.length
-			? { ...clear, outside: { canRemember: false, dirs: [], folder, paths } }
-			: clear;
 	}
 
 	private inferenceClient(options: AgenticFlowOptions, conversationId: string): InferenceClient {
