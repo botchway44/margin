@@ -3,6 +3,8 @@
 import { MessageRole, MessageType } from "@margin/agent-core";
 import { readFileSync } from "node:fs";
 import { ChatWriter } from "./chat-writer.js";
+import { DEFAULT_SETTINGS } from "./run-options.js";
+import { chatTitle } from "./title.js";
 import { asNumber, asString, isRecord, tryParseJson, type JsonValue } from "./json.js";
 import type { StoreClient } from "./store-client.js";
 
@@ -55,7 +57,11 @@ export function parseSeedFile(text: string): SeedChat[] {
 
       const list = Array.isArray(row.messages) ? row.messages : [];
 
-      return { createdAt: asNumber(row.createdAt), id, workspace: asString(row.workspace), messages: list.map((m, at) => toSeedMessage(m, `${where} message ${at + 1}`)), name: asString(row.name) ?? id };
+      const messages = list.map((m, at) => toSeedMessage(m, `${where} message ${at + 1}`));
+      const first = messages.find((m) => m.role === "user");
+
+      // no name given: the chat is named from its first message, as the app names a new chat (title.ts)
+      return { createdAt: asNumber(row.createdAt), id, messages, name: asString(row.name) ?? (first ? chatTitle(first.content, DEFAULT_SETTINGS) : id), workspace: asString(row.workspace) };
     });
 }
 

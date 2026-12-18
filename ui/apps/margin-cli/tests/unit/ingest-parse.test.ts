@@ -27,6 +27,13 @@ describe("parseSeedFile", () => {
     expect(chat).toMatchObject({ id: "c1", name: "N", workspace: "hay", messages: [{ content: "hi", role: "user", timestamp: 5 }] });
   });
 
+  it("names a chat with no name from its first message, as the app does: the first non-empty line", () => {
+    const [chat] = parseSeedFile('{"id":"c1","messages":[{"role":"user","content":"\\n\\nPlan the launch party\\nwith a budget","timestamp":5}]}');
+
+    expect(chat?.name).toBe("Plan the launch party");
+    expect(parseSeedFile('{"id":"c2","messages":[]}')[0]?.name).toBe("c2");
+  });
+
   it("refuses a message without a timestamp or with another role", () => {
     expect(() => parseSeedFile('{"id":"c","messages":[{"role":"user","content":"x"}]}')).toThrow(/timestamp/);
     expect(() => parseSeedFile('{"id":"c","messages":[{"role":"tool","content":"x","timestamp":1}]}')).toThrow(/role/);

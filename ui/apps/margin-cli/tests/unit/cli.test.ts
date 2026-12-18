@@ -49,4 +49,27 @@ describe("the command line", () => {
     expect((await run([...base, "--window", "1000", "--threshold", "1.5"], { builder: builderDouble() })).code).toBe(2);
     expect((await run([...base, "--window", "0"], { builder: builderDouble() })).code).toBe(2);
   });
+
+  it("a store that is not one margin-cli started is never written to: the page token is asked first, and without it nothing else is sent", async () => {
+    const { fakeStore } = await import("../helpers/fake-store.js");
+    const tunnel = await fakeStore({ "GET /api/ui-token": { body: { error: "the page token is only given to the app's own page" }, status: 403 } });
+
+    try {
+      for (const argv of [
+        ["ask", "--store", tunnel.url, "--model", "http://127.0.0.1:41001", "--conv", "c", "--question", "q", "--window", "1000"],
+        ["seed", "--store", tunnel.url, "--file", "x"],
+        ["ingest", "--store", tunnel.url, "--conv", "c", "--file", "x", "--window", "1000"],
+        ["consolidate", "--store", tunnel.url, "--approved"],
+      ]) {
+        const ran = await run(argv);
+
+        expect(ran.code, argv[0]).toBe(1);
+        expect(ran.stderr, argv[0]).toContain("page token");
+      }
+
+      expect(new Set(tunnel.seen.map((s) => s.path))).toEqual(new Set(["/api/ui-token"]));
+    } finally {
+      await tunnel.close();
+    }
+  });
 });

@@ -86,8 +86,9 @@ export function v1Tools(app: JsonValue[], searchChats?: JsonValue): JsonValue[] 
 const JOBS_PART = "\n\nConnectors a scheduled job may use";
 
 /**
- * T2, the connector notes: the app's system message ends with the line naming the connectors a scheduled job may use (`jobConnectors`), built from the
- * app's connector and scheduling tools. margin-cli has no connectors, so that last part is not there. Cut from its heading to the end.
+ * T2, the connector notes: the app's system message holds a part naming the connectors a scheduled job may use (`jobConnectors`), built from the app's connector
+ * and scheduling tools; margin-cli has no connectors, so that part is not there. The part runs from its heading to the next blank line (or the end): what
+ * follows it (the person's own system message, in one unit scenario) stays.
  */
 export function withoutJobsPart(messages: JsonValue[]): JsonValue[] {
   return messages.map((m, i) => {
@@ -95,16 +96,20 @@ export function withoutJobsPart(messages: JsonValue[]): JsonValue[] {
 
     const at = m.content.indexOf(JOBS_PART);
 
-    return at < 0 ? m : { ...m, content: m.content.slice(0, at) };
+    if (at < 0) return m;
+
+    const end = m.content.indexOf("\n\n", at + 2 + JOBS_PART.length - 2);
+
+    return { ...m, content: end < 0 ? m.content.slice(0, at) : m.content.slice(0, at) + m.content.slice(end) };
   });
 }
 
 /**
- * T4, the notes twice (a defect of the APP, found by this test; reported, not copied): when a chat holds pins, the app puts the notes into the system
- * message twice. Its request is built once from the stored messages (the chat's id is known, so the held pins block goes in) and then again from
- * those request messages (no chat id any more, so no pins block): the second text is not the start of the first, and the check that "the notes go in
- * once" (core request/notes.ts withNotes) lets it through. The model gets [notes without pins] + [notes with pins]. margin-cli builds the request once.
- * The expected system message is the app's with its first copy cut off: from the start of the second copy, found by the first paragraph (the principles).
+ * T4, the notes twice (a defect of the APP, found by this test; reported, not copied): when a chat has pins or me/ notes and the tools are on, the app puts the
+ * notes into the system message twice. Its request is built once from the stored messages (the chat's id is known, so the held pins block and the chat's me/ notes
+ * go in) and then again from those request messages (no chat id any more, so neither): the second text is not the start of the first, and the check that "the
+ * notes go in once" (core request/notes.ts withNotes) lets it through. The model gets [notes without them] + [notes with them]. margin-cli builds the request
+ * once. The expected system message is the app's with its first copy cut off: from the start of the second copy, found by the first paragraph (the principles).
  */
 export function withoutDuplicatedNotes(messages: JsonValue[]): JsonValue[] {
   return messages.map((m, i) => {
@@ -115,10 +120,11 @@ export function withoutDuplicatedNotes(messages: JsonValue[]): JsonValue[] {
 
     if (again <= 0) return m;
 
-    // what is cut must be what it is said to be: a whole earlier copy of the notes, with no pins block in it (the pins are in the copy that stays)
+    // what is cut must be what it is said to be: a whole earlier copy of the notes (it starts with the principles and ends at a paragraph) that is NOT the
+    // start of the copy that stays (if it were, the app's own "notes go in once" check would have stopped it): the copies differ in the parts that depend on the chat
     const head = m.content.slice(0, again);
 
-    if (head.includes("Pins for this chat") || !head.endsWith("\n\n") || !m.content.slice(again).includes("Pins for this chat")) throw new Error("withoutDuplicatedNotes: the first copy is not the notes without the pins block");
+    if (!head.startsWith(principles) || !head.endsWith("\n\n") || m.content.slice(again).startsWith(head)) throw new Error("withoutDuplicatedNotes: the first copy is not an earlier, different copy of the notes");
 
     return { ...m, content: m.content.slice(again) };
   });
