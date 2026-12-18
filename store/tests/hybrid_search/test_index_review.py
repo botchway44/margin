@@ -86,3 +86,23 @@ def test_b2_a_damaged_settings_file_never_takes_a_chat_off_the_private_list(tmp_
     prefs.set(PRIVATE_PREF, json.dumps([]))  # the person saves a good file with the chat taken off: now it is honoured
     indexer.refresh()
     assert not indexer.is_private("priv")
+
+
+def test_b4_a_chat_listed_between_read_and_commit_gets_no_vector(tmp_path: Path) -> None:
+    """The private check INSIDE the write's transaction: the worker read the row while the chat was open, the person lists it while the model works."""
+    from hybrid_index_fakes import HashEmbedder
+
+    from chatstore.hybrid_worker import IndexWorker
+
+    w = world(tmp_path)
+    w.store.put("messages", [message("p1", "priv", "private words zebra")])
+
+    class Listing(HashEmbedder):
+        def embed(self, texts: list[str]):
+            w.prefs[PRIVATE_PREF] = json.dumps(["priv"])
+            w.indexer._sync_private()  # what the settings route does, while the model is busy
+            return super().embed(texts)
+
+    IndexWorker(w.indexer.sources, Listing(), w.indexer.is_private, lambda: True, w.logs.append, w.clock).step()
+    assert owners(w) == set()
+    assert w.store._db.execute("SELECT COUNT(*) FROM msg_vecs").fetchone()[0] == 0
