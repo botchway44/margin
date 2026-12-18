@@ -4,7 +4,7 @@
 // Then the bundle is loaded by a real `node` child process.
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -89,13 +89,20 @@ describe('Node-importable modules', () => {
 		).not.toThrow();
 	});
 
-	it('the guard can fail: a module that reaches a barrel is caught', async () => {
-		// formatters.ts re-exports from the UI library and imports the constants barrel: it must not pass
-		const outcome = await bundle(join(LIB, 'utils/formatters.ts'), 'positive_control').then(
-			(r) => r.externals.filter((p) => !p.startsWith('node:')).length > 0,
-			() => true
-		);
+	it('the guard can fail: a bare package import is reported by name', async () => {
+		const probe = join(outDir, 'probe-package.ts');
 
-		expect(outcome).toBe(true);
+		writeFileSync(probe, "import 'svelte';\nexport const probe = 1;\n");
+
+		const { externals } = await bundle(probe, 'positive_control_package');
+
+		expect(externals).toContain('svelte');
+	});
+
+	it('the guard can fail: a module that reaches a barrel dies on the .svelte files behind it', async () => {
+		// formatters.ts imports the constants barrel and re-exports the UI library: it must not pass, and for that reason
+		await expect(
+			bundle(join(LIB, 'utils/formatters.ts'), 'positive_control_barrel')
+		).rejects.toThrow(/No loader is configured for "\.svelte" files/);
 	});
 });

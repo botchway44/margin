@@ -8,6 +8,8 @@ set(UI_SOURCE_GLOBS
     # Llama Voice, also compiled from source
     ../../lib/voice/src/*
     ../../lib/harness/src/*
+    # the agent core (pure parts of the agent's loop), also compiled from source
+    ../../lib/agent-core/src/*
     # and Llama Hugging Face
     ../../lib/huggingface/src/*
 )

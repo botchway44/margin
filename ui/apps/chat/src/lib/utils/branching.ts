@@ -16,7 +16,6 @@
  */
 
 import { filterByLeafNodeId as filterNodesByLeafId } from '@margin/agent-core';
-import { MessageRole } from '#lib/enums/chat.enums.ts';
 
 /**
  * Filters messages to get the conversation path from root to a specific leaf node (the walk itself lives in the

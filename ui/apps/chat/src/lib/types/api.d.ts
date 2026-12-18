@@ -2,10 +2,7 @@ import type { ChatMessagePromptProgress, ChatRole } from './chat';
 import type {
 	ApiChatCompletionToolCall,
 	ApiChatCompletionToolCallDelta,
-	ApiChatCompletionToolCallFunctionDelta,
-	ApiChatMessageContentPart,
-	ApiChatMessageData,
-	AudioInputFormat
+	ApiChatMessageContentPart
 } from '@margin/agent-core';
 
 export type {
@@ -18,8 +15,6 @@ export type {
 } from '@margin/agent-core';
 import type { ModelSidecar } from '#lib/constants/index.ts';
 import type {
-	ContentPartType,
-	FileTypeAudio,
 	ServerModelSource,
 	ServerModelsSseEventType,
 	ServerModelStatus,

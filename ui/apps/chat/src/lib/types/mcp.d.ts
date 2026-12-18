@@ -1,5 +1,5 @@
-import type { OpenAIToolDefinition } from '@margin/agent-core';
 import type { MimeTypeUnion } from './common';
+import type { OpenAIToolDefinition } from '@margin/agent-core';
 
 export type { OpenAIToolDefinition } from '@margin/agent-core';
 import type {
