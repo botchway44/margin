@@ -156,3 +156,42 @@ def test_s2_one_bad_row_does_not_stall_the_queue_and_is_dropped_after_three_atte
         assert w.store._db.execute("SELECT COUNT(DISTINCT mid) FROM msg_vecs").fetchone()[0] == 20, mode
         assert w.store._db.execute("SELECT COUNT(*) FROM vec_todo").fetchone()[0] == 0, mode  # the bad row left the queue
         assert len(w.logs) == 1 and "ValueError" in w.logs[0] and "poison" not in w.logs[0], (mode, w.logs)
+
+
+def test_n2_a_worker_that_did_not_stop_in_time_is_not_joined_by_a_second_one(tmp_path: Path, monkeypatch) -> None:
+    import time
+
+    from hybrid_index_fakes import HashEmbedder
+
+    from chatstore import hybrid_indexer
+
+    monkeypatch.setattr(hybrid_indexer, "JOIN_WAIT", 0.05)
+    entered, release = threading.Event(), threading.Event()
+
+    class Stuck(HashEmbedder):
+        def embed(self, texts: list[str]):
+            entered.set()
+            release.wait(10)  # a request that outlives the join
+            return super().embed(texts)
+
+    w = world(tmp_path, on=True)
+    w.indexer.make_embedder = lambda: Stuck()
+    w.store.put("messages", [message("m1", "c1", "some words")])
+    w.indexer.start()
+    assert entered.wait(5)
+
+    def workers() -> int:
+        return sum(1 for t in threading.enumerate() if t.name == "meaning-index" and t.is_alive())
+
+    w.prefs["Margin.hybridSearch"] = "0"
+    w.indexer.refresh()  # the join times out
+    assert w.indexer._thread is not None and workers() == 1  # the reference is kept
+    w.prefs["Margin.hybridSearch"] = "1"
+    w.indexer.refresh()
+    assert workers() == 1  # no second worker beside the one still stopping
+    release.set()
+    end = time.monotonic() + 5
+    while workers() and time.monotonic() < end:
+        time.sleep(0.01)
+    w.indexer.close()
+    assert workers() == 0

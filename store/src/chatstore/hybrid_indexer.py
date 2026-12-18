@@ -148,7 +148,9 @@ class HybridIndexer:
             embedder.close()  # stops the model process: a request in flight fails at once and the thread leaves
         if thread is not None:
             thread.join(JOIN_WAIT)
-        self._thread = self._embedder = None
+        if thread is None or not thread.is_alive():
+            self._thread = None  # a worker that is still inside a request keeps its place: `_start` will not run a second one beside it
+        self._embedder = None
 
     def close(self) -> None:
         """The store is stopping: the thread is joined and the embedding model process is stopped."""
