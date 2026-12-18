@@ -69,46 +69,95 @@ class HybridIndexer:
         self._stop = threading.Event()
         self._embedder: IndexEmbedder | None = None
         self._private: frozenset[str] = frozenset()
-        self._known = False  # becomes True once the private list was read from a settings file that was not damaged
+        self._prev: frozenset[str] | None = None  # the list in the last READABLE snapshot that had the key; None after damage or when the key was missing
+        self._known = False  # True once a list is known: kept from an earlier run, or read from a readable settings file
         self._said = False
+        self._damaged = False
         self._status = "ok"
-        self._sync_private(first=True)  # a chat that is already on the list never keeps a vector, even from before this start
+        self._saved: tuple[str, str] | None = None
+        self._meta_conn, self._meta_lock = conn, lock
+        self._load_private()
+        self._sync_private()  # a chat that is already on the list never keeps a vector, even from before this start
 
     # --- the private list -------------------------------------------------------------------------
+    #
+    # The settings file can be damaged, replaced by a file with one key, or written by a page that never held the list. So the list is also kept HERE (chats.db, vec_meta key `private`):
+    # a chat is ADDED whenever a readable file lists it, and TAKEN OFF only when it was in one readable snapshot and is missing from the next, and both snapshots held the key. After any damage,
+    # or a file without the key, the next file may only add; a removal then needs the person to list the chat again and unlist it.
 
     def is_private(self, conv: str) -> bool:
         return conv in self._private
 
-    def _listed(self) -> frozenset[str] | None:
-        """The private list now. `prefs` is `Prefs.snapshot` (the settings and how the file was, from ONE read). A damaged file reads as no settings at all, so while its status
-        is `corrupt` only ADDITIONS are taken and nothing is taken off the list: a damaged file must never make a private chat embeddable."""
+    def _meta(self, key: str) -> str | None:
+        with self._meta_lock:
+            row = self._meta_conn().execute("SELECT value FROM vec_meta WHERE key=?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def _load_private(self) -> None:
+        saved = self._meta("private")
+        try:
+            listed = json.loads(saved) if saved is not None else None
+        except ValueError:
+            listed = None
+        if isinstance(listed, list):
+            self._private = frozenset(c for c in listed if isinstance(c, str))
+            self._known = True
+            self._prev = self._private if self._meta("private_clean") == "1" else None
+            self._saved = (json.dumps(sorted(self._private)), "1" if self._prev is not None else "0")
+            for conv in self._private:  # old vectors of a chat kept private from an earlier run
+                for source in self.sources:
+                    source.purge_conv(conv)
+
+    def _persist(self) -> None:
+        value = (json.dumps(sorted(self._private)), "1" if self._prev is not None else "0")
+        if value == self._saved:
+            return
+        with self._meta_lock, self._meta_conn() as db:
+            db.execute("INSERT OR REPLACE INTO vec_meta(key, value) VALUES ('private', ?)", (value[0],))
+            db.execute("INSERT OR REPLACE INTO vec_meta(key, value) VALUES ('private_clean', ?)", (value[1],))
+        self._saved = value
+
+    def _read(self) -> tuple[frozenset[str] | None, bool]:
+        """(the list in the settings file or None, whether the file was readable). None with True: readable but the key is missing. None with False: damaged, or the key holds garbage."""
         try:
             data, status = self.prefs()
-            listed = json.loads(data.get(PRIVATE_PREF, "[]"))
+            if status == "corrupt":
+                return None, False
+            raw = data.get(PRIVATE_PREF)
+            if raw is None:
+                return None, True
+            listed = json.loads(raw)
         except (ValueError, AttributeError, OSError):
-            return None  # unreadable: the list we had stays
+            return None, False
         if not isinstance(listed, list):
-            return None
-        now = frozenset(c for c in listed if isinstance(c, str))
-        self._status = status
-        return self._private | now if status == "corrupt" else now
+            return None, False
+        return frozenset(c for c in listed if isinstance(c, str)), True
 
-    def _sync_private(self, first: bool = False) -> None:
+    def _sync_private(self) -> None:
         with self._plock:  # read, assign and purge/requeue are ONE step: the worker's pass and the settings route must not interleave, or an older read could overwrite a newer list
-            now = self._listed()
-            if now is None:
+            listed, readable = self._read()
+            self._status = "ok" if readable else "corrupt"  # shown by the probe scripts and logs
+            if listed is None:
+                self._prev = None  # nothing after this may remove a chat until two snapshots with the key agree again
+                if readable and not self._damaged:
+                    self._known = True  # a fresh install, or an upgrade whose file never had the key: there is no list
+                elif not readable and not self._known:
+                    self._damaged = True  # no list was ever kept and the file is damaged: a later file WITHOUT the key proves nothing, only a file with the key does
+                if self._known:
+                    self._persist()
                 return
-            added, removed = now - self._private, self._private - now
-            if self._status != "corrupt":
-                self._known = True
+            removed = (self._private - listed) & (self._prev or frozenset())
+            now = (self._private | listed) - removed
+            added = now - self._private
+            self._known, self._prev = True, listed
             self._private = now  # set BEFORE the deletes: a write that is just about to commit sees the new list in its guard
             for conv in added:
                 for source in self.sources:
                     source.purge_conv(conv)
-            if not first:
-                for conv in removed:
-                    for source in self.sources:
-                        source.requeue_conv(conv)
+            for conv in removed:
+                for source in self.sources:
+                    source.requeue_conv(conv)
+            self._persist()
 
     def _holding(self) -> bool:
         """The settings file was damaged when the store started, so which chats are private is UNKNOWN, not empty: embed nothing (the queues stay) until a readable file says."""

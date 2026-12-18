@@ -34,12 +34,15 @@ class IndexStamp:
         }
 
 
+KEPT_KEYS = ("private", "private_clean")  # not part of the stamp: the indexer keeps the private chat list in chats.db's vec_meta (hybrid_indexer.py); a new stamp must not erase it
+
+
 def stored(db: sqlite3.Connection) -> dict[str, str]:
-    return {k: v for k, v in db.execute("SELECT key, value FROM vec_meta")}
+    return {k: v for k, v in db.execute("SELECT key, value FROM vec_meta") if k not in KEPT_KEYS}
 
 
 def write(db: sqlite3.Connection, stamp: IndexStamp) -> None:
-    db.execute("DELETE FROM vec_meta")
+    db.execute("DELETE FROM vec_meta WHERE key NOT IN ('private', 'private_clean')")
     db.executemany("INSERT INTO vec_meta(key, value) VALUES (?, ?)", list(stamp.items().items()))
 
 

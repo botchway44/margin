@@ -83,7 +83,12 @@ def test_b2_a_damaged_settings_file_never_takes_a_chat_off_the_private_list(tmp_
     while worker.step():
         pass
     assert embedder.seen == [] and store._db.execute("SELECT COUNT(*) FROM msg_vecs").fetchone()[0] == 0
-    prefs.set(PRIVATE_PREF, json.dumps([]))  # the person saves a good file with the chat taken off: now it is honoured
+    prefs.set(PRIVATE_PREF, json.dumps([]))  # a good file again, but the chat was never seen in a readable snapshot since the damage: it stays private
+    indexer.refresh()
+    assert indexer.is_private("priv")
+    prefs.set(PRIVATE_PREF, json.dumps(["priv"]))  # the person lists it again ...
+    indexer.refresh()
+    prefs.set(PRIVATE_PREF, json.dumps([]))  # ... and takes it off: two readable snapshots with the key agree
     indexer.refresh()
     assert not indexer.is_private("priv")
 
