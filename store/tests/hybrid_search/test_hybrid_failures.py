@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.server
 import socket
 import threading
+from array import array
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -102,8 +103,23 @@ def test_a_short_body_is_unavailable_not_an_http_exception() -> None:
         post_json(f"http://127.0.0.1:{port}/v1/embeddings", {"input": ["a"]}, 2.0)
 
 
-def test_the_embedder_ignores_proxy_environment_variables(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A query's text must never be sent to a proxy: http_proxy points at a dead port, a local fake answers, and the answer still arrives."""
+def test_the_embedder_ignores_proxy_environment_variables(tmp_path: Path) -> None:
+    """A query's text must never reach a proxy. A SUBPROCESS starts with http_proxy pointing at a recording local proxy (the module is imported after the
+    variables are set, as a real store would be), posts to a local fake server and prints the answer: the answer must arrive and the proxy must see nothing."""
+    import subprocess
+    import sys
+
+    seen: list[str] = []
+
+    class Proxy(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            seen.append(self.path)
+            self.send_response(502)
+            self.send_header("content-length", "0")
+            self.end_headers()
+
+        def log_message(self, *a: object) -> None:
+            return None
 
     class Ok(http.server.BaseHTTPRequestHandler):
         def do_POST(self) -> None:
@@ -116,12 +132,14 @@ def test_the_embedder_ignores_proxy_environment_variables(monkeypatch: pytest.Mo
         def log_message(self, *a: object) -> None:
             return None
 
-    for name in ("http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"):
-        monkeypatch.setenv(name, "http://127.0.0.1:9")
-    for name in ("no_proxy", "NO_PROXY"):
-        monkeypatch.delenv(name, raising=False)
-    with running(Ok) as port:
-        assert post_json(f"http://127.0.0.1:{port}/v1/embeddings", {"input": ["a"]}, 2.0) == {"ok": True}
+    with running(Proxy) as proxy_port, running(Ok) as port:
+        env = {"PATH": "/usr/bin:/bin"}
+        for name in ("http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"):
+            env[name] = f"http://127.0.0.1:{proxy_port}"
+        code = f"from chatstore.hybrid_embedder import post_json; print(post_json('http://127.0.0.1:{port}/v1/embeddings', {{'input': ['a']}}, 5.0))"
+        done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, env=env, cwd=tmp_path, timeout=60, check=False)
+    assert done.stdout.strip() == "{'ok': True}", done.stderr
+    assert seen == []
 
 
 def test_the_query_cache_survives_many_threads() -> None:
@@ -176,3 +194,41 @@ def test_a_refused_port_while_starting_is_unavailable_not_a_value_error(tmp_path
         LlamaEmbedder(managed).embed(["hello"])
 
 
+
+
+@pytest.mark.parametrize("error", (OverflowError("x" + SECRET), AttributeError(SECRET), RuntimeError(SECRET), TypeError(SECRET), KeyError(SECRET)))
+def test_any_exception_from_the_dense_side_falls_back_and_the_log_has_only_its_class(tmp_path: Path, error: Exception) -> None:
+    class Raising:
+        def embed(self, texts: list[str]) -> list[array[float]]:
+            raise error
+
+        def embed_query(self, text: str) -> array[float]:
+            raise error
+
+    _, index = build(tmp_path)
+    out: list[str] = []
+    assert ask(index, Raising(), out) is None
+    assert len(out) == 1 and type(error).__name__ in out[0] and SECRET not in out[0]
+
+
+def test_a_key_lookup_that_fails_after_the_search_falls_back_too(tmp_path: Path) -> None:
+    """In the routes a page can be deleted between the vector search and the key lookup."""
+    _, index = build(tmp_path)
+    out: list[str] = []
+
+    def gone(key: object) -> str:
+        raise KeyError(SECRET)
+
+    got = hybrid_search(["message|m1"], SECRET, FakeEmbedder({SECRET: (1.0, 0.0)}), index, Scope(["c1"]), tie_words_first, gone, OnceLog(out.append))
+    assert got is None and len(out) == 1 and SECRET not in out[0] and "KeyError" in out[0]
+
+
+def test_a_tie_function_that_fails_falls_back(tmp_path: Path) -> None:
+    _, index = build(tmp_path)
+    out: list[str] = []
+
+    def bad(fts: list[str], dense: list[str]) -> list[str]:
+        return []  # a tie order that holds no keys: fuse raises KeyError
+
+    got = hybrid_search(["message|m1"], SECRET, FakeEmbedder({SECRET: (1.0, 0.0)}), index, Scope(["c1"]), bad, lambda k: f"message|{k}", OnceLog(out.append))
+    assert got is None and len(out) == 1
