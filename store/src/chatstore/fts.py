@@ -1,7 +1,7 @@
 """Ranked word search over the chat messages with SQLite FTS5 (standard library only, no model, no embeddings).
 
 `docs_fts` is a search index kept in step with the `docs` table by triggers: a message or a chat name is indexed when
-it is written, changed or deleted, so nothing has to call the index. It holds only what the person could read in the
+it is written, changed or deleted, so nothing has to call the index. The message triggers also queue the message for the meaning index (`vec_todo`, C-445 S3, hybrid_vectors.py) under the SAME condition, so nothing is queued that FTS5 does not hold. It holds only what the person could read in the
 chat: the text of user and assistant messages (never tool output or tool arguments, never a synthetic message) and the
 chat names. A word the person wrote counts 3 times a word in an answer (USER_WEIGHT, as in the notebook). The index is derived data: an old database gets it filled once on open (`ensure`), safe to repeat.
 

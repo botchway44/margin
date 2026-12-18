@@ -32,6 +32,7 @@
     POST /api/model/waits {kind, newTokens, firstWordMs, totalMs, written, reasoningMs?}   the chat page's timing of one request (model_first_word.py)
     GET  /api/model/waits?window=&end=   the wait before each answer started (typical, slowest, by prompt size) and the reading speed, from llama-server's timing lines (model_waits.py)
     GET  /api/search/messages?q=&conv=&from=&to=&limit=&cursor=&group=chat&hl=1   ranked word search over every chat, a page of hits with snippets (fts.py); group=chat: one row per chat (the search dialog, fts_chats.py)
+    GET  /api/search/hybrid/status   {mode: on|off, model: ready|missing|starting, queued_messages, queued_pages, embedded_messages, embedded_pages}: counts only, never text; not on the read channel (hybrid_indexer.py)
     GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/rebuild {conv} (a short or lost log is rebuilt from chats.db; sync and every read do it too) | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
     GET  /api/ui-token   the per-start page token (only to an allowed UI origin); disconnect|tool|client|client/remove need it as x-margin-ui
