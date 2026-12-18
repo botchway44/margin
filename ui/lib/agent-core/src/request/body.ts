@@ -2,7 +2,7 @@
    (the order is part of the bytes the model server caches on, and the goldens pin it). */
 
 import { ContentPartType, ReasoningFormat } from '../enums.js';
-import type { ApiChatMessageContentPart, ApiChatMessageData } from '../types.js';
+import type { ApiChatMessageData } from '../types.js';
 import type { ChatBodyMessage, ChatBodyOptions, ChatBodyTool, ChatCompletionBody, PreEncodeBody } from './types.js';
 
 export interface BuildBodyInput {
@@ -158,36 +158,18 @@ export function withoutImages(messages: readonly ApiChatMessageData[], onSkip?: 
 	});
 }
 
-export interface PreEncodeInput {
-	messages: readonly ApiChatMessageData[];
-	model?: string | null;
-	tools?: readonly ChatBodyTool[];
-	/** True: the reasoning stays out of the warm-up (the field is dropped and `stripReasoning` cleans the text). */
-	excludeReasoning?: boolean;
-	/** The text without its reasoning block; used only with `excludeReasoning`. */
-	stripReasoning?: (content: string | ApiChatMessageContentPart[]) => string | ApiChatMessageContentPart[];
-}
-
 /**
- * The body of the cache warm-up: the whole conversation with `n_predict: 0`, so the server reads the prompt and writes nothing. The tools the next
- * turn offers render ahead of the messages, so they go along to warm that very prefix.
+ * The cache warm-up of `body` (the body the real send of the same request would carry): the same messages, tools and template fields, so the server
+ * renders and caches the very prefix the send reads, with `n_predict: 0` so it reads the prompt and writes nothing. Not streamed, and no token limit
+ * (the server reads `n_predict` first, but a limit beside it would only confuse).
  */
-export function buildPreEncodeBody(input: PreEncodeInput): PreEncodeBody {
-	const strip = input.excludeReasoning ? input.stripReasoning : undefined;
-	const body: PreEncodeBody = {
-		messages: input.messages.map((message) =>
-			bodyMessage(
-				message,
-				!input.excludeReasoning,
-				strip && message.content !== undefined ? strip(message.content) : message.content
-			)
-		),
+export function toPreEncodeBody(body: ChatCompletionBody): PreEncodeBody {
+	return {
+		...body,
+		max_tokens: undefined,
 		n_predict: 0,
-		stream: false,
-		tools: input.tools && input.tools.length > 0 ? [...input.tools] : undefined
+		return_progress: undefined,
+		sse_ping_interval: undefined,
+		stream: false
 	};
-
-	if (input.model) body.model = input.model;
-
-	return body;
 }

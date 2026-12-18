@@ -20,6 +20,7 @@ import type { ChatContext, RequestBuilder } from "./request-builder.js";
 import type { StoreClient } from "./store-client.js";
 import { createRunTools, type ToolOptions, v1Definitions } from "./tools/index.js";
 import { needFor, refusalText, unknownToolName } from "./tools/refusal.js";
+import { ensureProject } from "./workspace.js";
 
 export interface AskDeps {
   store: StoreClient;
@@ -45,6 +46,8 @@ export interface AskDeps {
   /** which tools are offered (`--tools`, `--no-search-chats`) */
   toolOptions: ToolOptions;
   settings: JsonObject;
+  /** `--workspace`: the project a new chat is made in */
+  workspace?: string;
   dumpDir?: string;
   sink: EventSink;
   signal?: AbortSignal;
@@ -93,7 +96,7 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
   if (!existing) {
     const system = deps.settings.systemMessage;
 
-    await writer.start({ home: deps.home, name: chatName, systemPrompt: typeof system === "string" ? system : undefined, timestamp: now() });
+    await writer.start({ home: deps.home, name: chatName, systemPrompt: typeof system === "string" ? system : undefined, timestamp: now(), workspaceId: deps.workspace ? await ensureProject(store, deps.workspace) : undefined });
   }
 
   const folder = stored ?? (await store.chatFolder(deps.conversationId));

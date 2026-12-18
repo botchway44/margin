@@ -12,14 +12,15 @@ import { defaultPrinciplesText, learningFolderText, learningMemoryText } from '.
 import { foldPinNotes, heldPinsBlock } from './pins.service';
 import { describeTail, logEvent } from './runlog';
 import {
-	buildPreEncodeBody,
 	finalizeRequest,
 	finishRequestMessages,
 	fitRequest,
 	notePartsFor as notePartsOf,
+	repairForSend,
 	type RequestNotes,
 	storedTextToApi,
 	storedToolCalls,
+	toPreEncodeBody,
 	withNotes,
 	withPinDelta
 } from '@margin/agent-core';
@@ -29,7 +30,6 @@ import {
 	API_STREAM,
 	CONTROL_ACTION,
 	HEADERS,
-	LEGACY_AGENTIC_REGEX,
 	SETTINGS_KEYS,
 	SSE_DATA_PREFIX,
 	SSE_DONE_MARKER,
@@ -187,6 +187,15 @@ export function withLearningNotes(
 	convId?: string
 ): ApiChatMessageData[] {
 	return withNotes(messages, requestNotes(pinned, google, jobConnectors, convId));
+}
+
+/** True for messages in the API's own shape (not stored chat messages): what `normalizeMessagesForApi` returns. */
+function isRequestMessages(
+	messages: ApiChatMessageData[] | (DatabaseMessage & { extra?: DatabaseMessageExtra[] })[]
+): messages is ApiChatMessageData[] {
+	return messages.every(
+		(message) => !('id' in message && 'convId' in message && 'timestamp' in message)
+	);
 }
 
 export class ChatService {
@@ -1001,29 +1010,18 @@ export class ChatService {
 	}
 
 	/**
-	 * Fire-and-forget request to pre-encode the conversation in the server's KV cache.
-	 * Re-submits the full conversation with n_predict=0 so the server processes the prompt
-	 * without generating tokens, warming the cache for the next turn. The tools the next
-	 * turn offers render ahead of the messages, so they go along to warm that very prefix.
+	 * Fire-and-forget request to pre-encode the conversation in the server's KV cache. `requestMessages` are the request's messages as the next
+	 * turn builds them (already normalized, with the notes in: nothing is built again here) and `options` the options of that turn's send. It goes
+	 * through the same body as the send (the same window fit, vision filter, tools and template fields, reasoning handling) with n_predict=0, so the
+	 * server processes the prompt it will read next turn without generating tokens.
 	 */
 	static async preEncode(
-		messages: ApiChatMessageData[] | (DatabaseMessage & { extra?: DatabaseMessageExtra[] })[],
-		model?: string | null,
-		excludeReasoning?: boolean,
+		requestMessages: ApiChatMessageData[],
+		options: SettingsChatServiceOptions,
 		signal?: AbortSignal,
 		tools?: OpenAIToolDefinition[]
 	): Promise<ChatMessageTimings | null> {
-		const normalizedMessages: ApiChatMessageData[] = await ChatService.normalizeMessagesForApi(
-			messages,
-			model
-		);
-		const requestBody = buildPreEncodeBody({
-			excludeReasoning,
-			messages: normalizedMessages,
-			model,
-			stripReasoning: ChatService.stripReasoningContent,
-			tools
-		});
+		const requestBody = toPreEncodeBody(ChatService.bodyFor(requestMessages, options, tools));
 
 		try {
 			const response = await fetch(API_CHAT.COMPLETIONS, {
@@ -1038,7 +1036,7 @@ export class ChatService {
 				logEvent('preencode_failed', null, {
 					error: (await response.text().catch(() => '')).slice(0, 300),
 					status: response.status,
-					tail: describeTail(normalizedMessages)
+					tail: describeTail(requestMessages)
 				});
 
 				return null;
@@ -1120,6 +1118,24 @@ export class ChatService {
 			converted,
 			requestNotes(heldPinsBlock(first?.convId), ...connectorNotesFor(first?.convId), first?.convId)
 		);
+	}
+
+	/** The request's messages for one send: built here, or (`requestReady`) built already by the caller and only repaired. */
+	static async requestMessagesForSend(
+		messages: ApiChatMessageData[] | (DatabaseMessage & { extra?: DatabaseMessageExtra[] })[],
+		options: SettingsChatServiceOptions
+	): Promise<ApiChatMessageData[]> {
+		if (!options.requestReady) return ChatService.requestMessagesFor(messages, options.model);
+
+		// built once: messages the caller already built (the agentic flow, the compaction frame) go on with their notes as they are, but a tool loop adds
+		// the model's calls as they came, so the repairs run again (never the notes)
+		if (isRequestMessages(messages)) return repairForSend(messages);
+
+		console.warn(
+			'[ChatService] requestReady was set for stored messages: they are built here, as for any caller'
+		);
+
+		return ChatService.requestMessagesFor(messages, options.model);
 	}
 
 	static async resumeStream(
@@ -1276,22 +1292,9 @@ export class ChatService {
 
 			return callerOnComplete?.(...args);
 		};
-		const requestMessages = await ChatService.requestMessagesFor(messages, options.model);
+		const requestMessages = await ChatService.requestMessagesForSend(messages, options);
 		// the agent core shrinks the history to the window and writes the body: every choice comes in from here
-		const requestBody = finalizeRequest({
-			messages: requestMessages,
-			onCustomError: (error) => console.warn('Failed to parse custom parameters:', error),
-			onSkippedImage: () =>
-				console.info(
-					`[ChatService] Skipping image attachment in message history (model "${options.model}" does not support vision)`
-				),
-			options,
-			settings: settingsStore.config,
-			tools,
-			// a model that cannot see gets the history without its pictures
-			visionInput: !options.model || modelsStore.props.modelSupportsVision(options.model),
-			windowTokens: serverStore.contextSize
-		});
+		const requestBody = ChatService.bodyFor(requestMessages, options, tools);
 
 		try {
 			const headers: Record<string, string> = { ...getJsonHeaders() };
@@ -1449,6 +1452,32 @@ export class ChatService {
 
 			return false;
 		}
+	}
+
+	/**
+	 * The body of one model call for request messages that are already built (`normalizeMessagesForApi`, then the tool shaping): the window fit, the
+	 * pictures dropped for a model that cannot see, the options and template fields. The real send and the pre-encode both write their body here,
+	 * so the warm-up carries the very prefix the send reads.
+	 */
+	private static bodyFor(
+		requestMessages: ApiChatMessageData[],
+		options: SettingsChatServiceOptions,
+		tools?: OpenAIToolDefinition[]
+	) {
+		return finalizeRequest({
+			messages: requestMessages,
+			onCustomError: (error) => console.warn('Failed to parse custom parameters:', error),
+			onSkippedImage: () =>
+				console.info(
+					`[ChatService] Skipping image attachment in message history (model "${options.model}" does not support vision)`
+				),
+			options,
+			settings: settingsStore.config,
+			tools,
+			// a model that cannot see gets the history without its pictures
+			visionInput: !options.model || modelsStore.props.modelSupportsVision(options.model),
+			windowTokens: serverStore.contextSize
+		});
 	}
 
 	// build the replay route url for a stream identity, from is the resume byte offset, omitted
@@ -1724,29 +1753,6 @@ export class ChatService {
 			}
 
 			signal?.addEventListener('abort', done, { once: true });
-		});
-	}
-
-	/**
-	 * Strips legacy inline reasoning content tags from message content.
-	 * Handles both plain string content and multipart content arrays.
-	 */
-	private static stripReasoningContent(
-		content: string | ApiChatMessageContentPart[]
-	): string | ApiChatMessageContentPart[] {
-		const stripFromString = (text: string): string =>
-			text.replace(LEGACY_AGENTIC_REGEX.REASONING_BLOCK, '').trim();
-
-		if (typeof content === 'string') {
-			return stripFromString(content);
-		}
-
-		return content.map((part) => {
-			if (part.type === ContentPartType.TEXT && part.text) {
-				return { ...part, text: stripFromString(part.text) };
-			}
-
-			return part;
 		});
 	}
 

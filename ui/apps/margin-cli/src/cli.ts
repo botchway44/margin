@@ -13,6 +13,7 @@ import { createRealBuilder } from "./real-builder.js";
 import type { RequestBuilder } from "./request-builder.js";
 import { clockFor, ignoredSettings, loadSettings, readWindow } from "./run-options.js";
 import { readSeedFile, seedChats } from "./seed.js";
+import { snapshotFolder } from "./snapshot.js";
 import { startStack } from "./stack.js";
 import { StoreClient, StoreError } from "./store-client.js";
 import { toolGroups } from "./tools/refusal.js";
@@ -22,11 +23,12 @@ import { versions } from "./versions.js";
 export const EXIT: Record<"ok" | "failed" | "usage" | "refused" | "compactionFailed", number> = { compactionFailed: 5, failed: 1, ok: 0, refused: 4, usage: 2 };
 
 const SPECS: Record<string, FlagSpec> = {
-  ask: { "conv": "string", "date": "string", "dump-requests": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "question": "string", "settings": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number" },
+  ask: { "conv": "string", "date": "string", "dump-requests": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "question": "string", "settings": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
   consolidate: { approved: "boolean", store: "string", "wait-seconds": "number" },
-  ingest: { conv: "string", file: "string", name: "string", "preserve-steps": "number", "preserve-tokens": "number", settings: "string", start: "number", store: "string", threshold: "number", window: "number" },
+  ingest: { conv: "string", file: "string", name: "string", "preserve-steps": "number", "preserve-tokens": "number", settings: "string", start: "number", store: "string", threshold: "number", window: "number", workspace: "string" },
   seed: { file: "string", store: "string" },
-  stack: { model: "string", port: "number", repo: "string", "summary-url": "string" },
+  snapshot: { "data-dir": "string", to: "string" },
+  stack: { "data-dir": "string", keep: "boolean", model: "string", port: "number", repo: "string", "summary-url": "string" },
 };
 
 export interface CliDeps {
@@ -122,6 +124,7 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
     signal: deps.signal,
     sink,
     store,
+    workspace: flags.string("workspace"),
     toolOptions: { searchChats: !flags.boolean("no-search-chats"), write: groups.write },
     window,
   });
@@ -165,6 +168,7 @@ async function ingest(flags: Flags, deps: CliDeps, sink: EventSink): Promise<num
     sink,
     store,
     turns: readTurns(flags.require("file"), flags.number("start") ?? Date.now()),
+    workspace: flags.string("workspace"),
   });
 
   sink.emit({ compactionFailed: result.compactionFailed, event: "run_end", exit: "complete", toolCalls: 0, turns: result.turns });
@@ -176,11 +180,19 @@ async function command(parsed: { command: string; flags: Flags }, deps: CliDeps,
   const { flags } = parsed;
 
   if (parsed.command === "stack") {
-    const stack = await startStack({ modelUrl: flags.string("model"), port: flags.number("port"), repoRoot: flags.string("repo"), summaryUrl: flags.string("summary-url") });
+    const stack = await startStack({ dataDir: flags.string("data-dir"), keep: flags.boolean("keep"), modelUrl: flags.string("model"), port: flags.number("port"), repoRoot: flags.string("repo"), summaryUrl: flags.string("summary-url") });
 
     sink.emit({ command: "stack", data: { dataDir: stack.dataDir, home: stack.home, pid: stack.pid, url: stack.url }, event: "info" });
     await deps.untilStopped();
     await stack.stop();
+
+    return EXIT.ok;
+  }
+
+  if (parsed.command === "snapshot") {
+    const done = snapshotFolder(flags.require("data-dir"), flags.require("to"));
+
+    sink.emit({ command: "snapshot", data: { from: done.from, to: done.to, walPages: done.walPages }, event: "info" });
 
     return EXIT.ok;
   }

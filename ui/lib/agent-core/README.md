@@ -12,9 +12,10 @@ What the app sends the model, as functions that read nothing but their arguments
 |---|---|---|---|
 | `normalizeRequest({branch, notes, pinsBuiltAt?})` | stored branch to request messages (text-only chats; the app converts attachments itself and calls `finishRequestMessages`) | `CoreMessage[]`, `RequestNotes` | `ApiChatMessageData[]` |
 | `finishRequestMessages(converted, notes)` | drop empty system messages, drop half-written tool calls, `withNotes`, repair a trailing run of assistants | converted messages | request messages |
+| `repairForSend(messages)` | the repairs without the notes (empty system messages, half-written tool calls, trailing assistants): a request built once and carried on goes through it before each send | request messages | request messages |
 | `fitRequest(messages, {settings, windowTokens})` | shrink to 85% of the window (`fitToContext`); unchanged when the window is unknown or auto-compact is Off | | messages |
 | `finalizeRequest({messages, options, tools, settings, windowTokens, visionInput?})` | one model call: fit, drop pictures for a blind model, write the body | | `ChatCompletionBody` |
-| `buildChatBody`, `buildPreEncodeBody`, `withoutImages` | the pieces of the above (`preEncode` is the cache warm-up, `n_predict: 0`) | | |
+| `buildChatBody`, `toPreEncodeBody`, `withoutImages` | the pieces of the above (`preEncode` is the cache warm-up, `n_predict: 0`) | | |
 | `apiOptionsFromSettings(settings, {effort, templateLevels})`, `thinkingOptions` | the saved settings to `ChatBodyOptions` (sampling fields, thinking) | prefs as saved | options |
 | `withNotes`, `notePartsFor`, `isOwnSystemMessage`, `foldPinNotes`, `storedTextToApi`, `authHeaders`, `jsonHeaders` | notes, pin folding, one stored message, headers | | |
 

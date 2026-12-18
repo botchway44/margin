@@ -1,11 +1,12 @@
 // `margin-cli stack`: a throwaway chat store on a free port, with its own data folder and its own HOME (as desktop/test/helpers/stack.mjs does).
 // The model server is started by the caller and passed on as --model / --summary-url. Refuses the live ports and folders (guard.ts).
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { CLI_ORIGIN } from "./store-client.js";
+import { claimDataFolder } from "./data-folder.js";
 import { LiveRefusal, refuseLiveFolder, refuseLivePort, refuseLiveUrl } from "./guard.js";
 
 export interface StackOptions {
@@ -19,6 +20,10 @@ export interface StackOptions {
   /** more store flags, e.g. --no-schedule */
   storeArgs?: string[];
   timeoutMs?: number;
+  /** `--data-dir`: the data folder to use (made, or reused when a previous margin-cli made it); default: a new one in a temp folder. Only a folder the stack made is removed at the stop */
+  dataDir?: string;
+  /** `--keep`: leave the data folder in place after the stop, so it can be snapshotted (the folder's home is still removed) */
+  keep?: boolean;
 }
 
 export interface Stack {
@@ -98,11 +103,22 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
 
   const uvCache = process.env.UV_CACHE_DIR ?? join(homedir(), ".cache", "uv");
   const tmp = mkdtempSync(join(tmpdir(), "margin-cli-stack-"));
-  const dataDir = join(tmp, "data");
   const home = join(tmp, "home");
 
   refuseLiveFolder(tmp, "the stack folder");
-  mkdirSync(join(dataDir, "logs"), { recursive: true });
+
+  let dataDir: string;
+  // a folder that was already there (a kept, fed one) is the caller's: it is used, and left in place at the stop whether or not --keep is given
+  const wasThere = options.dataDir !== undefined && existsSync(resolve(options.dataDir));
+
+  try {
+    dataDir = claimDataFolder(options.dataDir ?? join(tmp, "data"));
+  } catch (error) {
+    rmSync(tmp, { force: true, recursive: true });
+
+    throw error;
+  }
+
   mkdirSync(home);
 
   const log = openSync(join(dataDir, "logs", "store.log"), "a");
@@ -131,13 +147,25 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
   });
   const exited = new Promise<void>((done) => child.once("exit", () => done()));
 
+  const keeps = options.keep === true || wasThere;
   const stop = async (): Promise<void> => {
     if (child.exitCode === null) {
       child.kill("SIGTERM");
       await Promise.race([exited, new Promise<void>((done) => setTimeout(done, 5000))]);
     }
 
-    rmSync(tmp, { force: true, maxRetries: 8, recursive: true, retryDelay: 250 });
+    // a store that ignored SIGTERM would still hold the folder: end it, so a kept folder is never one a store is writing to
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill("SIGKILL");
+      await exited;
+    }
+
+    rmSync(home, { force: true, maxRetries: 8, recursive: true, retryDelay: 250 });
+
+    // a data folder the stack made is removed with the stack folder, unless --keep; the stack folder itself goes once nothing is left in it
+    if (!keeps) rmSync(dataDir, { force: true, maxRetries: 8, recursive: true, retryDelay: 250 });
+
+    if (existsSync(tmp) && readdirSync(tmp).length === 0) rmSync(tmp, { force: true, recursive: true });
   };
 
   const deadline = Date.now() + (options.timeoutMs ?? 60000);
@@ -146,7 +174,7 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
     if (child.exitCode !== null || Date.now() > deadline) {
       await stop();
 
-      throw new Error(`the chat store did not start on ${url} (see its log in the stack folder, now removed)`);
+      throw new Error(`the chat store did not start on ${url} (${keeps ? `see its log in ${join(dataDir, "logs", "store.log")}` : "its log was in the stack folder, now removed"})`);
     }
 
     await new Promise<void>((done) => setTimeout(done, 250));
