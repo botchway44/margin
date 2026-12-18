@@ -14,6 +14,11 @@
 import { appStorage } from './app-storage';
 import { STORE_URL } from './remote-db';
 import { describeError, storeFailure, storeFetch } from './store-error';
+import {
+	foldPinNotes as foldPinNotesAt,
+	isCompactionBoundary as isBoundary,
+	type NoteMessage
+} from '@margin/agent-core';
 import { MEMORY_LIMITS } from '#lib/constants/memory-limits.constants.ts';
 import { type AutoOutcome, parseObserve, type TurnMessage } from '#lib/utils/pin-auto.ts';
 import { type BlockPin, diffPins, pinDeltaNote, pinsBlock } from '#lib/utils/pins-block.ts';
@@ -261,15 +266,8 @@ export interface PinNote {
 	pinSeen: string;
 }
 
-/** The parts of a stored message these functions read. */
-export interface NoteMessage {
-	pinDelta?: string;
-	pinSeen?: string;
-	type?: string;
-	content?: string | readonly object[];
-	timestamp?: number;
-	convId?: string;
-}
+/** The parts of a stored message these functions read (the core's: the CLI folds the same way). */
+export type { NoteMessage };
 
 const held = new Map<string, Held>();
 const loads = new Map<string, Promise<void>>();
@@ -463,9 +461,6 @@ export function heldPinsBlock(conv: string | undefined | null): string {
 	return (conv ? held.get(conv)?.block : undefined) ?? '';
 }
 
-const isBoundary = (m: NoteMessage) =>
-	m.type === 'compaction' && typeof m.content === 'string' && m.content.trim().length > 0;
-
 /** True when the held block was built after this compaction node: the node's pin notes are in it. */
 function folded(conv: string, node: NoteMessage): boolean {
 	return (held.get(conv)?.at ?? 0) >= (node.timestamp ?? Infinity);
@@ -476,16 +471,7 @@ function folded(conv: string, node: NoteMessage): boolean {
  * are told once, not twice). Until then (the rebuild is still running, or it failed) the notes stay: the old block plus the notes is the whole truth.
  */
 export function foldPinNotes<T extends NoteMessage>(messages: readonly T[]): T[] {
-	const node = messages.findLast(isBoundary);
-
-	if (!node?.convId || !folded(node.convId, node)) return [...messages];
-
-	// the request lists a compaction's kept steps AFTER its node, so "before the compaction" is told by time, not by place
-	return messages.map((m) =>
-		m.pinDelta && (m.timestamp ?? Infinity) < (node.timestamp ?? 0)
-			? { ...m, pinDelta: undefined, pinSeen: undefined }
-			: m
-	);
+	return foldPinNotesAt(messages, (conv) => held.get(conv)?.at);
 }
 
 /** The list the model has been told about at the end of `path`: the last pin note's list after the last folded compaction, else the block's list. */

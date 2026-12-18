@@ -103,6 +103,9 @@ export interface CoreMessage {
 	kept?: number;
 	ledger?: string;
 	manifest?: string;
+	/** A pin change since the held pins block, told on the tail of this user message (its `pinSeen` is the list as it was). */
+	pinDelta?: string;
+	pinSeen?: string;
 	children: string[];
 	extra?: CoreExtra[];
 	timings?: CoreTimings;

@@ -7,16 +7,26 @@
  */
 
 import { EXPLAIN_INSTRUCTIONS } from '../explain/instructions';
-import { dropIncompleteToolCalls } from '../utils/incomplete-tool-calls';
 import { askContentParts, buildFileParts, newAttachBudget } from './ask-parts';
 import { defaultPrinciplesText, learningFolderText, learningMemoryText } from './learning-memory';
 import { foldPinNotes, heldPinsBlock } from './pins.service';
 import { describeTail, logEvent } from './runlog';
 import {
+	finalizeRequest,
+	finishRequestMessages,
+	fitRequest,
+	isOwnSystemMessage as isOwnSystem,
+	notePartsFor as notePartsOf,
+	type RequestNotes,
+	storedTextToApi,
+	storedToolCalls,
+	withNotes,
+	withPinDelta
+} from '@margin/agent-core';
+import {
 	API_CHAT,
 	API_SLOTS,
 	API_STREAM,
-	COMPACTION,
 	CONTROL_ACTION,
 	HEADERS,
 	LEGACY_AGENTIC_REGEX,
@@ -36,7 +46,6 @@ import {
 	AttachmentType,
 	ContentPartType,
 	MessageRole,
-	ReasoningFormat,
 	StreamConnectionState
 } from '#lib/enums/index.ts';
 import { appStorage } from '#lib/services/app-storage.ts';
@@ -61,18 +70,15 @@ import type { OpenAIToolDefinition } from '#lib/types/mcp.js';
 import { isAbortError } from '#lib/utils/abort.ts';
 import { ApiError } from '#lib/utils/api-fetch.ts';
 import { getAuthHeaders, getJsonHeaders } from '#lib/utils/api-headers.ts';
-import { autoCompactFraction } from '#lib/utils/compaction-setting.ts';
 import { connectedSourcesHint } from '#lib/utils/connected-hint.ts';
-import { fitToContext } from '#lib/utils/context-fit.ts';
 import { formatAttachmentText } from '#lib/utils/formatters.ts';
 import {
 	audioContentPart,
 	imageContentPart,
 	toolResultMediaParts
 } from '#lib/utils/media-content-parts.ts';
-import { joinNoteParts, type NotePart, promptNoteParts } from '#lib/utils/prompt-parts.ts';
-import { repairTrailingAssistants } from '#lib/utils/request-shape.ts';
-import { RUN_JOB_BLOCK_START, scheduleConnectorsText } from '#lib/utils/schedule-tool.ts';
+import type { NotePart } from '#lib/utils/prompt-parts.ts';
+import { scheduleConnectorsText } from '#lib/utils/schedule-tool.ts';
 import { streamIdentity } from '#lib/utils/stream-identity.ts';
 import { createWaitProbe } from '#lib/utils/wait-probe.ts';
 import { wellFormedJson } from '#lib/utils/well-formed-json.ts';
@@ -121,6 +127,34 @@ export function connectorNotesFor(conversationId?: string): [string, string] {
 	return [sources, jobs];
 }
 
+/** What of the first message decides who wrote the system message: its role and its text (a list of parts is never the person's own). */
+function firstOf(first: { content?: unknown; role?: string } | undefined) {
+	return (
+		first && {
+			content: typeof first.content === 'string' ? first.content : undefined,
+			role: first.role
+		}
+	);
+}
+
+/** The texts of the notes for the chat `convId`, as this page holds them (the request builder in the agent core joins them). */
+function requestNotes(
+	pinned: string,
+	google: string,
+	jobConnectors: string,
+	convId?: string
+): RequestNotes {
+	return {
+		explain: EXPLAIN_INSTRUCTIONS,
+		fallback: defaultPrinciplesText(),
+		folder: learningFolderText(convId),
+		google,
+		jobConnectors,
+		learning: settingsStore.config.learningMemory === false ? '' : learningMemoryText(convId),
+		pinned
+	};
+}
+
 /**
  * True when the first message is the person's own system message (so the default principles stay out). A message that
  * already starts with the default is `withLearningNotes`' own output, not theirs; a run chat's job note is the store's, so the
@@ -130,13 +164,7 @@ export function isOwnSystemMessage(
 	first: { content?: unknown; role?: string } | undefined,
 	fallback: string
 ): boolean {
-	return (
-		first?.role === MessageRole.SYSTEM &&
-		typeof first.content === 'string' &&
-		first.content.trim() !== '' &&
-		!first.content.startsWith(fallback) &&
-		!first.content.startsWith(RUN_JOB_BLOCK_START)
-	);
+	return isOwnSystem(firstOf(first), fallback);
 }
 
 /**
@@ -152,19 +180,7 @@ export function notePartsFor(
 	jobConnectors: string,
 	convId?: string
 ): NotePart[] {
-	const fallback = defaultPrinciplesText();
-
-	return promptNoteParts({
-		explain: EXPLAIN_INSTRUCTIONS,
-		fallback,
-		folder: learningFolderText(convId),
-		google,
-		jobConnectors,
-		learning: settingsStore.config.learningMemory === false ? '' : learningMemoryText(convId),
-		// The person's own system message wins: the default goes in only while theirs is empty.
-		ownSystem: isOwnSystemMessage(first, fallback),
-		pinned
-	});
+	return notePartsOf(firstOf(first), requestNotes(pinned, google, jobConnectors, convId));
 }
 
 /**
@@ -182,20 +198,7 @@ export function withLearningNotes(
 	// the chat the request is for: its own notes are read, never another chat's (learning-memory.ts)
 	convId?: string
 ): ApiChatMessageData[] {
-	const first = messages[0];
-	const notes = joinNoteParts(notePartsFor(first, pinned, google, jobConnectors, convId));
-
-	if (!notes) return messages;
-
-	// A list can pass through here more than once (a request is rebuilt from its own output):
-	// the notes go in once.
-	if (typeof first?.content === 'string' && first.content.startsWith(notes)) return messages;
-
-	if (first?.role === MessageRole.SYSTEM && typeof first.content === 'string') {
-		return [{ ...first, content: `${notes}\n\n${first.content}` }, ...messages.slice(1)];
-	}
-
-	return [{ content: notes, role: MessageRole.SYSTEM } as ApiChatMessageData, ...messages];
+	return withNotes(messages, requestNotes(pinned, google, jobConnectors, convId));
 }
 
 export class ChatService {
@@ -287,13 +290,12 @@ export class ChatService {
 		message: DatabaseMessage & { extra?: DatabaseMessageExtra[] },
 		options: ApiMessageConversionOptions = {}
 	): Promise<ApiChatMessageData> {
-		// A pin change since the held pins block rides on the tail of the user message it was made before (saved with it, so every later request
-		// renders the same bytes). Only a user message carries one; the shown text (`content`) is never changed.
+		// a message with no attachments needs nothing from the page: the agent core writes it (pin delta, tool result, tool calls, reasoning)
+		if (!message.extra || message.extra.length === 0) return storedTextToApi(message);
+
+		// A pin change since the held pins block rides on the tail of the user message it was made before (the core's `withPinDelta`)
 		if (message.role === MessageRole.USER && message.pinDelta) {
-			return ChatService.convertDbMessageToApiChatMessageData(
-				{ ...message, content: `${message.content}\n\n${message.pinDelta}`, pinDelta: undefined },
-				options
-			);
+			return ChatService.convertDbMessageToApiChatMessageData(withPinDelta(message), options);
 		}
 
 		// Handle tool result messages (role: 'tool')
@@ -314,34 +316,7 @@ export class ChatService {
 			};
 		}
 
-		// Parse tool calls for assistant messages
-		let toolCalls: ApiChatCompletionToolCall[] | undefined;
-
-		if (message.toolCalls) {
-			try {
-				toolCalls = JSON.parse(message.toolCalls);
-			} catch {
-				// Ignore parse errors for malformed tool calls
-			}
-		}
-
-		if (!message.extra || message.extra.length === 0) {
-			const result: ApiChatMessageData = {
-				content: message.content,
-				role: message.role as MessageRole
-			};
-
-			if (message.reasoningContent) {
-				result.reasoning_content = message.reasoningContent;
-			}
-
-			if (toolCalls && toolCalls.length > 0) {
-				result.tool_calls = toolCalls;
-			}
-
-			return result;
-		}
-
+		const toolCalls = storedToolCalls(message.toolCalls);
 		const contentParts: ApiChatMessageContentPart[] = [];
 		const textFiles = message.extra.filter(
 			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraTextFile =>
@@ -1028,51 +1003,13 @@ export class ChatService {
 		messages: ApiChatMessageData[] | (DatabaseMessage & { extra?: DatabaseMessageExtra[] })[],
 		model?: string | null
 	): Promise<ApiChatMessageData[]> {
-		const options = ChatService.conversionOptionsFor(model);
-		// a compaction's kept steps lose their pin notes once the rebuilt pins block holds them (never before: pins.service.ts foldPinNotes)
-		const source = foldPinNotes(messages);
-		const converted = (
-			await Promise.all(
-				source.map((msg) => {
-					if ('id' in msg && 'convId' in msg && 'timestamp' in msg) {
-						return ChatService.convertDbMessageToApiChatMessageData(
-							msg as DatabaseMessage & { extra?: DatabaseMessageExtra[] },
-							options
-						);
-					}
-
-					return msg as ApiChatMessageData;
-				})
-			)
-		).filter((msg: { role: ChatRole; content: string | ApiChatMessageContentPart[] }) => {
-			// Filter out empty system messages
-			if (msg.role === MessageRole.SYSTEM) {
-				const content = typeof msg.content === 'string' ? msg.content : '';
-
-				return content.trim().length > 0;
-			}
-
-			return true;
-		});
-		// a tool call cut off by Stop can still sit on the message: the server
-		// would reject the whole request on its arguments
-		// the server refuses a request that ends in two assistant messages: repair it in the request only
-		// the pins of THIS chat (from the stored messages' chat id): the block held for it rides in the system message; changes since ride on a user message (`pinDelta`)
-		const first = messages[0] as { convId?: string } | undefined;
-		const request = repairTrailingAssistants(
-			withLearningNotes(
-				dropIncompleteToolCalls(converted),
-				heldPinsBlock(first?.convId),
-				...connectorNotesFor(first?.convId),
-				first?.convId
-			)
-		);
-		const contextSize = serverStore.contextSize;
+		const request = await ChatService.requestMessagesFor(messages, model);
 
 		// Last line of defence: a tool loop can outgrow the window between two compactions.
-		if (autoCompactFraction(settingsStore.config) === null || !contextSize) return request;
-
-		return fitToContext(request, Math.floor(contextSize * COMPACTION.REQUEST_LIMIT));
+		return fitRequest(request, {
+			settings: settingsStore.config,
+			windowTokens: serverStore.contextSize
+		});
 	}
 
 	/**
@@ -1179,6 +1116,38 @@ export class ChatService {
 		} catch {
 			return 0;
 		}
+	}
+
+	/**
+	 * The request's messages for an array of messages (database or already-API-shaped): DB messages converted, empty system messages dropped,
+	 * the notes put in, repairs made. Not yet shrunk to the window (`normalizeMessagesForApi` does that, `sendMessage` does it with the body).
+	 */
+	static async requestMessagesFor(
+		messages: ApiChatMessageData[] | (DatabaseMessage & { extra?: DatabaseMessageExtra[] })[],
+		model?: string | null
+	): Promise<ApiChatMessageData[]> {
+		const options = ChatService.conversionOptionsFor(model);
+		// a compaction's kept steps lose their pin notes once the rebuilt pins block holds them (never before: pins.service.ts foldPinNotes)
+		const source = foldPinNotes(messages);
+		const converted = await Promise.all(
+			source.map((msg) => {
+				if ('id' in msg && 'convId' in msg && 'timestamp' in msg) {
+					return ChatService.convertDbMessageToApiChatMessageData(
+						msg as DatabaseMessage & { extra?: DatabaseMessageExtra[] },
+						options
+					);
+				}
+
+				return msg as ApiChatMessageData;
+			})
+		);
+		// the pins of THIS chat (from the stored messages' chat id): the block held for it rides in the system message; changes since ride on a user message (`pinDelta`)
+		const first = messages[0] as { convId?: string } | undefined;
+
+		return finishRequestMessages(
+			converted,
+			requestNotes(heldPinsBlock(first?.convId), ...connectorNotesFor(first?.convId), first?.convId)
+		);
 	}
 
 	static async resumeStream(
@@ -1304,23 +1273,6 @@ export class ChatService {
 		signal?: AbortSignal
 	): Promise<string | void> {
 		const {
-			backend_sampling,
-			continueFinalMessage,
-			custom,
-			// Config options
-			disableReasoningParsing,
-			dry_allowed_length,
-			dry_base,
-			dry_multiplier,
-			dry_penalty_last_n,
-			dynatemp_exponent,
-			// Sampling parameters
-			dynatemp_range,
-			enableThinking,
-			excludeReasoningFromContext,
-			frequency_penalty,
-			max_tokens,
-			min_p,
 			onChunk: callerOnChunk,
 			onComplete: callerOnComplete,
 			onCompletionId,
@@ -1330,26 +1282,10 @@ export class ChatService {
 			onReasoningChunk: callerOnReasoningChunk,
 			onTimings,
 			onToolCallChunk,
-			presence_penalty,
-			reasoningEffort,
-			// Penalty parameters
-			repeat_last_n,
-			repeat_penalty,
-			// Other parameters
-			samplers,
 			stream,
-			// Generation parameters
-			temperature,
-			thinkingBudgetTokens,
-			timings_per_token,
 			// Tools for function calling
 			tools,
-			top_k,
-			top_p,
-			typ_p,
-			waitKind,
-			xtc_probability,
-			xtc_threshold
+			waitKind
 		} = options;
 		// times this request to its first visible word for Model activity (numbers only); the callers' own callbacks run unchanged
 		const probe = createWaitProbe(waitKind ?? 'other', () => performance.now(), reportWait);
@@ -1368,154 +1304,22 @@ export class ChatService {
 
 			return callerOnComplete?.(...args);
 		};
-		const normalizedMessages: ApiChatMessageData[] = await ChatService.normalizeMessagesForApi(
-			messages,
-			options.model
-		);
-
-		// Filter out image attachments if the model doesn't support vision
-		if (options.model && !modelsStore.props.modelSupportsVision(options.model)) {
-			normalizedMessages.forEach((msg) => {
-				if (Array.isArray(msg.content)) {
-					msg.content = msg.content.filter((part: ApiChatMessageContentPart) => {
-						if (part.type === ContentPartType.IMAGE_URL) {
-							console.info(
-								`[ChatService] Skipping image attachment in message history (model "${options.model}" does not support vision)`
-							);
-
-							return false;
-						}
-
-						return true;
-					});
-
-					// If only text remains and it's a single part, simplify to string
-					if (
-						msg.content.length === 1 &&
-						msg.content[0].type === ContentPartType.TEXT &&
-						typeof msg.content[0].text === 'string'
-					) {
-						msg.content = msg.content[0].text;
-					}
-				}
-			});
-		}
-
-		const requestBody: ApiChatCompletionRequest = {
-			messages: normalizedMessages.map((msg: ApiChatMessageData) => {
-				const mapped: ApiChatCompletionRequest['messages'][0] = {
-					content: msg.content,
-					role: msg.role,
-					tool_call_id: msg.tool_call_id,
-					tool_calls: msg.tool_calls
-				};
-
-				// Include reasoning_content from the dedicated field
-				if (!excludeReasoningFromContext && msg.reasoning_content) {
-					mapped.reasoning_content = msg.reasoning_content;
-				}
-
-				return mapped;
-			}),
-			return_progress: stream ? true : undefined,
-			sse_ping_interval: stream ? 1 : undefined,
-			stream,
-			tools: tools && tools.length > 0 ? tools : undefined
-		};
-
-		// Include model in request if provided (required in ROUTER mode)
-		if (options.model) {
-			requestBody.model = options.model;
-		}
-
-		requestBody.reasoning_format = disableReasoningParsing
-			? ReasoningFormat.NONE
-			: ReasoningFormat.AUTO;
-
-		// an explicit user choice injects the kwarg, otherwise it is omitted so
-		// the server default applies (--reasoning flag or chat template)
-		if (enableThinking !== undefined) {
-			requestBody.chat_template_kwargs = {
-				...(requestBody.chat_template_kwargs ?? {}),
-				enable_thinking: enableThinking
-			};
-		}
-
-		if (reasoningEffort) {
-			requestBody.reasoning_effort = reasoningEffort;
-		}
-
-		if (thinkingBudgetTokens !== undefined) {
-			requestBody.thinking_budget_tokens = thinkingBudgetTokens;
-		}
-
-		// arms the budget sampler so reasoning can be ended at runtime via the control endpoint
-		requestBody.reasoning_control = true;
-
-		if (continueFinalMessage) {
-			requestBody.continue_final_message = true;
-			requestBody.add_generation_prompt = false;
-		}
-
-		if (temperature !== undefined) requestBody.temperature = temperature;
-
-		if (max_tokens !== undefined) {
-			// Set max_tokens to -1 (infinite) when explicitly configured as 0 or null
-			requestBody.max_tokens = max_tokens !== null && max_tokens !== 0 ? max_tokens : -1;
-		}
-
-		if (dynatemp_range !== undefined) requestBody.dynatemp_range = dynatemp_range;
-
-		if (dynatemp_exponent !== undefined) requestBody.dynatemp_exponent = dynatemp_exponent;
-
-		if (top_k !== undefined) requestBody.top_k = top_k;
-
-		if (top_p !== undefined) requestBody.top_p = top_p;
-
-		if (min_p !== undefined) requestBody.min_p = min_p;
-
-		if (xtc_probability !== undefined) requestBody.xtc_probability = xtc_probability;
-
-		if (xtc_threshold !== undefined) requestBody.xtc_threshold = xtc_threshold;
-
-		if (typ_p !== undefined) requestBody.typ_p = typ_p;
-
-		if (repeat_last_n !== undefined) requestBody.repeat_last_n = repeat_last_n;
-
-		if (repeat_penalty !== undefined) requestBody.repeat_penalty = repeat_penalty;
-
-		if (presence_penalty !== undefined) requestBody.presence_penalty = presence_penalty;
-
-		if (frequency_penalty !== undefined) requestBody.frequency_penalty = frequency_penalty;
-
-		if (dry_multiplier !== undefined) requestBody.dry_multiplier = dry_multiplier;
-
-		if (dry_base !== undefined) requestBody.dry_base = dry_base;
-
-		if (dry_allowed_length !== undefined) requestBody.dry_allowed_length = dry_allowed_length;
-
-		if (dry_penalty_last_n !== undefined) requestBody.dry_penalty_last_n = dry_penalty_last_n;
-
-		if (samplers !== undefined) {
-			requestBody.samplers =
-				typeof samplers === 'string'
-					? samplers.split(';').filter((s: string) => s.trim())
-					: samplers;
-		}
-
-		if (backend_sampling !== undefined) requestBody.backend_sampling = backend_sampling;
-
-		if (timings_per_token !== undefined) requestBody.timings_per_token = timings_per_token;
-
-		if (custom) {
-			try {
-				const customParams = typeof custom === 'string' ? JSON.parse(custom) : custom;
-
-				Object.assign(requestBody, customParams);
-			} catch (error) {
-				console.warn('Failed to parse custom parameters:', error);
-			}
-		}
+		const requestMessages = await ChatService.requestMessagesFor(messages, options.model);
+		// the agent core shrinks the history to the window and writes the body: every choice comes in from here
+		const requestBody = finalizeRequest({
+			messages: requestMessages,
+			onCustomError: (error) => console.warn('Failed to parse custom parameters:', error),
+			onSkippedImage: () =>
+				console.info(
+					`[ChatService] Skipping image attachment in message history (model "${options.model}" does not support vision)`
+				),
+			options,
+			settings: settingsStore.config,
+			tools,
+			// a model that cannot see gets the history without its pictures
+			visionInput: !options.model || modelsStore.props.modelSupportsVision(options.model),
+			windowTokens: serverStore.contextSize
+		});
 
 		try {
 			const headers: Record<string, string> = { ...getJsonHeaders() };

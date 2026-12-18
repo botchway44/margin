@@ -34,13 +34,5 @@ export const REASONING_EFFORT_BUDGET_LEVELS: ReasoningEffortLevel[] = [
 	{ hasInfo: true, label: 'Max', value: ReasoningEffort.MAX }
 ];
 
-/**
- * Reasoning effort to token budget mapping.
- * Maps the ReasoningEffort enum values to concrete token counts for the server.
- */
-export const REASONING_EFFORT_TOKENS: Record<string, number> = {
-	[ReasoningEffort.HIGH]: 8192,
-	[ReasoningEffort.LOW]: 512,
-	[ReasoningEffort.MAX]: -1, // unlimited
-	[ReasoningEffort.MEDIUM]: 2048
-};
+/** Reasoning effort to token budget mapping: moved to the agent core (the request builder reads it). */
+export { REASONING_EFFORT_TOKENS } from '@margin/agent-core';

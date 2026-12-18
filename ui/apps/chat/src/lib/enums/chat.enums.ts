@@ -23,10 +23,7 @@ export enum StreamConnectionState {
 /**
  * Reasoning format options for API requests.
  */
-export enum ReasoningFormat {
-	AUTO = 'auto',
-	NONE = 'none'
-}
+export { ReasoningFormat } from '@margin/agent-core';
 
 /**
  * Error dialog types for displaying server/timeout errors.

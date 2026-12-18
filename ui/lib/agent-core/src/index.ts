@@ -1,7 +1,9 @@
 export * from './branch-path.js';
+export * from './compaction-setting.js';
 export * from './compaction.js';
 export * from './constants/compaction.js';
 export * from './constants/memory-limits.js';
+export * from './constants/reasoning.js';
 export * from './constants/search-chats.js';
 export * from './constants/stream.js';
 export * from './context-fit.js';
@@ -17,6 +19,7 @@ export * from './notebook-tool.js';
 export * from './pins-block.js';
 export * from './prompt-parts.js';
 export * from './request-shape.js';
+export * from './request/index.js';
 export * from './search-chats.js';
 export * from './text-fingerprint.js';
 export * from './token-scale.js';
