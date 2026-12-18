@@ -1,6 +1,6 @@
 // `margin-cli ask`: one user turn through the harness loop with the v1 tools, the way the app runs a send:
 // the auto-compaction check, the user message, the loop (model call, tool calls, repeat), the saved messages, the after-reply hooks.
-import { createHarness, type HarnessEvent, type Tool, type ToolCall } from "@ggml-org/llama-harness";
+import { createHarness, type HarnessEvent, type Tool } from "@ggml-org/llama-harness";
 import { MessageRole, MessageType, sliceAtLastCompaction } from "@margin/agent-core";
 import { ChatWriter } from "./chat-writer.js";
 import { compactBranch, shouldCompact, type CompactionSettings } from "./compaction.js";
@@ -9,6 +9,7 @@ import { afterReply, type HookTasks } from "./hooks.js";
 import { createCliInference } from "./inference.js";
 import { HeldPins } from "./pins.js";
 import type { JsonObject } from "./json.js";
+import { readNotes } from "./notes.js";
 import { createRecorder } from "./recorder.js";
 import type { ChatContext, RequestBuilder } from "./request-builder.js";
 import type { StoreClient } from "./store-client.js";
@@ -44,11 +45,6 @@ export interface AskResult {
   toolCalls: number;
 }
 
-interface Saved {
-  assistant: { content: string; toolCalls: ToolCall[] };
-  results: { call: ToolCall; content: string }[];
-}
-
 export async function runAsk(deps: AskDeps): Promise<AskResult> {
   const { store, sink } = deps;
   const now = deps.now ?? Date.now;
@@ -64,14 +60,14 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
 
   await held.ensure(deps.conversationId);
 
-  let notes = await store.memory(deps.conversationId, window);
+  let notes = await readNotes(store, deps.conversationId, window);
   const context: ChatContext = { conversationId: deps.conversationId, notes, pinned: held.block(deps.conversationId), pinsBuiltAt: held.builtAt(deps.conversationId), settings: deps.settings, windowTokens: window };
   let branch = await writer.branch();
 
   // nearly full: compact first, so this message starts from a summary instead of failing with "exceeds the available context size"
   if (deps.compaction && shouldCompact(branch, notes.text.length + notes.folderText.length, deps.question.length, deps.compaction).fire) {
     branch = await compactBranch({ builder: deps.builder, chatName, context, held, settings: deps.compaction, signal: deps.signal, sink, store, writer }, branch);
-    notes = await store.memory(deps.conversationId, window);
+    notes = await readNotes(store, deps.conversationId, window);
     Object.assign(context, { notes, pinned: held.block(deps.conversationId), pinsBuiltAt: held.builtAt(deps.conversationId) });
   }
 
@@ -85,7 +81,6 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
   const recorder = createRecorder(sink, deps.dumpDir);
   const inference = createCliInference({ builder: deps.builder, context, fetchImpl: deps.fetchImpl, modelUrl: deps.modelUrl, model: deps.modelName, recorder });
   const messages = deps.builder.normalize({ ...context, branch: sliceAtLastCompaction(branch) });
-  const saved: Saved[] = [];
   let answer = "";
   let exit = "error";
   let toolCalls = 0;
@@ -95,26 +90,31 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
   const started = now();
 
   for await (const event of createHarness(inference).run(messages, tools, deps.signal, { maxTurns: deps.maxTurns })) {
-    const note = describe(event, saved);
-
     if (event.type === "turn_start") turns = event.turn;
 
     if (event.type === "tool_call") toolCalls++;
 
-    if (event.type === "message" && event.final) {
-      answer = event.content;
-      promptN = event.timings?.prompt_n ?? 0;
-      predictedN = event.timings?.predicted_n ?? 0;
+    // the app saves each message as the run goes, so the notebook and the search read the chat as it stands (a tool that reads the chat sees this very step)
+    if (event.type === "message") {
+      await writer.append({ content: event.content, role: MessageRole.ASSISTANT, timestamp: now(), type: MessageType.TEXT, ...(event.toolCalls ? { toolCalls: JSON.stringify(event.toolCalls) } : {}) });
+
+      if (event.final) {
+        answer = event.content;
+        promptN = event.timings?.prompt_n ?? 0;
+        predictedN = event.timings?.predicted_n ?? 0;
+      }
     }
+
+    if (event.type === "tool_result") await writer.append({ content: toolText(event), role: MessageRole.TOOL, timestamp: now(), toolCallId: event.toolCall.id, type: MessageType.TEXT });
 
     if (event.type === "done") exit = event.reason;
 
     if (event.type === "error") exit = `error: ${event.error.message}`;
 
+    const note = describe(event);
+
     if (note) sink.emit(note);
   }
-
-  await persist(writer, saved, answer, now);
 
   const final: AnswerEvent = { event: "answer", ms: now() - started, predictedN, promptN, text: answer };
 
@@ -125,38 +125,25 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
   return { answer, exit, toolCalls, turns };
 }
 
-/** The CLI event for one harness event, and the bookkeeping for the messages the app would save. */
-function describe(event: HarnessEvent, saved: Saved[]) {
-  if (event.type === "message" && !event.final && event.toolCalls) {
-    saved.push({ assistant: { content: event.content, toolCalls: event.toolCalls }, results: [] });
+/** What the tool message holds: the tool's text, or the refusal when the harness found no such tool. */
+function toolText(event: Extract<HarnessEvent, { type: "tool_result" }>): string {
+  const name = event.toolCall.function.name;
 
-    return null;
-  }
+  return unknownToolName(event.result.content) === null ? event.result.content : refusalText(name, needFor(name));
+}
 
+/** The CLI event for one harness event. */
+function describe(event: HarnessEvent) {
   if (event.type === "tool_call") {
     return { arguments: event.toolCall.function.arguments, event: "tool_call" as const, id: event.toolCall.id, name: event.toolCall.function.name };
   }
 
   if (event.type === "tool_result") {
-    const name = event.toolCall.function.name;
-    const unknown = unknownToolName(event.result.content);
-    const content = unknown === null ? event.result.content : refusalText(name, needFor(name));
+    const refused = unknownToolName(event.result.content) !== null;
+    const content = toolText(event);
 
-    saved[saved.length - 1]?.results.push({ call: event.toolCall, content });
-
-    return { chars: content.length, event: "tool_result" as const, id: event.toolCall.id, isError: event.result.isError === true || unknown !== null, name, refused: unknown !== null };
+    return { chars: content.length, event: "tool_result" as const, id: event.toolCall.id, isError: event.result.isError === true || refused, name: event.toolCall.function.name, refused };
   }
 
   return null;
-}
-
-/** The messages the app saves for a run: each assistant step with its calls, each tool result, and the final answer. */
-async function persist(writer: ChatWriter, saved: Saved[], answer: string, now: () => number): Promise<void> {
-  for (const step of saved) {
-    await writer.append({ content: step.assistant.content, role: MessageRole.ASSISTANT, timestamp: now(), toolCalls: JSON.stringify(step.assistant.toolCalls), type: MessageType.TEXT });
-
-    for (const result of step.results) await writer.append({ content: result.content, role: MessageRole.TOOL, timestamp: now(), toolCallId: result.call.id, type: MessageType.TEXT });
-  }
-
-  await writer.append({ content: answer, role: MessageRole.ASSISTANT, timestamp: now(), type: MessageType.TEXT });
 }

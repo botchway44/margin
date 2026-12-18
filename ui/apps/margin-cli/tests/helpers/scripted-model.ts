@@ -13,6 +13,8 @@ export interface ScriptedModel {
   port: number;
   /** every chat completion body, in order */
   chats: JsonObject[];
+  /** the headers of every chat completion, in order (lower-cased names) */
+  chatHeaders: Record<string, string | undefined>[];
   /** every POST /tools: the tool, its params and the x-tool-cwd header */
   toolRuns: { tool: string; params: JsonValue; cwd: string | undefined }[];
   /** replace the script and forget what was recorded */
@@ -23,14 +25,7 @@ export interface ScriptedModel {
 const TOOL_NAMES = ["read_file", "grep_search", "file_glob_search", "write_file", "exec_shell_command"];
 
 function definition(name: string): JsonObject {
-  return {
-    definition: { function: { description: `the ${name} tool`, name, parameters: { properties: { path: { type: "string" } }, type: "object" } }, type: "function" },
-    display_name: name,
-    permissions: { write: name === "write_file" },
-    tool: name,
-    type: "server",
-    uses_cwd: true,
-  };
+  return { function: { description: `the ${name} tool`, name, parameters: { properties: { path: { type: "string" } }, type: "object" } }, type: "function" };
 }
 
 function readBody(request: IncomingMessage): Promise<string> {
@@ -42,15 +37,24 @@ function readBody(request: IncomingMessage): Promise<string> {
   });
 }
 
-export async function startScriptedModel(steps: Step[] = [], toolAnswer = "FILE-CONTENT"): Promise<ScriptedModel> {
+export interface ModelOptions {
+  /** what `GET /tools` serves, as definitions (default: simple ones for the file tools and a few the CLI must not offer) */
+  definitions?: JsonObject[];
+  /** what `POST /tools` answers for a tool (default: FILE-CONTENT) */
+  toolAnswers?: Record<string, string>;
+}
+
+export async function startScriptedModel(steps: Step[] = [], options: ModelOptions = {}): Promise<ScriptedModel> {
   let queue = [...steps];
   const model: ScriptedModel = {
+    chatHeaders: [],
     chats: [],
     close: () => Promise.resolve(),
     port: 0,
     script: (next) => {
       queue = [...next];
       model.chats.length = 0;
+      model.chatHeaders.length = 0;
       model.toolRuns.length = 0;
     },
     toolRuns: [],
@@ -59,7 +63,7 @@ export async function startScriptedModel(steps: Step[] = [], toolAnswer = "FILE-
   const server: Server = createServer(async (request, response) => {
     const path = request.url ?? "";
 
-    if (request.method === "GET" && path === "/tools") return void response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(TOOL_NAMES.map(definition)));
+    if (request.method === "GET" && path === "/tools") return void response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify((options.definitions ?? TOOL_NAMES.map(definition)).map((d) => ({ definition: d }))));
 
     const parsed = parseJson((await readBody(request)) || "{}");
     const body = isRecord(parsed) ? parsed : {};
@@ -67,11 +71,12 @@ export async function startScriptedModel(steps: Step[] = [], toolAnswer = "FILE-
     if (request.method === "POST" && path === "/tools") {
       model.toolRuns.push({ cwd: request.headers["x-tool-cwd"]?.toString(), params: body.params ?? null, tool: String(body.tool) });
 
-      return void response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ plain_text_response: toolAnswer }));
+      return void response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ plain_text_response: options.toolAnswers?.[String(body.tool)] ?? "FILE-CONTENT" }));
     }
 
     if (request.method === "POST" && path === "/v1/chat/completions") {
       model.chats.push(body);
+      model.chatHeaders.push({ "content-type": request.headers["content-type"], "x-conversation-id": request.headers["x-conversation-id"]?.toString() });
 
       const step = queue.shift() ?? { text: "(the script ran out)" };
       const timings = { cache_n: 0, predicted_ms: 5, predicted_n: 5, prompt_ms: 5, prompt_n: 10 };
@@ -84,7 +89,7 @@ export async function startScriptedModel(steps: Step[] = [], toolAnswer = "FILE-
 
       if (step.text) send({ content: step.text });
 
-      (step.toolCalls ?? []).forEach((call, index) => send({ tool_calls: [{ function: { arguments: JSON.stringify(call.arguments), name: call.name }, id: `call_${model.chats.length}_${index}`, index, type: "function" }] }));
+      (step.toolCalls ?? []).forEach((call, index) => send({ tool_calls: [{ function: { arguments: JSON.stringify(call.arguments), name: call.name }, id: `call_${index + 1}`, index, type: "function" }] }));
       response.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: step.toolCalls?.length ? "tool_calls" : "stop", index: 0 }], id: "cmpl-1", timings, usage: { completion_tokens: 5, prompt_tokens: 10 } })}\n\n`);
       response.write("data: [DONE]\n\n");
 

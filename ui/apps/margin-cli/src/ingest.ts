@@ -11,6 +11,7 @@ import type { EventSink } from "./events.js";
 import { HeldPins } from "./pins.js";
 import { afterReply, type HookTasks } from "./hooks.js";
 import { asNumber, asString, isRecord, tryParseJson, type JsonObject } from "./json.js";
+import { readNotes } from "./notes.js";
 import type { ChatContext, RequestBuilder } from "./request-builder.js";
 import type { StoreClient } from "./store-client.js";
 
@@ -95,7 +96,7 @@ export async function runIngest(deps: IngestDeps): Promise<IngestResult> {
 
   for (const turn of deps.turns) {
     let branch = await writer.branch();
-    let notes = await store.memory(conversationId, deps.compaction.window);
+    let notes = await readNotes(store, conversationId, deps.compaction.window);
     const contextNow = (): ChatContext => ({ ...deps.context, notes, pinned: held.block(conversationId), pinsBuiltAt: held.builtAt(conversationId) });
     const verdict = shouldCompact(branch, notes.text.length + notes.folderText.length, turn.user.content.length, deps.compaction);
 
@@ -107,7 +108,7 @@ export async function runIngest(deps: IngestDeps): Promise<IngestResult> {
       if (branch.length !== before) compactions++;
 
       // the notes are read again after a compaction (refreshChatMemory)
-      notes = await store.memory(conversationId, deps.compaction.window);
+      notes = await readNotes(store, conversationId, deps.compaction.window);
     }
 
     // the user's message carries what changed in the pins since the model was last told

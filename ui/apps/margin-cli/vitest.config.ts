@@ -1,5 +1,8 @@
 import { defineConfig } from "vitest/config";
 
+// the goldens were recorded with the clock in UTC (desktop/test/helpers/utc-flag.mjs), and the times in a request depend on it
+process.env.TZ = "UTC";
+
 export default defineConfig({
   test: {
     projects: [

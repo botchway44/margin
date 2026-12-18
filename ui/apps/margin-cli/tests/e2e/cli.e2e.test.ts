@@ -229,9 +229,9 @@ describe("ingest", () => {
     // hand-worked: a message is "Turn i: " + 3,500 characters = 3,508 / 3.5 = 1,003 tokens. Before turn 2 the branch holds four of them (4,012) and the new
     // message adds 1,003 more: 5,015 is above 7,000 x 0.7 = 4,900, and before turn 1 it was 2,006 + 1,003 = 3,009, which is not.
     expect(compactions[0]?.tokensBefore).toBe(4012);
-    // 3,000 tokens keep two steps (2 x 1,003); the framed summary is short
+    // 3,000 tokens keep two steps (2 x 1,003); the frame (the summary, and the manifest of the stored notes) adds a few hundred
     expect(Number(compactions[0]?.tokensAfter)).toBeGreaterThan(2006);
-    expect(Number(compactions[0]?.tokensAfter)).toBeLessThan(2300);
+    expect(Number(compactions[0]?.tokensAfter)).toBeLessThan(2500);
     expect(event(ran, "pins")).toHaveLength(6);
 
     // the store holds the compaction nodes with the summaries, and the summary request went to the summary server through /api/summarize
