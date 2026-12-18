@@ -23,3 +23,6 @@ src/lib/vendors/
 # Agent skills installed from upstream, kept as installed
 .agents/
 skills-lock.json
+
+# Request goldens are compared byte for byte (tests/unit/request-golden.test.ts)
+/tests/unit/request-golden/golden/

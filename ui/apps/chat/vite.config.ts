@@ -23,6 +23,8 @@ const LLAMA_VOICE_SOURCE = resolve(__dirname, '../../lib/voice/src');
 const LLAMA_HUGGINGFACE_ROOT = resolve(__dirname, '../../lib/huggingface');
 // the harness has no build step in the repo: the app compiles it from source
 const LLAMA_HARNESS_ENTRY = resolve(__dirname, '../../lib/harness/src/index.ts');
+// the agent core (pure parts of the agent's loop) has no build step either
+const AGENT_CORE_ENTRY = resolve(__dirname, '../../lib/agent-core/src/index.ts');
 const LLAMA_HARNESS_TRACE_ENTRY = resolve(__dirname, '../../lib/harness/src/trace/index.ts');
 // what a chat-only build (VITE_PUBLIC_AGENTIC=false) gets in place of the harness: its trace phrasing, no loop
 const LLAMA_HARNESS_CHAT_ONLY_ENTRY = resolve(
@@ -137,6 +139,7 @@ export default defineConfig(({ command, mode }) => {
 					find: /^@ggml-org\/llama-huggingface$/,
 					replacement: resolve(LLAMA_HUGGINGFACE_ROOT, 'src/index.ts')
 				},
+				{ find: /^@margin\/agent-core$/, replacement: AGENT_CORE_ENTRY },
 				{ find: /^@ggml-org\/llama-harness\/trace$/, replacement: LLAMA_HARNESS_TRACE_ENTRY },
 				{
 					find: /^@ggml-org\/llama-harness$/,
@@ -156,7 +159,8 @@ export default defineConfig(({ command, mode }) => {
 					resolve(__dirname, 'tests'),
 					LLAMA_VOICE_SOURCE,
 					LLAMA_HUGGINGFACE_ROOT,
-					resolve(__dirname, '../../lib/harness')
+					resolve(__dirname, '../../lib/harness'),
+					resolve(__dirname, '../../lib/agent-core')
 				]
 			},
 			headers: {

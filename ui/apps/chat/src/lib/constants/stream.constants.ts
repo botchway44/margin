@@ -4,7 +4,7 @@ export const STREAM_VISIBILITY_KICK_MS = 3000;
 
 // separator joining a conversation id and its per-model stream identity
 // suffix (conv::model) used by the server side replay buffer
-export const CONVERSATION_ID_SEPARATOR = '::';
+export { CONVERSATION_ID_SEPARATOR } from '@margin/agent-core';
 
 /**
  * Server-sent events wire format, shared by the chat stream and the

@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from chatstore.ondemand import OnDemandServer  # noqa: E402
 
 DEFAULT_MODEL = Path.home() / ".lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q3_K_S.gguf"
-PROMPT_FILE = Path(__file__).resolve().parents[2] / "ui/apps/chat/src/lib/constants/compaction.constants.ts"
+PROMPT_FILE = Path(__file__).resolve().parents[2] / "ui/lib/agent-core/src/constants/compaction.ts"
 
 NAMES = ["Ngozi Adebayo", "Tomasz Wierzbicki", "Akosua Mensah", "Lindiwe Dlamini", "Haruto Sakamoto", "Pilar Echeverria"]
 TOPICS = ["the greenhouse irrigation schedule", "a bakery's supplier contracts", "a wedding seating plan", "the school bus routes",
