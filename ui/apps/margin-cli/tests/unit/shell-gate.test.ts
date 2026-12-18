@@ -1,0 +1,164 @@
+// The per-call gate of the shell tool, in the app's order, with the exact sentences; `once` is always empty; the timeout is cut to 280 s; the result is agent-core's.
+import { refusalText, shellResultText, unansweredReason } from "@margin/agent-core";
+import type { ToolCall } from "@ggml-org/llama-harness";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { ShellEvent } from "../../src/events.js";
+import { isRecord } from "../../src/json.js";
+import { StoreClient } from "../../src/store-client.js";
+import { createRunTools, type ToolEnv } from "../../src/tools/index.js";
+import { fakeStore, type Answer, type FakeStore } from "../helpers/fake-store.js";
+
+let store: FakeStore | undefined;
+let work: string;
+let live: string;
+
+beforeAll(() => {
+  work = mkdtempSync(join(tmpdir(), "margin-cli-shell-gate-"));
+  live = join(work, "fake-live", ".margin");
+  mkdirSync(live, { recursive: true });
+  mkdirSync(join(work, "proj"));
+});
+
+afterAll(() => rmSync(work, { force: true, recursive: true }));
+
+afterEach(async () => {
+  await store?.close();
+  store = undefined;
+});
+
+const verdict = (v: string, extra: object = {}): Answer => ({ body: { blocked: [], canRemember: false, folder: "/proj", folderStatus: "ok", paths: [], reason: "", verdict: v, ...extra } });
+const stream = (...rows: object[]): Answer => ({ body: null, raw: rows.map((r) => `${JSON.stringify(r)}\n`).join("") });
+const DONE = { done: { exit_code: 0, fence_refused: false, output: "hello\n", seconds: 0.1, timed_out: false } };
+
+function callOf(args: object | string, id = "call_1"): ToolCall {
+  return { function: { arguments: typeof args === "string" ? args : JSON.stringify(args), name: "exec_shell_command" }, id, type: "function" };
+}
+
+async function gate(routes: Record<string, Answer>, args: object | string) {
+  store = await fakeStore({ "GET /api/ui-token": { body: { token: "t" } }, ...routes });
+
+  const events: ShellEvent[] = [];
+  const env: ToolEnv = {
+    clock: () => new Date(0),
+    conversationId: "c1",
+    extraRoots: [],
+    folder: "/chat/work",
+    home: join(work, "fake-home"),
+    live: [live],
+    modelUrl: "http://127.0.0.1:1",
+    notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderText: "", project: false, text: "" },
+    shell: { conversationId: "c1", emit: (e) => void events.push(e), home: join(work, "fake-home"), live: [live], startFolder: join(work, "proj"), store: new StoreClient(store.url) },
+    store: new StoreClient(store.url),
+    write: true,
+  };
+  const tools = createRunTools([{ function: { name: "exec_shell_command", parameters: {} }, type: "function" }], env);
+  const result = await tools[0].execute(callOf(args), { pauseTimeout: () => () => undefined, signal: new AbortController().signal, update: () => undefined });
+  const sent = (path: string) => store?.seen.filter((s) => s.path === path) ?? [];
+
+  return { events, result, sent };
+}
+
+describe("the gate, in order, with the exact sentences", () => {
+  it("1. arguments that are not an object with a command: the existing words, nothing asked", async () => {
+    for (const args of ["[1]", "not json", { command: "" }, { command: 5 }, {}]) {
+      const { result, sent, events } = await gate({}, args);
+
+      expect(result.content).toBe("Error: the arguments of exec_shell_command are not a JSON object.");
+      expect(sent("/api/folderguard/check")).toEqual([]);
+      expect(events[0]).toMatchObject({ ran: false, refusal: "arguments" });
+    }
+  });
+
+  it("2. background:true is refused with the shared sentence, before anything is sent", async () => {
+    const { result, sent, events } = await gate({}, { background: true, command: "sleep 100 &" });
+
+    expect(result.content).toBe(refusalText("exec_shell_command with background", "approvals"));
+    expect(result.isError).toBe(true);
+    expect(sent("/api/folderguard/check")).toEqual([]);
+    expect(sent("/api/shell/stream")).toEqual([]);
+    expect(events[0]).toMatchObject({ ran: false, refusal: "background" });
+  });
+
+  it("3. a command naming the owner's live folder is blocked by the scan, before the store is asked", async () => {
+    const { result, sent, events } = await gate({}, { command: `cat ${join(live, "chats.db")}` });
+
+    expect(result.content).toContain("is the owner's live Margin data, which margin-cli never reads or writes. Do not try another way around this.");
+    expect(result.content.startsWith("Blocked: ")).toBe(true);
+    expect(sent("/api/folderguard/check")).toEqual([]);
+    expect(events[0]?.refusal).toBe("live-path");
+  });
+
+  it("5. the store's guard: ask is REFUSED (never asked), with the shared sentence", async () => {
+    const { result, sent, events } = await gate({ "POST /api/folderguard/check": verdict("ask", { paths: [{ dir: "/etc" }] }) }, { command: "cat /etc/hosts" });
+
+    expect(result.content).toBe(refusalText("exec_shell_command outside the working folder", "approvals"));
+    expect(result.isError).toBe(true);
+    expect(sent("/api/shell/stream")).toEqual([]);
+    expect(events[0]).toMatchObject({ ran: false, refusal: "guard-ask" });
+  });
+
+  it("5. the store's guard: blocked says its reason, and nothing runs", async () => {
+    const { result, sent, events } = await gate({ "POST /api/folderguard/check": verdict("blocked", { reason: "That reaches Margin's private data." }) }, { command: "ls" });
+
+    expect(result.content).toBe("Not run: That reaches Margin's private data.");
+    expect(sent("/api/shell/stream")).toEqual([]);
+    expect(events[0]?.refusal).toBe("guard-blocked");
+  });
+
+  it("5. no verdict (a 500, an unknown verdict, silence) is NOT run", async () => {
+    const silent: Answer[] = [{ body: { error: "x" }, status: 500 }, { body: { verdict: "maybe" } }, { body: { nope: 1 } }, { body: { error: "x" }, status: 404 }];
+
+    for (const answer of silent) {
+      const { result, sent, events } = await gate({ "POST /api/folderguard/check": answer }, { command: "ls" });
+
+      expect(result.content).toBe(`Not run: ${unansweredReason("exec_shell_command")}`);
+      expect(sent("/api/shell/stream")).toEqual([]);
+      expect(events[0]?.refusal).toBe("guard-unanswered");
+    }
+  });
+
+  it("allow: the guard is asked with the command and the start folder, then it runs; once is always [] and the result is agent-core's text", async () => {
+    const { result, sent, events } = await gate({ "POST /api/folderguard/check": verdict("allow"), "POST /api/shell/stream": stream({ job: 3 }, { text: "hello\n" }, DONE) }, { background: false, command: "echo hello", timeout: 30 });
+    const asked = sent("/api/folderguard/check")[0]?.body;
+    const ran = sent("/api/shell/stream")[0]?.body;
+
+    expect(isRecord(asked) && asked.folder).toBe(join(work, "proj"));
+    expect(isRecord(asked) && asked.args).toEqual({ command: "echo hello" });
+    expect(ran).toEqual({ command: "echo hello", once: [], timeout: 30 });
+    expect(result.content).toBe(shellResultText(DONE.done).content);
+    expect(result.content).toContain("[exit code 0]");
+    expect(events[0]).toMatchObject({ exitCode: 0, fenceRefused: false, ran: true, refusal: null, timedOut: false, outputChars: 6 });
+    expect(events[0]?.outputSha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("the timeout is cut to 280 s (a longer one would outlive Node's fetch); a short one, and none, pass", async () => {
+    const routes = { "POST /api/folderguard/check": verdict("allow"), "POST /api/shell/stream": stream(DONE) };
+
+    for (const [asked, sentTimeout] of [[600, 280], [281, 280], [100, 100], [undefined, undefined], [0, undefined], [12.6, 13]] as const) {
+      const { sent } = await gate(routes, { command: `echo ${String(asked)}`, ...(asked === undefined ? {} : { timeout: asked }) });
+      const body = sent("/api/shell/stream")[0]?.body;
+
+      expect(isRecord(body) ? body.timeout : "no body", String(asked)).toBe(sentTimeout);
+      await store?.close();
+    }
+  });
+
+  it("a non-zero exit and a fence refusal come back as errors with the app's words, and the event says so", async () => {
+    const refused = { done: { exit_code: 1, fence_refused: true, output: "touch: /x/y: Operation not permitted\n", timed_out: false } };
+    const { result, events } = await gate({ "POST /api/folderguard/check": verdict("allow"), "POST /api/shell/stream": stream(refused) }, { command: "touch /x/y" });
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toBe(shellResultText(refused.done).content);
+    expect(events[0]).toMatchObject({ exitCode: 1, fenceRefused: true, ran: true });
+  });
+
+  it("the store's 503 (no fence) is the shared sentence and the event says store-503", async () => {
+    const { result, events } = await gate({ "POST /api/folderguard/check": verdict("allow"), "POST /api/shell/stream": { body: { error: "no fence" }, status: 503 } }, { command: "ls" });
+
+    expect(result.content).toContain("The shell is not available on this machine");
+    expect(events[0]).toMatchObject({ ran: false, refusal: "store-503" });
+  });
+});
