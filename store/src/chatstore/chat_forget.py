@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from .chatdirs import ChatDirs
+from .db import Store
 from .episodes import forget_episodes
 from .hybrid_indexer import HybridIndexer
 from .notebook import Notebook
@@ -22,3 +23,18 @@ def forget_chats(convs: Iterable[str], notebook: Notebook | None, dirs: ChatDirs
             forget_episodes(dirs, conv)
         if indexer is not None:
             indexer.forget_conv(conv)  # the message vectors and queue rows (also when the messages stayed behind)
+
+
+def delete_and_forget(store: Store, table: str, ids: list[str], notebook: Notebook | None, dirs: ChatDirs | None, indexer: HybridIndexer | None) -> None:
+    """`Store.delete`, then (for chats) the derived search files."""
+    store.delete(table, ids)
+    if table == "conversations":
+        forget_chats([c for c in ids if isinstance(c, str)], notebook, dirs, indexer)
+
+
+def delete_where_and_forget(store: Store, table: str, field: str, op: str, value: object, notebook: Notebook | None, dirs: ChatDirs | None, indexer: HybridIndexer | None) -> int:
+    """`Store.delete_where`, then forget exactly the chats that statement deleted. Returns how many rows went."""
+    ids = store.delete_where_ids(table, field, op, value)
+    if table == "conversations":
+        forget_chats(ids, notebook, dirs, indexer)
+    return len(ids)

@@ -102,3 +102,10 @@ def test_forgetting_a_chat_that_was_never_indexed_is_harmless(tmp_path: Path) ->
     finally:
         server.shutdown()
     assert not (dirs.index / "episodes.sqlite").exists()  # forgetting does not create the file
+
+
+def test_n3_delete_where_hands_back_the_ids_it_deleted_in_the_same_statement(tmp_path: Path) -> None:
+    store = Store(str(tmp_path / "c.db"))
+    store.put("conversations", [{"id": "a", "name": "x", "lastModified": 1}, {"id": "b", "name": "x", "lastModified": 1}, {"id": "c", "name": "y", "lastModified": 1}])
+    assert sorted(store.delete_where_ids("conversations", "name", "eq", "x")) == ["a", "b"]
+    assert [d["id"] for d in store.query("conversations", "name", "eq", "x")] == [] and store.delete_where("conversations", "name", "eq", "x") == 0

@@ -332,12 +332,16 @@ class Store:
         with self._lock:
             return [json.loads(r[0]) for r in self._db.execute(sql, (table, *params))]
 
-    def delete_where(self, table: str, field: str, op: str, value: object) -> int:
+    def delete_where_ids(self, table: str, field: str, op: str, value: object) -> list[str]:
+        """Delete what matches and hand back the ids that went, from the same statement (`RETURNING`): a caller that cleans up after the deleted rows cannot miss one written meanwhile."""
         where, params = self._where(table, field, op, value)
         with self._lock, self._db:
-            deleted = self._db.execute(f"DELETE FROM docs WHERE tbl = ? AND {where}", (table, *params)).rowcount
+            ids = [r[0] for r in self._db.execute(f"DELETE FROM docs WHERE tbl = ? AND {where} RETURNING id", (table, *params)).fetchall()]
         self._changed(table, None)
-        return deleted
+        return ids
+
+    def delete_where(self, table: str, field: str, op: str, value: object) -> int:
+        return len(self.delete_where_ids(table, field, op, value))
 
     def vectors_access(self) -> tuple[Callable[[], sqlite3.Connection], threading.Lock]:
         """The connection and its lock, for the meaning-vector worker (hybrid_sources.py): it reads `docs_fts` and writes `msg_vecs` and `vec_todo` through the same lock as every request."""

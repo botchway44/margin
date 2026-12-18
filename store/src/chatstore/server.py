@@ -155,7 +155,7 @@ from .workspaces import ConversationRules, Workspaces
 from .workspace_notes import ensure as ensure_notes, legacy_allowed
 from .folderguard import WRITE_TOOLS, FolderAccess, GuardRoots, check as guard_check
 from . import prefs_routes
-from .chat_forget import forget_chats
+from .chat_forget import delete_and_forget, delete_where_and_forget
 from .hybrid_config import EmbeddingConfig
 from .hybrid_indexer import HybridIndexer, hybrid_status
 from .hybrid_server import build_embedder
@@ -822,9 +822,7 @@ def make_server(
                     return self._send(200, {"ok": True})
                 if action == "delete":
                     recorded = record_intent(scheduler.book.folders.dirs, [c for c in body["ids"] if isinstance(c, str)]) if table == "conversations" and scheduler is not None and scheduler.book.folders is not None else None
-                    store.delete(table, body["ids"])
-                    if table == "conversations":
-                        forget_chats([c for c in body["ids"] if isinstance(c, str)], notebook, chat_dirs, indexer)  # its notebook and episode search rows and every vector (chat_forget.py)
+                    delete_and_forget(store, table, body["ids"], notebook, chat_dirs, indexer)  # a deleted chat also leaves the notebook, episode and vector files (chat_forget.py)
                     if table == "conversations" and scheduler is not None:
                         scheduler.detach_chats(body["ids"], ops.keeps_jobs if ops is not None else None)  # a deleted chat keeps its scheduled jobs: they move to its project's jobs/, else me/jobs/ (jobmoves.py)
                         if recorded is not None and scheduler.book.folders is not None and not any(j.get("parent") in body["ids"] for j in scheduler.book.list()):
@@ -835,9 +833,7 @@ def make_server(
                         200, store.query(table, body["field"], body["op"], body["value"], body.get("sort"))
                     )
                 if action == "delete-where":
-                    doomed = [d["id"] for d in store.query(table, body["field"], body["op"], body["value"]) if isinstance(d.get("id"), str)] if table == "conversations" else []
-                    n = store.delete_where(table, body["field"], body["op"], body["value"])
-                    forget_chats(doomed, notebook, chat_dirs, indexer)
+                    n = delete_where_and_forget(store, table, body["field"], body["op"], body["value"], notebook, chat_dirs, indexer)
                     if table == "conversations" and scheduler is not None:
                         scheduler.detach_missing_chats(store, ops.keeps_jobs if ops is not None else None)
                     return self._send(200, {"deleted": n})
