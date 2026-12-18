@@ -38,6 +38,11 @@ def copies_filler(answer: str) -> bool:
     return answer.lstrip().startswith(FILLER_ANSWER_PREFIX)
 
 
+def holds_answer(item: Item, text: str) -> bool:
+    """Does a tool result contain the right value? (`search_hit`: did the search find the planted page, whatever the model then did with it.)"""
+    return re.search(item.expect, text, FLAGS) is not None
+
+
 def score(item: Item, answer: str) -> str:
     if item.kind == "preference":
         return RECOVERED if obeys_preference(item, answer) else UNKNOWN  # ignoring a preference is a miss, not a wrong value
@@ -61,6 +66,8 @@ class Trace:
     prompt_tokens: int  # summed over the question, as the server reports it
     completion_tokens: int
     first_prompt_tokens: int = 0  # the first request alone: how full the window was when the question came
+    search_calls: int = 0  # notebook_search calls (the FTS5 tool) made for this question
+    search_hits: int = 0  # of those, how many returned text holding the right value (the same test the scorer uses for the answer)
 
     @property
     def outcome(self) -> str:
@@ -101,6 +108,8 @@ def summarise_runs(runs: Sequence[Sequence[Trace]]) -> dict[str, float]:
     out["hops.median"] = median([t.rounds for t in traces])
     out["hops.max"] = float(max((t.rounds for t in traces), default=0))
     out["calls.median"] = median([t.calls for t in traces])
+    out["search.calls"] = float(sum(t.search_calls for t in traces))
+    out["search.hits"] = float(sum(t.search_hits for t in traces))
     out["tokens.median"] = median([t.tokens for t in traces])
     out["runs"] = float(len(runs))
     return out
