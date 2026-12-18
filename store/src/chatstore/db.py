@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from typing import Protocol
 
 from . import fts, fts_chats
+from .hybrid_vectors import ensure_messages
 from .pager import MAX_PAGE, clamp_limit, decode_cursor, encode_cursor
 
 TABLES = {"conversations", "messages", "groups"}
@@ -66,6 +67,7 @@ class Store:
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.executescript(SCHEMA)
         fts.ensure(self._db)  # the search index: created, and filled from documents that were there before it
+        ensure_messages(self._db)  # meaning vectors: the table and the trigger that removes a deleted message's vectors (hybrid_vectors.py)
         # One connection is shared by every request thread, and SQLite does not allow two
         # statements on it at once: reads take this lock too, or an overlapping read and write
         # fails with 'bad parameter or other API misuse'.

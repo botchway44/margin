@@ -13,6 +13,7 @@ import threading
 from pathlib import Path
 
 from .fts import match_query, score_of
+from .hybrid_vectors import PART_SCHEMA
 
 MINE_WEIGHT = 3.0  # a word the person typed counts this many times a word in an answer or a tool result
 
@@ -32,6 +33,7 @@ class FileIndex:
                 "CREATE VIRTUAL TABLE IF NOT EXISTS parts USING fts5(mine, other, conv UNINDEXED, key UNINDEXED, tokenize='porter unicode61');"
                 "CREATE TABLE IF NOT EXISTS part_rows (rid INTEGER PRIMARY KEY, conv TEXT NOT NULL, key TEXT NOT NULL, UNIQUE (conv, key));"
                 "CREATE TABLE IF NOT EXISTS stamps (conv TEXT PRIMARY KEY, stamp TEXT NOT NULL);"
+                + PART_SCHEMA  # meaning vectors, cleared with the row they belong to (hybrid_vectors.py)
             )
             self._db = db
         return self._db
@@ -44,6 +46,7 @@ class FileIndex:
     def put(self, conv: str, key: str, mine: str, other: str, stamp: str | None = None) -> None:
         with self._lock, self._conn() as db:
             db.execute("DELETE FROM parts WHERE rowid IN (SELECT rid FROM part_rows WHERE conv=? AND key=?)", (conv, key))
+            db.execute("DELETE FROM part_vecs WHERE rid IN (SELECT rid FROM part_rows WHERE conv=? AND key=?)", (conv, key))
             db.execute("INSERT OR IGNORE INTO part_rows(conv, key) VALUES (?, ?)", (conv, key))
             db.execute(
                 "INSERT INTO parts(rowid, mine, other, conv, key) SELECT rid, ?, ?, conv, key FROM part_rows WHERE conv=? AND key=?",
@@ -56,6 +59,7 @@ class FileIndex:
         """Replace everything known about one chat (all or nothing)."""
         with self._lock, self._conn() as db:
             db.execute("DELETE FROM parts WHERE rowid IN (SELECT rid FROM part_rows WHERE conv=?)", (conv,))
+            db.execute("DELETE FROM part_vecs WHERE conv=?", (conv,))
             db.execute("DELETE FROM part_rows WHERE conv=?", (conv,))
             for key, (mine, other) in rows.items():
                 cursor = db.execute("INSERT INTO part_rows(conv, key) VALUES (?, ?)", (conv, key))
