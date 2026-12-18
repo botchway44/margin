@@ -3,8 +3,8 @@
  * Only user and assistant text on the visible branch is searched and shown, so tool output (e.g. older search results) cannot match.
  */
 
-import { filterByLeafNodeId } from './branching';
-import { formatLocalIso } from './format-local-iso';
+import { filterByLeafNodeId } from './branch-path.js';
+import { formatLocalIso } from './format-local-iso.js';
 import {
 	SEARCH_CHATS_CUT_NOTICE,
 	SEARCH_CHATS_DATE_REGEX,
@@ -27,10 +27,9 @@ import {
 	SEARCH_CHATS_OUTPUT_MAX_CHARS,
 	SEARCH_CHATS_PATTERN_MAX_CHARS,
 	SEARCH_CHATS_TOOL_KEY
-} from '#lib/constants/search-chats.ts';
-import { MessageRole } from '#lib/enums/chat.enums.ts';
-import { SearchChatsMessageSelection, SearchChatsOrder } from '#lib/enums/tools.enums.ts';
-import type { DatabaseConversation, DatabaseMessage } from '#lib/types/database.js';
+} from './constants/search-chats.js';
+import { MessageRole, SearchChatsMessageSelection, SearchChatsOrder } from './enums.js';
+import type { CoreConversation, CoreMessage } from './types.js';
 
 export class SearchChatsError extends Error {
 	constructor(message: string) {
@@ -75,7 +74,7 @@ export interface SearchChatsHit {
 
 export interface SearchChatsLoader {
 	/** Messages of the given conversations (all for `null`); with `range`, only of conversations with a message in [from, to) */
-	messages(convIds: string[] | null, range?: SearchChatsTimeRange): Promise<DatabaseMessage[]>;
+	messages(convIds: string[] | null, range?: SearchChatsTimeRange): Promise<CoreMessage[]>;
 	/** The store's ranked word search (FTS5): best hits first, within the chats and the time range */
 	find(words: string, convIds: string[] | null, range?: SearchChatsTimeRange): Promise<SearchChatsHit[]>;
 }
@@ -306,9 +305,9 @@ function buildMatcher(patterns: string[]): Matcher {
 
 /** User and assistant text on the visible branch, in chat order */
 function visibleMessages(
-	conv: DatabaseConversation,
-	messages: DatabaseMessage[]
-): DatabaseMessage[] {
+	conv: CoreConversation,
+	messages: CoreMessage[]
+): CoreMessage[] {
 	if (messages.length === 0) return [];
 
 	return filterByLeafNodeId(messages, conv.currNode ?? '').filter(
@@ -343,17 +342,17 @@ function excerpt(text: string, maxChars: number, matchAt: number): string {
 }
 
 interface ChatHit {
-	conv: DatabaseConversation;
+	conv: CoreConversation;
 	/** Visible messages of the whole chat, positions are counted on these */
-	messages: DatabaseMessage[];
+	messages: CoreMessage[];
 	/** Visible messages inside the time window (all of them without one) */
-	inRange: DatabaseMessage[];
+	inRange: CoreMessage[];
 	titleMatched: boolean;
-	matched: DatabaseMessage[];
+	matched: CoreMessage[];
 }
 
 function formatMessage(
-	message: DatabaseMessage,
+	message: CoreMessage,
 	position: number,
 	params: SearchChatsParams,
 	matcher: Matcher | null
@@ -440,7 +439,7 @@ function formatChat(
 	];
 	const n = params.limitMessages;
 
-	let picked: DatabaseMessage[];
+	let picked: CoreMessage[];
 
 	if (params.messageSelection === SearchChatsMessageSelection.MATCHING && matched.length > 0) {
 		const where = [titleMatched ? 'title' : '', `${matched.length} message(s)`]
@@ -471,8 +470,8 @@ function formatChat(
 	};
 }
 
-function groupByConversation(messages: DatabaseMessage[]): Map<string, DatabaseMessage[]> {
-	const groups = new Map<string, DatabaseMessage[]>();
+function groupByConversation(messages: CoreMessage[]): Map<string, CoreMessage[]> {
+	const groups = new Map<string, CoreMessage[]>();
 
 	for (const m of messages) {
 		const group = groups.get(m.convId);
@@ -532,7 +531,7 @@ async function findHits(
  * `conversations` holds the candidates: all conversations, or only those of by_conv_ids.
  */
 export async function searchChats(
-	conversations: DatabaseConversation[],
+	conversations: CoreConversation[],
 	params: SearchChatsParams,
 	loader: SearchChatsLoader,
 	currentConversationId?: string
@@ -563,14 +562,14 @@ export async function searchChats(
 	}
 
 	const matcher = params.byMatches ? buildMatcher(params.byMatches) : null;
-	const isInRange = (m: DatabaseMessage) =>
+	const isInRange = (m: CoreMessage) =>
 		(fromTimestamp === undefined || m.timestamp >= fromTimestamp) &&
 		(toTimestamp === undefined || m.timestamp < toTimestamp);
 	const range = timed ? { from: fromTimestamp, to: toTimestamp } : undefined;
 	const found = params.byMatches
 		? await findHits(params.byMatches, byConvIds ? candidates.map((c) => c.id) : null, range, loader)
 		: null;
-	const toHit = (conv: DatabaseConversation, raw: DatabaseMessage[]): ChatHit => {
+	const toHit = (conv: CoreConversation, raw: CoreMessage[]): ChatHit => {
 		const messages = visibleMessages(conv, raw);
 		const inRange = timed ? messages.filter(isInRange) : messages;
 		const matched = found ? inRange.filter((m) => found.messages.has(m.id)) : [];

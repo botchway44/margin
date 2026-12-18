@@ -16,11 +16,11 @@
  *     the same and the server's cache keeps working; when the run grows again the summary and the next old
  *     part are summarized together.
  */
-import { COMPACTION } from '#lib/constants/compaction.constants.ts';
-import { MessageRole } from '#lib/enums/chat.enums.ts';
-import type { ApiChatMessageData } from '#lib/types/index.ts';
-import { estimateApiMessageTokens, estimateRequestTokens } from './context-fit';
-import { type CompactionRecord, replacedHash } from './midrun-record';
+import { COMPACTION } from './constants/compaction.js';
+import { MessageRole } from './enums.js';
+import type { ApiChatMessageData } from './types.js';
+import { estimateApiMessageTokens, estimateRequestTokens } from './context-fit.js';
+import { type CompactionRecord, replacedHash } from './midrun-record.js';
 
 /** At least this much has to be replaced for a summary to be worth writing. */
 export const MIN_TOKENS_TO_SUMMARIZE = 2000;
@@ -80,7 +80,7 @@ export interface RunState {
 }
 
 export function summaryMessage(summary: string, pinNotes = ''): ApiChatMessageData {
-	return { content: `${SUMMARY_NOTE}\n\n${summary}${pinNotes}`, role: MessageRole.USER } as ApiChatMessageData;
+	return { content: `${SUMMARY_NOTE}\n\n${summary}${pinNotes}`, role: MessageRole.USER };
 }
 
 // a pin note (utils/pins-block.ts) is fenced with its own 24-character token

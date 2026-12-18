@@ -16,11 +16,11 @@
  * Nothing is removed from the stored chat, only from this request. A request that already fits (and has
  * nothing remembered to stub) is returned untouched (same array).
  */
-import { COMPACTION } from '#lib/constants/compaction.constants.ts';
-import { MessageRole } from '#lib/enums/chat.enums.ts';
-import type { ApiChatMessageData } from '#lib/types/index.ts';
-import { fingerprint } from './text-fingerprint';
-import { tokenScale } from './token-scale';
+import { COMPACTION } from './constants/compaction.js';
+import { MessageRole } from './enums.js';
+import type { ApiChatMessageData } from './types.js';
+import { fingerprint } from './text-fingerprint.js';
+import { tokenScale } from './token-scale.js';
 
 /** Trim down to this share of the limit, so the next several requests fit without trimming again. */
 export const TRIM_TARGET = 0.7;

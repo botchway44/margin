@@ -9,19 +9,38 @@
  */
 const MAX_SCALE = 8;
 
-let scale = 1;
+/** One scale. The app shares a single instance (below); a CLI session or a test can hold its own. */
+export class TokenScale {
+	private scale = 1;
+
+	value(): number {
+		return this.scale;
+	}
+
+	/** `estimated` is what the estimators said (already scaled), `real` is what the server counted. */
+	observe(real: number, estimated: number): void {
+		if (!(real > 0) || !(estimated > 0) || real <= estimated * 1.1) return;
+
+		this.scale = Math.min(MAX_SCALE, this.scale * (real / estimated));
+	}
+
+	reset(): void {
+		this.scale = 1;
+	}
+}
+
+/** The page's own scale: what `tokenScale()` and the estimators read. */
+export const pageTokenScale = new TokenScale();
 
 export function tokenScale(): number {
-	return scale;
+	return pageTokenScale.value();
 }
 
 /** `estimated` is what the estimators said (already scaled), `real` is what the server counted. */
 export function observeRealTokens(real: number, estimated: number): void {
-	if (!(real > 0) || !(estimated > 0) || real <= estimated * 1.1) return;
-
-	scale = Math.min(MAX_SCALE, scale * (real / estimated));
+	pageTokenScale.observe(real, estimated);
 }
 
 export function resetTokenScale(): void {
-	scale = 1;
+	pageTokenScale.reset();
 }

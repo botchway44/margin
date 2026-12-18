@@ -3,9 +3,8 @@
  * turn, with an index. The model looks back by reading the index, searching, and opening only the pages it needs,
  * so what fell out of the context window (after a compaction, or a long run) is never lost.
  */
-import { ToolCallType } from '#lib/enums/agentic.enums.ts';
-import { JsonSchemaType } from '#lib/enums/mcp.enums.ts';
-import type { DatabaseMessage, OpenAIToolDefinition } from '#lib/types/index.ts';
+import { JsonSchemaType } from './enums.js';
+import type { CoreMessage, OpenAIToolDefinition } from './types.js';
 
 export const NOTEBOOK_TOOLS = ['notebook_index', 'notebook_search', 'notebook_read', 'notebook_resume'] as const;
 
@@ -23,7 +22,7 @@ export interface NotebookMessage {
 }
 
 /** What the notebook keeps of a stored message (the store skips ones it already has). */
-export function toNotebookMessages(messages: DatabaseMessage[]): NotebookMessage[] {
+export function toNotebookMessages(messages: CoreMessage[]): NotebookMessage[] {
 	return messages
 		.filter((m) => m.role === 'user' || m.role === 'assistant' || m.role === 'tool')
 		.map((m) => ({
@@ -73,8 +72,8 @@ export function formatNotebookReply(tool: NotebookToolName, reply: Record<string
 function tool(name: NotebookToolName, description: string, properties: Record<string, object>, required: string[]): OpenAIToolDefinition {
 	return {
 		function: { description, name, parameters: { properties, required, type: JsonSchemaType.OBJECT } },
-		type: ToolCallType.FUNCTION
-	} as OpenAIToolDefinition;
+		type: 'function'
+	};
 }
 
 export function buildNotebookToolDefinitions(): OpenAIToolDefinition[] {

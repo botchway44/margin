@@ -16,8 +16,8 @@
  *   - a last assistant message with tool calls (no results after it) is dropped.
  * An assistant message with tool calls that has its results after it is never merged or dropped.
  */
-import { MessageRole } from '#lib/enums/chat.enums.ts';
-import type { ApiChatMessageData } from '#lib/types/index.ts';
+import { MessageRole } from './enums.js';
+import type { ApiChatMessageData } from './types.js';
 
 function isEmptyAssistant(m: ApiChatMessageData): boolean {
 	const text = typeof m.content === 'string' ? m.content.trim() : m.content?.length ? 'x' : '';

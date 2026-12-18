@@ -8,7 +8,7 @@
  * characters removed, and each line says where the words came from ("you pinned", "seen in a tool result", "seen on a web page"). So a pin
  * that holds a closing marker, a newline or a forged "- [you pinned]" line cannot close the block, forge a line or pass for the person.
  */
-import { MEMORY_LIMITS } from '#lib/constants/memory-limits.constants.ts';
+import { MEMORY_LIMITS } from './constants/memory-limits.js';
 
 /** What the block and the note need of a pin (the store's pin has more). */
 export interface BlockPin {

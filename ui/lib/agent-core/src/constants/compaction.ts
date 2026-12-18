@@ -1,5 +1,5 @@
 /* Conversation compaction constants */
-import { CONVERSATION_ID_SEPARATOR } from './stream.constants';
+import { CONVERSATION_ID_SEPARATOR } from './stream.js';
 
 const SUMMARY_PLACEHOLDER = '{{SUMMARY}}';
 

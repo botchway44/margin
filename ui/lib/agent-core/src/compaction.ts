@@ -1,9 +1,8 @@
-import { COMPACTION } from '#lib/constants/compaction.constants.ts';
-import { AttachmentType } from '#lib/enums/attachment.enums.ts';
-import { MessageRole, MessageType } from '#lib/enums/chat.enums.ts';
-import type { DatabaseMessage } from '#lib/types/index.ts';
-import { episodesDir } from './episodes-dir';
-import { tokenScale } from './token-scale';
+import { COMPACTION } from './constants/compaction.js';
+import { episodesDir } from './episodes-dir.js';
+import { AttachmentType, MessageRole, MessageType } from './enums.js';
+import { tokenScale } from './token-scale.js';
+import type { CoreMessage } from './types.js';
 
 /** What the model is told about the saved files, appended to the summary it reads. */
 export function episodesHint(convId: string): string {
@@ -57,12 +56,12 @@ export function ledgerSection(ledger: string | undefined, reserved = 0): string 
 }
 
 /** Whether a message belongs to the prefix every request keeps first. */
-function isPrefix(message: DatabaseMessage): boolean {
+function isPrefix(message: CoreMessage): boolean {
 	return message.role === MessageRole.SYSTEM || message.type === MessageType.ROOT;
 }
 
 /** Whether a message is a compaction node holding its summary. */
-function isBoundary(message: DatabaseMessage): boolean {
+function isBoundary(message: CoreMessage): boolean {
 	return message.type === MessageType.COMPACTION && message.content.trim().length > 0;
 }
 
@@ -72,7 +71,7 @@ function isBoundary(message: DatabaseMessage): boolean {
  * results that follow it, so a cut never separates a tool call from its
  * result. The prefix and the compaction nodes are no steps.
  */
-function stepStarts(messages: DatabaseMessage[]): number[] {
+function stepStarts(messages: CoreMessage[]): number[] {
 	const starts: number[] = [];
 
 	messages.forEach((m, i) => {
@@ -94,7 +93,7 @@ function stepStarts(messages: DatabaseMessage[]): number[] {
  *
  * A list without a compaction node is returned as-is.
  */
-export function sliceAtLastCompaction(messages: DatabaseMessage[]): DatabaseMessage[] {
+export function sliceAtLastCompaction<M extends CoreMessage>(messages: M[]): M[] {
 	let boundary = -1;
 
 	for (let i = messages.length - 1; i >= 0; i--) {
@@ -116,7 +115,7 @@ export function sliceAtLastCompaction(messages: DatabaseMessage[]): DatabaseMess
 	const framePrefix = COMPACTION.CONTEXT_TEMPLATE.split(COMPACTION.SUMMARY_PLACEHOLDER)[0];
 	const alreadyFramed = compactionNode.content.startsWith(framePrefix);
 	const manifest = manifestSection(compactionNode.manifest, compactionNode.convId);
-	const framedNode: DatabaseMessage = alreadyFramed
+	const framedNode: M = alreadyFramed
 		? compactionNode
 		: {
 				...compactionNode,
@@ -148,7 +147,7 @@ export function sliceAtLastCompaction(messages: DatabaseMessage[]): DatabaseMess
  * text, the text of attachments (a PDF's extracted text, a text file) and a fixed size per
  * image. Real counts come from the server; this only has to be about right.
  */
-export function estimateMessageTokens(message: DatabaseMessage): number {
+export function estimateMessageTokens(message: CoreMessage): number {
 	let chars = (message.content ?? '').length + (message.toolCalls ?? '').length;
 	let images = 0;
 
@@ -172,7 +171,7 @@ export function estimateMessageTokens(message: DatabaseMessage): number {
  * window, so counting steps alone leaves the context nearly full after a compaction.
  */
 export function preserveWithinBudget(
-	view: DatabaseMessage[],
+	view: CoreMessage[],
 	maxSteps: number,
 	budgetTokens: number
 ): number {
@@ -199,7 +198,7 @@ export function preserveWithinBudget(
  * read, so the server reuses its cache, and the preserved steps after it
  * stay as written. Null when no step lies before the preserved ones.
  */
-export function compactionCut(view: DatabaseMessage[], preserve: number): number | null {
+export function compactionCut(view: CoreMessage[], preserve: number): number | null {
 	const starts = stepStarts(view);
 	const folded = starts.length - preserve;
 
@@ -213,7 +212,7 @@ export function compactionCut(view: DatabaseMessage[], preserve: number): number
  * step before the preserved ones: anything less has nothing worth
  * summarizing.
  */
-export function canCompactMessages(messages: DatabaseMessage[], preserve: number): boolean {
+export function canCompactMessages(messages: CoreMessage[], preserve: number): boolean {
 	return compactionCut(sliceAtLastCompaction(messages), preserve) !== null;
 }
 
@@ -223,8 +222,8 @@ export function canCompactMessages(messages: DatabaseMessage[], preserve: number
  * was requested. Null while nothing ahead of the node is stamped.
  */
 export function compactionTokensBefore(
-	messages: DatabaseMessage[],
-	node: DatabaseMessage
+	messages: CoreMessage[],
+	node: CoreMessage
 ): number | null {
 	const nodeIndex = messages.findIndex((m) => m.id === node.id);
 	const timings =
@@ -243,9 +242,7 @@ export function compactionTokensBefore(
  * node is stamped with the prompt timings of the reduced context by the
  * post-compaction pre-encode, so it supersedes earlier assistant turns.
  */
-export function lastContextBearingMessage(
-	messages: DatabaseMessage[]
-): DatabaseMessage | undefined {
+export function lastContextBearingMessage<M extends CoreMessage>(messages: M[]): M | undefined {
 	for (let i = messages.length - 1; i >= 0; i--) {
 		const m = messages[i];
 
