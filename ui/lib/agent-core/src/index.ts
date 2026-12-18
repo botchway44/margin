@@ -28,6 +28,7 @@ export * from './prompt-parts.js';
 export * from './request-shape.js';
 export * from './request/index.js';
 export * from './search-chats.js';
+export * from './shell-tool.js';
 export * from './text-fingerprint.js';
 export * from './token-scale.js';
 export * from './tool-approval.js';

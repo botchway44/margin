@@ -1,6 +1,6 @@
 // The v1 tool set and the gate every call passes through, in the order of the app's executeTool (stores/agentic/index.svelte.ts):
 // private-path block, loop guard, folder guard, memory budget, then the call itself, then the loop guard and budget are told what came back.
-import { buildGetDatetimeToolDefinition, buildNotebookToolDefinitions, buildOutputToolDefinitions, blockedLivePaths, blockedPrivatePathsResolved, buildSearchChatsToolDefinition, BuiltInTool, datetimeToolContent, isInside, listServerTools, LoopGuard, MemoryBudget, NOTEBOOK_TOOLS, REPEAT_BLOCKED_MESSAGE, runOutputRead, runServerTool, type NotebookToolName, type ToolOutput, unansweredReason } from "@margin/agent-core";
+import { buildGetDatetimeToolDefinition, buildNotebookToolDefinitions, buildOutputToolDefinitions, blockedLivePaths, blockedPrivatePathsResolved, buildSearchChatsToolDefinition, buildShellToolDefinition, BuiltInTool, datetimeToolContent, isInside, listServerTools, LoopGuard, MemoryBudget, NOTEBOOK_TOOLS, REPEAT_BLOCKED_MESSAGE, runOutputRead, runServerTool, type NotebookToolName, type ToolOutput, unansweredReason } from "@margin/agent-core";
 import type { Tool, ToolCall, ToolDefinition, ToolResult } from "@ggml-org/llama-harness";
 import { isRecord, tryParseJson, type JsonObject } from "../json.js";
 import type { MemoryNotes, StoreClient } from "../store-client.js";
@@ -40,19 +40,25 @@ function sortedByName(defs: ToolDefinition[]): ToolDefinition[] {
 export interface ToolOptions {
   /** `--tools files-write` */
   write: boolean;
+  /** the shell tool (`exec_shell_command`), which needs `write`: not reachable from a flag yet */
+  shell: boolean;
   /** off with `--no-search-chats`: the app switches it off for a chat made from the page (migration.service.ts), so the owner's choice is a flag */
   searchChats: boolean;
 }
 
 /** The definitions the model is offered: the server's file tools, then the app's own, each group by name (stores/tools.svelte.ts getEnabledToolsForLLM). */
 export async function v1Definitions(modelUrl: string, options: ToolOptions, fetchImpl?: typeof fetch): Promise<ToolDefinition[]> {
+  if (options.shell && !options.write) throw new Error("the shell tool needs the write group");
+
   const wanted = options.write ? [...V1_SERVER_TOOLS, ...WRITE_SERVER_TOOLS] : V1_SERVER_TOOLS;
   const server = (await listServerTools(llamaPorts(modelUrl, fetchImpl))).filter((t) => wanted.includes(t.name));
   const missing = wanted.filter((name) => !server.some((t) => t.name === name));
 
   if (missing.length) throw new Error(`llama-server does not serve ${missing.join(", ")}: start it with --tools ${wanted.join(",")}`);
 
-  const serverDefs = server.flatMap((t) => (isToolDefinition(t.definition) ? [t.definition] : []));
+  const served = server.flatMap((t) => (isToolDefinition(t.definition) ? [t.definition] : []));
+  // the app adds the shell to the server's tools before it sorts them (withFencedShell, then the by-name sort): edit_file, exec_shell_command, file_glob_search
+  const serverDefs = options.shell ? [...served, buildShellToolDefinition()] : served;
   // get_datetime (the date: --date, or the clock) is the one piece that stands in for a date line in the prompt: the app has none (docs/plans/agent-core-cli.md)
   const own = [...buildNotebookToolDefinitions(), ...buildOutputToolDefinitions(), ...(options.searchChats ? [buildSearchChatsToolDefinition()] : []), buildGetDatetimeToolDefinition()];
 

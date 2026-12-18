@@ -50,10 +50,13 @@ export function rewriteUnknownToolResults(messages: Message[]): Message[] {
   });
 }
 
-/** What `--tools` asks for: the tool groups, comma separated. `v1` is always on; `files-write` adds write_file and edit_file. Anything else is refused. */
-export function toolGroups(value: string): { write: boolean } | { refusal: string } {
+/**
+ * What `--tools` asks for: the tool groups, comma separated. `v1` is always on; `files-write` adds write_file and edit_file. Anything else is refused.
+ * `shell` is a group the tool list can hold (`ToolOptions.shell`) but the flag still refuses it until the runner can fence it (docs plan-cli-shell-tool S3).
+ */
+export function toolGroups(value: string): { write: boolean; shell: boolean } | { refusal: string } {
   const groups = value.split(",").map((g) => g.trim()).filter(Boolean);
   const unknown = groups.find((g) => g !== "v1" && g !== "files-write");
 
-  return unknown === undefined ? { write: groups.includes("files-write") } : { refusal: flagRefusal(unknown) };
+  return unknown === undefined ? { shell: false, write: groups.includes("files-write") } : { refusal: flagRefusal(unknown) };
 }
