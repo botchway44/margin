@@ -1,5 +1,5 @@
 // The folder rules of `stack --data-dir` and `snapshot`: no store is started here, so these run in milliseconds.
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -74,5 +74,21 @@ describe("heldByStore and snapshotFolder", () => {
     expect(() => snapshotFolder(join(homedir(), ".margin"), join(work, "p2"))).toThrow(/live folder/);
     expect(() => snapshotFolder(made, join(homedir(), ".margin", "copy"))).toThrow(/live folder/);
     expect(() => snapshotFolder(made, full)).toThrow(/not empty/);
+  });
+
+  it("a copy that fails partway leaves no partial target", () => {
+    const src = claimDataFolder(join(work, "unreadable-src"));
+    const to = join(work, "partial");
+
+    writeFileSync(join(src, "a.txt"), "a");
+    writeFileSync(join(src, "z.txt"), "z");
+    chmodSync(join(src, "z.txt"), 0o000);
+
+    try {
+      expect(() => snapshotFolder(src, to)).toThrow();
+      expect(existsSync(to)).toBe(false);
+    } finally {
+      chmodSync(join(src, "z.txt"), 0o600);
+    }
   });
 });

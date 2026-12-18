@@ -51,9 +51,9 @@ export function snapshotFolder(srcPath: string, toPath: string): SnapshotResult 
 
   if (existsSync(to) && readdirSync(to).length > 0) throw new LiveRefusal(`--to ${to} is not empty: a snapshot never overwrites`);
 
-  cpSync(from, to, { recursive: true, verbatimSymlinks: true });
-
   try {
+    cpSync(from, to, { recursive: true, verbatimSymlinks: true });
+
     let walPages = 0;
 
     for (const db of databasesIn(to)) {
