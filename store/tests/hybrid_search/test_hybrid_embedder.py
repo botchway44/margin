@@ -1,0 +1,218 @@
+"""The embedding process and its fallbacks (C-445 S2). A fake llama-server script and fake transports stand in for the model: no real model ever runs."""
+
+from __future__ import annotations
+
+import hashlib
+import http.server
+import subprocess
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+import pytest
+from hybrid_fakes import FakeClock, fake_llama_server
+
+from chatstore import hybrid_server
+from chatstore.hybrid_config import EmbeddingConfig, search_enabled
+from chatstore.hybrid_embedder import (
+    EmbeddingUnavailable,
+    LivePortRefused,
+    LlamaEmbedder,
+    post_json,
+    refuse_live_port,
+)
+from chatstore.hybrid_server import (
+    EMBEDDING_ARGS,
+    FixedServer,
+    ManagedServer,
+    build_embedder,
+)
+
+VEC = [1.0] + [0.0] * 383
+
+
+def reply(n: int) -> dict[str, object]:
+    return {"data": [{"index": i, "embedding": VEC} for i in range(n)]}
+
+
+class StubServer:
+    def __init__(self, ready: bool = True, missing: bool = False) -> None:
+        self._ready, self.missing, self.warmed = ready, missing, 0
+
+    def check(self) -> None:
+        if self.missing:
+            raise EmbeddingUnavailable("the embedding model file is missing")
+
+    @property
+    def ready(self) -> bool:
+        return self._ready
+
+    def warm(self) -> None:
+        self.warmed += 1
+
+    @contextmanager
+    def use(self) -> Iterator[str]:
+        yield "http://127.0.0.1:1"
+
+
+def test_the_feature_is_off_by_default_and_the_switches_decide() -> None:
+    assert search_enabled(None, {}) is False and search_enabled("0", {}) is False
+    assert search_enabled("1", {}) is True
+    assert search_enabled(None, {"MARGIN_SEARCH": "hybrid"}) is True
+    assert search_enabled("1", {"MARGIN_SEARCH": "fts"}) is False  # fts forces off over the pref
+    assert search_enabled("0", {"MARGIN_SEARCH": "hybrid"}) is True
+
+
+def test_off_means_no_server_object_and_no_process(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(*a: object, **k: object) -> None:
+        pytest.fail("a process or a server object was made while the feature is off")
+
+    monkeypatch.setattr(subprocess, "Popen", boom)
+    monkeypatch.setattr(hybrid_server, "OnDemandServer", boom)
+    config = EmbeddingConfig(llama_server=fake_llama_server(tmp_path), model_path=tmp_path / "m.gguf", pid_path=tmp_path / "e.pid")
+    assert build_embedder(False, config) is None
+    assert not (tmp_path / "e.pid").exists()
+
+
+def test_the_server_is_cpu_only_on_loopback_with_a_600_second_idle_stop(tmp_path: Path) -> None:
+    assert EMBEDDING_ARGS[:4] == ("--embedding", "-ngl", "0", "-t") and "--host" in EMBEDDING_ARGS
+    assert "99" not in EMBEDDING_ARGS
+    managed = ManagedServer(EmbeddingConfig(model_path=tmp_path / "m.gguf"))
+    assert managed.server.idle_seconds == 600 and managed.server.extra_args == EMBEDDING_ARGS
+
+
+@pytest.mark.parametrize("port", (8123, 8124, 6026, 8888))
+def test_a_live_port_is_refused(port: int, tmp_path: Path) -> None:
+    with pytest.raises(LivePortRefused):
+        refuse_live_port(port)
+    with pytest.raises(LivePortRefused):
+        FixedServer(f"http://127.0.0.1:{port}")
+    seen: list[int] = []
+    managed = ManagedServer(EmbeddingConfig(model_path=tmp_path / "m.gguf"), on_port=seen.append)
+    with pytest.raises(LivePortRefused):  # the port OnDemandServer picked is checked before the process is started
+        assert managed.server.on_port is not None
+        managed.server.on_port(port)
+    assert seen == []
+
+
+def test_a_non_loopback_url_is_refused() -> None:
+    with pytest.raises(EmbeddingUnavailable):
+        FixedServer("http://example.com:9000")
+
+
+def test_the_missing_model_file_means_unavailable_and_no_process(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("started a process for a missing model"))
+    embedder = LlamaEmbedder(ManagedServer(EmbeddingConfig(llama_server=fake_llama_server(tmp_path), model_path=tmp_path / "absent.gguf")))
+    with pytest.raises(EmbeddingUnavailable, match="missing"):
+        embedder.embed_query("hello")
+    with pytest.raises(EmbeddingUnavailable, match="missing"):
+        embedder.embed(["hello"])
+
+
+def test_a_model_file_with_the_wrong_checksum_is_refused(tmp_path: Path) -> None:
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"not the model")
+    embedder = LlamaEmbedder(ManagedServer(EmbeddingConfig(llama_server=fake_llama_server(tmp_path), model_path=model, model_sha256="0" * 64)))
+    with pytest.raises(EmbeddingUnavailable, match="checksum"):
+        embedder.embed_query("hello")
+
+
+def test_a_query_while_the_model_is_cold_answers_unavailable_and_warms_it_for_the_next(tmp_path: Path) -> None:
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"weights")
+    config = EmbeddingConfig(llama_server=fake_llama_server(tmp_path), model_path=model, model_sha256=hashlib.sha256(b"weights").hexdigest(), idle_seconds=600, pid_path=tmp_path / "e.pid")
+    managed = ManagedServer(config)
+    embedder = LlamaEmbedder(managed)
+    try:
+        with pytest.raises(EmbeddingUnavailable, match="starting"):
+            embedder.embed_query("hello")  # never waits for a cold start
+        for _ in range(600):
+            if managed.ready:
+                break
+            threading.Event().wait(0.1)
+        assert managed.ready
+        vector = embedder.embed_query("hello")  # the fake server answers a 384 vector
+        assert len(vector) == 384 and vector[0] == pytest.approx(1.0)
+        assert len(embedder.embed(["a", "b"])) == 2
+    finally:
+        managed.close()
+    assert not managed.ready
+
+
+def test_a_server_that_errors_means_unavailable(tmp_path: Path) -> None:
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"weights")
+    managed = ManagedServer(EmbeddingConfig(llama_server=fake_llama_server(tmp_path, "error"), model_path=model))
+    embedder = LlamaEmbedder(managed)
+    try:
+        with pytest.raises(EmbeddingUnavailable):
+            embedder.embed(["hello"])  # a document batch starts the server and gets a 500
+    finally:
+        managed.close()
+
+
+def test_a_server_that_fails_to_start_means_unavailable(tmp_path: Path) -> None:
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"weights")
+    embedder = LlamaEmbedder(ManagedServer(EmbeddingConfig(llama_server=str(tmp_path / "no-such-binary"), model_path=model)))
+    with pytest.raises(EmbeddingUnavailable, match="could not start"):
+        embedder.embed(["hello"])
+
+
+def test_a_query_that_takes_more_than_two_seconds_is_unavailable_by_the_fake_clock() -> None:
+    clock = FakeClock()
+
+    def slow(url: str, body: dict[str, object], timeout: float) -> object:
+        assert timeout == 2.0  # the transport is also told the budget
+        clock.advance(2.5)
+        return reply(1)
+
+    embedder = LlamaEmbedder(StubServer(), post=slow, clock=clock)
+    with pytest.raises(EmbeddingUnavailable, match="2.5 s"):
+        embedder.embed_query("hello")
+
+
+def test_a_query_inside_the_budget_is_cached() -> None:
+    clock = FakeClock()
+    calls: list[dict[str, object]] = []
+
+    def quick(url: str, body: dict[str, object], timeout: float) -> object:
+        calls.append(body)
+        clock.advance(1.9)
+        return reply(1)
+
+    embedder = LlamaEmbedder(StubServer(), post=quick, clock=clock)
+    assert len(embedder.embed_query("hello")) == 384
+    embedder.embed_query("hello")
+    assert len(calls) == 1 and str(calls[0]["input"]) == "['Represent this sentence for searching relevant passages: hello']"
+
+
+def test_documents_get_no_prefix() -> None:
+    seen: list[object] = []
+    LlamaEmbedder(StubServer(), post=lambda u, b, t: (seen.append(b["input"]), reply(2))[1]).embed(["one", "two"])
+    assert seen == [["one", "two"]]
+
+
+@pytest.mark.parametrize("bad", ({"data": []}, {"data": [{"index": 0, "embedding": [1.0, 2.0]}]}, {"data": [{"index": 5, "embedding": VEC}]}, "text", {"data": [{"embedding": VEC}]}))
+def test_a_reply_that_is_not_a_vector_per_text_is_unavailable(bad: object) -> None:
+    with pytest.raises(EmbeddingUnavailable):
+        LlamaEmbedder(StubServer(), post=lambda u, b, t: bad).embed_query("hello")
+
+
+def test_a_real_socket_that_never_answers_times_out_as_unavailable() -> None:
+    class Hang(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            threading.Event().wait(2)
+
+        def log_message(self, *a: object) -> None:
+            return None
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Hang)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(EmbeddingUnavailable):
+            post_json(f"http://127.0.0.1:{server.server_port}/v1/embeddings", {"input": ["a"]}, 0.2)
+    finally:
+        server.shutdown()
+        server.server_close()
