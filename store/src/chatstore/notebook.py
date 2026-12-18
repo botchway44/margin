@@ -35,6 +35,7 @@ from .toolcalls import call_names, tool_names
 MAX_TEXT = MESSAGE_CHARS  # one message's text in the log and on a page (limits.py)
 MAX_MESSAGES = 200  # one sync
 PAGE_CHARS = 60_000  # a page read returns at most this much
+EMBED_CHARS = PAGE_CHARS  # a page gives the meaning index at most this much (the same cut the benchmark proxy makes on pages)
 SNIPPET = 160
 KEEP_MAIL_PREF = "Margin.keepMailOutOfNotebook"  # the prefs key (the name is older than the rule); "0" turns the private-tool rule off, anything else (or nothing) leaves it on
 PRIVATE = PRIVATE_MARK  # kept under this name for the code and tests that import it from here
@@ -178,7 +179,8 @@ class Notebook:
     def _page_embed(entries: list[dict]) -> str:
         """What the meaning index may hold of a page: the person's words and the answers, nothing else (no thinking, no tool calls, no tool results; C-445 owner decision).
         A subset of the word-search text, and already redacted like it."""
-        return "\n".join(str(e.get("text") or "") for e in entries if e["role"] in ("user", "assistant") and e.get("text"))
+        text = "\n".join(str(e.get("text") or "") for e in entries if e["role"] in ("user", "assistant") and e.get("text"))
+        return text[:EMBED_CHARS]  # after redaction (the entries are already redacted)
 
     def _embed_of(self, conv: object, entries: list[dict]) -> str | None:
         """None for a chat on the private list (the meaning worker also checks the list again before it embeds anything)."""

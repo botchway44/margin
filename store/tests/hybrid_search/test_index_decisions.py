@@ -60,3 +60,14 @@ def test_d1c_a_chat_that_exists_is_still_rebuilt(tmp_path: Path) -> None:
     assert [r["page"] for r in nb.search("kept", "zebra")] == [1]
     assert rows(nb.index_file.path, "SELECT COUNT(*) FROM parts WHERE conv='kept'") == [(1,)]
     assert rows(nb.index_file.path, "SELECT COUNT(*) FROM part_todo t JOIN part_rows r ON r.rid=t.rid WHERE r.conv='kept'") == [(1,)]
+
+
+def test_d3_a_page_is_cut_at_60000_characters_for_the_meaning_index_only(tmp_path: Path) -> None:
+    nb = Notebook(ChatDirs.at(tmp_path / "data"))
+    big = "ab " * 33_347 + "x"  # 100,042 characters; with the person's line below the page text is 100,043+ characters
+    assert len(big) == 100_042
+    nb.sync("c1", [{"id": "u", "role": "user", "content": "q", "timestamp": 1}, {"id": "a", "role": "assistant", "content": big, "timestamp": 2}])
+    (text,) = rows(nb.index_file.path, "SELECT text FROM part_text")[0]
+    assert len(text) == 60_000 and text.startswith("q\nab ab")
+    (other,) = rows(nb.index_file.path, "SELECT length(other) FROM parts")[0]
+    assert other >= 100_000  # the word index keeps the whole page
