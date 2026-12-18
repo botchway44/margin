@@ -52,7 +52,7 @@ class StubServer:
         self.warmed += 1
 
     @contextmanager
-    def use(self) -> Iterator[str]:
+    def use(self, start: bool = True) -> Iterator[str]:
         yield "http://127.0.0.1:1"
 
 
@@ -86,7 +86,7 @@ def test_the_server_is_cpu_only_on_loopback_with_a_600_second_idle_stop(tmp_path
 def test_a_live_port_is_refused(port: int, tmp_path: Path) -> None:
     with pytest.raises(LivePortRefused):
         refuse_live_port(port)
-    with pytest.raises(LivePortRefused):
+    with pytest.raises(EmbeddingUnavailable):
         FixedServer(f"http://127.0.0.1:{port}")
     seen: list[int] = []
     managed = ManagedServer(EmbeddingConfig(model_path=tmp_path / "m.gguf"), on_port=seen.append)
@@ -329,3 +329,62 @@ def test_the_start_wait_setting() -> None:
     assert start_wait_from_env({"MARGIN_SEARCH_START_WAIT": "0"}) == 0.0
     assert start_wait_from_env({"MARGIN_SEARCH_START_WAIT": "-3"}) == 0.0  # the floor
     assert start_wait_from_env({"MARGIN_SEARCH_START_WAIT": "soon"}) == 5.0
+
+
+def slow_managed(tmp_path: Path) -> ManagedServer:
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"weights")
+    return ManagedServer(EmbeddingConfig(llama_server=fake_llama_server(tmp_path, "slow"), model_path=model, pid_path=tmp_path / "e.pid"))
+
+
+def test_the_real_server_class_bounds_the_wait_when_the_model_loads_slowly(tmp_path: Path) -> None:
+    """A fake server that listens only after 3 s, start_wait 0.5: the query answers 'starting' within 1.5 s (it never blocks behind the start)."""
+    import time
+
+    managed = slow_managed(tmp_path)
+    embedder = LlamaEmbedder(managed, start_wait=0.5)
+    try:
+        began = time.monotonic()
+        with pytest.raises(EmbeddingUnavailable, match="starting"):
+            embedder.embed_query("hello")
+        assert time.monotonic() - began < 1.5
+        assert not managed.ready  # a launched process that does not answer yet is not ready
+    finally:
+        managed.close()
+
+
+def test_a_start_that_finishes_after_the_limit_is_reused_by_the_next_query(tmp_path: Path) -> None:
+    import time
+
+    managed = slow_managed(tmp_path)
+    embedder = LlamaEmbedder(managed, start_wait=0.2)
+    try:
+        with pytest.raises(EmbeddingUnavailable, match="starting"):
+            embedder.embed_query("hello")
+        end = time.monotonic() + 120
+        while not managed.ready and time.monotonic() < end:
+            time.sleep(0.1)
+        assert len(embedder.embed_query("hello")) == 384
+        assert managed.server.starts == 1  # the late start served the next query; no second process
+    finally:
+        managed.close()
+
+
+def test_a_dead_process_is_not_ready_again(tmp_path: Path) -> None:
+    managed = slow_managed(tmp_path)
+    managed._up = True  # it had come up once
+    assert not managed.ready  # but no process is running now
+    assert managed._up is False
+
+
+def test_the_query_path_never_starts_a_process_even_when_it_stopped_after_the_ready_check(tmp_path: Path) -> None:
+    """The model idles out between `ready` and `use`: the query answers unavailable; it must not launch llama-server on the query thread."""
+    managed = slow_managed(tmp_path)
+    managed.__class__ = type("Racy", (ManagedServer,), {"ready": property(lambda self: True)})
+    embedder = LlamaEmbedder(managed, start_wait=0.0)
+    try:
+        with pytest.raises(EmbeddingUnavailable, match="not running"):
+            embedder.embed_query("hello")
+        assert managed.server.starts == 0 and not managed.server.running
+    finally:
+        managed.close()

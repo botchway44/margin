@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .hybrid_vectors import Prefilter
@@ -55,6 +55,7 @@ class EmbeddingConfig:
     model_path: Path | None = None
     model_sha256: str = ""
     url: str = ""
+    start_wait: float = field(default_factory=lambda: start_wait_from_env())  # MARGIN_SEARCH_START_WAIT; build_embedder caps it at the server's own start timeout
     idle_seconds: float = IDLE_SECONDS
     log_path: Path | None = None
     pid_path: Path | None = None

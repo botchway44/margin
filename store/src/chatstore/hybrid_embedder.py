@@ -54,10 +54,16 @@ class EmbeddingServer(Protocol):
     def ready(self) -> bool: ...
 
     def warm(self) -> None:
-        """Start it in the background (a query must not wait for a cold start)."""
+        """Start it in the background (single-flight: a second call while it loads does nothing)."""
         ...
 
-    def use(self) -> AbstractContextManager[str]: ...
+    def use(self, start: bool = True) -> AbstractContextManager[str]:
+        """The server's URL. `start=False` never starts it (the query path): it raises when it is not running."""
+        ...
+
+    def close(self) -> None:
+        """Stop the child process now (the store is shutting down)."""
+        ...
 
 
 Post = Callable[[str, dict[str, object], float], object]
@@ -106,6 +112,9 @@ class LlamaEmbedder:
         self.sleep, self.start_wait = sleep, start_wait
         self._queries: OrderedDict[str, array[float]] = OrderedDict()
 
+    def close(self) -> None:
+        self.server.close()
+
     def embed(self, texts: Sequence[str]) -> list[array[float]]:
         if not texts:
             return []
@@ -129,8 +138,8 @@ class LlamaEmbedder:
             return cached
         self.server.check()
         self._wait_for_start()
-        started = self.clock()  # the 2 s budget is for the embedding, not for the start
-        with self.server.use() as url:
+        with self.server.use(start=False) as url:
+            started = self.clock()  # the 2 s budget is for the embedding only: not for the start, not for the lock
             vector = _vectors(self.post(f"{url}/v1/embeddings", {"input": [QUERY_PREFIX + text]}, self.query_budget), 1)[0]
         took = self.clock() - started
         if took > self.query_budget:

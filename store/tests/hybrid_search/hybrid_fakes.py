@@ -41,10 +41,11 @@ class FakeClock:
 
 
 SERVER = '''#!{python}
-import sys, json
+import sys, json, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 port = int(sys.argv[sys.argv.index("--port") + 1])
 MODE = "{mode}"
+if MODE == "slow": time.sleep(3)  # loading the model: nothing listens yet
 class H(BaseHTTPRequestHandler):
     def _send(self, code, body):
         data = json.dumps(body).encode()

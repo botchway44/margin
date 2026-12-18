@@ -9,12 +9,17 @@ from __future__ import annotations
 import hashlib
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, ExitStack, contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from .hybrid_config import EmbeddingConfig
-from .hybrid_embedder import EmbeddingUnavailable, LlamaEmbedder, refuse_live_port
+from .hybrid_embedder import (
+    EmbeddingUnavailable,
+    LivePortRefused,
+    LlamaEmbedder,
+    refuse_live_port,
+)
 from .ondemand import OnDemandServer
 from .summarize import SummaryUnavailable
 
@@ -37,7 +42,10 @@ class FixedServer:
         port = urlsplit(url).port
         if port is None or urlsplit(url).hostname not in ("127.0.0.1", "localhost"):
             raise EmbeddingUnavailable(f"the embedding url must be a loopback address with a port: {url}")
-        refuse_live_port(port)
+        try:
+            refuse_live_port(port)
+        except LivePortRefused as error:
+            raise EmbeddingUnavailable(str(error)) from error
         self.url = url.rstrip("/")
 
     def check(self) -> None:
@@ -54,17 +62,24 @@ class FixedServer:
     def _use(self) -> Iterator[str]:
         yield self.url
 
-    def use(self) -> AbstractContextManager[str]:
+    def use(self, start: bool = True) -> AbstractContextManager[str]:
         return self._use()
+
+    def close(self) -> None:
+        return None
 
 
 class ManagedServer:
-    """llama-server started on first use. `check` proves the model file is there and is the file the config names (sha256, once per file state)."""
+    """llama-server started on first use. `check` proves the model file is there and is the file the config names (sha256, once per file state).
+
+    `ready` means the process has finished loading (health answered once), not merely that it was launched. Only `warm` and `use()` (the document path) start it;
+    `use(start=False)` (the query path) never does and never waits behind a start."""
 
     def __init__(self, config: EmbeddingConfig, on_port: Callable[[int], None] | None = None) -> None:
         self.config = config
         self._verified: tuple[int, int] | None = None
         self._warming = False
+        self._up = False
         self._failure = ""
         self._lock = threading.Lock()
 
@@ -75,7 +90,7 @@ class ManagedServer:
 
         self.server = OnDemandServer(
             config.llama_server, str(config.model_path or ""), config.idle_seconds, START_TIMEOUT,
-            log_path=config.log_path, pid_path=config.pid_path, extra_args=EMBEDDING_ARGS, on_port=accept,
+            log_path=config.log_path, pid_path=config.pid_path, extra_args=EMBEDDING_ARGS, label="embedding model", on_port=accept,
         )
 
     def check(self) -> None:
@@ -95,19 +110,22 @@ class ManagedServer:
 
     @property
     def ready(self) -> bool:
-        return self.server.running
+        if not self.server.running:
+            self._up = False  # stopped (idle) or died: it must be started again
+        return self._up
 
     def warm(self) -> None:
         with self._lock:
-            if self._warming or self.server.running:
+            if self._warming or self.ready:
                 return
             self._warming = True
         threading.Thread(target=self._warm, daemon=True).start()
 
     def _warm(self) -> None:
         try:
-            with self.server.use():
+            with self.server.use():  # holds the server's lock for the whole load; nothing on the query path takes it for long
                 pass
+            self._up = True
         except (SummaryUnavailable, ValueError, OSError) as error:  # ValueError: a refused live port
             with self._lock:
                 self._failure = f"the embedding server could not start: {error}"
@@ -115,16 +133,19 @@ class ManagedServer:
             with self._lock:
                 self._warming = False
 
-    def use(self) -> AbstractContextManager[str]:
-        return self._use()
+    def use(self, start: bool = True) -> AbstractContextManager[str]:
+        return self._use(start)
 
     @contextmanager
-    def _use(self) -> Iterator[str]:
-        try:
-            with self.server.use() as url:
-                yield url
-        except SummaryUnavailable as error:
-            raise EmbeddingUnavailable(f"the embedding server could not start: {error}") from error
+    def _use(self, start: bool) -> Iterator[str]:
+        with ExitStack() as stack:
+            try:
+                url = stack.enter_context(self.server.use(start=start))
+            except (SummaryUnavailable, ValueError, OSError) as error:
+                raise EmbeddingUnavailable(f"the embedding server could not start: {error}") from error
+            if start:
+                self._up = True  # a document batch that started it counts too
+            yield url
 
     def close(self) -> None:
         self.server.close()
@@ -134,7 +155,7 @@ def build_embedder(enabled: bool, config: EmbeddingConfig, on_port: Callable[[in
     """None when the feature is off: no OnDemandServer is made, so no orphan sweep, no pid file and no process."""
     if not enabled:
         return None
+    wait = min(config.start_wait, START_TIMEOUT)
     if config.url:
-        return LlamaEmbedder(FixedServer(config.url))
-    return LlamaEmbedder(ManagedServer(config, on_port))
-
+        return LlamaEmbedder(FixedServer(config.url), start_wait=wait)
+    return LlamaEmbedder(ManagedServer(config, on_port), start_wait=wait)

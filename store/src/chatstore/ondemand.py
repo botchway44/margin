@@ -73,6 +73,7 @@ def sweep_orphan(pid_path: Path, binary: str) -> int | None:
     return pid
 
 
+NO_START_LOCK_WAIT = 0.05  # seconds a `use(start=False)` waits for the lock before it gives up
 SUMMARY_GPU_LAYERS_ENV = "MARGIN_SUMMARY_GPU_LAYERS"
 
 
@@ -100,6 +101,7 @@ class OnDemandServer:
         # The small model's window. providers.py limits one summary request to 24,000 tokens, about 75% of it:
         # change both together.
         extra_args: tuple[str, ...] | None = None,
+        label: str = "summary model",  # what the log lines call this server
         on_port: Callable[[int], None] | None = None,  # told the port the model is about to listen on (Margin's own: refused to the shell and the browsers, local_access.py)
     ) -> None:
         self.binary, self.model = binary, model
@@ -107,6 +109,7 @@ class OnDemandServer:
         self.log_path = log_path
         self.pid_path = pid_path
         self.on_port = on_port
+        self.label = label
         if pid_path is not None:
             sweep_orphan(pid_path, binary)  # a model left behind by a store that was killed
         self.extra_args = summary_server_args() if extra_args is None else extra_args
@@ -123,7 +126,7 @@ class OnDemandServer:
 
     def _start(self) -> None:
         if not Path(self.model).exists():
-            raise SummaryUnavailable(f"summary model not found: {self.model}")
+            raise SummaryUnavailable(f"{self.label} not found: {self.model}")
         self._port = free_port()
         if self.on_port is not None:
             self.on_port(self._port)
@@ -135,7 +138,7 @@ class OnDemandServer:
                 stderr=log,
             )
         except OSError as error:
-            raise SummaryUnavailable(f"could not start the summary model: {error}") from error
+            raise SummaryUnavailable(f"could not start the {self.label}: {error}") from error
         self.starts += 1
         if self.pid_path is not None:
             self.pid_path.parent.mkdir(parents=True, exist_ok=True)
@@ -144,7 +147,7 @@ class OnDemandServer:
         while time.monotonic() < deadline:
             if self._process.poll() is not None:
                 self._process = None
-                raise SummaryUnavailable("the summary model exited while loading (see its log)")
+                raise SummaryUnavailable(f"the {self.label} exited while loading (see its log)")
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{self._port}/health", timeout=2) as r:
                     if r.status == 200:
@@ -153,7 +156,7 @@ class OnDemandServer:
                 pass
             time.sleep(0.3)
         self._stop_process()
-        raise SummaryUnavailable(f"the summary model did not load within {self.start_timeout:.0f} s")
+        raise SummaryUnavailable(f"the {self.label} did not load within {self.start_timeout:.0f} s")
 
     def _stop_process(self) -> None:
         process, self._process = self._process, None
@@ -174,16 +177,24 @@ class OnDemandServer:
                 self._stop_process()
 
     @contextlib.contextmanager
-    def use(self) -> Iterator[str]:
-        """Yields the server's URL, starting the model first if it is not running."""
-        with self._lock:
+    def use(self, start: bool = True) -> Iterator[str]:
+        """Yields the server's URL, starting the model first if it is not running.
+        `start=False` (a search query that must never wait behind a load): it never starts the model, and raises SummaryUnavailable when it is not running
+        or when another caller holds the lock for a start that is still loading."""
+        if not self._lock.acquire(timeout=-1 if start else NO_START_LOCK_WAIT):
+            raise SummaryUnavailable(f"the {self.label} is still starting")
+        try:
             if self._timer:
                 self._timer.cancel()
                 self._timer = None
             if not self.running:
+                if not start:
+                    raise SummaryUnavailable(f"the {self.label} is not running")
                 self._start()
             self._users += 1
             url = f"http://127.0.0.1:{self._port}"
+        finally:
+            self._lock.release()
         try:
             yield url
         finally:
