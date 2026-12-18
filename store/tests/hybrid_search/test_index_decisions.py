@@ -71,3 +71,43 @@ def test_d3_a_page_is_cut_at_60000_characters_for_the_meaning_index_only(tmp_pat
     assert len(text) == 60_000 and text.startswith("q\nab ab")
     (other,) = rows(nb.index_file.path, "SELECT length(other) FROM parts")[0]
     assert other >= 100_000  # the word index keeps the whole page
+
+
+def test_start_with_a_damaged_settings_file_embeds_nothing_until_it_is_readable(tmp_path: Path) -> None:
+    """MARGIN_SEARCH=hybrid forces it on, but the private list is UNKNOWN (not empty) while the file is damaged: nothing is embedded and the queue stays."""
+    import json
+    import time
+
+    from hybrid_index_fakes import HashEmbedder
+
+    from chatstore.hybrid_indexer import HybridIndexer
+    from chatstore.hybrid_stamp import IndexStamp
+    from chatstore.notebook import PRIVATE_PREF
+    from chatstore.prefs import Prefs
+
+    prefs = Prefs(tmp_path / "prefs.json")
+    prefs.path.write_text("{not json")
+    store = Store(str(tmp_path / "chats.db"))
+    store.put("messages", [{"id": "p1", "convId": "priv", "role": "user", "type": "text", "content": "private words zebra", "timestamp": 1.0, "parent": None}])
+    embedder, logs = HashEmbedder(), []
+    indexer = HybridIndexer(store, None, prefs.snapshot, lambda: embedder, IndexStamp("m", "s"), env={"MARGIN_SEARCH": "hybrid"}, log=logs.append, poll=0.01)
+    indexer.start()
+    try:
+        end = time.monotonic() + 0.5
+        while time.monotonic() < end:
+            time.sleep(0.02)
+        assert embedder.seen == [] and store._db.execute("SELECT COUNT(*) FROM vec_todo").fetchone()[0] == 1
+        assert sum("private chat list is unknown" in line for line in logs) == 1 and all("zebra" not in line for line in logs)
+        prefs.set(PRIVATE_PREF, json.dumps(["priv"]))  # a good file again, and it lists the chat
+        indexer.refresh()
+        end = time.monotonic() + 0.5
+        while time.monotonic() < end:
+            time.sleep(0.02)
+        assert embedder.seen == [] and store._db.execute("SELECT COUNT(*) FROM msg_vecs").fetchone()[0] == 0  # the chat is private: still never embedded
+        store.put("messages", [{"id": "o1", "convId": "open", "role": "user", "type": "text", "content": "open words", "timestamp": 2.0, "parent": None}])
+        end = time.monotonic() + 5
+        while not embedder.seen and time.monotonic() < end:
+            time.sleep(0.02)
+        assert embedder.seen == ["open words"]  # the list is known now, so the queue runs
+    finally:
+        indexer.close()

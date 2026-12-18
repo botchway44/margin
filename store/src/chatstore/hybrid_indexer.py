@@ -69,6 +69,9 @@ class HybridIndexer:
         self._stop = threading.Event()
         self._embedder: IndexEmbedder | None = None
         self._private: frozenset[str] = frozenset()
+        self._known = False  # becomes True once the private list was read from a settings file that was not damaged
+        self._said = False
+        self._status = "ok"
         self._sync_private(first=True)  # a chat that is already on the list never keeps a vector, even from before this start
 
     # --- the private list -------------------------------------------------------------------------
@@ -87,6 +90,7 @@ class HybridIndexer:
         if not isinstance(listed, list):
             return None
         now = frozenset(c for c in listed if isinstance(c, str))
+        self._status = status
         return self._private | now if status == "corrupt" else now
 
     def _sync_private(self, first: bool = False) -> None:
@@ -95,6 +99,8 @@ class HybridIndexer:
             if now is None:
                 return
             added, removed = now - self._private, self._private - now
+            if self._status != "corrupt":
+                self._known = True
             self._private = now  # set BEFORE the deletes: a write that is just about to commit sees the new list in its guard
             for conv in added:
                 for source in self.sources:
@@ -103,6 +109,15 @@ class HybridIndexer:
                 for conv in removed:
                     for source in self.sources:
                         source.requeue_conv(conv)
+
+    def _holding(self) -> bool:
+        """The settings file was damaged when the store started, so which chats are private is UNKNOWN, not empty: embed nothing (the queues stay) until a readable file says."""
+        if self._known:
+            return False
+        if not self._said:
+            self._said = True
+            self.log("chatstore: meaning index waiting: the private chat list is unknown because the settings file is damaged; nothing is embedded until it is readable")
+        return True
 
     # --- life cycle ----------------------------------------------------------------------------------
 
@@ -131,7 +146,7 @@ class HybridIndexer:
             source.apply_stamp(self.stamp)
         self._embedder, self._stop = embedder, threading.Event()
         stop = self._stop
-        worker = IndexWorker(self.sources, embedder, self.is_private, self.idle, self.log, stopping=stop.is_set)
+        worker = IndexWorker(self.sources, embedder, self.is_private, self.idle, self.log, stopping=stop.is_set, hold=self._holding)
         self._thread = threading.Thread(target=self._run, args=(worker, stop), name="meaning-index", daemon=True)
         self._thread.start()
 

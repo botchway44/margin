@@ -33,8 +33,10 @@ class IndexWorker:
         log: Callable[[str], None] = lambda line: None,
         clock: Callable[[], float] = time.monotonic,
         stopping: Callable[[], bool] = lambda: False,
+        hold: Callable[[], bool] = lambda: False,
     ) -> None:
         self.sources, self.embedder, self.is_private, self.idle, self.log, self.clock, self.stopping = sources, embedder, is_private, idle, log, clock, stopping
+        self.hold = hold  # True: do nothing at all and leave every queue as it is (the private chat list is not known)
         self._failures = 0
         self._retry_at = 0.0
 
@@ -44,7 +46,7 @@ class IndexWorker:
 
     def step(self) -> bool:
         """One batch. True when it did work (the caller comes straight back), False when there is nothing to do now (or it is paused)."""
-        if self.paused:
+        if self.paused or self.hold():
             return False
         try:
             for backfill in (False, True):
