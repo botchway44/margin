@@ -44,7 +44,6 @@
             "role": "assistant"
           }
         ],
-        "n_predict": 0,
         "stream": false,
         "tools": [
           {
@@ -1384,7 +1383,12 @@
             },
             "type": "function"
           }
-        ]
+        ],
+        "reasoning_format": "auto",
+        "reasoning_control": true,
+        "backend_sampling": false,
+        "timings_per_token": true,
+        "n_predict": 0
       }
     }
   ],
