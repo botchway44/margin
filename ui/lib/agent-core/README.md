@@ -29,12 +29,13 @@ What the app sends the model, as functions that read nothing but their arguments
 | `pinned: string` (the CLI's held pins block, built once) | `RequestNotes.pinned`, as it is: the held block, like the app's `heldPinsBlock(conv)`. Not rebuilt per call. |
 | `pinsBuiltAt?: number` (when that block was built) | wrapped as `(conv) => conv === conversationId ? builtAt : undefined` for the core's `pinsBuiltAt`. With it set, and the block built after the last compaction node, the pin notes of the steps before the compaction leave the messages (the block holds them). **Left unset, the stored pin deltas stay in the messages: right only while the block has not been rebuilt since the compaction.** A caller that rebuilds the block after a compaction must pass the time, or those pins are told twice. |
 | default principles (`GET /api/defaults`) | `RequestNotes.fallback` (`RealBuilderOptions.principles`) |
-| interactive-drawing text | `RequestNotes.explain`. Not in the core on this branch (the app's `EXPLAIN_INSTRUCTIONS` contains page code the boundary test forbids); B4's branch supplies it from the core. The CLI must send the same text as the app or the system prompt differs. |
+| interactive-drawing text | `RequestNotes.explain` = `EXPLAIN_INSTRUCTIONS`, exported by the core (`src/request/explain.ts`); the text is data in `explain-instructions.json` because it holds page code the boundary test forbids in a `.ts` file. App and CLI share this one definition. |
 | connector notes | `RequestNotes.google`, `.jobConnectors`: `''` (no connectors) |
 | `windowTokens`, `settings` | `WindowLimit`: `windowTokens`, and `settings` (only `compactionAuto` and `compactionAutoAt` are read, so the whole saved object may be passed) |
 | `settings` (sampling, reasoning) | `apiOptionsFromSettings(settings, {effort, templateLevels})`; the caller chooses `effort` (the app resolves it from the model and the chat's preference) |
 | `model?` | `ChatBodyOptions.model`; `stream: true` and `timings_per_token: true` are also set there, as the app's `getApiOptions` does |
 | `tools: ToolDefinition[]` | `ChatBodyTool[]` (the harness's `ToolDefinition` fits as it is). `normalize` does not look at the tool list: half-written tool calls are dropped whatever the tools are. |
+| `today` | removed from the interface: the app's request has no date line. `get_datetime` (definition and answer text in `src/get-datetime.ts`) is the app's way to a date; the CLI answers it from `--date`. |
 | `Message` (harness) | `ApiChatMessageData`: same `role`, `content`, `tool_calls`, `tool_call_id`, `reasoning_content`; `convert.ts` converts. |
 | `ChatRequestBody` | `ChatCompletionBody`: the same JSON; typed fields instead of an index signature |
 

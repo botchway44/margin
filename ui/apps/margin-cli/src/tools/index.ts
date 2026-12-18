@@ -1,0 +1,177 @@
+// The v1 tool set and the gate every call passes through, in the order of the app's executeTool (stores/agentic/index.svelte.ts):
+// private-path block, loop guard, folder guard, memory budget, then the call itself, then the loop guard and budget are told what came back.
+import { buildGetDatetimeToolDefinition, buildNotebookToolDefinitions, buildOutputToolDefinitions, buildSearchChatsToolDefinition, BuiltInTool, datetimeToolContent, LoopGuard, MemoryBudget, NOTEBOOK_TOOLS, REPEAT_BLOCKED_MESSAGE, type NotebookToolName } from "@margin/agent-core";
+import type { Tool, ToolCall, ToolDefinition, ToolResult } from "@ggml-org/llama-harness";
+import { isRecord, tryParseJson, type JsonObject } from "../json.js";
+import type { MemoryNotes, StoreClient } from "../store-client.js";
+import { listServerTools, runServerTool, type ToolOutput } from "./files.js";
+import { runNotebookTool } from "./notebook.js";
+import { real, realWalk } from "../guard.js";
+import { blockedLivePaths, blockedPrivatePaths, isInside } from "./private-paths.js";
+import { runOutputTool } from "./output.js";
+import { refusalText, V1_SERVER_TOOLS, WRITE_SERVER_TOOLS } from "./refusal.js";
+import { runSearchChats } from "./search-chats.js";
+
+export interface ToolEnv {
+  store: StoreClient;
+  modelUrl: string;
+  conversationId: string;
+  /** the folder the chat was opened on (`--folder`), or null */
+  folder: string | null;
+  /** more folders reachable with no prompt (the current folder): reads, and writes with the write group */
+  extraRoots: readonly string[];
+  notes: MemoryNotes;
+  home: string | null;
+  /** the date `get_datetime` answers with: `--date`, else the clock (the app answers with its own clock) */
+  clock: () => Date;
+  /** the owner's live Margin folders (guard.ts liveFolders): no file tool reaches them */
+  live: readonly string[];
+  /** `--tools files-write`: write_file and edit_file run (inside the chat's work folder only) */
+  write: boolean;
+  fetchImpl?: typeof fetch;
+}
+
+function isNotebookTool(name: string): name is NotebookToolName {
+  return NOTEBOOK_TOOLS.some((t) => t === name);
+}
+
+function sortedByName(defs: ToolDefinition[]): ToolDefinition[] {
+  return [...defs].sort((a, b) => (a.function.name < b.function.name ? -1 : a.function.name > b.function.name ? 1 : 0));
+}
+
+export interface ToolOptions {
+  /** `--tools files-write` */
+  write: boolean;
+  /** off with `--no-search-chats`: the app switches it off for a chat made from the page (migration.service.ts), so the owner's choice is a flag */
+  searchChats: boolean;
+}
+
+/** The definitions the model is offered: the server's file tools, then the app's own, each group by name (stores/tools.svelte.ts getEnabledToolsForLLM). */
+export async function v1Definitions(modelUrl: string, options: ToolOptions, fetchImpl?: typeof fetch): Promise<ToolDefinition[]> {
+  const wanted = options.write ? [...V1_SERVER_TOOLS, ...WRITE_SERVER_TOOLS] : V1_SERVER_TOOLS;
+  const server = (await listServerTools(modelUrl, fetchImpl)).filter((t) => wanted.includes(t.name));
+  const missing = wanted.filter((name) => !server.some((t) => t.name === name));
+
+  if (missing.length) throw new Error(`llama-server does not serve ${missing.join(", ")}: start it with --tools ${wanted.join(",")}`);
+
+  const serverDefs = server.flatMap((t) => (isToolDefinition(t.definition) ? [t.definition] : []));
+  // get_datetime (the date: --date, or the clock) is the one piece that stands in for a date line in the prompt: the app has none (docs/plans/agent-core-cli.md)
+  const own = [...buildNotebookToolDefinitions(), ...buildOutputToolDefinitions(), ...(options.searchChats ? [buildSearchChatsToolDefinition()] : []), buildGetDatetimeToolDefinition()];
+
+  return [...sortedByName(serverDefs), ...sortedByName(own)];
+}
+
+/** The server's own definition, passed on as it came (its key order and every field are part of the request): only a shape check. */
+function isToolDefinition(definition: JsonObject): definition is JsonObject & ToolDefinition {
+  const fn = definition.function;
+
+  return definition.type === "function" && isRecord(fn) && typeof fn.name === "string";
+}
+
+function parseArguments(json: string): JsonObject | null {
+  if (!json.trim()) return {};
+
+  const parsed = tryParseJson(json);
+
+  return parsed !== null && isRecord(parsed) ? parsed : null;
+}
+
+function blocked(content: string): ToolResult {
+  return { content, durationMs: 0, isError: true };
+}
+
+/** One run's tools. The guards are per run, as the app makes fresh ones in runAgenticFlow. */
+export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Tool[] {
+  const loopGuard = new LoopGuard();
+  const budget = new MemoryBudget();
+
+  const dispatch = async (name: string, args: JsonObject, call: ToolCall, signal?: AbortSignal): Promise<ToolOutput> => {
+    if (isNotebookTool(name)) return runNotebookTool(env.store, name, args, env.conversationId, signal);
+
+    if (name === "output_read") return runOutputTool(env.store, args, signal);
+
+    if (name === BuiltInTool.BROWSER_SEARCH_CHATS) return runSearchChats(env.store, args, env.conversationId, signal);
+
+    if (name === BuiltInTool.BROWSER_GET_DATETIME) return { content: datetimeToolContent(env.clock(), Intl.DateTimeFormat().resolvedOptions().timeZone), isError: false };
+
+    return runServerTool(env.modelUrl, name, args, { conversationId: env.conversationId, cwd: env.folder, fetchImpl: env.fetchImpl, signal });
+  };
+
+  const execute = async (call: ToolCall, signal?: AbortSignal): Promise<ToolResult> => {
+    const name = call.function.name;
+    const argsJson = call.function.arguments;
+    const args = parseArguments(argsJson);
+    const isFile = V1_SERVER_TOOLS.includes(name) || (env.write && WRITE_SERVER_TOOLS.includes(name));
+    const writes = WRITE_SERVER_TOOLS.includes(name);
+
+    // the owner's own live data is never reachable, whether or not a folder is open and whatever the path is
+    if (isFile && args) {
+      const live = blockedLivePaths(name, { path: typeof args.path === "string" ? args.path : undefined }, { folder: env.folder, home: env.home, live: env.live });
+
+      if (live.length) return blocked(`Blocked: ${live.join(", ")} is the owner's live Margin data, which margin-cli never reads or writes. Do not try another way around this.`);
+    }
+
+    // the store's private files (other chats, the database) are never reachable: no folder guard is needed to say so
+    if (isFile && args) {
+      const root = env.notes.dataDir;
+      const path = typeof args.path === "string" ? args.path : undefined;
+      const scope = { aliases: env.notes.aliases, allowed: env.notes.allowed, dataDir: root ?? "", folder: env.folder, home: env.home };
+      // the typed path and where the disk leads it (a link in the current folder into the store's folder)
+      const led = realWalk(path ?? ".", env.folder ?? "/", env.home);
+      const hits = root ? [...new Set([...blockedPrivatePaths(name, { path }, scope), ...blockedPrivatePaths(name, { path: led }, scope)])] : [];
+
+      if (hits.length) {
+        return blocked(`Blocked: ${hits.join(", ")} is private to the chat app (it holds other chats). You may use this chat's own saved files and the notes your instructions name (yours, your project's, and this chat's). Do not try another way around this.`);
+      }
+    }
+
+    const verdict = loopGuard.check(name, argsJson);
+
+    if (verdict.action !== "run") return blocked(REPEAT_BLOCKED_MESSAGE(name, verdict.action === "block" ? verdict.times : 3));
+
+    if (!args) return blocked(`Error: the arguments of ${name} are not a JSON object.`);
+
+    // a write stays inside the chat's work folder: outside it the app would ask the person, and a headless run has nobody to ask
+    if (writes && isFile) {
+      const path = typeof args.path === "string" ? args.path : "";
+      // where the disk leads the path (links followed, real case), not what it looks like
+      const target = env.folder ? realWalk(path, env.folder, env.home) : null;
+
+      if (!env.folder || target === null || ![env.folder, ...env.extraRoots].some((root) => isInside(target, real(root)))) return blocked(refusalText(`${name} outside the chat's work folder`, "approvals"));
+    }
+
+    // the store looks where the call really leads (links, .., ~, case) and whether the folder is still there
+    if (isFile && env.folder) {
+      const answer = await env.store.folderGuard(env.conversationId, name, args, env.folder, call.id);
+
+      if (answer?.verdict === "blocked") {
+        return blocked(answer.reason ? `Not written: ${answer.reason}` : `Blocked: ${answer.blocked.join(", ")} is private to the chat app (it holds other chats).`);
+      }
+
+      // "ask": the app would put a card in front of the person; a headless run has nobody to ask
+      // "ask" for a path inside the current folder is no question: it is opened, like the app's opened folder
+      // judged on where the path REALLY leads: a link that only looks inside the current folder does not override the store's answer
+      const asked = typeof args.path === "string" ? realWalk(args.path, env.folder, env.home) : null;
+      const inExtra = asked !== null && env.extraRoots.some((root) => isInside(asked, real(root)));
+
+      if (answer?.verdict === "ask" && !inExtra) return blocked(refusalText(`${name} outside the chat's folder`, "approvals"));
+
+      // the store keeps the earlier version of a work file just before a write and cannot do that unasked: with no answer nothing is written (folder-guard.ts unansweredWriteReason)
+      if (answer === null && writes) return blocked("Not written: Margin's store could not be reached, so it could not keep the earlier version of the file. Nothing was written. Try again in a moment.");
+    }
+
+    const overBudget = budget.charge(name, argsJson);
+
+    if (overBudget) return blocked(overBudget);
+
+    const output = await dispatch(name, args, call, signal);
+
+    loopGuard.record(name, argsJson, output.content);
+
+    if (output.isError) budget.refund(name, argsJson);
+
+    return { content: output.content, isError: output.isError };
+  };
+
+  return definitions.map((definition) => ({ definition, execute: (call, context) => execute(call, context.signal) }));
+}
