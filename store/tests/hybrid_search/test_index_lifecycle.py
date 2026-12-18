@@ -11,6 +11,7 @@ from pathlib import Path
 
 from golden_replies import replies
 from hybrid_index_fakes import HashEmbedder, Prefs, drain, message, put_turn, world
+from repo_paths import TESTS
 
 from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
@@ -19,7 +20,7 @@ from chatstore.hybrid_stamp import IndexStamp
 from chatstore.notebook import Notebook
 from chatstore.server import make_server
 
-GOLDEN = Path(__file__).parent / "fixtures" / "golden_replies_off.json"
+GOLDEN = TESTS / "hybrid_search" / "fixtures" / "golden_replies_off.json"
 
 
 def threads() -> list[str]:

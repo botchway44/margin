@@ -7,14 +7,14 @@ two hand-worked cases of the proxy's own test_hybrid.py. Nothing is imported fro
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
+from repo_paths import TESTS
 
 from chatstore import hybrid_fuse
 from chatstore.hybrid_fuse import fuse, tie_sorted, tie_words_first
 
-CASES = json.loads((Path(__file__).parent / "fixtures" / "proxy_fuse.json").read_text())["cases"]
+CASES = json.loads((TESTS / "hybrid_search" / "fixtures" / "proxy_fuse.json").read_text())["cases"]
 TIES = {"sorted": tie_sorted, "words_first": tie_words_first}
 
 
