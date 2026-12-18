@@ -9,10 +9,10 @@
  * Uses ChatService for the API layer and conversationsStore for persistence.
  */
 
+import { apiOptionsFromSettings } from '@margin/agent-core';
 import {
 	COMPACTION,
 	CWD_CLEARED_TEXT,
-	REASONING_EFFORT_TOKENS,
 	SYSTEM_MESSAGE_PLACEHOLDER,
 	TITLE_GENERATION
 } from '#lib/constants/index.ts';
@@ -20,7 +20,6 @@ import {
 	ErrorDialogType,
 	MessageRole,
 	MessageType,
-	ReasoningEffort,
 	StreamConnectionState
 } from '#lib/enums/index.ts';
 import { ChatService } from '#lib/services/chat.service.ts';
@@ -543,8 +542,6 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 	getApiOptions(): Record<string, unknown> {
 		const currentConfig = settingsStore.config;
-		const hasValue = (value: unknown): boolean =>
-			value !== undefined && value !== null && value !== '';
 		const apiOptions: Record<string, unknown> = { stream: true, timings_per_token: true };
 
 		if (serverStore.isRouterMode) {
@@ -555,84 +552,19 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 		if (currentConfig.systemMessage) apiOptions.systemMessage = currentConfig.systemMessage;
 
-		if (currentConfig.disableReasoningParsing) apiOptions.disableReasoningParsing = true;
-
-		if (currentConfig.excludeReasoningFromContext) apiOptions.excludeReasoningFromContext = true;
-
-		// an explicit reasoning choice overrides the server default, DEFAULT sends nothing:
-		// a level the chat template honors goes as is, the others as a token budget
+		// the sampling and thinking fields come from the saved settings in the agent core (the CLI reads them the same way)
 		const modelId = modelsStore.selectedModelName ?? '';
-		const effort = modelsStore.props.resolveReasoningEffort(
-			modelId,
-			conversationsStore.preferences.getReasoningEffort()
+
+		Object.assign(
+			apiOptions,
+			apiOptionsFromSettings(currentConfig, {
+				effort: modelsStore.props.resolveReasoningEffort(
+					modelId,
+					conversationsStore.preferences.getReasoningEffort()
+				),
+				templateLevels: modelsStore.props.getReasoningEfforts(modelId)
+			})
 		);
-		const budgetTokens = REASONING_EFFORT_TOKENS[effort];
-
-		if (effort !== ReasoningEffort.DEFAULT) {
-			apiOptions.enableThinking = effort !== ReasoningEffort.OFF;
-		}
-
-		if (modelsStore.props.getReasoningEfforts(modelId).includes(effort)) {
-			apiOptions.reasoningEffort = effort;
-		} else if (budgetTokens >= 0) {
-			apiOptions.thinkingBudgetTokens = budgetTokens;
-		}
-
-		if (hasValue(currentConfig.temperature))
-			apiOptions.temperature = Number(currentConfig.temperature);
-
-		if (hasValue(currentConfig.max_tokens))
-			apiOptions.max_tokens = Number(currentConfig.max_tokens);
-
-		if (hasValue(currentConfig.dynatemp_range))
-			apiOptions.dynatemp_range = Number(currentConfig.dynatemp_range);
-
-		if (hasValue(currentConfig.dynatemp_exponent))
-			apiOptions.dynatemp_exponent = Number(currentConfig.dynatemp_exponent);
-
-		if (hasValue(currentConfig.top_k)) apiOptions.top_k = Number(currentConfig.top_k);
-
-		if (hasValue(currentConfig.top_p)) apiOptions.top_p = Number(currentConfig.top_p);
-
-		if (hasValue(currentConfig.min_p)) apiOptions.min_p = Number(currentConfig.min_p);
-
-		if (hasValue(currentConfig.xtc_probability))
-			apiOptions.xtc_probability = Number(currentConfig.xtc_probability);
-
-		if (hasValue(currentConfig.xtc_threshold))
-			apiOptions.xtc_threshold = Number(currentConfig.xtc_threshold);
-
-		if (hasValue(currentConfig.typ_p)) apiOptions.typ_p = Number(currentConfig.typ_p);
-
-		if (hasValue(currentConfig.repeat_last_n))
-			apiOptions.repeat_last_n = Number(currentConfig.repeat_last_n);
-
-		if (hasValue(currentConfig.repeat_penalty))
-			apiOptions.repeat_penalty = Number(currentConfig.repeat_penalty);
-
-		if (hasValue(currentConfig.presence_penalty))
-			apiOptions.presence_penalty = Number(currentConfig.presence_penalty);
-
-		if (hasValue(currentConfig.frequency_penalty))
-			apiOptions.frequency_penalty = Number(currentConfig.frequency_penalty);
-
-		if (hasValue(currentConfig.dry_multiplier))
-			apiOptions.dry_multiplier = Number(currentConfig.dry_multiplier);
-
-		if (hasValue(currentConfig.dry_base)) apiOptions.dry_base = Number(currentConfig.dry_base);
-
-		if (hasValue(currentConfig.dry_allowed_length))
-			apiOptions.dry_allowed_length = Number(currentConfig.dry_allowed_length);
-
-		if (hasValue(currentConfig.dry_penalty_last_n))
-			apiOptions.dry_penalty_last_n = Number(currentConfig.dry_penalty_last_n);
-
-		if (currentConfig.samplers) apiOptions.samplers = currentConfig.samplers;
-
-		if (hasValue(currentConfig.backend_sampling))
-			apiOptions.backend_sampling = currentConfig.backend_sampling;
-
-		if (currentConfig.customJson) apiOptions.custom = currentConfig.customJson;
 
 		return apiOptions;
 	}

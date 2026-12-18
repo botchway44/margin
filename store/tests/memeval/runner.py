@@ -20,10 +20,10 @@ from . import tools
 from .arms import ARMS, Arm
 from .compaction import SYSTEM, build_context, raw_context, tokens_of, wire
 from .model import ModelError, Reply, complete
-from .scoring import Trace
+from .scoring import Trace, holds_answer
 from .world import Item, World
 
-# the compaction prompt the UI sends (compaction.constants.ts DEFAULT_PROMPT; a test compares them)
+# the compaction prompt the UI sends (ui/lib/agent-core/src/constants/compaction.ts DEFAULT_PROMPT; a test compares them)
 SUMMARY_PROMPT = (
     'Summarize this conversation so it can continue in a fresh context. Write plain prose addressed to the assistant that will resume. Rules: state only what the messages actually say. Never write that the user understood, ran, finished or agreed to something unless they said so in their own words; if it is not clear, write "not confirmed". Do not decide the next step yourself: the next step is only what the assistant last proposed, and it has NOT been accepted unless the user said so. Include: (1) the goal, and how the user wants things explained, in their own words where possible; (2) the order of the stages, lessons or steps that were planned, saying which one the user is on NOW and which are not started; (3) what has been covered, keeping names, terms and key numbers specific; (4) where it stopped: quote the user\'s last message and the assistant\'s last question or instruction; (5) anything the user said they did not understand. If the conversation starts with an earlier summary, keep every concrete fact, name, number, rule and decision from it and add the new material: never shrink it into general statements. If notes at the top of the conversation (rules, progress) disagree with the chat, say so instead of choosing. Aim for 300 to 600 words. Return ONLY the summary, nothing else.'
 )
@@ -122,6 +122,7 @@ def ask(url: str, context: list[dict], toolbox: tools.ToolBox, item: Item, seed:
     messages = [*context, {"role": "user", "content": item.question}]
     toolbox.begin_question()
     names: list[str] = []
+    searches = hits = 0
     prompt = completion = rounds = first = 0
     answer = ""
     for turn in range(MAX_ROUNDS + 1):
@@ -138,8 +139,12 @@ def ask(url: str, context: list[dict], toolbox: tools.ToolBox, item: Item, seed:
         messages.append({"role": "assistant", "content": reply.text, "tool_calls": [{"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments}} for c in reply.tool_calls]})
         for call in reply.tool_calls:
             names.append(call.name)
-            messages.append({"role": "tool", "tool_call_id": call.id, "content": toolbox.run(call.name, call.arguments)})
-    return Trace(item, answer, tuple(names), rounds, prompt, completion, first)
+            result = toolbox.run(call.name, call.arguments)
+            if call.name == "notebook_search":
+                searches += 1
+                hits += holds_answer(item, result)
+            messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
+    return Trace(item, answer, tuple(names), rounds, prompt, completion, first, searches, hits)
 
 
 def run_arm(url: str, world: World, arm: Arm, n: int, summaries: list[str], seed: int | None = None, thinking: bool = False,

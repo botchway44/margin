@@ -1,11 +1,4 @@
 /**
- * OpenAI-compatible tool call type.
- */
-export enum ToolCallType {
-	FUNCTION = 'function'
-}
-
-/**
  * Types of sections in agentic content display.
  */
 export enum AgenticSectionType {
@@ -75,3 +68,5 @@ export enum InferenceEventType {
 	TIMINGS = 'timings',
 	TOOL_CALLS = 'tool_calls'
 }
+
+export { ToolCallType } from '@margin/agent-core';

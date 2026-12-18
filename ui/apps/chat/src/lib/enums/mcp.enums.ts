@@ -51,20 +51,11 @@ export enum MCPContentType {
 }
 
 /**
- * JSON Schema types used in MCP tool definitions
- */
-export enum JsonSchemaType {
-	ARRAY = 'array',
-	BOOLEAN = 'boolean',
-	NUMBER = 'number',
-	OBJECT = 'object',
-	STRING = 'string'
-}
-
-/**
  * Reference types for MCP completions
  */
 export enum MCPRefType {
 	PROMPT = 'ref/prompt',
 	RESOURCE = 'ref/resource'
 }
+
+export { JsonSchemaType } from '@margin/agent-core';

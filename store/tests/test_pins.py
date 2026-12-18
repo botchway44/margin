@@ -701,7 +701,7 @@ def test_a_pins_file_that_is_a_link_answers_409_not_a_crash(tmp_path: Path):
 def test_the_numbers_are_the_plans_and_the_first_three_match_the_ui_constants():
     from chatstore import limits
     assert (limits.PIN_MAX, limits.PIN_TEXT_CHARS, limits.PIN_TOTAL_CHARS, limits.PIN_AUTO_MAX, limits.PIN_AUTO_TOTAL_CHARS, limits.PIN_AUTO_PER_REPLY) == (30, 500, 6000, 15, 3000, 2)
-    ui = (Path(__file__).parents[2] / "ui/apps/chat/src/lib/constants/memory-limits.constants.ts").read_text(encoding="utf-8")
+    ui = (Path(__file__).parents[2] / "ui/lib/agent-core/src/constants/memory-limits.ts").read_text(encoding="utf-8")
     assert "PINNED_MAX_FACTS: 30" in ui and "PINNED_MAX_FACT_CHARS: 500" in ui and "PINNED_MAX_TOTAL_CHARS: 6000" in ui  # until the UI reads the numbers from the store
 
 

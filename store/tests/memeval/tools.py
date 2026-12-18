@@ -1,6 +1,6 @@
 """The tools the model has after a compaction, served in process (no store, no UI): the notebook tools, the file tools on the
-saved episodes, and `search_chats`. Names and arguments follow the real tools (`ui/.../utils/notebook-tool.ts`,
-`constants/search-chats.ts`); the results are formatted the way the UI formats them."""
+saved episodes, and `search_chats`. Names and arguments follow the real tools (`ui/lib/agent-core/src/notebook-tool.ts`,
+`ui/lib/agent-core/src/constants/search-chats.ts`); the results are formatted the way the UI formats them."""
 
 from __future__ import annotations
 

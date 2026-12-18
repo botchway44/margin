@@ -14,9 +14,19 @@
 import { appStorage } from './app-storage';
 import { STORE_URL } from './remote-db';
 import { describeError, storeFailure, storeFetch } from './store-error';
+import {
+	foldPinNotes as foldPinNotesAt,
+	HELD_PREFIX,
+	HeldPins,
+	heldEvictions,
+	parseHeld,
+	type HeldEntry,
+	type NoteMessage,
+	type PinNote
+} from '@margin/agent-core';
 import { MEMORY_LIMITS } from '#lib/constants/memory-limits.constants.ts';
 import { type AutoOutcome, parseObserve, type TurnMessage } from '#lib/utils/pin-auto.ts';
-import { type BlockPin, diffPins, pinDeltaNote, pinsBlock } from '#lib/utils/pins-block.ts';
+import type { BlockPin } from '#lib/utils/pins-block.ts';
 import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
 import { toast } from 'svelte-sonner';
 
@@ -246,42 +256,18 @@ export async function setAutoOn(conv: string, on: boolean): Promise<boolean> {
 }
 
 // ---- the held block and the delta
+//
+// The decisions (what is held, when it is evicted, what the model has been told, what changed) are the agent core's `HeldPins`, shared with margin-cli.
+// This file gives it the app's two ports: the pins come from the store (readPins), the blocks are kept in the settings file (appStorage).
 
-interface Held {
-	block: string;
-	/** The list the block stands for. It changes only when the block is rebuilt. */
-	snapshot: BlockPin[];
-	/** When the block was built (ms): a compaction node older than this has been folded into it. */
-	at: number;
-}
+export { HELD_BLOCKS_MAX_CHARS, heldStoreSize } from '@margin/agent-core';
+export type { PinNote } from '@margin/agent-core';
 
-/** What a user message that carries a pin note says about the list: the pins as they were when it was sent (JSON of the slim list). */
-export interface PinNote {
-	pinDelta: string;
-	pinSeen: string;
-}
+/** The parts of a stored message these functions read (the core's: the CLI folds the same way). */
+export type { NoteMessage };
 
-/** The parts of a stored message these functions read. */
-export interface NoteMessage {
-	pinDelta?: string;
-	pinSeen?: string;
-	type?: string;
-	content?: string | readonly object[];
-	timestamp?: number;
-	convId?: string;
-}
-
-const held = new Map<string, Held>();
-const loads = new Map<string, Promise<void>>();
 const warned = new Set<string>();
 const keyOf = (conv: string) => `${HELD_PREFIX}${conv}`;
-const slim = (p: BlockPin): BlockPin => ({
-	from: p.from,
-	id: p.id,
-	kind: p.kind,
-	text: p.text,
-	tool: p.tool
-});
 
 /** Says once per failure streak that the pins could not be read, so a prompt without them is never a silent surprise. */
 function warnOnce(conv: string, error: unknown): void {
@@ -295,97 +281,25 @@ function warnOnce(conv: string, error: unknown): void {
 	);
 }
 
-const HELD_PREFIX = 'margin.pins.held.v1.';
-
-/**
- * What one prefs entry takes in the settings file, counted the way the store counts it (store/src/chatstore/prefs.py `_write`: the length of
- * json.dumps(data, indent=1, sort_keys=True), with ensure_ascii): the entry's line is ` "key": "value",` plus a newline, the value is JSON-escaped
- * (inner quotes become \", and every non-ASCII UTF-16 unit becomes \uXXXX, 6 characters, so an emoji is 12). The browser's `text.length` is NOT this:
- * a CJK block is about 6 times longer in the file.
- */
-export function heldStoreSize(key: string, value: string): number {
-	const escaped = JSON.stringify(key) + JSON.stringify(value);
-
-	let size = 5; // the indent, ": ", the comma and the newline
-
-	for (let i = 0; i < escaped.length; i++) size += escaped.charCodeAt(i) > 127 ? 6 : 1;
-
-	return size;
+function keptBlocks(): HeldEntry[] {
+	return appStorage.keys(HELD_PREFIX).map((key) => ({ key, text: appStorage.getItem(key) ?? '' }));
 }
 
-/**
- * The most the held blocks of all chats may take in the settings file, measured with heldStoreSize (so in the store's own characters). A full block
- * is about 13-16 KB; the file as a whole is capped at 4 MB (prefs.py MAX_TOTAL) and a save over it is refused for EVERY setting, so pins must never be
- * able to fill it. 1 MiB is a quarter of that even if every block is the worst case, which leaves at least 3 MiB for all other settings. Over the cap the
- * OLDEST blocks (by `at`, when each was built) are deleted first; the block just written is never the one removed (a block moved from the browser has an
- * old `at`). A chat whose block was removed rebuilds it from the store next time (one prompt-cache miss, the same pins).
- */
-export const HELD_BLOCKS_MAX_CHARS = 1024 * 1024;
-
+/** Removes the oldest kept blocks while all of them are over the cap; `keep` stays. */
 function evictOldHeld(keep: string): void {
-	const blocks = appStorage
-		.keys(HELD_PREFIX)
-		.map((key) => {
-			const text = appStorage.getItem(key) ?? '';
-
-			return { at: parseHeld(text)?.at ?? 0, key, size: heldStoreSize(key, text) };
-		})
-		.sort((a, b) => a.at - b.at);
-
-	let total = blocks.reduce((n, b) => n + b.size, 0);
-
-	for (const b of blocks) {
-		if (total <= HELD_BLOCKS_MAX_CHARS) break;
-
-		if (b.key === keep) continue;
-
-		appStorage.removeItem(b.key);
-		total -= b.size;
-	}
-}
-
-/** Keeps the block for the chat. If the settings file cannot be written the block is rebuilt on the next load, which costs one cache miss. */
-function remember(conv: string, h: Held): void {
-	appStorage.setItem(keyOf(conv), JSON.stringify(h));
-	evictOldHeld(keyOf(conv));
-}
-
-function parseSlim(list: unknown): BlockPin[] | null {
-	if (!Array.isArray(list)) return null;
-
-	return list
-		.map(parsePin)
-		.filter((p): p is StorePin => p !== null)
-		.map(slim);
-}
-
-function parseHeld(text: string | null): Held | null {
-	try {
-		const raw: unknown = text ? JSON.parse(text) : null;
-
-		if (typeof raw !== 'object' || raw === null) return null;
-
-		const { at, block, snapshot } = raw as Record<string, unknown>;
-		const list = parseSlim(snapshot);
-
-		if (typeof block !== 'string' || !list) return null;
-
-		return { at: typeof at === 'number' ? at : 0, block, snapshot: list };
-	} catch {
-		return null;
-	}
+	for (const key of heldEvictions(keptBlocks(), keep)) appStorage.removeItem(key);
 }
 
 /**
  * The block kept for the chat: the settings file's, else (once) the one an older version kept in the browser, which is copied to the file and then
  * deleted from the browser once the file has confirmed the write. A browser copy that cannot be read is deleted too. Nothing else here touches the browser's storage.
  */
-function recall(conv: string): Held | null {
-	const key = keyOf(conv);
-	const kept = parseHeld(appStorage.getItem(key));
+function recall(key: string): string | null {
+	const text = appStorage.getItem(key);
+	const kept = parseHeld(text);
 	const old = appStorage.browserCopy(key);
 
-	if (old === null) return kept;
+	if (old === null) return text;
 
 	const moved = kept ?? parseHeld(old);
 
@@ -399,37 +313,41 @@ function recall(conv: string): Held | null {
 		evictOldHeld(key);
 	}
 
-	return moved;
+	return kept ? text : moved ? old : null;
 }
 
-async function build(conv: string): Promise<void> {
-	const { pins } = await readPins(conv);
-	const h: Held = { at: Date.now(), block: pinsBlock(pins), snapshot: pins.map(slim) };
+const book = new HeldPins(
+	{
+		async pins(conv) {
+			const { pins } = await readPins(conv);
 
-	held.set(conv, h);
-	warned.delete(conv);
-	remember(conv, h);
-}
+			warned.delete(conv);
+
+			return pins;
+		}
+	},
+	{
+		async entries() {
+			return keptBlocks();
+		},
+		async read(key) {
+			return recall(key);
+		},
+		async remove(key) {
+			appStorage.removeItem(key);
+		},
+		async write(key, text) {
+			appStorage.setItem(key, text);
+		}
+	}
+);
 
 /**
  * Resolves once this chat's block is held: the one kept for the chat if there is one (the same bytes as before), else built from the store.
  * A failed read holds nothing, says so once, and is retried next time.
  */
 export function ensureHeldPins(conv: string): Promise<void> {
-	if (held.has(conv)) return Promise.resolve();
-
-	let load = loads.get(conv);
-
-	if (!load) {
-		const kept = recall(conv);
-
-		load = (kept ? Promise.resolve().then(() => void held.set(conv, kept)) : build(conv))
-			.catch((error: unknown) => warnOnce(conv, error))
-			.finally(() => loads.delete(conv));
-		loads.set(conv, load);
-	}
-
-	return load;
+	return book.ensure(conv).catch((error) => warnOnce(conv, error));
 }
 
 /**
@@ -438,7 +356,7 @@ export function ensureHeldPins(conv: string): Promise<void> {
  */
 export async function rebuildHeldPins(conv: string): Promise<boolean> {
 	try {
-		await build(conv);
+		await book.rebuild(conv);
 
 		return true;
 	} catch (error) {
@@ -450,7 +368,7 @@ export async function rebuildHeldPins(conv: string): Promise<boolean> {
 
 /** A deleted chat's held block is not needed any more. */
 export function forgetHeldPins(conv: string): void {
-	held.delete(conv);
+	book.forget(conv);
 	latest.delete(conv);
 	warned.delete(conv);
 
@@ -460,15 +378,7 @@ export function forgetHeldPins(conv: string): void {
 
 /** The block for the chat's system message ('' when there are no pins, or they are not loaded yet). The same text on every call until the next rebuild. */
 export function heldPinsBlock(conv: string | undefined | null): string {
-	return (conv ? held.get(conv)?.block : undefined) ?? '';
-}
-
-const isBoundary = (m: NoteMessage) =>
-	m.type === 'compaction' && typeof m.content === 'string' && m.content.trim().length > 0;
-
-/** True when the held block was built after this compaction node: the node's pin notes are in it. */
-function folded(conv: string, node: NoteMessage): boolean {
-	return (held.get(conv)?.at ?? 0) >= (node.timestamp ?? Infinity);
+	return conv ? book.block(conv) : '';
 }
 
 /**
@@ -476,38 +386,7 @@ function folded(conv: string, node: NoteMessage): boolean {
  * are told once, not twice). Until then (the rebuild is still running, or it failed) the notes stay: the old block plus the notes is the whole truth.
  */
 export function foldPinNotes<T extends NoteMessage>(messages: readonly T[]): T[] {
-	const node = messages.findLast(isBoundary);
-
-	if (!node?.convId || !folded(node.convId, node)) return [...messages];
-
-	// the request lists a compaction's kept steps AFTER its node, so "before the compaction" is told by time, not by place
-	return messages.map((m) =>
-		m.pinDelta && (m.timestamp ?? Infinity) < (node.timestamp ?? 0)
-			? { ...m, pinDelta: undefined, pinSeen: undefined }
-			: m
-	);
-}
-
-/** The list the model has been told about at the end of `path`: the last pin note's list after the last folded compaction, else the block's list. */
-function baselineFor(conv: string, h: Held, path: readonly NoteMessage[]): BlockPin[] {
-	const at = path.findLastIndex(isBoundary);
-	const usable = at >= 0 && folded(conv, path[at]) ? path.slice(at + 1) : path;
-
-	for (let i = usable.length - 1; i >= 0; i--) {
-		const seen = usable[i].pinSeen;
-
-		if (!usable[i].pinDelta || !seen) continue;
-
-		try {
-			const list = parseSlim(JSON.parse(seen));
-
-			if (list) return list;
-		} catch {
-			/* an unreadable record: look further back */
-		}
-	}
-
-	return h.snapshot;
+	return foldPinNotesAt(messages, (conv) => book.builtAt(conv));
 }
 
 /**
@@ -521,26 +400,15 @@ export async function takePinDelta(
 ): Promise<PinNote | null> {
 	await ensureHeldPins(conv);
 
-	const h = held.get(conv);
-
-	if (!h) return null;
-
-	let now: StorePin[];
+	if (book.builtAt(conv) === undefined) return null;
 
 	try {
-		now = (await readPins(conv)).pins;
-		warned.delete(conv);
+		return await book.takeDelta(conv, path);
 	} catch (error) {
 		warnOnce(conv, error);
 
 		return null;
 	}
-
-	const before = baselineFor(conv, h, path);
-	const { added, removed } = diffPins(before, now);
-	const note = pinDeltaNote(added, removed, now.length);
-
-	return note ? { pinDelta: note, pinSeen: JSON.stringify(now.map(slim)) } : null;
 }
 
 /** Where a pin's words can be kept past this chat: the project's notes, or the notes for every chat. */

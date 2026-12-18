@@ -15,7 +15,20 @@
  *        └── message 5 (assistant)
  */
 
-import { MessageRole } from '#lib/enums/index.ts';
+import { filterByLeafNodeId as filterNodesByLeafId } from '@margin/agent-core';
+
+/**
+ * Filters messages to get the conversation path from root to a specific leaf node (the walk itself lives in the
+ * agent core, ui/lib/agent-core/src/branch-path.ts). If the leafNodeId doesn't exist, returns the path with the
+ * latest timestamp.
+ */
+export function filterByLeafNodeId(
+	messages: readonly DatabaseMessage[],
+	leafNodeId: string,
+	includeRoot: boolean = false
+): readonly DatabaseMessage[] {
+	return filterNodesByLeafId<DatabaseMessage>(messages, leafNodeId, includeRoot);
+}
 
 /**
  * Finds a message by its ID in the given messages array.
@@ -27,76 +40,6 @@ export function findMessageById(
 	if (!id) return undefined;
 
 	return messages.find((m) => m.id === id);
-}
-
-/**
- * Filters messages to get the conversation path from root to a specific leaf node.
- * If the leafNodeId doesn't exist, returns the path with the latest timestamp.
- *
- * @param messages - All messages in the conversation
- * @param leafNodeId - The target leaf node ID to trace back from
- * @param includeRoot - Whether to include root messages in the result
- * @returns Array of messages from root to leaf, sorted by timestamp
- */
-export function filterByLeafNodeId(
-	messages: readonly DatabaseMessage[],
-	leafNodeId: string,
-	includeRoot: boolean = false
-): readonly DatabaseMessage[] {
-	const result: DatabaseMessage[] = [];
-	const nodeMap = new Map<string, DatabaseMessage>();
-
-	// Build node map for quick lookups
-	for (const msg of messages) {
-		nodeMap.set(msg.id, msg);
-	}
-
-	// Find the starting node (leaf node or latest if not found)
-	let startNode: DatabaseMessage | undefined = nodeMap.get(leafNodeId);
-
-	if (!startNode) {
-		// If leaf node not found, use the message with latest timestamp
-		let latestTime = -1;
-
-		for (const msg of messages) {
-			if (msg.timestamp > latestTime) {
-				startNode = msg;
-				latestTime = msg.timestamp;
-			}
-		}
-	}
-
-	// Traverse from leaf to root, collecting messages
-	let currentNode: DatabaseMessage | undefined = startNode;
-
-	while (currentNode) {
-		// Include message if it's not root, or if we want to include root
-		if (currentNode.type !== 'root' || includeRoot) {
-			result.push(currentNode);
-		}
-
-		// Stop traversal if parent is null (reached root)
-		if (currentNode.parent === null) {
-			break;
-		}
-
-		currentNode = nodeMap.get(currentNode.parent);
-	}
-
-	// root first, so messages of the same timestamp (results of parallel tool calls) keep their
-	// order through the stable sort below
-	result.reverse();
-
-	// Sort: system messages first, then by timestamp
-	result.sort((a, b) => {
-		if (a.role === MessageRole.SYSTEM && b.role !== MessageRole.SYSTEM) return -1;
-
-		if (a.role !== MessageRole.SYSTEM && b.role === MessageRole.SYSTEM) return 1;
-
-		return a.timestamp - b.timestamp;
-	});
-
-	return result;
 }
 
 /**

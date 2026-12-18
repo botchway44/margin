@@ -1,5 +1,5 @@
-"""What a compaction leaves, built the way the UI builds it (`ui/apps/chat/src/lib/utils/compaction.ts`, the constants in
-`compaction.constants.ts`; a test compares the strings with the TypeScript so they cannot drift)."""
+"""What a compaction leaves, built the way the UI builds it (`ui/lib/agent-core/src/compaction.ts`, the constants in
+`ui/lib/agent-core/src/constants/compaction.ts`; a test compares the strings with the TypeScript so they cannot drift)."""
 
 from __future__ import annotations
 

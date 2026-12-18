@@ -16,7 +16,7 @@ KIND_SHORT = {"user": "user", "tool": "tool", "superseded": "corrected", "prefer
 
 
 def trace_record(t: Trace) -> dict:
-    return {"id": t.item.id, "answer": t.answer, "tools": list(t.tool_names), "rounds": t.rounds, "prompt": t.prompt_tokens, "completion": t.completion_tokens, "prompt1": t.first_prompt_tokens}
+    return {"id": t.item.id, "answer": t.answer, "tools": list(t.tool_names), "rounds": t.rounds, "prompt": t.prompt_tokens, "completion": t.completion_tokens, "prompt1": t.first_prompt_tokens, "searches": t.search_calls, "search_hits": t.search_hits}
 
 
 def append(path: Path, record: dict) -> None:
@@ -41,7 +41,7 @@ def done_keys(rows: list[dict]) -> set[tuple[str, int, int, str, int]]:
 
 def traces_of(row: dict) -> list[Trace]:
     items = {i.id: i for i in make_world(row["seed"], row.get("window", 0), row.get("fill", 0.0), row["segments"]).items}
-    return [Trace(items[r["id"]], r["answer"], tuple(r["tools"]), r["rounds"], r["prompt"], r["completion"], r.get("prompt1", 0)) for r in row["traces"]]
+    return [Trace(items[r["id"]], r["answer"], tuple(r["tools"]), r["rounds"], r["prompt"], r["completion"], r.get("prompt1", 0), r.get("searches", 0), r.get("search_hits", 0)) for r in row["traces"]]
 
 
 def tables(rows: list[dict]) -> str:
@@ -50,7 +50,7 @@ def tables(rows: list[dict]) -> str:
         if r.get("type") == "arm":
             arms[(r["arm"], r["n"])].append(r)
     window = next((r.get("window", 0) for r in rows if r.get("type") == "arm"), 0)
-    head = ["arm", "N", "runs", "recovered (min-max over runs)", "asked", *KIND_SHORT.values(), "wrong", "unknown", "no answer", "copied filler", "hops med (max)", "tokens/question", "frame tokens"]
+    head = ["arm", "N", "runs", "recovered (min-max over runs)", "asked", *KIND_SHORT.values(), "wrong", "unknown", "no answer", "copied filler", "hops med (max)", "search calls (with the answer)", "tokens/question", "frame tokens"]
     out = ["| " + " | ".join(head + (["window used"] if window else [])) + " |", "|" + "---|" * (len(head) + (1 if window else 0))]
     for (arm, n), group in sorted(arms.items()):
         runs = [traces_of(r) for r in group]
@@ -62,7 +62,7 @@ def tables(rows: list[dict]) -> str:
         copied = median([sum(1 for t in run if scoring.copies_filler(t.answer)) for run in runs])
         used = [t.first_prompt_tokens for run in runs for t in run[:1] if t.first_prompt_tokens]
         cells = [arm, str(n), f"{s['runs']:g}", f"{s['recovered']:g} ({min(recovered)}-{max(recovered)})", str(asked), *per, f"{s['wrong']:g}", f"{s['unknown']:g}", f"{empty:g}", f"{copied:g}",
-                 f"{s['hops.median']:g} ({s['hops.max']:g})", f"{s['tokens.median']:.0f}", f"{median([r['frame_tokens'] for r in group]):.0f}"]
+                 f"{s['hops.median']:g} ({s['hops.max']:g})", f"{s['search.calls'] / len(runs):g} ({s['search.hits'] / len(runs):g})", f"{s['tokens.median']:.0f}", f"{median([r['frame_tokens'] for r in group]):.0f}"]
         out.append("| " + " | ".join(cells + ([f"{median(used) / window:.0%}" if used else "-"] if window else [])) + " |")
     rereads: dict[int, list[dict]] = defaultdict(list)
     for r in rows:

@@ -155,7 +155,7 @@ export function jobState(job: Pick<JobRow, 'approved' | 'enabled' | 'running' | 
 }
 
 /** How the job block in a run chat's first (system) message begins (the store writes it, jobparent.py): it is the store's note about the run, not the person's own system message. */
-export const RUN_JOB_BLOCK_START = 'This chat is one run of a scheduled job.';
+export { RUN_JOB_BLOCK_START } from '@margin/agent-core';
 
 /** Where a job came from, in words for the model and the person: "made in this chat", "made in the chat X", "made in a chat that was deleted", or nothing. */
 export function madeIn(job: Pick<JobRow, 'parent' | 'parentTitle'>, chatId?: string | null): string {

@@ -32,7 +32,7 @@ Code: `shouldAutoCompact`, `compactConversation`, `summarizeIntoNode` in `UI/sto
 
 Read it top to bottom as the request: system message, summary, ledger lines, the manifest of stored notes, kept steps, new messages. The dashed line is where the server's cache stops helping. The right column is each block's size limit.
 
-Code: `sliceAtLastCompaction`, `manifestSection`, `ledgerSection` in `UI/utils/compaction.ts`, `COMPACTION` in `UI/constants/compaction.constants.ts`, `tail_text` in `STORE/ledger.py`, `withLearningNotes` in `UI/services/chat.service.ts`.
+Code: `sliceAtLastCompaction`, `manifestSection`, `ledgerSection` in `UI/utils/compaction.ts`, `COMPACTION` in `ui/lib/agent-core/src/constants/compaction.ts`, `tail_text` in `STORE/ledger.py`, `withLearningNotes` in `UI/services/chat.service.ts`.
 
 ### D. Where everything is kept
 
@@ -172,7 +172,7 @@ Source: `diagrams/memory-v2.fig` (see [Diagram sources](diagrams/README.md)).
 
 | You want to change | Start in |
 |---|---|
-| when a chat compacts | `UI/utils/compaction.ts`, `UI/constants/compaction.constants.ts`, `shouldAutoCompact` |
+| when a chat compacts | `UI/utils/compaction.ts`, `ui/lib/agent-core/src/constants/compaction.ts`, `shouldAutoCompact` |
 | what the summary says | `COMPACTION.DEFAULT_PROMPT`, `STORE/summarize.py` |
 | what the model sees after a compaction | `sliceAtLastCompaction` in `UI/utils/compaction.ts` |
 | what is saved for look-back | `STORE/episodes.py`, `STORE/notebook.py` |

@@ -69,16 +69,10 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
 	// absolute URLs with an allowed protocol pass through untouched; relative paths go to the server
 	const url = API_ABSOLUTE_URL_PROTOCOLS.some((p) => path.startsWith(p)) ? path : serverUrl(path);
 
-	let response;
-
-	try {
-		response = await fetch(url, {
-			...fetchOptions,
-			headers
-		});
-	} catch (e) {
-		throw new Error(beautifyNetworkError(e), { cause: e });
-	}
+	const response = await fetchBeautified(url, {
+		...fetchOptions,
+		headers
+	});
 
 	if (!response.ok) {
 		const errorMessage = await parseErrorMessage(response);
@@ -87,6 +81,15 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
 	}
 
 	return response.json() as Promise<T>;
+}
+
+/** `fetch`, with a lost connection said in plain words (the same words apiFetch throws). For callers that read the response themselves. */
+export async function fetchBeautified(url: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+	try {
+		return await fetch(url, init);
+	} catch (e) {
+		throw new Error(beautifyNetworkError(e), { cause: e });
+	}
 }
 
 /**
@@ -180,7 +183,7 @@ export async function apiDelete<T>(
  * Parse error message from a failed response.
  * Tries to extract error message from JSON body, falls back to status text.
  */
-async function parseErrorMessage(response: Response): Promise<string> {
+export async function parseErrorMessage(response: Response): Promise<string> {
 	try {
 		const errorData = await response.json();
 

@@ -1,4 +1,7 @@
 import type { MimeTypeUnion } from './common';
+import type { OpenAIToolDefinition } from '@margin/agent-core';
+
+export type { OpenAIToolDefinition } from '@margin/agent-core';
 import type {
 	CallToolResult,
 	Client,
@@ -250,15 +253,6 @@ export interface MCPHostManagerConfig {
 	servers: MCPClientConfig['servers'];
 	clientInfo?: Implementation;
 	capabilities?: ClientCapabilities;
-}
-
-export interface OpenAIToolDefinition {
-	type: 'function';
-	function: {
-		name: string;
-		description?: string;
-		parameters: Record<string, unknown>;
-	};
 }
 
 export interface ServerStatus {

@@ -1,0 +1,148 @@
+// The JSON lines margin-cli prints, one object per event (docs/plans/agent-core-cli.md section 4).
+
+export interface RunStartEvent {
+  event: "run_start";
+  cli: "margin-cli";
+  command: string;
+  versions: { cli: string; agentCore: string; node: string };
+  /** Set by `ingest`: its assistant text comes from a file, never from the chat model, a path the app never takes. */
+  feed?: "ingest";
+  flags: Record<string, string | number | boolean | string[]>;
+  store?: { url: string; build?: string };
+  model?: { url: string };
+  /** `ask`: the tool groups on, whether search_chats is offered, and the names of the tools the model is offered */
+  tools?: { groups: string[]; searchChats: boolean; offered: string[] };
+  /** `ask`: the two folders the file tools reach with no prompt: the chat's own folder in the store, and the current folder (`flag`, `cwd`, or `none` with --no-cwd) */
+  folders?: { chat: { path: string; source: "chat-folder" }; current: { path: string | null; source: "flag" | "cwd" | "none" } };
+  /** the model's window in tokens, and where it came from (`flag`, or `props` read from the model server) */
+  window?: { tokens: number | null; source: "flag" | "props" | "none" };
+  /** what the parity test does NOT cover: the request may differ from the app's in these */
+  notCovered: string[];
+}
+
+/** What margin-cli's request is NOT held to the app's for (docs in ui/apps/margin-cli/README.md). Written into every run_start. */
+export const PARITY_NOT_COVERED: string[] = [
+  "pre-encode requests",
+  "title requests to the model",
+  "images and attachments",
+  "custom JSON beyond the customJson setting",
+  "MCP, browser, board, connector and computer-control tools",
+  "the summary written by the chat model (compactionUseSummaryModel off)",
+  "a mid-run summary saved for a reload",
+  "connector notes in the system message",
+  "tool results trimmed to fit the window are not remembered between two asks (the app keeps them on the chat, so its next request has the same bytes)",
+];
+
+export interface RequestEvent {
+  event: "request";
+  /** sha256 of the request body with its keys sorted */
+  sha256: string;
+  estimatedTokens: number;
+  messages: number;
+  tools: number;
+  /** where --dump-requests wrote it */
+  file?: string;
+}
+
+export interface ToolCallEvent {
+  event: "tool_call";
+  id: string;
+  name: string;
+  arguments: string;
+}
+
+export interface ToolResultEvent {
+  event: "tool_result";
+  id: string;
+  name: string;
+  chars: number;
+  isError: boolean;
+  refused: boolean;
+}
+
+export interface CompactionEvent {
+  event: "compaction";
+  kind: "auto" | "midrun";
+  tokensBefore: number;
+  tokensAfter: number;
+  summaryChars: number;
+  /** the number of the saved episode (an automatic compaction; a mid-run one saves none) */
+  episode?: number;
+  window: number;
+  threshold: number;
+}
+
+/** A compaction that did not happen: the summary failed or came back empty. The app rolls back and goes on; margin-cli does too, and says so. */
+export interface CompactionFailedEvent {
+  event: "compaction_failed";
+  kind: "auto" | "midrun";
+  error: string;
+}
+
+export interface PinsEvent {
+  event: "pins";
+  added: number;
+  moved: number;
+  skipped: string | null;
+  error?: string;
+}
+
+export interface AnswerEvent {
+  event: "answer";
+  text: string;
+  promptN: number;
+  predictedN: number;
+  ms: number;
+}
+
+export interface RunEndEvent {
+  event: "run_end";
+  turns: number;
+  toolCalls: number;
+  exit: string;
+  /** compactions that failed in this run (the run went on without them): not zero means the result is not what a clean run gives */
+  compactionFailed?: number;
+}
+
+export interface InfoEvent {
+  event: "info";
+  command: string;
+  data: Record<string, string | number | boolean | string[]>;
+}
+
+/** A saved setting the app honours and margin-cli does not: said, so a run is never taken for what it is not. */
+export interface SettingIgnoredEvent {
+  event: "setting_ignored";
+  setting: string;
+  value: string | number | boolean;
+  why: string;
+}
+
+export type CliEvent =
+  | SettingIgnoredEvent
+  | RunStartEvent
+  | RequestEvent
+  | ToolCallEvent
+  | ToolResultEvent
+  | CompactionEvent
+  | CompactionFailedEvent
+  | PinsEvent
+  | AnswerEvent
+  | RunEndEvent
+  | InfoEvent;
+
+export interface EventSink {
+  emit(event: CliEvent): void;
+}
+
+/** Writes each event as one line of JSON. */
+export function jsonLines(write: (line: string) => void): EventSink {
+  return { emit: (event) => write(`${JSON.stringify(event)}\n`) };
+}
+
+/** Keeps the events, for tests. */
+export function collector(): EventSink & { events: CliEvent[] } {
+  const events: CliEvent[] = [];
+
+  return { emit: (event) => void events.push(event), events };
+}
