@@ -30,8 +30,9 @@ from __future__ import annotations
 from collections.abc import Iterable
 from pathlib import Path
 
+from .fence_headless import headless_rules
 from .fence_scope import FenceScope
-from .local_access import OwnMac
+from .local_access import OFF, OwnMac
 
 
 class ProfileError(ValueError):
@@ -171,6 +172,9 @@ def profile_for(scope: FenceScope, scratch: Path) -> str:
     out += job_state
     out += _own_chat_rules(scope)
     out += [f"(deny file-write* {item})" for item in extra]
-    out += network_rules(scope.own_mac, scope.margin_ports)
+    out += network_rules(OFF if scope.headless is not None else scope.own_mac, scope.margin_ports)  # headless: the "own Mac" switches are never honoured
     out += listen_and_signal_rules(scope.margin_ports)
+    if scope.headless is not None:  # LAST: the last matching rule wins, so nothing above can lift these
+        out += headless_rules(scope.headless, scratch, sbpl_quote)
+        out += job_state + _own_chat_rules(scope)  # the allow-backs above must not reopen a job's signed state
     return "\n".join(out) + "\n"

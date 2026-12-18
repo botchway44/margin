@@ -11,10 +11,12 @@ import subprocess
 import tempfile
 import threading
 import time
+import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from .fence_headless import PROBE_NAME, ULIMIT_LINE, headless_env, sweep
 from .fence_profile import ProfileError, profile_for
 from .fence_scope import FenceScope
 from .sandbox import MAX_OUTPUT_CHARS, cut_output
@@ -162,17 +164,22 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
     if not os.access(sandbox_exec, os.X_OK):
         return _refusal("the macOS sandbox (sandbox-exec) is not available.", started)
     scratch = Path(tempfile.mkdtemp(prefix="margin-fence-")).resolve()
+    marker = uuid.uuid4().hex if scope.headless is not None else ""  # headless: a fresh marker per command, so the sweep can only match what THIS command started
     try:
         try:
             profile = profile_for(scope, scratch)
         except ProfileError as err:
             return _refusal(str(err), started)
-        argv = [sandbox_exec, "-p", profile, "/bin/zsh", "-c", command]
+        base = os.environ if env is None else env
+        if marker:
+            (scratch / "home").mkdir()  # HOME of a headless command: empty
+            (scratch / PROBE_NAME).touch()  # what the sweep asks each process about (fence_headless.py)
+        argv = [sandbox_exec, "-p", profile, "/bin/zsh", "-c", (ULIMIT_LINE if marker else "") + command]
         try:
             proc = subprocess.Popen(
                 argv,
                 cwd=scope.cwd,
-                env=fence_env(scratch, os.environ if env is None else env),
+                env=fence_env(scratch, headless_env(scratch, base, marker) if marker else base),
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -189,8 +196,12 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
         reader.start()
         deadline = time.monotonic() + timeout
         extended = False
+        swept = False
         while reader.is_alive() and time.monotonic() < deadline and not (stop and stop.is_set()):
             reader.join(0.1)
+            if marker and not swept and proc.poll() is not None:  # the command is over: whatever still holds its output pipe is a leftover, and nothing may outlive the command
+                swept = True
+                sweep(marker, scratch / PROBE_NAME)
             if longer is not None and longer.is_set() and not extended:
                 extended, deadline = True, time.monotonic() + background_seconds
         stopped = bool(stop and stop.is_set()) and reader.is_alive()
@@ -208,4 +219,6 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
         refused = (code is not None and code != 0 and REFUSED in out.lower()) or refused_by_network_rules(command, out, code, scope)
         return ShellResult(code, out, timed_out, refused, time.monotonic() - started)
     finally:
+        if marker:
+            sweep(marker, scratch / PROBE_NAME)
         shutil.rmtree(scratch, ignore_errors=True)

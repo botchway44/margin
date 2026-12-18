@@ -11,11 +11,12 @@ import json
 import os
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from . import sourcelog
 from .chatdirs import SAFE_ID, ChatDirs
+from .fence_headless import EXTRA_HOME_VAR, headless_for
 from .fence_jobs import JOBS, Job
 from .fence_probe import fence_available
 from .fence_profile import ProfileError
@@ -52,21 +53,21 @@ def once_paths(raw: object) -> list[Path] | None:
 
 
 def handle(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, opened: Path | None,
-           own_mac: OwnMac = OFF, margin_ports: tuple[int, ...] = ()) -> Answer:
+           own_mac: OwnMac = OFF, margin_ports: tuple[int, ...] = (), headless: bool = False) -> Answer:
     """Read `once` out of the body, then `shell_run`. `own_mac` and `margin_ports` come from the store (local_access.py), never from the page; the default is every switch off."""
     once = once_paths(body.get("once"))
     if once is None:
         return _no(400, "once is a short list of full folder paths.")
-    return shell_run(body, conv=conv, dirs=dirs, data_dir=data_dir, home=home, opened=opened, once=once, own_mac=own_mac, margin_ports=margin_ports)
+    return shell_run(body, conv=conv, dirs=dirs, data_dir=data_dir, home=home, opened=opened, once=once, own_mac=own_mac, margin_ports=margin_ports, headless=headless)
 
 
 def handle_stream(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, opened: Path | None,
-                  own_mac: OwnMac = OFF, margin_ports: tuple[int, ...] = ()) -> Answer | Prepared:
+                  own_mac: OwnMac = OFF, margin_ports: tuple[int, ...] = (), headless: bool = False) -> Answer | Prepared:
     """The checks of `handle`, but a command that passes is returned for `stream_run` instead of being run."""
     once = once_paths(body.get("once"))
     if once is None:
         return _no(400, "once is a short list of full folder paths.")
-    return prepare(body, conv=conv, dirs=dirs, data_dir=data_dir, home=home, opened=opened, once=once, own_mac=own_mac, margin_ports=margin_ports)
+    return prepare(body, conv=conv, dirs=dirs, data_dir=data_dir, home=home, opened=opened, once=once, own_mac=own_mac, margin_ports=margin_ports, headless=headless)
 
 
 def _asked(command: str, folder: Path, *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, always: list[Path]) -> dict[str, object]:
@@ -84,8 +85,10 @@ class Prepared:
 
 
 def prepare(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, opened: Path | None, once: list[Path],
-            own_mac: OwnMac = OFF, margin_ports: tuple[int, ...] = ()) -> Answer | Prepared:
-    """All the checks of a run, in order, ending with the scope. An `Answer` is a refusal: nothing was run or made."""
+            own_mac: OwnMac = OFF, margin_ports: tuple[int, ...] = (), headless: bool = False) -> Answer | Prepared:
+    """All the checks of a run, in order, ending with the scope. An `Answer` is a refusal: nothing was run or made.
+    `headless` (the store was started with --headless-shell): the "own Mac" switches are ignored (all off, so the standard limits) and the scope gets the strict headless fence."""
+    own_mac = OFF if headless else own_mac
     limits = own_mac.limits()
     command, timeout = body.get("command"), body.get("timeout", limits.default_timeout)
     if not isinstance(command, str) or not command.strip() or "\x00" in command:
@@ -117,7 +120,14 @@ def prepare(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Pat
     except (ProfileError, ValueError) as error:
         return _no(400, f"The command was not run: {error}")
     scope.cwd.mkdir(parents=True, exist_ok=True)  # a new chat's work/ is made on the first command
+    if headless:
+        scope = replace(scope, headless=headless_for(scope, os.environ.get("PATH", ""), extra_home=os.environ.get(EXTRA_HOME_VAR)))
     return Prepared(command, scope, timeout)
+
+
+def mode(headless: bool) -> Answer:
+    """GET /api/shell/mode: is the fence usable on this Mac, and was this store started with --headless-shell? (margin-cli asks before it offers a shell)"""
+    return 200, {"available": fence_available(), "headless": headless}
 
 
 def answer_of(result: ShellResult, command: str) -> dict[str, object]:
@@ -128,8 +138,8 @@ def answer_of(result: ShellResult, command: str) -> dict[str, object]:
 
 
 def shell_run(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, opened: Path | None, once: list[Path],
-              own_mac: OwnMac = OFF, margin_ports: tuple[int, ...] = ()) -> Answer:
-    ready = prepare(body, conv=conv, dirs=dirs, data_dir=data_dir, home=home, opened=opened, once=once, own_mac=own_mac, margin_ports=margin_ports)
+              own_mac: OwnMac = OFF, margin_ports: tuple[int, ...] = (), headless: bool = False) -> Answer:
+    ready = prepare(body, conv=conv, dirs=dirs, data_dir=data_dir, home=home, opened=opened, once=once, own_mac=own_mac, margin_ports=margin_ports, headless=headless)
     if not isinstance(ready, Prepared):
         return ready
     if body.get("background") is True:

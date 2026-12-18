@@ -216,6 +216,7 @@ def make_server(
     changes: ChangeBook | None = None,
     local_access: LocalAccess | None = None,
     background_jobs: bool = True,
+    headless_shell: bool = False,
 ) -> StoreHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page.
     background_jobs: False skips three jobs: page summaries, tree-node upgrades and the pin observer (none waits for an idle model or calls one; the code-rule pins are unchanged). The scheduler (when-idle "Learn from my chats", Catch me up, approved agent jobs, all run against --agent-url) and the model health probe are separate: --no-schedule turns the scheduler off."""
@@ -503,6 +504,8 @@ def make_server(
                 return self._send(200, {"files": artifact_listing(sandbox.work, None, file_noise.skip_for(file_noise.wants_hidden(url.query))), "root": str(sandbox.work)})
             if parts[:3] == ["api", "shell", "jobs"]:
                 return self._shell_jobs("GET", parts, url.query)
+            if parts == ["api", "shell", "mode"]:
+                return None if self._token_refused() else self._send(*shell_routes.mode(headless_shell))
             if parts == ["api", "artifacts", "dir"]:
                 return self._send(*chat_dir.answer(chat_dirs, url.query))
             if parts == ["api", "artifacts", "file"]:
@@ -905,7 +908,7 @@ def make_server(
                 return
             folder = workspace.current() if workspace else None
             args = {"conv": self.headers.get("x-conversation-id") or "", "dirs": chat_dirs or ChatDirs.at(data_root), "data_dir": data_root, "home": guard_home,
-                    "opened": Path(folder) if folder else None, "own_mac": access.own_mac(), "margin_ports": access.ports()}
+                    "opened": Path(folder) if folder else None, "own_mac": access.own_mac(), "margin_ports": access.ports(), "headless": headless_shell}
             if not stream:
                 return self._send(*shell_routes.handle(body, **args))
             ready = shell_routes.handle_stream(body, **args)
@@ -1734,6 +1737,7 @@ def main() -> None:
     parser.add_argument("--memory-dir", default=str(data_dir() / "memory"), help="where rules.md and progress.md were before memory v2 (copied into me/ once; kept as a backup)")
     parser.add_argument("--no-background-jobs", action="store_true", default=os.environ.get("MARGIN_BACKGROUND_JOBS", "").strip().lower() == "off",
                         help="skip page summaries, tree-node upgrades and the pin observer: none waits for an idle model or calls one; code-rule pins still work. The scheduler (Learn from my chats, Catch me up, approved agent jobs) and the model health probe are not covered: --no-schedule turns the scheduler off (env: MARGIN_BACKGROUND_JOBS=off)")
+    parser.add_argument("--headless-shell", action="store_true", help="the fenced shell for an unattended caller (margin-cli): no network, no reads of the real home, an environment allowlist, the own-Mac switches ignored (fence_headless.py)")
     parser.add_argument(
         "--allow-origin",
         action="append",
@@ -1894,6 +1898,7 @@ def main() -> None:
         changes=changes,
         local_access=access,
         background_jobs=not args.no_background_jobs,
+        headless_shell=args.headless_shell,
     )
     if started["reason"] == "restarted-after-crash" and scheduler is not None and scheduler.updates is not None and server_watcher.status().installed:
         scheduler.updates.add("watcher", "Background watcher", "The store restarted itself",

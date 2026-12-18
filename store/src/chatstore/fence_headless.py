@@ -1,0 +1,196 @@
+"""`--headless-shell`: the extra fence for a shell nobody is watching (plan-cli-shell-tool-2026-12-18, S2, section 3).
+
+The app's fence assumes a person at the screen: the internet is open, reads of the home folder are open, the whole environment passes through and in a throwaway store
+every "This is my own Mac" switch is on. A store started with `--headless-shell` (margin-cli's stack) adds, to every fenced command, in this order and AFTER every other rule
+(SBPL takes the last match): reads of the REAL home and of the temp root refused except the working folders and the toolchains on PATH; Margin's live folders refused again;
+no network at all; no keychain, clipboard or window server; no `sudo`; the `.git` control files of each working folder write-protected. The run itself (fence_run.py) also
+cuts the environment to an allowlist, caps file size, and kills what a command left behind (`sweep`).
+
+Pure apart from `pwd`, `realpath`, `ps` and `kill`. Paths go into the text only through the `quote` the caller passes (`fence_profile.sbpl_quote`, which refuses a name that could
+open a rule), so this module has no second quoting routine to get wrong.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import os
+import pwd
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from .fence_scope import _real as real_path
+
+if TYPE_CHECKING:
+    from .fence_scope import FenceScope
+
+EXTRA_HOME_VAR = "MARGIN_HEADLESS_EXTRA_HOME"  # tests: one more home folder to protect, always IN ADDITION to the real one
+LIVE_NAMES = (".margin", ".llama-ui-lab", "Library/Application Support/Margin", "Library/Application Support/llama-chat-desktop",
+              "Library/Application Support/Llama Chat", "Library/Application Support/llama-ui-lab")  # the owner's live Margin data (margin-cli's liveFolders)
+SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+MARKER_VAR = "MARGIN_FENCE_RUN"
+ULIMIT_LINE = "ulimit -H -f 4194304\n"  # zsh counts 512-byte blocks: 2 GB per file
+MIN_MARKER = 8
+PROBE_NAME = ".fence-run"  # an empty file in the command's scratch folder: the profile refuses reading it, so `sandbox_check` can tell which processes run under THIS command's profile
+DENIED_SERVICES = ("com.apple.SecurityServer", "com.apple.securityd", "com.apple.secd", "com.apple.pasteboard.1", "com.apple.windowserver.active")
+DENIED_PROGRAMS = ("/usr/bin/sudo", "/usr/bin/su", "/usr/bin/login", "/usr/bin/osascript")  # `osascript -e 1` sends no Apple Event, so only refusing the program stops it
+KEPT = ("USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE")  # copied from the store's environment when it has them (PATH too, below)
+
+
+@dataclass(frozen=True)
+class HeadlessFence:
+    """What the headless rules protect and what they let through. Every path is absolute and real."""
+
+    homes: tuple[Path, ...]  # the real home (from passwd, never $HOME) and the optional test home: read-refused
+    tmp_root: Path  # the temp folder holding other stacks' data folders: read-refused except the command's scratch folder
+    read_allow: tuple[Path, ...]  # read back in: the writable and private folders and the install prefix of each PATH entry under a home
+    git_dirs: tuple[Path, ...]  # working folders that hold a `.git`: its hooks and config are write-protected
+
+
+def _under(path: Path, root: Path) -> bool:
+    return path == root or str(path).startswith(str(root).rstrip("/") + "/")
+
+
+def _prefix(entry: str, homes: Iterable[Path], keep_out: Iterable[Path]) -> Path | None:
+    """The folder to read back in for one PATH entry that lies under a home: the parent of a `bin` (`~/.cargo`, `~/.nvm/versions/node/v20`), else the entry itself; never a home
+    (so `~/bin` allows only itself) and never a Margin live folder."""
+    if not entry.startswith("/"):
+        return None
+    real = real_path(Path(entry))
+    here = [h for h in homes if _under(real, h)]
+    if not here or real in here:
+        return None
+    prefix = real.parent if real.name == "bin" and real.parent not in here else real
+    if any(_under(prefix, k) or _under(k, prefix) for k in keep_out):
+        return None
+    return prefix
+
+
+def headless_for(scope: FenceScope, path_env: str, *, extra_home: str | None = None, tmp_root: Path | None = None) -> HeadlessFence:
+    """The headless fence for one command's scope. The real home is the passwd entry of the user the store runs as: the store's `$HOME` is a temp folder in a throwaway stack."""
+    homes: list[Path] = []
+    candidates = [Path(pwd.getpwuid(os.getuid()).pw_dir)]
+    if extra_home and extra_home.startswith("/") and "\x00" not in extra_home:
+        candidates.append(Path(extra_home))
+    for item in candidates:
+        for form in (Path(os.path.abspath(item)), real_path(item)):
+            if form not in homes:
+                homes.append(form)
+    keep_out = [*scope.data_names, *(h / name for h in homes for name in LIVE_NAMES)]
+    allowed = [*scope.writable, *scope.readable_private, *([scope.own_chat] if scope.own_chat is not None else [])]
+    allowed += [p for entry in path_env.split(":") if (p := _prefix(entry, homes, keep_out)) is not None]
+    return HeadlessFence(
+        homes=tuple(homes),
+        tmp_root=real_path(Path(tempfile.gettempdir())) if tmp_root is None else tmp_root,
+        read_allow=tuple(dict.fromkeys(allowed)),
+        git_dirs=tuple(w for w in scope.writable if (w / ".git").is_dir()),
+    )
+
+
+def _ancestors(paths: Iterable[Path], roots: Iterable[Path]) -> list[Path]:
+    """The folders above each path that are a refused root or inside one, outermost first, without repeats: they need `file-read-metadata` by literal name (realpath, getcwd)."""
+    out: list[Path] = []
+    for path in paths:
+        for parent in reversed(path.parents):
+            if any(_under(parent, r) for r in roots) and parent not in out:
+                out.append(parent)
+    return out
+
+
+def headless_rules(h: HeadlessFence, scratch: Path, quote: Callable[[str], str]) -> list[str]:
+    """The rules appended LAST to the profile. `quote` is `sbpl_quote`: it raises on a name that could end the string."""
+    def q(path: Path) -> str:
+        return quote(str(path))
+
+    roots = [*h.homes, *([h.tmp_root] if len(h.tmp_root.parts) > 2 else [])]  # never a root like `/` or `/tmp`'s parent
+    allowed = [*h.read_allow, scratch]
+    out = [f"(deny file-read* (subpath {q(r)}))" for r in roots]
+    out += [f"(allow file-read* (subpath {q(a)}))" for a in allowed]
+    out += [f"(allow file-read-metadata (literal {q(p)}))" for p in _ancestors(allowed, roots)]
+    for home in h.homes:  # a working folder inside a live folder is still refused: these come after every allow
+        for name in LIVE_NAMES:
+            out += [f"(deny file-read* (subpath {q(home / name)}))", f"(deny file-write* (subpath {q(home / name)}))"]
+    out.append(f"(deny file-read-data (literal {q(scratch / PROBE_NAME)}))")
+    out += ["(deny network-outbound)", "(deny network-inbound)", "(deny network-bind)"]
+    out.append("(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in DENIED_SERVICES) + ")")
+    out.append("(deny process-exec " + " ".join(f"(literal {q(Path(p))})" for p in DENIED_PROGRAMS) + ")")
+    for folder in h.git_dirs:
+        out += [f"(deny file-write* (subpath {q(folder / '.git' / 'hooks')}))", f"(deny file-write* (literal {q(folder / '.git' / 'config')}))",
+                f"(deny file-write-unlink (literal {q(folder / '.git')}))"]
+    return out
+
+
+def headless_env(scratch: Path, base: Mapping[str, str], marker: str) -> dict[str, str]:
+    """The environment of a headless command: an allowlist, never `base` minus a denylist (a name nobody listed would get through)."""
+    env = {"PATH": base.get("PATH") or SYSTEM_PATH}
+    env.update({name: base[name] for name in KEPT if name in base})
+    env.update({
+        "HOME": str(scratch / "home"), "TMPDIR": str(scratch), "TERM": "dumb", "SHELL": "/bin/zsh", "NO_COLOR": "1", "CI": "1", MARKER_VAR: marker,
+        "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "/usr/bin/false", "SSH_ASKPASS": "/usr/bin/false",
+        "GIT_SSH_COMMAND": "/usr/bin/false", "GIT_AUTHOR_NAME": "margin-cli model", "GIT_COMMITTER_NAME": "margin-cli model",
+        "GIT_AUTHOR_EMAIL": "model@margin-cli.invalid", "GIT_COMMITTER_EMAIL": "model@margin-cli.invalid",
+    })
+    return env
+
+
+def _sandbox_check() -> Callable[..., int] | None:
+    """libsystem's `sandbox_check(pid, operation, SANDBOX_FILTER_PATH, path)`: 1 when that process's profile refuses the operation. None off macOS."""
+    if sys.platform != "darwin":
+        return None
+    try:
+        func = ctypes.CDLL("/usr/lib/libSystem.B.dylib").sandbox_check
+    except (OSError, AttributeError):
+        return None
+    func.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int]  # the path is the one variadic argument
+    func.restype = ctypes.c_int
+    return func
+
+
+def _pids() -> list[int]:
+    try:
+        listing = subprocess.run(["/bin/ps", "-axo", "pid="], capture_output=True, text=True, timeout=10, check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [int(word) for word in listing.split() if word.isdigit() and int(word) not in (os.getpid(), os.getppid())]
+
+
+def _marked_by_env(marker: str) -> list[int]:
+    """Processes whose environment holds our marker. `ps` hides the environment of Apple's own protected programs (sleep, perl), so this is the second net."""
+    try:
+        listing = subprocess.run(["/bin/ps", "-axeww", "-o", "pid=,command="], capture_output=True, text=True, timeout=10, check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    found = re.compile(rf"(?<![\w=]){MARKER_VAR}={re.escape(marker)}(?![\w-])")
+    out: list[int] = []
+    for line in listing.splitlines():
+        head, _, rest = line.strip().partition(" ")
+        if head.isdigit() and int(head) not in (os.getpid(), os.getppid()) and found.search(rest):
+            out.append(int(head))
+    return out
+
+
+def sweep(marker: str, probe: Path | None = None) -> int:
+    """SIGKILL what one command left behind, whatever process group or session it moved to; the number killed. Two nets, both unique to the command:
+    the processes that run under its sandbox profile (`probe`: the file only that profile refuses, asked of every process with `sandbox_check`), and the processes whose
+    environment holds `MARGIN_FENCE_RUN=<marker>`. The marker is a fresh uuid per command and the probe lies in the command's own scratch folder, so only processes that
+    command started can match. 0 when the marker is too short to be unique."""
+    if len(marker) < MIN_MARKER or not re.fullmatch(r"[A-Za-z0-9_-]+", marker):
+        return 0
+    victims = set(_marked_by_env(marker))
+    check = _sandbox_check()
+    if check is not None and probe is not None and probe.exists():
+        victims.update(pid for pid in _pids() if check(pid, b"file-read-data", 1, ctypes.c_char_p(os.fsencode(probe))) == 1)
+    killed = 0
+    for pid in victims:
+        try:
+            os.kill(pid, signal.SIGKILL)
+            killed += 1
+        except OSError:
+            pass
+    return killed

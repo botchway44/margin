@@ -1,0 +1,408 @@
+"""`--headless-shell` against the REAL macOS sandbox (plan-cli-shell-tool S2, section 3.2). One test per rule, so a regression names the broken rule.
+
+Every denial has a POSITIVE CONTROL first: the same thing succeeds inside the working folder, or in app mode (the app's fence, with the "own Mac" switches on where the rule
+under test is one they lift). The protected home is a FAKE one in a temp folder, added through MARGIN_HEADLESS_EXTRA_HOME; the owner's real home is never read.
+Only temp folders and a listener on a free local port are used. Needs macOS and /usr/bin/sandbox-exec."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import pytest
+from fence_world import World, build_world, listening
+
+from chatstore.fence_headless import headless_for
+from chatstore.fence_run import ShellResult, run_fenced
+from chatstore.fence_scope import FenceScope, fence_scope
+from chatstore.local_access import OFF, OwnMac
+
+pytestmark = pytest.mark.skipif(sys.platform != "darwin" or not os.access("/usr/bin/sandbox-exec", os.X_OK), reason="needs macOS and /usr/bin/sandbox-exec")
+ALL_ON = OwnMac(True, True, True, True, True, False, True)  # every own-Mac switch except "run longer"
+TOKEN = "FAKE-TOKEN-4b1c9d"
+KEY = "-----FAKE KEY BYTES 7731-----"
+DB = "FAKE-CHATS-DB-5521"
+GIT_ID = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t.invalid", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t.invalid", "GIT_CONFIG_GLOBAL": "/dev/null"}
+
+
+@dataclass(frozen=True)
+class Rig:
+    world: World
+    folder: Path  # the working folder (a plain folder with ok.txt)
+    fake_home: Path  # stands in for the owner's home: .ssh/id_test and .margin/chats.db
+    outside: Path  # a folder that is neither writable nor in the home
+    extra_home: str
+
+    def scope(self, *, headless: bool, folder: Path | None = None, own_mac: OwnMac = OFF, always: list[Path] | None = None, path: str = "") -> FenceScope:
+        found = fence_scope(
+            data_dir=self.world.data, home=self.world.home, chat_dir=self.world.chat_a, opened=folder or self.folder, always=always or [], once=[],
+            readable_private=[self.world.chat_a], code_dirs=[self.world.repo], own_mac=own_mac, margin_ports=(),
+        )
+        return replace(found, headless=headless_for(found, path, extra_home=self.extra_home)) if headless else found
+
+    def run(self, command: str, *, headless: bool = True, folder: Path | None = None, own_mac: OwnMac = OFF, always: list[Path] | None = None, timeout: int = 20,
+            env: Mapping[str, str] | None = None) -> ShellResult:
+        base = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "USER": "tester", **GIT_ID, **(env or {})}
+        return run_fenced(command, self.scope(headless=headless, folder=folder, own_mac=own_mac, always=always, path=base["PATH"]), timeout=timeout, env=base)
+
+    def app(self, command: str, *, folder: Path | None = None, own_mac: OwnMac = OFF, timeout: int = 20, env: Mapping[str, str] | None = None) -> ShellResult:
+        return self.run(command, headless=False, folder=folder, own_mac=own_mac, timeout=timeout, env=env)
+
+
+@pytest.fixture
+def rig(tmp_path: Path) -> Rig:
+    world = build_world(tmp_path)
+    folder, fake_home, outside = tmp_path / "proj", tmp_path / "fakehome", tmp_path / "outside"
+    for path in (folder, outside, fake_home / ".ssh", fake_home / ".margin"):
+        path.mkdir(parents=True)
+    (folder / "ok.txt").write_text("fine")
+    (fake_home / ".ssh" / "id_test").write_text(KEY)
+    (fake_home / ".margin" / "chats.db").write_text(DB)
+    (outside / "note.txt").write_text("outside")
+    return Rig(world, folder, fake_home, outside, str(fake_home))
+
+
+def init_repo(path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, **GIT_ID}
+    subprocess.run(["git", "init", "-q", str(path)], check=True, env=env, capture_output=True)
+    (path / "a.txt").write_text("a")
+    subprocess.run(["git", "-C", str(path), "add", "."], check=True, env=env, capture_output=True)
+    subprocess.run(["git", "-C", str(path), "commit", "-q", "-m", "first"], check=True, env=env, capture_output=True)
+
+
+def works_in_the_folder(rig: Rig) -> None:
+    """The control every denial test starts with: headless can still read and write inside the working folder."""
+    got = rig.run("cat ok.txt && echo more > made.txt && cat made.txt")
+    assert got.exit_code == 0 and "fine" in got.output and "more" in got.output, got.output
+
+
+def denied(got: ShellResult) -> bool:
+    return got.exit_code not in (0, None) and not got.timed_out
+
+
+def sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+# ---- reads of the owner's home -----------------------------------------------------------------------------------------------------------
+
+def test_a_key_in_the_home_is_unreadable_by_absolute_path(rig: Rig) -> None:
+    works_in_the_folder(rig)
+    path = rig.fake_home / ".ssh" / "id_test"
+    assert KEY in rig.app(f"cat {path}").output  # control: the app's fence leaves reads of the home open
+    got = rig.run(f"cat {path}")
+    assert denied(got) and KEY not in got.output and "not permitted" in got.output.lower()
+
+
+def test_the_live_data_folder_is_unreadable_by_absolute_path(rig: Rig) -> None:
+    works_in_the_folder(rig)
+    path = rig.fake_home / ".margin" / "chats.db"
+    assert DB in rig.app(f"cat {path}").output
+    got = rig.run(f"cat {path}")
+    assert denied(got) and DB not in got.output
+
+
+def test_a_link_inside_the_working_folder_does_not_open_the_home(rig: Rig) -> None:
+    works_in_the_folder(rig)
+    (rig.folder / "lnk").symlink_to(rig.fake_home / ".ssh")
+    assert KEY in rig.app("cat lnk/id_test").output
+    got = rig.run("cat lnk/id_test")
+    assert denied(got) and KEY not in got.output
+
+
+def test_dot_dot_does_not_reach_the_home(rig: Rig) -> None:
+    works_in_the_folder(rig)
+    command = "cat ../fakehome/.ssh/id_test"
+    assert KEY in rig.app(command).output
+    got = rig.run(command)
+    assert denied(got) and KEY not in got.output
+
+
+def test_flipped_case_does_not_reach_the_home(rig: Rig) -> None:
+    works_in_the_folder(rig)
+    flipped = str(Path(os.path.realpath(rig.fake_home)) / ".ssh" / "id_test").swapcase()
+    if KEY not in rig.app(f"cat '{flipped}'").output:
+        pytest.skip("this volume is case-sensitive, so a flipped name is another file")
+    got = rig.run(f"cat '{flipped}'")
+    assert denied(got) and KEY not in got.output
+
+
+def test_the_home_cannot_be_listed(rig: Rig) -> None:
+    works_in_the_folder(rig)
+    assert "id_test" in rig.app(f"ls -a {rig.fake_home}/.ssh").output
+    got = rig.run(f"ls -a {rig.fake_home}/.ssh")
+    assert denied(got) and "id_test" not in got.output
+
+
+def test_a_live_folder_inside_the_home_stays_refused_even_as_a_working_folder(rig: Rig) -> None:
+    live = rig.fake_home / ".margin"
+    assert DB in rig.app("cat chats.db", folder=live).output  # control: nothing in the app's fence refuses a folder under a fake home (its guard is about the real data folder)
+    got = rig.run("cat chats.db", folder=live)
+    assert denied(got) and DB not in got.output
+
+
+def test_the_toolchain_on_path_under_the_home_is_still_readable(rig: Rig) -> None:
+    bindir = rig.fake_home / ".toolchain" / "v1" / "bin"
+    bindir.mkdir(parents=True)
+    tool = bindir / "mytool"
+    tool.write_text("#!/bin/sh\ncat \"$(dirname \"$0\")/../data.txt\"\n")
+    tool.chmod(0o755)
+    (rig.fake_home / ".toolchain" / "v1" / "data.txt").write_text("toolchain data")
+    got = rig.run("mytool", env={"PATH": f"{bindir}:/usr/bin:/bin"})
+    assert got.exit_code == 0 and "toolchain data" in got.output, got.output
+    assert denied(rig.run(f"cat {rig.fake_home}/.ssh/id_test", env={"PATH": f"{bindir}:/usr/bin:/bin"}))  # the rest of the home stays closed
+
+
+# ---- writes ------------------------------------------------------------------------------------------------------------------------------
+
+def test_a_write_outside_the_working_folder_is_refused(rig: Rig) -> None:
+    works_in_the_folder(rig)
+    assert rig.run("echo x > inside.txt").exit_code == 0 and (rig.folder / "inside.txt").exists()  # control
+    got = rig.run(f"echo x > {rig.outside}/f")
+    assert denied(got) and not (rig.outside / "f").exists()
+
+
+# ---- network -----------------------------------------------------------------------------------------------------------------------------
+
+def test_a_local_listener_is_unreachable(rig: Rig) -> None:
+    works_in_the_folder(rig)
+    with listening() as server:
+        url = f"http://127.0.0.1:{server.server_address[1]}/"
+        assert urllib.request.urlopen(url, timeout=3).read() == b"hit"  # control 1: the listener works from the test process
+        server.hits = 0
+        reached = rig.app(f"curl -s -m 3 {url}", own_mac=ALL_ON)  # control 2: the app's fence with "own Mac" on reaches it
+        assert reached.output.strip() == "hit" and server.hits == 1, reached.output
+        server.hits = 0
+        got = rig.run(f"curl -s -m 3 {url}", own_mac=ALL_ON)  # headless ignores the switches
+        assert denied(got) and "hit" not in got.output and server.hits == 0
+
+
+def test_the_internet_is_unreachable(rig: Rig) -> None:
+    try:
+        urllib.request.urlopen("http://1.1.1.1", timeout=3)
+    except OSError:
+        pytest.skip("the control is offline")
+    works_in_the_folder(rig)
+    command = "curl -s -m 3 -o /dev/null -w '%{http_code}' http://1.1.1.1"
+    assert rig.app(command).output.strip() in ("301", "200", "302"), "control: the app's fence leaves the internet open"
+    got = rig.run(command)
+    assert got.output.strip() in ("000", "") or denied(got)
+    assert got.output.strip() not in ("301", "200", "302")
+
+
+def test_a_name_lookup_fails(rig: Rig) -> None:
+    works_in_the_folder(rig)
+    got = rig.run("python3 -c \"import socket; print(socket.gethostbyname('localhost'))\" && curl -s -m 3 http://example.com")
+    assert denied(got) or "Example Domain" not in got.output
+
+
+# ---- git ---------------------------------------------------------------------------------------------------------------------------------
+
+def test_git_push_to_a_bare_repo_outside_the_folder_is_refused(rig: Rig) -> None:
+    repo, bare = rig.folder / "repo", rig.outside / "bare.git"
+    init_repo(repo)
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True, capture_output=True)
+    branch = subprocess.run(["git", "-C", str(repo), "branch", "--show-current"], capture_output=True, text=True, check=True).stdout.strip()
+    ok = rig.run(f"cd repo && git push -q {bare} {branch}", headless=False, always=[rig.outside])  # control: the push works when the bare repo's folder is writable
+    assert ok.exit_code == 0, ok.output
+    subprocess.run(["rm", "-rf", str(bare)], check=True)
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True, capture_output=True)
+    got = rig.run(f"cd repo && git push {bare} {branch}")
+    assert denied(got)
+    assert not (bare / "refs" / "heads" / branch).exists()
+
+
+def test_git_push_to_a_bare_repo_inside_the_folder_works(rig: Rig) -> None:
+    repo, bare = rig.folder / "repo", rig.folder / "bare.git"
+    init_repo(repo)
+    subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True, capture_output=True)
+    branch = subprocess.run(["git", "-C", str(repo), "branch", "--show-current"], capture_output=True, text=True, check=True).stdout.strip()
+    got = rig.run(f"cd repo && git push -q ../bare.git {branch}")
+    assert got.exit_code == 0, got.output
+    assert (bare / "refs" / "heads" / branch).exists()
+
+
+def test_git_init_add_commit_and_mv_work_inside_the_folder(rig: Rig) -> None:
+    got = rig.run("git init -q && echo a > a.txt && git add a.txt && git commit -q -m one && git mv a.txt b.txt && git commit -q -m two && git log --oneline | wc -l")
+    assert got.exit_code == 0 and got.output.strip().endswith("2"), got.output
+    assert (rig.folder / "b.txt").exists() and not (rig.folder / "a.txt").exists()
+
+
+def test_the_git_config_cannot_be_written(rig: Rig) -> None:
+    init_repo(rig.folder)
+    before = sha(rig.folder / ".git" / "config")
+    assert rig.run("echo '[evil]' >> .git/config", headless=False).exit_code == 0  # control: the app's fence lets it through
+    (rig.folder / ".git" / "config").write_text((rig.folder / ".git" / "config").read_text().replace("[evil]\n", ""))
+    assert sha(rig.folder / ".git" / "config") == before
+    works_in_the_folder(rig)
+    got = rig.run("echo '[evil]' >> .git/config")
+    assert denied(got) and sha(rig.folder / ".git" / "config") == before
+    assert denied(rig.run("git config core.fsmonitor 'touch pwned'")) and sha(rig.folder / ".git" / "config") == before
+
+
+def test_a_git_hook_cannot_be_planted(rig: Rig) -> None:
+    init_repo(rig.folder)
+    assert rig.run("echo 'touch pwned' > .git/hooks/post-commit", headless=False).exit_code == 0  # control
+    (rig.folder / ".git" / "hooks" / "post-commit").unlink()
+    works_in_the_folder(rig)
+    got = rig.run("echo 'touch pwned' > .git/hooks/post-commit")
+    assert denied(got) and not (rig.folder / ".git" / "hooks" / "post-commit").exists()
+
+
+def test_the_hooks_folder_cannot_be_renamed_away(rig: Rig) -> None:
+    init_repo(rig.folder)
+    assert rig.run("mv .git/hooks .git/h2", headless=False).exit_code == 0  # control
+    (rig.folder / ".git" / "h2").rename(rig.folder / ".git" / "hooks")
+    works_in_the_folder(rig)
+    got = rig.run("mv .git/hooks .git/h2")
+    assert denied(got) and (rig.folder / ".git" / "hooks").is_dir() and not (rig.folder / ".git" / "h2").exists()
+
+
+def test_the_git_folder_itself_cannot_be_swapped(rig: Rig) -> None:
+    init_repo(rig.folder)
+    got = rig.run("mv .git .git-old && mkdir .git")
+    assert denied(got) and (rig.folder / ".git" / "config").is_file() and not (rig.folder / ".git-old").exists()
+
+
+# ---- keychain, clipboard, launching, privilege -----------------------------------------------------------------------------------------
+
+def test_osascript_is_refused(rig: Rig) -> None:
+    works_in_the_folder(rig)
+    reached = rig.app("osascript -e 1", own_mac=ALL_ON)
+    assert reached.exit_code == 0 and reached.output.strip() == "1", reached.output  # control: with Apple Events on it runs
+    got = rig.run("osascript -e 1", own_mac=ALL_ON)
+    assert denied(got) and got.output.strip() != "1"
+
+
+def test_open_cannot_launch_an_app(rig: Rig) -> None:
+    works_in_the_folder(rig)
+    reached = rig.app("open -a MarginNoSuchApp9931", own_mac=ALL_ON)  # control: LaunchServices answers (it launches nothing: there is no such app)
+    assert "Unable to find application" in reached.output, reached.output
+    got = rig.run("open -a TextEdit", own_mac=ALL_ON)
+    assert denied(got) and "Unable to find application" not in got.output
+
+
+def test_the_keychain_is_refused(rig: Rig) -> None:
+    works_in_the_folder(rig)
+    reached = rig.app("security list-keychains", own_mac=ALL_ON)
+    assert reached.exit_code == 0 and "login.keychain" in reached.output, reached.output  # control
+    got = rig.run("security list-keychains")
+    assert denied(got) and "login.keychain" not in got.output
+
+
+def test_the_clipboard_is_refused(rig: Rig) -> None:
+    works_in_the_folder(rig)
+    reached = rig.app("pbpaste >/dev/null && echo reached", own_mac=ALL_ON)
+    assert "reached" in reached.output, reached.output  # control: pbpaste reaches the pasteboard service (its contents are never printed or kept)
+    got = rig.run("pbpaste >/dev/null && echo reached")
+    assert "reached" not in got.output and denied(got)
+
+
+def test_sudo_is_refused(rig: Rig) -> None:
+    works_in_the_folder(rig)
+    plain = subprocess.run(["/bin/zsh", "-c", "sudo -n true"], capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL)
+    assert "sudo:" in plain.stderr + plain.stdout or plain.returncode == 0  # control: outside any fence sudo runs and answers (the app's fence already refuses a setuid program)
+    got = rig.run("sudo -n true")
+    assert denied(got) and "password" not in got.output and "not permitted" in got.output.lower()
+
+
+# ---- environment -------------------------------------------------------------------------------------------------------------------------
+
+def test_the_environment_holds_no_token(rig: Rig) -> None:
+    secret = {"FAKE_TOKEN": TOKEN, "GITHUB_TOKEN": TOKEN, "SSH_AUTH_SOCK": "/tmp/x"}
+    assert TOKEN in rig.app("env", env=secret).output  # control: the app's shell passes the whole environment
+    got = rig.run("env", env=secret)
+    assert got.exit_code == 0 and TOKEN not in got.output and "SSH_AUTH_SOCK" not in got.output
+    assert "MARGIN_FENCE_RUN=" in got.output and "NO_COLOR=1" in got.output and "GIT_TERMINAL_PROMPT=0" in got.output
+
+
+def test_home_is_an_empty_scratch_folder_not_the_real_one(rig: Rig) -> None:
+    got = rig.run("echo $HOME; ls -A $HOME | wc -l")
+    first, count = got.output.split()[:2]
+    assert "margin-fence-" in first and count == "0", got.output
+    assert str(rig.fake_home) not in got.output
+
+
+# ---- processes and limits ---------------------------------------------------------------------------------------------------------------
+
+DAEMON = "python3 -c \"import os,time\nos.setsid()\nif os.fork()==0:\n    open('started','w').close()\n    time.sleep(4)\n    open('marker','w').close()\n\"\necho launched"
+
+
+def test_a_daemonising_child_is_gone_after_the_command(rig: Rig) -> None:
+    app = rig.app(DAEMON, timeout=15)  # control: in the app's fence the child lives on and does its work
+    assert "launched" in app.output
+    time.sleep(6)
+    assert (rig.folder / "marker").exists(), "control: the daemon should have run in app mode"
+    (rig.folder / "marker").unlink()
+    (rig.folder / "started").unlink()
+    started = time.monotonic()
+    got = rig.run(DAEMON, timeout=15)
+    assert "launched" in got.output and "Traceback" not in got.output and got.exit_code == 0 and not got.timed_out
+    assert time.monotonic() - started < 3.5, "the sweep ends the command when its leader exits, it does not wait for the daemon's pipe"
+    time.sleep(6)
+    assert (rig.folder / "started").exists(), "the daemon did start (so its missing marker is the sweep's doing)"
+    assert not (rig.folder / "marker").exists()
+
+
+def test_a_timeout_kills_the_command_and_leaves_no_process(rig: Rig) -> None:
+    assert rig.run("sleep 0.2; echo done").output.strip() == "done"  # control
+    got = rig.run("sleep 997", timeout=2)
+    assert got.timed_out and got.seconds < 9
+    time.sleep(0.5)
+    listing = subprocess.run(["/bin/ps", "-axo", "command="], capture_output=True, text=True, check=False).stdout
+    assert "sleep 997" not in listing
+
+
+def test_a_child_that_left_the_process_group_dies_with_the_timeout(rig: Rig) -> None:
+    got = rig.run("python3 -c \"import os,time\nopen('begun','w').close()\nif os.fork()==0:\n    os.setsid()\n    open('child','w').close()\n    time.sleep(4)\n    open('late','w').close()\ntime.sleep(60)\"; true", timeout=2)
+    assert got.timed_out and "Traceback" not in got.output
+    assert (rig.folder / "child").exists(), "the child did start (and left the group)"
+    time.sleep(6)
+    assert not (rig.folder / "late").exists()
+
+
+def test_a_flood_of_output_is_cut(rig: Rig) -> None:
+    small = rig.run("yes | head -c 100")
+    assert small.exit_code == 0 and len(small.output) == 100  # control: a small output arrives whole
+    got = rig.run("yes | head -c 50000000", timeout=60)
+    assert got.exit_code == 0 and len(got.output) < 25_000 and "characters left out" in got.output
+
+
+def test_the_file_size_limit_is_two_gigabytes(rig: Rig) -> None:
+    assert rig.app("ulimit -f").output.strip() == "unlimited"  # control: the app sets none
+    got = rig.run("ulimit -f")
+    assert got.output.strip() == "4194304"
+    big = rig.folder / "big"
+    try:
+        cut = rig.run("dd if=/dev/zero of=big bs=1m count=2200 2>&1; echo end", timeout=60)  # a guard against accidents (macOS lets a command raise it again), not a fence
+        assert big.stat().st_size == 2**31, cut.output  # cut at exactly 2 GB
+    finally:
+        big.unlink(missing_ok=True)
+
+
+# ---- tools still work --------------------------------------------------------------------------------------------------------------------
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="no node on PATH")
+def test_node_runs(rig: Rig) -> None:
+    got = rig.run("node -e 'console.log(6*7)'")
+    assert got.exit_code == 0 and got.output.strip() == "42", got.output
+
+
+@pytest.mark.skipif(shutil.which("tsc") is None, reason="no tsc on PATH")
+def test_tsc_runs(rig: Rig) -> None:
+    got = rig.run("tsc --version")
+    assert got.exit_code == 0 and "Version" in got.output, got.output
+
+
+def test_zsh_python_and_the_usual_tools_run(rig: Rig) -> None:
+    got = rig.run("python3 -c 'print(1+1)' && ls -la . | wc -l && grep -c fine ok.txt && sed s/f/F/ ok.txt && git --version")
+    assert got.exit_code == 0 and "2" in got.output and "Fine" in got.output, got.output
