@@ -4,7 +4,7 @@ from chatstore.model_catalog import CATALOG, entry, url
 
 def test_ids_and_order():
     ids = [e.id for e in CATALOG]
-    assert ids == ["small", "medium", "large", "xl", "qwen3-4b", "qwen3-8b", "qwen3-14b", "qwen3-30b", "summary"]
+    assert ids == ["small", "medium", "large", "xl", "qwen3-4b", "qwen3-8b", "qwen3-14b", "qwen3-30b", "summary", "embedding"]
     assert len(ids) == len(set(ids))
 
 

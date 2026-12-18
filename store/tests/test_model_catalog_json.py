@@ -29,8 +29,8 @@ def test_json_parses_and_rows_have_every_field() -> None:
     assert len(data) >= 9
     for row in data:
         assert REQUIRED <= set(row), row.get("id")
-        assert row["role"] in ("chat", "summary")
-        assert row["tier"] in ("small", "medium", "large", "xl", "alt", "summary")
+        assert row["role"] in ("chat", "summary", "embedding")
+        assert row["tier"] in ("small", "medium", "large", "xl", "alt", "summary", "embedding")
         assert row["files"], row["id"]
         for f in row["files"]:
             assert set(f) == {"name", "bytes", "sha256"}
@@ -39,14 +39,16 @@ def test_json_parses_and_rows_have_every_field() -> None:
             assert re.fullmatch(r"[0-9a-f]{64}", f["sha256"])
 
 
-def test_every_row_is_apache_2_0() -> None:
-    assert {r["license"] for r in rows()} == {"Apache-2.0"}
+def test_every_row_is_apache_2_0_except_the_mit_embedding_row() -> None:
+    assert {r["license"] for r in rows() if r["role"] != "embedding"} == {"Apache-2.0"}
+    assert {r["license"] for r in rows() if r["role"] == "embedding"} == {"MIT"}
 
 
-def test_ids_are_unique_and_one_summary_row() -> None:
+def test_ids_are_unique_and_one_summary_row_and_one_embedding_row() -> None:
     ids = [r["id"] for r in rows()]
     assert len(ids) == len(set(ids))
     assert [r["id"] for r in rows() if r["role"] == "summary"] == ["summary"]
+    assert [r["id"] for r in rows() if r["role"] == "embedding"] == ["embedding"]
     hashes = [f["sha256"] for r in rows() for f in r["files"]]
     assert len(hashes) == len(set(hashes))
 
