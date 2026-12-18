@@ -154,5 +154,9 @@ describe("stack --data-dir --keep and snapshot", () => {
     expect(existsSync(join(kept, MARKER))).toBe(true);
     expect((await run(["stack", "--data-dir", gone])).code).toBe(0);
     expect(existsSync(gone)).toBe(false);
+
+    // a folder a --keep run kept is only reused by a run without --keep: it is not the stack's to remove
+    expect((await run(["stack", "--data-dir", kept])).code).toBe(0);
+    expect(existsSync(join(kept, MARKER))).toBe(true);
   }, 120000);
 });

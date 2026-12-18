@@ -1,7 +1,7 @@
 // `margin-cli stack`: a throwaway chat store on a free port, with its own data folder and its own HOME (as desktop/test/helpers/stack.mjs does).
 // The model server is started by the caller and passed on as --model / --summary-url. Refuses the live ports and folders (guard.ts).
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -20,7 +20,7 @@ export interface StackOptions {
   /** more store flags, e.g. --no-schedule */
   storeArgs?: string[];
   timeoutMs?: number;
-  /** `--data-dir`: the data folder to use (made, or reused when a previous margin-cli made it); default: a new one in a temp folder */
+  /** `--data-dir`: the data folder to use (made, or reused when a previous margin-cli made it); default: a new one in a temp folder. Only a folder the stack made is removed at the stop */
   dataDir?: string;
   /** `--keep`: leave the data folder in place after the stop, so it can be snapshotted (the folder's home is still removed) */
   keep?: boolean;
@@ -108,6 +108,8 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
   refuseLiveFolder(tmp, "the stack folder");
 
   let dataDir: string;
+  // a folder that was already there (a kept, fed one) is the caller's: it is used, and left in place at the stop whether or not --keep is given
+  const wasThere = options.dataDir !== undefined && existsSync(resolve(options.dataDir));
 
   try {
     dataDir = claimDataFolder(options.dataDir ?? join(tmp, "data"));
@@ -145,6 +147,7 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
   });
   const exited = new Promise<void>((done) => child.once("exit", () => done()));
 
+  const keeps = options.keep === true || wasThere;
   const stop = async (): Promise<void> => {
     if (child.exitCode === null) {
       child.kill("SIGTERM");
@@ -157,15 +160,12 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
       await exited;
     }
 
-    if (options.keep) {
-      rmSync(home, { force: true, maxRetries: 8, recursive: true, retryDelay: 250 });
+    rmSync(home, { force: true, maxRetries: 8, recursive: true, retryDelay: 250 });
 
-      return;
-    }
+    // a data folder the stack made is removed with the stack folder, unless --keep; the stack folder itself goes once nothing is left in it
+    if (!keeps) rmSync(dataDir, { force: true, maxRetries: 8, recursive: true, retryDelay: 250 });
 
-    // a folder named with --data-dir is removed too: it is the stack's, as the temp one is
-    rmSync(dataDir, { force: true, maxRetries: 8, recursive: true, retryDelay: 250 });
-    rmSync(tmp, { force: true, maxRetries: 8, recursive: true, retryDelay: 250 });
+    if (existsSync(tmp) && readdirSync(tmp).length === 0) rmSync(tmp, { force: true, recursive: true });
   };
 
   const deadline = Date.now() + (options.timeoutMs ?? 60000);
@@ -174,7 +174,7 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
     if (child.exitCode !== null || Date.now() > deadline) {
       await stop();
 
-      throw new Error(`the chat store did not start on ${url} (see its log in the stack folder, now removed)`);
+      throw new Error(`the chat store did not start on ${url} (${keeps ? `see its log in ${join(dataDir, "logs", "store.log")}` : "its log was in the stack folder, now removed"})`);
     }
 
     await new Promise<void>((done) => setTimeout(done, 250));
