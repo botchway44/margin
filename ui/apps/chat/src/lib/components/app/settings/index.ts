@@ -71,6 +71,7 @@ export { default as SettingsResetButton } from './SettingsResetButton.svelte';
  */
 export { default as SettingsChatImportExportTab } from './SettingsChat/SettingsChatImportExportTab.svelte';
 export { default as SettingsChatSandboxTab } from './SettingsChat/SettingsChatSandboxTab.svelte';
+export { default as SettingsChatMemoryTab } from './SettingsChat/SettingsChatMemoryTab.svelte';
 export { default as SettingsChatSummariesTab } from './SettingsChat/SettingsChatSummariesTab.svelte';
 
 /**
