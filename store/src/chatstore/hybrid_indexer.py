@@ -64,6 +64,7 @@ class HybridIndexer:
         else:
             self.pages = None
         self._ctl = threading.Lock()
+        self._plock = threading.Lock()  # the private list: one reader-and-writer at a time (_sync_private)
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self._embedder: IndexEmbedder | None = None
@@ -83,18 +84,19 @@ class HybridIndexer:
         return frozenset(c for c in listed if isinstance(c, str)) if isinstance(listed, list) else None
 
     def _sync_private(self, first: bool = False) -> None:
-        now = self._listed()
-        if now is None:
-            return
-        added, removed = now - self._private, self._private - now
-        self._private = now  # set BEFORE the deletes: a write that is just about to commit sees the new list in its guard
-        for conv in added:
-            for source in self.sources:
-                source.purge_conv(conv)
-        if not first:
-            for conv in removed:
+        with self._plock:  # read, assign and purge/requeue are ONE step: the worker's pass and the settings route must not interleave, or an older read could overwrite a newer list
+            now = self._listed()
+            if now is None:
+                return
+            added, removed = now - self._private, self._private - now
+            self._private = now  # set BEFORE the deletes: a write that is just about to commit sees the new list in its guard
+            for conv in added:
                 for source in self.sources:
-                    source.requeue_conv(conv)
+                    source.purge_conv(conv)
+            if not first:
+                for conv in removed:
+                    for source in self.sources:
+                        source.requeue_conv(conv)
 
     # --- life cycle ----------------------------------------------------------------------------------
 
