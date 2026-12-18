@@ -18,6 +18,7 @@ import {
 	notePartsFor as notePartsOf,
 	type RequestNotes,
 	storedTextToApi,
+	repairForSend,
 	storedToolCalls,
 	toPreEncodeBody,
 	withNotes,
@@ -1113,6 +1114,24 @@ export class ChatService {
 		}
 	}
 
+	/** The request's messages for one send: built here, or (`requestReady`) built already by the caller and only repaired. */
+	static async requestMessagesForSend(
+		messages: ApiChatMessageData[] | (DatabaseMessage & { extra?: DatabaseMessageExtra[] })[],
+		options: SettingsChatServiceOptions
+	): Promise<ApiChatMessageData[]> {
+		if (!options.requestReady) return ChatService.requestMessagesFor(messages, options.model);
+
+		// built once: messages the caller already built (the agentic flow, the compaction frame) go on with their notes as they are, but a tool loop adds
+		// the model's calls as they came, so the repairs run again (never the notes)
+		if (isRequestMessages(messages)) return repairForSend(messages);
+
+		console.warn(
+			'[ChatService] requestReady was set for stored messages: they are built here, as for any caller'
+		);
+
+		return ChatService.requestMessagesFor(messages, options.model);
+	}
+
 	/**
 	 * The request's messages for an array of messages (database or already-API-shaped): DB messages converted, empty system messages dropped,
 	 * the notes put in, repairs made. Not yet shrunk to the window (`normalizeMessagesForApi` does that, `sendMessage` does it with the body).
@@ -1299,11 +1318,7 @@ export class ChatService {
 
 			return callerOnComplete?.(...args);
 		};
-		// built once: messages the caller already built (the agentic flow, the compaction frame) go on as they are, their notes in
-		const requestMessages =
-			options.requestReady && isRequestMessages(messages)
-				? messages
-				: await ChatService.requestMessagesFor(messages, options.model);
+		const requestMessages = await ChatService.requestMessagesForSend(messages, options);
 		// the agent core shrinks the history to the window and writes the body: every choice comes in from here
 		const requestBody = ChatService.bodyFor(requestMessages, options, tools);
 

@@ -51,7 +51,12 @@ import {
 	noteBoardChat
 } from '#lib/services/board-tools.service.ts';
 import { appTabUrl, executeBrowserTool } from '#lib/services/browser.service.ts';
-import { firstUseEvent, gateFirstUse, settleFirstUse, typedUserText } from '#lib/services/browser-choice-gate.ts';
+import {
+	firstUseEvent,
+	gateFirstUse,
+	settleFirstUse,
+	typedUserText
+} from '#lib/services/browser-choice-gate.ts';
 import { type FallbackWhy, openFallbackBeforeAsk } from '#lib/services/browser-fallback.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { executeComputerTool } from '#lib/services/computer.service.ts';
@@ -66,12 +71,7 @@ import {
 } from '#lib/services/folder-guard.ts';
 import { executeGoogleTool } from '#lib/services/google.service.ts';
 import { ChatService } from '#lib/services/index.ts';
-import {
-	ensureLearningMemory,
-	learningFolderText,
-	learningMemoryText,
-	learningPrivateScope
-} from '#lib/services/learning-memory.ts';
+import { ensureLearningMemory, learningPrivateScope } from '#lib/services/learning-memory.ts';
 import { chatStoreMidRun } from '#lib/services/midrun-store.ts';
 import { executeNotebookTool } from '#lib/services/notebook.service.ts';
 import { executeOutputTool } from '#lib/services/output.service.ts';
@@ -138,7 +138,7 @@ import { fenceToolResult } from '#lib/utils/download-fence.ts';
 import { dataDir } from '#lib/utils/episodes-dir.ts';
 import { blockedPrivatePaths, outsidePaths } from '#lib/utils/folder-scope.ts';
 import { GOOGLE_TOOLS, type GoogleToolName } from '#lib/utils/google-tool.ts';
-import { fitForSummary, tokenScale } from '#lib/utils/index.ts';
+import { fitForSummary } from '#lib/utils/index.ts';
 import {
 	executeBrowserInfoTool,
 	executeGetDatetimeTool,
@@ -255,6 +255,9 @@ function withTotalTime<T extends ChatMessageTimings | undefined>(timings: T, sta
 	return { ...timings, agentic: { ...timings.agentic, totalMs: Date.now() - startedAt } };
 }
 
+/** About what the tool definitions add to a request, beside its messages (the mid-run compaction measures the two together). */
+const TOOL_DEFINITION_TOKENS = 1500;
+
 class AgenticStore {
 	// permission, continue and steering gates the loop waits on between turns
 	private gates = new AgenticGates();
@@ -267,11 +270,8 @@ class AgenticStore {
 	private memoryUsages = new SvelteMap<string, MemoryUsage>();
 	private midRun = new MidRunCompactor({
 		enabled: () => autoCompactFraction(settingsStore.config) !== null,
-		extraTokens: (convId) =>
-			Math.ceil(
-				((learningMemoryText(convId).length + learningFolderText(convId).length) / 3.5) *
-					tokenScale()
-			) + 1500,
+		// what a request adds to the run's messages: the tool definitions. The notes are in the messages already (the request is built once, with them).
+		extraTokens: () => TOOL_DEFINITION_TOKENS,
 		onEvent: (kind, data, convId) => {
 			logEvent(kind, convId, data);
 
@@ -1184,7 +1184,13 @@ class AgenticStore {
 					)
 			: null;
 		// "Use your signed-in browser?": a page open that Always allow would run silently asks first, and its answers are settled below (services/browser-choice-gate.ts)
-		const { decision: signedInCall, use: signedIn } = gateFirstUse(toolName, signedInArgs, signedInPlain, plainCall, conversationId);
+		const { decision: signedInCall, use: signedIn } = gateFirstUse(
+			toolName,
+			signedInArgs,
+			signedInPlain,
+			plainCall,
+			conversationId
+		);
 		const ownCall: CallDecision | null = connectorTarget
 			? decideCall(
 					await connectorPermissions.check(
@@ -1295,23 +1301,33 @@ class AgenticStore {
 			}
 
 			// "Allow removals in this chat": the whiteboard's gate decides whether this answer starts the grant (services/board-gate.ts); anywhere else it is Allow once
-			permission = settleBoardAnswer(boardGate, permission, conversationId, conversationsStore.activeConversation?.id ?? null);
+			permission = settleBoardAnswer(
+				boardGate,
+				permission,
+				conversationId,
+				conversationsStore.activeConversation?.id ?? null
+			);
 
 			if (signedIn && connectorCall?.action === 'ask') {
-				const first = settleFirstUse(signedIn, permission, conversationId, conversationsStore.activeConversation?.id ?? null);
+				const first = settleFirstUse(
+					signedIn,
+					permission,
+					conversationId,
+					conversationsStore.activeConversation?.id ?? null
+				);
 
 				logEvent(
 					first
 						? firstUseEvent(first)
 						: permission === ToolPermissionDecision.DENY
-						? 'tool.signed_in_rejected'
-						: permission === ToolPermissionDecision.ALWAYS
-							? 'tool.signed_in_always'
-							: permission === ToolPermissionDecision.ALWAYS_EVERYTHING
-								? 'tool.signed_in_everything'
-								: permission === ToolPermissionDecision.ALLOW_CHAT
-									? 'tool.signed_in_chat'
-									: 'tool.signed_in_once',
+							? 'tool.signed_in_rejected'
+							: permission === ToolPermissionDecision.ALWAYS
+								? 'tool.signed_in_always'
+								: permission === ToolPermissionDecision.ALWAYS_EVERYTHING
+									? 'tool.signed_in_everything'
+									: permission === ToolPermissionDecision.ALLOW_CHAT
+										? 'tool.signed_in_chat'
+										: 'tool.signed_in_once',
 					conversationId,
 					{ host: signedIn.host, kind: signedIn.kind, tool: toolName }
 				);
@@ -1452,7 +1468,10 @@ class AgenticStore {
 
 		const durationMs = performance.now() - toolStartTime;
 		// the chat shows what was approved: one line first, which the model reads too
-		const approved = signedIn && signedInHow && !execution.fallback ? `${approvedNote(signedInHow, signedIn)}\n` : '';
+		const approved =
+			signedIn && signedInHow && !execution.fallback
+				? `${approvedNote(signedInHow, signedIn)}\n`
+				: '';
 		const { attachments, cleanedResult } = this.extractBase64Attachments(
 			`${approved}${execution.content}`
 		);
