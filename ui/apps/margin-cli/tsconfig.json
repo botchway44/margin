@@ -5,6 +5,8 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "strict": true,
+    "allowJs": true,
+    "checkJs": false,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "types": ["node"]

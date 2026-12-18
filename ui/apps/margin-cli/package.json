@@ -10,9 +10,10 @@
   "scripts": {
     "build:deps": "npm --prefix ../../lib/agent-core run build && npm --prefix ../../lib/harness run build",
     "build": "tsc -p tsconfig.build.json",
-    "check": "tsc --noEmit",
+    "check": "npm run build:deps && tsc --noEmit",
     "test": "vitest --run --project unit",
-    "test:e2e": "vitest --run --project e2e"
+    "test:e2e": "vitest --run --project e2e",
+    "build:all": "npm run build:deps && npm run build"
   },
   "dependencies": {
     "@ggml-org/llama-harness": "file:../../lib/harness",

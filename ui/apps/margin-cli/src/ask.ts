@@ -5,7 +5,7 @@ import { MessageRole, MessageType, sliceAtLastCompaction } from "@margin/agent-c
 import { resolve } from "node:path";
 import { ChatWriter } from "./chat-writer.js";
 import { compactBranch, shouldCompact, type CompactionSettings } from "./compaction.js";
-import type { AnswerEvent, EventSink, RunStartEvent } from "./events.js";
+import type { AnswerEvent, CliEvent, EventSink, RunStartEvent } from "./events.js";
 import { refuseWorkingFolder } from "./guard.js";
 import { createMidRun } from "./midrun.js";
 import type { FolderSource } from "./run-options.js";
@@ -176,16 +176,16 @@ function toolText(event: Extract<HarnessEvent, { type: "tool_result" }>): string
 }
 
 /** The CLI event for one harness event. */
-function describe(event: HarnessEvent) {
+function describe(event: HarnessEvent): CliEvent | null {
   if (event.type === "tool_call") {
-    return { arguments: event.toolCall.function.arguments, event: "tool_call" as const, id: event.toolCall.id, name: event.toolCall.function.name };
+    return { arguments: event.toolCall.function.arguments, event: "tool_call", id: event.toolCall.id, name: event.toolCall.function.name };
   }
 
   if (event.type === "tool_result") {
     const refused = unknownToolName(event.result.content) !== null;
     const content = toolText(event);
 
-    return { chars: content.length, event: "tool_result" as const, id: event.toolCall.id, isError: event.result.isError === true || refused, name: event.toolCall.function.name, refused };
+    return { chars: content.length, event: "tool_result", id: event.toolCall.id, isError: event.result.isError === true || refused, name: event.toolCall.function.name, refused };
   }
 
   return null;

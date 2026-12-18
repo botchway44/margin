@@ -1,7 +1,7 @@
 import { MessageRole, MessageType, type CoreMessage } from "@margin/agent-core";
 import { afterEach, describe, expect, it } from "vitest";
 import type { JsonObject } from "../../src/json.js";
-import { HELD_PREFIX, HeldPins } from "../../src/pins.js";
+import { HELD_BLOCKS_MAX_CHARS, HELD_PREFIX, HeldPins, heldStoreSize } from "../../src/pins.js";
 import { StoreClient } from "../../src/store-client.js";
 import { fakeStore, type FakeStore, type Seen } from "../helpers/fake-store.js";
 
@@ -23,7 +23,10 @@ async function pinsStore(pins: { current: JsonObject[] }, prefs: Record<string, 
     "POST /api/prefs": (seen: Seen) => {
       const body = seen.body;
 
-      if (body !== null && typeof body === "object" && !Array.isArray(body) && typeof body.key === "string") prefs[body.key] = String(body.value);
+      if (body !== null && typeof body === "object" && !Array.isArray(body) && typeof body.key === "string") {
+        if (body.value === null) delete prefs[body.key];
+        else prefs[body.key] = String(body.value);
+      }
 
       return { body: { ok: true } };
     },
@@ -72,6 +75,29 @@ describe("the held pins block", () => {
     pins.current = [pin("1", "a fact")];
     await held.rebuild("c");
     expect(held.block("c")).toContain("a fact");
+  });
+});
+
+describe("the cap on held blocks", () => {
+  it("counts a prefs entry as the store does (non-ASCII units are six characters each)", () => {
+    expect(heldStoreSize("k", "ab")).toBe(5 + JSON.stringify("k").length + JSON.stringify("ab").length);
+    expect(heldStoreSize("k", "é")).toBe(5 + 3 + 2 + 6);
+  });
+
+  it("removes the oldest blocks first once all together are over 1 MiB, and never the block just written", async () => {
+    const pins = { current: [pin("1", "a fact")] };
+    const old = (at: number) => JSON.stringify({ at, block: "x".repeat(300_000), snapshot: [] });
+    const prefs: Record<string, string> = { [`${HELD_PREFIX}a`]: old(100), [`${HELD_PREFIX}b`]: old(200), [`${HELD_PREFIX}c`]: old(300), [`${HELD_PREFIX}d`]: old(400), other: "kept" };
+
+    store = await pinsStore(pins, prefs);
+
+    const held = new HeldPins(new StoreClient(store.url), () => 500);
+
+    await held.ensure("new");
+
+    // four blocks of 300 KB (1.2 MB) and the new one: over 1 MiB, so the oldest goes and the 900 KB left are under the cap
+    expect(Object.keys(prefs).sort()).toEqual([`${HELD_PREFIX}b`, `${HELD_PREFIX}c`, `${HELD_PREFIX}d`, `${HELD_PREFIX}new`, "other"]);
+    expect(Object.entries(prefs).filter(([key]) => key.startsWith(HELD_PREFIX)).reduce((n, [key, text]) => n + heldStoreSize(key, text), 0)).toBeLessThanOrEqual(HELD_BLOCKS_MAX_CHARS);
   });
 });
 

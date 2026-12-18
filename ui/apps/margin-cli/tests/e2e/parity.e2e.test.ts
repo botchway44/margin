@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isRecord, parseJson, type JsonObject, type JsonValue } from "../../src/json.js";
 import { startStack, type Stack } from "../../src/stack.js";
 import { StoreClient } from "../../src/store-client.js";
-import { expectedBody, expectedSummary, kit, normalise, readGolden, v1Tools, V1_TOOLS, type Golden } from "../helpers/golden.js";
+import { expectedBody, expectedSummary, firstDifference, leftovers, longText, normaliser, readGolden, topics, v1Tools, V1_TOOLS, type Golden } from "../helpers/golden.js";
 import { run } from "../helpers/run.js";
 import { startScriptedModel, type ScriptedModel, type Step } from "../helpers/scripted-model.js";
 
@@ -68,8 +68,6 @@ async function ask(conv: string, question: string, steps: Step[]): Promise<Sent>
 
 /** Normalises what the CLI sent like the golden was, and compares it with what the golden says the app sent for the same chat, byte for byte. */
 async function expectParity(golden: Golden, sent: Sent, options: { duplicatedNotes?: boolean; summaries?: string[] }): Promise<void> {
-  const { normaliser, leftovers } = await normalise;
-  const { firstDifference } = await kit;
   const normaliserFor = normaliser({ data: stack.dataDir, stack: dirname(stack.dataDir), store: stack.url, tmp: [], ui: chat.url });
   const tools = v1Tools(toolsOf(golden), searchChatsDefinition);
 
@@ -178,7 +176,6 @@ describe("margin-cli sends the model what the app sends", () => {
   });
 
   it("after a compaction: the real auto-compaction (scripted summary writer), then the request with the framed summary, its ledger and manifest", async () => {
-    const { topics, longText } = await kit;
     const conv = randomUUID();
 
     await seedChat(conv, "zz-golden-auto-compaction", topics.map((t, i): [string, string] => [i % 2 === 0 ? "user" : "assistant", (i % 2 === 0 ? `Tell me about ${t}. ` : "") + longText(t)]));

@@ -3,9 +3,12 @@
 // from desktop/test/helpers) and byte for byte on what is left after the transformations below.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { isRecord, parseJson, type JsonObject, type JsonValue } from "../../src/json.js";
 import { findRepoRoot } from "../../src/stack.js";
+
+// The app's own helper modules are plain ES modules (no types): they are read as they are, and what the parity test uses of them is given its types here.
+import * as normaliseModule from "../../../../../desktop/test/helpers/request-normalise.mjs";
+import * as kitModule from "../../../../../desktop/test/helpers/request-golden-kit.mjs";
 
 export interface Places {
   data: string;
@@ -19,29 +22,25 @@ export interface RequestNormaliser {
   value(json: JsonValue): JsonValue;
 }
 
-export interface NormaliseModule {
-  normaliser(places: Places): RequestNormaliser;
-  leftovers(json: string): string[];
+export function normaliser(places: Places): RequestNormaliser {
+  return normaliseModule.normaliser(places);
 }
 
-export interface KitModule {
-  firstDifference(a: JsonValue, b: JsonValue): string | null;
-  topics: string[];
-  longText(topic: string): string;
+export function leftovers(json: string): string[] {
+  return normaliseModule.leftovers(json);
+}
+
+export function firstDifference(a: JsonValue, b: JsonValue): string | null {
+  return kitModule.firstDifference(a, b);
+}
+
+export const topics: string[] = kitModule.topics;
+
+export function longText(topic: string): string {
+  return kitModule.longText(topic);
 }
 
 const repo = findRepoRoot();
-const helpers = join(repo, "desktop", "test", "helpers");
-
-// the app's own helper modules are plain ES modules with no types: they are loaded through a typed seam
-async function load<T>(file: string): Promise<T> {
-  const module: T = await import(pathToFileURL(join(helpers, file)).href);
-
-  return module;
-}
-
-export const normalise = load<NormaliseModule>("request-normalise.mjs");
-export const kit = load<KitModule>("request-golden-kit.mjs");
 
 export interface Golden {
   requests: { headers: JsonObject; body: JsonObject }[];
@@ -69,9 +68,12 @@ function toolName(tool: JsonValue): string {
 }
 
 /**
- * T1, the tool subset: margin-cli offers 10 of the app's 52 tools (v1), by design. The expected list is the app's own list cut down to those names, same
- * order, same definitions. The app's NEW chat also leaves out search_chats (its per-chat tool policy switches it off for a chat made from the page; a
- * chat created through the store keeps it): the definition the tool-round golden holds is put in its place (`searchChats`).
+ * T1, the tool subset: margin-cli offers 10 of the app's 52 tools by default (v1; the owner's list), 12 with `--tools files-write`. The expected list is the app's own
+ * list cut down to those names, same order, same definitions. The app's NEW chat also leaves out search_chats: the app disables search_chats by default
+ * (migration.service.ts "search-chats-default-disabled-v1" puts its key in the tool defaults and in every chat), and a chat made from the page copies those
+ * defaults (conversations createConversation: getToolPolicySnapshot), while a chat that is only written into the store (a seeded chat, one margin-cli
+ * makes) has no policy and keeps the tool. margin-cli's v1 offers it (the owner's list) and `--no-search-chats` turns it off; the definition the
+ * tool-round golden holds is put in the new-chat expectation (`searchChats`).
  */
 export function v1Tools(app: JsonValue[], searchChats?: JsonValue): JsonValue[] {
   const kept = app.filter((t) => V1_TOOLS.includes(toolName(t)));
@@ -111,7 +113,14 @@ export function withoutDuplicatedNotes(messages: JsonValue[]): JsonValue[] {
     const principles = m.content.slice(0, m.content.indexOf("\n\n"));
     const again = principles ? m.content.indexOf(principles, 1) : -1;
 
-    return again > 0 ? { ...m, content: m.content.slice(again) } : m;
+    if (again <= 0) return m;
+
+    // what is cut must be what it is said to be: a whole earlier copy of the notes, with no pins block in it (the pins are in the copy that stays)
+    const head = m.content.slice(0, again);
+
+    if (head.includes("Pins for this chat") || !head.endsWith("\n\n") || !m.content.slice(again).includes("Pins for this chat")) throw new Error("withoutDuplicatedNotes: the first copy is not the notes without the pins block");
+
+    return { ...m, content: m.content.slice(again) };
   });
 }
 

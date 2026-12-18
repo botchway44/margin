@@ -2,7 +2,9 @@
 import { runCli } from "./cli.js";
 
 const stopped = new Promise<void>((done) => {
-  for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => done());
+  const signals: NodeJS.Signals[] = ["SIGINT", "SIGTERM"];
+
+  for (const signal of signals) process.once(signal, () => done());
 });
 
 process.exitCode = await runCli(process.argv.slice(2), {

@@ -1,11 +1,11 @@
 import { ContentPartType, type ApiChatMessageData } from "@margin/agent-core";
-import type { Message } from "@ggml-org/llama-harness";
+import type { Message, ToolCall } from "@ggml-org/llama-harness";
 import { describe, expect, it } from "vitest";
 import { toApiMessages, toHarnessMessages } from "../../src/convert.js";
 
 describe("the two spellings of a request message", () => {
   it("an assistant message that only made tool calls has no content, and stays so in JSON (as the app's request does)", () => {
-    const calls = [{ function: { arguments: "{}", name: "notebook_index" }, id: "c1", type: "function" as const }];
+    const calls: ToolCall[] = [{ function: { arguments: "{}", name: "notebook_index" }, id: "c1", type: "function" }];
     const api = toApiMessages([{ role: "assistant", tool_calls: calls }]);
 
     expect(JSON.stringify(api[0])).toBe('{"role":"assistant","tool_calls":[{"function":{"arguments":"{}","name":"notebook_index"},"id":"c1","type":"function"}]}');

@@ -8,6 +8,23 @@ import { toBlockPins } from "./store-docs.js";
 
 export const HELD_PREFIX = "margin.pins.held.v1.";
 
+/**
+ * The most the held blocks of all chats may take in the settings file, counted the way the store counts it (services/pins.service.ts HELD_BLOCKS_MAX_CHARS).
+ * The file as a whole is capped at 4 MB and a save over it is refused for EVERY setting, so pins must never fill it: a benchmark store with many chats of
+ * auto-pins would otherwise reach the cap and every later write would fail. Over the cap the OLDEST blocks go first; the one just written never does.
+ */
+export const HELD_BLOCKS_MAX_CHARS = 1024 * 1024;
+
+/** What one prefs entry takes in the settings file (store/src/chatstore/prefs.py: ` "key": "value",` and a newline, every non-ASCII UTF-16 unit as \uXXXX, 6 characters). */
+export function heldStoreSize(key: string, value: string): number {
+  const escaped = JSON.stringify(key) + JSON.stringify(value);
+  let size = 5; // the indent, ": ", the comma and the newline
+
+  for (let i = 0; i < escaped.length; i++) size += escaped.charCodeAt(i) > 127 ? 6 : 1;
+
+  return size;
+}
+
 interface Held {
   block: string;
   /** The list the block stands for. It changes only when the block is rebuilt. */
@@ -52,6 +69,25 @@ export class HeldPins {
 
     this.held.set(conv, h);
     await this.store.setPref(`${HELD_PREFIX}${conv}`, JSON.stringify(h));
+    await this.evictOld(`${HELD_PREFIX}${conv}`);
+  }
+
+  /** The oldest held blocks (by when each was built) are removed while all of them together are over the cap; a chat whose block went rebuilds it from the store's pins. */
+  private async evictOld(keep: string): Promise<void> {
+    const blocks = Object.entries(await this.store.prefs())
+      .filter(([key]) => key.startsWith(HELD_PREFIX))
+      .map(([key, text]) => ({ at: parseHeld(text)?.at ?? 0, key, size: heldStoreSize(key, text) }))
+      .sort((a, b) => a.at - b.at);
+    let total = blocks.reduce((n, b) => n + b.size, 0);
+
+    for (const b of blocks) {
+      if (total <= HELD_BLOCKS_MAX_CHARS) break;
+
+      if (b.key === keep) continue;
+
+      await this.store.setPref(b.key, null);
+      total -= b.size;
+    }
   }
 
   /** This chat's block is held: the one kept for the chat if there is one (the same bytes as before), else built from the store's pins. */
