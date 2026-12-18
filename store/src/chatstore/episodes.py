@@ -107,6 +107,12 @@ def _index_for(dirs: ChatDirs) -> FileIndex:
     return _indexes[dirs.index]
 
 
+def forget_episodes(dirs: ChatDirs, conv_id: str) -> None:
+    """A deleted chat: its rows leave the episodes index (the file is not created for this)."""
+    if (dirs.index / "episodes.sqlite").exists():
+        _index_for(dirs).forget(conv_id)
+
+
 def _stamp(folder: Path) -> str:
     """Which episode files a chat has and how big they are: changes when one is added, rewritten or removed."""
     return ",".join(f"{p.name}:{p.stat().st_size}" for p in sorted(folder.glob("episode-*.*.md")))

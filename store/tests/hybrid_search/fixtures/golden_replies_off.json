@@ -1,0 +1,258 @@
+{
+ "chats:hotel": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c1",
+    "id": "c1-2",
+    "kind": "message",
+    "role": "user",
+    "score": 2.951,
+    "snippet": "what about the [hotel] booking",
+    "timestamp": 1002
+   }
+  ],
+  "nextCursor": null
+ },
+ "chats:nothing matches this": {
+  "hasMore": false,
+  "items": [],
+  "nextCursor": null
+ },
+ "chats:rice": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c2",
+    "id": "c2-0",
+    "kind": "message",
+    "role": "user",
+    "score": 3.202,
+    "snippet": "recipe for jollof [rice]",
+    "timestamp": 1000
+   }
+  ],
+  "nextCursor": null
+ },
+ "chats:tomato OR onions": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c2",
+    "id": "c2-1",
+    "kind": "message",
+    "role": "assistant",
+    "score": 2.683,
+    "snippet": "Fry the [onions], add [tomato] paste and rice.",
+    "timestamp": 1001
+   }
+  ],
+  "nextCursor": null
+ },
+ "chats:train Accra": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c1",
+    "id": "c1-0",
+    "kind": "message",
+    "role": "user",
+    "score": 5.102,
+    "snippet": "plan a trip to [Accra] by [train]",
+    "timestamp": 1000
+   }
+  ],
+  "nextCursor": null
+ },
+ "messages-limit1:hotel": {
+  "hasMore": true,
+  "items": [
+   {
+    "convId": "c1",
+    "id": "c1-2",
+    "kind": "message",
+    "role": "user",
+    "score": 2.951,
+    "snippet": "what about the [hotel] booking",
+    "timestamp": 1002
+   }
+  ],
+  "nextCursor": "Wy0yLjk1MDc1MjQyNzYyNTUzMjQsMywiYWxsIl0"
+ },
+ "messages-limit1:nothing matches this": {
+  "hasMore": false,
+  "items": [],
+  "nextCursor": null
+ },
+ "messages-limit1:rice": {
+  "hasMore": true,
+  "items": [
+   {
+    "convId": "c2",
+    "id": "c2-0",
+    "kind": "message",
+    "role": "user",
+    "score": 3.202,
+    "snippet": "recipe for jollof [rice]",
+    "timestamp": 1000
+   }
+  ],
+  "nextCursor": "Wy0zLjIwMTU4MzgwMjgxOTIwMjUsNiwiYWxsIl0"
+ },
+ "messages-limit1:tomato OR onions": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c2",
+    "id": "c2-1",
+    "kind": "message",
+    "role": "assistant",
+    "score": 2.683,
+    "snippet": "Fry the [onions], add [tomato] paste and rice.",
+    "timestamp": 1001
+   }
+  ],
+  "nextCursor": null
+ },
+ "messages-limit1:train Accra": {
+  "hasMore": true,
+  "items": [
+   {
+    "convId": "c1",
+    "id": "c1-0",
+    "kind": "message",
+    "role": "user",
+    "score": 5.102,
+    "snippet": "plan a trip to [Accra] by [train]",
+    "timestamp": 1000
+   }
+  ],
+  "nextCursor": "Wy01LjEwMjA1MzU4NjA1NDMwOCwxLCJhbGwiXQ"
+ },
+ "messages:hotel": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c1",
+    "id": "c1-2",
+    "kind": "message",
+    "role": "user",
+    "score": 2.951,
+    "snippet": "what about the [hotel] booking",
+    "timestamp": 1002
+   },
+   {
+    "convId": "c1",
+    "id": "c1-3",
+    "kind": "message",
+    "role": "assistant",
+    "score": 0.912,
+    "snippet": "Book the [hotel] near the station.",
+    "timestamp": 1003
+   }
+  ],
+  "nextCursor": null
+ },
+ "messages:nothing matches this": {
+  "hasMore": false,
+  "items": [],
+  "nextCursor": null
+ },
+ "messages:rice": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c2",
+    "id": "c2-0",
+    "kind": "message",
+    "role": "user",
+    "score": 3.202,
+    "snippet": "recipe for jollof [rice]",
+    "timestamp": 1000
+   },
+   {
+    "convId": "c2",
+    "id": "c2-1",
+    "kind": "message",
+    "role": "assistant",
+    "score": 0.796,
+    "snippet": "Fry the onions, add tomato paste and [rice].",
+    "timestamp": 1001
+   }
+  ],
+  "nextCursor": null
+ },
+ "messages:tomato OR onions": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c2",
+    "id": "c2-1",
+    "kind": "message",
+    "role": "assistant",
+    "score": 2.683,
+    "snippet": "Fry the [onions], add [tomato] paste and rice.",
+    "timestamp": 1001
+   }
+  ],
+  "nextCursor": null
+ },
+ "messages:train Accra": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c1",
+    "id": "c1-0",
+    "kind": "message",
+    "role": "user",
+    "score": 5.102,
+    "snippet": "plan a trip to [Accra] by [train]",
+    "timestamp": 1000
+   },
+   {
+    "convId": "c1",
+    "id": "c1-1",
+    "kind": "message",
+    "role": "assistant",
+    "score": 1.701,
+    "snippet": "The [train] to [Accra] leaves at nine.",
+    "timestamp": 1001
+   }
+  ],
+  "nextCursor": null
+ },
+ "notebook:c1:hotel": [
+  {
+   "page": 2,
+   "score": 0.881,
+   "snippet": "what about the hotel booking"
+  }
+ ],
+ "notebook:c1:nothing matches this": [],
+ "notebook:c1:rice": [],
+ "notebook:c1:tomato OR onions": [],
+ "notebook:c1:train Accra": [
+  {
+   "page": 1,
+   "score": 1.689,
+   "snippet": "plan a trip to Accra by train"
+  }
+ ],
+ "notebook:c2:hotel": [],
+ "notebook:c2:nothing matches this": [],
+ "notebook:c2:rice": [
+  {
+   "page": 1,
+   "score": 0.869,
+   "snippet": "recipe for jollof rice"
+  }
+ ],
+ "notebook:c2:tomato OR onions": [
+  {
+   "page": 1,
+   "score": 1.033,
+   "snippet": "Fry the onions, add tomato paste and rice."
+  }
+ ],
+ "notebook:c2:train Accra": []
+}

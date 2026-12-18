@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import threading
 from array import array
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -90,10 +91,10 @@ class Prefs:
         return dict(self.data)
 
 
-def world(tmp_path: Path, on: bool = True, stamp: IndexStamp | None = None, poll: float = 0.01) -> World:
+def world(tmp_path: Path, on: bool = False, stamp: IndexStamp | None = None, poll: float = 0.01, private_tool: Callable[[str], bool] = lambda name: name == "mail_read") -> World:
     store = Store(str(tmp_path / "chats.db"))
     prefs: dict[str, str] = {"Margin.hybridSearch": "1"} if on else {}
-    notebook = Notebook(ChatDirs.at(tmp_path / "data"), Prefs(prefs))
+    notebook = Notebook(ChatDirs.at(tmp_path / "data"), Prefs(prefs), private_tool=private_tool)
     embedder, clock, idle, logs, made = HashEmbedder(), Clock(), [True], [], []
 
     def make() -> HashEmbedder:

@@ -127,6 +127,14 @@ class LlamaEmbedder:
     def close(self) -> None:
         self.server.close()
 
+    def state(self) -> str:
+        """For the status route, no side effect: `missing` (no usable model file), `ready` (answering now) or `starting` (a model that is stopped or loading)."""
+        try:
+            self.server.check()
+        except EmbeddingUnavailable:
+            return "missing"
+        return "ready" if self.server.ready else "starting"
+
     def embed(self, texts: Sequence[str]) -> list[array[float]]:
         if not texts:
             return []
