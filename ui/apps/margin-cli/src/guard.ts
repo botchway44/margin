@@ -1,5 +1,6 @@
 // The rule that no run touches the owner's live Margin: never the live ports (8123 model + page, 8124 chat store), never the live data folders.
 // The same rule as desktop/test/helpers/guard.mjs (LIVE_PORTS, liveFolders, inside).
+import type { PathResolver } from "@margin/agent-core";
 import { readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
@@ -162,3 +163,6 @@ export function treeLeadsInto(dir: string, roots: readonly string[], limit = 50_
 
   return false;
 }
+
+/** Where the disk leads a path, for the shared private-path and live-folder checks (@margin/agent-core `PathResolver`). */
+export const fsPaths: PathResolver = { real, realWalk, treeLeadsInto: (dir, roots) => treeLeadsInto(dir, roots) };

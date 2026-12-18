@@ -5,8 +5,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { LIVE_PORTS, LiveRefusal, refuseInside, refuseLiveUrl } from "../../src/guard.js";
 import { refuseMainClone } from "../../src/stack.js";
-import { blockedLivePaths } from "../../src/tools/private-paths.js";
+import { blockedLivePaths as blockedLive, type LiveScope } from "@margin/agent-core";
+import { fsPaths } from "../../src/guard.js";
 import { run } from "../helpers/run.js";
+
+const blockedLivePaths = (tool: string, args: { path?: string }, scope: LiveScope) => blockedLive(tool, args, scope, fsPaths);
 
 const live = ["/Users/p/.margin", "/Users/p/Library/Application Support/Margin"];
 const scope = { folder: "/work/chat", home: "/Users/p", live };

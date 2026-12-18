@@ -1,13 +1,12 @@
 // The v1 tool set and the gate every call passes through, in the order of the app's executeTool (stores/agentic/index.svelte.ts):
 // private-path block, loop guard, folder guard, memory budget, then the call itself, then the loop guard and budget are told what came back.
-import { buildGetDatetimeToolDefinition, buildNotebookToolDefinitions, buildOutputToolDefinitions, buildSearchChatsToolDefinition, BuiltInTool, datetimeToolContent, listServerTools, LoopGuard, MemoryBudget, NOTEBOOK_TOOLS, REPEAT_BLOCKED_MESSAGE, runOutputRead, runServerTool, type NotebookToolName, type ToolOutput } from "@margin/agent-core";
+import { buildGetDatetimeToolDefinition, buildNotebookToolDefinitions, buildOutputToolDefinitions, blockedLivePaths, blockedPrivatePathsResolved, buildSearchChatsToolDefinition, BuiltInTool, datetimeToolContent, isInside, listServerTools, LoopGuard, MemoryBudget, NOTEBOOK_TOOLS, REPEAT_BLOCKED_MESSAGE, runOutputRead, runServerTool, type NotebookToolName, type ToolOutput } from "@margin/agent-core";
 import type { Tool, ToolCall, ToolDefinition, ToolResult } from "@ggml-org/llama-harness";
 import { isRecord, tryParseJson, type JsonObject } from "../json.js";
 import type { MemoryNotes, StoreClient } from "../store-client.js";
 import { runNotebookTool } from "./notebook.js";
 import { llamaPorts } from "./ports.js";
-import { real, realWalk } from "../guard.js";
-import { blockedLivePaths, blockedPrivatePaths, isInside } from "./private-paths.js";
+import { fsPaths, real, realWalk } from "../guard.js";
 import { refusalText, V1_SERVER_TOOLS, WRITE_SERVER_TOOLS } from "./refusal.js";
 import { runSearchChats } from "./search-chats.js";
 
@@ -108,7 +107,7 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
 
     // the owner's own live data is never reachable, whether or not a folder is open and whatever the path is
     if (isFile && args) {
-      const live = blockedLivePaths(name, { path: typeof args.path === "string" ? args.path : undefined }, { folder: env.folder, home: env.home, live: env.live });
+      const live = blockedLivePaths(name, { path: typeof args.path === "string" ? args.path : undefined }, { folder: env.folder, home: env.home, live: env.live }, fsPaths);
 
       if (live.length) return blocked(`Blocked: ${live.join(", ")} is the owner's live Margin data, which margin-cli never reads or writes. Do not try another way around this.`);
     }
@@ -119,8 +118,7 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
       const path = typeof args.path === "string" ? args.path : undefined;
       const scope = { aliases: env.notes.aliases, allowed: env.notes.allowed, dataDir: root ?? "", folder: env.folder, home: env.home };
       // the typed path and where the disk leads it (a link in the current folder into the store's folder)
-      const led = realWalk(path ?? ".", env.folder ?? "/", env.home);
-      const hits = root ? [...new Set([...blockedPrivatePaths(name, { path }, scope), ...blockedPrivatePaths(name, { path: led }, scope)])] : [];
+      const hits = blockedPrivatePathsResolved(name, path, scope, fsPaths);
 
       if (hits.length) {
         return blocked(`Blocked: ${hits.join(", ")} is private to the chat app (it holds other chats). You may use this chat's own saved files and the notes your instructions name (yours, your project's, and this chat's). Do not try another way around this.`);
