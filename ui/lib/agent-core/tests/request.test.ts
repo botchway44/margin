@@ -5,6 +5,7 @@ import {
   AttachmentType,
   authHeaders,
   buildChatBody,
+  repairForSend,
   toPreEncodeBody,
   ContentPartType,
   estimateRequestTokens,
@@ -329,6 +330,28 @@ describe("fitting the window", () => {
 
     expect(body.messages[0].content).toBe("see");
     expect(body.stream).toBe(true);
+  });
+});
+
+describe("repairForSend", () => {
+  const call = (id: string, args: string): ApiChatMessageData => ({
+    role: "assistant",
+    content: "",
+    tool_calls: [{ id, type: "function", function: { name: "read_file", arguments: args } }]
+  });
+  const result = (id: string): ApiChatMessageData => ({ role: "tool", content: "ok", tool_call_id: id });
+
+  it("drops a call with cut-off arguments and its result, and gives empty arguments {}", () => {
+    const out = repairForSend([user("go"), call("a", '{"path": "a.t'), result("a"), call("b", ""), result("b"), user("next")]);
+
+    expect(out.filter((m) => m.role === "tool").map((m) => m.tool_call_id)).toEqual(["b"]);
+    expect(out.flatMap((m) => m.tool_calls ?? []).map((c) => [c.id, c.function?.arguments])).toEqual([["b", "{}"]]);
+  });
+
+  it("drops empty system messages and a trailing assistant with nothing in it, and puts no notes in", () => {
+    const out = repairForSend([{ role: "system", content: "  " }, user("go"), { role: "assistant", content: "" }]);
+
+    expect(out).toEqual([user("go")]);
   });
 });
 
