@@ -103,13 +103,15 @@ def writer_allowed(writer: NodeWriter, providers: Providers | None) -> bool:
 class PinObserver:
     def __init__(self, idle: Callable[[], bool], writer: Callable[[], NodeWriter | None], *,
                  deadline_seconds: float = PIN_OBSERVER_SECONDS, wait_seconds: float = PIN_OBSERVER_WAIT_SECONDS,
-                 sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic) -> None:
+                 sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic,
+                 background: bool = True) -> None:
         self.idle = idle  # ModelGate.is_free: the person is quiet and no slot of the chat model is working
         self.writer = writer  # node_writer.make_writer(...): the writer the person chose, or the small local model, or None
         self.deadline = deadline_seconds
         self.wait = wait_seconds
         self.sleep = sleep
         self.clock = clock
+        self.background = background  # False: background model jobs are switched off for this store (--no-background-jobs): never wait, never call a model
         self._inflight = threading.Lock()  # held from the first check to the end of the writer's call: one observer at a time, in the whole process
 
     @property
@@ -152,6 +154,9 @@ class PinObserver:
     def propose(self, sentences: list[str], still_ok: Callable[[], bool]) -> Proposal | None:
         """Ask once. `sentences` are the person's own, already filtered by the caller. `still_ok` says whether the chat may still be read (not made private, the
         switch still on): it is asked again immediately before the text is sent. -> the proposal or None. Never raises."""
+        if not self.background:
+            self._skip("background-off")
+            return None
         if not self._inflight.acquire(blocking=False):
             self._skip("busy-call")
             return None
