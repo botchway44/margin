@@ -106,3 +106,15 @@ def test_b4_a_chat_listed_between_read_and_commit_gets_no_vector(tmp_path: Path)
     IndexWorker(w.indexer.sources, Listing(), w.indexer.is_private, lambda: True, w.logs.append, w.clock).step()
     assert owners(w) == set()
     assert w.store._db.execute("SELECT COUNT(*) FROM msg_vecs").fetchone()[0] == 0
+
+
+def test_s1_a_message_moved_to_another_chat_with_the_same_text_gets_its_chat_and_time_refreshed(tmp_path: Path) -> None:
+    w = world(tmp_path)
+    w.store.put("messages", [message("m1", "A", "same words here", ts=1000.0)])
+    drain(w)
+    calls = w.embedder.calls
+    w.store.put("messages", [message("m1", "B", "same words here", ts=5000.0)])
+    drain(w)
+    assert w.embedder.calls == calls  # the text did not change: not embedded again
+    assert w.store._db.execute("SELECT conv, ts FROM msg_vecs WHERE mid='m1'").fetchall() == [("B", 5000.0)]
+    assert w.store._db.execute("SELECT conv, ts FROM docs_fts WHERE mid='m1'").fetchall() == [("B", 5000)]

@@ -84,7 +84,14 @@ class _Base:
         return self.vectors.put(unit.key, unit.conv, unit.ts, pieces, self._same(unit), self._finish(unit))
 
     def settle(self, unit: Unit) -> bool:
-        return self.vectors.settle(self._same(unit), self._finish(unit))
+        """The text is unchanged: keep the vectors, but bring their chat and time (page number) up to date with the row, in the same guarded transaction. S4's filters read them."""
+        done = self._finish(unit)
+
+        def refresh(db: sqlite3.Connection) -> None:
+            db.execute(f"UPDATE {self.table.name} SET conv=?, ts=? WHERE {self.table.key}=?", (unit.conv, unit.ts, unit.key)).close()
+            done(db)
+
+        return self.vectors.settle(self._same(unit), refresh)
 
     def gone(self, key: Key) -> None:
         with self._lock, self._conn() as db:
