@@ -15,9 +15,15 @@
 
 import { isRecord, tryParseJson, type JsonObject } from './json.js';
 
-/** A tool call's arguments as text: the object, or null when they are not one (nothing to judge then). */
-function parseArgs(argsJson: string): JsonObject | null {
+/**
+ * A tool call's arguments as text: the object, or null when they are not one (nothing to judge then). JSON `null` is the one odd input the app has always
+ * thrown on (its code read `.path` of it, before the tool's try block, stores/agentic/index.svelte.ts executeTool), when the tool is one that reads its
+ * arguments (`reads`); a tool that does not never looked, and still does not.
+ */
+function parseArgs(argsJson: string, reads: boolean): JsonObject | null {
 	const parsed = tryParseJson(argsJson || '{}');
+
+	if (parsed === null && reads && (argsJson || '{}').trim() === 'null') throw new TypeError("Cannot read properties of null (reading 'path')");
 
 	return parsed !== null && isRecord(parsed) ? parsed : null;
 }
@@ -79,7 +85,7 @@ function shellPaths(command: string): string[] {
 
 /** The absolute paths a tool call would reach outside the folder (empty: nothing to ask about). */
 export function outsidePaths(toolName: string, argsJson: string, scope: FolderScope): string[] {
-	const args = parseArgs(argsJson);
+	const args = parseArgs(argsJson, FILE_TOOLS.has(toolName) || SHELL_TOOLS.has(toolName));
 
 	if (args === null) return [];
 
@@ -135,7 +141,7 @@ function underDataDir(p: string, scope: PrivateScope): string {
 }
 
 export function blockedPrivatePaths(toolName: string, argsJson: string, scope: PrivateScope): string[] {
-	const args = parseArgs(argsJson);
+	const args = parseArgs(argsJson, FILE_TOOLS.has(toolName) || SHELL_TOOLS.has(toolName));
 
 	if (args === null) return [];
 

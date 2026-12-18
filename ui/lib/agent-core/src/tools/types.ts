@@ -28,8 +28,8 @@ export type PolicyGroup =
 	| 'connector'
 	| 'computer';
 
-/** What a refused call says it needs. The first six are the plan's words; the desktop app is for the tools that only the window can do. */
-export type Need = 'approvals' | 'the browser' | 'the board' | 'a connector' | 'computer control' | 'the page' | 'the desktop app';
+/** What a refused call says it needs. The first six are the plan's words; the page and the desktop app are for what only they can do; the last is for a tool that was simply not switched on. */
+export type Need = 'approvals' | 'the browser' | 'the board' | 'a connector' | 'computer control' | 'the page' | 'the desktop app' | 'a tool group this run did not switch on';
 
 /**
  * Everything a tool does over the network goes through these, so the code never reaches a global: the app fills them from its settings and the
@@ -99,7 +99,5 @@ export interface ToolExecutor {
 	readonly needsPage: boolean;
 	/** True when the tool needs `ctx.desktop`. */
 	readonly needsDesktop: boolean;
-	/** What a refusal names when the port is missing. */
-	readonly need: Need;
 	execute(args: JsonObject, ctx: ToolContext): Promise<ToolOutput>;
 }

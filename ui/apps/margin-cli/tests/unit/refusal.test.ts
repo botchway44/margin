@@ -12,14 +12,16 @@ describe("the refusal", () => {
     expect(needFor("write_file")).toBe("approvals");
     expect(needFor("exec_shell_command")).toBe("approvals");
     expect(needFor("browser_click")).toBe("the browser");
-    expect(needFor("run_javascript")).toBe("the browser");
-    expect(needFor("board_show")).toBe("the board");
-    expect(needFor("task_add")).toBe("the board");
+    expect(needFor("run_javascript")).toBe("the page");
+    expect(needFor("board_show")).toBe("the page");
+    expect(needFor("board_edit")).toBe("the board");
+    expect(needFor("browser_upload")).toBe("the desktop app");
+    expect(needFor("task_add")).toBe("a tool group this run did not switch on");
     expect(needFor("sandbox_run")).toBe("approvals");
     expect(needFor("schedule_create")).toBe("approvals");
-    expect(needFor("web_search")).toBe("the browser");
-    expect(needFor("web_fetch")).toBe("the browser");
-    expect(needFor("computer_click")).toBe("computer control");
+    expect(needFor("web_search")).toBe("a tool group this run did not switch on");
+    expect(needFor("web_fetch")).toBe("a tool group this run did not switch on");
+    expect(needFor("computer_click")).toBe("the desktop app");
     expect(needFor("gmail_search")).toBe("a connector");
   });
 
@@ -55,6 +57,6 @@ describe("the refusal", () => {
     const second = rewriteUnknownToolResults(seen[1] ?? []);
     const tool = second.find((m) => m.role === "tool");
 
-    expect(tool?.content).toBe(refusalText("web_search", "the browser"));
+    expect(tool?.content).toBe(refusalText("web_search", "a tool group this run did not switch on"));
   });
 });

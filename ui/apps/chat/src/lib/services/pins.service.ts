@@ -347,7 +347,7 @@ const book = new HeldPins(
  * A failed read holds nothing, says so once, and is retried next time.
  */
 export function ensureHeldPins(conv: string): Promise<void> {
-	return book.ensure(conv).catch((error: unknown) => warnOnce(conv, error));
+	return book.ensure(conv).catch((error) => warnOnce(conv, error));
 }
 
 /**

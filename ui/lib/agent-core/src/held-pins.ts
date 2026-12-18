@@ -181,6 +181,9 @@ export class HeldPins {
 	private async build(conv: string): Promise<void> {
 		const pins = await this.source.pins(conv);
 		const key = `${HELD_PREFIX}${conv}`;
+		// `at` is taken once the pins have arrived, as both old versions did (the app's `Date.now()` after `await readPins`, the CLI's `now()` after `store.pins`).
+		// The clock is a constructor argument now (the CLI passes its own, the app the default), which is the only difference. A compaction node stamped while the
+		// pins were being read is counted as folded into the block, and it is: the pins are read after it was written.
 		const h: Held = { at: this.now(), block: pinsBlock(pins), snapshot: pins.map(slimPin) };
 
 		this.held.set(conv, h);

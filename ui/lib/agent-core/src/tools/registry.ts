@@ -37,15 +37,17 @@ export class ToolRegistry {
 		return [...this.executors.values()].filter((e) => e.group === group);
 	}
 
-	/** The refusal for a tool whose port this client did not give, or null when the tool can run here. */
+	/** The refusal for a tool whose port this client did not give (naming the port that is actually missing), or null when the tool can run here. */
 	refusal(name: string): string | null {
 		const executor = this.executors.get(name);
 
 		if (!executor) return null;
 
-		const missing = (executor.needsPage && !this.ports.page) || (executor.needsDesktop && !this.ports.desktop);
+		if (executor.needsPage && !this.ports.page) return refusalText(name, 'the page');
 
-		return missing ? refusalText(name, executor.need) : null;
+		if (executor.needsDesktop && !this.ports.desktop) return refusalText(name, 'the desktop app');
+
+		return null;
 	}
 
 	/** Runs one call. A tool that needs a port this client does not have is refused here, and its code never runs. */

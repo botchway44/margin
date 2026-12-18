@@ -54,7 +54,7 @@ One implementation of what a tool does, called by the app and by `margin-cli` (d
 | Piece | What | App side | CLI side |
 |---|---|---|---|
 | `ToolExecutor`, `ToolRegistry`, `PolicyGroup` | one tool: definition (null when the server sends it), `execute(args, ctx)`, group, `needsPage`, `needsDesktop`, `need` | | |
-| `PagePort`, `DesktopPort` | what only the page or the desktop app can do; optional | filled from the DOM and `window.desktop` (later steps) | left empty: the registry refuses the call with `refusalText` and the tool's code never runs |
+| `PagePort`, `DesktopPort` | what only the page or the desktop app can do; optional | filled from the DOM and `window.desktop` (later steps) | the registry refuses a tool whose port is missing with `refusalText` (naming the missing port) and its code never runs. **Not wired yet:** margin-cli still refuses through the harness's unknown-tool answer, rewritten with the same `refusalText` and `needFor` |
 | `LlamaPorts`, `StorePorts`, `HttpPorts` | fetch, llama-server address and headers, store address, page token, run log | `services/http-ports.ts` | `tools/ports.ts`, `StoreHttp.storePorts()` |
 | `postServerTool`, `runServerTool`, `toolOutputOf`, `listServerTools`, `serverToolExecutors` | `POST /tools` for read_file, write_file, edit_file, grep_search, file_glob_search, exec_shell_command (when llama-server serves it), get_info; `x-tool-cwd`, `X-Conversation-Id`, `x-resp-type` | `ToolsService` (a refused request is thrown as `ApiError`, as before) | `runServerTool` (a refused request is an error text) |
 | `runOutputRead`, `outputReadExecutor` | `output_read` against the store, page token, one retry after a 403 | `executeOutputTool` | `createRunTools` |

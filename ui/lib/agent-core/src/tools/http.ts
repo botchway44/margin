@@ -37,12 +37,22 @@ export function postServerTool(http: LlamaPorts, request: ServerToolRequest): Pr
 	});
 }
 
-/** What llama-server's JSON answer says: `{error}` is an error, `{plain_text_response}` is the text, anything else is passed on as text. */
-export function toolOutputOf(body: JsonValue): ToolOutput {
-	if (isRecord(body)) {
-		if ('error' in body) return { content: String(body.error), isError: true };
+/** A field of llama-server's answer as text. The app's words are `String(value)`; `json` says an object or a list as JSON (what a model can read), not `[object Object]` or `1,2`. */
+function wordsOf(value: JsonValue | undefined, json: boolean): string {
+	return json && typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
+}
 
-		if ('plain_text_response' in body) return { content: String(body.plain_text_response), isError: false };
+/**
+ * What llama-server's JSON answer says: `{error}` is an error, `{plain_text_response}` is the text, anything else is passed on as text. The app keeps
+ * its own wording (`String(...)`, the default); a headless client passes `{ json: true }` so no object reaches the model as `[object Object]`.
+ */
+export function toolOutputOf(body: JsonValue, options: { json?: boolean } = {}): ToolOutput {
+	const json = options.json === true;
+
+	if (isRecord(body)) {
+		if ('error' in body) return { content: wordsOf(body.error, json), isError: true };
+
+		if ('plain_text_response' in body) return { content: wordsOf(body.plain_text_response, json), isError: false };
 	}
 
 	return { content: JSON.stringify(body), isError: false };
@@ -58,7 +68,7 @@ export async function runServerTool(http: LlamaPorts, request: ServerToolRequest
 
 		const body = tryParseJson(text);
 
-		return body === null ? { content: text, isError: false } : toolOutputOf(body);
+		return body === null ? { content: text, isError: false } : toolOutputOf(body, { json: true });
 	} catch (error) {
 		if (error instanceof Error && error.name === 'AbortError') throw error;
 

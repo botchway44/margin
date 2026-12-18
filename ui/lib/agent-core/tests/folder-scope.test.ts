@@ -58,6 +58,14 @@ describe('blockedPrivatePaths', () => {
 		expect(blockedPrivatePaths('read_file', '[1]', scope)).toEqual([]);
 	});
 
+	it('throws on JSON null arguments for a tool that reads them, as the app always did, and not for one that does not', () => {
+		expect(() => blockedPrivatePaths('read_file', 'null', scope)).toThrow(TypeError);
+		expect(() => blockedPrivatePaths('exec_shell_command', ' null ', scope)).toThrow(TypeError);
+		expect(() => outsidePaths('write_file', 'null', { extraRoots: [], folder: '/p', home: null })).toThrow(TypeError);
+		expect(blockedPrivatePaths('notebook_read', 'null', scope)).toEqual([]);
+		expect(outsidePaths('notebook_read', 'null', { extraRoots: [], folder: '/p', home: null })).toEqual([]);
+	});
+
 	it('blocks everything in the store folder when the store has not said what is allowed', () => {
 		expect(blockedPrivatePaths('read_file', '{"path":"~/.margin/me/notes.md"}', { ...scope, allowed: [] })).toEqual([`${DATA}/me/notes.md`]);
 	});

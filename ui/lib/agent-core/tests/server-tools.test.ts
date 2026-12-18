@@ -85,7 +85,27 @@ describe('toolOutputOf', () => {
 	});
 });
 
+describe('toolOutputOf wording', () => {
+	it('the app\'s default is String(): an object error is [object Object], a list is 1,2', () => {
+		expect(toolOutputOf({ error: { code: 7 } }).content).toBe('[object Object]');
+		expect(toolOutputOf({ plain_text_response: [1, 2] }).content).toBe('1,2');
+	});
+
+	it('with json: true an object or a list is JSON, and strings and numbers are unchanged', () => {
+		expect(toolOutputOf({ error: { code: 7 } }, { json: true })).toEqual({ content: '{"code":7}', isError: true });
+		expect(toolOutputOf({ plain_text_response: [1, 2] }, { json: true })).toEqual({ content: '[1,2]', isError: false });
+		expect(toolOutputOf({ error: 'x' }, { json: true }).content).toBe('x');
+		expect(toolOutputOf({ plain_text_response: 5 }, { json: true }).content).toBe('5');
+	});
+});
+
 describe('runServerTool', () => {
+	it('gives the model JSON for an object error, never [object Object]', async () => {
+		const { http } = fakeHttp([json({ error: { message: 'nope', code: 3 } })]);
+
+		expect(await runServerTool(http, { params: {}, tool: 'read_file' })).toEqual({ content: '{"message":"nope","code":3}', isError: true });
+	});
+
 	it('gives the text of a good answer', async () => {
 		const { http } = fakeHttp([json({ plain_text_response: 'abc' })]);
 

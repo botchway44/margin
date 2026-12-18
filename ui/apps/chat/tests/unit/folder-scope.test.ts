@@ -248,3 +248,17 @@ describe('a chat in a workspace: the allowed list is the store\'s, nothing is bu
 		expect(blocked('read_file', { path: `/Users/me/.llama-ui-lab/workspaces/alpha/chats/a1/rules.md` })).toEqual([]);
 	});
 });
+
+describe('JSON null arguments (the app has always thrown on them, before the tool runs)', () => {
+	it('throws for the file and shell tools, which read the arguments, and not for a tool that does not', async () => {
+		const { blockedPrivatePaths, outsidePaths } = await import('#lib/utils/folder-scope.ts');
+		const scope = { aliases: [], allowed: [], dataDir: '/Users/p/.margin', folder: '/Users/p/project', home: '/Users/p', storeAddress: '127.0.0.1:8124' };
+		const folder = { extraRoots: [], folder: '/Users/p/project', home: '/Users/p' };
+
+		expect(() => blockedPrivatePaths('read_file', 'null', scope)).toThrow(TypeError);
+		expect(() => blockedPrivatePaths('exec_shell_command', 'null', scope)).toThrow(TypeError);
+		expect(() => outsidePaths('grep_search', 'null', folder)).toThrow(TypeError);
+		expect(blockedPrivatePaths('notebook_read', 'null', scope)).toEqual([]);
+		expect(outsidePaths('notebook_read', 'null', folder)).toEqual([]);
+	});
+});

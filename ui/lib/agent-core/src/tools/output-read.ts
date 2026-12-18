@@ -7,6 +7,9 @@ import type { StorePorts, ToolContext, ToolExecutor, ToolOutput } from './types.
 export const OUTPUT_READ_PATH = '/api/outputs/read';
 export const UI_TOKEN_HEADER = 'x-margin-ui';
 
+/**
+ * `args` is what the app's call site has (an object of unknown fields); the shared request builder reads each field's type itself.
+ */
 export async function runOutputRead(http: StorePorts, args: Record<string, unknown>, conversationId: string | null, signal?: AbortSignal, retried = false): Promise<ToolOutput> {
 	const built = toOutputRequest(args);
 
@@ -52,7 +55,6 @@ export function outputReadExecutor(http: StorePorts): ToolExecutor {
 		execute: (args: JsonObject, ctx: ToolContext): Promise<ToolOutput> => runOutputRead(http, args, ctx.conversationId, ctx.signal),
 		group: 'memory',
 		name: OUTPUT_TOOLS[0],
-		need: 'a connector',
 		needsDesktop: false,
 		needsPage: false
 	};

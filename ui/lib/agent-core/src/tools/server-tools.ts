@@ -24,8 +24,7 @@ export function serverToolExecutors(http: LlamaPorts): ToolExecutor[] {
 				runServerTool(http, { conversationId: ctx.conversationId, cwd: ctx.folder, params: args, signal: ctx.signal, tool: name }),
 			group,
 			name,
-			need: group === 'files-write' || group === 'shell' ? 'approvals' : 'the browser',
-			needsDesktop: false,
+				needsDesktop: false,
 			needsPage: false
 		})
 	);
