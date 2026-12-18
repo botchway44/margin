@@ -16,10 +16,10 @@ from hybrid_fakes import FakeClock, fake_llama_server
 from chatstore import hybrid_server
 from chatstore.hybrid_config import EmbeddingConfig, search_enabled
 from chatstore.hybrid_embedder import (
-    RowRejected,
     EmbeddingUnavailable,
     LivePortRefused,
     LlamaEmbedder,
+    RowRejected,
     post_json,
     refuse_live_port,
 )

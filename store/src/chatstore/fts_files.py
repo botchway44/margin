@@ -99,7 +99,7 @@ class FileIndex:
     def _drop(db: sqlite3.Connection, conv: str) -> None:
         rows = "SELECT rid FROM part_rows WHERE conv=?"
         db.execute(f"DELETE FROM parts WHERE rowid IN ({rows})", (conv,))
-        db.execute(f"DELETE FROM vec_failed WHERE key IN (SELECT CAST(rid AS TEXT) FROM part_rows WHERE conv=?)", (conv,))
+        db.execute("DELETE FROM vec_failed WHERE key IN (SELECT CAST(rid AS TEXT) FROM part_rows WHERE conv=?)", (conv,))
         db.execute(f"DELETE FROM part_todo WHERE rid IN ({rows})", (conv,))
         db.execute(f"DELETE FROM part_text WHERE rid IN ({rows})", (conv,))
         db.execute("DELETE FROM part_vecs WHERE conv=?", (conv,))
