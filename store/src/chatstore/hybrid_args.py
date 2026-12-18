@@ -71,7 +71,7 @@ def embedding_setup(
     llama_server: str,
     log_dir: Path,
     data_dir: Path,
-    expected_sha: str = EXPECTED_SHA256,
+    expected_sha: str | None = None,
     log: Callable[[str], None] = stderr_line,
     on_port: Callable[[int], None] | None = None,
 ) -> EmbeddingSetup:
@@ -90,7 +90,7 @@ def embedding_setup(
     if path is None or not path.is_file():
         return EmbeddingSetup(config, IndexStamp("none", ""), True, "", on_port)
     real = file_sha256(path)
-    if real != expected_sha:
+    if real != (expected_sha or EXPECTED_SHA256):
         return _refuse(config, "the embedding model file does not match its checksum", log)
     config = replace(config, model_sha256=real)
     return EmbeddingSetup(config, IndexStamp(path.name, real), True, "", on_port)

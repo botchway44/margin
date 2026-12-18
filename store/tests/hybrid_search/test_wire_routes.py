@@ -12,10 +12,11 @@ from wire_fakes import TopicEmbedder, rig, topic_vector
 
 from chatstore import hybrid_routes
 from chatstore.hybrid_embedder import LlamaEmbedder
-from chatstore.hybrid_fuse import FUSE_DEPTH, RRF_K
 from chatstore.hybrid_server import FixedServer
 
 CAR_CHAT = [("user", "my car needs new tires"), ("assistant", "ok, I will book it"), ("user", "the automobile was serviced yesterday"), ("assistant", "it runs well now"), ("user", "tell me about lodging"), ("assistant", "the hotel is near the station")]
+RRF_K = 60  # the benchmark's constants, written out here on purpose: importing the store's would make a changed constant pass its own test
+FUSE_DEPTH = 50
 ITEM_KEYS = ["id", "convId", "kind", "role", "timestamp", "snippet", "score"]
 
 
