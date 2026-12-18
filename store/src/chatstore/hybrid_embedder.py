@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import http.client
 import json
+import math
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -66,15 +69,18 @@ class EmbeddingServer(Protocol):
         ...
 
 
+# Its own opener with NO proxy handler: urllib would otherwise send a query's text to whatever http_proxy names. Loopback only, never a proxy.
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
 Post = Callable[[str, dict[str, object], float], object]
 
 
 def post_json(url: str, body: dict[str, object], timeout: float) -> object:
     request = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _OPENER.open(request, timeout=timeout) as response:
             data: object = json.loads(response.read())
-    except (urllib.error.URLError, OSError, ValueError) as error:  # URLError covers HTTP errors; ValueError a reply that is not JSON; timeouts are OSError
+    except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as error:  # URLError covers HTTP errors; ValueError a reply that is not JSON; timeouts are OSError; HTTPException a short body
         raise EmbeddingUnavailable(f"embedding server: {error}") from error
     return data
 
@@ -90,6 +96,8 @@ def _vectors(reply: object, count: int) -> list[array[float]]:
         if not isinstance(vector, list) or not isinstance(index, int) or isinstance(index, bool):
             raise EmbeddingUnavailable("an embeddings row has no index or vector")
         numbers = [float(x) for x in vector if isinstance(x, (int, float)) and not isinstance(x, bool)]
+        if not all(math.isfinite(x) for x in numbers):
+            raise EmbeddingUnavailable("a vector holds a number that is not finite")
         if len(numbers) != DIMENSION:
             raise EmbeddingUnavailable(f"a vector has {len(numbers)} numbers, not {DIMENSION}")
         out[index] = normalise(numbers)
@@ -111,6 +119,7 @@ class LlamaEmbedder:
         self.server, self.post, self.clock, self.query_budget = server, post, clock, query_budget
         self.sleep, self.start_wait = sleep, start_wait
         self._queries: OrderedDict[str, array[float]] = OrderedDict()
+        self._cache_lock = threading.Lock()  # the query cache is read and evicted from several request threads
 
     def close(self) -> None:
         self.server.close()
@@ -133,9 +142,10 @@ class LlamaEmbedder:
             self.server.check()  # a start that failed raises its own reason here
 
     def embed_query(self, text: str) -> array[float]:
-        if (cached := self._queries.get(text)) is not None:
-            self._queries.move_to_end(text)
-            return cached
+        with self._cache_lock:
+            if (cached := self._queries.get(text)) is not None:
+                self._queries.move_to_end(text)
+                return cached
         self.server.check()
         self._wait_for_start()
         with self.server.use(start=False) as url:
@@ -144,7 +154,8 @@ class LlamaEmbedder:
         took = self.clock() - started
         if took > self.query_budget:
             raise EmbeddingUnavailable(f"the query took {took:.1f} s to embed (limit {self.query_budget:.0f} s)")
-        self._queries[text] = vector
-        if len(self._queries) > QUERY_CACHE:
-            self._queries.popitem(last=False)
+        with self._cache_lock:
+            self._queries[text] = vector
+            if len(self._queries) > QUERY_CACHE:
+                self._queries.popitem(last=False)
         return vector

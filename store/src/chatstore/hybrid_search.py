@@ -5,7 +5,9 @@
 
 from __future__ import annotations
 
+import http.client
 import re
+import sqlite3
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -57,9 +59,12 @@ def hybrid_search(
         return None
     try:
         asked = embedder.embed_query(query)
+        hits = index.search(asked, scope.convs, scope.since, scope.until, FUSE_DEPTH)
     except EmbeddingUnavailable as error:
-        log.off_for_this_query(str(error))
+        log.off_for_this_query(str(error))  # these messages are written by this package and never hold the person's words
         return None
-    hits = index.search(asked, scope.convs, scope.since, scope.until, FUSE_DEPTH)
+    except (sqlite3.Error, ValueError, OSError, KeyError, http.client.HTTPException) as error:
+        log.off_for_this_query(type(error).__name__)  # the class only: a KeyError's text can be the question itself
+        return None
     dense = [key_of(h.key) for h in hits]
     return fuse(fts, dense, tie(fts, dense))
