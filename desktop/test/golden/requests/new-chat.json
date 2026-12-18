@@ -12,17 +12,15 @@
       "ui/apps/chat/src/lib/utils/compaction.ts"
     ]
   },
+  "preEncodes": [],
   "requests": [
     {
       "headers": {
-        "accept": "*/*",
+        "authorization": "<absent>",
         "content-type": "application/json",
         "origin": "http://<UI>",
         "referer": "http://<UI>/",
-        "sec-ch-ua": "\"Not=A?Brand\";v=\"24\", \"Chromium\";v=\"140\"",
-        "sec-ch-ua-mobile": "?0",
-        "sec-ch-ua-platform": "\"macOS\"",
-        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Margin/0.2.0 Chrome/140.0.7339.249 Electron/38.8.6 Safari/537.36",
+        "user-agent": "<UA>",
         "x-conversation-id": "<ID-1>"
       },
       "body": {
