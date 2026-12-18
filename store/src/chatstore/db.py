@@ -343,6 +343,10 @@ class Store:
     def delete_where(self, table: str, field: str, op: str, value: object) -> int:
         return len(self.delete_where_ids(table, field, op, value))
 
+    def knows(self, conv: str) -> bool:
+        """Is there a conversation row with this id? (The test every derived search file uses for "does this chat still exist".)"""
+        return self.get_many("conversations", [conv])[0] is not None
+
     def vectors_access(self) -> tuple[Callable[[], sqlite3.Connection], threading.Lock]:
         """The connection and its lock, for the meaning-vector worker (hybrid_sources.py): it reads `docs_fts` and writes `msg_vecs` and `vec_todo` through the same lock as every request."""
         return (lambda: self._db), self._lock

@@ -1878,7 +1878,7 @@ def main() -> None:
     activity.start()
     waits = ModelWaits(Path(args.log_dir) / "llama-server.log", path=Path(args.log_dir) / "model-waits.log", first=FirstWords(path=Path(args.log_dir) / "model-first-word.log"))
     waits.start()
-    notebook = Notebook(dirs, prefs_book, keep_private=lambda: prefs_book.all().get(KEEP_MAIL_PREF) != "0")
+    notebook = Notebook(dirs, prefs_book, keep_private=lambda: prefs_book.all().get(KEEP_MAIL_PREF) != "0", known=chat_store.knows)
     embedding = EmbeddingConfig()  # slice S4 adds --embedding-model/--embedding-url; until then a store that is switched on finds no model: it reports "missing" and waits (queues intact)
     indexer = HybridIndexer(
         chat_store, notebook.index_file, prefs_book.snapshot, lambda: build_embedder(True, embedding, lambda port: access.add_port(port)),

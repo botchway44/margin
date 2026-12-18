@@ -55,7 +55,7 @@ def read(notebook: Notebook, store: Store, chat_dirs: ChatDirs | None, scheduler
             words = q.get("q", [""])[0]
             found = notebook.search(conv, words)
             # the compaction transcripts of this chat, in the same answer, so one call covers both
-            return 200, {"found": found, "episodes": search_episodes(chat_dirs, conv, words) if chat_dirs is not None else []}
+            return 200, {"found": found, "episodes": search_episodes(chat_dirs, conv, words, known=store.knows) if chat_dirs is not None else []}
         if what == "resume":
             open_tasks = scheduler.tasks.list() if scheduler is not None and scheduler.tasks is not None else []
             return 200, {"resume": notebook.resume(conv, open_tasks)}

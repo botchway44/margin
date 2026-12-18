@@ -1,0 +1,62 @@
+"""Owner decisions for slice S3 (C-445, batch 2): ignore deleted chats, cut pages at 60,000 characters, damaged settings at start."""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+from chatstore.chatdirs import ChatDirs
+from chatstore.db import Store
+from chatstore.episodes import save_episode, search_episodes
+from chatstore.notebook import Notebook
+
+
+def rows(path: Path, sql: str) -> list[tuple]:
+    db = sqlite3.connect(path)
+    try:
+        return db.execute(sql).fetchall()
+    finally:
+        db.close()
+
+
+def seeded(tmp_path: Path):
+    store = Store(str(tmp_path / "chats.db"))
+    dirs = ChatDirs.at(tmp_path / "data")
+    for conv in ("gone", "kept"):
+        store.put("conversations", [{"id": conv, "name": conv, "lastModified": 1}])
+    nb = Notebook(dirs, known=store.knows)
+    for conv in ("gone", "kept"):
+        nb.sync(conv, [{"id": f"{conv}-1", "role": "user", "content": f"zebra words in {conv}", "timestamp": 1}])
+        save_episode(dirs, conv, 1, [{"role": "user", "content": f"zebra episode of {conv}"}], "a summary of zebras")
+    return store, dirs, nb
+
+
+def test_d1a_an_all_chats_episode_search_does_not_bring_back_a_deleted_chat(tmp_path: Path) -> None:
+    store, dirs, _ = seeded(tmp_path)
+    assert {r["conv"] for r in search_episodes(dirs, None, "zebra", known=store.knows)} == {"gone", "kept"}
+    store.delete("conversations", ["gone"])  # the files stay on disk
+    from chatstore.chat_forget import forget_chats
+
+    forget_chats(["gone"], None, dirs, None)
+    assert {r["conv"] for r in search_episodes(dirs, None, "zebra", known=store.knows)} == {"kept"}
+    assert rows(dirs.index / "episodes.sqlite", "SELECT DISTINCT conv FROM part_rows") == [("kept",)]
+    assert list((dirs.episodes_where_it_is("gone")).glob("episode-*.md"))  # nothing on disk was deleted
+
+
+def test_d1b_reading_a_deleted_chat_does_not_rebuild_or_queue_its_pages(tmp_path: Path) -> None:
+    store, dirs, nb = seeded(tmp_path)
+    store.delete("conversations", ["gone"])
+    nb.index_file.forget("gone")
+    nb.search("gone", "zebra")  # a read of a deleted chat id
+    path = nb.index_file.path
+    assert rows(path, "SELECT COUNT(*) FROM part_todo") == [(1,)]  # only "kept"'s page from the sync
+    assert rows(path, "SELECT COUNT(*) FROM parts WHERE conv='gone'") == [(0,)]
+    assert rows(path, "SELECT COUNT(*) FROM stamps WHERE conv='gone'") == [(0,)]
+
+
+def test_d1c_a_chat_that_exists_is_still_rebuilt(tmp_path: Path) -> None:
+    _, _, nb = seeded(tmp_path)
+    nb.index_file.forget("kept")
+    assert [r["page"] for r in nb.search("kept", "zebra")] == [1]
+    assert rows(nb.index_file.path, "SELECT COUNT(*) FROM parts WHERE conv='kept'") == [(1,)]
+    assert rows(nb.index_file.path, "SELECT COUNT(*) FROM part_todo t JOIN part_rows r ON r.rid=t.rid WHERE r.conv='kept'") == [(1,)]

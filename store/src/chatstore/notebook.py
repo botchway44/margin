@@ -58,8 +58,9 @@ def _one_line(text: str, limit: int = 100) -> str:
 
 
 class Notebook:
-    def __init__(self, dirs: ChatDirs, prefs: object = None, keep_private: Callable[[], bool] = lambda: True, private_tool: Callable[[str], bool] = is_private) -> None:
+    def __init__(self, dirs: ChatDirs, prefs: object = None, keep_private: Callable[[], bool] = lambda: True, private_tool: Callable[[str], bool] = is_private, known: Callable[[str], bool] = lambda conv: True) -> None:
         self.dirs = dirs
+        self.known = known  # does this chat still have a conversation row? A deleted chat's files stay on disk but are never indexed again (D1)
         self.keep_private = keep_private  # asked at every sync, so a changed setting applies at once
         self.private_tool = private_tool  # is a tool's output and input private? (privacy.py: the connectors say)
         self.lock = threading.Lock()
@@ -115,7 +116,7 @@ class Notebook:
             except (OSError, ValueError):
                 written = set()
             entries = self._entries(folder)
-            self._ensure_index(conv, folder, entries)  # an index that is behind the log is rebuilt BEFORE new pages are added to it
+            self._ensure_index(conv, folder, entries, check=False)  # an index that is behind the log is rebuilt BEFORE new pages are added to it (a chat that is syncing is live, even if its conversation row is not saved yet)
             turn = max((e.get("page", 0) for e in entries), default=0)
             added = []
             private = self.keep_private()
@@ -183,9 +184,13 @@ class Notebook:
         """None for a chat on the private list (the meaning worker also checks the list again before it embeds anything)."""
         return None if conv in self.private else self._page_embed(entries)
 
-    def _ensure_index(self, conv: object, folder: Path, entries: list[dict]) -> None:
+    def _ensure_index(self, conv: object, folder: Path, entries: list[dict], check: bool = True) -> None:
         """Rebuild the chat's search rows from its log when the index is behind it (a notebook written before the index
         existed, a deleted index file). Cheap when nothing changed: one comparison."""
+        if check and not self.known(str(conv)):  # a deleted chat: never rebuilt, queued or embedded (its files stay on disk)
+            if self.index_file.stamp(str(conv)) is not None:
+                self.index_file.forget(str(conv))
+            return
         stamp = self._stamp(folder)
         if self.index_file.stamp(str(conv)) == stamp:
             return

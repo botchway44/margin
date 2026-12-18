@@ -118,11 +118,15 @@ def _stamp(folder: Path) -> str:
     return ",".join(f"{p.name}:{p.stat().st_size}" for p in sorted(folder.glob("episode-*.*.md")))
 
 
-def _ensure(dirs: ChatDirs, conv_id: str) -> None:
+def _ensure(dirs: ChatDirs, conv_id: str, known: Callable[[str], bool] = lambda conv: True) -> None:
     """Index the episodes of a chat that were saved before the index existed (or after its file was deleted). The files hold
     the text already redacted, so reading them back cannot bring a private tool's output into the index."""
     folder = dirs.episodes_where_it_is(conv_id)  # an unmoved chat is read where it is: a search must not move it
     index = _index_for(dirs)
+    if not known(conv_id):  # a deleted chat: its files stay on disk, but its rows are never built again
+        if index.stamp(conv_id) is not None:
+            index.forget(conv_id)
+        return
     stamp = _stamp(folder) if folder.is_dir() else ""
     if index.stamp(conv_id) == stamp:
         return
@@ -135,13 +139,13 @@ def _ensure(dirs: ChatDirs, conv_id: str) -> None:
     index.rebuild(conv_id, rows, stamp)
 
 
-def search_episodes(dirs: ChatDirs, conv_id: str | None, query: str, limit: int = 8) -> list[dict]:
+def search_episodes(dirs: ChatDirs, conv_id: str | None, query: str, limit: int = 8, known: Callable[[str], bool] = lambda conv: True) -> list[dict]:
     """The saved episodes that best match some words, best first: {conv, episode, score, snippet}. One chat, or every chat
     when conv_id is None."""
     if conv_id is not None:
         check_id(conv_id)
-        _ensure(dirs, conv_id)
+        _ensure(dirs, conv_id, known)
     else:
         for name in dirs.chat_ids_with_episodes():
-            _ensure(dirs, name)
+            _ensure(dirs, name, known)
     return [{"conv": r["conv"], "episode": int(r["key"]), "score": r["score"], "snippet": r["snippet"]} for r in _index_for(dirs).search(query, conv_id, limit)]

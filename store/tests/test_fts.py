@@ -361,6 +361,7 @@ def test_http_search_route_pages_filters_and_refuses_bad_input(tmp_path: Path) -
 
 def test_http_notebook_search_also_returns_episode_hits(tmp_path: Path) -> None:
     store = Store(str(tmp_path / "s.db"))
+    store.put("conversations", [{"id": "c-1", "name": "a chat", "lastModified": 1}])  # a chat without a conversation row counts as deleted (C-445 D1): its episodes are not indexed again
     dirs = ChatDirs.at(tmp_path)
     nb = Notebook(dirs)
     nb.sync("c-1", nb_messages())
