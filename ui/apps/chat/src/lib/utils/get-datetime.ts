@@ -6,18 +6,13 @@
  * @see buildGetDatetimeToolDefinition in constants/get-datetime.ts - tool schema sent to the LLM
  */
 
-import { formatLocalIso } from './formatters';
+import { datetimeToolContent } from '@margin/agent-core';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
 
 /** The `result` field keeps the shape the `get_datetime` renderer already reads. */
 export function executeGetDatetimeTool(): ToolExecutionResult {
-	const now = new Date();
-
 	return {
-		content: JSON.stringify({
-			result: formatLocalIso(now),
-			timezone: Intl.DateTimeFormat().resolvedOptions().timeZone
-		}),
+		content: datetimeToolContent(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone),
 		isError: false
 	};
 }
