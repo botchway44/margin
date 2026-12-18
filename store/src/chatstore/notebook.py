@@ -117,7 +117,9 @@ class Notebook:
             except (OSError, ValueError):
                 written = set()
             entries = self._entries(folder)
-            self._ensure_index(conv, folder, entries, check=False)  # an index that is behind the log is rebuilt BEFORE new pages are added to it (a chat that is syncing is live, even if its conversation row is not saved yet)
+            live = not entries or self.known(str(conv))  # a chat with no log yet is new (its conversation row may not be saved yet); a chat with a log and no conversation row was deleted
+            if live:
+                self._ensure_index(conv, folder, entries, check=False)  # an index that is behind the log is rebuilt BEFORE new pages are added to it
             turn = max((e.get("page", 0) for e in entries), default=0)
             added = []
             private = self.keep_private()
@@ -155,7 +157,7 @@ class Notebook:
                 for page in touched:
                     self._write_page(folder, page, by_page[page])
                 self._write_index(folder, entries)
-                for page in touched:
+                for page in touched if live else ():  # a deleted chat's log is still written, but its pages are never indexed, queued or embedded
                     self.index_file.put(str(conv), str(page), *self._page_parts(by_page[page]), stamp=self._stamp(folder), embed=self._embed_of(conv, by_page[page]))
                 tmp = written_file.with_suffix(".tmp")
                 tmp.write_text(json.dumps(sorted(written)))

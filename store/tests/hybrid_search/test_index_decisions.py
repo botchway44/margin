@@ -111,3 +111,26 @@ def test_start_with_a_damaged_settings_file_embeds_nothing_until_it_is_readable(
         assert embedder.seen == ["open words"]  # the list is known now, so the queue runs
     finally:
         indexer.close()
+
+
+def test_d1d_a_late_sync_after_the_chat_was_deleted_adds_no_pages(tmp_path: Path) -> None:
+    from chatstore.chat_forget import delete_and_forget
+
+    store, dirs, nb = seeded(tmp_path)
+    delete_and_forget(store, "conversations", ["gone"], nb, dirs, None)
+    nb.sync("gone", [{"id": "gone-2", "role": "user", "content": "a late message", "timestamp": 2}])
+    path = nb.index_file.path
+    assert rows(path, "SELECT COUNT(*) FROM part_rows WHERE conv='gone'") == [(0,)]
+    assert rows(path, "SELECT COUNT(*) FROM part_text t JOIN part_rows r ON r.rid=t.rid WHERE r.conv='gone'") == [(0,)]
+    assert (dirs.notebook("gone") / "log.jsonl").exists()  # the files are still written: only the index and its queue skip the chat
+
+
+def test_d1e_a_brand_new_chat_whose_conversation_row_is_not_saved_yet_still_indexes(tmp_path: Path) -> None:
+    store = Store(str(tmp_path / "chats.db"))
+    nb = Notebook(ChatDirs.at(tmp_path / "data"), known=store.knows)
+    nb.sync("fresh", [{"id": "f1", "role": "user", "content": "first words", "timestamp": 1}])  # no log yet: a new chat, indexed although it has no conversation row
+    assert rows(nb.index_file.path, "SELECT COUNT(*) FROM part_text") == [(1,)]
+    nb.sync("fresh", [{"id": "f2", "role": "assistant", "content": "an answer", "timestamp": 2}])  # still unsaved and no longer new: not indexed now ...
+    store.put("conversations", [{"id": "fresh", "name": "fresh", "lastModified": 1}])
+    assert [r["page"] for r in nb.search("fresh", "answer")] == [1]  # ... but rebuilt in full the first time the saved chat is read
+    assert rows(nb.index_file.path, "SELECT text FROM part_text") == [("first words\nan answer",)]
