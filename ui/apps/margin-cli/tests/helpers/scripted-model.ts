@@ -43,7 +43,7 @@ export interface ModelOptions {
   /** what `POST /tools` answers for a tool (default: FILE-CONTENT) */
   toolAnswers?: Record<string, string>;
   /** the window `GET /props` says (default 32768) */
-  nCtx?: number;
+  nCtx?: number | null;
   /** pass `/tools` on to this llama-server (a real one) instead of answering */
   forwardTools?: string;
 }
@@ -66,6 +66,8 @@ export async function startScriptedModel(steps: Step[] = [], options: ModelOptio
   };
   const server: Server = createServer(async (request, response) => {
     const path = request.url ?? "";
+
+    if (path === "/props" && options.nCtx === null) return void response.writeHead(404).end();
 
     if (path === "/props") return void response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ default_generation_settings: { n_ctx: options.nCtx ?? 32768 } }));
 
