@@ -1,0 +1,449 @@
+{
+ "/api/notebook?conv=c1&what=search&q=hotel": {
+  "episodes": [],
+  "found": [
+   {
+    "page": 2,
+    "score": 0.821,
+    "snippet": "what about the hotel booking"
+   }
+  ]
+ },
+ "/api/notebook?conv=c1&what=search&q=nothing+matches+this": {
+  "episodes": [],
+  "found": []
+ },
+ "/api/notebook?conv=c1&what=search&q=rice": {
+  "episodes": [],
+  "found": []
+ },
+ "/api/notebook?conv=c1&what=search&q=tomato+OR+onions": {
+  "episodes": [],
+  "found": []
+ },
+ "/api/notebook?conv=c1&what=search&q=train+Accra": {
+  "episodes": [],
+  "found": [
+   {
+    "page": 1,
+    "score": 1.755,
+    "snippet": "plan a trip to Accra by train"
+   }
+  ]
+ },
+ "/api/notebook?conv=c2&what=search&q=hotel": {
+  "episodes": [],
+  "found": []
+ },
+ "/api/notebook?conv=c2&what=search&q=nothing+matches+this": {
+  "episodes": [],
+  "found": []
+ },
+ "/api/notebook?conv=c2&what=search&q=rice": {
+  "episodes": [],
+  "found": [
+   {
+    "page": 1,
+    "score": 0.898,
+    "snippet": "recipe for jollof rice"
+   }
+  ]
+ },
+ "/api/notebook?conv=c2&what=search&q=tomato+OR+onions": {
+  "episodes": [],
+  "found": [
+   {
+    "page": 1,
+    "score": 1.121,
+    "snippet": "Fry the onions, add tomato paste and rice."
+   }
+  ]
+ },
+ "/api/notebook?conv=c2&what=search&q=train+Accra": {
+  "episodes": [],
+  "found": []
+ },
+ "/api/search/messages?q=hotel": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c1",
+    "id": "c1-2",
+    "kind": "message",
+    "role": "user",
+    "score": 2.951,
+    "snippet": "what about the [hotel] booking",
+    "timestamp": 1002
+   },
+   {
+    "convId": "c1",
+    "id": "c1-3",
+    "kind": "message",
+    "role": "assistant",
+    "score": 0.912,
+    "snippet": "Book the [hotel] near the station.",
+    "timestamp": 1003
+   }
+  ],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=hotel&conv=c2&from=1000&to=5000": {
+  "hasMore": false,
+  "items": [],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=hotel&group=chat": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c1",
+    "id": "c1-2",
+    "kind": "message",
+    "role": "user",
+    "score": 2.951,
+    "snippet": "what about the [hotel] booking",
+    "timestamp": 1002
+   }
+  ],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=hotel&hl=1": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c1",
+    "id": "c1-2",
+    "kind": "message",
+    "role": "user",
+    "score": 2.951,
+    "snippet": "what about the \u0002hotel\u0003 booking",
+    "timestamp": 1002
+   },
+   {
+    "convId": "c1",
+    "id": "c1-3",
+    "kind": "message",
+    "role": "assistant",
+    "score": 0.912,
+    "snippet": "Book the \u0002hotel\u0003 near the station.",
+    "timestamp": 1003
+   }
+  ],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=hotel&limit=1": {
+  "hasMore": true,
+  "items": [
+   {
+    "convId": "c1",
+    "id": "c1-2",
+    "kind": "message",
+    "role": "user",
+    "score": 2.951,
+    "snippet": "what about the [hotel] booking",
+    "timestamp": 1002
+   }
+  ],
+  "nextCursor": "Wy0yLjk1MDc1MjQyNzYyNTUzMjQsMywiYWxsIl0"
+ },
+ "/api/search/messages?q=hotel+OR+train+OR+Accra&limit=1&cursor=Wy01LjEwMjA1MzU4NjA1NDMwOCwxLCJhbnkiXQ": {
+  "hasMore": true,
+  "items": [
+   {
+    "convId": "c1",
+    "id": "c1-2",
+    "kind": "message",
+    "role": "user",
+    "score": 2.951,
+    "snippet": "what about the [hotel] booking",
+    "timestamp": 1002
+   }
+  ],
+  "nextCursor": "Wy0yLjk1MDc1MjQyNzYyNTUzMjQsMywiYW55Il0"
+ },
+ "/api/search/messages?q=nothing+matches+this": {
+  "hasMore": false,
+  "items": [],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=nothing+matches+this&conv=c2&from=1000&to=5000": {
+  "hasMore": false,
+  "items": [],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=nothing+matches+this&group=chat": {
+  "hasMore": false,
+  "items": [],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=nothing+matches+this&hl=1": {
+  "hasMore": false,
+  "items": [],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=nothing+matches+this&limit=1": {
+  "hasMore": false,
+  "items": [],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=rice": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c2",
+    "id": "c2-0",
+    "kind": "message",
+    "role": "user",
+    "score": 3.202,
+    "snippet": "recipe for jollof [rice]",
+    "timestamp": 1000
+   },
+   {
+    "convId": "c2",
+    "id": "c2-1",
+    "kind": "message",
+    "role": "assistant",
+    "score": 0.796,
+    "snippet": "Fry the onions, add tomato paste and [rice].",
+    "timestamp": 1001
+   }
+  ],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=rice&conv=c2&from=1000&to=5000": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c2",
+    "id": "c2-0",
+    "kind": "message",
+    "role": "user",
+    "score": 3.202,
+    "snippet": "recipe for jollof [rice]",
+    "timestamp": 1000
+   },
+   {
+    "convId": "c2",
+    "id": "c2-1",
+    "kind": "message",
+    "role": "assistant",
+    "score": 0.796,
+    "snippet": "Fry the onions, add tomato paste and [rice].",
+    "timestamp": 1001
+   }
+  ],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=rice&group=chat": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c2",
+    "id": "c2-0",
+    "kind": "message",
+    "role": "user",
+    "score": 3.202,
+    "snippet": "recipe for jollof [rice]",
+    "timestamp": 1000
+   }
+  ],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=rice&hl=1": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c2",
+    "id": "c2-0",
+    "kind": "message",
+    "role": "user",
+    "score": 3.202,
+    "snippet": "recipe for jollof \u0002rice\u0003",
+    "timestamp": 1000
+   },
+   {
+    "convId": "c2",
+    "id": "c2-1",
+    "kind": "message",
+    "role": "assistant",
+    "score": 0.796,
+    "snippet": "Fry the onions, add tomato paste and \u0002rice\u0003.",
+    "timestamp": 1001
+   }
+  ],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=rice&limit=1": {
+  "hasMore": true,
+  "items": [
+   {
+    "convId": "c2",
+    "id": "c2-0",
+    "kind": "message",
+    "role": "user",
+    "score": 3.202,
+    "snippet": "recipe for jollof [rice]",
+    "timestamp": 1000
+   }
+  ],
+  "nextCursor": "Wy0zLjIwMTU4MzgwMjgxOTIwMjUsNiwiYWxsIl0"
+ },
+ "/api/search/messages?q=tomato+OR+onions": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c2",
+    "id": "c2-1",
+    "kind": "message",
+    "role": "assistant",
+    "score": 2.683,
+    "snippet": "Fry the [onions], add [tomato] paste and rice.",
+    "timestamp": 1001
+   }
+  ],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=tomato+OR+onions&conv=c2&from=1000&to=5000": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c2",
+    "id": "c2-1",
+    "kind": "message",
+    "role": "assistant",
+    "score": 2.683,
+    "snippet": "Fry the [onions], add [tomato] paste and rice.",
+    "timestamp": 1001
+   }
+  ],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=tomato+OR+onions&group=chat": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c2",
+    "id": "c2-1",
+    "kind": "message",
+    "role": "assistant",
+    "score": 2.683,
+    "snippet": "Fry the [onions], add [tomato] paste and rice.",
+    "timestamp": 1001
+   }
+  ],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=tomato+OR+onions&hl=1": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c2",
+    "id": "c2-1",
+    "kind": "message",
+    "role": "assistant",
+    "score": 2.683,
+    "snippet": "Fry the \u0002onions\u0003, add \u0002tomato\u0003 paste and rice.",
+    "timestamp": 1001
+   }
+  ],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=tomato+OR+onions&limit=1": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c2",
+    "id": "c2-1",
+    "kind": "message",
+    "role": "assistant",
+    "score": 2.683,
+    "snippet": "Fry the [onions], add [tomato] paste and rice.",
+    "timestamp": 1001
+   }
+  ],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=train+Accra": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c1",
+    "id": "c1-0",
+    "kind": "message",
+    "role": "user",
+    "score": 5.102,
+    "snippet": "plan a trip to [Accra] by [train]",
+    "timestamp": 1000
+   },
+   {
+    "convId": "c1",
+    "id": "c1-1",
+    "kind": "message",
+    "role": "assistant",
+    "score": 1.701,
+    "snippet": "The [train] to [Accra] leaves at nine.",
+    "timestamp": 1001
+   }
+  ],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=train+Accra&conv=c2&from=1000&to=5000": {
+  "hasMore": false,
+  "items": [],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=train+Accra&group=chat": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c1",
+    "id": "c1-0",
+    "kind": "message",
+    "role": "user",
+    "score": 5.102,
+    "snippet": "plan a trip to [Accra] by [train]",
+    "timestamp": 1000
+   }
+  ],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=train+Accra&hl=1": {
+  "hasMore": false,
+  "items": [
+   {
+    "convId": "c1",
+    "id": "c1-0",
+    "kind": "message",
+    "role": "user",
+    "score": 5.102,
+    "snippet": "plan a trip to \u0002Accra\u0003 by \u0002train\u0003",
+    "timestamp": 1000
+   },
+   {
+    "convId": "c1",
+    "id": "c1-1",
+    "kind": "message",
+    "role": "assistant",
+    "score": 1.701,
+    "snippet": "The \u0002train\u0003 to \u0002Accra\u0003 leaves at nine.",
+    "timestamp": 1001
+   }
+  ],
+  "nextCursor": null
+ },
+ "/api/search/messages?q=train+Accra&limit=1": {
+  "hasMore": true,
+  "items": [
+   {
+    "convId": "c1",
+    "id": "c1-0",
+    "kind": "message",
+    "role": "user",
+    "score": 5.102,
+    "snippet": "plan a trip to [Accra] by [train]",
+    "timestamp": 1000
+   }
+  ],
+  "nextCursor": "Wy01LjEwMjA1MzU4NjA1NDMwOCwxLCJhbGwiXQ"
+ }
+}
