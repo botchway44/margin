@@ -6,6 +6,7 @@ import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { CLI_ORIGIN } from "./store-client.js";
+import { claimDataFolder } from "./data-folder.js";
 import { LiveRefusal, refuseLiveFolder, refuseLivePort, refuseLiveUrl } from "./guard.js";
 
 export interface StackOptions {
@@ -19,6 +20,10 @@ export interface StackOptions {
   /** more store flags, e.g. --no-schedule */
   storeArgs?: string[];
   timeoutMs?: number;
+  /** `--data-dir`: the data folder to use (made, or reused when a previous margin-cli made it); default: a new one in a temp folder */
+  dataDir?: string;
+  /** `--keep`: leave the data folder in place after the stop, so it can be snapshotted (the folder's home is still removed) */
+  keep?: boolean;
 }
 
 export interface Stack {
@@ -98,11 +103,20 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
 
   const uvCache = process.env.UV_CACHE_DIR ?? join(homedir(), ".cache", "uv");
   const tmp = mkdtempSync(join(tmpdir(), "margin-cli-stack-"));
-  const dataDir = join(tmp, "data");
   const home = join(tmp, "home");
 
   refuseLiveFolder(tmp, "the stack folder");
-  mkdirSync(join(dataDir, "logs"), { recursive: true });
+
+  let dataDir: string;
+
+  try {
+    dataDir = claimDataFolder(options.dataDir ?? join(tmp, "data"));
+  } catch (error) {
+    rmSync(tmp, { force: true, recursive: true });
+
+    throw error;
+  }
+
   mkdirSync(home);
 
   const log = openSync(join(dataDir, "logs", "store.log"), "a");
@@ -137,6 +151,20 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
       await Promise.race([exited, new Promise<void>((done) => setTimeout(done, 5000))]);
     }
 
+    // a store that ignored SIGTERM would still hold the folder: end it, so a kept folder is never one a store is writing to
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill("SIGKILL");
+      await exited;
+    }
+
+    if (options.keep) {
+      rmSync(home, { force: true, maxRetries: 8, recursive: true, retryDelay: 250 });
+
+      return;
+    }
+
+    // a folder named with --data-dir is removed too: it is the stack's, as the temp one is
+    rmSync(dataDir, { force: true, maxRetries: 8, recursive: true, retryDelay: 250 });
     rmSync(tmp, { force: true, maxRetries: 8, recursive: true, retryDelay: 250 });
   };
 
