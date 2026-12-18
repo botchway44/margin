@@ -44,7 +44,7 @@ def test_d1a_an_all_chats_episode_search_does_not_bring_back_a_deleted_chat(tmp_
 
 
 def test_d1b_reading_a_deleted_chat_does_not_rebuild_or_queue_its_pages(tmp_path: Path) -> None:
-    store, dirs, nb = seeded(tmp_path)
+    store, _dirs, nb = seeded(tmp_path)
     store.delete("conversations", ["gone"])
     nb.index_file.forget("gone")
     nb.search("gone", "zebra")  # a read of a deleted chat id
