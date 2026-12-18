@@ -24,6 +24,8 @@ export interface StackOptions {
   dataDir?: string;
   /** `--keep`: leave the data folder in place after the stop, so it can be snapshotted (the folder's home is still removed) */
   keep?: boolean;
+  /** `--background-jobs`: false starts the store with `--no-background-jobs` (no page summaries, tree upgrades or model pin observer; code-rule pins stay). Default true, as the app. */
+  backgroundJobs?: boolean;
 }
 
 export interface Stack {
@@ -87,6 +89,28 @@ export function refuseMainClone(repoRoot: string): void {
   if (existsSync(join(repoRoot, ".git", "HEAD"))) throw new LiveRefusal(`--repo ${repoRoot} is a main clone (its .git is a folder): the owner's own Margin may run from it. Use a git worktree of it`);
 }
 
+/** The `uv run chatstore ...` arguments for a stack: the guards above have already run. */
+export function stackArgs(options: StackOptions, port: number): string[] {
+  return [
+    "run",
+    "-q",
+    "chatstore",
+    "--port",
+    String(port),
+    "--no-sandbox",
+    "--traces-url",
+    "",
+    "--allow-origin",
+    CLI_ORIGIN,
+    // never the live chat model: a store with no model of its own points scheduled jobs at a port nothing listens on
+    "--agent-url",
+    options.modelUrl ?? "http://127.0.0.1:9",
+    ...(options.summaryUrl ? ["--summary-url", options.summaryUrl] : []),
+    ...(options.backgroundJobs === false ? ["--no-background-jobs"] : []),
+    ...(options.storeArgs ?? []),
+  ];
+}
+
 export async function startStack(options: StackOptions = {}): Promise<Stack> {
   if (options.repoRoot) refuseMainClone(options.repoRoot);
 
@@ -121,23 +145,7 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
 
   const log = openSync(join(dataDir, "logs", "store.log"), "a");
   const url = `http://127.0.0.1:${port}`;
-  const args = [
-    "run",
-    "-q",
-    "chatstore",
-    "--port",
-    String(port),
-    "--no-sandbox",
-    "--traces-url",
-    "",
-    "--allow-origin",
-    CLI_ORIGIN,
-    // never the live chat model: a store with no model of its own points scheduled jobs at a port nothing listens on
-    "--agent-url",
-    options.modelUrl ?? "http://127.0.0.1:9",
-    ...(options.summaryUrl ? ["--summary-url", options.summaryUrl] : []),
-    ...(options.storeArgs ?? []),
-  ];
+  const args = stackArgs(options, port);
   const child: ChildProcess = spawn("uv", args, {
     cwd: join(repoRoot, "store"),
     env: { ...process.env, HOME: home, MARGIN_DATA_DIR: dataDir, UV_CACHE_DIR: uvCache },
