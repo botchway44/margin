@@ -50,13 +50,13 @@ All of this works without a model, except the summaries.
 
 ## What was measured
 
-Offline test: `store/tests/notebook_eval.py` (not in the normal run). A made-up 40-turn chat with 12 planted facts. Whole-question queries found the right page first 12 of 12 times with FTS, against 0 of 12 for the first version. Queries of 2 to 3 keywords: 11 of 12 against 8 of 12. Limits: the questions are made up and share words with the facts, and a synonym is not handled.
+Offline test: `store/tests/evals/notebook_eval.py` (not in the normal run). A made-up 40-turn chat with 12 planted facts. Whole-question queries found the right page first 12 of 12 times with FTS, against 0 of 12 for the first version. Queries of 2 to 3 keywords: 11 of 12 against 8 of 12. Limits: the questions are made up and share words with the facts, and a synonym is not handled.
 
 Real model: `desktop/test/notebook-model.mjs` (6 of 6). A long chat was compacted and the summary dropped a planted code. The model used `notebook_search` and answered with the code.
 
 ## The recall harness
 
-`store/tests/memory_eval.py` (with `store/tests/memeval/`) measures what the model recovers after 1 to 4 compactions. It is not in the normal tests. Its scoring is checked offline by `test_memory_eval_offline.py`.
+`store/tests/evals/memory_eval.py` (with `store/tests/evals/memeval/`) measures what the model recovers after 1 to 4 compactions. It is not in the normal tests. Its scoring is checked offline by `test_memory_eval_offline.py`.
 
 - **Arms.** A0 is today's frame (summary, episodes hint, kept steps, the tools). A1 adds pins, A2 the actions ledger, A3 the summary tree.
 - **Method.** Planted facts of four kinds (user said, only a tool result holds, corrected later, preference). The small model writes the summaries, then the chat model answers from the stored contexts. Code scores each answer as recovered, wrong or unknown. It uses throwaway ports, never 8123 or 8124.

@@ -6,30 +6,7 @@ from pathlib import Path
 import pytest
 
 from chatstore.sandbox import (CAPS_FOR_APT, MAX_OUTPUT_CHARS, MAX_TIMEOUT, NETWORK, PROXY, SANDBOX, Sandbox, SandboxError, cut_output)
-
-
-def fake_docker(tmp_path: Path, behaviour: str = "ok") -> str:
-    """Records every call to calls.log. `inspect` says the container does not exist until `run` made it."""
-    script = tmp_path / "docker"
-    log = tmp_path / "calls.log"
-    script.write_text(f"""#!/bin/bash
-echo "$@" >> {log}
-case "$1" in
-  info) {'exit 1' if behaviour == 'down' else 'echo 29.0'} ;;
-  network) [ "$2" = "inspect" ] && exit 1 || exit 0 ;;
-  inspect) exit 1 ;;
-  run|start|rm|stop) exit 0 ;;
-  exec) echo "hello from the sandbox"; echo "a warning" >&2; exit 0 ;;
-  logs) echo "allow CONNECT pypi.org:443 -> 1.2.3.4"; echo "DENY  host.docker.internal is not on the allowed list" ;;
-  *) exit 0 ;;
-esac
-""")
-    script.chmod(script.stat().st_mode | stat.S_IEXEC)
-    return str(script)
-
-
-def make(tmp_path: Path, behaviour: str = "ok") -> Sandbox:
-    return Sandbox(tmp_path / "sb", docker=fake_docker(tmp_path, behaviour), proxy_script=tmp_path / "egress_proxy.py")
+from sandbox_rig import make
 
 
 def test_the_sandbox_is_on_an_internal_network_with_limits_and_one_shared_folder(tmp_path: Path):

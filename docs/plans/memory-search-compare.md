@@ -31,7 +31,7 @@ Stale copy to fix in slice 2: `gpu-offload.md:157` says the file index is `searc
 
 ## 2. What is measured today, and is FTS5 the bottleneck?
 
-Measured: the end-to-end harness (`store/tests/memory_eval.py`, `store/tests/memeval/`) with arms A0, A1 and A2 on the long chat. Setup: 3 seeds x 3 repeats, Qwen3.5-9B, 16k window, scored by code (`memeval/scoring.py:41-52`). Report: `docs/evals/memory-baseline-2026-12-09-long.md`.
+Measured: the end-to-end harness (`store/tests/evals/memory_eval.py`, `store/tests/evals/memeval/`) with arms A0, A1 and A2 on the long chat. Setup: 3 seeds x 3 repeats, Qwen3.5-9B, 16k window, scored by code (`memeval/scoring.py:41-52`). Report: `docs/evals/memory-baseline-2026-12-09-long.md`.
 
 | Fact from the report | Line(s) | What it says about search |
 |---|---|---|

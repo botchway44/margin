@@ -6,7 +6,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from repo_paths import REPO
+
+ROOT = REPO
 SCRIPT = ROOT / "scripts" / "precommit" / "staged_check.py"
 
 sys.path.insert(0, str(SCRIPT.parent))

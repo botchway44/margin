@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from memeval import arm_w
-from test_workspace_isolation import Served
+from workspace_isolation_rig import Served
 
 from chatstore import workspace_notes
 from chatstore.memory import load_memory_parts

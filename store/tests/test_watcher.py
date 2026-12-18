@@ -21,7 +21,7 @@ from chatstore.schedule import JobBook, RunResult, Scheduler
 from chatstore.server import make_server
 from chatstore.updates import Updates
 
-from test_schedule import NOW, Clock, settle, yes
+from schedule_rig import NOW, Clock, settle, yes
 
 
 # ---- the plist ----------------------------------------------------------------------------------
@@ -235,7 +235,7 @@ def make(tmp_path: Path, runner=None):
         return RunResult("ok", answer="did it")
 
     sched = Scheduler(JobBook(tmp_path), runner or default, Updates(tmp_path / "updates.json", clock=clock), clock=clock)
-    from test_schedule import SECRET
+    from schedule_rig import SECRET
 
     sched.approver.register(ed25519.public_key(SECRET).hex())
     return sched, clock, ran

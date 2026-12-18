@@ -6,7 +6,6 @@ import json
 import threading
 import urllib.error
 import urllib.request
-from pathlib import Path
 
 import pytest
 
@@ -16,9 +15,9 @@ from chatstore.schedule import JobBook, Scheduler
 from chatstore.server import make_server
 from chatstore.toolsources import BuiltInSources, Catalog, CanonicalError, ToolCatalog, ToolInfo, ToolSource, canonical_json, tool_hash
 from chatstore.updates import Updates
+from repo_paths import VECTORS as VECTOR_FILES
 
-HERE = Path(__file__).parent
-VECTORS = json.loads((HERE / "tool-hash-vectors.json").read_text())
+VECTORS = json.loads((VECTOR_FILES / "tool-hash-vectors.json").read_text())
 
 
 # ---- canonical JSON and the tool hash: the same bytes in Python and in the desktop app ---------------
@@ -82,7 +81,7 @@ def test_a_built_in_tool_that_changes_must_bump_its_contract():
     for source in built_in_catalog().sources():
         for tool in source.catalog(1).tools:
             seen[f"{source.id}/{tool.name}"] = {"contract": tool.basis["contract"], "schemaHash": tool_hash(tool.schema)}
-    recorded = json.loads((HERE / "builtin-tool-contracts.json").read_text())
+    recorded = json.loads((VECTOR_FILES / "builtin-tool-contracts.json").read_text())
     for tool_id, now in seen.items():
         before = recorded.get(tool_id)
         assert before is not None, f"{tool_id} is new: add it to builtin-tool-contracts.json"

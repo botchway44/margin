@@ -10,8 +10,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from repo_paths import REPO
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = REPO
 SCRIPT = ROOT / "scripts" / "precommit" / "format_check.py"
 
 # A stand-in for ruff: "formatted" means the text has no line holding the word UGLY. It reads stdin like the real call.

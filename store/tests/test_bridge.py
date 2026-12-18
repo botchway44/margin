@@ -5,7 +5,6 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from pathlib import Path
 
 import pytest
 
@@ -15,13 +14,13 @@ from chatstore.db import Store
 from chatstore.schedule import JobBook, JobError, Scheduler, fingerprint
 from chatstore.server import make_server
 
-from test_schedule import FakeModel, FakeSandbox, call, make, yes
-
-TOKEN = "t" * 32
+from schedule_rig import FakeModel, FakeSandbox, call, make, yes
+from repo_paths import VECTORS
+from bridge_rig import FakeDesktop, TOKEN
 
 
 def test_the_fingerprint_matches_the_shared_vectors_and_changes_with_signed_in():
-    vectors = json.loads((Path(__file__).parent / "fingerprint-vectors.json").read_text())
+    vectors = json.loads((VECTORS / "fingerprint-vectors.json").read_text())
     for item in vectors:
         assert fingerprint(item["job"]) == item["fingerprint"]  # the desktop app is tested against the same file
     base = vectors[0]["job"]
@@ -171,27 +170,6 @@ def test_the_app_leaving_during_a_request_fails_it():
 
 
 # ---- a run ------------------------------------------------------------------------------------
-
-class FakeDesktop(threading.Thread):
-    """Plays the desktop app: answers bridge requests from a fake page."""
-
-    def __init__(self, bridge):
-        super().__init__(daemon=True)
-        self.bridge = bridge
-        self.seen: list[dict] = []
-        self.stop = threading.Event()
-        bridge.hello(TOKEN)
-        self.start()
-
-    def run(self):
-        while not self.stop.is_set():
-            request = self.bridge.next(TOKEN, 0.2)
-            if request is None:
-                continue
-            self.seen.append(request)
-            reply = {"ok": True, "tab": 5, "url": request.get("url", ""), "title": "Cookies"} if request["action"] == "open" else \
-                {"ok": True, "title": "Cookies", "url": "https://x.test/", "items": [], "text": '{"cookies": {"margin": "yes"}}'}
-            self.bridge.result(TOKEN, request["id"], reply)
 
 
 def test_a_signed_in_run_uses_the_bridge_and_a_plain_run_never_does():

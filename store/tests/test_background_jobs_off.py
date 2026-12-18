@@ -7,8 +7,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from test_autopins import hit
-from test_notebook_routes_moved import ask
+from autopins_rig import hit
+from notebook_routes_rig import ask
 
 from chatstore import sourcelog, tree_upgrade
 from chatstore.chatdirs import ChatDirs

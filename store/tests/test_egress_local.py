@@ -16,8 +16,9 @@ import pytest
 
 from chatstore import egress_local as rules
 from chatstore.egress_proxy import DEFAULT_ALLOW, LocalPolicy, Proxy, Refused, decide, decide_all
+from repo_paths import FIXTURES, SRC
 
-TABLE = json.loads((Path(__file__).parent / "fixtures" / "local-addresses.json").read_text())["cases"]
+TABLE = json.loads((FIXTURES / "local-addresses.json").read_text())["cases"]
 DNS = {
     "rebinds.example.com": ["127.0.0.1"],
     "rebinds10.example.com": ["10.0.0.5"],
@@ -273,7 +274,7 @@ def test_the_proxy_file_alone_still_starts_and_stays_strict(tmp_path: Path) -> N
     import sys
     import time
 
-    shutil.copy(Path(__file__).parents[1] / "src" / "chatstore" / "egress_proxy.py", tmp_path / "egress_proxy.py")
+    shutil.copy(SRC / "chatstore" / "egress_proxy.py", tmp_path / "egress_proxy.py")
     with web_server() as (port, hits):
         with closing(socket.socket()) as probe:
             probe.bind(("127.0.0.1", 0))

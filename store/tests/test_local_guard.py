@@ -10,8 +10,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from repo_paths import FIXTURES, REPO
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = REPO
 os.environ["EGRESS_DIR"] = str(ROOT / "store" / "src" / "chatstore")
 spec = importlib.util.spec_from_file_location("local_guard", ROOT / "browser" / "local_guard.py")
 assert spec is not None and spec.loader is not None
@@ -19,7 +20,7 @@ guard_module = importlib.util.module_from_spec(spec)
 sys.modules["local_guard"] = guard_module
 spec.loader.exec_module(guard_module)
 LocalGuard = guard_module.LocalGuard
-TABLE = json.loads((Path(__file__).parent / "fixtures" / "local-addresses.json").read_text())["cases"]
+TABLE = json.loads((FIXTURES / "local-addresses.json").read_text())["cases"]
 
 
 class Page:

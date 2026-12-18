@@ -14,7 +14,6 @@ import socket
 import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from pathlib import Path
 
 import pytest
 
@@ -27,9 +26,10 @@ from chatstore.launchagent import Launchd
 from chatstore.prefs import Prefs
 from chatstore.schedule import JobBook, RunResult, Scheduler
 from chatstore.server import make_server
+from repo_paths import SRC
 
 UI_ORIGIN = "http://app.local"
-SERVER_PY = Path(__file__).parent.parent / "src" / "chatstore" / "server.py"
+SERVER_PY = SRC / "chatstore" / "server.py"
 MESSAGE = "this needs the app page's token (x-margin-ui)"
 NOT_JSON = b"this is not json"
 

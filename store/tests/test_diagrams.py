@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from repo_paths import REPO
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = REPO
 DOCS = ROOT / "docs"
 LINK = re.compile(r"\]\((?:\./)?((?:\.\./)?(?:docs/)?images/[A-Za-z0-9._-]+\.(?:png|svg))\)")
 

@@ -147,7 +147,7 @@ A pin is chat level. **Keep for all chats** appends its words to `me/notes.md`; 
 
 ## 10. Eval: does it work, and how much noise (not built: P6)
 
-Add arms to the long-chat harness (`store/tests/memeval/arms.py`, `world_long.py`), same seeds, chats and models as the 2026-12-09 long run. Only A0 and A1 exist today.
+Add arms to the long-chat harness (`store/tests/evals/memeval/arms.py`, `world_long.py`), same seeds, chats and models as the 2026-12-09 long run. Only A0 and A1 exist today.
 
 | Arm | What |
 |---|---|

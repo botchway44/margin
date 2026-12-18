@@ -10,7 +10,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from test_run_sh_model_files import REPO, gguf, model_arg, run
+from repo_paths import REPO
+from test_run_sh_model_files import gguf, model_arg, run
 
 from chatstore.models_state import find_chat_model
 

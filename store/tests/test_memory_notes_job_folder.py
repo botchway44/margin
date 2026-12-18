@@ -13,7 +13,7 @@ from chatstore.jobfolders import JobFolders
 from chatstore.schedule import JobBook, RunResult, Scheduler
 from chatstore.updates import Updates
 
-from test_schedule import SECRET, Clock
+from schedule_rig import SECRET, Clock
 
 JOB_ID = "j-0123abcd"
 

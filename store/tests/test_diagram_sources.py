@@ -19,8 +19,9 @@ from collections import Counter
 from pathlib import Path
 
 from figtext import HIDDEN_PAGE, page_texts
+from repo_paths import REPO
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = REPO
 DIAGRAMS = ROOT / "docs" / "diagrams"
 IMAGES = ROOT / "docs" / "images"
 TEXT_ELEMENT = re.compile(r"<text\b.*?</text>", re.S)

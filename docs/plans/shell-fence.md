@@ -139,7 +139,7 @@ On top of that:
 The test plan, all 23 bypass cases, the planted-break checks and the must-still-work cases are in the history page. Where the tests are:
 
 - `store/tests/test_shell_fence_bypasses.py` and `test_shell_fence_system.py`: each bypass case runs on a plain runner (it must change the protected file: the RED proof) and on the fenced runner (it must not). They check the files on disk by sha256, never only the exit code.
-- `store/tests/fence_world.py`: a fake `~/.margin` for all of them. No test touches the real data folder.
+- `store/tests/helpers/fence_world.py`: a fake `~/.margin` for all of them. No test touches the real data folder.
 - Unit tests for each part: `test_fence_scope*.py`, `test_fence_profile*.py`, `test_fence_run*.py`, `test_fence_probe.py`, `test_fence_stream.py`, `test_fence_jobs.py`, `test_shell_routes.py`, `test_llama_profile.py`, `test_llama_wrap_real.py`, `test_link_scan.py`.
 - UI tests: `tool-approval.test.ts`, `shell-*.test.ts`, `fence-words.test.ts`.
 
@@ -197,7 +197,7 @@ All built. Each file is at most 300 lines, with pure parts apart from process pa
 
 | # | Slice | Main files |
 |---|---|---|
-| S1 | Bypass tests and a fake data folder, RED on the plain runner | `tests/fence_world.py`, `tests/test_shell_fence_bypasses.py` |
+| S1 | Bypass tests and a fake data folder, RED on the plain runner | `tests/helpers/fence_world.py`, `tests/test_shell_fence_bypasses.py` |
 | S2 | Fence scope (pure) | `STORE/fence_scope.py` |
 | S3 | Profile text (pure) | `STORE/fence_profile.py` |
 | S4 | Run one fenced command | `STORE/fence_run.py` |

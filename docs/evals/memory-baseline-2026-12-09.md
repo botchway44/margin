@@ -6,7 +6,7 @@ The numbers behind the "Baseline" section of the [notebook history](../history/n
 
 | | |
 |---|---|
-| Harness | `store/tests/memory_eval.py` with `store/tests/memeval/` (scoring checked offline by `store/tests/test_memory_eval_offline.py`) |
+| Harness | `store/tests/evals/memory_eval.py` with `store/tests/evals/memeval/` (scoring checked offline by `store/tests/test_memory_eval_offline.py`) |
 | Summary model (stage 1) | gemma-4-E4B-it Q3_K_S, `-c 8192`, default sampling, one summary per folded stretch (append mode), `max_tokens` 4096 |
 | Chat model (stage 2) | Qwen3.5-9B Q4_K_M, `-c 16384`, one slot, thinking off, up to 700 answer tokens, 6 tool rounds |
 | Chat | 5 stretches of 16 turns; 10 planted items in the first stretch (4 user facts, 3 tool facts through the public `sandbox_run`, 2 corrected facts, 1 preference); N compactions fold the first N stretches |
@@ -80,11 +80,11 @@ The server's cache first held the chat as it was before the compaction (raw, up 
 
 ```
 cd store
-uv run python tests/memory_eval.py --work <folder outside the repo> \
+uv run python tests/evals/memory_eval.py --work <folder outside the repo> \
   --summary-model ~/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q3_K_S.gguf \
   --chat-model ~/.lmstudio/models/unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q4_K_M.gguf \
   --model-label qwen3.5-9b --reread
-uv run python tests/memory_eval.py --work <folder> --report --model-label qwen3.5-9b
+uv run python tests/evals/memory_eval.py --work <folder> --report --model-label qwen3.5-9b
 ```
 
 About 4 minutes per summary set (9 sets) and about 25 minutes for the answers on an M-series Mac with 48 GB. Stop the maintainer's live model first (memory), and never point `--work` at `~/.margin`.

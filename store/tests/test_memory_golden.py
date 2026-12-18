@@ -7,8 +7,9 @@ import json
 from pathlib import Path
 
 from memory_golden import scenarios
+from repo_paths import GOLDEN as GOLDEN_FOLDER
 
-GOLDEN = Path(__file__).parent / "golden" / "memory-implicit.json"
+GOLDEN = GOLDEN_FOLDER / "memory-implicit.json"
 
 
 def test_implicit_workspace_notes_are_byte_identical_to_the_golden(tmp_path: Path):

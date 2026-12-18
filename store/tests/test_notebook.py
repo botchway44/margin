@@ -13,6 +13,7 @@ from chatstore.notebook import PRIVATE_PREF, Notebook, NotebookError
 from chatstore.privacy import PRIVATE_MARK
 from chatstore.prefs import Prefs
 from chatstore.server import make_server
+from notebook_rig import _turns
 
 
 def msgs():
@@ -122,14 +123,6 @@ def test_the_store_reads_the_setting_from_the_prefs_file_key(tmp_path: Path) -> 
     assert "SECRET-MAIL-BODY" in nb.page("c-1", 1)
     prefs.set(KEEP_MAIL_PREF, "1")
     assert on() is True
-
-
-def _turns(*pairs: tuple[str, str]) -> list[dict]:
-    out = []
-    for i, (ask, answer) in enumerate(pairs):
-        out.append({"id": f"u{i}", "role": "user", "content": ask, "timestamp": 1_700_000_000_000 + i * 2000})
-        out.append({"id": f"a{i}", "role": "assistant", "content": answer, "timestamp": 1_700_000_001_000 + i * 2000})
-    return out
 
 
 def test_ranked_search_orders_by_relevance_and_handles_plurals(tmp_path: Path) -> None:

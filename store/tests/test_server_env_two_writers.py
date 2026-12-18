@@ -14,8 +14,8 @@ from pathlib import Path
 import pytest
 
 from chatstore.firstrun_state import FirstRun
+from repo_paths import REPO
 
-REPO = Path(__file__).resolve().parents[2]
 ROUNDS = 300
 
 NODE_WRITER = """

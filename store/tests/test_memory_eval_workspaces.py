@@ -1,4 +1,4 @@
-"""Arm W of the memory eval (tests/memeval/arm_w.py), checked offline with a scripted server and no model: the world is built from the store's own
+"""Arm W of the memory eval (tests/evals/memeval/arm_w.py), checked offline with a scripted server and no model: the world is built from the store's own
 classes, the request holds the asked project and none of the other (and the simulated legacy loader does leak), scoring tells recovered, leaked,
 unknown and wrong apart, and `run_arm_w` sends the store's request to a server and scores what comes back. The REAL-model run is not part of pytest."""
 
@@ -10,6 +10,7 @@ import pytest
 from memeval import arm_w
 from memeval.model import ModelError, check_url
 from memeval.scripted import Script, ScriptedServer
+from repo_paths import EVALS
 
 
 def test_the_world_plants_conflicting_facts_per_seed(tmp_path: Path):
@@ -88,5 +89,5 @@ def test_the_eval_refuses_a_work_folder_inside_the_live_data_folder():
     import sys
 
     live = Path.home() / ".margin" / "eval-should-never-exist"
-    done = subprocess.run([sys.executable, str(Path(__file__).parent / "memory_eval.py"), "--arm-w", "--work", str(live)], capture_output=True, text=True, timeout=60)
+    done = subprocess.run([sys.executable, str(EVALS / "memory_eval.py"), "--arm-w", "--work", str(live)], capture_output=True, text=True, timeout=60)
     assert done.returncode != 0 and "must not be inside" in done.stderr and not live.exists()

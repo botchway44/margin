@@ -18,7 +18,7 @@ from chatstore.server import make_server
 from chatstore.tasks import TaskBook
 from chatstore.updates import Updates
 
-from test_schedule import FakeModel, call
+from schedule_rig import FakeModel, call
 
 SECRET = bytes.fromhex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
 NOW = datetime(2026, 12, 8, 9, 0).timestamp()

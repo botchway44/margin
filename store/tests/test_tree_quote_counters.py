@@ -102,7 +102,7 @@ def test_fuzzy_would_keep_is_counted_but_never_changes_what_is_kept():
 # ---- the log line: numbers only
 
 def run_upgrade(tmp_path: Path, items: list) -> str:
-    from test_memory_tree import CONV, dirs_of, saved
+    from memory_tree_rig import CONV, dirs_of, saved
     logs = tmp_path / "logs"
     sourcelog.configure(logs)
     try:

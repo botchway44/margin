@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from memeval import arm_w
-from test_workspace_isolation import Served as _Served
+from workspace_isolation_rig import Served as _Served
 
 from chatstore import pins_keep
 from chatstore.prefs import Prefs

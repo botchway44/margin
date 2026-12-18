@@ -10,8 +10,8 @@ import sys
 from pathlib import Path
 
 import pytest
+from repo_paths import REPO
 
-REPO = Path(__file__).resolve().parents[2]
 STUB = '#!/bin/sh\nprintf "%s\\n" "$@" > "$REPORT"\n'
 
 

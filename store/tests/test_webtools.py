@@ -15,8 +15,9 @@ from chatstore.egress_proxy import is_public
 from chatstore.prefs import Prefs
 from chatstore.server import make_server
 from chatstore.webtools import DuckDuckGo, Fetcher, SearxJson, WebError, fetch, html_to_text, search
+from repo_paths import FIXTURES
 
-FIXTURE = Path(__file__).parent / "fixtures" / "duckduckgo.html"
+FIXTURE = FIXTURES / "duckduckgo.html"
 
 PAGE = """<html><head><title> Hello   page </title><style>.x{}</style></head><body>
 <nav><a href="/menu">MENU</a></nav>

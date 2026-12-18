@@ -3,7 +3,6 @@ what a run does with the grant (tool list, changed tools, a brand-new source wit
 
 import json
 import re
-from pathlib import Path
 
 import pytest
 
@@ -17,10 +16,10 @@ from chatstore.toolsources.mcp import McpSources
 from chatstore.updates import Updates
 
 from fake_mcp import FakeMcp, prefs_with, tool
-from test_schedule import SECRET, Clock, FakeModel, call, settle, yes
+from schedule_rig import SECRET, Clock, FakeModel, call, settle, yes
+from repo_paths import SRC as SRC_DIR, VECTORS
 
-HERE = Path(__file__).parent
-SRC = HERE.parent / "src" / "chatstore"
+SRC = SRC_DIR / "chatstore"
 BASE = {"name": "n", "prompt": "p", "schedule": "every 1h"}
 
 
@@ -172,7 +171,7 @@ def test_a_different_server_address_changes_the_fingerprint_and_a_different_toke
 
 
 def test_fingerprints_match_the_published_vectors_the_desktop_app_also_checks():
-    vectors = json.loads((HERE / "fingerprint-v2.json").read_text())
+    vectors = json.loads((VECTORS / "fingerprint-v2.json").read_text())
     assert len(vectors) >= 6
     for item in vectors:
         assert record_ok(item["job"]) is item.get("recordOk", True), item["label"]
@@ -180,7 +179,7 @@ def test_fingerprints_match_the_published_vectors_the_desktop_app_also_checks():
 
 
 def test_jobs_from_before_tools_have_the_fingerprints_they_always_had():
-    for item in json.loads((HERE / "fingerprint-compat.json").read_text()) + json.loads((HERE / "fingerprint-grants.json").read_text()):
+    for item in json.loads((VECTORS / "fingerprint-compat.json").read_text()) + json.loads((VECTORS / "fingerprint-grants.json").read_text()):
         if "access" in item["job"] and any(g["connector"] not in {"web", "sandbox", "signed_in_browser", "google", "memory"} for g in item["job"]["access"]):
             continue
         assert fingerprint(item["job"]) == item["fingerprint"]

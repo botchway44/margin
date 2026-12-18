@@ -189,13 +189,13 @@ Recommendation: **yes, later, in this order**: slice 1 and 2 first and used for 
 - **Shared-drive files.** The Sheets API takes only the spreadsheet id; access follows the account's own permission on the file. Not verified on a Google page: that a file in a shared drive needs no extra parameter for the Sheets API (Drive's `supportsAllDrives` applies to Drive calls). The live check covers one shared-drive spreadsheet.
 - **Files the account cannot open.** 403 PERMISSION_DENIED and 404 get the plain messages in the section 1 table, naming the account and suggesting another account or `drive_search`.
 - **Object and data-source tabs** (`sheetType` OBJECT or DATA_SOURCE) have no cells; `sheets_read` on them says so.
-- **Tokens.** Never in a reply, an error, a log line, a test snapshot or a URL (the fake Google already records the `authorization` header separately so tests can prove no token is in a URL: `store/tests/fake_google.py:65`).
+- **Tokens.** Never in a reply, an error, a log line, a test snapshot or a URL (the fake Google already records the `authorization` header separately so tests can prove no token is in a URL: `store/tests/helpers/fake_google.py:65`).
 
 ## 7. Tests and slices
 
 ### Store tests (fake Google over a real local port)
 
-Extend `store/tests/fake_google.py` (today Gmail, Calendar, Drive, People, Tasks: `fake_google.py:62-116`) with `self.sheets: dict[email, dict[id, Spreadsheet]]` and handlers for `GET /v4/spreadsheets/{id}`, `GET /v4/spreadsheets/{id}/values/{range}` and `GET /v4/spreadsheets/{id}/values:batchGet`. The fake parses A1 itself, applies the trailing-empty-row rule and returns `FORMATTED_VALUE` strings. New test file `store/tests/test_google_sheets.py` (the existing `test_google.py` is 797 lines).
+Extend `store/tests/helpers/fake_google.py` (today Gmail, Calendar, Drive, People, Tasks: `fake_google.py:62-116`) with `self.sheets: dict[email, dict[id, Spreadsheet]]` and handlers for `GET /v4/spreadsheets/{id}`, `GET /v4/spreadsheets/{id}/values/{range}` and `GET /v4/spreadsheets/{id}/values:batchGet`. The fake parses A1 itself, applies the trailing-empty-row rule and returns `FORMATTED_VALUE` strings. New test file `store/tests/test_google_sheets.py` (the existing `test_google.py` is 797 lines).
 
 Fixtures (shaped like real Sheets API responses):
 
@@ -218,7 +218,7 @@ Commands: `cd store && uv run pytest -q --deselect tests/test_browser_real.py --
 
 UI unit tests (`ui/apps/chat/tests/unit/google-tool.test.ts`): `toGoogleRequest` for the three tools, the tool list matches the store's, `reconnectFromResult` (real tag, no tag, tag inside quoted cell text).
 
-Live check: extend `store/tests/google_local_check.py` (run by hand against a real account, never in CI) with `sheets_info`, `sheets_read` on a tab with a space and a quote in its name, and `sheets_search`, on a sheet the owner names.
+Live check: extend `store/tests/evals/google_local_check.py` (run by hand against a real account, never in CI) with `sheets_info`, `sheets_read` on a tab with a space and a quote in its name, and `sheets_search`, on a sheet the owner names.
 
 ### E2E (real Electron, `desktop/test/connectors.mjs` style, throwaway store and fake Google)
 

@@ -144,7 +144,7 @@ def test_the_connectors_page_shows_a_clear_name_a_plain_description_and_the_thre
     import threading
     import urllib.request
 
-    from test_connector_permissions import UI_HEADERS, UI_ORIGIN
+    from connector_permissions_rig import UI_HEADERS, UI_ORIGIN
 
     from chatstore.db import Store
     from chatstore.server import make_server

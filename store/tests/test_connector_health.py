@@ -16,7 +16,8 @@ from chatstore.server import make_server
 
 from fake_google import FakeGoogle
 from fake_mcp import FakeMcp, prefs_with
-from test_google import BOTH, CLIENT, Clock, build, connect, with_client
+from google_rig import CLIENT
+from test_google import BOTH, Clock, build, connect, with_client
 
 
 @pytest.fixture

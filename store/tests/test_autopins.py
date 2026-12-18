@@ -8,8 +8,6 @@ the per-chat switch, the limits served). Every sentence and value here is invent
 import json
 import threading
 import uuid
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 import pytest
@@ -22,6 +20,7 @@ from chatstore.pins import BadPin, PinStore
 from chatstore.prefs import Prefs
 from chatstore.privacy import is_private
 from chatstore.server import make_server
+from autopins_rig import hit
 
 CONV = "9ad6d2a6-aaaa-bbbb-cccc-0123456789ab"
 
@@ -587,22 +586,6 @@ def start(tmp_path: Path):
     server = make_server(Store(":memory:"), chat_dirs=ChatDirs.at(tmp_path / "margin-data"), prefs=Prefs(tmp_path / "prefs.json"), tree_background=False, allowed_origins={"http://app.local"})
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
-
-
-def token_of(server) -> str:
-    return json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{server.server_port}/api/ui-token", headers={"Origin": "http://app.local", "Sec-Fetch-Site": "same-origin"})))["token"]
-
-
-def hit(server, path: str, body: dict | None = None, token: str | None = ""):
-    headers = {"content-type": "application/json"}
-    if token is not None:
-        headers["x-margin-ui"] = token_of(server) if token == "" else token
-    req = urllib.request.Request(f"http://127.0.0.1:{server.server_port}{path}", data=json.dumps(body).encode() if body is not None else None, headers=headers)
-    try:
-        with urllib.request.urlopen(req) as r:
-            return r.status, json.load(r)
-    except urllib.error.HTTPError as error:
-        return error.code, json.load(error)
 
 
 def test_the_observe_route_needs_the_page_token_and_pins_through_the_store(tmp_path: Path):
