@@ -55,6 +55,14 @@ try {
 
 		await toggle.click();
 		await page.waitForSelector('[data-testid=settings-save-status][data-state=saved]', { timeout: 5000 });
+		const clear = await page.evaluate(() => {
+			const pill = document.querySelector('[data-testid=settings-save-status]').getBoundingClientRect();
+			const label = [...document.querySelectorAll('label')].find((l) => /Search by meaning too/.test(l.textContent)).getBoundingClientRect();
+
+			return label.right <= pill.left || label.left >= pill.right || label.bottom <= pill.top || label.top >= pill.bottom;
+		});
+
+		check(`${width}: the Saved pill does not cover the switch's label`, clear);
 		check(`${width}: turning it on is saved as the store pref "1"`, pref() === '1');
 		await page.waitForFunction((sel) => document.querySelector(sel)?.textContent === 'Model not downloaded: words only', LINE, { timeout: 15000 });
 		check(`${width}: the line says the model is not downloaded`, true);

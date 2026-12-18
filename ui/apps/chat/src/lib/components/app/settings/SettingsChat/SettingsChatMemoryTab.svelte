@@ -112,8 +112,18 @@
 	{/if}
 {/snippet}
 
+{#snippet heading()}
+	<div data-testid="hybrid-heading">
+		<h3 class="text-heading">Search your chats</h3>
+
+		<p class="text-body-sm text-muted-foreground">How Margin finds what you said before.</p>
+	</div>
+{/snippet}
+
 {#if inset}
 	<div class="flex flex-col gap-4">
+		<div class="px-4 pt-3">{@render heading()}</div>
+
 		<SettingsChatFieldsInset {fields} {localConfig} onConfigChange={change} />
 
 		<div class="px-4">{@render statusBlock()}</div>
@@ -122,6 +132,8 @@
 	</div>
 {:else}
 	<div class="space-y-6">
+		{@render heading()}
+
 		<div class="space-y-2">
 			<SettingsChatFields {fields} {localConfig} onConfigChange={change} />
 
