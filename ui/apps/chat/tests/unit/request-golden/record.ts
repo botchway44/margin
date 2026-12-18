@@ -6,8 +6,8 @@ import { asObject, type Json, parseJson } from './json';
 import type { Scenario } from './scenario-types';
 import { baseSetup } from './scenario-types';
 import { MessageRole, MessageType } from '#lib/enums/index.ts';
-import type { ApiChatMessageData } from '#lib/types/api.js';
 import type { AgenticToolPolicy } from '#lib/types/agentic.d.ts';
+import type { ApiChatMessageData } from '#lib/types/api.js';
 import type { DatabaseMessage } from '#lib/types/database.js';
 import { vi } from 'vitest';
 
@@ -142,8 +142,8 @@ export async function inScenario<T>(
 		return await use({
 			agenticStore,
 			branch,
-			chatStore,
 			ChatService,
+			chatStore,
 			policy,
 			sliceAtLastCompaction,
 			sliced,
@@ -164,8 +164,8 @@ export async function recordScenario(scenario: Scenario): Promise<Recorded> {
 		async ({
 			agenticStore,
 			branch,
-			chatStore,
 			ChatService,
+			chatStore,
 			policy,
 			sliceAtLastCompaction,
 			sliced,
@@ -213,7 +213,6 @@ export async function recordScenario(scenario: Scenario): Promise<Recorded> {
 					scenario.options?.model
 				);
 				const next = await agenticStore.requestFor(again, policy, scenario.conv);
-
 				// the options the way `preEncodeBranch` builds them: the page's own, and the model: never the scenario's own (continue, thinking), which the next turn does not carry
 				const model = scenario.options?.model;
 

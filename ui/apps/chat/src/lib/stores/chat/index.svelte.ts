@@ -2118,8 +2118,6 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 					[...summaryMessages, { content: compactionPrompt, role: MessageRole.USER }],
 					{
 						...this.getApiOptions(),
-						// the frame is built above (`requestFor`, notes in): the send builds nothing again
-						requestReady: true,
 						model: effectiveModel,
 						onChunk: (chunk: string) => {
 							summary += chunk;
@@ -2150,6 +2148,8 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 							this.processing.applyStreamTimings(timings, promptProgress, convId);
 						},
+						// the frame is built above (`requestFor`, notes in): the send builds nothing again
+						requestReady: true,
 						stream: true,
 						timings_per_token: true,
 						tools: request.tools,

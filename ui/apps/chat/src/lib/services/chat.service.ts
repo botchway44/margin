@@ -16,9 +16,9 @@ import {
 	finishRequestMessages,
 	fitRequest,
 	notePartsFor as notePartsOf,
+	repairForSend,
 	type RequestNotes,
 	storedTextToApi,
-	repairForSend,
 	storedToolCalls,
 	toPreEncodeBody,
 	withNotes,
@@ -1010,32 +1010,6 @@ export class ChatService {
 	}
 
 	/**
-	 * The body of one model call for request messages that are already built (`normalizeMessagesForApi`, then the tool shaping): the window fit, the
-	 * pictures dropped for a model that cannot see, the options and template fields. The real send and the pre-encode both write their body here,
-	 * so the warm-up carries the very prefix the send reads.
-	 */
-	private static bodyFor(
-		requestMessages: ApiChatMessageData[],
-		options: SettingsChatServiceOptions,
-		tools?: OpenAIToolDefinition[]
-	) {
-		return finalizeRequest({
-			messages: requestMessages,
-			onCustomError: (error) => console.warn('Failed to parse custom parameters:', error),
-			onSkippedImage: () =>
-				console.info(
-					`[ChatService] Skipping image attachment in message history (model "${options.model}" does not support vision)`
-				),
-			options,
-			settings: settingsStore.config,
-			tools,
-			// a model that cannot see gets the history without its pictures
-			visionInput: !options.model || modelsStore.props.modelSupportsVision(options.model),
-			windowTokens: serverStore.contextSize
-		});
-	}
-
-	/**
 	 * Fire-and-forget request to pre-encode the conversation in the server's KV cache. `requestMessages` are the request's messages as the next
 	 * turn builds them (already normalized, with the notes in: nothing is built again here) and `options` the options of that turn's send. It goes
 	 * through the same body as the send (the same window fit, vision filter, tools and template fields, reasoning handling) with n_predict=0, so the
@@ -1114,24 +1088,6 @@ export class ChatService {
 		}
 	}
 
-	/** The request's messages for one send: built here, or (`requestReady`) built already by the caller and only repaired. */
-	static async requestMessagesForSend(
-		messages: ApiChatMessageData[] | (DatabaseMessage & { extra?: DatabaseMessageExtra[] })[],
-		options: SettingsChatServiceOptions
-	): Promise<ApiChatMessageData[]> {
-		if (!options.requestReady) return ChatService.requestMessagesFor(messages, options.model);
-
-		// built once: messages the caller already built (the agentic flow, the compaction frame) go on with their notes as they are, but a tool loop adds
-		// the model's calls as they came, so the repairs run again (never the notes)
-		if (isRequestMessages(messages)) return repairForSend(messages);
-
-		console.warn(
-			'[ChatService] requestReady was set for stored messages: they are built here, as for any caller'
-		);
-
-		return ChatService.requestMessagesFor(messages, options.model);
-	}
-
 	/**
 	 * The request's messages for an array of messages (database or already-API-shaped): DB messages converted, empty system messages dropped,
 	 * the notes put in, repairs made. Not yet shrunk to the window (`normalizeMessagesForApi` does that, `sendMessage` does it with the body).
@@ -1162,6 +1118,24 @@ export class ChatService {
 			converted,
 			requestNotes(heldPinsBlock(first?.convId), ...connectorNotesFor(first?.convId), first?.convId)
 		);
+	}
+
+	/** The request's messages for one send: built here, or (`requestReady`) built already by the caller and only repaired. */
+	static async requestMessagesForSend(
+		messages: ApiChatMessageData[] | (DatabaseMessage & { extra?: DatabaseMessageExtra[] })[],
+		options: SettingsChatServiceOptions
+	): Promise<ApiChatMessageData[]> {
+		if (!options.requestReady) return ChatService.requestMessagesFor(messages, options.model);
+
+		// built once: messages the caller already built (the agentic flow, the compaction frame) go on with their notes as they are, but a tool loop adds
+		// the model's calls as they came, so the repairs run again (never the notes)
+		if (isRequestMessages(messages)) return repairForSend(messages);
+
+		console.warn(
+			'[ChatService] requestReady was set for stored messages: they are built here, as for any caller'
+		);
+
+		return ChatService.requestMessagesFor(messages, options.model);
 	}
 
 	static async resumeStream(
@@ -1478,6 +1452,32 @@ export class ChatService {
 
 			return false;
 		}
+	}
+
+	/**
+	 * The body of one model call for request messages that are already built (`normalizeMessagesForApi`, then the tool shaping): the window fit, the
+	 * pictures dropped for a model that cannot see, the options and template fields. The real send and the pre-encode both write their body here,
+	 * so the warm-up carries the very prefix the send reads.
+	 */
+	private static bodyFor(
+		requestMessages: ApiChatMessageData[],
+		options: SettingsChatServiceOptions,
+		tools?: OpenAIToolDefinition[]
+	) {
+		return finalizeRequest({
+			messages: requestMessages,
+			onCustomError: (error) => console.warn('Failed to parse custom parameters:', error),
+			onSkippedImage: () =>
+				console.info(
+					`[ChatService] Skipping image attachment in message history (model "${options.model}" does not support vision)`
+				),
+			options,
+			settings: settingsStore.config,
+			tools,
+			// a model that cannot see gets the history without its pictures
+			visionInput: !options.model || modelsStore.props.modelSupportsVision(options.model),
+			windowTokens: serverStore.contextSize
+		});
 	}
 
 	// build the replay route url for a stream identity, from is the resume byte offset, omitted

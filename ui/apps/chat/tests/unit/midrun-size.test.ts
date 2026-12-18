@@ -48,6 +48,7 @@ describe('mid-run compaction fires at the right size (C-440)', () => {
 		const { fraction, measured } = await run(1_000_000);
 		const size = measured + TOOL_OVERHEAD_TOKENS;
 		const limitOf = (window: number) => Math.floor(window * fraction);
+
 		let fits = Math.ceil(size / fraction);
 
 		while (limitOf(fits) < size) fits++;

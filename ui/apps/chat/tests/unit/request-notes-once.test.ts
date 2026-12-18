@@ -132,7 +132,7 @@ describe('a request built once is still repaired before each send (C-440)', () =
 				{ content: 'two', role: 'assistant' }
 			];
 
-			await ChatService.sendMessage(grown, { stream: true, requestReady: true }, scenario.conv);
+			await ChatService.sendMessage(grown, { requestReady: true, stream: true }, scenario.conv);
 
 			const body: Body = JSON.parse(store.completions[0].body);
 			const messages = body.messages ?? [];
