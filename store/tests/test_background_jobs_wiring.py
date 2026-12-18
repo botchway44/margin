@@ -57,3 +57,15 @@ def passed_to_make_server(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, flags
 )
 def test_main_passes_what_the_flag_and_the_environment_say_to_make_server(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, flags: list[str], env: str | None, expected: bool) -> None:
     assert passed_to_make_server(monkeypatch, tmp_path, flags, env) is expected
+
+
+def test_the_help_and_the_docstring_name_what_the_flag_skips_and_say_the_scheduler_is_separate(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(sys, "argv", ["chatstore", "--help"])
+    with pytest.raises(SystemExit):
+        server.main()
+    helped = " ".join(capsys.readouterr().out.split())
+    docs = " ".join((server.make_server.__doc__ or "").split())
+    for text in (helped, docs):
+        assert "every background model job" not in text and "background model jobs" not in text  # it does not cover the scheduler or the model health probe
+        assert "pin observer" in text and "page summaries" in text and "tree-node upgrades" in text
+        assert "--no-schedule" in text and "scheduler" in text

@@ -218,7 +218,7 @@ def make_server(
     background_jobs: bool = True,
 ) -> StoreHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page.
-    background_jobs: False switches off every background model job (page summaries, tree-node upgrades, the pin observer): none waits for an idle model or calls one. The code-rule pins are unchanged."""
+    background_jobs: False skips three jobs: page summaries, tree-node upgrades and the pin observer (none waits for an idle model or calls one; the code-rule pins are unchanged). The scheduler (when-idle "Learn from my chats", Catch me up, approved agent jobs, all run against --agent-url) and the model health probe are separate: --no-schedule turns the scheduler off."""
 
     build_id = build or source_build_id(Path(__file__).parent)  # which code this process loaded (buildid.py)
     started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1725,7 +1725,7 @@ def main() -> None:
     parser.add_argument("--workspace-file", default=str(data_dir() / "workspace.json"))
     parser.add_argument("--memory-dir", default=str(data_dir() / "memory"), help="where rules.md and progress.md were before memory v2 (copied into me/ once; kept as a backup)")
     parser.add_argument("--no-background-jobs", action="store_true", default=os.environ.get("MARGIN_BACKGROUND_JOBS", "").strip().lower() == "off",
-                        help="switch off background model jobs (page summaries, tree-node upgrades, the pin observer): none waits for an idle model or calls one; code-rule pins still work (env: MARGIN_BACKGROUND_JOBS=off)")
+                        help="skip page summaries, tree-node upgrades and the pin observer: none waits for an idle model or calls one; code-rule pins still work. The scheduler (Learn from my chats, Catch me up, approved agent jobs) and the model health probe are not covered: --no-schedule turns the scheduler off (env: MARGIN_BACKGROUND_JOBS=off)")
     parser.add_argument(
         "--allow-origin",
         action="append",

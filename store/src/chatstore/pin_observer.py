@@ -111,7 +111,7 @@ class PinObserver:
         self.wait = wait_seconds
         self.sleep = sleep
         self.clock = clock
-        self.background = background  # False: background model jobs are switched off for this store (--no-background-jobs): never wait, never call a model
+        self.background = background  # False: this store runs with --no-background-jobs (the observer, page summaries and tree-node upgrades are skipped): never wait, never call a model
         self._inflight = threading.Lock()  # held from the first check to the end of the writer's call: one observer at a time, in the whole process
 
     @property

@@ -1,4 +1,5 @@
 // `margin-cli stack --background-jobs on|off` reaches `startStack` as `backgroundJobs`: no store is started, `startStack` is replaced by a recorder.
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { startStack, type Stack, type StackOptions } from "../../src/stack.js";
 import { run } from "../helpers/run.js";
@@ -40,5 +41,23 @@ describe("stack --background-jobs", () => {
     await run(["stack", "--background-jobs", "off", "--keep", "--data-dir", "d", "--model", "http://127.0.0.1:41001"]);
 
     expect(seen[0]).toMatchObject({ backgroundJobs: false, dataDir: "d", keep: true, modelUrl: "http://127.0.0.1:41001" });
+  });
+});
+
+describe("the README row for --background-jobs", () => {
+  const row = readFileSync(new URL("../../README.md", import.meta.url), "utf8")
+    .split("\n")
+    .find((line) => line.startsWith("| `stack "));
+
+  it("names the three jobs it skips and says the scheduler is separate", () => {
+    expect(row).toContain("exactly three jobs");
+    expect(row).toContain("does not cover the scheduler");
+    expect(row).toContain("--no-schedule");
+    expect(row).not.toContain("every background");
+  });
+
+  it("states the precedence: the environment's off wins over --background-jobs on, and the info event prints the value asked for", () => {
+    expect(row).toContain("even with `--background-jobs on`");
+    expect(row).toContain("not the environment's");
   });
 });

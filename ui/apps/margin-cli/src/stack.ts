@@ -24,7 +24,7 @@ export interface StackOptions {
   dataDir?: string;
   /** `--keep`: leave the data folder in place after the stop, so it can be snapshotted (the folder's home is still removed) */
   keep?: boolean;
-  /** `--background-jobs`: false starts the store with `--no-background-jobs` (no page summaries, tree upgrades or model pin observer; code-rule pins stay). Default true, as the app. */
+  /** `--background-jobs`: false starts the store with `--no-background-jobs` (skips page summaries, tree upgrades and the model pin observer; code-rule pins stay; the scheduler and the health probe are not covered: see `storeArgs` and `--no-schedule`). Default true, as the app. */
   backgroundJobs?: boolean;
 }
 
