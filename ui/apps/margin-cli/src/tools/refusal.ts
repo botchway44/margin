@@ -7,6 +7,9 @@ export type Need = "approvals" | "the browser" | "the board" | "a connector" | "
 /** The tools v1 offers the model: the file tools through llama-server, then the app's own notebook and chat-search tools. */
 export const V1_SERVER_TOOLS: readonly string[] = [BuiltInTool.SERVER_FILE_GLOB_SEARCH, BuiltInTool.SERVER_GREP_SEARCH, BuiltInTool.SERVER_READ_FILE];
 
+/** The file tools that change files: an opt-in group (`--tools files-write`), confined to the chat's work folder. */
+export const WRITE_SERVER_TOOLS: readonly string[] = [BuiltInTool.SERVER_WRITE_FILE, BuiltInTool.SERVER_EDIT_FILE];
+
 export function refusalText(tool: string, need: Need | string): string {
   return `Not available in margin-cli: ${tool} needs ${need}, which this headless run does not have. Answer from what you can read, or say you cannot.`;
 }
@@ -64,4 +67,12 @@ export function rewriteUnknownToolResults(messages: Message[]): Message[] {
 
     return { ...m, content: refusalText(tool, needFor(tool)) };
   });
+}
+
+/** What `--tools` asks for: the tool groups, comma separated. `v1` is always on; `files-write` adds write_file and edit_file. Anything else is refused. */
+export function toolGroups(value: string): { write: boolean } | { refusal: string } {
+  const groups = value.split(",").map((g) => g.trim()).filter(Boolean);
+  const unknown = groups.find((g) => g !== "v1" && g !== "files-write");
+
+  return unknown === undefined ? { write: groups.includes("files-write") } : { refusal: flagRefusal(unknown) };
 }

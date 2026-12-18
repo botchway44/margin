@@ -83,6 +83,8 @@ export interface IngestDeps {
 export interface IngestResult {
   turns: number;
   compactions: number;
+  /** compactions that failed (the replay went on without them) */
+  compactionFailed: number;
 }
 
 export async function runIngest(deps: IngestDeps): Promise<IngestResult> {
@@ -90,6 +92,7 @@ export async function runIngest(deps: IngestDeps): Promise<IngestResult> {
   const writer = new ChatWriter(store, conversationId);
   const tasks: HookTasks = { pending: [] };
   let compactions = 0;
+  const failures = { count: 0 };
 
   const existing = await writer.conversation();
   const first = deps.turns[0]?.user;
@@ -115,7 +118,7 @@ export async function runIngest(deps: IngestDeps): Promise<IngestResult> {
     if (verdict.fire) {
       const before = branch.length;
 
-      branch = await compactBranch({ ...deps, chatName, context: contextNow(), held, settings: deps.compaction, writer }, branch);
+      branch = await compactBranch({ ...deps, chatName, context: contextNow(), failures, held, settings: deps.compaction, writer }, branch);
 
       if (branch.length !== before) compactions++;
 
@@ -133,5 +136,5 @@ export async function runIngest(deps: IngestDeps): Promise<IngestResult> {
 
   await Promise.all(tasks.pending);
 
-  return { compactions, turns: deps.turns.length };
+  return { compactionFailed: failures.count, compactions, turns: deps.turns.length };
 }

@@ -42,6 +42,10 @@ export interface ModelOptions {
   definitions?: JsonObject[];
   /** what `POST /tools` answers for a tool (default: FILE-CONTENT) */
   toolAnswers?: Record<string, string>;
+  /** the window `GET /props` says (default 32768) */
+  nCtx?: number;
+  /** pass `/tools` on to this llama-server (a real one) instead of answering */
+  forwardTools?: string;
 }
 
 export async function startScriptedModel(steps: Step[] = [], options: ModelOptions = {}): Promise<ScriptedModel> {
@@ -62,6 +66,17 @@ export async function startScriptedModel(steps: Step[] = [], options: ModelOptio
   };
   const server: Server = createServer(async (request, response) => {
     const path = request.url ?? "";
+
+    if (path === "/props") return void response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ default_generation_settings: { n_ctx: options.nCtx ?? 32768 } }));
+
+    if (path === "/tools" && options.forwardTools) {
+      const sent = request.method === "POST" ? await readBody(request) : undefined;
+      const relayed = await fetch(`${options.forwardTools}/tools`, { body: sent, headers: { "content-type": "application/json", ...(request.headers["x-tool-cwd"] ? { "x-tool-cwd": String(request.headers["x-tool-cwd"]) } : {}) }, method: request.method });
+
+      model.toolRuns.push({ cwd: request.headers["x-tool-cwd"]?.toString(), params: sent ? parseJson(sent) : null, tool: sent ? String(((x) => (isRecord(x) ? x.tool : ""))(parseJson(sent))) : "list" });
+
+      return void response.writeHead(relayed.status, { "content-type": "application/json" }).end(await relayed.text());
+    }
 
     if (request.method === "GET" && path === "/tools") return void response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify((options.definitions ?? TOOL_NAMES.map(definition)).map((d) => ({ definition: d }))));
 

@@ -53,7 +53,7 @@ describe("consolidate carries the app's approval rule", () => {
   });
 
   it("through the command line: exit 4 without --approved, 0 with it", async () => {
-    store = await fakeStore({ "GET /api/memory/learned": { body: job({}) }, "POST /api/schedule/run": { body: { job: {} } } });
+    store = await fakeStore({ "GET /api/memory/learned": { body: job({}) }, "GET /api/ui-token": { body: { token: "T" } }, "POST /api/schedule/run": { body: { job: {} } } });
 
     const without = await run(["consolidate", "--store", store.url]);
     const withFlag = await run(["consolidate", "--store", store.url, "--approved", "--wait-seconds", "0"]);

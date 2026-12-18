@@ -17,6 +17,7 @@ export * from './memory-budget.js';
 export * from './midrun-compaction.js';
 export * from './midrun-record.js';
 export * from './notebook-tool.js';
+export * from './output-tool.js';
 export * from './pins-block.js';
 export * from './prompt-parts.js';
 export * from './request-shape.js';

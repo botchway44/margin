@@ -57,7 +57,7 @@ interface Sent {
 async function ask(conv: string, question: string, steps: Step[]): Promise<Sent> {
   chat.script(steps);
 
-  const ran = await run(["ask", "--store", stack.url, "--model", chat.url, "--conv", conv, "--question", question, "--window", WINDOW]);
+  const ran = await run(["ask", "--store", stack.url, "--model", chat.url, "--conv", conv, "--question", question, "--window", WINDOW, "--chat-folder"]);
 
   expect(ran.stderr).toBe("");
   expect(ran.code).toBe(0);
@@ -227,7 +227,7 @@ describe("margin-cli sends the model what the app sends", () => {
     writeFileSync(settings, JSON.stringify({ learningMemory: false }));
     mkdirSync(dump);
     chat.script([{ text: "no idea" }]);
-    expect((await run(["ask", "--store", stack.url, "--model", chat.url, "--conv", randomUUID(), "--question", "q", "--settings", settings, "--dump-requests", dump])).code).toBe(0);
+    expect((await run(["ask", "--store", stack.url, "--model", chat.url, "--conv", randomUUID(), "--question", "q", "--settings", settings, "--chat-folder", "--dump-requests", dump])).code).toBe(0);
 
     const off = parseJson(readFileSync(join(dump, "request-001.json"), "utf8"));
 

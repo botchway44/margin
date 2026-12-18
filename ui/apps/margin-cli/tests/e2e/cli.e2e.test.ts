@@ -121,14 +121,14 @@ describe("ask", () => {
     expect(String(second[0]?.content)).toContain("Interactive drawings.");
 
     // only the v1 tools are offered, in the app's order (the server's file tools, then the app's own)
-    expect(toolNames(chat.chats[0] ?? {})).toEqual(["file_glob_search", "grep_search", "read_file", "get_datetime", "notebook_index", "notebook_read", "notebook_resume", "notebook_search", "search_chats"]);
+    expect(toolNames(chat.chats[0] ?? {})).toEqual(["file_glob_search", "grep_search", "read_file", "get_datetime", "notebook_index", "notebook_read", "notebook_resume", "notebook_search", "output_read", "search_chats"]);
 
     // the bodies on disk are the bodies the model server received (the dump is a copy of what is sent)
     for (const [i, received] of chat.chats.entries()) expect(JSON.parse(readFileSync(join(dump, `request-${String(i + 1).padStart(3, "0")}.json`), "utf8"))).toEqual(received);
 
     // two request events, with a hash and a size, and the bodies on disk
     expect(event(ran, "request")).toHaveLength(2);
-    expect(event(ran, "request")[0]).toMatchObject({ file: join(dump, "request-001.json"), sha256: expect.stringMatching(/^[0-9a-f]{64}$/), tools: 9 });
+    expect(event(ran, "request")[0]).toMatchObject({ file: join(dump, "request-001.json"), sha256: expect.stringMatching(/^[0-9a-f]{64}$/), tools: 10 });
     expect(event(ran, "request")[0]?.sha256).not.toBe(event(ran, "request")[1]?.sha256);
 
     // the run was saved the way the app saves one: user, assistant step with its call, the tool result, the final answer

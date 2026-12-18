@@ -83,3 +83,17 @@ export function refuseInside(folder: string, what: string, folders: readonly str
 export function refuseLiveFolder(folder: string, what: string, home: string = homedir()): void {
   refuseInside(folder, what, liveFolders(home));
 }
+
+/**
+ * The working folder of a chat (the folder the file tools run in with no card): never the home folder or the filesystem root (the store's own rule for what
+ * can be attached to a project), never a live folder, and never a folder that holds one (a search from it would walk into it).
+ */
+export function refuseWorkingFolder(folder: string, what: string, live: readonly string[], home: string | null): void {
+  const path = real(folder);
+
+  if (path === "/" || (home !== null && path === real(home))) throw new LiveRefusal(`${what} ${folder} is ${path === "/" ? "the filesystem root" : "the home folder"}: name a folder of the project`);
+
+  for (const root of live) {
+    if (inside(folder, root) || inside(root, folder)) throw new LiveRefusal(`${what} ${folder} is, holds or lies in a live folder (${root})`);
+  }
+}

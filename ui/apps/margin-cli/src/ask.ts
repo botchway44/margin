@@ -2,9 +2,13 @@
 // the auto-compaction check, the user message, the loop (model call, tool calls, repeat), the saved messages, the after-reply hooks.
 import { createHarness, type HarnessEvent, type Tool } from "@ggml-org/llama-harness";
 import { MessageRole, MessageType, sliceAtLastCompaction } from "@margin/agent-core";
+import { resolve } from "node:path";
 import { ChatWriter } from "./chat-writer.js";
 import { compactBranch, shouldCompact, type CompactionSettings } from "./compaction.js";
-import type { AnswerEvent, EventSink } from "./events.js";
+import type { AnswerEvent, EventSink, RunStartEvent } from "./events.js";
+import { refuseWorkingFolder } from "./guard.js";
+import { createMidRun } from "./midrun.js";
+import type { FolderSource } from "./run-options.js";
 import { afterReply, type HookTasks } from "./hooks.js";
 import { createCliInference } from "./inference.js";
 import { HeldPins } from "./pins.js";
@@ -14,7 +18,7 @@ import { readNotes } from "./notes.js";
 import { createRecorder } from "./recorder.js";
 import type { ChatContext, RequestBuilder } from "./request-builder.js";
 import type { StoreClient } from "./store-client.js";
-import { createRunTools, v1Definitions } from "./tools/index.js";
+import { createRunTools, type ToolOptions, v1Definitions } from "./tools/index.js";
 import { needFor, refusalText, unknownToolName } from "./tools/refusal.js";
 
 export interface AskDeps {
@@ -28,11 +32,18 @@ export interface AskDeps {
   clock: () => Date;
   /** the owner's live folders (guard.ts liveFolders) */
   live: readonly string[];
-  folder: string | null;
+  /** where the file tools run: `--folder`, `--chat-folder` (the chat's own folder in the store), else the folder margin-cli was started in */
+  folder: { flag: string | null; chatFolder: boolean; cwd: string };
   home: string | null;
-  /** compaction settings when `--window` is given; null: the check is skipped */
+  /** the model's window in tokens and where it came from */
+  window: { tokens: number; source: "flag" | "props" };
+  /** the compaction the settings (and `--threshold`) ask for; null: compaction is off */
   compaction: CompactionSettings | null;
+  /** the `run_start` event, without what only this run knows (the folder, the tools, the window) */
+  runStart: RunStartEvent;
   maxTurns: number;
+  /** which tools are offered (`--tools`, `--no-search-chats`) */
+  toolOptions: ToolOptions;
   settings: JsonObject;
   dumpDir?: string;
   sink: EventSink;
@@ -46,6 +57,8 @@ export interface AskResult {
   exit: string;
   turns: number;
   toolCalls: number;
+  /** compactions that failed in this run (it went on without them) */
+  compactionFailed: number;
 }
 
 export async function runAsk(deps: AskDeps): Promise<AskResult> {
@@ -53,19 +66,30 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
   const now = deps.now ?? Date.now;
   const writer = new ChatWriter(store, deps.conversationId);
   const tasks: HookTasks = { pending: [] };
+  const failures = { count: 0 };
   const existing = await writer.conversation();
   const chatName = existing?.name ?? chatTitle(deps.question, deps.settings);
 
-  // a new chat is made as the app makes one: a folder of its own, the root, the working-directory note, a name from its first message
+  // the working folder: the one asked for, the chat's own folder in the store, what the chat already has, else where margin-cli was started
+  const flagged = deps.folder.flag ? resolve(deps.folder.flag) : null;
+  const stored = existing ? await store.conversationCwd(deps.conversationId) : undefined;
+  const source: FolderSource = flagged ? "flag" : deps.folder.chatFolder ? "chat-folder" : stored ? "chat" : "cwd";
+  const asked = flagged ?? (deps.folder.chatFolder ? undefined : (stored ?? deps.folder.cwd));
+
+  if (asked) refuseWorkingFolder(asked, source === "flag" ? "--folder" : "the working folder", deps.live, deps.home);
+
+  // a new chat is made as the app makes one: the root, the working-directory note, a name from its first message
   if (!existing) {
     const system = deps.settings.systemMessage;
 
-    await writer.start({ cwd: deps.folder ?? undefined, home: deps.home, name: chatName, systemPrompt: typeof system === "string" ? system : undefined, timestamp: now() });
+    await writer.start({ cwd: asked, home: deps.home, name: chatName, systemPrompt: typeof system === "string" ? system : undefined, timestamp: now() });
   }
 
-  const folder = deps.folder ?? (await store.workingFolder(deps.conversationId));
+  const folder = asked ?? (await store.chatFolder(deps.conversationId));
 
-  const window = deps.compaction?.window ?? null;
+  refuseWorkingFolder(folder, "the working folder", deps.live, deps.home);
+
+  const window = deps.window.tokens;
   const held = new HeldPins(store, now);
 
   await held.ensure(deps.conversationId);
@@ -76,7 +100,7 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
 
   // nearly full: compact first, so this message starts from a summary instead of failing with "exceeds the available context size"
   if (deps.compaction && shouldCompact(branch, notes.text.length + notes.folderText.length, deps.question.length, deps.compaction).fire) {
-    branch = await compactBranch({ builder: deps.builder, chatName, context, held, settings: deps.compaction, signal: deps.signal, sink, store, writer }, branch);
+    branch = await compactBranch({ builder: deps.builder, chatName, context, failures, held, settings: deps.compaction, signal: deps.signal, sink, store, writer }, branch);
     notes = await readNotes(store, deps.conversationId, window);
     Object.assign(context, { notes, pinned: held.block(deps.conversationId), pinsBuiltAt: held.builtAt(deps.conversationId) });
   }
@@ -86,10 +110,19 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
 
   branch = [...branch, await writer.append({ content: deps.question, role: MessageRole.USER, timestamp: now(), type: MessageType.TEXT, ...note })];
 
-  const definitions = await v1Definitions(deps.modelUrl, deps.fetchImpl);
-  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, live: deps.live, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, home: deps.home, modelUrl: deps.modelUrl, notes, store });
+  const definitions = await v1Definitions(deps.modelUrl, deps.toolOptions, deps.fetchImpl);
+
+  sink.emit({
+    ...deps.runStart,
+    folder: { path: folder, source },
+    tools: { groups: deps.toolOptions.write ? ["v1", "files-write"] : ["v1"], offered: definitions.map((d) => d.function.name), searchChats: deps.toolOptions.searchChats },
+    window: { source: deps.window.source, tokens: window },
+  });
+
+  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, home: deps.home, modelUrl: deps.modelUrl, notes, store });
   const recorder = createRecorder(sink, deps.dumpDir);
-  const inference = createCliInference({ builder: deps.builder, context, fetchImpl: deps.fetchImpl, modelUrl: deps.modelUrl, model: deps.modelName, recorder });
+  const midRun = createMidRun({ failures, notes: () => notes, signal: deps.signal, sink, settings: deps.settings, store, threshold: deps.compaction?.threshold ?? null, windowTokens: window });
+  const inference = createCliInference({ builder: deps.builder, context, fetchImpl: deps.fetchImpl, midRun, modelUrl: deps.modelUrl, model: deps.modelName, recorder });
   const messages = deps.builder.normalize({ ...context, branch: sliceAtLastCompaction(branch) });
   let answer = "";
   let exit = "error";
@@ -132,7 +165,7 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
   await afterReply(store, deps.conversationId, await writer.branch(), sink, tasks);
   await Promise.all(tasks.pending);
 
-  return { answer, exit, toolCalls, turns };
+  return { answer, compactionFailed: failures.count, exit, toolCalls, turns };
 }
 
 /** What the tool message holds: the tool's text, or the refusal when the harness found no such tool. */

@@ -1,26 +1,28 @@
 // The command line: parses the arguments, runs the command, prints JSON lines. Everything the commands need from outside (output, the request
 // builder, the way to wait for a stop signal) comes in through `CliDeps`, so a test runs the same code without a terminal.
 import { homedir } from "node:os";
+import { resolve } from "node:path";
 import { Flags, parseArgs, UsageError, type FlagSpec } from "./args.js";
 import { runAsk } from "./ask.js";
-import { defaultCompaction, type CompactionSettings } from "./compaction.js";
+import { type CompactionFlags, compactionFor } from "./compaction.js";
 import { ConsolidationRefused, runConsolidate } from "./consolidate.js";
-import { jsonLines, type EventSink, type RunStartEvent } from "./events.js";
-import { liveFolders, LiveRefusal, refuseInside, refuseLiveUrl } from "./guard.js";
+import { jsonLines, PARITY_NOT_COVERED, type EventSink, type RunStartEvent } from "./events.js";
+import { liveFolders, LiveRefusal, refuseInside, refuseLiveUrl, refuseWorkingFolder } from "./guard.js";
 import { readTurns, runIngest } from "./ingest.js";
 import { createRealBuilder } from "./real-builder.js";
 import type { RequestBuilder } from "./request-builder.js";
-import { clockFor, loadSettings } from "./run-options.js";
+import { clockFor, loadSettings, readWindow } from "./run-options.js";
 import { readSeedFile, seedChats } from "./seed.js";
 import { startStack } from "./stack.js";
 import { StoreClient, StoreError } from "./store-client.js";
-import { flagRefusal } from "./tools/refusal.js";
+import { toolGroups } from "./tools/refusal.js";
 import { versions } from "./versions.js";
 
-export const EXIT: Record<"ok" | "failed" | "usage" | "refused", number> = { failed: 1, ok: 0, refused: 4, usage: 2 };
+/** 5: the run finished, but a compaction failed and it went on without it (a benchmark must not take that for a clean run) */
+export const EXIT: Record<"ok" | "failed" | "usage" | "refused" | "compactionFailed", number> = { compactionFailed: 5, failed: 1, ok: 0, refused: 4, usage: 2 };
 
 const SPECS: Record<string, FlagSpec> = {
-  ask: { "conv": "string", "date": "string", "dump-requests": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "question": "string", "settings": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number" },
+  ask: { "conv": "string", "date": "string", "chat-folder": "boolean", "dump-requests": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-search-chats": "boolean", "question": "string", "settings": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number" },
   consolidate: { approved: "boolean", store: "string", "wait-seconds": "number" },
   ingest: { conv: "string", file: "string", name: "string", "preserve-steps": "number", "preserve-tokens": "number", settings: "string", start: "number", store: "string", threshold: "number", window: "number" },
   seed: { file: "string", store: "string" },
@@ -37,36 +39,43 @@ export interface CliDeps {
   signal?: AbortSignal;
   /** the owner's live folders; tests give a fake list so the real ones are never touched */
   liveFolders?: string[];
+  /** the folder margin-cli was started in (the working folder when none is named) and the home folder; tests give their own */
+  cwd?: string;
+  home?: string;
   fetchImpl?: typeof fetch;
 }
 
 function runStart(command: string, flags: Flags, extra: Partial<RunStartEvent> = {}): RunStartEvent {
-  return { cli: "margin-cli", command, event: "run_start", flags: flags.entries(), versions: versions(), ...extra };
-}
-
-function compactionFrom(flags: Flags, window: number): CompactionSettings {
-  const settings = defaultCompaction(window, flags.number("threshold"));
-  const threshold = settings.threshold;
-
-  if (!(threshold > 0 && threshold <= 1)) throw new UsageError("--threshold must be above 0 and at most 1");
-
-  if (!(window > 0)) throw new UsageError("--window must be a positive number of tokens");
-
-  return { ...settings, preserveSteps: flags.number("preserve-steps") ?? settings.preserveSteps, preserveTokens: flags.number("preserve-tokens") ?? settings.preserveTokens };
+  return { cli: "margin-cli", command, event: "run_start", flags: flags.entries(), notCovered: PARITY_NOT_COVERED, versions: versions(), ...extra };
 }
 
 async function builderFor(store: StoreClient, deps: CliDeps): Promise<RequestBuilder> {
   return deps.builder ?? createRealBuilder({ principles: await store.defaultPrinciples() });
 }
 
-async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number> {
-  const tools = flags.string("tools") ?? "v1";
+/** `--threshold` is a share of the window. */
+function thresholdFlag(flags: Flags): number | undefined {
+  const threshold = flags.number("threshold");
 
-  if (tools !== "v1") {
-    deps.err(`${flagRefusal(tools)}\n`);
+  if (threshold !== undefined && !(threshold > 0 && threshold <= 1)) throw new UsageError("--threshold must be above 0 and at most 1");
+
+  return threshold;
+}
+
+function compactionFlags(flags: Flags): CompactionFlags {
+  return { preserveSteps: flags.number("preserve-steps"), preserveTokens: flags.number("preserve-tokens"), threshold: thresholdFlag(flags) };
+}
+
+async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number> {
+  const groups = toolGroups(flags.string("tools") ?? "v1");
+
+  if ("refusal" in groups) {
+    deps.err(`${groups.refusal}\n`);
 
     return EXIT.usage;
   }
+
+  if (flags.string("folder") && flags.boolean("chat-folder")) throw new UsageError("--folder and --chat-folder say two different working folders: give one");
 
   const store = new StoreClient(flags.require("store"));
   const modelUrl = flags.require("model");
@@ -74,68 +83,89 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
   refuseLiveUrl(modelUrl, "the model");
 
   const live = deps.liveFolders ?? liveFolders();
+  const dump = flags.string("dump-requests");
 
-  for (const [flag, what] of [["folder", "--folder"], ["dump-requests", "--dump-requests"]] as const) {
-    const path = flags.string(flag);
+  if (dump) refuseInside(dump, "--dump-requests", live);
 
-    if (path) refuseInside(path, what, live);
-  }
+  const folderFlag = flags.string("folder");
 
-  const builder = await builderFor(store, deps);
-  const clock = clockFor(flags.string("date"));
+  if (folderFlag) refuseWorkingFolder(resolve(folderFlag), "--folder", live, deps.home ?? homedir());
+
+  const asked = compactionFlags(flags);
+
+  // only a store this tool started hands out its page token: a live store (or a tunnel to it) is never written to
+  await store.identify();
+
+  const window = await readWindow(flags.number("window"), modelUrl, deps.fetchImpl);
+
+  if (!window) throw new Error(`could not read the model's window from ${modelUrl}/props: pass --window N`);
+
   const settings = await loadSettings(store, flags.string("settings"));
-
-  const window = flags.number("window");
-
-  sink.emit(runStart("ask", flags, { model: { url: modelUrl }, store: { build: await store.build(), url: store.url } }));
-
+  const builder = await builderFor(store, deps);
   const result = await runAsk({
     builder,
-    clock,
-    compaction: window === undefined ? null : compactionFrom(flags, window),
+    clock: clockFor(flags.string("date")),
+    compaction: compactionFor(settings, window.tokens, asked),
     conversationId: flags.require("conv"),
-    dumpDir: flags.string("dump-requests"),
+    dumpDir: dump,
     fetchImpl: deps.fetchImpl,
-    folder: flags.string("folder") ?? null,
-    home: homedir(),
+    folder: { chatFolder: flags.boolean("chat-folder"), cwd: deps.cwd ?? process.cwd(), flag: flags.string("folder") ?? null },
+    home: deps.home ?? homedir(),
     live,
     maxTurns: flags.number("max-turns") ?? 20,
     modelName: flags.string("model-name"),
     modelUrl,
     question: flags.require("question"),
+    runStart: runStart("ask", flags, { model: { url: modelUrl }, store: { build: await store.build(), url: store.url } }),
     settings,
     signal: deps.signal,
     sink,
     store,
+    toolOptions: { searchChats: !flags.boolean("no-search-chats"), write: groups.write },
+    window,
   });
 
-  sink.emit({ event: "run_end", exit: result.exit, toolCalls: result.toolCalls, turns: result.turns });
+  sink.emit({ compactionFailed: result.compactionFailed, event: "run_end", exit: result.exit, toolCalls: result.toolCalls, turns: result.turns });
 
-  return result.exit === "complete" ? EXIT.ok : EXIT.failed;
+  if (result.exit !== "complete") return EXIT.failed;
+
+  return result.compactionFailed > 0 ? EXIT.compactionFailed : EXIT.ok;
 }
 
 async function ingest(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number> {
+  const window = flags.number("window");
+
+  if (window === undefined || !(window > 0)) throw new UsageError("--window must be a positive number of tokens (ingest asks no model, so there is no /props to read)");
+
+  const asked = compactionFlags(flags);
   const store = new StoreClient(flags.require("store"));
+
+  await store.identify();
+
+  const settings = await loadSettings(store, flags.string("settings"));
+  const compaction = compactionFor(settings, window, asked);
+
+  if (!compaction) throw new UsageError("compaction is switched off in the saved settings (compactionAuto): pass --threshold to replay with it");
+
   const builder = await builderFor(store, deps);
-  const compaction = compactionFrom(flags, flags.number("window") ?? 0);
   const conv = flags.require("conv");
 
-  sink.emit(runStart("ingest", flags, { feed: "ingest", store: { build: await store.build(), url: store.url } }));
+  sink.emit({ ...runStart("ingest", flags, { feed: "ingest", store: { build: await store.build(), url: store.url } }), window: { source: "flag", tokens: window } });
 
   const result = await runIngest({
     builder,
     chatName: flags.string("name"),
     compaction,
-    context: { conversationId: conv, settings: await loadSettings(store, flags.string("settings")), windowTokens: compaction.window },
+    context: { conversationId: conv, settings, windowTokens: window },
     conversationId: conv,
     sink,
     store,
     turns: readTurns(flags.require("file"), flags.number("start") ?? Date.now()),
   });
 
-  sink.emit({ event: "run_end", exit: "complete", toolCalls: 0, turns: result.turns });
+  sink.emit({ compactionFailed: result.compactionFailed, event: "run_end", exit: "complete", toolCalls: 0, turns: result.turns });
 
-  return EXIT.ok;
+  return result.compactionFailed > 0 ? EXIT.compactionFailed : EXIT.ok;
 }
 
 async function command(parsed: { command: string; flags: Flags }, deps: CliDeps, sink: EventSink): Promise<number> {
@@ -153,6 +183,9 @@ async function command(parsed: { command: string; flags: Flags }, deps: CliDeps,
 
   if (parsed.command === "seed") {
     const store = new StoreClient(flags.require("store"));
+
+    await store.identify();
+
     const done = await seedChats(store, readSeedFile(flags.require("file")));
 
     sink.emit({ command: "seed", data: { chats: done.chats, messages: done.messages }, event: "info" });
@@ -161,7 +194,10 @@ async function command(parsed: { command: string; flags: Flags }, deps: CliDeps,
   }
 
   if (parsed.command === "consolidate") {
-    await runConsolidate(new StoreClient(flags.require("store")), { approved: flags.boolean("approved"), waitMs: (flags.number("wait-seconds") ?? 600) * 1000 }, sink);
+    const store = new StoreClient(flags.require("store"));
+
+    await store.identify();
+    await runConsolidate(store, { approved: flags.boolean("approved"), waitMs: (flags.number("wait-seconds") ?? 600) * 1000 }, sink);
 
     return EXIT.ok;
   }

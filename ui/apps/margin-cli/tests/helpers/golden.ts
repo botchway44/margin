@@ -62,14 +62,14 @@ export function readGolden(name: string): Golden {
 // ---- the transformations: what the app's request has that margin-cli's cannot have, or the other way round. Each says why.
 
 /** The tools margin-cli offers, in the order the app lists them (its tool list sorts the server's tools first, then the rest by name). Written out, not read from the code under test. */
-export const V1_TOOLS = ["file_glob_search", "grep_search", "read_file", "get_datetime", "notebook_index", "notebook_read", "notebook_resume", "notebook_search", "search_chats"];
+export const V1_TOOLS = ["file_glob_search", "grep_search", "read_file", "get_datetime", "notebook_index", "notebook_read", "notebook_resume", "notebook_search", "output_read", "search_chats"];
 
 function toolName(tool: JsonValue): string {
   return isRecord(tool) && isRecord(tool.function) && typeof tool.function.name === "string" ? tool.function.name : "";
 }
 
 /**
- * T1, the tool subset: margin-cli offers 9 of the app's 52 tools (v1), by design. The expected list is the app's own list cut down to those names, same
+ * T1, the tool subset: margin-cli offers 10 of the app's 52 tools (v1), by design. The expected list is the app's own list cut down to those names, same
  * order, same definitions. The app's NEW chat also leaves out search_chats (its per-chat tool policy switches it off for a chat made from the page; a
  * chat created through the store keeps it): the definition the tool-round golden holds is put in its place (`searchChats`).
  */

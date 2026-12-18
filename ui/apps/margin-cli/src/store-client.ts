@@ -86,12 +86,11 @@ export class StoreClient extends StoreHttp {
     return path;
   }
 
-  /** The folder the chat works in: its own `cwd`, else the chat's folder (stores/agentic cwdFor). */
-  async workingFolder(convId: string): Promise<string> {
+  /** The folder the chat was given (`cwd` of its row), if any. */
+  async conversationCwd(convId: string): Promise<string | undefined> {
     const [row] = await this.getRows("conversations", [convId]);
-    const own = row ? asString(row.cwd) : undefined;
 
-    return own || (await this.chatFolder(convId));
+    return row ? asString(row.cwd) || undefined : undefined;
   }
 
   /** The chats of the asking chat's workspace, itself included (services/search-chats.service.ts loadWorkspaceChats): a chat with no workspace shares the pool of chats that have none. */

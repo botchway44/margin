@@ -59,7 +59,7 @@ describe("the live ports and folders", () => {
       const ran = await run([...base, flag, join(fakeLive, "inside")], { liveFolders: [fakeLive] });
 
       expect(ran.code, flag).toBe(4);
-      expect(ran.stderr).toContain("is a live folder");
+      expect(ran.stderr).toContain("live folder");
       expect(ran.stdout).toBe("");
     }
 

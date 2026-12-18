@@ -1,13 +1,14 @@
 // The v1 tool set and the gate every call passes through, in the order of the app's executeTool (stores/agentic/index.svelte.ts):
 // private-path block, loop guard, folder guard, memory budget, then the call itself, then the loop guard and budget are told what came back.
-import { buildGetDatetimeToolDefinition, buildNotebookToolDefinitions, buildSearchChatsToolDefinition, BuiltInTool, datetimeToolContent, LoopGuard, MemoryBudget, NOTEBOOK_TOOLS, REPEAT_BLOCKED_MESSAGE, type NotebookToolName } from "@margin/agent-core";
+import { buildGetDatetimeToolDefinition, buildNotebookToolDefinitions, buildOutputToolDefinitions, buildSearchChatsToolDefinition, BuiltInTool, datetimeToolContent, LoopGuard, MemoryBudget, NOTEBOOK_TOOLS, REPEAT_BLOCKED_MESSAGE, type NotebookToolName } from "@margin/agent-core";
 import type { Tool, ToolCall, ToolDefinition, ToolResult } from "@ggml-org/llama-harness";
-import { asStrings, isRecord, tryParseJson, type JsonObject } from "../json.js";
+import { isRecord, tryParseJson, type JsonObject } from "../json.js";
 import type { MemoryNotes, StoreClient } from "../store-client.js";
 import { listServerTools, runServerTool, type ToolOutput } from "./files.js";
 import { runNotebookTool } from "./notebook.js";
-import { blockedLivePaths, blockedPrivatePaths } from "./private-paths.js";
-import { V1_SERVER_TOOLS } from "./refusal.js";
+import { blockedLivePaths, blockedPrivatePaths, isInside, normalizePath } from "./private-paths.js";
+import { runOutputTool } from "./output.js";
+import { refusalText, V1_SERVER_TOOLS, WRITE_SERVER_TOOLS } from "./refusal.js";
 import { runSearchChats } from "./search-chats.js";
 
 export interface ToolEnv {
@@ -22,6 +23,8 @@ export interface ToolEnv {
   clock: () => Date;
   /** the owner's live Margin folders (guard.ts liveFolders): no file tool reaches them */
   live: readonly string[];
+  /** `--tools files-write`: write_file and edit_file run (inside the chat's work folder only) */
+  write: boolean;
   fetchImpl?: typeof fetch;
 }
 
@@ -33,16 +36,24 @@ function sortedByName(defs: ToolDefinition[]): ToolDefinition[] {
   return [...defs].sort((a, b) => (a.function.name < b.function.name ? -1 : a.function.name > b.function.name ? 1 : 0));
 }
 
-/** The definitions the model is offered: the server's file tools, then the app's own, each group by name (stores/tools.svelte.ts getEnabledToolsForLLM). */
-export async function v1Definitions(modelUrl: string, fetchImpl?: typeof fetch): Promise<ToolDefinition[]> {
-  const server = (await listServerTools(modelUrl, fetchImpl)).filter((t) => V1_SERVER_TOOLS.includes(t.name));
-  const missing = V1_SERVER_TOOLS.filter((name) => !server.some((t) => t.name === name));
+export interface ToolOptions {
+  /** `--tools files-write` */
+  write: boolean;
+  /** off with `--no-search-chats`: the app switches it off for a chat made from the page (migration.service.ts), so the owner's choice is a flag */
+  searchChats: boolean;
+}
 
-  if (missing.length) throw new Error(`llama-server does not serve ${missing.join(", ")}: start it with --tools read_file,file_glob_search,grep_search`);
+/** The definitions the model is offered: the server's file tools, then the app's own, each group by name (stores/tools.svelte.ts getEnabledToolsForLLM). */
+export async function v1Definitions(modelUrl: string, options: ToolOptions, fetchImpl?: typeof fetch): Promise<ToolDefinition[]> {
+  const wanted = options.write ? [...V1_SERVER_TOOLS, ...WRITE_SERVER_TOOLS] : V1_SERVER_TOOLS;
+  const server = (await listServerTools(modelUrl, fetchImpl)).filter((t) => wanted.includes(t.name));
+  const missing = wanted.filter((name) => !server.some((t) => t.name === name));
+
+  if (missing.length) throw new Error(`llama-server does not serve ${missing.join(", ")}: start it with --tools ${wanted.join(",")}`);
 
   const serverDefs = server.flatMap((t) => (isToolDefinition(t.definition) ? [t.definition] : []));
   // get_datetime (the date: --date, or the clock) is the one piece that stands in for a date line in the prompt: the app has none (docs/plans/agent-core-cli.md)
-  const own = [...buildNotebookToolDefinitions(), buildSearchChatsToolDefinition(), buildGetDatetimeToolDefinition()];
+  const own = [...buildNotebookToolDefinitions(), ...buildOutputToolDefinitions(), ...(options.searchChats ? [buildSearchChatsToolDefinition()] : []), buildGetDatetimeToolDefinition()];
 
   return [...sortedByName(serverDefs), ...sortedByName(own)];
 }
@@ -74,6 +85,8 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
   const dispatch = async (name: string, args: JsonObject, call: ToolCall, signal?: AbortSignal): Promise<ToolOutput> => {
     if (isNotebookTool(name)) return runNotebookTool(env.store, name, args, env.conversationId, signal);
 
+    if (name === "output_read") return runOutputTool(env.store, args, signal);
+
     if (name === BuiltInTool.BROWSER_SEARCH_CHATS) return runSearchChats(env.store, args, env.conversationId, signal);
 
     if (name === BuiltInTool.BROWSER_GET_DATETIME) return { content: datetimeToolContent(env.clock(), Intl.DateTimeFormat().resolvedOptions().timeZone), isError: false };
@@ -85,7 +98,8 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
     const name = call.function.name;
     const argsJson = call.function.arguments;
     const args = parseArguments(argsJson);
-    const isFile = V1_SERVER_TOOLS.includes(name);
+    const isFile = V1_SERVER_TOOLS.includes(name) || (env.write && WRITE_SERVER_TOOLS.includes(name));
+    const writes = WRITE_SERVER_TOOLS.includes(name);
 
     // the owner's own live data is never reachable, whether or not a folder is open and whatever the path is
     if (isFile && args) {
@@ -113,6 +127,14 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
 
     if (!args) return blocked(`Error: the arguments of ${name} are not a JSON object.`);
 
+    // a write stays inside the chat's work folder: outside it the app would ask the person, and a headless run has nobody to ask
+    if (writes && isFile) {
+      const path = typeof args.path === "string" ? args.path : "";
+      const target = env.folder ? normalizePath(path, env.folder, env.home) : null;
+
+      if (!env.folder || target === null || !isInside(target, env.folder)) return blocked(refusalText(`${name} outside the chat's work folder`, "approvals"));
+    }
+
     // the store looks where the call really leads (links, .., ~, case) and whether the folder is still there
     if (isFile && env.folder) {
       const answer = await env.store.folderGuard(env.conversationId, name, args, env.folder, call.id);
@@ -122,9 +144,10 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
       }
 
       // "ask": the app would put a card in front of the person; a headless run has nobody to ask
-      if (answer?.verdict === "ask") {
-        return blocked(`Blocked: ${asStrings(answer.blocked).join(", ") || "that path"} is outside the folder this chat was opened on, and margin-cli cannot ask for approval.`);
-      }
+      if (answer?.verdict === "ask") return blocked(refusalText(`${name} outside the chat's folder`, "approvals"));
+
+      // the store keeps the earlier version of a work file just before a write and cannot do that unasked: with no answer nothing is written (folder-guard.ts unansweredWriteReason)
+      if (answer === null && writes) return blocked("Not written: Margin's store could not be reached, so it could not keep the earlier version of the file. Nothing was written. Try again in a moment.");
     }
 
     const overBudget = budget.charge(name, argsJson);

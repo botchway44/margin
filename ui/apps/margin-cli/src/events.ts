@@ -10,7 +10,27 @@ export interface RunStartEvent {
   flags: Record<string, string | number | boolean | string[]>;
   store?: { url: string; build?: string };
   model?: { url: string };
+  /** `ask`: the tool groups on, whether search_chats is offered, and the names of the tools the model is offered */
+  tools?: { groups: string[]; searchChats: boolean; offered: string[] };
+  /** `ask`: the working folder the file tools run in, and where it came from (`flag`, `chat-folder`, `chat`, `cwd`) */
+  folder?: { path: string; source: "flag" | "chat-folder" | "chat" | "cwd" };
+  /** the model's window in tokens, and where it came from (`flag`, or `props` read from the model server) */
+  window?: { tokens: number | null; source: "flag" | "props" | "none" };
+  /** what the parity test does NOT cover: the request may differ from the app's in these */
+  notCovered: string[];
 }
+
+/** What margin-cli's request is NOT held to the app's for (docs in ui/apps/margin-cli/README.md). Written into every run_start. */
+export const PARITY_NOT_COVERED: string[] = [
+  "pre-encode requests",
+  "title requests to the model",
+  "images and attachments",
+  "custom JSON beyond the customJson setting",
+  "MCP, browser, board, connector and computer-control tools",
+  "the summary written by the chat model (compactionUseSummaryModel off)",
+  "a mid-run summary saved for a reload",
+  "connector notes in the system message",
+];
 
 export interface RequestEvent {
   event: "request";
@@ -41,13 +61,21 @@ export interface ToolResultEvent {
 
 export interface CompactionEvent {
   event: "compaction";
-  kind: "auto";
+  kind: "auto" | "midrun";
   tokensBefore: number;
   tokensAfter: number;
   summaryChars: number;
-  episode: number;
+  /** the number of the saved episode (an automatic compaction; a mid-run one saves none) */
+  episode?: number;
   window: number;
   threshold: number;
+}
+
+/** A compaction that did not happen: the summary failed or came back empty. The app rolls back and goes on; margin-cli does too, and says so. */
+export interface CompactionFailedEvent {
+  event: "compaction_failed";
+  kind: "auto" | "midrun";
+  error: string;
 }
 
 export interface PinsEvent {
@@ -71,6 +99,8 @@ export interface RunEndEvent {
   turns: number;
   toolCalls: number;
   exit: string;
+  /** compactions that failed in this run (the run went on without them): not zero means the result is not what a clean run gives */
+  compactionFailed?: number;
 }
 
 export interface InfoEvent {
@@ -85,6 +115,7 @@ export type CliEvent =
   | ToolCallEvent
   | ToolResultEvent
   | CompactionEvent
+  | CompactionFailedEvent
   | PinsEvent
   | AnswerEvent
   | RunEndEvent

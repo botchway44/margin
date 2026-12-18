@@ -30,10 +30,18 @@ export class StoreHttp {
   private token: Promise<string> | null = null;
   readonly url: string;
 
-  constructor(url: string, options: { allowLive?: boolean } = {}) {
+  constructor(url: string) {
     this.url = url.replace(/\/+$/, "");
 
-    if (!options.allowLive) refuseLiveUrl(this.url, "the store");
+    refuseLiveUrl(this.url, "the store");
+  }
+
+  /**
+   * Proves this is a store `margin-cli stack` started: only such a store gives the page token to margin-cli's origin. Every command asks it before anything
+   * else, so a live store on another port (a tunnel, a forward) is never written to by mistake.
+   */
+  async identify(): Promise<void> {
+    await this.pageToken();
   }
 
   /** One request. Returns the parsed body; a non-2xx answer throws a StoreError with the store's own words. */
@@ -104,6 +112,9 @@ export class StoreHttp {
 
   private pageToken(): Promise<string> {
     this.token ??= fetch(`${this.url}/api/ui-token`, { headers: { Origin: CLI_ORIGIN, "Sec-Fetch-Site": "same-origin" } })
+      .catch((error) => {
+        throw new StoreError(0, `the chat store at ${this.url} did not answer: ${error instanceof Error ? error.message : String(error)}`);
+      })
       .then(async (response) => {
         const body = tryParseJson(await response.text());
         const token = bodyField(body, "token");

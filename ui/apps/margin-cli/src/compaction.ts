@@ -2,6 +2,7 @@
 // built from the core's functions. The decision is pure (testable with hand-worked numbers); the work goes through the store's endpoints.
 import {
   appendNotes,
+  autoCompactFraction,
   canAppendNotes,
   canCompactMessages,
   COMPACTION,
@@ -18,9 +19,10 @@ import {
 import type { ChatWriter } from "./chat-writer.js";
 import { toApiMessages } from "./convert.js";
 import type { CompactionEvent, EventSink } from "./events.js";
-import { parseJson } from "./json.js";
+import { parseJson, type JsonObject } from "./json.js";
 import type { ChatContext, RequestBuilder } from "./request-builder.js";
 import type { HeldPins } from "./pins.js";
+import { StoreError } from "./store-client.js";
 import type { EpisodeMessage, StoreClient } from "./store-client.js";
 
 export interface CompactionSettings {
@@ -37,6 +39,38 @@ export interface CompactionSettings {
 
 export function defaultCompaction(window: number, threshold: number = COMPACTION.AUTO_THRESHOLD): CompactionSettings {
   return { preserveSteps: COMPACTION.DEFAULT_PRESERVED_STEPS, preserveTokens: COMPACTION.DEFAULT_PRESERVED_TOKENS, prompt: COMPACTION.DEFAULT_PROMPT, threshold, window };
+}
+
+export interface CompactionFlags {
+  threshold?: number;
+  preserveSteps?: number;
+  preserveTokens?: number;
+}
+
+function positive(value: number | string | boolean | object | null | undefined): number | undefined {
+  const n = Number(value);
+
+  return value !== undefined && value !== null && value !== "" && Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+/**
+ * The compaction the saved settings ask for, as the app reads them (utils/compaction-setting.ts, stores/chat compactionPreserve, summarizeIntoNode): the auto
+ * point (`compactionAuto` off means never), the steps and tokens kept as written, the instruction. The flags override. Null: compaction is off.
+ */
+export function compactionFor(settings: JsonObject, window: number, flags: CompactionFlags): CompactionSettings | null {
+  const fraction = flags.threshold ?? autoCompactFraction(settings);
+
+  if (fraction === null) return null;
+
+  const prompt = settings.compactionPrompt;
+  const base = defaultCompaction(window, fraction);
+
+  return {
+    ...base,
+    preserveSteps: flags.preserveSteps ?? positive(settings.compactionPreservedSteps) ?? base.preserveSteps,
+    preserveTokens: flags.preserveTokens ?? positive(settings.compactionPreservedTokens) ?? base.preserveTokens,
+    prompt: typeof prompt === "string" && prompt.trim() ? prompt : base.prompt,
+  };
 }
 
 /** The steps a compaction keeps as written (compactionPreserve). */
@@ -90,6 +124,8 @@ export interface CompactionDeps {
   /** the chat context at the moment of the compaction (its held pins block is the one the summary request carries) */
   context: ChatContext;
   held: HeldPins;
+  /** counts the compactions that failed: the run goes on without them (the app rolls the node back and sends), but the result says so */
+  failures: { count: number };
   settings: CompactionSettings;
   chatName: string;
   sink: EventSink;
@@ -117,7 +153,20 @@ export async function compactBranch(deps: CompactionDeps, branch: CoreMessage[])
   const writerLimit = await store.summaryInputLimit();
   const summaryLimit = Math.min(Math.floor(settings.window * 0.75), writerLimit);
   const messages = Number.isFinite(summaryLimit) ? fitForSummary(request, summaryLimit) : request;
-  const result = await store.summarize(parseJsonArray(messages), settings.prompt, deps.signal);
+  let result;
+
+  try {
+    result = await store.summarize(parseJsonArray(messages), settings.prompt, deps.signal);
+  } catch (error) {
+    if (!(error instanceof StoreError)) throw error;
+
+    // the app rolls the empty node back and carries on with the message; a benchmark must be told, so a failed compaction is an event and a count
+    deps.failures.count++;
+    deps.sink.emit({ error: error.message, event: "compaction_failed", kind: "auto" });
+
+    return branch;
+  }
+
   const node = await writer.append({
     content: append && earlier ? appendNotes(earlier, result.summary) : result.summary,
     kept: preserve,

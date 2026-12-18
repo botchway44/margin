@@ -42,3 +42,26 @@ export function clockFor(date: string | undefined): () => Date {
 
   return () => fixed;
 }
+
+export type FolderSource = "flag" | "chat-folder" | "chat" | "cwd";
+
+/**
+ * The window of the model, in tokens: `--window`, else what the model server says (`GET /props`, default_generation_settings.n_ctx: the app reads the
+ * same, stores/llama-server contextSize). Null when neither says.
+ */
+export async function readWindow(flag: number | undefined, modelUrl: string, fetchImpl: typeof fetch = fetch): Promise<{ tokens: number; source: "flag" | "props" } | null> {
+  if (flag !== undefined) return { source: "flag", tokens: flag };
+
+  try {
+    const response = await fetchImpl(`${modelUrl.replace(/\/+$/, "")}/props`, { signal: AbortSignal.timeout(5000) });
+    const body = response.ok ? tryParseJson(await response.text()) : null;
+    const settings = body !== null && isRecord(body) ? body.default_generation_settings : undefined;
+    const tokens = isRecord(settings) ? settings.n_ctx : undefined;
+
+    return typeof tokens === "number" && tokens > 0 ? { source: "props", tokens } : null;
+  } catch (error) {
+    if (error instanceof Error && (error.name === "TimeoutError" || error.name === "TypeError")) return null;
+
+    throw error;
+  }
+}
