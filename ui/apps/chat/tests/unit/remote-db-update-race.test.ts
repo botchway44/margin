@@ -3,14 +3,20 @@ import { Table } from '#lib/services/remote-db.ts';
 
 type Row = { id: string; content: string; model?: string; completionId?: string; toolCalls?: string };
 
-/** A fake store where each request has its own latency: the same wire, answered in a different order than sent. */
+type StoreBody = { ids?: string[]; docs?: Row[] };
+
+function isStoreBody(value: object): value is StoreBody {
+	return (!('ids' in value) || Array.isArray(value.ids)) && (!('docs' in value) || Array.isArray(value.docs));
+}
+
+/** A fake store. How long a write takes depends on WHAT it carries (never on request order), so "the earlier write is slower" holds whatever the code does. */
 let rows: Map<string, Row>;
-let delays: number[];
-let failNextPut: boolean;
+let putDelay: (doc: Row) => number;
+let failPut: (doc: Row) => boolean;
 let writing: number;
 let peak: number;
 
-function answer(body: unknown, status = 200): Response {
+function answer(body: object, status = 200): Response {
 	return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' }, status });
 }
 
@@ -19,35 +25,30 @@ const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 beforeEach(() => {
 	vi.useFakeTimers();
 	rows = new Map();
-	delays = [];
-	failNextPut = false;
+	putDelay = () => 0;
+	failPut = () => false;
 	writing = 0;
 	peak = 0;
 	vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
 		const url = new URL(input instanceof Request ? input.url : input.toString());
-		const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}');
-		const delay = delays.shift() ?? 0;
+		const parsed: object = JSON.parse(typeof init?.body === 'string' ? init.body : '{}');
+		const body: StoreBody = isStoreBody(parsed) ? parsed : {};
 
 		if (url.pathname.endsWith('/put')) {
-			// the store keeps the row as it was sent; the request takes `delay` to arrive
-			const sent = structuredClone(body.docs[0]);
-			const fail = failNextPut;
+			const sent = structuredClone(body.docs?.[0]);
 
-			failNextPut = false;
+			if (!sent) return answer({}, 400);
 			writing += 1;
 			peak = Math.max(peak, writing);
-			await wait(delay);
+			await wait(putDelay(sent));
 			writing -= 1;
-			if (fail) return answer({ error: 'boom' }, 500);
+			if (failPut(sent)) return answer({ error: 'boom' }, 500);
 			rows.set(sent.id, sent);
 			return answer({});
 		}
 
-		// get: the row is read when the request arrives, then the answer takes `delay` to come back
-		const read = body.ids.map((id: string) => (rows.has(id) ? structuredClone(rows.get(id)) : null));
-
-		await wait(delay);
-		return answer(read);
+		// get: the row as it is when the request arrives
+		return answer((body.ids ?? []).map((id) => (rows.has(id) ? structuredClone(rows.get(id)) : null)));
 	});
 });
 
@@ -57,121 +58,134 @@ afterEach(() => {
 });
 
 const messages = () => new Table<Row>('messages');
+const settled = (p: Promise<number>) =>
+	p.then(
+		() => 'ok',
+		(error: Error) => error.message
+	);
 
 describe('Table.update on one row', () => {
 	it('keeps every field when a slow early write meets a fast later one', async () => {
-		rows.set('m', { id: 'm', content: '' });
-		const table = messages();
+		rows.set('m1', { id: 'm1', content: '' });
+		// the write that carries the model name (the earlier one) is slow; the one with the reply is fast
+		putDelay = (doc) => (doc.model ? 50 : 0);
 
-		// requests in order: get(first), put(first), get(second), put(second); the first put is slow
-		delays.push(0, 50, 0, 0);
-
-		const first = table.update('m', { model: 'qwen' });
-		const second = table.update('m', { content: 'the reply', toolCalls: '[]' });
+		const first = messages().update('m1', { model: 'qwen' });
+		const second = messages().update('m1', { content: 'the reply', toolCalls: '[]' });
 
 		await vi.runAllTimersAsync();
 		await Promise.all([first, second]);
 
-		expect(rows.get('m')).toEqual({ id: 'm', content: 'the reply', model: 'qwen', toolCalls: '[]' });
+		expect(rows.get('m1')).toEqual({ id: 'm1', content: 'the reply', model: 'qwen', toolCalls: '[]' });
 	});
 
 	it('keeps the fields of three overlapping writes', async () => {
-		rows.set('m', { id: 'm', content: '' });
-		const table = messages();
-
-		delays.push(0, 90, 0, 40, 0, 0);
+		rows.set('m2', { id: 'm2', content: '' });
+		putDelay = (doc) => (doc.model ? 90 : doc.completionId ? 40 : 0);
 
 		const all = [
-			table.update('m', { model: 'qwen' }),
-			table.update('m', { completionId: 'cmpl-1' }),
-			table.update('m', { content: 'the reply' })
+			messages().update('m2', { model: 'qwen' }),
+			messages().update('m2', { completionId: 'cmpl-1' }),
+			messages().update('m2', { content: 'the reply' })
 		];
 
 		await vi.runAllTimersAsync();
 		await Promise.all(all);
 
-		expect(rows.get('m')).toEqual({ id: 'm', content: 'the reply', model: 'qwen', completionId: 'cmpl-1' });
+		expect(rows.get('m2')).toEqual({ id: 'm2', content: 'the reply', model: 'qwen', completionId: 'cmpl-1' });
 	});
 
 	it('a failing write in the middle rejects for its own caller and the later write still lands', async () => {
-		rows.set('m', { id: 'm', content: '' });
-		const table = messages();
+		rows.set('m3', { id: 'm3', content: '' });
+		putDelay = (doc) => (doc.model ? 30 : doc.completionId ? 10 : 0);
+		failPut = (doc) => doc.completionId === 'cmpl-1';
 
-		delays.push(0, 30, 0, 10, 0, 0);
+		const first = messages().update('m3', { model: 'qwen' });
+		const failing = settled(messages().update('m3', { completionId: 'cmpl-1' }));
+		const last = messages().update('m3', { content: 'the reply' });
 
-		const first = table.update('m', { model: 'qwen' });
-		const failing = table.update('m', { completionId: 'cmpl-1' });
-		const last = table.update('m', { content: 'the reply' });
-		const failed = failing.then(
-			() => 'ok',
-			(error: Error) => error.message
-		);
-
-		// let the first put land, then make the next put (the middle update's) fail
-		await vi.advanceTimersByTimeAsync(30);
-		failNextPut = true;
 		await vi.runAllTimersAsync();
 
 		await expect(first).resolves.toBe(1);
-		expect(await failed).not.toBe('ok');
+		expect(await failing).not.toBe('ok');
 		await expect(last).resolves.toBe(1);
-		expect(rows.get('m')).toEqual({ id: 'm', content: 'the reply', model: 'qwen' });
+		expect(rows.get('m3')).toEqual({ id: 'm3', content: 'the reply', model: 'qwen' });
 	});
 
 	it('a rejected update does not block the next one', async () => {
-		rows.set('m', { id: 'm', content: '' });
-		const table = messages();
+		rows.set('m4', { id: 'm4', content: '' });
+		failPut = (doc) => doc.model === 'qwen';
 
-		failNextPut = true;
-		const failing = table.update('m', { model: 'qwen' });
-		const next = table.update('m', { content: 'the reply' });
-		const failed = failing.then(
-			() => 'ok',
-			(error: Error) => error.message
-		);
+		const failing = settled(messages().update('m4', { model: 'qwen' }));
+		const next = messages().update('m4', { content: 'the reply' });
 
 		await vi.runAllTimersAsync();
-		expect(await failed).not.toBe('ok');
+		expect(await failing).not.toBe('ok');
 		await expect(next).resolves.toBe(1);
-		expect(rows.get('m')).toEqual({ id: 'm', content: 'the reply' });
+		expect(rows.get('m4')).toEqual({ id: 'm4', content: 'the reply' });
 	});
 
 	it('an update of a row that is not there resolves 0 and the chain goes on', async () => {
-		const table = messages();
-		const missing = table.update('m', { content: 'x' });
+		const missing = messages().update('m5', { content: 'x' });
 
 		await vi.runAllTimersAsync();
 		await expect(missing).resolves.toBe(0);
 
-		rows.set('m', { id: 'm', content: '' });
-		const later = table.update('m', { content: 'y' });
+		rows.set('m5', { id: 'm5', content: '' });
+		const later = messages().update('m5', { content: 'y' });
 
 		await vi.runAllTimersAsync();
 		await expect(later).resolves.toBe(1);
-		expect(rows.get('m')?.content).toBe('y');
+		expect(rows.get('m5')?.content).toBe('y');
+	});
+
+	it('an updater form works out its change from the row as it is on its turn', async () => {
+		rows.set('m6', { id: 'm6', content: 'a' });
+		putDelay = (doc) => (doc.content === 'a!' ? 50 : 0);
+
+		const one = messages().update('m6', (row) => ({ content: `${row.content}!` }));
+		const two = messages().update('m6', (row) => ({ content: `${row.content}?` }));
+
+		await vi.runAllTimersAsync();
+		await Promise.all([one, two]);
+
+		expect(rows.get('m6')?.content).toBe('a!?');
+	});
+
+	it('an updater that throws rejects for its caller and the next update still runs', async () => {
+		rows.set('m7', { id: 'm7', content: '' });
+
+		const bad = settled(
+			messages().update('m7', () => {
+				throw new Error('nope');
+			})
+		);
+		const next = messages().update('m7', { content: 'ok' });
+
+		await vi.runAllTimersAsync();
+		expect(await bad).toBe('nope');
+		await expect(next).resolves.toBe(1);
 	});
 
 	it('a read-only table still rejects an update', async () => {
-		await expect(messages().readOnly().update('m', { content: 'x' })).rejects.toThrow('ReadOnlyError');
+		await expect(messages().readOnly().update('m8', { content: 'x' })).rejects.toThrow('ReadOnlyError');
 	});
 });
 
 describe('Table.update on different rows', () => {
 	it('runs in parallel: no global lock', async () => {
-		rows.set('a', { id: 'a', content: '' });
-		rows.set('b', { id: 'b', content: '' });
-		const table = messages();
+		rows.set('p1', { id: 'p1', content: '' });
+		rows.set('p2', { id: 'p2', content: '' });
+		putDelay = () => 100;
 
-		delays.push(0, 0, 100, 100);
-
-		const a = table.update('a', { content: 'A' });
-		const b = table.update('b', { content: 'B' });
+		const a = messages().update('p1', { content: 'A' });
+		const b = messages().update('p2', { content: 'B' });
 
 		await vi.advanceTimersByTimeAsync(100);
 		await Promise.all([a, b]);
 
 		expect(peak).toBe(2);
-		expect(rows.get('a')?.content).toBe('A');
-		expect(rows.get('b')?.content).toBe('B');
+		expect(rows.get('p1')?.content).toBe('A');
+		expect(rows.get('p2')?.content).toBe('B');
 	});
 });

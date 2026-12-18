@@ -10,6 +10,7 @@
  * changes, add a server-side batch endpoint.
  */
 import type { Page } from '#lib/utils/infinite-list.svelte.ts';
+import { enqueueRowUpdate } from './row-chain';
 import { storeFailure } from './store-error';
 import { sendAs, type StoreAccess } from './store-read';
 
@@ -71,24 +72,6 @@ async function pageOf<T>(table: string, options: PageOptions, access: StoreAcces
 	if (!response.ok) throw await storeFailure(response);
 
 	return (await response.json()) as Page<T>;
-}
-
-/** The tail of each row's update chain, by table and id. An entry is removed once its chain is idle. */
-const rowChains = new Map<string, Promise<void>>();
-
-function enqueueRowUpdate<R>(key: string, run: () => Promise<R>): Promise<R> {
-	const previous = rowChains.get(key) ?? Promise.resolve();
-	const result = previous.then(run);
-	// the chain only waits for settling, so a rejection never blocks the next update (the caller gets it from `result`)
-	const tail: Promise<void> = result.then(
-		() => undefined,
-		() => undefined
-	);
-	rowChains.set(key, tail);
-	void tail.then(() => {
-		if (rowChains.get(key) === tail) rowChains.delete(key);
-	});
-	return result;
 }
 
 /** A lazy result set. Mirrors the parts of Dexie's Collection the UI calls. */
@@ -248,22 +231,26 @@ export class Table<T extends Doc> {
 	}
 
 	/**
-	 * Merge fields into an existing row. A value of undefined removes the field, like Dexie. Returns 1 if the row existed.
+	 * Merge fields into an existing row (an object), or fields worked out from the row as it is when this update's turn comes
+	 * (a function: use it when the new value depends on the old one, like appending to a list). A value of undefined removes
+	 * the field, like Dexie. Returns 1 if the row existed.
 	 *
-	 * Read-modify-write is not atomic on the server, so two updates to one row that overlap would each read the same old
-	 * row, and the slower write would land last and undo the other (a reply saved as '' after its model name was recorded).
-	 * So updates to the SAME row run one after another; different rows stay parallel. A failed update rejects for its own
-	 * caller only: the next one still runs.
+	 * Updates to the SAME row (table + id) run one after another (row-chain.ts), so a slow earlier write cannot land after
+	 * a later one and undo it; different rows stay parallel. A failed update rejects for its own caller only.
+	 *
+	 * NOT covered (a server-side `patch` action is the follow-up): a `delete` landing between an update's read and write is
+	 * undone (the write is INSERT OR REPLACE); whole-row put/bulkPut bypass the chain; two windows are not ordered.
 	 */
-	async update(id: string, changes: Partial<T>): Promise<number> {
+	async update(id: string, changes: Partial<T> | ((row: T) => Partial<T>)): Promise<number> {
 		this.assertWritable();
 		return enqueueRowUpdate(`${this.name}\u0000${id}`, () => this.updateNow(id, changes));
 	}
 
-	private async updateNow(id: string, changes: Partial<T>): Promise<number> {
+	private async updateNow(id: string, changes: Partial<T> | ((row: T) => Partial<T>)): Promise<number> {
 		const row = await this.get(id);
 		if (!row) return 0;
-		for (const [key, value] of Object.entries(changes)) {
+		const patch = typeof changes === 'function' ? changes(row) : changes;
+		for (const [key, value] of Object.entries(patch)) {
 			if (value === undefined) delete (row as Record<string, unknown>)[key];
 			else (row as Record<string, unknown>)[key] = value;
 		}

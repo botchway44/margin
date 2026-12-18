@@ -730,13 +730,10 @@ export class DatabaseService {
 	 * Appends a child id to a parent message's children array.
 	 */
 	private static async addChildToParent(parentId: string, childId: string): Promise<void> {
-		const parent = await db[IDXDB_TABLES.messages].get(parentId);
-
-		if (!parent) return;
-
-		await db[IDXDB_TABLES.messages].update(parentId, {
+		// the list is read inside the row's update turn, so two branches made at once both stay in it
+		await db[IDXDB_TABLES.messages].update(parentId, (parent) => ({
 			children: [...parent.children, childId]
-		});
+		}));
 	}
 
 	/**
@@ -747,12 +744,9 @@ export class DatabaseService {
 
 		if (!message?.parent) return;
 
-		const parent = await db[IDXDB_TABLES.messages].get(message.parent);
-
-		if (!parent) return;
-
-		parent.children = parent.children.filter((childId: string) => childId !== messageId);
-		await db[IDXDB_TABLES.messages].put(parent);
+		await db[IDXDB_TABLES.messages].update(message.parent, (parent) => ({
+			children: parent.children.filter((childId: string) => childId !== messageId)
+		}));
 	}
 
 	/**
