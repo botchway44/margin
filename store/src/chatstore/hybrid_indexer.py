@@ -240,6 +240,10 @@ class HybridIndexer:
         with self._ctl:
             self._halt()
 
+    def query_embedder(self) -> IndexEmbedder | None:
+        """The embedder a search question uses: the one the worker runs with while hybrid search is on, None when it is off, was not started or has no model (the route answers words alone)."""
+        return self._embedder
+
     # --- forget and status ---------------------------------------------------------------------------
 
     def forget_conv(self, conv: str) -> None:
