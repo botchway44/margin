@@ -15,7 +15,7 @@
  *        └── message 5 (assistant)
  */
 
-import { MessageRole } from '#lib/enums/index.ts';
+import { MessageRole } from '#lib/enums/chat.enums.ts';
 
 /**
  * Finds a message by its ID in the given messages array.

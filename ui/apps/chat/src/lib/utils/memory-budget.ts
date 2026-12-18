@@ -7,8 +7,8 @@
  * The model opens a note with the file tool it already has (`read_file`), so this reads the path in the call: only files in an `episodes`
  * folder count, and every other read is untouched. A fresh budget is made at the start of every run (the agent loop that one send of a message starts), so every new message from the person starts again; tool rounds inside one run share it. The call is counted only when it is allowed to run: the caller asks AFTER the folder guard, so a call the guard denies does not spend it.
  */
-import { COMPACTION } from '#lib/constants/index.ts';
-import { BuiltInTool } from '#lib/enums/index.ts';
+import { COMPACTION } from '#lib/constants/compaction.constants.ts';
+import { BuiltInTool } from '#lib/enums/tools.enums.ts';
 
 export type MemoryReadKind = 'note' | 'exact';
 

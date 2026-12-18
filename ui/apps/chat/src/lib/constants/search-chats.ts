@@ -1,11 +1,11 @@
+import { ToolCallType } from '#lib/enums/agentic.enums.ts';
+import { JsonSchemaType } from '#lib/enums/mcp.enums.ts';
 import {
 	BuiltInTool,
-	JsonSchemaType,
 	SearchChatsMessageSelection,
 	SearchChatsOrder,
-	ToolCallType,
 	ToolSource
-} from '#lib/enums/index.ts';
+} from '#lib/enums/tools.enums.ts';
 import type { OpenAIToolDefinition } from '#lib/types/index.ts';
 
 export const SEARCH_CHATS_TOOL_NAME = BuiltInTool.BROWSER_SEARCH_CHATS;

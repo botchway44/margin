@@ -3,7 +3,8 @@
  * turn, with an index. The model looks back by reading the index, searching, and opening only the pages it needs,
  * so what fell out of the context window (after a compaction, or a long run) is never lost.
  */
-import { JsonSchemaType, ToolCallType } from '#lib/enums/index.ts';
+import { ToolCallType } from '#lib/enums/agentic.enums.ts';
+import { JsonSchemaType } from '#lib/enums/mcp.enums.ts';
 import type { DatabaseMessage, OpenAIToolDefinition } from '#lib/types/index.ts';
 
 export const NOTEBOOK_TOOLS = ['notebook_index', 'notebook_search', 'notebook_read', 'notebook_resume'] as const;

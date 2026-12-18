@@ -1,5 +1,6 @@
-import { COMPACTION } from '#lib/constants/index.ts';
-import { AttachmentType, MessageRole, MessageType } from '#lib/enums/index.ts';
+import { COMPACTION } from '#lib/constants/compaction.constants.ts';
+import { AttachmentType } from '#lib/enums/attachment.enums.ts';
+import { MessageRole, MessageType } from '#lib/enums/chat.enums.ts';
 import type { DatabaseMessage } from '#lib/types/index.ts';
 import { episodesDir } from './episodes-dir';
 import { tokenScale } from './token-scale';

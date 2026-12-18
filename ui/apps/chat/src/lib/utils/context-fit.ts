@@ -16,8 +16,8 @@
  * Nothing is removed from the stored chat, only from this request. A request that already fits (and has
  * nothing remembered to stub) is returned untouched (same array).
  */
-import { COMPACTION } from '#lib/constants/index.ts';
-import { MessageRole } from '#lib/enums/index.ts';
+import { COMPACTION } from '#lib/constants/compaction.constants.ts';
+import { MessageRole } from '#lib/enums/chat.enums.ts';
 import type { ApiChatMessageData } from '#lib/types/index.ts';
 import { fingerprint } from './text-fingerprint';
 import { tokenScale } from './token-scale';

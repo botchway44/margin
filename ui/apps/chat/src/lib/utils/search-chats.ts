@@ -4,7 +4,7 @@
  */
 
 import { filterByLeafNodeId } from './branching';
-import { formatLocalIso } from './formatters';
+import { formatLocalIso } from './format-local-iso';
 import {
 	SEARCH_CHATS_CUT_NOTICE,
 	SEARCH_CHATS_DATE_REGEX,
@@ -27,8 +27,9 @@ import {
 	SEARCH_CHATS_OUTPUT_MAX_CHARS,
 	SEARCH_CHATS_PATTERN_MAX_CHARS,
 	SEARCH_CHATS_TOOL_KEY
-} from '#lib/constants/index.ts';
-import { MessageRole, SearchChatsMessageSelection, SearchChatsOrder } from '#lib/enums/index.ts';
+} from '#lib/constants/search-chats.ts';
+import { MessageRole } from '#lib/enums/chat.enums.ts';
+import { SearchChatsMessageSelection, SearchChatsOrder } from '#lib/enums/tools.enums.ts';
 import type { DatabaseConversation, DatabaseMessage } from '#lib/types/database.js';
 
 export class SearchChatsError extends Error {

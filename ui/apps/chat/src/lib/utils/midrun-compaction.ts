@@ -16,8 +16,8 @@
  *     the same and the server's cache keeps working; when the run grows again the summary and the next old
  *     part are summarized together.
  */
-import { COMPACTION } from '#lib/constants/index.ts';
-import { MessageRole } from '#lib/enums/index.ts';
+import { COMPACTION } from '#lib/constants/compaction.constants.ts';
+import { MessageRole } from '#lib/enums/chat.enums.ts';
 import type { ApiChatMessageData } from '#lib/types/index.ts';
 import { estimateApiMessageTokens, estimateRequestTokens } from './context-fit';
 import { type CompactionRecord, replacedHash } from './midrun-record';

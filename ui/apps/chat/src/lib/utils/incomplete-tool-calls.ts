@@ -1,4 +1,4 @@
-import { MessageRole } from '#lib/enums/index.ts';
+import { MessageRole } from '#lib/enums/chat.enums.ts';
 import type { ApiChatCompletionToolCall, ApiChatMessageData } from '#lib/types/api.d.ts';
 
 const EMPTY_ARGUMENTS = '{}';
