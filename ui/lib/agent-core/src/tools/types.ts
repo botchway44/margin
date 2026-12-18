@@ -35,15 +35,20 @@ export type Need = 'approvals' | 'the browser' | 'the board' | 'a connector' | '
  * Everything a tool does over the network goes through these, so the code never reaches a global: the app fills them from its settings and the
  * page token, margin-cli from its flags.
  */
-export interface HttpPorts {
+export interface LlamaPorts {
 	/** The fetch function every call uses. */
 	fetch: typeof fetch;
-	/** The chat store's address, no trailing slash. */
-	storeUrl: string;
 	/** The full address of a llama-server path (`/tools`): the app resolves it against the page's own origin or the server it was told about. */
 	llamaUrl(path: string): string;
 	/** The headers every llama-server call carries (content-type, and the API key when there is one). The tool's own headers (`x-tool-cwd`, the conversation) are added on top. */
 	llamaHeaders(): Record<string, string>;
+}
+
+export interface StorePorts {
+	/** The fetch function every call uses. */
+	fetch: typeof fetch;
+	/** The chat store's address, no trailing slash. */
+	storeUrl: string;
 	/** The store's page token (the `x-margin-ui` header), fetched once and kept. */
 	pageToken(signal?: AbortSignal): Promise<string>;
 	/** Forget the token: the store was restarted and answered 403 to the old one. */
@@ -53,6 +58,9 @@ export interface HttpPorts {
 	/** The run log, when the client keeps one. */
 	log?(event: string, conversationId: string | null, fields: Record<string, string | number | boolean>): void;
 }
+
+/** Both at once: what a tool that talks to llama-server and the store is given. */
+export interface HttpPorts extends LlamaPorts, StorePorts {}
 
 /** What only the page can do (a sandboxed frame, the side panel). Empty in a headless run. */
 export interface PagePort {

@@ -1,4 +1,5 @@
 // The chat store over HTTP, the part every endpoint shares: one request, the tables, the page token.
+import type { StorePorts } from "@margin/agent-core";
 import { refuseLiveUrl } from "./guard.js";
 import { asString, isRecord, tryParseJson, type JsonObject, type JsonValue } from "./json.js";
 
@@ -129,6 +130,18 @@ export class StoreHttp {
       });
 
     return this.token;
+  }
+
+  /** The store's side of the shared tool code's network ports (@margin/agent-core `StorePorts`): this store's address and page token. */
+  storePorts(): StorePorts {
+    return {
+      fetch,
+      pageToken: () => this.pageToken(),
+      resetToken: () => {
+        this.token = null;
+      },
+      storeUrl: this.url,
+    };
   }
 
   async uiHeaders(): Promise<Record<string, string>> {

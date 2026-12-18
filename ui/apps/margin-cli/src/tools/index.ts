@@ -1,14 +1,13 @@
 // The v1 tool set and the gate every call passes through, in the order of the app's executeTool (stores/agentic/index.svelte.ts):
 // private-path block, loop guard, folder guard, memory budget, then the call itself, then the loop guard and budget are told what came back.
-import { buildGetDatetimeToolDefinition, buildNotebookToolDefinitions, buildOutputToolDefinitions, buildSearchChatsToolDefinition, BuiltInTool, datetimeToolContent, LoopGuard, MemoryBudget, NOTEBOOK_TOOLS, REPEAT_BLOCKED_MESSAGE, type NotebookToolName } from "@margin/agent-core";
+import { buildGetDatetimeToolDefinition, buildNotebookToolDefinitions, buildOutputToolDefinitions, buildSearchChatsToolDefinition, BuiltInTool, datetimeToolContent, listServerTools, LoopGuard, MemoryBudget, NOTEBOOK_TOOLS, REPEAT_BLOCKED_MESSAGE, runOutputRead, runServerTool, type NotebookToolName, type ToolOutput } from "@margin/agent-core";
 import type { Tool, ToolCall, ToolDefinition, ToolResult } from "@ggml-org/llama-harness";
 import { isRecord, tryParseJson, type JsonObject } from "../json.js";
 import type { MemoryNotes, StoreClient } from "../store-client.js";
-import { listServerTools, runServerTool, type ToolOutput } from "./files.js";
 import { runNotebookTool } from "./notebook.js";
+import { llamaPorts } from "./ports.js";
 import { real, realWalk } from "../guard.js";
 import { blockedLivePaths, blockedPrivatePaths, isInside } from "./private-paths.js";
-import { runOutputTool } from "./output.js";
 import { refusalText, V1_SERVER_TOOLS, WRITE_SERVER_TOOLS } from "./refusal.js";
 import { runSearchChats } from "./search-chats.js";
 
@@ -49,7 +48,7 @@ export interface ToolOptions {
 /** The definitions the model is offered: the server's file tools, then the app's own, each group by name (stores/tools.svelte.ts getEnabledToolsForLLM). */
 export async function v1Definitions(modelUrl: string, options: ToolOptions, fetchImpl?: typeof fetch): Promise<ToolDefinition[]> {
   const wanted = options.write ? [...V1_SERVER_TOOLS, ...WRITE_SERVER_TOOLS] : V1_SERVER_TOOLS;
-  const server = (await listServerTools(modelUrl, fetchImpl)).filter((t) => wanted.includes(t.name));
+  const server = (await listServerTools(llamaPorts(modelUrl, fetchImpl))).filter((t) => wanted.includes(t.name));
   const missing = wanted.filter((name) => !server.some((t) => t.name === name));
 
   if (missing.length) throw new Error(`llama-server does not serve ${missing.join(", ")}: start it with --tools ${wanted.join(",")}`);
@@ -85,16 +84,19 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
   const loopGuard = new LoopGuard();
   const budget = new MemoryBudget();
 
+  const llama = llamaPorts(env.modelUrl, env.fetchImpl);
+  const storePorts = env.store.storePorts();
+
   const dispatch = async (name: string, args: JsonObject, call: ToolCall, signal?: AbortSignal): Promise<ToolOutput> => {
     if (isNotebookTool(name)) return runNotebookTool(env.store, name, args, env.conversationId, signal);
 
-    if (name === "output_read") return runOutputTool(env.store, args, signal);
+    if (name === "output_read") return runOutputRead(storePorts, args, env.conversationId, signal);
 
     if (name === BuiltInTool.BROWSER_SEARCH_CHATS) return runSearchChats(env.store, args, env.conversationId, signal);
 
     if (name === BuiltInTool.BROWSER_GET_DATETIME) return { content: datetimeToolContent(env.clock(), Intl.DateTimeFormat().resolvedOptions().timeZone), isError: false };
 
-    return runServerTool(env.modelUrl, name, args, { conversationId: env.conversationId, cwd: env.folder, fetchImpl: env.fetchImpl, signal });
+    return runServerTool(llama, { conversationId: env.conversationId, cwd: env.folder, params: args, signal, tool: name });
   };
 
   const execute = async (call: ToolCall, signal?: AbortSignal): Promise<ToolResult> => {
