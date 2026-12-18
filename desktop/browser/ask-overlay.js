@@ -26,6 +26,12 @@
 	};
 	const GRIP = 'M7 4h.01M7 9h.01M7 14h.01M11 4h.01M11 9h.01M11 14h.01';
 
+	/** The first element under `root` that matches `selector`, as an HTMLElement (querySelector alone says only Element, which has no focus() or style). */
+	const pick = (/** @type {ParentNode} */ root, /** @type {string} */ selector) => {
+		const found = root.querySelector(selector);
+
+		return found instanceof HTMLElement ? found : null;
+	};
 	const el = (tag, attrs = {}, kids = []) => {
 		const node = document.createElement(tag);
 
@@ -229,6 +235,7 @@
 			});
 			bar.append(m);
 		} else if (menu === 'more') {
+			/** @type {[string, string, () => void, boolean?][]} name, label, what it does, off */
 			const items = [];
 
 			if (tier === 'micro') items.push(['area', 'Draw a box around part of the page', () => api.send('ask-toolbar:tool', { name: 'area' })], ['draw', 'Pen', () => api.send('ask-toolbar:tool', { name: 'draw' })]);
@@ -253,7 +260,7 @@
 		}
 
 		wrap.replaceChildren(...(menu !== null && side === 'down' ? [bar, hint] : [hint, bar]));
-		if (menu !== null) wrap.querySelector('.menu button:not(:disabled)')?.focus();
+		if (menu !== null) pick(wrap, '.menu button:not(:disabled)')?.focus();
 		position();
 		report();
 	}
@@ -354,8 +361,8 @@
 	wrap.addEventListener('keydown', (e) => {
 		if (kind !== 'toolbar' || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
 		const inMenu = Boolean(document.activeElement && document.activeElement.closest('.menu'));
-		const items = [...wrap.querySelectorAll(inMenu ? '.menu [data-roving]:not(:disabled)' : '.tb > [data-roving]:not(:disabled)')];
-		const at = items.indexOf(document.activeElement);
+		const items = [...wrap.querySelectorAll(inMenu ? '.menu [data-roving]:not(:disabled)' : '.tb > [data-roving]:not(:disabled)')].filter((node) => node instanceof HTMLElement);
+		const at = items.findIndex((node) => node === document.activeElement);
 
 		if (at === -1) return;
 		if (document.activeElement && document.activeElement.classList.contains('grip')) return; // the grip's own arrows move the toolbar
@@ -373,12 +380,12 @@
 	/** The same pick changed under the box (Shift-click added a block): what is said about it is updated IN PLACE, so the words being typed and the focus stay where they are. */
 	function updateComment() {
 		const c = spec.content;
-		const box = wrap.querySelector('.c');
+		const box = pick(wrap, '.c');
 
 		if (!box) return false;
 		box.querySelector('.chip').textContent = c.label || 'section';
 		box.querySelector('[data-testid="ov-comment-preview"]').textContent = c.mode === 'pending' ? c.preview || '' : '';
-		const badge = box.querySelector('.badge');
+		const badge = pick(box, '.badge');
 
 		badge.textContent = String(c.n || '');
 		badge.style.display = c.n ? '' : 'none';
@@ -464,7 +471,7 @@
 				const keep = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-testid');
 
 				renderToolbar();
-				if (keep && !menu) wrap.querySelector(`[data-testid="${keep}"]`)?.focus({ preventScroll: true });
+				if (keep && !menu) pick(wrap, `[data-testid="${keep}"]`)?.focus({ preventScroll: true });
 			}
 			if (drag) moveDrag();
 			else position();

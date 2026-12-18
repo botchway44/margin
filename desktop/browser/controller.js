@@ -53,7 +53,15 @@ const NAV_WAIT_MS = 8000;
  * `dataDir` + `saveDownload(chat, body)`: where downloads are staged and how the store is asked to keep them (browser/downloads.js). Without them a download is cancelled.
  * `network` is for tests only: `{ allow(url), proxy: false }` replaces the public-internet check and the egress proxy so a spec can serve pages from a local fake server.
  */
-function createBrowserController({ parent = () => null, onLog = () => {}, onWantPanel = () => {}, onPinWords = () => {}, onAskWords = () => {}, onAskShortcut = () => {}, sessionFor = null, dataDir = null, saveDownload = null, network = null } = {}) {
+/** What a callback that is not given does: nothing. It is typed with what the real one is called with: a bare `() => {}` default is typed as taking no arguments, so tsc rejects every call that passes one. */
+/** @type {(message: string) => void} */
+const noLog = () => {};
+/** @type {(words: { text: string, title: string, url: string }) => void} */
+const noPin = () => {};
+/** @type {(selection: { ok: boolean }) => void} */
+const noAsk = () => {};
+
+function createBrowserController({ parent = () => null, onLog = noLog, onWantPanel = () => {}, onPinWords = noPin, onAskWords = noAsk, onAskShortcut = () => {}, sessionFor = null, dataDir = null, saveDownload = null, network = null } = {}) {
 	const downloads = dataDir && saveDownload ? createDownloads({ dataDir, saveTo: saveDownload, onLog }) : null;
 	const tabs = new Map(); // id -> { id, view, hidden, parked, busy, ... } for every LIVE page, whichever chat owns it (reg has the owners, and the pages that are not loaded)
 	const access = network?.allow ? fromAllow(network.allow) : createLocalAccess({ dataDir, tabs }); // "This is my own Mac": the page-by-page address rule (local-access.js)
@@ -610,6 +618,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		return { url: wc.getURL(), title: wc.getTitle() };
 	}
 
+	/** @param {string} url @param {{ background?: boolean, hidden?: boolean, driving?: object | null, chat?: string }} [options] @param {number | null} [from] */
 	async function openUrl(url, { background = false, hidden = false, driving = null, chat } = {}, from = null) {
 		const verdict = await access.check(url, { kind: hidden ? 'job' : from !== null ? 'page' : driving ? 'model' : 'person', tab: from }); // `from`: a page opened it (a pop-up or a link): only a page on a local address may open a local one
 
@@ -741,6 +750,7 @@ function createBrowserController({ parent = () => null, onLog = () => {}, onWant
 		const clip = args.fullPage === true ? wholePageClip(probe) : null;
 
 		if ((args.fullPage === true && !clip) || !(Number.isFinite(probe.width) && probe.width > 0)) return { ok: false, error: 'This page did not give a usable size, so nothing was captured.' };
+		/** @type {{ png: string, width: number, height: number, cut: boolean, css?: { width: number, height: number } } | null} `css` only on a whole-page capture; a viewport capture is sized from the picture (pictureCssSize) */
 		let shot = clip ? await wholePage(wc, clip) : null;
 		let mode = 'page';
 
