@@ -10,6 +10,7 @@
  * changes, add a server-side batch endpoint.
  */
 import type { Page } from '#lib/utils/infinite-list.svelte.ts';
+import { enqueueRowUpdate } from './row-chain';
 import { storeFailure } from './store-error';
 import { sendAs, type StoreAccess } from './store-read';
 
@@ -229,12 +230,27 @@ export class Table<T extends Doc> {
 		if (docs.length) await post(this.name, 'put', { docs }, this.access);
 	}
 
-	/** Merge fields into an existing row. A value of undefined removes the field, like Dexie. Returns 1 if the row existed. */
-	async update(id: string, changes: Partial<T>): Promise<number> {
+	/**
+	 * Merge fields into an existing row (an object), or fields worked out from the row as it is when this update's turn comes
+	 * (a function: use it when the new value depends on the old one, like appending to a list). A value of undefined removes
+	 * the field, like Dexie. Returns 1 if the row existed.
+	 *
+	 * Updates to the SAME row (table + id) run one after another (row-chain.ts), so a slow earlier write cannot land after
+	 * a later one and undo it; different rows stay parallel. A failed update rejects for its own caller only.
+	 *
+	 * NOT covered (a server-side `patch` action is the follow-up): a `delete` landing between an update's read and write is
+	 * undone (the write is INSERT OR REPLACE); whole-row put/bulkPut bypass the chain; two windows are not ordered.
+	 */
+	async update(id: string, changes: Partial<T> | ((row: T) => Partial<T>)): Promise<number> {
 		this.assertWritable();
+		return enqueueRowUpdate(`${this.name}\u0000${id}`, () => this.updateNow(id, changes));
+	}
+
+	private async updateNow(id: string, changes: Partial<T> | ((row: T) => Partial<T>)): Promise<number> {
 		const row = await this.get(id);
 		if (!row) return 0;
-		for (const [key, value] of Object.entries(changes)) {
+		const patch = typeof changes === 'function' ? changes(row) : changes;
+		for (const [key, value] of Object.entries(patch)) {
 			if (value === undefined) delete (row as Record<string, unknown>)[key];
 			else (row as Record<string, unknown>)[key] = value;
 		}
