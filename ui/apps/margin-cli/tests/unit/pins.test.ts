@@ -60,7 +60,7 @@ describe("the held pins block", () => {
   });
 
   it("is empty when the chat has no pins, and is built again on request (after a compaction)", async () => {
-    const pins = { current: [] as JsonObject[] };
+    const pins: { current: JsonObject[] } = { current: [] };
 
     store = await pinsStore(pins);
 

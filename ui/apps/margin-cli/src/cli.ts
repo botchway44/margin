@@ -17,7 +17,7 @@ import { StoreClient, StoreError } from "./store-client.js";
 import { flagRefusal } from "./tools/refusal.js";
 import { versions } from "./versions.js";
 
-export const EXIT = { ok: 0, failed: 1, usage: 2, refused: 4 } as const;
+export const EXIT: Record<"ok" | "failed" | "usage" | "refused", number> = { failed: 1, ok: 0, refused: 4, usage: 2 };
 
 const SPECS: Record<string, FlagSpec> = {
   ask: { "conv": "string", "date": "string", "dump-requests": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "question": "string", "settings": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number" },
