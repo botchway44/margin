@@ -11,8 +11,9 @@ from pathlib import Path
 import pytest
 
 from wsguard_world import World
+from repo_paths import TESTS
 
-VECTORS = json.loads((Path(__file__).parent / "vectors" / "folderguard.json").read_text(encoding="utf-8"))["cases"]
+VECTORS = json.loads((TESTS / "vectors" / "folderguard.json").read_text(encoding="utf-8"))["cases"]
 
 
 @pytest.fixture

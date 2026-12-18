@@ -11,6 +11,7 @@ from chatstore.episodes import save_episode
 from chatstore.notebook import Notebook
 from chatstore.privacy import PRIVATE_MARK, ToolPrivacy, ToolTraffic, redact_private_tool_output
 from chatstore.toolcalls import parse_tool_calls
+from privacy_rig import messages
 
 
 class ChatApp(Connector):
@@ -36,19 +37,6 @@ class Weather(Connector):
 
 def privacy() -> ToolPrivacy:
     return ToolPrivacy.from_registry(default_registry(extra=(ChatApp(), Weather())))
-
-
-def messages():
-    calls = json.dumps([{"id": "c1", "type": "function", "function": {"name": "channel_history", "arguments": "{\"channel\": \"HR-LAYOFFS\"}"}},
-                        {"id": "c2", "type": "function", "function": {"name": "forecast", "arguments": "{\"city\": \"Accra\"}"}},
-                        {"id": "c3", "type": "function", "function": {"name": "mystery_tool", "arguments": "{\"q\": \"UNDECLARED-ARG\"}"}}])
-    return [
-        {"id": "u1", "role": "user", "content": "check things", "timestamp": 1_700_000_000_000},
-        {"id": "a1", "role": "assistant", "content": "", "toolCalls": calls, "timestamp": 1_700_000_001_000},
-        {"id": "t1", "role": "tool", "content": "SECRET-CHANNEL-TEXT", "toolCallId": "c1", "timestamp": 1_700_000_002_000},
-        {"id": "t2", "role": "tool", "content": "SUNNY-31C", "toolCallId": "c2", "timestamp": 1_700_000_003_000},
-        {"id": "t3", "role": "tool", "content": "UNDECLARED-OUTPUT", "toolCallId": "c3", "timestamp": 1_700_000_004_000},
-    ]
 
 
 def test_a_private_tool_that_is_not_google_is_masked_in_the_notebook_and_a_public_one_is_kept(tmp_path: Path) -> None:

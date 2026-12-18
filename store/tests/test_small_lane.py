@@ -12,9 +12,9 @@ from chatstore.notebook import Notebook
 from chatstore.small_lane import LaneBusy, NobodyWaiting, SmallLane
 
 from chatstore.chatdirs import ChatDirs
-from test_notebook import _turns
+from notebook_rig import _turns
 from test_me_consolidate import World, Writer
-from test_memory_tree import CONV, dirs_of, folder_of, saved
+from memory_tree_rig import CONV, dirs_of, folder_of, saved
 from chatstore import memory_tree
 
 

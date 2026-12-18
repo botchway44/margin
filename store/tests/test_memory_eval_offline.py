@@ -16,10 +16,11 @@ from memeval.arms import ARMS, unavailable
 from memeval.model import ModelError, check_url, free_port
 from memeval.scripted import Script, ScriptedServer
 from memeval.world import KINDS, build
+from repo_paths import REPO
 
 SEED = 20261209
 SUMMARIES = [f"Summary {k}: the user and the assistant talked about general things." for k in range(1, 5)]
-UI_CONSTANTS = Path(__file__).resolve().parents[2] / "ui/lib/agent-core/src/constants/compaction.ts"
+UI_CONSTANTS = REPO / "ui/lib/agent-core/src/constants/compaction.ts"
 
 
 def item_of(world, item_id):

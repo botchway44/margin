@@ -1,6 +1,6 @@
 # Memory recall on a chat that fills the window, 2026-12-09
 
-Harness v2 (PR "Memory eval harness v2", `store/tests/memeval/world_long.py`, `fillers.py`, `tokens.py`; plan section 12.0 in [`docs/plans/memory-v2.md`](../plans/memory-v2.md)). The first baseline ([`memory-baseline-2026-12-09.md`](memory-baseline-2026-12-09.md)) was at its ceiling (9 of 10 in every arm) because its chat was small. Maintainer, 2026-12-09: "get it to get close to the context window and let's see". This page is a summary of the raw results (108 arm runs and 12 re-read runs, answers included, kept outside the repo in `~/margin-eval/long-2026-12-09/`, 3.3 MB).
+Harness v2 (PR "Memory eval harness v2", `store/tests/evals/memeval/world_long.py`, `fillers.py`, `tokens.py`; plan section 12.0 in [`docs/plans/memory-v2.md`](../plans/memory-v2.md)). The first baseline ([`memory-baseline-2026-12-09.md`](memory-baseline-2026-12-09.md)) was at its ceiling (9 of 10 in every arm) because its chat was small. Maintainer, 2026-12-09: "get it to get close to the context window and let's see". This page is a summary of the raw results (108 arm runs and 12 re-read runs, answers included, kept outside the repo in `~/margin-eval/long-2026-12-09/`, 3.3 MB).
 
 ## Result in four lines
 
@@ -13,7 +13,7 @@ Harness v2 (PR "Memory eval harness v2", `store/tests/memeval/world_long.py`, `f
 
 | | |
 |---|---|
-| Harness | `store/tests/memory_eval.py --window 16384` with `store/tests/memeval/` (checked offline by `store/tests/test_memory_eval_long.py`, 26 tests, and the first harness's `test_memory_eval_offline.py`) |
+| Harness | `store/tests/evals/memory_eval.py --window 16384` with `store/tests/evals/memeval/` (checked offline by `store/tests/test_memory_eval_long.py`, 26 tests, and the first harness's `test_memory_eval_offline.py`) |
 | Summary model (stage 1) | gemma-4-E4B-it Q3_K_S, `-c 16384` (a stretch is up to 70% of the window), one summary per folded stretch (append mode), `max_tokens` 4096; one runaway summary was retried (1 of 36, recorded in the summary file) |
 | Chat model (stage 2) | Qwen3.5-9B Q4_K_M, `-c 16384`, one slot, thinking off, up to 700 answer tokens, 6 tool rounds, one tool result cut at 2,730 characters (a sixth of the window, so a tool round fits) |
 | Chat | 836 to 898 messages per seed, 147 to 166 tool results (`sandbox_run`, `read_file`, `exec_shell_command`, `write_file`), four compactions fired by the real 70% rule; the question after compaction N is asked with the live messages after it, so the request is 79% to 92% of the 16,384-token window by the server's own count (the "window used" column) |
@@ -137,15 +137,15 @@ Not run: the 32k window (the real model's), a thinking-on row, A3 on this chat (
 ```
 cd store
 W=<a folder outside the repo, never ~/.margin>
-uv run python tests/memory_eval.py --work $W --window 32768 \
+uv run python tests/evals/memory_eval.py --work $W --window 32768 \
   --summary-model ~/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q3_K_S.gguf
-uv run python tests/memory_eval.py --work $W --window 32768 --model-label qwen3.5-9b-32k \
+uv run python tests/evals/memory_eval.py --work $W --window 32768 --model-label qwen3.5-9b-32k \
   --chat-model ~/.lmstudio/models/unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q4_K_M.gguf --arms A0,A1,A2 --shard 0/2 &
-uv run python tests/memory_eval.py --work $W --window 32768 --model-label qwen3.5-9b-32k \
+uv run python tests/evals/memory_eval.py --work $W --window 32768 --model-label qwen3.5-9b-32k \
   --chat-model ~/.lmstudio/models/unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q4_K_M.gguf --arms A0,A1,A2 --shard 1/2
-uv run python tests/memory_eval.py --work $W --window 32768 --model-label qwen3.5-9b-32k \
+uv run python tests/evals/memory_eval.py --work $W --window 32768 --model-label qwen3.5-9b-32k \
   --chat-model ~/.lmstudio/models/unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q4_K_M.gguf --arms "" --reread --reread-repeats 1
-uv run python tests/memory_eval.py --work $W --report --model-label qwen3.5-9b-32k
+uv run python tests/evals/memory_eval.py --work $W --report --model-label qwen3.5-9b-32k
 ```
 
 The 16k run above was: the summary command with `--window 16384` (about 36 minutes), the two answer shards with `--window 16384 --model-label qwen3.5-9b` (about 2 hours in parallel), and the re-read pass alone (about 12 minutes). To read the raw answers, `--report --questions` prints the per-question table; the answers are stored, so a change to the scoring rescores every run.

@@ -13,14 +13,14 @@ import io
 import json
 import urllib.error
 import urllib.request
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
 from chatstore import model_catalog
+from repo_paths import FIXTURES
 
-FIXTURE = Path(__file__).parent / "fixtures" / "hf_models_search.json"
+FIXTURE = FIXTURES / "hf_models_search.json"
 
 
 def _fixture_body() -> list[dict]:

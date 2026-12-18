@@ -108,7 +108,7 @@ What the table shows:
 
 **Step A, shadow counter (cheapest, real data, no behaviour change).** Add `proposed=` and `fuzzy_would_keep=` to the `node.upgraded` line (numbers only). The second is how many dropped facts V3 would have kept. It needs no model of its own: it runs on replies the app already gets. Because V3 only accepts the same words, `fuzzy_would_keep / proposed` is the real rate of true facts lost to typography and case. Cost: one small store PR (MEDIUM: memory code, no money, no auth). Wait: about 6 lines soon after the update (the pending code-made nodes), then about one per compaction. The logs show about 2 to 3 summaries a day, so **about 1 to 2 weeks for 20 nodes**, roughly 100 to 200 proposed facts. That is enough to tell 5% from 20%.
 
-**Step B, replay on the invented long chat (the part a counter cannot see).** Drops for a dropped word, a reworded quote, or a fact with an invented number cannot be judged true or false by code. Use the eval's invented world (`store/tests/memeval/world_long.py`), so anyone can read it with no privacy issue:
+**Step B, replay on the invented long chat (the part a counter cannot see).** Drops for a dropped word, a reworded quote, or a fact with an invented number cannot be judged true or false by code. Use the eval's invented world (`store/tests/evals/memeval/world_long.py`), so anyone can read it with no privacy issue:
 
 - Start the same small model file the app uses as its summary writer on a **free throwaway port** (never 8123/8124), under the heavy-step lock, through `memeval.model.Server`.
 - Call `memeval.runner.stage1_nodes` with the 9 saved summaries (3 seeds x 3 repeats x 4 compactions = 36 node replies). The raw replies are saved to a JSON file outside the repo.

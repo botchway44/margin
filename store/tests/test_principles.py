@@ -2,14 +2,14 @@
 import json
 import threading
 import urllib.request
-from pathlib import Path
 
 from chatstore.agent_run import SYSTEM
 from chatstore.db import Store
 from chatstore.principles import CHAT_PRINCIPLES, JOB_PRINCIPLES
 from chatstore.schedule import fingerprint
 from chatstore.server import make_server
-from test_schedule import FakeModel, run_job
+from schedule_rig import FakeModel, run_job
+from repo_paths import VECTORS
 
 
 def test_the_text_is_short_plain_and_keeps_the_safety_sentence():
@@ -41,7 +41,7 @@ def test_a_job_run_carries_the_principles_and_its_own_prompt_still_comes_last():
 
 
 def test_the_approval_fingerprint_does_not_see_the_principles():
-    vectors = json.loads((Path(__file__).parent / "fingerprint-vectors.json").read_text())
+    vectors = json.loads((VECTORS / "fingerprint-vectors.json").read_text())
     for item in vectors:
         assert fingerprint(item["job"]) == item["fingerprint"]
     job = vectors[0]["job"]

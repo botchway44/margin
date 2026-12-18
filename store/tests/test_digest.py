@@ -262,7 +262,7 @@ class BigSandbox:
 
 def run_long_job(monkeypatch, private: bool):
     from chatstore import agent_run
-    from test_schedule import FakeModel, call
+    from schedule_rig import FakeModel, call
 
     monkeypatch.setattr(agent_run, "is_private", lambda name: private)
     model = FakeModel([])

@@ -6,11 +6,11 @@ A fake page stands in for Playwright (no Chromium, no network): what is checked 
 import asyncio
 import importlib.util
 import json
-from pathlib import Path
 
 import pytest
+from repo_paths import REPO
 
-DAEMON = Path(__file__).resolve().parents[2] / "browser" / "headless_daemon.py"
+DAEMON = REPO / "browser" / "headless_daemon.py"
 spec = importlib.util.spec_from_file_location("headless_daemon", DAEMON)
 daemon = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(daemon)
@@ -86,7 +86,7 @@ def call(tabs, request):
     return asyncio.run(tabs.handle({"tab": 1, **request}))
 
 
-KEYS = json.loads((Path(__file__).resolve().parents[2] / "desktop" / "test" / "key-combos.json").read_text())
+KEYS = json.loads((REPO / "desktop" / "test" / "key-combos.json").read_text())
 
 
 @pytest.mark.parametrize("combo", KEYS["refused"])

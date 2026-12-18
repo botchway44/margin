@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 
 from chatstore.model_catalog import CATALOG, CACHE_ALLOWANCE, GB, TIGHT_WORDS, entry, fit_band, fits
+from repo_paths import REPO
 
-REPO = Path(__file__).resolve().parents[2]
 NODE = shutil.which("node") or "/opt/homebrew/opt/node@24/bin/node"
 SCRIPT = """
 const c = require(process.argv[1]);

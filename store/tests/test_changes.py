@@ -9,7 +9,6 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from pathlib import Path
 
 import pytest
 
@@ -30,9 +29,9 @@ from chatstore.schedule import JobBook, Scheduler
 from chatstore.server import make_server
 from chatstore.updates import Updates
 
-from test_schedule import Clock as SchedClock
+from schedule_rig import Clock as SchedClock
+from repo_paths import VECTORS
 
-HERE = Path(__file__).parent
 SECRET = bytes(range(1, 33))
 NOW = 1_800_000_000
 UI_ORIGIN = "http://127.0.0.1:8123"
@@ -177,7 +176,7 @@ def from_json(record: dict) -> Change:
 
 
 def test_the_digest_vectors_match_the_store_and_the_desktop_app_checks_the_same_file():
-    vectors = json.loads((HERE / "change-digest-vectors.json").read_text())
+    vectors = json.loads((VECTORS / "change-digest-vectors.json").read_text())
     assert len(vectors) >= 6
     for v in vectors:
         change = from_json(v["change"])

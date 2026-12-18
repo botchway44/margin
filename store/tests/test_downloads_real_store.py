@@ -24,9 +24,9 @@ import pytest
 
 from fake_hf import FakeHF, blob, sha, write_catalog
 from test_run_sh_model_files import model_arg, run as run_sh
+from repo_paths import SRC
 
 MIB = 1 << 20
-SRC = Path(__file__).resolve().parents[1] / "src"
 ORIGIN = "http://app.local"
 
 

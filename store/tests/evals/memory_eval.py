@@ -1,14 +1,14 @@
 """Measurement, not a test (not run by pytest): how much of a long chat does the model recover after 1 to 4 compactions?
 
-    cd store && uv run python tests/memory_eval.py --work <folder> --summary-model <gemma.gguf> --chat-model <qwen.gguf>
-    cd store && uv run python tests/memory_eval.py --work <folder> --report --model-label qwen3.5-9b
+    cd store && uv run python tests/evals/memory_eval.py --work <folder> --summary-model <gemma.gguf> --chat-model <qwen.gguf>
+    cd store && uv run python tests/evals/memory_eval.py --work <folder> --report --model-label qwen3.5-9b
 
 Section 12 of docs/plans/memory-v2.md. Stage 1 starts the small summary model on a free port, writes the summaries of every
 seed and repeat to <work>/summaries/, and stops it. Stage 2 starts the chat model on another free port (one model at a time),
 answers the ten questions per arm and N, and appends one line per run to <work>/results.jsonl (a rerun skips what is done; with --shard i/k each process writes results-shard<i>.jsonl and --report reads them all).
 Wrap the whole command in `~/.margin-tools/heavy.sh`. Never uses ports 8123 or 8124.
 
-`--arm-w` (with `--chat-model`, no summary model) runs arm W of docs/plans/workspaces.md W3: no leak between workspaces (tests/memeval/arm_w.py). Plant, scoring and arms: tests/memeval/.
+`--arm-w` (with `--chat-model`, no summary model) runs arm W of docs/plans/workspaces.md W3: no leak between workspaces (tests/evals/memeval/arm_w.py). Plant, scoring and arms: tests/evals/memeval/.
 
 The harder chat (harness v2, plan section 12.0): add `--window 16384` (`--window 32768` for the real model's window) and the chat is grown
 to `--fill` (default 0.84) of that window with filler tool steps, items in every stretch and distractors; compactions fire by the real
@@ -21,7 +21,11 @@ import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "helpers"))  # run by path: the helpers folder is not on the path yet (pytest gets it from pyproject.toml)
+
+from repo_paths import SRC  # noqa: E402
+
+sys.path.insert(0, str(SRC))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from memeval import report, runner  # noqa: E402

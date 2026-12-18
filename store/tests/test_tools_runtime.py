@@ -1,9 +1,9 @@
 """Behaviour tests for the tool_args block in run.sh."""
 
 import subprocess
-from pathlib import Path
+from repo_paths import REPO
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = REPO
 RUN_SH = ROOT / "run.sh"
 
 

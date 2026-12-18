@@ -12,7 +12,7 @@ from chatstore.agent_run import AgentRunner
 from chatstore.db import Store
 from chatstore.model_gate import IDLE_SECONDS, ModelCancelled, ModelGate, _Call
 from chatstore.server import make_server
-from test_schedule import FakeBrowser, FakeSandbox, call
+from schedule_rig import FakeBrowser, FakeSandbox, call
 
 
 class Clock:

@@ -72,7 +72,7 @@ def test_with_model_counts_drops_by_reason_without_any_text():
 
 
 def test_the_upgrade_log_has_drop_counts_and_no_text(tmp_path):
-    from test_memory_tree import CONV, dirs_of, saved
+    from memory_tree_rig import CONV, dirs_of, saved
     logs = tmp_path / "logs"
     sourcelog.configure(logs)
     try:

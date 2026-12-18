@@ -27,6 +27,7 @@ Read this file first. Where a rule has a reason, the reason is one line.
   - Desktop: `cd desktop && node --test test/*.test.js` (`npm ci` there first: the type check fails, not passes, without TypeScript)
   - Types: `scripts/typecheck.sh` (store and desktop have baselines that must not grow)
   - Use `export PATH=/opt/homebrew/opt/node@24/bin:$PATH`.
+- **Where a store test goes (C-435):** `store/tests/README.md`. Helpers and fakes in `helpers/`, measuring scripts in `evals/`, paths through `helpers/repo_paths.py`, never `Path(__file__).parents[N]`, never one test file importing another, no `__init__.py`; `store/tests/repo/test_tests_layout.py` fails on each.
 - Report numbers honestly. Say what was NOT verified. Never fake or paraphrase a tool result.
 - **Do not report something as not verified if it can be verified: verify it (screenshot it, run it at 390, run it against the real model) or fix it. List only what is physically impossible, with the reason and the exact thing a person must do.**
 

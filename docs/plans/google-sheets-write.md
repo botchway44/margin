@@ -235,7 +235,7 @@ Write each failing first and show it red.
 
 ### Store (`store/tests/test_google_sheets_write.py`, `test_changes.py`; fake Google)
 
-Extend `store/tests/fake_sheets.py` with `POST /v4/spreadsheets/{id}/values:batchUpdate` (RAW and USER_ENTERED, `totalUpdatedCells`, records every body), `valueRenderOption=FORMULA`, a protected range that answers 403, a view-only account that answers PERMISSION_DENIED, and a hook to change a cell between prepare and approve. `fake_google.py:128` `do_POST` routes it. Sign with a throwaway Ed25519 key as `test_approval_*.py` do.
+Extend `store/tests/helpers/fake_sheets.py` with `POST /v4/spreadsheets/{id}/values:batchUpdate` (RAW and USER_ENTERED, `totalUpdatedCells`, records every body), `valueRenderOption=FORMULA`, a protected range that answers 403, a view-only account that answers PERMISSION_DENIED, and a hook to change a cell between prepare and approve. `fake_google.py:128` `do_POST` routes it. Sign with a throwaway Ed25519 key as `test_approval_*.py` do.
 
 1. Happy path: prepare, read the record, approve with a valid signature: the fake received exactly the cells, `RAW`, once; state `written`.
 2. No `sheets_edit`: the reconnect error and tag with `sheets_edit`; no request to Google.
@@ -289,7 +289,7 @@ Before trusting a "no log line has a value" test, plant a value in one log line 
 
 ## 15. What stays unproven without real Google
 
-The owner runs these by hand with `store/tests/google_local_check.py` extended for writes, on a throwaway sheet:
+The owner runs these by hand with `store/tests/evals/google_local_check.py` extended for writes, on a throwaway sheet:
 - The `spreadsheets` scope on the consent screen and the reconnect that adds it.
 - That `values:batchUpdate` with RAW stores `=1+1` as text and a JSON number as a number.
 - Whether a failed `values:batchUpdate` can leave some cells written (Google's page does not say it is all-or-nothing; section 5.3 step 7 handles both).

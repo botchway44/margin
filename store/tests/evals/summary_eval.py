@@ -1,6 +1,6 @@
 """Measurement, not a test (not run by pytest): does the REAL small summary model finish a summary, and keep the facts?
 
-    cd store && uv run python tests/summary_eval.py [--sizes 30,60,100] [--chats 3] [--repeats 3] [--compactions] [--old path/to/old_summarize.py]
+    cd store && uv run python tests/evals/summary_eval.py [--sizes 30,60,100] [--chats 3] [--repeats 3] [--compactions] [--old path/to/old_summarize.py]
 
 Builds throwaway synthetic chats (fixed seed, no owner data), 10 planted facts each (names, numbers, decisions) among
 long filler turns, then asks the small model for a compaction summary exactly as the store does (the same default prompt
@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
-import os
 import random
 import re
 import sys
@@ -20,12 +19,16 @@ import tempfile
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "helpers"))  # run by path: the helpers folder is not on the path yet (pytest gets it from pyproject.toml)
+
+from repo_paths import REPO, SRC  # noqa: E402
+
+sys.path.insert(0, str(SRC))
 
 from chatstore.ondemand import OnDemandServer  # noqa: E402
 
 DEFAULT_MODEL = Path.home() / ".lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q3_K_S.gguf"
-PROMPT_FILE = Path(__file__).resolve().parents[2] / "ui/lib/agent-core/src/constants/compaction.ts"
+PROMPT_FILE = REPO / "ui/lib/agent-core/src/constants/compaction.ts"
 
 NAMES = ["Ngozi Adebayo", "Tomasz Wierzbicki", "Akosua Mensah", "Lindiwe Dlamini", "Haruto Sakamoto", "Pilar Echeverria"]
 TOPICS = ["the greenhouse irrigation schedule", "a bakery's supplier contracts", "a wedding seating plan", "the school bus routes",

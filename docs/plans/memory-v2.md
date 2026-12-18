@@ -406,7 +406,7 @@ The first page lists "About you" (every chat), then the chats. A chat page lists
 
 ## 12. Measuring what it improves: the recall harness
 
-Kept in the repo as a regression test: `store/tests/memory_eval.py` (a measurement, not in the normal pytest run) and `test_memory_eval_offline.py` (normal pytest, a scripted fake model checks scoring and arms). The generator is `store/tests/memeval/world.py`.
+Kept in the repo as a regression test: `store/tests/evals/memory_eval.py` (a measurement, not in the normal pytest run) and `test_memory_eval_offline.py` (normal pytest, a scripted fake model checks scoring and arms). The generator is `store/tests/evals/memeval/world.py`.
 
 **Planted items** (fixed seeds, no maintainer data):
 
@@ -428,7 +428,7 @@ Kept in the repo as a regression test: `store/tests/memory_eval.py` (a measureme
 
 ### 12.0 Harness v2
 
-The first chat was small: notes stayed at 2.4k tokens after four compactions and the window was never under pressure. v2 (`store/tests/memeval/world_long.py`, `fillers.py`, `memory_eval.py --window 16384`) grows one chat to a share of the model's window with many filler tool steps, 16 to 30 questions, and distractors with similar values near each planted one.
+The first chat was small: notes stayed at 2.4k tokens after four compactions and the window was never under pressure. v2 (`store/tests/evals/memeval/world_long.py`, `fillers.py`, `memory_eval.py --window 16384`) grows one chat to a share of the model's window with many filler tool steps, 16 to 30 questions, and distractors with similar values near each planted one.
 
 The question after compaction N is asked with the live messages filling the window to `--fill` (default 0.82). Results: [long baseline](../evals/memory-baseline-2026-12-09-long.md).
 

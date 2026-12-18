@@ -23,6 +23,7 @@ from chatstore.limits import PIN_AUTO_MAX, PIN_AUTO_PER_REPLY, PIN_AUTO_TOTAL_CH
 from chatstore.pins import PinStore
 from chatstore.server import make_server
 from chatstore.tree_facts import norm
+from repo_paths import REPO
 
 CONV = "9ad6d2a6-aaaa-bbbb-cccc-0123456789ab"
 OTHER = "f8ce0687-fbc1-4908-b2ae-d4c05213ddb5"
@@ -701,7 +702,7 @@ def test_a_pins_file_that_is_a_link_answers_409_not_a_crash(tmp_path: Path):
 def test_the_numbers_are_the_plans_and_the_first_three_match_the_ui_constants():
     from chatstore import limits
     assert (limits.PIN_MAX, limits.PIN_TEXT_CHARS, limits.PIN_TOTAL_CHARS, limits.PIN_AUTO_MAX, limits.PIN_AUTO_TOTAL_CHARS, limits.PIN_AUTO_PER_REPLY) == (30, 500, 6000, 15, 3000, 2)
-    ui = (Path(__file__).parents[2] / "ui/lib/agent-core/src/constants/memory-limits.ts").read_text(encoding="utf-8")
+    ui = (REPO / "ui/lib/agent-core/src/constants/memory-limits.ts").read_text(encoding="utf-8")
     assert "PINNED_MAX_FACTS: 30" in ui and "PINNED_MAX_FACT_CHARS: 500" in ui and "PINNED_MAX_TOTAL_CHARS: 6000" in ui  # until the UI reads the numbers from the store
 
 

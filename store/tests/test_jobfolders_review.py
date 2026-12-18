@@ -26,7 +26,7 @@ from chatstore.prefs import Prefs
 from chatstore.schedule import JobBook, RunResult, Scheduler
 from chatstore.server import make_server
 from chatstore.updates import Updates
-from test_schedule import SECRET, Clock, FakeModel, FakeSandbox, settle
+from schedule_rig import SECRET, Clock, FakeModel, FakeSandbox, settle
 
 CHAT = "6f1c2d3e-aaaa-4bbb-8ccc-0123456789ab"
 OTHER = "0aa0aa0a-bbbb-4ccc-8ddd-aaaaaaaaaaaa"

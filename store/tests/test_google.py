@@ -8,7 +8,6 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from pathlib import Path
 
 import pytest
 
@@ -22,20 +21,12 @@ from chatstore.schedule import JobError, fingerprint
 from chatstore.server import make_server
 
 from fake_google import FakeGoogle, b64, text_message
-from test_schedule import FakeModel, FakeSandbox, call, make, yes
+from schedule_rig import FakeModel, FakeSandbox, call, make, yes
+from repo_paths import REPO, VECTORS
+from google_rig import CLIENT, UI_HEADERS, UI_ORIGIN, client_file
 
-CLIENT = "fake-123.apps.googleusercontent.com"
 BOTH = ["calendar", "gmail"]
 TOKEN = "t" * 32
-
-
-def client_file(secret: str | None = "fake-secret-1", client_id: str = CLIENT) -> str:
-    """What Google Cloud Console's "Download JSON" gives for a Desktop-app client (obviously fake values)."""
-    installed = {"client_id": client_id, "project_id": "fake-project", "auth_uri": "https://accounts.google.com/o/oauth2/auth", "token_uri": "https://oauth2.googleapis.com/token",
-                 "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs", "redirect_uris": ["http://localhost"]}
-    if secret:
-        installed["client_secret"] = secret
-    return json.dumps({"installed": installed})
 
 
 def with_client(google: GoogleAccounts, secret: str | None = "fake-secret-1") -> GoogleAccounts:
@@ -360,7 +351,7 @@ def test_a_run_whose_account_needs_reconnecting_hands_over_a_question(fake):
 # ---- fingerprints and approval ----------------------------------------------------------------------------------
 
 def test_the_fingerprint_vectors_cover_google_accounts_and_old_jobs_keep_theirs():
-    vectors = json.loads((Path(__file__).parent / "fingerprint-vectors.json").read_text())
+    vectors = json.loads((VECTORS / "fingerprint-vectors.json").read_text())
     assert any(v["job"].get("googleAccounts") for v in vectors)
     for item in vectors:
         assert fingerprint(item["job"]) == item["fingerprint"]
@@ -400,9 +391,6 @@ def test_a_file_edit_that_adds_an_account_voids_the_old_approval(tmp_path):
 
 
 # ---- over HTTP --------------------------------------------------------------------------------------------------
-
-UI_ORIGIN = "http://127.0.0.1:8123"
-UI_HEADERS = {"Origin": UI_ORIGIN, "Sec-Fetch-Site": "same-site"}
 
 
 def ui_token(base: str) -> str:
@@ -668,7 +656,7 @@ def test_no_file_in_the_repo_holds_a_real_looking_google_client_secret():
     import re
     import subprocess
 
-    root = Path(__file__).resolve().parents[2]
+    root = REPO
     shapes = re.compile(r"GOCSPX-[A-Za-z0-9_\-]{16,}|\b\d{6,}-[a-z0-9]{8,}\.apps\.googleusercontent\.com")
     listed = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root, capture_output=True, check=True).stdout.decode().split("\0")
     bad = []

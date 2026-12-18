@@ -11,7 +11,7 @@ from chatstore.google_errors import explain
 
 from fake_google import FakeGoogle
 from test_google import build, connect, fake, script  # noqa: F401  (fake is a fixture)
-from test_schedule import FakeModel, call
+from schedule_rig import FakeModel, call
 
 TAG = re.compile(r"\[reconnect: ([^\s\]]+)(?: ([a-z]+))?\]$")
 

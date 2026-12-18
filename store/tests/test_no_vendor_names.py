@@ -3,9 +3,9 @@ example. Legitimate vendor code (the Google connector, its OAuth and Keychain ac
 generic file must name one are listed, with the reason, in vendor-names-allowlist.txt."""
 
 import re
-from pathlib import Path
+from repo_paths import REPO, VECTORS
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = REPO
 SRC = ROOT / "store" / "src" / "chatstore"
 VENDORS = ("google", "gmail", "slack", "notion", "figma", "microsoft", "github", "jira", "dropbox", "outlook", "icloud", "onedrive")
 GENERIC = ["notebook.py", "notebook_rank.py", "notebook_resume.py", "schedule.py", "agent_run.py", "server.py", "privacy.py", "chat_tools.py",
@@ -15,7 +15,7 @@ GENERIC = ["notebook.py", "notebook_rank.py", "notebook_resume.py", "schedule.py
 
 def allowed() -> set[tuple[str, str]]:
     out = set()
-    for line in (Path(__file__).parent / "vendor-names-allowlist.txt").read_text().splitlines():
+    for line in (VECTORS / "vendor-names-allowlist.txt").read_text().splitlines():
         if line.strip() and not line.startswith("#"):
             path, word, why = (part.strip() for part in line.split("|", 2))
             assert why, f"the allowlist line for {path} {word} needs a reason"

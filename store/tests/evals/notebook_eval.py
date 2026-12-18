@@ -1,6 +1,6 @@
 """Measurement, not a test (not run by pytest): does the notebook's search find the page a question is about?
 
-    cd store && uv run python tests/notebook_eval.py
+    cd store && uv run python tests/evals/notebook_eval.py
 
 A synthetic 40-turn chat (fixed seed) with 12 planted facts (names, numbers, decisions) among filler turns that
 share a lot of vocabulary with the facts. For each fact a natural-language question is asked of the v1 search
@@ -15,7 +15,11 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "helpers"))  # run by path: the helpers folder is not on the path yet (pytest gets it from pyproject.toml)
+
+from repo_paths import SRC  # noqa: E402
+
+sys.path.insert(0, str(SRC))
 
 from chatstore.chatdirs import ChatDirs
 from chatstore.notebook import Notebook  # noqa: E402
@@ -93,7 +97,6 @@ def main() -> None:
     print(f"{TURNS} turns, {len(FACTS)} planted facts, seed {SEED}\n")
     print("fact | page | v1 top1 top3 (found) | v2 top1 top3 (rank)")
     for n, want, v1, v2 in rows:
-        v1_rank = v1.index(want) + 1 if want in v1 else None
         v2_rank = v2.index(want) + 1 if want in v2 else None
         print(f"{n:>4} | {want:>4} | {'yes' if v1[:1] == [want] else 'no ':<3} {'yes' if want in v1[:3] else 'no ':<3} ({len(v1)} pages) | {'yes' if v2[:1] == [want] else 'no ':<3} {'yes' if want in v2[:3] else 'no ':<3} (rank {v2_rank})")
     total = len(rows)

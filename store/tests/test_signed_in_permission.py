@@ -3,7 +3,6 @@ file. A setting is a ceiling for a scheduled job, never a grant (C-137). Throwaw
 
 import json
 import threading
-from pathlib import Path
 import urllib.error
 import urllib.request
 
@@ -17,9 +16,10 @@ from chatstore.db import Store
 from chatstore.server import make_server
 from chatstore.toolsources import BuiltInSources, ToolCatalog
 
-from test_bridge import FakeDesktop
-from test_connector_permissions import UI_HEADERS, UI_ORIGIN
-from test_schedule import FakeModel, FakeSandbox, call
+from bridge_rig import FakeDesktop
+from connector_permissions_rig import UI_HEADERS, UI_ORIGIN
+from schedule_rig import FakeModel, FakeSandbox, call
+from repo_paths import VECTORS
 
 SRC = "signed_in_browser"
 PATH = f"/api/connectors/{SRC}/permissions"
@@ -300,7 +300,7 @@ def test_the_upgrade_gives_the_page_and_chats_the_same_answer_the_vectors_record
         entries, damaged = perms.all()
         out[name] = {"overview": {"damaged": damaged, "connectors": {k: e.to_json() for k, e in entries.items() if k == SRC}},
                      "before": {t: before_setting(groups, tools, t) for t in ALL_TOOLS}}
-    expected = json.loads((Path(__file__).parent / "signed-in-upgrade-vectors.json").read_text())
+    expected = json.loads((VECTORS / "signed-in-upgrade-vectors.json").read_text())
     assert out == expected
 
 
