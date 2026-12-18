@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import threading
+import time
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, ExitStack, contextmanager
 from pathlib import Path
@@ -25,6 +26,7 @@ from .summarize import SummaryUnavailable
 
 EMBEDDING_ARGS = ("--embedding", "-ngl", "0", "-t", "4", "-c", "8192", "-b", "4096", "-ub", "4096", "--host", "127.0.0.1", "--no-webui")
 START_TIMEOUT = 30.0
+BACKOFF = 30.0  # seconds without a new start attempt after a start failed
 
 
 def file_sha256(path: Path) -> str:
@@ -75,8 +77,10 @@ class ManagedServer:
     `ready` means the process has finished loading (health answered once), not merely that it was launched. Only `warm` and `use()` (the document path) start it;
     `use(start=False)` (the query path) never does and never waits behind a start."""
 
-    def __init__(self, config: EmbeddingConfig, on_port: Callable[[int], None] | None = None) -> None:
+    def __init__(self, config: EmbeddingConfig, on_port: Callable[[int], None] | None = None, clock: Callable[[], float] = time.monotonic) -> None:
         self.config = config
+        self.clock = clock
+        self._retry_at = 0.0
         self._verified: tuple[int, int] | None = None
         self._warming = False
         self._up = False
@@ -104,9 +108,11 @@ class ManagedServer:
                 raise EmbeddingUnavailable("the embedding model file does not match its checksum")
             self._verified = state
         with self._lock:
-            failure, self._failure = self._failure, ""
+            if self._failure and self.clock() >= self._retry_at:
+                self._failure = ""  # the back-off is over: the next query may start it again
+            failure = self._failure
         if failure:
-            raise EmbeddingUnavailable(failure)
+            raise EmbeddingUnavailable(failure)  # reported on every check during the back-off, not once
 
     @property
     def ready(self) -> bool:
@@ -116,7 +122,7 @@ class ManagedServer:
 
     def warm(self) -> None:
         with self._lock:
-            if self._warming or self.ready:
+            if self._warming or self.ready or (self._failure and self.clock() < self._retry_at):
                 return
             self._warming = True
         threading.Thread(target=self._warm, daemon=True).start()
@@ -129,6 +135,7 @@ class ManagedServer:
         except (SummaryUnavailable, ValueError, OSError) as error:  # ValueError: a refused live port
             with self._lock:
                 self._failure = f"the embedding server could not start: {error}"
+                self._retry_at = self.clock() + BACKOFF
         finally:
             with self._lock:
                 self._warming = False

@@ -73,6 +73,8 @@ def sweep_orphan(pid_path: Path, binary: str) -> int | None:
     return pid
 
 
+# The health check goes to 127.0.0.1 and must never go through a proxy named in http_proxy (it would never come up, and a request could leave the Mac).
+_LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 NO_START_LOCK_WAIT = 0.05  # seconds a `use(start=False)` waits for the lock before it gives up
 SUMMARY_GPU_LAYERS_ENV = "MARGIN_SUMMARY_GPU_LAYERS"
 
@@ -149,7 +151,7 @@ class OnDemandServer:
                 self._process = None
                 raise SummaryUnavailable(f"the {self.label} exited while loading (see its log)")
             try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{self._port}/health", timeout=2) as r:
+                with _LOCAL.open(f"http://127.0.0.1:{self._port}/health", timeout=2) as r:
                     if r.status == 200:
                         return
             except OSError:
