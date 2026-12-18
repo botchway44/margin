@@ -130,6 +130,7 @@ class _Base:
             self._purge(db, conv)
 
     def _purge(self, db: sqlite3.Connection, conv: str) -> None:
+        db.execute(f"DELETE FROM vec_failed WHERE key IN (SELECT CAST({self.table.key} AS TEXT) FROM ({self._in_conv}))", (conv,))
         db.execute(f"DELETE FROM {self.table.name} WHERE conv=?", (conv,))
         db.execute(f"DELETE FROM {self.todo} WHERE {self.table.key} IN (SELECT {self.table.key} FROM ({self._in_conv}))", (conv,))
 

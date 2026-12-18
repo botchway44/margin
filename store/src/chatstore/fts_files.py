@@ -70,12 +70,14 @@ class FileIndex:
         if embed is None or not embed.strip():
             for table in ("part_vecs", "part_todo", "part_text"):
                 db.execute(f"DELETE FROM {table} WHERE rid=?", (rid,))
+            db.execute("DELETE FROM vec_failed WHERE key=?", (str(rid),))
             return
         old = db.execute("SELECT text FROM part_text WHERE rid=?", (rid,)).fetchone()
         held = db.execute("SELECT 1 FROM part_vecs WHERE rid=? UNION ALL SELECT 1 FROM part_todo WHERE rid=? LIMIT 1", (rid, rid)).fetchone()
         if old is not None and old[0] == embed and held is not None:
             return  # nothing changed for the meaning index
         db.execute("DELETE FROM part_vecs WHERE rid=?", (rid,))
+        db.execute("DELETE FROM vec_failed WHERE key=?", (str(rid),))
         db.execute("INSERT OR REPLACE INTO part_text(rid, text) VALUES (?, ?)", (rid, embed))
         db.execute("INSERT OR REPLACE INTO part_todo(rid, backfill) VALUES (?, 0)", (rid,))
 
@@ -97,6 +99,7 @@ class FileIndex:
     def _drop(db: sqlite3.Connection, conv: str) -> None:
         rows = "SELECT rid FROM part_rows WHERE conv=?"
         db.execute(f"DELETE FROM parts WHERE rowid IN ({rows})", (conv,))
+        db.execute(f"DELETE FROM vec_failed WHERE key IN (SELECT CAST(rid AS TEXT) FROM part_rows WHERE conv=?)", (conv,))
         db.execute(f"DELETE FROM part_todo WHERE rid IN ({rows})", (conv,))
         db.execute(f"DELETE FROM part_text WHERE rid IN ({rows})", (conv,))
         db.execute("DELETE FROM part_vecs WHERE conv=?", (conv,))

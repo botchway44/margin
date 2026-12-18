@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import threading
+from collections.abc import Mapping
 from pathlib import Path
 
 from hybrid_index_fakes import drain, message, world
@@ -23,7 +24,7 @@ def test_b1_two_list_updates_cannot_interleave_and_undo_the_newer_one(tmp_path: 
     slow = threading.current_thread()  # the test thread is NOT the slow reader
     real = w.indexer.prefs
 
-    def prefs() -> tuple[dict[str, str], str]:
+    def prefs() -> tuple[Mapping[str, str], str]:
         data = real()  # read now ...
         if threading.current_thread().name == "slow-reader" and not reading.is_set():
             reading.set()
@@ -215,6 +216,8 @@ class RealParsing:
 
             def check(self) -> None: ...
 
+            def warm(self) -> None: ...
+
             @contextlib.contextmanager
             def use(self, start: bool = True):
                 yield "http://127.0.0.1:1"
@@ -322,3 +325,45 @@ def test_n2b_on_again_while_the_old_worker_is_stuck_starts_one_worker_when_it_en
     assert workers() == 1 and "new words after" in emb.seen  # one worker is running again, with no further settings change
     w.indexer.close()
     assert workers() == 0
+
+
+def failed_rows(w) -> int:
+    return w.store._db.execute("SELECT COUNT(*) FROM vec_failed").fetchone()[0]
+
+
+def mark_failed(w, key: str) -> None:
+    w.store._db.execute("INSERT INTO vec_failed(key, attempts) VALUES (?, 2)", (key,))
+    w.store._db.commit()
+
+
+def test_n8_failure_counts_go_with_the_row_on_delete_edit_and_purge(tmp_path: Path) -> None:
+    w = world(tmp_path)
+    w.store.put("messages", [message("m1", "c1", "one"), message("m2", "c1", "two"), message("m3", "c2", "three")])
+    for k in ("m1", "m2", "m3"):
+        mark_failed(w, k)
+    w.store.delete("messages", ["m1"])
+    assert failed_rows(w) == 2  # delete
+    w.store.put("messages", [message("m2", "c1", "two, edited")])
+    assert failed_rows(w) == 1  # an edit gives the row a fresh start
+    w.indexer.messages.purge_conv("c2")
+    assert failed_rows(w) == 0  # purge (a chat listed as private)
+    w.store.put("messages", [message("m4", "c1", "four")])
+    mark_failed(w, "m4")
+    w.store.put("messages", [message("m4", "c1", "four")])
+    assert failed_rows(w) == 1  # saved again with the same words: the count stays
+
+
+def test_n8_page_failure_counts_go_with_the_page(tmp_path: Path) -> None:
+    import sqlite3
+
+    from chatstore.fts_files import FileIndex
+
+    index = FileIndex(tmp_path / "nb.sqlite")
+    index.rebuild("c1", {"1": ("a", "b"), "2": ("c", "d")}, "s", {"1": "a b", "2": "c d"})
+    db = sqlite3.connect(tmp_path / "nb.sqlite")
+    db.execute("INSERT INTO vec_failed SELECT CAST(rid AS TEXT), 2 FROM part_rows")
+    db.commit()
+    index.put("c1", "1", "a", "b", embed="a b changed")  # the page text changed
+    assert db.execute("SELECT COUNT(*) FROM vec_failed").fetchone()[0] == 1
+    index.forget("c1")
+    assert db.execute("SELECT COUNT(*) FROM vec_failed").fetchone()[0] == 0

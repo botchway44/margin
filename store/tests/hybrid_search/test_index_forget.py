@@ -34,7 +34,7 @@ def seeded(tmp_path: Path):
         store.put("conversations", [{"id": conv, "name": conv, "lastModified": 1}])
         notebook.sync(conv, [{"id": f"{conv}-1", "role": "user", "content": f"zebra words in {conv}", "timestamp": 1}])
         save_episode(dirs, conv, 1, [{"role": "user", "content": f"zebra episode of {conv}"}], "a summary of zebras")
-    assert {r["conv"] for r in search_episodes(dirs, None, "zebra")} == {"gone", "kept"}
+    assert {r["conv"] for r in search_episodes(dirs, None, "zebra", known=lambda _conv: True)} == {"gone", "kept"}
     return store, dirs, notebook
 
 

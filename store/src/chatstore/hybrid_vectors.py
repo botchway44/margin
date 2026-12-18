@@ -53,7 +53,7 @@ MESSAGE_TABLES = (
 # fires on the same event as `docs_fts_delete`, in the same transaction; a deleted message loses its vectors and its place in the queue
 MESSAGE_DELETE_TRIGGER = (
     "CREATE TRIGGER IF NOT EXISTS docs_vec_delete AFTER DELETE ON docs WHEN old.tbl='messages' BEGIN "
-    "DELETE FROM msg_vecs WHERE mid=old.id; DELETE FROM vec_todo WHERE mid=old.id; END;"
+    "DELETE FROM msg_vecs WHERE mid=old.id; DELETE FROM vec_todo WHERE mid=old.id; DELETE FROM vec_failed WHERE key=old.id; END;"
 )
 
 

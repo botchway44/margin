@@ -25,7 +25,7 @@ MAX_TERMS = 12
 MAX_INDEXED_CHARS = 20_000  # a pasted file must not double the database
 MAX_CONVS = 500
 VERSION = "messages-v1"
-TRIGGERS_VERSION = "queue-v2"  # the insert/update triggers also queue a message for the meaning index (hybrid_vectors.py); a file that has older triggers gets these once
+TRIGGERS_VERSION = "queue-v3"  # the insert/update triggers also queue a message for the meaning index (hybrid_vectors.py); a file that has older triggers gets these once
 OLD_TRIGGERS = ("docs_fts_insert_messages", "docs_fts_update_messages", "docs_fts_insert_conversations", "docs_fts_update_conversations", "docs_fts_delete", "docs_vec_delete")
 USER_WEIGHT = 3.0  # a word the person typed counts this many times a word in an answer (the same weight as the notebook, fts_files.py)
 MARKS = ("[", "]")
@@ -54,7 +54,8 @@ def _stale(table: str, text: str) -> str:
     whether or not a worker ever runs. A message saved again with the same words keeps them (the worker only refreshes its chat and time)."""
     if table != "messages":
         return ""
-    return (f"DELETE FROM msg_vecs WHERE mid=new.id AND NOT EXISTS (SELECT 1 FROM docs_fts WHERE rowid IN (SELECT rid FROM fts_rows WHERE tbl='messages' AND id=new.id) AND content IS {text}); ")
+    stale = f"NOT EXISTS (SELECT 1 FROM docs_fts WHERE rowid IN (SELECT rid FROM fts_rows WHERE tbl='messages' AND id=new.id) AND content IS {text})"
+    return f"DELETE FROM msg_vecs WHERE mid=new.id AND {stale}; DELETE FROM vec_failed WHERE key=new.id AND {stale}; "
 
 
 def _queue(table: str, ok: str) -> str:
@@ -63,7 +64,7 @@ def _queue(table: str, ok: str) -> str:
     if table != "messages":
         return ""
     here = ok.format(d="new.data")
-    gone = f"DELETE FROM msg_vecs WHERE mid=new.id AND NOT ({here}); DELETE FROM vec_todo WHERE mid=new.id AND NOT ({here}); "  # INSERT too: `INSERT OR REPLACE` is how a put rewrites a message
+    gone = f"DELETE FROM msg_vecs WHERE mid=new.id AND NOT ({here}); DELETE FROM vec_todo WHERE mid=new.id AND NOT ({here}); DELETE FROM vec_failed WHERE key=new.id AND NOT ({here}); "  # INSERT too: `INSERT OR REPLACE` is how a put rewrites a message
     return f"{gone}INSERT OR IGNORE INTO vec_todo(mid) SELECT new.id WHERE {here}; "
 
 

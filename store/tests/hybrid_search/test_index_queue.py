@@ -83,7 +83,7 @@ def test_a_store_with_the_first_queue_triggers_gets_the_edit_rule_once(tmp_path:
     old.commit()
     old.close()
     again = Store(str(path))
-    assert again._db.execute("SELECT value FROM fts_meta WHERE key='triggers'").fetchone() == ("queue-v2",)
+    assert again._db.execute("SELECT value FROM fts_meta WHERE key='triggers'").fetchone() == ("queue-v3",)
     vec(again, "m1")
     again.put("messages", [message("m1", "c1", "changed text")])
     assert again._db.execute("SELECT COUNT(*) FROM msg_vecs").fetchone()[0] == 0
