@@ -415,3 +415,10 @@ def test_close_reaches_the_child_process(tmp_path: Path) -> None:
     fixed = build_embedder(True, EmbeddingConfig(url="http://127.0.0.1:45999"))
     assert fixed is not None
     fixed.close()  # a no-op
+
+
+def test_a_huge_integer_in_the_reply_is_unavailable_not_an_overflow() -> None:
+    huge = 10**400
+    bad = {"data": [{"index": 0, "embedding": [huge] + [0.0] * 383}]}
+    with pytest.raises(EmbeddingUnavailable):
+        LlamaEmbedder(StubServer(), post=lambda u, b, t: bad).embed_query("hello")

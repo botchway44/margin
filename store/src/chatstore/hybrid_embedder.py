@@ -95,7 +95,10 @@ def _vectors(reply: object, count: int) -> list[array[float]]:
         index = row.get("index") if isinstance(row, dict) else None
         if not isinstance(vector, list) or not isinstance(index, int) or isinstance(index, bool):
             raise EmbeddingUnavailable("an embeddings row has no index or vector")
-        numbers = [float(x) for x in vector if isinstance(x, (int, float)) and not isinstance(x, bool)]
+        try:
+            numbers = [float(x) for x in vector if isinstance(x, (int, float)) and not isinstance(x, bool)]
+        except OverflowError as error:  # an integer too large for a float
+            raise EmbeddingUnavailable("a vector holds a number that is too large") from error
         if not all(math.isfinite(x) for x in numbers):
             raise EmbeddingUnavailable("a vector holds a number that is not finite")
         if len(numbers) != DIMENSION:
