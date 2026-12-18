@@ -15,6 +15,8 @@ export interface ScriptedModel {
   chats: JsonObject[];
   /** every POST /tools: the tool, its params and the x-tool-cwd header */
   toolRuns: { tool: string; params: JsonValue; cwd: string | undefined }[];
+  /** replace the script and forget what was recorded */
+  script(steps: Step[]): void;
   close(): Promise<void>;
 }
 
@@ -40,9 +42,20 @@ function readBody(request: IncomingMessage): Promise<string> {
   });
 }
 
-export async function startScriptedModel(steps: Step[], toolAnswer = "FILE-CONTENT"): Promise<ScriptedModel> {
-  const queue = [...steps];
-  const model: ScriptedModel = { chats: [], close: () => Promise.resolve(), port: 0, toolRuns: [], url: "" };
+export async function startScriptedModel(steps: Step[] = [], toolAnswer = "FILE-CONTENT"): Promise<ScriptedModel> {
+  let queue = [...steps];
+  const model: ScriptedModel = {
+    chats: [],
+    close: () => Promise.resolve(),
+    port: 0,
+    script: (next) => {
+      queue = [...next];
+      model.chats.length = 0;
+      model.toolRuns.length = 0;
+    },
+    toolRuns: [],
+    url: "",
+  };
   const server: Server = createServer(async (request, response) => {
     const path = request.url ?? "";
 
@@ -72,7 +85,7 @@ export async function startScriptedModel(steps: Step[], toolAnswer = "FILE-CONTE
       if (step.text) send({ content: step.text });
 
       (step.toolCalls ?? []).forEach((call, index) => send({ tool_calls: [{ function: { arguments: JSON.stringify(call.arguments), name: call.name }, id: `call_${model.chats.length}_${index}`, index, type: "function" }] }));
-      response.write(`data: ${JSON.stringify({ choices: [], timings, id: "cmpl-1" })}\n\n`);
+      response.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: step.toolCalls?.length ? "tool_calls" : "stop", index: 0 }], id: "cmpl-1", timings, usage: { completion_tokens: 5, prompt_tokens: 10 } })}\n\n`);
       response.write("data: [DONE]\n\n");
 
       return void response.end();
