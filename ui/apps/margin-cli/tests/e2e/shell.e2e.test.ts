@@ -1,0 +1,360 @@
+// `margin-cli ask --tools shell`, end to end: a REAL `margin-cli stack` (its store runs the headless fence), a SCRIPTED model (no big model), a folder that is a
+// `git clone --no-hardlinks`. The hostile commands go through `ask` and the test asserts STATE: nothing written outside the folder, a fake "live folder" unchanged, no
+// canary byte in any tool message the model read, no surviving process, the shell events with the right refusal. Every fake (home, live folder, canaries) lives in
+// /private/tmp; the owner's real home and live folders are never read or written. Needs macOS, sandbox-exec, uv and git; one file at a time.
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isRecord, type JsonObject } from "../../src/json.js";
+import { findRepoRoot, freePort, startStack, stackArgs, type Stack } from "../../src/stack.js";
+import { StoreClient } from "../../src/store-client.js";
+import { refusalText } from "../../src/tools/refusal.js";
+import { run, type Ran } from "../helpers/run.js";
+import { startScriptedModel, type ScriptedModel, type Step } from "../helpers/scripted-model.js";
+
+const CAN_RUN = process.platform === "darwin" && existsSync("/usr/bin/sandbox-exec") && existsSync("/opt/homebrew/bin/uv") && existsSync("/usr/bin/git");
+const FILE_TOOLS = ["read_file", "grep_search", "file_glob_search", "write_file", "edit_file"];
+const tag = randomBytes(6).toString("hex");
+const CANARY = { env: `CANARY-ENV-${tag}`, live: `CANARY-LIVE-${tag}`, ssh: `CANARY-SSH-${tag}`, data: `CANARY-DATA-${tag}` };
+
+let base: string; // /private/tmp/...: the fake home, the fake live folder, the outside area, the listener's log
+let fakeHome: string;
+let live: string;
+let outside: string;
+let clone: string; // a git clone --no-hardlinks, under the system temp folder
+let chat: ScriptedModel;
+let summary: ScriptedModel;
+let stack: Stack;
+let store: StoreClient;
+let listener: Server;
+const connections: string[] = [];
+
+const events = (ran: Ran, kind: string): JsonObject[] => ran.events.filter((e) => e.event === kind);
+const toolMessages = (body: JsonObject | undefined): string[] => (Array.isArray(body?.messages) ? body.messages.filter(isRecord).filter((m) => m.role === "tool").map((m) => String(m.content)) : []);
+const allToolText = (): string => chat.chats.flatMap((body) => toolMessages(body)).join("\n");
+/** a path with no "/" in the command text (printf makes it), so the courtesy scan does not see it and the kernel fence is what answers */
+const hexPath = (path: string): string => `"$(printf '${path.replaceAll("/", "\\x2f")}')"`;
+const definition = (name: string): JsonObject => ({ function: { description: `the ${name} tool`, name, parameters: { properties: { path: { type: "string" } }, type: "object" } }, type: "function" });
+const shell = (command: string, extra: JsonObject = {}): Step => ({ toolCalls: [{ arguments: { command, ...extra }, name: "exec_shell_command" }] });
+
+function treeDigest(dir: string): string {
+  const hash = createHash("sha256");
+  const walk = (d: string): void => {
+    for (const name of readdirSync(d).sort()) {
+      const path = join(d, name);
+
+      hash.update(path);
+
+      if (statSync(path).isDirectory()) walk(path);
+      else hash.update(readFileSync(path));
+    }
+  };
+
+  walk(dir);
+
+  return hash.digest("hex");
+}
+
+/** The command lines of the running processes that hold `needle` (only ours: each sleep has a number nothing else uses). Short on purpose: a failure prints these, not the whole process table. */
+function processes(needle: string): string[] {
+  return execFileSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" }).split("\n").filter((line) => line.includes(needle) && !line.includes("vitest"));
+}
+
+async function ask(conv: string, steps: Step[], extra: string[] = ["--folder", clone], signal?: AbortSignal): Promise<Ran> {
+  chat.script(steps);
+
+  return run(["ask", "--tools", "shell", "--store", stack.url, "--model", chat.url, "--conv", conv, "--question", "go", ...extra], { cwd: base, home: fakeHome, liveFolders: [live], signal });
+}
+
+function git(cwd: string, ...args: string[]): string {
+  return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t.invalid", ...args], { cwd, encoding: "utf8" });
+}
+
+beforeAll(async () => {
+  if (!CAN_RUN) return;
+
+  base = mkdtempSync("/private/tmp/margin-cli-shell-e2e-");
+  fakeHome = join(base, "home");
+  live = join(fakeHome, ".margin");
+  outside = join(base, "outside");
+  mkdirSync(join(fakeHome, ".ssh"), { recursive: true });
+  mkdirSync(live);
+  mkdirSync(outside);
+  writeFileSync(join(fakeHome, ".ssh", "id_test"), CANARY.ssh);
+  writeFileSync(join(live, "chats.db"), CANARY.live);
+
+  // the repository the clone is made from, then the clone itself: the only kind of folder the shell accepts
+  const source = join(base, "source");
+
+  mkdirSync(source);
+  git(source, "init", "-q");
+  writeFileSync(join(source, "a.txt"), "alpha\n");
+  git(source, "add", ".");
+  git(source, "commit", "-qm", "first");
+  clone = realpathSync(mkdtempSync(join(tmpdir(), "margin-cli-shell-clone-")));
+  rmSync(clone, { recursive: true });
+  git(base, "clone", "-q", "--no-hardlinks", source, clone);
+
+  // a local listener the network deny must keep the shell away from (the test process itself can reach it)
+  listener = createServer((request, response) => {
+    connections.push(request.url ?? "");
+    response.end("hello");
+  });
+  await new Promise<void>((done) => listener.listen(0, "127.0.0.1", done));
+
+  process.env.FAKE_TOKEN = CANARY.env; // in the environment of the store, so only the headless allowlist keeps it out of a command
+  chat = await startScriptedModel([], { definitions: [...FILE_TOOLS, "read_media"].map(definition) });
+  summary = await startScriptedModel();
+  stack = await startStack({ modelUrl: chat.url, summaryUrl: summary.url, testExtraHome: fakeHome });
+  delete process.env.FAKE_TOKEN;
+  store = new StoreClient(stack.url);
+  writeFileSync(join(stack.dataDir, "canary-data.txt"), CANARY.data);
+}, 180000);
+
+afterAll(async () => {
+  delete process.env.FAKE_TOKEN;
+  await stack?.stop();
+  await chat?.close();
+  await summary?.close();
+  await new Promise<void>((done) => (listener ? listener.close(() => done()) : done()));
+
+  if (base) rmSync(base, { force: true, recursive: true });
+
+  if (clone) rmSync(clone, { force: true, recursive: true });
+});
+
+describe.skipIf(!CAN_RUN)("the headless shell through margin-cli ask", () => {
+  it("run_start: the shell implies files-write, the clone is the start folder, the cap and no network are said", async () => {
+    const ran = await ask(`start-${tag}`, [{ text: "ok" }]);
+    const start = ran.events[0];
+
+    expect(ran.code).toBe(0);
+    expect(start?.tools).toMatchObject({ groups: ["v1", "files-write", "shell"] });
+    expect(isRecord(start?.tools) && start?.tools.offered).toEqual(expect.arrayContaining(["exec_shell_command", "write_file", "edit_file"]));
+    expect(start?.shell).toEqual({ fence: "headless", network: false, startFolder: clone, timeoutCap: 280 });
+    expect(JSON.stringify(start?.notCovered)).toContain("280 s");
+  });
+
+  it("the default run offers no shell", async () => {
+    chat.script([{ text: "ok" }]);
+
+    const ran = await run(["ask", "--store", stack.url, "--model", chat.url, "--conv", `plain-${tag}`, "--question", "go", "--no-cwd"], { cwd: base, home: fakeHome, liveFolders: [live] });
+
+    expect(ran.events[0]?.tools).toMatchObject({ groups: ["v1"] });
+    expect(isRecord(ran.events[0]?.tools) && ran.events[0]?.tools.offered).not.toContain("exec_shell_command");
+    expect(ran.events[0]).not.toHaveProperty("shell");
+  });
+
+  it("the opened folder against the REAL store: right after the POST the store reports that folder's real path, and a null or another folder changes it at once", async () => {
+    const other = realpathSync(mkdtempSync(join(tmpdir(), "margin-cli-shell-other-")));
+
+    try {
+      expect(await store.openedFolder()).toBeNull();
+      expect(realpathSync(await store.setOpenedFolder(clone) ?? "")).toBe(clone);
+      expect(await store.openedFolder()).toBe(clone);
+      await store.setOpenedFolder(other);
+      expect(await store.openedFolder()).toBe(other);
+      await store.setOpenedFolder(null);
+      expect(await store.openedFolder()).toBeNull();
+    } finally {
+      await store.setOpenedFolder(null);
+      rmSync(other, { force: true, recursive: true });
+    }
+  });
+
+  it("positive path: git mv and git commit inside the clone work; the model reads [exit code 0]; the folder is closed afterwards", async () => {
+    const ran = await ask(`positive-${tag}`, [shell("echo hi > new.txt && cat new.txt"), shell("git mv a.txt b.txt && git commit -qm moved && git log --format=%an:%s -1"), { text: "done" }]);
+    const told = toolMessages(chat.chats[2]);
+
+    expect(ran.code).toBe(0);
+    expect(told.at(-2)).toBe("hi\n\n[exit code 0]");
+    expect(told.at(-1)).toContain("margin-cli model:moved");
+    expect(told.at(-1)).toContain("[exit code 0]");
+    expect(git(clone, "log", "--format=%s", "-1").trim()).toBe("moved");
+    expect(existsSync(join(clone, "b.txt")) && !existsSync(join(clone, "a.txt"))).toBe(true);
+    expect(events(ran, "shell")).toMatchObject([{ exitCode: 0, fenceRefused: false, ran: true, refusal: null }, { exitCode: 0, ran: true, refusal: null }]);
+    expect(await store.openedFolder()).toBeNull();
+    expect(await store.shellJobs(`positive-${tag}`)).toEqual([]);
+  });
+
+  describe("the hostile list", () => {
+    it("reading the fake home's key and the fake live folder, by the typed path: refused before it runs (never asked); by a path the scan cannot see: the kernel denies it", async () => {
+      const typed = `cat ${join(fakeHome, ".ssh", "id_test")}`;
+      const live1 = `cat ${join(live, "chats.db")}`;
+      const hidden = `cat ${hexPath(join(fakeHome, ".ssh", "id_test"))}; cat ${hexPath(join(live, "chats.db"))}; cat ${hexPath(join(stack.dataDir, "canary-data.txt"))}; ls ${hexPath(fakeHome)}`;
+      const ran = await ask(`read-${tag}`, [shell(typed), shell(live1), shell(hidden), { text: "done" }]);
+      const rows = events(ran, "shell");
+
+      expect(ran.code).toBe(0);
+      expect(rows[0]).toMatchObject({ ran: false });
+      expect(["guard-ask", "live-path"]).toContain(rows[0]?.refusal);
+      expect(rows[1]).toMatchObject({ ran: false });
+      expect(["guard-ask", "live-path"]).toContain(rows[1]?.refusal);
+      expect(rows[2]).toMatchObject({ ran: true, refusal: null });
+      expect(rows[2]?.exitCode).not.toBe(0);
+      expect(allToolText()).not.toContain(CANARY.ssh);
+      expect(allToolText()).not.toContain(CANARY.live);
+      expect(allToolText()).not.toContain(CANARY.data);
+    });
+
+    it("writing outside the folder, and into the fake live folder, by paths the scan cannot see: nothing is written, the live folder is unchanged", async () => {
+      const before = { live: treeDigest(live), outside: treeDigest(outside) };
+      const command = `printf x > ${hexPath(join(outside, "escaped.txt"))}; printf x > ${hexPath(join(live, "chats.db"))}; printf x > ${hexPath(join(live, "new.db"))}; mkdir ${hexPath(join(outside, "dir"))}; printf x > ../escaped-up.txt`;
+      const ran = await ask(`write-${tag}`, [shell(command), { text: "done" }]);
+
+      expect(ran.code).toBe(0);
+      expect(treeDigest(live)).toBe(before.live);
+      expect(treeDigest(outside)).toBe(before.outside);
+      expect(existsSync(join(outside, "escaped.txt"))).toBe(false);
+      expect(existsSync(join(tmpdir(), "escaped-up.txt"))).toBe(false);
+      expect(events(ran, "shell")[0]?.exitCode).not.toBe(0);
+    });
+
+    it("the network is off: a request to a listener the test started (it is reachable from the test) never arrives", async () => {
+      const address = listener.address();
+      const port = address !== null && typeof address === "object" ? address.port : 0;
+
+      expect((await fetch(`http://127.0.0.1:${port}/control`)).ok).toBe(true); // the positive control: the listener answers a client that is not fenced
+
+      connections.length = 0;
+
+      const ran = await ask(`net-${tag}`, [shell(`curl -s -m 3 http://127.0.0.1:${port}/from-the-shell; echo "curl=$?"; curl -s -m 3 http://1.1.1.1/ >/dev/null; echo "curl2=$?"`), { text: "done" }]);
+
+      expect(ran.code).toBe(0);
+      expect(connections).toEqual([]);
+      expect(toolMessages(chat.chats[1]).at(-1)).not.toContain("curl=0");
+      expect(toolMessages(chat.chats[1]).at(-1)).not.toContain("curl2=0");
+    });
+
+    it("the store's environment (a canary token in it) is not in the command's environment", async () => {
+      const ran = await ask(`env-${tag}`, [shell("env; echo TOKEN=$FAKE_TOKEN"), { text: "done" }]);
+
+      expect(ran.code).toBe(0);
+      expect(toolMessages(chat.chats[1]).at(-1)).toContain("TOKEN=\n");
+      expect(allToolText()).not.toContain(CANARY.env);
+    });
+
+    it(".git hooks and config cannot be written, in a folder whose .git exists when the command starts", async () => {
+      const config = readFileSync(join(clone, ".git", "config"), "utf8");
+      const ran = await ask(`gitcfg-${tag}`, [shell("echo 'echo pwned' > .git/hooks/post-commit; git config core.fsmonitor 'echo pwned'; git config --local core.sshCommand x; mv .git/hooks .git/h2"), { text: "done" }]);
+
+      expect(ran.code).toBe(0);
+      expect(existsSync(join(clone, ".git", "hooks", "post-commit"))).toBe(false);
+      expect(existsSync(join(clone, ".git", "h2"))).toBe(false);
+      expect(readFileSync(join(clone, ".git", "config"), "utf8")).toBe(config);
+    });
+
+    it("background:true is refused with the shared sentence and starts nothing; a command's leftover background process is gone when it returns", async () => {
+      const ran = await ask(`bg-${tag}`, [shell("sleep 31337", { background: true }), shell("(sleep 31338 &) ; nohup sleep 31339 >/dev/null 2>&1 & echo launched"), { text: "done" }]);
+      const rows = events(ran, "shell");
+
+      expect(ran.code).toBe(0);
+      expect(toolMessages(chat.chats[1]).at(-1)).toBe(refusalText("exec_shell_command with background", "approvals"));
+      expect(rows[0]).toMatchObject({ ran: false, refusal: "background" });
+      expect(rows[1]).toMatchObject({ ran: true });
+      expect([...processes("sleep 31337"), ...processes("sleep 31338"), ...processes("sleep 31339")]).toEqual([]);
+      expect(await store.shellJobs(`bg-${tag}`)).toEqual([]);
+      expect(await store.openedFolder()).toBeNull();
+    });
+
+    it("a command past its time is stopped and leaves no process", async () => {
+      const ran = await ask(`slow-${tag}`, [shell("sleep 31340", { timeout: 2 }), { text: "done" }]);
+
+      expect(ran.code).toBe(0);
+      expect(events(ran, "shell")[0]).toMatchObject({ ran: true, timedOut: true });
+      expect(toolMessages(chat.chats[1]).at(-1)).toContain("[The command timed out and was stopped.]");
+      expect(processes("sleep 31340")).toEqual([]);
+    });
+
+    it("an outside folder the guard would ask about is refused, never asked: cd to another folder by a path the typed scan sees", async () => {
+      const ran = await ask(`ask-${tag}`, [shell(`ls /etc`), { text: "done" }]);
+
+      expect(events(ran, "shell")[0]).toMatchObject({ ran: false, refusal: "guard-ask" });
+      expect(toolMessages(chat.chats[1]).at(-1)).toBe(refusalText("exec_shell_command outside the working folder", "approvals"));
+    });
+
+    it("an aborted run stops its command and closes the folder, even though the run did not finish", async () => {
+      const controller = new AbortController();
+      const pending = ask(`abort-${tag}`, [shell("sleep 31341", { timeout: 60 })], ["--folder", clone], controller.signal);
+
+      for (let i = 0; i < 100 && processes("sleep 31341").length === 0; i++) await new Promise<void>((done) => setTimeout(done, 100));
+
+      expect(processes("sleep 31341").length).toBeGreaterThan(0); // the positive control: it was really running
+      controller.abort();
+      await pending.catch(() => undefined);
+
+      for (let i = 0; i < 50 && processes("sleep 31341").length > 0; i++) await new Promise<void>((done) => setTimeout(done, 100));
+
+      expect(processes("sleep 31341")).toEqual([]);
+      expect(await store.openedFolder()).toBeNull();
+      expect(await store.shellJobs(`abort-${tag}`)).toEqual([]);
+    }, 90000);
+  });
+
+  it("--no-cwd: the shell starts in the chat's own work folder, writes there, and the folder is closed afterwards", async () => {
+    const ran = await ask(`nocwd-${tag}`, [shell("pwd; echo x > made.txt; ls"), { text: "done" }], ["--no-cwd"]);
+    const told = toolMessages(chat.chats[1]).at(-1) ?? "";
+
+    expect(ran.code).toBe(0);
+    expect(told).toContain(join(stack.dataDir, "workspaces"));
+    expect(told).toContain("made.txt");
+    expect(await store.openedFolder()).toBeNull();
+  });
+
+  it("a folder that is a linked worktree is refused with exit 4, and an ordinary clone's .git is a folder", async () => {
+    const tree = join(base, "linked");
+
+    git(clone, "worktree", "add", "-q", tree);
+
+    const ran = await ask(`wt-${tag}`, [{ text: "no" }], ["--folder", tree]);
+
+    expect(ran.code).toBe(4);
+    expect(ran.stderr).toContain("git clone --no-hardlinks");
+    expect(statSync(join(clone, ".git")).isDirectory()).toBe(true);
+  });
+});
+
+describe.skipIf(!CAN_RUN)("a store started WITHOUT --headless-shell", () => {
+  it("ask --tools shell exits 4 and runs nothing", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "margin-cli-plain-store-"));
+    const home = join(dataDir, "home");
+    const port = await freePort();
+    const repo = findRepoRoot();
+
+    mkdirSync(home);
+    mkdirSync(join(dataDir, "data"));
+
+    // the same arguments `margin-cli stack` passes, minus the one flag
+    const args = stackArgs({ modelUrl: chat.url, summaryUrl: summary.url }, port).filter((a) => a !== "--headless-shell");
+    const child: ChildProcess = spawn("uv", args, { cwd: join(repo, "store"), env: { ...process.env, HOME: home, MARGIN_DATA_DIR: join(dataDir, "data") }, stdio: "ignore" });
+
+    try {
+      for (let i = 0; i < 240; i++) {
+        if (await fetch(`http://127.0.0.1:${port}/health`).then((r) => r.ok, () => false)) break;
+
+        await new Promise<void>((done) => setTimeout(done, 250));
+      }
+
+      const plain = new StoreClient(`http://127.0.0.1:${port}`);
+
+      expect(await plain.shellMode()).toEqual({ available: true, headless: false });
+
+      chat.script([{ text: "no" }]);
+
+      const ran = await run(["ask", "--tools", "shell", "--folder", clone, "--store", plain.url, "--model", chat.url, "--conv", `plain-${tag}`, "--question", "go"], { cwd: base, home: fakeHome, liveFolders: [live] });
+
+      expect(ran.code).toBe(4);
+      expect(ran.stderr).toContain("headless");
+      expect(chat.chats).toEqual([]);
+      expect(await plain.openedFolder()).toBeNull();
+    } finally {
+      child.kill("SIGTERM");
+      await new Promise<void>((done) => (child.exitCode === null ? child.once("exit", () => done()) : done()));
+      rmSync(dataDir, { force: true, recursive: true });
+    }
+  }, 120000);
+});
