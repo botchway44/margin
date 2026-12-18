@@ -16,6 +16,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('#lib/services/database.service.ts', () => ({ DatabaseService: {} }));
 
+// the store's verdict on a file call: "allow" unless a test sets another (null = the store does not answer: a judged call is then refused)
+const ALLOW = vi.hoisted(() => ({
+	blocked: [],
+	canRemember: false,
+	folder: '',
+	folderStatus: 'ok',
+	paths: [],
+	reason: '',
+	verdict: 'allow'
+}));
 const guardAnswer = vi.hoisted(() => ({ value: null as object | null }));
 
 vi.mock('#lib/services/folder-guard.ts', async (original) => ({
@@ -80,6 +90,7 @@ const run = () =>
 let executeTool: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
+	guardAnswer.value = ALLOW;
 	vi.restoreAllMocks();
 	agenticStore.clearSession(CONV);
 	vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -131,11 +142,13 @@ describe('shell routing', () => {
 		const attach = vi.spyOn(backgroundTasksStore, 'attach');
 		const forget = vi.spyOn(backgroundTasksStore, 'forget');
 
-		vi.spyOn(ShellService, 'executeShell').mockImplementation(async (_a, _c, _o, _s, _chunk, onJob) => {
-			onJob?.(42);
+		vi.spyOn(ShellService, 'executeShell').mockImplementation(
+			async (_a, _c, _o, _s, _chunk, onJob) => {
+				onJob?.(42);
 
-			return { content: 'ok', isError: false };
-		});
+				return { content: 'ok', isError: false };
+			}
+		);
 		play('exec_shell_command', { command: 'echo hi' });
 		await run();
 
@@ -200,6 +213,7 @@ describe('shell routing', () => {
 		// no fence: the next shell call asks, even at the level that runs everything, and offers no "always allow"
 		settingsStore.config.toolApproval = 'all';
 		const allowTool = vi.spyOn(permissionsStore, 'allowTool');
+
 		vi.spyOn(ShellService, 'executeShell').mockResolvedValue({ content: 'ok', isError: false });
 		play('exec_shell_command', { command: 'echo hi' });
 

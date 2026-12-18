@@ -4,6 +4,20 @@
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+// the chat store's folder guard: "allow" for every file call (a judged call with no store verdict is refused, C-444; the guard's own tests cover the verdicts)
+vi.mock('#lib/services/folder-guard.ts', async (original) => ({
+	...(await original<object>()),
+	checkToolCall: async () => ({
+		blocked: [],
+		canRemember: false,
+		folder: '',
+		folderStatus: 'ok',
+		paths: [],
+		reason: '',
+		verdict: 'allow'
+	})
+}));
+
 vi.mock('#lib/services/database.service.ts', () => ({
 	DatabaseService: {}
 }));
@@ -551,6 +565,7 @@ describe('agentic flow', () => {
 
 		try {
 			let result: Awaited<ReturnType<typeof runFlow>> | undefined;
+
 			const flow = runFlow(callbacks).then((done) => (result = done));
 
 			// The flow has its own short timers (a yield before it starts the tool) as well as the tool's 40 ms limit, so the clock
