@@ -2,7 +2,7 @@
 import { formatNotebookReply, toNotebookRequest, type NotebookToolName } from "@margin/agent-core";
 import { isRecord, type JsonObject } from "../json.js";
 import { StoreClient, StoreError } from "../store-client.js";
-import type { ToolOutput } from "./files.js";
+import type { ToolOutput } from "@margin/agent-core";
 
 export async function runNotebookTool(store: StoreClient, tool: NotebookToolName, args: JsonObject, conv: string, signal?: AbortSignal): Promise<ToolOutput> {
   const built = toNotebookRequest(tool, args, conv);

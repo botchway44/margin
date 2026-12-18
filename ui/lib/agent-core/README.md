@@ -46,3 +46,18 @@ Not in the core, on purpose: converting attachments (pictures, files, audio need
 ## Known follow-up: module-level mutable state
 
 `pageTokenScale` in `src/token-scale.ts` and the folder maps in `src/episodes-dir.ts` are module-level state, which plan section 2 bans in the core. They moved as they were (no logic change in the move) and become session fields in a later step. Tracked on board line C-437.
+
+## The tool seam (`src/tools/`, `folder-scope.ts`, `live-paths.ts`, `held-pins.ts`; C-436 W0, W1)
+
+One implementation of what a tool does, called by the app and by `margin-cli` (docs/plans/agent-core-cli-tools.md). Nothing here imports a global: the network, the disk and the storage are ports the client fills.
+
+| Piece | What | App side | CLI side |
+|---|---|---|---|
+| `ToolExecutor`, `ToolRegistry`, `PolicyGroup` | one tool: definition (null when the server sends it), `execute(args, ctx)`, group, `needsPage`, `needsDesktop`, `need` | | |
+| `PagePort`, `DesktopPort` | what only the page or the desktop app can do; optional | filled from the DOM and `window.desktop` (later steps) | the registry refuses a tool whose port is missing with `refusalText` (naming the missing port) and its code never runs. **Not wired yet:** margin-cli still refuses through the harness's unknown-tool answer, rewritten with the same `refusalText` and `needFor` |
+| `LlamaPorts`, `StorePorts`, `HttpPorts` | fetch, llama-server address and headers, store address, page token, run log | `services/http-ports.ts` | `tools/ports.ts`, `StoreHttp.storePorts()` |
+| `postServerTool`, `runServerTool`, `toolOutputOf`, `listServerTools`, `serverToolExecutors` | `POST /tools` for read_file, write_file, edit_file, grep_search, file_glob_search, exec_shell_command (when llama-server serves it), get_info; `x-tool-cwd`, `X-Conversation-Id`, `x-resp-type` | `ToolsService` (a refused request is thrown as `ApiError`, as before) | `runServerTool` (a refused request is an error text) |
+| `runOutputRead`, `outputReadExecutor` | `output_read` against the store, page token, one retry after a 403 | `executeOutputTool` | `createRunTools` |
+| `folder-scope.ts` | the private-path rule (`blockedPrivatePaths`), the outside-the-folder scan (`outsidePaths`), `normalizeFolderPath`, `isInside` | `utils/folder-scope.ts` re-exports it | same functions |
+| `live-paths.ts` | `PathResolver` (the disk), `blockedPrivatePathsResolved` (typed path AND where the disk leads it), `blockedLivePaths` | no resolver: the store's folder guard does this for the app | `fsPaths` in `guard.ts` |
+| `held-pins.ts` | `HeldPins` over `PinsSource` and `HeldStorage`, `heldEvictions`, `heldBaseline`, `pinNoteSince`, `heldStoreSize` | `services/pins.service.ts` (appStorage) | `src/pins.ts` (the store's prefs route) |

@@ -174,7 +174,7 @@ describe("ask", () => {
 
     expect(ran.code).toBe(0);
     expect(result).toMatchObject({ isError: true, name: "web_search", refused: true });
-    expect(tool?.content).toBe(refusalText("web_search", "the browser"));
+    expect(tool?.content).toBe(refusalText("web_search", "a tool group this run did not switch on"));
     expect(toolNames(chat.chats[0] ?? {})).not.toContain("web_search");
   });
 

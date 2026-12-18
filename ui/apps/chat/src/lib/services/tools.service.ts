@@ -5,10 +5,13 @@
  * No reactive state; consumed by toolsStore.
  */
 
-import { API_TOOLS, HEADERS, HOME_TILDE, SEARCH } from '#lib/constants/index.ts';
-import { BuiltInTool, GlobSearchType, ToolResponseField } from '#lib/enums/index.ts';
+import { llamaPorts } from './http-ports';
+import { postServerTool, toolOutputOf, type JsonValue } from '@margin/agent-core';
+import { API_TOOLS, HOME_TILDE, SEARCH } from '#lib/constants/index.ts';
+import { BuiltInTool, GlobSearchType } from '#lib/enums/index.ts';
 import type { GlobEntry, ServerToolInfo, ToolExecutionResult } from '#lib/types/index.ts';
-import { apiFetch, buildCaseInsensitiveGlob, directoriesNamed } from '#lib/utils/index.ts';
+import { ApiError, apiFetch, buildCaseInsensitiveGlob, directoriesNamed } from '#lib/utils/index.ts';
+import { parseErrorMessage } from '#lib/utils/api-fetch.ts';
 import { withFencedShell } from '#lib/utils/shell-tool.ts';
 
 export class ToolsService {
@@ -29,22 +32,10 @@ export class ToolsService {
 		cwd?: string,
 		conversationId?: string
 	): Promise<ToolExecutionResult> {
-		const result = await apiFetch<Record<string, unknown>>(API_TOOLS.EXECUTE, {
-			body: JSON.stringify({ params, tool: toolName }),
-			headers: toolHeaders(cwd, conversationId),
-			method: 'POST',
-			signal
-		});
+		const response = await ToolsService.send(toolName, params, signal, cwd, conversationId);
+		const body: JsonValue = await response.json();
 
-		if (ToolResponseField.ERROR in result) {
-			return { content: String(result[ToolResponseField.ERROR]), isError: true };
-		}
-
-		if (ToolResponseField.PLAIN_TEXT in result) {
-			return { content: String(result[ToolResponseField.PLAIN_TEXT]), isError: false };
-		}
-
-		return { content: JSON.stringify(result), isError: false };
+		return toolOutputOf(body);
 	}
 
 	/**
@@ -62,18 +53,33 @@ export class ToolsService {
 		cwd?: string,
 		respType?: string
 	): Promise<Record<string, unknown>> {
-		const headers: Record<string, string> = {};
+		const response = await ToolsService.send(toolName, params, signal, cwd, undefined, respType);
+		const body: Record<string, unknown> = await response.json();
 
-		if (cwd) headers[HEADERS.X_TOOL_CWD_HEADER] = cwd;
+		return body;
+	}
 
-		if (respType) headers[HEADERS.X_RESP_TYPE_HEADER] = respType;
-
-		return apiFetch<Record<string, unknown>>(API_TOOLS.EXECUTE, {
-			body: JSON.stringify({ params, tool: toolName }),
-			headers: Object.keys(headers).length > 0 ? headers : undefined,
-			method: 'POST',
-			signal
+	/** The one request the core sends for a server tool; a refusal from the server is thrown as an ApiError, as apiFetch always did. */
+	private static async send(
+		toolName: string,
+		params: Record<string, unknown>,
+		signal?: AbortSignal,
+		cwd?: string,
+		conversationId?: string,
+		respType?: string
+	): Promise<Response> {
+		const response = await postServerTool(llamaPorts(), {
+			conversationId,
+			cwd,
+			params,
+			respType,
+			signal,
+			tool: toolName
 		});
+
+		if (!response.ok) throw new ApiError(await parseErrorMessage(response), response.status);
+
+		return response;
 	}
 
 	/**
@@ -110,15 +116,4 @@ export class ToolsService {
 			return [];
 		}
 	}
-}
-
-/** The headers that tell the server where a tool call runs and which conversation it is for */
-function toolHeaders(cwd?: string, conversationId?: string): Record<string, string> {
-	const headers: Record<string, string> = {};
-
-	if (cwd) headers[HEADERS.X_TOOL_CWD_HEADER] = cwd;
-
-	if (conversationId) headers[HEADERS.X_CONVERSATION_ID_HEADER] = conversationId;
-
-	return headers;
 }

@@ -5,7 +5,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ignoredSettings } from "../../src/run-options.js";
 import { real, realWalk, refuseInside, treeLeadsInto } from "../../src/guard.js";
-import { blockedLivePaths } from "../../src/tools/private-paths.js";
+import { blockedLivePaths as blockedLive, type LiveScope } from "@margin/agent-core";
+import { fsPaths } from "../../src/guard.js";
+
+const blockedLivePaths = (tool: string, args: { path?: string }, scope: LiveScope) => blockedLive(tool, args, scope, fsPaths);
 
 const base = real(mkdtempSync(join(tmpdir(), "real-paths-")));
 const live = join(base, "home", ".margin");

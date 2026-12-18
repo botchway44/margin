@@ -10,7 +10,7 @@ import {
 } from "@margin/agent-core";
 import { asNumber, asString, isRecord, type JsonObject, type JsonValue } from "../json.js";
 import { StoreClient, StoreError } from "../store-client.js";
-import type { ToolOutput } from "./files.js";
+import type { ToolOutput } from "@margin/agent-core";
 
 /** The most hits one word search returns (the store's page limit). */
 const FIND_LIMIT = 200;
