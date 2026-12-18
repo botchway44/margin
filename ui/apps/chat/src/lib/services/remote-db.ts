@@ -73,6 +73,24 @@ async function pageOf<T>(table: string, options: PageOptions, access: StoreAcces
 	return (await response.json()) as Page<T>;
 }
 
+/** The tail of each row's update chain, by table and id. An entry is removed once its chain is idle. */
+const rowChains = new Map<string, Promise<void>>();
+
+function enqueueRowUpdate<R>(key: string, run: () => Promise<R>): Promise<R> {
+	const previous = rowChains.get(key) ?? Promise.resolve();
+	const result = previous.then(run);
+	// the chain only waits for settling, so a rejection never blocks the next update (the caller gets it from `result`)
+	const tail: Promise<void> = result.then(
+		() => undefined,
+		() => undefined
+	);
+	rowChains.set(key, tail);
+	void tail.then(() => {
+		if (rowChains.get(key) === tail) rowChains.delete(key);
+	});
+	return result;
+}
+
 /** A lazy result set. Mirrors the parts of Dexie's Collection the UI calls. */
 class Collection<T extends Doc> {
 	constructor(
@@ -229,9 +247,20 @@ export class Table<T extends Doc> {
 		if (docs.length) await post(this.name, 'put', { docs }, this.access);
 	}
 
-	/** Merge fields into an existing row. A value of undefined removes the field, like Dexie. Returns 1 if the row existed. */
+	/**
+	 * Merge fields into an existing row. A value of undefined removes the field, like Dexie. Returns 1 if the row existed.
+	 *
+	 * Read-modify-write is not atomic on the server, so two updates to one row that overlap would each read the same old
+	 * row, and the slower write would land last and undo the other (a reply saved as '' after its model name was recorded).
+	 * So updates to the SAME row run one after another; different rows stay parallel. A failed update rejects for its own
+	 * caller only: the next one still runs.
+	 */
 	async update(id: string, changes: Partial<T>): Promise<number> {
 		this.assertWritable();
+		return enqueueRowUpdate(`${this.name}\u0000${id}`, () => this.updateNow(id, changes));
+	}
+
+	private async updateNow(id: string, changes: Partial<T>): Promise<number> {
 		const row = await this.get(id);
 		if (!row) return 0;
 		for (const [key, value] of Object.entries(changes)) {
