@@ -1,25 +1,11 @@
 // The chat store over HTTP, the endpoints the app's own services call (ui/apps/chat/src/lib/services). Every answer is narrowed, never cast.
 import type { BlockPin, CoreConversation, CoreMessage } from "@margin/agent-core";
-import { refuseLiveUrl } from "./guard.js";
-import { asNumber, asString, asStrings, isRecord, tryParseJson, type JsonObject, type JsonValue } from "./json.js";
+import { asNumber, asString, asStrings, isRecord, type JsonObject, type JsonValue } from "./json.js";
+import { StoreError, StoreHttp } from "./store-http.js";
 import { toBlockPins, toCoreConversation, toCoreMessage } from "./store-docs.js";
 
-/** The origin a store started by `margin-cli stack` allows for the page token (the app's own page asks for it from its origin). */
-export const CLI_ORIGIN = "http://margin-cli.localhost";
-const TOKEN_HEADER = "x-margin-ui";
-const READ_HEADER = "x-margin-access";
+export { CLI_ORIGIN, StoreError } from "./store-http.js";
 
-export class StoreError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-    this.name = "StoreError";
-  }
-}
-
-/** `GET /api/memory?conv=`: the notes that go in the system message, and the folders this chat may touch. */
 export interface MemoryNotes {
   text: string;
   folderText: string;
@@ -77,89 +63,7 @@ export interface ConsolidationJob {
   enabled: boolean;
 }
 
-interface Call {
-  method?: "GET" | "POST";
-  body?: JsonValue;
-  /** the read channel: the store refuses every write on the request (store/src/chatstore/read_channel.py) */
-  read?: boolean;
-  headers?: Record<string, string>;
-  signal?: AbortSignal;
-}
-
-export class StoreClient {
-  private token: Promise<string> | null = null;
-  readonly url: string;
-
-  constructor(url: string, options: { allowLive?: boolean } = {}) {
-    this.url = url.replace(/\/+$/, "");
-
-    if (!options.allowLive) refuseLiveUrl(this.url, "the store");
-  }
-
-  /** One request. Returns the parsed body; a non-2xx answer throws a StoreError with the store's own words. */
-  async call(path: string, options: Call = {}): Promise<JsonValue> {
-    const headers: Record<string, string> = { ...options.headers };
-
-    if (options.body !== undefined) headers["content-type"] = "application/json";
-
-    if (options.read) headers[READ_HEADER] = "read";
-
-    let response: Response;
-
-    try {
-      response = await fetch(`${this.url}${path}`, {
-        body: options.body === undefined ? undefined : JSON.stringify(options.body),
-        headers,
-        method: options.method ?? (options.body === undefined ? "GET" : "POST"),
-        signal: options.signal,
-      });
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") throw error;
-
-      throw new StoreError(0, `the chat store at ${this.url} did not answer: ${(error instanceof Error ? error.message : String(error))}`);
-    }
-
-    const text = await response.text();
-    const body = text ? tryParseJson(text) : null;
-
-    if (!response.ok) {
-      const words = bodyField(body, "error");
-
-      throw new StoreError(response.status, words ?? `the chat store said ${response.status}`);
-    }
-
-    return body ?? text;
-  }
-
-  health(): Promise<JsonValue> {
-    return this.call("/health");
-  }
-
-  /** The store's build id, for run_start. */
-  async build(): Promise<string | undefined> {
-    const body = await this.health();
-
-    return isRecord(body) ? (asString(body.build) ?? asString(body.buildId)) : undefined;
-  }
-
-  // ---- tables: POST /api/<table>/{get,put,query}
-
-  async getRows(table: string, ids: string[]): Promise<(JsonObject | null)[]> {
-    const rows = await this.call(`/api/${table}/get`, { body: { ids } });
-
-    return Array.isArray(rows) ? rows.map((row) => (isRecord(row) ? row : null)) : [];
-  }
-
-  async putRows(table: string, docs: JsonObject[]): Promise<void> {
-    if (docs.length) await this.call(`/api/${table}/put`, { body: { docs } });
-  }
-
-  async queryRows(table: string, field: string, op: "eq" | "in" | "gte" | "lt" | "between", value: JsonValue, read = false): Promise<JsonObject[]> {
-    const rows = await this.call(`/api/${table}/query`, { body: { field, op, value }, read });
-
-    return Array.isArray(rows) ? rows.filter(isRecord) : [];
-  }
-
+export class StoreClient extends StoreHttp {
   async conversation(id: string, read = false): Promise<CoreConversation | null> {
     const rows = await this.call("/api/conversations/get", { body: { ids: [id] }, read });
 
@@ -189,33 +93,9 @@ export class StoreClient {
     return rows.flatMap((row) => toCoreMessage(row) ?? []);
   }
 
-  // ---- the page token: the app's own page fetches it from its origin; the store gives it to an origin it was told to allow
-
-  private pageToken(): Promise<string> {
-    this.token ??= fetch(`${this.url}/api/ui-token`, { headers: { Origin: CLI_ORIGIN, "Sec-Fetch-Site": "same-origin" } })
-      .then(async (response) => {
-        const body = tryParseJson(await response.text());
-        const token = bodyField(body, "token");
-
-        if (!response.ok || !token) throw new StoreError(response.status, `the store would not give margin-cli its page token (start it with \`margin-cli stack\`, which allows ${CLI_ORIGIN})`);
-
-        return token;
-      })
-      .catch((error) => {
-        this.token = null;
-        throw error;
-      });
-
-    return this.token;
-  }
-
-  private async withToken(): Promise<Record<string, string>> {
-    return { [TOKEN_HEADER]: await this.pageToken() };
-  }
-
   /** `POST /api/workspaces/create {name}`: a project. A chat only finds the chats of its own workspace (search_chats), and the store gives each loose chat a workspace of its own. */
   async createProject(name: string): Promise<string> {
-    const body = await this.call("/api/workspaces/create", { body: { name }, headers: await this.withToken() });
+    const body = await this.call("/api/workspaces/create", { body: { name }, headers: await this.uiHeaders() });
     const id = isRecord(body) ? asString(body.id) : undefined;
 
     if (!id) throw new StoreError(200, "the store did not say which project it made");
@@ -304,6 +184,34 @@ export class StoreClient {
     }
   }
 
+  // ---- the app's settings file (prefs.json)
+
+  /** `GET /api/prefs`: every saved setting, key to text. */
+  async prefs(): Promise<Record<string, string>> {
+    const body = await this.call("/api/prefs");
+    const items = isRecord(body) ? body.items : undefined;
+
+    return isRecord(items) ? Object.fromEntries(Object.entries(items).flatMap(([key, value]) => (typeof value === "string" ? [[key, value]] : []))) : {};
+  }
+
+  /** `POST /api/prefs {key, value}`; null removes the key. */
+  async setPref(key: string, value: string | null): Promise<void> {
+    await this.call("/api/prefs", { body: { key, value }, headers: await this.uiHeaders() });
+  }
+
+  /** `GET /api/defaults`: the built-in default principles (services/learning-memory.ts loadDefaults: trimmed, '' when the store has none). */
+  async defaultPrinciples(): Promise<string> {
+    try {
+      const body = await this.call("/api/defaults");
+
+      return isRecord(body) && typeof body.principles === "string" ? body.principles.trim() : "";
+    } catch (error) {
+      if (error instanceof StoreError) return "";
+
+      throw error;
+    }
+  }
+
   // ---- pins
 
   async pins(conv: string): Promise<BlockPin[]> {
@@ -312,7 +220,7 @@ export class StoreClient {
 
   /** `POST /api/pins/observe` (services/pins.service.ts observeReply): the store's code rules read the latest turn. */
   async observePins(conv: string, messages: ObserveMessage[]): Promise<ObserveOutcome> {
-    const body = await this.call("/api/pins/observe", { body: { conv, messages: messages.map(observeJson) }, headers: await this.withToken() });
+    const body = await this.call("/api/pins/observe", { body: { conv, messages: messages.map(observeJson) }, headers: await this.uiHeaders() });
     const row = isRecord(body) ? body : {};
 
     return {

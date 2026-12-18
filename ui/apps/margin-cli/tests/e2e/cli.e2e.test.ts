@@ -1,6 +1,6 @@
 // The CLI end to end (plan docs/plans/agent-core-cli.md section 4, "CLI e2e"): a throwaway chat store (the real store process, a free port, a temp data
-// folder and HOME) and SCRIPTED model servers that record requests and answer from a script. The request builder is the test double: the app's own is
-// wired in phase 2. Nothing here may touch the live ports 8123 / 8124 (the last test proves it from every fetch the run made).
+// folder and HOME) and SCRIPTED model servers that record requests and answer from a script. The request builder is the app's own (the agent core's).
+// What it sends is held to the app's goldens in parity.e2e.test.ts. Nothing here may touch the live ports 8123 / 8124 (the last test proves it from every fetch the run made).
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +9,6 @@ import { isRecord, type JsonObject, type JsonValue } from "../../src/json.js";
 import { startStack, type Stack } from "../../src/stack.js";
 import { StoreClient } from "../../src/store-client.js";
 import { refusalText } from "../../src/tools/refusal.js";
-import { builderDouble } from "../helpers/builder-double.js";
 import { run, type Ran } from "../helpers/run.js";
 import { startScriptedModel, type ScriptedModel } from "../helpers/scripted-model.js";
 
@@ -29,7 +28,8 @@ function write(name: string, lines: object[]): string {
   return path;
 }
 
-const cli = (argv: string[]): Promise<Ran> => run(argv, { builder: builderDouble() });
+// the REAL request builder: the one the app uses, from the agent core
+const cli = (argv: string[]): Promise<Ran> => run(argv);
 
 function messagesOf(body: JsonObject): JsonObject[] {
   return Array.isArray(body.messages) ? body.messages.filter(isRecord) : [];
@@ -100,7 +100,7 @@ describe("ask", () => {
     chat.script([{ toolCalls: [{ arguments: { query: "paris" }, name: "notebook_search" }] }, { text: "You wanted to see the Eiffel tower." }]);
 
     const dump = join(work, "dump-1");
-    const ran = await cli(["ask", "--store", stack.url, "--model", chat.url, "--conv", "hay-1", "--question", "What did I want to see?", "--date", "2026-12-17", "--dump-requests", dump]);
+    const ran = await cli(["ask", "--store", stack.url, "--model", chat.url, "--conv", "hay-1", "--question", "What did I want to see?", "--dump-requests", dump]);
 
     expect(ran.stderr).toBe("");
     expect(ran.code).toBe(0);
@@ -114,17 +114,18 @@ describe("ask", () => {
     expect(event(ran, "tool_result")[0]).toMatchObject({ isError: false, name: "notebook_search", refused: false });
 
     const second = messagesOf(chat.chats[1] ?? {});
-    const tool = second.find((m) => m.role === "tool");
+    const tool = second.findLast((m) => m.role === "tool");
 
     expect(String(tool?.content)).toContain("Eiffel tower");
-    expect(String(second[0]?.content)).toContain("Today is 2026-12-17");
+    // the real builder: the default principles and the interactive-drawings text open the system message
+    expect(String(second[0]?.content)).toContain("Interactive drawings.");
 
     // only the v1 tools are offered, in the app's order (the server's file tools, then the app's own)
-    expect(toolNames(chat.chats[0] ?? {})).toEqual(["file_glob_search", "grep_search", "read_file", "notebook_index", "notebook_read", "notebook_resume", "notebook_search", "search_chats"]);
+    expect(toolNames(chat.chats[0] ?? {})).toEqual(["file_glob_search", "grep_search", "read_file", "get_datetime", "notebook_index", "notebook_read", "notebook_resume", "notebook_search", "search_chats"]);
 
     // two request events, with a hash and a size, and the bodies on disk
     expect(event(ran, "request")).toHaveLength(2);
-    expect(event(ran, "request")[0]).toMatchObject({ file: join(dump, "request-001.json"), sha256: expect.stringMatching(/^[0-9a-f]{64}$/), tools: 8 });
+    expect(event(ran, "request")[0]).toMatchObject({ file: join(dump, "request-001.json"), sha256: expect.stringMatching(/^[0-9a-f]{64}$/), tools: 9 });
     expect(event(ran, "request")[0]?.sha256).not.toBe(event(ran, "request")[1]?.sha256);
 
     // the run was saved the way the app saves one: user, assistant step with its call, the tool result, the final answer
@@ -136,11 +137,26 @@ describe("ask", () => {
     expect(saved[3]?.content).toBe("You wanted to see the Eiffel tower.");
   });
 
+  it("get_datetime answers with --date (the LongMemEval spelling included) and the clock without it", async () => {
+    chat.script([{ toolCalls: [{ arguments: {}, name: "get_datetime" }] }, { text: "May 30th" }]);
+
+    const ran = await cli(["ask", "--store", stack.url, "--model", chat.url, "--conv", "hay-2", "--question", "What day is it?", "--date", "2023/05/30 (Tue) 23:40"]);
+    const tool = messagesOf(chat.chats[1] ?? {}).findLast((m) => m.role === "tool");
+
+    expect(ran.code).toBe(0);
+    expect(JSON.parse(String(tool?.content)).result).toMatch(/^2023-05-30T23:40:00[+-]\d\d:\d\d$/);
+
+    chat.script([{ toolCalls: [{ arguments: {}, name: "get_datetime" }] }, { text: "today" }]);
+    await cli(["ask", "--store", stack.url, "--model", chat.url, "--conv", "hay-2", "--question", "And now?"]);
+
+    expect(String(JSON.parse(String(messagesOf(chat.chats[1] ?? {}).findLast((m) => m.role === "tool")?.content)).result).slice(0, 4)).toBe(String(new Date().getFullYear()));
+  });
+
   it("search_chats finds another chat of the same project", async () => {
     chat.script([{ toolCalls: [{ arguments: { by_matches: ["jollof"] }, name: "search_chats" }] }, { text: "jollof rice" }]);
 
     const ran = await cli(["ask", "--store", stack.url, "--model", chat.url, "--conv", "hay-1", "--question", "What is my favourite dish?"]);
-    const tool = messagesOf(chat.chats[1] ?? {}).find((m) => m.role === "tool");
+    const tool = messagesOf(chat.chats[1] ?? {}).findLast((m) => m.role === "tool");
 
     expect(ran.code).toBe(0);
     expect(String(tool?.content)).toContain("favourite dish is jollof rice");
@@ -151,7 +167,7 @@ describe("ask", () => {
 
     const ran = await cli(["ask", "--store", stack.url, "--model", chat.url, "--conv", "hay-2", "--question", "Look it up online."]);
     const result = event(ran, "tool_result")[0];
-    const tool = messagesOf(chat.chats[1] ?? {}).find((m) => m.role === "tool");
+    const tool = messagesOf(chat.chats[1] ?? {}).findLast((m) => m.role === "tool");
 
     expect(ran.code).toBe(0);
     expect(result).toMatchObject({ isError: true, name: "web_search", refused: true });
@@ -169,7 +185,7 @@ describe("ask", () => {
 
     const ran = await cli(["ask", "--store", stack.url, "--model", chat.url, "--conv", "hay-2", "--question", "Read my notes.", "--folder", own]);
     const [blocked, allowed] = event(ran, "tool_result");
-    const messages = messagesOf(chat.chats[1] ?? {}).filter((m) => m.role === "tool");
+    const messages = messagesOf(chat.chats[1] ?? {}).filter((m) => m.role === "tool").slice(-2); // the chat's earlier tool results come first
 
     expect(ran.code).toBe(0);
     expect(blocked).toMatchObject({ isError: true, name: "read_file" });

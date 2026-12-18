@@ -8,16 +8,16 @@ import { ConsolidationRefused, runConsolidate } from "./consolidate.js";
 import { jsonLines, type EventSink, type RunStartEvent } from "./events.js";
 import { LiveRefusal, refuseLiveUrl } from "./guard.js";
 import { readTurns, runIngest } from "./ingest.js";
-import { isRecord, parseJson, type JsonObject } from "./json.js";
+import { createRealBuilder } from "./real-builder.js";
 import type { RequestBuilder } from "./request-builder.js";
+import { clockFor, loadSettings } from "./run-options.js";
 import { readSeedFile, seedChats } from "./seed.js";
 import { startStack } from "./stack.js";
 import { StoreClient, StoreError } from "./store-client.js";
 import { flagRefusal } from "./tools/refusal.js";
 import { versions } from "./versions.js";
-import { readFileSync } from "node:fs";
 
-export const EXIT = { ok: 0, failed: 1, usage: 2, notWired: 3, refused: 4 } as const;
+export const EXIT = { ok: 0, failed: 1, usage: 2, refused: 4 } as const;
 
 const SPECS: Record<string, FlagSpec> = {
   ask: { "conv": "string", "date": "string", "dump-requests": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "question": "string", "settings": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number" },
@@ -30,22 +30,12 @@ const SPECS: Record<string, FlagSpec> = {
 export interface CliDeps {
   out(text: string): void;
   err(text: string): void;
-  /** The app's request builder. The shipped bin has none until the core's `buildRequest` is wired in (plan S3 / phase 2): `ask` and `ingest` then say so. */
+  /** Tests pass a builder here; the bin leaves it out and gets the app's own (real-builder.ts). */
   builder?: RequestBuilder;
   /** `stack` waits here until it is told to stop (SIGTERM, SIGINT). */
   untilStopped(): Promise<void>;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
-}
-
-function readSettings(path: string | undefined): JsonObject {
-  if (!path) return {};
-
-  const body = parseJson(readFileSync(path, "utf8"));
-
-  if (!isRecord(body)) throw new UsageError(`--settings ${path} must hold a JSON object`);
-
-  return body;
 }
 
 function runStart(command: string, flags: Flags, extra: Partial<RunStartEvent> = {}): RunStartEvent {
@@ -63,12 +53,8 @@ function compactionFrom(flags: Flags, window: number): CompactionSettings {
   return { ...settings, preserveSteps: flags.number("preserve-steps") ?? settings.preserveSteps, preserveTokens: flags.number("preserve-tokens") ?? settings.preserveTokens };
 }
 
-function needBuilder(deps: CliDeps, command: string): RequestBuilder | null {
-  if (deps.builder) return deps.builder;
-
-  deps.err(`margin-cli ${command}: the request builder is not wired into this build yet (it arrives with the agent core's buildRequest, plan slice S3/S5). stack, seed and consolidate work without it.\n`);
-
-  return null;
+async function builderFor(store: StoreClient, deps: CliDeps): Promise<RequestBuilder> {
+  return deps.builder ?? createRealBuilder({ principles: await store.defaultPrinciples() });
 }
 
 async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number> {
@@ -85,9 +71,9 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
 
   refuseLiveUrl(modelUrl, "the model");
 
-  const builder = needBuilder(deps, "ask");
-
-  if (!builder) return EXIT.notWired;
+  const builder = await builderFor(store, deps);
+  const clock = clockFor(flags.string("date"));
+  const settings = await loadSettings(store, flags.string("settings"));
 
   const window = flags.number("window");
 
@@ -95,6 +81,7 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
 
   const result = await runAsk({
     builder,
+    clock,
     compaction: window === undefined ? null : compactionFrom(flags, window),
     conversationId: flags.require("conv"),
     dumpDir: flags.string("dump-requests"),
@@ -105,11 +92,10 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
     modelName: flags.string("model-name"),
     modelUrl,
     question: flags.require("question"),
-    settings: readSettings(flags.string("settings")),
+    settings,
     signal: deps.signal,
     sink,
     store,
-    today: flags.string("date") ?? null,
   });
 
   sink.emit({ event: "run_end", exit: result.exit, toolCalls: result.toolCalls, turns: result.turns });
@@ -119,10 +105,7 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
 
 async function ingest(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number> {
   const store = new StoreClient(flags.require("store"));
-  const builder = needBuilder(deps, "ingest");
-
-  if (!builder) return EXIT.notWired;
-
+  const builder = await builderFor(store, deps);
   const compaction = compactionFrom(flags, flags.number("window") ?? 0);
   const conv = flags.require("conv");
 
@@ -132,7 +115,7 @@ async function ingest(flags: Flags, deps: CliDeps, sink: EventSink): Promise<num
     builder,
     chatName: flags.string("name") ?? conv,
     compaction,
-    context: { conversationId: conv, settings: readSettings(flags.string("settings")), today: null, windowTokens: compaction.window },
+    context: { conversationId: conv, settings: await loadSettings(store, flags.string("settings")), windowTokens: compaction.window },
     conversationId: conv,
     sink,
     store,
@@ -175,7 +158,7 @@ async function command(parsed: { command: string; flags: Flags }, deps: CliDeps,
   return parsed.command === "ask" ? ask(flags, deps, sink) : ingest(flags, deps, sink);
 }
 
-/** Runs one command line. Returns the exit code: 0 done, 1 failed, 2 usage, 3 request builder not wired, 4 refused. */
+/** Runs one command line. Returns the exit code: 0 done, 1 failed, 2 usage, 4 refused. */
 export async function runCli(argv: readonly string[], deps: CliDeps): Promise<number> {
   const sink = jsonLines(deps.out);
 

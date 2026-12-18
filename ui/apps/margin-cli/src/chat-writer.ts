@@ -17,6 +17,9 @@ export interface NewMessage {
   toolCalls?: string;
   /** the call a tool message answers */
   toolCallId?: string;
+  /** the pin note a user message carries (pins.ts takeDelta) */
+  pinDelta?: string;
+  pinSeen?: string;
 }
 
 export class ChatWriter {
@@ -63,6 +66,8 @@ export class ChatWriter {
       parent: conversation.currNode,
       role: message.role,
       timestamp: message.timestamp,
+      pinDelta: message.pinDelta,
+      pinSeen: message.pinSeen,
       toolCallId: message.toolCallId,
       toolCalls: message.toolCalls,
       type: message.type ?? MessageType.TEXT,

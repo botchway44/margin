@@ -1,12 +1,13 @@
 // `margin-cli ask`: one user turn through the harness loop with the v1 tools, the way the app runs a send:
 // the auto-compaction check, the user message, the loop (model call, tool calls, repeat), the saved messages, the after-reply hooks.
 import { createHarness, type HarnessEvent, type Tool, type ToolCall } from "@ggml-org/llama-harness";
-import { MessageRole, MessageType } from "@margin/agent-core";
+import { MessageRole, MessageType, sliceAtLastCompaction } from "@margin/agent-core";
 import { ChatWriter } from "./chat-writer.js";
 import { compactBranch, shouldCompact, type CompactionSettings } from "./compaction.js";
 import type { AnswerEvent, EventSink } from "./events.js";
 import { afterReply, type HookTasks } from "./hooks.js";
 import { createCliInference } from "./inference.js";
+import { HeldPins } from "./pins.js";
 import type { JsonObject } from "./json.js";
 import { createRecorder } from "./recorder.js";
 import type { ChatContext, RequestBuilder } from "./request-builder.js";
@@ -21,8 +22,8 @@ export interface AskDeps {
   builder: RequestBuilder;
   conversationId: string;
   question: string;
-  /** the current date as text (`--date`) */
-  today: string | null;
+  /** the date `get_datetime` answers with (`--date`; the clock when none) */
+  clock: () => Date;
   folder: string | null;
   home: string | null;
   /** compaction settings when `--window` is given; null: the check is skipped */
@@ -59,25 +60,31 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
   if (!chat) await writer.create(chatName, now());
 
   const window = deps.compaction?.window ?? null;
+  const held = new HeldPins(store, now);
+
+  await held.ensure(deps.conversationId);
+
   let notes = await store.memory(deps.conversationId, window);
-  const pins = await store.pins(deps.conversationId);
-  const context: ChatContext = { conversationId: deps.conversationId, notes, pins, settings: deps.settings, today: deps.today, windowTokens: window };
+  const context: ChatContext = { conversationId: deps.conversationId, notes, pinned: held.block(deps.conversationId), pinsBuiltAt: held.builtAt(deps.conversationId), settings: deps.settings, windowTokens: window };
   let branch = await writer.branch();
 
   // nearly full: compact first, so this message starts from a summary instead of failing with "exceeds the available context size"
   if (deps.compaction && shouldCompact(branch, notes.text.length + notes.folderText.length, deps.question.length, deps.compaction).fire) {
-    branch = await compactBranch({ builder: deps.builder, chatName, context, settings: deps.compaction, signal: deps.signal, sink, store, writer }, branch);
+    branch = await compactBranch({ builder: deps.builder, chatName, context, held, settings: deps.compaction, signal: deps.signal, sink, store, writer }, branch);
     notes = await store.memory(deps.conversationId, window);
-    context.notes = notes;
+    Object.assign(context, { notes, pinned: held.block(deps.conversationId), pinsBuiltAt: held.builtAt(deps.conversationId) });
   }
 
-  branch = [...branch, await writer.append({ content: deps.question, role: MessageRole.USER, timestamp: now(), type: MessageType.TEXT })];
+  // the user's message carries what changed in the pins since the model was last told (stage 5 of a send)
+  const note = await held.takeDelta(deps.conversationId, branch);
+
+  branch = [...branch, await writer.append({ content: deps.question, role: MessageRole.USER, timestamp: now(), type: MessageType.TEXT, ...note })];
 
   const definitions = await v1Definitions(deps.modelUrl, deps.fetchImpl);
-  const tools: Tool[] = createRunTools(definitions, { conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder: deps.folder, home: deps.home, modelUrl: deps.modelUrl, notes, store });
+  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder: deps.folder, home: deps.home, modelUrl: deps.modelUrl, notes, store });
   const recorder = createRecorder(sink, deps.dumpDir);
   const inference = createCliInference({ builder: deps.builder, context, fetchImpl: deps.fetchImpl, modelUrl: deps.modelUrl, model: deps.modelName, recorder });
-  const messages = deps.builder.normalize({ ...context, branch, tools: definitions });
+  const messages = deps.builder.normalize({ ...context, branch: sliceAtLastCompaction(branch) });
   const saved: Saved[] = [];
   let answer = "";
   let exit = "error";

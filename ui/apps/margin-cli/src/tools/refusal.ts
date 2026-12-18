@@ -12,7 +12,7 @@ export function refusalText(tool: string, need: Need | string): string {
 }
 
 const APPROVAL_TOOLS: readonly string[] = [BuiltInTool.SERVER_WRITE_FILE, BuiltInTool.SERVER_EDIT_FILE, BuiltInTool.SERVER_EXEC_SHELL_COMMAND, BuiltInTool.SERVER_BACKGROUND_TASK];
-const BROWSER_TOOLS: readonly string[] = [BuiltInTool.BROWSER_RUN_JAVASCRIPT, BuiltInTool.BROWSER_READ_MEDIA, BuiltInTool.BROWSER_GET_DATETIME, BuiltInTool.SERVER_GET_INFO];
+const BROWSER_TOOLS: readonly string[] = [BuiltInTool.BROWSER_RUN_JAVASCRIPT, BuiltInTool.BROWSER_READ_MEDIA, BuiltInTool.SERVER_GET_INFO];
 
 /** What a tool that is not in v1 would need from the person. */
 export function needFor(tool: string): Need {

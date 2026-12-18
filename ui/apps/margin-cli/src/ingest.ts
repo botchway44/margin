@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { ChatWriter } from "./chat-writer.js";
 import { compactBranch, shouldCompact, type CompactionSettings } from "./compaction.js";
 import type { EventSink } from "./events.js";
+import { HeldPins } from "./pins.js";
 import { afterReply, type HookTasks } from "./hooks.js";
 import { asNumber, asString, isRecord, tryParseJson, type JsonObject } from "./json.js";
 import type { ChatContext, RequestBuilder } from "./request-builder.js";
@@ -71,7 +72,7 @@ export interface IngestDeps {
   chatName: string;
   turns: IngestTurn[];
   compaction: CompactionSettings;
-  context: Omit<ChatContext, "notes" | "pins">;
+  context: Omit<ChatContext, "notes" | "pinned" | "pinsBuiltAt">;
   sink: EventSink;
 }
 
@@ -88,16 +89,20 @@ export async function runIngest(deps: IngestDeps): Promise<IngestResult> {
 
   if (!(await writer.conversation())) await writer.create(deps.chatName, deps.turns[0]?.user.timestamp ?? Date.now());
 
+  const held = new HeldPins(store);
+
+  await held.ensure(conversationId);
+
   for (const turn of deps.turns) {
     let branch = await writer.branch();
     let notes = await store.memory(conversationId, deps.compaction.window);
-    const pins = await store.pins(conversationId);
+    const contextNow = (): ChatContext => ({ ...deps.context, notes, pinned: held.block(conversationId), pinsBuiltAt: held.builtAt(conversationId) });
     const verdict = shouldCompact(branch, notes.text.length + notes.folderText.length, turn.user.content.length, deps.compaction);
 
     if (verdict.fire) {
       const before = branch.length;
 
-      branch = await compactBranch({ ...deps, context: { ...deps.context, notes, pins }, settings: deps.compaction, writer }, branch);
+      branch = await compactBranch({ ...deps, context: contextNow(), held, settings: deps.compaction, writer }, branch);
 
       if (branch.length !== before) compactions++;
 
@@ -105,7 +110,10 @@ export async function runIngest(deps: IngestDeps): Promise<IngestResult> {
       notes = await store.memory(conversationId, deps.compaction.window);
     }
 
-    await writer.append({ content: turn.user.content, role: MessageRole.USER, timestamp: turn.user.timestamp, type: MessageType.TEXT });
+    // the user's message carries what changed in the pins since the model was last told
+    const note = await held.takeDelta(conversationId, branch);
+
+    await writer.append({ content: turn.user.content, role: MessageRole.USER, timestamp: turn.user.timestamp, type: MessageType.TEXT, ...note });
     await writer.append({ content: turn.assistant.content, role: MessageRole.ASSISTANT, timestamp: turn.assistant.timestamp, type: MessageType.TEXT });
     await afterReply(store, conversationId, await writer.branch(), sink, tasks);
   }

@@ -1,10 +1,11 @@
 // The ONE place margin-cli asks "what does the app send to the model?". The loop is written against this interface and holds no request logic of its
-// own: the real implementation is the app's request builder, extracted into @margin/agent-core (plan slice S3, builder B3) and wired in phase 2.
-// Phase 1 only has the interface; tests use a minimal double (tests/helpers/builder-double.ts).
+// own. The real implementation (real-builder.ts) calls the app's request builder in @margin/agent-core (ui/lib/agent-core/src/request/); tests can
+// pass a double through `CliDeps.builder`.
 //
 // It mirrors the app's two stages: the app first turns the stored branch into request messages (ChatService.normalizeMessagesForApi: notes, the held
-// pins block, the cut at the last compaction, repairs), then, for every model call of a run, shapes the body (fit to the window, tool list, sampling).
-import type { BlockPin, CoreMessage } from "@margin/agent-core";
+// pins block, pin notes, repairs), then, for every model call of a run, shapes the body (fit to the window, tool list, sampling).
+import type { ChatCompletionBody } from "@margin/agent-core";
+import type { CoreMessage } from "@margin/agent-core";
 import type { Message, ToolDefinition } from "@ggml-org/llama-harness";
 import type { JsonObject, JsonValue } from "./json.js";
 import type { MemoryNotes } from "./store-client.js";
@@ -14,21 +15,18 @@ export interface ChatContext {
   conversationId: string;
   /** `GET /api/memory?conv=`: me/, the project's notes, the chat's folder */
   notes: MemoryNotes;
-  /** `GET /api/pins?conv=` */
-  pins: BlockPin[];
+  /** the chat's held pins block ('' when there are no pins) and when it was built (pins.ts) */
+  pinned: string;
+  pinsBuiltAt?: number;
   /** the model's window in tokens (null: unknown, nothing is trimmed) */
   windowTokens: number | null;
-  /** the saved settings as the app's prefs file keeps them (sampling, reasoning, system message ...) */
+  /** the saved settings as the app's prefs keep them (sampling, reasoning, learningMemory ...) */
   settings: JsonObject;
-  /** the current date as text (`--date`), or null */
-  today: string | null;
 }
 
 export interface NormalizeInput extends ChatContext {
-  /** the chat's current branch as stored, the new user message last */
+  /** the part of the chat's branch the model reads: from the last compaction on, the new user message last */
   branch: CoreMessage[];
-  /** the tools the model is offered: the request's own tool-call history is repaired against them */
-  tools: ToolDefinition[];
 }
 
 export interface FinalizeInput extends ChatContext {
@@ -38,12 +36,8 @@ export interface FinalizeInput extends ChatContext {
   model?: string;
 }
 
-/** The body of `POST /v1/chat/completions`. `messages` and `tools` are typed; every other field is plain JSON. */
-export interface ChatRequestBody {
-  messages: Message[];
-  tools?: ToolDefinition[];
-  [field: string]: Message[] | ToolDefinition[] | JsonValue | undefined;
-}
+/** The body of `POST /v1/chat/completions`. */
+export type ChatRequestBody = ChatCompletionBody;
 
 export interface RequestBuilder {
   /** Stored branch to request messages (system prompt and notes included). */

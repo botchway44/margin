@@ -1,6 +1,6 @@
 // The v1 tool set and the gate every call passes through, in the order of the app's executeTool (stores/agentic/index.svelte.ts):
 // private-path block, loop guard, folder guard, memory budget, then the call itself, then the loop guard and budget are told what came back.
-import { buildNotebookToolDefinitions, buildSearchChatsToolDefinition, BuiltInTool, LoopGuard, MemoryBudget, NOTEBOOK_TOOLS, REPEAT_BLOCKED_MESSAGE, type NotebookToolName } from "@margin/agent-core";
+import { buildGetDatetimeToolDefinition, buildNotebookToolDefinitions, buildSearchChatsToolDefinition, BuiltInTool, datetimeToolContent, LoopGuard, MemoryBudget, NOTEBOOK_TOOLS, REPEAT_BLOCKED_MESSAGE, type NotebookToolName } from "@margin/agent-core";
 import type { Tool, ToolCall, ToolDefinition, ToolResult } from "@ggml-org/llama-harness";
 import { asStrings, isRecord, tryParseJson, type JsonObject } from "../json.js";
 import type { MemoryNotes, StoreClient } from "../store-client.js";
@@ -18,6 +18,8 @@ export interface ToolEnv {
   folder: string | null;
   notes: MemoryNotes;
   home: string | null;
+  /** the date `get_datetime` answers with: `--date`, else the clock (the app answers with its own clock) */
+  clock: () => Date;
   fetchImpl?: typeof fetch;
 }
 
@@ -36,20 +38,18 @@ export async function v1Definitions(modelUrl: string, fetchImpl?: typeof fetch):
 
   if (missing.length) throw new Error(`llama-server does not serve ${missing.join(", ")}: start it with --tools read_file,file_glob_search,grep_search`);
 
-  const serverDefs = server.map((t) => toDefinition(t.definition));
-  const own = [...buildNotebookToolDefinitions(), buildSearchChatsToolDefinition()];
+  const serverDefs = server.flatMap((t) => (isToolDefinition(t.definition) ? [t.definition] : []));
+  // get_datetime (the date: --date, or the clock) is the one piece that stands in for a date line in the prompt: the app has none (docs/plans/agent-core-cli.md)
+  const own = [...buildNotebookToolDefinitions(), buildSearchChatsToolDefinition(), buildGetDatetimeToolDefinition()];
 
   return [...sortedByName(serverDefs), ...sortedByName(own)];
 }
 
-function toDefinition(definition: JsonObject): ToolDefinition {
-  const fn = isRecord(definition.function) ? definition.function : {};
-  const parameters = isRecord(fn.parameters) ? fn.parameters : undefined;
+/** The server's own definition, passed on as it came (its key order and every field are part of the request): only a shape check. */
+function isToolDefinition(definition: JsonObject): definition is JsonObject & ToolDefinition {
+  const fn = definition.function;
 
-  return {
-    function: { description: typeof fn.description === "string" ? fn.description : undefined, name: typeof fn.name === "string" ? fn.name : "", parameters },
-    type: "function",
-  };
+  return definition.type === "function" && isRecord(fn) && typeof fn.name === "string";
 }
 
 function parseArguments(json: string): JsonObject | null {
@@ -73,6 +73,8 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
     if (isNotebookTool(name)) return runNotebookTool(env.store, name, args, env.conversationId, signal);
 
     if (name === BuiltInTool.BROWSER_SEARCH_CHATS) return runSearchChats(env.store, args, env.conversationId, signal);
+
+    if (name === BuiltInTool.BROWSER_GET_DATETIME) return { content: datetimeToolContent(env.clock(), Intl.DateTimeFormat().resolvedOptions().timeZone), isError: false };
 
     return runServerTool(env.modelUrl, name, args, { conversationId: env.conversationId, cwd: env.folder, fetchImpl: env.fetchImpl, signal });
   };

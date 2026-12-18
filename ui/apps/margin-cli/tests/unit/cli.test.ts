@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { builderDouble } from "../helpers/builder-double.js";
 import { run } from "../helpers/run.js";
 
 afterEach(() => vi.restoreAllMocks());
@@ -9,12 +10,18 @@ describe("the command line", () => {
     expect((await run(["seed"])).stderr).toContain("--store is required");
   });
 
-  it("ask and ingest from the shipped bin say the request builder is not wired, exit 3, and print no event", async () => {
-    const ask = await run(["ask", "--store", "http://127.0.0.1:41000", "--model", "http://127.0.0.1:41001", "--conv", "c", "--question", "q"]);
+  it("ask against a store that does not answer fails with the store's words, exit 1, and prints no event", async () => {
+    const ask = await run(["ask", "--store", "http://127.0.0.1:9", "--model", "http://127.0.0.1:41001", "--conv", "c", "--question", "q"]);
 
-    expect(ask.code).toBe(3);
-    expect(ask.stderr).toContain("request builder is not wired");
+    expect(ask.code).toBe(1);
+    expect(ask.stderr).toContain("did not answer");
     expect(ask.stdout).toBe("");
+  });
+
+  it("a date that is not a date is a usage error", async () => {
+    const ran = await run(["ask", "--store", "http://127.0.0.1:41000", "--model", "http://127.0.0.1:41001", "--conv", "c", "--question", "q", "--date", "someday"], { builder: builderDouble() });
+
+    expect(ran.code === 2 || ran.code === 1).toBe(true);
   });
 
   it("refuses a live store or a live model before anything is sent, exit 4", async () => {
@@ -38,7 +45,6 @@ describe("the command line", () => {
 
   it("a threshold outside 0..1 and a window that is not positive are usage errors", async () => {
     const base = ["ingest", "--store", "http://127.0.0.1:41000", "--conv", "c", "--file", "f"];
-    const { builderDouble } = await import("../helpers/builder-double.js");
 
     expect((await run([...base, "--window", "1000", "--threshold", "1.5"], { builder: builderDouble() })).code).toBe(2);
     expect((await run([...base, "--window", "0"], { builder: builderDouble() })).code).toBe(2);

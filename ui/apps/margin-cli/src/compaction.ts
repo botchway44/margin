@@ -20,6 +20,7 @@ import { toApiMessages } from "./convert.js";
 import type { CompactionEvent, EventSink } from "./events.js";
 import { parseJson } from "./json.js";
 import type { ChatContext, RequestBuilder } from "./request-builder.js";
+import type { HeldPins } from "./pins.js";
 import type { EpisodeMessage, StoreClient } from "./store-client.js";
 
 export interface CompactionSettings {
@@ -86,7 +87,9 @@ export interface CompactionDeps {
   store: StoreClient;
   writer: ChatWriter;
   builder: RequestBuilder;
+  /** the chat context at the moment of the compaction (its held pins block is the one the summary request carries) */
   context: ChatContext;
+  held: HeldPins;
   settings: CompactionSettings;
   chatName: string;
   sink: EventSink;
@@ -110,7 +113,7 @@ export async function compactBranch(deps: CompactionDeps, branch: CoreMessage[])
   const toSummarize = append ? source.slice(0, cut).filter((m) => m.type !== MessageType.COMPACTION) : source.slice(0, cut);
 
   // the request the chat sends, cut before the kept steps: the app's own request messages, shrunk to what the summary writer can take
-  const request = toApiMessages(builder.normalize({ ...context, branch: toSummarize, tools: [] }));
+  const request = toApiMessages(builder.normalize({ ...context, branch: toSummarize }));
   const writerLimit = await store.summaryInputLimit();
   const summaryLimit = Math.min(Math.floor(settings.window * 0.75), writerLimit);
   const messages = Number.isFinite(summaryLimit) ? fitForSummary(request, summaryLimit) : request;
@@ -127,6 +130,9 @@ export async function compactBranch(deps: CompactionDeps, branch: CoreMessage[])
   const saved = await store.saveEpisode(writer.convId, deps.chatName, episode, toSummarize.filter(isEpisodeMessage).map(toEpisode), result.summary);
 
   if (saved.ledger || saved.manifest) await writer.update(node.id, { ...(saved.ledger ? { ledger: saved.ledger } : {}), ...(saved.manifest ? { manifest: saved.manifest } : {}) });
+
+  // the pins block is built again from the store, the compaction folds the pin notes into it (rebuildHeldPins)
+  await deps.held.rebuild(writer.convId);
 
   const after = await writer.branch();
   const event: CompactionEvent = {

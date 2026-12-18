@@ -48,6 +48,8 @@ export function toCoreMessage(doc: JsonValue): CoreMessage | null {
   const kept = asNumber(doc.kept);
   const ledger = asString(doc.ledger);
   const manifest = asString(doc.manifest);
+  const pinDelta = asString(doc.pinDelta);
+  const pinSeen = asString(doc.pinSeen);
 
   if (thinking !== undefined) message.thinking = thinking;
 
@@ -64,6 +66,10 @@ export function toCoreMessage(doc: JsonValue): CoreMessage | null {
   if (ledger !== undefined) message.ledger = ledger;
 
   if (manifest !== undefined) message.manifest = manifest;
+
+  if (pinDelta) message.pinDelta = pinDelta;
+
+  if (pinSeen) message.pinSeen = pinSeen;
 
   return message;
 }
@@ -109,6 +115,8 @@ export interface MessageDocInput {
   kept?: number;
   toolCalls?: string;
   toolCallId?: string;
+  pinDelta?: string;
+  pinSeen?: string;
 }
 
 /** A message row the way the chat store keeps it (what DatabaseService.createMessageBranch writes). */
@@ -124,6 +132,8 @@ export function messageDoc(input: MessageDocInput): JsonObject {
     timestamp: input.timestamp,
     toolCalls: input.toolCalls ?? "",
     ...(input.toolCallId ? { toolCallId: input.toolCallId } : {}),
+    ...(input.pinDelta ? { pinDelta: input.pinDelta } : {}),
+    ...(input.pinSeen ? { pinSeen: input.pinSeen } : {}),
     type: input.type,
     ...(input.kept === undefined ? {} : { kept: input.kept }),
   };
