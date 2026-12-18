@@ -67,7 +67,7 @@ async function ask(conv: string, question: string, steps: Step[]): Promise<Sent>
 }
 
 /** Normalises what the CLI sent like the golden was, and compares it with what the golden says the app sent for the same chat, byte for byte. */
-async function expectParity(golden: Golden, sent: Sent, options: { duplicatedNotes?: boolean; summaries?: string[] }): Promise<void> {
+async function expectParity(golden: Golden, sent: Sent, options: { summaries?: string[] }): Promise<void> {
   const normaliserFor = normaliser({ data: stack.dataDir, stack: dirname(stack.dataDir), store: stack.url, tmp: [], ui: chat.url });
   const tools = v1Tools(toolsOf(golden), searchChatsDefinition);
 
@@ -75,7 +75,7 @@ async function expectParity(golden: Golden, sent: Sent, options: { duplicatedNot
 
   const expected = {
     preEncodes: [],
-    requests: golden.requests.map((r) => ({ body: expectedBody(r.body, tools, options), headers: { "content-type": r.headers["content-type"] ?? null, "x-conversation-id": r.headers["x-conversation-id"] ?? null } })),
+    requests: golden.requests.map((r) => ({ body: expectedBody(r.body, tools), headers: { "content-type": r.headers["content-type"] ?? null, "x-conversation-id": r.headers["x-conversation-id"] ?? null } })),
     summaries: golden.summaries.map(expectedSummary),
   };
   const actual = normaliserFor.value({
@@ -172,7 +172,7 @@ describe("margin-cli sends the model what the app sends", () => {
 
     const second = await ask(conv, "And where is it?", [{ text: "The venue is the rooftop; the budget is unchanged." }]);
 
-    await expectParity(readGolden("pins-chat"), { bodies: [...first.bodies, ...second.bodies], headers: [...first.headers, ...second.headers] }, { duplicatedNotes: true });
+    await expectParity(readGolden("pins-chat"), { bodies: [...first.bodies, ...second.bodies], headers: [...first.headers, ...second.headers] }, {});
   });
 
   it("after a compaction: the real auto-compaction (scripted summary writer), then the request with the framed summary, its ledger and manifest", async () => {

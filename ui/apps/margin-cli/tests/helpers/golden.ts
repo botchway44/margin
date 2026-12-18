@@ -104,35 +104,8 @@ export function withoutJobsPart(messages: JsonValue[]): JsonValue[] {
   });
 }
 
-/**
- * T4, the notes twice (a defect of the APP, found by this test; reported, not copied): when a chat has pins or me/ notes and the tools are on, the app puts the
- * notes into the system message twice. Its request is built once from the stored messages (the chat's id is known, so the held pins block and the chat's me/ notes
- * go in) and then again from those request messages (no chat id any more, so neither): the second text is not the start of the first, and the check that "the
- * notes go in once" (core request/notes.ts withNotes) lets it through. The model gets [notes without them] + [notes with them]. margin-cli builds the request
- * once. The expected system message is the app's with its first copy cut off: from the start of the second copy, found by the first paragraph (the principles).
- */
-export function withoutDuplicatedNotes(messages: JsonValue[]): JsonValue[] {
-  return messages.map((m, i) => {
-    if (i !== 0 || !isRecord(m) || m.role !== "system" || typeof m.content !== "string") return m;
-
-    const principles = m.content.slice(0, m.content.indexOf("\n\n"));
-    const again = principles ? m.content.indexOf(principles, 1) : -1;
-
-    if (again <= 0) return m;
-
-    // what is cut must be what it is said to be: a whole earlier copy of the notes (it starts with the principles and ends at a paragraph) that is NOT the
-    // start of the copy that stays (if it were, the app's own "notes go in once" check would have stopped it): the copies differ in the parts that depend on the chat
-    const head = m.content.slice(0, again);
-
-    if (!head.startsWith(principles) || !head.endsWith("\n\n") || m.content.slice(again).startsWith(head)) throw new Error("withoutDuplicatedNotes: the first copy is not an earlier, different copy of the notes");
-
-    return { ...m, content: m.content.slice(again) };
-  });
-}
-
-export function expectedBody(body: JsonObject, tools: JsonValue[], options: { duplicatedNotes?: boolean }): JsonObject {
-  const once = options.duplicatedNotes ? withoutDuplicatedNotes(Array.isArray(body.messages) ? body.messages : []) : Array.isArray(body.messages) ? body.messages : [];
-  const messages = withoutJobsPart(once);
+export function expectedBody(body: JsonObject, tools: JsonValue[]): JsonObject {
+  const messages = withoutJobsPart(Array.isArray(body.messages) ? body.messages : []);
 
   return { ...body, messages, tools };
 }

@@ -103,11 +103,7 @@ export interface ChatCompletionBody {
 	timings_per_token?: boolean;
 }
 
-/** The body of the cache warm-up request. */
-export interface PreEncodeBody {
-	messages: ChatBodyMessage[];
+/** The body of the cache warm-up request: the send's body with `n_predict: 0` (see `toPreEncodeBody`). */
+export interface PreEncodeBody extends ChatCompletionBody {
 	n_predict: number;
-	stream: boolean;
-	tools?: ChatBodyTool[];
-	model?: string;
 }
