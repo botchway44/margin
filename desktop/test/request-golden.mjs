@@ -275,6 +275,61 @@ try {
 		await setConfig((c) => { delete c.preEncodeConversation; });
 		await remove([own]);
 	}
+
+	// 6. me/ notes: a known me/rules.md, progress.md and notes.md in the throwaway data folder; the page fetches them (GET /api/memory?conv=&window=) when the chat
+	// opens and puts them in the system message. A second chat with "learningMemory" off shows the notes leave the request.
+	const configOf = (token) => async (change) => {
+		const config = JSON.parse(((await get('/api/prefs')).items ?? {})['Margin.config'] || '{}');
+
+		change(config);
+		await fetch(`${STORE}/api/prefs`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-margin-ui': token }, body: JSON.stringify({ key: 'Margin.config', value: JSON.stringify(config) }) });
+	};
+
+	if (want('me-notes') || want('me-notes-off')) {
+		const setConfig = configOf(await fetchPageToken(STORE, UI));
+		const meDir = path.join(DATA, 'me');
+
+		fs.mkdirSync(meDir, { recursive: true });
+		fs.writeFileSync(path.join(meDir, 'rules.md'), 'Rules (fixture): explain with a worked example first, then the rule. Keep answers under 120 words.\n');
+		fs.writeFileSync(path.join(meDir, 'progress.md'), 'Progress (fixture): finished fractions and percentages; has not started ratios.\n');
+		fs.writeFileSync(path.join(meDir, 'notes.md'), 'Notes (fixture): lives in Kumasi, studies in the evenings, prefers cedis in examples.\n');
+
+		for (const [name, off] of [['me-notes', false], ['me-notes-off', true]]) {
+			if (!want(name)) continue;
+			const own = await seed(`zz-golden-${name}`, [['user', 'Can you help me with ratios?'], ['assistant', 'Yes: we can start with what a ratio compares.']]);
+			const answers = [{ say: 'A ratio compares two amounts, like 2 cedis to 3 cedis.' }];
+
+			await setConfig((c) => { if (off) c.learningMemory = false; else delete c.learningMemory; });
+			await scenario(page, { name, startAt: `#/chat/${own}`, answers, steps: [{ text: 'Show me a first example.', expected: 1, final: answers[0].say }] });
+			golden(name, off ? 'The same chat with the "learning memory" setting off: the me/ notes are not in the system message' : 'A seeded chat with known me/rules.md, progress.md and notes.md: the system message holds the intro, the three files labelled me/, and the note saying where they are', normaliser(places()));
+			await setConfig((c) => { delete c.learningMemory; });
+			await remove([own]);
+		}
+
+		fs.rmSync(meDir, { recursive: true, force: true });
+	}
+
+	// 7. reasoning in the history: assistant messages that carry their thinking (reasoningContent); sent back as reasoning_content, or left out with "Strip thinking"
+	if (want('reasoning-on') || want('reasoning-off')) {
+		const setConfig = configOf(await fetchPageToken(STORE, UI));
+
+		for (const [name, exclude] of [['reasoning-on', false], ['reasoning-off', true]]) {
+			if (!want(name)) continue;
+			const own = await seed(`zz-golden-${name}`, [
+				['user', 'Is 91 prime?'],
+				['assistant', 'No: 91 is 7 times 13.', { reasoningContent: 'Try small primes: 2 no, 3 no, 5 no, 7 yes: 7 times 13 is 91.' }],
+				['user', 'And 97?'],
+				['assistant', 'Yes, 97 is prime.', { reasoningContent: 'Check 2, 3, 5, 7: none divide 97, and 11 squared is above 97.' }]
+			]);
+			const answers = [{ say: '101 is prime too.' }];
+
+			await setConfig((c) => { if (exclude) c.excludeReasoningFromContext = true; else delete c.excludeReasoningFromContext; });
+			await scenario(page, { name, startAt: `#/chat/${own}`, answers, steps: [{ text: 'Give me one more prime.', expected: 1, final: answers[0].say }] });
+			golden(name, exclude ? 'Earlier assistant turns with their thinking, with "Strip thinking from previous messages" ON: no reasoning_content in the request' : 'Earlier assistant turns with their thinking, setting OFF: each assistant message is sent with its reasoning_content', normaliser(places()));
+			await setConfig((c) => { delete c.excludeReasoningFromContext; });
+			await remove([own]);
+		}
+	}
 } finally {
 	await app.close();
 	for (const x of [profile]) fs.rmSync(x, { recursive: true, force: true });

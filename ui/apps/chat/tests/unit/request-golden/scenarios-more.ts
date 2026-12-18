@@ -233,10 +233,37 @@ function connectedAccount(): Scenario {
 	};
 }
 
+/** The reasoning choice goes through the page's own path (`getApiOptions`), so the token budget of each level, or the effort the template honors, is pinned. */
+function reasoningChoice(name: string, effort: ReasoningEffort, templateLevels: ReasoningEffort[], says: string): Scenario {
+	const conv = `c-${name}`;
+
+	return {
+		answers: [{ say: 'Yes, 101 is prime.' }],
+		build: async () => thinkingChat(conv).slice(0, -1),
+		config: {},
+		contextSize: 32768,
+		conv,
+		name,
+		reasoningChoice: { effort, templateLevels },
+		setup: base(conv),
+		title: `The reasoning choice "${effort}" through getApiOptions: ${says}; no tools`,
+		tools: []
+	};
+}
+
+const reasoningScenarios = (): Scenario[] => [
+	reasoningChoice('reasoning-low', ReasoningEffort.LOW, [], 'thinking on, a budget of 512 tokens'),
+	reasoningChoice('reasoning-medium', ReasoningEffort.MEDIUM, [], 'thinking on, a budget of 2048 tokens'),
+	reasoningChoice('reasoning-high', ReasoningEffort.HIGH, [], 'thinking on, a budget of 8192 tokens'),
+	reasoningChoice('reasoning-max', ReasoningEffort.MAX, [], 'thinking on, no budget (unlimited)'),
+	reasoningChoice('reasoning-template-level', ReasoningEffort.HIGH, [ReasoningEffort.HIGH], 'a level the template honors goes as reasoning_effort, with no budget')
+];
+
 export const moreScenarios = (): Scenario[] => [
 	connectedAccount(),
 	allOptions(),
 	reasoningLeftOut(),
 	attachments(true),
-	attachments(false)
+	attachments(false),
+	...reasoningScenarios()
 ];

@@ -18,9 +18,9 @@ const id = () => crypto.randomUUID();
 function chain(convId, rows) {
 	const msgs = [{ id: id(), convId, role: 'system', type: 'root', content: '', parent: null, children: [], timestamp: 1_760_000_000_000 }];
 
-	rows.forEach(([role, content], i) => {
+	rows.forEach(([role, content, more], i) => {
 		const prev = msgs[msgs.length - 1];
-		const m = { id: id(), convId, role, type: 'text', content, extra: [], parent: prev.id, children: [], timestamp: 1_760_000_060_000 + i * 60_000, ...(role === 'assistant' ? { model: 'scripted' } : {}) };
+		const m = { id: id(), convId, role, type: 'text', content, extra: [], parent: prev.id, children: [], timestamp: 1_760_000_060_000 + i * 60_000, ...(role === 'assistant' ? { model: 'scripted' } : {}), ...(more ?? {}) };
 
 		prev.children.push(m.id);
 		msgs.push(m);

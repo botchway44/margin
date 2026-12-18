@@ -45,7 +45,8 @@ export interface ApiChatMessageContentPart {
 
 export interface ApiChatMessageData {
 	role: `${MessageRole}`;
-	content: string | ApiChatMessageContentPart[];
+	/** Absent on an assistant message that only calls tools (the body then has no `content` field). */
+	content?: string | ApiChatMessageContentPart[];
 	reasoning_content?: string;
 	tool_calls?: ApiChatCompletionToolCall[];
 	tool_call_id?: string;
@@ -103,6 +104,9 @@ export interface CoreMessage {
 	kept?: number;
 	ledger?: string;
 	manifest?: string;
+	/** A pin change since the held pins block, told on the tail of this user message (its `pinSeen` is the list as it was). */
+	pinDelta?: string;
+	pinSeen?: string;
 	children: string[];
 	extra?: CoreExtra[];
 	timings?: CoreTimings;

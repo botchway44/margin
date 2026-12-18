@@ -96,6 +96,15 @@ export async function recordScenario(scenario: Scenario): Promise<Recorded> {
 			vi.spyOn(modelsStore.props, 'modelSupportsAudio').mockReturnValue(audio);
 		}
 
+		if (scenario.reasoningChoice) {
+			const { effort, templateLevels } = scenario.reasoningChoice;
+			const { conversationsStore } = await import('#lib/stores/conversations/index.svelte.ts');
+
+			vi.spyOn(conversationsStore.preferences, 'getReasoningEffort').mockReturnValue(effort);
+			vi.spyOn(modelsStore.props, 'resolveReasoningEffort').mockReturnValue(effort);
+			vi.spyOn(modelsStore.props, 'getReasoningEfforts').mockReturnValue(templateLevels);
+		}
+
 		Object.assign(settingsStore.config, scenario.config);
 		await toolsStore.fetchServerTools();
 		await toolsStore.refreshGoogleAccounts(); // as the page does at start: the Google tools are offered only with an account

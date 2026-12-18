@@ -4,6 +4,44 @@ The pure parts of the Margin agent's loop: request shape, compaction math, promp
 
 Checks: `npm run check` (tsc), `npm test` (a boundary test fails on any forbidden import or global). The app side has `apps/chat/tests/unit/agent-core-node-import.test.ts`, which loads the modules in a real Node process.
 
+## The request builder (`src/request/`, C-436 S3)
+
+What the app sends the model, as functions that read nothing but their arguments. The app's `ChatService` calls them; the goldens (`apps/chat/tests/unit/request-golden*`, `desktop/test/golden/requests/`) pin the bytes.
+
+| Function | Stage | In | Out |
+|---|---|---|---|
+| `normalizeRequest({branch, notes, pinsBuiltAt?})` | stored branch to request messages (text-only chats; the app converts attachments itself and calls `finishRequestMessages`) | `CoreMessage[]`, `RequestNotes` | `ApiChatMessageData[]` |
+| `finishRequestMessages(converted, notes)` | drop empty system messages, drop half-written tool calls, `withNotes`, repair a trailing run of assistants | converted messages | request messages |
+| `fitRequest(messages, {settings, windowTokens})` | shrink to 85% of the window (`fitToContext`); unchanged when the window is unknown or auto-compact is Off | | messages |
+| `finalizeRequest({messages, options, tools, settings, windowTokens, visionInput?})` | one model call: fit, drop pictures for a blind model, write the body | | `ChatCompletionBody` |
+| `buildChatBody`, `buildPreEncodeBody`, `withoutImages` | the pieces of the above (`preEncode` is the cache warm-up, `n_predict: 0`) | | |
+| `apiOptionsFromSettings(settings, {effort, templateLevels})`, `thinkingOptions` | the saved settings to `ChatBodyOptions` (sampling fields, thinking) | prefs as saved | options |
+| `withNotes`, `notePartsFor`, `isOwnSystemMessage`, `foldPinNotes`, `storedTextToApi`, `authHeaders`, `jsonHeaders` | notes, pin folding, one stored message, headers | | |
+
+### Mapping to `margin-cli`'s `request-builder.ts` (builder B4)
+
+`normalize(NormalizeInput)` is `normalizeRequest`; `finalize(FinalizeInput)` is `apiOptionsFromSettings` then `finalizeRequest`. B4's `real-builder.ts` (`createRealBuilder`) does exactly this; the table says what it feeds in.
+
+| B4 field | Core |
+|---|---|
+| `branch: CoreMessage[]` | `normalizeRequest({branch})`. Text only: a message with `extra` makes it throw, naming the message id (the app converts attachments itself and calls `finishRequestMessages`). `CoreMessage` has optional `pinDelta`, `pinSeen` (the pin note on a user message). |
+| `notes: MemoryNotes` (`GET /api/memory`) | `RequestNotes.learning` = its `text` (`''` when the setting `learningMemory` is false), `.folder` = its `folderText` |
+| `pinned: string` (the CLI's held pins block, built once) | `RequestNotes.pinned`, as it is: the held block, like the app's `heldPinsBlock(conv)`. Not rebuilt per call. |
+| `pinsBuiltAt?: number` (when that block was built) | wrapped as `(conv) => conv === conversationId ? builtAt : undefined` for the core's `pinsBuiltAt`. With it set, and the block built after the last compaction node, the pin notes of the steps before the compaction leave the messages (the block holds them). **Left unset, the stored pin deltas stay in the messages: right only while the block has not been rebuilt since the compaction.** A caller that rebuilds the block after a compaction must pass the time, or those pins are told twice. |
+| default principles (`GET /api/defaults`) | `RequestNotes.fallback` (`RealBuilderOptions.principles`) |
+| interactive-drawing text | `RequestNotes.explain`. Not in the core on this branch (the app's `EXPLAIN_INSTRUCTIONS` contains page code the boundary test forbids); B4's branch supplies it from the core. The CLI must send the same text as the app or the system prompt differs. |
+| connector notes | `RequestNotes.google`, `.jobConnectors`: `''` (no connectors) |
+| `windowTokens`, `settings` | `WindowLimit`: `windowTokens`, and `settings` (only `compactionAuto` and `compactionAutoAt` are read, so the whole saved object may be passed) |
+| `settings` (sampling, reasoning) | `apiOptionsFromSettings(settings, {effort, templateLevels})`; the caller chooses `effort` (the app resolves it from the model and the chat's preference) |
+| `model?` | `ChatBodyOptions.model`; `stream: true` and `timings_per_token: true` are also set there, as the app's `getApiOptions` does |
+| `tools: ToolDefinition[]` | `ChatBodyTool[]` (the harness's `ToolDefinition` fits as it is). `normalize` does not look at the tool list: half-written tool calls are dropped whatever the tools are. |
+| `Message` (harness) | `ApiChatMessageData`: same `role`, `content`, `tool_calls`, `tool_call_id`, `reasoning_content`; `convert.ts` converts. |
+| `ChatRequestBody` | `ChatCompletionBody`: the same JSON; typed fields instead of an index signature |
+
+Not in the core, on purpose: converting attachments (pictures, files, audio need the page), the connector notes, the held pins block's storage, and the transport (`fetch`, headers other than `jsonHeaders`, stream state).
+
+`fitToContext` still keeps its remembered stubs in module state (below): the one place the request path is not a pure function of its arguments.
+
 ## Known follow-up: module-level mutable state
 
 `pageTokenScale` in `src/token-scale.ts` and the folder maps in `src/episodes-dir.ts` are module-level state, which plan section 2 bans in the core. They moved as they were (no logic change in the move) and become session fields in a later step. Tracked on board line C-437.
