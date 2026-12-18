@@ -8,7 +8,8 @@
  * place in ways this cannot see (a variable, a script it runs, `cd`): that is why this scan is not the fence.
  * The fence is the sandbox the store runs the command in (POST /api/shell/run), which stops writes outside
  * the chat's folders and the folders approved for that call; reads are not fenced.
- * Symbolic links are not followed: the check is on the written path.
+ * Symbolic links are not followed: the check is on the written path. This is a FIRST FILTER, not the authority: the chat store's folder guard
+ * (folderguard.py) follows links and the real case, and a call it does not answer is refused (the app's guard-verdict.ts).
  *
  * Folders the assistant itself needs (its working notes, the saved episodes) are passed as extra roots.
  */
@@ -75,12 +76,25 @@ export function isInside(path: string, root: string): boolean {
 
 // Words that start a path in a command: /abs, ~, $HOME, ${HOME}, .. (not the // of a web address)
 const SHELL_PATH = /(?:^|[\s"'=;|&(<>])((?:\$\{HOME\}|\$HOME|~|\.\.|\/)[^\s"';|&)<>]*)/g;
+// The data folder named with no anchor (`cd ~ && cat .margin/chats.db`): judged as if it were under home. Same pattern in store/src/chatstore/folderguard.py.
+const BARE_DATA_NAME = /(?:^|[\s"'=;|&(<>])((?:\.\/)?\.(?:margin|llama-ui-lab)(?:\/[^\s"';|&)<>]*)?)(?=$|[\s"';|&)<>])/gi;
+const QUOTED_HOME = /(["'])(\$\{HOME\}|\$HOME)\1(?=\/|\s|$)/g;
 
-function shellPaths(command: string): string[] {
-	return [...command.matchAll(SHELL_PATH)]
+/**
+ * The path words a shell command names, as the scan reads them. A WARNING for the ask card and the early block, never the fence (the kernel rule the
+ * command runs under is). It cannot see variables, scripts, `eval` or a program that opens the file itself. Shared test vectors with the store's copy:
+ * store/tests/vectors/shell-scan.json.
+ */
+export function shellPaths(command: string): string[] {
+	const text = command.replace(QUOTED_HOME, '$2'); // "$HOME"/.margin reads as one path
+	const found = [...text.matchAll(SHELL_PATH)]
 		.map((m) => m[1])
 		.filter((token) => token === '..' || token.startsWith('../') || !token.startsWith('..'))
-		.filter((token) => !(token.startsWith('//') || /^\/+$/.test(token) && token.length > 1));
+		.map((token) => (/^\/\/[^/]/.test(token) ? token.slice(1) : token)) // //Users/x is /Users/x
+		.filter((token) => !(/^\/+$/.test(token) && token.length > 1));
+	const bare = [...text.matchAll(BARE_DATA_NAME)].map((m) => `~/${m[1].replace(/^\.\//, '')}`);
+
+	return [...found, ...bare];
 }
 
 /** The absolute paths a tool call would reach outside the folder (empty: nothing to ask about). */
@@ -133,9 +147,21 @@ export interface PrivateScope {
 
 const SEARCH_TOOLS = new Set(['file_glob_search', 'grep_search']);
 
+/**
+ * Upper/lower case folded for the private check only (never for `outsidePaths`, which just decides whether to show a card): on macOS `~/.MARGIN` is the
+ * store folder. Characters whose lower case has another length are kept, so offsets stay the same.
+ */
+function fold(text: string): string {
+	return [...text].map((c) => (c.toLowerCase().length === c.length ? c.toLowerCase() : c)).join('');
+}
+
+function isInsideFolded(path: string, root: string): boolean {
+	return isInside(fold(path), fold(root));
+}
+
 /** A path under one of the folder's other names, written as the same path under the folder's main name. */
 function underDataDir(p: string, scope: PrivateScope): string {
-	const alias = (scope.aliases ?? []).find((a) => isInside(p, a));
+	const alias = (scope.aliases ?? []).find((a) => isInsideFolded(p, a));
 
 	return alias === undefined ? p : scope.dataDir + p.slice(alias.length);
 }
@@ -149,10 +175,10 @@ export function blockedPrivatePaths(toolName: string, argsJson: string, scope: P
 	const blocked: string[] = [];
 	const check = (raw: string, isSearch: boolean) => {
 		const p = underDataDir(normalizeFolderPath(raw, base, scope.home), scope);
-		const inside = isInside(p, scope.dataDir);
-		const above = isSearch && isInside(scope.dataDir, p);
+		const inside = isInsideFolded(p, scope.dataDir);
+		const above = isSearch && isInsideFolded(scope.dataDir, p);
 
-		if ((inside && !scope.allowed.some((root) => isInside(p, root))) || above) blocked.push(p);
+		if ((inside && !scope.allowed.some((root) => isInsideFolded(p, root))) || above) blocked.push(p);
 	};
 
 	if (FILE_TOOLS.has(toolName)) {

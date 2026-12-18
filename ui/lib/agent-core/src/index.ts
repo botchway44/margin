@@ -10,6 +10,7 @@ export * from './context-fit.js';
 export * from './enums.js';
 export * from './episodes-dir.js';
 export * from './folder-scope.js';
+export * from './guard-reason.js';
 export * from './format-local-iso.js';
 export * from './get-datetime.js';
 export * from './held-pins.js';

@@ -1,8 +1,4 @@
-import {
-	checkToolCall,
-	parseGuardAnswer,
-	unansweredWriteReason
-} from '#lib/services/folder-guard.ts';
+import { checkToolCall, parseGuardAnswer, unansweredReason } from '#lib/services/folder-guard.ts';
 import { fileLine, filesLine, sizeText } from '#lib/utils/memory-page.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -72,10 +68,11 @@ describe('the screens keep the design rules', () => {
 
 describe('a write is never let through when the store cannot answer', () => {
 	it('is refused with plain words for a file-writing tool, and left to the old scan for others', () => {
-		expect(unansweredWriteReason('write_file')).toMatch(/could not be reached|not written/i);
-		expect(unansweredWriteReason('edit_file')).not.toBe('');
-		expect(unansweredWriteReason('read_file')).toBe('');
-		expect(unansweredWriteReason('exec_shell_command')).toBe('');
+		expect(unansweredReason('write_file')).toMatch(/could not be reached|not written/i);
+		expect(unansweredReason('edit_file')).not.toBe('');
+		expect(unansweredReason('read_file')).toMatch(/could not be reached/i);
+		expect(unansweredReason('exec_shell_command')).not.toBe('');
+		expect(unansweredReason('get_datetime')).toBe('');
 	});
 
 	it('checkToolCall gives null (not an allow) when the store is down, errors, or is too slow', async () => {
@@ -93,10 +90,10 @@ describe('a write is never let through when the store cannot answer', () => {
 
 	it('asks with a time limit, and the page blocks on silence', () => {
 		const guard = readFileSync(join(ROOT, 'src/lib/services/folder-guard.ts'), 'utf8');
-		const store = readFileSync(join(ROOT, 'src/lib/stores/agentic/index.svelte.ts'), 'utf8');
+		const store = readFileSync(join(ROOT, 'src/lib/stores/agentic/guard-verdict.ts'), 'utf8');
 
 		expect(guard).toMatch(/AbortSignal\.timeout\(/);
-		expect(store).toMatch(/unansweredWriteReason\(name\)/);
+		expect(store).toMatch(/unansweredReason\(name\)/);
 	});
 
 	it('a work file link keeps its names whole, whatever characters they hold', () => {

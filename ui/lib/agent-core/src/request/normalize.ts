@@ -31,19 +31,32 @@ export interface WindowLimit {
 	windowTokens: number | null;
 }
 
-/** Messages as the request carries them, from the caller's own conversion of its stored messages (the app converts attachments itself). */
-export function finishRequestMessages(converted: readonly ApiChatMessageData[], notes: RequestNotes): ApiChatMessageData[] {
-	const kept = converted.filter((message) => {
-		// Filter out empty system messages
+function withoutEmptySystem(messages: readonly ApiChatMessageData[]): ApiChatMessageData[] {
+	return messages.filter((message) => {
 		if (message.role !== MessageRole.SYSTEM) return true;
 
 		const content = typeof message.content === 'string' ? message.content : '';
 
 		return content.trim().length > 0;
 	});
+}
 
-	// a tool call cut off by Stop can still sit on the message: the server would reject the whole request on its arguments;
-	// the server refuses a request that ends in two assistant messages: repair it in the request only
+/**
+ * The repairs every request gets, with or without the notes: empty system messages dropped, half-written tool calls dropped (a call cut off by Stop,
+ * or one whose arguments do not parse: the server rejects the whole request on one), and a trailing run of assistants repaired (the server refuses a
+ * request that ends in two). A request built once and carried on (a tool loop adds the model's calls as they came) goes through this before each send.
+ */
+export function repairForSend(messages: readonly ApiChatMessageData[]): ApiChatMessageData[] {
+	const kept = withoutEmptySystem(messages);
+
+	return repairTrailingAssistants(dropIncompleteToolCalls(kept));
+}
+
+/** Messages as the request carries them, from the caller's own conversion of its stored messages (the app converts attachments itself). */
+export function finishRequestMessages(converted: readonly ApiChatMessageData[], notes: RequestNotes): ApiChatMessageData[] {
+	const kept = withoutEmptySystem(converted);
+
+	// the notes go in after the half-written calls are gone, and the trailing assistants are repaired last
 	return repairTrailingAssistants(withNotes(dropIncompleteToolCalls(kept), notes));
 }
 

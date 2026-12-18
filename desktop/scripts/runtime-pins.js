@@ -142,7 +142,7 @@ function unsafeLinks(dir) {
 
 module.exports = { load, validate, get, flagsPassedByRunSh, missingFromHelp, unsafeLinks };
 
-if (require.main === module) {
+function main() {
 	try {
 		const [cmd, key] = process.argv.slice(2);
 		const pins = validate(load());
@@ -172,3 +172,5 @@ if (require.main === module) {
 		process.exit(1);
 	}
 }
+
+if (require.main === module) main();

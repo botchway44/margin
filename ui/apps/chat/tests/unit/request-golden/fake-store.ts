@@ -289,6 +289,18 @@ export function installFakeStore(setup: FakeStoreSetup): { restore: () => void; 
 		if (url.pathname === '/api/chatfolder')
 			return json({ error: 'no folder of its own in the fake store' }, 404);
 
+		// the folder guard: this fake store judges every file call "allow" (the real one follows links; the guard's own tests cover that). Without an answer the page
+		// refuses a file tool (C-444), so a scenario that reads a file needs one.
+		if (url.pathname === '/api/folderguard/check')
+			return json({
+				blocked: [],
+				canRemember: false,
+				folder: '/fake-work',
+				folderStatus: 'ok',
+				paths: [],
+				verdict: 'allow'
+			});
+
 		// the summary model, for the mid-run compaction a long run starts: one fixed summary
 		if (url.pathname === '/api/summarizer')
 			return json({

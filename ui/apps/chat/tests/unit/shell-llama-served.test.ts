@@ -16,6 +16,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('#lib/services/database.service.ts', () => ({ DatabaseService: {} }));
 
+// the store's verdict on a file call: "allow" unless a test sets another (null = the store does not answer: a judged call is then refused)
+const ALLOW = vi.hoisted(() => ({
+	blocked: [],
+	canRemember: false,
+	folder: '/work',
+	folderStatus: 'ok',
+	paths: [],
+	reason: '',
+	verdict: 'allow'
+}));
 const guardAnswer = vi.hoisted(() => ({ value: null as object | null }));
 
 vi.mock('#lib/services/folder-guard.ts', async (original) => ({
@@ -80,6 +90,7 @@ const run = () =>
 let executeTool: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
+	guardAnswer.value = ALLOW;
 	vi.restoreAllMocks();
 	agenticStore.clearSession(CONV);
 	vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -113,12 +124,16 @@ const SERVED_SHELL = {
 	type: ToolSource.SERVER,
 	uses_cwd: true
 } as const;
-
-const WRITE_FILE = { ...SERVED_SHELL, definition: { function: { name: 'write_file', parameters: {} }, type: 'function' }, tool: 'write_file' } as const;
+const WRITE_FILE = {
+	...SERVED_SHELL,
+	definition: { function: { name: 'write_file', parameters: {} }, type: 'function' },
+	tool: 'write_file'
+} as const;
 
 async function askedOnce(level: string): Promise<{ managed: boolean | undefined; ran: number }> {
 	settingsStore.config.toolApproval = level;
 	const allowTool = vi.spyOn(permissionsStore, 'allowTool');
+
 	play('exec_shell_command', { command: 'echo hi' });
 
 	const flow = run();
@@ -135,11 +150,14 @@ async function askedOnce(level: string): Promise<{ managed: boolean | undefined;
 }
 
 describe('a shell llama-server serves itself', () => {
-	it.each(['all', 'folder', 'normal'])('asks before the command at level %s, with no "always"', async (level) => {
-		withFencedShell([SERVED_SHELL]);
+	it.each(['all', 'folder', 'normal'])(
+		'asks before the command at level %s, with no "always"',
+		async (level) => {
+			withFencedShell([SERVED_SHELL]);
 
-		expect(await askedOnce(level)).toEqual({ managed: true, ran: 1 });
-	});
+			expect(await askedOnce(level)).toEqual({ managed: true, ran: 1 });
+		}
+	);
 
 	it('does not run the command before the person answers', async () => {
 		withFencedShell([SERVED_SHELL]);
@@ -164,7 +182,9 @@ describe('a shell llama-server serves itself', () => {
 
 	it('positive control: the app\'s own fenced shell is unchanged (no card at "all" and at "folder" inside the folder)', async () => {
 		withFencedShell([WRITE_FILE]);
-		const shell = vi.spyOn(ShellService, 'executeShell').mockResolvedValue({ content: 'ok', isError: false });
+		const shell = vi
+			.spyOn(ShellService, 'executeShell')
+			.mockResolvedValue({ content: 'ok', isError: false });
 
 		for (const level of ['all', 'folder']) {
 			settingsStore.config.toolApproval = level;

@@ -700,7 +700,7 @@ const capture = createCapture(() => win);
 ipcMain.handle('desktop:capture-panel', (event, args) => (fromChat(event) ? capture.panel(event, args) : { ok: false, error: 'not allowed' }));
 ipcMain.handle('desktop:explain-kill', (event, name) => (fromChat(event) ? killExplainFrame(event, name) : { ok: false, reason: 'not the chat page' }));
 // Show in Finder: the chat page sends the chat's id and a path inside its folder; the store finds the place, and reveal.js checks it again and only ever reveals it (never opens it)
-const reveal = createReveal({ fetch: (...request) => fetch(...request), storeUrl: STORE_URL, token: () => signedInBridge?.token(), shell, dataDir: DATA, fs });
+const reveal = createReveal({ fetch: (url, init) => fetch(url, init), storeUrl: STORE_URL, token: () => signedInBridge?.token(), shell, dataDir: DATA, fs });
 ipcMain.handle('desktop:reveal', (event, args) => (fromChat(event) ? reveal(args) : { ok: false, error: 'not allowed' }));
 ipcMain.handle('desktop:open-folder', (event) => (fromChat(event) ? chooseFolder() : null));
 ipcMain.handle('desktop:pick-folder', (event, options) => (fromChat(event) ? pickFolder(options) : null));
@@ -745,7 +745,8 @@ ipcMain.handle('desktop:schedule', (event, action, args) => (fromChat(event) && 
 ipcMain.handle('desktop:google', (event, action, args) => (fromChat(event) && googleConnect ? googleConnect.run(String(action), args ?? {}) : { ok: false, error: 'not allowed' }));
 ipcMain.handle('desktop:browser', (event, action, args) => (fromChat(event) ? agentBrowser.run(String(action), args ?? {}) : { ok: false, error: 'not allowed' }));
 ipcMain.handle('bar:get-state', (event) => (fromBar(event) ? agentBrowser.state() : null));
-for (const [channel, act] of [
+/** @type {[string, (arg: string) => void][]} what each message from the browser bar does; the argument is checked or converted inside */
+const BAR_ACTIONS = [
 	['bar:navigate', (url) => agentBrowser.bar.navigate(url)],
 	['bar:new-tab', () => agentBrowser.bar.newTab()],
 	['bar:switch-tab', (id) => agentBrowser.bar.switchTab(Number(id))],
@@ -753,7 +754,9 @@ for (const [channel, act] of [
 	['bar:back', () => agentBrowser.bar.back()],
 	['bar:reload', () => agentBrowser.bar.reload()],
 	['bar:paused', (value) => agentBrowser.bar.setPaused(value)]
-]) {
+];
+
+for (const [channel, act] of BAR_ACTIONS) {
 	ipcMain.on(channel, (event, arg) => fromBar(event) && act(arg));
 }
 

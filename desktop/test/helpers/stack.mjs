@@ -4,6 +4,7 @@
 //   import { UI, STORE, UI_RE, DATA } from './helpers/stack.mjs';
 // UI / STORE are the page and store URLs, UI_RE matches the page's URL (for waitForURL), DATA is the throwaway data folder
 // (what dataDir() answers inside the spec, because MARGIN_DATA_DIR is set). Everything is stopped when the spec ends.
+// MARGIN_STACK_MODELS_DIR=<folder with a .gguf> gives the router a real model (a spec that needs one, such as confine.mjs; the default folder is empty).
 // Needs the chat page built (ui/apps/chat/dist) and uv for the store. Never uses :8123 / :8124.
 import { spawn } from 'node:child_process';
 import http from 'node:http';
@@ -109,7 +110,7 @@ export async function startStack({ storeArgs = [], tools = 'all', fakeModel = Bo
 	const storeLog = fs.openSync(path.join(data, 'logs', 'store.log'), 'a');
 
 	kids.push(spawn('uv', ['run', '-q', 'chatstore', '--port', String(storePort), ...(sandbox ? [] : ['--no-sandbox']), '--traces-url', '', '--agent-url', UI, '--allow-origin', UI, '--allow-origin', `http://localhost:${uiPort}`, ...storeArgs, ...(process.env.MARGIN_STACK_STORE_ARGS ? JSON.parse(process.env.MARGIN_STACK_STORE_ARGS) : [])], { cwd: path.join(root, 'store'), env: { ...env, HOME: path.join(tmp, 'home'), UV_CACHE_DIR: process.env.UV_CACHE_DIR ?? path.join(os.homedir(), '.cache/uv') }, stdio: ['ignore', storeLog, storeLog] }));
-	kids.push(spawn('llama-server', ['--models-dir', path.join(tmp, 'models'), '--path', path.join(tmp, 'dist'), '--port', String(modelPort), '--tools', SERVED_TOOLS[tools] ?? tools], { env, stdio: 'ignore' }));
+	kids.push(spawn('llama-server', ['--models-dir', process.env.MARGIN_STACK_MODELS_DIR ?? path.join(tmp, 'models'), '--path', path.join(tmp, 'dist'), '--port', String(modelPort), '--tools', SERVED_TOOLS[tools] ?? tools], { env, stdio: 'ignore' }));
 	let front = null;
 
 	if (fakeModel) {

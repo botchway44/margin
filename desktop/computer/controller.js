@@ -41,7 +41,13 @@ function readAllowed() {
 	}
 }
 
-function createComputerController({ parent = () => null, onLog = () => {}, onStateChange = () => {}, helper = createHelper({ onLog, deny: DENIED_BUNDLES, denyPrefixes: DENIED_PREFIXES }) } = {}) {
+/** What a callback that is not given does: nothing. It is typed with what the real one is called with: a bare `() => {}` default is typed as taking no arguments, so tsc rejects every call that passes one. */
+/** @type {(message: string) => void} */
+const noLog = () => {};
+/** @type {(stopped: boolean) => void} */
+const noState = () => {};
+
+function createComputerController({ parent = () => null, onLog = noLog, onStateChange = noState, helper = createHelper({ onLog, deny: DENIED_BUNDLES, denyPrefixes: DENIED_PREFIXES }) } = {}) {
 	const state = { allowed: new Set(readAllowed()) };
 	const limiter = new RateLimiter();
 	let stopped = false;

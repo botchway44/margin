@@ -26,6 +26,8 @@ export interface GuardAnswer {
 	/** "Always allow this folder" is offered (never for the shell, never for the whole disk). */
 	canRemember: boolean;
 	folderStatus: FolderStatus;
+	/** the folder the store judged the call from: the one asked about, else the chat's own work folder (the store names it when none is sent) */
+	folder: string;
 	/** plain words for a refusal that is not "private" (the old content of a work file could not be kept): shown instead of the private-folder text */
 	reason: string;
 }
@@ -82,6 +84,7 @@ export function parseGuardAnswer(body: object | null): GuardAnswer | null {
 	return {
 		blocked: strings(body.blocked),
 		canRemember: body.canRemember === true,
+		folder: typeof body.folder === 'string' ? body.folder : '',
 		folderStatus: asStatus(body.folderStatus),
 		paths,
 		reason: typeof body.reason === 'string' ? body.reason : '',
@@ -101,31 +104,25 @@ async function postJson(path: string, body: object, token?: string): Promise<Res
 	});
 }
 
-const WRITING_TOOLS: readonly string[] = ['write_file', 'edit_file'];
+// the judged tools and the wording of a refusal are shared with margin-cli (ui/lib/agent-core, guard-reason.ts)
+export { JUDGED_TOOLS, unansweredReason } from '@margin/agent-core';
 
 /**
- * The words for a file-writing call the store did not answer (down, an error, too slow): the write must not go ahead, because the store keeps the
- * earlier version of a work file just before a write and cannot do that unasked. '' for any other tool (the old browser-side scan still stands in).
+ * The store's verdict on one tool call, or null when the store cannot be asked (down, 404, an error, no answer in time). `folder` is left out when
+ * none is opened: the store then judges from the chat's own work folder.
  */
-export function unansweredWriteReason(tool: string): string {
-	return WRITING_TOOLS.includes(tool)
-		? "Margin's store could not be reached, so it could not keep the earlier version of the file. Nothing was written. Try again in a moment."
-		: '';
-}
-
-/** The store's verdict on one tool call, or null when the store cannot be asked (the caller then falls back to its own scan). */
 export async function checkToolCall(
 	convId: string,
 	tool: string,
 	args: object,
-	folder: string,
+	folder: string | undefined,
 	toolCallId = ''
 ): Promise<GuardAnswer | null> {
 	try {
 		const response = await postJson('/api/folderguard/check', {
 			args,
 			convId,
-			folder,
+			...(folder ? { folder } : {}),
 			tool,
 			toolCallId
 		});
@@ -146,7 +143,11 @@ export async function allowFolder(
 	convId: string
 ): Promise<string | null> {
 	try {
-		const response = await postJson('/api/folderguard/allow', { convId, dir, folder }, await uiToken.get()); // only a click on the card may add a grant
+		const response = await postJson(
+			'/api/folderguard/allow',
+			{ convId, dir, folder },
+			await uiToken.get()
+		); // only a click on the card may add a grant
 
 		if (response.ok) {
 			// the folder is now attached to this chat's workspace: its description and the project's notes change, so the held text is read again at once

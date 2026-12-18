@@ -70,7 +70,8 @@ function createAsk({ active, capture = null, timing = null, pick: runPick = null
 	const mark = (wc) => ({ n: navs.get(wc) ?? 0, url: wc.getURL() });
 	const changed = (wc, was) => wc.isDestroyed() || (navs.get(wc) ?? 0) !== was.n || wc.getURL() !== was.url;
 
-	async function askSelection() {
+	/** @param {unknown} [_args] what the page script sent with the action; the words come from the page itself, so it is not read */
+	async function askSelection(_args) {
 		const tab = active();
 
 		if (!tab || tab.hidden || tab.wc.isDestroyed()) return { ok: false, reason: 'address' };

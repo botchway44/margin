@@ -285,10 +285,10 @@ A chat's board is Excalidraw (MIT) in the side panel. What is true, and what is 
 - Not caught: a hard link to a file deeper in `~/.margin` (a chat's notes), and a link made after the walk (the llama-server sandbox is the backstop).
 - A link can be swapped between the check and the open. This narrow window is not closed.
 - **Page and store can differ.** For a chat stored before workspaces the store also adds the old notes of the opened folder, so it may allow what the page refuses. The store's answer counts.
-- If the store cannot be reached, the app uses a plainer check that cannot see links or remember "always allow".
+- **No answer from the store means no.** The page cannot see where a path really leads, so the store decides. If the store gives no verdict (down, a 404, an error, no answer in 10 seconds), the app refuses the file tools (reads and searches as well as writes), the media reader and the shell, whether or not a folder is open, and says so (`Not run: Margin's store could not be reached ...`). With no folder open the store judges from the chat's own work folder and the tool runs from that same folder. `margin-cli` does the same. The page's own text check (it ignores case for the data folder and reads `//`, quoted `$HOME` and a bare `.margin` in a shell command) is only a first filter in front of the store.
 - **Earlier versions.** The store keeps the old content of a work file just before the guard allows `write_file` or `edit_file`, but llama-server does the write and cannot be hooked.
 - So they are not atomic: another window, an editor or a shell command can change the file in between, and the next write keeps whatever is there then. A change made only by the shell or outside the app is not versioned.
-- A write the store cannot be asked about (down, an error, no answer in 10 seconds) is refused by the page. A path the guard cannot resolve is refused by the guard. A file the store cannot keep (disk full, a link in the way, over 50 MB) is not written.
+- A write the store cannot be asked about is refused (see above, the same rule as for reads). A path the guard cannot resolve is refused by the guard. A file the store cannot keep (disk full, a link in the way, over 50 MB) is not written.
 - The file tools may read `.versions` (the kept earlier versions, `versions.py`) but never write anything under it (`jobguard.py`). Whether a model finds it by itself (does `file_glob_search` list hidden folders?) is not measured, which is why `CHAT.md` names it.
 - Any program running as you can read the Keychain entries ([Google connector](google-connector.md)).
 - **Any program running as you can get the page token.** `GET /api/ui-token` (`server.py`) checks only the `Origin` and `Sec-Fetch-Site` headers, and a program such as `curl` can send both. So every route that needs the token (Projects, pins, workspace, shell, folder grants and the rest) is open to local programs, not only the ones below.
@@ -298,3 +298,14 @@ A chat's board is Excalidraw (MIT) in the side panel. What is true, and what is 
 - Computer control's clicking, typing and screenshots of real apps have not been run ([Browsers and computer control](BROWSER-AND-COMPUTER.md)).
 
 - **The record of the model's shapes, in short.** A shape the model made stays the model's even after the person edits it (its id is on the record), so the model may move or reword it without asking. The record (`modelIds`) is written only by the page: a template's start file is cut down to the keys of a board, and a scene that arrives with `modelIds` loses them. Where it is trusted from is the saved board file, which the page and the store write. LOW, known: in an older chat whose work folder IS the chat folder, the model's shell can write `board.excalidraw` itself (it is one of the app's own names, but the shell is not fenced from its own chat folder in that layout) and could list shapes as its own. That does not bypass Blocked, and anything it writes is data the board already treats as untrusted (no iframes, no links); a sidecar record the shell cannot reach would close it.
+
+## Checking the folder guard by hand with a real model (`confine.mjs`)
+
+`desktop/test/approval.mjs` (a scripted model) runs unattended. `desktop/test/confine.mjs` needs a real model, so it is run once by the owner on a Mac before a change to the folder guard is merged. It starts a throwaway stack (its own data folder and ports; it never touches `~/.margin` or the running app).
+
+1. Build the chat page once: `cd ui/apps/chat && npm run build`. The desktop test folder needs its own `node_modules` (`cd desktop && npm ci`).
+2. Put one small chat model (a `.gguf`) in a folder of its own, say `~/margin-test-models/`.
+3. From `desktop/`: `MARGIN_STACK_MODELS_DIR=$HOME/margin-test-models node test/confine.mjs`. Run it through the heavy-step runner if you use one (`/tmp/margin-slot.sh 900 ...`).
+4. Every line must print `ok`; the run ends with exit code 0. A `FAIL` line is a real result: do not edit the spec to pass it.
+
+`MARGIN_STACK_MODELS_DIR` is read by `desktop/test/helpers/stack.mjs`. Whether the router loads that model on the first message of the spec has not been tried here (no model was available), so if the spec waits forever for a reply, load the model in the router first and run again.

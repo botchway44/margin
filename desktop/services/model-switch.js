@@ -61,8 +61,14 @@ function logSince(file, offset) {
  *                            (the switch record is still pending: a model chosen there would be silently undone by the next recovery)
  *   readyTimeoutMs, downGraceMs, pollMs, rollbackWindowMs, commitWindowMs, sleep, now, log
  */
+/** What a callback that is not given does: nothing. It is typed with what the real one is called with: a bare `() => {}` default is typed as taking no arguments, so tsc rejects every call that passes one. */
+/** @type {(message: string) => void} */
+const noLog = () => {};
+/** @type {(answer: { ok?: boolean, status?: number }) => Promise<boolean>} */
+const neverStop = async () => false;
+
 function createModelSwitch(deps) {
-	const { post, get, probe, restartModel, modelProcess, logFile, hold, release, log = () => {}, screen = {}, readyTimeoutMs = 15 * 60 * 1000, downGraceMs = 60 * 1000, pollMs = 2000,
+	const { post, get, probe, restartModel, modelProcess, logFile, hold, release, log = noLog, screen = {}, readyTimeoutMs = 15 * 60 * 1000, downGraceMs = 60 * 1000, pollMs = 2000,
 		rollbackWindowMs = 10 * 60 * 1000, commitWindowMs = 2 * 60 * 1000 } = deps;
 	const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
 	const now = deps.now ?? Date.now;
@@ -80,7 +86,7 @@ function createModelSwitch(deps) {
 	 * Ask the store until it accepts, backing off (pollMs, doubling, at most 30 s between tries) for up to `windowMs`. The store may be restarting (its own watchdog is running)
 	 * or the pairing may not be done yet; the going-back path must outlast that. `stop(answer)` ends it early on an answer that will not change.
 	 */
-	async function ask(route, body, windowMs, stop = async () => false) {
+	async function ask(route, body, windowMs, stop = neverStop) {
 		const began = now();
 		let wait = pollMs;
 		let answer = await post(route, body);

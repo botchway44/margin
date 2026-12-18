@@ -222,8 +222,10 @@ def make_server(
     changes: ChangeBook | None = None,
     local_access: LocalAccess | None = None,
     indexer: HybridIndexer | None = None,
+    background_jobs: bool = True,
 ) -> StoreHTTPServer:
-    """allowed_origins: browser origins that may call this API. None means any local page."""
+    """allowed_origins: browser origins that may call this API. None means any local page.
+    background_jobs: False skips three jobs: page summaries, tree-node upgrades and the pin observer (none waits for an idle model or calls one; the code-rule pins are unchanged). The scheduler (when-idle "Learn from my chats", Catch me up, approved agent jobs, all run against --agent-url) and the model health probe are separate: --no-schedule turns the scheduler off."""
 
     build_id = build or source_build_id(Path(__file__).parent)  # which code this process loaded (buildid.py)
     started_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -234,9 +236,11 @@ def make_server(
     folder_access = FolderAccess(prefs, data_root, guard_home) if prefs is not None and data_root is not None else None
     lane = small_lane or SmallLane()  # the small model does one job at a time (small_lane.py); main() shares its lane with the scheduled consolidation
     ui_token = secrets.token_urlsafe(32)  # new at every start; only the page's own origin can fetch it (GET /api/ui-token)
+    if not background_jobs:
+        model_idle = None  # the notebook's page summaries answer "skipped" at once, with no wait
     # the model pass of the summary tree (memory_tree.py): in the background, one node at a time, only while the chat model is idle
     upgrader = Upgrader(chat_dirs, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url, lane)), model_idle,
-                        background=tree_background) if chat_dirs is not None else None
+                        background=tree_background) if chat_dirs is not None and background_jobs else None  # no upgrader: no model pass over the tree
 
     def private_allowed(conv_id: str, folder: str | None) -> list[Path]:
         """What this chat's file tools may reach inside the data folder (guardscope.py): the guard route and the page's pre-check both call this (the same list for a chat with a workspace)."""
@@ -275,7 +279,8 @@ def make_server(
         except (OSError, ValueError) as error:
             sourcelog.write("workspaces", "group.convert_failed", error=type(error).__name__)
     # the model observer for automatic pins (pin_observer.py, P7): the summary-writer choice, only while the chat model is idle; without an idle check it never runs
-    observer = PinObserver(model_idle, lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url, lane))) if model_idle is not None else None
+    observer = PinObserver(model_idle or (lambda: False), lambda: node_writer or make_writer(providers, local_of(summary_server, summary_url, lane)),
+                           background=background_jobs) if model_idle is not None or not background_jobs else None
     auto_pins = AutoPins(pin_store, prefs, observer=observer) if pin_store is not None else None  # automatic pins: code rules, then the model observer (autopins.py)
 
     class Handler(BaseHTTPRequestHandler):
@@ -1585,9 +1590,17 @@ def make_server(
             if data_root is None:
                 return self._send(404, {"error": "the folder guard is not enabled"})
             folder = body.get("folder")
+            dirs_here = chat_dirs or ChatDirs.at(data_root)
+            if folder is None and action == "check":  # no folder opened: the chat's own work folder, named here by the store and not by the page (C-444)
+                folder_id = body.get("convId")
+                if not isinstance(folder_id, str) or not SAFE_ID.fullmatch(folder_id):
+                    return self._send(400, {"error": "send convId, tool and args"})
+                try:
+                    folder = str(dirs_here.work(folder_id).resolve())
+                except (ValueError, OSError):
+                    return self._send(400, {"error": "this chat has no work folder"})
             if not isinstance(folder, str) or not folder.startswith("/"):
                 return self._send(400, {"error": "folder is the opened folder's full path"})
-            dirs_here = chat_dirs or ChatDirs.at(data_root)
             if action == "allow":
                 directory, conv_id = body.get("dir"), body.get("convId")
                 try:
@@ -1626,7 +1639,7 @@ def make_server(
                 refused = keep_before_write(dirs_here, tool, args, Path(folder), guard_home, call_id if isinstance(call_id, str) else "")
                 if refused is not None:
                     answer = {"verdict": "blocked", "paths": [], "blocked": [refused[0]], "canRemember": False, "reason": refused[1]}
-            self._send(200, {**answer, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal
+            self._send(200, {**answer, "folder": folder, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal
 
         def _set_workspace(self) -> None:
             if self._token_refused():  # the opened folder decides where the shell starts and what it may write (C-265)
@@ -1737,6 +1750,8 @@ def main() -> None:
     parser.add_argument("--summarizer-file", default=str(data_dir() / "summarizer.json"))
     parser.add_argument("--workspace-file", default=str(data_dir() / "workspace.json"))
     parser.add_argument("--memory-dir", default=str(data_dir() / "memory"), help="where rules.md and progress.md were before memory v2 (copied into me/ once; kept as a backup)")
+    parser.add_argument("--no-background-jobs", action="store_true", default=os.environ.get("MARGIN_BACKGROUND_JOBS", "").strip().lower() == "off",
+                        help="skip page summaries, tree-node upgrades and the pin observer: none waits for an idle model or calls one; code-rule pins still work. The scheduler (Learn from my chats, Catch me up, approved agent jobs) and the model health probe are not covered: --no-schedule turns the scheduler off (env: MARGIN_BACKGROUND_JOBS=off)")
     parser.add_argument(
         "--allow-origin",
         action="append",
@@ -1904,6 +1919,7 @@ def main() -> None:
         changes=changes,
         local_access=access,
         indexer=indexer,
+        background_jobs=not args.no_background_jobs,
     )
     if started["reason"] == "restarted-after-crash" and scheduler is not None and scheduler.updates is not None and server_watcher.status().installed:
         scheduler.updates.add("watcher", "Background watcher", "The store restarted itself",

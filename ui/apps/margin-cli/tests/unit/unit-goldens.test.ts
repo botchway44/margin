@@ -12,7 +12,7 @@ import { createRealBuilder } from "../../src/real-builder.js";
 import type { ChatContext } from "../../src/request-builder.js";
 import { DEFAULT_SETTINGS } from "../../src/run-options.js";
 import { findRepoRoot } from "../../src/stack.js";
-import { firstDifference, withoutDuplicatedNotes, withoutJobsPart } from "../helpers/golden.js";
+import { firstDifference, withoutJobsPart } from "../helpers/golden.js";
 
 const GOLDENS = join(findRepoRoot(), "ui", "apps", "chat", "tests", "unit", "request-golden", "golden");
 const ME_NOTES = "ME/rules.md: the person likes worked examples first.\nME/progress.md: finished fractions last week.";
@@ -96,11 +96,11 @@ function sent(name: string, conv: string, branch: CoreMessage[], options: { sett
 }
 
 /** The app's recorded request, minus the connector notes margin-cli has none of. */
-function recorded(name: string, options: { duplicatedNotes?: boolean } = {}): string {
+function recorded(name: string): string {
   const { body } = golden(name);
   const messages = Array.isArray(body.messages) ? body.messages : [];
 
-  return JSON.stringify({ ...body, messages: withoutJobsPart(options.duplicatedNotes ? withoutDuplicatedNotes(messages) : messages) });
+  return JSON.stringify({ ...body, messages: withoutJobsPart(messages) });
 }
 
 function thinkingChat(conv: string): CoreMessage[] {
@@ -152,7 +152,7 @@ describe("margin-cli's request equals the app's, for the stored chats of the app
     expect(given).toEqual(expected);
   });
 
-  it("after-compaction (tools on: the app puts its notes in twice, see T4 in helpers/golden.ts): the summary framed with its ledger and manifest, the kept steps, the pin note folded away once the block was rebuilt", () => {
+  it("after-compaction (tools on): the summary framed with its ledger and manifest, the kept steps, the pin note folded away once the block was rebuilt", () => {
     const conv = "c-compact";
     const c = new Chat(conv)
       .root()
@@ -169,7 +169,7 @@ describe("margin-cli's request equals the app's, for the stored chats of the app
       })
       .user("What was the invoice total again?");
 
-    expect(same(sent("after-compaction", conv, c.list(), { pinsBuiltAt: Date.now(), windowTokens: 32768 }), recorded("after-compaction", { duplicatedNotes: true }))).toBeNull();
+    expect(same(sent("after-compaction", conv, c.list(), { pinsBuiltAt: Date.now(), windowTokens: 32768 }), recorded("after-compaction"))).toBeNull();
   });
 
   it("over-window-trim: three 14,000-character tool results in a 6,000-token window: the request is trimmed to 85%, old results stubbed", () => {
