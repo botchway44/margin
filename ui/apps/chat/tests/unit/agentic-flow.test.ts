@@ -4,19 +4,28 @@
 import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// the chat store's folder guard: "allow" for every file call (a judged call with no store verdict is refused, C-444; the guard's own tests cover the verdicts)
-vi.mock('#lib/services/folder-guard.ts', async (original) => ({
-	...(await original<object>()),
-	checkToolCall: async () => ({
+// the chat store's folder guard: "allow" from /work unless a test sets another verdict (null: the store does not answer). A judged call with no store verdict is
+// refused (C-444); the guard's own tests cover the verdicts.
+const guard = vi.hoisted(() => ({
+	answer: {
 		blocked: [],
 		canRemember: false,
-		folder: '',
+		folder: '/work',
 		folderStatus: 'ok',
 		paths: [],
 		reason: '',
 		verdict: 'allow'
-	})
+	} as object | null
 }));
+const ALLOW_FROM_WORK = guard.answer;
+
+vi.mock('#lib/services/folder-guard.ts', async (original) => ({
+	...(await original<object>()),
+	checkToolCall: async () => guard.answer
+}));
+
+// the chat has no folder of its own to hand out (the store did not answer /api/chatfolder)
+vi.mock('#lib/services/chat-folder.ts', () => ({ chatFolderFor: async () => null }));
 
 vi.mock('#lib/services/database.service.ts', () => ({
 	DatabaseService: {}
@@ -174,6 +183,7 @@ function runFlow(callbacks: AgenticFlowCallbacks, signal?: AbortSignal) {
 }
 
 beforeEach(() => {
+	guard.answer = ALLOW_FROM_WORK;
 	vi.restoreAllMocks();
 	capImage = async (url) => url;
 	agenticStore.clearSession(CONV_ID);
@@ -620,5 +630,48 @@ describe('agentic flow', () => {
 		// Stop: the loading state and the queued messages go; a new message is a new flow, not a steering message
 		expect(agenticStore.isRunning(CONV_ID)).toBe(false);
 		expect(agenticStore.hasPendingSteeringMessage(CONV_ID)).toBe(false);
+	});
+});
+
+describe('a file call with no store verdict or no folder (C-444)', () => {
+	async function readOnce() {
+		mockTools(ToolSource.SERVER, 'read_file');
+
+		const execute = vi.spyOn(ToolsService, 'executeTool').mockResolvedValue({ content: 'FILE-TEXT', isError: false });
+		const requests = mockTurns(
+			(options) => options.onToolCallChunk?.(toolCalls('read_file')),
+			(options) => options.onChunk?.('done')
+		);
+
+		await runFlow(recorder().callbacks);
+
+		return { execute, result: String(requests[1][2].content) };
+	}
+
+	it('is never run when the store gives no answer, with the chat having no folder at all', async () => {
+		guard.answer = null;
+
+		const { execute, result } = await readOnce();
+
+		expect(execute).not.toHaveBeenCalled();
+		expect(result).toMatch(/^Not run: /);
+		expect(result).toMatch(/could not be reached/);
+	});
+
+	it('runs when the store allows it, from the folder the store judged from, though the page has no folder of its own', async () => {
+		const { execute, result } = await readOnce();
+
+		expect(result).toBe('FILE-TEXT');
+		expect(execute).toHaveBeenCalledTimes(1);
+		expect(execute.mock.calls[0][3]).toBe('/work'); // the cwd llama-server gets is the one the store judged from
+	});
+
+	it('is refused when the store allowed it but named no folder to run from (guard and tool must use one folder)', async () => {
+		guard.answer = { ...(ALLOW_FROM_WORK as object), folder: '' };
+
+		const { execute, result } = await readOnce();
+
+		expect(execute).not.toHaveBeenCalled();
+		expect(result).toMatch(/^Not run: /);
 	});
 });

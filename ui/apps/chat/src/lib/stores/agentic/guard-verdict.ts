@@ -17,6 +17,8 @@ export interface GuardOutcome {
 	reason: string;
 	folderGone: { folder: string; status: FolderStatus } | null;
 	outside: OutsideRequest | null;
+	/** the folder the store judged the call from (the one asked about, else the chat's own work folder): the tool must run from the SAME folder, so relative paths mean what the store judged */
+	folder: string | undefined;
 }
 
 export interface GuardRequest {
@@ -32,7 +34,7 @@ export interface GuardRequest {
 	ask: () => Promise<GuardAnswer | null>;
 }
 
-const CLEAR: GuardOutcome = { blocked: [], folderGone: null, outside: null, reason: '' };
+const CLEAR: GuardOutcome = { blocked: [], folder: undefined, folderGone: null, outside: null, reason: '' };
 
 export async function judgeToolCall(request: GuardRequest): Promise<GuardOutcome> {
 	const { folder, name } = request;
@@ -47,7 +49,7 @@ export async function judgeToolCall(request: GuardRequest): Promise<GuardOutcome
 		if (silent) return { ...CLEAR, blocked: [name], reason: silent }; // fail closed
 
 		// not a tool the store judges: the old text scan, which needs a folder
-		if (!folder || !request.confine) return CLEAR;
+		if (!folder || !request.confine) return { ...CLEAR, folder };
 
 		const paths = await request.scan();
 
@@ -58,18 +60,20 @@ export async function judgeToolCall(request: GuardRequest): Promise<GuardOutcome
 
 	// a judged tool answered "allow" with no folder named is still the store's verdict: the store said where it judged from
 	const where = answer.folder || folder || '';
+	const from = where || undefined;
 
 	if (answer.verdict === 'blocked')
 		return { ...CLEAR, blocked: answer.blocked, reason: answer.reason };
 
 	if (answer.folderStatus !== 'ok' && answer.folderStatus !== 'none') {
-		return { ...CLEAR, folderGone: { folder: where, status: answer.folderStatus } };
+		return { ...CLEAR, folder: from, folderGone: { folder: where, status: answer.folderStatus } };
 	}
 
-	if (answer.verdict !== 'ask' || !request.confine) return CLEAR;
+	if (answer.verdict !== 'ask' || !request.confine) return { ...CLEAR, folder: from };
 
 	return {
 		...CLEAR,
+		folder: from,
 		outside: {
 			canRemember: answer.canRemember,
 			dirs: [...new Set(answer.paths.map((p) => p.dir))],

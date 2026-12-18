@@ -120,7 +120,7 @@ describe('a store verdict is followed', () => {
 				)
 			);
 
-			expect(out).toEqual({ blocked: [], folderGone: null, outside: null, reason: '' });
+			expect(out).toEqual({ blocked: [], folder: '/work', folderGone: null, outside: null, reason: '' });
 		}
 	});
 

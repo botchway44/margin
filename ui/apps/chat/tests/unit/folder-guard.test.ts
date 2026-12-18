@@ -1,9 +1,4 @@
-import {
-	allowFolder,
-	folderProblemText,
-	forgetWorkspace,
-	parseGuardAnswer
-} from '#lib/services/folder-guard.ts';
+import { allowFolder, folderProblemText, forgetWorkspace, parseGuardAnswer } from '#lib/services/folder-guard.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -37,10 +32,7 @@ describe('parseGuardAnswer', () => {
 	});
 
 	it('drops bad paths and treats a missing "can remember" as no', () => {
-		const got = parseGuardAnswer({
-			paths: [{ path: 5 }, { dir: '/a', path: '/a/b' }, 'x'],
-			verdict: 'ask'
-		});
+		const got = parseGuardAnswer({ paths: [{ path: 5 }, { dir: '/a', path: '/a/b' }, 'x'], verdict: 'ask' });
 
 		expect(got?.paths).toEqual([{ dir: '/a', path: '/a/b' }]);
 		expect(got?.canRemember).toBe(false);
@@ -48,9 +40,7 @@ describe('parseGuardAnswer', () => {
 	});
 
 	it('keeps the reason a folder went away', () => {
-		expect(parseGuardAnswer({ folderStatus: 'missing', verdict: 'allow' })?.folderStatus).toBe(
-			'missing'
-		);
+		expect(parseGuardAnswer({ folderStatus: 'missing', verdict: 'allow' })?.folderStatus).toBe('missing');
 		expect(parseGuardAnswer({ folderStatus: 'weird', verdict: 'allow' })?.folderStatus).toBe('ok');
 	});
 });
@@ -66,34 +56,20 @@ describe('folderProblemText', () => {
 
 describe('allowFolder', () => {
 	it('tells the store which chat said "always allow", so the folder is attached to that chat\'s project', async () => {
-		const fetchMock = vi.fn(
-			async (url: string) =>
-				new Response(url.includes('/api/ui-token') ? '{"token":"page-token"}' : '{"ok":true}', {
-					status: 200
-				})
-		);
+		const fetchMock = vi.fn(async (url: string) => new Response(url.includes('/api/ui-token') ? '{"token":"page-token"}' : '{"ok":true}', { status: 200 }));
 
 		vi.stubGlobal('fetch', fetchMock);
 
 		expect(await allowFolder('/w/proj', '/w/docs', 'chat-1')).toBeNull();
 
-		const [url, init] = fetchMock.mock.calls.find(([called]) =>
-			String(called).includes('/api/folderguard/allow')
-		) as unknown as [string, { body: string; headers: Record<string, string> }];
+		const [url, init] = fetchMock.mock.calls.find(([called]) => String(called).includes('/api/folderguard/allow')) as unknown as [string, { body: string; headers: Record<string, string> }];
 
 		expect(init.headers['x-margin-ui']).toBe('page-token'); // only a click on the card, with the page token, may add a grant
 		expect(JSON.parse(init.body)).toEqual({ convId: 'chat-1', dir: '/w/docs', folder: '/w/proj' });
 	});
 
 	it("passes on the store's reason when it refuses", async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async (url: string) =>
-				url.includes('/api/ui-token')
-					? new Response('{"token":"t"}', { status: 200 })
-					: new Response('{"error":"that is not a folder"}', { status: 400 })
-			)
-		);
+		vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.includes('/api/ui-token') ? new Response('{"token":"t"}', { status: 200 }) : new Response('{"error":"that is not a folder"}', { status: 400 }))));
 
 		expect(await allowFolder('/w/proj', '/w/x', 'chat-1')).toBe('that is not a folder');
 	});
@@ -121,16 +97,12 @@ describe('forgetWorkspace', () => {
 
 	it('after a store restart (403 on the old token) fetches the token once more and retries once, no loop', async () => {
 		let restarted = false;
-
 		const sent: string[] = [];
 
 		vi.stubGlobal('fetch', async (input: string, init?: { headers?: Record<string, string> }) => {
 			const url = String(input);
 
-			if (url.includes('/api/ui-token'))
-				return new Response(JSON.stringify({ token: restarted ? 'fresh-valid' : 'stale' }), {
-					status: 200
-				});
+			if (url.includes('/api/ui-token')) return new Response(JSON.stringify({ token: restarted ? 'fresh-valid' : 'stale' }), { status: 200 });
 
 			const used = init?.headers?.['x-margin-ui'] ?? '';
 
@@ -152,8 +124,7 @@ describe('forgetWorkspace', () => {
 		let posts = 0;
 
 		vi.stubGlobal('fetch', async (input: string) => {
-			if (String(input).includes('/api/ui-token'))
-				return new Response('{"token":"t"}', { status: 200 });
+			if (String(input).includes('/api/ui-token')) return new Response('{"token":"t"}', { status: 200 });
 
 			posts++;
 
