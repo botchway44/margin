@@ -216,3 +216,106 @@ def test_a_real_socket_that_never_answers_times_out_as_unavailable() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+class ColdServer(StubServer):
+    """Becomes ready after `comes_up` seconds of the fake clock; counts the starts asked for."""
+
+    def __init__(self, clock: FakeClock, comes_up: float | None) -> None:
+        super().__init__(ready=False)
+        self.clock, self.comes_up, self.t0 = clock, comes_up, clock()
+
+    @property
+    def ready(self) -> bool:
+        return self.comes_up is not None and self.clock() - self.t0 >= self.comes_up
+
+
+def waiting(server: ColdServer, clock: FakeClock, wait: float, seen: list[float] | None = None) -> LlamaEmbedder:
+    def quick(url: str, body: dict[str, object], timeout: float) -> object:
+        clock.advance(0.004)
+        return reply(1)
+
+    return LlamaEmbedder(server, post=quick, clock=clock, sleep=clock.advance, start_wait=wait)
+
+
+def test_a_cold_query_waits_for_the_start_and_then_succeeds() -> None:
+    clock = FakeClock()
+    server = ColdServer(clock, comes_up=1.5)
+    assert len(waiting(server, clock, 5.0).embed_query("hello")) == 384
+    assert server.warmed >= 1 and 1.5 <= clock() - server.t0 < 2.0  # it waited about the start time, not the whole limit
+
+
+def test_a_cold_query_falls_back_after_the_limit_with_one_log_line() -> None:
+    clock = FakeClock()
+    server = ColdServer(clock, comes_up=None)  # never comes up
+    embedder = waiting(server, clock, 5.0)
+    with pytest.raises(EmbeddingUnavailable, match="starting") as caught:
+        embedder.embed_query("hello")
+    assert 5.0 <= clock() - server.t0 < 5.5
+    from chatstore.hybrid_search import OnceLog
+
+    out: list[str] = []
+    log = OnceLog(out.append, clock)
+    for _ in range(3):
+        log.off_for_this_query(str(caught.value))
+    assert len(out) == 1
+
+
+def test_wait_zero_keeps_the_old_immediate_fallback_and_still_warms() -> None:
+    clock = FakeClock()
+    server = ColdServer(clock, comes_up=0.5)
+    with pytest.raises(EmbeddingUnavailable, match="starting"):
+        waiting(server, clock, 0.0).embed_query("hello")
+    assert clock() == server.t0 and server.warmed == 1  # no waiting at all
+
+
+def test_the_two_second_budget_starts_after_the_wait() -> None:
+    clock = FakeClock()
+    server = ColdServer(clock, comes_up=3.0)
+
+    def slow(url: str, body: dict[str, object], timeout: float) -> object:
+        clock.advance(2.5)
+        return reply(1)
+
+    embedder = LlamaEmbedder(server, post=slow, clock=clock, sleep=clock.advance, start_wait=5.0)
+    with pytest.raises(EmbeddingUnavailable, match="2.5 s"):  # 3 s of waiting is not charged to the query, 2.5 s of embedding is
+        embedder.embed_query("hello")
+
+
+def test_a_start_that_failed_ends_the_wait_early() -> None:
+    clock = FakeClock()
+
+    class Failing(ColdServer):
+        def check(self) -> None:
+            if clock() - self.t0 >= 0.5:
+                raise EmbeddingUnavailable("the embedding server could not start: boom")
+
+    server = Failing(clock, comes_up=None)
+    with pytest.raises(EmbeddingUnavailable, match="boom"):
+        waiting(server, clock, 5.0).embed_query("hello")
+    assert clock() - server.t0 < 1.0
+
+
+def test_two_concurrent_cold_queries_start_one_server(tmp_path: Path) -> None:
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"weights")
+    managed = ManagedServer(EmbeddingConfig(llama_server=fake_llama_server(tmp_path), model_path=model, pid_path=tmp_path / "e.pid"))
+    embedder = LlamaEmbedder(managed, start_wait=60.0)
+    results: list[object] = []
+
+    def ask() -> None:
+        try:
+            results.append(len(embedder.embed_query("hello")))
+        except EmbeddingUnavailable as error:
+            results.append(error)
+
+    threads = [threading.Thread(target=ask), threading.Thread(target=ask)]
+    try:
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(120)
+        assert results == [384, 384]  # both waited on the same start and both were answered
+        assert managed.server.starts == 1
+    finally:
+        managed.close()
