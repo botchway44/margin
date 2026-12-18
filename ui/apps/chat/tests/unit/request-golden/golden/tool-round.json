@@ -9,6 +9,141 @@
       "role": "user"
     }
   ],
+  "preEncodes": [
+    {
+      "body": {
+        "messages": [
+          {
+            "content": "Default principles (fixture): explain from first principles, check understanding with one question, say when you are not sure.\n\nInteractive drawings.\nOnly when the person asks to see, try or explore something, or a control would teach it much better than words, answer with ONE small page in a fenced block: ```explain-html. Otherwise answer in words. Say one sentence in words before the block.\nThe page runs in a locked box: no internet (no links, fonts, scripts, images or fetch; use only what you write), no forms, no popups. It is checked before it is shown; if it fails you get the error text and may write it again.\nKeep it small: under 120 lines, plain HTML, inline <style> and <script> (no onclick= or other on... attributes in the markup: they are dropped, use addEventListener in the script), at least 3 visible things, nothing that runs forever.\nReady-made helpers (already loaded, use them instead of writing your own):\n- slider(label, min, max, step, onChange, initial): adds a slider, calls onChange(number) at once and on every move.\n- chart(id, series): draws lines into an <svg id=\"...\"> (made if missing). series = [{label, points: [[x, y], ...]}]. Call it again to redraw.\n- stepper(steps): Back/Next player. steps = [{title, text, draw(index)}].\nPut sliders in <div id=\"controls\"></div> and steppers in <div id=\"stepper\"></div> if you want them in a place.\nExample:\n```explain-html\n<p>Distance after <b id=\"t\">1</b> s.</p><svg id=\"plot\"></svg>\n<script>\nslider(\"Seconds\", 1, 10, 1, function (t) {\n  document.getElementById(\"t\").textContent = t;\n  chart(\"plot\", [{label: \"distance\", points: [0,1,2,3,4,5].map(function (s) { return [s, 0.5 * 9.8 * s * s * (t / 10)]; })}]);\n});\n</script>\n```\n\nConnectors a scheduled job may use (the `access` argument of schedule_create and schedule_update):\n- web: The web. Read web pages and search the web. On by default.\n- sandbox: The sandbox machine. Run commands on the sandbox machine.\n\nDefault principles (fixture): explain from first principles, check understanding with one question, say when you are not sure.\n\nInteractive drawings.\nOnly when the person asks to see, try or explore something, or a control would teach it much better than words, answer with ONE small page in a fenced block: ```explain-html. Otherwise answer in words. Say one sentence in words before the block.\nThe page runs in a locked box: no internet (no links, fonts, scripts, images or fetch; use only what you write), no forms, no popups. It is checked before it is shown; if it fails you get the error text and may write it again.\nKeep it small: under 120 lines, plain HTML, inline <style> and <script> (no onclick= or other on... attributes in the markup: they are dropped, use addEventListener in the script), at least 3 visible things, nothing that runs forever.\nReady-made helpers (already loaded, use them instead of writing your own):\n- slider(label, min, max, step, onChange, initial): adds a slider, calls onChange(number) at once and on every move.\n- chart(id, series): draws lines into an <svg id=\"...\"> (made if missing). series = [{label, points: [[x, y], ...]}]. Call it again to redraw.\n- stepper(steps): Back/Next player. steps = [{title, text, draw(index)}].\nPut sliders in <div id=\"controls\"></div> and steppers in <div id=\"stepper\"></div> if you want them in a place.\nExample:\n```explain-html\n<p>Distance after <b id=\"t\">1</b> s.</p><svg id=\"plot\"></svg>\n<script>\nslider(\"Seconds\", 1, 10, 1, function (t) {\n  document.getElementById(\"t\").textContent = t;\n  chart(\"plot\", [{label: \"distance\", points: [0,1,2,3,4,5].map(function (s) { return [s, 0.5 * 9.8 * s * s * (t / 10)]; })}]);\n});\n</script>\n```\n\nME/rules.md: the person likes worked examples first.\nME/progress.md: finished fractions last week.",
+            "role": "system"
+          },
+          {
+            "content": "What did we decide about the invoice, and what is in notes.txt?",
+            "role": "user"
+          },
+          {
+            "content": "The invoice total was 1,240 cedis; notes.txt lists three items.",
+            "role": "assistant"
+          }
+        ],
+        "n_predict": 0,
+        "stream": false,
+        "tools": [
+          {
+            "function": {
+              "description": "Read a file from disk (fixture).",
+              "name": "read_file",
+              "parameters": {
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          },
+          {
+            "function": {
+              "description": "Find the notebook pages of this chat that best match some words (any case; plurals match; the person's own words count most). Returns up to 8 page numbers, best first, with a score and a short piece of text. Use a few distinctive words, not a whole sentence.",
+              "name": "notebook_search",
+              "parameters": {
+                "properties": {
+                  "query": {
+                    "description": "A few words to look for",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          },
+          {
+            "function": {
+              "description": "Find and read the user's other saved chats (read-only; the current chat is hidden). Returns chats with their user and assistant messages, in local time. Filter with by_matches (words, best match first), by_conv_ids, or from_timestamp / to_timestamp (ISO 8601); limit_messages=0 lists chats only. A wrong call returns an error with the full usage and examples.",
+              "name": "search_chats",
+              "parameters": {
+                "properties": {
+                  "by_conv_ids": {
+                    "description": "Only these chats",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "by_matches": {
+                    "description": "Words to find in titles and message text; any entry may match, max 200 chars each",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "from_timestamp": {
+                    "description": "Only messages at or after this time, ISO 8601, local time",
+                    "type": "string"
+                  },
+                  "include_current": {
+                    "description": "Also the current chat, default false",
+                    "type": "boolean"
+                  },
+                  "limit_chats": {
+                    "description": "Max chats, default 10",
+                    "type": "number"
+                  },
+                  "limit_messages": {
+                    "description": "Messages per chat, default 5; 0 lists chats only",
+                    "type": "number"
+                  },
+                  "max_message_chars": {
+                    "description": "Characters per message, default 600",
+                    "type": "number"
+                  },
+                  "message_selection": {
+                    "description": "Which messages per chat (the default follows the filters)",
+                    "enum": [
+                      "earliest",
+                      "latest",
+                      "matching"
+                    ],
+                    "type": "string"
+                  },
+                  "offset_chats": {
+                    "description": "Skip this many chats",
+                    "type": "number"
+                  },
+                  "order_timestamp": {
+                    "description": "Order by last activity, default newest first",
+                    "enum": [
+                      "asc",
+                      "desc"
+                    ],
+                    "type": "string"
+                  },
+                  "to_timestamp": {
+                    "description": "Only messages before this time (exclusive)",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "headers": {
+        "content-type": "application/json"
+      }
+    }
+  ],
   "requestFor": {
     "messages": [
       {
@@ -448,6 +583,22 @@
     }
   ],
   "scenario": "tool-round",
+  "searches": [
+    [
+      [
+        "limit",
+        "200"
+      ],
+      [
+        "q",
+        "invoice total"
+      ],
+      [
+        "scope",
+        "c-tools"
+      ]
+    ]
+  ],
   "sources": [
     "ui/apps/chat/src/lib/services/chat.service.ts (normalizeMessagesForApi, withLearningNotes, sendMessage)",
     "ui/apps/chat/src/lib/stores/agentic/index.svelte.ts (requestFor, runAgenticFlow)",

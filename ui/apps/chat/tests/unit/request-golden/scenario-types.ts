@@ -1,6 +1,7 @@
 // What every request scenario is made of, and the setup each one starts from (see scenarios.ts and scenarios-more.ts).
 import type { FakeStoreSetup } from './fake-store';
 import type { DatabaseMessage } from '#lib/types/database.js';
+import type { SettingsChatServiceOptions } from '#lib/types/settings.d.ts';
 
 /** The built-in default principles as the store serves them (a fixture: the real text lives in store/src/chatstore/principles.py). */
 export const PRINCIPLES =
@@ -8,9 +9,11 @@ export const PRINCIPLES =
 export const ME_NOTES =
 	'ME/rules.md: the person likes worked examples first.\nME/progress.md: finished fractions last week.';
 /** The connectors the store lists (GET /api/connectors): two without accounts, so the notes name them without any account. */
-const CONNECTORS = [
+export const CONNECTORS = [
 	{
 		accounts: [],
+		approvesInResult: [],
+		chatOnly: [],
 		default: true,
 		description: 'Read web pages and search the web.',
 		excludes: [],
@@ -20,6 +23,7 @@ const CONNECTORS = [
 		keywords: [],
 		label: 'The web',
 		maxAccounts: 0,
+		noAllow: [],
 		readOnly: true,
 		setupNeeded: null,
 		tag: 'web',
@@ -27,6 +31,8 @@ const CONNECTORS = [
 	},
 	{
 		accounts: [],
+		approvesInResult: [],
+		chatOnly: [],
 		default: false,
 		description: 'Run commands on the sandbox machine.',
 		excludes: [],
@@ -36,6 +42,7 @@ const CONNECTORS = [
 		keywords: [],
 		label: 'The sandbox machine',
 		maxAccounts: 0,
+		noAllow: [],
 		readOnly: false,
 		setupNeeded: null,
 		tag: 'sandbox',
@@ -44,6 +51,18 @@ const CONNECTORS = [
 ];
 
 export const TOOL_NAMES = ['read_file', 'notebook_search', 'search_chats'];
+
+/** The request options a scenario sets directly: the real option names (`custom` is read by sendMessage from the page's options, beside the typed ones). */
+export type ScenarioOptions = Pick<
+	SettingsChatServiceOptions,
+	| 'continueFinalMessage'
+	| 'disableReasoningParsing'
+	| 'enableThinking'
+	| 'excludeReasoningFromContext'
+	| 'model'
+	| 'reasoningEffort'
+	| 'thinkingBudgetTokens'
+> & { custom?: string };
 
 /** What a scenario may use while it builds its chat (the pins service as the page holds it, and the fake store to change what the store answers). */
 export interface BuildEnv {
@@ -69,8 +88,10 @@ export interface Scenario {
 	setup: Partial<FakeStoreSetup>;
 	/** what the model answers, call by call (the base answer is one short line) */
 	answers: FakeStoreSetup['answers'];
-	/** request options the page derives from stores a unit run does not drive (the chosen model, the reasoning choice), over `getApiOptions()` */
-	options?: Record<string, string | number | boolean>;
+	/** request options the page derives from stores a unit run does not drive (the chosen model, the reasoning choice), over `getApiOptions()`: a misspelled name does not compile */
+	options?: ScenarioOptions;
+	/** also pre-encode the chat after the reply, as the app does with the setting on, and record that request */
+	preEncode?: boolean;
 	/** what the chosen model can take in: pictures and sound (the model's props, which a unit run does not load) */
 	modalities?: { audio: boolean; vision: boolean };
 }
@@ -89,6 +110,7 @@ export function baseSetup(): FakeStoreSetup {
 		answers: [],
 		chats: [],
 		connectors: CONNECTORS,
+		googleAccounts: [],
 		me: { text: ME_NOTES },
 		memory: {},
 		notebook: {},

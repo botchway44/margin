@@ -1,8 +1,8 @@
 // More request scenarios (see scenarios.ts for the first seven): every request option the page can set, reasoning text kept on earlier turns, and
 // attachments of every kind with a model that sees and hears, and with one that does not.
 import { callsOf, chat } from './messages';
-import { base, type Scenario } from './scenario-types';
-import { AttachmentType } from '#lib/enums/index.ts';
+import { base, CONNECTORS, type Scenario, TOOL_NAMES } from './scenario-types';
+import { AttachmentType, ReasoningEffort } from '#lib/enums/index.ts';
 import type { DatabaseMessage, DatabaseMessageExtra } from '#lib/types/database.js';
 
 const PIXEL = 'data:image/png;base64,iVBORw0KGgo=';
@@ -33,6 +33,7 @@ function allOptions(): Scenario {
 		answers: [{ say: ' it has no divisor between 2 and 10.' }],
 		build: async () => thinkingChat(conv),
 		config: {
+			apiKey: 'sk-test-dummy-not-a-real-key',
 			backend_sampling: true,
 			dry_allowed_length: 2,
 			dry_base: 1.75,
@@ -59,16 +60,19 @@ function allOptions(): Scenario {
 		name: 'all-request-options',
 		options: {
 			continueFinalMessage: true,
-			custom: '{"mirostat":2,"mirostat_tau":5}',
+			// applied last: "temperature" and "top_p" override the samplers set above, and chat_template_kwargs replaces the whole object the thinking choice made
+			custom:
+				'{"mirostat":2,"mirostat_tau":5,"temperature":0.1,"top_p":0.5,"chat_template_kwargs":{"preserve_thinking":true}}',
 			disableReasoningParsing: true,
 			enableThinking: true,
 			model: 'router-model',
-			reasoningEffort: 'high',
+			reasoningEffort: ReasoningEffort.HIGH,
 			thinkingBudgetTokens: 2048
 		},
+		preEncode: true,
 		setup: base(conv),
 		title:
-			'Every request option at once (a router model, thinking on with an effort and a budget, continue the last message, reasoning parsing off, custom JSON, all samplers); reasoning text on the earlier turns is sent; no tools',
+			'Every request option at once, with an API key (the bearer header) and custom JSON that collides with the samplers and the thinking choice (a router model, thinking on with an effort and a budget, continue the last message, reasoning parsing off, custom JSON, all samplers); reasoning text on the earlier turns is sent; no tools',
 		tools: []
 	};
 }
@@ -80,11 +84,12 @@ function reasoningLeftOut(): Scenario {
 	return {
 		answers: [{ say: 'Yes, 101 is prime.' }],
 		build: async () => thinkingChat(conv).slice(0, -1),
-		config: {},
+		config: { excludeReasoningFromContext: true },
 		contextSize: 32768,
 		conv,
 		name: 'reasoning-left-out',
-		options: { enableThinking: false, excludeReasoningFromContext: true },
+		options: { enableThinking: false },
+		preEncode: true,
 		setup: base(conv),
 		title:
 			'The same chat with "leave reasoning out of the context" on and thinking off: the earlier turns carry no reasoning_content; no tools',
@@ -170,7 +175,66 @@ function attachments(vision: boolean): Scenario {
 	};
 }
 
+/** A signed-in Google account: the "Connected sources" line names it and the tools that reach it. */
+function connectedAccount(): Scenario {
+	const conv = 'c-google';
+	const mail = ['gmail_read', 'gmail_search'];
+
+	return {
+		answers: [{ say: 'Two mails mention the invoice.' }],
+		build: async () => {
+			const c = chat(conv);
+
+			c.root('');
+			c.user('Find my mail about the invoice.');
+
+			return c.list();
+		},
+		config: {},
+		contextSize: 32768,
+		conv,
+		name: 'connected-account',
+		setup: base(conv, {
+			connectors: [
+				...CONNECTORS,
+				{
+					accounts: [
+						{
+							description: 'Mail, calendar and Drive.',
+							id: 'ada@example.com',
+							label: 'ada@example.com',
+							note: '',
+							ok: true
+						}
+					],
+					approvesInResult: ['sheets_update'],
+					chatOnly: [],
+					default: false,
+					description: 'Mail, calendar, Drive, contacts and tasks.',
+					excludes: [],
+					hasAccounts: true,
+					hint: '',
+					id: 'google',
+					keywords: [],
+					label: 'Google',
+					maxAccounts: 3,
+					noAllow: ['sheets_update'],
+					readOnly: false,
+					setupNeeded: null,
+					tag: 'google',
+					tools: [...mail, 'calendar_list']
+				}
+			],
+			googleAccounts: [{ id: 'ada@example.com', scopes: [] }]
+		}),
+		title:
+			'A signed-in Google account (example.com) with its tools offered: the "Connected sources" line and the job-connectors line name it; tools: the v1 subset plus mail and calendar',
+		tools: [...TOOL_NAMES, ...mail, 'calendar_list']
+	};
+}
+
 export const moreScenarios = (): Scenario[] => [
+	connectedAccount(),
 	allOptions(),
 	reasoningLeftOut(),
 	attachments(true),

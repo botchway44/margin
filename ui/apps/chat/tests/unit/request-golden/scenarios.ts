@@ -22,6 +22,7 @@ function newChat(): Scenario {
 		contextSize: 32768,
 		conv,
 		name: 'new-chat-default-principles',
+		preEncode: true,
 		setup: base(conv),
 		title:
 			'A new chat: empty system message, so the default principles go in; me/ notes held for the chat; no tools',
@@ -182,6 +183,7 @@ function toolRound(): Scenario {
 		contextSize: 32768,
 		conv,
 		name: 'tool-round',
+		preEncode: true,
 		setup: base(conv, {
 			chats: [
 				{ id: conv, messages: toolChat(conv), name: 'Stationery order', workspaceId: 'w-1' },

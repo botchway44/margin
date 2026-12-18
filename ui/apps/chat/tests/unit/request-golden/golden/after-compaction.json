@@ -29,6 +29,7 @@
       "role": "user"
     }
   ],
+  "preEncodes": [],
   "requestFor": {
     "messages": [
       {
@@ -329,6 +330,7 @@
     }
   ],
   "scenario": "after-compaction",
+  "searches": [],
   "sources": [
     "ui/apps/chat/src/lib/services/chat.service.ts (normalizeMessagesForApi, withLearningNotes, sendMessage)",
     "ui/apps/chat/src/lib/stores/agentic/index.svelte.ts (requestFor, runAgenticFlow)",

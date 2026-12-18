@@ -2,9 +2,12 @@
 // what the model was sent. The steps are the ones a send takes: the branch cut at the last compaction, `normalizeMessagesForApi`, `requestFor`, then
 // either the plain `sendMessage` (no tools) or the agentic flow (tools), which calls `sendMessage` once per model call.
 import { type FakeStoreSetup, installFakeStore, type RecordedCall } from './fake-store';
+import { asObject, type Json, parseJson } from './json';
 import type { Scenario } from './scenario-types';
 import { baseSetup } from './scenario-types';
+import { MessageRole, MessageType } from '#lib/enums/index.ts';
 import type { ApiChatMessageData } from '#lib/types/api.js';
+import type { DatabaseMessage } from '#lib/types/database.js';
 import { vi } from 'vitest';
 
 export interface RecordedRequest {
@@ -22,7 +25,11 @@ export interface Recorded {
 	/** every call to /v1/chat/completions, in order */
 	requests: RecordedRequest[];
 	/** every body sent to POST /api/summarize: what the summary model is asked */
-	summaries: object[];
+	summaries: Json[];
+	/** every pre-encode request (n_predict 0), in order */
+	preEncodes: RecordedRequest[];
+	/** every word search the store was asked (its query pairs) */
+	searches: string[][][];
 	/** URLs the fake store was asked for and does not answer: must stay empty */
 	unanswered: string[];
 }
@@ -47,7 +54,7 @@ function stubRandom(): void {
 }
 
 function parsed(call: RecordedCall): RecordedRequest {
-	const body: object = JSON.parse(call.body);
+	const body = asObject(parseJson(call.body)) ?? {};
 
 	return { body, headers: call.headers };
 }
@@ -91,16 +98,14 @@ export async function recordScenario(scenario: Scenario): Promise<Recorded> {
 
 		Object.assign(settingsStore.config, scenario.config);
 		await toolsStore.fetchServerTools();
+		await toolsStore.refreshGoogleAccounts(); // as the page does at start: the Google tools are offered only with an account
 		await connectorsStore.refresh();
 
 		await ensureLearningMemory(scenario.conv);
 
 		const branch = await scenario.build({ pinDelta: takePinDelta, setup });
 		const sliced = sliceAtLastCompaction(branch);
-		const normalized = await ChatService.normalizeMessagesForApi(
-			sliced,
-			scenario.options?.model === undefined ? undefined : String(scenario.options.model)
-		);
+		const normalized = await ChatService.normalizeMessagesForApi(sliced, scenario.options?.model);
 		const disabledTools = toolsStore.allTools
 			.filter((t) => !scenario.tools.includes(t.definition.function.name))
 			.map((t) => t.key);
@@ -128,10 +133,41 @@ export async function recordScenario(scenario: Scenario): Promise<Recorded> {
 				throw new Error(`the agentic flow did not run: ${errors.map((e) => e.message).join('; ')}`);
 		}
 
+		if (scenario.preEncode) {
+			// what the app does after the reply with the setting on (stores/chat preEncodeBranch): the branch with the reply, built again, sent with n_predict 0
+			const last = branch[branch.length - 1];
+			const answer = scenario.answers[scenario.answers.length - 1];
+			const reply: DatabaseMessage = {
+				...last,
+				children: [],
+				content: 'say' in answer ? answer.say : '',
+				id: `${last.id}-reply`,
+				parent: last.id,
+				role: MessageRole.ASSISTANT,
+				timestamp: last.timestamp + 60_000,
+				type: MessageType.TEXT
+			};
+			const again = await ChatService.normalizeMessagesForApi(
+				sliceAtLastCompaction([...branch, reply]),
+				scenario.options?.model
+			);
+			const next = await agenticStore.requestFor(again, policy, scenario.conv);
+
+			await ChatService.preEncode(
+				next.messages,
+				scenario.options?.model,
+				Boolean(settingsStore.config.excludeReasoningFromContext),
+				undefined,
+				next.tools
+			);
+		}
+
 		return {
 			normalized,
+			preEncodes: store.preEncodes.map(parsed),
 			requestFor: request,
 			requests: store.completions.map(parsed),
+			searches: store.searches,
 			summaries: store.summaries,
 			unanswered: store.unanswered
 		};

@@ -1,5 +1,6 @@
 // Golden files for the request goldens: where they live, how one is written (only on an explicit record run), and how a difference is named.
 // A golden is NEVER rewritten by a normal run: a normal run compares and fails with the first differing path and both values.
+import { type Json, parseJson } from './json';
 import type { Recorded } from './record';
 import type { Scenario } from './scenario-types';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -9,8 +10,6 @@ export const GOLDEN_DIR = join(import.meta.dirname, 'golden');
 
 /** Set only by `npm run goldens:record`. */
 export const RECORDING = process.env.MARGIN_RECORD_GOLDENS === '1';
-
-type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
 /** The files the requests are built from: a person reading a golden diff knows where to look. */
 const SOURCES = [
@@ -28,9 +27,9 @@ export function goldenPath(name: string): string {
 
 /** The text of a scenario's golden: stable key order, two-space indent, one trailing newline. */
 export function renderGolden(scenario: Scenario, recorded: Recorded): string {
-	const { normalized, requestFor, requests, summaries } = recorded;
+	const { normalized, preEncodes, requestFor, requests, searches, summaries } = recorded;
 
-	return `${JSON.stringify({ normalized, requestFor, requests, scenario: scenario.name, sources: SOURCES, summaries, title: scenario.title }, null, 2)}\n`;
+	return `${JSON.stringify({ normalized, preEncodes, requestFor, requests, scenario: scenario.name, searches, sources: SOURCES, summaries, title: scenario.title }, null, 2)}\n`;
 }
 
 /** Writes a golden. Refused anywhere but an explicit record run, and in CI. */
@@ -109,8 +108,8 @@ export function compareGolden(name: string, text: string): string | null {
 
 	if (kept === text) return null;
 
-	const expected: Json = JSON.parse(kept);
-	const actual: Json = JSON.parse(text);
+	const expected = parseJson(kept);
+	const actual = parseJson(text);
 
 	return `golden ${name}.json is out of date. First difference: ${firstDifference(expected, actual) ?? '(same data, different formatting)'}\nIf the change is on purpose, run \`npm run goldens:record\`, read the diff, and commit it with the change.`;
 }
