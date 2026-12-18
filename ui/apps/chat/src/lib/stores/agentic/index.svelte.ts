@@ -51,19 +51,18 @@ import {
 	noteBoardChat
 } from '#lib/services/board-tools.service.ts';
 import { appTabUrl, executeBrowserTool } from '#lib/services/browser.service.ts';
-import { firstUseEvent, gateFirstUse, settleFirstUse, typedUserText } from '#lib/services/browser-choice-gate.ts';
+import {
+	firstUseEvent,
+	gateFirstUse,
+	settleFirstUse,
+	typedUserText
+} from '#lib/services/browser-choice-gate.ts';
 import { type FallbackWhy, openFallbackBeforeAsk } from '#lib/services/browser-fallback.ts';
 import { chatFolderFor } from '#lib/services/chat-folder.ts';
 import { executeComputerTool } from '#lib/services/computer.service.ts';
 import { putPermissions } from '#lib/services/connector-permissions.service.ts';
 import { downloadHosts } from '#lib/services/download-sources.service.ts';
-import {
-	allowFolder,
-	checkToolCall,
-	folderProblemText,
-	type FolderStatus,
-	unansweredWriteReason
-} from '#lib/services/folder-guard.ts';
+import { allowFolder, checkToolCall, folderProblemText } from '#lib/services/folder-guard.ts';
 import { executeGoogleTool } from '#lib/services/google.service.ts';
 import { ChatService } from '#lib/services/index.ts';
 import {
@@ -91,6 +90,7 @@ import { ToolsService } from '#lib/services/tools.service.ts';
 import { executeWebTool } from '#lib/services/web.service.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { AgenticGates } from '#lib/stores/agentic/gates.svelte.ts';
+import { type GuardOutcome, judgeToolCall } from '#lib/stores/agentic/guard-verdict.ts';
 import { backgroundTasksStore } from '#lib/stores/background-tasks.svelte.ts';
 import { boardRemovals } from '#lib/stores/board-removals.svelte.ts';
 import { connectorPermissions } from '#lib/stores/connector-permissions.svelte.ts';
@@ -109,7 +109,6 @@ import type {
 	AgenticFlowOptions,
 	AgenticMessage,
 	AgenticToolPolicy,
-	OutsideRequest,
 	PendingPermissionRequest,
 	SteeringMessage
 } from '#lib/types/agentic.js';
@@ -176,15 +175,6 @@ import { toast } from 'svelte-sonner';
 
 /** How much of a running shell command's output the page keeps for the live view. */
 const LIVE_SHELL_CHARS = 60_000;
-
-/** What the store says about one call that touches files (see guardCall). */
-interface GuardOutcome {
-	blocked: string[];
-	/** why a refusal is not the private-folder one (the store could not keep the old content of a work file) */
-	reason: string;
-	folderGone: { folder: string; status: FolderStatus } | null;
-	outside: OutsideRequest | null;
-}
 
 function createDefaultSession(): AgenticSession {
 	return {
@@ -1184,7 +1174,13 @@ class AgenticStore {
 					)
 			: null;
 		// "Use your signed-in browser?": a page open that Always allow would run silently asks first, and its answers are settled below (services/browser-choice-gate.ts)
-		const { decision: signedInCall, use: signedIn } = gateFirstUse(toolName, signedInArgs, signedInPlain, plainCall, conversationId);
+		const { decision: signedInCall, use: signedIn } = gateFirstUse(
+			toolName,
+			signedInArgs,
+			signedInPlain,
+			plainCall,
+			conversationId
+		);
 		const ownCall: CallDecision | null = connectorTarget
 			? decideCall(
 					await connectorPermissions.check(
@@ -1295,23 +1291,33 @@ class AgenticStore {
 			}
 
 			// "Allow removals in this chat": the whiteboard's gate decides whether this answer starts the grant (services/board-gate.ts); anywhere else it is Allow once
-			permission = settleBoardAnswer(boardGate, permission, conversationId, conversationsStore.activeConversation?.id ?? null);
+			permission = settleBoardAnswer(
+				boardGate,
+				permission,
+				conversationId,
+				conversationsStore.activeConversation?.id ?? null
+			);
 
 			if (signedIn && connectorCall?.action === 'ask') {
-				const first = settleFirstUse(signedIn, permission, conversationId, conversationsStore.activeConversation?.id ?? null);
+				const first = settleFirstUse(
+					signedIn,
+					permission,
+					conversationId,
+					conversationsStore.activeConversation?.id ?? null
+				);
 
 				logEvent(
 					first
 						? firstUseEvent(first)
 						: permission === ToolPermissionDecision.DENY
-						? 'tool.signed_in_rejected'
-						: permission === ToolPermissionDecision.ALWAYS
-							? 'tool.signed_in_always'
-							: permission === ToolPermissionDecision.ALWAYS_EVERYTHING
-								? 'tool.signed_in_everything'
-								: permission === ToolPermissionDecision.ALLOW_CHAT
-									? 'tool.signed_in_chat'
-									: 'tool.signed_in_once',
+							? 'tool.signed_in_rejected'
+							: permission === ToolPermissionDecision.ALWAYS
+								? 'tool.signed_in_always'
+								: permission === ToolPermissionDecision.ALWAYS_EVERYTHING
+									? 'tool.signed_in_everything'
+									: permission === ToolPermissionDecision.ALLOW_CHAT
+										? 'tool.signed_in_chat'
+										: 'tool.signed_in_once',
 					conversationId,
 					{ host: signedIn.host, kind: signedIn.kind, tool: toolName }
 				);
@@ -1452,7 +1458,10 @@ class AgenticStore {
 
 		const durationMs = performance.now() - toolStartTime;
 		// the chat shows what was approved: one line first, which the model reads too
-		const approved = signedIn && signedInHow && !execution.fallback ? `${approvedNote(signedInHow, signedIn)}\n` : '';
+		const approved =
+			signedIn && signedInHow && !execution.fallback
+				? `${approvedNote(signedInHow, signedIn)}\n`
+				: '';
 		const { attachments, cleanedResult } = this.extractBase64Attachments(
 			`${approved}${execution.content}`
 		);
@@ -1549,9 +1558,6 @@ class AgenticStore {
 			toolsStore.getToolSource(name) === ToolSource.SERVER ||
 			name === BuiltInTool.BROWSER_READ_MEDIA;
 		const folder = judged ? await this.cwdFor(conversationId) : undefined;
-		const clear: GuardOutcome = { blocked: [], folderGone: null, outside: null, reason: '' };
-
-		if (!folder) return clear;
 
 		let args: Record<string, unknown> = {};
 
@@ -1561,46 +1567,22 @@ class AgenticStore {
 			/* the call itself will report unreadable arguments */
 		}
 
-		const answer = await checkToolCall(conversationId, name, args, folder, toolCall.id);
-
-		if (answer) {
-			if (answer.verdict === 'blocked') {
-				return { ...clear, blocked: answer.blocked, reason: answer.reason };
-			}
-
-			if (answer.folderStatus !== 'ok' && answer.folderStatus !== 'none') {
-				return { ...clear, folderGone: { folder, status: answer.folderStatus } };
-			}
-
-			if (answer.verdict !== 'ask' || settingsStore.config.confineToFolder === false) return clear;
-
-			return {
-				...clear,
-				outside: {
-					canRemember: answer.canRemember,
-					dirs: [...new Set(answer.paths.map((p) => p.dir))],
-					folder,
-					paths: answer.paths.map((p) => p.path)
-				}
-			};
-		}
-
-		const silent = unansweredWriteReason(name);
-
-		if (silent) return { ...clear, blocked: [name], reason: silent };
-
-		if (settingsStore.config.confineToFolder === false) return clear;
-
-		const paths = outsidePaths(name, toolCall.function.arguments, {
-			// what the store says this chat may use inside its own folder (its notebook, episodes and notes, and its workspace's notes)
-			extraRoots: learningPrivateScope(conversationId).allowed,
+		// No folder (the store did not hand out the chat's own, or is down) is not "clear": the store is asked anyway, and a call it gives no verdict on
+		// is refused (guard-verdict.ts). The folder is left out and the store judges from the chat's own work folder.
+		return judgeToolCall({
+			ask: () => checkToolCall(conversationId, name, args, folder, toolCall.id),
+			confine: settingsStore.config.confineToFolder !== false,
 			folder,
-			home: await toolsStore.resolveServerHome()
+			judged,
+			name,
+			scan: async () =>
+				outsidePaths(name, toolCall.function.arguments, {
+					// what the store says this chat may use inside its own folder (its notebook, episodes and notes, and its workspace's notes)
+					extraRoots: learningPrivateScope(conversationId).allowed,
+					folder: folder ?? '/',
+					home: await toolsStore.resolveServerHome()
+				})
 		});
-
-		return paths.length
-			? { ...clear, outside: { canRemember: false, dirs: [], folder, paths } }
-			: clear;
 	}
 
 	private inferenceClient(options: AgenticFlowOptions, conversationId: string): InferenceClient {

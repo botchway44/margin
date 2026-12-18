@@ -1616,7 +1616,7 @@ def make_server(
                 refused = keep_before_write(dirs_here, tool, args, Path(folder), guard_home, call_id if isinstance(call_id, str) else "")
                 if refused is not None:
                     answer = {"verdict": "blocked", "paths": [], "blocked": [refused[0]], "canRemember": False, "reason": refused[1]}
-            self._send(200, {**answer, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal
+            self._send(200, {**answer, "folder": folder, "folderStatus": folder_status(folder)})  # a folder that went away is told apart from a refusal
 
         def _set_workspace(self) -> None:
             if self._token_refused():  # the opened folder decides where the shell starts and what it may write (C-265)
