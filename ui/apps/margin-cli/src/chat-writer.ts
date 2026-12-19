@@ -48,7 +48,7 @@ export class ChatWriter {
    * of its own to work in (`cwd`: the one asked for, else the store's `<chat folder>/work`), the root message, the person's own system message when the settings
    * have one, and the working-directory note that tells the model where it works.
    */
-  async start(options: { name: string; timestamp: number; workspaceId?: string; cwd?: string; systemPrompt?: string; home: string | null }): Promise<string> {
+  async start(options: { name: string; timestamp: number; workspaceId?: string; cwd?: string; noteFolder?: string; systemPrompt?: string; home: string | null }): Promise<string> {
     // the conversation is written first: the store gives it its workspace then, and the chat's folder is made inside that workspace
     await this.store.putRows("conversations", [{ currNode: "", id: this.convId, lastModified: options.timestamp, name: options.name, ...(options.workspaceId ? { workspaceId: options.workspaceId } : {}) }]);
 
@@ -57,7 +57,7 @@ export class ChatWriter {
 
     if (options.systemPrompt?.trim()) await this.append({ content: options.systemPrompt.trim(), role: MessageRole.SYSTEM, timestamp: options.timestamp, type: MessageType.SYSTEM });
 
-    await this.append({ content: formatCwdMessage(cwd, options.home), role: MessageRole.USER, synthetic: true, timestamp: options.timestamp, type: MessageType.TEXT });
+    await this.append({ content: formatCwdMessage(options.noteFolder ?? cwd, options.home), role: MessageRole.USER, synthetic: true, timestamp: options.timestamp, type: MessageType.TEXT });
 
     return rootId;
   }
