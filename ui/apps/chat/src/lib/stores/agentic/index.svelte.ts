@@ -157,7 +157,8 @@ import {
 	shrinkAfterOverflow
 } from '#lib/utils/token-scale.ts';
 import { NOTEBOOK_TOOLS, type NotebookToolName } from '#lib/utils/notebook-tool.ts';
-import { COMPACT_TOOL, compactToolReply, OUTPUT_TOOLS } from '#lib/utils/output-tool.ts';
+import { COMPACT_TOOL, OUTPUT_TOOLS } from '#lib/utils/output-tool.ts';
+import { plannedTokensOf, replyReserve, toolDefinitionTokens } from '@margin/agent-core';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
 import { SCHEDULE_TOOLS, type ScheduleToolName } from '#lib/utils/schedule-tool.ts';
 import { fencedShellActive, servedShellActive } from '#lib/utils/shell-tool.ts';
@@ -253,9 +254,6 @@ function withTotalTime<T extends ChatMessageTimings | undefined>(timings: T, sta
 	return { ...timings, agentic: { ...timings.agentic, totalMs: Date.now() - startedAt } };
 }
 
-/** About what the tool definitions add to a request, beside its messages (the mid-run compaction measures the two together). */
-const TOOL_DEFINITION_TOKENS = 1500;
-
 class AgenticStore {
 	// permission, continue and steering gates the loop waits on between turns
 	private gates = new AgenticGates();
@@ -269,7 +267,8 @@ class AgenticStore {
 	private midRun = new MidRunCompactor({
 		enabled: () => autoCompactFraction(settingsStore.config) !== null,
 		// what a request adds to the run's messages: the tool definitions. The notes are in the messages already (the request is built once, with them).
-		extraTokens: () => TOOL_DEFINITION_TOKENS,
+		extraTokens: () => 0,
+		replyTokens: () => replyReserve(settingsStore.config),
 		onEvent: (kind, data, convId) => {
 			logEvent(kind, convId, data);
 
@@ -792,9 +791,11 @@ class AgenticStore {
 
 			if (toolName === COMPACT_TOOL) {
 				// the next model call of this run summarizes its older part (MidRunCompactor.requestCompaction)
-				this.midRun.requestCompaction(conversationId);
-
-				return { content: compactToolReply(), isError: false };
+				// (and answers with the numbers, without summarizing, while there is plenty of room: compact-tool.ts)
+				return {
+					content: this.midRun.requestCompaction(conversationId, plannedTokensOf(args)).reply,
+					isError: false
+				};
 			}
 
 			if ((OUTPUT_TOOLS as readonly string[]).includes(toolName)) {
@@ -1660,7 +1661,7 @@ class AgenticStore {
 							},
 							onTimings: (timings?: ChatMessageTimings, progress?: ChatMessagePromptProgress) => {
 								// every reply teaches the token scale what the server really counted, so the next check of this run is not blind (C-468)
-								calibrateFromReply(timings, sent, TOOL_DEFINITION_TOKENS);
+								calibrateFromReply(timings, sent, toolDefinitionTokens(tools), conversationId);
 								events.push({ progress, timings, type: InferenceEventType.TIMINGS });
 							},
 							onToolCallChunk: (serialized: string) => {
@@ -1694,17 +1695,15 @@ class AgenticStore {
 							window: overflow.contextTokens
 						});
 
+						// the tools weigh what they weigh (measured once per call): the target is for the whole request, the tools in it, so nothing is taken off twice
+						const toolTokens = toolDefinitionTokens(tools);
 						const summarized = await this.midRun.prepare(
 							conversationId,
 							whole,
-							retryTarget(overflow.contextTokens, attempt + 1) - TOOL_DEFINITION_TOKENS
+							retryTarget(overflow.contextTokens, attempt + 1),
+							toolTokens
 						);
-						const smaller = shrinkAfterOverflow(
-							summarized,
-							overflow,
-							TOOL_DEFINITION_TOKENS,
-							attempt + 1
-						);
+						const smaller = shrinkAfterOverflow(summarized, overflow, toolTokens, attempt + 1);
 
 						if (!smaller && summarized === sent) throw error;
 
@@ -1713,7 +1712,7 @@ class AgenticStore {
 				};
 
 				this.midRun
-					.prepare(conversationId, whole)
+					.prepare(conversationId, whole, undefined, toolDefinitionTokens(tools))
 					.then((prepared) => attemptSend(prepared, 0))
 					.then(
 						() => {
