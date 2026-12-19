@@ -42,12 +42,12 @@ const pairs = (file, prefix) => {
 };
 
 test('each README picture comes in a dark and a light version, both under 400 KB', () => {
-	assert.strictEqual(pairs('README.md', 'docs/images/'), 5, 'the README shows five screenshots (the hero and four in the table); the rest live in docs/SCREENSHOTS.md');
+	assert.strictEqual(pairs('README.md', 'docs/images/'), 7, 'the README shows seven screenshots (the hero and six in the table); the rest live in docs/SCREENSHOTS.md');
 });
 
 test('docs/SCREENSHOTS.md shows every screenshot as a dark and light pair and is linked from the README', () => {
 	assert.ok(fs.existsSync(path.join(root, 'docs/SCREENSHOTS.md')), 'docs/SCREENSHOTS.md is missing');
-	assert.ok(pairs('docs/SCREENSHOTS.md', 'images/') >= 11);
+	assert.ok(pairs('docs/SCREENSHOTS.md', 'images/') >= 16);
 	assert.match(fs.readFileSync(path.join(root, 'README.md'), 'utf8'), /\]\(docs\/SCREENSHOTS\.md\)/);
 });
 
