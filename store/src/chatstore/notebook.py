@@ -35,6 +35,7 @@ from .toolcalls import call_names, tool_names
 MAX_TEXT = MESSAGE_CHARS  # one message's text in the log and on a page (limits.py)
 MAX_MESSAGES = 200  # one sync
 PAGE_CHARS = 60_000  # a page read returns at most this much
+EMBED_CHARS = PAGE_CHARS  # a page gives the meaning index at most this much (the same cut the benchmark proxy makes on pages)
 SNIPPET = 160
 KEEP_MAIL_PREF = "Margin.keepMailOutOfNotebook"  # the prefs key (the name is older than the rule); "0" turns the private-tool rule off, anything else (or nothing) leaves it on
 PRIVATE = PRIVATE_MARK  # kept under this name for the code and tests that import it from here
@@ -58,8 +59,9 @@ def _one_line(text: str, limit: int = 100) -> str:
 
 
 class Notebook:
-    def __init__(self, dirs: ChatDirs, prefs: object = None, keep_private: Callable[[], bool] = lambda: True, private_tool: Callable[[str], bool] = is_private) -> None:
+    def __init__(self, dirs: ChatDirs, prefs: object = None, keep_private: Callable[[], bool] = lambda: True, private_tool: Callable[[str], bool] = is_private, known: Callable[[str], bool] = lambda conv: True) -> None:
         self.dirs = dirs
+        self.known = known  # does this chat still have a conversation row? A deleted chat's files stay on disk but are never indexed again (D1)
         self.keep_private = keep_private  # asked at every sync, so a changed setting applies at once
         self.private_tool = private_tool  # is a tool's output and input private? (privacy.py: the connectors say)
         self.lock = threading.Lock()
@@ -115,7 +117,9 @@ class Notebook:
             except (OSError, ValueError):
                 written = set()
             entries = self._entries(folder)
-            self._ensure_index(conv, folder, entries)  # an index that is behind the log is rebuilt BEFORE new pages are added to it
+            live = not entries or self.known(str(conv))  # a chat with no log yet is new (its conversation row may not be saved yet); a chat with a log and no conversation row was deleted
+            if live:
+                self._ensure_index(conv, folder, entries, check=False)  # an index that is behind the log is rebuilt BEFORE new pages are added to it
             turn = max((e.get("page", 0) for e in entries), default=0)
             added = []
             private = self.keep_private()
@@ -153,8 +157,8 @@ class Notebook:
                 for page in touched:
                     self._write_page(folder, page, by_page[page])
                 self._write_index(folder, entries)
-                for page in touched:
-                    self.index_file.put(str(conv), str(page), *self._page_parts(by_page[page]), stamp=self._stamp(folder))
+                for page in touched if live else ():  # a deleted chat's log is still written, but its pages are never indexed, queued or embedded
+                    self.index_file.put(str(conv), str(page), *self._page_parts(by_page[page]), stamp=self._stamp(folder), embed=self._embed_of(conv, by_page[page]))
                 tmp = written_file.with_suffix(".tmp")
                 tmp.write_text(json.dumps(sorted(written)))
                 os.replace(tmp, written_file)
@@ -173,16 +177,31 @@ class Notebook:
         other = " ".join(str(e.get(k) or "") for e in entries for k in fields(e))
         return mine, other
 
-    def _ensure_index(self, conv: object, folder: Path, entries: list[dict]) -> None:
+    @staticmethod
+    def _page_embed(entries: list[dict]) -> str:
+        """What the meaning index may hold of a page: the person's words and the answers, nothing else (no thinking, no tool calls, no tool results; C-445 owner decision).
+        A subset of the word-search text, and already redacted like it."""
+        text = "\n".join(str(e.get("text") or "") for e in entries if e["role"] in ("user", "assistant") and e.get("text"))
+        return text[:EMBED_CHARS]  # after redaction (the entries are already redacted)
+
+    def _embed_of(self, conv: object, entries: list[dict]) -> str | None:
+        """None for a chat on the private list (the meaning worker also checks the list again before it embeds anything)."""
+        return None if conv in self.private else self._page_embed(entries)
+
+    def _ensure_index(self, conv: object, folder: Path, entries: list[dict], check: bool = True) -> None:
         """Rebuild the chat's search rows from its log when the index is behind it (a notebook written before the index
         existed, a deleted index file). Cheap when nothing changed: one comparison."""
+        if check and not self.known(str(conv)):  # a deleted chat: never rebuilt, queued or embedded (its files stay on disk)
+            if self.index_file.stamp(str(conv)) is not None:
+                self.index_file.forget(str(conv))
+            return
         stamp = self._stamp(folder)
         if self.index_file.stamp(str(conv)) == stamp:
             return
         by_page: dict[int, list[dict]] = {}
         for e in entries:
             by_page.setdefault(e["page"], []).append(e)
-        self.index_file.rebuild(str(conv), {str(p): self._page_parts(es) for p, es in by_page.items()}, stamp)
+        self.index_file.rebuild(str(conv), {str(p): self._page_parts(es) for p, es in by_page.items()}, stamp, {str(p): self._embed_of(conv, es) for p, es in by_page.items()})
 
     @staticmethod
     def _entry(m: dict, turn: int, traffic: ToolTraffic, reasoning: str, private: bool) -> dict:

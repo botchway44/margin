@@ -291,36 +291,36 @@ def test_episodes_are_searched_across_a_chat_with_a_snippet(tmp_path: Path) -> N
     save_episode(ChatDirs.at(tmp_path), "c-1", 1, [{"role": "user", "content": "The wifi password is BANANA-7731 for the guests."}], "guest wifi")
     save_episode(ChatDirs.at(tmp_path), "c-1", 2, [{"role": "user", "content": "We booked the venue in Takoradi."}], "venue")
     save_episode(ChatDirs.at(tmp_path), "c-2", 1, [{"role": "user", "content": "venue elsewhere"}], "other chat")
-    found = search_episodes(ChatDirs.at(tmp_path), "c-1", "venue")
+    found = search_episodes(ChatDirs.at(tmp_path), "c-1", "venue", known=lambda _conv: True)
     assert [f["episode"] for f in found] == [2] and "Takoradi" in found[0]["snippet"]
-    assert [f["episode"] for f in search_episodes(ChatDirs.at(tmp_path), "c-1", "wifi guests")] == [1]
-    assert sorted((f["conv"], f["episode"]) for f in search_episodes(ChatDirs.at(tmp_path), None, "venue")) == [("c-1", 2), ("c-2", 1)]
+    assert [f["episode"] for f in search_episodes(ChatDirs.at(tmp_path), "c-1", "wifi guests", known=lambda _conv: True)] == [1]
+    assert sorted((f["conv"], f["episode"]) for f in search_episodes(ChatDirs.at(tmp_path), None, "venue", known=lambda _conv: True)) == [("c-1", 2), ("c-2", 1)]
 
 
 def test_episodes_saved_again_replace_their_index_row(tmp_path: Path) -> None:
     save_episode(ChatDirs.at(tmp_path), "c-1", 1, [{"role": "user", "content": "first draft mango"}], "s")
     save_episode(ChatDirs.at(tmp_path), "c-1", 1, [{"role": "user", "content": "second draft papaya"}], "s")
-    assert search_episodes(ChatDirs.at(tmp_path), "c-1", "mango") == [] and len(search_episodes(ChatDirs.at(tmp_path), "c-1", "papaya")) == 1
+    assert search_episodes(ChatDirs.at(tmp_path), "c-1", "mango", known=lambda _conv: True) == [] and len(search_episodes(ChatDirs.at(tmp_path), "c-1", "papaya", known=lambda _conv: True)) == 1
 
 
 def test_episodes_written_before_the_index_existed_are_found(tmp_path: Path) -> None:
     save_episode(ChatDirs.at(tmp_path), "c-1", 1, [{"role": "user", "content": "lychee orchard"}], "s")
     (tmp_path / "index" / "episodes.sqlite").unlink()
-    assert [f["episode"] for f in search_episodes(ChatDirs.at(tmp_path), "c-1", "lychee")] == [1]
+    assert [f["episode"] for f in search_episodes(ChatDirs.at(tmp_path), "c-1", "lychee", known=lambda _conv: True)] == [1]
 
 
 def test_private_tool_output_never_enters_the_episode_index(tmp_path: Path) -> None:
     calls = json.dumps([{"id": "k1", "type": "function", "function": {"name": "mail_read", "arguments": "{}"}}])
     messages = [{"role": "assistant", "content": "", "toolCalls": calls}, {"role": "tool", "content": "LEAK-BODY secret", "toolCallId": "k1"}, {"role": "user", "content": "thanks"}]
     save_episode(ChatDirs.at(tmp_path), "c-1", 1, messages, "s", private_tool=lambda n: n == "mail_read")
-    assert search_episodes(ChatDirs.at(tmp_path), "c-1", "LEAK") == [] and search_episodes(ChatDirs.at(tmp_path), "c-1", "secret") == []
+    assert search_episodes(ChatDirs.at(tmp_path), "c-1", "LEAK", known=lambda _conv: True) == [] and search_episodes(ChatDirs.at(tmp_path), "c-1", "secret", known=lambda _conv: True) == []
     assert PRIVATE_MARK  # the transcript carries the mark instead (tests/test_episodes.py)
 
 
 def test_episode_search_input_is_text_not_syntax(tmp_path: Path) -> None:
     save_episode(ChatDirs.at(tmp_path), "c-1", 1, [{"role": "user", "content": "hello"}], "s")
     for text in ['"', "a AND", "x*", "title:foo", "(", ""]:
-        search_episodes(ChatDirs.at(tmp_path), "c-1", text)
+        search_episodes(ChatDirs.at(tmp_path), "c-1", text, known=lambda _conv: True)
 
 
 # ---- over HTTP -----------------------------------------------------------------------------------
@@ -361,6 +361,7 @@ def test_http_search_route_pages_filters_and_refuses_bad_input(tmp_path: Path) -
 
 def test_http_notebook_search_also_returns_episode_hits(tmp_path: Path) -> None:
     store = Store(str(tmp_path / "s.db"))
+    store.put("conversations", [{"id": "c-1", "name": "a chat", "lastModified": 1}])  # a chat without a conversation row counts as deleted (C-445 D1): its episodes are not indexed again
     dirs = ChatDirs.at(tmp_path)
     nb = Notebook(dirs)
     nb.sync("c-1", nb_messages())
@@ -384,7 +385,7 @@ def test_output_read_results_are_not_searchable_with_the_real_privacy_rules(tmp_
     nb.sync("c-1", messages)
     assert nb.search("c-1", "LEAKWORD") == []
     save_episode(ChatDirs.at(tmp_path / "ep"), "c-1", 1, [{"role": m["role"], "content": m["content"], **({"toolCalls": m["toolCalls"]} if "toolCalls" in m else {}), **({"toolCallId": m["toolCallId"]} if "toolCallId" in m else {})} for m in messages], "s")
-    assert search_episodes(ChatDirs.at(tmp_path / "ep"), "c-1", "LEAKWORD") == []
+    assert search_episodes(ChatDirs.at(tmp_path / "ep"), "c-1", "LEAKWORD", known=lambda _conv: True) == []
     store = Store(str(tmp_path / "s.db"))
     store.put("messages", [{**m, "convId": "c-1"} for m in messages])
     assert hits(store, "LEAKWORD") == []

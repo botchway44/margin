@@ -1,7 +1,7 @@
 """Ranked word search over the chat messages with SQLite FTS5 (standard library only, no model, no embeddings).
 
 `docs_fts` is a search index kept in step with the `docs` table by triggers: a message or a chat name is indexed when
-it is written, changed or deleted, so nothing has to call the index. It holds only what the person could read in the
+it is written, changed or deleted, so nothing has to call the index. The message triggers also queue the message for the meaning index (`vec_todo`, C-445 S3, hybrid_vectors.py) under the SAME condition, so nothing is queued that FTS5 does not hold. It holds only what the person could read in the
 chat: the text of user and assistant messages (never tool output or tool arguments, never a synthetic message) and the
 chat names. A word the person wrote counts 3 times a word in an answer (USER_WEIGHT, as in the notebook). The index is derived data: an old database gets it filled once on open (`ensure`), safe to repeat.
 
@@ -16,6 +16,7 @@ import re
 import sqlite3
 import threading
 
+from .hybrid_vectors import MESSAGE_DELETE_TRIGGER, MESSAGE_TABLES
 from .notebook_rank import STOP
 from .pager import BadCursor, clamp_limit, decode_cursor, encode_cursor
 
@@ -24,6 +25,8 @@ MAX_TERMS = 12
 MAX_INDEXED_CHARS = 20_000  # a pasted file must not double the database
 MAX_CONVS = 500
 VERSION = "messages-v1"
+TRIGGERS_VERSION = "queue-v3"  # the insert/update triggers also queue a message for the meaning index (hybrid_vectors.py); a file that has older triggers gets these once
+OLD_TRIGGERS = ("docs_fts_insert_messages", "docs_fts_update_messages", "docs_fts_insert_conversations", "docs_fts_update_conversations", "docs_fts_delete", "docs_vec_delete")
 USER_WEIGHT = 3.0  # a word the person typed counts this many times a word in an answer (the same weight as the notebook, fts_files.py)
 MARKS = ("[", "]")
 
@@ -36,7 +39,7 @@ CREATE TABLE IF NOT EXISTS fts_rows (rid INTEGER PRIMARY KEY, tbl TEXT NOT NULL,
 CREATE TABLE IF NOT EXISTS fts_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(
     content, conv UNINDEXED, kind UNINDEXED, role UNINDEXED, ts UNINDEXED, mid UNINDEXED, tokenize='porter unicode61');
-"""
+""" + MESSAGE_TABLES  # the message triggers also write the meaning-vector queue, so its tables come with the schema
 
 
 def _fill(table: str, data: str, ident: str, ok: str, text: str, kind: str, role: str, ts: str) -> str:
@@ -44,6 +47,25 @@ def _fill(table: str, data: str, ident: str, ok: str, text: str, kind: str, role
     return (f"INSERT INTO docs_fts(rowid, content, conv, kind, role, ts, mid) SELECT rid, {text}, "
             f"{'json_extract(' + data + ',' + chr(39) + '$.convId' + chr(39) + ')' if table == 'messages' else ident}, '{kind}', {role}, {ts}, {ident} "
             f"FROM fts_rows WHERE tbl='{table}' AND id={ident} AND {ok.format(d=data)}")
+
+
+def _stale(table: str, text: str) -> str:
+    """An edited message loses the vectors of its OLD text in the same statement that replaces its word-index row (before it), so a vector never holds text FTS5 no longer holds,
+    whether or not a worker ever runs. A message saved again with the same words keeps them (the worker only refreshes its chat and time)."""
+    if table != "messages":
+        return ""
+    stale = f"NOT EXISTS (SELECT 1 FROM docs_fts WHERE rowid IN (SELECT rid FROM fts_rows WHERE tbl='messages' AND id=new.id) AND content IS {text})"
+    return f"DELETE FROM msg_vecs WHERE mid=new.id AND {stale}; DELETE FROM vec_failed WHERE key=new.id AND {stale}; "
+
+
+def _queue(table: str, ok: str) -> str:
+    """A message is queued for the meaning index under the SAME condition FTS5 indexes it by, so nothing is queued that the word index does not hold. A message
+    that stops qualifying (an update or a replace) loses its vectors and its place in the queue at once."""
+    if table != "messages":
+        return ""
+    here = ok.format(d="new.data")
+    gone = f"DELETE FROM msg_vecs WHERE mid=new.id AND NOT ({here}); DELETE FROM vec_todo WHERE mid=new.id AND NOT ({here}); DELETE FROM vec_failed WHERE key=new.id AND NOT ({here}); "  # INSERT too: `INSERT OR REPLACE` is how a put rewrites a message
+    return f"{gone}INSERT OR IGNORE INTO vec_todo(mid) SELECT new.id WHERE {here}; "
 
 
 def _triggers() -> str:
@@ -55,9 +77,9 @@ def _triggers() -> str:
         ):
             out.append(
                 f"CREATE TRIGGER IF NOT EXISTS docs_fts_{event.lower()}_{table} AFTER {event} ON docs WHEN new.tbl='{table}' BEGIN "
-                f"DELETE FROM docs_fts WHERE rowid IN (SELECT rid FROM fts_rows WHERE tbl='{table}' AND id=new.id); "
+                f"{_stale(table, text)}DELETE FROM docs_fts WHERE rowid IN (SELECT rid FROM fts_rows WHERE tbl='{table}' AND id=new.id); "
                 f"INSERT OR IGNORE INTO fts_rows(tbl, id) VALUES ('{table}', new.id); "
-                f"{_fill(table, 'new.data', 'new.id', ok, text, kind, role, ts)}; END;"
+                f"{_fill(table, 'new.data', 'new.id', ok, text, kind, role, ts)}; {_queue(table, ok)}END;"
             )
     out.append(
         "CREATE TRIGGER IF NOT EXISTS docs_fts_delete AFTER DELETE ON docs WHEN old.tbl IN ('messages','conversations') BEGIN "
@@ -69,9 +91,23 @@ def _triggers() -> str:
 
 def ensure(db: sqlite3.Connection) -> None:
     """Create the index and its triggers, and fill it from the documents already there (once; a half-done fill is redone)."""
-    db.executescript(SCHEMA + _triggers())
-    if db.execute("SELECT value FROM fts_meta WHERE key='version'").fetchone() == (VERSION,):
+    db.executescript(SCHEMA)
+    queued = db.execute("SELECT value FROM fts_meta WHERE key='triggers'").fetchone() == (TRIGGERS_VERSION,)
+    if not queued:  # triggers from before the queue: replaced (DDL only, no long lock); the messages already there are queued below, once
+        for name in OLD_TRIGGERS:
+            db.execute(f"DROP TRIGGER IF EXISTS {name}")
+    db.executescript(_triggers() + MESSAGE_DELETE_TRIGGER)
+    filled = db.execute("SELECT value FROM fts_meta WHERE key='version'").fetchone() == (VERSION,)
+    if filled and queued:
         return
+    if not filled:
+        _fill_index(db)
+    with db:  # every message the index holds goes into the queue as backfill (one statement); marked done only after, so a crash repeats it
+        db.execute("INSERT OR IGNORE INTO vec_todo(mid, backfill) SELECT mid, 1 FROM docs_fts WHERE kind='message'")
+        db.execute("INSERT OR REPLACE INTO fts_meta(key, value) VALUES ('triggers', ?)", (TRIGGERS_VERSION,))
+
+
+def _fill_index(db: sqlite3.Connection) -> None:
     with db:  # one transaction: all of it or none of it
         db.execute("DELETE FROM docs_fts")
         db.execute("DELETE FROM fts_rows")
