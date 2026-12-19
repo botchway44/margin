@@ -4,6 +4,7 @@
    finalize   one model call: the messages shrunk to the window, pictures dropped for a model that cannot see, the body written.
    Nothing here reads a store or the page: every choice is an argument. */
 
+import { withGauge } from '../context-gauge.js';
 import { autoCompactFraction } from '../compaction-setting.js';
 import { COMPACTION } from '../constants/compaction.js';
 import { fitToContext } from '../context-fit.js';
@@ -104,13 +105,20 @@ export interface FinalizeRequestInput extends WindowLimit {
 	onCustomError?: (error: Error) => void;
 }
 
+/** What the tool definitions add to a request, in tokens. */
+function toolDefinitionTokens(tools: readonly ChatBodyTool[] | undefined): number {
+	return tools?.length ? Math.ceil(JSON.stringify(tools).length / COMPACTION.CHARS_PER_TOKEN) : 0;
+}
+
 /** One model call: the body of `POST /v1/chat/completions`. */
 export function finalizeRequest(input: FinalizeRequestInput): ChatCompletionBody {
 	const fitted = fitRequest(input.messages, input);
 	const seen = input.visionInput === false ? withoutImages(fitted, input.onSkippedImage) : fitted;
+	// the model is told how full its window is (context-gauge.ts): in this request only, never stored
+	const gauged = withGauge(seen, input.windowTokens, toolDefinitionTokens(input.tools));
 
 	return buildChatBody({
-		messages: seen,
+		messages: gauged,
 		onCustomError: input.onCustomError,
 		options: input.options,
 		tools: input.tools
