@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import unquote, urlencode
 
 import pytest
 from hybrid_fakes import FakeClock
@@ -91,7 +91,9 @@ def test_a_cursor_group_chat_and_hl_stay_the_word_search_byte_for_byte(tmp_path:
         assert cursor and r.json("/api/search/messages?" + urlencode({"q": "car", "limit": "1", "cursor": cursor})) == r.store.search_messages("car", limit=1, cursor=cursor)
         assert r.json("/api/search/messages?q=car&group=chat") == r.store.search_chats("car")
         assert r.json("/api/search/messages?q=car&group=chat&kind=message") == r.store.search_chats("car", messages_only=True)
-        assert r.json("/api/search/messages?q=car&hl=1&limit=1")["items"][0]["snippet"].count("\x02") == 1  # fused too, marks kept as the word search wrote them
+        marked = r.json("/api/search/messages?q=car&hl=1&limit=2&group=message")  # hl=1 is words only (owner decision): not fused, so the dense-only "automobile" hit is not there
+        assert marked == r.store.search_messages("car", limit=2, marks=("\x02", "\x03")) and marked["items"][0]["snippet"].count("\x02") == 1
+        assert [i["id"] for i in r.json("/api/search/messages?q=car&limit=3")["items"]][:3] != [i["id"] for i in marked["items"]]  # the same question without hl is fused
 
 
 def test_the_notebook_route_fuses_and_a_page_found_by_meaning_alone_has_the_normal_shape(tmp_path: Path) -> None:
@@ -258,3 +260,28 @@ def test_the_same_tie_on_pages_goes_to_the_lower_page_number(tmp_path: Path) -> 
         r.notebook.sync("c1", [{"id": "c1-2", "role": "user", "content": "my car", "timestamp": 1002}, {"id": "c1-3", "role": "assistant", "content": "fine", "timestamp": 1003}])
         got = r.json("/api/notebook?conv=c1&what=search&q=car")["found"]
     assert [h["page"] for h in got] == [1, 2] and got[0]["score"] == got[1]["score"] == round(1 / (RRF_K + 1), 6)
+
+
+@pytest.mark.parametrize("q", ["", "%20%20", "%22", "%22%22%20%27", "%2A"])
+def test_a_question_without_searchable_words_gets_the_word_searchs_empty_reply_like_off(tmp_path: Path, q: str) -> None:
+    with rig(tmp_path) as r:
+        r.put_chat("c1", CAR_CHAT)
+        r.settle()
+        status, raw = r.get(f"/api/search/messages?q={q}")
+        assert status == 200 and json.loads(raw)["items"] == []
+        assert json.loads(raw) == r.store.search_messages(unquote(q))
+
+
+def test_a_meaning_hit_of_a_private_chat_is_dropped_before_the_cut_so_the_page_stays_full(tmp_path: Path) -> None:
+    from chatstore.notebook import PRIVATE_PREF
+
+    with rig(tmp_path) as r:
+        r.put_chat("c1", [("user", "a vehicle"), ("user", "an automobile"), ("user", "a lodging")])
+        r.put_chat("c2", [("user", "a vehicle too"), ("user", "my railway")])
+        r.settle()
+        r.prefs[PRIVATE_PREF] = json.dumps(["c2"])
+        r.idx.refresh()
+        for mid in ("c2-0", "c2-1"):  # stale vectors of the chat that became private (a race), as close to the question as the open chat's own
+            r.store._db.execute("INSERT INTO msg_vecs(mid, piece, conv, ts, textsha, vec, code) SELECT ?, 0, 'c2', 1000, 'x', vec, code FROM msg_vecs WHERE mid='c1-0'", (mid,))
+        ids = [i["id"] for i in messages(r, q="car", limit="3")["items"]]
+    assert ids == ["c1-0", "c1-1", "c1-2"]  # the two stale hits sit between c1-1 and c1-2; cut first, the page would hold only two

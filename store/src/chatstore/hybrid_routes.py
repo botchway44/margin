@@ -20,6 +20,7 @@ from collections.abc import Callable, Sequence
 
 from .db import Store
 from .fts import Scope as WorkspaceScope
+from .fts import match_query
 from .fts_files import FileIndex
 from .hybrid_embedder import Embedder
 from .hybrid_fuse import tie_sorted, tie_words_first
@@ -47,7 +48,7 @@ class HybridRoutes:
     def messages(self, reply: dict, text: str, convs: list[str], since: float | None, until: float | None, limit: object, scope: WorkspaceScope | None) -> dict:
         """`reply` is the word search's first page (no cursor, group=message). Returns the fused reply, or `reply` itself."""
         embedder = self.indexer.query_embedder()
-        if embedder is None:
+        if embedder is None or not text.split() or match_query(text) is None:  # no searchable words: nothing is asked of the model, the reply is the word search's (empty), as when off
             return reply
         try:
             fused = self._messages(embedder, reply, text, convs, since, until, limit, scope)
@@ -68,10 +69,12 @@ class HybridRoutes:
         )
         if not fused:
             return None
-        top = fused[: clamp_limit(limit, 20)]
-        rows = self._message_rows([key.partition("|")[2] for key, _ in top if key not in by_key])
+        rows = self._message_rows([key.partition("|")[2] for key, _ in fused if key not in by_key])  # a hit that is gone or private is dropped BEFORE the cut to `limit`, so the page stays full
+        cut = clamp_limit(limit, 20)
         out: list[dict] = []
-        for key, score in top:
+        for key, score in fused:
+            if len(out) >= cut:
+                break
             if key in by_key:
                 out.append({**by_key[key], "score": round(score, SCORE_DIGITS)})
             elif (row := rows.get(key.partition("|")[2])) is not None:

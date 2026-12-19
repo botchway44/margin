@@ -1049,7 +1049,7 @@ def make_server(
                 page = store.search_chats(*args, messages_only=kind == "message", scope=scope) if group == "chat" else store.search_messages(*args, scope=scope)
             except ValueError as error:  # a bad number, limit or cursor (BadCursor is a ValueError)
                 return self._send(400, {"error": str(error)})
-            if hybrid is not None and group == "message" and not args[5]:  # the first page only: a cursor, group=chat and everything else stay the word search
+            if hybrid is not None and group == "message" and not args[5] and query.get("hl") != ["1"]:  # the first page only, words only with hl=1 (highlight marks): a cursor, group=chat and everything else stay the word search
                 page = hybrid.messages(page, args[0], convs, args[2], args[3], args[4], scope)
             self._send(200, page)
 
