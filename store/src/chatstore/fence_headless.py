@@ -144,6 +144,8 @@ def headless_rules(h: HeadlessFence, scratch: Path, quote: Callable[[str], str])
     # the plain deny does NOT override the earlier name-lookup allow for the mDNSResponder socket (a fresh name resolved inside the fence, its text carrying data out), so each kind is refused again by name
     out += ['(deny network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))', "(deny network-outbound (remote ip))", "(deny network-outbound (remote unix-socket))"]
     out.append("(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in DENIED_SERVICES) + ")")
+    out += ["(deny user-preference-read)", "(deny user-preference-write)",  # `defaults read -g` goes through cfprefsd; Spotlight (`mdfind`) searches the real home
+            '(deny mach-lookup (global-name "com.apple.cfprefsd.daemon") (global-name "com.apple.cfprefsd.agent") (global-name-regex #"^com\\.apple\\.metadata\\.mds"))']
     out.append("(deny process-exec " + " ".join(f"(literal {q(Path(p))})" for p in DENIED_PROGRAMS) + ")")
     for folder in h.git_dirs:
         out += _git_rules(folder / ".git", q)

@@ -422,6 +422,20 @@ def test_sudo_is_refused(rig: Rig) -> None:
     assert denied(got) and "password" not in got.output and "not permitted" in got.output.lower()
 
 
+def test_user_preferences_and_spotlight_are_refused(rig: Rig) -> None:
+    works_in_the_folder(rig)
+    prefs = "defaults read -g AppleLocale >/dev/null 2>&1 && echo PREFS_READ || echo prefs_denied"
+    spot = "n=$(mdfind -count 'kMDItemContentType == public.plain-text' 2>/dev/null); [ \"${n:-0}\" -gt 0 ] && echo SPOTLIGHT || echo spotlight_denied"
+    if "PREFS_READ" not in rig.app(prefs).output:
+        pytest.skip("control: defaults cannot read preferences here")
+    assert "prefs_denied" in rig.run(prefs).output
+    if "SPOTLIGHT" not in rig.app(spot).output:
+        pytest.skip("control: Spotlight finds nothing on this Mac")
+    assert "spotlight_denied" in rig.run(spot).output
+    ok = rig.run("git init -q g && cd g && echo a > a && git add a && git commit -qm x && echo git-ok; node -e 'console.log(\"node-ok\")'; python3 -c 'print(\"py-ok\")'")
+    assert all(word in ok.output for word in ("git-ok", "py-ok")) and ("node-ok" in ok.output or shutil.which("node") is None), ok.output
+
+
 # ---- environment -------------------------------------------------------------------------------------------------------------------------
 
 def test_the_environment_holds_no_token(rig: Rig) -> None:
