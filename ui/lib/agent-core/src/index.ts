@@ -8,6 +8,7 @@ export * from './constants/search-chats.js';
 export * from './constants/stream.js';
 export * from './calibration.js';
 export * from './compact-tool.js';
+export * from './chunked-summary.js';
 export * from './context-fit.js';
 export * from './context-gauge.js';
 export * from './enums.js';

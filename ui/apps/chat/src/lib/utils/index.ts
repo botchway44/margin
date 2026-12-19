@@ -398,6 +398,7 @@ export {
 	estimateApiMessageTokens,
 	estimateRequestTokens,
 	fitForSummary,
+	reduceForSummary,
 	fitToContext
 } from './context-fit';
 

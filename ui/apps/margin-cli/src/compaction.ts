@@ -9,6 +9,7 @@ import {
   compactionCut,
   estimateMessageTokens,
   fitForSummary,
+  reduceForSummary,
   MessageRole,
   MessageType,
   preserveWithinBudget,
@@ -154,10 +155,13 @@ export async function compactBranch(deps: CompactionDeps, branch: CoreMessage[])
   const request = toApiMessages(builder.normalize({ ...context, branch: toSummarize }));
   const writerLimit = await store.summaryInputLimit();
   const summaryLimit = Math.min(Math.floor(settings.window * 0.75), writerLimit);
-  const messages = Number.isFinite(summaryLimit) ? fitForSummary(request, summaryLimit) : request;
   let result;
 
   try {
+    // history bigger than the summary window: chunk summaries first (agent-core chunked-summary.ts); a history that fits is sent as it is
+    const reduced = Number.isFinite(summaryLimit) ? await reduceForSummary(request, summaryLimit, settings.prompt, async (chunk) => (await store.summarize(parseJsonArray(chunk), settings.prompt, deps.signal)).summary) : request;
+    const messages = Number.isFinite(summaryLimit) ? fitForSummary(reduced, summaryLimit) : reduced;
+
     result = await store.summarize(parseJsonArray(messages), settings.prompt, deps.signal);
   } catch (error) {
     if (!(error instanceof StoreError)) throw error;

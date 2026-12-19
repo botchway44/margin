@@ -89,6 +89,7 @@ import {
 	filterByLeafNodeId,
 	findMessageById,
 	fitForSummary,
+	reduceForSummary,
 	formatCwdMessage,
 	generateConversationTitle,
 	getConversationModel,
@@ -2095,14 +2096,70 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 				serverStore.contextSize ? Math.floor(serverStore.contextSize * 0.75) : Infinity,
 				writerLimit
 			);
-			const summaryMessages = Number.isFinite(summaryLimit)
-				? fitForSummary(request.messages, summaryLimit)
-				: request.messages;
 			const configValue = settingsStore.config;
 			const compactionPrompt =
 				typeof configValue.compactionPrompt === 'string' && configValue.compactionPrompt.trim()
 					? configValue.compactionPrompt
 					: COMPACTION.DEFAULT_PROMPT;
+			// History bigger than the summary window: summarize it in chunks first (agent-core
+			// chunked-summary.ts), the summary below then merges the chunk summaries. A history that
+			// fits is passed on as it is. A failing chunk fails the whole compaction (the catch below).
+			const reducedMessages = Number.isFinite(summaryLimit)
+				? await reduceForSummary(
+						request.messages,
+						summaryLimit,
+						compactionPrompt,
+						async (chunk): Promise<string> => {
+							if (configValue.compactionUseSummaryModel !== false) {
+								try {
+									return (
+										await summarizeViaStore(chunk, compactionPrompt, abortController.signal)
+									).summary;
+								} catch (error) {
+									if (isAbortError(error)) throw error;
+
+									if (error instanceof SummaryError && !error.fallback) throw error;
+								}
+							}
+
+							let text = '';
+							let cut = false;
+
+							await ChatService.sendMessage(
+								[...chunk, { content: compactionPrompt, role: MessageRole.USER }],
+								{
+									...this.getApiOptions(),
+									model: effectiveModel,
+									onChunk: (piece: string) => {
+										text += piece;
+									},
+									onComplete: (
+										_content: string,
+										_reasoning?: string,
+										_timings?: ChatMessageTimings,
+										_toolCalls?: string,
+										finishReason?: string
+									) => {
+										cut = finishReason === COMPACTION.FINISH_CUT;
+									},
+									requestReady: true,
+									stream: true,
+									tools: request.tools,
+									waitKind: 'compaction'
+								},
+								undefined,
+								abortController.signal
+							);
+
+							if (cut) throw new Error('The output limit cut the compaction summary');
+
+							return text;
+						}
+					)
+				: request.messages;
+			const summaryMessages = Number.isFinite(summaryLimit)
+				? fitForSummary(reducedMessages, summaryLimit)
+				: reducedMessages;
 
 			// A small model writes the summary when the store has one: the chat model thinks first and
 			// can spend the whole limit on thinking. Any failure falls back to the chat model.

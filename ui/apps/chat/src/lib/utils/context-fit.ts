@@ -10,5 +10,6 @@ export {
 	resetTrimMemory,
 	fitToContext,
 	MIDDLE_NOTE,
-	fitForSummary
+	fitForSummary,
+	reduceForSummary
 } from '@margin/agent-core';

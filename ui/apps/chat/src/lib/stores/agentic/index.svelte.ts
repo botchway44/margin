@@ -138,7 +138,7 @@ import { fenceToolResult } from '#lib/utils/download-fence.ts';
 import { dataDir } from '#lib/utils/episodes-dir.ts';
 import { blockedPrivatePaths, outsidePaths } from '#lib/utils/folder-scope.ts';
 import { GOOGLE_TOOLS, type GoogleToolName } from '#lib/utils/google-tool.ts';
-import { fitForSummary } from '#lib/utils/index.ts';
+import { fitForSummary, reduceForSummary } from '#lib/utils/index.ts';
 import {
 	executeBrowserInfoTool,
 	executeGetDatetimeTool,
@@ -284,7 +284,16 @@ class AgenticStore {
 				window ? Math.floor(window * 0.75) : Infinity,
 				await summaryInputLimit()
 			);
-			const fitted = Number.isFinite(limit) ? fitForSummary(messages, limit) : messages;
+			// history bigger than the summary window: chunk summaries first (agent-core chunked-summary.ts); a history that fits is sent as it is
+			const reduced = Number.isFinite(limit)
+				? await reduceForSummary(
+						messages,
+						limit,
+						COMPACTION.MIDRUN_PROMPT,
+						async (chunk) => (await summarizeViaStore(chunk, COMPACTION.MIDRUN_PROMPT)).summary
+					)
+				: messages;
+			const fitted = Number.isFinite(limit) ? fitForSummary(reduced, limit) : reduced;
 
 			return (await summarizeViaStore(fitted, COMPACTION.MIDRUN_PROMPT)).summary;
 		},
