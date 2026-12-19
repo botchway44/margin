@@ -1,8 +1,8 @@
 <script lang="ts">
 	/** ONE mark drawn as SVG, from the same description the flatten burns into the picture (utils/picture/geometry.ts). */
 	import { MARK_COLOUR, MARK_OUTLINE } from '#lib/constants/ask-marks.constants.ts';
-	import { primitives } from '#lib/utils/picture/geometry.ts';
 	import { type Mark } from '#lib/utils/ask/marks.ts';
+	import { primitives } from '#lib/utils/picture/geometry.ts';
 
 	interface Props {
 		mark: Mark;

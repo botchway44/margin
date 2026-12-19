@@ -4,8 +4,8 @@
  * A drag (moving or resizing) shows its result live with `preview` and is one step in the history once it ends (`commitPreview`), so Undo takes back the whole drag.
  */
 import { ASK_INK } from '#lib/constants/ask.constants.ts';
-import { toast } from 'svelte-sonner';
 import { addMark, commit, deleteMark, type History, type Mark, MAX_MARKS, newHistory, redo, undo } from '#lib/utils/ask/marks.ts';
+import { toast } from 'svelte-sonner';
 
 /** a shape that takes a drag */
 export type ShapeTool = 'arrow' | 'box' | 'ellipse' | 'line';
@@ -20,36 +20,36 @@ export const SHAPE_TOOLS: readonly ShapeTool[] = ['line', 'arrow', 'box', 'ellip
 export const isShapeTool = (tool: InkTool): tool is ShapeTool => (SHAPE_TOOLS as readonly string[]).includes(tool);
 
 export class AskInk {
-	tool = $state<InkTool>('select');
-	/** the shape the Shapes button shows and its next click uses (a Step is also a "shape" in the menu) */
-	shape = $state<ShapeTool | 'step'>('box');
-	colour = $state<string>(ASK_INK.palette[0]);
-	thick = $state<Thick>(2);
-	selected = $state<string | null>(null);
 	/** an Add to chat is in flight: the button is off, so a second press cannot make a second card */
 	adding = $state(false);
+	colour = $state<string>(ASK_INK.palette[0]);
+	selected = $state<string | null>(null);
+	/** the shape the Shapes button shows and its next click uses (a Step is also a "shape" in the menu) */
+	shape = $state<ShapeTool | 'step'>('box');
+	thick = $state<Thick>(2);
+	tool = $state<InkTool>('select');
 	#history = $state<History>(newHistory());
 	#live = $state<Mark[] | null>(null);
 
-	/** the marks as they are now, or as a drag in progress shows them */
-	get marks(): Mark[] {
-		return this.#live ?? this.#history.marks;
+	get canRedo(): boolean {
+		return this.#history.future.length > 0;
 	}
 
 	get canUndo(): boolean {
 		return this.#history.past.length > 0;
 	}
 
-	get canRedo(): boolean {
-		return this.#history.future.length > 0;
+	get full(): boolean {
+		return this.#history.marks.length >= MAX_MARKS;
 	}
 
 	get has(): boolean {
 		return this.#history.marks.length > 0;
 	}
 
-	get full(): boolean {
-		return this.#history.marks.length >= MAX_MARKS;
+	/** the marks as they are now, or as a drag in progress shows them */
+	get marks(): Mark[] {
+		return this.#live ?? this.#history.marks;
 	}
 
 	/** a new mark, in the ink and width in hand; it is selected. False when there is no room. */
@@ -63,9 +63,8 @@ export class AskInk {
 		return true;
 	}
 
-	/** show a drag's result (a move or a resize) without keeping it yet */
-	preview(marks: Mark[]): void {
-		this.#live = marks;
+	cancelPreview(): void {
+		this.#live = null;
 	}
 
 	/** the drag ended: its result is one step of the history */
@@ -76,33 +75,16 @@ export class AskInk {
 		this.#live = null;
 	}
 
-	cancelPreview(): void {
+	/** the marks go for good, and a line says so (a picture or page that is no longer the one they were drawn on: no Undo, it could put them on the wrong one) */
+	discard(): number {
 		this.#live = null;
-	}
+		const gone = this.has ? this.marks.length : 0;
 
-	/** the selected mark takes the ink in hand, and the width in hand: a colour change on a selected shape changes the shape */
-	restyle(patch: { colour?: string; thick?: Thick }): void {
-		if (patch.colour) this.colour = patch.colour;
+		this.reset();
 
-		if (patch.thick) this.thick = patch.thick;
+		if (gone > 0) toast.info(`${gone} ${gone === 1 ? 'mark' : 'marks'} that ${gone === 1 ? 'was' : 'were'} not added to the chat ${gone === 1 ? 'was' : 'were'} dropped.`);
 
-		const id = this.selected;
-
-		if (!id || !this.#history.marks.some((m) => m.id === id)) return;
-
-		this.#history = commit(this.#history, this.#history.marks.map((m) => (m.id === id ? { ...m, ...patch } : m)));
-	}
-
-	/** the selected mark goes; with none selected, all of them. Returns what went, for an Undo toast. */
-	remove(): number {
-		const before = this.#history.marks.length;
-		const id = this.selected;
-
-		this.#live = null;
-		this.#history = commit(this.#history, id && this.#history.marks.some((m) => m.id === id) ? deleteMark(this.#history.marks, id) : []);
-		this.selected = null;
-
-		return before - this.#history.marks.length;
+		return gone;
 	}
 
 	/** every mark goes but stays in the history, so Undo brings them back (Done, the bin with nothing picked). Returns how many. */
@@ -124,18 +106,6 @@ export class AskInk {
 		toast.info(`${gone} ${gone === 1 ? 'mark' : 'marks'} that ${gone === 1 ? 'was' : 'were'} not added to the chat ${gone === 1 ? 'was' : 'were'} dropped.`, { action: { label: 'Undo', onClick: () => void (restore ? restore() : this.undo()) } });
 	}
 
-	/** the marks go for good, and a line says so (a picture or page that is no longer the one they were drawn on: no Undo, it could put them on the wrong one) */
-	discard(): number {
-		this.#live = null;
-		const gone = this.has ? this.marks.length : 0;
-
-		this.reset();
-
-		if (gone > 0) toast.info(`${gone} ${gone === 1 ? 'mark' : 'marks'} that ${gone === 1 ? 'was' : 'were'} not added to the chat ${gone === 1 ? 'was' : 'were'} dropped.`);
-
-		return gone;
-	}
-
 	/** the in-flight guard of Add to chat: runs `add` once at a time; a second press while it runs does nothing */
 	async guard<T>(add: () => Promise<T>): Promise<T | undefined> {
 		if (this.adding) return undefined;
@@ -149,11 +119,9 @@ export class AskInk {
 		}
 	}
 
-	undo(): void {
-		this.#live = null;
-		this.#history = undo(this.#history);
-
-		if (!this.#history.marks.some((m) => m.id === this.selected)) this.selected = null;
+	/** show a drag's result (a move or a resize) without keeping it yet */
+	preview(marks: Mark[]): void {
+		this.#live = marks;
 	}
 
 	redo(): void {
@@ -161,10 +129,42 @@ export class AskInk {
 		this.#history = redo(this.#history);
 	}
 
+	/** the selected mark goes; with none selected, all of them. Returns what went, for an Undo toast. */
+	remove(): number {
+		const before = this.#history.marks.length;
+		const id = this.selected;
+
+		this.#live = null;
+		this.#history = commit(this.#history, id && this.#history.marks.some((m) => m.id === id) ? deleteMark(this.#history.marks, id) : []);
+		this.selected = null;
+
+		return before - this.#history.marks.length;
+	}
+
 	/** what was drawn is added to the chat, or the surface changed: nothing is kept (not even for Undo) */
 	reset(): void {
 		this.#live = null;
 		this.#history = newHistory();
 		this.selected = null;
+	}
+
+	/** the selected mark takes the ink in hand, and the width in hand: a colour change on a selected shape changes the shape */
+	restyle(patch: { colour?: string; thick?: Thick }): void {
+		if (patch.colour) this.colour = patch.colour;
+
+		if (patch.thick) this.thick = patch.thick;
+
+		const id = this.selected;
+
+		if (!id || !this.#history.marks.some((m) => m.id === id)) return;
+
+		this.#history = commit(this.#history, this.#history.marks.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+	}
+
+	undo(): void {
+		this.#live = null;
+		this.#history = undo(this.#history);
+
+		if (!this.#history.marks.some((m) => m.id === this.selected)) this.selected = null;
 	}
 }

@@ -1,5 +1,5 @@
 /**
- * The marks on a picture and the pure functions that change them (docs/plans/annotate.md 3.2). Geometry is stored as fractions 0..1 of the
+ * The marks on a picture and the pure functions that change them (docs/history/annotate-history.md). Geometry is stored as fractions 0..1 of the
  * picture, so a mark survives zoom, resize and a phone width. Nothing here touches the page.
  */
 import {
@@ -16,7 +16,7 @@ export interface Point {
 	y: number;
 }
 
-/** The marks the Mark up tools make. The Ask pill makes more (`Mark['kind']`: also line, ellipse and step). */
+/** The marks the Ask pill makes (`Mark['kind']`). */
 export type MarkKind = 'arrow' | 'box' | 'highlight' | 'note' | 'pen' | 'text';
 
 interface MarkBase {
@@ -25,7 +25,7 @@ interface MarkBase {
 	page: number;
 	/** the text under the mark, set by a surface that can read it */
 	covered?: string;
-	/** the ink it is drawn in (the Ask pill: one of ASK_INK.palette); the Mark up tools leave it to the accent */
+	/** the ink it is drawn in (the Ask pill: one of ASK_INK.palette); without it the accent */
 	colour?: string;
 	/** how thick its line is: thin, medium (the default) or thick */
 	thick?: 1 | 2 | 3;

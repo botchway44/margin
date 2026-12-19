@@ -1,7 +1,7 @@
 import { MARK_MAX_MP, MARK_MAX_SIDE } from '#lib/constants/ask-marks.constants.ts';
 import { IMAGE } from '#lib/constants/image.constants.ts';
 
-/** The size an annotated picture is sent at: under 1.3 megapixels and 1568 px on its longest side, same shape. */
+/** The size a marked picture is sent at: under 1.3 megapixels and 1568 px on its longest side, same shape. */
 export function fitSize(
 	width: number,
 	height: number

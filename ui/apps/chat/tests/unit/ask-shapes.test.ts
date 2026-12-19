@@ -1,8 +1,8 @@
 // The shapes of the Ask pill (docs/plans/ask-pill.md): line, arrow, rectangle, ellipse, step and text, as pure marks. Resizing, the number of the next
 // step, the outline kept on the card, and what each shape is drawn from (the same description the screen and the burn-in use).
 import { ASK_INK } from '#lib/constants/ask.constants.ts';
-import { commit, type Mark, markBounds, newHistory, nextStep, redo, resizeMark, undo } from '#lib/utils/ask/marks.ts';
 import { outlineStrokes } from '#lib/utils/ask/ink-outline.ts';
+import { commit, type Mark, markBounds, newHistory, nextStep, redo, resizeMark, undo } from '#lib/utils/ask/marks.ts';
 import { primitives } from '#lib/utils/picture/geometry.ts';
 import { describe, expect, it } from 'vitest';
 

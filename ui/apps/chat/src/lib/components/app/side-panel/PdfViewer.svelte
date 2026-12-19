@@ -9,8 +9,8 @@
 	 * Ask about this page takes the whole page. Each becomes a card with its own comment, and keeps its number on its page in FRACTIONS of the page, so zoom
 	 * and page changes never move it. The file is opened with nothing it asks for (utils/ask/pdf-open.ts): no PDF script, no links, no fetch.
 	 */
-	import AskPdfPages from '#lib/components/app/ask/AskPdfPages.svelte';
 	import type { AskMark } from '#lib/components/app/ask/AskMarks.svelte';
+	import AskPdfPages from '#lib/components/app/ask/AskPdfPages.svelte';
 	import AskPill from '#lib/components/app/ask/AskPill.svelte';
 	import AskStage, { type StageMarker } from '#lib/components/app/ask/AskStage.svelte';
 	import AskWordMarks from '#lib/components/app/ask/AskWordMarks.svelte';

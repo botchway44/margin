@@ -23,7 +23,6 @@ Sections:
 - [Keyboard shortcuts and pinned chats](#keyboard-shortcuts-and-pinned-chats)
 - [Solid floating surfaces](#solid-floating-surfaces)
 - [Ask about a selection](#ask-about-a-selection)
-- [Mark up](#mark-up)
 - [Logs](#logs)
 - [The code preview is locked](#the-code-preview-is-locked)
 
@@ -451,18 +450,6 @@ A **live browser page** (slice 4) has one **arrow button** in the bar (it replac
 A **Word file** (.docx) opened from Files (a tab of its own) is a numbered page of plain words you can select in (paragraph cursor with the keyboard), with **Ask about this file**; a card says "paragraphs 4-5" and its detail "paragraphs 4-5 under \"Budget\"". Pictures are not shown (the page says how many). See [ASK](ASK.md#word-files).
 
 **Area and Draw over words** (slice 6): a text, markdown, code or log view and a Word file have **Select**, **Area** and **Draw** above the words (desktop app only). Area or Draw lays a still picture of the panel over the words ("A still of what you see. Choose Select to read and scroll again."); drag a box or draw, and the card carries the picture and the words under it. Select brings the words back. The still is dropped if the panel changes size. Over words there is no "Ask about this picture" (it is **Ask about this file**). The drawing buttons (Add drawing, Undo, Cancel) keep their place and are only hidden until there is a drawing, so the panel never changes size under the still. Code: `AskPanelPicture.svelte`, `utils/ask/words-under.ts`, `utils/picture/panel.ts`, `desktop/capture.js`. Guide: [ASK](ASK.md#area-and-draw-over-words).
-
-## Mark up
-
-Plan: [annotate](plans/annotate.md) (C-147, C-199). Mark up lets you draw on a picture, a page or a file and send it to the model.
-
-- An image in a chat (open it, then **Mark up**) or an image opened from Files opens one full-window layer over the picture.
-- Tools, each with a picture and words: **Select**, **Note**, **Box**, **Arrow**, **Highlight**, **Pen**, **Text**, then Undo, Redo and Clear (red). Keys: N, B, A, H, D, T pick a tool, Esc leaves it, Cmd+Z undoes, Cmd+Enter sends.
-- A numbered mark opens the **Notes** sheet (a side column on a wide window, a bottom sheet on a phone). A mark is a list row too (arrow keys move it, Delete removes it). The word **Pin** stays for pinned facts; a mark is a **Note**.
-- **Send to the model** burns the marks into a PNG (at most 1.3 megapixels, 1568 px on the longest side) and puts the picture and the words in the message box: that chat's box (what you typed stays), or a new chat from anywhere else. Nothing is sent until you press Send there. If the model cannot see pictures, the marks go as words only and the layer says so.
-- **Browser tab.** Replaced by the **Ask** menu ([Ask about a selection](#ask-about-a-selection)); the Mark up buttons are gone from the bar.
-- **PDF.** A `.pdf` opened from Files opens in a page-by-page viewer (selectable text, Previous / Next, zoom, marks already made). **Mark up** opens on the page you were on, with a page bar ("Page 2 of 3 (1 mark)"). Marks are fractions of the page, so zoom and resize never move them. A PDF attached to a chat has the same button, and also **Open in side panel**, which opens it in the Files tab with the Ask tools. In the Files tab the viewer also has the Ask tools ([Ask about a selection](#ask-about-a-selection)). Send with marks on more than one page asks **Which pages go to the model?** (a tick per page, all ticked up to 4; more shows "about N tokens"). Each ticked page goes as one marked picture in page order, with the PDF's own text under each mark quoted as data (a scan has none).
-- **Text, markdown and code files.** Replaced by [Ask about a selection](#ask-about-a-selection) (the old **Add note** and its tray are removed).
 
 ## Logs
 

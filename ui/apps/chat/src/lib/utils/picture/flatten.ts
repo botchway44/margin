@@ -1,8 +1,8 @@
-/** Burn the marks into the picture (docs/plans/annotate.md 3.5): a PNG at the capped size, drawn with the same geometry as the screen. */
+/** Burn the marks into the picture (docs/history/annotate-history.md): a PNG at the capped size, drawn with the same geometry as the screen. */
 import { MARK_COLOUR, MARK_OUTLINE } from '#lib/constants/ask-marks.constants.ts';
+import { type Mark, numbered } from '#lib/utils/ask/marks.ts';
 import { fitSize } from '#lib/utils/picture/flatten-size.ts';
 import { type Primitive, primitives, unit } from '#lib/utils/picture/geometry.ts';
-import { type Mark, numbered } from '#lib/utils/ask/marks.ts';
 
 export interface Flattened {
 	png: Blob;

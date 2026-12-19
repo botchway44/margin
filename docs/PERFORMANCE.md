@@ -69,9 +69,9 @@ We tried deriving the limit from the input size (a quarter of it, between 4096 a
 
 A reply that is cut off or empty is retried ONCE on the small model with a stricter "be brief" instruction. Only after that does the store answer 502 and the chat page may use the chat model. The log says which path ran (`summary path=small-ok`, `small-retry` or `fallback`, with running counts), and `/api/summarize` returns it as `path`. The store reads the answer as a stream and closes the call when the page hangs up or a summary the person asked for needs the small model (`summary_call.py`, `small_lane.py`).
 
-## What a picture costs (Mark up, measured 2026-12-09)
+## What a picture costs (marked pictures, measured 2026-12-09)
 
-Mark up sends a marked-up picture in the chat message. The app used to guess 1,000 tokens per picture (`TOKENS_PER_IMAGE`, which drives compaction). I measured it.
+The Ask pill sends a marked picture in the chat message. The app used to guess 1,000 tokens per picture (`TOKENS_PER_IMAGE`, which drives compaction). I measured it.
 
 How: a throwaway `llama-server` on port 8561 (not the live model, not `~/.margin`), the vision file loaded, one user message with a picture, `prompt_tokens` read from the usage block with the text-only cost (23 tokens) taken off, `cache_prompt` off, three runs, last one timed. Script: the measurement is repeatable with any model that has an `mmproj*.gguf`.
 

@@ -9,10 +9,10 @@
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import type { ChatAttachmentDisplayItem } from '#lib/types/index.ts';
+	import { attachmentPdfBytes, attachmentPdfKey, attachmentPdfSize, type AttachmentPdfSource, hasAttachmentPdf } from '#lib/utils/ask/attachment-pdf.ts';
+	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { convertPDFToImage, convertPDFToText } from '#lib/utils/browser-only.ts';
 	import { getLanguageFromFilename } from '#lib/utils/index.ts';
-	import { type AttachmentPdfSource, attachmentPdfBytes, attachmentPdfKey, attachmentPdfSize, hasAttachmentPdf } from '#lib/utils/ask/attachment-pdf.ts';
-	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { clampPdfDpi, pdfPagesCappedSentence } from '#lib/utils/pdf-dpi.ts';
 	import { page } from '$app/state';
 	import SidebarSimpleIcon from 'phosphor-svelte/lib/SidebarSimpleIcon';

@@ -1,8 +1,8 @@
 // The request the model gets for a message that carries selected things (docs/plans/select-and-ask.md 3.5): ONE fenced text part BEFORE the person's own text,
 // then one image part per picture, in item order; the message's own words are untouched; vision off drops the pictures and keeps the words.
-import { ChatService } from '#lib/services/chat.service.ts';
-import { extraOfItem } from '#lib/services/ask-parts.ts';
 import { MessageRole, MessageType } from '#lib/enums/index.ts';
+import { extraOfItem } from '#lib/services/ask-parts.ts';
+import { ChatService } from '#lib/services/chat.service.ts';
 import type { AskItem, DatabaseMessage } from '#lib/types/index.ts';
 import { describe, expect, it } from 'vitest';
 

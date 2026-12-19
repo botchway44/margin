@@ -2,7 +2,7 @@
 // loading is closed when the viewer goes (its worker would leak for ever), a document that finishes loading after that is destroyed, and a retry closes the
 // old one first; (3) a file over the byte cap is refused from its listed size, before anything is downloaded.
 import { ASK_PDF } from '#lib/constants/ask-pdf.constants.ts';
-import { createPdfSlot, PdfClosed, PdfTooBig, overByteCap, type PdfLoading } from '#lib/utils/ask/pdf-open.ts';
+import { createPdfSlot, overByteCap, PdfClosed, type PdfLoading,PdfTooBig } from '#lib/utils/ask/pdf-open.ts';
 import { hardenedPdfOptions } from '#lib/utils/pdf-options.ts';
 import { describe, expect, it } from 'vitest';
 
@@ -23,6 +23,7 @@ function loader() {
 	const load = async (options: ReturnType<typeof hardenedPdfOptions>): Promise<PdfLoading<FakeDoc>> => {
 		let finish: (d: FakeDoc) => void = () => undefined;
 		let fail: (e: Error) => void = () => undefined;
+
 		const promise = new Promise<FakeDoc>((resolve, reject) => ((finish = resolve), (fail = reject)));
 		const task = { destroyed: false, fail: (e: Error) => fail(e), finish: (d: FakeDoc) => finish(d), options };
 

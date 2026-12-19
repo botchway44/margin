@@ -6,12 +6,12 @@
 import { ASK_PDF_REFUSAL } from '#lib/constants/ask-pdf.constants.ts';
 import type { AskBox, AskPicture, AskStroke } from '#lib/types/index.ts';
 import type { Mark } from '#lib/utils/ask/marks.ts';
-import { type PageSize, cropPlan } from '#lib/utils/ask/pdf.ts';
+import { cropPlan,type PageSize } from '#lib/utils/ask/pdf.ts';
+import type { PdfWord } from '#lib/utils/ask/pdf-words.ts';
 import { marksInBox, strokesInBox } from '#lib/utils/picture/crop.ts';
 import { draw } from '#lib/utils/picture/flatten.ts';
 import { primitives, unit } from '#lib/utils/picture/geometry.ts';
 import { pngUnderCap } from '#lib/utils/picture/png.ts';
-import type { PdfWord } from '#lib/utils/ask/pdf-words.ts';
 import type { PDFPageProxy } from 'pdfjs-dist';
 
 /** The page as the person sees it (a rotated page swaps its sides), in PDF points. */

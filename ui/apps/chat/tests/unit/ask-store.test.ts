@@ -9,7 +9,7 @@ const item = (id: string, quote = `words ${id}`): AskItem => ({
 	id,
 	kind: 'words',
 	quote,
-	source: { from: 'file', label: 'a file in Margin', title: 'plan.md', where: 'plan.md', version: '100:20' }
+	source: { from: 'file', label: 'a file in Margin', title: 'plan.md', version: '100:20', where: 'plan.md' }
 });
 
 beforeEach(() => askStore.reset());

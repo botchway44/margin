@@ -13,7 +13,6 @@
 import type { PictureInfo } from '#lib/utils/picture/image-header.ts';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-
 /** Plain drawing: shapes, text, paint servers, clip and mask, symbols and filters (but not feImage), metadata and style (checked below). */
 const ELEMENTS = new Set(
 	[
@@ -23,10 +22,8 @@ const ELEMENTS = new Set(
 		'feGaussianBlur', 'feMerge', 'feMergeNode', 'feMorphology', 'feOffset', 'fePointLight', 'feSpecularLighting', 'feSpotLight', 'feTile', 'feTurbulence'
 	]
 );
-
 const XLINK_NS = 'http://www.w3.org/1999/xlink';
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
-
 /** Attribute names (no namespace) of plain drawing. An event handler is not here and is also refused by name before this list is read. */
 const ATTRIBUTES = new Set(
 	(
@@ -45,10 +42,8 @@ const ATTRIBUTES = new Set(
 		'mask-type shape-rendering image-rendering paint-order vector-effect mix-blend-mode isolation pointer-events cursor white-space enable-background glyph-orientation-horizontal glyph-orientation-vertical kerning'
 	).split(' ')
 );
-
 /** `data-*` (Illustrator, Figma) and `aria-*` hold words only; their VALUES are still read below like any other. */
 const OPEN_NAMES = /^(?:data|aria)-[a-z0-9_.-]+$/i;
-
 /** Namespaced attributes of plain drawing: xlink's references and labels, and xml:space and xml:lang. */
 const XLINK_NAMES = new Set(['actuate', 'arcrole', 'href', 'role', 'show', 'title', 'type']);
 
@@ -77,7 +72,6 @@ const EDITOR_NS = [
 	'http://www.serif.com/',
 	'http://www.bohemiancoding.com/sketch/ns'
 ];
-
 const LENGTH = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(px|pt|pc|in|cm|mm|em|ex|%)?\s*$/;
 const TO_PX: Record<string, number> = { cm: 96 / 2.54, em: 16, ex: 8, in: 96, mm: 96 / 25.4, pc: 16, pt: 4 / 3, px: 1 };
 /** CSS functions that fetch a picture */
@@ -123,7 +117,6 @@ function valueIsPlain(name: string, value: string, editors: boolean): boolean {
 /** More than this, or nested deeper, is not checked: a plain sentence instead of a frozen page. */
 const MAX_ELEMENTS = 50_000;
 const MAX_DEPTH = 1_000;
-
 const UNSAFE: PictureInfo = { animated: false, height: 0, type: 'svg', unsafe: true, width: 0 };
 const COMPLEX: PictureInfo = { animated: false, height: 0, tooComplex: true, type: 'svg', width: 0 };
 
@@ -137,7 +130,6 @@ export function readSvg(text: string): PictureInfo | null {
 
 	const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
 	const root = doc.documentElement;
-
 	const failed = doc.getElementsByTagName('parsererror')[0];
 
 	if (failed) {

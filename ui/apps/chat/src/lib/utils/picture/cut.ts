@@ -10,7 +10,7 @@ import { marksInBox, pixelRect, strokesInBox } from '#lib/utils/picture/crop.ts'
 import { draw } from '#lib/utils/picture/flatten.ts';
 import { fitSize } from '#lib/utils/picture/flatten-size.ts';
 import { primitives, unit } from '#lib/utils/picture/geometry.ts';
-import { PictureCutError, READ_FAILED, pngUnderCap } from '#lib/utils/picture/png.ts';
+import { PictureCutError, pngUnderCap,READ_FAILED } from '#lib/utils/picture/png.ts';
 
 export interface CutOptions {
 	box: AskBox;
@@ -68,9 +68,7 @@ export async function cutPicture(img: HTMLImageElement, options: CutOptions): Pr
 	const rect = pixelRect(options.box, naturalWidth, naturalHeight);
 	const fit = fitSize(rect.sw, rect.sh);
 	const strokes = options.strokes ? strokesInBox(options.strokes, options.box) : [];
-
 	const marks = options.marks ? marksInBox(options.marks, options.box) : [];
-
 	const { picture, shrunk } = await pngUnderCap((w, h) => render(img, rect, w, h, strokes, marks), fit.width, fit.height);
 
 	return { picture, scaled: fit.scaled || shrunk };
