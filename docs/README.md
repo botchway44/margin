@@ -42,7 +42,7 @@ What we decided to build and why. Most plans start with a status line saying how
 - [ASK](ASK.md): select things in the side panel and ask about them.
 - [plans/annotate](plans/annotate.md): mark up pages and documents and send them to the model (C-128).
 - [plans/c23-background-presummary](plans/c23-background-presummary.md): start the summary in the background at about 60% full, so the chat never waits (C-23; no code yet).
-- [plans/c269-chat-folder](plans/c269-chat-folder.md): the fenced shell starts in the chat's own folder (C-269; nothing built).
+- [plans/c269-chat-folder](plans/c269-chat-folder.md): the fenced shell starts in the chat's own folder (C-269; built in `shell_start.py`).
 - [plans/C-184](plans/C-184.md): read-only access for the model's tools, enforced by the store (built).
 - [plans/chat-paging](plans/chat-paging.md): a long chat must not load and draw every message (C-106).
 - [plans/connectors](plans/connectors.md): connectors as full-screen pages (C-127; partly built).

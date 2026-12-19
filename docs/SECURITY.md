@@ -165,7 +165,7 @@ The pointer the person sees where the model clicks (`desktop/browser/cursor.js`)
 
 The app's shell tool (`exec_shell_command`) does not run in llama-server on this Mac. It goes through the store (`POST /api/shell/run`, page token and `x-conversation-id` needed) and runs in a macOS sandbox. Why a sandbox and not a card alone: a command can build a path while it runs.
 
-- It can write only in the chat's `work/`, the opened folder, the folders set to *always*, and the folders you approved on the card for that one command. It starts in the opened folder, or in `work/` when none is open.
+- It can write only in the chat's `work/`, the opened folder, the folders set to *always*, and the folders you approved on the card for that one command. It starts in the chat's own folder (the one kept on its conversation record, which the store reads itself: a request cannot name it), or in the opened folder when the chat has none, or in `work/` when neither is usable. A chat folder that is gone or unsafe starts in `work/`, never in the opened folder.
 - The store builds these places from the conversation. The page may add only "once" folders the guard asked about for that command.
 - A write elsewhere fails with "Operation not permitted". The page still scans for obvious paths, to ask first.
 - There is no unfenced fallback. If the fence cannot run on this Mac the store refuses (503), and the page asks every time at every level.
@@ -191,7 +191,7 @@ Limits we accept:
 - The job-state deny matches by name. So the shell cannot read `.../jobs/<x>/job.json` in your own project, nor a chat's own `jobs/<k>/job.json`. A job run's own folder `me/jobs/<job>/runs/<run>/` stays readable to that run, except its `job.json`.
 - An existing hard link (made before the fence, or by you) in a run's folder or a chat's `work/` lets the shell read the job's `job.json` and other runs' files. The fence refuses to make a new one.
 - A command that builds a path while it runs is stopped when it writes, not when it only reads.
-- In an older chat whose own folder differs from the opened folder, a command starts in the opened folder and can write there with no card (C-269, [planned](plans/c269-chat-folder.md)).
+- A chat with no folder of its own, in a workspace whose attached folders do not include the opened folder, starts in `work/` and cannot write in the opened folder (C-269, `store/src/chatstore/shell_start.py`).
 - A daemon that double-forked (its parent already exited) cannot be found and keeps running. If the store is killed with SIGKILL (or crashes), nothing can stop its commands, and the next start does not look for them, so they run on until they end.
 
 ### The headless shell (margin-cli)
