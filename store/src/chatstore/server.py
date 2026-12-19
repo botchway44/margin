@@ -33,7 +33,7 @@
     GET  /api/model/waits?window=&end=   the wait before each answer started (typical, slowest, by prompt size) and the reading speed, from llama-server's timing lines (model_waits.py)
     GET  /api/search/messages?q=&conv=&from=&to=&limit=&cursor=&group=chat&hl=1   ranked word search over every chat, a page of hits with snippets (fts.py); group=chat: one row per chat (the search dialog, fts_chats.py)
                  with hybrid search on, the first page of group=message (no cursor) is fused with the meaning list (hybrid_routes.py); the shape is the same
-    GET  /api/search/hybrid/status   {mode: on|off, model: ready|missing|starting, queued_messages, queued_pages, embedded_messages, embedded_pages}: model_file: present|missing: counts only, never text; not on the read channel (hybrid_indexer.py)
+    GET  /api/search/hybrid/status   {mode: on|off, model: ready|missing|starting, queued_messages, queued_pages, embedded_messages, embedded_pages}: model_file: present|missing, reason: counts and words only, never text; not on the read channel (hybrid_indexer.py)
     POST /api/search/hybrid/remove   "Remove the meaning index": deletes the vectors, the queue and the stamp, keeps the model file; 409 while hybrid search is on or a download runs; needs x-margin-ui (hybrid_manage.py)
     GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/rebuild {conv} (a short or lost log is rebuilt from chats.db; sync and every read do it too) | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
@@ -1890,7 +1890,7 @@ def main() -> None:
     notebook = Notebook(dirs, prefs_book, keep_private=lambda: prefs_book.all().get(KEEP_MAIL_PREF) != "0", known=chat_store.knows)
     embedding_folder = (Path(args.db).parent / "server.env", Path(args.db).parent / "models-embedding")  # the same file and folder the DownloadManager uses (data_root below)
     embedding = embedding_setup(args.embedding_model, args.embedding_url, args.embedding_idle, args.llama_server, Path(args.log_dir), Path(args.db).parent, on_port=lambda port: access.add_port(port),
-                                locate=hybrid_manage.model_file_path(*embedding_folder))
+                                locate=hybrid_manage.model_file_path(*embedding_folder), own_ports=own_ports)
     indexer = HybridIndexer(  # the model file is checked against its sha256 first: a file that is not the expected one turns hybrid search off for this run (hybrid_args.py)
         chat_store, notebook.index_file, prefs_book.snapshot, embedding.make_embedder, embedding.current_stamp, gate.is_free, env=embedding.env(os.environ),
         model_file=hybrid_manage.model_file_check(*embedding_folder), reason=lambda: embedding.reason,

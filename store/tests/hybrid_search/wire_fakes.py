@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from hybrid_fakes import LOCAL
 from hybrid_index_fakes import Prefs, message
 
 from chatstore.chatdirs import ChatDirs
@@ -90,7 +91,7 @@ class Rig:
 
     def get(self, path: str) -> tuple[int, bytes]:
         try:
-            with urllib.request.urlopen(self.base + path) as response:
+            with LOCAL.open(self.base + path) as response:
                 return response.status, response.read()
         except urllib.error.HTTPError as error:
             return error.code, error.read()
@@ -104,7 +105,7 @@ class Rig:
 
     def token(self) -> str:
         request = urllib.request.Request(self.base + "/api/ui-token", headers={"Origin": "http://app.local", "Sec-Fetch-Site": "same-origin"})
-        with urllib.request.urlopen(request) as response:
+        with LOCAL.open(request) as response:
             return str(json.load(response)["token"])
 
     def post(self, path: str, body: dict | None = None, token: str | None = None) -> tuple[int, dict]:
@@ -112,7 +113,7 @@ class Rig:
         headers = {"content-type": "application/json", "x-margin-ui": self.token() if token is None else token}
         request = urllib.request.Request(self.base + path, data=json.dumps(body or {}).encode(), headers=headers, method="POST")
         try:
-            with urllib.request.urlopen(request) as response:
+            with LOCAL.open(request) as response:
                 return response.status, json.load(response)
         except urllib.error.HTTPError as error:
             return error.code, json.loads(error.read())

@@ -106,6 +106,7 @@ def embedding_setup(
     log: Callable[[str], None] = stderr_line,
     on_port: Callable[[int], None] | None = None,
     locate: Callable[[], Path | None] | None = None,
+    own_ports: frozenset[int] = frozenset(),
 ) -> EmbeddingSetup:
     """`on_port` is told the port of a url that is already running now, and the port of a model process when it starts (LocalAccess: the shell and the browsers are refused it)."""
     path = Path(model) if model else None
@@ -116,6 +117,8 @@ def embedding_setup(
         except EmbeddingUnavailable as error:
             return _refuse(config, str(error).split(":")[0], log)
         port = urlsplit(config.url).port
+        if port in own_ports:  # the store's own port or the chat model's: an embedding url must never point at Margin itself
+            return _refuse(config, "the embedding url is one of Margin's own ports", log)
         if port is not None and on_port is not None:
             on_port(port)
         return EmbeddingSetup(config, IndexStamp("url", ""), True, "", on_port)

@@ -45,6 +45,9 @@ class FetchFn(Protocol):
     ) -> Path: ...
 
 
+UNREADABLE_RAM_OK = 16 * 1024**3  # what the meaning-search model's check assumes when the machine's memory cannot be read (the file is 37 MB)
+
+
 class DownloadBusy(Exception):
     """A download is already running or paused, or there is nothing to act on; the message is plain words."""
 
@@ -247,8 +250,11 @@ class DownloadManager:
             if problem is not None:
                 sourcelog.write("downloads", "start.refused", id=summary_id, use=1)
                 raise ValueError(problem)
-            kept = self._items.get("chat")
-            self._items = {"chat": kept, "summary": item} if kept is not None and kept.state == "done" else {"summary": item}
+            chat, embedding = self._items.get("chat"), self._items.get("embedding")  # a finished chat model and a finished meaning-search model stay in the record (status and firstrun.json)
+            self._items = {
+                **({"chat": chat} if chat is not None and chat.state == "done" else {}), "summary": item,
+                **({"embedding": embedding} if embedding is not None and embedding.state == "done" else {}),
+            }
             self._persist()
             if not self._running and self._begin(item):
                 self._launch(item)
@@ -261,6 +267,8 @@ class DownloadManager:
             raise ValueError("That is not the meaning-search model.")
         self._refuse_during_switch()
         ram = self._ram()  # before any lock: the reading can take seconds
+        if ram is None:
+            ram = UNREADABLE_RAM_OK  # 37 MB: a memory reading that failed must not refuse a download that fits any Mac
         self._record_what_is_there()
         with self._lock:
             if self._switch_busy():

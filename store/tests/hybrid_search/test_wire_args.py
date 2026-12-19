@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from hybrid_fakes import fake_llama_server
+from hybrid_fakes import LOCAL, fake_llama_server
 from hybrid_index_fakes import Prefs as PrefBook
 from wire_fakes import rig
 
@@ -129,7 +129,7 @@ def running_fake(folder: Path) -> Iterator[int]:
         end = time.monotonic() + 20
         while time.monotonic() < end:
             try:
-                urllib.request.urlopen(f"http://127.0.0.1:{port}/health").read()
+                LOCAL.open(f"http://127.0.0.1:{port}/health").read()
                 break
             except OSError:
                 time.sleep(0.05)
@@ -168,3 +168,12 @@ def test_embedding_model_starts_the_process_on_demand_and_registers_its_port(tmp
         assert len(ports) == 1 and ports[0] not in (8123, 8124, 6026, 8888)
     finally:
         embedder.close()
+
+
+def test_an_embedding_url_on_the_stores_own_or_the_chat_models_port_is_refused(tmp_path: Path) -> None:
+    for port in (53998, 54003):  # the store's own port and the chat model's (server.py builds the set)
+        lines: list[str] = []
+        got = embedding_setup(None, f"http://127.0.0.1:{port}", IDLE_SECONDS, "llama-server", tmp_path / "logs", tmp_path, log=lines.append, own_ports=frozenset({53998, 54003}))
+        assert not got.usable and got.make_embedder() is None
+        assert lines == ["chatstore: hybrid search is off for this run (the embedding url is one of Margin's own ports); words only"]
+    assert embedding_setup(None, "http://127.0.0.1:54001", IDLE_SECONDS, "llama-server", tmp_path / "logs", tmp_path, log=lambda line: None, own_ports=frozenset({54002})).usable

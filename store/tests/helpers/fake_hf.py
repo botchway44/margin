@@ -8,10 +8,19 @@ from __future__ import annotations
 
 import hashlib
 import http.server
+import socketserver
 import threading
 from pathlib import Path
 
 BLOCK = 1 << 16
+
+
+class QuickServer(http.server.ThreadingHTTPServer):
+    """No `socket.getfqdn` while binding: that reverse lookup can hang for tens of seconds on the macOS CI runner (see hybrid_search/hybrid_fakes.py)."""
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
 
 
 class FakeHF:
@@ -75,7 +84,7 @@ class FakeHF:
             def log_message(self, format: str, *args: object) -> None:
                 return
 
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = QuickServer(("127.0.0.1", 0), Handler)
         self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 

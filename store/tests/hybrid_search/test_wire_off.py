@@ -8,12 +8,13 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from golden_replies import TURNS, msg
+from repo_paths import TESTS
 from wire_fakes import Rig, TopicEmbedder, rig
 
 from chatstore.chatdirs import ChatDirs
 from chatstore.episodes import search_episodes
 
-HTTP_GOLDEN = json.loads((Path(__file__).parent / "fixtures" / "golden_http_off.json").read_text())
+HTTP_GOLDEN = json.loads((TESTS / "hybrid_search" / "fixtures" / "golden_http_off.json").read_text())
 QUERIES = ("train Accra", "hotel", "rice", "nothing matches this", "tomato OR onions")
 
 

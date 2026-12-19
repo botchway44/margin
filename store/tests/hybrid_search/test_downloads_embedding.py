@@ -137,3 +137,26 @@ def test_the_route_starts_it_checks_the_body_and_old_replies_have_no_embedding_k
     m.wait(30)
     final = m.status()["embedding"]
     assert isinstance(final, dict) and final["state"] == "done"
+
+
+def test_starting_the_summary_model_later_keeps_a_finished_embedding_item(emb_world: World) -> None:
+    m = emb_world.manager()
+    m.start_embedding("embed")
+    m.wait(30)
+    m.start_summary("helper")
+    m.wait(30)
+    status = m.status()
+    assert isinstance(status["embedding"], dict) and status["embedding"]["state"] == "done"
+    saved = json.loads((emb_world.tmp / "data" / "firstrun.json").read_text())
+    assert saved["embedding"]["state"] == "done" and saved["summary"]["state"] == "done"
+    assert sorted(emb_world.env().splitlines()) == ["EMBEDDING_FILE=embed.gguf", "SUMMARY_FILE=helper.gguf"]
+
+
+def test_the_small_download_is_allowed_when_the_memory_cannot_be_read(emb_world: World) -> None:
+    m = emb_world.manager()
+    m._ram = lambda: None
+    m.start_embedding("embed")
+    m.wait(30)
+    assert emb_world.env() == "EMBEDDING_FILE=embed.gguf\n"
+    with pytest.raises(ValueError, match="memory"):
+        m.start_summary("helper")  # the unreadable memory still refuses the other models
