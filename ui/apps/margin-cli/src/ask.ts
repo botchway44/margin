@@ -1,5 +1,6 @@
 // `margin-cli ask`: one user turn through the harness loop with the v1 tools, the way the app runs a send:
 // the auto-compaction check, the user message, the loop (model call, tool calls, repeat), the saved messages, the after-reply hooks.
+import { createTrace } from "./trace.js";
 import { createHarness, DEFAULT_TOOL_TIMEOUT_MS, type HarnessEvent, type Tool } from "@ggml-org/llama-harness";
 import { MessageRole, MessageType, sliceAtLastCompaction } from "@margin/agent-core";
 import { resolve } from "node:path";
@@ -72,6 +73,8 @@ export interface AskDeps {
   /** `--workspace`: the project a new chat is made in */
   workspace?: string;
   dumpDir?: string;
+  /** `--trace`: a file that gets every turn with the model's reasoning (trace.ts) */
+  tracePath?: string;
   sink: EventSink;
   signal?: AbortSignal;
   now?: () => number;
@@ -226,7 +229,11 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   let predictedN = 0;
   const started = now();
 
+  const trace = createTrace(deps.tracePath, now);
+
   for await (const event of createHarness(inference).run(messages, tools, signal, { maxTurns: deps.maxTurns, ...(deps.toolOptions.shell ? { toolTimeoutMs: (call) => (call.function.name === SHELL_TOOL ? SHELL_TOOL_TIMEOUT_MS : DEFAULT_TOOL_TIMEOUT_MS) } : {}) })) {
+    trace.write(event);
+
     if (event.type === "turn_start") turns = event.turn;
 
     if (event.type === "tool_call") toolCalls++;
@@ -252,6 +259,8 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
 
     if (note) sink.emit(note);
   }
+
+  trace.close();
 
   const final: AnswerEvent = { event: "answer", ms: now() - started, predictedN, promptN, text: answer };
 
