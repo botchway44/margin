@@ -206,16 +206,31 @@ def test_a_relative_extra_home_is_ignored(tmp_path: Path) -> None:
     assert all(h.is_absolute() for h in found.homes) and len(found.homes) == 1
 
 
-def test_path_entries_under_the_home_allow_their_install_prefix_only(tmp_path: Path) -> None:
+def test_path_entries_under_the_home_allow_the_entry_and_its_library_folders_only(tmp_path: Path) -> None:
     home = tmp_path / "fakehome"
     (home / ".nvm/versions/node/v20/bin").mkdir(parents=True)
     (home / "bin").mkdir()
     path = f"{home}/.nvm/versions/node/v20/bin:{home}/bin:/usr/bin"
     found = headless_for(scope(), path, extra_home=str(home), tmp_root=tmp_path)
-    real = Path(os.path.realpath(home))
-    assert real / ".nvm/versions/node/v20" in found.read_allow
-    assert real / "bin" in found.read_allow  # a bin directly under home: itself, never the whole home
+    real, node = Path(os.path.realpath(home)), Path(os.path.realpath(home)) / ".nvm/versions/node/v20"
+    assert node / "bin" in found.read_allow and node / "lib" in found.read_allow and node / "share" in found.read_allow  # the entry and its library folders
+    assert node not in found.read_allow, "the install prefix itself is not read back in (it may hold credentials or settings)"
+    assert real / "bin" in found.read_allow and real / "lib" not in found.read_allow  # a bin directly under home: itself, never the whole home
     assert real not in found.read_allow and Path("/usr") not in found.read_allow
+
+
+@pytest.mark.parametrize("tool_home", [".cargo", ".docker", ".local", ".config"])
+def test_a_tool_folder_on_path_does_not_open_its_credentials(tmp_path: Path, tool_home: str) -> None:
+    home = tmp_path / "fakehome"
+    (home / tool_home / "bin").mkdir(parents=True)
+    found = headless_for(scope(), f"{home}/{tool_home}/bin", extra_home=str(home), tmp_root=tmp_path)
+    folder = Path(os.path.realpath(home)) / tool_home
+    assert folder not in found.read_allow
+    text = profile_for(scope(replace(fence(), homes=(Path(os.path.realpath(home)),), read_allow=found.read_allow)), Path("/scratch"))
+    for rule in (f'(subpath "{folder.parent}/.config")', f'(subpath "{folder.parent}/.docker")', f'(subpath "{folder.parent}/.ssh")'):
+        assert any(ln.startswith("(deny file-read*") and rule in ln for ln in lines(text)), rule
+    last = last_at(text, '(deny file-read* (require-all (subpath "' + str(folder.parent) + '") (regex #"/(credentials')
+    assert last > last_at(text, f'(allow file-read* (subpath "{folder}/bin"))')
 
 
 def test_a_path_entry_that_is_a_live_folder_is_not_allowed_back(tmp_path: Path) -> None:

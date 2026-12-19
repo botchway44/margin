@@ -159,12 +159,15 @@ def test_the_toolchain_on_path_under_the_home_is_still_readable(rig: Rig) -> Non
     bindir = rig.fake_home / ".toolchain" / "v1" / "bin"
     bindir.mkdir(parents=True)
     tool = bindir / "mytool"
-    tool.write_text("#!/bin/sh\ncat \"$(dirname \"$0\")/../data.txt\"\n")
+    tool.write_text("#!/bin/sh\ncat \"$(dirname \"$0\")/../share/data.txt\"\n")
     tool.chmod(0o755)
-    (rig.fake_home / ".toolchain" / "v1" / "data.txt").write_text("toolchain data")
+    (rig.fake_home / ".toolchain" / "v1" / "share").mkdir()
+    (rig.fake_home / ".toolchain" / "v1" / "share" / "data.txt").write_text("toolchain data")
+    (rig.fake_home / ".toolchain" / "v1" / "settings.txt").write_text("prefix file")
     got = rig.run("mytool", env={"PATH": f"{bindir}:/usr/bin:/bin"})
     assert got.exit_code == 0 and "toolchain data" in got.output, got.output
     assert denied(rig.run(f"cat {rig.fake_home}/.ssh/id_test", env={"PATH": f"{bindir}:/usr/bin:/bin"}))  # the rest of the home stays closed
+    assert denied(rig.run(f"cat {rig.fake_home}/.toolchain/v1/settings.txt", env={"PATH": f"{bindir}:/usr/bin:/bin"}))  # and so does the rest of the install prefix
 
 
 def test_another_folder_in_the_temp_root_is_unreadable(rig: Rig) -> None:
@@ -173,6 +176,28 @@ def test_another_folder_in_the_temp_root_is_unreadable(rig: Rig) -> None:
     assert "OUTSIDE-BYTES-3391" in rig.app(f"cat {path}").output  # control: the app's fence leaves it open
     got = rig.run(f"cat {path}")
     assert denied(got) and "OUTSIDE-BYTES-3391" not in got.output
+
+
+def test_a_cargo_style_toolchain_on_path_does_not_open_its_credentials(rig: Rig) -> None:
+    cargo = rig.fake_home / ".cargo"
+    (cargo / "bin").mkdir(parents=True)
+    (cargo / "share").mkdir()
+    tool = cargo / "bin" / "mytool"
+    tool.write_text("#!/bin/sh\ncat \"$(dirname \"$0\")/../share/lib.txt\"\n")
+    tool.chmod(0o755)
+    (cargo / "share" / "lib.txt").write_text("library data")
+    (cargo / "credentials.toml").write_text("token = 'CARGO-SECRET-8841'")
+    (cargo / "config.toml").write_text("registry = 'x'")
+    env = {"PATH": f"{cargo}/bin:/usr/bin:/bin"}
+    got = rig.run("mytool", env=env)
+    assert got.exit_code == 0 and "library data" in got.output, got.output  # the tool and its library folder work
+    assert "CARGO-SECRET-8841" in rig.app(f"cat {cargo}/credentials.toml", env=env).output  # control: the app's fence leaves it readable
+    for secret in ("credentials.toml", "config.toml"):
+        assert denied(rig.run(f"cat {cargo}/{secret}", env=env))
+    for folder in (".docker", ".config"):
+        (rig.fake_home / folder / "bin").mkdir(parents=True)
+        (rig.fake_home / folder / "config.json").write_text("DOCKER-SECRET-2299")
+        assert denied(rig.run(f"cat {rig.fake_home}/{folder}/config.json", env={"PATH": f"{rig.fake_home}/{folder}/bin:/usr/bin:/bin"}))
 
 
 # ---- writes ------------------------------------------------------------------------------------------------------------------------------

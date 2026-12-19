@@ -73,19 +73,22 @@ def _under(path: Path, root: Path) -> bool:
     return path == root or str(path).startswith(str(root).rstrip("/") + "/")
 
 
-def _prefix(entry: str, homes: Iterable[Path], keep_out: Iterable[Path]) -> Path | None:
-    """The folder to read back in for one PATH entry that lies under a home: the parent of a `bin` (`~/.cargo`, `~/.nvm/versions/node/v20`), else the entry itself; never a home
-    (so `~/bin` allows only itself) and never a Margin live folder."""
+LIBRARY_FOLDERS = ("lib", "libexec", "share", "include", "versions")  # what a toolchain keeps beside its `bin`: read back in with the entry itself, nothing else of the install prefix
+
+
+def _readable_for(entry: str, homes: Iterable[Path], keep_out: Iterable[Path]) -> list[Path]:
+    """The folders to read back in for one PATH entry that lies under a home: the entry itself and, for a `bin`, its sibling library folders (`~/.nvm/versions/node/v20/lib`).
+    NOT the install prefix (`~/.cargo` holds credentials.toml, `~/.docker` config.json, `~/.local` and `~/.config` anything), never a home itself and never a Margin live folder."""
     if not entry.startswith("/"):
-        return None
+        return []
     real = real_path(Path(entry))
     here = [h for h in homes if _under(real, h)]
-    if not here or real in here:
-        return None
-    prefix = real.parent if real.name == "bin" and real.parent not in here else real
-    if any(_under(prefix, k) or _under(k, prefix) for k in keep_out):
-        return None
-    return prefix
+    if not here or real in here or any(_under(real, k) or _under(k, real) for k in keep_out):
+        return []
+    found = [real]
+    if real.name == "bin" and real.parent not in here:
+        found += [real.parent / name for name in LIBRARY_FOLDERS]
+    return found
 
 
 def headless_for(scope: FenceScope, path_env: str, *, extra_home: str | None = None, tmp_root: Path | None = None) -> HeadlessFence:
@@ -100,7 +103,7 @@ def headless_for(scope: FenceScope, path_env: str, *, extra_home: str | None = N
                 homes.append(form)
     keep_out = [*scope.data_names, *(h / name for h in homes for name in LIVE_NAMES)]
     allowed = [*scope.writable, *scope.readable_private, *([scope.own_chat] if scope.own_chat is not None else [])]
-    allowed += [p for entry in path_env.split(":") if (p := _prefix(entry, homes, keep_out)) is not None]
+    allowed += [p for entry in path_env.split(":") for p in _readable_for(entry, homes, keep_out)]
     return HeadlessFence(
         homes=tuple(homes),
         tmp_root=real_path(Path(tempfile.gettempdir())) if tmp_root is None else tmp_root,
@@ -136,6 +139,7 @@ def headless_rules(h: HeadlessFence, scratch: Path, quote: Callable[[str], str])
         for name in LIVE_NAMES:
             out += [f"(deny file-read* (subpath {q(home / name)}))", f"(deny file-write* (subpath {q(home / name)}))"]
     out.append(f"(deny file-read-data (literal {q(scratch / PROBE_NAME)}))")
+    out += _secret_rules(h.homes, q)
     out += ["(deny network-outbound)", "(deny network-inbound)", "(deny network-bind)"]
     # the plain deny does NOT override the earlier name-lookup allow for the mDNSResponder socket (a fresh name resolved inside the fence, its text carrying data out), so each kind is refused again by name
     out += ['(deny network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))', "(deny network-outbound (remote ip))", "(deny network-outbound (remote unix-socket))"]
@@ -143,6 +147,20 @@ def headless_rules(h: HeadlessFence, scratch: Path, quote: Callable[[str], str])
     out.append("(deny process-exec " + " ".join(f"(literal {q(Path(p))})" for p in DENIED_PROGRAMS) + ")")
     for folder in h.git_dirs:
         out += _git_rules(folder / ".git", q)
+    return out
+
+
+SECRET_FOLDERS = (".ssh", ".aws", ".gnupg", ".config", ".docker", ".kube", "Library/Keychains")
+SECRET_FILES = r"/(credentials[^/]*|config\.json|\.npmrc|\.netrc|\.pypirc|\.git-credentials)$"
+
+
+def _secret_rules(homes: Iterable[Path], q: Callable[[Path], str]) -> list[str]:
+    """Credentials stay refused after every allow-back (a PATH entry such as `~/.config/bin` or `~/.cargo/bin` must not open them)."""
+    out: list[str] = []
+    for home in homes:
+        out += [f"(deny file-read* (subpath {q(home / name)}))" for name in SECRET_FOLDERS]
+        out.append(f'(deny file-read* (require-all (subpath {q(home)}) (regex #"{SECRET_FILES}")))')
+        out.append(f'(deny file-read* (require-all (subpath {q(home / ".cargo")}) (regex #".*\\.toml$")))')
     return out
 
 
