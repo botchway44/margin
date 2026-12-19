@@ -73,4 +73,38 @@ describe("the command line", () => {
       await tunnel.close();
     }
   });
+
+  it("--tools shell with neither --folder nor --no-cwd is a usage error (exit 2) and nothing is sent: it never runs where margin-cli happened to start", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    for (const value of ["shell", "v1,files-write,shell"]) {
+      const ran = await run(["ask", "--store", "http://127.0.0.1:41000", "--model", "http://127.0.0.1:41001", "--conv", "c", "--question", "q", "--tools", value]);
+
+      expect(ran.code, value).toBe(2);
+      expect(ran.stderr).toContain("--tools shell needs --folder");
+    }
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("grants are given when a store is started and nowhere else: ask has no --shell-grant (exit 2), and the approval flags without --tools shell are inert (exit 2, nothing sent)", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const base = ["ask", "--store", "http://127.0.0.1:41000", "--model", "http://127.0.0.1:41001", "--conv", "c", "--question", "q"];
+
+    for (const extra of [["--tools", "shell", "--no-cwd", "--shell-grant", "network"], ["--shell-grant", "all"], ["--shell-grant=home-read"]]) {
+      const ran = await run([...base, ...extra]);
+
+      expect(ran.code, extra.join(" ")).toBe(2);
+      expect(ran.stderr).toContain("unknown flag --shell-grant for ask");
+    }
+
+    for (const extra of [["--shell-approval", "all"], ["--approval-timeout", "5"], ["--approval-channel", "stdin-json"]]) {
+      const ran = await run([...base, ...extra]);
+
+      expect(ran.code, extra.join(" ")).toBe(2);
+      expect(ran.stderr).toContain("only applies with --tools shell");
+    }
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

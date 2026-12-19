@@ -5,18 +5,25 @@
  * the command is NOT run: there is no unfenced fallback here or in the store.
  * Every failure comes back as a tool error the model can read; only an abort is thrown.
  */
+import {
+	SHELL_MAYBE_RAN,
+	SHELL_NOT_RUN,
+	SHELL_UNAVAILABLE,
+	shellResultText,
+	shellStartedText,
+	withNotRun,
+	type ShellAnswer
+} from '@margin/agent-core';
 import { STORE_URL } from './remote-db';
 import { explainStoreError } from './store-stale';
 import type { ToolExecutionResult } from '#lib/types/index.ts';
-import { fenceModelText, firstRefusedPath } from '#lib/utils/fence-words.ts';
 import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
 
 const uiToken = createUiToken(STORE_URL);
 
-export const SHELL_UNAVAILABLE =
-	'The shell is not available on this machine: the fence that keeps commands inside the chat folder cannot run here. The command was not run.';
-const NOT_RUN = 'The command was not run.';
-const MAYBE_RAN = 'It may have run, in part: look at what it was meant to change before running it again.';
+export { SHELL_UNAVAILABLE };
+const NOT_RUN = SHELL_NOT_RUN;
+const MAYBE_RAN = SHELL_MAYBE_RAN;
 
 let fenceUnavailable = false;
 
@@ -30,61 +37,8 @@ export function setFenceUnavailable(value: boolean): void {
 	fenceUnavailable = value;
 }
 
-interface ShellAnswer {
-	background?: boolean;
-	detached?: boolean;
-	job?: number;
-	running?: boolean;
-	error?: string;
-	exit_code?: number;
-	fence_refused?: boolean;
-	output?: string;
-	timed_out?: boolean;
-}
-
 function failure(content: string): ToolExecutionResult {
 	return { content, isError: true };
-}
-
-function withNotRun(reason: string): string {
-	return /not run/i.test(reason) ? reason : `${reason} ${NOT_RUN}`;
-}
-
-function startedInBackground(answer: ShellAnswer): ToolExecutionResult {
-	const state = answer.running === false ? `It had already ended (exit code ${answer.exit_code ?? 'unknown'}).` : 'It is still running.';
-
-	return {
-		content: [answer.output ?? '', `[Started in the background as task ${answer.job}. ${state} The person can see it under the chat form and stop it there.]`]
-			.filter((line) => line !== '')
-			.join('\n'),
-		isError: false
-	};
-}
-
-function readable(answer: ShellAnswer): ToolExecutionResult {
-	if (answer.detached) {
-		return {
-			content: [answer.output ?? '', `[Moved to the background as task ${answer.job} while it was running. It keeps running; the person can see it under the chat form and stop it there. The output above is what it had printed so far.]`]
-				.filter((line) => line !== '')
-				.join('\n'),
-			isError: false
-		};
-	}
-
-	const lines = [answer.output ?? ''];
-
-	if (answer.timed_out) lines.push('[The command timed out and was stopped.]');
-
-	if (answer.fence_refused) {
-		lines.push(fenceModelText(firstRefusedPath(answer.output ?? '')));
-	}
-
-	lines.push(`[exit code ${answer.exit_code ?? 'unknown'}]`);
-
-	return {
-		content: lines.filter((line) => line !== '').join('\n'),
-		isError: answer.exit_code !== 0 || answer.timed_out === true || answer.fence_refused === true
-	};
 }
 
 /** A whole number of seconds, or none (the store then uses its default): a model may send 30.5, 0 or nonsense. */
@@ -154,7 +108,7 @@ async function readStream(
 
 	if (!done) return failure(`The command's output ended before it finished. ${MAYBE_RAN}`);
 
-	return readable(done);
+	return shellResultText(done);
 }
 
 /** The headers of every store route that runs or follows a fenced command: the page token and the conversation the command belongs to. */
@@ -227,8 +181,8 @@ export class ShellService {
 		if (!response.ok)
 			return failure(withNotRun(reason || `The store refused the command (${response.status}).`));
 
-		if (args.background && typeof answer.job === 'number') return startedInBackground(answer);
+		if (args.background && typeof answer.job === 'number') return shellStartedText(answer);
 
-		return readable(answer);
+		return shellResultText(answer);
 	}
 }

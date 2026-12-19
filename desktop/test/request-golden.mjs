@@ -1,4 +1,4 @@
-// What the UI sends the model, recorded from the REAL app (C-436 S0b, docs/plans/agent-core-cli.md section 3 and 5): the real Electron app off screen, on a
+// What the UI sends the model, recorded from the REAL app (C-436 S0b, the agent-core-cli plan (not in this repo) section 3 and 5): the real Electron app off screen, on a
 // THROWAWAY stack (helpers/stack-scripted.mjs: its own store, data folder, ports, the real tool server, a scripted model; never :8123 / :8124 / ~/.margin).
 // Only the model is scripted: page.route on /v1/chat/completions records every request body and answers from a script (as annotate-image.mjs does), and on
 // POST /api/summarize it writes the compaction summary. Title requests are answered and not recorded; the pre-encode request (n_predict 0, only with its setting on) is recorded as `preEncodes`.

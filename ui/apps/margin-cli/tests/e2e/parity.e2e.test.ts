@@ -1,4 +1,4 @@
-// THE PARITY TEST (plan docs/plans/agent-core-cli.md section 5, slice S5): margin-cli sends the model the same request as the app, for the same chat.
+// THE PARITY TEST (plan the agent-core-cli plan (not in this repo) section 5, slice S5): margin-cli sends the model the same request as the app, for the same chat.
 // The app's side is B1's goldens, recorded from the real app (desktop/test/golden/requests/*.json, desktop/test/request-golden.mjs). The CLI's side runs
 // here: the same chats are written into a throwaway store with `margin-cli seed`, `margin-cli ask` runs against a scripted model server that records
 // what it is sent, and both are normalised by the app's own normaliser (desktop/test/helpers/request-normalise.mjs) and compared byte for byte.

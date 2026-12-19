@@ -1,4 +1,4 @@
-// What margin-cli refuses, and the words it says. The plan's exact sentence (docs/plans/agent-core-cli.md section 4, "Refusal").
+// What margin-cli refuses, and the words it says. The plan's exact sentence (the agent-core-cli plan (not in this repo) section 4, "Refusal").
 import { BuiltInTool, needFor, refusalText } from "@margin/agent-core";
 import type { Message } from "@ggml-org/llama-harness";
 
@@ -50,10 +50,15 @@ export function rewriteUnknownToolResults(messages: Message[]): Message[] {
   });
 }
 
-/** What `--tools` asks for: the tool groups, comma separated. `v1` is always on; `files-write` adds write_file and edit_file. Anything else is refused. */
-export function toolGroups(value: string): { write: boolean } | { refusal: string } {
+/**
+ * What `--tools` asks for: the tool groups, comma separated. `v1` is always on; `files-write` adds write_file and edit_file. Anything else is refused.
+ * `shell` adds exec_shell_command, run through the store's headless fence (tools/shell.ts), and implies `files-write` (the app offers the shell only when a
+ * write tool is served). `--tools shell` and `--tools v1,files-write,shell` mean the same. The caller still needs --folder or --no-cwd for it (cli.ts).
+ */
+export function toolGroups(value: string): { write: boolean; shell: boolean } | { refusal: string } {
   const groups = value.split(",").map((g) => g.trim()).filter(Boolean);
-  const unknown = groups.find((g) => g !== "v1" && g !== "files-write");
+  const unknown = groups.find((g) => g !== "v1" && g !== "files-write" && g !== "shell");
+  const shell = groups.includes("shell");
 
-  return unknown === undefined ? { write: groups.includes("files-write") } : { refusal: flagRefusal(unknown) };
+  return unknown === undefined ? { shell, write: shell || groups.includes("files-write") } : { refusal: flagRefusal(unknown) };
 }

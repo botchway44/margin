@@ -5,8 +5,10 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
+from .fence_headless import headless_for
 from .fence_run import SANDBOX_EXEC, run_fenced
 from .fence_scope import FenceScope
 
@@ -46,3 +48,31 @@ def fence_available(sandbox_exec: str = SANDBOX_EXEC) -> bool:
         answer = False
     _cache[sandbox_exec] = answer
     return answer
+
+
+def _headless_canary(sandbox_exec: str) -> bool:
+    """One trivial command under the HEADLESS profile (its extra rules can fail to compile or to start a shell on a macOS the app's canary passes on), and a refused write."""
+    root = Path(tempfile.mkdtemp(prefix="margin-canary-")).resolve()
+    try:
+        allowed, refused, data = root / "allowed", root / "refused", root / "data"
+        for folder in (allowed, refused, data):
+            folder.mkdir()
+        base = FenceScope(cwd=allowed, writable=(allowed,), readable_private=(), data_names=(data,), deny_write_extra=())
+        scope = replace(base, headless=headless_for(base, os.environ.get("PATH", "")))
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+        good = run_fenced("echo ok", scope, timeout=_CANARY_TIMEOUT, env=env, sandbox_exec=sandbox_exec)
+        bad = run_fenced(f"echo no > {refused}/f", scope, timeout=_CANARY_TIMEOUT, env=env, sandbox_exec=sandbox_exec)
+        return good.exit_code == 0 and good.output.strip() == "ok" and not (refused / "f").exists() and bad.exit_code not in (0, None)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def headless_available(sandbox_exec: str = SANDBOX_EXEC) -> bool:
+    """True only when a trivial command ran under the headless profile. Cached like `fence_available`; any doubt answers False."""
+    key = f"headless:{sandbox_exec}"
+    if key not in _cache:
+        try:
+            _cache[key] = os.access(sandbox_exec, os.X_OK) and _headless_canary(sandbox_exec)
+        except (OSError, ValueError):
+            _cache[key] = False
+    return _cache[key]

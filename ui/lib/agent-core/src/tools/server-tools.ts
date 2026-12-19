@@ -11,7 +11,7 @@ const SERVER_TOOLS: readonly { name: BuiltInTool; group: PolicyGroup }[] = [
 	{ group: 'files-write', name: BuiltInTool.SERVER_WRITE_FILE },
 	{ group: 'files-write', name: BuiltInTool.SERVER_EDIT_FILE },
 	{ group: 'info', name: BuiltInTool.SERVER_GET_INFO },
-	// llama-server runs the shell itself only when it serves it; the app's fenced shell goes through the store (docs/plans/agent-core-cli-tools.md W6)
+	// llama-server runs the shell itself only when it serves it; the app's fenced shell goes through the store (the agent-core-cli-tools plan (not in this repo) W6)
 	{ group: 'shell', name: BuiltInTool.SERVER_EXEC_SHELL_COMMAND }
 ];
 
