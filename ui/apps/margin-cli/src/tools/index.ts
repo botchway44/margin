@@ -26,8 +26,8 @@ export interface ToolEnv {
   clock: () => Date;
   /** the owner's live Margin folders (guard.ts liveFolders): no file tool reaches them */
   live: readonly string[];
-  /** the model asked for its context to be compacted (compact_context): the run's compactor summarizes before the next call */
-  compact?: () => void;
+  /** the model asked for its context to be compacted (compact_context): the run's compactor answers, and summarizes before the next call only when there is little room left */
+  compact?: () => { reply: string };
   /** `--tools files-write`: write_file and edit_file run (inside the chat's work folder only) */
   write: boolean;
   /** `--tools shell`: where and how exec_shell_command runs (tools/shell.ts); absent: the tool is not offered */
@@ -129,9 +129,7 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
     if (name === "output_read") return runOutputRead(storePorts, args, env.conversationId, signal);
 
     if (name === COMPACT_TOOL) {
-      env.compact?.();
-
-      return { content: compactToolReply(), isError: false };
+      return { content: env.compact?.().reply ?? compactToolReply(), isError: false };
     }
 
     if (name === BuiltInTool.BROWSER_SEARCH_CHATS) return runSearchChats(env.store, args, env.conversationId, signal);

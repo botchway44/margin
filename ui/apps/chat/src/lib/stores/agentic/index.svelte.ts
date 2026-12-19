@@ -157,7 +157,7 @@ import {
 	shrinkAfterOverflow
 } from '#lib/utils/token-scale.ts';
 import { NOTEBOOK_TOOLS, type NotebookToolName } from '#lib/utils/notebook-tool.ts';
-import { COMPACT_TOOL, compactToolReply, OUTPUT_TOOLS } from '#lib/utils/output-tool.ts';
+import { COMPACT_TOOL, OUTPUT_TOOLS } from '#lib/utils/output-tool.ts';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
 import { SCHEDULE_TOOLS, type ScheduleToolName } from '#lib/utils/schedule-tool.ts';
 import { fencedShellActive, servedShellActive } from '#lib/utils/shell-tool.ts';
@@ -792,9 +792,8 @@ class AgenticStore {
 
 			if (toolName === COMPACT_TOOL) {
 				// the next model call of this run summarizes its older part (MidRunCompactor.requestCompaction)
-				this.midRun.requestCompaction(conversationId);
-
-				return { content: compactToolReply(), isError: false };
+				// (and answers with the numbers, without summarizing, while there is plenty of room: compact-tool.ts)
+				return { content: this.midRun.requestCompaction(conversationId).reply, isError: false };
 			}
 
 			if ((OUTPUT_TOOLS as readonly string[]).includes(toolName)) {

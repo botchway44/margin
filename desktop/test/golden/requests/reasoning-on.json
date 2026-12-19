@@ -807,7 +807,7 @@
           },
           {
             "function": {
-              "description": "Free space in the context window: summarizes the older part of this run. Use it when the context gauge shows the window is more than about 60% full, or before starting a big read.",
+              "description": "Last resort to free space in the context window: summarizes the older part of this run, which costs about a minute. Use it rarely, only when the next step is clearly too big for the room left; prefer small tool requests. It does nothing while there is plenty of room.",
               "name": "compact_context",
               "parameters": {
                 "properties": {},

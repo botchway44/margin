@@ -35,6 +35,7 @@ export * from './request/index.js';
 export * from './search-chats.js';
 export * from './shell-tool.js';
 export * from './text-fingerprint.js';
+export * from './server-size.js';
 export * from './token-scale.js';
 export * from './tool-approval.js';
 export * from './tools/http.js';

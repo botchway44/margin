@@ -84,6 +84,7 @@ import {
 import { ChatService } from '#lib/services/chat.service.ts';
 import { ToolsService } from '#lib/services/tools.service.ts';
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
+import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { COMPACT_TOOL } from '#lib/utils/output-tool.ts';
 import { MidRunCompactor } from '@margin/agent-core';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
@@ -278,8 +279,9 @@ describe('agentic flow', () => {
 		expect(size(requests[1])).toBeLessThan(size(requests[0]));
 	});
 
-	it('compact_context asks the run to compact before the next step (C-469)', async () => {
+	it('compact_context answers with the numbers and compacts nothing while there is room (C-480)', async () => {
 		mockTools(ToolSource.BROWSER, COMPACT_TOOL);
+		vi.spyOn(serverStore, 'contextSize', 'get').mockReturnValue(65_536);
 
 		const asked = vi.spyOn(MidRunCompactor.prototype, 'requestCompaction');
 		const requests = mockTurns(
@@ -296,7 +298,29 @@ describe('agentic flow', () => {
 		expect(await runFlow(recorder().callbacks)).toEqual({ handled: true });
 		expect(asked).toHaveBeenCalledWith(CONV_ID);
 		expect(requests).toHaveLength(2);
-		expect(JSON.stringify(requests[1])).toContain('before your next step');
+		expect(JSON.stringify(requests[1])).toContain('No need yet: about');
+	});
+
+	it('compact_context says so when the window size is not known (C-480)', async () => {
+		mockTools(ToolSource.BROWSER, COMPACT_TOOL);
+		vi.spyOn(serverStore, 'contextSize', 'get').mockReturnValue(null);
+
+		const asked = vi.spyOn(MidRunCompactor.prototype, 'requestCompaction');
+		const requests = mockTurns(
+			(options) => {
+				options.onToolCallChunk?.(toolCalls(COMPACT_TOOL));
+				options.onTimings?.({ predicted_ms: 1, predicted_n: 1, prompt_ms: 1, prompt_n: 1 });
+			},
+			(options) => {
+				options.onChunk?.('done');
+				options.onTimings?.({ predicted_ms: 1, predicted_n: 1, prompt_ms: 1, prompt_n: 1 });
+			}
+		);
+
+		expect(await runFlow(recorder().callbacks)).toEqual({ handled: true });
+		expect(asked).toHaveBeenCalledWith(CONV_ID);
+		expect(requests).toHaveLength(2);
+		expect(JSON.stringify(requests[1])).toContain('the size of the context window is not known');
 	});
 
 	it('runs a tool call, then lets the model answer', async () => {

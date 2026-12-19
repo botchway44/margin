@@ -115,7 +115,12 @@ export function finalizeRequest(input: FinalizeRequestInput): ChatCompletionBody
 	const fitted = fitRequest(input.messages, input);
 	const seen = input.visionInput === false ? withoutImages(fitted, input.onSkippedImage) : fitted;
 	// the model is told how full its window is (context-gauge.ts): in this request only, never stored
-	const gauged = withGauge(seen, input.windowTokens, toolDefinitionTokens(input.tools));
+	const gauged = withGauge(
+		seen,
+		input.windowTokens,
+		toolDefinitionTokens(input.tools),
+		autoCompactFraction({ compactionAuto: input.settings.compactionAuto, compactionAutoAt: input.settings.compactionAutoAt })
+	);
 
 	return buildChatBody({
 		messages: gauged,

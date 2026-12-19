@@ -7,6 +7,7 @@
  * plus `cache_n` tokens reused from its cache), so each reply teaches the scale, and the next check, in the same run, already knows.
  */
 import { estimateRequestTokens } from './context-fit.js';
+import { recordServerSize } from './server-size.js';
 import { observeRealTokens, tokenScale } from './token-scale.js';
 import type { ApiChatMessageData, CoreTimings } from './types.js';
 
@@ -20,8 +21,11 @@ export function calibrateFromReply(timings: CoreTimings | undefined, sent: ApiCh
 	if (!(real > 0)) return false;
 
 	const before = tokenScale();
+	const estimated = estimateRequestTokens(sent) + extraTokens;
 
-	observeRealTokens(real, estimateRequestTokens(sent) + extraTokens);
+	observeRealTokens(real, estimated);
+	// the estimate again, with the scale this reply just taught: later sizes are measured against it
+	recordServerSize(real, estimateRequestTokens(sent) + extraTokens);
 
 	return tokenScale() > before;
 }

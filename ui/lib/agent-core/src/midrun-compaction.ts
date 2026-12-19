@@ -19,6 +19,8 @@
 import { COMPACTION } from './constants/compaction.js';
 import { MessageRole } from './enums.js';
 import type { ApiChatMessageData } from './types.js';
+import { type CompactAnswer, compactAnswer } from './compact-tool.js';
+import { type SizeNow, sizeNow } from './server-size.js';
 import { estimateApiMessageTokens, estimateRequestTokens } from './context-fit.js';
 import { type CompactionRecord, replacedHash } from './midrun-record.js';
 
@@ -144,6 +146,8 @@ export class MidRunCompactor {
 	private states = new Map<string, RunState>();
 	// chats whose model asked for a compaction (compact_context): the next prepare summarizes, whatever the size
 	private requested = new Set<string>();
+	// the request size at each chat's last model call (the server's count when known): what compact_context judges by
+	private sizes = new Map<string, SizeNow>();
 
 	constructor(private deps: MidRunDeps) {}
 
@@ -152,15 +156,24 @@ export class MidRunCompactor {
 		return this.states.has(convId);
 	}
 
-	/** The model asked for it (compact_context): the next `prepare` of this chat summarizes the older part of the run, once. */
-	requestCompaction(convId: string): void {
-		this.requested.add(convId);
+	/**
+	 * The model asked for it (compact_context). Far from full it is told so, with the numbers, and nothing is summarized (C-480, rule in
+	 * compact-tool.ts); otherwise the next `prepare` of this chat summarizes the older part of the run, once. Returns what the tool answers.
+	 */
+	requestCompaction(convId: string): CompactAnswer {
+		const size = this.sizes.get(convId) ?? null;
+		const answer = compactAnswer(size, this.deps.windowTokens(), this.deps.enabled() ? (this.deps.threshold?.() ?? COMPACTION.AUTO_THRESHOLD) : null);
+
+		if (answer.compact) this.requested.add(convId);
+
+		return answer;
 	}
 
 	/** A new run starts: forget the last one's summary. */
 	reset(convId: string): void {
 		this.states.delete(convId);
 		this.requested.delete(convId);
+		this.sizes.delete(convId);
 	}
 
 	/**
@@ -198,13 +211,15 @@ export class MidRunCompactor {
 
 		try {
 			const window = this.deps.windowTokens();
+			const size = () => estimateRequestTokens(current) + this.deps.extraTokens(convId);
+
+			// remembered whatever the setting: compact_context judges by it (also when automatic compaction is Off)
+			if (window) this.sizes.set(convId, sizeNow(size()));
 
 			// `forceBelowTokens`: the server just refused a request as too big, so summarize now, whatever the auto-compact setting says
 			if ((forceBelowTokens === undefined && !this.deps.enabled()) || !window) return current;
 
 			const limit = forceBelowTokens ?? Math.floor(window * (this.deps.threshold?.() ?? COMPACTION.AUTO_THRESHOLD));
-			const size = () => estimateRequestTokens(current) + this.deps.extraTokens(convId);
-
 			if (size() <= limit) return current;
 
 			const systemEnd = leadingSystemCount(current);
@@ -220,7 +235,14 @@ export class MidRunCompactor {
 
 			this.deps.onEvent?.(
 				'compaction.midrun_start',
-				{ before: size(), messagesSummarized: toSummarize.length, window },
+				{
+					before: size(),
+					forced: forceBelowTokens !== undefined,
+					limit,
+					messagesSummarized: toSummarize.length,
+					thresholdPct: this.deps.enabled() ? Math.round((this.deps.threshold?.() ?? COMPACTION.AUTO_THRESHOLD) * 100) : null,
+					window
+				},
 				convId
 			);
 
