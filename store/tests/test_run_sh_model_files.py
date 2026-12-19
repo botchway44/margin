@@ -47,7 +47,7 @@ def run(tmp: Path, env_lines: str, *, extra: dict[str, str] | None = None, scrip
     report, store_report = tmp / "report.txt", tmp / "store-report.txt"
     base = {**os.environ, "HOME": str(tmp / "home"), "MARGIN_DATA_DIR": str(data), "LLAMA_SERVER": str(stub), "REPORT": str(report), "STORE_REPORT": str(store_report),
             "MARGIN_RUNTIME": "", "MARGIN_PYTHON": str(pywrap), "REAL_PY": sys.executable, "TOOLS": "none", "STORE_PORT": str(spare_port())}
-    for var in ("MODEL", "MODELS", "SUMMARY_MODEL", "SUMMARY_FILE", "MODEL_FILE", "MTP_FILE", "MMPROJ_FILE", "MTP", "MMPROJ", "SUMMARIZER", "SERVER_ENV"):
+    for var in ("MODEL", "MODELS", "SUMMARY_MODEL", "SUMMARY_FILE", "MODEL_FILE", "MTP_FILE", "MMPROJ_FILE", "MTP", "MMPROJ", "SUMMARIZER", "SERVER_ENV", "EMBEDDING_MODEL", "EMBEDDING_FILE", "EMBEDDING_IDLE"):
         base.pop(var, None)
     env = {**base, **(extra or {})}
     report.unlink(missing_ok=True)
@@ -245,3 +245,52 @@ def test_a_model_file_that_is_not_a_real_gguf_is_refused_like_the_search_does(tm
         (data / "models" / "bad.gguf").symlink_to(tmp_path / "elsewhere" / "junk.gguf")
     args, err, _ = run(tmp_path, "MODEL_FILE=bad.gguf\n")
     assert model_arg(args) == str(data / "models" / "a-first.gguf"), (kind, err)
+
+
+def embedding_arg(store_args: str) -> str:
+    lines = store_args.splitlines()
+    return lines[lines.index("--embedding-model") + 1] if "--embedding-model" in lines else ""
+
+
+def test_embedding_file_feeds_the_stores_embedding_model_from_models_embedding(tmp_path: Path) -> None:
+    """C-445: the meaning-search model is passed like the summary model: a plain name inside models-embedding, and only when the file is there."""
+    data = tmp_path / "data"
+    gguf(data / "models-embedding" / "bge-small.gguf")
+    _, err, store = run(tmp_path, "", extra={"EMBEDDING_FILE": "bge-small.gguf"})
+    assert embedding_arg(store) == str(data / "models-embedding" / "bge-small.gguf"), err
+    assert store.splitlines()[store.splitlines().index("--embedding-idle") + 1] == "600"
+    assert store.splitlines().count("--llama-server") == 1  # once, whether or not the summary model is there
+
+
+def test_embedding_file_in_server_env_is_read_like_summary_file(tmp_path: Path) -> None:
+    """C-445 S5: the download writes EMBEDDING_FILE to server.env, so run.sh must read it from there (not only from the process environment)."""
+    data = tmp_path / "data"
+    gguf(data / "models-embedding" / "bge-small.gguf")
+    _, err, store = run(tmp_path, "EMBEDDING_FILE=bge-small.gguf\n")
+    assert embedding_arg(store) == str(data / "models-embedding" / "bge-small.gguf"), err
+
+
+def test_without_an_embedding_file_the_store_gets_no_embedding_argument(tmp_path: Path) -> None:
+    gguf(tmp_path / "data" / "models-embedding" / "bge-small.gguf")
+    _, _, store = run(tmp_path, "")
+    assert "--embedding-model" not in store.splitlines()
+    _, _, store = run(tmp_path, "", extra={"EMBEDDING_FILE": "gone.gguf"})
+    assert "--embedding-model" not in store.splitlines()
+
+
+@pytest.mark.parametrize("value", ["../x.gguf", "a/b.gguf", "x..gguf", ".hidden.gguf", "notgguf.txt", "mine.gguf;id"])
+def test_a_bad_embedding_file_name_is_ignored(tmp_path: Path, value: str) -> None:
+    gguf(tmp_path / "data" / "x.gguf")
+    _, _, store = run(tmp_path, "", extra={"EMBEDDING_FILE": value})
+    assert "--embedding-model" not in store.splitlines()
+
+
+def test_a_link_in_models_embedding_is_ignored_and_an_explicit_model_wins(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    real = gguf(tmp_path / "elsewhere" / "theirs.gguf")
+    (data / "models-embedding").mkdir(parents=True)
+    (data / "models-embedding" / "theirs.gguf").symlink_to(real)
+    _, _, store = run(tmp_path, "", extra={"EMBEDDING_FILE": "theirs.gguf"})
+    assert "--embedding-model" not in store.splitlines()
+    _, _, store = run(tmp_path, "", extra={"EMBEDDING_MODEL": str(real), "EMBEDDING_IDLE": "30"})
+    assert embedding_arg(store) == str(real) and store.splitlines()[store.splitlines().index("--embedding-idle") + 1] == "30"

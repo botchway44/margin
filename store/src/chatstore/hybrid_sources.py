@@ -42,6 +42,7 @@ class Source(Protocol):
     def requeue_conv(self, conv: str) -> None: ...
     def purge_conv(self, conv: str) -> None: ...
     def apply_stamp(self, stamp: IndexStamp) -> bool: ...
+    def clear(self) -> None: ...
 
 
 class _Base:
@@ -89,7 +90,7 @@ class _Base:
         return self.vectors.put(unit.key, unit.conv, unit.ts, pieces, self._same(unit), self._finish(unit))
 
     def settle(self, unit: Unit) -> bool:
-        """The text is unchanged: keep the vectors, but bring their chat and time (page number) up to date with the row, in the same guarded transaction. S4's filters read them."""
+        """The text is unchanged: keep the vectors, but bring their chat and time (page number) up to date with the row, in the same guarded transaction. The search routes' filters read them (hybrid_routes.py)."""
         done = self._finish(unit)
 
         def refresh(db: sqlite3.Connection) -> None:
@@ -143,6 +144,15 @@ class _Base:
             db.execute(f"INSERT OR IGNORE INTO {self.todo}({self.table.key}, backfill) {self._all}")
             write(db, stamp)
         return True
+
+    def clear(self) -> None:
+        """"Remove the meaning index": every vector, the queue, the failure counts and the stamp, in ONE transaction. The private chat list is kept (it is not part of the index); words, chats and pages are not touched.
+        With no stamp the next start of the worker sees a different one and queues every row again, so turning it on later rebuilds."""
+        with self._lock, self._conn() as db:
+            db.execute(f"DELETE FROM {self.table.name}")
+            db.execute(f"DELETE FROM {self.todo}")
+            db.execute("DELETE FROM vec_failed")
+            db.execute("DELETE FROM vec_meta WHERE key NOT IN ('private', 'private_clean')")
 
 
 class MessageSource(_Base):

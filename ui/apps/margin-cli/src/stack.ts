@@ -1,5 +1,5 @@
 // `margin-cli stack`: a throwaway chat store on a free port, with its own data folder and its own HOME (as desktop/test/helpers/stack.mjs does).
-// The model server is started by the caller and passed on as --model / --summary-url. Refuses the live ports and folders (guard.ts).
+// The model server is started by the caller and passed on as --model / --summary-url / --embedding-url. Refuses the live ports and folders (guard.ts).
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
@@ -17,6 +17,8 @@ export interface StackOptions {
   modelUrl?: string;
   /** llama-server that writes compaction summaries (the store's --summary-url) */
   summaryUrl?: string;
+  /** an already-running embedding server for hybrid search (the store's --embedding-url) */
+  embeddingUrl?: string;
   /** more store flags, e.g. --no-schedule */
   storeArgs?: string[];
   timeoutMs?: number;
@@ -106,9 +108,15 @@ export function stackArgs(options: StackOptions, port: number): string[] {
     "--agent-url",
     options.modelUrl ?? "http://127.0.0.1:9",
     ...(options.summaryUrl ? ["--summary-url", options.summaryUrl] : []),
+    ...(options.embeddingUrl ? ["--embedding-url", options.embeddingUrl] : []),
     ...(options.backgroundJobs === false ? ["--no-background-jobs"] : []),
     ...(options.storeArgs ?? []),
   ];
+}
+
+/** The store inherits the caller's environment (so `MARGIN_SEARCH`, `MARGIN_BACKGROUND_JOBS` reach it); only HOME, the data folder and the uv cache are the stack's own. */
+export function stackEnv(base: NodeJS.ProcessEnv, home: string, dataDir: string, uvCache: string): NodeJS.ProcessEnv {
+  return { ...base, HOME: home, MARGIN_DATA_DIR: dataDir, UV_CACHE_DIR: uvCache };
 }
 
 export async function startStack(options: StackOptions = {}): Promise<Stack> {
@@ -124,6 +132,8 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
   if (options.modelUrl) refuseLiveUrl(options.modelUrl, "--model");
 
   if (options.summaryUrl) refuseLiveUrl(options.summaryUrl, "--summary-url");
+
+  if (options.embeddingUrl) refuseLiveUrl(options.embeddingUrl, "--embedding-url");
 
   const uvCache = process.env.UV_CACHE_DIR ?? join(homedir(), ".cache", "uv");
   const tmp = mkdtempSync(join(tmpdir(), "margin-cli-stack-"));
@@ -150,7 +160,7 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
   const args = stackArgs(options, port);
   const child: ChildProcess = spawn("uv", args, {
     cwd: join(repoRoot, "store"),
-    env: { ...process.env, HOME: home, MARGIN_DATA_DIR: dataDir, UV_CACHE_DIR: uvCache },
+    env: stackEnv(process.env, home, dataDir, uvCache),
     stdio: ["ignore", log, log],
   });
   const exited = new Promise<void>((done) => child.once("exit", () => done()));
