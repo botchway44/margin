@@ -18,7 +18,7 @@ from . import sourcelog
 from .chatdirs import SAFE_ID, ChatDirs
 from .fence_headless import EXTRA_HOME_VAR, headless_for
 from .fence_jobs import JOBS, Job
-from .fence_probe import fence_available
+from .fence_probe import fence_available, headless_available
 from .fence_profile import ProfileError
 from .fence_run import ShellResult, run_fenced
 from .fence_scope import FenceScope, fence_scope
@@ -127,7 +127,7 @@ def prepare(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Pat
 
 def mode(headless: bool) -> Answer:
     """GET /api/shell/mode: is the fence usable on this Mac, and was this store started with --headless-shell? (margin-cli asks before it offers a shell)"""
-    return 200, {"available": fence_available(), "headless": headless}
+    return 200, {"available": fence_available() and (headless_available() if headless else True), "headless": headless}
 
 
 def answer_of(result: ShellResult, command: str) -> dict[str, object]:

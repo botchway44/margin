@@ -518,10 +518,12 @@ def test_the_file_size_limit_is_two_gigabytes(rig: Rig) -> None:
     assert got.output.strip() == "4194304"
     big = rig.folder / "big"
     try:
-        cut = rig.run("dd if=/dev/zero of=big bs=1m count=2200 2>&1; echo end", timeout=60)  # a guard against accidents (macOS lets a command raise it again), not a fence
+        cut = rig.run("dd if=/dev/zero of=big bs=1m count=2200 2>&1; echo end", timeout=60)  # a guard against accidents, not a fence (a full disk is not the only way to hurt)
         assert big.stat().st_size == 2**31, cut.output  # cut at exactly 2 GB
     finally:
         big.unlink(missing_ok=True)
+    raised = rig.run("python3 -c \"import resource; resource.setrlimit(resource.RLIMIT_FSIZE, (2**40, 2**40))\"")
+    assert denied(raised) and "not allowed to raise maximum limit" in raised.output  # the hard limit holds
 
 
 # ---- tools still work --------------------------------------------------------------------------------------------------------------------
@@ -574,3 +576,10 @@ def test_the_sweep_spares_another_sandbox_and_another_headless_command(rig: Rig,
             if proc.poll() is None:
                 proc.kill()
             proc.wait()
+
+
+def test_the_headless_canary_passes_on_this_mac() -> None:
+    from chatstore.fence_probe import headless_available, reset_cache
+
+    reset_cache()
+    assert headless_available() is True

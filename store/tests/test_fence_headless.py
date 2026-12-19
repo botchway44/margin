@@ -281,9 +281,12 @@ def test_the_real_developer_tools_come_first_so_the_xcrun_shim_is_not_needed(tmp
 
 # ---- the sweep -------------------------------------------------------------------------------------------------------------------------
 
-def _sleeper(marker: str | None) -> subprocess.Popen[bytes]:
+PYTHONS = ("/Library/Frameworks/Python.framework/Versions/3.12/bin/python3", "/opt/homebrew/bin/python3", "/usr/bin/python3")  # programs whose environment `ps` shows (not every one does)
+
+
+def _sleeper(marker: str | None, python: str = "/usr/bin/python3") -> subprocess.Popen[bytes]:
     env = {"PATH": "/usr/bin:/bin"} | ({"MARGIN_FENCE_RUN": marker} if marker else {})
-    return subprocess.Popen(["/usr/bin/python3", "-c", "import time; time.sleep(30)"], env=env, start_new_session=True)  # ps hides the environment of some programs (Apple's sleep, hardened pythons)
+    return subprocess.Popen([python, "-c", "import time; time.sleep(30)"], env=env, start_new_session=True)
 
 
 def _dead(proc: subprocess.Popen[bytes]) -> bool:
@@ -305,18 +308,22 @@ def _wait_for_environment(marker: str) -> bool:
 
 
 def test_sweep_kills_only_processes_that_carry_its_marker() -> None:
-    mine, other_marker, bare = _sleeper("sweep-mine-0001"), _sleeper("sweep-other-0002"), _sleeper(None)
-    try:
-        if not _wait_for_environment("sweep-mine-0001"):
-            pytest.skip("this machine's ps does not show the environment of a test process")
-        assert sweep("sweep-mine-0001") >= 1
-        assert _dead(mine)
-        assert other_marker.poll() is None and bare.poll() is None
-    finally:
-        for proc in (mine, other_marker, bare):
-            if proc.poll() is None:
-                os.kill(proc.pid, signal.SIGKILL)
-            proc.wait()
+    """The environment net, with a program whose environment `ps` shows (the probe net is tested with real sandboxes in test_shell_headless_system.py)."""
+    for python in (p for p in PYTHONS if os.access(p, os.X_OK)):
+        mine, other_marker, bare = _sleeper("sweep-mine-0001", python), _sleeper("sweep-other-0002", python), _sleeper(None, python)
+        try:
+            if not _wait_for_environment("sweep-mine-0001"):
+                continue
+            assert sweep("sweep-mine-0001") >= 1
+            assert _dead(mine)
+            assert other_marker.poll() is None and bare.poll() is None
+            return
+        finally:
+            for proc in (mine, other_marker, bare):
+                if proc.poll() is None:
+                    os.kill(proc.pid, signal.SIGKILL)
+                proc.wait()
+    pytest.skip("no installed python shows its environment in ps on this machine")
 
 
 def test_sweep_refuses_a_short_or_odd_marker_and_never_kills_itself() -> None:
@@ -376,6 +383,22 @@ def test_mode_route_reports_an_unavailable_fence(world: World, monkeypatch: pyte
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_mode_says_unavailable_when_a_headless_command_cannot_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shell_routes, "fence_available", lambda: True)
+    monkeypatch.setattr(shell_routes, "headless_available", lambda: False)
+    assert shell_routes.mode(True) == (200, {"available": False, "headless": True})
+    assert shell_routes.mode(False) == (200, {"available": True, "headless": False})  # app mode never asks the headless question
+
+
+def test_mode_asks_the_headless_question_only_in_headless_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[bool] = []
+    monkeypatch.setattr(shell_routes, "fence_available", lambda: True)
+    monkeypatch.setattr(shell_routes, "headless_available", lambda: asked.append(True) or True)
+    shell_routes.mode(False)
+    assert asked == []
+    assert shell_routes.mode(True) == (200, {"available": True, "headless": True}) and asked == [True]
 
 
 def _prepare(world: World, *, headless: bool, own_mac: OwnMac) -> shell_routes.Prepared:
