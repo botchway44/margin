@@ -157,6 +157,8 @@ export interface RunEndEvent {
   /** compactions that failed in this run (the run went on without them): not zero means the result is not what a clean run gives */
   compactionFailed?: number;
   /** `--tools shell`: what was asked and answered about approvals in this run */
+  /** `--tools shell`: the model created a top-level `.git` in a folder that had none: do not run git there, delete it first */
+  modelMadeGit?: boolean;
   shellApprovals?: { mode: "ask" | "all" | "auto"; asked: number; remembered: number; approvedAll: boolean };
 }
 

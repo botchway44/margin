@@ -29,7 +29,7 @@ export interface StackOptions {
   keep?: boolean;
   /** `--background-jobs`: false starts the store with `--no-background-jobs` (skips page summaries, tree upgrades and the model pin observer; code-rule pins stay; the scheduler and the health probe are not covered: see `storeArgs` and `--no-schedule`). Default true, as the app. */
   backgroundJobs?: boolean;
-  /** `--shell-grant`: what the owner opens for the store's headless shell (network, home-read, own-mac, all, path:DIR, path-write:DIR), passed to the store's own command line only */
+  /** `--shell-grant`: what the owner opens for the store's headless shell (network, home-read, own-mac, git, all, path:DIR, path-write:DIR), passed to the store's own command line only */
   shellGrants?: string[];
   /** tests only (no flag reaches it): a fake home the store's shell fence denies as well as the real one (MARGIN_HEADLESS_EXTRA_HOME) */
   testExtraHome?: string;

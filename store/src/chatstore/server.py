@@ -1771,7 +1771,7 @@ def main() -> None:
     parser.add_argument("--no-background-jobs", action="store_true", default=os.environ.get("MARGIN_BACKGROUND_JOBS", "").strip().lower() == "off",
                         help="skip page summaries, tree-node upgrades and the pin observer: none waits for an idle model or calls one; code-rule pins still work. The scheduler (Learn from my chats, Catch me up, approved agent jobs) and the model health probe are not covered: --no-schedule turns the scheduler off (env: MARGIN_BACKGROUND_JOBS=off)")
     parser.add_argument("--headless-shell", action="store_true", help="the fenced shell for an unattended caller (margin-cli): no network, no reads of the real home, an environment allowlist, the own-Mac switches ignored (fence_headless.py)")
-    parser.add_argument("--shell-grant", action="append", default=[], metavar="LIST", help="with --headless-shell: open the shell on purpose, comma separated, repeatable: network, home-read, own-mac, all, path:DIR, path-write:DIR (fence_grants.py). Only this process argument can add a grant")
+    parser.add_argument("--shell-grant", action="append", default=[], metavar="LIST", help="with --headless-shell: open the shell on purpose, comma separated, repeatable: network, home-read, own-mac, git, all, path:DIR, path-write:DIR (fence_grants.py). Only this process argument can add a grant")
     parser.add_argument(
         "--allow-origin",
         action="append",
@@ -1913,7 +1913,7 @@ def main() -> None:
                                 locate=hybrid_manage.model_file_path(*embedding_folder), own_ports=own_ports)
     indexer = HybridIndexer(  # the model file is checked against its sha256 first: a file that is not the expected one turns hybrid search off for this run (hybrid_args.py)
         chat_store, notebook.index_file, prefs_book.snapshot, embedding.make_embedder, embedding.current_stamp, gate.is_free, env=embedding.env(os.environ),
-        model_file=hybrid_manage.model_file_check(*embedding_folder), reason=lambda: embedding.reason,
+        model_file=hybrid_manage.model_file_check(*embedding_folder, given=Path(args.embedding_model) if args.embedding_model else None), reason=lambda: embedding.reason,
     )
     indexer.start()  # does nothing unless hybrid search is switched on (MARGIN_SEARCH, or the Margin.hybridSearch setting)
     server = make_server(

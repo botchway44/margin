@@ -22,7 +22,7 @@ import { createRunTools, type ToolOptions, v1Definitions } from "./tools/index.j
 import { needFor, refusalText, unknownToolName } from "./tools/refusal.js";
 import { SHELL_TOOL } from "./tools/shell.js";
 import { grantWarnings } from "./grants.js";
-import { NESTED_WARNING } from "./shell-folder.js";
+import { hasTopGit, MODEL_MADE_GIT, NESTED_WARNING } from "./shell-folder.js";
 import { assertShellReady, cleanupShell, modeIsSafe, newShellRunState, openShellFolder, type ShellRunState } from "./shell-run.js";
 import type { ApprovalGate, ApprovalSummary, ShellApprovalMode } from "./approval.js";
 import { ensureProject } from "./workspace.js";
@@ -87,6 +87,8 @@ export interface AskResult {
   compactionFailed: number;
   /** `--tools shell`: what was asked about commands in this run */
   shellApprovals?: ApprovalSummary;
+  /** `--tools shell`: a top-level `.git` exists after the run in a folder that had none before it (the model made it): the owner must not run git there */
+  modelMadeGit?: true;
 }
 
 /** True when `folder` is, holds or lies in the store's data folder (the chat's own folder inside it is fine: this is only for the second folder). */
@@ -117,10 +119,14 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
 
   await cleanupShell(deps.store, deps.conversationId);
 
-  // a command left something running: the run was stopped as soon as it was known, the folder is closed, and this is not a clean run
-  if (state.unsafe !== null) throw new Error(`the run was stopped: ${state.unsafe}${state.gitDanger ? `. ${NESTED_WARNING}` : ""}`);
+  const madeGit = state.startFolder !== null && state.gitBefore === false && hasTopGit(state.startFolder);
 
-  return result;
+  if (madeGit) deps.warn?.(`margin-cli: ${MODEL_MADE_GIT}\n`);
+
+  // a command left something running: the run was stopped as soon as it was known, the folder is closed, and this is not a clean run
+  if (state.unsafe !== null) throw new Error(`the run was stopped: ${state.unsafe}${state.gitDanger ? `. ${NESTED_WARNING}` : ""}${madeGit && !state.gitDanger ? `. ${MODEL_MADE_GIT}` : ""}`);
+
+  return madeGit ? { ...result, modelMadeGit: true } : result;
 }
 
 async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Promise<AskResult> {

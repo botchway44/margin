@@ -199,6 +199,51 @@ def test_a_renamed_bad_file_is_still_checked(tmp_path: Path) -> None:
     assert done.returncode == 1 and "store/src/after.py" in done.stderr
 
 
+def test_a_pure_rename_of_an_unformatted_file_passes(tmp_path: Path) -> None:
+    repo = make(tmp_path)
+    repo.write("store/src/before.py", BAD * 20)
+    repo.commit()
+    repo.git("mv", "store/src/before.py", "store/src/after.py")
+    assert repo.run(str(repo.fake)).returncode == 0
+
+
+def test_a_rename_with_an_unformatted_edit_of_a_formatted_file_is_refused(
+    tmp_path: Path,
+) -> None:
+    repo = make(tmp_path)
+    repo.write("store/src/before.py", GOOD * 20)
+    repo.commit()
+    repo.git("mv", "store/src/before.py", "store/src/after.py")
+    repo.write("store/src/after.py", GOOD * 20 + BAD)
+    done = repo.run(str(repo.fake))
+    assert done.returncode == 1 and "store/src/after.py" in done.stderr
+
+
+def test_a_rename_with_an_edit_of_an_old_unformatted_file_is_checked_like_a_modified_file(
+    tmp_path: Path,
+) -> None:
+    repo = make(tmp_path)
+    repo.write("store/src/before.py", BAD * 20)
+    repo.commit()
+    repo.git("mv", "store/src/before.py", "store/src/after.py")
+    repo.write("store/src/after.py", BAD * 20 + "y = 2\n")
+    assert repo.run(str(repo.fake)).returncode == 0
+
+
+def test_a_new_unformatted_file_beside_a_pure_rename_is_still_refused(
+    tmp_path: Path,
+) -> None:
+    repo = make(tmp_path)
+    repo.write("store/src/before.py", BAD * 20)
+    repo.commit()
+    repo.git("mv", "store/src/before.py", "store/src/after.py")
+    repo.write("store/src/fresh.py", BAD)
+    done = repo.run(str(repo.fake))
+    assert done.returncode == 1
+    assert "store/src/fresh.py" in done.stderr
+    assert "after.py" not in done.stderr
+
+
 def test_a_file_that_does_not_parse_says_syntax_error_not_unformatted(
     tmp_path: Path,
 ) -> None:

@@ -125,7 +125,7 @@ def parse_grants(values: Iterable[str], *, live: Sequence[Path], homes: Sequence
             elif item.startswith("path-write:"):
                 writes.append(_folder(item[11:], live, homes))
             else:
-                raise GrantError(f"unknown shell grant {item!r}; the names are network, home-read, own-mac, all, path:DIR and path-write:DIR")
+                raise GrantError(f"unknown shell grant {item!r}; the names are network, home-read, own-mac, git, all, path:DIR and path-write:DIR")
     return Grants("network" in flags, "home-read" in flags, "own-mac" in flags, "all" in flags, "git" in flags, tuple(dict.fromkeys(reads)), tuple(dict.fromkeys(writes)))
 
 

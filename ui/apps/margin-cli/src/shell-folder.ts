@@ -113,8 +113,23 @@ export function refuseSharedRepository(folder: string, what: string): void {
   }
 }
 
-/** What the owner may run in a folder a model has worked in, and nothing else: no filter, no text conversion, no external diff, no pager, no submodule, no file-system monitor. */
+/** True when `folder` has a top-level `.git` of any kind (folder, file or link). */
+export function hasTopGit(folder: string): boolean {
+  return kind(join(folder, ".git")) !== "none";
+}
+
+/**
+ * Only for a `.git` that existed BEFORE the run (a clone the owner made) and only without the `git` grant: the fence refused the config writes that would make git run model
+ * code there (no filter, no text conversion, no external diff, no pager, no submodule, no file-system monitor). NEVER for a repository the model made: see NESTED_WARNING.
+ */
 export const HARDENED_DIFF = "git -c core.fsmonitor=false -c core.pager=cat -c submodule.recurse=false --no-pager diff --ignore-submodules=all --no-ext-diff --no-textconv";
 
-/** Said whenever a run was stopped because a nested repository or a refused folder was found: a plain `git status`, `git diff` or `git log` there can run model code. */
-export const NESTED_WARNING = `Do NOT run plain git in this folder (status, diff, log, format-patch --stdout can run code a model configured). Inspect it only with \`${HARDENED_DIFF}\`, or delete the model-made .git.`;
+/**
+ * Said whenever a run was stopped because a nested repository or a refused folder was found. In a folder that had no `.git` when the run began (or with the `git` grant) the
+ * model could configure a repository in one command (`filter.x.clean`, `include.path`, `git init --separate-git-dir`), and even the hardened diff then runs its code: the only safe
+ * advice is to not run git there at all.
+ */
+export const NESTED_WARNING = `Do NOT run git in this folder at all (status, diff, log and format-patch can run code a model configured, and so can the hardened diff in a repository the model made). Delete the model-made .git first (and any folder it points to with gitdir or --separate-git-dir), then read the files directly or copy them out. The hardened diff \`${HARDENED_DIFF}\` is only for a .git that existed BEFORE the run, without the git grant.`;
+
+/** Said at the end of a run in which a top-level `.git` appeared in a folder that had none. */
+export const MODEL_MADE_GIT = "the model created a git repository here: do not run git in this folder; delete .git first";
