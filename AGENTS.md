@@ -18,7 +18,7 @@ Read this file first. Where a rule has a reason, the reason is one line.
 ## 3. Testing — "tested" means the real thing
 - Write the failing test first (RED) and show it, then make it pass.
 - Test end to end where a person would: the real Electron app (`desktop/test/*.mjs`, Playwright `_electron`) for anything the person clicks, at **1440 and 390** wide, and check there is no horizontal overflow.
-- **Never touch the live store, ports 8123/8124, or your own profile in a test.** Use throwaway data folders, ports and temp profiles.
+- **Never touch the live store, ports 8123/8124, or your own profile in a test.** Use throwaway data folders, ports and temp profiles. The unit setup (`tests/unit/helpers/dead-store-setup.ts`, `tests/client/helpers/store-guard.ts`) points the store URL at the dead port 1 when `VITE_STORE_URL` is unset, throws if it names 8123/8124/6026/8888, and rejects any request to those ports: no need to set `VITE_STORE_URL` by hand; set it only to a free port when a test starts its own store.
 - Use data shaped like the REAL data, not hand-made records.
 - Commands:
   - UI: `cd ui/apps/chat && npx vitest run --project=unit` and `npx svelte-kit sync && npx svelte-check` (0 errors; keep it 0)
