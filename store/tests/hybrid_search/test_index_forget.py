@@ -12,6 +12,8 @@ import threading
 import urllib.request
 from pathlib import Path
 
+from hybrid_fakes import LOCAL
+
 from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
 from chatstore.episodes import save_episode, search_episodes
@@ -21,7 +23,7 @@ from chatstore.server import make_server
 
 def post(server, path: str, body: dict) -> int:
     request = urllib.request.Request(f"http://127.0.0.1:{server.server_port}{path}", data=json.dumps(body).encode(), headers={"content-type": "application/json"})
-    with urllib.request.urlopen(request) as response:
+    with LOCAL.open(request) as response:
         return response.status
 
 

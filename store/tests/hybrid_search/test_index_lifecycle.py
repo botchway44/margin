@@ -10,6 +10,7 @@ import urllib.request
 from pathlib import Path
 
 from golden_replies import replies
+from hybrid_fakes import LOCAL
 from hybrid_index_fakes import HashEmbedder, Prefs, drain, message, put_turn, world
 from repo_paths import TESTS
 
@@ -152,7 +153,7 @@ def replies_with(store: Store, notebook: Notebook) -> dict[str, object]:
 
 
 def get(server, path: str) -> tuple[int, dict]:
-    with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}{path}") as response:
+    with LOCAL.open(f"http://127.0.0.1:{server.server_port}{path}") as response:
         return response.status, json.loads(response.read())
 
 
@@ -190,7 +191,7 @@ def test_the_status_route_is_refused_on_the_read_channel_like_the_other_reads_it
     try:
         request = urllib.request.Request(f"http://127.0.0.1:{server.server_port}/api/search/hybrid/status", headers={"x-margin-access": "read"})
         try:
-            urllib.request.urlopen(request)
+            LOCAL.open(request)
             code = 200
         except urllib.error.HTTPError as error:
             code = error.code

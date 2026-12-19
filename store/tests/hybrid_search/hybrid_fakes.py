@@ -5,6 +5,7 @@ from __future__ import annotations
 import socketserver
 import stat
 import sys
+import urllib.request
 from array import array
 from collections.abc import Mapping
 from http.server import ThreadingHTTPServer
@@ -12,6 +13,9 @@ from pathlib import Path
 
 from chatstore.hybrid_embedder import EmbeddingUnavailable
 from chatstore.hybrid_vectors import normalise
+
+# talks to the test servers on 127.0.0.1 whatever http_proxy and no_proxy say in the environment
+LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 class QuickThreadingHTTPServer(ThreadingHTTPServer):
