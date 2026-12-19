@@ -1,8 +1,8 @@
 // `margin-cli chat`: an interactive chat in the terminal. It is `ask` in a loop: one stack, one chat (the same --conv), one turn per line.
-import { createInterface } from "node:readline";
 import type { CliDeps } from "./cli.js";
 import { EXIT } from "./cli.js";
 import type { Flags } from "./args.js";
+import { LineReader } from "./line-reader.js";
 
 const MODEL_DEFAULT = "http://127.0.0.1:8123";
 
@@ -15,7 +15,7 @@ export interface ChatDeps {
   /** the store's url (the stack was started by the caller) */
   storeUrl: string;
   /** runs one `ask` command line and returns its exit code; its JSON lines go to `out` */
-  runTurn(argv: string[], out: (text: string) => void): Promise<number>;
+  runTurn(argv: string[], out: (text: string) => void, lineReader: LineReader): Promise<number>;
   write(text: string): void;
 }
 
@@ -58,8 +58,9 @@ export function renderEvent(line: string): string | null {
 export async function runChat(chat: ChatDeps): Promise<number> {
   const { deps, flags } = chat;
   const model = flags.string("model") ?? MODEL_DEFAULT;
-  const conv = flags.string("conv") ?? `chat-${Date.now().toString(36)}`;
-  const approval = flags.string("shell-approval") ?? "auto";
+  let conv = flags.string("conv") ?? `chat-${Date.now().toString(36)}`;
+  let convCount = 0;
+  const approval = flags.string("shell-approval") ?? "ask";
 
   if (deps.stdinIsTTY !== true || deps.stdoutIsTTY !== true || deps.stdin === undefined) {
     chat.write("margin-cli chat needs a terminal (stdin and stdout); use `ask` in scripts\n");
@@ -67,13 +68,7 @@ export async function runChat(chat: ChatDeps): Promise<number> {
     return EXIT.usage;
   }
 
-  if (approval === "ask") {
-    chat.write("chat: --shell-approval ask is not available yet (it needs the shared line reader); use auto (default, fenced) or all\n");
-
-    return EXIT.usage;
-  }
-
-  const base: string[] = ["--store", chat.storeUrl, "--model", model, "--conv", conv];
+  const base: string[] = ["--store", chat.storeUrl, "--model", model];
 
   for (const name of PASS_STRING) {
     const value = flags.string(name) ?? (flags.number(name) === undefined ? undefined : String(flags.number(name)));
@@ -87,24 +82,29 @@ export async function runChat(chat: ChatDeps): Promise<number> {
 
   chat.write(`margin-cli chat · model ${model}${model.includes(":8123") ? " (the shared live model: a turn holds its slot)" : ""} · chat ${conv}\ntype your message; /quit to stop, /help for commands\n`);
 
-  const rl = createInterface({ input: deps.stdin, output: undefined, terminal: false });
-  const lines = rl[Symbol.asyncIterator]();
+  // ONE reader owns the terminal: the you> prompt and every approval prompt read through it
+  const reader = new LineReader(deps.stdin, chat.write);
   let turnCount = 0;
 
   for (;;) {
-    chat.write("\nyou> ");
+    const line = await reader.readLine("\nyou> ", deps.signal);
 
-    const next = await lines.next();
+    if (line === null) break;
 
-    if (next.done === true) break;
-
-    const text = String(next.value).trim();
+    const text = line.trim();
 
     if (text === "") continue;
     if (text === "/quit" || text === "/exit") break;
 
     if (text === "/help") {
-      chat.write("/quit stop · /folder show the working folder · /help this list\nany other line is sent to the model; the chat keeps its history\n");
+      chat.write("/quit stop · /new start a new chat (same store) · /folder show the working folder · /help this list\nany other line is sent to the model; the chat keeps its history\n");
+      continue;
+    }
+
+    if (text === "/new") {
+      convCount += 1;
+      conv = `${flags.string("conv") ?? "chat"}-${convCount + 1}-${Date.now().toString(36)}`;
+      chat.write(`new chat ${conv}\n`);
       continue;
     }
 
@@ -130,13 +130,13 @@ export async function runChat(chat: ChatDeps): Promise<number> {
 
     turnCount += 1;
 
-    const code = await chat.runTurn(["ask", ...base, "--question", text], emit);
+    const code = await chat.runTurn(["ask", ...base, "--conv", conv, "--question", text], emit, reader);
 
     if (code !== EXIT.ok && code !== EXIT.compactionFailed) chat.write(`  (turn ended with exit ${code})\n`);
     if (deps.signal?.aborted === true) break;
   }
 
-  rl.close();
+  reader.close();
   chat.write(`\nbye (${turnCount} turn${turnCount === 1 ? "" : "s"})\n`);
 
   return EXIT.ok;
