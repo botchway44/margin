@@ -70,7 +70,7 @@ function runStart(command: string, flags: Flags, extra: Partial<RunStartEvent> =
   return { cli: "margin-cli", command, event: "run_start", flags: flags.entries(), notCovered: PARITY_NOT_COVERED, versions: versions(), ...extra };
 }
 
-async function builderFor(store: StoreClient, deps: CliDeps, effort?: string): Promise<RequestBuilder> {
+export async function builderFor(store: StoreClient, deps: CliDeps, effort?: string): Promise<RequestBuilder> {
   return deps.builder ?? createRealBuilder({ effort, principles: await store.defaultPrinciples() });
 }
 
