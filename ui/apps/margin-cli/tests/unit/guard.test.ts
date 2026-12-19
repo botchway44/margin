@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { liveFolders, LiveRefusal, refuseLiveFolder, refuseLivePort, refuseLiveUrl } from "../../src/guard.js";
+import { liveFolders, LiveRefusal, refuseLiveFolder, refuseLiveModelUrl, refuseLivePort, refuseLiveUrl } from "../../src/guard.js";
 import { StoreClient } from "../../src/store-client.js";
 
 describe("the live-stack guard (same rule as desktop/test/helpers/guard.mjs)", () => {
@@ -27,5 +27,20 @@ describe("the live-stack guard (same rule as desktop/test/helpers/guard.mjs)", (
     }
 
     expect(() => refuseLiveFolder(mkdtempSync(join(tmpdir(), "elsewhere-")), "data", home)).not.toThrow();
+  });
+});
+
+describe("refuseLiveModelUrl (ask)", () => {
+  it("allows the shared live model port", () => {
+    expect(() => refuseLiveModelUrl("http://127.0.0.1:8123")).not.toThrow();
+    expect(() => refuseLiveModelUrl("http://localhost:8123/v1")).not.toThrow();
+  });
+
+  it("still refuses the store and every other live port", () => {
+    for (const url of ["http://127.0.0.1:8124", "http://127.0.0.1:6026", "http://127.0.0.1:8888"]) expect(() => refuseLiveModelUrl(url)).toThrow(LiveRefusal);
+  });
+
+  it("leaves a spare port alone", () => {
+    expect(() => refuseLiveModelUrl("http://127.0.0.1:8199")).not.toThrow();
   });
 });

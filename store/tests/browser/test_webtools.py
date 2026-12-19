@@ -19,6 +19,16 @@ from repo_paths import FIXTURES
 
 FIXTURE = FIXTURES / "duckduckgo.html"
 
+
+@pytest.fixture(autouse=True)
+def no_local_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """C-451: a test never probes the SearXNG on this Mac (127.0.0.1:8888). One that reaches the probe without injecting its own fails here, so the result never depends on whether the person's SearXNG is up."""
+
+    def refuse(url: str = webtools.LOCAL_SEARCH_URL) -> bool:
+        raise AssertionError("test contacted the local search engine: pass local=... or patch webtools.local_up")
+
+    monkeypatch.setattr(webtools, "local_up", refuse)
+
 PAGE = """<html><head><title> Hello   page </title><style>.x{}</style></head><body>
 <nav><a href="/menu">MENU</a></nav>
 <h1>Big heading</h1><p>First <b>paragraph</b> with a <a href="/rel">link text</a>.</p>
@@ -187,13 +197,14 @@ def test_searxng_json_mode(site: int) -> None:
 
 def test_a_configured_engine_url_may_be_private_but_nothing_else_is(site: int) -> None:
     # the person's own SearXNG (pref Margin.searchUrl): reachable even on the Mac itself, any port
-    out = search("accra", engine_url=f"http://127.0.0.1:{site}")
+    out = search("accra", engine_url=f"http://127.0.0.1:{site}", local=lambda: False)  # a SearXNG on this Mac must not change the order
     assert "https://a.example/x" in out
-    assert "must start with http" in search("accra", engine_url="file:///x")
+    assert "must start with http" in search("accra", engine_url="file:///x", local=lambda: False)
 
 
 def test_routes(tmp_path: Path, site: int, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(webtools, "STRICT", local(site))
+    monkeypatch.setattr(webtools, "local_up", lambda url=webtools.LOCAL_SEARCH_URL: False)  # the route has no probe parameter
     prefs = Prefs(tmp_path / "prefs.json")
     server = make_server(Store(str(tmp_path / "c.db")), 0, prefs=prefs)
     threading.Thread(target=server.serve_forever, daemon=True).start()

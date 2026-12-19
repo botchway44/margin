@@ -388,7 +388,7 @@ The first page lists "About you" (every chat), then the chats. A chat page lists
 - **Read only unless stated.** Looking never writes or moves a folder. A note opens only when its name is `rules`, `progress`, `notes` (or a chat's `notebook`), it is a plain file inside the data folder, and the model's own folder guard would let a chat read it. So a job's run record or `job.json` is never listed.
 - **The editor writes `me/rules.md` and `me/progress.md` only:** atomic, maintainer-only, the old text copied to `me/history/` first (20 kept), refused over 20,000 characters, and refused with a 409 when the file changed since the page read it (`base` is a hash). The page token is needed.
 - **Differences from the first wireframes:** no "Add a note" row; no per-note Edit and Delete in a chat (pins have their own pages); a part row shows its title and one line, never its id; the Projects section waits for workspaces W4.
-- **Tests:** `store/tests/test_memory_page.py`, `ui/apps/chat/tests/unit/memory-page.test.ts`, `desktop/test/memory-page.mjs` (1440 and 390).
+- **Tests:** `store/tests/memory/test_memory_page.py`, `ui/apps/chat/tests/unit/memory-page.test.ts`, `desktop/test/memory-page.mjs` (1440 and 390).
 
 ## 11. Privacy and failure modes
 

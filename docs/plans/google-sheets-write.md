@@ -176,7 +176,7 @@ Sheet cells, tab names, the spreadsheet title, mail and files are written by oth
 
 ## 11. Privacy and logs
 
-- `sheets_update` belongs to the Google connector, so its arguments and results are private (`privacy.py`); add it to the privacy tests (`store/tests/connectors/test_google_sheets.py`, `store/tests/test_privacy.py`).
+- `sheets_update` belongs to the Google connector, so its arguments and results are private (`privacy.py`); add it to the privacy tests (`store/tests/connectors/test_google_sheets.py`, `store/tests/server/test_privacy.py`).
 - Change records and undo records hold cell contents: **memory only**, never written to disk, gone on restart. The chat's own message (the tool result) holds no cell values: the result line from section 2 has none.
 - `sourcelog` lines (source `tools`), names and numbers only: `change.prepared` (`id`, `connector`, `account`, `cells`), `change.approved`, `change.denied`, `change.stale` (`changed` = how many cells), `change.expired`, `change.written` (`cells`, `seconds`), `change.failed` (`status`, `written` count), `change.undo_prepared`. Never a value, an A1 address, a title, a tab, a spreadsheet id, a digest or a signature. The page's `logEvent` gets `change.card` with `{action, id}` only.
 

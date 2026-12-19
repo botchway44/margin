@@ -5,7 +5,7 @@ must say it does not have them: `unknown`; giving beta's value is a `leak`).
 
 The request is built by the store's own code (`GET /api/memory?conv=`'s text and folder text, as the page joins them), so a leak that comes from the
 loader shows up here. Nothing here talks to a model: `make_world`, `request_text`, `messages_for` and `score_w` are code, unit-tested offline in
-tests/test_memory_eval_workspaces.py; `run_arm_w` is the part that needs a model (a throwaway llama-server, never ports 8123/8124).
+tests/memory/test_memory_eval_workspaces.py; `run_arm_w` is the part that needs a model (a throwaway llama-server, never ports 8123/8124).
 
 W0 is today's behaviour, simulated: before this change the folder notes were keyed by folder and loaded app-wide, so a chat in alpha was given the
 notes of the folder the person had last opened, whichever project it belonged to. `request_text(..., legacy=True)` adds beta's folder notes to alpha's

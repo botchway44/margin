@@ -1,6 +1,6 @@
 // runAsk with the shell, against a fake store that behaves like the real one where it matters (the opened folder, the jobs): the checks cannot be skipped by a
 // caller of runAsk, a folder another run opened is left alone, and the cleanup runs on success, on an error, on an abort and on a survivor.
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -268,5 +268,25 @@ describe("a folder with no .git just works: margin-cli never makes one", () => {
     expect(start?.event === "run_start" && start.warnings?.join(" ")).toContain("shell access: git");
     expect(warnings.join("")).toContain("shell access: git (model-made .git config/hooks can run code when you later use git in this folder: you review the commands)");
     expect(shellEvents(sink)[0]).toMatchObject({ ran: true, refusal: null });
+  });
+});
+
+describe("the working-directory note of a new chat (C-463)", () => {
+  const note = () => JSON.stringify(current?.store.seen.filter((s) => s.path === "/api/messages/put").map((s) => s.body) ?? []);
+
+  it("with --folder the note names that folder, not the chat's own folder", async () => {
+    const { run } = await ask([{ text: "x" }], {}, { toolOptions: { searchChats: false, shell: false, write: false } });
+
+    await run();
+    expect(note()).toContain("Set working directory to [file://");
+    expect(note()).toContain(realpathSync(proj));
+    expect(note()).not.toContain(join(work, "chat"));
+  });
+
+  it("without --folder the note still names the chat's own folder", async () => {
+    const { run } = await ask([{ text: "x" }], {}, { folder: { cwd: work, flag: null, noCwd: true }, toolOptions: { searchChats: false, shell: false, write: false } });
+
+    await run();
+    expect(note()).toContain("Set working directory to [file://");
   });
 });

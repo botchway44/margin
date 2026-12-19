@@ -109,7 +109,7 @@ A phone has no side panel. Tapping the gauge opens the drawer with the same `Con
 | C4 | Compaction record and "Next to drop" | built |
 | C5 | Diagram `context-01-tab` in `docs/diagrams/runtime.fig`, shown in [UI-CHANGES](../UI-CHANGES.md#the-context-tab) | built |
 
-The tests are `store/tests/test_context_parts.py`, `ui/apps/chat/tests/unit/context-*.test.ts`, `prompt-parts.test.ts`, `desktop/test/context-panel.mjs` and `context-pins.mjs`. The slice file lists and RED tests are in the history page.
+The tests are `store/tests/workspace/test_context_parts.py`, `ui/apps/chat/tests/unit/context-*.test.ts`, `prompt-parts.test.ts`, `desktop/test/context-panel.mjs` and `context-pins.mjs`. The slice file lists and RED tests are in the history page.
 
 ## 8. Risks that still matter
 

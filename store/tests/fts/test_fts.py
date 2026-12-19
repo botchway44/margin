@@ -314,7 +314,7 @@ def test_private_tool_output_never_enters_the_episode_index(tmp_path: Path) -> N
     messages = [{"role": "assistant", "content": "", "toolCalls": calls}, {"role": "tool", "content": "LEAK-BODY secret", "toolCallId": "k1"}, {"role": "user", "content": "thanks"}]
     save_episode(ChatDirs.at(tmp_path), "c-1", 1, messages, "s", private_tool=lambda n: n == "mail_read")
     assert search_episodes(ChatDirs.at(tmp_path), "c-1", "LEAK", known=lambda _conv: True) == [] and search_episodes(ChatDirs.at(tmp_path), "c-1", "secret", known=lambda _conv: True) == []
-    assert PRIVATE_MARK  # the transcript carries the mark instead (tests/test_episodes.py)
+    assert PRIVATE_MARK  # the transcript carries the mark instead (tests/memory/test_episodes.py)
 
 
 def test_episode_search_input_is_text_not_syntax(tmp_path: Path) -> None:

@@ -13,32 +13,7 @@ from repo_paths import TESTS
 # Every test file that sat directly in tests/ when this test was written (this file lives in repo/, so it is not on the list). Delete a name when its file moves.
 TOP_LEVEL = frozenset(
     """
-test_agent_memory.py test_artifacts.py test_artifacts_docx.py test_artifacts_unit_p1.py
-test_artifacts_unit_p2.py test_artifacts_unit_p3.py test_buildid.py test_buildid_unit.py test_bulk_count.py
-test_changes.py test_chat_artifacts.py test_chat_dir.py test_chat_path.py test_chat_reveal.py
-test_chat_tools_unit.py test_chatdirs.py test_chatfolder.py test_consolidate.py test_consolidate_unit_p1.py
-test_consolidate_unit_p2.py test_consolidate_unit_p3.py test_consolidate_unit_p4.py test_context_parts.py
-test_datadir.py test_datadir_unit_p1.py test_datadir_unit_p2.py test_datadir_unit_p3.py test_episode_routes.py
-test_episodes.py test_files_page.py test_files_page_unit_p1.py test_files_page_unit_p2.py
-test_files_page_unit_p3.py test_files_page_unit_p5.py test_firstrun_state.py test_folderstate_unit.py
-test_groups_to_projects.py test_importer.py test_importer_unit_p1.py test_importer_unit_p2.py
-test_inside_casefold.py test_instance_unit_p1.py test_instance_unit_p2.py test_instance_unit_p3.py
-test_keychain_switch.py test_limits.py test_me_consolidate.py test_me_consolidate_own_words.py
-test_me_consolidate_pins.py test_me_consolidate_review.py test_me_declined_more.py test_me_job_more.py
-test_memory.py test_memory_eval_long.py test_memory_eval_offline.py test_memory_eval_workspaces.py
-test_memory_files_unit_p1.py test_memory_files_unit_p2.py test_memory_files_unit_p3.py
-test_memory_files_unit_p4.py test_memory_files_unit_p5.py test_memory_golden.py test_memory_notes_more.py
-test_memory_page.py test_memory_page_routes.py test_memory_scopes.py test_node_writer_unit_p1.py
-test_node_writer_unit_p2.py test_page_token_routes.py test_pager_unit_p1.py test_pager_unit_p2.py
-test_pager_unit_p3.py test_paging.py test_prefs.py test_prefs_routes_moved.py test_principles.py
-test_principles_unit.py test_privacy.py test_safefile_folderstate.py test_server_backlog.py
-test_server_env_lock_race.py test_server_env_two_writers.py test_small_lane.py test_small_lane_wiring.py
-test_store.py test_transfer.py test_transfer_unit_p1.py test_transfer_unit_p2.py test_transfer_unit_p3.py
-test_updates_needs.py test_updates_routes.py test_version_hook.py test_versions.py test_versions_guard.py
-test_versions_review.py test_workspace.py test_workspace_files.py test_workspace_isolation.py
-test_workspace_notes.py test_workspace_of_race.py test_workspace_ops.py test_workspace_review.py
-test_workspace_routes.py test_workspaces.py test_workspaces_compare.py test_workspaces_legacy.py
-test_workspaces_migrate.py test_workspaces_review.py test_workspaces_snapshot.py
+
 """.split()
 )
 ALLOWED_INIT = frozenset(
