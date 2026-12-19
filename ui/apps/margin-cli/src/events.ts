@@ -15,7 +15,7 @@ export interface RunStartEvent {
   /** `ask`: the two folders the file tools reach with no prompt: the chat's own folder in the store, and the current folder (`flag`, `cwd`, or `none` with --no-cwd) */
   folders?: { chat: { path: string; source: "chat-folder" }; current: { path: string | null; source: "flag" | "cwd" | "none" } };
   /** `ask --tools shell`: how the fenced shell runs (the store's headless fence, the folder the commands start in, the timeout cap in seconds, no network) */
-  shell?: { fence: "headless"; startFolder: string; timeoutCap: number; network: false; approval: "ask" | "all" | "auto"; approvalAllowlist: number };
+  shell?: { fence: "headless"; startFolder: string; timeoutCap: number; network: false; approval: "ask" | "all" | "auto"; approvalAllowlist: number; grants: string[] };
   /** loud lines about the run (`shell approvals: ALL`) */
   warnings?: string[];
   /** the model's window in tokens, and where it came from (`flag`, or `props` read from the model server) */

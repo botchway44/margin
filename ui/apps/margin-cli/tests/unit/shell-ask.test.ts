@@ -155,4 +155,27 @@ describe("runAsk with the shell: the cleanup", () => {
     expect(shellEvents(sink)[0]).toMatchObject({ survivors: 1 });
     expect(current?.opened()).toBeNull();
   });
+
+  it("the grants the store reports are shown: in run_start.shell.grants, in the loud warnings (stderr and run_start), and in the approval prompt's request", async () => {
+    const { run, sink, warnings } = await ask([shell("echo ok"), { text: "done" }], { "GET /api/shell/mode": { body: { available: true, grants: ["home-read", "network"], headless: true, survivorReport: true } } });
+
+    await run();
+
+    const start = sink.events.find((e) => e.event === "run_start");
+
+    expect(start?.event === "run_start" && start.shell?.grants).toEqual(["home-read", "network"]);
+    expect(start?.event === "run_start" && start.warnings?.join(" ")).toContain("~/.ssh, ~/.aws and ~/.config become readable");
+    expect(warnings.join("")).toContain("shell access: home-read (owner granted at launch)");
+  });
+
+  it("no grants: nothing is said, and run_start.shell.grants is empty", async () => {
+    const { run, sink, warnings } = await ask([{ text: "done" }]);
+
+    await run();
+
+    const start = sink.events.find((e) => e.event === "run_start");
+
+    expect(start?.event === "run_start" && start.shell?.grants).toEqual([]);
+    expect(warnings).toEqual([]);
+  });
 });

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { stackArgs, stackEnv, storeSupportsHeadlessShell } from "../../src/stack.js";
+import { startStack, stackArgs, stackEnv, storeSupportsHeadlessShell, storeSupportsShellGrants } from "../../src/stack.js";
+import { grantWarnings, parseGrants } from "../../src/grants.js";
+import { UsageError } from "../../src/args.js";
 import { run } from "../helpers/run.js";
 
 describe("stack --background-jobs", () => {
@@ -67,5 +69,59 @@ describe("a checkout from before --headless-shell (the benchmark passes --repo)"
     } finally {
       for (const root of [old, current, empty]) rmSync(root, { force: true, recursive: true });
     }
+  });
+});
+
+describe("the store's environment is an allowlist", () => {
+  it("a token in the caller's environment never reaches the store; the stack's own folders and the allowlisted names do", () => {
+    const base = { AWS_SECRET_ACCESS_KEY: "FAKE-AWS", GITHUB_TOKEN: "FAKE-GH", HOME: "/owners/home", HTTPS_PROXY: "http://user:FAKE@proxy", LANG: "en_US.UTF-8", MARGIN_API_KEY: "FAKE-MARGIN", MARGIN_BACKGROUND_JOBS: "off", PATH: "/usr/bin", SSH_AUTH_SOCK: "/tmp/agent", TMPDIR: "/tmp/x", UV_INDEX_URL: "https://u:FAKE@pypi" };
+    const env = stackEnv(base, { HOME: "/stack/home", MARGIN_DATA_DIR: "/stack/data", UV_CACHE_DIR: "/c" });
+
+    expect(env).toEqual({ HOME: "/stack/home", LANG: "en_US.UTF-8", MARGIN_BACKGROUND_JOBS: "off", MARGIN_DATA_DIR: "/stack/data", PATH: "/usr/bin", TMPDIR: "/tmp/x", UV_CACHE_DIR: "/c" });
+    expect(JSON.stringify(env)).not.toContain("FAKE");
+  });
+});
+
+describe("--shell-grant", () => {
+  it("is parsed from comma lists and repeats, with exact names and absolute folders only", () => {
+    expect(parseGrants(["network,home-read", "path:/a/b", "path-write:/c", "network"])).toEqual(["network", "home-read", "path:/a/b", "path-write:/c"]);
+
+    for (const bad of ["Network", "everything", "path:relative", "path-write:", "net work", "ALL"]) expect(() => parseGrants([bad]), bad).toThrow(UsageError);
+  });
+
+  it("goes to the store's command line only with --headless-shell, and never without it", () => {
+    expect(stackArgs({ shellGrants: ["network", "path:/a"] }, 41234, true).join(" ")).toContain("--shell-grant network --shell-grant path:/a");
+    expect(stackArgs({ shellGrants: ["network"] }, 41234, false)).not.toContain("--shell-grant");
+    expect(stackArgs({}, 41234, true)).not.toContain("--shell-grant");
+  });
+
+  it("is refused (usage, before a store is started) for a checkout whose store predates it", async () => {
+    const root = mkdtempSync(join(tmpdir(), "margin-cli-old-grant-"));
+
+    mkdirSync(join(root, "store", "src", "chatstore"), { recursive: true });
+    writeFileSync(join(root, "store", "src", "chatstore", "server.py"), 'parser.add_argument("--headless-shell")\n');
+
+    try {
+      expect(storeSupportsShellGrants(root)).toBe(false);
+      await expect(startStack({ port: 49555, repoRoot: join(root), shellGrants: ["network"] })).rejects.toThrow(/predates/);
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("a bad grant on the command line is exit 2, and nothing is started", async () => {
+    const ran = await run(["stack", "--shell-grant", "everything"]);
+
+    expect(ran.code).toBe(2);
+    expect(ran.stderr).toContain("is not a grant");
+  });
+
+  it("says loudly what home-read, own-mac and all open", () => {
+    expect(grantWarnings([])).toEqual([]);
+    expect(grantWarnings(["network", "path:/a"])).toEqual([]);
+    expect(grantWarnings(["home-read"]).join("\n")).toMatch(/~\/\.ssh, ~\/\.aws and ~\/\.config become readable.*send them out/);
+    expect(grantWarnings(["own-mac"]).join("\n")).toContain("Apple Events");
+    expect(grantWarnings(["all"])[0]).toContain("shell access: ALL (owner granted at launch)");
+    expect(grantWarnings(["all"])).toHaveLength(3);
   });
 });

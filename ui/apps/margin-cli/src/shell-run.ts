@@ -3,7 +3,7 @@
 import { UsageError } from "./args.js";
 import { LiveRefusal, real } from "./guard.js";
 import { refuseSharedRepository } from "./shell-folder.js";
-import { type StoreClient, StoreError } from "./store-client.js";
+import { type ShellMode, type StoreClient, StoreError } from "./store-client.js";
 
 /** What one shell run keeps: whether this run opened the store's folder (only then is it this run's to close), and why the run was stopped as unsafe. */
 export interface ShellRunState {
@@ -17,7 +17,7 @@ export function newShellRunState(): ShellRunState {
 }
 
 /** True when the store says its fence is usable, in headless mode, and that it reports the processes a command left behind. */
-export function modeIsSafe(mode: { available: boolean; headless: boolean; survivorReport: boolean } | null): boolean {
+export function modeIsSafe(mode: ShellMode | null): mode is ShellMode {
   return mode !== null && mode.available && mode.headless && mode.survivorReport;
 }
 
@@ -25,12 +25,16 @@ export function modeIsSafe(mode: { available: boolean; headless: boolean; surviv
  * Everything that must be true before the shell is offered, in one place. `current` is the working folder (null with --no-cwd). The folder is judged on its
  * REAL path, the same one that is sent to the store. Throws UsageError (exit 2) or LiveRefusal (exit 4); nothing has run yet.
  */
-export async function assertShellReady(store: StoreClient, folder: { flag: string | null; noCwd: boolean }, current: string | null): Promise<void> {
+export async function assertShellReady(store: StoreClient, folder: { flag: string | null; noCwd: boolean }, current: string | null): Promise<ShellMode> {
   if (!folder.flag && !folder.noCwd) throw new UsageError("--tools shell needs --folder DIR (a git clone --no-hardlinks, or a temp folder) or --no-cwd: it never runs in the folder margin-cli was started in");
 
   if (current !== null) refuseSharedRepository(real(current), "--folder");
 
-  if (!modeIsSafe(await store.shellMode())) throw new LiveRefusal(`the store at ${store.url} is not running its shell in headless mode with survivor reports (margin-cli stack starts it so; an app store or an older store does not): --tools shell was not offered`);
+  const mode = await store.shellMode();
+
+  if (!modeIsSafe(mode)) throw new LiveRefusal(`the store at ${store.url} is not running its shell in headless mode with survivor reports (margin-cli stack starts it so; an app store or an older store does not): --tools shell was not offered`);
+
+  return mode;
 }
 
 /**

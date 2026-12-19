@@ -29,7 +29,7 @@ export async function askStore(chatFolder: string, overrides: Record<string, Ans
         return { body: { status: "stopped" } };
       },
       "GET /api/shell/jobs": () => ({ body: { jobs: jobs.map((id) => ({ id })) } }),
-      "GET /api/shell/mode": { body: { available: true, headless: true, survivorReport: true } },
+      "GET /api/shell/mode": { body: { available: true, grants: [], headless: true, survivorReport: true } },
       "GET /api/ui-token": { body: { token: "t" } },
       "GET /api/workspace/remembered": () => ({ body: { path: open } }),
       "POST /api/chatfolder": { body: { path: chatFolder } },

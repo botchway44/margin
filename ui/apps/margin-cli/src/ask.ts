@@ -21,6 +21,7 @@ import type { StoreClient } from "./store-client.js";
 import { createRunTools, type ToolOptions, v1Definitions } from "./tools/index.js";
 import { needFor, refusalText, unknownToolName } from "./tools/refusal.js";
 import { SHELL_TOOL } from "./tools/shell.js";
+import { grantWarnings } from "./grants.js";
 import { assertShellReady, cleanupShell, modeIsSafe, newShellRunState, openShellFolder, type ShellRunState } from "./shell-run.js";
 import type { ApprovalGate, ApprovalSummary, ShellApprovalMode } from "./approval.js";
 import { ensureProject } from "./workspace.js";
@@ -34,8 +35,8 @@ function unsafe(state: ShellRunState, reason: string): void {
   state.abort.abort();
 }
 
-function shellStart(approval: "ask" | "all" | "auto", startFolder: string): NonNullable<RunStartEvent["shell"]> {
-  return { approval, approvalAllowlist: 0, fence: "headless", network: false, startFolder, timeoutCap: SHELL_TIMEOUT_CAP };
+function shellStart(approval: "ask" | "all" | "auto", startFolder: string, grants: string[]): NonNullable<RunStartEvent["shell"]> {
+  return { approval, approvalAllowlist: 0, grants, fence: "headless", network: false, startFolder, timeoutCap: SHELL_TIMEOUT_CAP };
 }
 
 export interface AskDeps {
@@ -144,7 +145,12 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   if (current && (await sharesStoreData(store, deps.conversationId, current))) throw new LiveRefusal(`the current folder ${current} is, holds or lies in the store's own data folder: name a project folder, or pass --no-cwd`);
 
   // the shell's own checks, before anything is written to the store: the folder rule, the folder's layout on its real path, the store's mode
-  if (shellState) await assertShellReady(store, deps.folder, current);
+  const mode = shellState ? await assertShellReady(store, deps.folder, current) : null;
+  const grants = mode?.grants ?? [];
+
+  deps.shellApproval?.gate?.setGrants(grants);
+
+  for (const line of grantWarnings(grants)) deps.warn?.(`margin-cli: ${line}\n`);
 
   // a new chat is made as the app makes one: the root, the working-directory note, a name from its first message
   if (!existing) {
@@ -193,7 +199,7 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   sink.emit({
     ...deps.runStart,
     ...(shellFolder === null ? {} : { notCovered: [...deps.runStart.notCovered, ...SHELL_NOT_COVERED],
-      ...(deps.shellApproval?.mode === "all" ? { warnings: ["shell approvals: ALL (every command that stays inside the working folder runs without asking; the fence and the guard still apply)"] } : {}), shell: shellStart(deps.shellApproval?.mode ?? "auto", startFolder ?? folder) }),
+      warnings: [...(deps.shellApproval?.mode === "all" ? ["shell approvals: ALL (every command that stays inside the working folder runs without asking; the fence and the guard still apply)"] : []), ...grantWarnings(grants)], shell: shellStart(deps.shellApproval?.mode ?? "auto", startFolder ?? folder, grants) }),
     folders: { chat: { path: folder, source: "chat-folder" }, current: { path: current, source: currentSource } },
     tools: { groups: [...(deps.toolOptions.write ? ["v1", "files-write"] : ["v1"]), ...(deps.toolOptions.shell ? ["shell"] : [])], offered: definitions.map((d) => d.function.name), searchChats: deps.toolOptions.searchChats },
     window: { source: deps.window.source, tokens: window },

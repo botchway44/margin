@@ -6,6 +6,7 @@ import { Flags, parseArgs, UsageError, type FlagSpec } from "./args.js";
 import { runAsk } from "./ask.js";
 import { type CompactionFlags, compactionFor } from "./compaction.js";
 import { approvalSetup } from "./approval-setup.js";
+import { parseGrants } from "./grants.js";
 import { ConsolidationRefused, runConsolidate } from "./consolidate.js";
 import { jsonLines, PARITY_NOT_COVERED, type EventSink, type RunStartEvent } from "./events.js";
 import { liveFolders, LiveRefusal, refuseInside, refuseLiveUrl, refuseWorkingFolder } from "./guard.js";
@@ -30,7 +31,7 @@ const SPECS: Record<string, FlagSpec> = {
   ingest: { conv: "string", file: "string", name: "string", "preserve-steps": "number", "preserve-tokens": "number", settings: "string", start: "number", store: "string", threshold: "number", window: "number", workspace: "string" },
   seed: { file: "string", store: "string" },
   snapshot: { "data-dir": "string", to: "string" },
-  stack: { "background-jobs": "string", "data-dir": "string", keep: "boolean", model: "string", port: "number", repo: "string", "summary-url": "string" },
+  stack: { "background-jobs": "string", "data-dir": "string", keep: "boolean", model: "string", port: "number", repo: "string", "shell-grant": "list", "summary-url": "string" },
 };
 
 export interface CliDeps {
@@ -209,9 +210,10 @@ async function command(parsed: { command: string; flags: Flags }, deps: CliDeps,
 
     if (jobs !== "on" && jobs !== "off") throw new UsageError("--background-jobs must be on or off");
 
-    const stack = await startStack({ backgroundJobs: jobs === "on", dataDir: flags.string("data-dir"), keep: flags.boolean("keep"), modelUrl: flags.string("model"), port: flags.number("port"), repoRoot: flags.string("repo"), summaryUrl: flags.string("summary-url") });
+    const grants = parseGrants(flags.list("shell-grant"));
+    const stack = await startStack({ backgroundJobs: jobs === "on", dataDir: flags.string("data-dir"), keep: flags.boolean("keep"), modelUrl: flags.string("model"), port: flags.number("port"), repoRoot: flags.string("repo"), shellGrants: grants, summaryUrl: flags.string("summary-url") });
 
-    sink.emit({ command: "stack", data: { backgroundJobs: jobs, dataDir: stack.dataDir, headlessShell: stack.headlessShell, home: stack.home, pid: stack.pid, url: stack.url }, event: "info" });
+    sink.emit({ command: "stack", data: { backgroundJobs: jobs, dataDir: stack.dataDir, headlessShell: stack.headlessShell, home: stack.home, pid: stack.pid, shellGrants: grants, url: stack.url }, event: "info" });
     await deps.untilStopped();
     await stack.stop();
 

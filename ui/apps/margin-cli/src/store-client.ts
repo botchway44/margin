@@ -58,6 +58,14 @@ export interface GuardVerdict {
   reason: string;
 }
 
+/** `GET /api/shell/mode`: the fence is usable, the store is headless, it reports survivors, and the grants the owner gave it at launch (names only) */
+export interface ShellMode {
+  available: boolean;
+  headless: boolean;
+  survivorReport: boolean;
+  grants: string[];
+}
+
 export interface ConsolidationJob {
   id: string;
   state: string;
@@ -271,11 +279,11 @@ export class StoreClient extends StoreHttp {
   // ---- the fenced shell (margin-cli --tools shell)
 
   /** `GET /api/shell/mode`: is the fence usable on this Mac, and was the store started with --headless-shell? Null for any answer that is not exactly that: a store that cannot say is not trusted. */
-  async shellMode(): Promise<{ available: boolean; headless: boolean; survivorReport: boolean } | null> {
+  async shellMode(): Promise<ShellMode | null> {
     try {
       const body = await this.call("/api/shell/mode", { headers: await this.uiHeaders() });
 
-      return isRecord(body) && typeof body.available === "boolean" && typeof body.headless === "boolean" ? { available: body.available, headless: body.headless, survivorReport: body.survivorReport === true } : null;
+      return isRecord(body) && typeof body.available === "boolean" && typeof body.headless === "boolean" ? { available: body.available, headless: body.headless, grants: asStrings(body.grants), survivorReport: body.survivorReport === true } : null;
     } catch (error) {
       if (error instanceof StoreError) return null;
 

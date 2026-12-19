@@ -133,9 +133,14 @@ export class ApprovalGate {
     readonly mode: "ask" | "all",
     private readonly responder: Responder | null,
     private readonly sink: EventSink,
-    private readonly grants: string[] = [],
+    private grants: string[] = [],
   ) {
     this.approvedAll = mode === "all";
+  }
+
+  /** the grants the store reported at launch: shown in every prompt and request */
+  setGrants(grants: string[]): void {
+    this.grants = grants;
   }
 
   summary(): ApprovalSummary {

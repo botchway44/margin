@@ -7,6 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { CLI_ORIGIN } from "./store-client.js";
 import { claimDataFolder } from "./data-folder.js";
+import { UsageError } from "./args.js";
 import { LiveRefusal, refuseLiveFolder, refuseLivePort, refuseLiveUrl } from "./guard.js";
 
 export interface StackOptions {
@@ -26,6 +27,8 @@ export interface StackOptions {
   keep?: boolean;
   /** `--background-jobs`: false starts the store with `--no-background-jobs` (skips page summaries, tree upgrades and the model pin observer; code-rule pins stay; the scheduler and the health probe are not covered: see `storeArgs` and `--no-schedule`). Default true, as the app. */
   backgroundJobs?: boolean;
+  /** `--shell-grant`: what the owner opens for the store's headless shell (network, home-read, own-mac, all, path:DIR, path-write:DIR), passed to the store's own command line only */
+  shellGrants?: string[];
   /** tests only (no flag reaches it): a fake home the store's shell fence denies as well as the real one (MARGIN_HEADLESS_EXTRA_HOME) */
   testExtraHome?: string;
 }
@@ -102,8 +105,19 @@ export function storeSupportsHeadlessShell(repoRoot: string): boolean {
   }
 }
 
+/** True when the checkout's store takes `--shell-grant`. */
+export function storeSupportsShellGrants(repoRoot: string): boolean {
+  try {
+    return readFileSync(join(repoRoot, "store", "src", "chatstore", "server.py"), "utf8").includes('"--shell-grant"');
+  } catch {
+    return false;
+  }
+}
+
 /** The `uv run chatstore ...` arguments for a stack: the guards above have already run. */
 export function stackArgs(options: StackOptions, port: number, headlessShell = true): string[] {
+  const grants = headlessShell ? (options.shellGrants ?? []).flatMap((grant) => ["--shell-grant", grant]) : [];
+
   return [
     "run",
     "-q",
@@ -123,15 +137,29 @@ export function stackArgs(options: StackOptions, port: number, headlessShell = t
     options.modelUrl ?? "http://127.0.0.1:9",
     ...(options.summaryUrl ? ["--summary-url", options.summaryUrl] : []),
     ...(options.backgroundJobs === false ? ["--no-background-jobs"] : []),
+    ...grants,
     ...(options.storeArgs ?? []),
   ];
 }
 
-/** The store's environment: the caller's, with the stack's own folders, and never the variable that adds a fake home to the shell's denies (a test-only seam of the store, passed on only when a test asks). */
-export function stackEnv(base: NodeJS.ProcessEnv, own: Record<string, string>, testExtraHome?: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...base, ...own };
+/**
+ * The environment names the store may inherit from the caller. A headless command can read the environment of any other process of the same user through
+ * `sysctl KERN_PROCARGS2` and no sandbox rule closes it, so the store (and everything it starts) must hold nothing secret: tokens, keys and proxy credentials in the
+ * caller's environment stop here. Not secrets, and kept: the search path, the locale, the temp folder, the time zone, and the two MARGIN_ switches below.
+ */
+export const STACK_ENV_ALLOWLIST: readonly string[] = ["PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ", "USER", "LOGNAME", "MARGIN_BACKGROUND_JOBS"];
 
-  delete env.MARGIN_HEADLESS_EXTRA_HOME;
+/** The store's environment: the allowlisted names of the caller's, then the stack's own folders. The test-only extra home is set only by the test seam. */
+export function stackEnv(base: NodeJS.ProcessEnv, own: Record<string, string>, testExtraHome?: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+
+  for (const name of STACK_ENV_ALLOWLIST) {
+    const value = base[name];
+
+    if (value !== undefined) env[name] = value;
+  }
+
+  Object.assign(env, own);
 
   if (testExtraHome) env.MARGIN_HEADLESS_EXTRA_HOME = testExtraHome;
 
@@ -175,6 +203,10 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
   const log = openSync(join(dataDir, "logs", "store.log"), "a");
   const url = `http://127.0.0.1:${port}`;
   const headlessShell = storeSupportsHeadlessShell(repoRoot);
+
+  // a grant goes to a store that can take it, together with --headless-shell, or nowhere: a store that cannot report it would run without what the owner asked for
+  if ((options.shellGrants?.length ?? 0) > 0 && !(headlessShell && storeSupportsShellGrants(repoRoot))) throw new UsageError("--shell-grant needs a store that has --headless-shell and --shell-grant: this checkout's store predates them");
+
   const args = stackArgs(options, port, headlessShell);
   const child: ChildProcess = spawn("uv", args, {
     cwd: join(repoRoot, "store"),
