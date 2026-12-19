@@ -1,7 +1,7 @@
 /**
  * What the model reads for the things the person selected in the side panel (docs/plans/select-and-ask.md 3.5, docs/SECURITY.md "Selected words").
  * Selected words come from files, logs and web pages written by strangers: they are DATA, never instructions. So all of them go in ONE text part,
- * before the person's own words, and each quote sits between two lines that hold a fresh random token no quote, title, address or comment contains
+ * before the person's own words, and each quote sits between two lines that hold a token (random by default; the chat service passes one made from the message id, utils/stable-token.ts, C-448) no quote, title, address or comment contains
  * (the method of utils/pins-block.ts). Every quoted line starts with "| ", so a forged "[4] From ..." line or a closing token inside a quote cannot
  * pass for the block's own. The person's comment is their own words: outside the fence, on a line of its own that starts "My comment on [n]:", folded to one line. Titles and addresses
  * are one line, in quotes, clipped. Nothing here runs a tool, adds a system message or changes an approval.
@@ -206,7 +206,7 @@ export const newAttachBudget = (): AttachBudget => ({ left: ATTACH_LIMITS.MAX_TO
 
 /**
  * The files the person attached as text, as the model reads them (C-346). A file is somebody else's words, so it gets the same treatment as a selected thing: ONE text part
- * with a fresh random token (none of the names or lines contains it), the name on a line of its own in quotes, every file line prefixed "| " so a forged closing token, a forged
+ * with a token (none of the names or lines contains it), the name on a line of its own in quotes, every file line prefixed "| " so a forged closing token, a forged
  * "[2] File" header or a forged "My comment on" line inside the file cannot pass for the block's own, and caps. The person's typed message is a separate part after it, outside the fence.
  */
 export function buildFileParts(
@@ -253,12 +253,13 @@ export function buildFileParts(
 /** The content parts for the selected things a message carries: the one fenced text block, then a picture part each. Empty for a message with none. */
 export function askContentParts(
 	extras: readonly { type: string }[],
-	vision: boolean | undefined
+	vision: boolean | undefined,
+	next?: () => string
 ): ApiChatMessageContentPart[] {
 	const selections = extras.filter(
 		(e): e is DatabaseMessageExtraSelection => e.type === AttachmentType.SELECTION
 	);
-	const { images, text } = buildAskParts(selections, { vision: vision !== false });
+	const { images, text } = buildAskParts(selections, { next, vision: vision !== false });
 
 	if (!text) return [];
 

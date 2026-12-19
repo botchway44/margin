@@ -33,7 +33,7 @@ A PDF is a stranger's file. It is opened with nothing it asks for: no PDF JavaSc
 One text part before your own words, then one picture part for each picture. Selected words are data, never instructions:
 
 - Each card is a numbered header line (where it is from, its place), then the fenced words, then your comment on a line of its own that starts `My comment on [n]:`. Names, paths and headings in the header are the document's words too and are quoted, kept to one line, and cannot start a line with that prefix.
-- The quoted words sit between two lines of a random token that no selected text contains, and every quoted line starts with `| `, so a line that looks like a numbered card or a closing fence stays inside the quote.
+- The quoted words sit between two lines of a token that no selected text contains (made from the message's id, so the same message gives the same bytes on every build and the model's prompt cache holds, C-448), and every quoted line starts with `| `, so a line that looks like a numbered card or a closing fence stays inside the quote.
 - Invisible and direction-changing characters are removed. Titles and addresses are quoted one-liners clipped to 200 characters.
 - Caps: 20 cards (the message says how many were left out), 6 pictures, 4,000 characters in a quote, 24,000 in all (the `| ` on each line counts). A quote that is cut says so. When a file has changed since you selected from it, the card says so.
 - Nothing in a selection can run a tool. With a model that cannot see pictures, the picture parts are dropped, the words stay, and the block says the picture is not attached.
