@@ -8,6 +8,18 @@ const FRAMES = ["|", "/", "-", "\\"];
  * First draw: text + newline. Redraw: save the cursor, up one line, clear it, write, restore the cursor (typed text stays). Erase: up one line and clear it.
  */
 export const ERASE_STATUS = "\x1b[1A\r\x1b[2K";
+
+// A tool name comes from the model and can carry escape sequences or control characters that would corrupt the terminal.
+// Drop ESC sequences (CSI, or ESC plus one character), then every control character (code < 32 or 127), then collapse whitespace.
+const ESC_SEQUENCE = /\x1b(?:\[[0-9;:<=>?]*[ -/]*[@-~]|[@-Z\\-_])/g;
+const CONTROL = /[\x00-\x1f\x7f]/g;
+
+/** the safe form of a tool name for the status line: cleaned, whitespace collapsed, at most 39 characters plus `…` (`tool` when nothing is left) */
+export function cleanToolName(name: string): string {
+  const cleaned = name.replace(ESC_SEQUENCE, "").replace(CONTROL, "").replace(/\s+/g, " ").trim();
+
+  return (cleaned.length > 40 ? `${cleaned.slice(0, 39)}…` : cleaned) || "tool";
+}
 export const drawStatus = (text: string): string => `${text}\n`;
 export const redrawStatus = (text: string): string => `\x1b7${ERASE_STATUS}${text}\x1b8`;
 
@@ -84,7 +96,7 @@ export class StatusLine {
   render(nowMs: number = this.now()): string | null {
     if (this.hidden) return null;
 
-    const doing = this.phase.kind === "tool" ? `running ${this.phase.name}` : "thinking";
+    const doing = this.phase.kind === "tool" ? `running ${cleanToolName(this.phase.name)}` : "thinking";
     const frame = FRAMES[Math.floor((nowMs - this.startedAt) / 1000) % FRAMES.length] ?? "|";
     const calls = this.toolCalls === 0 ? "" : ` · ${this.toolCalls} tool call${this.toolCalls === 1 ? "" : "s"}`;
 

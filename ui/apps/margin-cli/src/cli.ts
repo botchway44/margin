@@ -9,7 +9,7 @@ import { approvalSetup } from "./approval-setup.js";
 import { parseGrants } from "./grants.js";
 import { ConsolidationRefused, runConsolidate } from "./consolidate.js";
 import { jsonLines, PARITY_NOT_COVERED, type EventSink, type RunStartEvent } from "./events.js";
-import { runChat } from "./chat.js";
+import { runChat, type ChatDeps } from "./chat.js";
 import type { LineReader } from "./line-reader.js";
 import { liveFolders, LiveRefusal, refuseInside, refuseTracePath, refuseLiveModelUrl, refuseLiveUrl, refuseWorkingFolder } from "./guard.js";
 import { readTurns, runIngest } from "./ingest.js";
@@ -251,13 +251,7 @@ async function command(parsed: { command: string; flags: Flags }, deps: CliDeps,
     const stack = await startStack({ backgroundJobs: true, shellGrants: grants });
 
     try {
-      return await runChat({
-        deps,
-        flags,
-        runTurn: (argv, out, lineReader, err) => runCli(argv, { ...deps, err, lineReader, out }),
-        storeUrl: stack.url,
-        write: deps.err,
-      });
+      return await runChat(chatOptions(deps, flags, stack.url));
     } finally {
       await stack.stop();
     }
@@ -293,6 +287,18 @@ async function command(parsed: { command: string; flags: Flags }, deps: CliDeps,
   }
 
   return parsed.command === "ask" ? ask(flags, deps, sink) : ingest(flags, deps, sink);
+}
+
+/** The options `chat` hands to `runChat`: `plain` comes from the environment (TERM=dumb), so a dumb terminal never sees the status line drawn or erased. */
+export function chatOptions(deps: CliDeps, flags: Flags, storeUrl: string): ChatDeps {
+  return {
+    deps,
+    flags,
+    plain: deps.env?.TERM === "dumb",
+    runTurn: (argv, out, lineReader, err) => runCli(argv, { ...deps, err, lineReader, out }),
+    storeUrl,
+    write: deps.err,
+  };
 }
 
 /** Runs one command line. Returns the exit code: 0 done, 1 failed, 2 usage, 4 refused. */

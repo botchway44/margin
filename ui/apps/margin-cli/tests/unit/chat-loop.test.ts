@@ -145,3 +145,39 @@ describe("chat slash commands that only show something", () => {
     expect(t.shown.join("")).toContain("\x1b[2J");
   });
 });
+
+describe("chat on a dumb terminal (plain)", () => {
+  it("never draws or erases the status line, yet the normal lines and the summary still print", async () => {
+    const stdin = new PassThrough();
+    const shown: string[] = [];
+    const deps: CliDeps = { err: () => undefined, out: () => undefined, stdin, stdinIsTTY: true, stdoutIsTTY: true, untilStopped: async () => undefined };
+    const done = runChat({
+      deps,
+      every: () => () => undefined,
+      flags: new Flags(new Map()),
+      now: () => 0,
+      plain: true,
+      runTurn: async (_argv, out) => {
+        out(`${JSON.stringify({ event: "tool_call", name: "read_file" })}\n`);
+        out(`${JSON.stringify({ event: "answer", text: "done" })}\n`);
+
+        return 0;
+      },
+      storeUrl: "http://127.0.0.1:1",
+      write: (text) => shown.push(text),
+    });
+
+    stdin.write("hello\n");
+    await tick();
+    stdin.write("/quit\n");
+    await done;
+
+    const text = shown.join("");
+
+    expect(text).not.toContain("\x1b");
+    expect(text).not.toContain("thinking");
+    expect(text).toContain("· read_file");
+    expect(text).toContain("done");
+    expect(text).toContain("(0s · 1 tool call)");
+  });
+});

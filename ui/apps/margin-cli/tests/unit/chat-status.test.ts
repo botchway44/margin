@@ -1,6 +1,6 @@
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { ERASE_STATUS, StatusLine, drawStatus, formatElapsed, redrawStatus } from "../../src/chat-status.js";
+import { ERASE_STATUS, StatusLine, cleanToolName, drawStatus, formatElapsed, redrawStatus } from "../../src/chat-status.js";
 import { runChat } from "../../src/chat.js";
 import { Flags } from "../../src/args.js";
 import type { CliDeps } from "../../src/cli.js";
@@ -62,6 +62,43 @@ describe("StatusLine", () => {
     expect(status.summary(12_000)).toBe("  (12s · 1 tool call)");
     status.onEvent(ev({ event: "answer", predictedN: 40, promptN: 900, text: "hi" }));
     expect(status.summary(12_000)).toBe("  (12s · 1 tool call · last step: 900 prompt + 40 generated tokens)");
+  });
+});
+
+describe("cleanToolName keeps a model-chosen tool name safe for the terminal", () => {
+  it("removes escape sequences and control characters", () => {
+    expect(cleanToolName("se\x1b[2Jarch\x00_file\x07\x1b[1A")).toBe("search_file");
+  });
+
+  it("collapses whitespace and trims", () => {
+    expect(cleanToolName("  read \t the\n file  ")).toBe("read the file");
+  });
+
+  it("cuts a name longer than 40 characters to 39 characters plus an ellipsis", () => {
+    const cut = cleanToolName("a".repeat(100));
+
+    expect(cut).toBe(`${"a".repeat(39)}…`);
+    expect(cut.length).toBe(40);
+    expect(cleanToolName("a".repeat(40))).toBe("a".repeat(40));
+  });
+
+  it("leaves a 10-character plain name unchanged", () => {
+    expect(cleanToolName("exec_shell")).toBe("exec_shell");
+  });
+
+  it("shows `tool` when nothing is left after cleaning", () => {
+    expect(cleanToolName("\x1b[2J\x07\x1b")).toBe("tool");
+    expect(cleanToolName("")).toBe("tool");
+  });
+
+  it("the status line draws the cleaned name, never a raw control character", () => {
+    const status = new StatusLine(() => 0);
+
+    status.onEvent(ev({ event: "tool_call", name: "se\x1b[2Jarch\x00_file\x07" }));
+    const line = status.render(0);
+
+    expect(line).toContain("running search_file");
+    expect(line).not.toMatch(/[\x00-\x1f\x7f]/);
   });
 });
 

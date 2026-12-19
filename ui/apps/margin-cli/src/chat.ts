@@ -19,6 +19,8 @@ export interface ChatDeps {
   /** runs one `ask` command line and returns its exit code; its JSON lines go to `out` */
   runTurn(argv: string[], out: (text: string) => void, lineReader: LineReader, err: (text: string) => void): Promise<number>;
   write(text: string): void;
+  /** true on a dumb terminal (TERM=dumb): the status line never draws or erases, so no escape codes are written */
+  plain?: boolean;
   /** the clock of the status line (tests give a fake one) */
   now?: () => number;
   /** calls `fn` every `ms` until the returned function is called (default: setInterval) */
@@ -135,12 +137,14 @@ export async function runChat(chat: ChatDeps): Promise<number> {
     // the status sits on its own line and the cursor on the line below it; once the person has typed a whole line ahead the cursor is further down, so the status is left alone (no redraw, no erase)
     let drawn = false;
     let frozen = false;
+    const plain = chat.plain === true;
     const erase = (): void => {
       if (reader.buffered() > 0) frozen = true;
-      if (drawn && !frozen) chat.write(ERASE_STATUS);
+      if (drawn && !frozen && !plain) chat.write(ERASE_STATUS);
       drawn = false;
     };
     const draw = (): void => {
+      if (plain) return;
       if (reader.buffered() > 0) frozen = true;
       if (frozen) return;
 
