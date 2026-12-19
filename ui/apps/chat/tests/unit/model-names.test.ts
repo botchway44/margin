@@ -1,4 +1,9 @@
-import { isValidModelName, modelRecord, nextModelRecord, normalizeModelName } from '#lib/utils/model-names.ts';
+import {
+	isValidModelName,
+	modelRecord,
+	nextModelRecord,
+	normalizeModelName
+} from '#lib/utils/model-names.ts';
 import { describe, expect, it } from 'vitest';
 
 describe('normalizeModelName', () => {

@@ -2125,7 +2125,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 					summaryModel = record?.model ?? result.model;
 					summaryModelPath = record?.modelPath ?? summaryModelPath;
-					writeNode({ content: summary, model: result.model, ...(record ?? {}) });
+					writeNode({ content: summary, ...(record ?? { model: result.model }) });
 					viaSummaryModel = true;
 				} catch (error) {
 					if (isAbortError(error)) throw error;
@@ -2160,9 +2160,9 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 						onModel: (modelName: string) => {
 							const record = modelRecord(modelName);
 
-							summaryModel = modelName;
+							summaryModel = record?.model ?? modelName;
 							summaryModelPath = record?.modelPath ?? summaryModelPath;
-							writeNode({ model: modelName, ...(record ?? {}) });
+							writeNode(record ?? { model: modelName });
 						},
 						// The summary streams through the same pipe as a chat turn, which
 						// enables prompt progress on the wire; feeding it to the shared
