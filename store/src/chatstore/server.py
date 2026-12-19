@@ -170,6 +170,7 @@ from .local_access import LocalAccess
 from .guardscope import aliases as data_aliases, allowed_private, attached_always
 from .folderstate import status as folder_status
 from .ondemand import OnDemandServer, exit_on_signals
+from . import uitokenfile
 from .transfer import TransferError, find_folders, transfer
 from . import read_channel
 from .buildid import source_build_id
@@ -244,6 +245,8 @@ def make_server(
     folder_access = FolderAccess(prefs, data_root, guard_home) if prefs is not None and data_root is not None else None
     lane = small_lane or SmallLane()  # the small model does one job at a time (small_lane.py); main() shares its lane with the scheduled consolidation
     ui_token = secrets.token_urlsafe(32)  # new at every start; only the page's own origin can fetch it (GET /api/ui-token)
+    if data_root is not None:  # S1: the CLI reads this start token from the file (uitokenfile.py)
+        uitokenfile.write(data_root, ui_token)
     if not background_jobs:
         model_idle = None  # the notebook's page summaries answer "skipped" at once, with no wait
     # the model pass of the summary tree (memory_tree.py): in the background, one node at a time, only while the chat model is idle
@@ -1959,6 +1962,7 @@ def main() -> None:
         server.serve_forever()
     finally:
         instance.mark_clean_exit()  # the next start reads this as a clean restart, not a crash
+        uitokenfile.remove(Path(args.db).parent)  # the clean exit takes the token file away (uitokenfile.py)
         if scheduler:
             scheduler.close()
         indexer.close()  # joins the meaning-index thread and stops the embedding model, if they were started
