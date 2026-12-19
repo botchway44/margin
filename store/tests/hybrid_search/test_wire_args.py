@@ -68,18 +68,17 @@ def test_the_stamp_and_the_config_come_from_the_file_actually_checked(tmp_path: 
     assert got.config.log_path == tmp_path / "logs" / "embedding-model.log" and got.config.pid_path == tmp_path / "embedding-model.pid"
 
 
-def test_a_file_that_is_not_the_expected_one_turns_hybrid_off_for_the_run_with_one_line(tmp_path: Path) -> None:
+def test_a_file_that_is_not_the_expected_one_keeps_hybrid_on_words_with_one_line_and_a_reason(tmp_path: Path) -> None:
     lines: list[str] = []
     got = setup(tmp_path, model_file(tmp_path, b"someone else's file"), lines=lines)
-    assert not got.usable and got.make_embedder() is None
-    assert lines == ["chatstore: hybrid search is off for this run (the embedding model file does not match its checksum); words only"]
+    assert got.make_embedder() is None and got.make_embedder() is None
+    assert lines == ["chatstore: hybrid search stays off (the embedding model file does not match its checksum); words only"]
     assert str(tmp_path) not in lines[0]  # no path in the log line
-    assert not search_enabled("1", got.env({"MARGIN_SEARCH": "hybrid"}) or {})  # not the pref, not the environment: the run is off
-    # an indexer built with that environment never starts a thread or a model, whatever the pref says
-    made: list[int] = []
-    indexer = HybridIndexer(Store(str(tmp_path / "c.db")), None, PrefBook({"Margin.hybridSearch": "1"}).snapshot, lambda: made.append(1), got.stamp, env=got.env({}))
+    assert got.reason == "the embedding model file does not match its checksum" and got.stamp == IndexStamp("none", "")
+    # an indexer built with that setup never starts a thread or a model, whatever the pref says, and says why
+    indexer = HybridIndexer(Store(str(tmp_path / "c.db")), None, PrefBook({"Margin.hybridSearch": "1"}).snapshot, got.make_embedder, got.current_stamp, env=got.env({}), reason=lambda: got.reason)
     indexer.start()
-    assert made == [] and indexer.status()["mode"] == "off"
+    assert indexer.status()["model"] == "missing" and indexer.status()["reason"] == got.reason
 
 
 def test_a_usable_setup_leaves_the_environment_to_the_caller(tmp_path: Path) -> None:

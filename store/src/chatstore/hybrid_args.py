@@ -17,6 +17,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from . import model_catalog
 from .hybrid_config import IDLE_SECONDS, SEARCH_ENV, EmbeddingConfig
 from .hybrid_embedder import EmbeddingUnavailable, LlamaEmbedder
 from .hybrid_server import FixedServer, build_embedder, file_sha256
@@ -38,56 +39,73 @@ def stderr_line(line: str) -> None:
     print(line, file=sys.stderr)
 
 
+Seen = tuple[str, int, int, int, int]  # (path, size, mtime_ns, inode, ctime_ns): a file that is replaced or changed is looked at again, one that is the same is not hashed again
+
+MISMATCH_REASON = "the embedding model file does not match its checksum"
+UNREADABLE_REASON = "the embedding model file cannot be read"
+
+
 @dataclass
 class EmbeddingSetup:
     config: EmbeddingConfig
     stamp: IndexStamp
-    usable: bool  # False: hybrid search is off for this run (the file or the url was refused at start)
+    usable: bool  # False: hybrid search is off for this run (the url was refused at start). A refused FILE keeps this True: a correct file that appears later is used
     reason: str
     on_port: Callable[[int], None] | None = None
-    verified: bool = True  # False: no file was there at start; a file that appears later (the download) is checked once before it is used
+    verified: bool = True  # False: no (good) file yet; a file is checked once, against its size and sha256, before it is used (at start or when the download finishes)
     locate: Callable[[], Path | None] | None = None  # where a model that was not given at start would be (server.env EMBEDDING_FILE, models-embedding/): the store finds a finished download by itself
     expected_sha: str = EXPECTED_SHA256
+    expected_size: int | None = None  # compared BEFORE hashing, so a truncated or wrong-size file costs no read
     log: Callable[[str], None] = stderr_line
-    refused: tuple[str, int, int] | None = None  # (path, size, mtime) of a late file that failed the check: not hashed and not logged again until it changes
+    refused: Seen | None = None  # the file that failed the check: not hashed and not logged again until it changes
 
     def env(self, base: Mapping[str, str]) -> Mapping[str, str] | None:
-        """The environment the indexer must read: None (the process's own) normally; with `MARGIN_SEARCH=fts` forced when the run is off, whatever the pref or the caller says."""
+        """The environment the indexer must read: None (the process's own) normally; with `MARGIN_SEARCH=fts` forced when the run is off (a refused url), whatever the pref or the caller says."""
         return None if self.usable else {**base, SEARCH_ENV: "fts"}
 
     def current_stamp(self) -> IndexStamp:
         return self.stamp
 
     def make_embedder(self) -> LlamaEmbedder | None:
-        """None when there is nothing to run (the run is off, or no model or url was given, or the file is not there yet, or a file that appeared later is not the expected one)."""
+        """None when there is nothing to run (the run is off, or no model or url was given, or the file is not there yet, or it is not the expected one). Never raises on a file problem."""
         if not self.usable:
             return None
         if self.config.url:
             return build_embedder(True, self.config, self.on_port)
-        path = self.config.model_path or (self.locate() if self.locate is not None else None)
-        if path is None or not path.is_file():
+        try:
+            path = self.config.model_path or (self.locate() if self.locate is not None else None)
+            if path is None or not path.is_file():
+                return None
+        except OSError:
             return None
-        if not self.verified and not self._verify_late(path):
+        if not self.verified and not self.check(path):
             return None
         return build_embedder(True, self.config, self.on_port)
 
-    def _verify_late(self, path: Path) -> bool:
-        """The file was not there at start (the download finished later): its sha256 must be the expected one before it is trusted, then the stamp is made from the verified file."""
-        seen = path.stat()
-        key = (str(path), seen.st_size, seen.st_mtime_ns)
-        if key == self.refused:
-            return False
-        real = file_sha256(path)
+    def check(self, path: Path) -> bool:
+        """The file's size and sha256 must be the expected ones before it is trusted; then the stamp is made from the verified file. A file that cannot be read, or that vanishes meanwhile, is refused
+        the same way: one log line (no path), the reason for the status, nothing raised."""
+        try:
+            seen = path.stat()
+            key = (str(path), seen.st_size, seen.st_mtime_ns, seen.st_ino, seen.st_ctime_ns)
+            if key == self.refused:
+                return False
+            if self.expected_size is not None and seen.st_size != self.expected_size:
+                return self._refuse_file(key, MISMATCH_REASON)
+            real = file_sha256(path)
+        except OSError:
+            return self._refuse_file((str(path), -1, -1, -1, -1), UNREADABLE_REASON)
         if real != self.expected_sha:
-            self.refused, self.reason = key, MISMATCH_REASON
-            self.log(f"chatstore: hybrid search stays off ({MISMATCH_REASON}); words only")
-            return False
+            return self._refuse_file(key, MISMATCH_REASON)
         self.config = replace(self.config, model_path=path, model_sha256=real)
         self.stamp, self.verified, self.reason, self.refused = IndexStamp(path.name, real), True, "", None
         return True
 
-
-MISMATCH_REASON = "the embedding model file does not match its checksum"
+    def _refuse_file(self, key: Seen, reason: str) -> bool:
+        if (key, reason) != (self.refused, self.reason):
+            self.log(f"chatstore: hybrid search stays off ({reason}); words only")
+        self.refused, self.reason = key, reason
+        return False
 
 
 def _refuse(config: EmbeddingConfig, reason: str, log: Callable[[str], None]) -> EmbeddingSetup:
@@ -123,10 +141,18 @@ def embedding_setup(
             on_port(port)
         return EmbeddingSetup(config, IndexStamp("url", ""), True, "", on_port)
     expected = expected_sha or EXPECTED_SHA256
-    if path is None or not path.is_file():
-        return EmbeddingSetup(config, IndexStamp("none", ""), True, "", on_port, verified=False, locate=locate, expected_sha=expected, log=log)
-    real = file_sha256(path)
-    if real != expected:
-        return _refuse(config, MISMATCH_REASON, log)
-    config = replace(config, model_sha256=real)
-    return EmbeddingSetup(config, IndexStamp(path.name, real), True, "", on_port, locate=locate, expected_sha=expected, log=log)
+    size = None if expected_sha else _catalog_size()
+    got = EmbeddingSetup(config, IndexStamp("none", ""), True, "", on_port, verified=False, locate=locate, expected_sha=expected, expected_size=size, log=log)
+    if path is not None:
+        try:
+            present = path.is_file()
+        except OSError:
+            present = True  # it is there but cannot be looked at: the check below refuses it
+        if present:
+            got.check(path)  # a wrong or unreadable file: words only for now, and a correct file that appears later is still picked up
+    return got
+
+
+def _catalog_size() -> int | None:
+    row = model_catalog.entry("embedding")
+    return row.bytes if row is not None else None

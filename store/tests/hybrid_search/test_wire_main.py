@@ -64,14 +64,15 @@ def test_the_environment_beats_the_arguments_both_ways(monkeypatch: pytest.Monke
     assert indexer.status()["mode"] == "off"
 
 
-def test_a_model_file_with_the_wrong_checksum_turns_the_run_off_with_one_line(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_model_file_with_the_wrong_checksum_keeps_words_only_with_one_line(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     model = tmp_path / "bge-small-en-v1.5-q8_0.gguf"
     model.write_bytes(b"not the model")
     indexer, _ = run_main(monkeypatch, tmp_path, ["--embedding-model", str(model)], "hybrid")  # even MARGIN_SEARCH=hybrid cannot turn it on
     err = capsys.readouterr().err
-    assert indexer.status()["mode"] == "off"
-    assert err.count("hybrid search is off for this run (the embedding model file does not match its checksum)") == 1 and str(tmp_path) not in "".join(
-        line for line in err.splitlines() if "hybrid search is off" in line
+    status = indexer.status()
+    assert status["model"] == "missing" and status["reason"] == "the embedding model file does not match its checksum"  # no model process, no worker
+    assert err.count("hybrid search stays off (the embedding model file does not match its checksum)") == 1 and str(tmp_path) not in "".join(
+        line for line in err.splitlines() if "hybrid search stays off" in line
     )
 
 
@@ -82,6 +83,7 @@ def test_the_stamp_holds_the_files_real_sha256(monkeypatch: pytest.MonkeyPatch, 
     model = tmp_path / "bge-small-en-v1.5-q8_0.gguf"
     model.write_bytes(b"a small fixed file")
     monkeypatch.setattr(hybrid_args, "EXPECTED_SHA256", hashlib.sha256(b"a small fixed file").hexdigest())
+    monkeypatch.setattr(hybrid_args, "_catalog_size", lambda: None)  # the real catalog size belongs to the real file
     indexer, _ = run_main(monkeypatch, tmp_path, ["--embedding-model", str(model)], "hybrid")
     try:
         assert indexer.stamp().model_key == model.name and indexer.stamp().model_sha256 == hashlib.sha256(b"a small fixed file").hexdigest()
