@@ -7,6 +7,7 @@
     GET  /api/search/config | POST /api/search/config {ownUrl?, braveKey?, clearBrave?}   which search engine is used; the POST needs x-margin-ui, the Brave key goes to the Keychain and is never returned
     POST /api/web/fetch {url, maxChars} | /api/web/search {query, count}   read a page / search the web as text (webtools.py)
     POST /api/outputs/read {id, offset, length}   a piece of a long tool result that was saved whole (digest.py), page token needed
+    POST /api/outputs/save {text, tool} -> {id}   keep the whole text of a result a client cut, so output_read can give the rest (outputs_routes.py), page token needed
     GET  /api/tasks[?open=1] | POST /api/tasks/create|update|delete|run|cancel-run   the task list: the assistant's work and what waits for review (tasks.py)
     GET  /api/updates?unread=1 | POST /api/updates/read|notified|clear   what scheduled jobs want you to know (updates.py)
     GET  /api/updates/needs?limit=3 | POST /api/updates/<id>/handle {how: done|opened|later, until?}   the urgent updates still waiting on you, and answering one; the POST needs x-margin-ui (updates_routes.py)
@@ -99,7 +100,9 @@ from .model_switch import ModelSwitch
 from .models_state import ModelsState
 from .notebook import KEEP_MAIL_PREF, Notebook
 from . import limits, webtools
-from .digest import CHAT_CLIP, READ_DEFAULT, OutputStore, configure as configure_outputs, output_read
+from .digest import CHAT_CLIP, READ_DEFAULT, OutputStore, configure as configure_outputs, output_read, outputs
+from .privacy import is_private
+from . import outputs_routes
 from . import chat_path
 from .pager import clamp_limit
 from .prefs import Prefs, PrefsError
@@ -811,6 +814,8 @@ def make_server(
                 return self._web_post(parts[2])
             if parts == ["api", "outputs", "read"]:
                 return self._outputs_read()
+            if parts == ["api", "outputs", "save"]:
+                return self._ui_post(outputs_routes.MAX_BODY, lambda raw: outputs_routes.save(raw, outputs, is_private))
             if parts == ["api", "notebook", "summarize"]:
                 return self._notebook_summarize()
             if parts == ["api", "prefs"] or parts == ["api", "prefs", "import"]:

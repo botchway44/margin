@@ -39,6 +39,8 @@ export * from './token-scale.js';
 export * from './tool-approval.js';
 export * from './tools/http.js';
 export * from './tools/output-read.js';
+export * from './tools/output-save.js';
+export * from './tool-result-cap.js';
 export * from './tools/refusal.js';
 export * from './tools/registry.js';
 export * from './tools/server-tools.js';

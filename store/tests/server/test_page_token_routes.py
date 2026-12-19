@@ -52,6 +52,7 @@ ROUTES: list[Gated] = [
     Gated("_shell", "POST", "/api/shell/run"),
     Gated("_shell", "POST", "/api/shell/stream"),
     Gated("_outputs_read", "POST", "/api/outputs/read"),
+    Gated("_ui_post", "POST", "/api/outputs/save"),
     Gated("_watcher_post", "POST", "/api/watcher/install"),
     Gated("_watcher_post", "POST", "/api/watcher/remove"),
     Gated("_search_config_post", "POST", "/api/search/config"),
