@@ -1,4 +1,4 @@
-// Settings, Memory: "Search by meaning too" (C-445 S5). REAL Electron app, throwaway stack and profile, at 1440 and 390 wide.
+// Settings, Search: "Search by meaning too" (C-445 S5). REAL Electron app, throwaway stack and profile, at 1440 and 390 wide.
 //   - the switch starts OFF and the line says "Off"; there is nothing to remove;
 //   - turning it on is saved at once as the store's pref Margin.hybridSearch = "1" (and "0" again when turned off);
 //   - with no model downloaded it asks the store to fetch it (POST /api/downloads/start-embedding {id: "embedding"}: answered
@@ -42,7 +42,7 @@ try {
 		await setViewport(app, page, width, height);
 		await page.evaluate(() => { location.hash = '#/settings'; });
 		await page.waitForTimeout(1500);
-		await page.getByText('Memory', { exact: true }).locator('visible=true').last().click();
+		await page.getByText('Search', { exact: true }).locator('visible=true').last().click();
 		const toggle = page.getByRole('checkbox', { name: /Search by meaning too/ });
 
 		await toggle.waitFor({ timeout: 15000 });
@@ -52,6 +52,7 @@ try {
 		check(`${width}: the line says Off`, true);
 		check(`${width}: nothing to remove yet`, (await page.locator('[data-testid=hybrid-remove]').count()) === 0);
 		check(`${width}: no overflow`, await overflow(page));
+		check(`${width}: the section is tagged Experimental`, (await page.locator('[data-testid=hybrid-experimental]').count()) === 1);
 
 		await toggle.click();
 		await page.waitForSelector('[data-testid=settings-save-status][data-state=saved]', { timeout: 5000 });

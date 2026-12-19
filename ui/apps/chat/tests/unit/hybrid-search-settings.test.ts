@@ -46,11 +46,12 @@ const RAW = {
 	model_file: 'present',
 	queued_messages: 5000,
 	queued_pages: 680,
+	reason: '',
 	waiting: null
 };
 
 describe('the "Search by meaning too" switch', () => {
-	it('is a checkbox in the Memory section, off by default, with its words', () => {
+	it('is a checkbox in the Search section, off by default, with its words', () => {
 		expect(FIELD?.type).toBe(SettingsFieldType.CHECKBOX);
 		expect(FIELD?.label).toBe('Search by meaning too (small local model, CPU)');
 		expect(SETTING_CONFIG_DEFAULT[SETTINGS_KEYS.HYBRID_SEARCH]).toBe(false);
@@ -117,9 +118,16 @@ describe('the status line', () => {
 		expect(hybridStatusLine(status({ model_file: 'missing' }), downloading)).toBe(
 			'Downloading the model: words only for now'
 		);
-		expect(hybridStatusLine(status({ model: 'missing' }), null)).toBe(
-			'Model downloaded: restart Margin to use it'
-		);
+		// a model file that was just downloaded and is not started yet is not a problem to report
+		expect(
+			hybridStatusLine(status({ model: 'missing', queued_messages: 0, queued_pages: 0 }), null)
+		).toBe('On');
+		expect(
+			hybridStatusLine(
+				status({ reason: 'the embedding model file does not match its checksum' }),
+				null
+			)
+		).toBe('Model file does not match: words only');
 		expect(hybridStatusLine(null, null)).toBe('The chat store did not answer.');
 	});
 });

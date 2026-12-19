@@ -1,5 +1,5 @@
 <!--
-	Memory section of the settings: the one switch "Search by meaning too", the store's own word on how it is going (one line), the model's download
+	Search section of the settings (slug memory): the one switch "Search by meaning too", the store's own word on how it is going (one line), the model's download
 	while it runs, and the action that removes the meaning index. The switch is an ordinary registry field, saved by the settings autosave; turning it
 	on without the model fetches the model (the store's `embedding` download). Removing asks first and is offered only while the switch is off.
 -->
@@ -114,7 +114,13 @@
 
 {#snippet heading()}
 	<div data-testid="hybrid-heading">
-		<h3 class="text-heading">Search your chats</h3>
+		<h3 class="text-heading">
+			Search your chats
+			<span
+				class="ml-2 rounded-full border border-border px-2 py-0.5 align-middle text-caption text-muted-foreground"
+				data-testid="hybrid-experimental">Experimental</span
+			>
+		</h3>
 
 		<p class="text-body-sm text-muted-foreground">How Margin finds what you said before.</p>
 	</div>

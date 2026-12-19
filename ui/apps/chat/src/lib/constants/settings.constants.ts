@@ -51,7 +51,7 @@ export const SETTINGS_SECTIONS = {
 	GENERAL: { slug: 'general', title: 'General' },
 	IMPORT_EXPORT: { slug: 'import-export', title: 'Import/Export' },
 	KEYBOARD: { slug: 'keyboard', title: 'Keyboard shortcuts' },
-	MEMORY: { slug: 'memory', title: 'Memory' },
+	MEMORY: { slug: 'memory', title: 'Search' }, // the slug stays: it is the routing identity; the sidebar's Memory page is another thing
 	SAMPLING_PENALTIES: { slug: 'sampling-penalties', title: 'Sampling & Penalties' },
 	SANDBOX: { slug: 'sandbox', title: 'Sandbox' },
 	SUMMARIES: { slug: 'summaries', title: 'Summaries' },
@@ -760,7 +760,7 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 		slug: SETTINGS_SECTION_SLUGS.SUMMARIES,
 		title: SETTINGS_SECTION_TITLES.SUMMARIES
 	},
-	// Memory: search by meaning too (one switch, its status and the action that removes the index; a custom tab)
+	// Search (slug memory): search by meaning too (one switch, its status and the action that removes the index; a custom tab)
 	{
 		icon: Brain,
 		settings: [

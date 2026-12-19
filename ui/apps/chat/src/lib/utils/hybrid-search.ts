@@ -12,6 +12,8 @@ export interface HybridStatus {
 	queued: number;
 	/** why a switched-on worker waits, or null */
 	waiting: string | null;
+	/** a few words for a model that cannot be used (not downloaded, or not the expected file), or '' */
+	reason: string;
 }
 
 function isCount(value: number): boolean {
@@ -67,10 +69,13 @@ export function parseHybridStatus(raw: object | null): HybridStatus | null {
 		model: raw.model,
 		modelFile: raw.model_file,
 		queued: raw.queued_messages + raw.queued_pages,
+		reason: 'reason' in raw && typeof raw.reason === 'string' ? raw.reason : '',
 		waiting: 'waiting' in raw && typeof raw.waiting === 'string' ? raw.waiting : null
 	};
 }
 
+/** The store's words (hybrid_args.py MISMATCH_REASON) for a model file that is not the expected one. */
+const MISMATCH = 'the embedding model file does not match its checksum';
 const NUMBER = new Intl.NumberFormat('en-US');
 
 /** The one line under the switch. `download` is the meaning-search model's download while one is queued, running or paused. */
@@ -80,6 +85,8 @@ export function hybridStatusLine(
 ): string {
 	if (status === null) return 'The chat store did not answer.';
 
+	if (status.reason === MISMATCH) return 'Model file does not match: words only';
+
 	if (status.mode === 'off') return 'Off';
 
 	if (status.modelFile === 'missing')
@@ -88,8 +95,6 @@ export function hybridStatusLine(
 			: 'Model not downloaded: words only';
 
 	if (status.waiting !== null) return 'Paused: Margin cannot read your list of private chats';
-
-	if (status.model === 'missing') return 'Model downloaded: restart Margin to use it';
 
 	if (status.queued > 0)
 		return `Indexing old chats: ${NUMBER.format(status.embedded)} of ${NUMBER.format(status.embedded + status.queued)}`;

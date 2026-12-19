@@ -289,7 +289,7 @@ class HybridIndexer:
         if self._embedder is not None:
             return ""
         refused = self.reason() if self.reason is not None else ""
-        if refused:
+        if refused and (self.enabled() or self.prefs()[0].get(PREF_KEY) == "1"):  # a person who switched the search off is not told about a file
             return refused
         return NOT_DOWNLOADED if self.enabled() and model_file_word(self.model_file) == "missing" else ""
 
