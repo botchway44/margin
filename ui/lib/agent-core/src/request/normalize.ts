@@ -99,6 +99,10 @@ export interface FinalizeRequestInput extends WindowLimit {
 	messages: ApiChatMessageData[];
 	options: ChatBodyOptions;
 	tools?: readonly ChatBodyTool[];
+	/** The share of the window where the run compacts by itself (null: Off), when the caller knows better than the saved settings (the CLI's --threshold). */
+	autoFraction?: number | null;
+	/** The chat this request belongs to (its own server count is used for the gauge). */
+	conversationId?: string;
 	/** False when the model has no vision: the pictures of the history stay out (`onSkippedImage` is told for each). Default true. */
 	visionInput?: boolean;
 	onSkippedImage?: () => void;
@@ -106,7 +110,7 @@ export interface FinalizeRequestInput extends WindowLimit {
 }
 
 /** What the tool definitions add to a request, in tokens. */
-function toolDefinitionTokens(tools: readonly ChatBodyTool[] | undefined): number {
+export function toolDefinitionTokens(tools: readonly ChatBodyTool[] | undefined): number {
 	return tools?.length ? Math.ceil(JSON.stringify(tools).length / COMPACTION.CHARS_PER_TOKEN) : 0;
 }
 
@@ -115,7 +119,15 @@ export function finalizeRequest(input: FinalizeRequestInput): ChatCompletionBody
 	const fitted = fitRequest(input.messages, input);
 	const seen = input.visionInput === false ? withoutImages(fitted, input.onSkippedImage) : fitted;
 	// the model is told how full its window is (context-gauge.ts): in this request only, never stored
-	const gauged = withGauge(seen, input.windowTokens, toolDefinitionTokens(input.tools));
+	const gauged = withGauge(
+		seen,
+		input.windowTokens,
+		toolDefinitionTokens(input.tools),
+		input.autoFraction !== undefined
+			? input.autoFraction
+			: autoCompactFraction({ compactionAuto: input.settings.compactionAuto, compactionAutoAt: input.settings.compactionAutoAt }),
+		input.conversationId
+	);
 
 	return buildChatBody({
 		messages: gauged,
