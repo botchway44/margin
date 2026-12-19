@@ -85,8 +85,9 @@ describe("the store's environment is an allowlist", () => {
 describe("--shell-grant", () => {
   it("is parsed from comma lists and repeats, with exact names and absolute folders only", () => {
     expect(parseGrants(["network,home-read", "path:/a/b", "path-write:/c", "network"])).toEqual(["network", "home-read", "path:/a/b", "path-write:/c"]);
+    expect(parseGrants(["git"])).toEqual(["git"]);
 
-    for (const bad of ["Network", "everything", "path:relative", "path-write:", "net work", "ALL"]) expect(() => parseGrants([bad]), bad).toThrow(UsageError);
+    for (const bad of ["Git", "GIT", "git-all", "Network", "everything", "path:relative", "path-write:", "net work", "ALL"]) expect(() => parseGrants([bad]), bad).toThrow(UsageError);
   });
 
   it("goes to the store's command line only with --headless-shell, and never without it", () => {
@@ -119,6 +120,7 @@ describe("--shell-grant", () => {
   it("says loudly what home-read, own-mac and all open", () => {
     expect(grantWarnings([])).toEqual([]);
     expect(grantWarnings(["network", "path:/a"])).toEqual([]);
+    expect(grantWarnings(["git"])).toEqual(["shell access: git (model-made .git config/hooks can run code when you later use git in this folder: you review the commands)"]);
     expect(grantWarnings(["home-read"]).join("\n")).toMatch(/~\/\.ssh, ~\/\.aws and ~\/\.config become readable.*send them out/);
     expect(grantWarnings(["own-mac"]).join("\n")).toContain("Apple Events");
     expect(grantWarnings(["all"])[0]).toContain("shell access: ALL (owner granted at launch)");

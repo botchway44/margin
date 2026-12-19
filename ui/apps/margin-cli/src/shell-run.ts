@@ -2,7 +2,7 @@
 // store's opened folder (set, read back, compared) and the cleanup. They live here, called by runAsk, so no caller of runAsk can skip them.
 import { UsageError } from "./args.js";
 import { LiveRefusal, real } from "./guard.js";
-import { initGitIfMissing, refuseSharedRepository } from "./shell-folder.js";
+import { refuseSharedRepository } from "./shell-folder.js";
 import { type ShellMode, type StoreClient, StoreError } from "./store-client.js";
 
 /** What one shell run keeps: whether this run opened the store's folder (only then is it this run's to close), and why the run was stopped as unsafe. */
@@ -27,7 +27,7 @@ export function modeIsSafe(mode: ShellMode | null): mode is ShellMode {
  * Everything that must be true before the shell is offered, in one place. `current` is the working folder (null with --no-cwd). The folder is judged on its
  * REAL path, the same one that is sent to the store. Throws UsageError (exit 2) or LiveRefusal (exit 4); nothing has run yet.
  */
-export async function assertShellReady(store: StoreClient, folder: { flag: string | null; noCwd: boolean }, current: string | null, initGit: (folder: string) => boolean = initGitIfMissing): Promise<ShellMode> {
+export async function assertShellReady(store: StoreClient, folder: { flag: string | null; noCwd: boolean }, current: string | null): Promise<ShellMode> {
   if (!folder.flag && !folder.noCwd) throw new UsageError("--tools shell needs --folder DIR (a git clone --no-hardlinks, or a temp folder) or --no-cwd: it never runs in the folder margin-cli was started in");
 
   if (current !== null) refuseSharedRepository(real(current), "--folder");
@@ -35,9 +35,6 @@ export async function assertShellReady(store: StoreClient, folder: { flag: strin
   const mode = await store.shellMode();
 
   if (!modeIsSafe(mode)) throw new LiveRefusal(`the store at ${store.url} is not running its shell in headless mode with survivor reports (margin-cli stack starts it so; an app store or an older store does not): --tools shell was not offered`);
-
-  // last, and only for a store that passed: a folder with no .git gets one from margin-cli now, so the store's rules protect the top .git from the first command
-  if (current !== null) initGit(real(current));
 
   return mode;
 }

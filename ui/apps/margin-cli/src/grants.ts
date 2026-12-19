@@ -4,7 +4,7 @@
 import { isAbsolute } from "node:path";
 import { UsageError } from "./args.js";
 
-const SIMPLE: readonly string[] = ["network", "home-read", "own-mac", "all"];
+const SIMPLE: readonly string[] = ["network", "home-read", "own-mac", "git", "all"];
 
 /** The comma lists of every `--shell-grant`, one grant each, each checked: a name spelled exactly, or `path:DIR` / `path-write:DIR` with an absolute folder. */
 export function parseGrants(values: readonly string[]): string[] {
@@ -13,7 +13,7 @@ export function parseGrants(values: readonly string[]): string[] {
   for (const grant of grants) {
     const path = grant.startsWith("path-write:") ? grant.slice("path-write:".length) : grant.startsWith("path:") ? grant.slice("path:".length) : null;
 
-    if (path !== null ? !isAbsolute(path) : !SIMPLE.includes(grant)) throw new UsageError(`--shell-grant "${grant}" is not a grant: network, home-read, own-mac, all, path:DIR or path-write:DIR (an absolute folder)`);
+    if (path !== null ? !isAbsolute(path) : !SIMPLE.includes(grant)) throw new UsageError(`--shell-grant "${grant}" is not a grant: network, home-read, own-mac, git, all, path:DIR or path-write:DIR (an absolute folder)`);
   }
 
   return [...new Set(grants)];
@@ -30,6 +30,8 @@ export function grantWarnings(grants: readonly string[]): string[] {
   if (has("all")) lines.push("shell access: ALL (owner granted at launch): treat this as NO FENCE. Commands can start code outside the fence (open apps, Apple Events) and, with writes anywhere the account may write, plant shell startup files or LaunchAgents that run later, outside it. Only the live Margin data and ports, macOS protections and sudo stay refused");
 
   if (has("home-read") || has("all")) lines.push("shell access: home-read (owner granted at launch): ~/.ssh, ~/.aws and ~/.config become readable, and a model with network access could send them out");
+
+  if (has("git")) lines.push("shell access: git (model-made .git config/hooks can run code when you later use git in this folder: you review the commands)");
 
   if (has("own-mac") || has("all")) lines.push("shell access: own-mac (owner granted at launch): treat this as NO FENCE. Commands can start code outside the fence: they can open apps and send Apple Events (an app they open can run anything as you), and reach local sockets");
 

@@ -1,7 +1,6 @@
 // The folder a shell may work in: a self-contained copy, never the owner's own clone. Commands write there (git mv, git commit), so the layout is judged
 // before anything runs: a linked worktree or submodule would write into another repository, a folder inside a repository would write that repository's
 // `.git` from outside the fence, and a clone that shares object files by hard link would let a write inside the fence change the owner's clone.
-import { execFileSync } from "node:child_process";
 import { lstatSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { LiveRefusal, real } from "./guard.js";
@@ -119,22 +118,3 @@ export const HARDENED_DIFF = "git -c core.fsmonitor=false -c core.pager=cat -c s
 
 /** Said whenever a run was stopped because a nested repository or a refused folder was found: a plain `git status`, `git diff` or `git log` there can run model code. */
 export const NESTED_WARNING = `Do NOT run plain git in this folder (status, diff, log, format-patch --stdout can run code a model configured). Inspect it only with \`${HARDENED_DIFF}\`, or delete the model-made .git.`;
-
-export type GitInit = (folder: string) => void;
-
-/**
- * A folder with no `.git` gets one from margin-cli itself, BEFORE the run and on the owner's side, so that the store's `.git` rules (config, hooks, `info`,
- * `modules` write-refused) cover the top `.git` from the model's first command. Without it a model could `git init` and write `.git/config` in one command
- * (a `core.fsmonitor`, a `diff.external`, a `filter`) and the owner's next `git status` would run it. The init uses no template and no config of the owner's.
- */
-export function initGitIfMissing(folder: string): boolean {
-  if (kind(join(folder, ".git")) !== "none") return false;
-
-  try {
-    execFileSync("git", ["-c", "init.templateDir=", "init", "-q"], { cwd: folder, env: { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", PATH: process.env.PATH ?? "/usr/bin:/bin" }, stdio: "pipe" });
-  } catch {
-    throw new LiveRefusal(`--folder ${folder} has no .git and margin-cli could not run \`git init\` in it (is git installed?): make the folder a git clone first (git clone --no-hardlinks <source> <dir>)`);
-  }
-
-  return true;
-}

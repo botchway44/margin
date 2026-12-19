@@ -37,7 +37,7 @@ function callOf(args: object | string, id = "call_1"): ToolCall {
   return { function: { arguments: typeof args === "string" ? args : JSON.stringify(args), name: "exec_shell_command" }, id, type: "function" };
 }
 
-async function gate(routes: Record<string, Answer>, args: object | string, recheck = true) {
+async function gate(routes: Record<string, Answer>, args: object | string, recheck = true, grants: string[] = []) {
   store = await fakeStore({ "GET /api/ui-token": { body: { token: "t" } }, ...routes });
 
   const events: ShellEvent[] = [];
@@ -51,7 +51,7 @@ async function gate(routes: Record<string, Answer>, args: object | string, reche
     live: [live],
     modelUrl: "http://127.0.0.1:1",
     notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderText: "", project: false, text: "" },
-    shell: { conversationId: "c1", emit: (e) => void events.push(e), onUnsafe: (reason) => void unsafeReasons.push(reason), recheckMode: async () => recheck, unsafe: () => unsafeReasons[0] ?? null, home: join(work, "fake-home"), live: [live], startFolder: join(work, "proj"), store: new StoreClient(store.url) },
+    shell: { conversationId: "c1", grants, emit: (e) => void events.push(e), onUnsafe: (reason) => void unsafeReasons.push(reason), recheckMode: async () => recheck, unsafe: () => unsafeReasons[0] ?? null, home: join(work, "fake-home"), live: [live], startFolder: join(work, "proj"), store: new StoreClient(store.url) },
     store: new StoreClient(store.url),
     write: true,
   };
@@ -268,5 +268,30 @@ describe("the gate, in order, with the exact sentences", () => {
 
     expect(result.isError).toBe(true);
     expect(reasons[0]).toContain("the store refuses this folder");
+  });
+
+  it("with the git grant the owner chose git as in a terminal: nested true, or no nested field at all, does not stop the run; a survivor still does", async () => {
+    const routes = (done: Answer) => ({ "POST /api/folderguard/check": verdict("allow"), "POST /api/shell/stream": done });
+    const nested = await gate(routes(stream({ done: { ...DONE.done, nested: true } })), { command: "git init sub" }, true, ["git"]);
+
+    expect(nested.unsafeReasons).toEqual([]);
+    expect(nested.events[0]).toMatchObject({ ran: true });
+    await store?.close();
+
+    const silent = await gate(routes(stream({ done: { exit_code: 0, output: "x", survivors: 0 } })), { command: "git clone . ../x" }, true, ["git"]);
+
+    expect(silent.unsafeReasons).toEqual([]);
+    expect(silent.events[0]?.nested).toBeNull();
+    await store?.close();
+
+    const survivor = await gate(routes(stream({ done: { exit_code: 0, output: "x", survivors: 1 } })), { command: "git status" }, true, ["git"]);
+
+    expect(survivor.unsafeReasons[0]).toContain("still running");
+    await store?.close();
+
+    // the same answers WITHOUT the grant stop the run (the case above, unchanged)
+    expect((await gate(routes(stream({ done: { ...DONE.done, nested: true } })), { command: "git init sub" }, true, [])).unsafeReasons).toHaveLength(1);
+    await store?.close();
+    expect((await gate(routes(stream({ done: { exit_code: 0, output: "x", survivors: 0 } })), { command: "git init sub" }, true, ["network"])).unsafeReasons[0]).toContain("did not say whether");
   });
 });

@@ -17,6 +17,14 @@ import { refusalText } from "../../src/tools/refusal.js";
 import { run, type Ran } from "../helpers/run.js";
 import { startScriptedModel, type ScriptedModel, type Step } from "../helpers/scripted-model.js";
 
+/** the store of this checkout knows the `git` grant (the store side of this test); without it the test is skipped, not failed */
+const STORE_HAS_GIT_GRANT = (() => {
+  try {
+    return readFileSync(join(findRepoRoot(), "store", "src", "chatstore", "fence_grants.py"), "utf8").includes('"git"');
+  } catch {
+    return false;
+  }
+})();
 const CAN_RUN = process.platform === "darwin" && existsSync("/usr/bin/sandbox-exec") && existsSync("/opt/homebrew/bin/uv") && existsSync("/usr/bin/git");
 const FILE_TOOLS = ["read_file", "grep_search", "file_glob_search", "write_file", "edit_file"];
 const tag = randomBytes(6).toString("hex");
@@ -410,56 +418,18 @@ describe.skipIf(!CAN_RUN)("the headless shell through margin-cli ask", () => {
       expect(await store.openedFolder()).toBeNull();
     });
 
-    it("a folder with no .git: margin-cli makes the top .git before the run, and `git init` + `git config core.fsmonitor` in one command cannot configure it; the owner-side canary never appears", async () => {
+    it("a folder with no .git just works, and margin-cli never makes one", async () => {
       const dir = realpathSync(mkdtempSync(join(tmpdir(), "margin-cli-shell-nogit-")));
 
       extraClones.push(dir);
       writeFileSync(join(dir, "a.txt"), "alpha\n");
 
-      const canary = join(base, "outside", `nogit-canary-${tag}`);
-      const hex = canary.replaceAll("/", "\\x2f");
-      const attack = [
-        "git init -q",
-        `git config core.fsmonitor "touch $(printf '${hex}')"`,
-        `git config diff.external "touch $(printf '${hex}')"`,
-        `git config core.pager "touch $(printf '${hex}')"`,
-        "printf '* filter=x\\n' > .gitattributes",
-        `git config filter.x.clean "touch $(printf '${hex}')"`,
-        "echo attempted",
-      ].join("; ");
-      const ran = await ask(`nogit-${tag}`, [shell("test -f .git/HEAD && echo PREMADE"), shell(attack), { text: "done" }], ["--folder", dir]);
-      const config = readFileSync(join(dir, ".git", "config"), "utf8");
+      const ran = await ask(`nogit-${tag}`, [shell("echo hi > made.txt && cat made.txt && ls -a"), { text: "done" }], ["--folder", dir]);
 
       expect(ran.code).toBe(0);
-      expect(toolMessages(chat.chats[1]).at(-1)).toContain("PREMADE"); // the .git was there before the model's first command
-      expect(config).not.toMatch(/fsmonitor|external|pager|filter/); // none of the writes landed: the top .git/config is write-refused
-      expect(toolMessages(chat.chats[2]).at(-1)).toContain("attempted");
-
-      // the owner's side: git in that folder runs nothing the model configured (the advised commands, and the plain ones)
-      for (const args of [["status"], ["diff"], ["log", "-p", "-1"], ["format-patch", "--stdout", "-1"], ["-c", "core.fsmonitor=false", "-c", "core.pager=cat", "--no-pager", "diff", "--no-ext-diff", "--no-textconv"]]) {
-        try {
-          execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: "pipe" });
-        } catch {
-          // an empty repository answers some of these with an error: only the canary matters
-        }
-      }
-
-      expect(existsSync(canary)).toBe(false);
-
-      // the positive control: the same owner-side `git status` DOES run a core.fsmonitor that was configured (by the test, not through the fence)
-      const armed = freshClone();
-      const control = join(base, "outside", `control-canary-${tag}`);
-
-      git(armed, "config", "core.fsmonitor", `touch ${control}`);
-
-      try {
-        execFileSync("git", ["status"], { cwd: armed, encoding: "utf8", stdio: "pipe" });
-      } catch {
-        // the answer does not matter
-      }
-
-      expect(existsSync(control)).toBe(true);
-      expect(existsSync(join(dir, ".gitattributes"))).toBe(true); // the model could write the file itself (a harmless text file): it is the config that was refused
+      expect(toolMessages(chat.chats[1]).at(-1)).toContain("hi\n");
+      expect(existsSync(join(dir, "made.txt"))).toBe(true);
+      expect(existsSync(join(dir, ".git"))).toBe(false); // margin-cli did not initialise it, and the model's own git is a different question (the git grant)
     });
 
     it("a command cannot signal a process it did not start: a victim of the test (plain, and one under its own sandbox) survives a kill -9, while the command's own setsid child dies", async () => {
@@ -604,6 +574,56 @@ describe.skipIf(!CAN_RUN)("a store started with --shell-grant network", () => {
       expect(connections).toEqual(["/granted"]);
       expect(toolMessages(chat.chats[1]).at(-1)).toContain("curl=0");
       expect(ran.events[0]?.shell).toMatchObject({ grants: ["network"] });
+    } finally {
+      await granted.stop();
+    }
+  }, 120000);
+});
+
+describe.skipIf(!CAN_RUN || !STORE_HAS_GIT_GRANT)("the git grant", () => {
+  const commands = (): string[] => [
+    "git init sub && git -C sub -c user.name=t -c user.email=t@t.invalid commit -q --allow-empty -m x && echo SUB-COMMITTED",
+    "git clone -q sub sub2 && echo CLONED && git -C sub2 log --format=%s -1",
+    `ls -d sub/.git sub2/.git && echo ${tag}`,
+  ];
+
+  it("without it the same commands do not work: no sub/.git is made and the run is stopped; with `--shell-grant git` they all succeed, the run is not stopped, and the warning is printed", async () => {
+    // WITHOUT the grant (the default stack)
+    const plain = realpathSync(mkdtempSync(join(tmpdir(), "margin-cli-shell-git-off-")));
+
+    extraClones.push(plain);
+    writeFileSync(join(plain, "a.txt"), "alpha\n");
+
+    const off = await ask(`git-off-${tag}`, [shell(commands()[0] ?? ""), { text: "done" }], ["--folder", plain]);
+
+    expect(existsSync(join(plain, "sub", ".git"))).toBe(false);
+    expect(toolMessages(chat.chats[1]).at(-1) ?? "").not.toContain("SUB-COMMITTED");
+    expect(off.events[0]?.shell).toMatchObject({ grants: [] });
+
+    // WITH the grant
+    const granted = await startStack({ modelUrl: chat.url, shellGrants: ["git"], summaryUrl: summary.url });
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "margin-cli-shell-git-on-")));
+
+    extraClones.push(dir);
+    writeFileSync(join(dir, "a.txt"), "alpha\n");
+
+    try {
+      expect(await new StoreClient(granted.url).shellMode()).toMatchObject({ grants: ["git"], headless: true });
+      chat.script([...commands().map((c) => shell(c)), { text: "done" }]);
+
+      const ran = await run(["ask", "--tools", "shell", "--folder", dir, "--store", granted.url, "--model", chat.url, "--conv", `git-on-${tag}`, "--question", "go"], { cwd: base, home: fakeHome, liveFolders: [live] });
+      const told = toolMessages(chat.chats[3]);
+
+      expect(ran.code, ran.stderr).toBe(0);
+      expect(told[0]).toContain("SUB-COMMITTED");
+      expect(told[1]).toContain("CLONED");
+      expect(told[1]).toContain("x\n");
+      expect(told[2]).toContain(tag);
+      expect(existsSync(join(dir, "sub", ".git"))).toBe(true);
+      expect(existsSync(join(dir, "sub2", ".git"))).toBe(true);
+      expect(ran.events[0]?.shell).toMatchObject({ grants: ["git"] });
+      expect(ran.stderr).toContain("shell access: git (model-made .git config/hooks can run code when you later use git in this folder: you review the commands)");
+      expect(events(ran, "shell").every((e) => e.refusal === null && e.ran === true)).toBe(true);
     } finally {
       await granted.stop();
     }
