@@ -18,11 +18,13 @@ export function portOf(url: string): number {
 /** The store URL the tests use: `VITE_STORE_URL` (a test's own store on a free port) or the dead port; throws on a live one. */
 export function resolveTestStoreUrl(configured: string | undefined): string {
 	if (!configured) return DEAD_STORE_URL;
+
 	if (LIVE_STORE_PORTS.includes(portOf(configured))) {
 		throw new Error(
 			`VITE_STORE_URL=${configured} is a live store port (${LIVE_STORE_PORTS.join(', ')}): the tests must never reach it. ` +
 				`Unset it (the tests then use ${DEAD_STORE_URL}) or start a throwaway store on a free port.`
 		);
 	}
+
 	return configured;
 }

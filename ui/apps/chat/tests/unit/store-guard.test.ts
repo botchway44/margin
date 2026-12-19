@@ -1,5 +1,10 @@
+import {
+	DEAD_STORE_URL,
+	LIVE_STORE_PORTS,
+	portOf,
+	resolveTestStoreUrl
+} from '../client/helpers/store-guard.ts';
 import { describe, expect, it } from 'vitest';
-import { DEAD_STORE_URL, LIVE_STORE_PORTS, portOf, resolveTestStoreUrl } from '../client/helpers/store-guard.ts';
 
 describe('resolveTestStoreUrl (the unit/client test setup never reaches a live store)', () => {
 	it('points an unset VITE_STORE_URL at the dead port', () => {
@@ -20,7 +25,9 @@ describe('resolveTestStoreUrl (the unit/client test setup never reaches a live s
 	});
 
 	it('the unit setup rejects a request to a live store port before it leaves the process', async () => {
-		await expect(fetch('http://127.0.0.1:8124/api/chatfolder', { method: 'POST' })).rejects.toThrow(/live store port/);
+		await expect(fetch('http://127.0.0.1:8124/api/chatfolder', { method: 'POST' })).rejects.toThrow(
+			/live store port/
+		);
 	});
 
 	it('the unit setup leaves the store URL on a dead or free port', () => {
