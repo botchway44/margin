@@ -8,6 +8,7 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -16,7 +17,14 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from .fence_headless import PROBE_NAME, ULIMIT_LINE, headless_env, sweep
+from .fence_headless import (
+    OK_NAME,
+    PROBE_NAME,
+    ULIMIT_LINE,
+    headless_env,
+    sweep,
+    sweep_available,
+)
 from .fence_profile import ProfileError, profile_for
 from .fence_scope import FenceScope
 from .sandbox import MAX_OUTPUT_CHARS, cut_output
@@ -163,6 +171,9 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
     sandbox_exec = SANDBOX_EXEC if sandbox_exec is None else sandbox_exec  # looked up per call so tests can repoint the constant
     if not os.access(sandbox_exec, os.X_OK):
         return _refusal("the macOS sandbox (sandbox-exec) is not available.", started)
+    if scope.headless is not None and not sweep_available():  # fail closed: without the sweep a command could leave a process behind that nothing can find
+        print("chatstore: headless shell refused: sandbox_check is not available, so a command's leftovers could not be ended", file=sys.stderr)
+        return _refusal("the headless shell cannot end what a command leaves behind on this Mac (the sweep is unavailable), so it is off.", started)
     scratch = Path(tempfile.mkdtemp(prefix="margin-fence-")).resolve()
     marker = uuid.uuid4().hex if scope.headless is not None else ""  # headless: a fresh marker per command, so the sweep can only match what THIS command started
     try:
@@ -174,6 +185,7 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
         if marker:
             (scratch / "home").mkdir()  # HOME of a headless command: empty
             (scratch / PROBE_NAME).touch()  # what the sweep asks each process about (fence_headless.py)
+            (scratch / OK_NAME).touch()
         argv = [sandbox_exec, "-p", profile, "/bin/zsh", "-c", (ULIMIT_LINE if marker else "") + command]
         try:
             proc = subprocess.Popen(

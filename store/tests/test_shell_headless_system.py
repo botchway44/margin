@@ -419,3 +419,36 @@ def test_tsc_runs(rig: Rig) -> None:
 def test_zsh_python_and_the_usual_tools_run(rig: Rig) -> None:
     got = rig.run("python3 -c 'print(1+1)' && ls -la . | wc -l && grep -c fine ok.txt && sed s/f/F/ ok.txt && git --version")
     assert got.exit_code == 0 and "2" in got.output and "Fine" in got.output, got.output
+
+
+def test_the_sweep_spares_another_sandbox_and_another_headless_command(rig: Rig, tmp_path: Path) -> None:
+    """Three neighbours of a command's process, none of which may die: another headless command (its own profile and scratch folder), a process in the app's fence, and a plain process.
+    The sweep only ever sees processes this test started (the conftest guard), so a wrong answer here cannot reach the owner's apps."""
+    from chatstore.fence_headless import OK_NAME, PROBE_NAME, sweep
+    from chatstore.fence_profile import profile_for
+
+    scratches = []
+    for name in ("a", "b"):
+        scratch = (tmp_path / f"scratch-{name}").resolve()
+        scratch.mkdir()
+        (scratch / PROBE_NAME).touch()
+        (scratch / OK_NAME).touch()
+        scratches.append(scratch)
+    cwd = rig.folder
+    mine = subprocess.Popen(["/usr/bin/sandbox-exec", "-p", profile_for(rig.scope(headless=True), scratches[0]), "/bin/sleep", "30"], cwd=cwd)
+    other_headless = subprocess.Popen(["/usr/bin/sandbox-exec", "-p", profile_for(rig.scope(headless=True), scratches[1]), "/bin/sleep", "30"], cwd=cwd)
+    app_mode = subprocess.Popen(["/usr/bin/sandbox-exec", "-p", profile_for(rig.scope(headless=False), scratches[0]), "/bin/sleep", "30"], cwd=cwd)
+    plain = subprocess.Popen(["/bin/sleep", "30"])
+    procs = (mine, other_headless, app_mode, plain)
+    try:
+        time.sleep(1.0)
+        assert sweep("0123456789abcdef", scratches[0] / PROBE_NAME) >= 1
+        mine.wait(timeout=5)
+        assert mine.returncode == -9
+        time.sleep(0.3)
+        assert other_headless.poll() is None and app_mode.poll() is None and plain.poll() is None
+    finally:
+        for proc in procs:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()

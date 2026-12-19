@@ -3,6 +3,7 @@ The real-sandbox cases are in test_shell_headless_system.py."""
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import json
 import os
@@ -364,3 +365,56 @@ def test_prepare_in_app_mode_is_untouched(world: World, monkeypatch: pytest.Monk
 
 def test_network_rules_are_untouched() -> None:
     assert network_rules(OwnMac(), (8124,))[0] == "(deny network-outbound (remote unix-socket))"
+
+
+# ---- the sweep's two probes (a fake sandbox_check: nothing real is asked, nothing is killed) -------------------------------------------------
+
+class FakeWorld:
+    """pid -> (refuses the probe, refuses the ok file). A process under THIS command's profile refuses the probe and allows the ok file."""
+
+    def __init__(self, table: dict[int, tuple[bool, bool]]) -> None:
+        self.table, self.killed = table, []
+
+    def check(self, pid: int, op: bytes, kind: int, path: ctypes.c_char_p) -> int:
+        refuses_probe, refuses_ok = self.table[pid]
+        return int(refuses_probe if path.value is not None and b".fence-run" in path.value else refuses_ok)
+
+    def kill(self, pid: int, sig: int) -> None:
+        self.killed.append(pid)
+
+
+def _swept(table: dict[int, tuple[bool, bool]], tmp_path: Path) -> list[int]:
+    (tmp_path / ".fence-run").touch()
+    (tmp_path / ".fence-ok").touch()
+    world = FakeWorld(table)
+    sweep("0123456789abcdef", tmp_path / ".fence-run", check=world.check, pids=lambda: list(table), kill=world.kill)
+    return sorted(world.killed)
+
+
+def test_sweep_kills_only_a_process_under_this_commands_profile(tmp_path: Path) -> None:
+    table = {
+        1001: (True, False),  # this command's own process: refuses the probe, may read the ok file
+        1002: (True, True),  # another sandbox (an app, another headless command): refuses both
+        1003: (False, False),  # not sandboxed at all
+        1004: (False, True),  # refuses only the ok file: not ours either
+    }
+    assert _swept(table, tmp_path) == [1001]
+
+
+def test_sweep_kills_nothing_when_no_process_matches(tmp_path: Path) -> None:
+    assert _swept({7: (True, True), 8: (False, False)}, tmp_path) == []
+
+
+def test_sweep_needs_the_ok_file_to_exist(tmp_path: Path) -> None:
+    (tmp_path / ".fence-run").touch()  # no .fence-ok: the sweep cannot tell ours from another sandbox, so it kills nothing
+    world = FakeWorld({1: (True, False)})
+    assert sweep("0123456789abcdef", tmp_path / ".fence-run", check=world.check, pids=lambda: [1], kill=world.kill) == 0 and world.killed == []
+
+
+def test_headless_run_is_refused_when_the_sweep_cannot_work(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import chatstore.fence_run as fr
+    from chatstore.fence_run import run_fenced
+
+    monkeypatch.setattr(fr, "sweep_available", lambda: False)
+    got = run_fenced("echo hi", replace(scope(fence()), cwd=tmp_path, writable=(tmp_path,)), timeout=5, env={"PATH": "/usr/bin:/bin"})
+    assert got.exit_code is None and got.fence_refused and "was not run" in got.output and "sweep" in got.output

@@ -37,6 +37,7 @@ SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 MARKER_VAR = "MARGIN_FENCE_RUN"
 ULIMIT_LINE = "ulimit -H -f 4194304\n"  # zsh counts 512-byte blocks: 2 GB per file
 MIN_MARKER = 8
+OK_NAME = ".fence-ok"  # beside the probe, readable by the profile: a process that may read it AND refuses the probe runs under this command's profile
 PROBE_NAME = ".fence-run"  # an empty file in the command's scratch folder: the profile refuses reading it, so `sandbox_check` can tell which processes run under THIS command's profile
 DENIED_SERVICES = ("com.apple.SecurityServer", "com.apple.securityd", "com.apple.secd", "com.apple.pasteboard.1", "com.apple.windowserver.active")
 DENIED_PROGRAMS = ("/usr/bin/sudo", "/usr/bin/su", "/usr/bin/login", "/usr/bin/osascript")  # `osascript -e 1` sends no Apple Event, so only refusing the program stops it
@@ -140,7 +141,7 @@ def headless_env(scratch: Path, base: Mapping[str, str], marker: str) -> dict[st
 
 
 def _sandbox_check() -> Callable[..., int] | None:
-    """libsystem's `sandbox_check(pid, operation, SANDBOX_FILTER_PATH, path)`: 1 when that process's profile refuses the operation. None off macOS."""
+    """libsystem's `sandbox_check(pid, operation, SANDBOX_FILTER_PATH, path)`: 1 when that process's profile refuses the operation. None off macOS or when it cannot be loaded."""
     if sys.platform != "darwin":
         return None
     try:
@@ -152,16 +153,27 @@ def _sandbox_check() -> Callable[..., int] | None:
     return func
 
 
+def sweep_available() -> bool:
+    """Can the sweep tell this command's processes from every other process? A headless command is not run when it cannot (fence_run.py): no silent fallback."""
+    return _sandbox_check() is not None
+
+
 def _pids() -> list[int]:
+    """Every process of THIS user except the store itself and its parent: the sweep never touches another user's processes."""
     try:
-        listing = subprocess.run(["/bin/ps", "-axo", "pid="], capture_output=True, text=True, timeout=10, check=False).stdout
+        listing = subprocess.run(["/bin/ps", "-axo", "pid=,uid="], capture_output=True, text=True, timeout=10, check=False).stdout
     except (OSError, subprocess.SubprocessError):
         return []
-    return [int(word) for word in listing.split() if word.isdigit() and int(word) not in (os.getpid(), os.getppid())]
+    out: list[int] = []
+    for line in listing.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit() and int(parts[1]) == os.getuid() and int(parts[0]) not in (os.getpid(), os.getppid()):
+            out.append(int(parts[0]))
+    return out
 
 
 def _marked_by_env(marker: str) -> list[int]:
-    """Processes whose environment holds our marker. `ps` hides the environment of Apple's own protected programs (sleep, perl), so this is the second net."""
+    """Processes whose environment holds our marker. `ps` hides the environment of Apple's own protected programs (sleep, perl) and of hardened pythons, so this is only a second net."""
     try:
         listing = subprocess.run(["/bin/ps", "-axeww", "-o", "pid=,command="], capture_output=True, text=True, timeout=10, check=False).stdout
     except (OSError, subprocess.SubprocessError):
@@ -175,21 +187,26 @@ def _marked_by_env(marker: str) -> list[int]:
     return out
 
 
-def sweep(marker: str, probe: Path | None = None) -> int:
-    """SIGKILL what one command left behind, whatever process group or session it moved to; the number killed. Two nets, both unique to the command:
-    the processes that run under its sandbox profile (`probe`: the file only that profile refuses, asked of every process with `sandbox_check`), and the processes whose
-    environment holds `MARGIN_FENCE_RUN=<marker>`. The marker is a fresh uuid per command and the probe lies in the command's own scratch folder, so only processes that
-    command started can match. 0 when the marker is too short to be unique."""
+def sweep(marker: str, probe: Path | None = None, *, check: Callable[..., int] | None = None, pids: Callable[[], list[int]] | None = None,
+          kill: Callable[[int, int], None] = os.kill) -> int:
+    """SIGKILL what one command left behind, whatever process group or session it moved to; the number killed.
+    Two nets, both unique to the command. (1) Two files in the command's own scratch folder: `probe` (the profile refuses reading it) and `.fence-ok` (it may read it). A process
+    is killed only when it refuses the probe AND may read the ok file: that is exactly "runs under THIS command's profile". The owner's sandboxed apps and another headless
+    command's processes refuse both (their profiles do not allow this scratch folder), and an unsandboxed process refuses neither, so they all survive; same user only.
+    (2) Processes whose environment holds `MARGIN_FENCE_RUN=<marker>`, a fresh uuid per command. 0 when the marker is too short to be unique.
+    `check`, `pids` and `kill` are replaced by tests."""
     if len(marker) < MIN_MARKER or not re.fullmatch(r"[A-Za-z0-9_-]+", marker):
         return 0
     victims = set(_marked_by_env(marker))
-    check = _sandbox_check()
-    if check is not None and probe is not None and probe.exists():
-        victims.update(pid for pid in _pids() if check(pid, b"file-read-data", 1, ctypes.c_char_p(os.fsencode(probe))) == 1)
+    asker = check if check is not None else _sandbox_check()
+    if asker is not None and probe is not None and probe.exists() and (ok := probe.with_name(OK_NAME)).exists():
+        probe_b, ok_b = ctypes.c_char_p(os.fsencode(probe)), ctypes.c_char_p(os.fsencode(ok))
+        victims.update(pid for pid in (pids or _pids)()
+                       if asker(pid, b"file-read-data", 1, probe_b) == 1 and asker(pid, b"file-read-data", 1, ok_b) == 0)
     killed = 0
     for pid in victims:
         try:
-            os.kill(pid, signal.SIGKILL)
+            kill(pid, signal.SIGKILL)
             killed += 1
         except OSError:
             pass
