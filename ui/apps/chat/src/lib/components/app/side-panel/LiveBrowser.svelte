@@ -16,7 +16,7 @@
 	import { panelBrowser } from '#lib/stores/panel-browser.svelte.ts';
 	import { panelMenu } from '#lib/stores/panel-menu.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
-	import { type CapturedPage,readCapture } from '#lib/utils/annotate/browser-surface.ts';
+	import { type CapturedPage,readCapture } from '#lib/utils/ask/browser-surface.ts';
 	import type { InkTool } from '#lib/utils/ask/ink.svelte.ts';
 	import { AskInk } from '#lib/utils/ask/ink.svelte.ts';
 	import { LiveOverlay } from '#lib/utils/ask/live-overlay.svelte.ts';
@@ -324,8 +324,7 @@
 
 	function watchOverlays(): MutationObserver {
 		const check = () => {
-			// the Mark up layer (still used by pictures and PDFs) is a dialog too, but the page is hidden under it in place (not moved): it must not step aside
-			const open = Boolean(document.querySelector('[role="dialog"]:not([data-testid="markup"]), [role="alertdialog"]'));
+			const open = Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
 
 			if (open === overlayOpen) return;
 

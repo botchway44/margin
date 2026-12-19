@@ -1,5 +1,5 @@
 /**
- * The ONE set of options every place that opens a PDF with pdf.js uses (the side panel viewer, Mark up, a chat attachment's text and page pictures). A PDF is a
+ * The ONE set of options every place that opens a PDF with pdf.js uses (the side panel viewer, a chat attachment's text and page pictures). A PDF is a
  * stranger's file: it is given as bytes (never an address, so nothing is fetched), `eval` is off (pdf.js builds fonts with it by default), XFA forms are off,
  * and one image and one canvas have a size cap. pdf.js runs PDF JavaScript only through a scripting manager, which this app never creates. The copy of the
  * bytes keeps the caller's own buffer intact.

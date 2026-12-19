@@ -1,6 +1,6 @@
 // Floating ask (S9a): where the pill and the comment popover go. Pure placement math.
-import { describe, expect, it } from 'vitest';
 import { place } from '#lib/utils/ask/float-place.ts';
+import { describe, expect, it } from 'vitest';
 
 const frame = { bottom: 800, left: 100, right: 500, top: 0 };
 const size = { h: 40, w: 200 };

@@ -6,7 +6,7 @@
 import { currentAskKey } from '#lib/services/ask.service.ts';
 import { commitPick } from '#lib/services/ask-pick.service.ts';
 import { askStore } from '#lib/stores/ask.svelte.ts';
-import { OLDER_APP_TEXT } from '#lib/utils/annotate/browser-surface.ts';
+import { OLDER_APP_TEXT } from '#lib/utils/ask/browser-surface.ts';
 import { PICK_COVERED_TEXT, PICK_ENDED_TEXT, PICK_PARTIAL_TEXT, PICK_REFUSAL_TEXT, readPickEvent } from '#lib/utils/ask/pick.ts';
 
 export interface LivePickHost {

@@ -5,7 +5,7 @@
  * model (the card waits above the message box). Logs hold the kind only, never a word or an address.
  */
 import { addAskItem } from '#lib/services/ask.service.ts';
-import type { BrowserBridge, BrowserSize } from '#lib/utils/annotate/browser-surface.ts';
+import type { BrowserBridge, BrowserSize } from '#lib/utils/ask/browser-surface.ts';
 import type { AskBox } from '#lib/types/index.ts';
 import type { PictureWords } from '#lib/utils/ask/picture-item.ts';
 import { boxWordsRequest, itemFromWebWords, readBoxWords, readWebWords, WEB_REFUSAL_TEXT, type WebRefusal } from '#lib/utils/ask/web.ts';

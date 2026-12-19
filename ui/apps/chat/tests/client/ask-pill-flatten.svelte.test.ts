@@ -1,7 +1,7 @@
 // The Ask pill's shapes burned into the picture (docs/plans/ask-pill.md): each shape is drawn in its own ink, at the place its fractions say, under the same caps as every cut.
 // A white 800 x 400 picture, so any pixel in the ink's colour is the shape's.
 import { ASK_INK, ASK_PICTURE } from '#lib/constants/ask.constants.ts';
-import type { Mark } from '#lib/utils/annotate/model.ts';
+import type { Mark } from '#lib/utils/ask/marks.ts';
 import { cutPicture } from '#lib/utils/picture/cut.ts';
 import { describe, expect, it } from 'vitest';
 

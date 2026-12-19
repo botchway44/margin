@@ -11,7 +11,7 @@ Buttons, in order: Select element, Area, Pen, Shapes (Line, Arrow, Rectangle, El
 ## How it is built
 
 - `utils/ask/ink.svelte.ts` (`AskInk`): the tool, ink, width, the marks with an undo history, the picked mark. One per surface.
-- `utils/annotate/model.ts`, `hit.ts`, `picture/geometry.ts`, `picture/flatten.ts`: the old Mark up code, extended with Line, Ellipse and Step, an ink and a width on every mark; the burn-in draws each in its ink. Mark up itself is untouched (S7 removes it).
+- `utils/ask/marks.ts` (was `utils/annotate/model.ts`), `picture/geometry.ts`, `picture/flatten.ts`: the marks code, extended with Line, Ellipse and Step, an ink and a width on every mark; the burn-in draws each in its ink. The old Mark up was removed in C-343 S7 (`hit.ts` went with it: nothing hit-tests marks).
 - `AskStage.svelte`: draws and edits the marks (drag a shape, click a Step or Text, pick and move with Select, eight handles to resize).
 - `AskPill.svelte`, `AskPillButton.svelte`: the pill, its three menus and tips.
 - Add to chat: `askAboutMarks` (pictures) and `askAboutPdfMarks` (PDF) make ONE card; the picture is cut with the marks burned in (`cutPicture` `marks`), the card keeps an outline of each mark as strokes (`utils/ask/ink-outline.ts`) so the page can show where it was. Caps, the comment outside the fence and `ask-parts.ts` are unchanged.
@@ -24,4 +24,4 @@ Buttons, in order: Select element, Area, Pen, Shapes (Line, Arrow, Rectangle, El
 ## Not done
 
 - Step 2 and 3 of the owner's order are in the same PR (everything above ships together).
-- Mark up is not removed (S7).
+- (Mark up was removed in C-343 S7.)

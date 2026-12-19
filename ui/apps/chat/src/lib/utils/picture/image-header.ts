@@ -3,8 +3,8 @@
  * (PNG, JPEG, GIF, WebP) so a small file that claims to be tens of thousands of pixels wide (a decompression bomb) is refused without decoding a pixel. Pure:
  * bytes in, a verdict out, so every cap is tested without a page.
  */
-import { readSvg } from '#lib/utils/picture/svg-check.ts';
 import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
+import { readSvg } from '#lib/utils/picture/svg-check.ts';
 
 export type PictureType = 'png' | 'jpeg' | 'gif' | 'webp' | 'svg';
 
@@ -29,8 +29,8 @@ export const PICTURE_REFUSAL_TEXT: Record<PictureRefusal, string> = {
 	'too-big': 'This picture is too big to ask about.',
 	'too-complex': 'This SVG is too complicated to check, so it is not opened.',
 	'too-many-pixels': 'This picture has too many pixels to ask about.',
-	'unsafe-svg': 'This SVG is not plain drawing (it holds pictures, links or scripts, or it is not valid), so it is not opened.',
-	unreadable: 'This is not a picture Margin can read, or its size could not be found.'
+	unreadable: 'This is not a picture Margin can read, or its size could not be found.',
+	'unsafe-svg': 'This SVG is not plain drawing (it holds pictures, links or scripts, or it is not valid), so it is not opened.'
 };
 
 const ascii = (b: Uint8Array, at: number, text: string) => text.length + at <= b.length && [...text].every((c, i) => b[at + i] === c.charCodeAt(0));
@@ -128,6 +128,7 @@ function webp(b: Uint8Array): PictureInfo | null {
 	let width = 0;
 	let height = 0;
 	let found = false;
+
 	const animated = ascii(b, 12, 'VP8X') && b.length > 20 && (b[20] & 2) !== 0;
 
 	for (let at = 12; at + 8 <= b.length; ) {

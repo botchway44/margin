@@ -63,10 +63,8 @@ export function itemFromRange(range: AskRange, id: string): AskItem {
 	const heading = markdown ? nearestHeading(range.text, lines[0]) : undefined;
 	const cut = cpLength(range.quoted) > ASK_LIMITS.MAX_QUOTE;
 	const title = cpSlice(sanitizePinText(range.title, ASK_LIMITS.MAX_TITLE), ASK_LIMITS.MAX_TITLE);
-
 	// a Word file's text is one paragraph to a line: its place is paragraphs (it has no pages we can trust) and the heading above them
 	const docxHead = range.from === 'docx' ? docxHeading(range.headings, lines[0]) : undefined;
-
 	// a PDF page's text layer is a page, not lines: the place is the page and the offsets that put the marker back
 	const at: AskItem['at'] =
 		range.from === 'docx'
@@ -111,7 +109,6 @@ export function itemFromFile(
 		where: file.path
 	};
 	const item = itemFromRange(range, id);
-
 	const count = (from === 'docx' ? file.text.trimEnd() : file.text).split('\n').length;
 
 	return { ...item, at: from === 'docx' ? { paragraphs: [1, count] } : { lines: [1, count] }, kind: 'file' };

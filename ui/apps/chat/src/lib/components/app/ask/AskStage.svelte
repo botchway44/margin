@@ -10,12 +10,12 @@
 	 * Escape cancels. Step and Text: Enter puts it at the cross. Pen: the same cross; Space puts a point of a stroke down, Enter ends the stroke (with none being made, Enter adds the
 	 * marks to the chat), Escape drops the stroke being made and then leaves the tool. Cmd or Ctrl+Z takes back the last mark, Delete takes the picked one away.
 	 */
-	import MarkShape from '#lib/components/app/annotate/MarkShape.svelte';
+	import AskMarkShape from '#lib/components/app/ask/AskMarkShape.svelte';
 	import AskMarks, { type AskMark } from '#lib/components/app/ask/AskMarks.svelte';
 	import { ASK_INK, ASK_PICTURE } from '#lib/constants/ask.constants.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import type { AskBox, AskPoint, AskStroke } from '#lib/types/index.ts';
-	import { type Bounds, type Mark, markBounds, nextStep, resizeMark, shiftMark } from '#lib/utils/annotate/model.ts';
+	import { type Bounds, type Mark, markBounds, nextStep, resizeMark, shiftMark } from '#lib/utils/ask/marks.ts';
 	import { type AskInk, type InkTool, isShapeTool, type ShapeTool } from '#lib/utils/ask/ink.svelte.ts';
 	import { boxFromPoints, boxTooSmall, moveCrosshair } from '#lib/utils/picture/crop.ts';
 	import { textWidth } from '#lib/utils/ask/ink-outline.ts';
@@ -558,11 +558,11 @@
 	{#if width > 0 && height > 0 && (shapes.length > 0 || draft)}
 		<svg aria-hidden="true" class="absolute inset-0 size-full overflow-visible" data-testid="ask-shapes" viewBox="0 0 {width} {height}">
 			{#each shapes as m (m.id)}
-				<MarkShape {height} mark={m} n={m.kind === 'step' ? m.n : null} {width} />
+				<AskMarkShape {height} mark={m} n={m.kind === 'step' ? m.n : null} {width} />
 			{/each}
 
 			{#if draft}
-				<MarkShape {height} mark={draft} n={null} {width} />
+				<AskMarkShape {height} mark={draft} n={null} {width} />
 			{/if}
 		</svg>
 	{/if}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * The small bar above selected words (docs/plans/pins.md section 4, annotate.md 8.1): ONE bar for the whole chat, so every message, tool result and run step
+	 * The small bar above selected words (docs/plans/pins.md section 4): ONE bar for the whole chat, so every message, tool result and run step
 	 * behaves the same. `mode="pin"` (the chat) holds Pin; `mode="ask"` (the side panel: files, logs; select and ask) holds Ask about this. Both read the SAME
 	 * helper (utils/selection/text-range.ts), the same position code and the same 44px bar.
 	 * The bar shows only for a selection inside ONE part (utils/selection/text-range.ts); a selection across two parts shows no bar (the keyboard

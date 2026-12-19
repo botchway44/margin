@@ -1,9 +1,8 @@
-// The shapes of the Ask pill (docs/plans/ask-pill.md): line, arrow, rectangle, ellipse, step and text, as pure marks. Hit-testing, resizing, the number of the next
+// The shapes of the Ask pill (docs/plans/ask-pill.md): line, arrow, rectangle, ellipse, step and text, as pure marks. Resizing, the number of the next
 // step, the outline kept on the card, and what each shape is drawn from (the same description the screen and the burn-in use).
 import { ASK_INK } from '#lib/constants/ask.constants.ts';
-import { distanceTo, markAt } from '#lib/utils/annotate/hit.ts';
-import { commit, type Mark, markBounds, newHistory, nextStep, redo, resizeMark, undo } from '#lib/utils/annotate/model.ts';
 import { outlineStrokes } from '#lib/utils/ask/ink-outline.ts';
+import { commit, type Mark, markBounds, newHistory, nextStep, redo, resizeMark, undo } from '#lib/utils/ask/marks.ts';
 import { primitives } from '#lib/utils/picture/geometry.ts';
 import { describe, expect, it } from 'vitest';
 
@@ -23,32 +22,6 @@ function twoPoints(m: Mark): [{ x: number; y: number }, { x: number; y: number }
 
 	return [m.a, m.b];
 }
-
-describe('hit-testing the new shapes', () => {
-	it('a line is hit along itself and not far from it', () => {
-		expect(distanceTo(line, { x: 0.5, y: 0.5 }, W, H)).toBeCloseTo(0, 5);
-		expect(distanceTo(line, { x: 0.5, y: 0.5 + 10 / H }, W, H)).toBeCloseTo(10, 4);
-		expect(markAt([line], { x: 0.5, y: 0.9 }, W, H, 12)).toBeNull();
-		expect(markAt([line], { x: 0.5, y: 0.5 + 5 / H }, W, H, 12)?.id).toBe('l');
-	});
-
-	it('an arrow is hit along its shaft', () => {
-		expect(markAt([arrow], { x: 0.3, y: 0.2 }, W, H, 8)?.id).toBe('a');
-	});
-
-	it('an ellipse is hit on its outline, not at its centre and not at the corner of its box', () => {
-		// the centre is 0.4, 0.5 (160 x 100 px); the right end of the outline is at x = 0.6
-		expect(distanceTo(ellipse, { x: 0.6, y: 0.5 }, W, H)).toBeCloseTo(0, 3);
-		expect(distanceTo(ellipse, { x: 0.4, y: 0.5 }, W, H)).toBeGreaterThan(50);
-		expect(markAt([ellipse], { x: 0.2, y: 0.2 }, W, H, 8)).toBeNull();
-		expect(markAt([ellipse], { x: 0.6, y: 0.5 }, W, H, 8)?.id).toBe('e');
-	});
-
-	it('a step and a label are hit near their point', () => {
-		expect(markAt([step('s', 1)], { x: 0.5 + 4 / W, y: 0.5 }, W, H, 12)?.id).toBe('s');
-		expect(markAt([label], { x: 0.3, y: 0.3 }, W, H, 12)?.id).toBe('t');
-	});
-});
 
 describe('steps are numbered 1, 2, 3 by what is on the picture', () => {
 	it('the next step is one past the highest, and starts at 1', () => {

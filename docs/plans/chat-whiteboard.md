@@ -27,7 +27,7 @@ The Board tab, `/board` and Option+Cmd+B, Excalidraw 0.18.1 as one lazy chunk (`
 
 | | (a) Excalidraw | (b) extend Margin's ink | (c) Drawesome |
 |---|---|---|---|
-| Shapes, arrows bound to shapes, text in shapes | yes | boxes/arrows exist (`utils/annotate/model.ts:35-63`), no binding, no text in shapes | no: freehand strokes only |
+| Shapes, arrows bound to shapes, text in shapes | yes | boxes/arrows exist (`utils/ask/marks.ts` (was `utils/annotate/model.ts`)), no binding, no text in shapes | no: freehand strokes only |
 | Data the model can read | plain JSON: id, type, x/y/w/h, text, `startBinding`/`endBinding`, `containerId`, `groupIds` | ours, but we must invent binding and labels | point lists: a text model can read nothing useful |
 | Licence | MIT (0.18.1) | ours | not checked; confirm before any use |
 | Cost | mount + strip features | months to reach a usable board | small, but does not solve the problem |

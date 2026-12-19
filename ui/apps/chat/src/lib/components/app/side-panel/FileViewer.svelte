@@ -1,7 +1,6 @@
 <script lang="ts">
 	/** One file the assistant made, shown in full: a picture as itself, text as text (nothing in it can run). */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
-	import MarkUpButton from '#lib/components/app/annotate/MarkUpButton.svelte';
 	import AskDocxViewer from '#lib/components/app/ask/AskDocxViewer.svelte';
 	import AskFileButton from '#lib/components/app/ask/AskFileButton.svelte';
 	import AskPanelPicture from '#lib/components/app/ask/AskPanelPicture.svelte';
@@ -15,7 +14,7 @@
 	import { type ArtifactRow, artifactUrl } from '#lib/services/home.service.ts';
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
-	import { bytesFromUrl, pdfSurface } from '#lib/utils/annotate/pdf-surface.ts';
+	import { bytesFromUrl } from '#lib/utils/ask/pdf-bytes.ts';
 	import { revealLabel } from '#lib/utils/files-path.ts';
 	import { clampPdfDpi } from '#lib/utils/pdf-dpi.ts';
 	import { LOAD_TIMEOUT_MS } from '#lib/utils/store-timeout.ts';
@@ -34,7 +33,7 @@
 	let loading = $state(true);
 	/** the store did not answer (or not in time): an error with Retry, not "too big or not text" */
 	let failed = $state(false);
-	// a PDF is read page by page (PdfViewer); this is the page on screen, so Mark up opens on it
+	// a PDF is read page by page (PdfViewer); this is the page on screen, kept for the chat
 	// (it starts where the chat left it: the panel keeps it per chat)
 	let pdfPage = $state(untrack(() => sidePanel.page ?? 1));
 	let scroller = $state<HTMLDivElement>();
@@ -110,24 +109,6 @@
 			<div class="truncate text-caption text-muted-foreground">{file.rel ?? file.path} · {size(file.size)}</div>
 		</div>
 
-		{#if isPdf}
-			<MarkUpButton
-				surface={() =>
-					pdfSurface({
-						bytes: () => bytesFromUrl(artifactUrl(file.path)),
-						dpi: clampPdfDpi(settingsStore.config.pdfDpi),
-						key: `file:${file.path}`,
-						kindLabel: 'a file in Margin',
-						name: file.name,
-						source: file.path,
-						startPage: pdfPage
-					})}
-				variant="ghost"
-			/>
-		{:else if file.kind === 'image'}
-			<MarkUpButton image={{ kindLabel: 'a file in Margin', name: file.name, source: file.path, url: artifactUrl(file.path) }} variant="ghost" />
-		{/if}
-
 		<RevealButton label={revealLabel(file.name, 'file')} open={file.path} placement="bar" />
 
 		<Button aria-label="Open the file in a new window" onclick={() => window.open(artifactUrl(file.path), '_blank', 'noopener')} size="sm" variant="ghost"><ArrowSquareOutIcon size={16} /></Button>
@@ -149,7 +130,6 @@
 					bind:page={pdfPage}
 					ask={{ dpi: clampPdfDpi(settingsStore.config.pdfDpi), name: file.name, path: file.path, size: file.size, version: `${file.modified}:${file.size}` }}
 					bytes={() => bytesFromUrl(artifactUrl(file.path))}
-					markKey={`pdf:file:${file.path}`}
 				/>
 			{/key}
 		{:else if isDocx}

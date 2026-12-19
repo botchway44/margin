@@ -68,6 +68,7 @@ async function readLimited(response: Response): Promise<Blob | null> {
 
 	const reader = response.body.getReader();
 	const parts: Uint8Array<ArrayBuffer>[] = [];
+
 	let size = 0;
 
 	for (;;) {
