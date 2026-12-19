@@ -79,6 +79,7 @@ import {
 } from '#lib/utils/media-content-parts.ts';
 import type { NotePart } from '#lib/utils/prompt-parts.ts';
 import { scheduleConnectorsText } from '#lib/utils/schedule-tool.ts';
+import { stableTokens } from '#lib/utils/stable-token.ts';
 import { streamIdentity } from '#lib/utils/stream-identity.ts';
 import { createWaitProbe } from '#lib/utils/wait-probe.ts';
 import { wellFormedJson } from '#lib/utils/well-formed-json.ts';
@@ -340,7 +341,7 @@ export class ChatService {
 					name: pdf.name
 				}))
 			],
-			{ budget }
+			{ budget, next: stableTokens(`${message.id}:files`) }
 		);
 
 		if (fileBlock) contentParts.push({ text: fileBlock, type: ContentPartType.TEXT });
@@ -376,13 +377,13 @@ export class ChatService {
 				label: AttachmentLabel.MCP_RESOURCE,
 				name: m.serverName ? `${m.name} (${m.serverName})` : m.name
 			})),
-			{ budget, noun: 'item' }
+			{ budget, next: stableTokens(`${message.id}:items`), noun: 'item' }
 		);
 
 		if (mcpBlock) contentParts.push({ text: mcpBlock, type: ContentPartType.TEXT });
 
 		// the things the person selected in the side panel: ONE fenced block before their own words, then their pictures (services/ask-parts.ts)
-		contentParts.push(...askContentParts(message.extra, options.visionInput));
+		contentParts.push(...askContentParts(message.extra, options.visionInput, stableTokens(`${message.id}:selected`)));
 
 		const imageFiles = message.extra.filter(
 			(extra: DatabaseMessageExtra): extra is DatabaseMessageExtraImageFile =>
