@@ -171,7 +171,7 @@ describe("a link that leads into .git", () => {
 
 class AllowStore extends StoreClient {
   override async folderGuard(_convId: string, _tool: string, _args: JsonObject, folder: string | null, _toolCallId: string): Promise<GuardVerdict | null> {
-    return { verdict: "allow", blocked: [], folder: folder ?? "", reason: "" };
+    return { verdict: "allow", blocked: [], folder: folder ?? "", paths: [], reason: "" };
   }
 }
 
