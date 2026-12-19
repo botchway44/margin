@@ -26,6 +26,8 @@ import { type CompactionRecord, replacedHash } from './midrun-record.js';
 export const MIN_TOKENS_TO_SUMMARIZE = 2000;
 const KEEP_FRACTION = 0.2;
 const KEEP_MAX_TOKENS = 8000;
+/** When the model asks (compact_context): the run is summarized down to this share of the window. */
+const ASKED_FRACTION = 0.35;
 
 export const SUMMARY_NOTE =
 	'[Summary of the earlier part of this task. The context was filling up, so those steps were replaced by this summary in this request. Their exact text is not in this request: trust what it says, and run a tool again if you need a detail it does not give.]';
@@ -140,6 +142,8 @@ export interface MidRunDeps {
 
 export class MidRunCompactor {
 	private states = new Map<string, RunState>();
+	// chats whose model asked for a compaction (compact_context): the next prepare summarizes, whatever the size
+	private requested = new Set<string>();
 
 	constructor(private deps: MidRunDeps) {}
 
@@ -148,9 +152,15 @@ export class MidRunCompactor {
 		return this.states.has(convId);
 	}
 
+	/** The model asked for it (compact_context): the next `prepare` of this chat summarizes the older part of the run, once. */
+	requestCompaction(convId: string): void {
+		this.requested.add(convId);
+	}
+
 	/** A new run starts: forget the last one's summary. */
 	reset(convId: string): void {
 		this.states.delete(convId);
+		this.requested.delete(convId);
 	}
 
 	/**
@@ -180,6 +190,11 @@ export class MidRunCompactor {
 	async prepare(convId: string, messages: ApiChatMessageData[], forceBelowTokens?: number): Promise<ApiChatMessageData[]> {
 		const state = this.states.get(convId);
 		let current = applyState(messages, state);
+		// the model asked for it: summarize down to a third of the window, whatever the automatic point says
+		const asked = this.requested.delete(convId);
+		const windowNow = this.deps.windowTokens();
+
+		if (asked && forceBelowTokens === undefined && windowNow) forceBelowTokens = Math.floor(windowNow * ASKED_FRACTION);
 
 		try {
 			const window = this.deps.windowTokens();

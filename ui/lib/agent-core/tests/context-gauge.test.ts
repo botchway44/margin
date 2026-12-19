@@ -50,6 +50,7 @@ describe("gaugeNote", () => {
     expect(note).toContain("of 10k");
     expect(note).toContain("tool results");
     expect(note).toContain("small part");
+    expect(note).toContain("compact_context");
   });
 
   it("is null when the window is unknown", () => {

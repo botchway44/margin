@@ -73,7 +73,7 @@ export function gaugeNote(
 	return (
 		`[context ${percent}% (${thousands(breakdown.total)} of ${thousands(windowTokens)} tokens): ` +
 		`instructions ${thousands(breakdown.instructions)}, chat ${thousands(breakdown.chat)}, tool results ${thousands(breakdown.toolResults)}. ` +
-		`The window is limited: ask tools for a small part (a line range or a search), not a whole file.]`
+		`The window is limited: ask tools for a small part (a line range or a search), not a whole file; above about 60% call compact_context.]`
 	);
 }
 

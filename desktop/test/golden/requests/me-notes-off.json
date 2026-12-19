@@ -797,6 +797,17 @@
           },
           {
             "function": {
+              "description": "Free space in the context window: summarizes the older part of this run. Use it when the context gauge shows the window is more than about 60% full, or before starting a big read.",
+              "name": "compact_context",
+              "parameters": {
+                "properties": {},
+                "type": "object"
+              }
+            },
+            "type": "function"
+          },
+          {
+            "function": {
               "description": "Returns the current local date and time in ISO 8601 format, with the IANA time zone name",
               "name": "get_datetime",
               "parameters": {

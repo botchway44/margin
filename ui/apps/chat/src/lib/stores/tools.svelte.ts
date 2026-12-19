@@ -54,7 +54,10 @@ import {
 	buildTaskToolDefinitions} from '#lib/utils/index.ts';
 import { normalizeJsonSchema } from '#lib/utils/mcp-schema.ts';
 import { buildNotebookToolDefinitions } from '#lib/utils/notebook-tool.ts';
-import { buildOutputToolDefinitions } from '#lib/utils/output-tool.ts';
+import {
+	buildCompactToolDefinition,
+	buildOutputToolDefinitions
+} from '#lib/utils/output-tool.ts';
 import { buildWebToolDefinitions } from '#lib/utils/web-tool.ts';
 import { browser } from '$app/env';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -148,6 +151,8 @@ class ToolsStore {
 			buildGetDatetimeToolDefinition(),
 			// the rest of any long result (web page, email, file): always on, because a result's pointer is useless without it
 			...buildOutputToolDefinitions(),
+			// the model's own way to free window space when the context gauge shows it filling up (a flag on the run's compactor)
+			buildCompactToolDefinition(),
 			buildSandboxToolDefinition(!!settingsStore.config.symbolicMathEnabled),
 			// disabled by default, see searchChatsDefaultDisabledMigration
 			buildSearchChatsToolDefinition()

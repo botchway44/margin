@@ -5,6 +5,9 @@
  * The definition and the request live in the agent core (margin-cli offers the same tool).
  */
 export {
+	buildCompactToolDefinition,
+	COMPACT_TOOL,
+	compactToolReply,
 	buildOutputToolDefinitions,
 	formatOutputReply,
 	OUTPUT_TOOLS,

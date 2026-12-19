@@ -1,6 +1,6 @@
 // The v1 tool set and the gate every call passes through, in the order of the app's executeTool (stores/agentic/index.svelte.ts):
 // private-path block, loop guard, folder guard, memory budget, then the call itself, then the loop guard and budget are told what came back.
-import { buildGetDatetimeToolDefinition, buildNotebookToolDefinitions, buildOutputToolDefinitions, blockedLivePaths, blockedPrivatePathsResolved, buildSearchChatsToolDefinition, buildShellToolDefinition, BuiltInTool, datetimeToolContent, isInside, listServerTools, LoopGuard, MemoryBudget, NOTEBOOK_TOOLS, REPEAT_BLOCKED_MESSAGE, runOutputRead, runServerTool, type NotebookToolName, type ToolOutput, unansweredReason } from "@margin/agent-core";
+import { buildCompactToolDefinition, COMPACT_TOOL, compactToolReply, buildGetDatetimeToolDefinition, buildNotebookToolDefinitions, buildOutputToolDefinitions, blockedLivePaths, blockedPrivatePathsResolved, buildSearchChatsToolDefinition, buildShellToolDefinition, BuiltInTool, datetimeToolContent, isInside, listServerTools, LoopGuard, MemoryBudget, NOTEBOOK_TOOLS, REPEAT_BLOCKED_MESSAGE, runOutputRead, runServerTool, type NotebookToolName, type ToolOutput, unansweredReason } from "@margin/agent-core";
 import type { Tool, ToolCall, ToolDefinition, ToolResult } from "@ggml-org/llama-harness";
 import { isRecord, tryParseJson, type JsonObject } from "../json.js";
 import type { MemoryNotes, StoreClient } from "../store-client.js";
@@ -25,6 +25,8 @@ export interface ToolEnv {
   clock: () => Date;
   /** the owner's live Margin folders (guard.ts liveFolders): no file tool reaches them */
   live: readonly string[];
+  /** the model asked for its context to be compacted (compact_context): the run's compactor summarizes before the next call */
+  compact?: () => void;
   /** `--tools files-write`: write_file and edit_file run (inside the chat's work folder only) */
   write: boolean;
   /** `--tools shell`: where and how exec_shell_command runs (tools/shell.ts); absent: the tool is not offered */
@@ -63,7 +65,7 @@ export async function v1Definitions(modelUrl: string, options: ToolOptions, fetc
   // the app adds the shell to the server's tools before it sorts them (withFencedShell, then the by-name sort): edit_file, exec_shell_command, file_glob_search
   const serverDefs = options.shell ? [...served, buildShellToolDefinition()] : served;
   // get_datetime (the date: --date, or the clock) is the one piece that stands in for a date line in the prompt: the app has none (the agent-core-cli plan (not in this repo))
-  const own = [...buildNotebookToolDefinitions(), ...buildOutputToolDefinitions(), ...(options.searchChats ? [buildSearchChatsToolDefinition()] : []), buildGetDatetimeToolDefinition()];
+  const own = [...buildNotebookToolDefinitions(), ...buildOutputToolDefinitions(), buildCompactToolDefinition(), ...(options.searchChats ? [buildSearchChatsToolDefinition()] : []), buildGetDatetimeToolDefinition()];
 
   return [...sortedByName(serverDefs), ...sortedByName(own)];
 }
@@ -99,6 +101,12 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
     if (isNotebookTool(name)) return runNotebookTool(env.store, name, args, env.conversationId, signal);
 
     if (name === "output_read") return runOutputRead(storePorts, args, env.conversationId, signal);
+
+    if (name === COMPACT_TOOL) {
+      env.compact?.();
+
+      return { content: compactToolReply(), isError: false };
+    }
 
     if (name === BuiltInTool.BROWSER_SEARCH_CHATS) return runSearchChats(env.store, args, env.conversationId, signal);
 
