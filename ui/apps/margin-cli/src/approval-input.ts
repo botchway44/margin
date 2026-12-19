@@ -9,6 +9,8 @@ export interface LineReader {
   next(timeoutMs: number | null, signal?: AbortSignal): Promise<Line>;
   /** Throws away every line already read and not yet taken; the number thrown away. A late answer to an earlier question must not answer the next one. */
   drain(): number;
+  /** How many whole lines are waiting, not yet taken (the person typed ahead). */
+  buffered(): number;
   close(): void;
 }
 
@@ -37,6 +39,7 @@ export function lineReader(input: NodeJS.ReadableStream): LineReader {
 
   return {
     close: () => rl.close(),
+    buffered: () => queue.length,
     drain: () => queue.splice(0).length,
     next: (timeoutMs, signal) =>
       new Promise<Line>((done) => {

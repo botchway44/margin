@@ -1,4 +1,8 @@
+import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Flags } from "../../src/args.js";
+import { runChat } from "../../src/chat.js";
+import { chatOptions, type CliDeps } from "../../src/cli.js";
 import { builderDouble } from "../helpers/builder-double.js";
 import { run } from "../helpers/run.js";
 
@@ -121,5 +125,48 @@ describe("the command line", () => {
     }
 
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  // `chat` as a whole cannot run here cheaply (it starts a real stack), so this runs the options the chat command builds
+  // (`chatOptions`, where `plain` is read from the environment) through `runChat` itself, with a fake terminal.
+  it("TERM=dumb in the environment reaches the chat: with it the status line never draws or erases, and without it the same setup does", async () => {
+    async function chatOutput(env: Record<string, string | undefined> | undefined): Promise<string> {
+      const stdin = new PassThrough();
+      let written = "";
+      let tick: (() => void) | undefined;
+      const deps: CliDeps = { env, err: (text) => void (written += text), out: () => undefined, stdin, stdinIsTTY: true, stdoutIsTTY: true, untilStopped: async () => undefined };
+      const done = runChat({
+        ...chatOptions(deps, new Flags(new Map()), "http://127.0.0.1:1"),
+        every: (fn) => {
+          tick = fn;
+
+          return () => undefined;
+        },
+        runTurn: async () => {
+          tick?.();
+
+          return 0;
+        },
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      stdin.write("hello\n");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      stdin.write("/quit\n");
+      await done;
+
+      return written;
+    }
+
+    const dumb = await chatOutput({ TERM: "dumb" });
+
+    expect(dumb).not.toContain("\x1b[1A\r\x1b[2K");
+    expect(dumb).not.toContain("\x1b");
+    expect(dumb).not.toContain("thinking");
+
+    const tty = await chatOutput({ TERM: "xterm-256color" });
+
+    expect(tty).toContain("thinking");
+    expect(tty).toContain("\x1b[1A\r\x1b[2K");
   });
 });

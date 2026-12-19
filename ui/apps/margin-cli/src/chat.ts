@@ -4,6 +4,7 @@ import { EXIT } from "./cli.js";
 import type { Flags } from "./args.js";
 import { showCommand } from "./chat-commands.js";
 import { LineReader } from "./line-reader.js";
+import { ERASE_STATUS, StatusLine, drawStatus, redrawStatus } from "./chat-status.js";
 
 const MODEL_DEFAULT = "http://127.0.0.1:8123";
 
@@ -16,9 +17,22 @@ export interface ChatDeps {
   /** the store's url (the stack was started by the caller) */
   storeUrl: string;
   /** runs one `ask` command line and returns its exit code; its JSON lines go to `out` */
-  runTurn(argv: string[], out: (text: string) => void, lineReader: LineReader): Promise<number>;
+  runTurn(argv: string[], out: (text: string) => void, lineReader: LineReader, err: (text: string) => void): Promise<number>;
   write(text: string): void;
+  /** true on a dumb terminal (TERM=dumb): the status line never draws or erases, so no escape codes are written */
+  plain?: boolean;
+  /** the clock of the status line (tests give a fake one) */
+  now?: () => number;
+  /** calls `fn` every `ms` until the returned function is called (default: setInterval) */
+  every?: (fn: () => void, ms: number) => () => void;
 }
+
+const STATUS_MS = 1000;
+const realEvery = (fn: () => void, ms: number): (() => void) => {
+  const timer = setInterval(fn, ms);
+
+  return () => clearInterval(timer);
+};
 
 /** One JSON event line as a short human line, or null when it is not worth showing. */
 export function renderEvent(line: string): string | null {
@@ -118,23 +132,65 @@ export async function runChat(chat: ChatDeps): Promise<number> {
     }
 
     let pending = "";
+    // the live status line: one terminal line, erased before any normal line and when the turn ends
+    const status = new StatusLine(chat.now ?? Date.now);
+    // the status sits on its own line and the cursor on the line below it; once the person has typed a whole line ahead the cursor is further down, so the status is left alone (no redraw, no erase)
+    let drawn = false;
+    let frozen = false;
+    const plain = chat.plain === true;
+    const erase = (): void => {
+      if (reader.buffered() > 0) frozen = true;
+      if (drawn && !frozen && !plain) chat.write(ERASE_STATUS);
+      drawn = false;
+    };
+    const draw = (): void => {
+      if (plain) return;
+      if (reader.buffered() > 0) frozen = true;
+      if (frozen) return;
+
+      const text = status.render();
+
+      if (text === null) return erase();
+      chat.write(drawn ? redrawStatus(text) : drawStatus(text));
+      drawn = true;
+    };
     const emit = (chunk: string): void => {
       pending += chunk;
 
       let at = pending.indexOf("\n");
 
       while (at >= 0) {
-        const shown = renderEvent(pending.slice(0, at));
+        const eventLine = pending.slice(0, at);
+        const shown = renderEvent(eventLine);
 
+        status.onEvent(eventLine);
+        if (status.hidden || shown !== null) erase();
         if (shown !== null) chat.write(`${shown}\n`);
         pending = pending.slice(at + 1);
         at = pending.indexOf("\n");
       }
     };
 
-    turnCount += 1;
+    const say = (text: string): void => {
+      erase();
+      deps.err(text);
+    };
 
-    const code = await chat.runTurn(["ask", ...base, "--conv", conv, "--question", text], emit, reader);
+    turnCount += 1;
+    status.reset();
+    draw();
+
+    const stopTicking = (chat.every ?? realEvery)(draw, STATUS_MS);
+    let code: number;
+
+    try {
+      code = await chat.runTurn(["ask", ...base, "--conv", conv, "--question", text], emit, reader, say);
+    } finally {
+      stopTicking();
+      erase();
+    }
+
+    chat.write(`${status.summary()}\n`);
 
     if (code !== EXIT.ok && code !== EXIT.compactionFailed) chat.write(`  (turn ended with exit ${code})\n`);
     if (deps.signal?.aborted === true) break;
