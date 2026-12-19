@@ -23,7 +23,7 @@
       ]
     },
     {
-      "content": "[This tool result was removed to fit the context window (it had 14035 characters). Call the tool again if you still need it.]",
+      "content": "[This tool result was removed to fit the context window (read_file {\"path\":\"/work/ledger-1.txt\"}, it had 14035 characters). Call the tool again if you still need it.]",
       "role": "tool",
       "tool_call_id": "call_1"
     },
@@ -42,7 +42,7 @@
       ]
     },
     {
-      "content": "[This tool result was removed to fit the context window (it had 14035 characters). Call the tool again if you still need it.]",
+      "content": "[This tool result was removed to fit the context window (read_file {\"path\":\"/work/ledger-2.txt\"}, it had 14035 characters). Call the tool again if you still need it.]",
       "role": "tool",
       "tool_call_id": "call_2"
     },
@@ -115,7 +115,7 @@
         ]
       },
       {
-        "content": "[This tool result was removed to fit the context window (it had 14035 characters). Call the tool again if you still need it.]",
+        "content": "[This tool result was removed to fit the context window (read_file {\"path\":\"/work/ledger-1.txt\"}, it had 14035 characters). Call the tool again if you still need it.]",
         "role": "tool",
         "tool_call_id": "call_1"
       },
@@ -134,7 +134,7 @@
         ]
       },
       {
-        "content": "[This tool result was removed to fit the context window (it had 14035 characters). Call the tool again if you still need it.]",
+        "content": "[This tool result was removed to fit the context window (read_file {\"path\":\"/work/ledger-2.txt\"}, it had 14035 characters). Call the tool again if you still need it.]",
         "role": "tool",
         "tool_call_id": "call_2"
       },
@@ -485,7 +485,7 @@
           ]
         },
         {
-          "content": "[This tool result was removed to fit the context window (it had 14035 characters). Call the tool again if you still need it.]",
+          "content": "[This tool result was removed to fit the context window (read_file {\"path\":\"/work/ledger-1.txt\"}, it had 14035 characters). Call the tool again if you still need it.]",
           "role": "tool",
           "tool_call_id": "call_1"
         },
@@ -504,7 +504,7 @@
           ]
         },
         {
-          "content": "[This tool result was removed to fit the context window (it had 14035 characters). Call the tool again if you still need it.]",
+          "content": "[This tool result was removed to fit the context window (read_file {\"path\":\"/work/ledger-2.txt\"}, it had 14035 characters). Call the tool again if you still need it.]",
           "role": "tool",
           "tool_call_id": "call_2"
         },
