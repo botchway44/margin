@@ -2,7 +2,7 @@
 // shell's folder is closed and its commands stopped) and a promise for the ones that wait (`stack`). Each signal is taken once: a second one falls back to the
 // default, so a stuck cleanup can still be ended by hand.
 export interface SignalSource {
-  once(signal: NodeJS.Signals, handler: () => void): unknown;
+  once(signal: NodeJS.Signals, handler: () => void): void;
 }
 
 export function abortOnSignals(source: SignalSource): { signal: AbortSignal; stopped: Promise<void> } {

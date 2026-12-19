@@ -170,7 +170,7 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
         // 409: the store refuses the folder itself (a process or a nested repository from an earlier command): the run stops, as after a survivor
         const refused = env.store.folderRefusal();
 
-        if (refused !== null) env.shell?.onUnsafe(`the store refuses this folder: ${refused}`);
+        if (refused !== null) env.shell?.onUnsafe(`the store refuses this folder: ${refused}`, true);
 
         return blocked(`${writes ? "Not written" : "Not run"}: ${unansweredReason(name)}`);
       }

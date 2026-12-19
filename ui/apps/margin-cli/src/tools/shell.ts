@@ -29,7 +29,7 @@ export interface ShellEnv {
   /** `--shell-approval ask|all`: the person's decision comes after the gate and before the run. Absent (`auto`): the gate alone decides. */
   approval?: ApprovalGate | null;
   /** The run is stopped as unsafe (a command left a process running, or the store's mode could not be shown): called once with why. File tools are refused from then on. */
-  onUnsafe(reason: string): void;
+  onUnsafe(reason: string, gitDanger?: boolean): void;
   /** why the run was stopped as unsafe, or null */
   unsafe(): string | null;
   /** True while the store still reports its headless mode with survivor reports (asked again after a 403: its token or its mode may have changed) */
@@ -90,7 +90,7 @@ export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: M
       // 409: the store refuses this folder (a process or a nested repository from an earlier command): the run cannot go on
       const refused = env.store.folderRefusal();
 
-      if (refused !== null) env.onUnsafe(`the store refuses this folder: ${refused}`);
+      if (refused !== null) env.onUnsafe(`the store refuses this folder: ${refused}`, true);
 
       return refuse(`Not run: ${unansweredReason(SHELL_TOOL)}`, "guard-unanswered");
     }
@@ -132,11 +132,11 @@ export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: M
     else if (survivors !== undefined && survivors > 0) env.onUnsafe(`${survivors} process(es) still running after the command`);
 
     // a nested repository or a gitlink: code of the model's choosing that a plain `git status` at the top would run outside every fence. Same as a survivor.
-    if (run.answer !== null && run.answer.nested === true) env.onUnsafe("a nested git repository or submodule link appeared during the command (the store refuses the folder from now on)");
+    if (run.answer !== null && run.answer.nested === true) env.onUnsafe("a nested git repository or submodule link appeared during the command (the store refuses the folder from now on)", true);
     else if (run.answer !== null && run.answer.nested === undefined) env.onUnsafe("the store did not say whether the command introduced a nested git repository");
 
     // the store refused the folder itself: a process or a nested repository from an earlier command (409): the run cannot go on
-    if (run.status === 409) env.onUnsafe("the store refuses this folder: a process or a nested repository from an earlier command");
+    if (run.status === 409) env.onUnsafe("the store refuses this folder: a process or a nested repository from an earlier command", true);
 
     if (run.status === 403 && !(await env.recheckMode())) env.onUnsafe("the store no longer reports its headless shell mode");
 

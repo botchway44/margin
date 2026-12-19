@@ -1,6 +1,6 @@
 // runAsk with the shell, against a fake store that behaves like the real one where it matters (the opened folder, the jobs): the checks cannot be skipped by a
 // caller of runAsk, a folder another run opened is left alone, and the cleanup runs on success, on an error, on an abort and on a survivor.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -9,6 +9,8 @@ import { UsageError } from "../../src/args.js";
 import { collector, type CliEvent } from "../../src/events.js";
 import { LiveRefusal } from "../../src/guard.js";
 import { StoreClient } from "../../src/store-client.js";
+import { assertShellReady } from "../../src/shell-run.js";
+import { HARDENED_DIFF, initGitIfMissing, NESTED_WARNING } from "../../src/shell-folder.js";
 import { askStore, type AskStore, DONE_LINE } from "../helpers/ask-store.js";
 import { builderDouble } from "../helpers/builder-double.js";
 import { type Step, startScriptedModel, type ScriptedModel } from "../helpers/scripted-model.js";
@@ -187,5 +189,82 @@ describe("runAsk with the shell: the cleanup", () => {
     expect(model.chats).toHaveLength(1);
     expect(shellEvents(sink)[0]).toMatchObject({ nested: true });
     expect(current?.opened()).toBeNull();
+  });
+});
+
+describe("a folder with no .git gets one from margin-cli before the run", () => {
+  const fresh = (name: string): string => {
+    const dir = join(work, name);
+
+    mkdirSync(dir);
+
+    return dir;
+  };
+
+  it("git init runs on the real folder (no template, none of the owner's config) after the store passed, so the top .git exists before the model's first command", async () => {
+    const dir = fresh("no-git");
+
+    current = await askStore(join(work, "chat"));
+    await assertShellReady(new StoreClient(current.store.url), { flag: dir, noCwd: false }, dir);
+
+    expect(existsSync(join(dir, ".git", "HEAD"))).toBe(true);
+    expect(readFileSync(join(dir, ".git", "config"), "utf8")).not.toMatch(/fsmonitor|pager|external|textconv|filter/);
+    expect(existsSync(join(dir, ".git", "hooks", "pre-commit.sample"))).toBe(false); // no template: no sample hooks copied
+  });
+
+  it("a folder that already has a .git is left exactly as it is", async () => {
+    const dir = fresh("has-git");
+    const calls: string[] = [];
+
+    expect(initGitIfMissing(dir)).toBe(true);
+
+    const config = readFileSync(join(dir, ".git", "config"), "utf8");
+
+    current = await askStore(join(work, "chat"));
+    await assertShellReady(new StoreClient(current.store.url), { flag: dir, noCwd: false }, dir, (folder) => (calls.push(folder), initGitIfMissing(folder)));
+    expect(readFileSync(join(dir, ".git", "config"), "utf8")).toBe(config);
+    expect(initGitIfMissing(dir)).toBe(false);
+  });
+
+  it("nothing is created in a folder when the store fails its checks (no init before the store passed)", async () => {
+    const dir = fresh("not-headless");
+
+    current = await askStore(join(work, "chat"), { "GET /api/shell/mode": { body: { available: true, grants: [], headless: false, survivorReport: false } } });
+    await expect(assertShellReady(new StoreClient(current.store.url), { flag: dir, noCwd: false }, dir)).rejects.toThrow(LiveRefusal);
+    expect(existsSync(join(dir, ".git"))).toBe(false);
+  });
+
+  it("when git cannot init the folder the run is refused (exit 4) with the clone advice, never started on a folder with no .git", async () => {
+    const dir = fresh("no-init");
+
+    current = await askStore(join(work, "chat"));
+    await expect(assertShellReady(new StoreClient(current.store.url), { flag: dir, noCwd: false }, dir, () => {
+      throw new LiveRefusal("--folder x has no .git and margin-cli could not run `git init` in it: make the folder a git clone first");
+    })).rejects.toThrow(/make the folder a git clone first/);
+  });
+
+  it("--no-cwd makes no folder and runs no init", async () => {
+    const calls: string[] = [];
+
+    current = await askStore(join(work, "chat"));
+    await assertShellReady(new StoreClient(current.store.url), { flag: null, noCwd: true }, null, (folder) => (calls.push(folder), false));
+    expect(calls).toEqual([]);
+  });
+
+  it("the stop text for a nested repository says not to run plain git, and names the hardened inspection", async () => {
+    const nested = `${JSON.stringify({ done: { exit_code: 0, nested: true, output: "x", survivors: 0 } })}\n`;
+    const { run } = await ask([shell("git init sub"), { text: "done" }], { "POST /api/shell/stream": { body: null, raw: nested } });
+
+    await expect(run()).rejects.toThrow(NESTED_WARNING);
+    expect(NESTED_WARNING).toContain(HARDENED_DIFF);
+    expect(HARDENED_DIFF).toContain("--no-ext-diff --no-textconv");
+    expect(HARDENED_DIFF).toContain("core.pager=cat");
+  });
+
+  it("a survivor stop does not carry the git warning (it is about a different danger)", async () => {
+    const survivor = `${JSON.stringify({ done: { exit_code: 0, nested: false, output: "x", survivors: 1 } })}\n`;
+    const { run } = await ask([shell("echo ok"), { text: "done" }], { "POST /api/shell/stream": { body: null, raw: survivor } });
+
+    await expect(run()).rejects.not.toThrow(/plain git/);
   });
 });

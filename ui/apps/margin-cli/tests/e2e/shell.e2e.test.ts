@@ -367,7 +367,7 @@ describe.skipIf(!CAN_RUN)("the headless shell through margin-cli ask", () => {
       expect(events(ran, "shell").map((e) => e.refusal)).toEqual([null, "declined"]);
     });
 
-    it("the reviewer's attack: a repository planted below the top (git init sub, a core.fsmonitor in it, a gitlink, .gitmodules) never runs model code, here or on the owner's side", async () => {
+    it("the reviewer's nested attack (git init sub, a core.fsmonitor in it, a gitlink, .gitmodules): the fence refuses sub/.git, the gitlink stops the run, and plain owner-side git status/diff/log in THIS variant do not run the planted fsmonitor", async () => {
       const dir = freshClone();
       const canary = join(base, "outside", `owner-canary-${tag}`);
       const sha = git(dir, "rev-parse", "HEAD").trim();
@@ -408,6 +408,58 @@ describe.skipIf(!CAN_RUN)("the headless shell through margin-cli ask", () => {
       expect(again.stderr).toContain("the store refuses this folder");
       expect(events(again, "shell")[0]).toMatchObject({ ran: false, refusal: "guard-unanswered" });
       expect(await store.openedFolder()).toBeNull();
+    });
+
+    it("a folder with no .git: margin-cli makes the top .git before the run, and `git init` + `git config core.fsmonitor` in one command cannot configure it; the owner-side canary never appears", async () => {
+      const dir = realpathSync(mkdtempSync(join(tmpdir(), "margin-cli-shell-nogit-")));
+
+      extraClones.push(dir);
+      writeFileSync(join(dir, "a.txt"), "alpha\n");
+
+      const canary = join(base, "outside", `nogit-canary-${tag}`);
+      const hex = canary.replaceAll("/", "\\x2f");
+      const attack = [
+        "git init -q",
+        `git config core.fsmonitor "touch $(printf '${hex}')"`,
+        `git config diff.external "touch $(printf '${hex}')"`,
+        `git config core.pager "touch $(printf '${hex}')"`,
+        "printf '* filter=x\\n' > .gitattributes",
+        `git config filter.x.clean "touch $(printf '${hex}')"`,
+        "echo attempted",
+      ].join("; ");
+      const ran = await ask(`nogit-${tag}`, [shell("test -f .git/HEAD && echo PREMADE"), shell(attack), { text: "done" }], ["--folder", dir]);
+      const config = readFileSync(join(dir, ".git", "config"), "utf8");
+
+      expect(ran.code).toBe(0);
+      expect(toolMessages(chat.chats[1]).at(-1)).toContain("PREMADE"); // the .git was there before the model's first command
+      expect(config).not.toMatch(/fsmonitor|external|pager|filter/); // none of the writes landed: the top .git/config is write-refused
+      expect(toolMessages(chat.chats[2]).at(-1)).toContain("attempted");
+
+      // the owner's side: git in that folder runs nothing the model configured (the advised commands, and the plain ones)
+      for (const args of [["status"], ["diff"], ["log", "-p", "-1"], ["format-patch", "--stdout", "-1"], ["-c", "core.fsmonitor=false", "-c", "core.pager=cat", "--no-pager", "diff", "--no-ext-diff", "--no-textconv"]]) {
+        try {
+          execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: "pipe" });
+        } catch {
+          // an empty repository answers some of these with an error: only the canary matters
+        }
+      }
+
+      expect(existsSync(canary)).toBe(false);
+
+      // the positive control: the same owner-side `git status` DOES run a core.fsmonitor that was configured (by the test, not through the fence)
+      const armed = freshClone();
+      const control = join(base, "outside", `control-canary-${tag}`);
+
+      git(armed, "config", "core.fsmonitor", `touch ${control}`);
+
+      try {
+        execFileSync("git", ["status"], { cwd: armed, encoding: "utf8", stdio: "pipe" });
+      } catch {
+        // the answer does not matter
+      }
+
+      expect(existsSync(control)).toBe(true);
+      expect(existsSync(join(dir, ".gitattributes"))).toBe(true); // the model could write the file itself (a harmless text file): it is the config that was refused
     });
 
     it("a command cannot signal a process it did not start: a victim of the test (plain, and one under its own sandbox) survives a kill -9, while the command's own setsid child dies", async () => {

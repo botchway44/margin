@@ -22,6 +22,7 @@ import { createRunTools, type ToolOptions, v1Definitions } from "./tools/index.j
 import { needFor, refusalText, unknownToolName } from "./tools/refusal.js";
 import { SHELL_TOOL } from "./tools/shell.js";
 import { grantWarnings } from "./grants.js";
+import { NESTED_WARNING } from "./shell-folder.js";
 import { assertShellReady, cleanupShell, modeIsSafe, newShellRunState, openShellFolder, type ShellRunState } from "./shell-run.js";
 import type { ApprovalGate, ApprovalSummary, ShellApprovalMode } from "./approval.js";
 import { ensureProject } from "./workspace.js";
@@ -30,8 +31,9 @@ import { ensureProject } from "./workspace.js";
 const SHELL_TOOL_TIMEOUT_MS = 15 * 60_000;
 
 /** Stops the run: the first reason is kept, and the run's signal aborts so the harness ends and the cleanup runs. */
-function unsafe(state: ShellRunState, reason: string): void {
+function unsafe(state: ShellRunState, reason: string, gitDanger: boolean): void {
   state.unsafe ??= reason;
+  state.gitDanger ||= gitDanger;
   state.abort.abort();
 }
 
@@ -116,7 +118,7 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
   await cleanupShell(deps.store, deps.conversationId);
 
   // a command left something running: the run was stopped as soon as it was known, the folder is closed, and this is not a clean run
-  if (state.unsafe !== null) throw new Error(`the run was stopped: ${state.unsafe}`);
+  if (state.unsafe !== null) throw new Error(`the run was stopped: ${state.unsafe}${state.gitDanger ? `. ${NESTED_WARNING}` : ""}`);
 
   return result;
 }
@@ -205,7 +207,7 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
     window: { source: deps.window.source, tokens: window },
   });
 
-  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, extraRoots: current ? [current] : [], home: deps.home, modelUrl: deps.modelUrl, notes, shell: startFolder === null || shellState === null ? null : { approval: deps.shellApproval?.gate ?? null, conversationId: deps.conversationId, emit: (event) => sink.emit(event), home: deps.home, live: deps.live, onUnsafe: (reason) => unsafe(shellState, reason), recheckMode: async () => modeIsSafe(await store.shellMode()), startFolder, store, unsafe: () => shellState.unsafe }, store });
+  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, extraRoots: current ? [current] : [], home: deps.home, modelUrl: deps.modelUrl, notes, shell: startFolder === null || shellState === null ? null : { approval: deps.shellApproval?.gate ?? null, conversationId: deps.conversationId, emit: (event) => sink.emit(event), home: deps.home, live: deps.live, onUnsafe: (reason, gitDanger) => unsafe(shellState, reason, gitDanger === true), recheckMode: async () => modeIsSafe(await store.shellMode()), startFolder, store, unsafe: () => shellState.unsafe }, store });
   const recorder = createRecorder(sink, deps.dumpDir);
   const midRun = createMidRun({ failures, notes: () => notes, signal, sink, settings: deps.settings, store, threshold: deps.compaction?.threshold ?? null, windowTokens: window });
   const inference = createCliInference({ builder: deps.builder, context, fetchImpl: deps.fetchImpl, midRun, modelUrl: deps.modelUrl, model: deps.modelName, recorder });
