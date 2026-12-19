@@ -1,7 +1,7 @@
 // The command line: parses the arguments, runs the command, prints JSON lines. Everything the commands need from outside (output, the request
 // builder, the way to wait for a stop signal) comes in through `CliDeps`, so a test runs the same code without a terminal.
 import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { Flags, parseArgs, UsageError, type FlagSpec } from "./args.js";
 import { runAsk } from "./ask.js";
 import { type CompactionFlags, compactionFor } from "./compaction.js";
@@ -29,7 +29,7 @@ export const EXIT: Record<"ok" | "failed" | "usage" | "refused" | "compactionFai
 
 const SPECS: Record<string, FlagSpec> = {
   chat: { "conv": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "settings": "string", "shell-approval": "string", "shell-grant": "list", "threshold": "number", "tools": "string", "window": "number" },
-  ask: { "conv": "string", "date": "string", "dump-requests": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "approval-channel": "string", "approval-timeout": "number", "question": "string", "settings": "string", "shell-approval": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
+  ask: { "conv": "string", "date": "string", "dump-requests": "string", "trace": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "approval-channel": "string", "approval-timeout": "number", "question": "string", "settings": "string", "shell-approval": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
   consolidate: { approved: "boolean", store: "string", "wait-seconds": "number" },
   ingest: { conv: "string", file: "string", name: "string", "preserve-steps": "number", "preserve-tokens": "number", settings: "string", start: "number", store: "string", threshold: "number", window: "number", workspace: "string" },
   seed: { file: "string", store: "string" },
@@ -115,6 +115,10 @@ async function askWith(flags: Flags, deps: CliDeps, sink: EventSink, groups: { w
 
   if (dump) refuseInside(dump, "--dump-requests", live);
 
+  const tracePath = flags.string("trace");
+
+  if (tracePath) refuseInside(dirname(tracePath), "--trace", live);
+
   const folderFlag = flags.string("folder");
 
   // once, and before anything is sent: the folder named with --folder (the default current folder is judged in ask.ts, where it is known)
@@ -140,6 +144,7 @@ async function askWith(flags: Flags, deps: CliDeps, sink: EventSink, groups: { w
     compaction: compactionFor(settings, window.tokens, asked),
     conversationId: flags.require("conv"),
     dumpDir: dump,
+    tracePath,
     fetchImpl: deps.fetchImpl,
     folder: { noCwd: flags.boolean("no-cwd"), cwd: deps.cwd ?? process.cwd(), flag: flags.string("folder") ?? null },
     home: deps.home ?? homedir(),
