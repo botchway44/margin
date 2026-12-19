@@ -34,6 +34,8 @@ export interface FinalizeInput extends ChatContext {
   messages: Message[];
   tools: ToolDefinition[];
   model?: string;
+  /** where the run compacts by itself (null: Off), when it is not what the saved settings say (--threshold) */
+  autoFraction?: number | null;
 }
 
 /** The body of `POST /v1/chat/completions`. */

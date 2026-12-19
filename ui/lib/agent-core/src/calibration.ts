@@ -25,7 +25,7 @@ export function calibrateFromReply(timings: CoreTimings | undefined, sent: ApiCh
 
 	observeRealTokens(real, estimated);
 	// the estimate again, with the scale this reply just taught: later sizes are measured against it
-	recordServerSize(real, estimateRequestTokens(sent) + extraTokens);
+	recordServerSize(real, estimateRequestTokens(sent) + extraTokens, estimated);
 
 	return tokenScale() > before;
 }

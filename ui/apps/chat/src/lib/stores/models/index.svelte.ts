@@ -14,6 +14,7 @@ import {
 	RECENT_MODEL_LIMIT,
 	RECENT_MODELS_LOCALSTORAGE_KEY
 } from '#lib/constants/index.ts';
+import { resetServerSize } from '@margin/agent-core';
 import { ReasoningEffort, ServerModelSource, ServerModelStatus } from '#lib/enums/index.ts';
 import { appStorage } from '#lib/services/app-storage.ts';
 import { HuggingFaceService } from '#lib/services/huggingface.service.ts';
@@ -437,6 +438,9 @@ class ModelsStore implements ModelPropsHost, ModelStatusHost {
 
 			return;
 		}
+
+		// the server's last count was for the other model
+		resetServerSize();
 
 		const option = this.models.find((model) => model.id === modelId);
 

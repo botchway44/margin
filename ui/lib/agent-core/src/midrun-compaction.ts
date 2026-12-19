@@ -19,8 +19,8 @@
 import { COMPACTION } from './constants/compaction.js';
 import { MessageRole } from './enums.js';
 import type { ApiChatMessageData } from './types.js';
-import { type CompactAnswer, compactAnswer } from './compact-tool.js';
-import { type SizeNow, sizeNow } from './server-size.js';
+import { type CompactAnswer, COMPACT_TARGET, compactAnswer } from './compact-tool.js';
+import { recordSummaryMs, resetServerSize, type SizeNow, sizeNow } from './server-size.js';
 import { estimateApiMessageTokens, estimateRequestTokens } from './context-fit.js';
 import { type CompactionRecord, replacedHash } from './midrun-record.js';
 
@@ -28,8 +28,8 @@ import { type CompactionRecord, replacedHash } from './midrun-record.js';
 export const MIN_TOKENS_TO_SUMMARIZE = 2000;
 const KEEP_FRACTION = 0.2;
 const KEEP_MAX_TOKENS = 8000;
-/** When the model asks (compact_context): the run is summarized down to this share of the window. */
-const ASKED_FRACTION = 0.35;
+/** What a tool loop adds to a request beside its messages when the caller did not measure the tool definitions. */
+const FALLBACK_TOOL_TOKENS = 1500;
 
 export const SUMMARY_NOTE =
 	'[Summary of the earlier part of this task. The context was filling up, so those steps were replaced by this summary in this request. Their exact text is not in this request: trust what it says, and run a tool again if you need a detail it does not give.]';
@@ -133,8 +133,10 @@ export interface MidRunDeps {
 	threshold?: () => number;
 	/** The model's window in tokens (null: unknown, so nothing is done). */
 	windowTokens: () => number | null;
-	/** What a request adds to the messages: the notes, the tool definitions. */
+	/** What a request adds to the messages besides the tool definitions (which `prepare` is told): the notes when they are not in the messages. */
 	extraTokens: (convId: string) => number;
+	/** What the server keeps for the model's reply (max_tokens), so the room left does not count it. 0 or not given: not known. */
+	replyTokens?: () => number;
 	/** Writes the summary of these messages (throws when it cannot). */
 	summarize: (messages: ApiChatMessageData[]) => Promise<string>;
 	onEvent?: (kind: string, data: object, convId: string) => void;
@@ -156,13 +158,21 @@ export class MidRunCompactor {
 		return this.states.has(convId);
 	}
 
+	/** The share of the window where this run compacts by itself, or null when that is Off: the one value the gauge, the tool and the trigger all use. */
+	autoFraction(): number | null {
+		return this.deps.enabled() ? (this.deps.threshold?.() ?? COMPACTION.AUTO_THRESHOLD) : null;
+	}
+
 	/**
 	 * The model asked for it (compact_context). Far from full it is told so, with the numbers, and nothing is summarized (C-480, rule in
 	 * compact-tool.ts); otherwise the next `prepare` of this chat summarizes the older part of the run, once. Returns what the tool answers.
 	 */
-	requestCompaction(convId: string): CompactAnswer {
+	requestCompaction(convId: string, plannedTokens: number = 0): CompactAnswer {
 		const size = this.sizes.get(convId) ?? null;
-		const answer = compactAnswer(size, this.deps.windowTokens(), this.deps.enabled() ? (this.deps.threshold?.() ?? COMPACTION.AUTO_THRESHOLD) : null);
+		const answer = compactAnswer(size, this.deps.windowTokens(), this.autoFraction(), {
+			planned: plannedTokens,
+			reserve: this.deps.replyTokens?.() ?? 0
+		});
 
 		if (answer.compact) this.requested.add(convId);
 
@@ -174,6 +184,8 @@ export class MidRunCompactor {
 		this.states.delete(convId);
 		this.requested.delete(convId);
 		this.sizes.delete(convId);
+		// the server's last count belongs to the run before: a new run (or chat, or model) does not borrow it
+		resetServerSize();
 	}
 
 	/**
@@ -200,18 +212,28 @@ export class MidRunCompactor {
 	}
 
 	/** The messages to send for this model call. Never throws: a failure sends the messages as they were. */
-	async prepare(convId: string, messages: ApiChatMessageData[], forceBelowTokens?: number): Promise<ApiChatMessageData[]> {
+	async prepare(
+		convId: string,
+		messages: ApiChatMessageData[],
+		forceBelowTokens?: number,
+		toolTokens: number = FALLBACK_TOOL_TOKENS
+	): Promise<ApiChatMessageData[]> {
 		const state = this.states.get(convId);
 		let current = applyState(messages, state);
-		// the model asked for it: summarize down to a third of the window, whatever the automatic point says
+		// why this call may summarize: the caller forces it (the server refused: 'overflow'), the model asked ('asked'), or the size passed the point ('auto')
+		let reason: 'asked' | 'auto' | 'overflow' = forceBelowTokens === undefined ? 'auto' : 'overflow';
+		// the model asked for it: summarize down to COMPACT_TARGET of the window, whatever the automatic point says
 		const asked = this.requested.delete(convId);
 		const windowNow = this.deps.windowTokens();
 
-		if (asked && forceBelowTokens === undefined && windowNow) forceBelowTokens = Math.floor(windowNow * ASKED_FRACTION);
+		if (asked && forceBelowTokens === undefined && windowNow) {
+			forceBelowTokens = Math.floor(windowNow * COMPACT_TARGET);
+			reason = 'asked';
+		}
 
 		try {
 			const window = this.deps.windowTokens();
-			const size = () => estimateRequestTokens(current) + this.deps.extraTokens(convId);
+			const size = () => estimateRequestTokens(current) + this.deps.extraTokens(convId) + toolTokens;
 
 			// remembered whatever the setting: compact_context judges by it (also when automatic compaction is Off)
 			if (window) this.sizes.set(convId, sizeNow(size()));
@@ -220,6 +242,7 @@ export class MidRunCompactor {
 			if ((forceBelowTokens === undefined && !this.deps.enabled()) || !window) return current;
 
 			const limit = forceBelowTokens ?? Math.floor(window * (this.deps.threshold?.() ?? COMPACTION.AUTO_THRESHOLD));
+
 			if (size() <= limit) return current;
 
 			const systemEnd = leadingSystemCount(current);
@@ -240,7 +263,8 @@ export class MidRunCompactor {
 					forced: forceBelowTokens !== undefined,
 					limit,
 					messagesSummarized: toSummarize.length,
-					thresholdPct: this.deps.enabled() ? Math.round((this.deps.threshold?.() ?? COMPACTION.AUTO_THRESHOLD) * 100) : null,
+					reason,
+					thresholdPct: this.autoFraction() === null ? null : Math.round((this.autoFraction() ?? 0) * 100),
 					window
 				},
 				convId
@@ -255,6 +279,9 @@ export class MidRunCompactor {
 			this.states.set(convId, next);
 			current = applyState(messages, next);
 			await this.save(convId, messages, next);
+			// the size is the new, smaller one (the server's count was for the long request): compact_context judges by it from now on
+			this.sizes.set(convId, { fromServer: false, tokens: size() });
+			recordSummaryMs(Date.now() - started);
 			this.deps.onEvent?.(
 				'compaction.midrun_ok',
 				{ after: size(), ms: Date.now() - started, summaryChars: summary.length },

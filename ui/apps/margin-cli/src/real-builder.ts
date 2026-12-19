@@ -45,7 +45,7 @@ export function createRealBuilder(options: RealBuilderOptions): RequestBuilder {
         ...apiOptionsFromSettings(input.settings, { effort: options.effort ?? ReasoningEffort.DEFAULT, templateLevels: options.templateLevels ?? [] }),
       };
 
-      return finalizeRequest({ messages: toApiMessages(input.messages), options: body, settings: input.settings, tools: input.tools, windowTokens: input.windowTokens });
+      return finalizeRequest({ autoFraction: input.autoFraction, messages: toApiMessages(input.messages), options: body, settings: input.settings, tools: input.tools, windowTokens: input.windowTokens });
     },
     normalize(input: NormalizeInput) {
       const builtAt = input.pinsBuiltAt;

@@ -792,7 +792,12 @@
               "description": "Last resort to free space in the context window: summarizes the older part of this run, which costs about a minute. Use it rarely, only when the next step is clearly too big for the room left; prefer small tool requests. It does nothing while there is plenty of room.",
               "name": "compact_context",
               "parameters": {
-                "properties": {},
+                "properties": {
+                  "planned_tokens": {
+                    "description": "Optional: about how many tokens your next step will add (for example a file you are about to read).",
+                    "type": "number"
+                  }
+                },
                 "type": "object"
               }
             },
@@ -2182,7 +2187,12 @@
               "description": "Last resort to free space in the context window: summarizes the older part of this run, which costs about a minute. Use it rarely, only when the next step is clearly too big for the room left; prefer small tool requests. It does nothing while there is plenty of room.",
               "name": "compact_context",
               "parameters": {
-                "properties": {},
+                "properties": {
+                  "planned_tokens": {
+                    "description": "Optional: about how many tokens your next step will add (for example a file you are about to read).",
+                    "type": "number"
+                  }
+                },
                 "type": "object"
               }
             },

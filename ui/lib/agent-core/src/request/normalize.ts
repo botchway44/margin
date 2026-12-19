@@ -99,6 +99,8 @@ export interface FinalizeRequestInput extends WindowLimit {
 	messages: ApiChatMessageData[];
 	options: ChatBodyOptions;
 	tools?: readonly ChatBodyTool[];
+	/** The share of the window where the run compacts by itself (null: Off), when the caller knows better than the saved settings (the CLI's --threshold). */
+	autoFraction?: number | null;
 	/** False when the model has no vision: the pictures of the history stay out (`onSkippedImage` is told for each). Default true. */
 	visionInput?: boolean;
 	onSkippedImage?: () => void;
@@ -106,7 +108,7 @@ export interface FinalizeRequestInput extends WindowLimit {
 }
 
 /** What the tool definitions add to a request, in tokens. */
-function toolDefinitionTokens(tools: readonly ChatBodyTool[] | undefined): number {
+export function toolDefinitionTokens(tools: readonly ChatBodyTool[] | undefined): number {
 	return tools?.length ? Math.ceil(JSON.stringify(tools).length / COMPACTION.CHARS_PER_TOKEN) : 0;
 }
 
@@ -119,7 +121,9 @@ export function finalizeRequest(input: FinalizeRequestInput): ChatCompletionBody
 		seen,
 		input.windowTokens,
 		toolDefinitionTokens(input.tools),
-		autoCompactFraction({ compactionAuto: input.settings.compactionAuto, compactionAutoAt: input.settings.compactionAutoAt })
+		input.autoFraction !== undefined
+			? input.autoFraction
+			: autoCompactFraction({ compactionAuto: input.settings.compactionAuto, compactionAutoAt: input.settings.compactionAutoAt })
 	);
 
 	return buildChatBody({

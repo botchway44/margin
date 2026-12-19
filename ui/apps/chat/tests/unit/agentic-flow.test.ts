@@ -296,7 +296,7 @@ describe('agentic flow', () => {
 		);
 
 		expect(await runFlow(recorder().callbacks)).toEqual({ handled: true });
-		expect(asked).toHaveBeenCalledWith(CONV_ID);
+		expect(asked).toHaveBeenCalledWith(CONV_ID, 0);
 		expect(requests).toHaveLength(2);
 		expect(JSON.stringify(requests[1])).toContain('No need yet: about');
 	});
@@ -318,7 +318,7 @@ describe('agentic flow', () => {
 		);
 
 		expect(await runFlow(recorder().callbacks)).toEqual({ handled: true });
-		expect(asked).toHaveBeenCalledWith(CONV_ID);
+		expect(asked).toHaveBeenCalledWith(CONV_ID, 0);
 		expect(requests).toHaveLength(2);
 		expect(JSON.stringify(requests[1])).toContain('the size of the context window is not known');
 	});

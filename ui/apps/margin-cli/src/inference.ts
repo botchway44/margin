@@ -2,6 +2,7 @@
 // RequestBuilder makes, so the body is the app's and not the harness's default.
 import {
   calibrateFromReply,
+  toolDefinitionTokens,
   MAX_OVERFLOW_RETRIES,
   MessageRole,
   readOverflow,
@@ -20,7 +21,7 @@ import type { ChatContext, ChatRequestBody, RequestBuilder } from "./request-bui
 const MALFORMED_CALL = /Failed to parse tool call arguments/;
 const MALFORMED_NOTE = "Your last tool call was malformed (its arguments were not valid JSON), so it did not run. Write it again as a shorter call: for a long file, use several small commands instead of one long one.";
 
-/** What a request carries besides its messages: the tool definitions (the same constant the page uses). */
+/** What the overflow retry assumes a request carries besides its messages (the retry path is separate from the gauge's measure, C-480). */
 const TOOL_DEFINITION_TOKENS = 1500;
 
 export interface RequestRecorder {
@@ -45,7 +46,9 @@ export function createCliInference(options: CliInferenceOptions): InferenceClien
   return {
     async *stream(request: InferenceRequest): AsyncGenerator<InferenceEvent> {
       const history = rewriteUnknownToolResults(request.messages);
-      const first: ApiChatMessageData[] = options.midRun ? await options.midRun.prepare(options.context.conversationId, toApiMessages(history)) : toApiMessages(history);
+      // what the tool definitions really weigh: the gauge, the tool's answer and the trigger all use this one number
+      const toolTokens = toolDefinitionTokens(request.tools ?? []);
+      const first: ApiChatMessageData[] = options.midRun ? await options.midRun.prepare(options.context.conversationId, toApiMessages(history), undefined, toolTokens) : toApiMessages(history);
       let sentApi = first;
 
       for (let attempt = 0; ; attempt += 1) {
@@ -55,6 +58,7 @@ export function createCliInference(options: CliInferenceOptions): InferenceClien
           messages,
           model: options.model,
           tools: request.tools ?? [],
+          ...(options.midRun ? { autoFraction: options.midRun.autoFraction() } : {}),
         });
 
         options.recorder.record(body);
@@ -76,7 +80,7 @@ export function createCliInference(options: CliInferenceOptions): InferenceClien
             started = true;
 
             // every reply teaches the token scale what the server really counted (C-468), so the next check of this run is not blind
-            if ("timings" in event && event.timings) calibrateFromReply(event.timings, sentApi, TOOL_DEFINITION_TOKENS);
+            if ("timings" in event && event.timings) calibrateFromReply(event.timings, sentApi, toolTokens);
 
             yield event;
           }

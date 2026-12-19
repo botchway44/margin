@@ -12,19 +12,21 @@ import type { OpenAIToolDefinition } from './types.js';
 export const COMPACT_TOOL = 'compact_context';
 
 /**
- * The tool respects the room left (C-480). The floor is half of the automatic point (at 70%: 35% of the window), never below the 35% the
- * compaction itself shrinks to (else it would be asked for and then find nothing to do). With automatic compaction Off the model's request is the
- * only compaction, so it is allowed from half the window. Under the floor the tool answers with the numbers and costs no summary.
+ * The tool respects the room left (C-480). The floor is half of the automatic point (at 70%: 35% of the window), never below `COMPACT_TARGET`, the
+ * share of the window a requested compaction shrinks the run to (else it would be asked for and then find nothing to do). With automatic compaction
+ * Off the model's request is the only compaction, so it is allowed from half the window. Under the floor the tool answers with the numbers and costs
+ * no summary. The model may say how big its next step is (`planned_tokens`, its own computation): the floor then judges size plus that.
  */
+export const COMPACT_TARGET = 0.35;
 export const COMPACT_FLOOR_OF_AUTO = 0.5;
 export const COMPACT_FLOOR_OFF = 0.5;
-export const COMPACT_FLOOR_MIN = 0.35;
+export const PLANNED_TOKENS = 'planned_tokens';
 
 /** Where the tool starts to compact, in tokens. */
 export function compactFloor(windowTokens: number, autoFraction: number | null): number {
 	if (autoFraction === null) return Math.floor(windowTokens * COMPACT_FLOOR_OFF);
 
-	return Math.floor(windowTokens * Math.max(COMPACT_FLOOR_MIN, autoFraction * COMPACT_FLOOR_OF_AUTO));
+	return Math.floor(windowTokens * Math.max(COMPACT_TARGET, autoFraction * COMPACT_FLOOR_OF_AUTO));
 }
 
 export interface CompactAnswer {
@@ -33,22 +35,48 @@ export interface CompactAnswer {
 	reply: string;
 }
 
+export interface CompactNumbers {
+	/** What the model says its next step adds (planned_tokens), 0 when it did not say. */
+	planned?: number;
+	/** What the server keeps for the reply (max_tokens), so "left" does not count it. */
+	reserve?: number;
+}
+
+/** What the saved settings keep for the model's reply (`max_tokens`), 0 when it has no limit or is not set. */
+export function replyReserve(settings: { max_tokens?: unknown }): number {
+	const value = Number(settings.max_tokens);
+
+	return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+/** The `planned_tokens` of a call's arguments: a positive whole number, else 0. */
+export function plannedTokensOf(args: object): number {
+	const value = Object.entries(args).find(([key]) => key === PLANNED_TOKENS)?.[1];
+
+	return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
 /** The answer for a request now `size` big, in a window of `windowTokens` (null: unknown), with automatic compaction at `autoFraction` (null: Off). `size` null: not measured yet. */
-export function compactAnswer(size: SizeNow | null, windowTokens: number | null, autoFraction: number | null): CompactAnswer {
+export function compactAnswer(
+	size: SizeNow | null,
+	windowTokens: number | null,
+	autoFraction: number | null,
+	numbers: CompactNumbers = {}
+): CompactAnswer {
 	if (!windowTokens)
 		return {
 			compact: false,
 			reply:
-				'Nothing was compacted: the size of the context window is not known, so I cannot tell how much room is left. Carry on, and ask tools for a small part (a line range or a search).'
+				'Nothing was compacted: the size of the context window is not known, so I cannot tell how much room is left. Carry on, and read big things in parts (a line range or a search).'
 		};
 
 	if (!size) return { compact: true, reply: compactToolReply() };
 
-	const floor = compactFloor(windowTokens, autoFraction);
+	const planned = numbers.planned ?? 0;
 
-	if (size.tokens >= floor) return { compact: true, reply: compactToolReply() };
+	if (size.tokens + planned >= compactFloor(windowTokens, autoFraction)) return { compact: true, reply: compactToolReply() };
 
-	const left = Math.max(0, windowTokens - size.tokens);
+	const left = Math.max(0, windowTokens - size.tokens - (numbers.reserve ?? 0));
 	const auto =
 		autoFraction === null
 			? 'automatic compaction is off'
@@ -56,7 +84,7 @@ export function compactAnswer(size: SizeNow | null, windowTokens: number | null,
 
 	return {
 		compact: false,
-		reply: `No need yet: about ${thousands(size.tokens)} tokens used of ${thousands(windowTokens)} (${sizeSource(size)}), ${auto}, about ${thousands(left)} left. Carry on; call this only when the next step is clearly too big for the room left.`
+		reply: `No need yet: about ${thousands(size.tokens)} tokens used of ${thousands(windowTokens)} (${sizeSource(size)}), ${auto}, about ${thousands(left)} left${numbers.reserve ? ' after the room kept for your reply' : ''}. Carry on. Read big things in parts (a line range or a search). If one step really needs more room than that, call this again with ${PLANNED_TOKENS} set to its size in tokens.`
 	};
 }
 
@@ -70,7 +98,15 @@ export function buildCompactToolDefinition(): OpenAIToolDefinition {
 			description:
 				'Last resort to free space in the context window: summarizes the older part of this run, which costs about a minute. Use it rarely, only when the next step is clearly too big for the room left; prefer small tool requests. It does nothing while there is plenty of room.',
 			name: COMPACT_TOOL,
-			parameters: { properties: {}, type: JsonSchemaType.OBJECT }
+			parameters: {
+				properties: {
+					[PLANNED_TOKENS]: {
+						description: 'Optional: about how many tokens your next step will add (for example a file you are about to read).',
+						type: JsonSchemaType.NUMBER
+					}
+				},
+				type: JsonSchemaType.OBJECT
+			}
 		},
 		type: ToolCallType.FUNCTION
 	};

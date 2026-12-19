@@ -1,6 +1,6 @@
 // The v1 tool set and the gate every call passes through, in the order of the app's executeTool (stores/agentic/index.svelte.ts):
 // private-path block, loop guard, folder guard, memory budget, then the call itself, then the loop guard and budget are told what came back.
-import { buildCompactToolDefinition, COMPACT_TOOL, compactToolReply, buildGetDatetimeToolDefinition, buildNotebookToolDefinitions, buildOutputToolDefinitions, blockedLivePaths, blockedPrivatePathsResolved, buildSearchChatsToolDefinition, buildShellToolDefinition, BuiltInTool, datetimeToolContent, isInside, listServerTools, LoopGuard, MemoryBudget, NOTEBOOK_TOOLS, REPEAT_BLOCKED_MESSAGE, runOutputRead, runServerTool, type NotebookToolName, type ToolOutput, unansweredReason } from "@margin/agent-core";
+import { buildCompactToolDefinition, COMPACT_TOOL, compactToolReply, plannedTokensOf, buildGetDatetimeToolDefinition, buildNotebookToolDefinitions, buildOutputToolDefinitions, blockedLivePaths, blockedPrivatePathsResolved, buildSearchChatsToolDefinition, buildShellToolDefinition, BuiltInTool, datetimeToolContent, isInside, listServerTools, LoopGuard, MemoryBudget, NOTEBOOK_TOOLS, REPEAT_BLOCKED_MESSAGE, runOutputRead, runServerTool, type NotebookToolName, type ToolOutput, unansweredReason } from "@margin/agent-core";
 import type { Tool, ToolCall, ToolDefinition, ToolResult } from "@ggml-org/llama-harness";
 import { isRecord, tryParseJson, type JsonObject } from "../json.js";
 import type { MemoryNotes, StoreClient } from "../store-client.js";
@@ -27,7 +27,7 @@ export interface ToolEnv {
   /** the owner's live Margin folders (guard.ts liveFolders): no file tool reaches them */
   live: readonly string[];
   /** the model asked for its context to be compacted (compact_context): the run's compactor answers, and summarizes before the next call only when there is little room left */
-  compact?: () => { reply: string };
+  compact?: (plannedTokens: number) => { reply: string };
   /** `--tools files-write`: write_file and edit_file run (inside the chat's work folder only) */
   write: boolean;
   /** `--tools shell`: where and how exec_shell_command runs (tools/shell.ts); absent: the tool is not offered */
@@ -129,7 +129,7 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
     if (name === "output_read") return runOutputRead(storePorts, args, env.conversationId, signal);
 
     if (name === COMPACT_TOOL) {
-      return { content: env.compact?.().reply ?? compactToolReply(), isError: false };
+      return { content: env.compact?.(plannedTokensOf(args)).reply ?? compactToolReply(), isError: false };
     }
 
     if (name === BuiltInTool.BROWSER_SEARCH_CHATS) return runSearchChats(env.store, args, env.conversationId, signal);

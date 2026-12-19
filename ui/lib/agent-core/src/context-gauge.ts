@@ -8,7 +8,7 @@
  */
 import { estimateApiMessageTokens } from "./context-fit.js";
 import { MessageRole } from "./enums.js";
-import { type SizeNow, sizeNow } from "./server-size.js";
+import { lastRatio, type SizeNow, sizeNow, typicalSummaryMs } from "./server-size.js";
 import type { ApiChatMessageData } from "./types.js";
 
 /** The gauge shows from this share of the window. */
@@ -72,21 +72,42 @@ export interface GaugeContext {
 	size?: SizeNow;
 }
 
-/** How the size was found, in a few words (C-480): the server's count, or our estimate with its error. */
-export function sizeSource(size: SizeNow): string {
-	return size.fromServer
-		? "the server's count at the last step plus what came after"
-		: "estimated, may be off by about 20%";
+/** How far the estimate was from the server's count at the last step, in words (computed from that reply, never a fixed margin). */
+function estimateError(): string {
+	const ratio = lastRatio();
+
+	if (ratio === null) return "not checked against the server yet";
+
+	const percent = Math.round(Math.abs(ratio - 1) * 100);
+
+	if (percent < 2) return "it matched the server's count at the last step";
+
+	return `the estimate ran ${percent}% ${ratio > 1 ? "low" : "high"} at the last step`;
 }
 
-/** The sentence about automatic compaction: where it fires, or that it is off. Empty when the setting was not given. */
-export function autoCompactSentence(windowTokens: number, autoFraction: number | null | undefined): string {
+/** How the size was found, in a few words (C-480): the server's count, or our estimate and how far it was off the last time it was checked. */
+export function sizeSource(size: SizeNow): string {
+	return size.fromServer ? "the server's count at the last step plus what came after" : `estimated; ${estimateError()}`;
+}
+
+/** What a compaction costs, from the latest measured ones; "not measured yet" before the first. */
+export function compactionCost(): string {
+	const ms = typicalSummaryMs();
+
+	return ms === null ? "its time is not measured yet" : `lately about ${Math.max(1, Math.round(ms / 1000))} s`;
+}
+
+/** The sentence about automatic compaction: where it fires, or that it is off. Empty when the setting was not given. Past the point, it says that it is next. */
+export function autoCompactSentence(windowTokens: number, autoFraction: number | null | undefined, usedTokens: number = 0): string {
 	if (autoFraction === undefined) return "";
 
-	if (autoFraction === null)
-		return " Automatic compaction is off: only compact_context frees space.";
+	if (autoFraction === null) return " Automatic compaction is off: only compact_context frees space.";
 
-	return ` Margin compacts by itself at ${thousands(Math.floor(windowTokens * autoFraction))}, so you do not need to.`;
+	const point = Math.floor(windowTokens * autoFraction);
+
+	if (usedTokens >= point) return ` Past the automatic point (${thousands(point)}): Margin compacts at the next step.`;
+
+	return ` Margin compacts by itself at ${thousands(point)}, so you do not need to.`;
 }
 
 /** The gauge line. Null while the request is under half the window; with an unknown window it says so (once the request is big) and never guesses one. */
@@ -112,9 +133,9 @@ export function gaugeNote(
 
 	return (
 		`[context ${percent}% (${thousands(size.tokens)} of ${thousands(windowTokens)} tokens; ${sizeSource(size)}): ${parts}.` +
-		`${autoCompactSentence(windowTokens, context.autoFraction)} ` +
+		`${autoCompactSentence(windowTokens, context.autoFraction, size.tokens)} ` +
 		`The window is limited: ${advice} ` +
-		`compact_context is a last resort: it costs about a minute, so prefer small tool requests.]`
+		`compact_context is a last resort: it is slow (${compactionCost()}), so prefer small tool requests.]`
 	);
 }
 

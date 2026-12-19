@@ -1,7 +1,7 @@
 // Compaction in the middle of a run (stores/agentic/index.svelte.ts: MidRunCompactor, wired at :267-294 and applied before every model call): when a tool
 // loop's results fill the window, the older part of the RUN is summarized in that request only, and the summary stands for it in every later call of the
 // run. Nothing stored changes. The core's `MidRunCompactor` decides; this wires it to the store's summary endpoint and to margin-cli's events.
-import { autoCompactFraction, COMPACTION, fitForSummary, MidRunCompactor, tokenScale } from "@margin/agent-core";
+import { autoCompactFraction, COMPACTION, fitForSummary, MidRunCompactor, replyReserve, resetServerSize, tokenScale } from "@margin/agent-core";
 import type { CompactionFailedEvent, EventSink } from "./events.js";
 import { asNumber, asString, isRecord, parseJson } from "./json.js";
 import type { MemoryNotes, StoreClient } from "./store-client.js";
@@ -27,6 +27,10 @@ export interface MidRunOptions {
 
 export function createMidRun(options: MidRunOptions): MidRunCompactor {
   let before = 0;
+
+  // a new process is a new run: no server count from before
+  resetServerSize();
+
   const fraction = options.threshold ?? autoCompactFraction(options.settings);
 
   return new MidRunCompactor({
@@ -34,7 +38,7 @@ export function createMidRun(options: MidRunOptions): MidRunCompactor {
     extraTokens: () => {
       const notes = options.notes();
 
-      return Math.ceil(((notes.text.length + notes.folderText.length) / COMPACTION.CHARS_PER_TOKEN) * tokenScale()) + 1500;
+      return Math.ceil(((notes.text.length + notes.folderText.length) / COMPACTION.CHARS_PER_TOKEN) * tokenScale());
     },
     onEvent: (kind, data) => {
       const row = parseJson(JSON.stringify(data));
@@ -70,6 +74,7 @@ export function createMidRun(options: MidRunOptions): MidRunCompactor {
         return summarizeWithChatModel(options, list);
       }
     },
+    replyTokens: () => replyReserve(options.settings),
     threshold: () => fraction ?? COMPACTION.AUTO_THRESHOLD,
     windowTokens: () => options.windowTokens,
   });

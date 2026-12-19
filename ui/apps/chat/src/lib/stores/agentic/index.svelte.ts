@@ -158,6 +158,7 @@ import {
 } from '#lib/utils/token-scale.ts';
 import { NOTEBOOK_TOOLS, type NotebookToolName } from '#lib/utils/notebook-tool.ts';
 import { COMPACT_TOOL, OUTPUT_TOOLS } from '#lib/utils/output-tool.ts';
+import { plannedTokensOf, replyReserve, toolDefinitionTokens } from '@margin/agent-core';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
 import { SCHEDULE_TOOLS, type ScheduleToolName } from '#lib/utils/schedule-tool.ts';
 import { fencedShellActive, servedShellActive } from '#lib/utils/shell-tool.ts';
@@ -269,7 +270,8 @@ class AgenticStore {
 	private midRun = new MidRunCompactor({
 		enabled: () => autoCompactFraction(settingsStore.config) !== null,
 		// what a request adds to the run's messages: the tool definitions. The notes are in the messages already (the request is built once, with them).
-		extraTokens: () => TOOL_DEFINITION_TOKENS,
+		extraTokens: () => 0,
+		replyTokens: () => replyReserve(settingsStore.config),
 		onEvent: (kind, data, convId) => {
 			logEvent(kind, convId, data);
 
@@ -793,7 +795,10 @@ class AgenticStore {
 			if (toolName === COMPACT_TOOL) {
 				// the next model call of this run summarizes its older part (MidRunCompactor.requestCompaction)
 				// (and answers with the numbers, without summarizing, while there is plenty of room: compact-tool.ts)
-				return { content: this.midRun.requestCompaction(conversationId).reply, isError: false };
+				return {
+					content: this.midRun.requestCompaction(conversationId, plannedTokensOf(args)).reply,
+					isError: false
+				};
 			}
 
 			if ((OUTPUT_TOOLS as readonly string[]).includes(toolName)) {
@@ -1659,7 +1664,7 @@ class AgenticStore {
 							},
 							onTimings: (timings?: ChatMessageTimings, progress?: ChatMessagePromptProgress) => {
 								// every reply teaches the token scale what the server really counted, so the next check of this run is not blind (C-468)
-								calibrateFromReply(timings, sent, TOOL_DEFINITION_TOKENS);
+								calibrateFromReply(timings, sent, toolDefinitionTokens(tools));
 								events.push({ progress, timings, type: InferenceEventType.TIMINGS });
 							},
 							onToolCallChunk: (serialized: string) => {
@@ -1712,7 +1717,7 @@ class AgenticStore {
 				};
 
 				this.midRun
-					.prepare(conversationId, whole)
+					.prepare(conversationId, whole, undefined, toolDefinitionTokens(tools))
 					.then((prepared) => attemptSend(prepared, 0))
 					.then(
 						() => {
