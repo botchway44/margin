@@ -34,6 +34,7 @@ EXTRA_HOME_VAR = "MARGIN_HEADLESS_EXTRA_HOME"  # tests: one more home folder to 
 LIVE_NAMES = (".margin", ".llama-ui-lab", "Library/Application Support/Margin", "Library/Application Support/llama-chat-desktop",
               "Library/Application Support/Llama Chat", "Library/Application Support/llama-ui-lab")  # the owner's live Margin data (margin-cli's liveFolders)
 SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+DEVELOPER_BINS = ("/Applications/Xcode.app/Contents/Developer/usr/bin", "/Library/Developer/CommandLineTools/usr/bin")  # the real git and python3 behind Apple's /usr/bin shims
 MARKER_VAR = "MARGIN_FENCE_RUN"
 ULIMIT_LINE = "ulimit -H -f 4194304\n"  # zsh counts 512-byte blocks: 2 GB per file
 MIN_MARKER = 8
@@ -44,6 +45,10 @@ DENIED_PROGRAMS = ("/usr/bin/sudo", "/usr/bin/su", "/usr/bin/login", "/usr/bin/o
 KEPT = ("USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE")  # copied from the store's environment when it has them (PATH too, below)
 
 
+class HeadlessRefused(ValueError):
+    """The folder is one the headless shell will not run in (the command is answered with the reason and not run)."""
+
+
 @dataclass(frozen=True)
 class HeadlessFence:
     """What the headless rules protect and what they let through. Every path is absolute and real."""
@@ -51,7 +56,8 @@ class HeadlessFence:
     homes: tuple[Path, ...]  # the real home (from passwd, never $HOME) and the optional test home: read-refused
     tmp_root: Path  # the temp folder holding other stacks' data folders: read-refused except the command's scratch folder
     read_allow: tuple[Path, ...]  # read back in: the writable and private folders and the install prefix of each PATH entry under a home
-    git_dirs: tuple[Path, ...]  # working folders that hold a `.git`: its hooks and config are write-protected
+    git_dirs: tuple[Path, ...]  # working folders that hold a `.git` folder: only everyday git writes are allowed in it (see `_git_rules`)
+    git_bad: tuple[Path, ...] = ()  # working folders whose `.git` is a link or a file (a linked worktree, a submodule): refused, the real git folder is elsewhere
 
 
 def _under(path: Path, root: Path) -> bool:
@@ -90,7 +96,8 @@ def headless_for(scope: FenceScope, path_env: str, *, extra_home: str | None = N
         homes=tuple(homes),
         tmp_root=real_path(Path(tempfile.gettempdir())) if tmp_root is None else tmp_root,
         read_allow=tuple(dict.fromkeys(allowed)),
-        git_dirs=tuple(w for w in scope.writable if (w / ".git").is_dir()),
+        git_dirs=tuple(w for w in scope.writable if (w / ".git").is_dir() and not (w / ".git").is_symlink()),
+        git_bad=tuple(w for w in scope.writable if (w / ".git").is_symlink() or (w / ".git").is_file()),
     )
 
 
@@ -109,6 +116,8 @@ def headless_rules(h: HeadlessFence, scratch: Path, quote: Callable[[str], str])
     def q(path: Path) -> str:
         return quote(str(path))
 
+    if h.git_bad:
+        raise HeadlessRefused(f"a `.git` that is a link or a file ({h.git_bad[0]}/.git) points at a git folder outside the fence's control. Use a clone made with `git clone --no-hardlinks`.")
     roots = [*h.homes, *([h.tmp_root] if len(h.tmp_root.parts) > 2 else [])]  # never a root like `/` or `/tmp`'s parent
     allowed = [*h.read_allow, scratch]
     out = [f"(deny file-read* (subpath {q(r)}))" for r in roots]
@@ -124,14 +133,41 @@ def headless_rules(h: HeadlessFence, scratch: Path, quote: Callable[[str], str])
     out.append("(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in DENIED_SERVICES) + ")")
     out.append("(deny process-exec " + " ".join(f"(literal {q(Path(p))})" for p in DENIED_PROGRAMS) + ")")
     for folder in h.git_dirs:
-        out += [f"(deny file-write* (subpath {q(folder / '.git' / 'hooks')}))", f"(deny file-write* (literal {q(folder / '.git' / 'config')}))",
-                f"(deny file-write-unlink (literal {q(folder / '.git')}))"]
+        out += _git_rules(folder / ".git", q)
     return out
+
+
+def _re(path: Path, q: Callable[[Path], str]) -> str:
+    """`path` as the literal start of a profile regex (it was accepted by `quote` first, so it holds no quote, backslash, bracket or control character)."""
+    q(path)
+    return re.sub(r"([.+*?\[\]{}^$|])", r"\\\1", str(path))
+
+
+def _git_rules(git: Path, q: Callable[[Path], str]) -> list[str]:
+    """Everything under `<folder>/.git` is write-refused, then only what git writes in everyday use is allowed back, then the files git TRUSTS to name code to run are refused again, LAST
+    (`config*`, `commondir`, `hooks`, `info`, `objects/info`, `modules`): a model that writes any of them plants code the owner's next plain `git status` would run outside every fence
+    (`commondir` points git at another folder's config, `info/attributes` names filters, `objects/info/alternates` names another object store). A repo CREATED during a command is
+    not covered until the next command (git init must work): harvest results with `git diff` or `git format-patch`."""
+    root = _re(git, q)
+    return [
+        f"(deny file-write* (subpath {q(git)}))",
+        f"(allow file-write* (subpath {q(git / 'objects')}) (subpath {q(git / 'refs')}) (subpath {q(git / 'logs')}))",
+        f'(allow file-write* (regex #"^{root}/(index|HEAD|ORIG_HEAD|FETCH_HEAD|COMMIT_EDITMSG|packed-refs|MERGE_[A-Z_]+|[^/]+\\.lock)$"))',
+        f'(allow file-write* (regex #"^{root}/(rebase-[a-z]+|sequencer)(/|$)"))',
+        f'(deny file-write* (regex #"^{root}/config[^/]*$"))',
+        f"(deny file-write* (literal {q(git / 'commondir')}))",
+        f"(deny file-write* (subpath {q(git / 'hooks')}) (subpath {q(git / 'info')}) (subpath {q(git / 'objects' / 'info')}) (subpath {q(git / 'modules')}))",
+        f"(deny file-write-unlink (literal {q(git)}))",
+    ]
 
 
 def headless_env(scratch: Path, base: Mapping[str, str], marker: str) -> dict[str, str]:
     """The environment of a headless command: an allowlist, never `base` minus a denylist (a name nobody listed would get through)."""
-    env = {"PATH": base.get("PATH") or SYSTEM_PATH}
+    # `/usr/bin/git` is a shim that asks `xcrun`, which writes a cache file into the user's temp folder (refused here, and allowing it would let a command poison the owner's own xcrun cache):
+    # the real tools first on PATH need no shim.
+    path = base.get("PATH") or SYSTEM_PATH
+    dev = next((d for d in DEVELOPER_BINS if os.path.isdir(d)), None)
+    env = {"PATH": f"{dev}:{path}" if dev else path}
     env.update({name: base[name] for name in KEPT if name in base})
     env.update({
         "HOME": str(scratch / "home"), "TMPDIR": str(scratch), "TERM": "dumb", "SHELL": "/bin/zsh", "NO_COLOR": "1", "CI": "1", MARKER_VAR: marker,

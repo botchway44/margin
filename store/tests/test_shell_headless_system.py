@@ -301,6 +301,60 @@ def test_the_git_folder_itself_cannot_be_swapped(rig: Rig) -> None:
     assert denied(got) and (rig.folder / ".git" / "config").is_file() and not (rig.folder / ".git-old").exists()
 
 
+def owner_git_status(repo: Path, canary: Path) -> bool:
+    """What the owner does later, OUTSIDE any fence: a plain `git status`. True when planted configuration made it run the canary command."""
+    canary.unlink(missing_ok=True)
+    subprocess.run(["git", "-C", str(repo), "status"], capture_output=True, env={**os.environ, **GIT_ID}, timeout=30, check=False)
+    return canary.exists()
+
+
+def test_commondir_cannot_point_git_at_a_config_the_model_wrote(rig: Rig) -> None:
+    init_repo(rig.folder)
+    canary = rig.outside / "FSMONITOR-RAN"
+    plant = f"mkdir -p evil && cp -R .git/. evil/ && printf '[core]\\n\\tfsmonitor = touch {canary}\\n' >> evil/config && echo ../evil > .git/commondir && echo planted"
+    assert "planted" in rig.app(plant, folder=rig.folder).output  # control: the app's fence lets all of it through
+    assert owner_git_status(rig.folder, canary), "control: the planted commondir does make the owner's plain git run the command"
+    shutil.rmtree(rig.folder / "evil")
+    (rig.folder / ".git" / "commondir").unlink()
+    works_in_the_folder(rig)
+    got = rig.run(plant)
+    assert "planted" not in got.output and not (rig.folder / ".git" / "commondir").exists()
+    assert not owner_git_status(rig.folder, canary), "the owner's later plain git status must not run anything the model planted"
+
+
+@pytest.mark.parametrize(("name", "command"), [
+    ("info-attributes", "echo '* filter=x' > .git/info/attributes"),
+    ("objects-alternates", "mkdir -p .git/objects/info && echo /nonexistent > .git/objects/info/alternates"),
+    ("config-worktree", "echo '[core]' > .git/config.worktree"),
+    ("modules", "mkdir .git/modules"),
+    ("hooks-new-file", "echo x > .git/hooks/pre-push"),
+])
+def test_other_git_control_files_cannot_be_written(rig: Rig, name: str, command: str) -> None:
+    init_repo(rig.folder)
+    got = rig.run(f"{command} && echo WROTE")
+    assert "WROTE" not in got.output and denied(got), (name, got.output)
+
+
+def test_a_git_folder_that_is_a_link_or_a_file_is_refused(rig: Rig) -> None:
+    linked, filed = rig.outside / "linked", rig.outside / "filed"
+    for repo in (linked, filed):
+        init_repo(repo)
+    (linked / ".git").rename(linked / "realgit")
+    (linked / ".git").symlink_to(linked / "realgit")
+    (filed / ".git").rename(filed / "gd")
+    (filed / ".git").write_text("gitdir: gd\n")
+    for folder in (linked, filed):
+        got = rig.run("echo hi", folder=folder, always=[folder])
+        assert got.exit_code is None and got.fence_refused and "not run" in got.output.lower() and ".git" in got.output, got.output
+        assert rig.app("echo hi", folder=folder).output.strip() == "hi"  # control: the app's fence runs there
+
+
+def test_everyday_git_still_works_in_a_repo_that_already_exists(rig: Rig) -> None:
+    init_repo(rig.folder)
+    got = rig.run("echo b > b.txt && git add b.txt && git commit -q -m two && git checkout -q -b topic && git tag v1 && git stash list && git log --oneline | wc -l && git status --short | wc -l")
+    assert got.exit_code == 0 and got.output.split()[-2:] == ["2", "0"] and "xcrun" not in got.output and "cache file" not in got.output, got.output
+
+
 # ---- keychain, clipboard, launching, privilege -----------------------------------------------------------------------------------------
 
 def test_osascript_is_refused(rig: Rig) -> None:

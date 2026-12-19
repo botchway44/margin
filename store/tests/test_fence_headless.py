@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 from fence_world import World, build_world
 
+import chatstore.fence_headless as fh
 from chatstore import shell_routes
 from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
@@ -140,11 +141,23 @@ def test_own_mac_switches_are_ignored_in_headless() -> None:
     assert "(deny lsopen)" in on and "(deny appleevent-send)" in on and '(deny network-outbound (remote ip "localhost:*"))' in on
 
 
-def test_git_control_files_are_write_denied() -> None:
+def test_git_folder_is_write_refused_then_everyday_writes_allowed_then_control_files_refused_last() -> None:
     text = profile_for(scope(fence()), Path("/scratch"))
-    for rule in ('(deny file-write* (subpath "/proj/work/.git/hooks"))', '(deny file-write* (literal "/proj/work/.git/config"))',
-                 '(deny file-write-unlink (literal "/proj/work/.git"))'):
-        assert rule in lines(text)
+    deny_all = last_at(text, '(deny file-write* (subpath "/proj/work/.git"))')
+    allow_back = at(text, '(allow file-write* (subpath "/proj/work/.git/objects")')
+    last_denies = [last_at(text, rule) for rule in (
+        '(deny file-write* (regex #"^/proj/work/\\.git/config[^/]*$"))', '(deny file-write* (literal "/proj/work/.git/commondir"))',
+        '(subpath "/proj/work/.git/hooks") (subpath "/proj/work/.git/info") (subpath "/proj/work/.git/objects/info") (subpath "/proj/work/.git/modules")')]
+    assert deny_all < allow_back < min(last_denies)
+    assert '(deny file-write-unlink (literal "/proj/work/.git"))' in lines(text)
+    assert not any(ln.startswith("(allow file-write*") and ("hooks" in ln or "/info" in ln or "config" in ln or "commondir" in ln) for ln in lines(text)[deny_all:])
+
+
+def test_a_git_link_or_file_makes_the_profile_refuse() -> None:
+    from chatstore.fence_headless import HeadlessRefused
+
+    with pytest.raises(HeadlessRefused):
+        profile_for(scope(replace(fence(), git_bad=(Path("/proj/work"),))), Path("/scratch"))
 
 
 def test_keychain_clipboard_and_privilege_denies_are_present() -> None:
@@ -230,7 +243,7 @@ def test_the_environment_is_an_allowlist(tmp_path: Path) -> None:
     assert set(env) <= {"PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "TERM", "SHELL", "NO_COLOR", "CI", "TMPDIR", "MARGIN_FENCE_RUN",
                         "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT", "GIT_ASKPASS", "SSH_ASKPASS", "GIT_SSH_COMMAND", "GIT_AUTHOR_NAME",
                         "GIT_COMMITTER_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"}
-    assert env["PATH"] == "/usr/bin" and env["USER"] == "u" and env["LANG"] == "en_US.UTF-8"
+    assert env["PATH"].endswith("/usr/bin") and env["USER"] == "u" and env["LANG"] == "en_US.UTF-8"
     assert env["HOME"] == str(tmp_path / "home") and env["TMPDIR"] == str(tmp_path) and env["MARGIN_FENCE_RUN"] == "abc123"
     assert env["TERM"] == "dumb" and env["SHELL"] == "/bin/zsh" and env["NO_COLOR"] == "1" and env["CI"] == "1"
     assert env["GIT_CONFIG_NOSYSTEM"] == "1" and env["GIT_CONFIG_GLOBAL"] == "/dev/null" and env["GIT_TERMINAL_PROMPT"] == "0"
@@ -239,8 +252,16 @@ def test_the_environment_is_an_allowlist(tmp_path: Path) -> None:
     assert env["GIT_AUTHOR_EMAIL"] == env["GIT_COMMITTER_EMAIL"] == "model@margin-cli.invalid"
 
 
-def test_a_missing_path_is_the_system_default(tmp_path: Path) -> None:
+def test_a_missing_path_is_the_system_default(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fh, "DEVELOPER_BINS", ())
     assert headless_env(tmp_path, {}, "m")["PATH"] == "/usr/bin:/bin:/usr/sbin:/sbin"
+
+
+def test_the_real_developer_tools_come_first_so_the_xcrun_shim_is_not_needed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    dev = tmp_path / "dev-bin"
+    dev.mkdir()
+    monkeypatch.setattr(fh, "DEVELOPER_BINS", (str(tmp_path / "absent"), str(dev)))
+    assert headless_env(tmp_path, {"PATH": "/usr/bin"}, "m")["PATH"] == f"{dev}:/usr/bin"
 
 
 # ---- the sweep -------------------------------------------------------------------------------------------------------------------------

@@ -21,6 +21,7 @@ from .fence_headless import (
     OK_NAME,
     PROBE_NAME,
     ULIMIT_LINE,
+    HeadlessRefused,
     headless_env,
     sweep,
     sweep_available,
@@ -179,7 +180,7 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
     try:
         try:
             profile = profile_for(scope, scratch)
-        except ProfileError as err:
+        except (ProfileError, HeadlessRefused) as err:
             return _refusal(str(err), started)
         base = os.environ if env is None else env
         if marker:
