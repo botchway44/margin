@@ -161,7 +161,8 @@ from .chat_forget import delete_and_forget, delete_where_and_forget
 from .hybrid_args import add_arguments as add_embedding_arguments
 from .hybrid_args import embedding_setup
 from . import hybrid_manage
-from .hybrid_indexer import HybridIndexer, hybrid_status
+from .hybrid_indexer import HybridIndexer
+from .hybrid_status import hybrid_status
 from .hybrid_routes import HybridRoutes
 from .local_access import LocalAccess
 from .guardscope import aliases as data_aliases, allowed_private, attached_always

@@ -19,6 +19,7 @@ from .db import Store
 from .fts_files import FileIndex
 from .hybrid_config import PREF_KEY, search_enabled
 from .hybrid_embedder import Embedder
+from .hybrid_status import model_file_word, unusable_reason
 from .hybrid_sources import MessageSource, PageSource, Source
 from .hybrid_stamp import IndexStamp
 from .hybrid_vectors import MESSAGES, PAGES, VectorIndex
@@ -292,28 +293,5 @@ class HybridIndexer:
             "queued_messages": queued_m, "queued_pages": queued_p, "embedded_messages": embedded_m, "embedded_pages": embedded_p,
             "waiting": "private-list-unknown" if self.enabled() and not self._known else None,  # the worker is held: which chats are private is not known (damaged settings at start)
             "model_file": model_file_word(self.model_file),
-            "reason": self.why(),
+            "reason": unusable_reason(self._embedder is not None, self.reason() if self.reason is not None else "", self.enabled(), self.prefs()[0].get(PREF_KEY) == "1", self.model_file),
         }
-
-    def why(self) -> str:
-        """A few words for a model that cannot be used: the file is not the expected one, or (with the search on) it is not downloaded. Empty when a model runs or nothing is wrong."""
-        if self._embedder is not None:
-            return ""
-        refused = self.reason() if self.reason is not None else ""
-        if refused and (self.enabled() or self.prefs()[0].get(PREF_KEY) == "1"):  # a person who switched the search off is not told about a file
-            return refused
-        return NOT_DOWNLOADED if self.enabled() and model_file_word(self.model_file) == "missing" else ""
-
-
-NOT_DOWNLOADED = "model not downloaded"
-
-
-def model_file_word(check: Callable[[], bool] | None) -> str:
-    return "present" if check is not None and check() else "missing"
-
-
-def hybrid_status(indexer: HybridIndexer | None) -> dict[str, object]:
-    """The body of GET /api/search/hybrid/status. No indexer (not built here): off, nothing queued or embedded."""
-    if indexer is None:
-        return {"mode": "off", "model": "missing", "queued_messages": 0, "queued_pages": 0, "embedded_messages": 0, "embedded_pages": 0, "waiting": None, "model_file": "missing", "reason": ""}
-    return indexer.status()
