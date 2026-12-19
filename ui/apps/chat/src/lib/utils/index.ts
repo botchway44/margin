@@ -402,7 +402,7 @@ export {
 } from './context-fit';
 
 export { dataDir, episodesDir, setDataDir, setEpisodesDir } from './episodes-dir';
-export { observeRealTokens, resetTokenScale, tokenScale } from './token-scale';
+export { calibrateFromReply, observeRealTokens, resetTokenScale, tokenScale } from './token-scale';
 
 export {
 	SANDBOX_CHECK,

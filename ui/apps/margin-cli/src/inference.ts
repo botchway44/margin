@@ -1,10 +1,13 @@
 // The model client the harness loop runs on: the harness's own OpenAI client (it parses the stream), with the request body replaced by the one the
 // RequestBuilder makes, so the body is the app's and not the harness's default.
-import type { MidRunCompactor } from "@margin/agent-core";
+import { calibrateFromReply, type ApiChatMessageData, type MidRunCompactor } from "@margin/agent-core";
 import { toApiMessages, toHarnessMessages } from "./convert.js";
 import { createOpenAIClient, type InferenceClient, type InferenceEvent, type InferenceRequest } from "@ggml-org/llama-harness";
 import { rewriteUnknownToolResults } from "./tools/refusal.js";
 import type { ChatContext, ChatRequestBody, RequestBuilder } from "./request-builder.js";
+
+/** What a request carries besides its messages: the tool definitions (the same constant the page uses). */
+const TOOL_DEFINITION_TOKENS = 1500;
 
 export interface RequestRecorder {
   record(body: ChatRequestBody): void;
@@ -28,7 +31,8 @@ export function createCliInference(options: CliInferenceOptions): InferenceClien
   return {
     async *stream(request: InferenceRequest): AsyncGenerator<InferenceEvent> {
       const history = rewriteUnknownToolResults(request.messages);
-      const messages = options.midRun ? toHarnessMessages(await options.midRun.prepare(options.context.conversationId, toApiMessages(history))) : history;
+      const sentApi: ApiChatMessageData[] = options.midRun ? await options.midRun.prepare(options.context.conversationId, toApiMessages(history)) : toApiMessages(history);
+      const messages = options.midRun ? toHarnessMessages(sentApi) : history;
       const body = options.builder.finalize({
         ...options.context,
         messages,
@@ -49,7 +53,12 @@ export function createCliInference(options: CliInferenceOptions): InferenceClien
         },
       });
 
-      yield* inner.stream(request);
+      for await (const event of inner.stream(request)) {
+        // every reply teaches the token scale what the server really counted (C-468), so the next check of this run is not blind
+        if ("timings" in event && event.timings) calibrateFromReply(event.timings, sentApi, TOOL_DEFINITION_TOKENS);
+
+        yield event;
+      }
     },
   };
 }

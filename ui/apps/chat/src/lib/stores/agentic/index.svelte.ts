@@ -149,6 +149,7 @@ import { LoopGuard, REPEAT_BLOCKED_MESSAGE } from '#lib/utils/loop-guard.ts';
 import { toolResultMediaParts } from '#lib/utils/media-content-parts.ts';
 import { MemoryBudget, type MemoryUsage } from '#lib/utils/memory-budget.ts';
 import { MidRunCompactor } from '#lib/utils/midrun-compaction.ts';
+import { calibrateFromReply } from '#lib/utils/token-scale.ts';
 import { NOTEBOOK_TOOLS, type NotebookToolName } from '#lib/utils/notebook-tool.ts';
 import { OUTPUT_TOOLS } from '#lib/utils/output-tool.ts';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
@@ -1639,8 +1640,11 @@ class AgenticStore {
 								onModel: (model: string) => events.push({ model, type: InferenceEventType.MODEL }),
 								onReasoningChunk: (chunk: string) =>
 									events.push({ delta: chunk, type: InferenceEventType.REASONING }),
-								onTimings: (timings?: ChatMessageTimings, progress?: ChatMessagePromptProgress) =>
-									events.push({ progress, timings, type: InferenceEventType.TIMINGS }),
+								onTimings: (timings?: ChatMessageTimings, progress?: ChatMessagePromptProgress) => {
+									// every reply teaches the token scale what the server really counted, so the next check of this run is not blind (C-468)
+									calibrateFromReply(timings, sent, TOOL_DEFINITION_TOKENS);
+									events.push({ progress, timings, type: InferenceEventType.TIMINGS });
+								},
 								onToolCallChunk: (serialized: string) => {
 									try {
 										events.push({
