@@ -13,53 +13,32 @@ from repo_paths import TESTS
 # Every test file that sat directly in tests/ when this test was written (this file lives in repo/, so it is not on the list). Delete a name when its file moves.
 TOP_LEVEL = frozenset(
     """
-test_agent_cli.py test_agent_compact.py test_agent_memory.py test_agent_run_fallback.py test_approval_confirm.py
-test_approval_confirm_unit.py test_approval_replace.py test_artifacts.py test_artifacts_docx.py test_artifacts_unit_p1.py
-test_artifacts_unit_p2.py test_artifacts_unit_p3.py test_bridge.py
-test_browser_daemon_control.py test_browser_files.py test_browser_files_routes.py test_browser_local_evil.py test_browser_local_real.py
-test_browser_proxy_unit.py test_browser_real.py test_browser_upload.py test_browser_wall.py test_buildid.py test_buildid_unit.py
-test_bulk_count.py test_changes.py test_chat_artifacts.py
-test_chat_dir.py test_chat_path.py test_chat_reveal.py test_chat_tools_unit.py test_chatdirs.py test_chatfolder.py test_client_gone.py
-test_connector_health.py test_connector_permissions.py test_connectors.py test_consolidate.py test_consolidate_unit_p1.py
+test_agent_memory.py test_artifacts.py test_artifacts_docx.py test_artifacts_unit_p1.py
+test_artifacts_unit_p2.py test_artifacts_unit_p3.py test_buildid.py test_buildid_unit.py test_bulk_count.py
+test_changes.py test_chat_artifacts.py test_chat_dir.py test_chat_path.py test_chat_reveal.py
+test_chat_tools_unit.py test_chatdirs.py test_chatfolder.py test_consolidate.py test_consolidate_unit_p1.py
 test_consolidate_unit_p2.py test_consolidate_unit_p3.py test_consolidate_unit_p4.py test_context_parts.py
-test_datadir.py test_datadir_unit_p1.py
-test_datadir_unit_p2.py test_datadir_unit_p3.py
-test_egress_local.py
-test_egress_proxy.py test_episode_routes.py test_episodes.py test_fence_gap.py test_fence_job_json.py test_fence_jobs.py
-test_fence_network_rules.py test_fence_own_mac.py test_fence_probe.py test_fence_profile.py test_fence_profile_ancestors.py
-test_fence_run.py test_fence_run_memory.py test_fence_s10_review.py test_fence_scope.py test_fence_scope_alias_absent.py
-test_fence_scope_paths.py test_fence_scope_runs.py test_fence_stream.py test_files_page.py test_files_page_unit_p1.py
-test_files_page_unit_p2.py test_files_page_unit_p3.py test_files_page_unit_p5.py test_firstrun_state.py
-test_folderguard.py test_folderguard_http.py test_folderguard_nofolder.py test_folderguard_vectors.py
-test_folderguard_workspaces.py test_folderstate_unit.py test_google.py test_google_more.py test_google_reconnect_tag.py
-test_google_sheets.py test_google_sheets_write.py test_groups_to_projects.py test_importer.py test_importer_unit_p1.py
-test_importer_unit_p2.py test_inside_casefold.py test_instance_unit_p1.py test_instance_unit_p2.py test_instance_unit_p3.py
-test_keychain_switch.py
-test_limits.py test_link_scan.py
-test_local_access.py test_local_access_server.py test_local_guard.py test_mask_sensitive.py test_mcp.py
-test_me_consolidate.py test_me_consolidate_own_words.py test_me_consolidate_pins.py test_me_consolidate_review.py test_me_declined_more.py
-test_me_job_more.py test_memory.py test_memory_eval_long.py test_memory_eval_offline.py test_memory_eval_workspaces.py
-test_memory_files_unit_p1.py test_memory_files_unit_p2.py test_memory_files_unit_p3.py test_memory_files_unit_p4.py
-test_memory_files_unit_p5.py test_memory_golden.py test_memory_notes_more.py test_memory_page.py
-test_memory_page_routes.py test_memory_scopes.py
-test_node_writer_unit_p1.py test_node_writer_unit_p2.py test_notebook.py
-test_notebook_rank_unit_p1.py test_notebook_rank_unit_p2.py test_notebook_rank_unit_p3.py test_notebook_rebuild.py test_notebook_restore.py
-test_notebook_restore_review.py test_notebook_resume_unit.py test_notebook_routes_moved.py
-test_page_token_routes.py
-test_pager_unit_p1.py test_pager_unit_p2.py test_pager_unit_p3.py test_paging.py test_prefs.py test_prefs_routes_moved.py test_principles.py
-test_principles_unit.py test_privacy.py test_providers.py test_read_channel.py test_read_channel_shell.py
-test_runchat.py test_safefile_folderstate.py test_safefile_unit.py
-test_sandbox_real.py test_sandbox_unit.py test_search_config_routes_moved.py test_search_engines.py
-test_server_backlog.py test_server_env_lock_race.py test_server_env_two_writers.py test_shell_fence_bypasses.py test_shell_fence_system.py
-test_shell_jobs_route.py test_shell_limits.py test_shell_routes.py test_shell_scan_vectors.py test_shell_stream_route.py
-test_signed_in_permission.py test_small_lane.py test_small_lane_wiring.py test_store.py test_summarize.py test_summarize_background.py
-test_summarize_routes.py test_taskchat_unit.py test_textunits_unit.py test_tool_jobs.py
-test_toolcalls_unit_p1.py test_toolcalls_unit_p2.py test_toolcalls_unit_p3.py test_toolsources.py test_transfer.py test_transfer_unit_p1.py
-test_transfer_unit_p2.py test_transfer_unit_p3.py test_updates_needs.py test_updates_routes.py test_version_hook.py test_versions.py
-test_versions_guard.py test_versions_review.py test_wall_hint.py
-test_webtools.py test_workspace.py test_workspace_files.py test_workspace_isolation.py test_workspace_notes.py test_workspace_of_race.py
-test_workspace_ops.py test_workspace_review.py test_workspace_routes.py test_workspaces.py test_workspaces_compare.py
-test_workspaces_legacy.py test_workspaces_migrate.py test_workspaces_review.py test_workspaces_snapshot.py
+test_datadir.py test_datadir_unit_p1.py test_datadir_unit_p2.py test_datadir_unit_p3.py test_episode_routes.py
+test_episodes.py test_files_page.py test_files_page_unit_p1.py test_files_page_unit_p2.py
+test_files_page_unit_p3.py test_files_page_unit_p5.py test_firstrun_state.py test_folderstate_unit.py
+test_groups_to_projects.py test_importer.py test_importer_unit_p1.py test_importer_unit_p2.py
+test_inside_casefold.py test_instance_unit_p1.py test_instance_unit_p2.py test_instance_unit_p3.py
+test_keychain_switch.py test_limits.py test_me_consolidate.py test_me_consolidate_own_words.py
+test_me_consolidate_pins.py test_me_consolidate_review.py test_me_declined_more.py test_me_job_more.py
+test_memory.py test_memory_eval_long.py test_memory_eval_offline.py test_memory_eval_workspaces.py
+test_memory_files_unit_p1.py test_memory_files_unit_p2.py test_memory_files_unit_p3.py
+test_memory_files_unit_p4.py test_memory_files_unit_p5.py test_memory_golden.py test_memory_notes_more.py
+test_memory_page.py test_memory_page_routes.py test_memory_scopes.py test_node_writer_unit_p1.py
+test_node_writer_unit_p2.py test_page_token_routes.py test_pager_unit_p1.py test_pager_unit_p2.py
+test_pager_unit_p3.py test_paging.py test_prefs.py test_prefs_routes_moved.py test_principles.py
+test_principles_unit.py test_privacy.py test_safefile_folderstate.py test_server_backlog.py
+test_server_env_lock_race.py test_server_env_two_writers.py test_small_lane.py test_small_lane_wiring.py
+test_store.py test_transfer.py test_transfer_unit_p1.py test_transfer_unit_p2.py test_transfer_unit_p3.py
+test_updates_needs.py test_updates_routes.py test_version_hook.py test_versions.py test_versions_guard.py
+test_versions_review.py test_workspace.py test_workspace_files.py test_workspace_isolation.py
+test_workspace_notes.py test_workspace_of_race.py test_workspace_ops.py test_workspace_review.py
+test_workspace_routes.py test_workspaces.py test_workspaces_compare.py test_workspaces_legacy.py
+test_workspaces_migrate.py test_workspaces_review.py test_workspaces_snapshot.py
 """.split()
 )
 ALLOWED_INIT = frozenset(

@@ -1,4 +1,4 @@
-// C-346: a file attached as text is somebody else's words. It goes in ONE block behind a random-token fence (the method of ask-parts.ts), every line prefixed "| ",
+// C-346: a file attached as text is somebody else's words. It goes in ONE block behind a token fence (the method of ask-parts.ts), every line prefixed "| ",
 // and the person's own typed message stays outside it.
 import { ATTACH_LIMITS } from '#lib/constants/ask.constants.ts';
 import { AttachmentType, ContentPartType, MessageRole, MessageType } from '#lib/enums/index.ts';

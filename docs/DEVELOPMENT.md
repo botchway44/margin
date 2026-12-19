@@ -36,11 +36,11 @@ Chats that already exist are skipped. They are never overwritten. (You can also 
 
 ## Tests
 
-    cd store && uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py   # storage, importer, workspace, proxy rules
+    cd store && uv run pytest -q --deselect tests/browser/test_browser_real.py --deselect tests/sandbox/test_sandbox_real.py   # storage, importer, workspace, proxy rules
     cd store && uv run pytest tests/jobs/test_schedule.py          # cron text, the scheduler's rules, the unattended loop (fake model)
-    cd store && uv run pytest tests/test_browser_real.py   # hidden browser in a real container (needs Docker, the 3 GB image, internet)
+    cd store && uv run pytest tests/browser/test_browser_real.py   # hidden browser in a real container (needs Docker, the 3 GB image, internet)
     cd ui/apps/chat && npx vitest --project=unit --run tests/unit/remote-store.test.ts   # real UI code against the real store
-    cd store && uv run pytest tests/test_tasks.py tests/test_artifacts.py tests/test_prefs.py   # tasks, the files shelf, the settings file
+    cd store && uv run pytest tests/jobs/test_tasks.py tests/test_artifacts.py tests/test_prefs.py   # tasks, the files shelf, the settings file
     # real app (start a throwaway store with --schedule-dir/--prefs-file in a NEW temp folder first; the approval key is first-come):
     PREFS_FILE=<tmp>/prefs.json node desktop/test/prefs.mjs
     STORE_EXTRA_ARGS="--schedule-dir <tmp> --prefs-file <tmp>/prefs.json" node desktop/test/home-model.mjs

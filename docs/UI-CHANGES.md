@@ -303,7 +303,7 @@ A disposable Debian Linux container (Python 3.12, root inside) in OrbStack/Docke
 
 **The hidden browser has its own proxy container** since "This is my own Mac" (C-422, `browser_proxy.py`): it shares the sandbox's internal network but not its proxy, so the sandbox machine stays strictly public-only. See [BROWSER-AND-COMPUTER.md](BROWSER-AND-COMPUTER.md#this-is-my-own-mac-the-browsers).
 
-**The proxy** (`egress_proxy.py`, 52 tests in `tests/test_egress_proxy.py`):
+**The proxy** (`egress_proxy.py`, 52 tests in `tests/sandbox/test_egress_proxy.py`):
 
 - It resolves every name itself and connects to the address it checked.
 - It refuses any destination that is not a public internet address: private, loopback, link-local, carrier-grade NAT, the Mac's special `0.250.250.0/24`, and cloud metadata. If one address among several is bad, it refuses the request.
@@ -316,7 +316,7 @@ A disposable Debian Linux container (Python 3.12, root inside) in OrbStack/Docke
 
 **Settings > Sandbox** (`SettingsChatSandboxTab.svelte`, `services/sandbox-admin.ts`) shows the machine's status, the internet switch (any public website / package sites only, applied at once), "Start with a fresh machine" (asks first), the shared folder and what the guard refused lately.
 
-Tests against real containers: `store/tests/test_sandbox_real.py`.
+Tests against real containers: `store/tests/sandbox/test_sandbox_real.py`.
 
 ## Connectors page
 

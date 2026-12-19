@@ -1,5 +1,5 @@
 /**
- * The seam every tool goes through (docs/plans/agent-core-cli-tools.md section 3a). One tool is one `ToolExecutor`: its definition, what it does,
+ * The seam every tool goes through (the agent-core-cli-tools plan (not in this repo) section 3a). One tool is one `ToolExecutor`: its definition, what it does,
  * which policy group switches it on, and whether it needs the page or the desktop app. The app and margin-cli register the SAME executors; what only
  * the page or the desktop app can do arrives through two optional ports, and a client that does not fill one gets the refusal from here.
  */
@@ -12,7 +12,7 @@ export interface ToolOutput {
 	isError: boolean;
 }
 
-/** Which switch turns a tool on (docs/plans/agent-core-cli-tools.md section 2, "Group / default"). */
+/** Which switch turns a tool on (the agent-core-cli-tools plan (not in this repo) section 2, "Group / default"). */
 export type PolicyGroup =
 	| 'memory'
 	| 'files-write'

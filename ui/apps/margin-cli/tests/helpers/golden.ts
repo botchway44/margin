@@ -63,6 +63,9 @@ export function readGolden(name: string): Golden {
 /** The tools margin-cli offers, in the order the app lists them (its tool list sorts the server's tools first, then the rest by name). Written out, not read from the code under test. */
 export const V1_TOOLS = ["file_glob_search", "grep_search", "read_file", "get_datetime", "notebook_index", "notebook_read", "notebook_resume", "notebook_search", "output_read", "search_chats"];
 
+/** T1 with the shell: the same cut, plus write_file, edit_file and exec_shell_command (`{ write: true, shell: true }`), in the app's order (the shell is among the server tools, by name). */
+export const SHELL_TOOLS = [...V1_TOOLS, "write_file", "edit_file", "exec_shell_command"];
+
 function toolName(tool: JsonValue): string {
   return isRecord(tool) && isRecord(tool.function) && typeof tool.function.name === "string" ? tool.function.name : "";
 }
@@ -81,6 +84,11 @@ export function v1Tools(app: JsonValue[], searchChats?: JsonValue): JsonValue[] 
   if (!searchChats || kept.some((t) => toolName(t) === "search_chats")) return kept;
 
   return [...kept, searchChats];
+}
+
+/** T1 for `{ write: true, shell: true }`: the app's list cut to SHELL_TOOLS. */
+export function shellTools(app: JsonValue[]): JsonValue[] {
+  return app.filter((t) => SHELL_TOOLS.includes(toolName(t)));
 }
 
 const JOBS_PART = "\n\nConnectors a scheduled job may use";

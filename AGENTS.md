@@ -18,12 +18,12 @@ Read this file first. Where a rule has a reason, the reason is one line.
 ## 3. Testing — "tested" means the real thing
 - Write the failing test first (RED) and show it, then make it pass.
 - Test end to end where a person would: the real Electron app (`desktop/test/*.mjs`, Playwright `_electron`) for anything the person clicks, at **1440 and 390** wide, and check there is no horizontal overflow.
-- **Never touch the live store, ports 8123/8124, or your own profile in a test.** Use throwaway data folders, ports and temp profiles.
+- **Never touch the live store, ports 8123/8124, or your own profile in a test.** Use throwaway data folders, ports and temp profiles. The unit setup (`tests/unit/helpers/dead-store-setup.ts`, `tests/client/helpers/store-guard.ts`) points the store URL at the dead port 1 when `VITE_STORE_URL` is unset, throws if it names 8123/8124/6026/8888, and rejects any request to those ports: no need to set `VITE_STORE_URL` by hand; set it only to a free port when a test starts its own store.
 - Use data shaped like the REAL data, not hand-made records.
 - Commands:
   - UI: `cd ui/apps/chat && npx vitest run --project=unit` and `npx svelte-kit sync && npx svelte-check` (0 errors; keep it 0)
   - UI browser tests (not in CI, about 1 to 2 minutes each, a headed Chrome): `npx vitest run --project=client` starts a throwaway chat store (temp folder, memory keychain, no schedule, fake launchctl) and `--project=ui` runs the stories. Both send every request meant for `:8124` to that throwaway store, or answer 503 when none runs, so a test cannot reach your live store. A full `client` run sometimes closes the browser (it does on clean main too): run it in groups of about 20 files.
-  - Store: `cd store && uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py`
+  - Store: `cd store && uv run pytest -q --deselect tests/browser/test_browser_real.py --deselect tests/sandbox/test_sandbox_real.py`
   - Desktop: `cd desktop && node --test test/*.test.js` (`npm ci` there first: the type check fails, not passes, without TypeScript)
   - Types: `scripts/typecheck.sh` (store and desktop have baselines that must not grow)
   - Use `export PATH=/opt/homebrew/opt/node@24/bin:$PATH`.

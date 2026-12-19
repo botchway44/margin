@@ -43,7 +43,7 @@ if [ "$TESTS" = 1 ]; then
 	step "3. tests"
 	(cd "$REPO/ui/apps/chat" && npx vitest run --project=unit tests/unit/no-llama-brand.test.ts 2>&1 | tail -4)
 	(cd "$REPO/desktop" && npm ci --no-audit --no-fund >/dev/null && node --test test/*.test.js 2>&1 | tail -9)
-	(cd "$REPO/store" && uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py 2>&1 | tail -2)
+	(cd "$REPO/store" && uv run pytest -q --deselect tests/browser/test_browser_real.py --deselect tests/sandbox/test_sandbox_real.py 2>&1 | tail -2)
 else
 	step "3. tests skipped (--skip-tests)"
 	(cd "$REPO/desktop" && npm ci --no-audit --no-fund >/dev/null)

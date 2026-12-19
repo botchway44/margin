@@ -1,5 +1,5 @@
 // The download handler of the app browser (desktop/browser/downloads.js, C-359): where a download is saved, who it belongs to, the caps, the log and the cleanup.
-// A fake download item and a fake store call: no Electron, no network, no real site. The store's own side (names, type, quarantine) is store/tests/test_browser_files.py.
+// A fake download item and a fake store call: no Electron, no network, no real site. The store's own side (names, type, quarantine) is store/tests/browser/test_browser_files.py.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');

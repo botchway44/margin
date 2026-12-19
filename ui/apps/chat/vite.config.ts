@@ -201,7 +201,9 @@ export default defineConfig(({ command, mode }) => {
 					test: {
 						environment: 'node',
 						include: ['tests/unit/**/*.{test,spec}.{js,ts}'],
-						name: 'unit'
+						name: 'unit',
+						// the store URL is a dead port unless a test starts its own store (C-450)
+						setupFiles: ['./tests/unit/helpers/dead-store-setup.ts']
 					}
 				},
 

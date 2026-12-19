@@ -44,6 +44,8 @@ export interface ModelOptions {
   toolAnswers?: Record<string, string>;
   /** the window `GET /props` says (default 32768) */
   nCtx?: number | null;
+  /** every chat completion waits this long before it answers (a slow model: a test can stop the run while it waits) */
+  chatDelayMs?: number;
   /** pass `/tools` on to this llama-server (a real one) instead of answering */
   forwardTools?: string;
 }
@@ -94,6 +96,8 @@ export async function startScriptedModel(steps: Step[] = [], options: ModelOptio
     if (request.method === "POST" && path === "/v1/chat/completions") {
       model.chats.push(body);
       model.chatHeaders.push({ "content-type": request.headers["content-type"], "x-conversation-id": request.headers["x-conversation-id"]?.toString() });
+
+      if (options.chatDelayMs) await new Promise<void>((done) => setTimeout(done, options.chatDelayMs));
 
       const step = queue.shift() ?? { text: "(the script ran out)" };
       const timings = { cache_n: 0, predicted_ms: 5, predicted_n: 5, prompt_ms: 5, prompt_n: 10 };

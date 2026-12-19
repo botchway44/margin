@@ -183,9 +183,9 @@ Every slice: tests first, one real-Electron spec at 1440, 1024, 768 and 390, and
 
 | # | Slice | State | Evidence or what is left |
 |---|---|---|---|
-| 1 | List page, detail Overview, the health check | **Built** (#74) | `desktop/test/connectors.mjs`, `store/tests/test_connector_health.py` |
+| 1 | List page, detail Overview, the health check | **Built** (#74) | `desktop/test/connectors.mjs`, `store/tests/connectors/test_connector_health.py` |
 | 1b | Browser sign-ins page `/signins` | **Built** (#73) | `desktop/test/signins.mjs` |
-| 2 | Permissions tab, store settings, Blocked removes the tool, run-time refusal | **Built** (#77) | `store/tests/test_connector_permissions.py`, `desktop/test/connectors-permissions.mjs` |
+| 2 | Permissions tab, store settings, Blocked removes the tool, run-time refusal | **Built** (#77) | `store/tests/connectors/test_connector_permissions.py`, `desktop/test/connectors-permissions.mjs` |
 | 3 | Add wizard, add remote MCP, tools found (no OAuth yet) | Not built | Done when: tested on a local fake MCP server, nothing on until the last step, a refresh resumes the step. `Add` still opens the Settings MCP editor |
 | 4 | Local stdio MCP: warning step, process supervisor (HIGH) | Not built | Done when: the warning cannot be skipped, no inherited environment, app quit kills the process. Opus reviews |
 | 5 | Keychain migration (section 7, HIGH) | Not built | Headers are still plain in prefs. Done when: the section 7 tests pass. Opus reviews |

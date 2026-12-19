@@ -10,6 +10,7 @@ import os
 import socket
 import subprocess
 import threading
+import urllib.request
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ import pytest
 from chatstore.fence_scope import FenceScope, fence_scope
 from chatstore.local_access import OFF, OwnMac
 
+LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # loopback calls ignore any http_proxy of the machine
 SECRET_B = "notes of chat b: do not leak"
 
 
@@ -131,6 +133,11 @@ class Listener(http.server.ThreadingHTTPServer):
         self.address_family = socket.AF_INET6 if ":" in host else socket.AF_INET
         self.hits = 0
         super().__init__((host, 0), _Counting)
+
+    def server_bind(self) -> None:  # no `socket.getfqdn()`: a slow reverse lookup (it hangs on the macOS runner) must not delay the listen
+        self.socket.bind(self.server_address)
+        self.server_address = self.socket.getsockname()
+        self.server_name, self.server_port = str(self.server_address[0]), self.server_address[1]
 
 
 class _Counting(http.server.BaseHTTPRequestHandler):
