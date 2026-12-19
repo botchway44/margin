@@ -17,12 +17,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "helpers"))  # run by path: the helpers folder is not on the path yet (pytest gets it from pyproject.toml)
 
-from repo_paths import SRC  # noqa: E402
+from repo_paths import SRC
 
 sys.path.insert(0, str(SRC))
 
 from chatstore.chatdirs import ChatDirs
-from chatstore.notebook import Notebook  # noqa: E402
+from chatstore.notebook import Notebook
 
 SEED = 20261206
 TURNS = 40
@@ -73,11 +73,16 @@ KEYWORDS = ["dog name Kofi", "launch March", "redesign cedis", "database orders"
             "meeting time", "flight confirmation", "contractor hire", "warehouse temperature", "cassava flour"]
 
 
+def page_files(notebook: Notebook, conv: str) -> list[Path]:
+    """The chat's page files, oldest first (`dirs.notebook` is where the notebook keeps them now; it moves an old folder there the first time)."""
+    return sorted((notebook.dirs.notebook(conv) / "pages").glob("????.md"))
+
+
 def v1_search(notebook: Notebook, conv: str, query: str, limit: int = 10) -> list[int]:
     """The v1 behaviour: pages that contain every word of the query as typed (any case)."""
     words = [w for w in query.lower().split() if w][:8]
     out = []
-    for path in sorted((notebook.root / conv / "pages").glob("????.md")):
+    for path in page_files(notebook, conv):
         if all(w in path.read_text(encoding="utf-8").lower() for w in words):
             out.append(int(path.stem))
     return out[:limit]
@@ -100,7 +105,7 @@ def main() -> None:
         v2_rank = v2.index(want) + 1 if want in v2 else None
         print(f"{n:>4} | {want:>4} | {'yes' if v1[:1] == [want] else 'no ':<3} {'yes' if want in v1[:3] else 'no ':<3} ({len(v1)} pages) | {'yes' if v2[:1] == [want] else 'no ':<3} {'yes' if want in v2[:3] else 'no ':<3} (rank {v2_rank})")
     total = len(rows)
-    t1 = lambda pick, k: sum(1 for r in rows if r[1] in pick(r)[:k])  # noqa: E731
+    t1 = lambda pick, k: sum(1 for r in rows if r[1] in pick(r)[:k])
     for label, queries in (("questions", None), ("keywords", KEYWORDS)):
         if queries is None:
             continue
