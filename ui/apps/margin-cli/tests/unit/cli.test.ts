@@ -22,6 +22,20 @@ describe("the command line", () => {
     expect(ask.stdout).toBe("");
   });
 
+  it("--effort max is a usage error: the three levels are low, medium and high (exit 2)", async () => {
+    const { fakeStore } = await import("../helpers/fake-store.js");
+    const store = await fakeStore({ "GET /api/prefs": { body: {} }, "GET /api/ui-token": { body: { token: "t" } } });
+
+    try {
+      const ran = await run(["ask", "--store", store.url, "--model", "http://127.0.0.1:41001", "--conv", "c", "--question", "q", "--window", "1000", "--effort", "max"], { builder: builderDouble() });
+
+      expect(ran.code).toBe(2);
+      expect(ran.stderr).toContain("--effort must be low, medium or high");
+    } finally {
+      await store.close();
+    }
+  });
+
   it("a date that is not a date is a usage error", async () => {
     const ran = await run(["ask", "--store", "http://127.0.0.1:41000", "--model", "http://127.0.0.1:41001", "--conv", "c", "--question", "q", "--date", "someday"], { builder: builderDouble() });
 
