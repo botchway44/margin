@@ -12,7 +12,7 @@ the model can use to add one. An unknown name, or a folder that is not allowed, 
 | path:DIR      | reads of DIR                                                                                        | writes                                                      |
 | path-write:DIR| reads and writes of DIR (and the `.git` hardening of DIR itself if DIR holds the repo)              | everything else                                             |
 | all           | network + home-read + own-mac + writes anywhere the account may write                              | the ALWAYS-DENIED set below                                  |
-| approved      | the whole machine as macOS allows, the Margin-made part of the ALWAYS-DENIED set lifted             | macOS' own decisions; network stays its own grant              |
+| approved      | the whole machine as macOS allows, the Margin-made part of the ALWAYS-DENIED set lifted             | macOS' own decisions; network stays its own grant           |
 
 `approved` is per command, never from the command line: margin-cli sends it only for a command a person approved or in approve-all mode. A run with nobody present never gets it.
 
