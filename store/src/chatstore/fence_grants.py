@@ -8,14 +8,15 @@ the model can use to add one. An unknown name, or a folder that is not allowed, 
 | network       | outbound TCP/UDP/DNS, loopback included                                                            | Margin's live ports, listening (bind/inbound), unix sockets |
 | home-read     | reads of the real home, `~/.ssh` and other secret folders included (the CLI warns loudly)           | live Margin data, `Library/Keychains`, every write          |
 | own-mac       | the app's "This is my own Mac" shell switches: loopback, local sockets, launching apps, Apple Events | internet, live ports, keychain, clipboard, `sudo`          |
+| git           | in the WORKING folder: the `.git` hardening, the nested-repository block and its detection (git runs freely there)                  | everything else                                            |
 | path:DIR      | reads of DIR                                                                                        | writes                                                      |
 | path-write:DIR| reads and writes of DIR (and the `.git` hardening of DIR itself if DIR holds the repo)              | everything else                                             |
 | all           | network + home-read + own-mac + writes anywhere the account may write                              | the ALWAYS-DENIED set below                                  |
 
 ALWAYS DENIED, whatever the grants (the last rules of the profile): the live Margin data folders (and where they really are) and Margin's live ports; the keychain, clipboard and
 other macOS-protected services (never bypassed: macOS' own TCC and SIP decisions stand); signalling any process outside the command's own process group and children (the store, llama-server,
-margin-cli, the parent); the store's own data folder except the chat's own folders; `sudo`, `su`, `login`; the `.git` control files of a working folder (unless a `path-write:` names
-that exact folder: then the owner accepts it).
+margin-cli, the parent); the store's own data folder except the chat's own folders; `sudo`, `su`, `login`; the `.git` control files of a working folder (unless a `path-write:`, `git` or `all`
+names it: then the owner accepts it).
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from .local_access import OFF, OwnMac
 LIVE_PORTS = (8123, 8124, 6026, 8888)  # Margin's own: the app, the store, the trace viewer, the local search engine
 LIVE_NAMES = (".margin", ".llama-ui-lab", "Library/Application Support/Margin", "Library/Application Support/llama-chat-desktop",
               "Library/Application Support/Llama Chat", "Library/Application Support/llama-ui-lab")  # the owner's live Margin data (margin-cli's liveFolders)
-SIMPLE = ("network", "home-read", "own-mac", "all")
+SIMPLE = ("network", "home-read", "own-mac", "git", "all")
 
 
 class GrantError(ValueError):
@@ -43,12 +44,18 @@ class Grants:
     home_read: bool = False
     own_mac: bool = False
     everything: bool = False  # the grant spelled exactly `all`
+    git: bool = False  # the grant spelled exactly `git`: the working folder's git hardening and nested-repository checks are lifted
     read_paths: tuple[Path, ...] = ()
     write_paths: tuple[Path, ...] = ()
 
     @property
     def reads_home(self) -> bool:
         return self.home_read or self.everything
+
+    @property
+    def git_free(self) -> bool:
+        """The git hardening of the WORKING folder is lifted (the owner reviews every command): by `git`, and by `all`."""
+        return self.git or self.everything
 
     @property
     def has_network(self) -> bool:
@@ -63,11 +70,11 @@ class Grants:
 
     @property
     def any(self) -> bool:
-        return self.network or self.home_read or self.own_mac or self.everything or bool(self.read_paths) or bool(self.write_paths)
+        return self.network or self.home_read or self.own_mac or self.git or self.everything or bool(self.read_paths) or bool(self.write_paths)
 
     def names(self) -> list[str]:
         """The grants in force, as the owner wrote them (GET /api/shell/mode and margin-cli's run_start)."""
-        return [name for name, on in (("network", self.network), ("home-read", self.home_read), ("own-mac", self.own_mac), ("all", self.everything)) if on] \
+        return [name for name, on in (("network", self.network), ("home-read", self.home_read), ("own-mac", self.own_mac), ("git", self.git), ("all", self.everything)) if on] \
             + [f"path:{p}" for p in self.read_paths] + [f"path-write:{p}" for p in self.write_paths]
 
 
@@ -119,7 +126,7 @@ def parse_grants(values: Iterable[str], *, live: Sequence[Path], homes: Sequence
                 writes.append(_folder(item[11:], live, homes))
             else:
                 raise GrantError(f"unknown shell grant {item!r}; the names are network, home-read, own-mac, all, path:DIR and path-write:DIR")
-    return Grants("network" in flags, "home-read" in flags, "own-mac" in flags, "all" in flags, tuple(dict.fromkeys(reads)), tuple(dict.fromkeys(writes)))
+    return Grants("network" in flags, "home-read" in flags, "own-mac" in flags, "all" in flags, "git" in flags, tuple(dict.fromkeys(reads)), tuple(dict.fromkeys(writes)))
 
 
 def grant_allows(g: Grants, q: Callable[[Path], str]) -> list[str]:

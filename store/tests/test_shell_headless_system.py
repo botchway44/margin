@@ -668,12 +668,17 @@ def test_a_nested_repo_with_a_gitlink_cannot_run_code_in_the_owners_git(rig: Rig
     "mkdir sub && ln -s ../.git sub/.git",
     "echo '[submodule x]' > .gitmodules",
     "mkdir -p deep/er && git -C deep/er init -q",
+    "git init -q $TMPDIR/r && mv $TMPDIR/r sub",  # built where it is allowed, then moved into place: only the destination name is checked by a rename
+    "python3 -c \"import os,subprocess;subprocess.run(['git','init','-q',os.environ['TMPDIR']+'/r2'],check=True);os.rename(os.environ['TMPDIR']+'/r2','sub2')\"",
+    "mkdir $TMPDIR/x && echo 'gitdir: ../.git' > $TMPDIR/x/.git",
+    "git init -q --separate-git-dir=$TMPDIR/gd sub3",
 ])
 def test_no_nested_git_folder_or_gitmodules_can_be_made(rig: Rig, command: str) -> None:
     init_repo(rig.folder)
     got = rig.run(f"{command} && echo MADE")
     assert "MADE" not in got.output and denied(got), got.output
     assert not list(rig.folder.rglob(".gitmodules")) and not [p for p in rig.folder.rglob(".git") if p.parent != rig.folder]
+    assert not [p for p in rig.folder.rglob("HEAD") if ".git" not in p.parts], "no repository (a bare one included) was moved or made in the folder"
 
 
 def test_a_gitlink_written_with_update_index_is_reported_and_the_folder_refused(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -687,3 +692,25 @@ def test_a_gitlink_written_with_update_index_is_reported_and_the_folder_refused(
     assert "done" in got.output and got.nested is True
     refused = rig.run("echo again")
     assert refused.exit_code is None and "earlier command is still running" in refused.output
+
+
+HOP_SETSID_CLOSEFDS = ("import os, time\nstart = time.time()\nif os.fork():\n    os._exit(0)\nos.setsid()\nos.closerange(0, 4096)\nlast = 0.0\n"
+                       "while True:\n    if os.fork():\n        os._exit(0)\n    now = time.time()\n    if now - start > 15 or os.path.exists('STOP'):\n        os._exit(0)\n"
+                       "    if now - last > 0.2:\n        last = now\n        with open('beat.txt', 'a') as f:\n            f.write('x')\n")
+
+
+def test_a_hopper_that_starts_a_session_closes_every_descriptor_and_never_pauses_is_flagged(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The evader no pipe, group or process list can name: only the probe of the newest pids sees it. It must be reported as a survivor and the folder refused. The test stops it itself."""
+    import chatstore.fence_headless as fh
+
+    monkeypatch.setattr(fh, "_POISONED", set())
+    (rig.folder / "h.py").write_text(HOP_SETSID_CLOSEFDS)
+    try:
+        got = rig.run(f"python3 h.py & {WAIT_BEAT}; echo launched", timeout=30)
+        assert "launched" in got.output and got.survivors is not None and got.survivors >= 1, f"reported clean: {got.survivors}"
+        refused = rig.run("echo again")
+        assert refused.exit_code is None and "earlier command is still running" in refused.output
+        assert got.seconds < 20 and not got.timed_out, "the run did not wait out its whole timeout, and a 1 s command is not reported as timed out"
+    finally:
+        (rig.folder / "STOP").write_text("x")
+        time.sleep(1.0)  # the hopper ends itself when it sees STOP

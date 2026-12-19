@@ -166,7 +166,7 @@ def test_all_writes_anywhere_but_the_always_denied_set_comes_last() -> None:
 
 
 def test_the_always_denied_set_survives_every_grant_combination() -> None:
-    for grants in (Grants(network=True), Grants(home_read=True), Grants(own_mac=True), Grants(everything=True), Grants(write_paths=(Path("/data/out"),))):
+    for grants in (Grants(git=True), Grants(network=True), Grants(home_read=True), Grants(own_mac=True), Grants(everything=True), Grants(write_paths=(Path("/data/out"),))):
         lines = text(grants)
         for rule in ('(deny file-write* (subpath "/Users/real/.margin"))', '(deny mach-lookup (global-name "com.apple.SecurityServer")', "(allow signal (target children))", "(deny user-preference-read)"):
             assert any(rule in ln for ln in lines), (grants, rule)
@@ -222,3 +222,47 @@ def test_a_request_body_cannot_add_grants_or_turn_the_fence_down(tmp_path: Path,
     assert len(seen) == 1 and seen[0].headless is not None
     assert seen[0].headless.grants == NO_GRANTS and not seen[0].headless.grants.any, "the body must not add a grant"
     assert seen[0].own_mac.shell_local is False
+
+
+# ---- the `git` grant: the working folder's git hardening is lifted, nothing else ------------------------------------------------------------
+
+def test_git_is_a_grant_name_spelled_exactly_and_all_implies_it_without_being_implied_by_it(tmp_path: Path) -> None:
+    home, _ = folders(tmp_path)
+    only = parse_grants(["git"], live=live_forms([home]), homes=[home])
+    assert only.git and only.git_free and not only.everything and only.names() == ["git"]
+    assert Grants(everything=True).git_free and not Grants(everything=True).git
+    assert not Grants(network=True, home_read=True, own_mac=True).git_free
+    for bad in ("GIT", "gits", "git-free", "git:"):
+        with pytest.raises(GrantError):
+            parse_grants([bad], live=[], homes=[home])
+
+
+def _git_text(grants: Grants) -> list[str]:
+    return text(grants, git_dirs=() if grants.git_free else (Path("/proj/work"),), writable=(Path("/proj/work"), Path("/t/data/workspaces/w/chats/a/work")))
+
+
+def test_the_git_hardening_is_present_without_the_grant_and_absent_in_the_working_folder_with_it() -> None:
+    plain, free = _git_text(NO_GRANTS), _git_text(Grants(git=True))
+    assert any(".git/hooks" in ln for ln in text()) and any("^/proj/work/.+/" in ln for ln in plain)
+    assert not any("/proj/work/" in ln and ("\\.git" in ln or ".git/" in ln) for ln in free), "no hardening or nested rule names the working folder"
+    assert not any(".gitmodules" in ln and "/proj/work" in ln for ln in free)
+    for ln in free:
+        assert "(deny file-write* (regex" not in ln or "/proj/work" not in ln
+
+
+def test_the_chat_folders_and_the_scratch_folder_keep_the_nested_rule_under_the_git_grant() -> None:
+    free = _git_text(Grants(git=True))
+    assert any("^/scratch/.+/" in ln for ln in free)
+    assert any("^/t/data/workspaces/w/chats/a/work/.+/" in ln for ln in free)
+
+
+def test_all_lifts_the_working_folders_git_hardening_too() -> None:
+    assert not any("/proj/work/" in ln and ".git" in ln for ln in _git_text(Grants(everything=True)))
+
+
+def test_the_always_denied_set_still_comes_last_under_the_git_grant() -> None:
+    lines = text(Grants(git=True), git_dirs=())
+    for rule in ('(deny file-write* (subpath "/Users/real/.margin"))', '(deny file-read* (subpath "/Users/real/.margin"))', '(deny mach-lookup (global-name "com.apple.SecurityServer")',
+                 "(allow signal (target children))", "(deny user-preference-read)"):
+        assert any(rule in ln for ln in lines), rule
+    assert any("/usr/bin/sudo" in ln for ln in lines if ln.startswith("(deny process-exec"))

@@ -607,3 +607,75 @@ def test_the_done_line_carries_nested_only_in_headless_mode() -> None:
     assert shell_routes.answer_of(ShellResult(0, "x", False, False, 0.1, 0, True), "echo")["nested"] is True
     assert shell_routes.answer_of(ShellResult(0, "x", False, False, 0.1, 0, False), "echo")["nested"] is False
     assert "nested" not in shell_routes.answer_of(ShellResult(0, "x", False, False, 0.1), "echo")
+
+
+# ---- the newest-pid probe (a fake sandbox_check and a fake process list: nothing real is asked) ------------------------------------------------
+
+def _probe(tmp_path: Path, under: set[int], top: int) -> bool:
+    (tmp_path / ".fence-run").touch()
+    (tmp_path / ".fence-ok").touch()
+
+    def check(pid: int, op: bytes, kind: int, path: ctypes.c_char_p) -> int:
+        return int(pid in under) if path.value is not None and b".fence-run" in path.value else 0
+
+    ticks = iter(range(10_000))
+    return fh.newest_pid_probe(tmp_path / ".fence-run", check=check, listpids=lambda: [top, top - 1, 7], seconds=0.05, clock=lambda: next(ticks) * 0.01)
+
+
+def test_the_newest_pid_probe_finds_a_process_born_near_the_newest_pid(tmp_path: Path) -> None:
+    assert _probe(tmp_path, {520}, top=500) and _probe(tmp_path, {440}, top=500) and _probe(tmp_path, {501}, top=500)
+
+
+def test_the_newest_pid_probe_ignores_pids_far_from_the_newest(tmp_path: Path) -> None:
+    assert not _probe(tmp_path, {700, 100}, top=500)
+
+
+def test_the_newest_pid_probe_wraps_around_the_end_of_the_id_space(tmp_path: Path) -> None:
+    assert _probe(tmp_path, {5}, top=99_990) and _probe(tmp_path, {99_999, 1}, top=3)
+
+
+def test_the_newest_pid_probe_uses_the_first_listed_pid_not_the_largest(tmp_path: Path) -> None:
+    assert _probe(tmp_path, {20}, top=10)  # the list is [10, 9, 7]: the largest listed is 10 too, but a wrapped list would have a big id elsewhere
+    (tmp_path / ".fence-run").touch()
+    (tmp_path / ".fence-ok").touch()
+    ticks = iter(range(10_000))
+    hit = fh.newest_pid_probe(tmp_path / ".fence-run", check=lambda pid, op, kind, path: int(pid == 20 and b".fence-run" in (path.value or b"")), listpids=lambda: [10, 99_000, 9],
+                              seconds=0.05, clock=lambda: next(ticks) * 0.01)
+    assert hit, "the newest id is the first one listed, whatever the others are"
+
+
+def test_the_newest_pid_probe_needs_both_probe_files(tmp_path: Path) -> None:
+    (tmp_path / ".fence-run").touch()
+    assert not fh.newest_pid_probe(tmp_path / ".fence-run", check=lambda *a: 1, listpids=lambda: [5], seconds=0.05)
+
+
+class _Live:
+    def __init__(self, empty_after: int) -> None:
+        self.calls, self.empty_after = 0, empty_after
+
+    def empty(self, wait: float = 0.0) -> bool:
+        self.calls += 1
+        return self.calls > self.empty_after
+
+
+def test_the_group_is_never_signalled_again_once_it_is_known_gone(tmp_path: Path) -> None:
+    import chatstore.fence_run as fr
+
+    (tmp_path / ".fence-run").touch()
+    calls: list[int] = []
+
+    def killpg(pid: int, sig: int) -> None:
+        calls.append(pid)
+        raise ProcessLookupError
+
+    ended = fr._end_everything(4242, _Live(empty_after=3), "0123456789abcdef", tmp_path / ".fence-run", killpg=killpg)
+    assert ended.cleared and ended.group_gone and calls == [4242], "one ESRCH ends the group kills: the id could belong to someone else now"
+
+
+def test_a_group_that_is_still_there_keeps_being_killed(tmp_path: Path) -> None:
+    import chatstore.fence_run as fr
+
+    (tmp_path / ".fence-run").touch()
+    calls: list[int] = []
+    ended = fr._end_everything(4242, _Live(empty_after=1), "0123456789abcdef", tmp_path / ".fence-run", killpg=lambda pid, sig: calls.append(pid))
+    assert ended.cleared and not ended.group_gone and len(calls) >= 200

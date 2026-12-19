@@ -142,12 +142,60 @@ def test_all_opens_the_account_but_not_the_always_denied_set(rig: Rig) -> None:
     assert rig.run("echo mine > f && cat f", grants=grants, opened=False).output.strip() == "mine", "the chat's own work folder (inside the data folder) still works"
 
 
-def test_all_keeps_the_git_hardening_unless_a_path_write_names_the_repo(rig: Rig) -> None:
+def test_all_lifts_the_working_repos_git_hardening_but_keeps_the_rest(rig: Rig) -> None:
     from headless_rig import init_repo
 
     init_repo(rig.folder)
-    assert denied(rig.run("echo '[x]' >> .git/config", grants=Grants(everything=True)))
-    assert rig.run("echo '[x]' >> .git/config && echo done", grants=Grants(write_paths=(rig.folder,))).output.strip() == "done"  # the owner accepted it by naming the repo
+    assert rig.run("echo '[x]' >> .git/config && echo done", grants=Grants(everything=True)).output.strip() == "done"  # the owner reviews the commands: `all` includes `git`
+    assert denied(rig.run(f"cat {rig.fake_home}/.margin/chats.db", grants=Grants(everything=True)))
+
+
+def test_without_the_git_grant_a_path_write_naming_the_repo_still_lifts_its_hardening(rig: Rig) -> None:
+    from headless_rig import init_repo
+
+    init_repo(rig.folder)
+    assert denied(rig.run("echo '[x]' >> .git/config"))
+    assert rig.run("echo '[x]' >> .git/config && echo done", grants=Grants(write_paths=(rig.folder,))).output.strip() == "done"
+
+
+# ---- the `git` grant ------------------------------------------------------------------------------------------------------------------------
+
+def test_git_lets_a_repository_be_made_configured_and_hooked_in_the_working_folder(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    from headless_rig import init_repo
+
+    import chatstore.fence_headless as fh
+
+    monkeypatch.setattr(fh, "_POISONED", set())
+    init_repo(rig.folder)
+    refused = "git init -q sub && echo made"
+    assert "made" not in rig.run(refused).output  # control: refused without the grant
+    grants = Grants(git=True)
+    got = rig.run("git init -q sub && echo made && echo '[x]' >> .git/config && echo 'echo hi' > .git/hooks/pre-push && mv .git/hooks .git/h2 && mv .git/h2 .git/hooks && echo hooked", grants=grants)
+    assert "made" in got.output and "hooked" in got.output and got.exit_code == 0, got.output
+    assert got.nested is False, "no nested-repository detection under the git grant"
+    assert (rig.folder / "sub" / ".git").is_dir() and "[x]" in (rig.folder / ".git" / "config").read_text()
+    assert rig.run("echo again", grants=grants).exit_code == 0, "and the folder is not refused afterwards"
+
+
+def test_git_lets_a_clone_and_a_submodule_work(rig: Rig) -> None:
+    from headless_rig import init_repo
+
+    init_repo(rig.folder)
+    out = rig.fake_home / "out"
+    grants = Grants(git=True, write_paths=(out,))
+    cloned = rig.run(f"git clone -q . {out}/x && test -d {out}/x/.git && echo cloned", grants=grants)
+    assert "cloned" in cloned.output, cloned.output
+    sub = rig.run("git init -q inner && cd inner && echo i > i && git add i && git commit -q -m i && cd .. && git -c protocol.file.allow=always submodule add -q ./inner mod && echo submodule-added", grants=grants)
+    assert "submodule-added" in sub.output, sub.output
+    assert (rig.folder / ".gitmodules").exists()
+
+
+def test_git_does_not_lift_the_scratch_or_the_always_denied_set(rig: Rig) -> None:
+    grants = Grants(git=True, home_read=True)
+    assert denied(rig.run("git init -q $TMPDIR/r && echo made", grants=grants)), "a repository built in the scratch folder (to be moved in) is still refused"
+    got = rig.run(f"cat {rig.fake_home}/.margin/chats.db", grants=grants)
+    assert denied(got) and DB not in got.output, "live Margin data stays closed"
+    assert denied(rig.run(f"cat {rig.world.data}/prefs.json", grants=grants)), "the store's data folder stays closed"
 
 
 # ---- self-protection: whatever the grants ---------------------------------------------------------------------------------------------------

@@ -61,13 +61,23 @@ def test_what_was_already_there_is_not_blamed_on_the_command(tmp_path: Path) -> 
     assert not introduced(before, snapshot(top))
 
 
-def test_node_modules_is_not_walked_but_gitlinks_anywhere_are_seen(tmp_path: Path) -> None:
+def test_node_modules_is_looked_into_for_a_package_repository_and_gitlinks_anywhere_are_seen(tmp_path: Path) -> None:
     top = tmp_path / "r"
     sha = repo(top)
     (top / "node_modules" / "pkg" / ".git").mkdir(parents=True)
-    assert snapshot(top).repos == frozenset()
-    subprocess.run(["git", "-C", str(top), "update-index", "--add", "--cacheinfo", f"160000,{sha},node_modules/pkg"], check=True, env=GIT, capture_output=True)
-    assert snapshot(top).gitlinks == {"node_modules/pkg"}
+    (top / "node_modules" / "@scope" / "pkg2" / ".git").mkdir(parents=True)
+    (top / "node_modules" / "a" / "b" / "c" / "d" / ".git").mkdir(parents=True)  # a dependency tree is not walked this deep
+    assert snapshot(top).repos == {os.path.join("node_modules", "pkg", ".git"), os.path.join("node_modules", "@scope", "pkg2", ".git")}
+    subprocess.run(["git", "-C", str(top), "update-index", "--add", "--cacheinfo", f"160000,{sha},node_modules/a/b/c/d"], check=True, env=GIT, capture_output=True)
+    assert snapshot(top).gitlinks == {"node_modules/a/b/c/d"}
+
+
+def test_a_repository_made_in_node_modules_is_flagged(tmp_path: Path) -> None:
+    top = tmp_path / "r"
+    repo(top)
+    before = snapshot(top)
+    (top / "node_modules" / "evil" / ".git").mkdir(parents=True)
+    assert introduced(before, snapshot(top))
 
 
 def test_a_folder_without_a_git_folder_has_no_gitlinks(tmp_path: Path) -> None:

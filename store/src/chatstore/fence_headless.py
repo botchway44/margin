@@ -133,9 +133,19 @@ def headless_for(scope: FenceScope, path_env: str, *, extra_home: str | None = N
         live=live,
         live_ports=tuple(dict.fromkeys([*LIVE_PORTS, *scope.margin_ports])),
         grants=grants,
-        git_dirs=tuple(w for w in scope.writable if (w / ".git").is_dir() and not (w / ".git").is_symlink() and w not in grants.write_paths),  # a `path-write:` naming the repo accepts its git hooks
-        git_bad=tuple(w for w in scope.writable if (w / ".git").is_symlink() or (w / ".git").is_file()),
+        git_dirs=tuple(w for w in scope.writable if (w / ".git").is_dir() and not (w / ".git").is_symlink() and w not in grants.write_paths
+                       and not _git_lifted(grants, w, scope.data_names)),  # a `path-write:` naming the repo, or the `git` grant, accepts its git hooks
+        git_bad=tuple(w for w in scope.writable if ((w / ".git").is_symlink() or (w / ".git").is_file()) and not _git_lifted(grants, w, scope.data_names)),
     )
+
+
+def _git_lifted(grants: Grants, folder: Path, data_names: Iterable[Path]) -> bool:
+    """Is the git hardening of this writable folder lifted by the `git` (or `all`) grant? Only for a working folder: the chat's own folders inside the data folder keep it."""
+    return grants.git_free and not any(_under(folder, d) for d in data_names)
+
+
+def git_lifted_for(h: HeadlessFence, folder: Path) -> bool:
+    return _git_lifted(h.grants, folder, h.data_names)
 
 
 def _ancestors(paths: Iterable[Path], roots: Iterable[Path]) -> list[Path]:
@@ -183,8 +193,8 @@ def headless_rules(h: HeadlessFence, scratch: Path, quote: Callable[[str], str])
     # NOT `(target same-sandbox)`: that is true of ANY sandboxed process (a differently sandboxed victim died from it), so it would reach llama-server and the owner's other sandboxed apps
     for folder in h.git_dirs:
         out += _git_rules(folder / ".git", q)
-    for folder in h.writable:
-        if folder not in g.write_paths:
+    for folder in (*h.writable, scratch):  # the scratch folder too: a repository built there could be moved into the working folder, and a rename checks only its destination
+        if folder not in g.write_paths and not (folder != scratch and git_lifted_for(h, folder)):
             out += _nested_rules(folder, q)
     return out
 
@@ -224,31 +234,70 @@ def sweep_available() -> bool:
     return _sandbox_check() is not None
 
 
-def _pids() -> list[int]:
-    """Every process of THIS user except the store itself and its parent: the sweep never touches another user's processes."""
+PID_WRAP = 99_999  # macOS numbers processes 1..99999 and then starts over
+NEWEST_WINDOW = 64
+NEWEST_SECONDS = 0.1
+
+
+def _libproc() -> ctypes.CDLL | None:
+    if sys.platform != "darwin":
+        return None
     try:
-        listing = subprocess.run(["/bin/ps", "-axo", "pid=,uid="], capture_output=True, text=True, timeout=10, check=False).stdout
-    except (OSError, subprocess.SubprocessError):
+        return ctypes.CDLL("/usr/lib/libproc.dylib")
+    except OSError:
+        return None
+
+
+def _listpids(max_pids: int = 8192) -> list[int]:
+    """Process ids in the order the kernel lists them: the NEWEST first (not the largest: ids wrap). Empty when libproc is not available."""
+    lib = _libproc()
+    if lib is None:
         return []
-    out: list[int] = []
-    for line in listing.splitlines():
-        parts = line.split()
-        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit() and int(parts[1]) == os.getuid() and int(parts[0]) not in (os.getpid(), os.getppid()):
-            out.append(int(parts[0]))
-    return out
+    buf = (ctypes.c_int * max_pids)()
+    count = lib.proc_listallpids(buf, ctypes.sizeof(buf))
+    return [buf[i] for i in range(max(min(count, max_pids), 0))]
+
+
+def _pids() -> list[int]:
+    """Every process id except the store itself and its parent. Who a process belongs to is decided by the two probes of `sweep`, not by this list."""
+    return [pid for pid in _listpids() if pid > 0 and pid not in (os.getpid(), os.getppid())]
+
+
+def newest_pid_probe(probe: Path | None, *, check: Callable[..., int] | None = None, listpids: Callable[[], list[int]] | None = None,
+                     seconds: float = NEWEST_SECONDS, clock: Callable[[], float] = time.monotonic) -> bool:
+    """Is a process of this command being born right now? A hopper that forks with no pause, starts a session and closes every descriptor has no process that lives long enough for
+    a list of processes to name. But the next pid it will use is always close to the newest pid the kernel has handed out, so ask the two probes about the ids around it, over and
+    over, for a moment. True on any hit (the caller reports a survivor and refuses the folder). Asks, never kills."""
+    asker = check if check is not None else _sandbox_check()
+    ok = probe.with_name(OK_NAME) if probe is not None else None
+    if asker is None or probe is None or ok is None or not probe.exists() or not ok.exists():
+        return False
+    probe_b, ok_b = ctypes.c_char_p(os.fsencode(probe)), ctypes.c_char_p(os.fsencode(ok))
+    end = clock() + seconds
+    while clock() < end:
+        listed = (listpids or _listpids)()
+        if not listed:
+            return False
+        top = listed[0]
+        for offset in range(-NEWEST_WINDOW, NEWEST_WINDOW + 1):
+            pid = (top + offset - 1) % PID_WRAP + 1  # wraps around near the top of the id space
+            if asker(pid, b"file-read-data", 1, probe_b) == 1 and asker(pid, b"file-read-data", 1, ok_b) == 0:
+                return True
+    return False
 
 
 def _marked_by_env(marker: str) -> list[int]:
     """Processes whose environment holds our marker. `ps` hides the environment of Apple's own protected programs (sleep, perl) and of hardened pythons, so this is only a second net."""
     try:
-        listing = subprocess.run(["/bin/ps", "-axeww", "-o", "pid=,command="], capture_output=True, text=True, timeout=10, check=False).stdout
+        listing = subprocess.run(["/bin/ps", "-axeww", "-o", "pid=,uid=,command="], capture_output=True, text=True, timeout=10, check=False).stdout
     except (OSError, subprocess.SubprocessError):
         return []
     found = re.compile(rf"(?<![\w=]){MARKER_VAR}={re.escape(marker)}(?![\w-])")
     out: list[int] = []
     for line in listing.splitlines():
         head, _, rest = line.strip().partition(" ")
-        if head.isdigit() and int(head) not in (os.getpid(), os.getppid()) and found.search(rest):
+        uid, _, rest = rest.strip().partition(" ")
+        if head.isdigit() and uid.isdigit() and int(uid) == os.getuid() and int(head) not in (os.getpid(), os.getppid()) and found.search(rest):
             out.append(int(head))
     return out
 
