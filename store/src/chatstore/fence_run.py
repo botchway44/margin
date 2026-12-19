@@ -23,8 +23,11 @@ from .fence_headless import (
     ULIMIT_LINE,
     HeadlessRefused,
     headless_env,
+    is_poisoned,
+    poison,
     sweep,
     sweep_available,
+    sweep_until_clear,
 )
 from .fence_profile import ProfileError, profile_for
 from .fence_scope import FenceScope
@@ -44,6 +47,7 @@ class ShellResult:
     timed_out: bool
     fence_refused: bool  # "Operation not permitted" (any case) seen in output under a non-zero exit
     seconds: float
+    survivors: int | None = None  # headless only: processes still under this command's profile after the final sweep (0 when clean); None in the app's fence
 
 
 def fence_env(scratch: Path, base: Mapping[str, str]) -> dict[str, str]:
@@ -172,6 +176,8 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
     sandbox_exec = SANDBOX_EXEC if sandbox_exec is None else sandbox_exec  # looked up per call so tests can repoint the constant
     if not os.access(sandbox_exec, os.X_OK):
         return _refusal("the macOS sandbox (sandbox-exec) is not available.", started)
+    if scope.headless is not None and is_poisoned(scope.cwd):
+        return _refusal("a process from an earlier command is still running in this folder.", started)
     if scope.headless is not None and not sweep_available():  # fail closed: without the sweep a command could leave a process behind that nothing can find
         print("chatstore: headless shell refused: sandbox_check is not available, so a command's leftovers could not be ended", file=sys.stderr)
         return _refusal("the headless shell cannot end what a command leaves behind on this Mac (the sweep is unavailable), so it is off.", started)
@@ -214,7 +220,7 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
             reader.join(0.1)
             if marker and not swept and proc.poll() is not None:  # the command is over: whatever still holds its output pipe is a leftover, and nothing may outlive the command
                 swept = True
-                sweep(marker, scratch / PROBE_NAME)
+                sweep_until_clear(marker, scratch / PROBE_NAME)
             if longer is not None and longer.is_set() and not extended:
                 extended, deadline = True, time.monotonic() + background_seconds
         stopped = bool(stop and stop.is_set()) and reader.is_alive()
@@ -228,9 +234,12 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
             _kill_tree(proc)
         _kill_group(proc)  # a command that backgrounded work and exited leaves a group behind
         code = None if timed_out or stopped else proc.returncode
+        survivors = sweep_until_clear(marker, scratch / PROBE_NAME) if marker else None
+        if survivors:
+            poison(scope.cwd)
         out = keeper.text()
         refused = (code is not None and code != 0 and REFUSED in out.lower()) or refused_by_network_rules(command, out, code, scope)
-        return ShellResult(code, out, timed_out, refused, time.monotonic() - started)
+        return ShellResult(code, out, timed_out, refused, time.monotonic() - started, survivors)
     finally:
         if marker:
             sweep(marker, scratch / PROBE_NAME)

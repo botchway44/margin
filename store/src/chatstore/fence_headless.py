@@ -29,6 +29,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -278,3 +279,56 @@ def sweep(marker: str, probe: Path | None = None, *, check: Callable[..., int] |
         except OSError:
             pass
     return killed
+
+
+CLEAR_SECONDS = 5.0  # how long the final sweep keeps killing and rescanning before it reports survivors
+NAP = 0.02
+
+
+def _scan(probe: Path | None, ok: Path | None, marker: str, asker: Callable[..., int] | None, pids: Callable[[], list[int]] | None) -> set[int]:
+    found = set(_marked_by_env(marker))
+    if asker is not None and probe is not None and probe.exists() and ok is not None and ok.exists():
+        probe_b, ok_b = ctypes.c_char_p(os.fsencode(probe)), ctypes.c_char_p(os.fsencode(ok))
+        found.update(pid for pid in (pids or _pids)() if asker(pid, b"file-read-data", 1, probe_b) == 1 and asker(pid, b"file-read-data", 1, ok_b) == 0)
+    return found
+
+
+def sweep_until_clear(marker: str, probe: Path | None = None, *, deadline: float = CLEAR_SECONDS, check: Callable[..., int] | None = None,
+                      pids: Callable[[], list[int]] | None = None, kill: Callable[[int, int], None] = os.kill,
+                      clock: Callable[[], float] = time.monotonic, nap: Callable[[float], None] = time.sleep) -> int:
+    """Kill what a command left behind, then scan ALL processes again, until two scans in a row find none: a child forked between a scan and its kill, a fork-hopper and a double-forked
+    daemon (the profile is inherited, so `sandbox_check` finds them whatever their name or environment) are all caught on the next pass. Returns the number of processes still
+    under the command's profile when `deadline` seconds have passed (0 when clean): only a kill that really failed leaves a survivor. Nothing outside this command's profile is touched."""
+    if len(marker) < MIN_MARKER or not re.fullmatch(r"[A-Za-z0-9_-]+", marker):
+        return 0
+    asker = check if check is not None else _sandbox_check()
+    ok = probe.with_name(OK_NAME) if probe is not None else None
+    start, quiet = clock(), 0
+    while True:
+        victims = _scan(probe, ok, marker, asker, pids)
+        if not victims:
+            quiet += 1
+            if quiet >= 2:
+                return 0
+        else:
+            quiet = 0
+            for pid in victims:
+                try:
+                    kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+        if clock() - start > deadline:
+            return len(_scan(probe, ok, marker, asker, pids))
+        nap(NAP)
+
+
+_POISONED: set[Path] = set()
+
+
+def poison(folder: Path) -> None:
+    """A command left a process behind that could not be killed: nothing more runs for this folder until the store restarts (the process could swap files for links under the file tools)."""
+    _POISONED.add(real_path(folder))
+
+
+def is_poisoned(folder: Path) -> bool:
+    return real_path(folder) in _POISONED

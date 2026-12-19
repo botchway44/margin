@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import sourcelog
 from .chatdirs import SAFE_ID, ChatDirs
-from .fence_headless import EXTRA_HOME_VAR, headless_for
+from .fence_headless import EXTRA_HOME_VAR, headless_for, is_poisoned
 from .fence_jobs import JOBS, Job
 from .fence_probe import fence_available, headless_available
 from .fence_profile import ProfileError
@@ -33,6 +33,7 @@ DEFAULT_TIMEOUT = STANDARD.default_timeout  # the standard limits: with "Let com
 MAX_TIMEOUT = STANDARD.max_timeout  # seconds
 MAX_ONCE = 20
 SEND_TIMEOUT = 30.0  # seconds one write of the stream may block: a page that stops reading must not hold a request thread (and its command) for ever
+EARLIER = "a process from an earlier command is still running"
 UNAVAILABLE = "The shell fence is not available on this Mac, so the shell is off. Restart Margin to retry."
 Answer = tuple[int, dict[str, object]]
 
@@ -120,6 +121,8 @@ def prepare(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Pat
     except (ProfileError, ValueError) as error:
         return _no(400, f"The command was not run: {error}")
     scope.cwd.mkdir(parents=True, exist_ok=True)  # a new chat's work/ is made on the first command
+    if headless and is_poisoned(scope.cwd):
+        return _no(409, EARLIER)
     if headless:
         scope = replace(scope, headless=headless_for(scope, os.environ.get("PATH", ""), extra_home=os.environ.get(EXTRA_HOME_VAR)))
     return Prepared(command, scope, timeout)
@@ -127,14 +130,17 @@ def prepare(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Pat
 
 def mode(headless: bool) -> Answer:
     """GET /api/shell/mode: is the fence usable on this Mac, and was this store started with --headless-shell? (margin-cli asks before it offers a shell)"""
-    return 200, {"available": fence_available() and (headless_available() if headless else True), "headless": headless}
+    return 200, {"available": fence_available() and (headless_available() if headless else True), "headless": headless, "grants": [], "survivorReport": headless}
 
 
 def answer_of(result: ShellResult, command: str) -> dict[str, object]:
     """The JSON of a finished command (also the last line of a stream); the log keeps the program's name only."""
     sourcelog.write("sandbox", "shell.run", program=sourcelog.program_of(command), exit=result.exit_code if result.exit_code is not None else "none",
                     timed_out=result.timed_out, refused=result.fence_refused, seconds=round(result.seconds, 2), chars=len(result.output))
-    return {"exit_code": result.exit_code, "output": result.output, "timed_out": result.timed_out, "fence_refused": result.fence_refused, "seconds": round(result.seconds, 2)}
+    answer: dict[str, object] = {"exit_code": result.exit_code, "output": result.output, "timed_out": result.timed_out, "fence_refused": result.fence_refused, "seconds": round(result.seconds, 2)}
+    if result.survivors is not None:  # headless only: the app's reply stays byte-identical
+        answer["survivors"] = result.survivors
+    return answer
 
 
 def shell_run(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Path, home: Path, opened: Path | None, once: list[Path],

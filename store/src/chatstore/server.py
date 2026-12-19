@@ -154,6 +154,7 @@ from .workspaces import ConversationRules, Workspaces
 from .workspace_notes import ensure as ensure_notes, legacy_allowed
 from .folderguard import WRITE_TOOLS, FolderAccess, GuardRoots, check as guard_check
 from . import prefs_routes
+from .fence_headless import is_poisoned
 from .local_access import LocalAccess
 from .guardscope import aliases as data_aliases, allowed_private, attached_always
 from .folderstate import status as folder_status
@@ -1616,6 +1617,8 @@ def make_server(
             roots = GuardRoots(data_dir=data_root, allowed_private=private_allowed(conv_id, folder), refuse=make_refuse(dirs_here, parent_of, conv_id), legacy=(chat_dirs.legacy_roots() if chat_dirs else []))
             # what the person set to "always allow" for this chat's workspace (folders.json); a chat with no workspace yet uses the old list in the settings
             granted = attached_always(dirs_here, conv_id, data_root, guard_home) if dirs_here.workspace_of(conv_id) is not None else ([] if not dirs_here.is_unplaced(conv_id) else folder_access.granted(Path(folder)) if folder_access else [])
+            if headless_shell and is_poisoned(Path(folder)):
+                return self._send(409, {"error": shell_routes.EARLIER})
             answer = guard_check(tool, args, folder=Path(folder), home=guard_home, roots=roots, granted=granted)
             if answer["verdict"] == "blocked" and tool in WRITE_TOOLS and (why := history_reason(answer["blocked"])):
                 answer = {**answer, "reason": why}
@@ -1638,6 +1641,8 @@ def make_server(
                 if body.get("path") is None:
                     workspace.clear()
                     return self._send(200, {"path": None})
+                if headless_shell and workspace.current() is not None:  # one folder per run: a headless caller must clear before it opens another
+                    return self._send(409, {"error": "a folder is already open: clear it before opening another"})
                 chosen = workspace.set(str(body["path"]))
                 return self._send(200, {"path": chosen})
             except (ValueError, json.JSONDecodeError) as error:

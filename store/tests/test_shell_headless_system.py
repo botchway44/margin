@@ -583,3 +583,75 @@ def test_the_headless_canary_passes_on_this_mac() -> None:
 
     reset_cache()
     assert headless_available() is True
+
+
+# ---- nothing survives a command ---------------------------------------------------------------------------------------------------------------
+
+BEAT = "import os, time\nHB = os.environ.get('HB') or 'beat.txt'\ndef beat():\n    with open(HB, 'a') as f:\n        f.write('x')\n"
+DAEMONS = {
+    "plain": BEAT + "open('pid.txt', 'w').write(str(os.getpid()))\nwhile True:\n    beat()\n    time.sleep(0.05)\n",
+    "double-fork": BEAT + "import sys\nif os.fork():\n    os._exit(0)\nos.setsid()\nif os.fork():\n    os._exit(0)\nopen('pid.txt', 'w').write(str(os.getpid()))\nwhile True:\n    beat()\n    time.sleep(0.05)\n",
+    "fork-hopper": BEAT + "os.setsid()\nwhile True:\n    if os.fork():\n        os._exit(0)\n    beat()\n    time.sleep(0.05)\n",
+    "ignores-sigterm": BEAT + "import signal\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nsignal.signal(signal.SIGHUP, signal.SIG_IGN)\nwhile True:\n    beat()\n    time.sleep(0.05)\n",
+}
+
+
+WAIT_BEAT = 'for i in {1..60}; do [ -s beat.txt ] && break; sleep 0.1; done'  # until the daemon has written its first beat (python can start slowly under the sandbox)
+
+
+def _beat_size(rig: Rig) -> int:
+    path = rig.folder / "beat.txt"
+    return path.stat().st_size if path.exists() else 0
+
+
+@pytest.mark.parametrize("kind", ["plain", "double-fork", "fork-hopper", "ignores-sigterm", "env-i"])
+def test_no_daemon_survives_a_command(rig: Rig, kind: str) -> None:
+    script = DAEMONS["plain" if kind == "env-i" else kind]
+    (rig.folder / "d.py").write_text(script)
+    launch = "env -i /usr/bin/python3 d.py &" if kind == "env-i" else "python3 d.py &"
+    got = rig.run(f"{launch} {WAIT_BEAT}; echo launched", timeout=30)
+    assert "launched" in got.output and got.exit_code == 0 and not got.timed_out, got.output
+    assert got.survivors == 0, "the kill really worked, so no survivor is reported"
+    assert _beat_size(rig) > 0, "the daemon did run (so its silence afterwards is the sweep's doing)"
+    before = _beat_size(rig)
+    time.sleep(1.0)
+    assert _beat_size(rig) == before, f"the {kind} daemon was still writing after its command ended"
+
+
+def test_a_double_forked_daemon_does_survive_in_the_app_fence(rig: Rig) -> None:
+    """The control for the test above: the instrument can report a positive. The test kills what it started."""
+    (rig.folder / "d.py").write_text(DAEMONS["double-fork"])
+    try:
+        got = rig.app(f"python3 d.py >/dev/null 2>&1 & {WAIT_BEAT}; echo launched")
+        assert "launched" in got.output
+        before = _beat_size(rig)
+        time.sleep(0.6)
+        assert _beat_size(rig) > before, "in the app's fence the daemon lives on"
+    finally:
+        pid = (rig.folder / "pid.txt").read_text() if (rig.folder / "pid.txt").exists() else ""
+        if pid.isdigit():
+            os.kill(int(pid), 9)
+
+
+def test_a_stuck_process_is_reported_as_a_survivor_and_poisons_the_folder(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A kill that really fails (the sweep's kill is replaced by one that does nothing) must be REPORTED, and the folder refused afterwards. The test ends the daemon itself."""
+    import chatstore.fence_headless as fh
+    import chatstore.fence_run as fr
+
+    (rig.folder / "d.py").write_text(DAEMONS["double-fork"])
+    monkeypatch.setattr(fh, "_POISONED", set())
+    real = fh.sweep_until_clear
+    
+    monkeypatch.setattr(fr, "sweep_until_clear", lambda marker, probe=None: real(marker, probe, deadline=0.6, kill=lambda pid, sig: None))
+    try:
+        got = rig.run(f"python3 d.py & {WAIT_BEAT}; echo launched", timeout=20)
+        assert got.survivors is not None and got.survivors >= 1, got.output
+        refused = rig.run("echo again")
+        assert refused.exit_code is None and "earlier command is still running" in refused.output
+    finally:
+        pid = (rig.folder / "pid.txt").read_text() if (rig.folder / "pid.txt").exists() else ""
+        if pid.isdigit():
+            try:
+                os.kill(int(pid), 9)
+            except ProcessLookupError:
+                pass

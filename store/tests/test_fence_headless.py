@@ -30,6 +30,7 @@ from chatstore.fence_headless import (
     headless_for,
     headless_rules,
     sweep,
+    sweep_until_clear,
 )
 from chatstore.fence_profile import ProfileError, network_rules, profile_for, sbpl_quote
 from chatstore.fence_run import fence_env
@@ -367,7 +368,7 @@ def _get(port: int, path: str, headers: dict[str, str]) -> tuple[int, dict[str, 
 def test_mode_route_says_whether_the_store_is_headless(world: World, headless: bool, monkeypatch: pytest.MonkeyPatch) -> None:
     server, port, token = _serve(world, headless, monkeypatch)
     try:
-        assert _get(port, "/api/shell/mode", {"x-margin-ui": token}) == (200, {"available": True, "headless": headless})
+        assert _get(port, "/api/shell/mode", {"x-margin-ui": token}) == (200, {"available": True, "headless": headless, "grants": [], "survivorReport": headless})
         assert _get(port, "/api/shell/mode", {})[0] == 403  # the page token gates it
         assert _get(port, "/api/shell/mode", {"x-margin-ui": token, "x-margin-access": "read"})[0] == 403  # refused on the read channel
     finally:
@@ -379,7 +380,7 @@ def test_mode_route_reports_an_unavailable_fence(world: World, monkeypatch: pyte
     server, port, token = _serve(world, True, monkeypatch)
     monkeypatch.setattr(shell_routes, "fence_available", lambda: False)
     try:
-        assert _get(port, "/api/shell/mode", {"x-margin-ui": token}) == (200, {"available": False, "headless": True})
+        assert _get(port, "/api/shell/mode", {"x-margin-ui": token}) == (200, {"available": False, "headless": True, "grants": [], "survivorReport": True})
     finally:
         server.shutdown()
         server.server_close()
@@ -388,8 +389,8 @@ def test_mode_route_reports_an_unavailable_fence(world: World, monkeypatch: pyte
 def test_mode_says_unavailable_when_a_headless_command_cannot_run(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(shell_routes, "fence_available", lambda: True)
     monkeypatch.setattr(shell_routes, "headless_available", lambda: False)
-    assert shell_routes.mode(True) == (200, {"available": False, "headless": True})
-    assert shell_routes.mode(False) == (200, {"available": True, "headless": False})  # app mode never asks the headless question
+    assert shell_routes.mode(True) == (200, {"available": False, "headless": True, "grants": [], "survivorReport": True})
+    assert shell_routes.mode(False) == (200, {"available": True, "headless": False, "grants": [], "survivorReport": False})  # app mode never asks the headless question
 
 
 def test_mode_asks_the_headless_question_only_in_headless_mode(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -398,7 +399,7 @@ def test_mode_asks_the_headless_question_only_in_headless_mode(monkeypatch: pyte
     monkeypatch.setattr(shell_routes, "headless_available", lambda: asked.append(True) or True)
     shell_routes.mode(False)
     assert asked == []
-    assert shell_routes.mode(True) == (200, {"available": True, "headless": True}) and asked == [True]
+    assert shell_routes.mode(True) == (200, {"available": True, "headless": True, "grants": [], "survivorReport": True}) and asked == [True]
 
 
 def _prepare(world: World, *, headless: bool, own_mac: OwnMac) -> shell_routes.Prepared:
@@ -480,3 +481,114 @@ def test_headless_run_is_refused_when_the_sweep_cannot_work(tmp_path: Path, monk
     monkeypatch.setattr(fr, "sweep_available", lambda: False)
     got = run_fenced("echo hi", replace(scope(fence()), cwd=tmp_path, writable=(tmp_path,)), timeout=5, env={"PATH": "/usr/bin:/bin"})
     assert got.exit_code is None and got.fence_refused and "was not run" in got.output and "sweep" in got.output
+
+
+# ---- sweep until clear: nothing may survive a command ---------------------------------------------------------------------------------------
+
+class Hopper:
+    """Fake processes: `alive` is the set under the command's profile; each kill round may start new ones (a fork-hopper that re-forks faster than a scan); `stubborn` never dies."""
+
+    def __init__(self, alive: set[int], hops: int = 0, stubborn: frozenset[int] = frozenset()) -> None:
+        self.alive, self.hops, self.stubborn, self.next_pid, self.rounds = set(alive), hops, stubborn, 9000, 0
+
+    def check(self, pid: int, op: bytes, kind: int, path: ctypes.c_char_p) -> int:
+        under = pid in self.alive
+        return int(under) if path.value is not None and b".fence-run" in path.value else 0  # refuses the probe, may read the ok file
+
+    def pids(self) -> list[int]:
+        return sorted(self.alive | {1, 2})
+
+    def kill(self, pid: int, sig: int) -> None:
+        if pid not in self.stubborn:
+            self.alive.discard(pid)
+
+    def nap(self, seconds: float) -> None:
+        self.rounds += 1
+        if self.hops > 0:
+            self.hops -= 1
+            self.next_pid += 1
+            self.alive.add(self.next_pid)  # a child created between the scan and the kill
+
+
+def _until_clear(world: Hopper, tmp_path: Path, deadline: float = 5.0) -> int:
+    (tmp_path / ".fence-run").touch()
+    (tmp_path / ".fence-ok").touch()
+    ticks = iter(range(10_000))
+    return sweep_until_clear("0123456789abcdef", tmp_path / ".fence-run", deadline=deadline, check=world.check, pids=world.pids, kill=world.kill,
+                             clock=lambda: next(ticks) * 0.01, nap=world.nap)
+
+
+def test_sweep_until_clear_ends_a_plain_daemon_and_reports_no_survivor(tmp_path: Path) -> None:
+    world = Hopper({101, 102})
+    assert _until_clear(world, tmp_path) == 0 and world.alive == set()
+
+
+def test_sweep_until_clear_keeps_going_while_a_fork_hopper_keeps_forking(tmp_path: Path) -> None:
+    world = Hopper({101}, hops=6)
+    assert _until_clear(world, tmp_path) == 0 and world.alive == set()
+    assert world.rounds >= 6, "it rescanned after every kill round until a scan found nothing"
+
+
+def test_sweep_until_clear_reports_survivors_only_when_the_kill_really_failed(tmp_path: Path) -> None:
+    world = Hopper({101, 102}, stubborn=frozenset({102}))
+    assert _until_clear(world, tmp_path, deadline=0.5) == 1 and world.alive == {102}
+
+
+def test_two_empty_scans_are_needed_to_call_it_clear(tmp_path: Path) -> None:
+    world = Hopper(set(), hops=1)  # nothing now, but one will appear during the first pause
+    assert _until_clear(world, tmp_path) == 0 and world.alive == set() and world.rounds >= 2
+
+
+# ---- survivors in the answer, the 409 for a poisoned folder, one open folder per headless run ----------------------------------------------------
+
+def test_the_answer_carries_survivors_only_in_headless_mode() -> None:
+    from chatstore.fence_run import ShellResult
+
+    assert shell_routes.answer_of(ShellResult(0, "x", False, False, 0.1, 0), "echo")["survivors"] == 0
+    assert shell_routes.answer_of(ShellResult(0, "x", False, False, 0.1, 2), "echo")["survivors"] == 2
+    assert "survivors" not in shell_routes.answer_of(ShellResult(0, "x", False, False, 0.1), "echo")  # the app's reply is byte-identical
+
+
+def test_a_folder_with_a_survivor_is_refused_with_409_until_the_store_restarts(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shell_routes, "fence_available", lambda: True)
+    monkeypatch.setattr(fh, "_POISONED", set())
+    dirs = ChatDirs.at(world.data)
+    dirs.bind_workspaces(lambda conv: "w")
+    args = {"conv": "a", "dirs": dirs, "data_dir": world.data, "home": world.home, "opened": world.elsewhere, "once": []}
+    assert isinstance(shell_routes.prepare({"command": "echo hi"}, headless=True, **args), shell_routes.Prepared)
+    fh.poison(world.elsewhere)
+    assert shell_routes.prepare({"command": "echo hi"}, headless=True, **args) == (409, {"error": "a process from an earlier command is still running"})
+    assert isinstance(shell_routes.prepare({"command": "echo hi"}, headless=False, **args), shell_routes.Prepared)  # the app's fence has no such rule
+
+
+def test_headless_refuses_a_second_folder_but_always_accepts_a_clear(world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import http.client
+
+    from chatstore.workspace import WorkspaceFile
+
+    def call(port: int, token: str, body: dict[str, object | None]) -> tuple[int, dict[str, object]]:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request("POST", "/api/workspace", json.dumps(body), {"content-type": "application/json", "x-margin-ui": token})
+        response = conn.getresponse()
+        return response.status, json.loads(response.read())
+
+    for headless in (True, False):
+        dirs = ChatDirs.at(world.data)
+        server = make_server(Store(":memory:"), 0, {ORIGIN}, chat_dirs=dirs, data_root=world.data, home=world.home, headless_shell=headless,
+                             workspace_file=tmp_path / f"ws-{headless}.json")
+        assert isinstance(WorkspaceFile(tmp_path / f"ws-{headless}.json"), WorkspaceFile)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        port = server.server_port
+        token = json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/ui-token", headers={"Origin": ORIGIN, "Sec-Fetch-Site": "same-origin"})))["token"]
+        try:
+            first, second = tmp_path / f"a{headless}", tmp_path / f"b{headless}"
+            first.mkdir()
+            second.mkdir()
+            assert call(port, token, {"path": str(first)})[0] == 200
+            status, answer = call(port, token, {"path": str(second)})
+            assert (status == 409 and "already open" in str(answer["error"])) if headless else status == 200  # app mode unchanged
+            assert call(port, token, {"path": None}) == (200, {"path": None})  # a clear always works
+            assert call(port, token, {"path": str(second)})[0] == 200
+        finally:
+            server.shutdown()
+            server.server_close()
