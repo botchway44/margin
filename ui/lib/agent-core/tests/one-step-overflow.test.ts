@@ -80,7 +80,7 @@ interface Outcome {
 }
 
 /** One model call of the loop, in the order margin-cli's createCliInference does it (prepare, finalize, send, on a refusal summarize + trim, send again). */
-async function sendStep(messages: ApiChatMessageData[], mode: Mode, serverScale: number): Promise<Outcome> {
+async function sendStep(messages: ApiChatMessageData[], mode: Mode, serverScale: number, earlier?: ApiChatMessageData[]): Promise<Outcome> {
   const out: Outcome = { acceptedTokens: 0, firstTokens: 0, refusals: 0, summaries: [], tooLong: false };
   const compactor = new MidRunCompactor({
     enabled: () => mode.fraction !== null,
@@ -99,6 +99,17 @@ async function sendStep(messages: ApiChatMessageData[], mode: Mode, serverScale:
     threshold: () => mode.fraction ?? 0.7,
     windowTokens: () => WINDOW,
   });
+
+  // `earlier`: the request the run already sent and the server accepted before this step. Its reply taught the scale and the real size, as in the CLI (C-468 slice C)
+  if (earlier) {
+    const earlierSent = await compactor.prepare("c", earlier);
+    const earlierReal = serverCount(finalizeRequest({ messages: earlierSent, options: { stream: true }, settings: mode.settings, tools: TOOLS, windowTokens: WINDOW }), serverScale);
+    const timings = { cache_n: 0, prompt_n: earlierReal };
+
+    calibrateFromReply(timings, earlierSent, TOOL_TOKENS);
+    compactor.observeReply("c", timings);
+  }
+
   let sentApi = await compactor.prepare("c", messages);
 
   for (let attempt = 0; ; attempt += 1) {
@@ -111,6 +122,7 @@ async function sendStep(messages: ApiChatMessageData[], mode: Mode, serverScale:
       out.acceptedTokens = real;
       // every accepted reply teaches the scale, as the CLI does
       calibrateFromReply({ cache_n: 0, prompt_n: real }, sentApi, TOOL_TOKENS);
+      compactor.observeReply("c", { cache_n: 0, prompt_n: real });
 
       return out;
     }
@@ -141,15 +153,16 @@ async function sendStep(messages: ApiChatMessageData[], mode: Mode, serverScale:
   }
 }
 
-type Scenario = { name: string; serverScale: number; build: () => ApiChatMessageData[] };
+type Scenario = { name: string; serverScale: number; build: () => ApiChatMessageData[]; earlier?: () => ApiChatMessageData[] };
 
 const SCENARIOS: Record<string, Scenario> = {
   // (a) one 30k-token tool result arrives at 55% fill
   a_big_tool_result: { build: () => [...run(WINDOW * 0.55), ...step("big", "y".repeat(tokensToChars(30_000)))], name: "a one 30k tool result at 55% fill", serverScale: 1 },
   // (b) one long reasoning step of 15k tokens is kept in history (preserve_thinking) at 60% fill
   b_long_reasoning: { build: () => [...run(WINDOW * 0.6), ...step("think", "ok", "z".repeat(tokensToChars(15_000)))], name: "b one 15k reasoning step at 60% fill", serverScale: 1 },
-  // (c) the estimate says 40k, the server counts 58k (scale 1.45), nothing learned yet
-  c_estimate_low: { build: () => [...run(40_000), ...step("next", "x".repeat(tokensToChars(500)))], name: "c estimate 40k, server counts 58k", serverScale: 1.45 },
+  // (c) the estimate says 40k, the server counts 58k (scale 1.45). The very first request of a run has no real size to read (nothing can be done for it), so
+  // the scenario is the NEXT request: the earlier 40k request was accepted at 58k, then one small step is added
+  c_estimate_low: { build: () => [...run(40_000), ...step("next", "x".repeat(tokensToChars(500)))], earlier: () => run(40_000), name: "c estimate 40k (server counts 58k), second request", serverScale: 1.45 },
   // (d) the older part of the run is far bigger than the summary model's window
   d_summary_too_big: { build: () => [...run(WINDOW * 0.62, 3000), ...step("more", "y".repeat(tokensToChars(9_000)))], name: "d summary input bigger than the summary window", serverScale: 1 },
 };
@@ -161,10 +174,8 @@ const KNOWN_RED: Record<string, string> = {
   // Off: nothing checks the request before it is sent (fitRequest is a no-op), so the server's refusal is the only guard: B caps the result, G makes the fit Off-safe
   "a_big_tool_result|off|request": "B",
   "b_long_reasoning|off|request": "G",
-  // the estimate is 30% low and nothing learned yet: only 60% compacts; C triggers on the server's real prompt_tokens
-  "c_estimate_low|off|request": "C",
-  "c_estimate_low|70|request": "C",
-  "c_estimate_low|80|request": "C",
+  // Off: no compaction by design, so the real size cannot help (the history alone is 58k, over 85%); the non-destructive fit of Off is slice G
+  "c_estimate_low|off|request": "G",
   // fitForSummary cuts the middle of long messages and stubs old results before the summary call: it fits but is lossy; D summarizes in chunks
   "d_summary_too_big|60|summary_lossless": "D",
   "d_summary_too_big|70|summary_lossless": "D",
@@ -187,13 +198,13 @@ for (const [id, scenario] of Object.entries(SCENARIOS)) {
   describe(`one step overflow: ${scenario.name}`, () => {
     for (const mode of MODES) {
       caseIt(`${id}|${mode.label}|request`, `auto-compact ${mode.label}: the first request stays at or under 85% of the window`, async () => {
-        const outcome = await sendStep(scenario.build(), mode, scenario.serverScale);
+        const outcome = await sendStep(scenario.build(), mode, scenario.serverScale, scenario.earlier?.());
 
         expect(outcome.firstTokens).toBeLessThanOrEqual(Math.floor(WINDOW * REQUEST_SHARE));
       });
 
       caseIt(`${id}|${mode.label}|recovers`, `auto-compact ${mode.label}: the run never ends with "this chat is too long"`, async () => {
-        const outcome = await sendStep(scenario.build(), mode, scenario.serverScale);
+        const outcome = await sendStep(scenario.build(), mode, scenario.serverScale, scenario.earlier?.());
 
         expect(outcome.tooLong).toBe(false);
         expect(outcome.acceptedTokens).toBeGreaterThan(0);
