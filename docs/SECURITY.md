@@ -279,6 +279,7 @@ A chat's board is Excalidraw (MIT) in the side panel. What is true, and what is 
 
 ## Known limits
 
+- **Deleting a chat does not delete its files from disk (C-461).** The store removes the chat's messages and everything derived from them: the word-index rows, the notebook and episode index rows, and the vectors of the search-by-meaning index. The chat is no longer found by any search. A delete does not remove files (a deliberate choice), so the chat's folder, `workspaces/<workspace>/chats/<chat id>/` inside `~/.margin` (`chats/<chat id>/` before the workspaces migration), stays, including its notebook (`notebook/log.jsonl` and `notebook/pages/`). Anything that can read your Margin data folder can still read those files. To remove them for good, quit Margin and delete that chat's folder by hand (in Finder or with `rm -r`); the folder name is the chat id.
 - **Search tools follow links.** A symbolic link is followed by the file tools and judged where it leads. A search tool walking a folder reads through a hard-linked file.
 - Before `grep_search` or `file_glob_search` runs, the store walks the folder without following links (C-207). It refuses if a link leads into `~/.margin` (any spelling) or to a folder holding it, or if a hard link points at a file directly in `~/.margin` (database, settings, `server.env`, `approver.json`). A link elsewhere asks first.
 - It also refuses a folder it cannot check fully: over 20,000 entries, too deep, or unreadable.
