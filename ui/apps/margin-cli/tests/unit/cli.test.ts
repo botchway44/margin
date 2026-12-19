@@ -24,13 +24,14 @@ describe("the command line", () => {
     expect(ran.code === 2 || ran.code === 1).toBe(true);
   });
 
-  it("refuses a live store or a live model before anything is sent, exit 4", async () => {
+  it("refuses a live store or a live port other than the shared model before anything is sent, exit 4", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
 
     for (const argv of [
       ["seed", "--store", "http://127.0.0.1:8124", "--file", "x"],
       ["consolidate", "--store", "http://localhost:8124", "--approved"],
-      ["ask", "--store", "http://127.0.0.1:41000", "--model", "http://127.0.0.1:8123", "--conv", "c", "--question", "q"],
+      ["ask", "--store", "http://127.0.0.1:8124", "--model", "http://127.0.0.1:8199", "--conv", "c", "--question", "q"],
+      ["ask", "--store", "http://127.0.0.1:41000", "--model", "http://127.0.0.1:8124", "--conv", "c", "--question", "q"],
       ["stack", "--port", "8124"],
       ["stack", "--summary-url", "http://127.0.0.1:8123"],
       ["stack", "--embedding-url", "http://127.0.0.1:8123"],
