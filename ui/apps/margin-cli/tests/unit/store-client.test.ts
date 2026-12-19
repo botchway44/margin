@@ -44,6 +44,17 @@ describe("the store client narrows what the store says", () => {
     await expect(gone.health()).rejects.toThrow(/did not answer/);
   });
 
+  it("reports the summary's model only when the store named one", async () => {
+    store = await fakeStore({ "POST /api/summarize": { body: { model: "writer-1", summary: "s" } } });
+
+    await expect(new StoreClient(store.url).summarize([], "p")).resolves.toEqual({ model: "writer-1", summary: "s" });
+
+    await store.close();
+    store = await fakeStore({ "POST /api/summarize": { body: { summary: "s" } } });
+
+    await expect(new StoreClient(store.url).summarize([], "p")).resolves.toEqual({ summary: "s" });
+  });
+
   it("rejects an empty summary", async () => {
     store = await fakeStore({ "POST /api/summarize": { body: { model: "m", summary: "  " } } });
 

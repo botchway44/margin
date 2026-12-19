@@ -117,6 +117,9 @@ export interface MessageDocInput {
   toolCallId?: string;
   pinDelta?: string;
   pinSeen?: string;
+  /** the model that wrote an assistant message: its short name and the exact path the server reported */
+  model?: string;
+  modelPath?: string;
   /** a message the app writes itself (the working-directory note), not the person */
   synthetic?: boolean;
 }
@@ -136,8 +139,17 @@ export function messageDoc(input: MessageDocInput): JsonObject {
     ...(input.toolCallId ? { toolCallId: input.toolCallId } : {}),
     ...(input.pinDelta ? { pinDelta: input.pinDelta } : {}),
     ...(input.pinSeen ? { pinSeen: input.pinSeen } : {}),
+    ...(input.model ? { model: input.model } : {}),
+    ...(input.modelPath ? { modelPath: input.modelPath } : {}),
     ...(input.synthetic ? { isSynthetic: true } : {}),
     type: input.type,
     ...(input.kept === undefined ? {} : { kept: input.kept }),
   };
+}
+
+/** The two fields that say which model wrote a message: the last segment of the path the server reported, and the path itself. */
+export function modelFields(path: string | undefined): { model?: string; modelPath?: string } {
+  const short = path?.split(/[\\/]/).pop();
+
+  return path && short ? { model: short, modelPath: path } : {};
 }
