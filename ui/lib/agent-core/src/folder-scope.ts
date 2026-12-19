@@ -78,6 +78,9 @@ export function isInside(path: string, root: string): boolean {
 const SHELL_PATH = /(?:^|[\s"'=;|&(<>])((?:\$\{HOME\}|\$HOME|~|\.\.|\/)[^\s"';|&)<>]*)/g;
 // The data folder named with no anchor (`cd ~ && cat .margin/chats.db`): judged as if it were under home. Same pattern in store/src/chatstore/folderguard.py.
 const BARE_DATA_NAME = /(?:^|[\s"'=;|&(<>])((?:\.\/)?\.(?:margin|llama-ui-lab)(?:\/[^\s"';|&)<>]*)?)(?=$|[\s"';|&)<>])/gi;
+// The body of `cat >> f <<'EOF' ... EOF` (or tee): text written to a file, not words the shell runs. Only a plain writer when the delimiter is quoted and nothing on the
+// command line pipes it on or substitutes; `bash <<EOF`, a pipe to a shell, an unquoted delimiter stay scanned in full. Same pattern in store/src/chatstore/folderguard.py.
+const FILE_HEREDOC = /(?:^|[\n;&])[ \t]*(?:cat|tee)\b[^\n<|`$]*<<-?[ \t]*(['"])(\w+)\1[^\n|`$]*\n.*?\n[ \t]*\2[ \t]*(?=\n|$)/gs;
 const QUOTED_HOME = /(["'])(\$\{HOME\}|\$HOME)\1(?=\/|\s|$)/g;
 
 /**
@@ -86,7 +89,8 @@ const QUOTED_HOME = /(["'])(\$\{HOME\}|\$HOME)\1(?=\/|\s|$)/g;
  * store/tests/vectors/shell-scan.json.
  */
 export function shellPaths(command: string): string[] {
-	const text = command.replace(QUOTED_HOME, '$2'); // "$HOME"/.margin reads as one path
+	const scanned = command.replace(FILE_HEREDOC, (whole) => whole.split('\n', 1)[0]); // the file's contents are data: keep the command line, drop the body
+	const text = scanned.replace(QUOTED_HOME, '$2'); // "$HOME"/.margin reads as one path
 	const found = [...text.matchAll(SHELL_PATH)]
 		.map((m) => m[1])
 		.filter((token) => token === '..' || token.startsWith('../') || !token.startsWith('..'))

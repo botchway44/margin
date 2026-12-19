@@ -50,6 +50,10 @@ HARMLESS = re.compile(r"^/dev/(?:null|stdin|stdout|stderr|tty|zero|urandom)$")
 SHELL_PATH = re.compile(r"""(?:^|[\s"'=;|&(<>])((?:\$\{HOME\}|\$HOME|~|\.\.|/)[^\s"';|&)<>]*)""")
 # the data folder named with no anchor (`cd ~ && cat .margin/chats.db`): judged as if it were under home. Same pattern in folder-scope.ts (agent-core).
 BARE_DATA_NAME = re.compile(r"""(?:^|[\s"'=;|&(<>])((?:\./)?\.(?:margin|llama-ui-lab)(?:/[^\s"';|&)<>]*)?)(?=$|[\s"';|&)<>])""", re.IGNORECASE)
+# The body of `cat >> f <<'EOF' ... EOF` (or tee): text written to a file, not words the shell runs. It is only a plain writer when the delimiter is quoted (nothing
+# expands in the body) and nothing on the command line pipes it on or substitutes. Its path-like words (`from '../src/x'`) are not paths the command reaches.
+# `bash <<EOF`, a pipe to a shell, an unquoted delimiter: still scanned in full. Same pattern in folder-scope.ts (agent-core).
+FILE_HEREDOC = re.compile(r"""(?:^|[\n;&])[ \t]*(?:cat|tee)\b[^\n<|`$]*<<-?[ \t]*(['"])(\w+)\1[^\n|`$]*\n.*?\n[ \t]*\2[ \t]*(?=\n|$)""", re.DOTALL)
 QUOTED_HOME = re.compile(r"""(["'])(\$\{HOME\}|\$HOME)\1(?=/|\s|$)""")
 GRANTS_KEY = "Margin.folderAccess"
 MAX_FOLDERS = 200
@@ -148,6 +152,7 @@ def shell_paths(command: str) -> list[str]:
     """The path words a shell command names, as the scan reads them. A WARNING for the ask card, never the fence (the kernel rule the command runs under
     is). It cannot see variables, scripts, `eval` or a program that opens the file itself. Shared test vectors with the page's copy (agent-core folder-scope.ts):
     tests/vectors/shell-scan.json."""
+    command = FILE_HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], command)  # the file's contents are data: keep the command line, drop the body
     text = QUOTED_HOME.sub(lambda m: m.group(2), command)  # "$HOME"/.margin reads as one path
     found = [m.group(1) for m in SHELL_PATH.finditer(text)]
     found = [t for t in found if t == ".." or t.startswith("../") or not t.startswith("..")]

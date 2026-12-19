@@ -130,6 +130,46 @@
    "id": "no-paths",
    "command": "ls -la",
    "tokens": []
+  },
+  {
+   "id": "heredoc-file-body-is-data",
+   "command": "cd /w/x && cat >> t.ts <<'EOF'\nimport a from '../src/index.js';\nEOF\ntail -1 t.ts",
+   "tokens": [
+    "/w/x"
+   ]
+  },
+  {
+   "id": "heredoc-tee-body-is-data",
+   "command": "tee out.txt <<'EOF'\n/etc/passwd\nEOF",
+   "tokens": []
+  },
+  {
+   "id": "heredoc-into-shell-is-code",
+   "command": "bash <<'EOF'\ncat ../secret\nEOF",
+   "tokens": [
+    "../secret"
+   ]
+  },
+  {
+   "id": "heredoc-piped-on-is-code",
+   "command": "cat <<'EOF' | bash\ncat ../secret\nEOF",
+   "tokens": [
+    "../secret"
+   ]
+  },
+  {
+   "id": "heredoc-unquoted-expands",
+   "command": "cat > f <<EOF\n$(cat ../x)\nEOF",
+   "tokens": [
+    "../x"
+   ]
+  },
+  {
+   "id": "after-the-heredoc-is-scanned",
+   "command": "cat > f <<'EOF'\nhi\nEOF\ncat ~/.margin/chats.db",
+   "tokens": [
+    "~/.margin/chats.db"
+   ]
   }
  ]
 }
