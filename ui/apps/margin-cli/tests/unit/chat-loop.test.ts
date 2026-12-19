@@ -91,3 +91,57 @@ describe("chat shares one line reader", () => {
     expect(conv(t.argvs[0] ?? [])).not.toBe(conv(t.argvs[1] ?? []));
   });
 });
+
+describe("chat slash commands that only show something", () => {
+  async function typed(lines: string[]) {
+    const t = setup(async () => undefined);
+
+    for (const line of lines) {
+      t.stdin.write(`${line}\n`);
+      await tick();
+    }
+
+    t.stdin.write("/quit\n");
+    await t.done;
+
+    return t;
+  }
+
+  it("/status, /model and /chat print and never reach the model", async () => {
+    const t = await typed(["/status", "/model", "/chat"]);
+    const text = t.shown.join("");
+
+    expect(t.argvs.length).toBe(0);
+    expect(text).toMatch(/model http:\/\/127\.0\.0\.1:8123 · chat chat-[a-z0-9]+ · folder .* · tools v1 · approvals ask · 0 turns/);
+    expect(text).toContain("model: http://127.0.0.1:8123");
+    expect(text).toMatch(/chat: chat-[a-z0-9]+/);
+  });
+
+  it("an unknown one-word command is answered, not sent to the model", async () => {
+    const t = await typed(["/hlep"]);
+
+    expect(t.argvs.length).toBe(0);
+    expect(t.shown.join("")).toContain("unknown command /hlep");
+  });
+
+  it("a path or a sentence that starts with a slash is still a message to the model", async () => {
+    const t = await typed(["/etc/hosts what is in this file", "/tmp is full", "/Users/x/notes.md"]);
+
+    expect(t.argvs.length).toBe(3);
+  });
+
+  it("/status counts the turns and follows /new", async () => {
+    const t = await typed(["hello", "/new", "/status"]);
+    const text = t.shown.join("");
+
+    expect(text).toMatch(/1 turn\n/);
+    expect(text).toMatch(/chat chat-2-[a-z0-9]+ · folder/);
+  });
+
+  it("/clear prints the clear-screen code only", async () => {
+    const t = await typed(["/clear"]);
+
+    expect(t.argvs.length).toBe(0);
+    expect(t.shown.join("")).toContain("\x1b[2J");
+  });
+});
