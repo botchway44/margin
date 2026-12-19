@@ -3,8 +3,13 @@
 // (There is no event for "a compaction has started", only for one that is done, so there is no "summarizing" state.)
 
 const FRAMES = ["|", "/", "-", "\\"];
-/** carriage return + erase the whole line */
-export const CLEAR_LINE = "\r\x1b[2K";
+/**
+ * The status owns its own line and the cursor rests on the line BELOW it, so what the person types is echoed there and is never wiped.
+ * First draw: text + newline. Redraw: save the cursor, up one line, clear it, write, restore the cursor (typed text stays). Erase: up one line and clear it.
+ */
+export const ERASE_STATUS = "\x1b[1A\r\x1b[2K";
+export const drawStatus = (text: string): string => `${text}\n`;
+export const redrawStatus = (text: string): string => `\x1b7${ERASE_STATUS}${text}\x1b8`;
 
 export type Phase = { kind: "thinking" } | { kind: "tool"; name: string } | { kind: "approval" };
 
@@ -38,27 +43,35 @@ export class StatusLine {
   }
 
   onEvent(line: string): void {
-    let event: Record<string, unknown>;
+    let parsed: object | null;
 
     try {
-      event = JSON.parse(line) as Record<string, unknown>;
+      const value: object | null = JSON.parse(line);
+
+      parsed = value;
     } catch {
       return;
     }
 
-    const kind = event.event;
+    if (parsed === null || typeof parsed !== "object") return;
+
+    const event = new Map(Object.entries(parsed));
+    const kind = event.get("event");
 
     if (kind === "tool_call") {
       this.toolCalls += 1;
-      this.phase = { kind: "tool", name: String(event.name ?? "tool") };
+      this.phase = { kind: "tool", name: String(event.get("name") ?? "tool") };
     } else if (kind === "tool_result") this.phase = { kind: "thinking" };
     else if (kind === "approval_request") {
       this.resume = this.phase;
       this.phase = { kind: "approval" };
     } else if (kind === "approval_answer") this.phase = this.resume;
     else if (kind === "answer") {
-      if (typeof event.promptN === "number") this.promptTokens = event.promptN;
-      if (typeof event.predictedN === "number") this.generatedTokens = event.predictedN;
+      const promptN = event.get("promptN");
+      const predictedN = event.get("predictedN");
+
+      if (typeof promptN === "number") this.promptTokens = promptN;
+      if (typeof predictedN === "number") this.generatedTokens = predictedN;
     }
   }
 
@@ -78,11 +91,14 @@ export class StatusLine {
     return `${frame} ${doing} · ${formatElapsed(nowMs - this.startedAt)}${calls}`;
   }
 
-  /** the one line after a turn: seconds, tool calls, and the token counts only when an answer event carried them */
+  /** the one line after a turn: seconds, tool calls, and the LAST model step's token counts (the answer event covers only that step) when they are not both 0 or missing */
   summary(nowMs: number = this.now()): string {
     const parts = [formatElapsed(nowMs - this.startedAt), `${this.toolCalls} tool call${this.toolCalls === 1 ? "" : "s"}`];
 
-    if (this.promptTokens !== undefined && this.generatedTokens !== undefined) parts.push(`${this.promptTokens} prompt + ${this.generatedTokens} generated tokens`);
+    const prompt = this.promptTokens ?? 0;
+    const generated = this.generatedTokens ?? 0;
+
+    if (prompt > 0 || generated > 0) parts.push(`last step: ${prompt} prompt + ${generated} generated tokens`);
 
     return `  (${parts.join(" · ")})`;
   }

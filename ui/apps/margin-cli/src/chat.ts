@@ -3,7 +3,7 @@ import type { CliDeps } from "./cli.js";
 import { EXIT } from "./cli.js";
 import type { Flags } from "./args.js";
 import { LineReader } from "./line-reader.js";
-import { CLEAR_LINE, StatusLine } from "./chat-status.js";
+import { ERASE_STATUS, StatusLine, drawStatus, redrawStatus } from "./chat-status.js";
 
 const MODEL_DEFAULT = "http://127.0.0.1:8123";
 
@@ -128,16 +128,21 @@ export async function runChat(chat: ChatDeps): Promise<number> {
     let pending = "";
     // the live status line: one terminal line, erased before any normal line and when the turn ends
     const status = new StatusLine(chat.now ?? Date.now);
+    // the status sits on its own line and the cursor on the line below it; once the person has typed a whole line ahead the cursor is further down, so the status is left alone (no redraw, no erase)
     let drawn = false;
+    let frozen = false;
     const erase = (): void => {
-      if (drawn) chat.write(CLEAR_LINE);
+      if (drawn && !frozen) chat.write(ERASE_STATUS);
       drawn = false;
     };
     const draw = (): void => {
+      if (reader.buffered() > 0) frozen = true;
+      if (frozen) return;
+
       const text = status.render();
 
       if (text === null) return erase();
-      chat.write(CLEAR_LINE + text);
+      chat.write(drawn ? redrawStatus(text) : drawStatus(text));
       drawn = true;
     };
     const emit = (chunk: string): void => {

@@ -1,6 +1,6 @@
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { CLEAR_LINE, StatusLine, formatElapsed } from "../../src/chat-status.js";
+import { ERASE_STATUS, StatusLine, drawStatus, formatElapsed, redrawStatus } from "../../src/chat-status.js";
 import { runChat } from "../../src/chat.js";
 import { Flags } from "../../src/args.js";
 import type { CliDeps } from "../../src/cli.js";
@@ -46,28 +46,42 @@ describe("StatusLine", () => {
     expect(status.render(0)).toBe("| thinking · 0s");
   });
 
+  it("summary hides tokens when both are 0 or missing, and words them as the last step", () => {
+    const status = new StatusLine(() => 0);
+
+    status.onEvent(ev({ event: "answer", predictedN: 0, promptN: 0, text: "" }));
+    expect(status.summary(1000)).toBe("  (1s · 0 tool calls)");
+    status.onEvent(ev({ event: "answer", predictedN: 40, promptN: 900, text: "hi" }));
+    expect(status.summary(1000)).toContain("last step: 900 prompt + 40 generated tokens");
+  });
+
   it("summary has seconds and calls, and token counts only when an answer event carried them", () => {
     const status = new StatusLine(() => 0);
 
     status.onEvent(ev({ event: "tool_call", name: "x" }));
     expect(status.summary(12_000)).toBe("  (12s · 1 tool call)");
     status.onEvent(ev({ event: "answer", predictedN: 40, promptN: 900, text: "hi" }));
-    expect(status.summary(12_000)).toBe("  (12s · 1 tool call · 900 prompt + 40 generated tokens)");
+    expect(status.summary(12_000)).toBe("  (12s · 1 tool call · last step: 900 prompt + 40 generated tokens)");
   });
 });
 
-function chatWith(options: { tty: boolean; lines: string[]; ticks?: number }) {
+function chatWith(options: { tty: boolean; lines: string[]; ticks?: number; throwAfter?: boolean; typeAheadAfterFirst?: boolean }) {
   const stdin = new PassThrough();
   const shown: string[] = [];
   let t = 0;
   let tick: () => void = () => undefined;
+  const cleared: number[] = [];
+  let started = 0;
   const deps: CliDeps = { err: () => undefined, out: () => undefined, stdin, stdinIsTTY: true, stdoutIsTTY: options.tty, untilStopped: async () => undefined };
   const done = runChat({
     deps,
     every: (fn) => {
       tick = fn;
+      started += 1;
 
-      return () => undefined;
+      return () => {
+        cleared.push(started);
+      };
     },
     flags: new Flags(new Map()),
     now: () => t,
@@ -76,7 +90,16 @@ function chatWith(options: { tty: boolean; lines: string[]; ticks?: number }) {
         t += 2000;
         tick();
         out(`${line}\n`);
+
+        if (options.typeAheadAfterFirst === true) {
+          stdin.write("typed ahead\n");
+          shown.push("<<typed>>");
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          options.typeAheadAfterFirst = false;
+        }
       }
+
+      if (options.throwAfter === true) throw new Error("boom");
 
       return 0;
     },
@@ -86,7 +109,7 @@ function chatWith(options: { tty: boolean; lines: string[]; ticks?: number }) {
 
   stdin.write("hello\n");
 
-  return { done, shown, stdin };
+  return { cleared, done, shown, stdin };
 }
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
@@ -103,7 +126,7 @@ describe("chat draws the status line", () => {
     const toolAt = out.findIndex((x) => x.includes("· read_file a.txt"));
 
     expect(out.some((x) => x.includes("running read_file"))).toBe(true);
-    expect(out[toolAt - 1]).toBe(CLEAR_LINE);
+    expect(out[toolAt - 1]).toBe(ERASE_STATUS);
     expect(out.join("")).toContain("(4s · 1 tool call)");
   });
 
@@ -112,6 +135,52 @@ describe("chat draws the status line", () => {
 
     expect(await c.done).not.toBe(0);
     expect(c.shown.join("")).not.toContain("thinking");
+  });
+
+  it("the first draw ends in a newline (cursor below the status); redraws save and restore the cursor and never touch the line below", async () => {
+    const c = chatWith({ lines: [ev({ event: "tool_call", name: "x" }), ev({ event: "tool_result", name: "x" })], tty: true });
+
+    await settle();
+    c.stdin.write("/quit\n");
+    await c.done;
+
+    expect(c.shown).toContain(drawStatus("| thinking · 0s"));
+    expect(c.shown.some((x) => x.startsWith("\x1b7\x1b[1A") && x.endsWith("\x1b8"))).toBe(true);
+    expect(c.shown.filter((x) => x.includes("\r\x1b[2K") && !x.startsWith("\x1b7") && x !== ERASE_STATUS)).toEqual([]);
+    expect(redrawStatus("s")).toBe(`\x1b7${ERASE_STATUS}s\x1b8`);
+  });
+
+  it("a line typed ahead freezes the status: no redraw or erase afterwards, so typed text is never erased", async () => {
+    const c = chatWith({ lines: [ev({ event: "tool_call", name: "a" }), ev({ event: "tool_call", name: "b" })], tty: true, typeAheadAfterFirst: true });
+
+    await settle();
+    c.stdin.write("/quit\n");
+    await c.done;
+
+    const from = c.shown.indexOf("<<typed>>") + 1;
+    const after = c.shown.slice(from, c.shown.findIndex((x, i) => i >= from && x.includes("tool calls)")));
+
+    expect(after.some((x) => x.includes("· b"))).toBe(true);
+    expect(after.filter((x) => x.includes("\x1b[1A") || x.includes("\x1b[2K"))).toEqual([]);
+    expect(c.shown.join("")).toContain("(4s · 2 tool calls)");
+  });
+
+  it("the interval is cleared when the turn ends, and also when runTurn throws", async () => {
+    const ok = chatWith({ lines: [], tty: true });
+
+    await settle();
+    ok.stdin.write("/quit\n");
+    await ok.done;
+    expect(ok.cleared).toEqual([1]);
+
+    const bad = chatWith({ lines: [], throwAfter: true, tty: true });
+
+    bad.done.catch(() => undefined);
+
+    await settle();
+    bad.stdin.write("/quit\n");
+    await expect(bad.done).rejects.toThrow("boom");
+    expect(bad.cleared).toEqual([1]);
   });
 
   it("an approval prompt is never drawn over: no status text after approval_request until the answer", async () => {
@@ -125,6 +194,6 @@ describe("chat draws the status line", () => {
     const after = c.shown.slice(at + 1).filter((x) => x.includes("thinking") || x.includes("running"));
 
     expect(after).toEqual([]);
-    expect(c.shown[at + 1]).toBe(CLEAR_LINE);
+    expect(c.shown[at + 1]).toBe(ERASE_STATUS);
   });
 });
