@@ -15,7 +15,7 @@ function setup(turn: (argv: string[], reader: LineReader, n: number) => Promise<
   const deps: CliDeps = { err: () => undefined, out: () => undefined, stdin, stdinIsTTY: true, stdoutIsTTY: true, untilStopped: async () => undefined };
   const done = runChat({
     deps,
-    flags: new Flags({}),
+    flags: new Flags(new Map()),
     runTurn: async (argv, _out, reader) => {
       argvs.push(argv);
       readers.push(reader);
