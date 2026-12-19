@@ -18,9 +18,10 @@
  */
 import { COMPACTION } from './constants/compaction.js';
 import { MessageRole } from './enums.js';
-import type { ApiChatMessageData } from './types.js';
+import type { ApiChatMessageData, CoreTimings } from './types.js';
 import { estimateApiMessageTokens, estimateRequestTokens } from './context-fit.js';
 import { type CompactionRecord, replacedHash } from './midrun-record.js';
+import { RealSize } from './real-size.js';
 
 /** At least this much has to be replaced for a summary to be worth writing. */
 export const MIN_TOKENS_TO_SUMMARIZE = 2000;
@@ -144,6 +145,8 @@ export class MidRunCompactor {
 	private states = new Map<string, RunState>();
 	// chats whose model asked for a compaction (compact_context): the next prepare summarizes, whatever the size
 	private requested = new Set<string>();
+	// the server's real prompt size of the last reply (real-size.ts): the trigger's measure when it is valid
+	private real = new RealSize();
 
 	constructor(private deps: MidRunDeps) {}
 
@@ -157,8 +160,14 @@ export class MidRunCompactor {
 		this.requested.add(convId);
 	}
 
+	/** The server counted the reply to the request `prepare` just built (timings `prompt_n` + `cache_n`): the next `prepare` measures from it. */
+	observeReply(convId: string, timings: CoreTimings | undefined): void {
+		this.real.observe(convId, timings);
+	}
+
 	/** A new run starts: forget the last one's summary. */
 	reset(convId: string): void {
+		this.real.reset(convId);
 		this.states.delete(convId);
 		this.requested.delete(convId);
 	}
@@ -188,8 +197,20 @@ export class MidRunCompactor {
 
 	/** The messages to send for this model call. Never throws: a failure sends the messages as they were. */
 	async prepare(convId: string, messages: ApiChatMessageData[], forceBelowTokens?: number): Promise<ApiChatMessageData[]> {
+		const before = this.states.get(convId);
+		const realSize = forceBelowTokens === undefined ? this.real.size(convId, messages, before?.replacedUpTo) : null;
+		const out = await this.build(convId, messages, forceBelowTokens, realSize);
+
+		// the request now built is the one the next reply measures; the number used above is spent
+		this.real.mark(convId, messages, this.states.get(convId)?.replacedUpTo, forceBelowTokens === undefined);
+
+		return out;
+	}
+
+	private async build(convId: string, messages: ApiChatMessageData[], forceBelowTokens: number | undefined, realSize: number | null): Promise<ApiChatMessageData[]> {
 		const state = this.states.get(convId);
 		let current = applyState(messages, state);
+		const first = current;
 		// the model asked for it: summarize down to a third of the window, whatever the automatic point says
 		const asked = this.requested.delete(convId);
 		const windowNow = this.deps.windowTokens();
@@ -203,7 +224,9 @@ export class MidRunCompactor {
 			if ((forceBelowTokens === undefined && !this.deps.enabled()) || !window) return current;
 
 			const limit = forceBelowTokens ?? Math.floor(window * (this.deps.threshold?.() ?? COMPACTION.AUTO_THRESHOLD));
-			const size = () => estimateRequestTokens(current) + this.deps.extraTokens(convId);
+			const estimated = () => estimateRequestTokens(current) + this.deps.extraTokens(convId);
+			// before the first compaction of this call the measure is the server's real size (+ what was added since); after it, the estimate
+			const size = () => (current === first && realSize !== null ? realSize : estimated());
 
 			if (size() <= limit) return current;
 

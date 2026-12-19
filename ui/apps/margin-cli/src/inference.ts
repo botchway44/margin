@@ -77,6 +77,8 @@ export function createCliInference(options: CliInferenceOptions): InferenceClien
 
             // every reply teaches the token scale what the server really counted (C-468), so the next check of this run is not blind
             if ("timings" in event && event.timings) calibrateFromReply(event.timings, sentApi, TOOL_DEFINITION_TOKENS);
+            // and the real size of this request is what the next mid-run check starts from, plus what is added after it (C-468)
+            if ("timings" in event && event.timings) options.midRun?.observeReply(options.context.conversationId, event.timings);
 
             yield event;
           }

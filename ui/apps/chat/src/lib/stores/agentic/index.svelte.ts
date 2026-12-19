@@ -1661,6 +1661,8 @@ class AgenticStore {
 							onTimings: (timings?: ChatMessageTimings, progress?: ChatMessagePromptProgress) => {
 								// every reply teaches the token scale what the server really counted, so the next check of this run is not blind (C-468)
 								calibrateFromReply(timings, sent, TOOL_DEFINITION_TOKENS);
+								// and the real size of this request is what the next mid-run check starts from, plus what is added after it
+								this.midRun.observeReply(conversationId, timings);
 								events.push({ progress, timings, type: InferenceEventType.TIMINGS });
 							},
 							onToolCallChunk: (serialized: string) => {
