@@ -136,6 +136,7 @@ export async function runChat(chat: ChatDeps): Promise<number> {
     let drawn = false;
     let frozen = false;
     const erase = (): void => {
+      if (reader.buffered() > 0) frozen = true;
       if (drawn && !frozen) chat.write(ERASE_STATUS);
       drawn = false;
     };

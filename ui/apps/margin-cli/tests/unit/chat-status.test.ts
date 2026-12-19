@@ -165,6 +165,56 @@ describe("chat draws the status line", () => {
     expect(c.shown.join("")).toContain("(4s · 2 tool calls)");
   });
 
+  it("erase never eats a typed-ahead line: with a line buffered in the reader, no ERASE_STATUS is written", async () => {
+    const stdin = new PassThrough();
+    const shown: string[] = [];
+    const controller = new AbortController();
+    let emit: ((text: string) => void) | undefined;
+    let reader: { buffered(): number } | undefined;
+    let release: () => void = () => undefined;
+    const deps: CliDeps = { err: () => undefined, out: () => undefined, signal: controller.signal, stdin, stdinIsTTY: true, stdoutIsTTY: true, untilStopped: async () => undefined };
+    const done = runChat({
+      deps,
+      every: () => () => undefined,
+      flags: new Flags(new Map()),
+      now: () => 0,
+      runTurn: async (_argv, out, lineReader) => {
+        emit = out;
+        reader = lineReader;
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+
+        return 0;
+      },
+      storeUrl: "http://127.0.0.1:1",
+      write: (text) => shown.push(text),
+    });
+
+    stdin.write("hello\n");
+    await settle();
+    expect(shown.some((x) => x.includes("thinking"))).toBe(true); // the status line is drawn, and no tick runs from here on
+
+    stdin.write("typed ahead\n");
+    await settle(); // the line sits in the reader's buffer; `draw` never runs, so only `erase` can still see it
+    expect(reader?.buffered()).toBe(1);
+
+    const mark = shown.length;
+    emit?.("plain output line\n");
+    release();
+    controller.abort();
+    await settle(); // the turn ends: the `erase` in `finally` runs, then the loop stops on the aborted signal
+
+    const end = shown.findIndex((x, i) => i >= mark && x.startsWith("  ("));
+    const writes = shown.slice(mark, end);
+
+    expect(end).toBeGreaterThan(mark);
+    expect(writes).toContain("plain output line\n");
+    expect(writes.filter((x) => x === ERASE_STATUS)).toEqual([]);
+
+    await done;
+  });
+
   it("the interval is cleared when the turn ends, and also when runTurn throws", async () => {
     const ok = chatWith({ lines: [], tty: true });
 
