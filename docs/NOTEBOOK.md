@@ -45,6 +45,7 @@ All of this works without a model, except the summaries.
   - the last 8 index lines.
 - **Private chats**: list chat ids (a JSON list) in the setting `Margin.notebookPrivateChats`.
   - Such a chat keeps its order in the log but none of its words. The index says "(kept private)".
+  - Taking a chat OFF the list does not bring those words back: pages written while it was private stay without words (and so without a meaning vector in hybrid search), because the words were never saved. Messages are re-indexed (their text is still in the chat database); only pages written after un-listing carry words. This is on purpose: a private chat keeps no words in the notebook (C-460).
   - The setting is read at every sync. There is no screen for it.
 - **Private tools**: the output and arguments of a tool whose connector is private are replaced by a mark (`privacy.py`). Public tools (`PUBLIC_CHAT_TOOLS` in `chat_tools.py`: the sandbox and the file and shell tools) are kept.
 
