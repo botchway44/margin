@@ -212,7 +212,7 @@ Limits we accept:
 | A linked worktree or a shared clone writing into the owner's repository | margin-cli refuses (exit 4) a folder whose `.git` is a file or link, a folder inside another repository, a clone with `objects/info/alternates`, and a clone whose object files have more than one hard link: use `git clone --no-hardlinks` | none |
 | Processes that outlive a command | The tree is killed on timeout or stop (as in the app) and, in this mode, a sweep after EVERY command kills processes carrying the command's marker; margin-cli lists and stops the chat's jobs and clears the opened folder when the run ends, fails or is aborted | A daemon that double-forks AND clears its environment (`env -i`) escapes the sweep; it is still inside the sandbox (no network, writes only in the folder) |
 | Writing outside, or deleting things | Kernel: the allowlist of writable folders (as in the app) | The model can delete or rewrite anything INSIDE the working folder (a throwaway clone) |
-| Resource exhaustion | Timeouts kill the tree; margin-cli cuts a command's timeout to 280 s | A fork bomb or a disk fill lasts until the timeout. `ulimit -H -f 4194304` (2 GB per file, zsh counts 512-byte blocks) on the command's first line is an accident guard, NOT a fence: the command is its own shell and can lower or ignore it, and it limits one file, not the total |
+| Resource exhaustion | Timeouts kill the tree; margin-cli cuts a command's timeout to 280 s | A fork bomb or a disk fill lasts until the timeout. `ulimit -H -f 4194304` (2 GB per file, zsh counts 512-byte blocks) on the command's first line is an accident guard, NOT a fence: it limits the size of one file, not the total written, the number of processes or the memory |
 
 Residual risks, stated plainly:
 
