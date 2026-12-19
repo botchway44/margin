@@ -2,14 +2,25 @@
 
 from __future__ import annotations
 
+import socketserver
 import stat
 import sys
 from array import array
 from collections.abc import Mapping
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from chatstore.hybrid_embedder import EmbeddingUnavailable
 from chatstore.hybrid_vectors import normalise
+
+
+class QuickThreadingHTTPServer(ThreadingHTTPServer):
+    """`http.server` calls `socket.getfqdn(host)` while it binds, a reverse lookup that can hang for tens of seconds on a CI runner whose resolver is slow (the macOS runner: the
+    fake llama-server below was alive but not yet listening when the 30 s start limit ran out). Every server in these tests skips the lookup, so start time never depends on DNS."""
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
 
 
 class FakeEmbedder:
@@ -42,7 +53,12 @@ class FakeClock:
 
 SERVER = '''#!{python}
 import sys, json, time
+import socketserver
 from http.server import BaseHTTPRequestHandler, HTTPServer
+class Quick(HTTPServer):
+    def server_bind(self):  # no socket.getfqdn(): a slow reverse lookup must not delay the listen (see hybrid_fakes.QuickThreadingHTTPServer)
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
 port = int(sys.argv[sys.argv.index("--port") + 1])
 MODE = "{mode}"
 if MODE == "slow": time.sleep(3)  # loading the model: nothing listens yet
@@ -57,7 +73,7 @@ class H(BaseHTTPRequestHandler):
         vec = [1.0] + [0.0] * 383
         self._send(200, {{"data": [{{"index": i, "embedding": vec}} for i in range(len(n))]}})
     def log_message(self, *a): pass
-HTTPServer(("127.0.0.1", port), H).serve_forever()
+Quick(("127.0.0.1", port), H).serve_forever()
 '''
 
 

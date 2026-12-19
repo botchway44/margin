@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-from hybrid_fakes import FakeClock, fake_llama_server
+from hybrid_fakes import FakeClock, QuickThreadingHTTPServer, fake_llama_server
 
 from chatstore import hybrid_server
 from chatstore.hybrid_config import EmbeddingConfig, search_enabled
@@ -216,7 +216,7 @@ def test_a_real_socket_that_never_answers_times_out_as_unavailable() -> None:
         def log_message(self, *a: object) -> None:
             return None
 
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Hang)
+    server = QuickThreadingHTTPServer(("127.0.0.1", 0), Hang)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         with pytest.raises(EmbeddingUnavailable):

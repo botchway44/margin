@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-from hybrid_fakes import FakeClock, fake_llama_server
+from hybrid_fakes import FakeClock, QuickThreadingHTTPServer, fake_llama_server
 
 from chatstore.hybrid_config import EmbeddingConfig
 from chatstore.hybrid_embedder import EmbeddingUnavailable
@@ -33,7 +33,7 @@ def recording_proxy() -> Iterator[tuple[int, list[str]]]:
         def log_message(self, *a: object) -> None:
             return None
 
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+    server = QuickThreadingHTTPServer(("127.0.0.1", 0), Proxy)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         yield server.server_port, seen
@@ -95,3 +95,24 @@ def test_a_failed_start_backs_off_instead_of_retrying_on_every_query(tmp_path: P
     managed.warm()
     settle()
     assert len(starts) == 2
+
+
+def test_the_fake_server_starts_even_when_the_reverse_dns_lookup_hangs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The macOS CI runner failures: `http.server` looks up the host name while binding, and on a runner with a slow resolver the fake was alive but not listening for 30+ s.
+    Here every `socket.getfqdn` takes 45 s (a sitecustomize in the child's PYTHONPATH); the fake must still answer within 10 s."""
+    from chatstore.ondemand import OnDemandServer
+
+    slow = tmp_path / "slowdns"
+    slow.mkdir()
+    (slow / "sitecustomize.py").write_text("import socket, time\n_real = socket.getfqdn\ndef _slow(name=''):\n    time.sleep(45)\n    return _real(name)\nsocket.getfqdn = _slow\n")
+    monkeypatch.setenv("PYTHONPATH", str(slow))
+    model = tmp_path / "m.gguf"
+    model.write_bytes(b"x")
+    server = OnDemandServer(fake_llama_server(tmp_path), str(model), 600, 10, extra_args=())
+    try:
+        started = time.monotonic()
+        with server.use() as url:
+            assert url.startswith("http://127.0.0.1:")
+        assert time.monotonic() - started < 9
+    finally:
+        server.close()

@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-from hybrid_fakes import FakeEmbedder, fake_llama_server
+from hybrid_fakes import FakeEmbedder, QuickThreadingHTTPServer, fake_llama_server
 
 from chatstore import ondemand
 from chatstore.db import Store
@@ -72,7 +72,7 @@ def test_a_non_finite_query_vector_falls_back(tmp_path: Path) -> None:
 
 
 def serve(handler: type[http.server.BaseHTTPRequestHandler]) -> Iterator[int]:
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    server = QuickThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         yield server.server_port
