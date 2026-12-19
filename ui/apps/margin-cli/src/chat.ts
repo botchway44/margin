@@ -3,6 +3,7 @@ import type { CliDeps } from "./cli.js";
 import { EXIT } from "./cli.js";
 import type { Flags } from "./args.js";
 import { LineReader } from "./line-reader.js";
+import { CLEAR_LINE, StatusLine } from "./chat-status.js";
 
 const MODEL_DEFAULT = "http://127.0.0.1:8123";
 
@@ -17,7 +18,18 @@ export interface ChatDeps {
   /** runs one `ask` command line and returns its exit code; its JSON lines go to `out` */
   runTurn(argv: string[], out: (text: string) => void, lineReader: LineReader): Promise<number>;
   write(text: string): void;
+  /** the clock of the status line (tests give a fake one) */
+  now?: () => number;
+  /** calls `fn` every `ms` until the returned function is called (default: setInterval) */
+  every?: (fn: () => void, ms: number) => () => void;
 }
+
+const STATUS_MS = 1000;
+const realEvery = (fn: () => void, ms: number): (() => void) => {
+  const timer = setInterval(fn, ms);
+
+  return () => clearInterval(timer);
+};
 
 /** One JSON event line as a short human line, or null when it is not worth showing. */
 export function renderEvent(line: string): string | null {
@@ -114,14 +126,31 @@ export async function runChat(chat: ChatDeps): Promise<number> {
     }
 
     let pending = "";
+    // the live status line: one terminal line, erased before any normal line and when the turn ends
+    const status = new StatusLine(chat.now ?? Date.now);
+    let drawn = false;
+    const erase = (): void => {
+      if (drawn) chat.write(CLEAR_LINE);
+      drawn = false;
+    };
+    const draw = (): void => {
+      const text = status.render();
+
+      if (text === null) return erase();
+      chat.write(CLEAR_LINE + text);
+      drawn = true;
+    };
     const emit = (chunk: string): void => {
       pending += chunk;
 
       let at = pending.indexOf("\n");
 
       while (at >= 0) {
-        const shown = renderEvent(pending.slice(0, at));
+        const eventLine = pending.slice(0, at);
+        const shown = renderEvent(eventLine);
 
+        status.onEvent(eventLine);
+        if (status.hidden || shown !== null) erase();
         if (shown !== null) chat.write(`${shown}\n`);
         pending = pending.slice(at + 1);
         at = pending.indexOf("\n");
@@ -129,8 +158,20 @@ export async function runChat(chat: ChatDeps): Promise<number> {
     };
 
     turnCount += 1;
+    status.reset();
+    draw();
 
-    const code = await chat.runTurn(["ask", ...base, "--conv", conv, "--question", text], emit, reader);
+    const stopTicking = (chat.every ?? realEvery)(draw, STATUS_MS);
+    let code: number;
+
+    try {
+      code = await chat.runTurn(["ask", ...base, "--conv", conv, "--question", text], emit, reader);
+    } finally {
+      stopTicking();
+      erase();
+    }
+
+    chat.write(`${status.summary()}\n`);
 
     if (code !== EXIT.ok && code !== EXIT.compactionFailed) chat.write(`  (turn ended with exit ${code})\n`);
     if (deps.signal?.aborted === true) break;
