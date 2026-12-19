@@ -18,7 +18,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from fence_world import World, build_world
+from fence_world import LOCAL, World, build_world
 
 import chatstore.fence_headless as fh
 from chatstore import shell_routes
@@ -352,13 +352,13 @@ def _serve(world: World, headless: bool, monkeypatch: pytest.MonkeyPatch) -> tup
     server = make_server(Store(":memory:"), 0, {ORIGIN}, chat_dirs=dirs, data_root=world.data, home=world.home, headless_shell=headless)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_port
-    token = json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/ui-token", headers={"Origin": ORIGIN, "Sec-Fetch-Site": "same-origin"})))["token"]
+    token = json.load(LOCAL.open(urllib.request.Request(f"http://127.0.0.1:{port}/api/ui-token", headers={"Origin": ORIGIN, "Sec-Fetch-Site": "same-origin"})))["token"]
     return server, port, token
 
 
 def _get(port: int, path: str, headers: dict[str, str]) -> tuple[int, dict[str, object]]:
     try:
-        with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers=headers)) as response:
+        with LOCAL.open(urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers=headers)) as response:
             return response.status, json.load(response)
     except urllib.error.HTTPError as err:
         return err.code, json.load(err)
@@ -579,7 +579,7 @@ def test_headless_refuses_a_second_folder_but_always_accepts_a_clear(world: Worl
         assert isinstance(WorkspaceFile(tmp_path / f"ws-{headless}.json"), WorkspaceFile)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         port = server.server_port
-        token = json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/ui-token", headers={"Origin": ORIGIN, "Sec-Fetch-Site": "same-origin"})))["token"]
+        token = json.load(LOCAL.open(urllib.request.Request(f"http://127.0.0.1:{port}/api/ui-token", headers={"Origin": ORIGIN, "Sec-Fetch-Site": "same-origin"})))["token"]
         try:
             first, second = tmp_path / f"a{headless}", tmp_path / f"b{headless}"
             first.mkdir()

@@ -1,5 +1,5 @@
 // `margin-cli stack`: a throwaway chat store on a free port, with its own data folder and its own HOME (as desktop/test/helpers/stack.mjs does).
-// The model server is started by the caller and passed on as --model / --summary-url. Refuses the live ports and folders (guard.ts).
+// The model server is started by the caller and passed on as --model / --summary-url / --embedding-url. Refuses the live ports and folders (guard.ts).
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, mkdtempSync, openSync, readdirSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
@@ -18,6 +18,8 @@ export interface StackOptions {
   modelUrl?: string;
   /** llama-server that writes compaction summaries (the store's --summary-url) */
   summaryUrl?: string;
+  /** an already-running embedding server for hybrid search (the store's --embedding-url) */
+  embeddingUrl?: string;
   /** more store flags, e.g. --no-schedule */
   storeArgs?: string[];
   timeoutMs?: number;
@@ -136,6 +138,7 @@ export function stackArgs(options: StackOptions, port: number, headlessShell = t
     "--agent-url",
     options.modelUrl ?? "http://127.0.0.1:9",
     ...(options.summaryUrl ? ["--summary-url", options.summaryUrl] : []),
+    ...(options.embeddingUrl ? ["--embedding-url", options.embeddingUrl] : []),
     ...(options.backgroundJobs === false ? ["--no-background-jobs"] : []),
     ...grants,
     ...(options.storeArgs ?? []),
@@ -147,7 +150,7 @@ export function stackArgs(options: StackOptions, port: number, headlessShell = t
  * `sysctl KERN_PROCARGS2` and no sandbox rule closes it, so the store (and everything it starts) must hold nothing secret: tokens, keys and proxy credentials in the
  * caller's environment stop here. Not secrets, and kept: the search path, the locale, the temp folder, the time zone, and the two MARGIN_ switches below.
  */
-export const STACK_ENV_ALLOWLIST: readonly string[] = ["PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ", "USER", "LOGNAME", "MARGIN_BACKGROUND_JOBS"];
+export const STACK_ENV_ALLOWLIST: readonly string[] = ["PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TZ", "USER", "LOGNAME", "MARGIN_BACKGROUND_JOBS", "MARGIN_SEARCH"];
 
 /** The store's environment: the allowlisted names of the caller's, then the stack's own folders. The test-only extra home is set only by the test seam. */
 export function stackEnv(base: NodeJS.ProcessEnv, own: Record<string, string>, testExtraHome?: string): NodeJS.ProcessEnv {
@@ -179,6 +182,8 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
   if (options.modelUrl) refuseLiveUrl(options.modelUrl, "--model");
 
   if (options.summaryUrl) refuseLiveUrl(options.summaryUrl, "--summary-url");
+
+  if (options.embeddingUrl) refuseLiveUrl(options.embeddingUrl, "--embedding-url");
 
   const uvCache = process.env.UV_CACHE_DIR ?? join(homedir(), ".cache", "uv");
   const tmp = mkdtempSync(join(tmpdir(), "margin-cli-stack-"));

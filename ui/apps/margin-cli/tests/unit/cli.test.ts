@@ -33,6 +33,7 @@ describe("the command line", () => {
       ["ask", "--store", "http://127.0.0.1:41000", "--model", "http://127.0.0.1:8123", "--conv", "c", "--question", "q"],
       ["stack", "--port", "8124"],
       ["stack", "--summary-url", "http://127.0.0.1:8123"],
+      ["stack", "--embedding-url", "http://127.0.0.1:8123"],
     ]) {
       const ran = await run(argv);
 

@@ -15,12 +15,16 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from fence_world import listening
+from fence_world import LOCAL, listening
 from headless_rig import DB, KEY, Rig, denied, make_rig, works_in_the_folder
 
 from chatstore.fence_grants import Grants
 
-pytestmark = pytest.mark.skipif(sys.platform != "darwin" or not os.access("/usr/bin/sandbox-exec", os.X_OK), reason="needs macOS and /usr/bin/sandbox-exec")
+REAL = os.environ.get("MARGIN_REAL_SANDBOX_TESTS") == "1"
+pytestmark = pytest.mark.skipif(
+    not REAL or sys.platform != "darwin" or not os.access("/usr/bin/sandbox-exec", os.X_OK),
+    reason="a real-sandbox suite: set MARGIN_REAL_SANDBOX_TESTS=1 on a Mac with /usr/bin/sandbox-exec (CI does not: a hosted runner may restrict or refuse nested sandboxes)",
+)
 
 
 @pytest.fixture
@@ -52,7 +56,7 @@ def test_network_reaches_loopback_but_never_a_live_port(rig: Rig) -> None:
         grants = Grants(network=True)
         reached = rig.run(curl(ok_port), grants=grants, margin_ports=(live_port,))
         assert reached.output.strip() == "hit" and ok.hits == 1, reached.output
-        assert urllib.request.urlopen(f"http://127.0.0.1:{live_port}/", timeout=3).read() == b"hit"  # control: that listener answers (from the test process)
+        assert LOCAL.open(f"http://127.0.0.1:{live_port}/", timeout=3).read() == b"hit"  # control: that listener answers (from the test process)
         live.hits = 0
         got = rig.run(curl(live_port), grants=grants, margin_ports=(live_port,))
         assert denied(got) and live.hits == 0, "the live port is refused even with the network granted"

@@ -140,7 +140,7 @@ def test_a_chat_with_old_folders_still_opens_searches_and_compacts(tmp_path: Pat
     assert (tmp_path / "chats" / A / "notebook" / "pages" / "0001.md").is_file()
     save_episode(dirs, A, 2, [{"role": "user", "content": "second batch"}], "two")
     assert sorted(p.name for p in (tmp_path / "chats" / A / "episodes").glob("episode-0?.transcript.md")) == ["episode-01.transcript.md", "episode-02.transcript.md"]
-    assert search_episodes(dirs, A, "BANANA-7731")[0]["episode"] == 1
+    assert search_episodes(dirs, A, "BANANA-7731", known=lambda _conv: True)[0]["episode"] == 1
 
 
 def test_searching_every_chat_does_not_migrate_every_chat(tmp_path: Path):
@@ -148,7 +148,7 @@ def test_searching_every_chat_does_not_migrate_every_chat(tmp_path: Path):
     (tmp_path / "episodes" / B).mkdir(parents=True)
     (tmp_path / "episodes" / B / "episode-01.transcript.md").write_text("other chat about BANANA-7731 too")
     dirs = ChatDirs.at(tmp_path)
-    found = search_episodes(dirs, None, "BANANA-7731")
+    found = search_episodes(dirs, None, "BANANA-7731", known=lambda _conv: True)
     assert {r["conv"] for r in found} == {A, B}
     assert not (tmp_path / "chats").exists()  # nothing was moved by a search
 

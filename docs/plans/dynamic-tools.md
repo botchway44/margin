@@ -84,7 +84,7 @@ A job has `tools` (v2) or `access` (v1), never both. The v2 record is `{"v": 2, 
 - `identity` of an MCP source is scheme, host, port and path plus the transport. No user info or query, so no secret lands in `jobs.json`. Headers are not signed: a new token keeps the approval, a new URL voids it.
 - `identity` of a built-in source is `builtin|<tag>`.
 - **MCP tool hash**: sha256 of canonical JSON of `basis` (name, title, description, schema, annotations).
-- **Built-in tool hash**: over the source, the name and the connector's `contract` version, not its words. A Margin update that rewords a tool must not void every task. Bump `contract` when a tool's power changes. `store/tests/builtin-tool-contracts.json` and a test fail if it is not bumped.
+- **Built-in tool hash**: over the source, the name and the connector's `contract` version, not its words. A Margin update that rewords a tool must not void every task. Bump `contract` when a tool's power changes. `store/tests/vectors/builtin-tool-contracts.json` and a test fail if it is not bumped.
 - Canonical JSON: keys sorted, no spaces, UTF-8, whole numbers only (a decimal in a schema is refused at save). Shared vectors keep Python and JS byte-identical.
 - The store writes labels, origin, identity and each tool's text from the **live catalog** at save. A request names tools; it never supplies their text.
 

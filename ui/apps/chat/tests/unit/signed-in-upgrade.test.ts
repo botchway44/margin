@@ -1,7 +1,7 @@
 // A permissions file written by main (before reading was its own level) must never make anything of the signed-in browser MORE permissive.
-// The store writes the answers (store/tests/signed-in-upgrade-vectors.json, kept equal to its own output by a store test) and this reads them
+// The store writes the answers (store/tests/vectors/signed-in-upgrade-vectors.json, kept equal to its own output by a store test) and this reads them
 // the way a chat does.
-import vectors from '../../../../../store/tests/signed-in-upgrade-vectors.json';
+import vectors from '../../../../../store/tests/vectors/signed-in-upgrade-vectors.json';
 import { effectiveSetting, parseStored, type PermissionSetting } from '#lib/utils/connector-permissions.ts';
 import { SIGNED_IN_SOURCE } from '#lib/utils/signed-in-access.ts';
 import { describe, expect, it } from 'vitest';

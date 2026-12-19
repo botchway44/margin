@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import model_catalog
 
-ROLES = ("chat", "summary")  # the order they download in
+ROLES = ("chat", "summary", "embedding")  # the order they download in (the same order as firstrun_state.ENV_KEYS)
 STATES = ("queued", "downloading", "paused", "checking", "done", "failed", "cancelled", "skipped")
 RUNNING = ("downloading", "checking")
 HOLDING = ("queued", "downloading", "paused", "checking")  # an item in one of these still owns the queue

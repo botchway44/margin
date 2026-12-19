@@ -1,7 +1,7 @@
 'use strict';
 // The signed-in bridge's rules, with a fake browser and a fake store (no Electron): tabs belong to a run, at most 4,
 // passwords are never typed, `end` closes them, and the pairing token goes with every call. Also: the approval
-// fingerprint matches the store's (shared vectors in store/tests/fingerprint-grants.json).
+// fingerprint matches the store's (shared vectors in store/tests/vectors/fingerprint-grants.json).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -26,7 +26,7 @@ function fakeBrowser() {
 }
 
 test('fingerprintOf matches the store for the shared vectors (grants, defaults, what is switched off)', () => {
-	const read = (name) => JSON.parse(fs.readFileSync(path.resolve(__dirname, `../../store/tests/${name}`), 'utf8'));
+	const read = (name) => JSON.parse(fs.readFileSync(path.resolve(__dirname, `../../store/tests/vectors/${name}`), 'utf8'));
 	const vectors = read('fingerprint-grants.json');
 	const connectors = read('connectors-describe.json');
 

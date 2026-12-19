@@ -10,6 +10,7 @@ from urllib.parse import parse_qs
 from .chatdirs import ChatDirs
 from .db import Store
 from .episodes import search_episodes
+from .hybrid_routes import HybridRoutes
 from .notebook import SUMMARY_WORDS, Notebook, NotebookError
 from .notebook_restore import restore, synced
 from .ondemand import OnDemandServer
@@ -41,7 +42,7 @@ def rebuild(notebook: Notebook, store: Store, raw: bytes) -> tuple[int, dict]:
         return 400, {"error": str(error)}
 
 
-def read(notebook: Notebook, store: Store, chat_dirs: ChatDirs | None, scheduler: Scheduler | None, query: str) -> tuple[int, dict]:
+def read(notebook: Notebook, store: Store, chat_dirs: ChatDirs | None, scheduler: Scheduler | None, query: str, hybrid: HybridRoutes | None = None) -> tuple[int, dict]:
     """GET /api/notebook?conv=&what=index|page|search|resume."""
     q = parse_qs(query)
     conv, what = q.get("conv", [""])[0], q.get("what", ["index"])[0]
@@ -54,8 +55,10 @@ def read(notebook: Notebook, store: Store, chat_dirs: ChatDirs | None, scheduler
         if what == "search":
             words = q.get("q", [""])[0]
             found = notebook.search(conv, words)
+            if hybrid is not None:
+                found = hybrid.notebook(conv, words, found)  # the word list fused with the meaning list when hybrid search is on; `found` itself otherwise (hybrid_routes.py)
             # the compaction transcripts of this chat, in the same answer, so one call covers both
-            return 200, {"found": found, "episodes": search_episodes(chat_dirs, conv, words) if chat_dirs is not None else []}
+            return 200, {"found": found, "episodes": search_episodes(chat_dirs, conv, words, known=store.knows) if chat_dirs is not None else []}
         if what == "resume":
             open_tasks = scheduler.tasks.list() if scheduler is not None and scheduler.tasks is not None else []
             return 200, {"resume": notebook.resume(conv, open_tasks)}

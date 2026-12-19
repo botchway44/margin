@@ -72,6 +72,25 @@ describe("a checkout from before --headless-shell (the benchmark passes --repo)"
   });
 });
 
+describe("stack --embedding-url", () => {
+  it("is passed to the store as --embedding-url, like --summary-url", () => {
+    const args = stackArgs({ embeddingUrl: "http://127.0.0.1:41130" }, 41234);
+
+    expect(args[args.indexOf("--embedding-url") + 1]).toBe("http://127.0.0.1:41130");
+    expect(stackArgs({}, 41234)).not.toContain("--embedding-url");
+  });
+
+  it("refuses a live port before anything starts, exit 4", async () => {
+    for (const port of [8123, 8124, 6026, 8888]) {
+      const ran = await run(["stack", "--embedding-url", `http://127.0.0.1:${port}`]);
+
+      expect(ran.code, String(port)).toBe(4);
+      expect(ran.stderr).toContain("live port");
+      expect(ran.stderr).toContain("--embedding-url");
+    }
+  });
+});
+
 describe("the store's environment is an allowlist", () => {
   it("a token in the caller's environment never reaches the store; the stack's own folders and the allowlisted names do", () => {
     const base = { AWS_SECRET_ACCESS_KEY: "FAKE-AWS", GITHUB_TOKEN: "FAKE-GH", HOME: "/owners/home", HTTPS_PROXY: "http://user:FAKE@proxy", LANG: "en_US.UTF-8", MARGIN_API_KEY: "FAKE-MARGIN", MARGIN_BACKGROUND_JOBS: "off", PATH: "/usr/bin", SSH_AUTH_SOCK: "/tmp/agent", TMPDIR: "/tmp/x", UV_INDEX_URL: "https://u:FAKE@pypi" };
@@ -125,5 +144,13 @@ describe("--shell-grant", () => {
     expect(grantWarnings(["own-mac"]).join("\n")).toContain("Apple Events");
     expect(grantWarnings(["all"])[0]).toContain("shell access: ALL (owner granted at launch)");
     expect(grantWarnings(["all"])).toHaveLength(3);
+  });
+});
+
+describe("the environment the store receives", () => {
+  it("keeps MARGIN_SEARCH and sets the stack's own HOME, data folder and uv cache", () => {
+    const env = stackEnv({ MARGIN_SEARCH: "hybrid", HOME: "/real" }, { HOME: "/h", MARGIN_DATA_DIR: "/d", UV_CACHE_DIR: "/u" });
+
+    expect(env).toMatchObject({ HOME: "/h", MARGIN_DATA_DIR: "/d", MARGIN_SEARCH: "hybrid", UV_CACHE_DIR: "/u" });
   });
 });

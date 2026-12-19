@@ -187,7 +187,7 @@ def test_a_request_body_cannot_add_grants_or_turn_the_fence_down(tmp_path: Path,
     import threading
     import urllib.request
 
-    from fence_world import build_world
+    from fence_world import LOCAL, build_world
 
     from chatstore import shell_routes
     from chatstore.chatdirs import ChatDirs
@@ -209,7 +209,7 @@ def test_a_request_body_cannot_add_grants_or_turn_the_fence_down(tmp_path: Path,
     server = make_server(Store(":memory:"), 0, {"http://app.local"}, chat_dirs=dirs, data_root=world.data, home=world.home, headless_shell=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_port
-    token = json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/ui-token", headers={"Origin": "http://app.local", "Sec-Fetch-Site": "same-origin"})))["token"]
+    token = json.load(LOCAL.open(urllib.request.Request(f"http://127.0.0.1:{port}/api/ui-token", headers={"Origin": "http://app.local", "Sec-Fetch-Site": "same-origin"})))["token"]
     try:
         body = {"command": "echo hi", "grants": ["all"], "grant": "all", "shell_grants": {"everything": True}, "network": True, "home_read": True, "own_mac": True,
                 "headless": False, "headless_shell": False, "once": []}

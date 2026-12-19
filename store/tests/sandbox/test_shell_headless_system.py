@@ -2,7 +2,7 @@
 
 Every denial has a POSITIVE CONTROL first: the same thing succeeds inside the working folder, or in app mode (the app's fence, with the "own Mac" switches on where the rule
 under test is one they lift). The protected home is a FAKE one in a temp folder, added through MARGIN_HEADLESS_EXTRA_HOME; the owner's real home is never read.
-Only temp folders and a listener on a free local port are used. Needs macOS and /usr/bin/sandbox-exec."""
+Run it with `MARGIN_REAL_SANDBOX_TESTS=1` (CI does not set it). Only temp folders and a listener on a free local port are used. Needs macOS and /usr/bin/sandbox-exec."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from fence_world import listening
+from fence_world import LOCAL, listening
 from headless_rig import (
     ALL_ON,
     DB,
@@ -31,7 +31,11 @@ from headless_rig import (
     works_in_the_folder,
 )
 
-pytestmark = pytest.mark.skipif(sys.platform != "darwin" or not os.access("/usr/bin/sandbox-exec", os.X_OK), reason="needs macOS and /usr/bin/sandbox-exec")
+REAL = os.environ.get("MARGIN_REAL_SANDBOX_TESTS") == "1"
+pytestmark = pytest.mark.skipif(
+    not REAL or sys.platform != "darwin" or not os.access("/usr/bin/sandbox-exec", os.X_OK),
+    reason="a real-sandbox suite: set MARGIN_REAL_SANDBOX_TESTS=1 on a Mac with /usr/bin/sandbox-exec (CI does not: a hosted runner may restrict or refuse nested sandboxes)",
+)
 
 
 @pytest.fixture
@@ -157,7 +161,7 @@ def test_a_local_listener_is_unreachable(rig: Rig) -> None:
     works_in_the_folder(rig)
     with listening() as server:
         url = f"http://127.0.0.1:{server.server_address[1]}/"
-        assert urllib.request.urlopen(url, timeout=3).read() == b"hit"  # control 1: the listener works from the test process
+        assert LOCAL.open(url, timeout=3).read() == b"hit"  # control 1: the listener works from the test process
         server.hits = 0
         reached = rig.app(f"curl -s -m 3 {url}", own_mac=ALL_ON)  # control 2: the app's fence with "own Mac" on reaches it
         assert reached.output.strip() == "hit" and server.hits == 1, reached.output

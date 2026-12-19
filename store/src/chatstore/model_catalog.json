@@ -194,6 +194,22 @@
      "sha256": "fe6e02cdcd5f3287b4ac146ea68ea2c73363bf935159aa254a9d280a4ffe31aa"
     }
    ]
+  },
+  {
+   "id": "embedding",
+   "label": "BGE small English v1.5 (search by meaning)",
+   "role": "embedding",
+   "tier": "embedding",
+   "repo": "CompendiumLabs/bge-small-en-v1.5-gguf",
+   "license": "MIT",
+   "context": 512,
+   "files": [
+    {
+     "name": "bge-small-en-v1.5-q8_0.gguf",
+     "bytes": 36806944,
+     "sha256": "ec38e8da142596baa913124ae50550de284b6916bf59577ef2f0cb9660c2f514"
+    }
+   ]
   }
  ]
 }

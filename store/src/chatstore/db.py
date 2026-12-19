@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from typing import Protocol
 
@@ -65,7 +65,7 @@ class Store:
         self._db = sqlite3.connect(path, check_same_thread=False)
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.executescript(SCHEMA)
-        fts.ensure(self._db)  # the search index: created, and filled from documents that were there before it
+        fts.ensure(self._db)  # the search index (created, and filled from documents that were there before it) and the meaning-vector tables and queue (hybrid_vectors.py)
         # One connection is shared by every request thread, and SQLite does not allow two
         # statements on it at once: reads take this lock too, or an overlapping read and write
         # fails with 'bad parameter or other API misuse'.
@@ -332,12 +332,24 @@ class Store:
         with self._lock:
             return [json.loads(r[0]) for r in self._db.execute(sql, (table, *params))]
 
-    def delete_where(self, table: str, field: str, op: str, value: object) -> int:
+    def delete_where_ids(self, table: str, field: str, op: str, value: object) -> list[str]:
+        """Delete what matches and hand back the ids that went, from the same statement (`RETURNING`): a caller that cleans up after the deleted rows cannot miss one written meanwhile."""
         where, params = self._where(table, field, op, value)
         with self._lock, self._db:
-            deleted = self._db.execute(f"DELETE FROM docs WHERE tbl = ? AND {where}", (table, *params)).rowcount
+            ids = [r[0] for r in self._db.execute(f"DELETE FROM docs WHERE tbl = ? AND {where} RETURNING id", (table, *params)).fetchall()]
         self._changed(table, None)
-        return deleted
+        return ids
+
+    def delete_where(self, table: str, field: str, op: str, value: object) -> int:
+        return len(self.delete_where_ids(table, field, op, value))
+
+    def knows(self, conv: str) -> bool:
+        """Is there a conversation row with this id? (The test every derived search file uses for "does this chat still exist".)"""
+        return self.get_many("conversations", [conv])[0] is not None
+
+    def vectors_access(self) -> tuple[Callable[[], sqlite3.Connection], threading.Lock]:
+        """The connection and its lock, for the meaning-vector worker (hybrid_sources.py): it reads `docs_fts` and writes `msg_vecs` and `vec_todo` through the same lock as every request."""
+        return (lambda: self._db), self._lock
 
     def close(self) -> None:
         self._db.close()

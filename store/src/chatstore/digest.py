@@ -7,7 +7,7 @@ shortened WITHOUT losing the rest.
   * clip_with_ref: a result longer than the limit is saved whole; the model gets the head, the tail and
     `[full text: output_read id=...]`. The tool `output_read(id, offset, length)` returns any piece.
 
-Where outputs live, and what is private (decided here, tested in tests/test_digest.py):
+Where outputs live, and what is private (decided here, tested in tests/ledger/test_digest.py):
   * A public output (the web, Margin's own tools, the built-in file and shell tools) is written to the pool, `ChatDirs.outputs()` (<data dir>/cache/outputs/<id>.txt; the old <data dir>/outputs/ while it is still there). The data dir is the store's own
     (`datadir.data_dir()`: ~/.margin, or MARGIN_DATA_DIR for a throwaway instance; the store points it at its --db folder).
   * A PRIVATE output (a linked account, the signed-in browser or an outside tool: privacy.is_private) is never written to disk. It is kept in this

@@ -20,6 +20,7 @@
 		SettingsChatFieldsInset,
 		SettingsChatImportExportTab,
 		SettingsChatSandboxTab,
+		SettingsChatMemoryTab,
 		SettingsChatSummariesTab,
 		SettingsChatVoiceTab,
 		SettingsHuggingFaceAccount,
@@ -325,6 +326,8 @@
 		<SettingsChatImportExportTab inset />
 	{:else if slug === SETTINGS_SECTION_SLUGS.SUMMARIES}
 		<SettingsChatSummariesTab inset />
+	{:else if slug === SETTINGS_SECTION_SLUGS.MEMORY}
+		<SettingsChatMemoryTab fields={sectionFields} inset localConfig={config} onConfigChange={commit} />
 	{:else if slug === SETTINGS_SECTION_SLUGS.SANDBOX}
 		<SettingsChatSandboxTab inset />
 	{:else if slug === SETTINGS_SECTION_SLUGS.VOICE}

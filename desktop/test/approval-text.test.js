@@ -9,7 +9,7 @@ const path = require('node:path');
 
 // the store's own list of connectors (a store test keeps this file equal to the registry), plus one this app has never heard of by name
 const CONNECTORS = [
-	...JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../store/tests/connectors-describe.json'), 'utf8')),
+	...JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../store/tests/vectors/connectors-describe.json'), 'utf8')),
 	{ id: 'notes', label: 'Notebooks', description: 'Reads the notebooks you tick.', readOnly: true, hasAccounts: true, default: false, excludes: [{ id: 'sandbox', label: 'Sandbox machine' }], tag: 'notes' }
 ];
 
@@ -148,7 +148,7 @@ test('Approve signs and posts; Cancel does not', async () => {
 });
 
 // a job that holds tools (fingerprint v2): the dialog and the signature are built from the verified record only
-const FP2 = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../store/tests/fingerprint-v2.json'), 'utf8'));
+const FP2 = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../store/tests/vectors/fingerprint-v2.json'), 'utf8'));
 const withTools = (label) => ({ ...JSON.parse(JSON.stringify(FP2.find((v) => v.label === label).job)), id: 'j1', report: 'always' });
 
 test('a job with tools is approved with the v2 fingerprint recomputed here, after a dialog that lists its tools', async () => {

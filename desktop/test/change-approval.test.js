@@ -10,7 +10,7 @@ const path = require('node:path');
 const { digestOf, canonicalOf, changeDialog, encodeValue, oneLine, shownValue } = require('../schedule/change-approval');
 const { createScheduleController } = require('../schedule/controller');
 
-const VECTORS = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../store/tests/change-digest-vectors.json'), 'utf8'));
+const VECTORS = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../store/tests/vectors/change-digest-vectors.json'), 'utf8'));
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const base = () => ({ ...clone(VECTORS[0].change), state: 'waiting' });
 

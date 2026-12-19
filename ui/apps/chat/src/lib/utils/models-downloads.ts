@@ -5,7 +5,7 @@
  */
 import { sizeText } from '#lib/utils/models-installed.ts';
 
-export type DownloadRole = 'chat' | 'summary';
+export type DownloadRole = 'chat' | 'summary' | 'embedding';
 export type DownloadState = 'queued' | 'downloading' | 'paused' | 'checking' | 'done' | 'failed' | 'cancelled' | 'skipped';
 
 export interface DownloadItem {
@@ -29,6 +29,8 @@ function isState(value: string): value is DownloadState {
 	return STATES.includes(value);
 }
 
+const DEFAULT_LABELS: Record<DownloadRole, string> = { chat: 'The model', embedding: 'Meaning-search model', summary: 'Summary model' };
+
 function parseItem(role: DownloadRole, raw: object): DownloadItem | null {
 	if (!('state' in raw) || typeof raw.state !== 'string' || !isState(raw.state)) return null;
 
@@ -39,7 +41,7 @@ function parseItem(role: DownloadRole, raw: object): DownloadItem | null {
 	return {
 		doneBytes: raw.doneBytes,
 		id: raw.id,
-		label: 'label' in raw && typeof raw.label === 'string' && raw.label !== '' ? raw.label : role === 'summary' ? 'Summary model' : 'The model',
+		label: 'label' in raw && typeof raw.label === 'string' && raw.label !== '' ? raw.label : DEFAULT_LABELS[role],
 		message: 'message' in raw && typeof raw.message === 'string' ? raw.message : '',
 		role,
 		secondsLeft: 'secondsLeft' in raw && typeof raw.secondsLeft === 'number' ? raw.secondsLeft : null,
@@ -49,7 +51,7 @@ function parseItem(role: DownloadRole, raw: object): DownloadItem | null {
 	};
 }
 
-/** The chat item (the answer's own fields) and the summary item, when there are any. */
+/** The chat item (the answer's own fields), the summary item and the meaning-search model's item, when there are any (the store adds `embedding` only once it was asked for). */
 export function parseDownloads(raw: object | null): DownloadItem[] {
 	if (raw === null) return [];
 
@@ -63,6 +65,11 @@ export function parseDownloads(raw: object | null): DownloadItem[] {
 
 	if (summary) items.push(summary);
 
+	const embeddingRaw = 'embedding' in raw && typeof raw.embedding === 'object' ? raw.embedding : null;
+	const embedding = embeddingRaw === null ? null : parseItem('embedding', embeddingRaw);
+
+	if (embedding) items.push(embedding);
+
 	return items;
 }
 
@@ -74,7 +81,7 @@ export function visibleDownloads(items: DownloadItem[]): DownloadItem[] {
 	return items.filter((item) => {
 		const shown = ACTIVE.includes(item.state) || item.state === 'failed';
 
-		return shown && (item.role === 'summary' || !item.use);
+		return shown && (item.role !== 'chat' || !item.use);
 	});
 }
 

@@ -43,6 +43,7 @@ export const SETTINGS_KEYS = {
 	FULL_HEIGHT_CODE_BLOCKS: 'fullHeightCodeBlocks',
 	GOOGLE_TOOLS: 'googleAccess', // (was 'googleTools', default off: a saved 'off' from then must not carry over)
 	GROUP_MODELS_BY_FAMILY: 'groupModelsByFamily',
+	HYBRID_SEARCH: 'hybridSearch',
 	KEEP_MAIL_OUT_OF_NOTEBOOK: 'keepMailOutOfNotebook',
 	LEARNING_MEMORY: 'learningMemory',
 	LIVE_MARKDOWN_PREVIEW: 'liveMarkdownPreview',

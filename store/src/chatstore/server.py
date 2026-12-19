@@ -23,7 +23,7 @@
     GET  /api/models/state   {state: ok|loading|no-model|missing-file|failing|down, words, gaveUp, retry}: is there a chat model Margin can use at all (models_state.py)
     GET  /api/models   the models installed on this Mac (models.json), which one is running (active-model.json), the summary model; read only (models_routes.py)
     GET  /api/models/catalog   the chat models that can be downloaded, each with its fit band for this Mac, free-space check, the drafter and vision file it brings, and the one global summary model's state (models_catalog_routes.py)
-    GET  /api/downloads/status | POST /api/downloads/start {id, summary?, use?} (use false: from Models, listed but not named in server.env) | start-summary {id} | pause | resume | cancel {role?, deleteFile?} | skip | use-file {path} | choose-again   the chat model then the summary helper: state, bytes, speed, plain-words message per item; the POSTs need x-margin-ui (downloads_routes.py)
+    GET  /api/downloads/status | POST /api/downloads/start {id, summary?, use?} (use false: from Models, listed but not named in server.env) | start-summary {id} | start-embedding {id} | pause | resume | cancel {role?, deleteFile?} | skip | use-file {path} | choose-again   the chat model then the summary helper: state, bytes, speed, plain-words message per item; the POSTs need x-margin-ui (downloads_routes.py)
     GET  /api/board/templates | /api/board/templates/<name>   the whiteboard templates: Margin's own and the person's (board_templates.py)
     GET  /api/catchup | POST /api/catchup/run|seen   the built-in 'Catch me up' task: Home's topics, when it last really ran, run it now (catchup.py)
     POST /api/schedule/run-chat {job, run} -> {conversationId, created}   a run opened as a chat the person can continue; its scheduledRun holds parentConvId and its system message tells the model the job and the chat that made it (runchat.py; idempotent, 404 for an unknown job or run)
@@ -32,6 +32,9 @@
     POST /api/model/waits {kind, newTokens, firstWordMs, totalMs, written, reasoningMs?}   the chat page's timing of one request (model_first_word.py)
     GET  /api/model/waits?window=&end=   the wait before each answer started (typical, slowest, by prompt size) and the reading speed, from llama-server's timing lines (model_waits.py)
     GET  /api/search/messages?q=&conv=&from=&to=&limit=&cursor=&group=chat&hl=1   ranked word search over every chat, a page of hits with snippets (fts.py); group=chat: one row per chat (the search dialog, fts_chats.py)
+                 with hybrid search on, the first page of group=message (no cursor) is fused with the meaning list (hybrid_routes.py); the shape is the same
+    GET  /api/search/hybrid/status   {mode: on|off, model: ready|missing|starting, queued_messages, queued_pages, embedded_messages, embedded_pages}: model_file: present|missing, reason: counts and words only, never text; not on the read channel (hybrid_indexer.py)
+    POST /api/search/hybrid/remove   "Remove the meaning index": deletes the vectors, the queue and the stamp, keeps the model file; 409 while hybrid search is on or a download runs; needs x-margin-ui (hybrid_manage.py)
     GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/rebuild {conv} (a short or lost log is rebuilt from chats.db; sync and every read do it too) | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
     GET  /api/ui-token   the per-start page token (only to an allowed UI origin); disconnect|tool|client|client/remove need it as x-margin-ui
@@ -156,6 +159,13 @@ from .folderguard import WRITE_TOOLS, FolderAccess, GuardRoots, check as guard_c
 from . import prefs_routes
 from .fence_grants import NO_GRANTS, GrantError, Grants
 from .fence_headless import is_poisoned, parse_shell_grants
+from .chat_forget import delete_and_forget, delete_where_and_forget
+from .hybrid_args import add_arguments as add_embedding_arguments
+from .hybrid_args import embedding_setup
+from . import hybrid_manage
+from .hybrid_indexer import HybridIndexer
+from .hybrid_status import hybrid_status
+from .hybrid_routes import HybridRoutes
 from .local_access import LocalAccess
 from .guardscope import aliases as data_aliases, allowed_private, attached_always
 from .folderstate import status as folder_status
@@ -217,6 +227,7 @@ def make_server(
     small_lane: SmallLane | None = None,
     changes: ChangeBook | None = None,
     local_access: LocalAccess | None = None,
+    indexer: HybridIndexer | None = None,
     background_jobs: bool = True,
     headless_shell: bool = False,
     shell_grants: Grants = NO_GRANTS,
@@ -255,10 +266,13 @@ def make_server(
         return None if not found or found[0] is None else found[0].get("pinnedFacts", [])
 
     pin_store = PinStore(chat_dirs, old_pins) if chat_dirs is not None else None
+    hybrid = HybridRoutes(indexer, store, notebook.index_file if notebook is not None else None) if indexer is not None else None  # fuses the two search replies when hybrid search is on (hybrid_routes.py)
     boards = Boards(chat_dirs, lambda conv: store.get_many("conversations", [conv])[0] is not None) if chat_dirs is not None else None  # a chat's whiteboard file (board.py)
     bound_rules = store.rules
     model_downloads = downloads if downloads is not None else DownloadManager((data_root or data_dir()) / "models")
     model_switch = ModelSwitch(data_root or data_dir(), jobs_running=lambda: scheduler.running() if scheduler is not None else [], downloading=model_downloads.running)
+    if indexer is not None:
+        model_downloads.on_embedding_ready = indexer.refresh  # a finished meaning-search download starts the worker at once (hybrid_indexer.py)
     model_downloads.switching = model_switch.pending  # no download starts, resumes or links a file while a switch is pending (it would rewrite server.env under it)
     if gate is not None:
         gate.switching = model_switch.pending  # background model work steps aside, and the retry countdown waits, while the model is being replaced
@@ -593,6 +607,8 @@ def make_server(
                 return self._send(200, search_config_routes.config(prefs, keychain))
             if parts == ["api", "search", "messages"]:
                 return self._search_messages(parse_qs(url.query))
+            if parts == ["api", "search", "hybrid", "status"]:
+                return self._send(200, hybrid_status(indexer))  # counts and words only, no text (hybrid_status.py)
             if parts == ["api", "google", "accounts"]:
                 if google is None:
                     return self._send(404, {"error": "Google accounts are not enabled"})
@@ -751,6 +767,8 @@ def make_server(
                 return self._approver_replace(parts[3])
             if len(parts) == 3 and parts[:2] == ["api", "models"] and parts[2] == "delete":
                 return self._ui_post(models_delete.MAX_BODY, lambda raw: models_routes.post(data_root or data_dir(), parts[2], raw, model_downloads, model_downloads.server_env))
+            if parts == ["api", "search", "hybrid", "remove"]:
+                return self._ui_post(hybrid_manage.MAX_BODY, lambda raw: hybrid_manage.remove(indexer, model_downloads.running, raw))  # "Remove the meaning index" (Settings): vectors only, never the model file
             if len(parts) == 3 and parts[:2] == ["api", "downloads"] and parts[2] in downloads_routes.ACTIONS:
                 return self._ui_post(downloads_routes.MAX_BODY, lambda raw: downloads_routes.post(model_downloads, parts[2], raw))
             if parts[:2] == ["api", "catchup"]:
@@ -819,7 +837,7 @@ def make_server(
                     return self._send(200, {"ok": True})
                 if action == "delete":
                     recorded = record_intent(scheduler.book.folders.dirs, [c for c in body["ids"] if isinstance(c, str)]) if table == "conversations" and scheduler is not None and scheduler.book.folders is not None else None
-                    store.delete(table, body["ids"])
+                    delete_and_forget(store, table, body["ids"], notebook, chat_dirs, indexer)  # a deleted chat also leaves the notebook, episode and vector files (chat_forget.py)
                     if table == "conversations" and scheduler is not None:
                         scheduler.detach_chats(body["ids"], ops.keeps_jobs if ops is not None else None)  # a deleted chat keeps its scheduled jobs: they move to its project's jobs/, else me/jobs/ (jobmoves.py)
                         if recorded is not None and scheduler.book.folders is not None and not any(j.get("parent") in body["ids"] for j in scheduler.book.list()):
@@ -830,7 +848,7 @@ def make_server(
                         200, store.query(table, body["field"], body["op"], body["value"], body.get("sort"))
                     )
                 if action == "delete-where":
-                    n = store.delete_where(table, body["field"], body["op"], body["value"])
+                    n = delete_where_and_forget(store, table, body["field"], body["op"], body["value"], notebook, chat_dirs, indexer)
                     if table == "conversations" and scheduler is not None:
                         scheduler.detach_missing_chats(store, ops.keeps_jobs if ops is not None else None)
                     return self._send(200, {"deleted": n})
@@ -1040,12 +1058,14 @@ def make_server(
                 page = store.search_chats(*args, messages_only=kind == "message", scope=scope) if group == "chat" else store.search_messages(*args, scope=scope)
             except ValueError as error:  # a bad number, limit or cursor (BadCursor is a ValueError)
                 return self._send(400, {"error": str(error)})
+            if hybrid is not None and group == "message" and not args[5] and query.get("hl") != ["1"]:  # the first page only, words only with hl=1 (highlight marks): a cursor, group=chat and everything else stay the word search
+                page = hybrid.messages(page, args[0], convs, args[2], args[3], args[4], scope)
             self._send(200, page)
 
         def _notebook_get(self, query: str) -> None:
             if notebook is None:
                 return self._send(404, {"error": "the notebook is not enabled"})
-            self._send(*notebook_routes.read(notebook, store, chat_dirs, scheduler, query))
+            self._send(*notebook_routes.read(notebook, store, chat_dirs, scheduler, query, hybrid))
 
         def _notebook_summarize(self) -> None:
             """Up to 3 pages get a summary from the small model, only while the chat model is idle."""
@@ -1124,9 +1144,14 @@ def make_server(
             self._send(*search_config_routes.update(prefs, keychain, lambda: self.rfile.read(int(self.headers.get("content-length", 0)))))
 
         def _prefs_post(self, importing: bool) -> None:
+            def after_prefs() -> None:
+                access.write_mirror()
+                if indexer is not None:
+                    indexer.refresh()  # the private chat list and the hybrid switch (hybrid_indexer.py)
+
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
-            self._send(*prefs_routes.change(prefs, lambda: self.rfile.read(int(self.headers.get("content-length", 0))), importing, access.write_mirror))
+            self._send(*prefs_routes.change(prefs, lambda: self.rfile.read(int(self.headers.get("content-length", 0))), importing, after_prefs))
 
         def _tasks_post(self, action: str) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -1725,6 +1750,7 @@ def main() -> None:
     parser.add_argument("--summary-model", default=None, help="a GGUF file: loaded when a summary is needed, unloaded when idle")
     parser.add_argument("--llama-server", default=str(Path.home() / ".local/share/llama.cpp/bin/llama-server"))
     parser.add_argument("--summary-idle", type=float, default=120, help="seconds to keep the summary model after its last use")
+    add_embedding_arguments(parser)  # --embedding-model, --embedding-url, --embedding-idle (hybrid_args.py)
     places = ChatDirs.at(data_dir())  # every default folder is named by the one path module
     parser.add_argument("--chats-dir", default=str(places.chats), help="where chat folders were before workspaces (workspaces/<ws>/chats/<chat> now; the data folder is the parent of this one)")
     parser.add_argument("--me-dir", default=None, help="what the model knows about the person (default: me/ beside the chats folder)")
@@ -1881,6 +1907,15 @@ def main() -> None:
     activity.start()
     waits = ModelWaits(Path(args.log_dir) / "llama-server.log", path=Path(args.log_dir) / "model-waits.log", first=FirstWords(path=Path(args.log_dir) / "model-first-word.log"))
     waits.start()
+    notebook = Notebook(dirs, prefs_book, keep_private=lambda: prefs_book.all().get(KEEP_MAIL_PREF) != "0", known=chat_store.knows)
+    embedding_folder = (Path(args.db).parent / "server.env", Path(args.db).parent / "models-embedding")  # the same file and folder the DownloadManager uses (data_root below)
+    embedding = embedding_setup(args.embedding_model, args.embedding_url, args.embedding_idle, args.llama_server, Path(args.log_dir), Path(args.db).parent, on_port=lambda port: access.add_port(port),
+                                locate=hybrid_manage.model_file_path(*embedding_folder), own_ports=own_ports)
+    indexer = HybridIndexer(  # the model file is checked against its sha256 first: a file that is not the expected one turns hybrid search off for this run (hybrid_args.py)
+        chat_store, notebook.index_file, prefs_book.snapshot, embedding.make_embedder, embedding.current_stamp, gate.is_free, env=embedding.env(os.environ),
+        model_file=hybrid_manage.model_file_check(*embedding_folder), reason=lambda: embedding.reason,
+    )
+    indexer.start()  # does nothing unless hybrid search is switched on (MARGIN_SEARCH, or the Margin.hybridSearch setting)
     server = make_server(
         chat_store, args.port, set(args.allow_origin), dirs, args.summary_url, on_demand,
         Path(args.workspace_file),
@@ -1892,7 +1927,7 @@ def main() -> None:
         headless,
         scheduler,
         prefs_book,
-        Notebook(dirs, prefs_book, keep_private=lambda: prefs_book.all().get(KEEP_MAIL_PREF) != "0"),
+        notebook,
         activity,
         waits,
         bridge,
@@ -1910,6 +1945,7 @@ def main() -> None:
         small_lane=lane,
         changes=changes,
         local_access=access,
+        indexer=indexer,
         background_jobs=not args.no_background_jobs,
         headless_shell=args.headless_shell,
         shell_grants=shell_grants,
@@ -1925,6 +1961,7 @@ def main() -> None:
         instance.mark_clean_exit()  # the next start reads this as a clean restart, not a crash
         if scheduler:
             scheduler.close()
+        indexer.close()  # joins the meaning-index thread and stops the embedding model, if they were started
         if on_demand:
             on_demand.close()  # never leave the summary model running after the store stops
         # the sandbox, its proxy and the hidden browser are stopped too (not removed: files in /work stay)

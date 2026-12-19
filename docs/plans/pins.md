@@ -26,7 +26,7 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`.
 | App | `UI/utils/pins-block.ts`, `UI/services/pins.service.ts`, `pin-hand.service.ts`, `pin-auto.service.ts`, `UI/utils/selection/text-range.ts`, `UI/components/app/selection/SelectionBar.svelte` and `PinLine.svelte` |
 | Memory page | `UI/components/app/memory/MemoryChat.svelte`, `MemoryPin`, `MemoryPinEdit`, `MemoryOlderPins` |
 | Commands | `/pin <text>`, `/pins` (opens the chat's Memory page), `/unpin <number\|all>`, `/autopins [on\|off]` |
-| Limits | `STORE/limits.py` (`PIN_*`), served to the UI; `UI/constants/memory-limits.constants.ts` keeps a copy that `tests/test_pins.py` checks |
+| Limits | `STORE/limits.py` (`PIN_*`), served to the UI; `UI/constants/memory-limits.constants.ts` keeps a copy that `tests/pins/test_pins.py` checks |
 
 Routes (`pins_routes.ACTIONS` plus `GET` and `PATCH`; every write needs the page token):
 
