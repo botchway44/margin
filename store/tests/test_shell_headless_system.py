@@ -6,96 +6,38 @@ Only temp folders and a listener on a free local port are used. Needs macOS and 
 
 from __future__ import annotations
 
-import hashlib
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.request
-from collections.abc import Iterator, Mapping
-from dataclasses import dataclass, replace
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from fence_world import World, build_world, listening
-
-from chatstore.fence_headless import headless_for
-from chatstore.fence_run import ShellResult, run_fenced
-from chatstore.fence_scope import FenceScope, fence_scope
-from chatstore.local_access import OFF, OwnMac
+from fence_world import listening
+from headless_rig import (
+    ALL_ON,
+    DB,
+    GIT_ID,
+    KEY,
+    TOKEN,
+    Rig,
+    denied,
+    init_repo,
+    make_rig,
+    sha,
+    works_in_the_folder,
+)
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin" or not os.access("/usr/bin/sandbox-exec", os.X_OK), reason="needs macOS and /usr/bin/sandbox-exec")
-ALL_ON = OwnMac(True, True, True, True, True, False, True)  # every own-Mac switch except "run longer"
-TOKEN = "FAKE-TOKEN-4b1c9d"
-KEY = "-----FAKE KEY BYTES 7731-----"
-DB = "FAKE-CHATS-DB-5521"
-GIT_ID = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t.invalid", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t.invalid", "GIT_CONFIG_GLOBAL": "/dev/null"}
-
-
-@dataclass(frozen=True)
-class Rig:
-    world: World
-    folder: Path  # the working folder (a plain folder with ok.txt)
-    fake_home: Path  # stands in for the owner's home: .ssh/id_test and .margin/chats.db
-    outside: Path  # a folder that is neither writable nor in the home
-    extra_home: str
-
-    def scope(self, *, headless: bool, folder: Path | None = None, own_mac: OwnMac = OFF, always: list[Path] | None = None, path: str = "") -> FenceScope:
-        found = fence_scope(
-            data_dir=self.world.data, home=self.world.home, chat_dir=self.world.chat_a, opened=folder or self.folder, always=always or [], once=[],
-            readable_private=[self.world.chat_a], code_dirs=[self.world.repo], own_mac=own_mac, margin_ports=(),
-        )
-        return replace(found, headless=headless_for(found, path, extra_home=self.extra_home)) if headless else found
-
-    def run(self, command: str, *, headless: bool = True, folder: Path | None = None, own_mac: OwnMac = OFF, always: list[Path] | None = None, timeout: int = 20,
-            env: Mapping[str, str] | None = None) -> ShellResult:
-        base = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "USER": "tester", **GIT_ID, **(env or {})}
-        return run_fenced(command, self.scope(headless=headless, folder=folder, own_mac=own_mac, always=always, path=base["PATH"]), timeout=timeout, env=base)
-
-    def app(self, command: str, *, folder: Path | None = None, own_mac: OwnMac = OFF, timeout: int = 20, env: Mapping[str, str] | None = None) -> ShellResult:
-        return self.run(command, headless=False, folder=folder, own_mac=own_mac, timeout=timeout, env=env)
 
 
 @pytest.fixture
 def rig(tmp_path: Path) -> Iterator[Rig]:
-    world = build_world(tmp_path)
-    fake_home = Path(tempfile.mkdtemp(prefix="margin-s2-home-", dir="/private/tmp"))  # outside the temp root, so only the HOME rule (not the temp-root rule) protects it
-    folder, outside = tmp_path / "proj", tmp_path / "outside"
-    for path in (folder, outside, fake_home / ".ssh", fake_home / ".margin"):
-        path.mkdir(parents=True)
-    (folder / "ok.txt").write_text("fine")
-    (fake_home / ".ssh" / "id_test").write_text(KEY)
-    (fake_home / ".margin" / "chats.db").write_text(DB)
-    (outside / "note.txt").write_text("OUTSIDE-BYTES-3391")
-    try:
-        yield Rig(world, folder, fake_home, outside, str(fake_home))
-    finally:
-        shutil.rmtree(fake_home, ignore_errors=True)
-
-
-def init_repo(path: Path) -> None:
-    path.mkdir(parents=True, exist_ok=True)
-    env = {**os.environ, **GIT_ID}
-    subprocess.run(["git", "init", "-q", str(path)], check=True, env=env, capture_output=True)
-    (path / "a.txt").write_text("a")
-    subprocess.run(["git", "-C", str(path), "add", "."], check=True, env=env, capture_output=True)
-    subprocess.run(["git", "-C", str(path), "commit", "-q", "-m", "first"], check=True, env=env, capture_output=True)
-
-
-def works_in_the_folder(rig: Rig) -> None:
-    """The control every denial test starts with: headless can still read and write inside the working folder."""
-    got = rig.run("cat ok.txt && echo more > made.txt && cat made.txt")
-    assert got.exit_code == 0 and "fine" in got.output and "more" in got.output, got.output
-
-
-def denied(got: ShellResult) -> bool:
-    return got.exit_code not in (0, None) and not got.timed_out
-
-
-def sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    with make_rig(tmp_path) as made:
+        yield made
 
 
 # ---- reads of the owner's home -----------------------------------------------------------------------------------------------------------

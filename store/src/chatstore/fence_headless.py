@@ -30,19 +30,31 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .fence_grants import (
+    LIVE_NAMES,
+    LIVE_PORTS,
+    NO_GRANTS,
+    GrantError,
+    Grants,
+    grant_allows,
+    live_forms,
+    live_port_rules,
+    network_rules_for,
+    parse_grants,
+)
+from .fence_headless_rules import git_rules as _git_rules
+from .fence_headless_rules import secret_rules as _secret_rules
 from .fence_scope import _real as real_path
 
 if TYPE_CHECKING:
     from .fence_scope import FenceScope
 
 EXTRA_HOME_VAR = "MARGIN_HEADLESS_EXTRA_HOME"  # tests: one more home folder to protect, always IN ADDITION to the real one
-LIVE_NAMES = (".margin", ".llama-ui-lab", "Library/Application Support/Margin", "Library/Application Support/llama-chat-desktop",
-              "Library/Application Support/Llama Chat", "Library/Application Support/llama-ui-lab")  # the owner's live Margin data (margin-cli's liveFolders)
 SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 DEVELOPER_BINS = ("/Applications/Xcode.app/Contents/Developer/usr/bin", "/Library/Developer/CommandLineTools/usr/bin")  # the real git and python3 behind Apple's /usr/bin shims
 MARKER_VAR = "MARGIN_FENCE_RUN"
@@ -67,6 +79,11 @@ class HeadlessFence:
     tmp_root: Path  # the temp folder holding other stacks' data folders: read-refused except the command's scratch folder
     read_allow: tuple[Path, ...]  # read back in: the writable and private folders and the install prefix of each PATH entry under a home
     git_dirs: tuple[Path, ...]  # working folders that hold a `.git` folder: only everyday git writes are allowed in it (see `_git_rules`)
+    data_names: tuple[Path, ...] = ()  # the store's own data folder and its aliases: refused again after a grant's allows, except the chat's own folders
+    writable: tuple[Path, ...] = ()  # the folders the scope lets the command change (the chat's own ones inside the data folder are allowed back)
+    live: tuple[Path, ...] = ()  # the live Margin data, as written and as it really is: refused last whatever the grants
+    live_ports: tuple[int, ...] = LIVE_PORTS  # Margin's live ports, refused last on every address
+    grants: Grants = NO_GRANTS  # what the owner opened at launch (fence_grants.py)
     git_bad: tuple[Path, ...] = ()  # working folders whose `.git` is a link or a file (a linked worktree, a submodule): refused, the real git folder is elsewhere
 
 
@@ -92,7 +109,7 @@ def _readable_for(entry: str, homes: Iterable[Path], keep_out: Iterable[Path]) -
     return found
 
 
-def headless_for(scope: FenceScope, path_env: str, *, extra_home: str | None = None, tmp_root: Path | None = None) -> HeadlessFence:
+def headless_for(scope: FenceScope, path_env: str, *, extra_home: str | None = None, tmp_root: Path | None = None, grants: Grants = NO_GRANTS) -> HeadlessFence:
     """The headless fence for one command's scope. The real home is the passwd entry of the user the store runs as: the store's `$HOME` is a temp folder in a throwaway stack."""
     homes: list[Path] = []
     candidates = [Path(pwd.getpwuid(os.getuid()).pw_dir)]
@@ -102,14 +119,20 @@ def headless_for(scope: FenceScope, path_env: str, *, extra_home: str | None = N
         for form in (Path(os.path.abspath(item)), real_path(item)):
             if form not in homes:
                 homes.append(form)
-    keep_out = [*scope.data_names, *(h / name for h in homes for name in LIVE_NAMES)]
+    live = live_forms(homes)
+    keep_out = [*scope.data_names, *live]
     allowed = [*scope.writable, *scope.readable_private, *([scope.own_chat] if scope.own_chat is not None else [])]
     allowed += [p for entry in path_env.split(":") for p in _readable_for(entry, homes, keep_out)]
     return HeadlessFence(
         homes=tuple(homes),
         tmp_root=real_path(Path(tempfile.gettempdir())) if tmp_root is None else tmp_root,
         read_allow=tuple(dict.fromkeys(allowed)),
-        git_dirs=tuple(w for w in scope.writable if (w / ".git").is_dir() and not (w / ".git").is_symlink()),
+        data_names=tuple(scope.data_names),
+        writable=tuple(scope.writable),
+        live=live,
+        live_ports=tuple(dict.fromkeys([*LIVE_PORTS, *scope.margin_ports])),
+        grants=grants,
+        git_dirs=tuple(w for w in scope.writable if (w / ".git").is_dir() and not (w / ".git").is_symlink() and w not in grants.write_paths),  # a `path-write:` naming the repo accepts its git hooks
         git_bad=tuple(w for w in scope.writable if (w / ".git").is_symlink() or (w / ".git").is_file()),
     )
 
@@ -131,64 +154,34 @@ def headless_rules(h: HeadlessFence, scratch: Path, quote: Callable[[str], str])
 
     if h.git_bad:
         raise HeadlessRefused(f"a `.git` that is a link or a file ({h.git_bad[0]}/.git) points at a git folder outside the fence's control. Use a clone made with `git clone --no-hardlinks`.")
-    roots = [*h.homes, *([h.tmp_root] if len(h.tmp_root.parts) > 2 else [])]  # never a root like `/` or `/tmp`'s parent
-    allowed = [*h.read_allow, scratch]
+    g = h.grants
+    roots = [*([] if g.reads_home else h.homes), *([h.tmp_root] if len(h.tmp_root.parts) > 2 and not g.everything else [])]  # never a root like `/` or `/tmp`'s parent
+    allowed = [*h.read_allow, scratch, *g.read_paths, *g.write_paths]
     out = [f"(deny file-read* (subpath {q(r)}))" for r in roots]
     out += [f"(allow file-read* (subpath {q(a)}))" for a in allowed]
     out += [f"(allow file-read-metadata (literal {q(p)}))" for p in _ancestors(allowed, roots)]
-    for home in h.homes:  # a working folder inside a live folder is still refused: these come after every allow
-        for name in LIVE_NAMES:
-            out += [f"(deny file-read* (subpath {q(home / name)}))", f"(deny file-write* (subpath {q(home / name)}))"]
+    out += grant_allows(g, q)
+    # ---- the final block: nothing above (no grant either) can lift what follows, because SBPL takes the LAST match ----
+    for live in h.live or tuple(home / name for home in h.homes for name in LIVE_NAMES):  # a working folder inside a live folder is still refused
+        out += [f"(deny file-read* (subpath {q(live)}))", f"(deny file-write* (subpath {q(live)}))"]
     out.append(f"(deny file-read-data (literal {q(scratch / PROBE_NAME)}))")
-    out += _secret_rules(h.homes, q)
-    out += ["(deny network-outbound)", "(deny network-inbound)", "(deny network-bind)"]
-    # the plain deny does NOT override the earlier name-lookup allow for the mDNSResponder socket (a fresh name resolved inside the fence, its text carrying data out), so each kind is refused again by name
-    out += ['(deny network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))', "(deny network-outbound (remote ip))", "(deny network-outbound (remote unix-socket))"]
+    out += _secret_rules(h.homes, q, keychains_only=g.reads_home)
+    if g.any:  # an allow above may cover the store's own data folder (a granted home, `all`): refuse it again, then allow back only this chat's own folders
+        out += [f"(deny {op} (subpath {q(d)}))" for d in h.data_names for op in ("file-read*", "file-write*")]
+        out += [f"(allow file-read* (subpath {q(p)}))" for p in h.read_allow if any(_under(p, d) for d in h.data_names)]
+        out += [f"(allow file-write* (subpath {q(p)}))" for p in h.writable if any(_under(p, d) for d in h.data_names)]
+    out += network_rules_for(g)
+    if g.any:
+        out += live_port_rules(h.live_ports)
     out.append("(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in DENIED_SERVICES) + ")")
     out += ["(deny user-preference-read)", "(deny user-preference-write)",  # `defaults read -g` goes through cfprefsd; Spotlight (`mdfind`) searches the real home
             '(deny mach-lookup (global-name "com.apple.cfprefsd.daemon") (global-name "com.apple.cfprefsd.agent") (global-name-regex #"^com\\.apple\\.metadata\\.mds"))']
-    out.append("(deny process-exec " + " ".join(f"(literal {q(Path(p))})" for p in DENIED_PROGRAMS) + ")")
+    programs = [p for p in DENIED_PROGRAMS if not (p.endswith("osascript") and g.switches.shell_apple_events)]
+    out.append("(deny process-exec " + " ".join(f"(literal {q(Path(p))})" for p in programs) + ")")
+    out.append("(allow signal (target same-sandbox))")  # self-protection: the command may signal what runs in its own sandbox, and nothing else (the store, llama-server, margin-cli stay unreachable)
     for folder in h.git_dirs:
         out += _git_rules(folder / ".git", q)
     return out
-
-
-SECRET_FOLDERS = (".ssh", ".aws", ".gnupg", ".config", ".docker", ".kube", "Library/Keychains")
-SECRET_FILES = r"/(credentials[^/]*|config\.json|\.npmrc|\.netrc|\.pypirc|\.git-credentials)$"
-
-
-def _secret_rules(homes: Iterable[Path], q: Callable[[Path], str]) -> list[str]:
-    """Credentials stay refused after every allow-back (a PATH entry such as `~/.config/bin` or `~/.cargo/bin` must not open them)."""
-    out: list[str] = []
-    for home in homes:
-        out += [f"(deny file-read* (subpath {q(home / name)}))" for name in SECRET_FOLDERS]
-        out.append(f'(deny file-read* (require-all (subpath {q(home)}) (regex #"{SECRET_FILES}")))')
-        out.append(f'(deny file-read* (require-all (subpath {q(home / ".cargo")}) (regex #".*\\.toml$")))')
-    return out
-
-
-def _re(path: Path, q: Callable[[Path], str]) -> str:
-    """`path` as the literal start of a profile regex (it was accepted by `quote` first, so it holds no quote, backslash, bracket or control character)."""
-    q(path)
-    return re.sub(r"([.+*?\[\]{}^$|])", r"\\\1", str(path))
-
-
-def _git_rules(git: Path, q: Callable[[Path], str]) -> list[str]:
-    """Everything under `<folder>/.git` is write-refused, then only what git writes in everyday use is allowed back, then the files git TRUSTS to name code to run are refused again, LAST
-    (`config*`, `commondir`, `hooks`, `info`, `objects/info`, `modules`): a model that writes any of them plants code the owner's next plain `git status` would run outside every fence
-    (`commondir` points git at another folder's config, `info/attributes` names filters, `objects/info/alternates` names another object store). A repo CREATED during a command is
-    not covered until the next command (git init must work): harvest results with `git diff` or `git format-patch`."""
-    root = _re(git, q)
-    return [
-        f"(deny file-write* (subpath {q(git)}))",
-        f"(allow file-write* (subpath {q(git / 'objects')}) (subpath {q(git / 'refs')}) (subpath {q(git / 'logs')}))",
-        f'(allow file-write* (regex #"^{root}/(index|HEAD|ORIG_HEAD|FETCH_HEAD|COMMIT_EDITMSG|packed-refs|MERGE_[A-Z_]+|[^/]+\\.lock)$"))',
-        f'(allow file-write* (regex #"^{root}/(rebase-[a-z]+|sequencer)(/|$)"))',
-        f'(deny file-write* (regex #"^{root}/config[^/]*$"))',
-        f"(deny file-write* (literal {q(git / 'commondir')}))",
-        f"(deny file-write* (subpath {q(git / 'hooks')}) (subpath {q(git / 'info')}) (subpath {q(git / 'objects' / 'info')}) (subpath {q(git / 'modules')}))",
-        f"(deny file-write-unlink (literal {q(git)}))",
-    ]
 
 
 def headless_env(scratch: Path, base: Mapping[str, str], marker: str) -> dict[str, str]:
@@ -332,3 +325,17 @@ def poison(folder: Path) -> None:
 
 def is_poisoned(folder: Path) -> bool:
     return real_path(folder) in _POISONED
+
+
+def parse_shell_grants(values: Sequence[str], headless: bool, extra_home: str | None = None) -> Grants:
+    """The store's `--shell-grant` values. Grants only mean something to a headless store: without the flag any grant is refused (GrantError, exit 2)."""
+    if not values:
+        return NO_GRANTS
+    if not headless:
+        raise GrantError("--shell-grant needs --headless-shell")
+    homes: list[Path] = []
+    for item in (Path(pwd.getpwuid(os.getuid()).pw_dir), *([Path(extra_home)] if extra_home and extra_home.startswith("/") else [])):
+        for form in (Path(os.path.abspath(item)), real_path(item)):
+            if form not in homes:
+                homes.append(form)
+    return parse_grants(values, live=live_forms(homes), homes=homes)
