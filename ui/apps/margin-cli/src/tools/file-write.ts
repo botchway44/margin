@@ -3,7 +3,7 @@
 // Margin folder, the target is not a symlink, and the real path (links followed, the deepest existing parent real) stays inside env.folder or env.extraRoots.
 import { blockedLivePaths, type ToolOutput } from "@margin/agent-core";
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fsPaths, isInsideFolder } from "../guard.js";
 
 /** What the two tools need to know to confine a path: the chat's work folder, more roots, the home folder, and the owner's live Margin folders. */
@@ -84,6 +84,13 @@ function gate(raw: string, tool: string, env: FileWriteEnv): { target: string } 
 
   if (target === null || !rootsOf(env).some((root) => isInsideFolder(target, root))) {
     return { refusal: refuse(`${tool}: ${raw} resolves outside the work folder (or a root of it). Refusing.`) };
+  }
+
+  const root = rootsOf(env).find((candidate) => isInsideFolder(target, candidate)) ?? "";
+  const below = relative(root, target);
+
+  if (below.split("/").includes(".git")) {
+    return { refusal: refuse(`${tool}: refusing a .git path (the real target is inside .git): ${raw}`) };
   }
 
   return { target };

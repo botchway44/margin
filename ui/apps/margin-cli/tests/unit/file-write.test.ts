@@ -136,6 +136,39 @@ describe("runEditFile", () => {
   });
 });
 
+describe("a link that leads into .git", () => {
+  it("refuses write_file through a symlink into .git", () => {
+    const root = tempRoot();
+    const gitDir = join(root, ".git");
+    mkdirSync(gitDir);
+    symlinkSync(gitDir, join(root, "g"));
+    const out = runWriteFile({ path: join(root, "g", "hooks", "pre-commit"), content: "x" }, envFor(root));
+    expect(out.isError).toBe(true);
+    expect(out.content).toMatch(/inside \.git/);
+    expect(existsSync(join(gitDir, "hooks", "pre-commit"))).toBe(false);
+  });
+
+  it("refuses edit_file through a symlink into .git", () => {
+    const root = tempRoot();
+    const gitDir = join(root, ".git");
+    mkdirSync(gitDir);
+    symlinkSync(gitDir, join(root, "g"));
+    const out = runEditFile({ path: join(root, "g", "hooks", "pre-commit"), edits: [{ old_text: "a", new_text: "b" }] }, envFor(root));
+    expect(out.isError).toBe(true);
+    expect(out.content).toMatch(/inside \.git/);
+    expect(existsSync(join(gitDir, "hooks", "pre-commit"))).toBe(false);
+  });
+
+  it("still writes a normal file in the same folder", () => {
+    const root = tempRoot();
+    mkdirSync(join(root, ".git"));
+    symlinkSync(join(root, ".git"), join(root, "g"));
+    const out = runWriteFile({ path: join(root, "notes.txt"), content: "hello" }, envFor(root));
+    expect(out.isError).toBe(false);
+    expect(readFileSync(join(root, "notes.txt"), "utf8")).toBe("hello");
+  });
+});
+
 class AllowStore extends StoreClient {
   override async folderGuard(_convId: string, _tool: string, _args: JsonObject, folder: string | null, _toolCallId: string): Promise<GuardVerdict | null> {
     return { verdict: "allow", blocked: [], folder: folder ?? "", reason: "" };
