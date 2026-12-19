@@ -1,4 +1,4 @@
-// The modules the CLI reuses must load in plain Node, with no UI toolchain (C-436, docs/plans/agent-core-cli.md section 1b).
+// The modules the CLI reuses must load in plain Node, with no UI toolchain (C-436, the agent-core-cli plan (not in this repo) section 1b).
 // Each module is bundled by esbuild with every package left external, so the bundle's import list is exactly what a
 // plain Node process would need: only `node:` built-ins are allowed (no .svelte file, no UI library, no SvelteKit).
 // Then the bundle is loaded by a real `node` child process.

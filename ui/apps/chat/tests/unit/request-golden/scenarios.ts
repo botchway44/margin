@@ -1,4 +1,4 @@
-// The six chats the request goldens are recorded from (docs/plans/agent-core-cli.md section 3, S0). Each is a stored chat plus what the store holds
+// The six chats the request goldens are recorded from (the agent-core-cli plan (not in this repo) section 3, S0). Each is a stored chat plus what the store holds
 // for it (notes, pins, tools) plus the settings in force. Only inputs live here: what the app builds from them is what the goldens pin down.
 import { callsOf, chat, filler } from './messages';
 import { base, type Scenario, TOOL_NAMES } from './scenario-types';

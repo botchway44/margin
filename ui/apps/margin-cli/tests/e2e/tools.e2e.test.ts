@@ -182,7 +182,7 @@ describe("the tool groups", () => {
   });
 
   it("--tools with anything else is refused with the same words, exit 2", async () => {
-    for (const value of ["all", "v1,shell", "files-write,web"]) {
+    for (const value of ["all", "v1,web", "files-write,web"]) {
       const ran = await ask("tools", [], ["--tools", value]);
 
       expect(ran.code, value).toBe(2);

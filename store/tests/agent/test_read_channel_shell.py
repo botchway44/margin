@@ -26,6 +26,7 @@ MARK = {"x-margin-access": "read"}
 SHELL_ROUTES: list[tuple[str, str, dict[str, object] | None]] = [
     ("DELETE", "/api/shell/jobs?id=999", None),
     ("GET", "/api/shell/jobs", None),
+    ("GET", "/api/shell/mode", None),
     ("GET", "/api/shell/jobs/output?id=999&from=0", None),
     ("POST", "/api/shell/jobs/detach", {"id": 999}),
     ("POST", "/api/shell/stream", {"command": "echo hi"}),

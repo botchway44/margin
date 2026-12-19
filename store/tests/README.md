@@ -18,4 +18,4 @@ The plan and the reasons are in [docs/plans/store-tests-tidy.md](../../docs/plan
 
 ## Run
 
-From `store/`: `uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py`. The autouse fixtures in `conftest.py` apply to every folder below it.
+From `store/`: `uv run pytest -q --deselect tests/browser/test_browser_real.py --deselect tests/sandbox/test_sandbox_real.py`. The autouse fixtures in `conftest.py` apply to every folder below it.

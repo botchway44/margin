@@ -17,9 +17,13 @@ import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .folderguard import contained
 from .local_access import OFF, OwnMac
+
+if TYPE_CHECKING:
+    from .fence_headless import HeadlessFence
 
 WORK = "work"
 DATA_ALIASES = (".margin", ".llama-ui-lab")  # the names the data folder answers to, beside the home folder
@@ -37,6 +41,7 @@ class FenceScope:
     own_chat: Path | None = None  # this chat's own folder (real path, inside the data folder): readable whatever the job-state denies say, `job.json` excepted (C-265)
     own_mac: OwnMac = OFF  # "This is my own Mac" (C-422): which network, socket, launch and Apple Event blocks are lifted, and which limits apply. Closed unless the caller says otherwise
     margin_ports: tuple[int, ...] = ()  # Margin's own TCP ports: refused on every local address whatever `own_mac` says (D3)
+    headless: HeadlessFence | None = None  # set only by a store started with --headless-shell (fence_headless.py): the strict rules appended last. None: the app's fence, unchanged
 
 
 def _disk_spelling(path: Path) -> Path:

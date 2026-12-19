@@ -175,10 +175,10 @@ Each phase was one builder, one PR, tests first. Store tests use a throwaway hom
 
 | Phase | State | Evidence |
 |---|---|---|
-| 1. Catalog core (store) | Built | `toolsources/base.py`, `builtin.py`, `catalog.py`, `routes.py`; `tests/test_toolsources.py`, `tool-hash-vectors.json` |
-| 2. Stdlib MCP client and sources | Built, except legacy SSE | `mcp_client.py`, `mcp.py`; `tests/test_mcp.py`, `tests/helpers/fake_mcp.py` |
-| 3. Job format v2, fingerprint v2 | Built | `jobtools.py`, `schedule.py`; `tests/test_tool_jobs.py`, `fingerprint-v2.json`; old vectors unchanged |
-| 4. Run-time enforcement | Built, with decision 3 | `runtime.py`, `agent_run.py`; `tests/test_tool_jobs.py` (a new source end to end with no generic change) |
+| 1. Catalog core (store) | Built | `toolsources/base.py`, `builtin.py`, `catalog.py`, `routes.py`; `tests/connectors/test_toolsources.py`, `tool-hash-vectors.json` |
+| 2. Stdlib MCP client and sources | Built, except legacy SSE | `mcp_client.py`, `mcp.py`; `tests/connectors/test_mcp.py`, `tests/helpers/fake_mcp.py` |
+| 3. Job format v2, fingerprint v2 | Built | `jobtools.py`, `schedule.py`; `tests/connectors/test_tool_jobs.py`, `fingerprint-v2.json`; old vectors unchanged |
+| 4. Run-time enforcement | Built, with decision 3 | `runtime.py`, `agent_run.py`; `tests/connectors/test_tool_jobs.py` (a new source end to end with no generic change) |
 | 5. Desktop approval v2 | Built | `desktop/schedule/toolsigning.js`, `approval-text.js`; `desktop/test/toolsigning.test.js` |
 | 6. The Tools tab (UI) | **Not built** | `AccessTab.svelte` still lists connectors; no `desktop/test/tools-tab.mjs` |
 | 7. The chat proposes tools | **Not built** | `schedule-tool.ts` has `access` only; no `tools_search`; `scheduleAccessGuard` still exists |

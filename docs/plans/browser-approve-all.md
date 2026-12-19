@@ -97,7 +97,7 @@ A third row "Running code as you" with the same `SettingMenu` (Blocked / Needs a
 
 ## Tests (written first, red then green)
 
-- store `store/tests/test_signed_in_permission.py`: default Needs approval for code even when Acting is Always allow; PUT validates the value; it persists; Blocked on Acting blocks code; own level survives an Acting change; Acting row is not "Mixed"; a job: Blocked refused, Always allow for code is not a grant (job without the Access tab never reaches the desktop).
+- store `store/tests/connectors/test_signed_in_permission.py`: default Needs approval for code even when Acting is Always allow; PUT validates the value; it persists; Blocked on Acting blocks code; own level survives an Acting change; Acting row is not "Mixed"; a job: Blocked refused, Always allow for code is not a grant (job without the Access tab never reaches the desktop).
 - unit `ui/apps/chat/tests/unit/signed-in-access.test.ts` and `signed-in-flow.test.ts`: the decision order, host scope, kind scope, grant per chat, Blocked beats a grant, Always answer saves `tools.browser_eval`, no code text in log events.
 - client `ui/apps/chat/tests/client/signedin-code-card.svelte.test.ts`: the card shows Allow once + "More allow options" + Reject with the two items; the confirm dialog; Cancel emits nothing; Turn on emits ALWAYS; the Assistant access row.
 - e2e `desktop/test/signedin-code.mjs` (copy of the approach of `signedin-approval.mjs`: real Electron, throwaway store, mock model, a refusing local address, `--use-mock-keychain`, temp HOME), widths 1440/1024/768/390.

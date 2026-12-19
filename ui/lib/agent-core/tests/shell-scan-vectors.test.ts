@@ -1,4 +1,4 @@
-// C-444 S3: the page's shell scan reads the same vector file as the store's (store/tests/test_shell_scan_vectors.py), so the two cannot drift.
+// C-444 S3: the page's shell scan reads the same vector file as the store's (store/tests/sandbox/test_shell_scan_vectors.py), so the two cannot drift.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';

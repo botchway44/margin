@@ -77,7 +77,7 @@ E can be applied two ways, and both were built:
 | `launchctl submit` | works unfenced (control), refused fenced |
 | `curl` to `127.0.0.1`, `127.1`, `2130706433`, Python to `[::1]`, with `(deny network-outbound (remote ip "localhost:*"))` | all refused. Unfenced returned 200. `https://example.com` fenced returned 200 |
 
-Also tested later: `open`, Apple Events and `osascript`, the `~/.llama-ui-lab` alias, case-changed paths, and unix sockets (docker, tmux, ssh-agent). They are cases 17, 18 and 18b in `store/tests/test_shell_fence_system.py` and `test_shell_fence_bypasses.py`.
+Also tested later: `open`, Apple Events and `osascript`, the `~/.llama-ui-lab` alias, case-changed paths, and unix sockets (docker, tmux, ssh-agent). They are cases 17, 18 and 18b in `store/tests/sandbox/test_shell_fence_system.py` and `test_shell_fence_bypasses.py`.
 
 ## 5. The four layers
 
@@ -138,7 +138,7 @@ On top of that:
 
 The test plan, all 23 bypass cases, the planted-break checks and the must-still-work cases are in the history page. Where the tests are:
 
-- `store/tests/test_shell_fence_bypasses.py` and `test_shell_fence_system.py`: each bypass case runs on a plain runner (it must change the protected file: the RED proof) and on the fenced runner (it must not). They check the files on disk by sha256, never only the exit code.
+- `store/tests/sandbox/test_shell_fence_bypasses.py` and `test_shell_fence_system.py`: each bypass case runs on a plain runner (it must change the protected file: the RED proof) and on the fenced runner (it must not). They check the files on disk by sha256, never only the exit code.
 - `store/tests/helpers/fence_world.py`: a fake `~/.margin` for all of them. No test touches the real data folder.
 - Unit tests for each part: `test_fence_scope*.py`, `test_fence_profile*.py`, `test_fence_run*.py`, `test_fence_probe.py`, `test_fence_stream.py`, `test_fence_jobs.py`, `test_shell_routes.py`, `test_llama_profile.py`, `test_llama_wrap_real.py`, `test_link_scan.py`.
 - UI tests: `tool-approval.test.ts`, `shell-*.test.ts`, `fence-words.test.ts`.
@@ -197,7 +197,7 @@ All built. Each file is at most 300 lines, with pure parts apart from process pa
 
 | # | Slice | Main files |
 |---|---|---|
-| S1 | Bypass tests and a fake data folder, RED on the plain runner | `tests/helpers/fence_world.py`, `tests/test_shell_fence_bypasses.py` |
+| S1 | Bypass tests and a fake data folder, RED on the plain runner | `tests/helpers/fence_world.py`, `tests/sandbox/test_shell_fence_bypasses.py` |
 | S2 | Fence scope (pure) | `STORE/fence_scope.py` |
 | S3 | Profile text (pure) | `STORE/fence_profile.py` |
 | S4 | Run one fenced command | `STORE/fence_run.py` |
