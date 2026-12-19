@@ -110,7 +110,7 @@ Old (2024) [HIDDEN] row 41 (cell A41): Job ID: JR28715 | Title: Data engineer | 
 ### Common treatment (same as every Google tool)
 
 - Each reply starts with `UNTRUSTED` (`google.py:52`). The marker text names "file" content already; add "spreadsheet" to it.
-- Private: the tools come from the Google connector, which keeps `private_data = True` (`connectors/google_access.py:18-19`; `privacy.py` treats every tool not declared public as private). Nothing to add, but slice 1 adds the three names to the privacy tests (`store/tests/test_google_more.py:163-172` and `:204`, `store/tests/test_privacy.py:157`).
+- Private: the tools come from the Google connector, which keeps `private_data = True` (`connectors/google_access.py:18-19`; `privacy.py` treats every tool not declared public as private). Nothing to add, but slice 1 adds the three names to the privacy tests (`store/tests/connectors/test_google_more.py:163-172` and `:204`, `store/tests/test_privacy.py:157`).
 - `sourcelog`: one line per call with tool name, account, cell count, hit count, seconds, outcome. Never the id's cell text, the query or the range (AGENTS.md section 6).
 - Tokens: requests go only through `_request` (`google.py:385`) to `*.googleapis.com` with no redirects (`google.py:304-311`). The new endpoint is `Endpoints.sheets = "https://sheets.googleapis.com/v4"`. No token is ever in a reply, a log line or an error text.
 
@@ -195,7 +195,7 @@ Recommendation: **yes, later, in this order**: slice 1 and 2 first and used for 
 
 ### Store tests (fake Google over a real local port)
 
-Extend `store/tests/helpers/fake_google.py` (today Gmail, Calendar, Drive, People, Tasks: `fake_google.py:62-116`) with `self.sheets: dict[email, dict[id, Spreadsheet]]` and handlers for `GET /v4/spreadsheets/{id}`, `GET /v4/spreadsheets/{id}/values/{range}` and `GET /v4/spreadsheets/{id}/values:batchGet`. The fake parses A1 itself, applies the trailing-empty-row rule and returns `FORMATTED_VALUE` strings. New test file `store/tests/test_google_sheets.py` (the existing `test_google.py` is 797 lines).
+Extend `store/tests/helpers/fake_google.py` (today Gmail, Calendar, Drive, People, Tasks: `fake_google.py:62-116`) with `self.sheets: dict[email, dict[id, Spreadsheet]]` and handlers for `GET /v4/spreadsheets/{id}`, `GET /v4/spreadsheets/{id}/values/{range}` and `GET /v4/spreadsheets/{id}/values:batchGet`. The fake parses A1 itself, applies the trailing-empty-row rule and returns `FORMATTED_VALUE` strings. New test file `store/tests/connectors/test_google_sheets.py` (the existing `test_google.py` is 797 lines).
 
 Fixtures (shaped like real Sheets API responses):
 
@@ -214,7 +214,7 @@ Fixtures (shaped like real Sheets API responses):
 13. Privacy: the three names are private in the notebook and traces; no token in any request URL or reply.
 14. The per-account request counter refuses the 51st call in a minute (fake clock).
 
-Commands: `cd store && uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py`; `scripts/typecheck.sh` (baseline must not grow).
+Commands: `cd store && uv run pytest -q --deselect tests/browser/test_browser_real.py --deselect tests/sandbox/test_sandbox_real.py`; `scripts/typecheck.sh` (baseline must not grow).
 
 UI unit tests (`ui/apps/chat/tests/unit/google-tool.test.ts`): `toGoogleRequest` for the three tools, the tool list matches the store's, `reconnectFromResult` (real tag, no tag, tag inside quoted cell text).
 

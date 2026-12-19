@@ -23,7 +23,7 @@ Read this file first. Where a rule has a reason, the reason is one line.
 - Commands:
   - UI: `cd ui/apps/chat && npx vitest run --project=unit` and `npx svelte-kit sync && npx svelte-check` (0 errors; keep it 0)
   - UI browser tests (not in CI, about 1 to 2 minutes each, a headed Chrome): `npx vitest run --project=client` starts a throwaway chat store (temp folder, memory keychain, no schedule, fake launchctl) and `--project=ui` runs the stories. Both send every request meant for `:8124` to that throwaway store, or answer 503 when none runs, so a test cannot reach your live store. A full `client` run sometimes closes the browser (it does on clean main too): run it in groups of about 20 files.
-  - Store: `cd store && uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py`
+  - Store: `cd store && uv run pytest -q --deselect tests/browser/test_browser_real.py --deselect tests/sandbox/test_sandbox_real.py`
   - Desktop: `cd desktop && node --test test/*.test.js` (`npm ci` there first: the type check fails, not passes, without TypeScript)
   - Types: `scripts/typecheck.sh` (store and desktop have baselines that must not grow)
   - Use `export PATH=/opt/homebrew/opt/node@24/bin:$PATH`.

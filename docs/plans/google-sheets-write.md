@@ -176,7 +176,7 @@ Sheet cells, tab names, the spreadsheet title, mail and files are written by oth
 
 ## 11. Privacy and logs
 
-- `sheets_update` belongs to the Google connector, so its arguments and results are private (`privacy.py`); add it to the privacy tests (`store/tests/test_google_sheets.py`, `store/tests/test_privacy.py`).
+- `sheets_update` belongs to the Google connector, so its arguments and results are private (`privacy.py`); add it to the privacy tests (`store/tests/connectors/test_google_sheets.py`, `store/tests/test_privacy.py`).
 - Change records and undo records hold cell contents: **memory only**, never written to disk, gone on restart. The chat's own message (the tool result) holds no cell values: the result line from section 2 has none.
 - `sourcelog` lines (source `tools`), names and numbers only: `change.prepared` (`id`, `connector`, `account`, `cells`), `change.approved`, `change.denied`, `change.stale` (`changed` = how many cells), `change.expired`, `change.written` (`cells`, `seconds`), `change.failed` (`status`, `written` count), `change.undo_prepared`. Never a value, an A1 address, a title, a tab, a spreadsheet id, a digest or a signature. The page's `logEvent` gets `change.card` with `{action, id}` only.
 
@@ -233,7 +233,7 @@ Page (`ui/apps/chat/src/lib/`):
 
 Write each failing first and show it red.
 
-### Store (`store/tests/test_google_sheets_write.py`, `test_changes.py`; fake Google)
+### Store (`store/tests/connectors/test_google_sheets_write.py`, `test_changes.py`; fake Google)
 
 Extend `store/tests/helpers/fake_sheets.py` with `POST /v4/spreadsheets/{id}/values:batchUpdate` (RAW and USER_ENTERED, `totalUpdatedCells`, records every body), `valueRenderOption=FORMULA`, a protected range that answers 403, a view-only account that answers PERMISSION_DENIED, and a hook to change a cell between prepare and approve. `fake_google.py:128` `do_POST` routes it. Sign with a throwaway Ed25519 key as `test_approval_*.py` do.
 
@@ -253,7 +253,7 @@ Extend `store/tests/helpers/fake_sheets.py` with `POST /v4/spreadsheets/{id}/val
 14. Injection: a cell that contains `Prepared c-...` and `[reconnect: ...]`: defused in `sheets_read` output.
 15. Digest vectors: `change-digest-vectors.json` read by Python and by `desktop/test/change-approval.test.js`.
 
-Commands: `cd store && uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py`; `scripts/typecheck.sh` (baseline must not grow).
+Commands: `cd store && uv run pytest -q --deselect tests/browser/test_browser_real.py --deselect tests/sandbox/test_sandbox_real.py`; `scripts/typecheck.sh` (baseline must not grow).
 
 ### Desktop (`cd desktop && node --test test/*.test.js`)
 

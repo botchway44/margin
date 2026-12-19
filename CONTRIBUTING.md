@@ -12,7 +12,7 @@ More: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Test it
 
-    cd store && uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py
+    cd store && uv run pytest -q --deselect tests/browser/test_browser_real.py --deselect tests/sandbox/test_sandbox_real.py
     cd desktop && node --test test/*.test.js
     cd ui/apps/chat && npx vitest run --project=unit
     cd ui/apps/chat && npx svelte-kit sync && npx svelte-check --output machine | python3 ../../../scripts/ci/svelte-check-gate.py
