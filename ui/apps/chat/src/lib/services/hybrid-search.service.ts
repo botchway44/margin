@@ -11,7 +11,9 @@ export async function getHybridStatus(signal?: AbortSignal): Promise<HybridStatu
 
 	if (!response.ok) throw await storeFailure(response);
 
-	return parseHybridStatus(await response.json().catch(() => null));
+	const body: object | null = await response.json().catch(() => null);
+
+	return parseHybridStatus(typeof body === 'object' ? body : null);
 }
 
 /** "Remove the meaning index". The store refuses with a sentence while the setting is on or a download runs: the caller shows it. */

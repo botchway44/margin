@@ -9,7 +9,11 @@ import { SettingsFieldType } from '#lib/enums/index.ts';
 import { appStorage } from '#lib/services/app-storage.ts';
 import { HYBRID_SEARCH_PREF_KEY, SettingsService } from '#lib/services/settings.service.ts';
 import { createSettingsAutosave } from '#lib/stores/settings-autosave.svelte.ts';
-import { hybridStatusLine, parseHybridStatus } from '#lib/utils/hybrid-search.ts';
+import {
+	hybridStatusLine,
+	modelNeedsDownload,
+	parseHybridStatus
+} from '#lib/utils/hybrid-search.ts';
 import type { DownloadItem } from '#lib/utils/models-downloads.ts';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -129,5 +133,82 @@ describe('the status line', () => {
 			)
 		).toBe('Model file does not match: words only');
 		expect(hybridStatusLine(null, null)).toBe('The chat store did not answer.');
+	});
+});
+
+describe('removeMeaningIndex', () => {
+	const reply = (status: number, body: object) =>
+		new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' }, status });
+
+	it('POSTs with the page token and asks once more, with a fresh token, after a 403', async () => {
+		const { removeMeaningIndex } = await import('#lib/services/hybrid-search.service.ts');
+		const seen: { headers: Record<string, string>; method: string; url: string }[] = [];
+		const answers = [
+			reply(200, { token: 'first' }),
+			reply(403, { error: 'stale' }),
+			reply(200, { token: 'second' }),
+			reply(200, { removed: true })
+		];
+
+		vi.stubGlobal(
+			'fetch',
+			vi.fn((url: string, init?: RequestInit) => {
+				seen.push({
+					headers: Object.fromEntries(new Headers(init?.headers).entries()),
+					method: init?.method ?? 'GET',
+					url
+				});
+
+				return Promise.resolve(answers.shift() ?? reply(500, {}));
+			})
+		);
+
+		try {
+			await removeMeaningIndex();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+
+		const posts = seen.filter((call) => call.method === 'POST');
+
+		expect(posts).toHaveLength(2);
+		expect(posts.every((call) => call.url.endsWith('/api/search/hybrid/remove'))).toBe(true);
+		expect(posts.map((call) => call.headers['x-margin-ui'])).toEqual(['first', 'second']);
+		expect(seen.filter((call) => call.url.endsWith('/api/ui-token'))).toHaveLength(2);
+	});
+
+	it('gives up after the second 403 instead of asking forever', async () => {
+		const { removeMeaningIndex } = await import('#lib/services/hybrid-search.service.ts');
+		const methods: string[] = [];
+		const fetchFn = vi.fn((url: string, init?: RequestInit) => {
+			methods.push(init?.method ?? 'GET');
+
+			return Promise.resolve(
+				url.endsWith('/api/ui-token') ? reply(200, { token: 'x' }) : reply(403, { error: 'no' })
+			);
+		});
+
+		vi.stubGlobal('fetch', fetchFn);
+
+		try {
+			await expect(removeMeaningIndex()).rejects.toBeInstanceOf(Error);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+
+		expect(methods.filter((method) => method === 'POST')).toHaveLength(2);
+	});
+});
+
+describe('modelNeedsDownload', () => {
+	it('is true for a missing model file or a file that is not the expected one, false otherwise and while unknown', () => {
+		const status = (change: object) => parseHybridStatus({ ...RAW, ...change });
+
+		expect(modelNeedsDownload(status({ model_file: 'missing' }))).toBe(true);
+		expect(
+			modelNeedsDownload(status({ reason: 'the embedding model file does not match its checksum' }))
+		).toBe(true);
+		expect(modelNeedsDownload(status({}))).toBe(false);
+		expect(modelNeedsDownload(null)).toBe(false);
 	});
 });

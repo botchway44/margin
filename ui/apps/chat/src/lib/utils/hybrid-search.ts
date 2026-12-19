@@ -76,6 +76,12 @@ export function parseHybridStatus(raw: object | null): HybridStatus | null {
 
 /** The store's words (hybrid_args.py MISMATCH_REASON) for a model file that is not the expected one. */
 const MISMATCH = 'the embedding model file does not match its checksum';
+
+/** True when the model has to be (re)downloaded: it is not on disk, or the file there is not the expected one. */
+export function modelNeedsDownload(status: HybridStatus | null): boolean {
+	return status !== null && (status.modelFile === 'missing' || status.reason === MISMATCH);
+}
+
 const NUMBER = new Intl.NumberFormat('en-US');
 
 /** The one line under the switch. `download` is the meaning-search model's download while one is queued, running or paused. */

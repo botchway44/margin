@@ -140,6 +140,13 @@ class DownloadManager:
         except OSError:
             sourcelog.write("downloads", "state.failed")
 
+    @staticmethod
+    def _whole_embedding(row: model_catalog.CatalogEntry, path: Path) -> bool:
+        try:
+            return path.is_file() and path.stat().st_size == row.files[0].bytes
+        except OSError:
+            return False
+
     def _embedding_ready(self) -> None:
         hook = self.on_embedding_ready
         if hook is None:
@@ -286,8 +293,8 @@ class DownloadManager:
             if self._busy():
                 raise DownloadBusy("A download is already in progress. Pause or cancel it first.")
             current = model_env.read_keys(self.server_env, ("EMBEDDING_FILE",)).get("EMBEDDING_FILE")
-            if current and (self.embedding_dir / current).is_file():
-                raise ValueError("The meaning-search model is already set up.")
+            if current and self._whole_embedding(row, self.embedding_dir / current):
+                raise ValueError("The meaning-search model is already set up.")  # a file of the wrong size is not: the person can fetch it again (Settings, Search)
             item = Item("embedding", row, self._folder("embedding"), use=True)
             item.done = item.have()
             problem, _ = downloads_guard.refusal(self._state.data_dir, self.server_env, item, ram, self._free())

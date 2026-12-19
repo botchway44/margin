@@ -210,3 +210,16 @@ def test_the_hook_is_not_called_for_a_failed_download(emb_world: World) -> None:
     m.start_embedding("embed")
     m.wait(30)
     assert called == []
+
+
+def test_a_file_of_the_wrong_size_does_not_count_as_set_up_so_it_can_be_fetched_again(emb_world: World) -> None:
+    m = emb_world.manager()
+    folder = emb_world.tmp / "data" / "models-embedding"
+    folder.mkdir(parents=True)
+    (folder / "embed.gguf").write_bytes(b"not the model")
+    (emb_world.tmp / "data" / "server.env").write_text("EMBEDDING_FILE=embed.gguf\n")
+    m.start_embedding("embed")  # not refused as "already set up"
+    m.wait(30)
+    assert (folder / "embed.gguf").stat().st_size == 2 * MIB
+    with pytest.raises(ValueError, match="already"):
+        m.start_embedding("embed")
