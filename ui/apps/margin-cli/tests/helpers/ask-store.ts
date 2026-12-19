@@ -13,7 +13,7 @@ export interface AskStore {
 }
 
 export const ALLOW = { blocked: [], canRemember: false, folder: "", folderStatus: "ok", paths: [], reason: "", verdict: "allow" };
-export const DONE_LINE = `${JSON.stringify({ done: { exit_code: 0, output: "ok\n", survivors: 0, timed_out: false } })}\n`;
+export const DONE_LINE = `${JSON.stringify({ done: { exit_code: 0, output: "ok\n", nested: false, survivors: 0, timed_out: false } })}\n`;
 
 export async function askStore(chatFolder: string, overrides: Record<string, Answer | ((seen: Seen) => Answer)> = {}, startOpen: string | null = null): Promise<AskStore> {
   let open: string | null = startOpen;

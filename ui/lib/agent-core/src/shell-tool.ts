@@ -52,6 +52,8 @@ export interface ShellAnswer {
 	timed_out?: boolean;
 	/** headless fence only: processes still running under the command's profile after the sweep (0 when clean) */
 	survivors?: number;
+	/** headless fence only: a nested git repository or a submodule link appeared during the command (the folder is refused from then on) */
+	nested?: boolean;
 }
 
 const MODEL_HEAD = "Margin's fence refused part of this command";

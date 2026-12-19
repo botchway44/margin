@@ -31,7 +31,7 @@ afterEach(async () => {
 
 const verdict = (v: string, extra: object = {}): Answer => ({ body: { blocked: [], canRemember: false, folder: "/proj", folderStatus: "ok", paths: [], reason: "", verdict: v, ...extra } });
 const stream = (...rows: object[]): Answer => ({ body: null, raw: rows.map((r) => `${JSON.stringify(r)}\n`).join("") });
-const DONE = { done: { exit_code: 0, fence_refused: false, output: "hello\n", seconds: 0.1, survivors: 0, timed_out: false } };
+const DONE = { done: { exit_code: 0, fence_refused: false, output: "hello\n", seconds: 0.1, nested: false, survivors: 0, timed_out: false } };
 
 function callOf(args: object | string, id = "call_1"): ToolCall {
   return { function: { arguments: typeof args === "string" ? args : JSON.stringify(args), name: "exec_shell_command" }, id, type: "function" };
@@ -220,5 +220,47 @@ describe("the gate, in order, with the exact sentences", () => {
     }
 
     expect(asked).toEqual([]);
+  });
+
+  it("a nested git repository or gitlink reported by the store is handled exactly like a survivor: the run is stopped, with its reason in the event", async () => {
+    const routes = (done: Answer) => ({ "POST /api/folderguard/check": verdict("allow"), "POST /api/shell/stream": done });
+    const nested = await gate(routes(stream({ done: { ...DONE.done, nested: true } })), { command: "git init sub" });
+
+    expect(nested.unsafeReasons).toHaveLength(1);
+    expect(nested.unsafeReasons[0]).toContain("nested git repository or submodule link");
+    expect(nested.events[0]).toMatchObject({ nested: true, ran: true });
+    await store?.close();
+
+    const clean = await gate(routes(stream(DONE)), { command: "echo hello" });
+
+    expect(clean.unsafeReasons).toEqual([]);
+    expect(clean.events[0]?.nested).toBe(false);
+    await store?.close();
+
+    const silent = await gate(routes(stream({ done: { exit_code: 0, output: "x", survivors: 0 } })), { command: "echo hello" });
+
+    expect(silent.unsafeReasons[0]).toContain("did not say whether the command introduced a nested");
+  });
+
+  it("a 409 from the store (it refuses the folder after a survivor or a nested repository) stops the run, on the shell route and on the folder guard the file tools use", async () => {
+    const refused = await gate({ "POST /api/folderguard/check": verdict("allow"), "POST /api/shell/stream": { body: { error: "a process from an earlier command is still running" }, status: 409 } }, { command: "ls" });
+
+    expect(refused.unsafeReasons[0]).toContain("refuses this folder");
+    await store?.close();
+
+    store = await fakeStore({ "GET /api/ui-token": { body: { token: "t" } }, "POST /api/folderguard/check": { body: { error: "a process from an earlier command is still running" }, status: 409 } });
+
+    const reasons: string[] = [];
+    const env: ToolEnv = {
+      clock: () => new Date(0), conversationId: "c1", extraRoots: [], fetchImpl: async () => new Response("{}"), folder: "/chat/work", home: "/nowhere", live: [], modelUrl: "http://127.0.0.1:1",
+      notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderText: "", project: false, text: "" },
+      shell: { conversationId: "c1", emit: () => undefined, home: null, live: [], onUnsafe: (r) => void reasons.push(r), recheckMode: async () => true, startFolder: "/proj", store: new StoreClient(store.url), unsafe: () => reasons[0] ?? null },
+      store: new StoreClient(store.url), write: true,
+    };
+    const [tool] = createRunTools([{ function: { name: "read_file", parameters: {} }, type: "function" }], env);
+    const result = await tool.execute({ function: { arguments: JSON.stringify({ path: "a.txt" }), name: "read_file" }, id: "c", type: "function" }, { pauseTimeout: () => () => undefined, signal: new AbortController().signal, update: () => undefined });
+
+    expect(result.isError).toBe(true);
+    expect(reasons[0]).toContain("the store refuses this folder");
   });
 });

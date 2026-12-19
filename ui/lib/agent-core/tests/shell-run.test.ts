@@ -87,6 +87,8 @@ describe('runFencedShell', () => {
 
 		expect((await runFencedShell(ports(() => lines({ done })), { command: 'x' }, 'c')).answer?.survivors).toBe(2);
 		expect((await runFencedShell(ports(() => lines({ done: { exit_code: 0 } })), { command: 'x' }, 'c')).answer?.survivors).toBeUndefined();
+		expect((await runFencedShell(ports(() => lines({ done: { exit_code: 0, nested: true } })), { command: 'x' }, 'c')).answer?.nested).toBe(true);
+		expect((await runFencedShell(ports(() => lines({ done: { exit_code: 0 } })), { command: 'x' }, 'c')).answer?.nested).toBeUndefined();
 		expect((await runFencedShell(ports(() => json(403, {})), { command: 'x' }, 'c')).status).toBe(403);
 	});
 });

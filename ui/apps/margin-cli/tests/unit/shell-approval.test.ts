@@ -277,7 +277,7 @@ describe("the stdin JSON channel", () => {
 
 describe("the gate comes first, the person second", () => {
   const verdict = (v: string): Answer => ({ body: { blocked: [], canRemember: false, folder: "/proj", folderStatus: "ok", paths: [], reason: "", verdict: v } });
-  const stream: Answer = { body: null, raw: `${JSON.stringify({ done: { exit_code: 0, output: "ok\n", survivors: 0 } })}\n` };
+  const stream: Answer = { body: null, raw: `${JSON.stringify({ done: { exit_code: 0, output: "ok\n", nested: false, survivors: 0 } })}\n` };
 
   function call(args: object): ToolCall {
     return { function: { arguments: JSON.stringify(args), name: "exec_shell_command" }, id: "c1", type: "function" };

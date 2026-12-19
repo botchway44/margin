@@ -90,6 +90,8 @@ export interface ShellEvent {
   outputSha256: string;
   /** processes the store found still running under the command's profile after its sweep (null when no command ran or the store did not say) */
   survivors: number | null;
+  /** the store saw a nested git repository or a submodule link introduced by the command (null when no command ran or the store did not say) */
+  nested: boolean | null;
   refusal: ShellRefusal | null;
 }
 

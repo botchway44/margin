@@ -61,7 +61,7 @@ export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: M
   return async (call, signal, pauseTimeout) => {
     const started = now();
     const done = (result: ToolResult, fields: Partial<ShellEvent> & { refusal: ShellRefusal | null }): ToolResult => {
-      env.emit({ event: "shell", exitCode: null, fenceRefused: false, id: call.id, outputChars: result.content.length, outputSha256: sha256(result.content), ran: false, survivors: null, seconds: Math.round((now() - started) / 10) / 100, timedOut: false, ...fields });
+      env.emit({ event: "shell", exitCode: null, fenceRefused: false, id: call.id, outputChars: result.content.length, nested: null, outputSha256: sha256(result.content), ran: false, survivors: null, seconds: Math.round((now() - started) / 10) / 100, timedOut: false, ...fields });
 
       return result;
     };
@@ -124,6 +124,13 @@ export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: M
     else if (run.answer !== null && survivors === undefined) env.onUnsafe("the store did not say whether the command left a process running");
     else if (survivors !== undefined && survivors > 0) env.onUnsafe(`${survivors} process(es) still running after the command`);
 
+    // a nested repository or a gitlink: code of the model's choosing that a plain `git status` at the top would run outside every fence. Same as a survivor.
+    if (run.answer !== null && run.answer.nested === true) env.onUnsafe("a nested git repository or submodule link appeared during the command (the store refuses the folder from now on)");
+    else if (run.answer !== null && run.answer.nested === undefined) env.onUnsafe("the store did not say whether the command introduced a nested git repository");
+
+    // the store refused the folder itself: a process or a nested repository from an earlier command (409): the run cannot go on
+    if (run.status === 409) env.onUnsafe("the store refuses this folder: a process or a nested repository from an earlier command");
+
     if (run.status === 403 && !(await env.recheckMode())) env.onUnsafe("the store no longer reports its headless shell mode");
 
     env.emit({
@@ -131,6 +138,7 @@ export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: M
       exitCode: run.answer?.exit_code ?? null,
       fenceRefused: run.answer?.fence_refused === true,
       id: call.id,
+      nested: run.answer?.nested ?? null,
       outputChars: text.length,
       outputSha256: sha256(text),
       ran: run.started,

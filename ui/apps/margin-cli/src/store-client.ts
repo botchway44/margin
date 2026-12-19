@@ -74,6 +74,13 @@ export interface ConsolidationJob {
 }
 
 export class StoreClient extends StoreHttp {
+  private folderRefused: string | null = null;
+
+  /** Set when the folder guard answered 409: the store refuses the working folder (a process or a nested repository from an earlier command). */
+  folderRefusal(): string | null {
+    return this.folderRefused;
+  }
+
   async conversation(id: string, read = false): Promise<CoreConversation | null> {
     const rows = await this.call("/api/conversations/get", { body: { ids: [id] }, read });
 
@@ -270,7 +277,11 @@ export class StoreClient extends StoreHttp {
 
       return { blocked: asStrings(row.blocked), folder: asString(row.folder) ?? "", reason: asString(row.reason) ?? "", verdict };
     } catch (error) {
-      if (error instanceof StoreError) return null;
+      if (error instanceof StoreError) {
+        if (error.status === 409) this.folderRefused = error.message;
+
+        return null;
+      }
 
       throw error;
     }

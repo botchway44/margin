@@ -54,6 +54,7 @@ function answerOf(done: JsonObject): ShellAnswer {
 	const exit = asNumber(done.exit_code);
 	const job = asNumber(done.job);
 	const survivors = asNumber(done.survivors);
+	const nested = typeof done.nested === 'boolean' ? done.nested : undefined;
 
 	return {
 		...(done.detached === true ? { detached: true } : {}),
@@ -62,6 +63,7 @@ function answerOf(done: JsonObject): ShellAnswer {
 		...(job !== undefined ? { job } : {}),
 		...(output !== undefined ? { output } : {}),
 		...(survivors !== undefined ? { survivors } : {}),
+		...(nested !== undefined ? { nested } : {}),
 		...(done.timed_out === true ? { timed_out: true } : {})
 	};
 }

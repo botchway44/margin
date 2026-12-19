@@ -178,4 +178,14 @@ describe("runAsk with the shell: the cleanup", () => {
     expect(start?.event === "run_start" && start.shell?.grants).toEqual([]);
     expect(warnings).toEqual([]);
   });
+
+  it("a nested repository stops the run like a survivor: no further model request, the folder is closed, the run fails with the reason", async () => {
+    const nested = `${JSON.stringify({ done: { exit_code: 0, nested: true, output: "x", survivors: 0 } })}\n`;
+    const { run, sink } = await ask([shell("git init sub"), { toolCalls: [{ arguments: { path: "a.txt" }, name: "read_file" }] }, { text: "done" }], { "POST /api/shell/stream": { body: null, raw: nested } });
+
+    await expect(run()).rejects.toThrow(/the run was stopped: a nested git repository/);
+    expect(model.chats).toHaveLength(1);
+    expect(shellEvents(sink)[0]).toMatchObject({ nested: true });
+    expect(current?.opened()).toBeNull();
+  });
 });

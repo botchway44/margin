@@ -166,7 +166,14 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
     if (isFile) {
       const answer = await env.store.folderGuard(env.conversationId, name, args, env.folder, call.id);
 
-      if (answer === null) return blocked(`${writes ? "Not written" : "Not run"}: ${unansweredReason(name)}`);
+      if (answer === null) {
+        // 409: the store refuses the folder itself (a process or a nested repository from an earlier command): the run stops, as after a survivor
+        const refused = env.store.folderRefusal();
+
+        if (refused !== null) env.shell?.onUnsafe(`the store refuses this folder: ${refused}`);
+
+        return blocked(`${writes ? "Not written" : "Not run"}: ${unansweredReason(name)}`);
+      }
 
       if (answer.verdict === "blocked") {
         return blocked(answer.reason ? `${writes ? "Not written" : "Not run"}: ${answer.reason}` : `Blocked: ${answer.blocked.join(", ")} is private to the chat app (it holds other chats).`);
