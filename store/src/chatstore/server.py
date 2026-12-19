@@ -1771,7 +1771,7 @@ def main() -> None:
     parser.add_argument("--no-background-jobs", action="store_true", default=os.environ.get("MARGIN_BACKGROUND_JOBS", "").strip().lower() == "off",
                         help="skip page summaries, tree-node upgrades and the pin observer: none waits for an idle model or calls one; code-rule pins still work. The scheduler (Learn from my chats, Catch me up, approved agent jobs) and the model health probe are not covered: --no-schedule turns the scheduler off (env: MARGIN_BACKGROUND_JOBS=off)")
     parser.add_argument("--headless-shell", action="store_true", help="the fenced shell for an unattended caller (margin-cli): no network, no reads of the real home, an environment allowlist, the own-Mac switches ignored (fence_headless.py)")
-    parser.add_argument("--shell-grant", action="append", default=[], metavar="LIST", help="with --headless-shell: open the shell on purpose, comma separated, repeatable: network, home-read, own-mac, all, path:DIR, path-write:DIR (fence_grants.py). Only this process argument can add a grant")
+    parser.add_argument("--shell-grant", action="append", default=[], metavar="LIST", help="with --headless-shell: open the shell on purpose, comma separated, repeatable: network, home-read, own-mac, git, all, path:DIR, path-write:DIR (fence_grants.py). Only this process argument can add a grant")
     parser.add_argument(
         "--allow-origin",
         action="append",
