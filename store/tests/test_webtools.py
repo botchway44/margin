@@ -19,6 +19,16 @@ from repo_paths import FIXTURES
 
 FIXTURE = FIXTURES / "duckduckgo.html"
 
+
+@pytest.fixture(autouse=True)
+def no_local_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    """C-451: a test never probes the SearXNG on this Mac (127.0.0.1:8888). One that reaches the probe without injecting its own fails here, so the result never depends on whether the person's SearXNG is up."""
+
+    def refuse(url: str = webtools.LOCAL_SEARCH_URL) -> bool:
+        raise AssertionError("test contacted the local search engine: pass local=... or patch webtools.local_up")
+
+    monkeypatch.setattr(webtools, "local_up", refuse)
+
 PAGE = """<html><head><title> Hello   page </title><style>.x{}</style></head><body>
 <nav><a href="/menu">MENU</a></nav>
 <h1>Big heading</h1><p>First <b>paragraph</b> with a <a href="/rel">link text</a>.</p>
