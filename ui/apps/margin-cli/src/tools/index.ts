@@ -8,6 +8,7 @@ import { runNotebookTool } from "./notebook.js";
 import { llamaPorts } from "./ports.js";
 import { fsPaths, real, realWalk } from "../guard.js";
 import { refusalText, V1_SERVER_TOOLS, WRITE_SERVER_TOOLS } from "./refusal.js";
+import { runEditFile, runWriteFile, type FileEdit, type FileWriteEnv } from "./file-write.js";
 import { runSearchChats } from "./search-chats.js";
 import { createShellRunner, SHELL_TOOL, type ShellEnv } from "./shell.js";
 
@@ -89,6 +90,31 @@ function blocked(content: string): ToolResult {
   return { content, durationMs: 0, isError: true };
 }
 
+/** The two local file tools' arguments, checked field by field (no casts): null when the shape is wrong. */
+function writeFileCall(args: JsonObject): { path: string; content: string } | null {
+  if (typeof args.path !== "string" || typeof args.content !== "string") return null;
+
+  return { path: args.path, content: args.content };
+}
+
+function editFileCall(args: JsonObject): { path: string; edits: FileEdit[] } | null {
+  if (typeof args.path !== "string" || !Array.isArray(args.edits)) return null;
+
+  const edits: FileEdit[] = [];
+
+  for (const entry of args.edits) {
+    if (!isRecord(entry) || typeof entry.old_text !== "string" || typeof entry.new_text !== "string") return null;
+
+    edits.push({ old_text: entry.old_text, new_text: entry.new_text });
+  }
+
+  return { path: args.path, edits };
+}
+
+function writeEnvOf(env: ToolEnv): FileWriteEnv {
+  return { folder: env.folder, extraRoots: env.extraRoots, home: env.home, live: env.live };
+}
+
 /** One run's tools. The guards are per run, as the app makes fresh ones in runAgenticFlow. */
 export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Tool[] {
   const loopGuard = new LoopGuard();
@@ -111,6 +137,23 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
     if (name === BuiltInTool.BROWSER_SEARCH_CHATS) return runSearchChats(env.store, args, env.conversationId, signal);
 
     if (name === BuiltInTool.BROWSER_GET_DATETIME) return { content: datetimeToolContent(env.clock(), Intl.DateTimeFormat().resolvedOptions().timeZone), isError: false };
+
+    // C-466: with the write group on, write_file and edit_file run here, inside the chat's work folder, instead of at the model server
+    if (env.write && name === "write_file") {
+      const call = writeFileCall(args);
+
+      if (!call) return { content: "write_file: the arguments must be { path, content }, both strings.", isError: true };
+
+      return runWriteFile(call, writeEnvOf(env));
+    }
+
+    if (env.write && name === "edit_file") {
+      const call = editFileCall(args);
+
+      if (!call) return { content: "edit_file: the arguments must be { path, edits: [{ old_text, new_text }] }.", isError: true };
+
+      return runEditFile(call, writeEnvOf(env));
+    }
 
     return runServerTool(llama, { conversationId: env.conversationId, cwd, params: args, signal, tool: name });
   };
