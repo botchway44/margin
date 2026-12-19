@@ -85,8 +85,10 @@ export async function reduceForSummary(
 
 	const system = estimateRequestTokens(messages.slice(0, lead)) * 2 <= limitTokens ? messages.slice(0, lead) : [];
 	const body = messages.slice(system.length);
-	// the limit already leaves the window's headroom; the instruction and the system messages still come off each chunk
-	const budget = Math.max(1, limitTokens - promptTokens(prompt) - estimateRequestTokens(system));
+	// the limit already leaves the window's headroom; the instruction and the system messages still come off each chunk.
+	// The budget has a floor of a quarter of the window: when the leading system messages take almost half of it,
+	// an unfloored budget gets tiny and every message becomes its own call (about 4x the ideal calls worst case).
+	const budget = Math.max(Math.floor(limitTokens * 0.25), limitTokens - promptTokens(prompt) - estimateRequestTokens(system));
 	let current = body;
 
 	for (let round = 0; round < MAX_SUMMARY_ROUNDS; round++) {
@@ -103,6 +105,9 @@ export async function reduceForSummary(
 		for (const [index, chunk] of chunks.entries()) {
 			// a chunk that is one huge message is cut to fit (the same last resort as a single call)
 			const text = await summarizeChunk(fitForSummary([...system, ...chunk], limitTokens));
+
+			// an empty summary would silently drop that part of the history; the caller treats a throw as a failed compaction
+			if (!text || text.trim().length === 0) throw new Error(`The summary of part ${index + 1} was empty`);
 
 			summaries.push({ content: CHUNK_SUMMARY_LABEL(index + 1, chunks.length) + text, role: MessageRole.USER });
 		}

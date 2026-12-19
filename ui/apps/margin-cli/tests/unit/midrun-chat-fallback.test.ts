@@ -62,7 +62,7 @@ describe("mid-run summary when the store leaves it to the chat model", () => {
     // The older part (eight 12_000-char tool results, about 27k tokens) is bigger than the 15_000-token summary
     // window, so it is summarized in chunks first and the chunk summaries merged in the final call (C-468 D);
     // every one of those calls falls back to the chat model when the store leaves it to that (503).
-    expect(requests.length).toBeGreaterThanOrEqual(3);
+    expect(requests).toHaveLength(3);
 
     for (const request of requests) {
       expect(request.url).toBe("http://127.0.0.1:9/v1/chat/completions");

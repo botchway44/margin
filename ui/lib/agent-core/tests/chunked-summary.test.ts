@@ -84,6 +84,32 @@ describe("reduceForSummary", () => {
     expect(r.calls.flat().filter((m) => m.role !== MessageRole.SYSTEM)).toHaveLength(60);
   });
 
+  it("throws naming the part when a chunk summary comes back empty or blank", async () => {
+    const messages = chat(60, 600);
+    let n = 0;
+    const fn = async () => {
+      n++;
+
+      return n === 2 ? "   " : "ok";
+    };
+
+    await expect(reduceForSummary(messages, LIMIT, PROMPT, fn)).rejects.toThrow("The summary of part 2 was empty");
+  });
+
+  it("keeps the call count near the ideal when the leading system messages nearly fill half the window", async () => {
+    const limit = 1000;
+    // a leading system note of about 45% of the window: kept (2x fits), but it squeezes the per-chunk budget
+    const system: ApiChatMessageData = { content: "s".repeat(1575), role: MessageRole.SYSTEM };
+    const messages = [system, ...chat(45, 350)];
+    const total = estimateRequestTokens(messages);
+    const r = recorder();
+
+    await reduceForSummary(messages, limit, PROMPT, r.fn);
+
+    // the budget never falls under 25% of the window, so the run needs at most about 4x the ideal calls
+    expect(r.calls.length).toBeLessThanOrEqual(Math.ceil(total / (limit * 0.25)) + 3);
+  });
+
   it("never separates a tool call from its results", () => {
     const messages: ApiChatMessageData[] = [];
 
