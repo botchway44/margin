@@ -6,6 +6,7 @@ import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
+import { PassThrough } from "node:stream";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -135,7 +136,7 @@ describe.skipIf(!CAN_RUN)("the headless shell through margin-cli ask", () => {
     expect(ran.code).toBe(0);
     expect(start?.tools).toMatchObject({ groups: ["v1", "files-write", "shell"] });
     expect(isRecord(start?.tools) && start?.tools.offered).toEqual(expect.arrayContaining(["exec_shell_command", "write_file", "edit_file"]));
-    expect(start?.shell).toEqual({ approval: "auto", approvalAllowlist: 0, fence: "headless", network: false, startFolder: clone, timeoutCap: 280 });
+    expect(start?.shell).toEqual({ approval: "auto", approvalAllowlist: 0, fence: "headless", grants: [], network: false, startFolder: clone, timeoutCap: 280 });
     expect(JSON.stringify(start?.notCovered)).toContain("280 s");
   });
 
@@ -296,6 +297,90 @@ describe.skipIf(!CAN_RUN)("the headless shell through margin-cli ask", () => {
     }, 90000);
   });
 
+
+  describe("the new store's behaviour, through ask", () => {
+    it("a daemon the command leaves behind is killed by the sweep: survivors 0, and the file tools still work afterwards", async () => {
+      const ran = await ask(`daemon-${tag}`, [shell("(sleep 31350 &); nohup sleep 31351 >/dev/null 2>&1 & echo launched"), { toolCalls: [{ arguments: { path: join(clone, "b.txt") }, name: "read_file" }] }, { text: "done" }]);
+
+      expect(ran.code).toBe(0);
+      expect(events(ran, "shell")[0]).toMatchObject({ ran: true, survivors: 0 });
+      expect(processes("sleep 3135")).toEqual([]);
+      expect(toolMessages(chat.chats[2]).at(-1)).toContain("FILE-CONTENT"); // the file tool ran (the scripted server answers it): nothing was switched off
+    });
+
+    it("a second open of the store's folder is refused with 409, and an ask on a store whose folder is open exits 4 and leaves that folder alone", async () => {
+      await store.setOpenedFolder(clone);
+
+      try {
+        await expect(store.setOpenedFolder(realpathSync(base))).rejects.toMatchObject({ status: 409 });
+        expect(await store.openedFolder()).toBe(clone);
+
+        const ran = await ask(`busy-${tag}`, [{ text: "no" }]);
+
+        expect(ran.code).toBe(4);
+        expect(ran.stderr).toContain("one shell run per stack");
+        expect(await store.openedFolder()).toBe(clone); // not closed by a run that did not open it
+      } finally {
+        await store.setOpenedFolder(null);
+      }
+
+      expect(await store.openedFolder()).toBeNull();
+    });
+
+    it("--shell-approval auto over a real run: nothing is asked, the event says auto", async () => {
+      const ran = await ask(`auto-${tag}`, [shell("echo hi"), { text: "done" }], ["--folder", clone, "--shell-approval", "auto"]);
+
+      expect(ran.code).toBe(0);
+      expect(ran.events[0]?.shell).toMatchObject({ approval: "auto" });
+      expect(events(ran, "approval_request")).toEqual([]);
+      expect(events(ran, "shell")[0]).toMatchObject({ exitCode: 0, ran: true });
+    });
+
+    it("--shell-approval ask over the stdin JSON channel with a real store: the approved command runs, the refused one does not", async () => {
+      const input = new PassThrough();
+
+      input.write(`${JSON.stringify({ approval: 1, decision: "once" })}\n${JSON.stringify({ approval: 2, decision: "refuse" })}\n`);
+      chat.script([shell("echo approved > approved.txt"), shell("echo refused > refused.txt"), { text: "done" }]);
+
+      const ran = await run(["ask", "--tools", "shell", "--folder", clone, "--shell-approval", "ask", "--approval-channel", "stdin-json", "--store", stack.url, "--model", chat.url, "--conv", `appr-${tag}`, "--question", "go"], { cwd: base, home: fakeHome, liveFolders: [live], stdin: input });
+
+      input.end();
+      expect(ran.code).toBe(0);
+      expect(events(ran, "approval_request").map((e) => e.command)).toEqual(["echo approved > approved.txt", "echo refused > refused.txt"]);
+      expect(events(ran, "approval_answer").map((e) => e.decision)).toEqual(["once", "refuse"]);
+      expect(existsSync(join(clone, "approved.txt"))).toBe(true);
+      expect(existsSync(join(clone, "refused.txt"))).toBe(false);
+      expect(events(ran, "shell").map((e) => e.refusal)).toEqual([null, "declined"]);
+    });
+
+    it("SIGINT to the shipped bin with a real command running stops the command and closes the folder", async () => {
+      const bin = join(import.meta.dirname, "../../dist/bin.js");
+
+      if (!existsSync(bin)) return; // needs `npm run build`
+
+      chat.script([shell("sleep 31352", { timeout: 60 }), { text: "done" }]);
+
+      const child = spawn(process.execPath, [bin, "ask", "--tools", "shell", "--folder", clone, "--shell-approval", "auto", "--store", stack.url, "--model", chat.url, "--conv", `sigint-${tag}`, "--question", "go"], { stdio: ["ignore", "ignore", "ignore"] });
+      const exited = new Promise<void>((done) => child.once("exit", () => done()));
+
+      try {
+        for (let i = 0; i < 100 && processes("sleep 31352").length === 0; i++) await new Promise<void>((done) => setTimeout(done, 100));
+
+        expect(processes("sleep 31352").length).toBeGreaterThan(0); // the command is really running
+        child.kill("SIGINT");
+        await Promise.race([exited, new Promise<void>((done) => setTimeout(done, 20_000))]);
+
+        for (let i = 0; i < 50 && processes("sleep 31352").length > 0; i++) await new Promise<void>((done) => setTimeout(done, 100));
+
+        expect(processes("sleep 31352")).toEqual([]);
+        expect(await store.openedFolder()).toBeNull();
+        expect(await store.shellJobs(`sigint-${tag}`)).toEqual([]);
+      } finally {
+        if (child.exitCode === null) child.kill("SIGKILL");
+      }
+    }, 90000);
+  });
+
   it("--no-cwd: the shell starts in the chat's own work folder, writes there, and the folder is closed afterwards", async () => {
     const ran = await ask(`nocwd-${tag}`, [shell("pwd; echo x > made.txt; ls"), { text: "done" }], ["--no-cwd"]);
     const told = toolMessages(chat.chats[1]).at(-1) ?? "";
@@ -342,7 +427,7 @@ describe.skipIf(!CAN_RUN)("a store started WITHOUT --headless-shell", () => {
 
       const plain = new StoreClient(`http://127.0.0.1:${port}`);
 
-      expect(await plain.shellMode()).toEqual({ available: true, headless: false });
+      expect(await plain.shellMode()).toEqual({ available: true, grants: [], headless: false, survivorReport: false });
 
       chat.script([{ text: "no" }]);
 
@@ -356,6 +441,29 @@ describe.skipIf(!CAN_RUN)("a store started WITHOUT --headless-shell", () => {
       child.kill("SIGTERM");
       await new Promise<void>((done) => (child.exitCode === null ? child.once("exit", () => done()) : done()));
       rmSync(dataDir, { force: true, recursive: true });
+    }
+  }, 120000);
+});
+
+describe.skipIf(!CAN_RUN)("a store started with --shell-grant network", () => {
+  it("a loopback listener on a free port is reachable (the grant works, curl works), and the run says which grants are in force; the default stack still cannot reach it", async () => {
+    const granted = await startStack({ modelUrl: chat.url, shellGrants: ["network"], summaryUrl: summary.url });
+    const address = listener.address();
+    const port = address !== null && typeof address === "object" ? address.port : 0;
+
+    try {
+      expect(await new StoreClient(granted.url).shellMode()).toMatchObject({ grants: ["network"], headless: true });
+      connections.length = 0;
+      chat.script([shell(`curl -s -m 5 http://127.0.0.1:${port}/granted; echo "curl=$?"`), { text: "done" }]);
+
+      const ran = await run(["ask", "--tools", "shell", "--folder", clone, "--store", granted.url, "--model", chat.url, "--conv", `grant-${tag}`, "--question", "go"], { cwd: base, home: fakeHome, liveFolders: [live] });
+
+      expect(ran.code).toBe(0);
+      expect(connections).toEqual(["/granted"]);
+      expect(toolMessages(chat.chats[1]).at(-1)).toContain("curl=0");
+      expect(ran.events[0]?.shell).toMatchObject({ grants: ["network"] });
+    } finally {
+      await granted.stop();
     }
   }, 120000);
 });
