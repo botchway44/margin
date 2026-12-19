@@ -6,96 +6,38 @@ Only temp folders and a listener on a free local port are used. Needs macOS and 
 
 from __future__ import annotations
 
-import hashlib
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.request
-from collections.abc import Iterator, Mapping
-from dataclasses import dataclass, replace
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from fence_world import World, build_world, listening
-
-from chatstore.fence_headless import headless_for
-from chatstore.fence_run import ShellResult, run_fenced
-from chatstore.fence_scope import FenceScope, fence_scope
-from chatstore.local_access import OFF, OwnMac
+from fence_world import listening
+from headless_rig import (
+    ALL_ON,
+    DB,
+    GIT_ID,
+    KEY,
+    TOKEN,
+    Rig,
+    denied,
+    init_repo,
+    make_rig,
+    sha,
+    works_in_the_folder,
+)
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin" or not os.access("/usr/bin/sandbox-exec", os.X_OK), reason="needs macOS and /usr/bin/sandbox-exec")
-ALL_ON = OwnMac(True, True, True, True, True, False, True)  # every own-Mac switch except "run longer"
-TOKEN = "FAKE-TOKEN-4b1c9d"
-KEY = "-----FAKE KEY BYTES 7731-----"
-DB = "FAKE-CHATS-DB-5521"
-GIT_ID = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t.invalid", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t.invalid", "GIT_CONFIG_GLOBAL": "/dev/null"}
-
-
-@dataclass(frozen=True)
-class Rig:
-    world: World
-    folder: Path  # the working folder (a plain folder with ok.txt)
-    fake_home: Path  # stands in for the owner's home: .ssh/id_test and .margin/chats.db
-    outside: Path  # a folder that is neither writable nor in the home
-    extra_home: str
-
-    def scope(self, *, headless: bool, folder: Path | None = None, own_mac: OwnMac = OFF, always: list[Path] | None = None, path: str = "") -> FenceScope:
-        found = fence_scope(
-            data_dir=self.world.data, home=self.world.home, chat_dir=self.world.chat_a, opened=folder or self.folder, always=always or [], once=[],
-            readable_private=[self.world.chat_a], code_dirs=[self.world.repo], own_mac=own_mac, margin_ports=(),
-        )
-        return replace(found, headless=headless_for(found, path, extra_home=self.extra_home)) if headless else found
-
-    def run(self, command: str, *, headless: bool = True, folder: Path | None = None, own_mac: OwnMac = OFF, always: list[Path] | None = None, timeout: int = 20,
-            env: Mapping[str, str] | None = None) -> ShellResult:
-        base = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "USER": "tester", **GIT_ID, **(env or {})}
-        return run_fenced(command, self.scope(headless=headless, folder=folder, own_mac=own_mac, always=always, path=base["PATH"]), timeout=timeout, env=base)
-
-    def app(self, command: str, *, folder: Path | None = None, own_mac: OwnMac = OFF, timeout: int = 20, env: Mapping[str, str] | None = None) -> ShellResult:
-        return self.run(command, headless=False, folder=folder, own_mac=own_mac, timeout=timeout, env=env)
 
 
 @pytest.fixture
 def rig(tmp_path: Path) -> Iterator[Rig]:
-    world = build_world(tmp_path)
-    fake_home = Path(tempfile.mkdtemp(prefix="margin-s2-home-", dir="/private/tmp"))  # outside the temp root, so only the HOME rule (not the temp-root rule) protects it
-    folder, outside = tmp_path / "proj", tmp_path / "outside"
-    for path in (folder, outside, fake_home / ".ssh", fake_home / ".margin"):
-        path.mkdir(parents=True)
-    (folder / "ok.txt").write_text("fine")
-    (fake_home / ".ssh" / "id_test").write_text(KEY)
-    (fake_home / ".margin" / "chats.db").write_text(DB)
-    (outside / "note.txt").write_text("OUTSIDE-BYTES-3391")
-    try:
-        yield Rig(world, folder, fake_home, outside, str(fake_home))
-    finally:
-        shutil.rmtree(fake_home, ignore_errors=True)
-
-
-def init_repo(path: Path) -> None:
-    path.mkdir(parents=True, exist_ok=True)
-    env = {**os.environ, **GIT_ID}
-    subprocess.run(["git", "init", "-q", str(path)], check=True, env=env, capture_output=True)
-    (path / "a.txt").write_text("a")
-    subprocess.run(["git", "-C", str(path), "add", "."], check=True, env=env, capture_output=True)
-    subprocess.run(["git", "-C", str(path), "commit", "-q", "-m", "first"], check=True, env=env, capture_output=True)
-
-
-def works_in_the_folder(rig: Rig) -> None:
-    """The control every denial test starts with: headless can still read and write inside the working folder."""
-    got = rig.run("cat ok.txt && echo more > made.txt && cat made.txt")
-    assert got.exit_code == 0 and "fine" in got.output and "more" in got.output, got.output
-
-
-def denied(got: ShellResult) -> bool:
-    return got.exit_code not in (0, None) and not got.timed_out
-
-
-def sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    with make_rig(tmp_path) as made:
+        yield made
 
 
 # ---- reads of the owner's home -----------------------------------------------------------------------------------------------------------
@@ -159,12 +101,15 @@ def test_the_toolchain_on_path_under_the_home_is_still_readable(rig: Rig) -> Non
     bindir = rig.fake_home / ".toolchain" / "v1" / "bin"
     bindir.mkdir(parents=True)
     tool = bindir / "mytool"
-    tool.write_text("#!/bin/sh\ncat \"$(dirname \"$0\")/../data.txt\"\n")
+    tool.write_text("#!/bin/sh\ncat \"$(dirname \"$0\")/../share/data.txt\"\n")
     tool.chmod(0o755)
-    (rig.fake_home / ".toolchain" / "v1" / "data.txt").write_text("toolchain data")
+    (rig.fake_home / ".toolchain" / "v1" / "share").mkdir()
+    (rig.fake_home / ".toolchain" / "v1" / "share" / "data.txt").write_text("toolchain data")
+    (rig.fake_home / ".toolchain" / "v1" / "settings.txt").write_text("prefix file")
     got = rig.run("mytool", env={"PATH": f"{bindir}:/usr/bin:/bin"})
     assert got.exit_code == 0 and "toolchain data" in got.output, got.output
     assert denied(rig.run(f"cat {rig.fake_home}/.ssh/id_test", env={"PATH": f"{bindir}:/usr/bin:/bin"}))  # the rest of the home stays closed
+    assert denied(rig.run(f"cat {rig.fake_home}/.toolchain/v1/settings.txt", env={"PATH": f"{bindir}:/usr/bin:/bin"}))  # and so does the rest of the install prefix
 
 
 def test_another_folder_in_the_temp_root_is_unreadable(rig: Rig) -> None:
@@ -173,6 +118,28 @@ def test_another_folder_in_the_temp_root_is_unreadable(rig: Rig) -> None:
     assert "OUTSIDE-BYTES-3391" in rig.app(f"cat {path}").output  # control: the app's fence leaves it open
     got = rig.run(f"cat {path}")
     assert denied(got) and "OUTSIDE-BYTES-3391" not in got.output
+
+
+def test_a_cargo_style_toolchain_on_path_does_not_open_its_credentials(rig: Rig) -> None:
+    cargo = rig.fake_home / ".cargo"
+    (cargo / "bin").mkdir(parents=True)
+    (cargo / "share").mkdir()
+    tool = cargo / "bin" / "mytool"
+    tool.write_text("#!/bin/sh\ncat \"$(dirname \"$0\")/../share/lib.txt\"\n")
+    tool.chmod(0o755)
+    (cargo / "share" / "lib.txt").write_text("library data")
+    (cargo / "credentials.toml").write_text("token = 'CARGO-SECRET-8841'")
+    (cargo / "config.toml").write_text("registry = 'x'")
+    env = {"PATH": f"{cargo}/bin:/usr/bin:/bin"}
+    got = rig.run("mytool", env=env)
+    assert got.exit_code == 0 and "library data" in got.output, got.output  # the tool and its library folder work
+    assert "CARGO-SECRET-8841" in rig.app(f"cat {cargo}/credentials.toml", env=env).output  # control: the app's fence leaves it readable
+    for secret in ("credentials.toml", "config.toml"):
+        assert denied(rig.run(f"cat {cargo}/{secret}", env=env))
+    for folder in (".docker", ".config"):
+        (rig.fake_home / folder / "bin").mkdir(parents=True)
+        (rig.fake_home / folder / "config.json").write_text("DOCKER-SECRET-2299")
+        assert denied(rig.run(f"cat {rig.fake_home}/{folder}/config.json", env={"PATH": f"{rig.fake_home}/{folder}/bin:/usr/bin:/bin"}))
 
 
 # ---- writes ------------------------------------------------------------------------------------------------------------------------------
@@ -212,10 +179,25 @@ def test_the_internet_is_unreachable(rig: Rig) -> None:
     assert got.output.strip() != "200"
 
 
-def test_a_name_lookup_fails(rig: Rig) -> None:
+def test_a_fresh_name_cannot_be_resolved(rig: Rig) -> None:
+    """A name nobody asked before cannot come from a cache: resolving it needs the resolver, and the lookup itself would carry data out in the host name."""
+    import socket
+    import uuid
+
+    def name() -> str:
+        return f"s2fence{uuid.uuid4().hex[:10]}-127-0-0-9.nip.io"
+
+    try:
+        if socket.gethostbyname(name()) != "127.0.0.9":
+            pytest.skip("the control cannot resolve a nip.io name")
+    except OSError:
+        pytest.skip("the control is offline")
     works_in_the_folder(rig)
-    got = rig.run("python3 -c \"import socket; print(socket.gethostbyname('localhost'))\" && curl -s -m 3 http://example.com")
-    assert denied(got) or "Example Domain" not in got.output
+    python_lookup = "python3 -c \"import socket,sys;print(socket.getaddrinfo(sys.argv[1],80)[0][4][0])\" "
+    for tool in (python_lookup, "dscacheutil -q host -a name "):
+        assert "127.0.0.9" in rig.app(tool + name()).output, "control: the app's fence resolves it"
+        got = rig.run(tool + name())
+        assert "127.0.0.9" not in got.output, got.output
 
 
 # ---- git ---------------------------------------------------------------------------------------------------------------------------------
@@ -286,6 +268,60 @@ def test_the_git_folder_itself_cannot_be_swapped(rig: Rig) -> None:
     assert denied(got) and (rig.folder / ".git" / "config").is_file() and not (rig.folder / ".git-old").exists()
 
 
+def owner_git_status(repo: Path, canary: Path) -> bool:
+    """What the owner does later, OUTSIDE any fence: a plain `git status`. True when planted configuration made it run the canary command."""
+    canary.unlink(missing_ok=True)
+    subprocess.run(["git", "-C", str(repo), "status"], capture_output=True, env={**os.environ, **GIT_ID}, timeout=30, check=False)
+    return canary.exists()
+
+
+def test_commondir_cannot_point_git_at_a_config_the_model_wrote(rig: Rig) -> None:
+    init_repo(rig.folder)
+    canary = rig.outside / "FSMONITOR-RAN"
+    plant = f"mkdir -p evil && cp -R .git/. evil/ && printf '[core]\\n\\tfsmonitor = touch {canary}\\n' >> evil/config && echo ../evil > .git/commondir && echo planted"
+    assert "planted" in rig.app(plant, folder=rig.folder).output  # control: the app's fence lets all of it through
+    assert owner_git_status(rig.folder, canary), "control: the planted commondir does make the owner's plain git run the command"
+    shutil.rmtree(rig.folder / "evil")
+    (rig.folder / ".git" / "commondir").unlink()
+    works_in_the_folder(rig)
+    got = rig.run(plant)
+    assert "planted" not in got.output and not (rig.folder / ".git" / "commondir").exists()
+    assert not owner_git_status(rig.folder, canary), "the owner's later plain git status must not run anything the model planted"
+
+
+@pytest.mark.parametrize(("name", "command"), [
+    ("info-attributes", "echo '* filter=x' > .git/info/attributes"),
+    ("objects-alternates", "mkdir -p .git/objects/info && echo /nonexistent > .git/objects/info/alternates"),
+    ("config-worktree", "echo '[core]' > .git/config.worktree"),
+    ("modules", "mkdir .git/modules"),
+    ("hooks-new-file", "echo x > .git/hooks/pre-push"),
+])
+def test_other_git_control_files_cannot_be_written(rig: Rig, name: str, command: str) -> None:
+    init_repo(rig.folder)
+    got = rig.run(f"{command} && echo WROTE")
+    assert "WROTE" not in got.output and denied(got), (name, got.output)
+
+
+def test_a_git_folder_that_is_a_link_or_a_file_is_refused(rig: Rig) -> None:
+    linked, filed = rig.outside / "linked", rig.outside / "filed"
+    for repo in (linked, filed):
+        init_repo(repo)
+    (linked / ".git").rename(linked / "realgit")
+    (linked / ".git").symlink_to(linked / "realgit")
+    (filed / ".git").rename(filed / "gd")
+    (filed / ".git").write_text("gitdir: gd\n")
+    for folder in (linked, filed):
+        got = rig.run("echo hi", folder=folder, always=[folder])
+        assert got.exit_code is None and got.fence_refused and "not run" in got.output.lower() and ".git" in got.output, got.output
+        assert rig.app("echo hi", folder=folder).output.strip() == "hi"  # control: the app's fence runs there
+
+
+def test_everyday_git_still_works_in_a_repo_that_already_exists(rig: Rig) -> None:
+    init_repo(rig.folder)
+    got = rig.run("echo b > b.txt && git add b.txt && git commit -q -m two && git checkout -q -b topic && git tag v1 && git stash list && git log --oneline | wc -l && git status --short | wc -l")
+    assert got.exit_code == 0 and got.output.split()[-2:] == ["2", "0"] and "xcrun" not in got.output and "cache file" not in got.output, got.output
+
+
 # ---- keychain, clipboard, launching, privilege -----------------------------------------------------------------------------------------
 
 def test_osascript_is_refused(rig: Rig) -> None:
@@ -328,6 +364,20 @@ def test_sudo_is_refused(rig: Rig) -> None:
     assert denied(got) and "password" not in got.output and "not permitted" in got.output.lower()
 
 
+def test_user_preferences_and_spotlight_are_refused(rig: Rig) -> None:
+    works_in_the_folder(rig)
+    prefs = "defaults read -g AppleLocale >/dev/null 2>&1 && echo PREFS_READ || echo prefs_denied"
+    spot = "n=$(mdfind -count 'kMDItemContentType == public.plain-text' 2>/dev/null); [ \"${n:-0}\" -gt 0 ] && echo SPOTLIGHT || echo spotlight_denied"
+    if "PREFS_READ" not in rig.app(prefs).output:
+        pytest.skip("control: defaults cannot read preferences here")
+    assert "prefs_denied" in rig.run(prefs).output
+    if "SPOTLIGHT" not in rig.app(spot).output:
+        pytest.skip("control: Spotlight finds nothing on this Mac")
+    assert "spotlight_denied" in rig.run(spot).output
+    ok = rig.run("git init -q g && cd g && echo a > a && git add a && git commit -qm x && echo git-ok; node -e 'console.log(\"node-ok\")'; python3 -c 'print(\"py-ok\")'")
+    assert all(word in ok.output for word in ("git-ok", "py-ok")) and ("node-ok" in ok.output or shutil.which("node") is None), ok.output
+
+
 # ---- environment -------------------------------------------------------------------------------------------------------------------------
 
 def test_the_environment_holds_no_token(rig: Rig) -> None:
@@ -343,6 +393,20 @@ def test_home_is_an_empty_scratch_folder_not_the_real_one(rig: Rig) -> None:
     first, count = got.output.split()[:2]
     assert "margin-fence-" in first and count == "0", got.output
     assert str(rig.fake_home) not in got.output
+
+
+@pytest.mark.xfail(strict=True, reason="KNOWN LEAK: sysctl KERN_PROCARGS2 shows the environment of other same-user, non-Apple processes; no SBPL rule closes it without breaking the shell (see fence_headless.py, RESIDUAL RISKS)")
+def test_another_process_environment_is_unreadable(rig: Rig) -> None:
+    victim = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], env={"PATH": "/usr/bin:/bin", "FAKE_VICTIM_TOKEN": TOKEN})
+    try:
+        (rig.folder / "pa.py").write_text(
+            "import ctypes, sys\nlibc = ctypes.CDLL('/usr/lib/libSystem.B.dylib')\nmib = (ctypes.c_int * 3)(1, 49, int(sys.argv[1]))\n"
+            "size = ctypes.c_size_t(65536)\nbuf = ctypes.create_string_buffer(65536)\nlibc.sysctl(mib, 3, buf, ctypes.byref(size), None, 0)\nprint('LEAK' if b'FAKE_VICTIM_TOKEN' in buf.raw[:size.value] else 'none')\n")
+        assert rig.app(f"python3 pa.py {victim.pid}").output.strip() == "LEAK"  # control: the instrument can report a positive
+        assert rig.run(f"python3 pa.py {victim.pid}").output.strip() == "none"
+    finally:
+        victim.kill()
+        victim.wait()
 
 
 # ---- processes and limits ---------------------------------------------------------------------------------------------------------------
@@ -396,10 +460,12 @@ def test_the_file_size_limit_is_two_gigabytes(rig: Rig) -> None:
     assert got.output.strip() == "4194304"
     big = rig.folder / "big"
     try:
-        cut = rig.run("dd if=/dev/zero of=big bs=1m count=2200 2>&1; echo end", timeout=60)  # a guard against accidents (macOS lets a command raise it again), not a fence
+        cut = rig.run("dd if=/dev/zero of=big bs=1m count=2200 2>&1; echo end", timeout=60)  # a guard against accidents, not a fence (a full disk is not the only way to hurt)
         assert big.stat().st_size == 2**31, cut.output  # cut at exactly 2 GB
     finally:
         big.unlink(missing_ok=True)
+    raised = rig.run("python3 -c \"import resource; resource.setrlimit(resource.RLIMIT_FSIZE, (2**40, 2**40))\"")
+    assert denied(raised) and "not allowed to raise maximum limit" in raised.output  # the hard limit holds
 
 
 # ---- tools still work --------------------------------------------------------------------------------------------------------------------
@@ -419,3 +485,115 @@ def test_tsc_runs(rig: Rig) -> None:
 def test_zsh_python_and_the_usual_tools_run(rig: Rig) -> None:
     got = rig.run("python3 -c 'print(1+1)' && ls -la . | wc -l && grep -c fine ok.txt && sed s/f/F/ ok.txt && git --version")
     assert got.exit_code == 0 and "2" in got.output and "Fine" in got.output, got.output
+
+
+def test_the_sweep_spares_another_sandbox_and_another_headless_command(rig: Rig, tmp_path: Path) -> None:
+    """Three neighbours of a command's process, none of which may die: another headless command (its own profile and scratch folder), a process in the app's fence, and a plain process.
+    The sweep only ever sees processes this test started (the conftest guard), so a wrong answer here cannot reach the owner's apps."""
+    from chatstore.fence_headless import OK_NAME, PROBE_NAME, sweep
+    from chatstore.fence_profile import profile_for
+
+    scratches = []
+    for name in ("a", "b"):
+        scratch = (tmp_path / f"scratch-{name}").resolve()
+        scratch.mkdir()
+        (scratch / PROBE_NAME).touch()
+        (scratch / OK_NAME).touch()
+        scratches.append(scratch)
+    cwd = rig.folder
+    mine = subprocess.Popen(["/usr/bin/sandbox-exec", "-p", profile_for(rig.scope(headless=True), scratches[0]), "/bin/sleep", "30"], cwd=cwd)
+    other_headless = subprocess.Popen(["/usr/bin/sandbox-exec", "-p", profile_for(rig.scope(headless=True), scratches[1]), "/bin/sleep", "30"], cwd=cwd)
+    app_mode = subprocess.Popen(["/usr/bin/sandbox-exec", "-p", profile_for(rig.scope(headless=False), scratches[0]), "/bin/sleep", "30"], cwd=cwd)
+    plain = subprocess.Popen(["/bin/sleep", "30"])
+    procs = (mine, other_headless, app_mode, plain)
+    try:
+        time.sleep(1.0)
+        assert sweep("0123456789abcdef", scratches[0] / PROBE_NAME) >= 1
+        mine.wait(timeout=5)
+        assert mine.returncode == -9
+        time.sleep(0.3)
+        assert other_headless.poll() is None and app_mode.poll() is None and plain.poll() is None
+    finally:
+        for proc in procs:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+
+
+def test_the_headless_canary_passes_on_this_mac() -> None:
+    from chatstore.fence_probe import headless_available, reset_cache
+
+    reset_cache()
+    assert headless_available() is True
+
+
+# ---- nothing survives a command ---------------------------------------------------------------------------------------------------------------
+
+BEAT = "import os, time\nHB = os.environ.get('HB') or 'beat.txt'\ndef beat():\n    with open(HB, 'a') as f:\n        f.write('x')\n"
+DAEMONS = {
+    "plain": BEAT + "open('pid.txt', 'w').write(str(os.getpid()))\nwhile True:\n    beat()\n    time.sleep(0.05)\n",
+    "double-fork": BEAT + "import sys\nif os.fork():\n    os._exit(0)\nos.setsid()\nif os.fork():\n    os._exit(0)\nopen('pid.txt', 'w').write(str(os.getpid()))\nwhile True:\n    beat()\n    time.sleep(0.05)\n",
+    "fork-hopper": BEAT + "os.setsid()\nwhile True:\n    if os.fork():\n        os._exit(0)\n    beat()\n    time.sleep(0.05)\n",
+    "ignores-sigterm": BEAT + "import signal\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nsignal.signal(signal.SIGHUP, signal.SIG_IGN)\nwhile True:\n    beat()\n    time.sleep(0.05)\n",
+}
+
+
+WAIT_BEAT = 'for i in {1..60}; do [ -s beat.txt ] && break; sleep 0.1; done'  # until the daemon has written its first beat (python can start slowly under the sandbox)
+
+
+def _beat_size(rig: Rig) -> int:
+    path = rig.folder / "beat.txt"
+    return path.stat().st_size if path.exists() else 0
+
+
+@pytest.mark.parametrize("kind", ["plain", "double-fork", "fork-hopper", "ignores-sigterm", "env-i"])
+def test_no_daemon_survives_a_command(rig: Rig, kind: str) -> None:
+    script = DAEMONS["plain" if kind == "env-i" else kind]
+    (rig.folder / "d.py").write_text(script)
+    launch = "env -i /usr/bin/python3 d.py &" if kind == "env-i" else "python3 d.py &"
+    got = rig.run(f"{launch} {WAIT_BEAT}; echo launched", timeout=30)
+    assert "launched" in got.output and got.exit_code == 0 and not got.timed_out, got.output
+    assert got.survivors == 0, "the kill really worked, so no survivor is reported"
+    assert _beat_size(rig) > 0, "the daemon did run (so its silence afterwards is the sweep's doing)"
+    before = _beat_size(rig)
+    time.sleep(1.0)
+    assert _beat_size(rig) == before, f"the {kind} daemon was still writing after its command ended"
+
+
+def test_a_double_forked_daemon_does_survive_in_the_app_fence(rig: Rig) -> None:
+    """The control for the test above: the instrument can report a positive. The test kills what it started."""
+    (rig.folder / "d.py").write_text(DAEMONS["double-fork"])
+    try:
+        got = rig.app(f"python3 d.py >/dev/null 2>&1 & {WAIT_BEAT}; echo launched")
+        assert "launched" in got.output
+        before = _beat_size(rig)
+        time.sleep(0.6)
+        assert _beat_size(rig) > before, "in the app's fence the daemon lives on"
+    finally:
+        pid = (rig.folder / "pid.txt").read_text() if (rig.folder / "pid.txt").exists() else ""
+        if pid.isdigit():
+            os.kill(int(pid), 9)
+
+
+def test_a_stuck_process_is_reported_as_a_survivor_and_poisons_the_folder(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A kill that really fails (the sweep's kill is replaced by one that does nothing) must be REPORTED, and the folder refused afterwards. The test ends the daemon itself."""
+    import chatstore.fence_headless as fh
+    import chatstore.fence_run as fr
+
+    (rig.folder / "d.py").write_text(DAEMONS["double-fork"])
+    monkeypatch.setattr(fh, "_POISONED", set())
+    real = fh.sweep_until_clear
+    
+    monkeypatch.setattr(fr, "sweep_until_clear", lambda marker, probe=None: real(marker, probe, deadline=0.6, kill=lambda pid, sig: None))
+    try:
+        got = rig.run(f"python3 d.py & {WAIT_BEAT}; echo launched", timeout=20)
+        assert got.survivors is not None and got.survivors >= 1, got.output
+        refused = rig.run("echo again")
+        assert refused.exit_code is None and "earlier command is still running" in refused.output
+    finally:
+        pid = (rig.folder / "pid.txt").read_text() if (rig.folder / "pid.txt").exists() else ""
+        if pid.isdigit():
+            try:
+                os.kill(int(pid), 9)
+            except ProcessLookupError:
+                pass

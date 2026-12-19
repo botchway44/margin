@@ -32,7 +32,7 @@ from pathlib import Path
 
 from .fence_headless import headless_rules
 from .fence_scope import FenceScope
-from .local_access import OFF, OwnMac
+from .local_access import OwnMac
 
 
 class ProfileError(ValueError):
@@ -172,7 +172,7 @@ def profile_for(scope: FenceScope, scratch: Path) -> str:
     out += job_state
     out += _own_chat_rules(scope)
     out += [f"(deny file-write* {item})" for item in extra]
-    out += network_rules(OFF if scope.headless is not None else scope.own_mac, scope.margin_ports)  # headless: the "own Mac" switches are never honoured
+    out += network_rules(scope.headless.grants.switches if scope.headless is not None else scope.own_mac, scope.margin_ports)  # headless: the app's own-Mac switches are ignored; only an `own-mac` grant turns them on
     out += listen_and_signal_rules(scope.margin_ports)
     if scope.headless is not None:  # LAST: the last matching rule wins, so nothing above can lift these
         out += headless_rules(scope.headless, scratch, sbpl_quote)
