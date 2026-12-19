@@ -16,6 +16,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 from .fence_headless import (
     CLEAR_SECONDS,
@@ -23,8 +24,10 @@ from .fence_headless import (
     PROBE_NAME,
     ULIMIT_LINE,
     HeadlessRefused,
+    git_lifted_for,
     headless_env,
     is_poisoned,
+    newest_pid_probe,
     poison,
     sweep,
     sweep_available,
@@ -171,20 +174,39 @@ def _kill_group(proc: subprocess.Popen[bytes]) -> None:
         pass
 
 
-def _end_everything(proc: subprocess.Popen[bytes], liveness: Liveness, marker: str, probe: Path, killpg: Callable[[int, int], None] = os.killpg) -> bool:
+class Emptiable(Protocol):
+    def empty(self, wait: float = 0.0) -> bool: ...
+
+
+@dataclass
+class Ended:
+    """What the end-of-command procedure found: whether nothing is left for certain, and whether the original process group is known to be gone (its id may be reused then)."""
+
+    cleared: bool = False
+    group_gone: bool = False
+
+
+def _end_everything(group: int, liveness: Emptiable, marker: str, probe: Path, killpg: Callable[[int, int], None] = os.killpg) -> Ended:
     """End what a headless command left behind and say whether it is certain that nothing is left: kill the whole original process group in a tight loop (a hopper that never left
-    it is caught however fast it forks), sweep by sandbox profile, and wait for the liveness pipe to report that no descendant holds it. Gives up after CLEAR_SECONDS (False)."""
+    it is caught however fast it forks), sweep by sandbox profile, and wait for the liveness pipe to report that no descendant holds it. Gives up after CLEAR_SECONDS.
+    The first "no such group" ends the group kills for good: the id could be handed to an unrelated process."""
+    ended = Ended()
     end = time.monotonic() + CLEAR_SECONDS
     while time.monotonic() < end:
-        for _ in range(200):  # each pass kills every member of the group at that instant; a new member starts in it only from a member
+        for _ in range(0 if ended.group_gone else 200):  # each pass kills every member of the group at that instant; a new member starts in it only from a member
             try:
-                killpg(proc.pid, signal.SIGKILL)
+                killpg(group, signal.SIGKILL)
+            except ProcessLookupError:
+                ended.group_gone = True
+                break
             except OSError:
                 break
         sweep(marker, probe)
         if liveness.empty(0.02):
-            return True
-    return liveness.empty()
+            ended.cleared = True
+            return ended
+    ended.cleared = liveness.empty()
+    return ended
 
 
 def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapping[str, str] | None = None, sandbox_exec: str | None = None,
@@ -215,7 +237,7 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
             (scratch / PROBE_NAME).touch()  # what the sweep asks each process about (fence_headless.py)
             (scratch / OK_NAME).touch()
         liveness = Liveness() if marker else None
-        folders = [w for w in scope.writable if w.is_dir()] if marker else []
+        folders = [w for w in scope.writable if w.is_dir() and not (scope.headless is not None and git_lifted_for(scope.headless, w))] if marker else []  # the `git` grant: no nested-repository detection in the working folder
         before = [snapshot(w) for w in folders]
         argv = [sandbox_exec, "-p", profile, "/bin/zsh", "-c", (ULIMIT_LINE if marker else "") + command]
         try:
@@ -245,33 +267,41 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
         deadline = time.monotonic() + timeout
         extended = False
         swept = False
-        cleared = False
+        ended = Ended()
+        abandoned = False  # the end-of-command procedure could not clear the command: stop waiting for its output pipe
         while reader.is_alive() and time.monotonic() < deadline and not (stop and stop.is_set()):
             reader.join(0.1)
             if liveness is not None and not swept and proc.poll() is not None:  # the command is over: whatever still holds its output pipe is a leftover, and nothing may outlive the command
                 swept = True
-                cleared = _end_everything(proc, liveness, marker, scratch / PROBE_NAME)
+                ended = _end_everything(proc.pid, liveness, marker, scratch / PROBE_NAME)
+                if not ended.cleared:
+                    abandoned = True
+                    break
             if longer is not None and longer.is_set() and not extended:
                 extended, deadline = True, time.monotonic() + background_seconds
         stopped = bool(stop and stop.is_set()) and reader.is_alive()
-        timed_out = reader.is_alive() and not stopped
-        if timed_out or stopped:
-            _kill_tree(proc)
+        timed_out = reader.is_alive() and not stopped and not abandoned
+        if timed_out or stopped or abandoned:
+            if not abandoned:
+                _kill_tree(proc)
             if liveness is not None and not swept:
                 swept = True
-                cleared = _end_everything(proc, liveness, marker, scratch / PROBE_NAME)
+                ended = _end_everything(proc.pid, liveness, marker, scratch / PROBE_NAME)
             reader.join(GRACE)  # a setsid'd descendant may still hold the pipe: take what was read and stop waiting (the daemon thread ends when it lets go)
         try:
             proc.wait(timeout=GRACE)
         except subprocess.TimeoutExpired:
             _kill_tree(proc)
-        _kill_group(proc)  # a command that backgrounded work and exited leaves a group behind
+        if not ended.group_gone:
+            _kill_group(proc)  # a command that backgrounded work and exited leaves a group behind (not once the group is known gone: its id may be reused)
         code = None if timed_out or stopped else proc.returncode
         if liveness is not None and not swept:
-            cleared = _end_everything(proc, liveness, marker, scratch / PROBE_NAME)
+            ended = _end_everything(proc.pid, liveness, marker, scratch / PROBE_NAME)
         survivors = sweep_until_clear(marker, scratch / PROBE_NAME) if marker else None
-        if survivors is not None and liveness is not None and not (cleared and liveness.empty()):  # something of the command still holds its pipe: it cannot be vouched for
+        if survivors is not None and liveness is not None and not (ended.cleared and liveness.empty()):  # something of the command still holds its pipe: it cannot be vouched for
             survivors = max(survivors, 1)
+        if survivors == 0 and newest_pid_probe(scratch / PROBE_NAME):  # a process being born right now that no list could name
+            survivors = 1
         nested = any(introduced(old, snapshot(w)) for old, w in zip(before, folders, strict=True)) if marker else None
         if survivors or nested:
             poison(scope.cwd)

@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 SKIP = {"node_modules"}
+NODE_MODULES_LEVELS = 3  # `node_modules/@scope/pkg/.git`: the folder `pkg` is the third level
 MAX_ENTRIES = 300_000  # a walk this big stops (and counts as "unknown", so the folder is flagged)
 SAFE_GIT = ("-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", "-c", "core.untrackedCache=false", "--no-optional-locks")
 
@@ -31,11 +32,13 @@ class Nested:
 
 
 def _walk(top: Path) -> tuple[frozenset[str], bool]:
+    """Every `.git` below `top`'s own. Inside `node_modules` only the first levels are looked at (a package's own `.git` is at `node_modules/<pkg>/.git` or `node_modules/@scope/<pkg>/.git`):
+    a whole dependency tree is not walked, but a repository tucked into a package folder is still found."""
     found: set[str] = set()
     seen = 0
-    stack = [top]
+    stack: list[tuple[Path, int]] = [(top, 0)]  # (folder, how many levels inside node_modules it is; 0 outside)
     while stack:
-        here = stack.pop()
+        here, depth = stack.pop()
         try:
             entries = list(os.scandir(here))
         except OSError:
@@ -46,10 +49,14 @@ def _walk(top: Path) -> tuple[frozenset[str], bool]:
                 return frozenset(found), False
             if entry.name == ".git" and here != top:
                 found.add(os.path.relpath(entry.path, top))
-            elif entry.name == ".git" or entry.name in SKIP:
+            elif entry.name == ".git" or not entry.is_dir(follow_symlinks=False):
                 continue
-            elif entry.is_dir(follow_symlinks=False):
-                stack.append(Path(entry.path))
+            elif entry.name in SKIP:
+                stack.append((Path(entry.path), 1))
+            elif depth == 0:
+                stack.append((Path(entry.path), 0))
+            elif depth < NODE_MODULES_LEVELS:
+                stack.append((Path(entry.path), depth + 1))
     return frozenset(found), True
 
 
