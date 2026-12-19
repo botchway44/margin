@@ -70,11 +70,13 @@ export interface GaugeContext {
 	autoFraction?: number | null;
 	/** The size with its source; the breakdown's estimate when not given. */
 	size?: SizeNow;
+	/** The chat the request belongs to: its own server count is the only one used. */
+	convId?: string;
 }
 
 /** How far the estimate was from the server's count at the last step, in words (computed from that reply, never a fixed margin). */
-function estimateError(): string {
-	const ratio = lastRatio();
+function estimateError(convId: string): string {
+	const ratio = lastRatio(convId);
 
 	if (ratio === null) return "not checked against the server yet";
 
@@ -86,8 +88,8 @@ function estimateError(): string {
 }
 
 /** How the size was found, in a few words (C-480): the server's count, or our estimate and how far it was off the last time it was checked. */
-export function sizeSource(size: SizeNow): string {
-	return size.fromServer ? "the server's count at the last step plus what came after" : `estimated; ${estimateError()}`;
+export function sizeSource(size: SizeNow, convId: string = ''): string {
+	return size.fromServer ? "the server's count at the last step plus what came after" : `estimated; ${estimateError(convId)}`;
 }
 
 /** What a compaction costs, from the latest measured ones; "not measured yet" before the first. */
@@ -124,7 +126,7 @@ export function gaugeNote(
 	if (!windowTokens) {
 		if (size.tokens < UNKNOWN_WINDOW_FROM) return null;
 
-		return `[context: about ${thousands(size.tokens)} tokens (${sizeSource(size)}); the window size is not known. ${parts}. Do not assume a window: ${advice}]`;
+		return `[context: about ${thousands(size.tokens)} tokens (${sizeSource(size, context.convId ?? '')}); the window size is not known. ${parts}. Do not assume a window: ${advice}]`;
 	}
 
 	if (size.tokens < windowTokens * GAUGE_FROM) return null;
@@ -132,7 +134,7 @@ export function gaugeNote(
 	const percent = Math.round((size.tokens / windowTokens) * 100);
 
 	return (
-		`[context ${percent}% (${thousands(size.tokens)} of ${thousands(windowTokens)} tokens; ${sizeSource(size)}): ${parts}.` +
+		`[context ${percent}% (${thousands(size.tokens)} of ${thousands(windowTokens)} tokens; ${sizeSource(size, context.convId ?? '')}): ${parts}.` +
 		`${autoCompactSentence(windowTokens, context.autoFraction, size.tokens)} ` +
 		`The window is limited: ${advice} ` +
 		`compact_context is a last resort: it is slow (${compactionCost()}), so prefer small tool requests.]`
@@ -145,6 +147,7 @@ export function withGauge(
 	windowTokens: number | null,
 	extraTokens: number,
 	autoFraction?: number | null,
+	convId: string = "",
 ): ApiChatMessageData[] {
 	const last = messages[messages.length - 1];
 
@@ -156,7 +159,7 @@ export function withGauge(
 		return messages;
 
 	const breakdown = breakdownRequest(messages, extraTokens);
-	const note = gaugeNote(breakdown, windowTokens, { autoFraction, size: sizeNow(breakdown.total) });
+	const note = gaugeNote(breakdown, windowTokens, { autoFraction, convId, size: sizeNow(breakdown.total, convId) });
 
 	if (!note) return messages;
 

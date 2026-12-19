@@ -254,9 +254,6 @@ function withTotalTime<T extends ChatMessageTimings | undefined>(timings: T, sta
 	return { ...timings, agentic: { ...timings.agentic, totalMs: Date.now() - startedAt } };
 }
 
-/** About what the tool definitions add to a request, beside its messages (the mid-run compaction measures the two together). */
-const TOOL_DEFINITION_TOKENS = 1500;
-
 class AgenticStore {
 	// permission, continue and steering gates the loop waits on between turns
 	private gates = new AgenticGates();
@@ -1664,7 +1661,7 @@ class AgenticStore {
 							},
 							onTimings: (timings?: ChatMessageTimings, progress?: ChatMessagePromptProgress) => {
 								// every reply teaches the token scale what the server really counted, so the next check of this run is not blind (C-468)
-								calibrateFromReply(timings, sent, toolDefinitionTokens(tools));
+								calibrateFromReply(timings, sent, toolDefinitionTokens(tools), conversationId);
 								events.push({ progress, timings, type: InferenceEventType.TIMINGS });
 							},
 							onToolCallChunk: (serialized: string) => {
@@ -1698,17 +1695,15 @@ class AgenticStore {
 							window: overflow.contextTokens
 						});
 
+						// the tools weigh what they weigh (measured once per call): the target is for the whole request, the tools in it, so nothing is taken off twice
+						const toolTokens = toolDefinitionTokens(tools);
 						const summarized = await this.midRun.prepare(
 							conversationId,
 							whole,
-							retryTarget(overflow.contextTokens, attempt + 1) - TOOL_DEFINITION_TOKENS
+							retryTarget(overflow.contextTokens, attempt + 1),
+							toolTokens
 						);
-						const smaller = shrinkAfterOverflow(
-							summarized,
-							overflow,
-							TOOL_DEFINITION_TOKENS,
-							attempt + 1
-						);
+						const smaller = shrinkAfterOverflow(summarized, overflow, toolTokens, attempt + 1);
 
 						if (!smaller && summarized === sent) throw error;
 

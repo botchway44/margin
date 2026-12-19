@@ -101,6 +101,8 @@ export interface FinalizeRequestInput extends WindowLimit {
 	tools?: readonly ChatBodyTool[];
 	/** The share of the window where the run compacts by itself (null: Off), when the caller knows better than the saved settings (the CLI's --threshold). */
 	autoFraction?: number | null;
+	/** The chat this request belongs to (its own server count is used for the gauge). */
+	conversationId?: string;
 	/** False when the model has no vision: the pictures of the history stay out (`onSkippedImage` is told for each). Default true. */
 	visionInput?: boolean;
 	onSkippedImage?: () => void;
@@ -123,7 +125,8 @@ export function finalizeRequest(input: FinalizeRequestInput): ChatCompletionBody
 		toolDefinitionTokens(input.tools),
 		input.autoFraction !== undefined
 			? input.autoFraction
-			: autoCompactFraction({ compactionAuto: input.settings.compactionAuto, compactionAutoAt: input.settings.compactionAutoAt })
+			: autoCompactFraction({ compactionAuto: input.settings.compactionAuto, compactionAutoAt: input.settings.compactionAutoAt }),
+		input.conversationId
 	);
 
 	return buildChatBody({

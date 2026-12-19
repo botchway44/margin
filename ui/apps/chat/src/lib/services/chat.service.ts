@@ -1295,7 +1295,7 @@ export class ChatService {
 		};
 		const requestMessages = await ChatService.requestMessagesForSend(messages, options);
 		// the agent core shrinks the history to the window and writes the body: every choice comes in from here
-		const requestBody = ChatService.bodyFor(requestMessages, options, tools);
+		const requestBody = ChatService.bodyFor(requestMessages, options, tools, conversationId);
 
 		try {
 			const headers: Record<string, string> = { ...getJsonHeaders() };
@@ -1463,9 +1463,11 @@ export class ChatService {
 	private static bodyFor(
 		requestMessages: ApiChatMessageData[],
 		options: SettingsChatServiceOptions,
-		tools?: OpenAIToolDefinition[]
+		tools?: OpenAIToolDefinition[],
+		conversationId?: string
 	) {
 		return finalizeRequest({
+			conversationId,
 			messages: requestMessages,
 			onCustomError: (error) => console.warn('Failed to parse custom parameters:', error),
 			onSkippedImage: () =>

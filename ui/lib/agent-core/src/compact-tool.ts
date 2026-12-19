@@ -40,6 +40,10 @@ export interface CompactNumbers {
 	planned?: number;
 	/** What the server keeps for the reply (max_tokens), so "left" does not count it. */
 	reserve?: number;
+	/** False when nothing older than the kept steps exists to summarize (the tool then says so). */
+	cuttable?: boolean;
+	/** The chat asking: its own server count is the one named. */
+	convId?: string;
 }
 
 /** What the saved settings keep for the model's reply (`max_tokens`), 0 when it has no limit or is not set. */
@@ -73,10 +77,27 @@ export function compactAnswer(
 	if (!size) return { compact: true, reply: compactToolReply() };
 
 	const planned = numbers.planned ?? 0;
+	const reserve = numbers.reserve ?? 0;
 
-	if (size.tokens + planned >= compactFloor(windowTokens, autoFraction)) return { compact: true, reply: compactToolReply() };
+	if (size.tokens + planned >= compactFloor(windowTokens, autoFraction)) {
+		if (numbers.cuttable === false)
+			return {
+				compact: false,
+				reply: `Nothing was compacted: there is nothing older to summarize (the run is its latest steps, about ${thousands(size.tokens)} tokens). Read big things in parts (a line range or a search).`
+			};
 
-	const left = Math.max(0, windowTokens - size.tokens - (numbers.reserve ?? 0));
+		return { compact: true, reply: compactToolReply() };
+	}
+
+	const roomLeft = Math.max(0, windowTokens - size.tokens);
+
+	if (reserve > roomLeft)
+		return {
+			compact: false,
+			reply: `Nothing was compacted: the reply reserve (${thousands(reserve)} tokens) is larger than the room left (${thousands(roomLeft)} of ${thousands(windowTokens)}, ${sizeSource(size, numbers.convId ?? '')}), and summarizing older steps does not change that. Read big things in parts (a line range or a search).`
+		};
+
+	const left = roomLeft - reserve;
 	const auto =
 		autoFraction === null
 			? 'automatic compaction is off'
@@ -84,7 +105,7 @@ export function compactAnswer(
 
 	return {
 		compact: false,
-		reply: `No need yet: about ${thousands(size.tokens)} tokens used of ${thousands(windowTokens)} (${sizeSource(size)}), ${auto}, about ${thousands(left)} left${numbers.reserve ? ' after the room kept for your reply' : ''}. Carry on. Read big things in parts (a line range or a search). If one step really needs more room than that, call this again with ${PLANNED_TOKENS} set to its size in tokens.`
+		reply: `No need yet: about ${thousands(size.tokens)} tokens used of ${thousands(windowTokens)} (${sizeSource(size, numbers.convId ?? '')}), ${auto}, about ${thousands(left)} left${numbers.reserve ? ' after the room kept for your reply' : ''}. Carry on. Read big things in parts (a line range or a search). If one step really needs more room than that, call this again with ${PLANNED_TOKENS} set to its size in tokens.`
 	};
 }
 

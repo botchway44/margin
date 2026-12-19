@@ -118,6 +118,29 @@ describe("server size", () => {
   });
 });
 
+describe("server size per chat", () => {
+  it("one chat's count never reaches another chat's gauge, and a new run in one does not wipe the other's", () => {
+    recordServerSize(12_000, 10_000, 10_000, "A");
+
+    expect(sizeNow(12_000, "B")).toEqual({ fromServer: false, tokens: 12_000 });
+    expect(sizeNow(12_000, "A").fromServer).toBe(true);
+    expect(gaugeNote(breakdownRequest(toolLoop(1, 200_000), 0), WINDOW, { convId: "B" })).toContain("not checked against the server yet");
+    expect(gaugeNote(breakdownRequest(toolLoop(1, 200_000), 0), WINDOW, { convId: "A" })).toContain("the estimate ran 20% low");
+
+    resetServerSize("B");
+    expect(sizeNow(12_000, "A").fromServer).toBe(true);
+    resetServerSize();
+    expect(sizeNow(12_000, "A").fromServer).toBe(false);
+  });
+
+  it("keeps a bounded number of chats, the oldest going first", () => {
+    for (let i = 0; i < 25; i += 1) recordServerSize(2_000, 1_000, 1_000, `chat-${i}`);
+
+    expect(sizeNow(1_000, "chat-0").fromServer).toBe(false);
+    expect(sizeNow(1_000, "chat-24").fromServer).toBe(true);
+  });
+});
+
 describe("compactFloor and compactAnswer", () => {
   it("is half the automatic point, never under the target the compaction shrinks to, and half the window when Off", () => {
     expect(COMPACT_TARGET).toBe(0.35);
@@ -168,6 +191,21 @@ describe("compactFloor and compactAnswer", () => {
     expect(low.reply).toContain("automatic compaction is off");
     expect(low.reply).toContain("the server's count");
     expect(compactAnswer({ fromServer: true, tokens: 50_000 }, WINDOW, null).compact).toBe(true);
+  });
+
+  it("says the reply reserve is bigger than the room left instead of 'No need yet'", () => {
+    const answer = compactAnswer({ fromServer: false, tokens: 30_000 }, WINDOW, 0.8, { reserve: 80_000 });
+
+    expect(answer.compact).toBe(false);
+    expect(answer.reply).toContain("reply reserve (80k tokens) is larger than the room left (70k of 100k");
+    expect(answer.reply).not.toContain("No need yet");
+  });
+
+  it("says there is nothing older to summarize when the floor passes but nothing can be cut", () => {
+    const answer = compactAnswer({ fromServer: false, tokens: 60_000 }, WINDOW, 0.8, { cuttable: false });
+
+    expect(answer.compact).toBe(false);
+    expect(answer.reply).toContain("nothing older to summarize");
   });
 
   it("unknown window: says so, compacts nothing", () => {
@@ -264,7 +302,7 @@ describe("compact_context through the compactor", () => {
 
     await compactor.prepare("c", sent, undefined, 0);
     // the server says the request was really 60k tokens, though the estimate is about 14k
-    recordServerSize(60_000, 13_000);
+    recordServerSize(60_000, 13_000, 13_000, "c");
     await compactor.prepare("c", sent, undefined, 0);
     expect(compactor.requestCompaction("c").compact).toBe(true);
   });
@@ -309,6 +347,32 @@ describe("compact_context through the compactor", () => {
     expect(summaries()).toBe(0);
   });
 
+  it("after an overflow retry the tool judges by the measured tool weight, not a constant", async () => {
+    const light = make();
+    const heavy = make();
+
+    await light.compactor.prepare("c", toolLoop(4, 12_000), 9_000, 0);
+    await heavy.compactor.prepare("c", toolLoop(4, 12_000), 9_000, 10_000);
+
+    const used = (r: string) => Number(/about ([\d.]+)k tokens used/.exec(r)?.[1]) * 1000;
+
+    expect(used(heavy.compactor.requestCompaction("c").reply)).toBeGreaterThan(used(light.compactor.requestCompaction("c").reply) + 9_000);
+  });
+
+  it("with nothing older than the kept steps, compact_context says so and sets nothing", async () => {
+    const { compactor, summaries } = make({ window: 20_000 });
+    const sent = toolLoop(1, 40_000);
+
+    await compactor.prepare("c", sent, undefined, 0);
+
+    const answer = compactor.requestCompaction("c", 20_000);
+
+    expect(answer.compact).toBe(false);
+    expect(answer.reply).toContain("nothing older to summarize");
+    await compactor.prepare("c", sent, undefined, 0);
+    expect(summaries()).toBe(0);
+  });
+
   it("an automatic compaction logs why: window, forced false, reason auto, limit and thresholdPct", async () => {
     const { compactor, events } = make({ threshold: 0.6 });
 
@@ -340,7 +404,7 @@ describe("compact_context through the compactor", () => {
     const { compactor } = make();
     const sent = toolLoop(4, 12_000);
 
-    recordServerSize(60_000, 13_000);
+    recordServerSize(60_000, 13_000, 13_000, "other");
     compactor.reset("other");
     await compactor.prepare("other", sent, undefined, 0);
 

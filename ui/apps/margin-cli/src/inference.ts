@@ -21,9 +21,6 @@ import type { ChatContext, ChatRequestBody, RequestBuilder } from "./request-bui
 const MALFORMED_CALL = /Failed to parse tool call arguments/;
 const MALFORMED_NOTE = "Your last tool call was malformed (its arguments were not valid JSON), so it did not run. Write it again as a shorter call: for a long file, use several small commands instead of one long one.";
 
-/** What the overflow retry assumes a request carries besides its messages (the retry path is separate from the gauge's measure, C-480). */
-const TOOL_DEFINITION_TOKENS = 1500;
-
 export interface RequestRecorder {
   record(body: ChatRequestBody): void;
 }
@@ -59,6 +56,7 @@ export function createCliInference(options: CliInferenceOptions): InferenceClien
           model: options.model,
           tools: request.tools ?? [],
           ...(options.midRun ? { autoFraction: options.midRun.autoFraction() } : {}),
+          conversationId: options.context.conversationId,
         });
 
         options.recorder.record(body);
@@ -80,7 +78,7 @@ export function createCliInference(options: CliInferenceOptions): InferenceClien
             started = true;
 
             // every reply teaches the token scale what the server really counted (C-468), so the next check of this run is not blind
-            if ("timings" in event && event.timings) calibrateFromReply(event.timings, sentApi, toolTokens);
+            if ("timings" in event && event.timings) calibrateFromReply(event.timings, sentApi, toolTokens, options.context.conversationId);
 
             yield event;
           }
@@ -95,7 +93,7 @@ export function createCliInference(options: CliInferenceOptions): InferenceClien
           }
 
           const overflow = started || attempt >= MAX_OVERFLOW_RETRIES ? null : readOverflow(error);
-          const smaller = overflow ? await shrinkRequest(options, toApiMessages(history), sentApi, overflow, attempt + 1) : null;
+          const smaller = overflow ? await shrinkRequest(options, toApiMessages(history), sentApi, overflow, attempt + 1, toolTokens) : null;
 
           if (!smaller) throw error;
 
@@ -110,10 +108,11 @@ export function createCliInference(options: CliInferenceOptions): InferenceClien
  * The server refused the request as too big: learn the real size, summarize the older part of the run (even with automatic compaction off), then trim
  * what is still too big. Null when nothing could be cut.
  */
-async function shrinkRequest(options: CliInferenceOptions, whole: ApiChatMessageData[], sent: ApiChatMessageData[], overflow: Overflow, attempt: number): Promise<ApiChatMessageData[] | null> {
-  const learned = shrinkAfterOverflow(sent, overflow, TOOL_DEFINITION_TOKENS, attempt);
-  const target = retryTarget(overflow.contextTokens, attempt) - TOOL_DEFINITION_TOKENS;
-  const summarized = options.midRun ? await options.midRun.prepare(options.context.conversationId, whole, target) : (learned ?? sent);
+async function shrinkRequest(options: CliInferenceOptions, whole: ApiChatMessageData[], sent: ApiChatMessageData[], overflow: Overflow, attempt: number, toolTokens: number): Promise<ApiChatMessageData[] | null> {
+  const learned = shrinkAfterOverflow(sent, overflow, toolTokens, attempt);
+  // the target is for the whole request, tools in it: the compactor counts them in the size, so nothing is taken off twice
+  const target = retryTarget(overflow.contextTokens, attempt);
+  const summarized = options.midRun ? await options.midRun.prepare(options.context.conversationId, whole, target, toolTokens) : (learned ?? sent);
 
-  return shrinkAfterOverflow(summarized, overflow, TOOL_DEFINITION_TOKENS, attempt) ?? (summarized !== sent ? summarized : null);
+  return shrinkAfterOverflow(summarized, overflow, toolTokens, attempt) ?? (summarized !== sent ? summarized : null);
 }

@@ -3,7 +3,16 @@
  * what we estimated for the same request, so the next size we quote is "the server's count, plus what was added since" and says so, instead of
  * an estimate that may be off by a fifth. One record for the page (like the token scale); a different chat's count is refused as implausible.
  */
-let last: { real: number; estimated: number; ratio: number } | null = null;
+interface Counted {
+	real: number;
+	estimated: number;
+	ratio: number;
+}
+
+/** One record per chat (the key is its id; '' when the caller has none), so one chat's count never reaches another's request. */
+const counts = new Map<string, Counted>();
+/** Chats kept at most: the oldest goes first, so the map cannot grow without bound. */
+const MAX_CHATS = 20;
 /** The measured durations (ms) of the latest summaries, for what the gauge says a compaction costs. */
 const summaryTimes: number[] = [];
 const KEEP_TIMES = 5;
@@ -13,13 +22,23 @@ const MAX_GROWTH = 1.5;
 const GROWTH_SLACK = 2000;
 
 /** `estimated` is our estimate for the same request now (with the scale it just taught); `estimatedBefore` the one the check was made with (default: the same). */
-export function recordServerSize(real: number, estimated: number, estimatedBefore: number = estimated): void {
-	last = real > 0 && estimated > 0 && estimatedBefore > 0 ? { estimated, ratio: real / estimatedBefore, real } : null;
+export function recordServerSize(real: number, estimated: number, estimatedBefore: number = estimated, convId: string = ''): void {
+	counts.delete(convId);
+
+	if (!(real > 0 && estimated > 0 && estimatedBefore > 0)) return;
+
+	counts.set(convId, { estimated, ratio: real / estimatedBefore, real });
+
+	if (counts.size > MAX_CHATS) {
+		const oldest = counts.keys().next().value;
+
+		if (oldest !== undefined) counts.delete(oldest);
+	}
 }
 
 /** How far our estimate was from the server's count at the last step, or null when it was never checked: 1.12 means the server counted 12% more. */
-export function lastRatio(): number | null {
-	return last ? last.ratio : null;
+export function lastRatio(convId: string = ''): number | null {
+	return counts.get(convId)?.ratio ?? null;
 }
 
 export function recordSummaryMs(ms: number): void {
@@ -43,8 +62,10 @@ export function resetSummaryTimes(): void {
 	summaryTimes.length = 0;
 }
 
-export function resetServerSize(): void {
-	last = null;
+/** Forget one chat's count, or every chat's (no argument: the model changed). */
+export function resetServerSize(convId?: string): void {
+	if (convId === undefined) counts.clear();
+	else counts.delete(convId);
 }
 
 export interface SizeNow {
@@ -54,7 +75,9 @@ export interface SizeNow {
 }
 
 /** The size now: built on the server's last count when it still fits this request, else the estimate. */
-export function sizeNow(estimated: number): SizeNow {
+export function sizeNow(estimated: number, convId: string = ''): SizeNow {
+	const last = counts.get(convId);
+
 	if (last && estimated >= last.estimated && estimated <= last.estimated * MAX_GROWTH + GROWTH_SLACK) {
 		return { fromServer: true, tokens: last.real + (estimated - last.estimated) };
 	}
