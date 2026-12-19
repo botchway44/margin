@@ -592,3 +592,18 @@ def test_headless_refuses_a_second_folder_but_always_accepts_a_clear(world: Worl
         finally:
             server.shutdown()
             server.server_close()
+
+
+def test_nested_git_folders_and_gitmodules_are_write_refused_below_every_working_folder() -> None:
+    text = profile_for(scope(replace(fence(), writable=(Path("/proj/work"),))), Path("/scratch"))
+    assert '(deny file-write* (regex #"^/proj/work/.+/\\.git(/|$)"))' in lines(text)
+    assert '(deny file-write* (regex #"^/proj/work/(.+/)?\\.gitmodules$"))' in lines(text)
+    assert not any("nested" in ln or "/.+/\\.git" in ln for ln in lines(profile_for(scope(headless=None), Path("/scratch"))))  # app mode has none
+
+
+def test_the_done_line_carries_nested_only_in_headless_mode() -> None:
+    from chatstore.fence_run import ShellResult
+
+    assert shell_routes.answer_of(ShellResult(0, "x", False, False, 0.1, 0, True), "echo")["nested"] is True
+    assert shell_routes.answer_of(ShellResult(0, "x", False, False, 0.1, 0, False), "echo")["nested"] is False
+    assert "nested" not in shell_routes.answer_of(ShellResult(0, "x", False, False, 0.1), "echo")

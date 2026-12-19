@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
@@ -161,6 +162,20 @@ def test_a_command_cannot_signal_a_process_outside_its_sandbox(rig: Rig, grants:
         for target in (victim.pid, os.getpid(), os.getppid()):  # the victim, this test process (the command's parent), and its parent
             got = rig.run(f"kill -0 {target}; echo rc=$?; kill -9 {target}; echo rc=$?", grants=grants)
             assert "rc=0" not in got.output and "not permitted" in got.output.lower(), got.output
+        assert victim.poll() is None
+    finally:
+        victim.kill()
+        victim.wait()
+
+
+@pytest.mark.parametrize("grants", [Grants(), Grants(everything=True)])
+def test_a_command_cannot_signal_a_process_in_another_sandbox_either(rig: Rig, grants: Grants) -> None:
+    """llama-server and the owner's apps run in sandboxes of their own: `(target same-sandbox)` would have let a command kill them."""
+    victim = subprocess.Popen(["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)", "/bin/sleep", "60"])
+    try:
+        time.sleep(0.5)
+        got = rig.run(f"kill -9 {victim.pid}; echo rc=$?", grants=grants)
+        assert "rc=0" not in got.output and "not permitted" in got.output.lower(), got.output
         assert victim.poll() is None
     finally:
         victim.kill()

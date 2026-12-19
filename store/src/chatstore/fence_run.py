@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .fence_headless import (
+    CLEAR_SECONDS,
     OK_NAME,
     PROBE_NAME,
     ULIMIT_LINE,
@@ -29,6 +30,8 @@ from .fence_headless import (
     sweep_available,
     sweep_until_clear,
 )
+from .fence_liveness import Liveness
+from .fence_nested import introduced, snapshot
 from .fence_profile import ProfileError, profile_for
 from .fence_scope import FenceScope
 from .sandbox import MAX_OUTPUT_CHARS, cut_output
@@ -48,6 +51,7 @@ class ShellResult:
     fence_refused: bool  # "Operation not permitted" (any case) seen in output under a non-zero exit
     seconds: float
     survivors: int | None = None  # headless only: processes still under this command's profile after the final sweep (0 when clean); None in the app's fence
+    nested: bool | None = None  # headless only: the command introduced a nested git repository or a submodule link (fence_nested.py); None in the app's fence
 
 
 def fence_env(scratch: Path, base: Mapping[str, str]) -> dict[str, str]:
@@ -167,6 +171,22 @@ def _kill_group(proc: subprocess.Popen[bytes]) -> None:
         pass
 
 
+def _end_everything(proc: subprocess.Popen[bytes], liveness: Liveness, marker: str, probe: Path, killpg: Callable[[int, int], None] = os.killpg) -> bool:
+    """End what a headless command left behind and say whether it is certain that nothing is left: kill the whole original process group in a tight loop (a hopper that never left
+    it is caught however fast it forks), sweep by sandbox profile, and wait for the liveness pipe to report that no descendant holds it. Gives up after CLEAR_SECONDS (False)."""
+    end = time.monotonic() + CLEAR_SECONDS
+    while time.monotonic() < end:
+        for _ in range(200):  # each pass kills every member of the group at that instant; a new member starts in it only from a member
+            try:
+                killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                break
+        sweep(marker, probe)
+        if liveness.empty(0.02):
+            return True
+    return liveness.empty()
+
+
 def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapping[str, str] | None = None, sandbox_exec: str | None = None,
                on_chunk: Callable[[bytes], None] | None = None, stop: threading.Event | None = None, longer: threading.Event | None = None, background_seconds: int = BACKGROUND_SECONDS) -> ShellResult:
     """Run `command` in zsh under sandbox-exec, starting in `scope.cwd`. `env` replaces the base environment (tests pass a fake home); by default the store's own.
@@ -182,6 +202,7 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
         print("chatstore: headless shell refused: sandbox_check is not available, so a command's leftovers could not be ended", file=sys.stderr)
         return _refusal("the headless shell cannot end what a command leaves behind on this Mac (the sweep is unavailable), so it is off.", started)
     scratch = Path(tempfile.mkdtemp(prefix="margin-fence-")).resolve()
+    liveness: Liveness | None = None
     marker = uuid.uuid4().hex if scope.headless is not None else ""  # headless: a fresh marker per command, so the sweep can only match what THIS command started
     try:
         try:
@@ -193,6 +214,9 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
             (scratch / "home").mkdir()  # HOME of a headless command: empty
             (scratch / PROBE_NAME).touch()  # what the sweep asks each process about (fence_headless.py)
             (scratch / OK_NAME).touch()
+        liveness = Liveness() if marker else None
+        folders = [w for w in scope.writable if w.is_dir()] if marker else []
+        before = [snapshot(w) for w in folders]
         argv = [sandbox_exec, "-p", profile, "/bin/zsh", "-c", (ULIMIT_LINE if marker else "") + command]
         try:
             proc = subprocess.Popen(
@@ -204,8 +228,13 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
                 stderr=subprocess.STDOUT,
                 bufsize=0,
                 start_new_session=True,
+                pass_fds=liveness.pass_fds if liveness is not None else (),
             )
+            if liveness is not None:
+                liveness.started()
         except OSError as err:
+            if liveness is not None:
+                liveness.close()
             return _refusal(f"the sandbox would not start ({err.strerror or err}).", started)
         if proc.stdout is None:
             _kill_group(proc)
@@ -216,17 +245,21 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
         deadline = time.monotonic() + timeout
         extended = False
         swept = False
+        cleared = False
         while reader.is_alive() and time.monotonic() < deadline and not (stop and stop.is_set()):
             reader.join(0.1)
-            if marker and not swept and proc.poll() is not None:  # the command is over: whatever still holds its output pipe is a leftover, and nothing may outlive the command
+            if liveness is not None and not swept and proc.poll() is not None:  # the command is over: whatever still holds its output pipe is a leftover, and nothing may outlive the command
                 swept = True
-                sweep_until_clear(marker, scratch / PROBE_NAME)
+                cleared = _end_everything(proc, liveness, marker, scratch / PROBE_NAME)
             if longer is not None and longer.is_set() and not extended:
                 extended, deadline = True, time.monotonic() + background_seconds
         stopped = bool(stop and stop.is_set()) and reader.is_alive()
         timed_out = reader.is_alive() and not stopped
         if timed_out or stopped:
             _kill_tree(proc)
+            if liveness is not None and not swept:
+                swept = True
+                cleared = _end_everything(proc, liveness, marker, scratch / PROBE_NAME)
             reader.join(GRACE)  # a setsid'd descendant may still hold the pipe: take what was read and stop waiting (the daemon thread ends when it lets go)
         try:
             proc.wait(timeout=GRACE)
@@ -234,13 +267,20 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
             _kill_tree(proc)
         _kill_group(proc)  # a command that backgrounded work and exited leaves a group behind
         code = None if timed_out or stopped else proc.returncode
+        if liveness is not None and not swept:
+            cleared = _end_everything(proc, liveness, marker, scratch / PROBE_NAME)
         survivors = sweep_until_clear(marker, scratch / PROBE_NAME) if marker else None
-        if survivors:
+        if survivors is not None and liveness is not None and not (cleared and liveness.empty()):  # something of the command still holds its pipe: it cannot be vouched for
+            survivors = max(survivors, 1)
+        nested = any(introduced(old, snapshot(w)) for old, w in zip(before, folders, strict=True)) if marker else None
+        if survivors or nested:
             poison(scope.cwd)
         out = keeper.text()
         refused = (code is not None and code != 0 and REFUSED in out.lower()) or refused_by_network_rules(command, out, code, scope)
-        return ShellResult(code, out, timed_out, refused, time.monotonic() - started, survivors)
+        return ShellResult(code, out, timed_out, refused, time.monotonic() - started, survivors, nested)
     finally:
+        if liveness is not None:
+            liveness.close()
         if marker:
             sweep(marker, scratch / PROBE_NAME)
         shutil.rmtree(scratch, ignore_errors=True)

@@ -141,6 +141,8 @@ def answer_of(result: ShellResult, command: str) -> dict[str, object]:
     answer: dict[str, object] = {"exit_code": result.exit_code, "output": result.output, "timed_out": result.timed_out, "fence_refused": result.fence_refused, "seconds": round(result.seconds, 2)}
     if result.survivors is not None:  # headless only: the app's reply stays byte-identical
         answer["survivors"] = result.survivors
+    if result.nested is not None:  # headless only: a nested git repository or submodule link was introduced (fence_nested.py): the folder is refused from now on
+        answer["nested"] = result.nested
     return answer
 
 
