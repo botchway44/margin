@@ -150,7 +150,7 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`.
 
 ## 6. Tests
 
-- Store pytest, `store/tests/test_needs_you.py` (new, under 300 lines, fake clock, `tmp_path` only):
+- Store pytest, `store/tests/jobs/test_needs_you.py` (new, under 300 lines, fake clock, `tmp_path` only):
   - `is_open` truth table: urgent and not handled is open; done or opened is closed; Later in the future is closed; Later in the past is open; not urgent is never open; a "Needs your input:" title is closed.
   - `handle`: done and opened set `handled`, `handledAt` and `read`; later stores `until`; an unknown id returns None, then 404 at the route; a bad `how`, `until` in the past, more than 7 days ahead, or not a number give plain 400s.
   - `needs`: newest first, `items[:3]` and `total`; a Later item comes back after the clock passes `until`.
@@ -181,7 +181,7 @@ Ground rules:
 | # | Slice | Files | Risk | RED test first | Done when |
 |---|---|---|---|---|---|
 | N0 | Move Home's open helpers out (no behaviour change) | new `UI/services/home-open.ts` (`openUpdate`, `openTopic`), `HomeOverview.svelte` | MEDIUM (navigation paths) | existing `home-navigates.mjs` and `catchup.mjs` pass before and after | `HomeOverview` under 300 lines; svelte-check 0 |
-| N1 | The urgent rule, pure | new `STORE/needs_you.py`, `store/tests/test_needs_you.py` (rule part) | MEDIUM | `is_open`, `check_handle`, `trim` tables | pytest green |
+| N1 | The urgent rule, pure | new `STORE/needs_you.py`, `store/tests/jobs/test_needs_you.py` (rule part) | MEDIUM | `is_open`, `check_handle`, `trim` tables | pytest green |
 | N2 | Per-item state on the update | `STORE/updates.py` (`handle`, `needs`, trim, fsync, log) | HIGH (writes the person's data file; trim change; restart safety) | restart, trim and compatibility tests | pytest green; file mode 0600; old-file test green |
 | N3 | Routes | new `STORE/updates_routes.py`, `server.py` dispatch and docstring | MEDIUM (edge validation) | route tests with plain errors | pytest green; `scripts/typecheck.sh` baseline not grown |
 | N4 | UI service and pure rules | `updates.service.ts`, new `UI/utils/needs-you.ts`, `home-brief.ts`, `home.service.ts` | MEDIUM | `needs-you.test.ts`, extended `home-brief.test.ts` | vitest unit green |

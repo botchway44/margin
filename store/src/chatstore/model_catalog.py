@@ -122,7 +122,7 @@ def fits(e: CatalogEntry, ram_bytes: float) -> bool:
 
 def fit_band(e: CatalogEntry, ram_bytes: float) -> str:
     """"good" (at most 55% of memory: the only band that can be suggested), "tight" (with the cache allowance at most 70%: can be chosen, replies may be slow)
-    or "too-big". The twin of fitBand in desktop/firstrun/choose.js; test_model_fit_bands.py runs both against one table of machines."""
+    or "too-big". The twin of fitBand in desktop/firstrun/choose.js; tests/models/test_model_fit_bands.py runs both against one table of machines."""
     return band_of_bytes(e.bytes, ram_bytes)
 
 

@@ -34,7 +34,7 @@ Home's to-dos and topics are made by a built-in scheduled task, **Catch me up**.
 - Each run looks at what changed (new updates, what other tasks reported, open tasks) and anything its access lets it read, then writes **topics** (a short title and summary, linked to the update, task or run it came from) and **to-dos** (input, review or to do) on your list. It never adds a to-do that is already open.
 - The refresh button on Home runs it now ("Checking..."). If a run cannot finish, Home says why in plain words with a link to that run's chat; the last good topics and time stay. A chat model that is simply off is not counted as a failure.
 - To keep it running while Margin is closed, turn on the [background watcher](WATCHER.md).
-- Store: `store/src/chatstore/catchup.py` (job, tools, `catchup.json`), `catchup_routes.py` (`GET /api/catchup`, `POST /api/catchup/run|seen`). Tests: `store/tests/test_catchup.py`, `ui/apps/chat/tests/unit/home-brief.test.ts`, and the real-app check `desktop/test/catchup.mjs`.
+- Store: `store/src/chatstore/catchup.py` (job, tools, `catchup.json`), `catchup_routes.py` (`GET /api/catchup`, `POST /api/catchup/run|seen`). Tests: `store/tests/jobs/test_catchup.py`, `ui/apps/chat/tests/unit/home-brief.test.ts`, and the real-app check `desktop/test/catchup.mjs`.
 
 ## The picture: how things land on Home
 

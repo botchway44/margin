@@ -78,7 +78,7 @@ def named_something(server_env: Path) -> bool:
 
 def find_chat_model(data_dir: Path, server_env: Path, home: Path, environ: dict[str, str]) -> Path | None:
     """The chat model run.sh would load: MODEL, else MODEL_FILE inside models/, else the legacy Qwen4 path, else the first real .gguf in MODELS, models/,
-    ~/.lmstudio/models, ~/.cache/llama.cpp, ~/Library/Caches/llama.cpp. The twin of findChatModel in desktop/lib.js (test_model_choice_parity.py keeps them equal)."""
+    ~/.lmstudio/models, ~/.cache/llama.cpp, ~/Library/Caches/llama.cpp. The twin of findChatModel in desktop/lib.js (tests/models/test_model_choice_parity.py keeps them equal)."""
     if environ.get("MODEL"):
         return Path(environ["MODEL"]) if Path(environ["MODEL"]).exists() else None
     name = configured_name(server_env)

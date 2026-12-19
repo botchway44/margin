@@ -201,7 +201,7 @@ test('the dev app (renamed Electron started with a folder) is not the packaged a
 	assert.equal(isPackagedApp(undefined, {}), false);
 });
 
-// findChatModel agrees with run.sh (store/tests/test_model_choice_parity.py runs both on the same folders)
+// findChatModel agrees with run.sh (store/tests/models/test_model_choice_parity.py runs both on the same folders)
 const { findChatModel, modelDirs } = require('../lib');
 
 test('findChatModel: the .gguf ending counts in any letter case, in MODEL_FILE and in the search', () => {

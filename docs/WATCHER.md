@@ -31,7 +31,7 @@ Where in the code: `store/src/chatstore/launchagent.py` (`KeepAlive`, `ThrottleI
 ## Turn it on and off
 
 Systems page, "Background watcher": **Turn on** (it asks first) or **Turn off**. Turning it off removes the login item.
-If the watcher itself started the store, the store stops with it; press Start on "Chat store" to bring it back. The card says so after Turn off, and only in that case (`store/tests/test_watcher.py` checks both).
+If the watcher itself started the store, the store stops with it; press Start on "Chat store" to bring it back. The card says so after Turn off, and only in that case (`store/tests/jobs/test_watcher.py` checks both).
 The pill has a dot before its words: a ring means Off, a solid dark dot means On, a pulsing dot means starting, a red dot means down. Colour is never the only sign.
 
 ## Where things are
@@ -66,7 +66,7 @@ to the Applications folder (or another folder outside those three) and turn it o
   `schedule.py` (`recover`), routes `GET /api/watcher`, `POST /api/watcher/install|remove` (these two need the page token).
 - Tests never touch the real label or your LaunchAgents: `MARGIN_WATCHER_LABEL`, `MARGIN_WATCHER_DIR` and
   `MARGIN_WATCHER_LAUNCHCTL` (a fake program) are for tests only.
-- Real launchd test (skipped by default): `MARGIN_REAL_LAUNCHD=1 uv run pytest -q -s tests/test_watcher_real.py`
+- Real launchd test (skipped by default): `MARGIN_REAL_LAUNCHD=1 uv run pytest -q -s tests/jobs/test_watcher_real.py`
   from `store/`. It installs a temporary label with a throwaway folder and port, kills the store with `kill -9`,
   waits for the new one, then removes everything.
 - Real-Electron check of the card: `desktop/test/watcher-card.mjs` (fake launchctl; build the UI with
