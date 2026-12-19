@@ -3,6 +3,7 @@
 import {
   calibrateFromReply,
   MAX_OVERFLOW_RETRIES,
+  MessageRole,
   readOverflow,
   retryTarget,
   shrinkAfterOverflow,
@@ -14,6 +15,10 @@ import { toApiMessages, toHarnessMessages } from "./convert.js";
 import { createOpenAIClient, type InferenceClient, type InferenceEvent, type InferenceRequest } from "@ggml-org/llama-harness";
 import { rewriteUnknownToolResults } from "./tools/refusal.js";
 import type { ChatContext, ChatRequestBody, RequestBuilder } from "./request-builder.js";
+
+/** The server's refusal of a tool call whose arguments are not valid JSON, and what the model is told before it tries again. */
+const MALFORMED_CALL = /Failed to parse tool call arguments/;
+const MALFORMED_NOTE = "Your last tool call was malformed (its arguments were not valid JSON), so it did not run. Write it again as a shorter call: for a long file, use several small commands instead of one long one.";
 
 /** What a request carries besides its messages: the tool definitions (the same constant the page uses). */
 const TOOL_DEFINITION_TOKENS = 1500;
@@ -78,6 +83,13 @@ export function createCliInference(options: CliInferenceOptions): InferenceClien
 
           return;
         } catch (error) {
+          // the model wrote a tool call the server could not parse (long text with quotes in its arguments): say so, and let it write the call again (C-471)
+          if (!started && attempt < MAX_OVERFLOW_RETRIES && MALFORMED_CALL.test(error instanceof Error ? error.message : "")) {
+            sentApi = [...sentApi, { content: MALFORMED_NOTE, role: MessageRole.USER }];
+
+            continue;
+          }
+
           const overflow = started || attempt >= MAX_OVERFLOW_RETRIES ? null : readOverflow(error);
           const smaller = overflow ? await shrinkRequest(options, toApiMessages(history), sentApi, overflow, attempt + 1) : null;
 

@@ -86,3 +86,34 @@ describe("createCliInference when the server refuses the request as too big (C-4
     expect(calls).toBeLessThanOrEqual(3);
   });
 });
+
+describe("createCliInference when the model wrote a malformed tool call (C-471)", () => {
+  it("tells the model and sends again instead of ending the run", async () => {
+    const messages = [{ content: "sys", role: "system" as const }, { content: "go", role: "user" as const }];
+    const bodies: string[] = [];
+    const builder = {
+      finalize: (input: { messages: unknown[] }): ChatRequestBody => ({ messages: input.messages, model: "m", stream: true }) as unknown as ChatRequestBody,
+      normalize: () => [],
+    } as unknown as RequestBuilder;
+    let calls = 0;
+    const fetchImpl = (async (_url: unknown, init: { body: string }) => {
+      calls += 1;
+      bodies.push(init.body);
+
+      if (calls === 1) {
+        return new Response(JSON.stringify({ error: { code: 500, message: "Failed to parse tool call arguments as JSON: [json.exception.parse_error.101] parse error at line 1, column 1108", type: "server_error" } }), { status: 500 });
+      }
+
+      return new Response(sse({ choices: [{ delta: { content: "fixed" }, index: 0 }] }, { choices: [{ delta: {}, finish_reason: "stop", index: 0 }] }), { headers: { "content-type": "text/event-stream" } });
+    }) as unknown as typeof fetch;
+    const client = createCliInference({ builder, context: { conversationId: "c" } as unknown as ChatContext, fetchImpl, modelUrl: "http://127.0.0.1:1", recorder: { record: () => {} } });
+    const events: unknown[] = [];
+
+    for await (const event of client.stream({ messages, tools: [] } as never)) events.push(event);
+
+    expect(calls).toBe(2);
+    expect(bodies[0]).not.toContain("malformed");
+    expect(bodies[1]).toContain("malformed");
+    expect(JSON.stringify(events)).toContain("fixed");
+  });
+});

@@ -5,6 +5,7 @@ import { autoCompactFraction, COMPACTION, fitForSummary, MidRunCompactor, tokenS
 import type { CompactionFailedEvent, EventSink } from "./events.js";
 import { asNumber, asString, isRecord, parseJson } from "./json.js";
 import type { MemoryNotes, StoreClient } from "./store-client.js";
+import { StoreError } from "./store-http.js";
 
 export interface MidRunOptions {
   store: StoreClient;
@@ -17,6 +18,11 @@ export interface MidRunOptions {
   /** counts the compactions that failed (the run goes on without them) */
   failures: { count: number };
   signal?: AbortSignal;
+  /** the chat model: it writes the summary when the store leaves that to it (a 503 "the chat model is chosen to write summaries") */
+  modelUrl?: string;
+  modelName?: string;
+  /** only tests replace it */
+  fetchImpl?: typeof fetch;
 }
 
 export function createMidRun(options: MidRunOptions): MidRunCompactor {
@@ -53,10 +59,41 @@ export function createMidRun(options: MidRunOptions): MidRunCompactor {
       const fitted = Number.isFinite(limit) ? fitForSummary(messages, limit) : messages;
       const body = parseJson(JSON.stringify(fitted));
 
-      return (await options.store.summarize(Array.isArray(body) ? body : [], COMPACTION.MIDRUN_PROMPT, options.signal)).summary;
+      const list = Array.isArray(body) ? body : [];
+
+      try {
+        return (await options.store.summarize(list, COMPACTION.MIDRUN_PROMPT, options.signal)).summary;
+      } catch (error) {
+        // the store leaves the summary to the chat model (as the app does when no summary model is set up): ask it, so the run is compacted
+        if (!(error instanceof StoreError) || error.status !== 503 || !options.modelUrl) throw error;
+
+        return summarizeWithChatModel(options, list);
+      }
     },
     threshold: () => fraction ?? COMPACTION.AUTO_THRESHOLD,
     windowTokens: () => options.windowTokens,
   });
 }
 
+
+/** The summary written by the chat model itself: the run's older messages, then the summary instruction, one non-streamed call. */
+async function summarizeWithChatModel(options: MidRunOptions, messages: unknown[]): Promise<string> {
+  const send = options.fetchImpl ?? fetch;
+  const response = await send(`${options.modelUrl}/v1/chat/completions`, {
+    body: JSON.stringify({ max_tokens: 2048, messages: [...messages, { content: COMPACTION.MIDRUN_PROMPT, role: "user" }], model: options.modelName, stream: false }),
+    headers: { "content-type": "application/json" },
+    method: "POST",
+    signal: options.signal,
+  });
+
+  if (!response.ok) throw new Error(`the chat model could not write the summary: HTTP ${response.status}`);
+
+  const reply = parseJson(await response.text());
+  const choices = isRecord(reply) && Array.isArray(reply.choices) ? reply.choices : [];
+  const first = isRecord(choices[0]) ? choices[0] : {};
+  const text = isRecord(first.message) ? asString(first.message.content) : undefined;
+
+  if (!text?.trim()) throw new Error("the chat model wrote an empty summary");
+
+  return text;
+}
