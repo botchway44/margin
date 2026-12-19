@@ -87,7 +87,7 @@ Automatic, as the app does it: the saved `compactionAuto`, `compactionAutoAt`, `
 
 A path is judged by where the disk really leads it (links followed at every step, the real case of each name: this Mac ignores case), for every file-tool path and every folder or dump flag, before the live-folder, home, root and data-folder checks. A link in the current folder that points into a live folder is refused; the store's "ask" is never overridden by a path that only looks inside the current folder. `stack --port N` fails when something already listens on N. `compactionUseSummaryModel: false` is ignored and said so (`setting_ignored`).
 
-Never the live ports 8123, 8124, 6026, 8888 or the live folders. Every command first asks the store for its page token, which only a store started by `margin-cli stack` gives; a live store (or a tunnel to it) is never written to. `--repo` must be a git worktree, not a main clone.
+Never the live ports 8123, 8124, 6026, 8888 or the live folders, with one exception: `ask --model` may use the shared live model on 8123 (the one main model everyone uses; the store, the data and the other live ports stay refused). Every command first asks the store for its page token, which only a store started by `margin-cli stack` gives; a live store (or a tunnel to it) is never written to. `--repo` must be a git worktree, not a main clone.
 
 ## What the parity test holds it to, and what it does not
 
