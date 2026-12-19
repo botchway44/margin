@@ -119,6 +119,8 @@ def headless_rules(h: HeadlessFence, scratch: Path, quote: Callable[[str], str])
             out += [f"(deny file-read* (subpath {q(home / name)}))", f"(deny file-write* (subpath {q(home / name)}))"]
     out.append(f"(deny file-read-data (literal {q(scratch / PROBE_NAME)}))")
     out += ["(deny network-outbound)", "(deny network-inbound)", "(deny network-bind)"]
+    # the plain deny does NOT override the earlier name-lookup allow for the mDNSResponder socket (a fresh name resolved inside the fence, its text carrying data out), so each kind is refused again by name
+    out += ['(deny network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))', "(deny network-outbound (remote ip))", "(deny network-outbound (remote unix-socket))"]
     out.append("(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in DENIED_SERVICES) + ")")
     out.append("(deny process-exec " + " ".join(f"(literal {q(Path(p))})" for p in DENIED_PROGRAMS) + ")")
     for folder in h.git_dirs:

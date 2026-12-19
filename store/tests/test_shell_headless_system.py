@@ -212,10 +212,25 @@ def test_the_internet_is_unreachable(rig: Rig) -> None:
     assert got.output.strip() != "200"
 
 
-def test_a_name_lookup_fails(rig: Rig) -> None:
+def test_a_fresh_name_cannot_be_resolved(rig: Rig) -> None:
+    """A name nobody asked before cannot come from a cache: resolving it needs the resolver, and the lookup itself would carry data out in the host name."""
+    import socket
+    import uuid
+
+    def name() -> str:
+        return f"s2fence{uuid.uuid4().hex[:10]}-127-0-0-9.nip.io"
+
+    try:
+        if socket.gethostbyname(name()) != "127.0.0.9":
+            pytest.skip("the control cannot resolve a nip.io name")
+    except OSError:
+        pytest.skip("the control is offline")
     works_in_the_folder(rig)
-    got = rig.run("python3 -c \"import socket; print(socket.gethostbyname('localhost'))\" && curl -s -m 3 http://example.com")
-    assert denied(got) or "Example Domain" not in got.output
+    python_lookup = "python3 -c \"import socket,sys;print(socket.getaddrinfo(sys.argv[1],80)[0][4][0])\" "
+    for tool in (python_lookup, "dscacheutil -q host -a name "):
+        assert "127.0.0.9" in rig.app(tool + name()).output, "control: the app's fence resolves it"
+        got = rig.run(tool + name())
+        assert "127.0.0.9" not in got.output, got.output
 
 
 # ---- git ---------------------------------------------------------------------------------------------------------------------------------

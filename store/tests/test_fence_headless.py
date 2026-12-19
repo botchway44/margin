@@ -96,6 +96,9 @@ def test_headless_rules_come_after_the_network_rules_and_every_allow() -> None:
     assert lines(text)[-1].startswith("(")  # the profile ends with a rule, not prose
     for kind in ("(deny network-outbound)", "(deny network-inbound)", "(deny network-bind)"):
         assert kind in lines(text)
+    allow_lookup = last_at(text, '(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))')
+    for refusal in ('(deny network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))', "(deny network-outbound (remote ip))", "(deny network-outbound (remote unix-socket))"):
+        assert last_at(text, refusal) > allow_lookup  # the name-lookup allow is overridden by name, not only by the plain deny
 
 
 def test_the_home_deny_comes_before_the_allow_back_and_each_allow_back_is_a_subpath() -> None:
