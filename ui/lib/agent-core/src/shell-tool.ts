@@ -81,6 +81,11 @@ export function firstRefusedPath(output: string): string | undefined {
 	return undefined;
 }
 
+/** What the model reads when the person looked at a command and did not approve it. */
+export function shellDeclinedText(): string {
+	return `The person did not approve this command. ${SHELL_NOT_RUN} Do not try another way around it.`;
+}
+
 export function withNotRun(reason: string): string {
 	return /not run/i.test(reason) ? reason : `${reason} ${SHELL_NOT_RUN}`;
 }

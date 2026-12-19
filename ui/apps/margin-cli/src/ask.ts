@@ -22,6 +22,7 @@ import { createRunTools, type ToolOptions, v1Definitions } from "./tools/index.j
 import { needFor, refusalText, unknownToolName } from "./tools/refusal.js";
 import { SHELL_TOOL } from "./tools/shell.js";
 import { cleanupShell, openShellFolder } from "./shell-run.js";
+import type { ApprovalGate, ApprovalSummary, ShellApprovalMode } from "./approval.js";
 import { ensureProject } from "./workspace.js";
 
 /** The shell gets 15 minutes before the loop stops waiting, as the app gives it (utils/tool-timeout.ts); the store's own timeout (280 s at most) ends a command long before. */
@@ -51,6 +52,8 @@ export interface AskDeps {
   /** which tools are offered (`--tools`, `--no-search-chats`) */
   toolOptions: ToolOptions;
   settings: JsonObject;
+  /** `--tools shell`: how commands are approved (`auto`: the gate alone; `ask` and `all`: the gate, then the person) */
+  shellApproval?: { mode: ShellApprovalMode; gate: ApprovalGate | null };
   /** `--workspace`: the project a new chat is made in */
   workspace?: string;
   dumpDir?: string;
@@ -67,6 +70,8 @@ export interface AskResult {
   toolCalls: number;
   /** compactions that failed in this run (it went on without them) */
   compactionFailed: number;
+  /** `--tools shell`: what was asked about commands in this run */
+  shellApprovals?: ApprovalSummary;
 }
 
 /** True when `folder` is, holds or lies in the store's data folder (the chat's own folder inside it is fine: this is only for the second folder). */
@@ -86,7 +91,7 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
   let result: AskResult;
 
   try {
-    result = await runAskInner(deps);
+    result = { ...(await runAskInner(deps)), ...(deps.shellApproval?.gate ? { shellApprovals: deps.shellApproval.gate.summary() } : {}) };
   } catch (error) {
     await cleanupShell(deps.store, deps.conversationId).catch(() => undefined); // the run's own error is the one to report
 
@@ -158,20 +163,21 @@ async function runAskInner(deps: AskDeps): Promise<AskResult> {
   const approval = deps.settings.toolApproval;
 
   if (shellFolder !== null && (approval === "all" || approval === "ask")) {
-    sink.emit({ event: "setting_ignored", setting: "toolApproval", value: approval, why: "margin-cli runs the shell only inside the working folder and never asks" });
+    sink.emit({ event: "setting_ignored", setting: "toolApproval", value: approval, why: "margin-cli decides shell approvals with --shell-approval and runs the shell only inside the working folder; the saved level is not used" });
   }
 
   const startFolder = shellFolder === null ? null : (shellFolder.path ?? folder);
 
   sink.emit({
     ...deps.runStart,
-    ...(shellFolder === null ? {} : { notCovered: [...deps.runStart.notCovered, ...SHELL_NOT_COVERED], shell: { fence: "headless" as const, network: false as const, startFolder: startFolder ?? folder, timeoutCap: SHELL_TIMEOUT_CAP } }),
+    ...(shellFolder === null ? {} : { notCovered: [...deps.runStart.notCovered, ...SHELL_NOT_COVERED],
+      ...(deps.shellApproval?.mode === "all" ? { warnings: ["shell approvals: ALL (every command that stays inside the working folder runs without asking; the fence and the guard still apply)"] } : {}), shell: { fence: "headless" as const, approval: deps.shellApproval?.mode ?? "auto", approvalAllowlist: 0, network: false as const, startFolder: startFolder ?? folder, timeoutCap: SHELL_TIMEOUT_CAP } }),
     folders: { chat: { path: folder, source: "chat-folder" }, current: { path: current, source: currentSource } },
     tools: { groups: [...(deps.toolOptions.write ? ["v1", "files-write"] : ["v1"]), ...(deps.toolOptions.shell ? ["shell"] : [])], offered: definitions.map((d) => d.function.name), searchChats: deps.toolOptions.searchChats },
     window: { source: deps.window.source, tokens: window },
   });
 
-  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, extraRoots: current ? [current] : [], home: deps.home, modelUrl: deps.modelUrl, notes, shell: startFolder === null ? null : { conversationId: deps.conversationId, emit: (event) => sink.emit(event), home: deps.home, live: deps.live, startFolder, store }, store });
+  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, extraRoots: current ? [current] : [], home: deps.home, modelUrl: deps.modelUrl, notes, shell: startFolder === null ? null : { approval: deps.shellApproval?.gate ?? null, conversationId: deps.conversationId, emit: (event) => sink.emit(event), home: deps.home, live: deps.live, startFolder, store }, store });
   const recorder = createRecorder(sink, deps.dumpDir);
   const midRun = createMidRun({ failures, notes: () => notes, signal: deps.signal, sink, settings: deps.settings, store, threshold: deps.compaction?.threshold ?? null, windowTokens: window });
   const inference = createCliInference({ builder: deps.builder, context, fetchImpl: deps.fetchImpl, midRun, modelUrl: deps.modelUrl, model: deps.modelName, recorder });

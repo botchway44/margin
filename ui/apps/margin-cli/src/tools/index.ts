@@ -109,10 +109,10 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
 
   const runShell = env.shell ? createShellRunner(env.shell, loopGuard, budget) : null;
 
-  const execute = async (call: ToolCall, signal?: AbortSignal): Promise<ToolResult> => {
+  const execute = async (call: ToolCall, signal?: AbortSignal, pauseTimeout?: () => () => void): Promise<ToolResult> => {
     const name = call.function.name;
 
-    if (name === SHELL_TOOL && runShell) return runShell(call, signal);
+    if (name === SHELL_TOOL && runShell) return runShell(call, signal, pauseTimeout);
 
     const argsJson = call.function.arguments;
     const args = parseArguments(argsJson);
@@ -194,5 +194,5 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
     return { content: output.content, isError: output.isError };
   };
 
-  return definitions.map((definition) => ({ definition, execute: (call, context) => execute(call, context.signal) }));
+  return definitions.map((definition) => ({ definition, execute: (call, context) => execute(call, context.signal, context.pauseTimeout) }));
 }

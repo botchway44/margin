@@ -2,14 +2,18 @@
 // commands that stay in the working folder, and for nothing else: whatever the app would put an "outside the folder" card in front of is refused here.
 // The gate, in the app's order (stores/agentic/index.svelte.ts executeTool): arguments, background, live-folder scan, loop guard, the store's folder guard,
 // the memory budget, then the run. Nothing is run on silence: no verdict from the store, no run.
-import { blockedLivePaths, BuiltInTool, runFencedShell, shellPaths, unansweredReason, type LoopGuard, type MemoryBudget, REPEAT_BLOCKED_MESSAGE, type ShellRefusalKind } from "@margin/agent-core";
+import { blockedLivePaths, BuiltInTool, runFencedShell, shellDeclinedText, shellPaths, unansweredReason, type LoopGuard, type MemoryBudget, REPEAT_BLOCKED_MESSAGE, type ShellRefusalKind } from "@margin/agent-core";
 import type { ToolCall, ToolResult } from "@ggml-org/llama-harness";
 import { SHELL_TIMEOUT_CAP, type ShellEvent, type ShellRefusal } from "../events.js";
 import { fsPaths } from "../guard.js";
 import { sha256 } from "../hash.js";
 import { isRecord, tryParseJson, type JsonValue } from "../json.js";
+import type { ApprovalGate } from "../approval.js";
 import type { StoreClient } from "../store-client.js";
 import { refusalText } from "./refusal.js";
+
+/** What the store uses when a command names no timeout (the standard limits' default). */
+const DEFAULT_TIMEOUT_SECONDS = 120;
 
 export const SHELL_TOOL = BuiltInTool.SERVER_EXEC_SHELL_COMMAND;
 
@@ -22,6 +26,8 @@ export interface ShellEnv {
   /** the owner's live Margin folders */
   live: readonly string[];
   emit(event: ShellEvent): void;
+  /** `--shell-approval ask|all`: the person's decision comes after the gate and before the run. Absent (`auto`): the gate alone decides. */
+  approval?: ApprovalGate | null;
   now?: () => number;
 }
 
@@ -43,10 +49,10 @@ function storeRefusal(kind: ShellRefusalKind): ShellRefusal {
 }
 
 /** The shell's `execute`: one call through the gate. `loopGuard` and `budget` are the run's own, shared with the other tools. */
-export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: MemoryBudget): (call: ToolCall, signal?: AbortSignal) => Promise<ToolResult> {
+export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: MemoryBudget): (call: ToolCall, signal?: AbortSignal, pauseTimeout?: () => () => void) => Promise<ToolResult> {
   const now = env.now ?? Date.now;
 
-  return async (call, signal) => {
+  return async (call, signal, pauseTimeout) => {
     const started = now();
     const done = (result: ToolResult, fields: Partial<ShellEvent> & { refusal: ShellRefusal | null }): ToolResult => {
       env.emit({ event: "shell", exitCode: null, fenceRefused: false, id: call.id, outputChars: result.content.length, outputSha256: sha256(result.content), ran: false, seconds: Math.round((now() - started) / 10) / 100, timedOut: false, ...fields });
@@ -80,6 +86,17 @@ export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: M
 
     // "ask": the app would put the outside-the-folder card in front of the person; there is nobody to ask, and the answer is no
     if (answer.verdict !== "allow") return refuse(refusalText(`${SHELL_TOOL} outside the working folder`, "approvals"), "guard-ask");
+
+    // only a call the gate let through is ever put to the person; the wait is not part of the tool's time (the app's clock stops on a card too)
+    if (env.approval) {
+      const resume = pauseTimeout?.();
+
+      try {
+        if (!(await env.approval.review(command, env.startFolder, clampedTimeout(args.timeout) ?? DEFAULT_TIMEOUT_SECONDS, signal))) return refuse(shellDeclinedText(), "declined");
+      } finally {
+        resume?.();
+      }
+    }
 
     const overBudget = budget.charge(SHELL_TOOL, argsJson);
 

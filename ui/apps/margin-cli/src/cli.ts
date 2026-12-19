@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { Flags, parseArgs, UsageError, type FlagSpec } from "./args.js";
 import { runAsk } from "./ask.js";
 import { type CompactionFlags, compactionFor } from "./compaction.js";
+import { approvalSetup } from "./approval-setup.js";
 import { ConsolidationRefused, runConsolidate } from "./consolidate.js";
 import { jsonLines, PARITY_NOT_COVERED, type EventSink, type RunStartEvent } from "./events.js";
 import { liveFolders, LiveRefusal, refuseInside, refuseLiveUrl, refuseWorkingFolder } from "./guard.js";
@@ -24,7 +25,7 @@ import { versions } from "./versions.js";
 export const EXIT: Record<"ok" | "failed" | "usage" | "refused" | "compactionFailed", number> = { compactionFailed: 5, failed: 1, ok: 0, refused: 4, usage: 2 };
 
 const SPECS: Record<string, FlagSpec> = {
-  ask: { "conv": "string", "date": "string", "dump-requests": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "question": "string", "settings": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
+  ask: { "conv": "string", "date": "string", "dump-requests": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "approval-channel": "string", "approval-timeout": "number", "question": "string", "settings": "string", "shell-approval": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
   consolidate: { approved: "boolean", store: "string", "wait-seconds": "number" },
   ingest: { conv: "string", file: "string", name: "string", "preserve-steps": "number", "preserve-tokens": "number", settings: "string", start: "number", store: "string", threshold: "number", window: "number", workspace: "string" },
   seed: { file: "string", store: "string" },
@@ -46,6 +47,10 @@ export interface CliDeps {
   cwd?: string;
   home?: string;
   fetchImpl?: typeof fetch;
+  /** where the person's answers to a shell approval are read from, and whether stdin and stdout are terminals (the bin passes the process's own) */
+  stdin?: NodeJS.ReadableStream;
+  stdinIsTTY?: boolean;
+  stdoutIsTTY?: boolean;
 }
 
 function runStart(command: string, flags: Flags, extra: Partial<RunStartEvent> = {}): RunStartEvent {
@@ -83,6 +88,17 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
   // the shell must never start wherever margin-cli happened to be started: a folder is named, or none is used
   if (groups.shell && !flags.string("folder") && !flags.boolean("no-cwd")) throw new UsageError("--tools shell needs --folder DIR (a git clone --no-hardlinks, or a temp folder) or --no-cwd: it never runs in the folder margin-cli was started in");
 
+  // how commands are approved: judged before anything is sent (a mode that cannot be answered is a usage error)
+  const approval = approvalSetup(flags, { err: (text) => deps.err(text), stdin: deps.stdin, stdinIsTTY: deps.stdinIsTTY, stdoutIsTTY: deps.stdoutIsTTY }, sink, groups.shell);
+
+  try {
+    return await askWith(flags, deps, sink, groups, approval);
+  } finally {
+    approval?.close();
+  }
+}
+
+async function askWith(flags: Flags, deps: CliDeps, sink: EventSink, groups: { write: boolean; shell: boolean }, approval: ReturnType<typeof approvalSetup>): Promise<number> {
   const store = new StoreClient(flags.require("store"));
   const modelUrl = flags.require("model");
 
@@ -135,6 +151,7 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
     question: flags.require("question"),
     runStart: runStart("ask", flags, { model: { url: modelUrl }, store: { build: await store.build(), url: store.url } }),
     settings,
+    shellApproval: approval ? { gate: approval.gate, mode: approval.mode } : undefined,
     signal: deps.signal,
     sink,
     store,
@@ -143,7 +160,7 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
     window,
   });
 
-  sink.emit({ compactionFailed: result.compactionFailed, event: "run_end", exit: result.exit, toolCalls: result.toolCalls, turns: result.turns });
+  sink.emit({ compactionFailed: result.compactionFailed, event: "run_end", exit: result.exit, ...(result.shellApprovals ? { shellApprovals: { approvedAll: result.shellApprovals.approvedAll, asked: result.shellApprovals.asked, mode: result.shellApprovals.mode, remembered: result.shellApprovals.remembered } } : {}), toolCalls: result.toolCalls, turns: result.turns });
 
   if (result.exit !== "complete") return EXIT.failed;
 

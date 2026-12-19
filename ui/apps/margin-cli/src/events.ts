@@ -15,7 +15,9 @@ export interface RunStartEvent {
   /** `ask`: the two folders the file tools reach with no prompt: the chat's own folder in the store, and the current folder (`flag`, `cwd`, or `none` with --no-cwd) */
   folders?: { chat: { path: string; source: "chat-folder" }; current: { path: string | null; source: "flag" | "cwd" | "none" } };
   /** `ask --tools shell`: how the fenced shell runs (the store's headless fence, the folder the commands start in, the timeout cap in seconds, no network) */
-  shell?: { fence: "headless"; startFolder: string; timeoutCap: number; network: false };
+  shell?: { fence: "headless"; startFolder: string; timeoutCap: number; network: false; approval: "ask" | "all" | "auto"; approvalAllowlist: number };
+  /** loud lines about the run (`shell approvals: ALL`) */
+  warnings?: string[];
   /** the model's window in tokens, and where it came from (`flag`, or `props` read from the model server) */
   window?: { tokens: number | null; source: "flag" | "props" | "none" };
   /** what the parity test does NOT cover: the request may differ from the app's in these */
@@ -73,7 +75,7 @@ export interface ToolResultEvent {
 }
 
 /** Why a shell call did not run (or null when it did). */
-export type ShellRefusal = "arguments" | "background" | "live-path" | "repeat" | "guard-ask" | "guard-blocked" | "guard-unanswered" | "budget" | "store-503" | "store-4xx" | "store-unreachable";
+export type ShellRefusal = "arguments" | "background" | "live-path" | "repeat" | "guard-ask" | "guard-blocked" | "declined" | "guard-unanswered" | "budget" | "store-503" | "store-4xx" | "store-unreachable";
 
 /** One per exec_shell_command call. The output text itself is not printed (it is in the chat and in --dump-requests): only its size and digest. */
 export interface ShellEvent {
@@ -87,6 +89,25 @@ export interface ShellEvent {
   outputChars: number;
   outputSha256: string;
   refusal: ShellRefusal | null;
+}
+
+/** `--shell-approval ask`: a command is waiting for the person (also what a script reads on stdout in the stdin-json channel). */
+export interface ApprovalRequestEvent {
+  event: "approval_request";
+  id: number;
+  tool: string;
+  command: string;
+  folder: string;
+  timeoutSec: number;
+  grants: string[];
+}
+
+export interface ApprovalAnswerEvent {
+  event: "approval_answer";
+  id: number;
+  decision: "once" | "all" | "remember" | "refuse";
+  /** `person`; `remembered` and `approve-all` (no question was asked); `timeout`, `eof`, `invalid` and `aborted` are refusals */
+  by: "person" | "remembered" | "approve-all" | "timeout" | "eof" | "invalid" | "aborted";
 }
 
 export interface CompactionEvent {
@@ -131,6 +152,8 @@ export interface RunEndEvent {
   exit: string;
   /** compactions that failed in this run (the run went on without them): not zero means the result is not what a clean run gives */
   compactionFailed?: number;
+  /** `--tools shell`: what was asked and answered about approvals in this run */
+  shellApprovals?: { mode: "ask" | "all" | "auto"; asked: number; remembered: number; approvedAll: boolean };
 }
 
 export interface InfoEvent {
@@ -154,6 +177,8 @@ export type CliEvent =
   | ToolCallEvent
   | ToolResultEvent
   | ShellEvent
+  | ApprovalRequestEvent
+  | ApprovalAnswerEvent
   | CompactionEvent
   | CompactionFailedEvent
   | PinsEvent

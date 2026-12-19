@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildShellToolDefinition, fenceModelText, firstRefusedPath, shellResultText, shellStartedText, withNotRun } from '../src/index.js';
+import { buildShellToolDefinition, shellDeclinedText, fenceModelText, firstRefusedPath, shellResultText, shellStartedText, withNotRun } from '../src/index.js';
 
 const GOLDENS = join(import.meta.dirname, '../../../../desktop/test/golden/requests');
 
@@ -71,5 +71,11 @@ describe('shellResultText', () => {
 	it('withNotRun adds the words once', () => {
 		expect(withNotRun('Too many.')).toBe('Too many. The command was not run.');
 		expect(withNotRun('It was not run.')).toBe('It was not run.');
+	});
+});
+
+describe('shellDeclinedText', () => {
+	it('says the person did not approve, that nothing ran, and not to work around it', () => {
+		expect(shellDeclinedText()).toBe('The person did not approve this command. The command was not run. Do not try another way around it.');
 	});
 });
