@@ -105,7 +105,10 @@ def main() -> None:
         v2_rank = v2.index(want) + 1 if want in v2 else None
         print(f"{n:>4} | {want:>4} | {'yes' if v1[:1] == [want] else 'no ':<3} {'yes' if want in v1[:3] else 'no ':<3} ({len(v1)} pages) | {'yes' if v2[:1] == [want] else 'no ':<3} {'yes' if want in v2[:3] else 'no ':<3} (rank {v2_rank})")
     total = len(rows)
-    t1 = lambda pick, k: sum(1 for r in rows if r[1] in pick(r)[:k])
+
+    def t1(pick, k):
+        return sum(1 for r in rows if r[1] in pick(r)[:k])
+
     for label, queries in (("questions", None), ("keywords", KEYWORDS)):
         if queries is None:
             continue
