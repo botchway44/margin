@@ -10,6 +10,7 @@ import { parseGrants } from "./grants.js";
 import { ConsolidationRefused, runConsolidate } from "./consolidate.js";
 import { jsonLines, PARITY_NOT_COVERED, type EventSink, type RunStartEvent } from "./events.js";
 import { runChat } from "./chat.js";
+import type { LineReader } from "./line-reader.js";
 import { liveFolders, LiveRefusal, refuseInside, refuseLiveModelUrl, refuseLiveUrl, refuseWorkingFolder } from "./guard.js";
 import { readTurns, runIngest } from "./ingest.js";
 import { createRealBuilder } from "./real-builder.js";
@@ -54,6 +55,8 @@ export interface CliDeps {
   stdin?: NodeJS.ReadableStream;
   stdinIsTTY?: boolean;
   stdoutIsTTY?: boolean;
+  /** one reader shared with `chat` (its prompt and the approvals); `ask` uses it instead of reading stdin itself */
+  lineReader?: LineReader;
 }
 
 function runStart(command: string, flags: Flags, extra: Partial<RunStartEvent> = {}): RunStartEvent {
@@ -92,7 +95,7 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
   if (groups.shell && !flags.string("folder") && !flags.boolean("no-cwd")) throw new UsageError("--tools shell needs --folder DIR (a git clone --no-hardlinks, or a temp folder) or --no-cwd: it never runs in the folder margin-cli was started in");
 
   // how commands are approved: judged before anything is sent (a mode that cannot be answered is a usage error)
-  const approval = approvalSetup(flags, { err: (text) => deps.err(text), stdin: deps.stdin, stdinIsTTY: deps.stdinIsTTY, stdoutIsTTY: deps.stdoutIsTTY }, sink, groups.shell);
+  const approval = approvalSetup(flags, { err: (text) => deps.err(text), stdin: deps.stdin, stdinIsTTY: deps.stdinIsTTY, stdoutIsTTY: deps.stdoutIsTTY, lineReader: deps.lineReader }, sink, groups.shell);
 
   try {
     return await askWith(flags, deps, sink, groups, approval);
@@ -230,7 +233,7 @@ async function command(parsed: { command: string; flags: Flags }, deps: CliDeps,
       return await runChat({
         deps,
         flags,
-        runTurn: (argv, out) => runCli(argv, { ...deps, out }),
+        runTurn: (argv, out, lineReader) => runCli(argv, { ...deps, lineReader, out }),
         storeUrl: stack.url,
         write: deps.err,
       });
