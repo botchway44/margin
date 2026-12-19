@@ -69,6 +69,16 @@ export function refuseLiveUrl(url: string, what: string): void {
   }
 }
 
+/** The port of the owner's live model server. The model is the one shared main model, so a model URL may use it; the store, the data folders and the other live ports stay refused. */
+export const LIVE_MODEL_PORT = 8123;
+
+/** The model URL of `ask`: like every URL, except that the shared live model port is allowed. */
+export function refuseLiveModelUrl(url: string): void {
+  if (portOf(url) === LIVE_MODEL_PORT) return;
+
+  refuseLiveUrl(url, "the model");
+}
+
 export function refuseLivePort(port: number): void {
   if (LIVE_PORTS.includes(port)) throw new LiveRefusal(`port ${port} is a live port (${LIVE_PORTS.join(" and ")})`);
 }

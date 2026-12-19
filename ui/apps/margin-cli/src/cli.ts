@@ -9,7 +9,7 @@ import { approvalSetup } from "./approval-setup.js";
 import { parseGrants } from "./grants.js";
 import { ConsolidationRefused, runConsolidate } from "./consolidate.js";
 import { jsonLines, PARITY_NOT_COVERED, type EventSink, type RunStartEvent } from "./events.js";
-import { liveFolders, LiveRefusal, refuseInside, refuseLiveUrl, refuseWorkingFolder } from "./guard.js";
+import { liveFolders, LiveRefusal, refuseInside, refuseLiveModelUrl, refuseLiveUrl, refuseWorkingFolder } from "./guard.js";
 import { readTurns, runIngest } from "./ingest.js";
 import { createRealBuilder } from "./real-builder.js";
 import type { RequestBuilder } from "./request-builder.js";
@@ -103,7 +103,7 @@ async function askWith(flags: Flags, deps: CliDeps, sink: EventSink, groups: { w
   const store = new StoreClient(flags.require("store"));
   const modelUrl = flags.require("model");
 
-  refuseLiveUrl(modelUrl, "the model");
+  refuseLiveModelUrl(modelUrl);
 
   const live = deps.liveFolders ?? liveFolders();
   const dump = flags.string("dump-requests");
