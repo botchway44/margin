@@ -178,7 +178,8 @@ def headless_rules(h: HeadlessFence, scratch: Path, quote: Callable[[str], str])
             '(deny mach-lookup (global-name "com.apple.cfprefsd.daemon") (global-name "com.apple.cfprefsd.agent") (global-name-regex #"^com\\.apple\\.metadata\\.mds"))']
     programs = [p for p in DENIED_PROGRAMS if not (p.endswith("osascript") and g.switches.shell_apple_events)]
     out.append("(deny process-exec " + " ".join(f"(literal {q(Path(p))})" for p in programs) + ")")
-    out.append("(allow signal (target same-sandbox))")  # self-protection: the command may signal what runs in its own sandbox, and nothing else (the store, llama-server, margin-cli stay unreachable)
+    out.append("(allow signal (target children))")  # self-protection: a command may signal itself, its process group and its own children (even one that moved to another session) and nothing else.
+    # NOT `(target same-sandbox)`: that is true of ANY sandboxed process (a differently sandboxed victim died from it), so it would reach llama-server and the owner's other sandboxed apps
     for folder in h.git_dirs:
         out += _git_rules(folder / ".git", q)
     return out

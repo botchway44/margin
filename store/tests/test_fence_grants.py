@@ -168,9 +168,9 @@ def test_all_writes_anywhere_but_the_always_denied_set_comes_last() -> None:
 def test_the_always_denied_set_survives_every_grant_combination() -> None:
     for grants in (Grants(network=True), Grants(home_read=True), Grants(own_mac=True), Grants(everything=True), Grants(write_paths=(Path("/data/out"),))):
         lines = text(grants)
-        for rule in ('(deny file-write* (subpath "/Users/real/.margin"))', '(deny mach-lookup (global-name "com.apple.SecurityServer")', "(allow signal (target same-sandbox))", "(deny user-preference-read)"):
+        for rule in ('(deny file-write* (subpath "/Users/real/.margin"))', '(deny mach-lookup (global-name "com.apple.SecurityServer")', "(allow signal (target children))", "(deny user-preference-read)"):
             assert any(rule in ln for ln in lines), (grants, rule)
-        assert at(lines, "(deny signal)") < at(lines, "(allow signal (target same-sandbox))")
+        assert at(lines, "(deny signal)") < at(lines, "(allow signal (target children))")
         assert any("/usr/bin/sudo" in ln for ln in lines if ln.startswith("(deny process-exec"))
 
 
