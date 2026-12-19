@@ -43,6 +43,8 @@ def test_the_embedding_row_is_never_a_chat_model_or_the_summary_helper() -> None
 
 @pytest.fixture
 def emb_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[World]:
+    for name in ("no_proxy", "NO_PROXY"):
+        monkeypatch.setenv(name, "127.0.0.1")  # the fake server is on this machine, whatever http_proxy says (the CI lesson: proxies)
     w = World(tmp_path, monkeypatch, pace=0.0)
     row, data = make_entry("embed", "embedding", [2 * MIB], 500)
     w.hf.files.update(data)
