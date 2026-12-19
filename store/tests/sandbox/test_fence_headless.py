@@ -24,6 +24,7 @@ import chatstore.fence_headless as fh
 from chatstore import shell_routes
 from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
+from chatstore.fence_grants import Grants
 from chatstore.fence_headless import (
     HeadlessFence,
     headless_env,
