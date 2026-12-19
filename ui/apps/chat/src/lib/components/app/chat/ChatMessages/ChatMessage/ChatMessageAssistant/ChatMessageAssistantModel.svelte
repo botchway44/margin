@@ -4,13 +4,15 @@
 
 	interface Props {
 		displayedModel: string | null;
+		/** The exact model string the server reported for this reply, shown as the tooltip. */
+		modelPath?: string;
 	}
 
-	let { displayedModel }: Props = $props();
+	let { displayedModel, modelPath }: Props = $props();
 
 	function handleCopyModel() {
 		void copyToClipboard(displayedModel ?? '');
 	}
 </script>
 
-<ModelBadge model={displayedModel || undefined} onclick={handleCopyModel} />
+<ModelBadge model={displayedModel || undefined} onclick={handleCopyModel} title={modelPath} />

@@ -11,6 +11,8 @@
 		onclick?: () => void;
 		showCopyIcon?: boolean;
 		showTooltip?: boolean;
+		/** Native title on the badge: the exact model path a message was written with. */
+		title?: string;
 	}
 
 	let {
@@ -18,7 +20,8 @@
 		model: modelProp,
 		onclick,
 		showCopyIcon = false,
-		showTooltip = false
+		showTooltip = false,
+		title
 	}: Props = $props();
 
 	let model = $derived(modelProp || modelsStore.singleModelName);
@@ -33,7 +36,7 @@
 		{/snippet}
 
 		{#if model}
-			<ModelId modelId={model} />
+			<ModelId modelId={model} {title} />
 		{/if}
 
 		{#if showCopyIcon}

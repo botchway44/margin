@@ -182,7 +182,7 @@ E2e to re-run after S2:
 - `desktop/test/confine.mjs` needs a real model and could not run on the throwaway stack. What covers it instead: `approval.mjs` (same card
   and refusal path, scripted model), `test_folderguard*.py` and `test_link_scan.py` (verdicts), the S2 unit tests (the page's branch). It
   should still be run once on the owner's Mac with a model before merge, by the owner or with his say-so.
-- Re-run `store/tests/test_shell_fence_bypasses.py` and `test_llama_wrap_real.py` (kernel layers unchanged, proves nothing regressed).
+- Re-run `store/tests/sandbox/test_shell_fence_bypasses.py` and `test_llama_wrap_real.py` (kernel layers unchanged, proves nothing regressed).
 
 ## 6. Open questions for the owner
 

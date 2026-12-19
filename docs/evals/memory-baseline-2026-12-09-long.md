@@ -13,7 +13,7 @@ Harness v2 (PR "Memory eval harness v2", `store/tests/evals/memeval/world_long.p
 
 | | |
 |---|---|
-| Harness | `store/tests/evals/memory_eval.py --window 16384` with `store/tests/evals/memeval/` (checked offline by `store/tests/test_memory_eval_long.py`, 26 tests, and the first harness's `test_memory_eval_offline.py`) |
+| Harness | `store/tests/evals/memory_eval.py --window 16384` with `store/tests/evals/memeval/` (checked offline by `store/tests/memory/test_memory_eval_long.py`, 26 tests, and the first harness's `test_memory_eval_offline.py`) |
 | Summary model (stage 1) | gemma-4-E4B-it Q3_K_S, `-c 16384` (a stretch is up to 70% of the window), one summary per folded stretch (append mode), `max_tokens` 4096; one runaway summary was retried (1 of 36, recorded in the summary file) |
 | Chat model (stage 2) | Qwen3.5-9B Q4_K_M, `-c 16384`, one slot, thinking off, up to 700 answer tokens, 6 tool rounds, one tool result cut at 2,730 characters (a sixth of the window, so a tool round fits) |
 | Chat | 836 to 898 messages per seed, 147 to 166 tool results (`sandbox_run`, `read_file`, `exec_shell_command`, `write_file`), four compactions fired by the real 70% rule; the question after compaction N is asked with the live messages after it, so the request is 79% to 92% of the 16,384-token window by the server's own count (the "window used" column) |

@@ -188,7 +188,7 @@ Each was an maintainer decision. All are done.
 Decisions that came from reviews:
 
 - A shell that llama-server serves itself asks every time. The safe direction wins over a container's convenience.
-- An older chat starts in the opened folder, not its own folder (C-269, section 11).
+- An older chat used to start in the opened folder, not its own folder; fixed by C-269 (`shell_start.py`, section 11).
 - The Keychain stays open to the fenced shell on purpose (C-259, accepted).
 
 ## 10. Slices
@@ -225,7 +225,7 @@ All built. Each file is at most 300 lines, with pure parts apart from process pa
 
 - **Reads outside `~/.margin` are not fenced.** A command can read whatever your user can.
 - **The Keychain is open on purpose** (C-259). Anything started outside the app is not fenced.
-- **An older chat starts in the opened folder** and can write there with no card, when its own folder differs (C-269, [plan](c269-chat-folder.md)). The store does not hold a chat's own folder apart from what the page writes, and trusting that would widen the fence.
+- **Fixed (C-269, [plan](c269-chat-folder.md)):** the shell starts in the chat's own folder, read by the store from the conversation record (never the request), so it cannot start in or write to the opened folder when the chat's own folder differs.
 - **Job-state denial is by name.** The shell cannot read `.../jobs/<x>/job.json` in your own project either.
 - **An existing hard link** (made before the fence or by you) in a run's folder or a chat's `work/` lets the shell read a `job.json` and other runs' files. The fence refuses to make a new one.
 - **A command that builds a path while it runs** is stopped when it writes, not when it reads.

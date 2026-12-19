@@ -251,7 +251,7 @@
 	{#if displayedModel}
 		<div class={['info my-4 grid gap-4 tabular-nums', hidesStatsUntilHover && 'message-meta']}>
 			<div class="inline-flex flex-wrap items-start gap-2 text-caption text-muted-foreground">
-				<ChatMessageAssistantModel {displayedModel} />
+				<ChatMessageAssistantModel {displayedModel} modelPath={message.modelPath} />
 
 				<ChatMessageAssistantStatistics
 					isLoading={chatStore.isLoading}

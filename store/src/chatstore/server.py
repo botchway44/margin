@@ -124,7 +124,7 @@ from . import changes_routes
 from .changes import ChangeBook
 from .google import CHANGE_TOOLS, MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import board_routes, board_template_routes, browser_files_routes, browser_upload, catchup_routes, downloads_routes, model_switch_routes, models_delete, models_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tasks_routes, tree_routes, updates_routes, workspace_routes
+from . import board_routes, board_template_routes, browser_files_routes, browser_upload, catchup_routes, downloads_routes, model_switch_routes, models_delete, models_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, shell_start, tasks_routes, tree_routes, updates_routes, workspace_routes
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
@@ -930,9 +930,12 @@ def make_server(
             body = self._json_body()
             if body is None:
                 return
-            folder = workspace.current() if workspace else None
-            args = {"conv": self.headers.get("x-conversation-id") or "", "dirs": chat_dirs or ChatDirs.at(data_root), "data_dir": data_root, "home": guard_home,
-                    "opened": Path(folder) if folder else None, "own_mac": access.own_mac(), "margin_ports": access.ports(), "headless": headless_shell, "grants": shell_grants}
+            conv_here = self.headers.get("x-conversation-id") or ""
+            dirs_here = chat_dirs or ChatDirs.at(data_root)
+            # the start folder is the store's own record of this chat's folder (shell_start.py): never a value from the body or a header (C-269)
+            start = shell_start.start_folder(conv=conv_here, store=store, dirs=dirs_here, data_dir=data_root, home=guard_home, current=workspace.current() if workspace else None)
+            args = {"conv": conv_here, "dirs": dirs_here, "data_dir": data_root, "home": guard_home,
+                    "opened": start, "own_mac": access.own_mac(), "margin_ports": access.ports(), "headless": headless_shell, "grants": shell_grants}
             if not stream:
                 return self._send(*shell_routes.handle(body, **args))
             ready = shell_routes.handle_stream(body, **args)

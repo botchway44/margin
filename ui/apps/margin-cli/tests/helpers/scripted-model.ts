@@ -5,6 +5,8 @@ import { isRecord, parseJson, type JsonObject, type JsonValue } from "../../src/
 
 export interface Step {
   text?: string;
+  /** the model name the server reports for this reply (default "scripted"); null: the server names none */
+  model?: string | null;
   toolCalls?: { name: string; arguments: JsonObject }[];
 }
 
@@ -106,7 +108,7 @@ export async function startScriptedModel(steps: Step[] = [], options: ModelOptio
 
       response.writeHead(200, { "content-type": "text/event-stream" });
 
-      const send = (delta: JsonObject, extra: JsonObject = {}) => response.write(`data: ${JSON.stringify({ choices: [{ delta, index: 0 }], id: "cmpl-1", model: "scripted", ...extra })}\n\n`);
+      const send = (delta: JsonObject, extra: JsonObject = {}) => response.write(`data: ${JSON.stringify({ choices: [{ delta, index: 0 }], id: "cmpl-1", ...(step.model === null ? {} : { model: step.model ?? "scripted" }), ...extra })}\n\n`);
 
       if (step.text) send({ content: step.text });
 

@@ -5,6 +5,7 @@ import { createHarness, DEFAULT_TOOL_TIMEOUT_MS, type HarnessEvent, type Tool } 
 import { MessageRole, MessageType, sliceAtLastCompaction } from "@margin/agent-core";
 import { resolve } from "node:path";
 import { ChatWriter } from "./chat-writer.js";
+import { modelFields } from "./store-docs.js";
 import { compactBranch, shouldCompact, type CompactionSettings } from "./compaction.js";
 import { type AnswerEvent, type CliEvent, type EventSink, type RunStartEvent, SHELL_NOT_COVERED, SHELL_TIMEOUT_CAP } from "./events.js";
 import { isInsideFolder, LiveRefusal, real, refuseWorkingFolder } from "./guard.js";
@@ -230,6 +231,8 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   const started = now();
 
   const trace = createTrace(deps.tracePath, now);
+  // the path the server reported for the reply being written (a `model` event comes with a reply's first chunk); a message with none records none
+  let modelPath: string | undefined;
 
   for await (const event of createHarness(inference).run(messages, tools, signal, { maxTurns: deps.maxTurns, ...(deps.toolOptions.shell ? { toolTimeoutMs: (call) => (call.function.name === SHELL_TOOL ? SHELL_TOOL_TIMEOUT_MS : DEFAULT_TOOL_TIMEOUT_MS) } : {}) })) {
     trace.write(event);
@@ -238,9 +241,11 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
 
     if (event.type === "tool_call") toolCalls++;
 
+    if (event.type === "model") modelPath = event.model;
+
     // the app saves each message as the run goes, so the notebook and the search read the chat as it stands (a tool that reads the chat sees this very step)
     if (event.type === "message") {
-      await writer.append({ content: event.content, role: MessageRole.ASSISTANT, timestamp: now(), type: MessageType.TEXT, ...(event.toolCalls ? { toolCalls: JSON.stringify(event.toolCalls) } : {}) });
+      await writer.append({ content: event.content, role: MessageRole.ASSISTANT, timestamp: now(), type: MessageType.TEXT, ...modelFields(modelPath), ...(event.toolCalls ? { toolCalls: JSON.stringify(event.toolCalls) } : {}) });
 
       if (event.final) {
         answer = event.content;
