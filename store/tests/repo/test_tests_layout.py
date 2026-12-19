@@ -13,31 +13,7 @@ from repo_paths import TESTS
 # Every test file that sat directly in tests/ when this test was written (this file lives in repo/, so it is not on the list). Delete a name when its file moves.
 TOP_LEVEL = frozenset(
     """
-test_background_jobs_off.py test_background_jobs_wiring.py test_catchup.py test_catchup_routes_unit_p1.py
-test_catchup_routes_unit_p2.py test_cron_unit_p1.py test_cron_unit_p2.py test_cron_unit_p3.py
-test_cron_unit_p4.py test_cron_unit_p5.py test_downloads.py test_downloads_api.py test_downloads_change.py
-test_downloads_choose_again.py test_downloads_queue.py test_downloads_real_store.py
-test_downloads_routes_queue.py test_first_word.py test_fit_one_rule.py test_job_follow_delete.py
-test_job_follow_delete_review.py test_job_follow_delete_round2.py test_job_parent_project.py
-test_jobfolders.py test_jobfolders_review.py test_jobfolders_workspace_rules.py test_jobindex.py
-test_jobnotes.py test_jobparent.py test_jobparent_unit_p1.py test_jobparent_unit_p2.py
-test_jobparent_unit_p3.py test_jobrebuild.py test_jobrecord_unit_p1.py test_jobrecord_unit_p2.py
-test_jobrecords_unit_p1.py test_jobrecords_unit_p2.py test_jobwork.py test_launchagent_unit_p1.py
-test_launchagent_unit_p2.py test_launchagent_unit_p3.py test_launchagent_unit_p4.py
-test_launchagent_unit_p5.py test_launchagent_unit_p6.py test_llama_profile.py
-test_llama_profile_default_deny.py test_llama_profile_follow_ups.py test_llama_profile_sandbox.py
-test_llama_projects.py test_llama_worktrees.py test_llama_wrap_models.py test_llama_wrap_real.py
-test_low_disk_pause.py test_memory_notes_job_folder.py test_model_activity.py test_model_activity_days.py
-test_model_activity_range.py test_model_activity_unit_p1.py test_model_activity_unit_p2.py
-test_model_catalog.py test_model_catalog_json.py test_model_choice_parity.py test_model_fit_bands.py
-test_model_gate.py test_model_health.py test_model_health_unit_p1.py test_model_health_unit_p2.py
-test_model_retry.py test_model_retry_unit_p1.py test_model_retry_unit_p2.py test_model_search.py
-test_model_sweep.py test_model_switch.py test_model_waits.py test_models_catalog_route.py
-test_models_delete.py test_models_fit.py test_models_manifest.py test_models_protect.py test_models_state.py
-test_needs_you.py test_notify_guard.py test_notify_guard_unit.py test_notify_send_unit_p1.py
-test_notify_send_unit_p2.py test_notify_sender_choice.py test_ondemand.py test_run_sh_bound_files.py
-test_run_sh_model_files.py test_run_sh_wrap.py test_runlog.py test_schedule.py test_schedule_idle.py
-test_tasks.py test_tasks_open.py test_watcher.py test_watcher_real.py test_watcher_routes_moved.py
+
 """.split()
 )
 ALLOWED_INIT = frozenset(
