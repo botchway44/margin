@@ -1913,7 +1913,7 @@ def main() -> None:
                                 locate=hybrid_manage.model_file_path(*embedding_folder), own_ports=own_ports)
     indexer = HybridIndexer(  # the model file is checked against its sha256 first: a file that is not the expected one turns hybrid search off for this run (hybrid_args.py)
         chat_store, notebook.index_file, prefs_book.snapshot, embedding.make_embedder, embedding.current_stamp, gate.is_free, env=embedding.env(os.environ),
-        model_file=hybrid_manage.model_file_check(*embedding_folder), reason=lambda: embedding.reason,
+        model_file=hybrid_manage.model_file_check(*embedding_folder, given=Path(args.embedding_model) if args.embedding_model else None), reason=lambda: embedding.reason,
     )
     indexer.start()  # does nothing unless hybrid search is switched on (MARGIN_SEARCH, or the Margin.hybridSearch setting)
     server = make_server(
