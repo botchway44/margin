@@ -56,6 +56,15 @@ function storeRefusal(kind: ShellRefusalKind): ShellRefusal {
   return kind;
 }
 
+// the store's flagged paths, named in the refusal; five at most, then a count. Null when none.
+function outsideText(paths: { path: string; dir: string }[]): string | null {
+  if (!paths.length) return null;
+  const named = paths.slice(0, 5).map((entry) => entry.path).join(", ");
+  const more = paths.length > 5 ? `, and ${paths.length - 5} more` : "";
+
+  return `Not run: the command names path(s) outside your working folder: ${named}${more}. Nobody is here to approve them. Use only paths inside your working folder; to write file contents use the write_file tool, not a shell heredoc.`;
+}
+
 /** The shell's `execute`: one call through the gate. `loopGuard` and `budget` are the run's own, shared with the other tools. */
 export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: MemoryBudget): (call: ToolCall, signal?: AbortSignal, pauseTimeout?: () => () => void) => Promise<ToolResult> {
   const now = env.now ?? Date.now;
@@ -101,7 +110,7 @@ export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: M
     if (answer.verdict === "blocked") return refuse(answer.reason ? `Not run: ${answer.reason}` : `Blocked: ${answer.blocked.join(", ")} is private to the chat app (it holds other chats).`, "guard-blocked");
 
     // "ask": the app would put the outside-the-folder card in front of the person; there is nobody to ask, and the answer is no
-    if (answer.verdict !== "allow") return refuse(refusalText(`${SHELL_TOOL} outside the working folder`, "approvals"), "guard-ask");
+    if (answer.verdict !== "allow") return refuse(outsideText(answer.paths) ?? refusalText(`${SHELL_TOOL} outside the working folder`, "approvals"), "guard-ask");
 
     // only a call the gate let through is ever put to the person; the wait is not part of the tool's time (the app's clock stops on a card too)
     if (env.approval) {

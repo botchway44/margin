@@ -101,6 +101,15 @@ describe("the gate, in order, with the exact sentences", () => {
     expect(events[0]).toMatchObject({ ran: false, refusal: "guard-ask" });
   });
 
+  it("5b. ask with named paths: the refusal names the paths the store flagged", async () => {
+    const { result, sent, events } = await gate({ "POST /api/folderguard/check": verdict("ask", { paths: [{ dir: "/x/outside", path: "/x/outside/a.ts" }] }) }, { command: "cat /etc/hosts" });
+
+    expect(result.content).toContain("/x/outside/a.ts");
+    expect(result.isError).toBe(true);
+    expect(sent("/api/shell/stream")).toEqual([]);
+    expect(events[0]).toMatchObject({ ran: false, refusal: "guard-ask" });
+  });
+
   it("5. the store's guard: blocked says its reason, and nothing runs", async () => {
     const { result, sent, events } = await gate({ "POST /api/folderguard/check": verdict("blocked", { reason: "That reaches Margin's private data." }) }, { command: "ls" });
 

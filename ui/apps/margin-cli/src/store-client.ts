@@ -56,6 +56,7 @@ export interface GuardVerdict {
   /** the folder the store judged from (the one sent, else the chat's own work folder); "" from a store that does not say */
   folder: string;
   reason: string;
+  paths: { path: string; dir: string }[];
 }
 
 /** `GET /api/shell/mode`: the fence is usable, the store is headless, it reports survivors, and the grants the owner gave it at launch (names only) */
@@ -275,7 +276,16 @@ export class StoreClient extends StoreHttp {
 
       if (verdict !== "allow" && verdict !== "ask" && verdict !== "blocked") return null;
 
-      return { blocked: asStrings(row.blocked), folder: asString(row.folder) ?? "", reason: asString(row.reason) ?? "", verdict };
+      const paths = Array.isArray(row.paths)
+        ? row.paths.flatMap((entry): { path: string; dir: string }[] => {
+            if (!isRecord(entry)) return [];
+            const path = asString(entry.path);
+            const dir = asString(entry.dir);
+            return path !== undefined && dir !== undefined ? [{ path, dir }] : [];
+          })
+        : [];
+
+      return { blocked: asStrings(row.blocked), folder: asString(row.folder) ?? "", paths, reason: asString(row.reason) ?? "", verdict };
     } catch (error) {
       if (error instanceof StoreError) {
         if (error.status === 409) this.folderRefused = error.message;
