@@ -1,4 +1,4 @@
-// The CLI end to end (plan docs/plans/agent-core-cli.md section 4, "CLI e2e"): a throwaway chat store (the real store process, a free port, a temp data
+// The CLI end to end (plan the agent-core-cli plan (not in this repo) section 4, "CLI e2e"): a throwaway chat store (the real store process, a free port, a temp data
 // folder and HOME) and SCRIPTED model servers that record requests and answer from a script. The request builder is the app's own (the agent core's).
 // What it sends is held to the app's goldens in parity.e2e.test.ts. Nothing here may touch the live ports 8123 / 8124 (the last test proves it from every fetch the run made).
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

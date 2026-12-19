@@ -1,4 +1,4 @@
-// The JSON lines margin-cli prints, one object per event (docs/plans/agent-core-cli.md section 4).
+// The JSON lines margin-cli prints, one object per event (the agent-core-cli plan (not in this repo) section 4).
 
 export interface RunStartEvent {
   event: "run_start";
@@ -14,11 +14,25 @@ export interface RunStartEvent {
   tools?: { groups: string[]; searchChats: boolean; offered: string[] };
   /** `ask`: the two folders the file tools reach with no prompt: the chat's own folder in the store, and the current folder (`flag`, `cwd`, or `none` with --no-cwd) */
   folders?: { chat: { path: string; source: "chat-folder" }; current: { path: string | null; source: "flag" | "cwd" | "none" } };
+  /** `ask --tools shell`: how the fenced shell runs (the store's headless fence, the folder the commands start in, the timeout cap in seconds, no network) */
+  shell?: { fence: "headless"; startFolder: string; timeoutCap: number; network: false; approval: "ask" | "all" | "auto"; approvalAllowlist: number; grants: string[] };
+  /** loud lines about the run (`shell approvals: ALL`) */
+  warnings?: string[];
   /** the model's window in tokens, and where it came from (`flag`, or `props` read from the model server) */
   window?: { tokens: number | null; source: "flag" | "props" | "none" };
   /** what the parity test does NOT cover: the request may differ from the app's in these */
   notCovered: string[];
 }
+
+/** The longest a shell command may run in margin-cli (seconds): Node's fetch gives up at 300 s, so a longer timeout is cut to this. */
+export const SHELL_TIMEOUT_CAP = 280;
+
+/** Added to `notCovered` when the shell is on. */
+export const SHELL_NOT_COVERED: string[] = [
+  `a shell command's timeout is cut to ${SHELL_TIMEOUT_CAP} s (Node's fetch gives up at 300 s); the app allows up to 600 s`,
+  "the shell never runs in the background and never asks: a command that would show the app's outside-the-folder card is refused",
+  "the download fence on tool results (a margin-cli chat has no browser downloads)",
+];
 
 /** What margin-cli's request is NOT held to the app's for (docs in ui/apps/margin-cli/README.md). Written into every run_start. */
 export const PARITY_NOT_COVERED: string[] = [
@@ -58,6 +72,46 @@ export interface ToolResultEvent {
   chars: number;
   isError: boolean;
   refused: boolean;
+}
+
+/** Why a shell call did not run (or null when it did). */
+export type ShellRefusal = "arguments" | "background" | "live-path" | "repeat" | "guard-ask" | "guard-blocked" | "declined" | "guard-unanswered" | "budget" | "store-503" | "store-4xx" | "store-unreachable";
+
+/** One per exec_shell_command call. The output text itself is not printed (it is in the chat and in --dump-requests): only its size and digest. */
+export interface ShellEvent {
+  event: "shell";
+  id: string;
+  ran: boolean;
+  exitCode: number | null;
+  timedOut: boolean;
+  fenceRefused: boolean;
+  seconds: number;
+  outputChars: number;
+  outputSha256: string;
+  /** processes the store found still running under the command's profile after its sweep (null when no command ran or the store did not say) */
+  survivors: number | null;
+  /** the store saw a nested git repository or a submodule link introduced by the command (null when no command ran or the store did not say) */
+  nested: boolean | null;
+  refusal: ShellRefusal | null;
+}
+
+/** `--shell-approval ask`: a command is waiting for the person (also what a script reads on stdout in the stdin-json channel). */
+export interface ApprovalRequestEvent {
+  event: "approval_request";
+  id: number;
+  tool: string;
+  command: string;
+  folder: string;
+  timeoutSec: number;
+  grants: string[];
+}
+
+export interface ApprovalAnswerEvent {
+  event: "approval_answer";
+  id: number;
+  decision: "once" | "all" | "remember" | "refuse";
+  /** `person`; `remembered` and `approve-all` (no question was asked); `timeout`, `eof`, `invalid` and `aborted` are refusals */
+  by: "person" | "remembered" | "approve-all" | "timeout" | "eof" | "invalid" | "aborted";
 }
 
 export interface CompactionEvent {
@@ -102,6 +156,8 @@ export interface RunEndEvent {
   exit: string;
   /** compactions that failed in this run (the run went on without them): not zero means the result is not what a clean run gives */
   compactionFailed?: number;
+  /** `--tools shell`: what was asked and answered about approvals in this run */
+  shellApprovals?: { mode: "ask" | "all" | "auto"; asked: number; remembered: number; approvedAll: boolean };
 }
 
 export interface InfoEvent {
@@ -124,6 +180,9 @@ export type CliEvent =
   | RequestEvent
   | ToolCallEvent
   | ToolResultEvent
+  | ShellEvent
+  | ApprovalRequestEvent
+  | ApprovalAnswerEvent
   | CompactionEvent
   | CompactionFailedEvent
   | PinsEvent

@@ -1,4 +1,4 @@
-// The request builder, with values worked out by hand (docs/plans/agent-core-cli.md S3). The app's goldens pin the whole request; these pin each part.
+// The request builder, with values worked out by hand (the agent-core-cli plan (not in this repo) S3). The app's goldens pin the whole request; these pin each part.
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   apiOptionsFromSettings,

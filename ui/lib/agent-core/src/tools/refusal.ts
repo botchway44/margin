@@ -1,4 +1,4 @@
-/** What a headless client refuses, and the words it says: the plan's exact sentence (docs/plans/agent-core-cli.md section 4, "Refusal"). One place for every client. */
+/** What a headless client refuses, and the words it says: the plan's exact sentence (the agent-core-cli plan (not in this repo) section 4, "Refusal"). One place for every client. */
 import { BuiltInTool } from '../enums.js';
 import type { Need } from './types.js';
 
@@ -17,7 +17,7 @@ const DESKTOP_TOOLS: readonly string[] = ['browser_show', 'browser_upload'];
 const CONNECTOR = /^(google|gmail|calendar|drive|sheets|contacts|mcp)[_-]/;
 
 /**
- * What a tool that has no executor here would need (docs/plans/agent-core-cli-tools.md section 2 and 3c): the page for `run_javascript` and the board's
+ * What a tool that has no executor here would need (the agent-core-cli-tools plan (not in this repo) section 2 and 3c): the page for `run_javascript` and the board's
  * side panel, the desktop app for the visible browser and computer control, approvals for what the app would ask the person about, a connector for
  * Google and MCP. A tool that a headless run could run but did not switch on (the notebook, tasks, web, files) says so, and names no need it does not have.
  */

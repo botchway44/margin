@@ -1,4 +1,4 @@
-// The plan's done-test for W1 (docs/plans/agent-core-cli-tools.md 3b): the CLI's tool code makes no network call of its own. Every call goes through the shared
+// The plan's done-test for W1 (the agent-core-cli-tools plan (not in this repo) 3b): the CLI's tool code makes no network call of its own. Every call goes through the shared
 // code in @margin/agent-core, so a `fetch(` under src/tools/ is a copy of app logic coming back.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
