@@ -81,4 +81,12 @@ describe('runFencedShell', () => {
 
 		await expect(runFencedShell(gone, { command: 'x' }, 'c', aborted.signal)).rejects.toThrow();
 	});
+
+	it('reads the survivors count of the done line, and says the status of a refusal', async () => {
+		const done = { exit_code: 0, output: 'x', survivors: 2 };
+
+		expect((await runFencedShell(ports(() => lines({ done })), { command: 'x' }, 'c')).answer?.survivors).toBe(2);
+		expect((await runFencedShell(ports(() => lines({ done: { exit_code: 0 } })), { command: 'x' }, 'c')).answer?.survivors).toBeUndefined();
+		expect((await runFencedShell(ports(() => json(403, {})), { command: 'x' }, 'c')).status).toBe(403);
+	});
 });

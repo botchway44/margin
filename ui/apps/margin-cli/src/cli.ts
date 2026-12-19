@@ -14,7 +14,7 @@ import { createRealBuilder } from "./real-builder.js";
 import type { RequestBuilder } from "./request-builder.js";
 import { clockFor, ignoredSettings, loadSettings, readWindow } from "./run-options.js";
 import { readSeedFile, seedChats } from "./seed.js";
-import { refuseSharedRepository } from "./shell-folder.js";
+import { assertShellReady } from "./shell-run.js";
 import { snapshotFolder } from "./snapshot.js";
 import { startStack } from "./stack.js";
 import { StoreClient, StoreError } from "./store-client.js";
@@ -114,20 +114,13 @@ async function askWith(flags: Flags, deps: CliDeps, sink: EventSink, groups: { w
   // once, and before anything is sent: the folder named with --folder (the default current folder is judged in ask.ts, where it is known)
   if (folderFlag) refuseWorkingFolder(resolve(folderFlag), "--folder", live, deps.home ?? homedir());
 
-  // the shell writes in the folder: a linked worktree, a folder inside a repository or a clone that shares objects by hard link is refused
-  if (groups.shell && folderFlag) refuseSharedRepository(resolve(folderFlag), "--folder");
-
   const asked = compactionFlags(flags);
 
   // only a store this tool started hands out its page token: a live store (or a tunnel to it) is never written to
   await store.identify();
 
-  // the shell runs only in a store started with --headless-shell (margin-cli stack always does): a store that does not say so, or cannot say, is refused
-  if (groups.shell) {
-    const mode = await store.shellMode();
-
-    if (mode === null || !mode.available || !mode.headless) throw new LiveRefusal(`the store at ${store.url} is not running its shell in headless mode (margin-cli stack starts it so; an app store or an older store does not): --tools shell was not offered`);
-  }
+  // the shell's checks run here, before the settings and the model are read, and again inside runAsk (so a caller of runAsk cannot skip them)
+  if (groups.shell) await assertShellReady(store, { flag: folderFlag ?? null, noCwd: flags.boolean("no-cwd") }, folderFlag ? resolve(folderFlag) : null);
 
   const window = await readWindow(flags.number("window"), modelUrl, deps.fetchImpl);
 
@@ -156,6 +149,7 @@ async function askWith(flags: Flags, deps: CliDeps, sink: EventSink, groups: { w
     sink,
     store,
     workspace: flags.string("workspace"),
+    warn: (text) => deps.err(text),
     toolOptions: { searchChats: !flags.boolean("no-search-chats"), shell: groups.shell, write: groups.write },
     window,
   });

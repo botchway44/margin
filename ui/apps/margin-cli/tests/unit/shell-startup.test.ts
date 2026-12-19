@@ -75,6 +75,24 @@ describe("the folder rules (exit 4, before the model or any command is reached)"
     expect(ran.stderr).toContain("inside another repository");
   });
 
+  it("a folder with a git repository BELOW its top is refused (the fence protects only the top .git), also when it is a file or a link", async () => {
+    const dir = folder("nested-top");
+
+    mkdirSync(join(dir, ".git"));
+    mkdirSync(join(dir, "packages", "inner", ".git"), { recursive: true });
+
+    const { ran } = await ask(["--tools", "shell", "--folder", dir]);
+
+    expect(ran.code).toBe(4);
+    expect(ran.stderr).toContain("below its top");
+
+    const filed = folder("nested-file");
+
+    mkdirSync(join(filed, "a"));
+    writeFileSync(join(filed, "a", ".git"), "gitdir: /x\n");
+    expect((await ask(["--tools", "shell", "--folder", filed])).ran.code).toBe(4);
+  });
+
   it("a clone that borrows objects (alternates) is refused", async () => {
     const dir = folder("alternates");
 
@@ -116,9 +134,10 @@ describe("the folder rules (exit 4, before the model or any command is reached)"
 
 describe("the store must say it is in headless shell mode (fail closed: no answer, exit 4)", () => {
   const cases: [string, Answer][] = [
-    ["headless false", { body: { available: true, headless: false } }],
-    ["no fence on this Mac", { body: { available: false, headless: true } }],
+    ["headless false", { body: { available: true, headless: false, survivorReport: true } }],
+    ["no fence on this Mac", { body: { available: false, headless: true, survivorReport: true } }],
     ["an old store (404)", { body: { error: "not found" }, status: 404 }],
+    ["a store that does not report survivors", { body: { available: true, headless: true } }],
     ["a malformed answer", { body: { headless: "yes" } }],
     ["an error", { body: { error: "x" }, status: 500 }],
   ];

@@ -21,12 +21,22 @@ import type { StoreClient } from "./store-client.js";
 import { createRunTools, type ToolOptions, v1Definitions } from "./tools/index.js";
 import { needFor, refusalText, unknownToolName } from "./tools/refusal.js";
 import { SHELL_TOOL } from "./tools/shell.js";
-import { cleanupShell, openShellFolder } from "./shell-run.js";
+import { assertShellReady, cleanupShell, modeIsSafe, newShellRunState, openShellFolder, type ShellRunState } from "./shell-run.js";
 import type { ApprovalGate, ApprovalSummary, ShellApprovalMode } from "./approval.js";
 import { ensureProject } from "./workspace.js";
 
 /** The shell gets 15 minutes before the loop stops waiting, as the app gives it (utils/tool-timeout.ts); the store's own timeout (280 s at most) ends a command long before. */
 const SHELL_TOOL_TIMEOUT_MS = 15 * 60_000;
+
+/** Stops the run: the first reason is kept, and the run's signal aborts so the harness ends and the cleanup runs. */
+function unsafe(state: ShellRunState, reason: string): void {
+  state.unsafe ??= reason;
+  state.abort.abort();
+}
+
+function shellStart(approval: "ask" | "all" | "auto", startFolder: string): NonNullable<RunStartEvent["shell"]> {
+  return { approval, approvalAllowlist: 0, fence: "headless", network: false, startFolder, timeoutCap: SHELL_TIMEOUT_CAP };
+}
 
 export interface AskDeps {
   store: StoreClient;
@@ -41,6 +51,8 @@ export interface AskDeps {
   live: readonly string[];
   /** the second working folder: `--folder DIR`, else the folder margin-cli was started in; `--no-cwd` takes it away (only the chat's own folder is reachable) */
   folder: { flag: string | null; noCwd: boolean; cwd: string };
+  /** where a warning goes (a cleanup that failed while the run was already failing) */
+  warn?: (text: string) => void;
   home: string | null;
   /** the model's window in tokens and where it came from */
   window: { tokens: number; source: "flag" | "props" };
@@ -86,24 +98,31 @@ async function sharesStoreData(store: StoreClient, conv: string, folder: string)
  * run ended, threw or was aborted: the folder decides where a command may write, and nothing may keep it open for the next caller of this store.
  */
 export async function runAsk(deps: AskDeps): Promise<AskResult> {
-  if (!deps.toolOptions.shell) return runAskInner(deps);
+  if (!deps.toolOptions.shell) return runAskInner(deps, null);
 
+  const state = newShellRunState();
   let result: AskResult;
 
   try {
-    result = { ...(await runAskInner(deps)), ...(deps.shellApproval?.gate ? { shellApprovals: deps.shellApproval.gate.summary() } : {}) };
+    result = { ...(await runAskInner(deps, state)), ...(deps.shellApproval?.gate ? { shellApprovals: deps.shellApproval.gate.summary() } : {}) };
   } catch (error) {
-    await cleanupShell(deps.store, deps.conversationId).catch(() => undefined); // the run's own error is the one to report
+    // only a folder THIS run opened is this run's to close: another run's folder (the store refused to open ours) is left alone
+    if (state.opened) await cleanupShell(deps.store, deps.conversationId).catch((failed: Error) => deps.warn?.(`margin-cli: ${failed.message}\n`)); // the run's own error is the one thrown
 
     throw error;
   }
 
   await cleanupShell(deps.store, deps.conversationId);
 
+  // a command left something running: the run was stopped as soon as it was known, the folder is closed, and this is not a clean run
+  if (state.unsafe !== null) throw new Error(`the run was stopped: ${state.unsafe}`);
+
   return result;
 }
 
-async function runAskInner(deps: AskDeps): Promise<AskResult> {
+async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Promise<AskResult> {
+  // with the shell, a command that leaves a process behind stops the run: the run's own signal is joined with the caller's
+  const signal = shellState ? (deps.signal ? AbortSignal.any([deps.signal, shellState.abort.signal]) : shellState.abort.signal) : deps.signal;
   const { store, sink } = deps;
   const now = deps.now ?? Date.now;
   const writer = new ChatWriter(store, deps.conversationId);
@@ -123,6 +142,9 @@ async function runAskInner(deps: AskDeps): Promise<AskResult> {
   if (current && !flagged) refuseWorkingFolder(current, "the current folder", deps.live, deps.home);
 
   if (current && (await sharesStoreData(store, deps.conversationId, current))) throw new LiveRefusal(`the current folder ${current} is, holds or lies in the store's own data folder: name a project folder, or pass --no-cwd`);
+
+  // the shell's own checks, before anything is written to the store: the folder rule, the folder's layout on its real path, the store's mode
+  if (shellState) await assertShellReady(store, deps.folder, current);
 
   // a new chat is made as the app makes one: the root, the working-directory note, a name from its first message
   if (!existing) {
@@ -144,7 +166,7 @@ async function runAskInner(deps: AskDeps): Promise<AskResult> {
 
   // nearly full: compact first, so this message starts from a summary instead of failing with "exceeds the available context size"
   if (deps.compaction && shouldCompact(branch, notes.text.length + notes.folderText.length, deps.question.length, deps.compaction).fire) {
-    branch = await compactBranch({ builder: deps.builder, chatName, context, failures, held, settings: deps.compaction, signal: deps.signal, sink, store, writer }, branch);
+    branch = await compactBranch({ builder: deps.builder, chatName, context, failures, held, settings: deps.compaction, signal, sink, store, writer }, branch);
     notes = await readNotes(store, deps.conversationId, window);
     Object.assign(context, { notes, pinned: held.block(deps.conversationId), pinsBuiltAt: held.builtAt(deps.conversationId) });
   }
@@ -155,7 +177,7 @@ async function runAskInner(deps: AskDeps): Promise<AskResult> {
   branch = [...branch, await writer.append({ content: deps.question, role: MessageRole.USER, timestamp: now(), type: MessageType.TEXT, ...note })];
 
   // the shell: the store opens the folder commands start in and may write; it is set, and read back, before the model is asked anything
-  const shellFolder = deps.toolOptions.shell ? await openShellFolder(store, current) : null;
+  const shellFolder = shellState ? await openShellFolder(store, current, shellState) : null;
   const definitions = await v1Definitions(deps.modelUrl, deps.toolOptions, deps.fetchImpl);
 
   for (const ignored of ignoredSettings(deps.settings)) sink.emit(ignored);
@@ -171,15 +193,15 @@ async function runAskInner(deps: AskDeps): Promise<AskResult> {
   sink.emit({
     ...deps.runStart,
     ...(shellFolder === null ? {} : { notCovered: [...deps.runStart.notCovered, ...SHELL_NOT_COVERED],
-      ...(deps.shellApproval?.mode === "all" ? { warnings: ["shell approvals: ALL (every command that stays inside the working folder runs without asking; the fence and the guard still apply)"] } : {}), shell: { fence: "headless" as const, approval: deps.shellApproval?.mode ?? "auto", approvalAllowlist: 0, network: false as const, startFolder: startFolder ?? folder, timeoutCap: SHELL_TIMEOUT_CAP } }),
+      ...(deps.shellApproval?.mode === "all" ? { warnings: ["shell approvals: ALL (every command that stays inside the working folder runs without asking; the fence and the guard still apply)"] } : {}), shell: shellStart(deps.shellApproval?.mode ?? "auto", startFolder ?? folder) }),
     folders: { chat: { path: folder, source: "chat-folder" }, current: { path: current, source: currentSource } },
     tools: { groups: [...(deps.toolOptions.write ? ["v1", "files-write"] : ["v1"]), ...(deps.toolOptions.shell ? ["shell"] : [])], offered: definitions.map((d) => d.function.name), searchChats: deps.toolOptions.searchChats },
     window: { source: deps.window.source, tokens: window },
   });
 
-  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, extraRoots: current ? [current] : [], home: deps.home, modelUrl: deps.modelUrl, notes, shell: startFolder === null ? null : { approval: deps.shellApproval?.gate ?? null, conversationId: deps.conversationId, emit: (event) => sink.emit(event), home: deps.home, live: deps.live, startFolder, store }, store });
+  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, extraRoots: current ? [current] : [], home: deps.home, modelUrl: deps.modelUrl, notes, shell: startFolder === null || shellState === null ? null : { approval: deps.shellApproval?.gate ?? null, conversationId: deps.conversationId, emit: (event) => sink.emit(event), home: deps.home, live: deps.live, onUnsafe: (reason) => unsafe(shellState, reason), recheckMode: async () => modeIsSafe(await store.shellMode()), startFolder, store, unsafe: () => shellState.unsafe }, store });
   const recorder = createRecorder(sink, deps.dumpDir);
-  const midRun = createMidRun({ failures, notes: () => notes, signal: deps.signal, sink, settings: deps.settings, store, threshold: deps.compaction?.threshold ?? null, windowTokens: window });
+  const midRun = createMidRun({ failures, notes: () => notes, signal, sink, settings: deps.settings, store, threshold: deps.compaction?.threshold ?? null, windowTokens: window });
   const inference = createCliInference({ builder: deps.builder, context, fetchImpl: deps.fetchImpl, midRun, modelUrl: deps.modelUrl, model: deps.modelName, recorder });
   const messages = deps.builder.normalize({ ...context, branch: sliceAtLastCompaction(branch) });
   let answer = "";
@@ -190,7 +212,7 @@ async function runAskInner(deps: AskDeps): Promise<AskResult> {
   let predictedN = 0;
   const started = now();
 
-  for await (const event of createHarness(inference).run(messages, tools, deps.signal, { maxTurns: deps.maxTurns, ...(deps.toolOptions.shell ? { toolTimeoutMs: (call) => (call.function.name === SHELL_TOOL ? SHELL_TOOL_TIMEOUT_MS : DEFAULT_TOOL_TIMEOUT_MS) } : {}) })) {
+  for await (const event of createHarness(inference).run(messages, tools, signal, { maxTurns: deps.maxTurns, ...(deps.toolOptions.shell ? { toolTimeoutMs: (call) => (call.function.name === SHELL_TOOL ? SHELL_TOOL_TIMEOUT_MS : DEFAULT_TOOL_TIMEOUT_MS) } : {}) })) {
     if (event.type === "turn_start") turns = event.turn;
 
     if (event.type === "tool_call") toolCalls++;

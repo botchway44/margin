@@ -31,10 +31,12 @@ export interface FencedShellRun {
 	/** the command was started (it may have run in part even when `answer` is null) */
 	started: boolean;
 	refusal: ShellRefusalKind | null;
+	/** the store's HTTP status when it refused (403 means its page token or a guard said no) */
+	status: number | null;
 }
 
-function failure(content: string, refusal: ShellRefusalKind | null, started: boolean): FencedShellRun {
-	return { answer: null, output: { content, isError: true }, refusal, started };
+function failure(content: string, refusal: ShellRefusalKind | null, started: boolean, status: number | null = null): FencedShellRun {
+	return { answer: null, output: { content, isError: true }, refusal, started, status };
 }
 
 /** A whole number of seconds, or none (the store then uses its default): a model may send 30.5, 0 or nonsense. */
@@ -51,6 +53,7 @@ function answerOf(done: JsonObject): ShellAnswer {
 	const output = asString(done.output);
 	const exit = asNumber(done.exit_code);
 	const job = asNumber(done.job);
+	const survivors = asNumber(done.survivors);
 
 	return {
 		...(done.detached === true ? { detached: true } : {}),
@@ -58,6 +61,7 @@ function answerOf(done: JsonObject): ShellAnswer {
 		...(done.fence_refused === true ? { fence_refused: true } : {}),
 		...(job !== undefined ? { job } : {}),
 		...(output !== undefined ? { output } : {}),
+		...(survivors !== undefined ? { survivors } : {}),
 		...(done.timed_out === true ? { timed_out: true } : {})
 	};
 }
@@ -105,7 +109,7 @@ async function readStream(body: ReadableStream<Uint8Array>, signal?: AbortSignal
 	const answer: ShellAnswer = done;
 
 	// `{gap: N}` lines (bytes dropped while streaming) only matter to a live view: the result is the store's own `done` output, as the app's is
-	return { answer, output: shellResultText(answer), refusal: null, started: true };
+	return { answer, output: shellResultText(answer), refusal: null, started: true, status: 200 };
 }
 
 /** What the store said when it refused: its `error` text, or ''. */
@@ -144,13 +148,13 @@ export async function runFencedShell(
 
 	const reason = await reasonOf(response);
 
-	if (response.status === 503) return failure(SHELL_UNAVAILABLE, 'store-503', false);
+	if (response.status === 503) return failure(SHELL_UNAVAILABLE, 'store-503', false, 503);
 
-	if (response.status === 429) return failure(withNotRun(reason || 'Too many commands are running.'), 'store-4xx', false);
+	if (response.status === 429) return failure(withNotRun(reason || 'Too many commands are running.'), 'store-4xx', false, 429);
 
-	if (response.status === 413) return failure(`The command is too long. ${SHELL_NOT_RUN}`, 'store-4xx', false);
+	if (response.status === 413) return failure(`The command is too long. ${SHELL_NOT_RUN}`, 'store-4xx', false, 413);
 
 	if (response.status === 403) http.resetToken(); // a restarted store answers 403 to the old token
 
-	return failure(withNotRun(reason || `The store refused the command (${response.status}).`), 'store-4xx', false);
+	return failure(withNotRun(reason || `The store refused the command (${response.status}).`), 'store-4xx', false, response.status);
 }

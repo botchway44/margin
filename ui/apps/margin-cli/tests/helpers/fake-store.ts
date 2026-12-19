@@ -28,7 +28,7 @@ function read(request: IncomingMessage): Promise<string> {
 }
 
 /** `routes` is keyed by "METHOD /path" (no query string); a function answers per request. */
-export async function fakeStore(routes: Record<string, Answer | ((seen: Seen) => Answer)>): Promise<FakeStore> {
+export async function fakeStore(routes: Record<string, Answer | ((seen: Seen) => Answer)>, fallback?: (seen: Seen) => Answer): Promise<FakeStore> {
   const seen: Seen[] = [];
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://x");
@@ -43,7 +43,7 @@ export async function fakeStore(routes: Record<string, Answer | ((seen: Seen) =>
     seen.push(entry);
 
     const route = routes[`${entry.method} ${url.pathname}`];
-    const answer = typeof route === "function" ? route(entry) : route;
+    const answer = typeof route === "function" ? route(entry) : (route ?? fallback?.(entry));
 
     if (!answer) return void response.writeHead(404, { "content-type": "application/json" }).end('{"error":"no such route"}');
 

@@ -1,18 +1,65 @@
-// The store's opened folder for a shell run, and the cleanup after it. The folder decides where a command starts and what it may write, so it is set, then
-// READ BACK and compared before the model is asked anything: a store that did not take it (or kept an older one) is a refusal, never a guess.
+// The shell's start and end for one run: the checks that must hold before a command can run (the folder rule, the folder's layout, the store's mode), the
+// store's opened folder (set, read back, compared) and the cleanup. They live here, called by runAsk, so no caller of runAsk can skip them.
+import { UsageError } from "./args.js";
 import { LiveRefusal, real } from "./guard.js";
-import type { StoreClient } from "./store-client.js";
+import { refuseSharedRepository } from "./shell-folder.js";
+import { type StoreClient, StoreError } from "./store-client.js";
 
-/** What the shell starts in: `path` is the real path of --folder, or null with --no-cwd (the chat's own work folder). */
-export async function openShellFolder(store: StoreClient, folder: string | null): Promise<{ path: string | null }> {
+/** What one shell run keeps: whether this run opened the store's folder (only then is it this run's to close), and why the run was stopped as unsafe. */
+export interface ShellRunState {
+  opened: boolean;
+  unsafe: string | null;
+  abort: AbortController;
+}
+
+export function newShellRunState(): ShellRunState {
+  return { abort: new AbortController(), opened: false, unsafe: null };
+}
+
+/** True when the store says its fence is usable, in headless mode, and that it reports the processes a command left behind. */
+export function modeIsSafe(mode: { available: boolean; headless: boolean; survivorReport: boolean } | null): boolean {
+  return mode !== null && mode.available && mode.headless && mode.survivorReport;
+}
+
+/**
+ * Everything that must be true before the shell is offered, in one place. `current` is the working folder (null with --no-cwd). The folder is judged on its
+ * REAL path, the same one that is sent to the store. Throws UsageError (exit 2) or LiveRefusal (exit 4); nothing has run yet.
+ */
+export async function assertShellReady(store: StoreClient, folder: { flag: string | null; noCwd: boolean }, current: string | null): Promise<void> {
+  if (!folder.flag && !folder.noCwd) throw new UsageError("--tools shell needs --folder DIR (a git clone --no-hardlinks, or a temp folder) or --no-cwd: it never runs in the folder margin-cli was started in");
+
+  if (current !== null) refuseSharedRepository(real(current), "--folder");
+
+  if (!modeIsSafe(await store.shellMode())) throw new LiveRefusal(`the store at ${store.url} is not running its shell in headless mode with survivor reports (margin-cli stack starts it so; an app store or an older store does not): --tools shell was not offered`);
+}
+
+/**
+ * The folder the shell starts in and may write: opened on the store, then READ BACK and compared with the real path. A store that already has a folder open
+ * belongs to another run (one shell run per stack) and is refused, whatever it holds. `state.opened` is set only once this run's own open was accepted.
+ */
+export async function openShellFolder(store: StoreClient, folder: string | null, state: ShellRunState): Promise<{ path: string | null }> {
   const wanted = folder === null ? null : real(folder);
-  const kept = await store.setOpenedFolder(wanted);
-  const seen = await store.openedFolder();
   const same = (a: string | null, b: string | null): boolean => (a === null || b === null ? a === b : real(a) === real(b));
+  const busy = (open: string): LiveRefusal => new LiveRefusal(`the store already has a folder open for a shell (${open}): one shell run per stack. Start another stack, or wait for that run to end`);
+  const before = await store.openedFolder();
 
-  if (!same(kept, wanted) || !same(seen, wanted)) {
-    throw new LiveRefusal(`the store did not open ${wanted ?? "no folder"} for the shell (it says ${seen ?? "none"} is open): nothing was run`);
+  if (before !== null) throw busy(before);
+
+  let kept: string | null;
+
+  try {
+    kept = await store.setOpenedFolder(wanted);
+  } catch (error) {
+    if (error instanceof StoreError && error.status === 409) throw busy("another run's folder");
+
+    throw error;
   }
+
+  state.opened = true;
+
+  const seen = await store.openedFolder();
+
+  if (!same(kept, wanted) || !same(seen, wanted)) throw new LiveRefusal(`the store did not open ${wanted ?? "no folder"} for the shell (it says ${seen ?? "none"} is open): nothing was run`);
 
   return { path: wanted };
 }

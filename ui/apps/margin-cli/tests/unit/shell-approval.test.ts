@@ -212,7 +212,7 @@ describe("the stdin JSON channel", () => {
 
 describe("the gate comes first, the person second", () => {
   const verdict = (v: string): Answer => ({ body: { blocked: [], canRemember: false, folder: "/proj", folderStatus: "ok", paths: [], reason: "", verdict: v } });
-  const stream: Answer = { body: null, raw: `${JSON.stringify({ done: { exit_code: 0, output: "ok\n" } })}\n` };
+  const stream: Answer = { body: null, raw: `${JSON.stringify({ done: { exit_code: 0, output: "ok\n", survivors: 0 } })}\n` };
 
   function call(args: object): ToolCall {
     return { function: { arguments: JSON.stringify(args), name: "exec_shell_command" }, id: "c1", type: "function" };
@@ -228,7 +228,7 @@ describe("the gate comes first, the person second", () => {
     const env: ToolEnv = {
       clock: () => new Date(0), conversationId: "c1", extraRoots: [], folder: "/chat/work", home: "/nowhere/home", live: ["/nowhere/home/.margin"], modelUrl: "http://127.0.0.1:1",
       notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderText: "", project: false, text: "" },
-      shell: { approval: gate, conversationId: "c1", emit: (e) => void events.push(e), home: "/nowhere/home", live: ["/nowhere/home/.margin"], startFolder: "/proj", store: new StoreClient(store.url) },
+      shell: { approval: gate, conversationId: "c1", emit: (e) => void events.push(e), onUnsafe: () => undefined, recheckMode: async () => true, unsafe: () => null, home: "/nowhere/home", live: ["/nowhere/home/.margin"], startFolder: "/proj", store: new StoreClient(store.url) },
       store: new StoreClient(store.url), write: true,
     };
     const tools = createRunTools([{ function: { name: "exec_shell_command", parameters: {} }, type: "function" }], env);

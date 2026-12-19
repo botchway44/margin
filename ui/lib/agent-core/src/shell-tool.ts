@@ -50,6 +50,8 @@ export interface ShellAnswer {
 	fence_refused?: boolean;
 	output?: string;
 	timed_out?: boolean;
+	/** headless fence only: processes still running under the command's profile after the sweep (0 when clean) */
+	survivors?: number;
 }
 
 const MODEL_HEAD = "Margin's fence refused part of this command";

@@ -1,0 +1,158 @@
+// runAsk with the shell, against a fake store that behaves like the real one where it matters (the opened folder, the jobs): the checks cannot be skipped by a
+// caller of runAsk, a folder another run opened is left alone, and the cleanup runs on success, on an error, on an abort and on a survivor.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { runAsk, type AskDeps } from "../../src/ask.js";
+import { UsageError } from "../../src/args.js";
+import { collector, type CliEvent } from "../../src/events.js";
+import { LiveRefusal } from "../../src/guard.js";
+import { StoreClient } from "../../src/store-client.js";
+import { askStore, type AskStore, DONE_LINE } from "../helpers/ask-store.js";
+import { builderDouble } from "../helpers/builder-double.js";
+import { type Step, startScriptedModel, type ScriptedModel } from "../helpers/scripted-model.js";
+import type { JsonObject } from "../../src/json.js";
+
+let work: string;
+let proj: string;
+let model: ScriptedModel;
+let current: AskStore | undefined;
+
+const names = ["read_file", "grep_search", "file_glob_search", "write_file", "edit_file"];
+const definition = (name: string): JsonObject => ({ function: { description: name, name, parameters: { properties: {}, type: "object" } }, type: "function" });
+
+beforeAll(async () => {
+  work = mkdtempSync(join(tmpdir(), "margin-cli-shell-ask-"));
+  proj = join(work, "proj");
+  mkdirSync(proj);
+  model = await startScriptedModel([], { definitions: names.map(definition) });
+});
+
+afterAll(async () => {
+  await model.close();
+  rmSync(work, { force: true, recursive: true });
+});
+
+afterEach(async () => {
+  await current?.store.close();
+  current = undefined;
+});
+
+const shell = (command: string): Step => ({ toolCalls: [{ arguments: { command }, name: "exec_shell_command" }] });
+
+async function ask(steps: Step[], overrides: Parameters<typeof askStore>[1] = {}, extra: Partial<AskDeps> = {}, startOpen: string | null = null) {
+  current = await askStore(join(work, "chat"), overrides, startOpen);
+  model.script(steps);
+
+  const sink = collector();
+  const warnings: string[] = [];
+  const deps: AskDeps = {
+    builder: builderDouble(), clock: () => new Date(0), compaction: null, conversationId: "c1", folder: { cwd: work, flag: proj, noCwd: false }, home: null, live: [], maxTurns: 6, modelUrl: model.url,
+    question: "q", runStart: { cli: "margin-cli", command: "ask", event: "run_start", flags: {}, notCovered: [], versions: { agentCore: "x", cli: "x", node: "x" } }, settings: {}, sink,
+    store: new StoreClient(current.store.url), toolOptions: { searchChats: false, shell: true, write: true }, warn: (t) => void warnings.push(t), window: { source: "flag", tokens: 8000 }, ...extra,
+  };
+
+  return { deps, sink, warnings, run: () => runAsk(deps) };
+}
+
+const shellEvents = (sink: { events: CliEvent[] }) => sink.events.filter((e) => e.event === "shell");
+const posts = (path: string) => current?.store.seen.filter((s) => s.method === "POST" && s.path === path) ?? [];
+
+describe("runAsk with the shell: the checks cannot be skipped", () => {
+  it("no --folder and no --no-cwd is a usage error; nothing is written to the store", async () => {
+    const { run } = await ask([{ text: "x" }], {}, { folder: { cwd: work, flag: null, noCwd: false } });
+
+    await expect(run()).rejects.toThrow(UsageError);
+    expect(posts("/api/conversations/put")).toEqual([]);
+    expect(posts("/api/workspace")).toEqual([]);
+  });
+
+  it("a folder that is a linked worktree, or holds a repository below its top, is refused on its real path", async () => {
+    const tree = join(work, "tree");
+    const nested = join(work, "nested");
+
+    mkdirSync(tree);
+    writeFileSync(join(tree, ".git"), "gitdir: /elsewhere\n");
+    mkdirSync(join(nested, "sub", ".git"), { recursive: true });
+
+    for (const flag of [tree, nested]) {
+      const { run } = await ask([{ text: "x" }], {}, { folder: { cwd: work, flag, noCwd: false } });
+
+      await expect(run()).rejects.toThrow(LiveRefusal);
+      expect(posts("/api/workspace")).toEqual([]);
+      await current?.store.close();
+    }
+  });
+
+  it("a store that is not headless, or does not report survivors, is refused", async () => {
+    const modes: JsonObject[] = [{ available: true, headless: false, survivorReport: true }, { available: true, headless: true }, { available: true, headless: true, survivorReport: false }];
+
+    for (const mode of modes) {
+      const { run } = await ask([{ text: "x" }], { "GET /api/shell/mode": { body: mode } });
+
+      await expect(run()).rejects.toThrow(/headless mode with survivor reports/);
+      expect(posts("/api/workspace")).toEqual([]);
+      await current?.store.close();
+    }
+  });
+
+  it("a folder another run opened is refused and left open: this run closes nothing it did not open", async () => {
+    const { run } = await ask([{ text: "x" }], {}, {}, "/another/runs/folder");
+
+    await expect(run()).rejects.toThrow(/one shell run per stack/);
+    expect(current?.opened()).toBe("/another/runs/folder");
+    expect(posts("/api/workspace")).toEqual([]);
+  });
+});
+
+describe("runAsk with the shell: the cleanup", () => {
+  it("on success: the folder is closed and a command left running is stopped", async () => {
+    const { run, sink } = await ask([shell("echo ok"), { text: "done" }]);
+
+    current?.jobs.push(5); // a leftover job of this chat
+
+    const result = await run();
+
+    expect(result.exit).toBe("complete");
+    expect(shellEvents(sink)).toHaveLength(1);
+    expect(current?.opened()).toBeNull();
+    expect(current?.jobs).toEqual([]);
+    expect(posts("/api/shell/stream")).toHaveLength(1);
+  });
+
+  it("on an error after the folder was opened: closed, jobs stopped, and the run's own error is the one thrown", async () => {
+    const { run } = await ask([{ text: "x" }], {}, { modelUrl: "http://127.0.0.1:1" });
+
+    current?.jobs.push(2);
+    await expect(run()).rejects.toThrow();
+    expect(current?.opened()).toBeNull();
+    expect(current?.jobs).toEqual([]);
+  });
+
+  it("on an error whose cleanup also fails: the cleanup problem is printed, and the original error is still the one thrown", async () => {
+    const { run, warnings } = await ask([{ text: "x" }], { "GET /api/shell/jobs": { body: { error: "no" }, status: 500 } }, { modelUrl: "http://127.0.0.1:1" });
+
+    await expect(run()).rejects.not.toThrow(/cleanup/);
+    expect(warnings.join("")).toContain("could not list the shell jobs");
+  });
+
+  it("on an abort mid-command: closed, and nothing is left", async () => {
+    const controller = new AbortController();
+    const { run } = await ask([shell("sleep 5"), { text: "done" }], { "POST /api/shell/stream": () => (controller.abort(), { body: null, raw: DONE_LINE }) }, { signal: controller.signal });
+
+    await run().catch(() => undefined);
+    expect(current?.opened()).toBeNull();
+    expect(current?.jobs).toEqual([]);
+  });
+
+  it("a survivor stops the run: no further model request, the folder is closed, and the run fails with the reason", async () => {
+    const survivor = `${JSON.stringify({ done: { exit_code: 0, output: "x", survivors: 1 } })}\n`;
+    const { run, sink } = await ask([shell("echo ok"), { toolCalls: [{ arguments: { path: "a.txt" }, name: "read_file" }] }, { text: "done" }], { "POST /api/shell/stream": { body: null, raw: survivor } });
+
+    await expect(run()).rejects.toThrow(/the run was stopped: 1 process\(es\) still running/);
+    expect(model.chats).toHaveLength(1);
+    expect(shellEvents(sink)[0]).toMatchObject({ survivors: 1 });
+    expect(current?.opened()).toBeNull();
+  });
+});

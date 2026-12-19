@@ -114,6 +114,11 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
 
     if (name === SHELL_TOOL && runShell) return runShell(call, signal, pauseTimeout);
 
+    // the file tools run in llama-server, outside the fence: after a command left something running they are off for the rest of the run
+    const unsafe = env.shell?.unsafe();
+
+    if (unsafe && (V1_SERVER_TOOLS.includes(name) || WRITE_SERVER_TOOLS.includes(name))) return blocked(`Not run: a shell command in this run left something running that could not be stopped (${unsafe}), so the file tools are switched off for the rest of the run.`);
+
     const argsJson = call.function.arguments;
     const args = parseArguments(argsJson);
     const isFile = V1_SERVER_TOOLS.includes(name) || (env.write && WRITE_SERVER_TOOLS.includes(name));

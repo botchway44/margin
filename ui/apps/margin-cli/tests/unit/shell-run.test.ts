@@ -3,11 +3,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { runAsk, type AskDeps } from "../../src/ask.js";
-import { collector } from "../../src/events.js";
-import { cleanupShell, openShellFolder } from "../../src/shell-run.js";
+import { cleanupShell, newShellRunState, openShellFolder } from "../../src/shell-run.js";
 import { StoreClient } from "../../src/store-client.js";
-import { builderDouble } from "../helpers/builder-double.js";
 import { fakeStore, type Answer, type FakeStore, type Seen } from "../helpers/fake-store.js";
 
 let store: FakeStore | undefined;
@@ -57,22 +54,38 @@ describe("openShellFolder", () => {
   it("sets the folder, reads it back and says its real path; no folder clears it", async () => {
     const s = new StoreClient((await workspaceStore()).url);
 
-    expect(await openShellFolder(s, join(work, "proj"))).toEqual({ path: realpathSync(join(work, "proj")) });
+    expect(await openShellFolder(s, join(work, "proj"), newShellRunState())).toEqual({ path: realpathSync(join(work, "proj")) });
     expect(await s.openedFolder()).toBe(realpathSync(join(work, "proj")));
-    expect(await openShellFolder(s, null)).toEqual({ path: null });
+    await s.setOpenedFolder(null);
+    expect(await openShellFolder(s, null, newShellRunState())).toEqual({ path: null });
     expect(await s.openedFolder()).toBeNull();
   });
 
-  it("refuses when the store keeps another folder than the one asked (a store that lags or keeps the previous one)", async () => {
-    const s = new StoreClient((await workspaceStore({ "GET /api/workspace/remembered": { body: { path: "/some/older/folder" } } })).url);
+  it("refuses a store that already has a folder open (one shell run per stack): nothing is set, and this run does not own the folder", async () => {
+    const s = new StoreClient((await workspaceStore({ "GET /api/workspace/remembered": { body: { path: "/another/runs/folder" } } })).url);
+    const state = newShellRunState();
 
-    await expect(openShellFolder(s, join(work, "proj"))).rejects.toThrow(/did not open/);
+    await expect(openShellFolder(s, join(work, "proj"), state)).rejects.toThrow(/one shell run per stack/);
+    await expect(openShellFolder(s, null, newShellRunState())).rejects.toThrow(/one shell run per stack/);
+    expect(store?.seen.filter((x) => x.method === "POST" && x.path === "/api/workspace")).toEqual([]);
+    expect(state.opened).toBe(false);
   });
 
-  it("refuses when the store says another folder is open after no folder was asked", async () => {
-    const s = new StoreClient((await workspaceStore({ "GET /api/workspace/remembered": { body: { path: "/left/open" } } })).url);
+  it("a 409 from the store's headless lock is the same refusal, and the run does not own the folder", async () => {
+    const s = new StoreClient((await workspaceStore({ "POST /api/workspace": { body: { error: "a folder is open" }, status: 409 } })).url);
+    const state = newShellRunState();
 
-    await expect(openShellFolder(s, null)).rejects.toThrow(/did not open/);
+    await expect(openShellFolder(s, join(work, "proj"), state)).rejects.toThrow(/one shell run per stack/);
+    expect(state.opened).toBe(false);
+  });
+
+  it("refuses when the store keeps another folder than the one asked after the open (a store that lags), and the run owns the folder so it is closed", async () => {
+    let reads = 0;
+    const s = new StoreClient((await workspaceStore({ "GET /api/workspace/remembered": () => ({ body: { path: ++reads === 1 ? null : "/some/older/folder" } }) })).url);
+    const state = newShellRunState();
+
+    await expect(openShellFolder(s, join(work, "proj"), state)).rejects.toThrow(/did not open/);
+    expect(state.opened).toBe(true);
   });
 });
 
@@ -98,25 +111,5 @@ describe("cleanupShell", () => {
     const cannot = new StoreClient((await workspaceStore({ "DELETE /api/shell/jobs": { body: { error: "no" }, status: 500 } }, [1])).url);
 
     await expect(cleanupShell(cannot, "c1")).rejects.toThrow(/could not stop shell job 1/);
-  });
-});
-
-describe("runAsk closes the shell's folder even when the run throws", () => {
-  it("a run that fails at its first store call still clears the folder and stops the jobs", async () => {
-    const jobs = [2];
-    const fake = await workspaceStore({ "POST /api/conversations/get": { body: { error: "boom" }, status: 500 } }, jobs);
-    const client = new StoreClient(fake.url);
-
-    await client.setOpenedFolder(join(work, "proj")); // as if an earlier step had opened it
-
-    const deps: AskDeps = {
-      builder: builderDouble(), clock: () => new Date(0), compaction: null, conversationId: "c1", folder: { cwd: work, flag: join(work, "proj"), noCwd: false }, home: null, live: [], maxTurns: 2, modelUrl: "http://127.0.0.1:1",
-      question: "q", runStart: { cli: "margin-cli", command: "ask", event: "run_start", flags: {}, notCovered: [], versions: { agentCore: "x", cli: "x", node: "x" } }, settings: {}, sink: collector(), store: client,
-      toolOptions: { searchChats: false, shell: true, write: true }, window: { source: "flag", tokens: 1000 },
-    };
-
-    await expect(runAsk(deps)).rejects.toThrow();
-    expect(jobs).toEqual([]);
-    expect(await client.openedFolder()).toBeNull();
   });
 });

@@ -31,16 +31,17 @@ afterEach(async () => {
 
 const verdict = (v: string, extra: object = {}): Answer => ({ body: { blocked: [], canRemember: false, folder: "/proj", folderStatus: "ok", paths: [], reason: "", verdict: v, ...extra } });
 const stream = (...rows: object[]): Answer => ({ body: null, raw: rows.map((r) => `${JSON.stringify(r)}\n`).join("") });
-const DONE = { done: { exit_code: 0, fence_refused: false, output: "hello\n", seconds: 0.1, timed_out: false } };
+const DONE = { done: { exit_code: 0, fence_refused: false, output: "hello\n", seconds: 0.1, survivors: 0, timed_out: false } };
 
 function callOf(args: object | string, id = "call_1"): ToolCall {
   return { function: { arguments: typeof args === "string" ? args : JSON.stringify(args), name: "exec_shell_command" }, id, type: "function" };
 }
 
-async function gate(routes: Record<string, Answer>, args: object | string) {
+async function gate(routes: Record<string, Answer>, args: object | string, recheck = true) {
   store = await fakeStore({ "GET /api/ui-token": { body: { token: "t" } }, ...routes });
 
   const events: ShellEvent[] = [];
+  const unsafeReasons: string[] = [];
   const env: ToolEnv = {
     clock: () => new Date(0),
     conversationId: "c1",
@@ -50,7 +51,7 @@ async function gate(routes: Record<string, Answer>, args: object | string) {
     live: [live],
     modelUrl: "http://127.0.0.1:1",
     notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderText: "", project: false, text: "" },
-    shell: { conversationId: "c1", emit: (e) => void events.push(e), home: join(work, "fake-home"), live: [live], startFolder: join(work, "proj"), store: new StoreClient(store.url) },
+    shell: { conversationId: "c1", emit: (e) => void events.push(e), onUnsafe: (reason) => void unsafeReasons.push(reason), recheckMode: async () => recheck, unsafe: () => unsafeReasons[0] ?? null, home: join(work, "fake-home"), live: [live], startFolder: join(work, "proj"), store: new StoreClient(store.url) },
     store: new StoreClient(store.url),
     write: true,
   };
@@ -58,7 +59,7 @@ async function gate(routes: Record<string, Answer>, args: object | string) {
   const result = await tools[0].execute(callOf(args), { pauseTimeout: () => () => undefined, signal: new AbortController().signal, update: () => undefined });
   const sent = (path: string) => store?.seen.filter((s) => s.path === path) ?? [];
 
-  return { events, result, sent };
+  return { events, result, sent, unsafeReasons };
 }
 
 describe("the gate, in order, with the exact sentences", () => {
@@ -162,5 +163,62 @@ describe("the gate, in order, with the exact sentences", () => {
 
     expect(result.content).toContain("The shell is not available on this machine");
     expect(events[0]).toMatchObject({ ran: false, refusal: "store-503" });
+  });
+
+  it("after every command the survivors are read: zero is clean, and the event carries the count", async () => {
+    const { events, unsafeReasons } = await gate({ "POST /api/folderguard/check": verdict("allow"), "POST /api/shell/stream": stream(DONE) }, { command: "echo hello" });
+
+    expect(unsafeReasons).toEqual([]);
+    expect(events[0]?.survivors).toBe(0);
+  });
+
+  it("a survivor stops the run (the run is told once, with the count); a store that does not say, or a stream that broke, counts as a survivor", async () => {
+    const routes = (done: Answer) => ({ "POST /api/folderguard/check": verdict("allow"), "POST /api/shell/stream": done });
+    const withSurvivors = await gate(routes(stream({ done: { ...DONE.done, survivors: 2 } })), { command: "echo hello" });
+
+    expect(withSurvivors.unsafeReasons).toEqual(["2 process(es) still running after the command"]);
+    expect(withSurvivors.events[0]?.survivors).toBe(2);
+    await store?.close();
+
+    const silent = await gate(routes(stream({ done: { exit_code: 0, output: "x" } })), { command: "echo hello" });
+
+    expect(silent.unsafeReasons[0]).toContain("did not say whether");
+    await store?.close();
+
+    const broken = await gate(routes(stream({ job: 1 }, { text: "half" })), { command: "echo hello" });
+
+    expect(broken.unsafeReasons[0]).toContain("stream broke");
+  });
+
+  it("a 403 from the store re-checks its mode: still headless, nothing; no longer headless, the run is stopped", async () => {
+    const routes = { "POST /api/folderguard/check": verdict("allow"), "POST /api/shell/stream": { body: { error: "token" }, status: 403 } };
+
+    expect((await gate(routes, { command: "ls" }, true)).unsafeReasons).toEqual([]);
+    await store?.close();
+    expect((await gate(routes, { command: "ls" }, false)).unsafeReasons).toEqual(["the store no longer reports its headless shell mode"]);
+  });
+
+  it("once the run is unsafe the file tools are refused with the sentence, before llama-server is asked", async () => {
+    store = await fakeStore({ "GET /api/ui-token": { body: { token: "t" } } });
+
+    const asked: string[] = [];
+    const fetchImpl: typeof fetch = async (input) => (asked.push(String(input)), new Response("{}"));
+    const env: ToolEnv = {
+      clock: () => new Date(0), conversationId: "c1", extraRoots: [], fetchImpl, folder: "/chat/work", home: "/nowhere", live: [], modelUrl: "http://127.0.0.1:1",
+      notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderText: "", project: false, text: "" },
+      shell: { conversationId: "c1", emit: () => undefined, home: null, live: [], onUnsafe: () => undefined, recheckMode: async () => true, startFolder: "/proj", store: new StoreClient(store.url), unsafe: () => "1 process(es) still running after the command" },
+      store: new StoreClient(store.url), write: true,
+    };
+    const names = ["read_file", "grep_search", "file_glob_search", "write_file", "edit_file"];
+    const tools = createRunTools(names.map((name) => ({ function: { name, parameters: {} }, type: "function" as const })), env);
+
+    for (const tool of tools) {
+      const result = await tool.execute({ function: { arguments: JSON.stringify({ content: "x", path: "a.txt" }), name: tool.definition.function.name }, id: "c", type: "function" }, { pauseTimeout: () => () => undefined, signal: new AbortController().signal, update: () => undefined });
+
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain("the file tools are switched off for the rest of the run");
+    }
+
+    expect(asked).toEqual([]);
   });
 });

@@ -28,6 +28,12 @@ export interface ShellEnv {
   emit(event: ShellEvent): void;
   /** `--shell-approval ask|all`: the person's decision comes after the gate and before the run. Absent (`auto`): the gate alone decides. */
   approval?: ApprovalGate | null;
+  /** The run is stopped as unsafe (a command left a process running, or the store's mode could not be shown): called once with why. File tools are refused from then on. */
+  onUnsafe(reason: string): void;
+  /** why the run was stopped as unsafe, or null */
+  unsafe(): string | null;
+  /** True while the store still reports its headless mode with survivor reports (asked again after a 403: its token or its mode may have changed) */
+  recheckMode(): Promise<boolean>;
   now?: () => number;
 }
 
@@ -55,7 +61,7 @@ export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: M
   return async (call, signal, pauseTimeout) => {
     const started = now();
     const done = (result: ToolResult, fields: Partial<ShellEvent> & { refusal: ShellRefusal | null }): ToolResult => {
-      env.emit({ event: "shell", exitCode: null, fenceRefused: false, id: call.id, outputChars: result.content.length, outputSha256: sha256(result.content), ran: false, seconds: Math.round((now() - started) / 10) / 100, timedOut: false, ...fields });
+      env.emit({ event: "shell", exitCode: null, fenceRefused: false, id: call.id, outputChars: result.content.length, outputSha256: sha256(result.content), ran: false, survivors: null, seconds: Math.round((now() - started) / 10) / 100, timedOut: false, ...fields });
 
       return result;
     };
@@ -110,6 +116,15 @@ export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: M
     if (run.output.isError) budget.refund(SHELL_TOOL, argsJson);
 
     const text = run.answer?.output ?? run.output.content;
+    const survivors = run.answer?.survivors;
+
+    // after EVERY command: a process the fence could not stop is a process nobody is watching, and the file tools run unfenced in llama-server. Fail closed:
+    // a store that does not say, or a stream that broke before it could, counts as a survivor.
+    if (run.started && run.answer === null) env.onUnsafe("the command's output stream broke, so whether a process was left running is not known");
+    else if (run.answer !== null && survivors === undefined) env.onUnsafe("the store did not say whether the command left a process running");
+    else if (survivors !== undefined && survivors > 0) env.onUnsafe(`${survivors} process(es) still running after the command`);
+
+    if (run.status === 403 && !(await env.recheckMode())) env.onUnsafe("the store no longer reports its headless shell mode");
 
     env.emit({
       event: "shell",
@@ -121,6 +136,7 @@ export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: M
       ran: run.started,
       refusal: run.refusal === null ? null : storeRefusal(run.refusal),
       seconds: Math.round((now() - started) / 10) / 100,
+      survivors: survivors ?? null,
       timedOut: run.answer?.timed_out === true,
     });
 

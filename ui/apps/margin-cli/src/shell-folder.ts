@@ -5,8 +5,9 @@ import { lstatSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { LiveRefusal, real } from "./guard.js";
 
-/** The most entries looked at under `.git/objects`: a bigger object store cannot be shown free of hard links, and is refused. */
+/** The most entries looked at under the folder for a nested `.git`, and under `.git/objects`: a bigger object store cannot be shown free of hard links, and is refused. */
 const OBJECT_LIMIT = 400_000;
+const TREE_LIMIT = 500_000;
 
 function kind(path: string): "dir" | "file" | "link" | "none" {
   try {
@@ -46,6 +47,35 @@ function sharesObjects(dir: string): boolean {
   return false;
 }
 
+/** The first path below `dir` named `.git` (a folder, a file or a link), or null. Links are not followed. Null is only answered when the whole tree was looked at; a tree past the limit, or one that cannot be read, is answered with its top. */
+function nestedGit(dir: string): string | null {
+  const pending = [dir];
+  let seen = 0;
+
+  while (pending.length > 0) {
+    const here = pending.pop() ?? "";
+    let entries;
+
+    try {
+      entries = readdirSync(here, { withFileTypes: true });
+    } catch {
+      return here; // unreadable: it cannot be shown clean
+    }
+
+    for (const entry of entries) {
+      if (++seen > TREE_LIMIT) return dir;
+
+      const path = join(here, entry.name);
+
+      if (entry.name === ".git" && here !== dir) return path;
+
+      if (entry.isDirectory() && !(entry.name === ".git")) pending.push(path);
+    }
+  }
+
+  return null;
+}
+
 /**
  * Throws a LiveRefusal (exit 4) unless `folder` is a temp folder or a `git clone --no-hardlinks` that nothing else shares. `what` names the flag in the message.
  */
@@ -63,6 +93,11 @@ export function refuseSharedRepository(folder: string, what: string): void {
 
     if (dirname(up) === up) break;
   }
+
+  // a repository BELOW the top is not covered by the fence's .git protection (only the top .git is): refused, and so is a tree too big to look through
+  const nested = nestedGit(path);
+
+  if (nested !== null) throw new LiveRefusal(`${what} ${folder} holds a git repository below its top (${nested}), which the fence does not protect (or its tree is too big to check): use a folder with one repository at its top and nothing nested`);
 
   if (own === "dir") {
     if (kind(join(git, "objects", "info", "alternates")) !== "none") throw new LiveRefusal(`${what} ${folder} borrows objects from another repository (.git/objects/info/alternates): clone it with git clone --no-hardlinks`);
