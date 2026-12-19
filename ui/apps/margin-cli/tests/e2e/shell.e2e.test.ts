@@ -135,7 +135,7 @@ describe.skipIf(!CAN_RUN)("the headless shell through margin-cli ask", () => {
     expect(ran.code).toBe(0);
     expect(start?.tools).toMatchObject({ groups: ["v1", "files-write", "shell"] });
     expect(isRecord(start?.tools) && start?.tools.offered).toEqual(expect.arrayContaining(["exec_shell_command", "write_file", "edit_file"]));
-    expect(start?.shell).toEqual({ fence: "headless", network: false, startFolder: clone, timeoutCap: 280 });
+    expect(start?.shell).toEqual({ approval: "auto", approvalAllowlist: 0, fence: "headless", network: false, startFolder: clone, timeoutCap: 280 });
     expect(JSON.stringify(start?.notCovered)).toContain("280 s");
   });
 
@@ -156,6 +156,7 @@ describe.skipIf(!CAN_RUN)("the headless shell through margin-cli ask", () => {
       expect(await store.openedFolder()).toBeNull();
       expect(realpathSync(await store.setOpenedFolder(clone) ?? "")).toBe(clone);
       expect(await store.openedFolder()).toBe(clone);
+      await store.setOpenedFolder(null); // the headless store refuses a second open while one is set (409): a clear always works
       await store.setOpenedFolder(other);
       expect(await store.openedFolder()).toBe(other);
       await store.setOpenedFolder(null);
