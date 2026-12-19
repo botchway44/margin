@@ -21,7 +21,7 @@ from pathlib import Path
 STATES = ("choosing", "downloading", "done")
 PART_STATES = ("queued", "downloading", "paused", "checking", "done", "failed", "cancelled", "skipped")
 SOURCES = ("download", "file")
-ENV_KEYS = ("MODEL_FILE", "SUMMARY_FILE")
+ENV_KEYS = ("MODEL_FILE", "SUMMARY_FILE", "EMBEDDING_FILE")  # one per download role, in downloads_items.ROLES order
 _NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
 # A shard name, any letter case of "of" and ".gguf". The same rule is in run.sh (the "a shard after the first" test) and desktop/lib.js (findChatModel): change all three together.
 _SHARD = re.compile(r"^(?P<stem>.+)-(?P<n>\d{5})-(?P<of>of)-(?P<m>\d{5})(?P<ext>\.gguf)$", re.IGNORECASE)
@@ -204,18 +204,18 @@ class FirstRun:
             return _empty()
         if not isinstance(raw, dict) or raw.get("state") not in STATES:
             return _empty()
-        chat, summary = _part(raw.get("chat")), _part(raw.get("summary"))
-        if raw["state"] != "choosing" and chat is None and summary is None:
-            return _empty()  # "downloading" or "done" with no usable entry is a damaged file (a summary model fetched alone from Models has no chat entry)
-        return {"state": raw["state"], "chat": chat, "summary": summary}
+        chat, summary, embedding = _part(raw.get("chat")), _part(raw.get("summary")), _part(raw.get("embedding"))
+        if raw["state"] != "choosing" and chat is None and summary is None and embedding is None:
+            return _empty()  # "downloading" or "done" with no usable entry is a damaged file (a summary or meaning model fetched alone from Models has no chat entry)
+        return {"state": raw["state"], "chat": chat, "summary": summary, **({"embedding": embedding} if embedding is not None else {})}  # `embedding` is absent when there is none, so older files read the same
 
     def save(self, state: dict[str, object]) -> None:
         write_atomic(self.path, (json.dumps(state, indent=2, sort_keys=True) + "\n").encode("utf-8"))
 
     def set_server_env(self, key: str, value: str) -> None:
-        """Set one of the two file-name keys in server.env: older lines of the key go, every other line stays. Refuses any other key or an unsafe name."""
+        """Set one of the file-name keys in server.env: older lines of the key go, every other line stays. Refuses any other key or an unsafe name."""
         if key not in ENV_KEYS or not safe_name(value):
-            raise ValueError("Only MODEL_FILE and SUMMARY_FILE can be set, each to a plain .gguf file name.")
+            raise ValueError("Only MODEL_FILE, SUMMARY_FILE and EMBEDDING_FILE can be set, each to a plain .gguf file name.")
         self.server_env.parent.mkdir(parents=True, exist_ok=True)
         with env_lock(self.server_env):  # read, merge and write are one step: a key another writer saved a moment ago is kept
             try:

@@ -168,14 +168,16 @@ to Margin, and Margin does not modify them.
 ## (c2) Model files Margin downloads on first run (not bundled)
 
 These are downloaded from huggingface.co onto the user's Mac when the person agrees; Margin does not ship them. All
-are listed as `apache-2.0` and not gated by the Hugging Face API (`https://huggingface.co/api/models/<repo>`, checked
-2026-12-11). Sizes and SHA-256 values are in `store/src/chatstore/model_catalog.json`.
+are listed as `apache-2.0` (the search model below as `mit`) and not gated by the Hugging Face API
+(`https://huggingface.co/api/models/<repo>`, checked 2026-12-11; the search model 2026-12-18). Sizes and SHA-256 values
+are in `store/src/chatstore/model_catalog.json`.
 
 | Model | Files from | License | Copyright holder |
 |---|---|---|---|
 | Gemma 4 E4B, 12B and 26B A4B (GGUF conversions) | `ggml-org/gemma-4-E4B-it-GGUF`, `ggml-org/gemma-4-12B-it-GGUF`, `ggml-org/gemma-4-26B-A4B-it-GGUF`, `unsloth/gemma-4-E4B-it-GGUF` (the summary helper) | Apache-2.0 | Google DeepMind (the Gemma 4 license page footer reads "Copyright © 2026 Google DeepMind") |
 | Qwen4 35B A3B (GGUF, three files) | `ggml-org/Qwen4-35B-A3B-GGUF` | Apache-2.0 | The Qwen team (Alibaba Cloud) |
 | Qwen3 4B, 8B, 14B, 30B A3B | `Qwen/Qwen3-4B-GGUF`, `Qwen/Qwen3-8B-GGUF`, `Qwen/Qwen3-14B-GGUF`, `Qwen/Qwen3-30B-A3B-GGUF` | Apache-2.0 | The Qwen team (Alibaba Cloud) |
+| BGE small English v1.5 (GGUF q8_0, 37 MB; the small search-by-meaning model, downloaded only when the person turns that search on) | `CompendiumLabs/bge-small-en-v1.5-gguf` (a GGUF conversion of `BAAI/bge-small-en-v1.5`) | MIT | Beijing Academy of Artificial Intelligence (BAAI), the model's authors; the conversion is by CompendiumLabs |
 
 **Gemma 4 license.** The Gemma 4 model cards link `https://ai.google.dev/gemma/docs/gemma_4_license`. Fetched
 2026-12-11, that page is titled "Apache License 2.0" and carries the unmodified Apache License, Version 2.0, January 2004
