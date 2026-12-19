@@ -1,5 +1,6 @@
-// exec_shell_command for a headless run: the store's fenced route, behind a gate that never asks. `--tools shell` is the person's standing approval for
-// commands that stay in the working folder, and for nothing else: whatever the app would put an "outside the folder" card in front of is refused here.
+// exec_shell_command for a headless run: the store's fenced route, behind a gate. With nobody present (`auto`) a command that stays in the working folder runs
+// and whatever the app would put an "outside the folder" card in front of is refused here. With a person (`ask`, after the yes) or `all`, a flagged command
+// is not refused: the person answers, and the store is sent `approved: true` for that one command (C-474). `approved` comes only from the approval gate.
 // The gate, in the app's order (stores/agentic/index.svelte.ts executeTool): arguments, background, live-folder scan, loop guard, the store's folder guard,
 // the memory budget, then the run. Nothing is run on silence: no verdict from the store, no run.
 import { blockedLivePaths, BuiltInTool, runFencedShell, shellDeclinedText, shellPaths, unansweredReason, type LoopGuard, type MemoryBudget, REPEAT_BLOCKED_MESSAGE, type ShellRefusalKind } from "@margin/agent-core";
@@ -9,7 +10,7 @@ import { fsPaths } from "../guard.js";
 import { sha256 } from "../hash.js";
 import { isRecord, tryParseJson, type JsonValue } from "../json.js";
 import type { ApprovalGate } from "../approval.js";
-import type { StoreClient } from "../store-client.js";
+import type { GuardVerdict, StoreClient } from "../store-client.js";
 import { refusalText } from "./refusal.js";
 
 /** What the store uses when a command names no timeout (the standard limits' default). */
@@ -57,12 +58,32 @@ function storeRefusal(kind: ShellRefusalKind): ShellRefusal {
 }
 
 // the store's flagged paths, named in the refusal; five at most, then a count. Null when none.
+function namedPaths(paths: { path: string; dir: string }[]): string {
+  const named = paths.slice(0, 5).map((entry) => entry.path).join(", ");
+
+  return `${named}${paths.length > 5 ? `, and ${paths.length - 5} more` : ""}`;
+}
+
 function outsideText(paths: { path: string; dir: string }[]): string | null {
   if (!paths.length) return null;
-  const named = paths.slice(0, 5).map((entry) => entry.path).join(", ");
-  const more = paths.length > 5 ? `, and ${paths.length - 5} more` : "";
+  const named = namedPaths(paths);
 
-  return `Not run: the command names path(s) outside your working folder: ${named}${more}. Nobody is here to approve them. Use only paths inside your working folder; to write file contents use the write_file tool, not a shell heredoc.`;
+  return `Not run: the command names path(s) outside your working folder: ${named}. Nobody is here to approve them. Use only paths inside your working folder; to write file contents use the write_file tool, not a shell heredoc.`;
+}
+
+/** What the guard flagged, in plain words, for the person's question. Null when nothing was flagged. */
+function flaggedText(live: readonly string[], answer: GuardVerdict): string | null {
+  const parts: string[] = [];
+
+  if (answer.paths.length) parts.push(`it names path(s) outside your working folder: ${namedPaths(answer.paths)}`);
+
+  if (live.length) parts.push(`it names the live Margin data: ${[...new Set(live)].join(", ")}`);
+
+  if (answer.verdict === "blocked") parts.push(answer.blocked.length ? `it reaches Margin's private data (other chats, memory): ${answer.blocked.join(", ")}` : "it reaches Margin's private data (other chats, memory)");
+
+  if (!parts.length && answer.verdict !== "allow") parts.push("the guard flagged it as reaching outside your working folder");
+
+  return parts.length ? `${parts.join("; ")}.` : null;
 }
 
 /** The shell's `execute`: one call through the gate. `loopGuard` and `budget` are the run's own, shared with the other tools. */
@@ -90,7 +111,8 @@ export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: M
     // the courtesy scan: the paths the command names, each judged on where the disk leads it. The kernel fence is the wall; this says so before anything is sent
     const live = shellPaths(command).flatMap((path) => blockedLivePaths("read_file", { path }, { folder: env.startFolder, home: env.home, live: env.live }, fsPaths));
 
-    if (live.length) return refuse(`Blocked: ${[...new Set(live)].join(", ")} is the owner's live Margin data, which margin-cli never reads or writes. Do not try another way around this.`, "live-path");
+    // with nobody present (no approval gate) this is the end of it; with a person, the guard's flags go into the question instead (below)
+    if (live.length && !env.approval) return refuse(`Blocked: ${[...new Set(live)].join(", ")} is the owner's live Margin data, which margin-cli never reads or writes. Do not try another way around this.`, "live-path");
 
     const verdict = loopGuard.check(SHELL_TOOL, argsJson);
 
@@ -107,17 +129,22 @@ export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: M
       return refuse(`Not run: ${unansweredReason(SHELL_TOOL)}`, "guard-unanswered");
     }
 
-    if (answer.verdict === "blocked") return refuse(answer.reason ? `Not run: ${answer.reason}` : `Blocked: ${answer.blocked.join(", ")} is private to the chat app (it holds other chats).`, "guard-blocked");
+    if (answer.verdict === "blocked" && !env.approval) return refuse(answer.reason ? `Not run: ${answer.reason}` : `Blocked: ${answer.blocked.join(", ")} is private to the chat app (it holds other chats).`, "guard-blocked");
 
-    // "ask": the app would put the outside-the-folder card in front of the person; there is nobody to ask, and the answer is no
-    if (answer.verdict !== "allow") return refuse(outsideText(answer.paths) ?? refusalText(`${SHELL_TOOL} outside the working folder`, "approvals"), "guard-ask");
+    // "ask" with nobody present: the app would put the outside-the-folder card in front of the person; there is nobody to ask, and the answer is no
+    if (answer.verdict !== "allow" && !env.approval) return refuse(outsideText(answer.paths) ?? refusalText(`${SHELL_TOOL} outside the working folder`, "approvals"), "guard-ask");
 
     // only a call the gate let through is ever put to the person; the wait is not part of the tool's time (the app's clock stops on a card too)
+    // a yes (ask) or `all` is the only thing that sets `approved`: never the command text, never the model's output
+    let approved = false;
+
     if (env.approval) {
       const resume = pauseTimeout?.();
 
       try {
-        if (!(await env.approval.review(command, env.startFolder, clampedTimeout(args.timeout) ?? DEFAULT_TIMEOUT_SECONDS, signal))) return refuse(shellDeclinedText(), "declined");
+        if (!(await env.approval.review(command, env.startFolder, clampedTimeout(args.timeout) ?? DEFAULT_TIMEOUT_SECONDS, signal, flaggedText(live, answer)))) return refuse(shellDeclinedText(), "declined");
+
+        approved = true;
       } finally {
         resume?.();
       }
@@ -127,7 +154,7 @@ export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: M
 
     if (overBudget) return refuse(overBudget, "budget");
 
-    const run = await runFencedShell(env.store.storePorts(), { command, timeout: clampedTimeout(args.timeout) }, env.conversationId, signal);
+    const run = await runFencedShell(env.store.storePorts(), { approved, command, timeout: clampedTimeout(args.timeout) }, env.conversationId, signal);
     const result: ToolResult = { content: run.output.content, durationMs: now() - started, isError: run.output.isError };
 
     loopGuard.record(SHELL_TOOL, argsJson, run.output.content);
