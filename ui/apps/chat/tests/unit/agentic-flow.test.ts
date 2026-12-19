@@ -173,11 +173,11 @@ function recorder() {
 	};
 }
 
-function runFlow(callbacks: AgenticFlowCallbacks, signal?: AbortSignal) {
+function runFlow(callbacks: AgenticFlowCallbacks, signal?: AbortSignal, messages = USER_MESSAGES) {
 	return agenticStore.runAgenticFlow({
 		callbacks,
 		conversationId: CONV_ID,
-		messages: USER_MESSAGES,
+		messages,
 		signal
 	});
 }
@@ -236,6 +236,44 @@ describe('agentic flow', () => {
 
 		expect(await runFlow(recorder().callbacks)).toEqual({ handled: false });
 		expect(send).not.toHaveBeenCalled();
+	});
+
+	it('sends again, smaller, when the server refuses the request as too big (C-468)', async () => {
+		mockTools(ToolSource.BROWSER, BuiltInTool.BROWSER_GET_DATETIME);
+
+		const history: ApiChatMessageData[] = [
+			{ content: 'read the files', role: MessageRole.USER },
+			...[0, 1, 2, 3].flatMap((i): ApiChatMessageData[] => [
+				{
+					content: '',
+					role: MessageRole.ASSISTANT,
+					tool_calls: [
+						{ function: { arguments: '{}', name: 'read_file' }, id: `r${i}`, type: 'function' }
+					]
+				},
+				{ content: 'z'.repeat(60_000), role: MessageRole.TOOL, tool_call_id: `r${i}` }
+			])
+		];
+		const refused = Object.assign(new Error('request exceeds the available context size'), {
+			contextInfo: { n_ctx: 65536, n_prompt_tokens: 80922 }
+		});
+		const requests = mockTurns(
+			() => {
+				throw refused;
+			},
+			(options) => {
+				options.onChunk?.('done');
+				options.onTimings?.({ predicted_ms: 5, predicted_n: 2, prompt_ms: 1, prompt_n: 1 });
+			}
+		);
+		const { callbacks } = recorder();
+
+		expect(await runFlow(callbacks, undefined, history)).toEqual({ handled: true });
+		expect(requests).toHaveLength(2);
+
+		const size = (r: ApiChatMessageData[]) => JSON.stringify(r).length;
+
+		expect(size(requests[1])).toBeLessThan(size(requests[0]));
 	});
 
 	it('runs a tool call, then lets the model answer', async () => {
@@ -637,7 +675,9 @@ describe('a file call with no store verdict or no folder (C-444)', () => {
 	async function readOnce() {
 		mockTools(ToolSource.SERVER, 'read_file');
 
-		const execute = vi.spyOn(ToolsService, 'executeTool').mockResolvedValue({ content: 'FILE-TEXT', isError: false });
+		const execute = vi
+			.spyOn(ToolsService, 'executeTool')
+			.mockResolvedValue({ content: 'FILE-TEXT', isError: false });
 		const requests = mockTurns(
 			(options) => options.onToolCallChunk?.(toolCalls('read_file')),
 			(options) => options.onChunk?.('done')
