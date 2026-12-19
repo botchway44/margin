@@ -210,7 +210,7 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   sink.emit({
     ...deps.runStart,
     ...(shellFolder === null ? {} : { notCovered: [...deps.runStart.notCovered, ...SHELL_NOT_COVERED],
-      warnings: [...(deps.shellApproval?.mode === "all" ? ["shell approvals: ALL (every command that stays inside the working folder runs without asking; the fence and the guard still apply)"] : []), ...grantWarnings(grants)], shell: shellStart(deps.shellApproval?.mode ?? "auto", startFolder ?? folder, grants) }),
+      warnings: [...(deps.shellApproval?.mode === "all" ? ["shell approvals: ALL (every command runs without asking and can read and write anywhere on this Mac that macOS allows, Margin's own data included; the network, sudo and signalling other processes stay closed)"] : []), ...grantWarnings(grants)], shell: shellStart(deps.shellApproval?.mode ?? "auto", startFolder ?? folder, grants) }),
     folders: { chat: { path: folder, source: "chat-folder" }, current: { path: current, source: currentSource } },
     tools: { groups: [...(deps.toolOptions.write ? ["v1", "files-write"] : ["v1"]), ...(deps.toolOptions.shell ? ["shell"] : [])], offered: definitions.map((d) => d.function.name), searchChats: deps.toolOptions.searchChats },
     window: { source: deps.window.source, tokens: window },

@@ -44,7 +44,7 @@ export function approvalSetup(flags: Flags, deps: ApprovalDeps, sink: EventSink,
   if (mode === "auto") return { close: () => undefined, gate: null, mode };
 
   if (mode === "all") {
-    deps.err("margin-cli: shell approvals: ALL. Every command that stays inside the working folder runs without asking. The fence and the guard still apply.\n");
+    deps.err("margin-cli: shell approvals: ALL. Every command runs without asking and can read and write anywhere on this Mac that macOS allows, Margin's own data included. The network, sudo and signalling other processes stay closed.\n");
 
     return { close: () => undefined, gate: new ApprovalGate("all", null, sink), mode };
   }

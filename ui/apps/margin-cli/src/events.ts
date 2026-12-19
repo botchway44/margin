@@ -104,6 +104,7 @@ export interface ApprovalRequestEvent {
   folder: string;
   timeoutSec: number;
   grants: string[];
+  flagged: string | null;
 }
 
 export interface ApprovalAnswerEvent {

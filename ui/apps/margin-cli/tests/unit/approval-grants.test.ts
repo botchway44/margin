@@ -13,6 +13,6 @@ describe("grants in the approval request", () => {
     const request = sink.events.find((e) => e.event === "approval_request");
 
     expect(request?.event === "approval_request" && request.grants).toEqual(["network", "path:/data"]);
-    expect(promptText({ command: "ls", folder: "/proj", grants: ["network"], id: 1, timeoutSec: 120, tool: "exec_shell_command" })).toContain("grants in force: network");
+    expect(promptText({ command: "ls", folder: "/proj", flagged: null, grants: ["network"], id: 1, timeoutSec: 120, tool: "exec_shell_command" })).toContain("grants in force: network");
   });
 });
