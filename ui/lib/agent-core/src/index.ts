@@ -21,6 +21,7 @@ export * from './live-paths.js';
 export * from './loop-guard.js';
 export * from './memory-budget.js';
 export * from './midrun-compaction.js';
+export * from './overflow-recovery.js';
 export * from './midrun-record.js';
 export * from './notebook-tool.js';
 export * from './output-tool.js';

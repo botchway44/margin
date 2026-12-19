@@ -177,16 +177,17 @@ export class MidRunCompactor {
 	}
 
 	/** The messages to send for this model call. Never throws: a failure sends the messages as they were. */
-	async prepare(convId: string, messages: ApiChatMessageData[]): Promise<ApiChatMessageData[]> {
+	async prepare(convId: string, messages: ApiChatMessageData[], forceBelowTokens?: number): Promise<ApiChatMessageData[]> {
 		const state = this.states.get(convId);
 		let current = applyState(messages, state);
 
 		try {
 			const window = this.deps.windowTokens();
 
-			if (!this.deps.enabled() || !window) return current;
+			// `forceBelowTokens`: the server just refused a request as too big, so summarize now, whatever the auto-compact setting says
+			if ((forceBelowTokens === undefined && !this.deps.enabled()) || !window) return current;
 
-			const limit = Math.floor(window * (this.deps.threshold?.() ?? COMPACTION.AUTO_THRESHOLD));
+			const limit = forceBelowTokens ?? Math.floor(window * (this.deps.threshold?.() ?? COMPACTION.AUTO_THRESHOLD));
 			const size = () => estimateRequestTokens(current) + this.deps.extraTokens(convId);
 
 			if (size() <= limit) return current;

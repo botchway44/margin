@@ -149,7 +149,13 @@ import { LoopGuard, REPEAT_BLOCKED_MESSAGE } from '#lib/utils/loop-guard.ts';
 import { toolResultMediaParts } from '#lib/utils/media-content-parts.ts';
 import { MemoryBudget, type MemoryUsage } from '#lib/utils/memory-budget.ts';
 import { MidRunCompactor } from '#lib/utils/midrun-compaction.ts';
-import { calibrateFromReply } from '#lib/utils/token-scale.ts';
+import {
+	calibrateFromReply,
+	MAX_OVERFLOW_RETRIES,
+	readOverflow,
+	retryTarget,
+	shrinkAfterOverflow
+} from '#lib/utils/token-scale.ts';
 import { NOTEBOOK_TOOLS, type NotebookToolName } from '#lib/utils/notebook-tool.ts';
 import { OUTPUT_TOOLS } from '#lib/utils/output-tool.ts';
 import { SANDBOX_MACHINE_TOOLS } from '#lib/utils/sandbox-machine-tool.ts';
@@ -1618,53 +1624,90 @@ class AgenticStore {
 
 				// before each model call: if the run has filled the window, its older part is summarized
 				// (in this request only; the stored chat is untouched)
-				this.midRun
-					.prepare(conversationId, messages as ApiChatMessageData[])
-					.then((prepared) => {
-						sent = prepared;
+				const whole = messages as ApiChatMessageData[];
+				// set once the reply has begun: a request the server refused as too big never got that far
+				let started = false;
+				const attemptSend = (prepared: ApiChatMessageData[], attempt: number): Promise<unknown> => {
+					sent = prepared;
 
-						return ChatService.sendMessage(
-							prepared,
-							{
-								...options,
-								onChunk: (chunk: string) =>
-									events.push({ delta: chunk, type: InferenceEventType.TEXT }),
-								onComplete: () => {
-									/* Completion handled after sendMessage resolves */
-								},
-								onCompletionId: (id: string) =>
-									events.push({ id, type: InferenceEventType.COMPLETION_ID }),
-								onError: (error: Error) => {
-									throw error;
-								},
-								onModel: (model: string) => events.push({ model, type: InferenceEventType.MODEL }),
-								onReasoningChunk: (chunk: string) =>
-									events.push({ delta: chunk, type: InferenceEventType.REASONING }),
-								onTimings: (timings?: ChatMessageTimings, progress?: ChatMessagePromptProgress) => {
-									// every reply teaches the token scale what the server really counted, so the next check of this run is not blind (C-468)
-									calibrateFromReply(timings, sent, TOOL_DEFINITION_TOKENS);
-									events.push({ progress, timings, type: InferenceEventType.TIMINGS });
-								},
-								onToolCallChunk: (serialized: string) => {
-									try {
-										events.push({
-											toolCalls: JSON.parse(serialized),
-											type: InferenceEventType.TOOL_CALLS
-										});
-									} catch {
-										/* Ignore parse errors during streaming */
-									}
-								},
-								// built once by `normalizeMessagesForApi` (the notes are in): the send builds nothing again
-								requestReady: true,
-								stream: true,
-								tools,
-								waitKind: calls++ === 0 ? 'send' : 'tool-step'
+					return ChatService.sendMessage(
+						prepared,
+						{
+							...options,
+							onChunk: (chunk: string) => {
+								started = true;
+								events.push({ delta: chunk, type: InferenceEventType.TEXT });
 							},
+							onComplete: () => {
+								/* Completion handled after sendMessage resolves */
+							},
+							onCompletionId: (id: string) =>
+								events.push({ id, type: InferenceEventType.COMPLETION_ID }),
+							onError: (error: Error) => {
+								throw error;
+							},
+							onModel: (model: string) => events.push({ model, type: InferenceEventType.MODEL }),
+							onReasoningChunk: (chunk: string) => {
+								started = true;
+								events.push({ delta: chunk, type: InferenceEventType.REASONING });
+							},
+							onTimings: (timings?: ChatMessageTimings, progress?: ChatMessagePromptProgress) => {
+								// every reply teaches the token scale what the server really counted, so the next check of this run is not blind (C-468)
+								calibrateFromReply(timings, sent, TOOL_DEFINITION_TOKENS);
+								events.push({ progress, timings, type: InferenceEventType.TIMINGS });
+							},
+							onToolCallChunk: (serialized: string) => {
+								try {
+									events.push({
+										toolCalls: JSON.parse(serialized),
+										type: InferenceEventType.TOOL_CALLS
+									});
+								} catch {
+									/* Ignore parse errors during streaming */
+								}
+							},
+							// built once by `normalizeMessagesForApi` (the notes are in): the send builds nothing again
+							requestReady: true,
+							stream: true,
+							tools,
+							waitKind: calls++ === 0 ? 'send' : 'tool-step'
+						},
+						conversationId,
+						signal
+					).catch(async (error: unknown) => {
+						// the server refused the request as too big: learn the real size, summarize and trim, send again (C-468)
+						const overflow =
+							started || attempt >= MAX_OVERFLOW_RETRIES ? null : readOverflow(error);
+
+						if (!overflow) throw error;
+
+						logEvent('context.overflow_retry', conversationId, {
+							attempt: attempt + 1,
+							promptTokens: overflow.promptTokens,
+							window: overflow.contextTokens
+						});
+
+						const summarized = await this.midRun.prepare(
 							conversationId,
-							signal
+							whole,
+							retryTarget(overflow.contextTokens, attempt + 1) - TOOL_DEFINITION_TOKENS
 						);
-					})
+						const smaller = shrinkAfterOverflow(
+							summarized,
+							overflow,
+							TOOL_DEFINITION_TOKENS,
+							attempt + 1
+						);
+
+						if (!smaller && summarized === sent) throw error;
+
+						return attemptSend(smaller ?? summarized, attempt + 1);
+					});
+				};
+
+				this.midRun
+					.prepare(conversationId, whole)
+					.then((prepared) => attemptSend(prepared, 0))
 					.then(
 						() => {
 							// a model that cannot see never got the pictures: the run's own history forgets them too, so its size estimates count what was sent
