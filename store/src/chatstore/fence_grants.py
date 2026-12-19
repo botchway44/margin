@@ -13,7 +13,7 @@ the model can use to add one. An unknown name, or a folder that is not allowed, 
 | all           | network + home-read + own-mac + writes anywhere the account may write                              | the ALWAYS-DENIED set below                                  |
 
 ALWAYS DENIED, whatever the grants (the last rules of the profile): the live Margin data folders (and where they really are) and Margin's live ports; the keychain, clipboard and
-other macOS-protected services (never bypassed: macOS' own TCC and SIP decisions stand); signalling any process outside the command's own sandbox (the store, llama-server,
+other macOS-protected services (never bypassed: macOS' own TCC and SIP decisions stand); signalling any process outside the command's own process group and children (the store, llama-server,
 margin-cli, the parent); the store's own data folder except the chat's own folders; `sudo`, `su`, `login`; the `.git` control files of a working folder (unless a `path-write:` names
 that exact folder: then the owner accepts it).
 """

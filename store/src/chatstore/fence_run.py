@@ -31,6 +31,7 @@ from .fence_headless import (
     sweep_until_clear,
 )
 from .fence_liveness import Liveness
+from .fence_nested import introduced, snapshot
 from .fence_profile import ProfileError, profile_for
 from .fence_scope import FenceScope
 from .sandbox import MAX_OUTPUT_CHARS, cut_output
@@ -50,6 +51,7 @@ class ShellResult:
     fence_refused: bool  # "Operation not permitted" (any case) seen in output under a non-zero exit
     seconds: float
     survivors: int | None = None  # headless only: processes still under this command's profile after the final sweep (0 when clean); None in the app's fence
+    nested: bool | None = None  # headless only: the command introduced a nested git repository or a submodule link (fence_nested.py); None in the app's fence
 
 
 def fence_env(scratch: Path, base: Mapping[str, str]) -> dict[str, str]:
@@ -213,6 +215,8 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
             (scratch / PROBE_NAME).touch()  # what the sweep asks each process about (fence_headless.py)
             (scratch / OK_NAME).touch()
         liveness = Liveness() if marker else None
+        folders = [w for w in scope.writable if w.is_dir()] if marker else []
+        before = [snapshot(w) for w in folders]
         argv = [sandbox_exec, "-p", profile, "/bin/zsh", "-c", (ULIMIT_LINE if marker else "") + command]
         try:
             proc = subprocess.Popen(
@@ -268,11 +272,12 @@ def run_fenced(command: str, scope: FenceScope, *, timeout: int = 120, env: Mapp
         survivors = sweep_until_clear(marker, scratch / PROBE_NAME) if marker else None
         if survivors is not None and liveness is not None and not (cleared and liveness.empty()):  # something of the command still holds its pipe: it cannot be vouched for
             survivors = max(survivors, 1)
-        if survivors:
+        nested = any(introduced(old, snapshot(w)) for old, w in zip(before, folders, strict=True)) if marker else None
+        if survivors or nested:
             poison(scope.cwd)
         out = keeper.text()
         refused = (code is not None and code != 0 and REFUSED in out.lower()) or refused_by_network_rules(command, out, code, scope)
-        return ShellResult(code, out, timed_out, refused, time.monotonic() - started, survivors)
+        return ShellResult(code, out, timed_out, refused, time.monotonic() - started, survivors, nested)
     finally:
         if liveness is not None:
             liveness.close()

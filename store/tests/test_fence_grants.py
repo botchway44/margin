@@ -177,3 +177,48 @@ def test_the_always_denied_set_survives_every_grant_combination() -> None:
 def test_a_path_write_grant_naming_the_repo_lifts_only_its_git_hardening() -> None:
     assert any(".git/hooks" in ln for ln in text())
     assert not any(".git/hooks" in ln for ln in text(Grants(write_paths=(Path("/proj/work"),)), git_dirs=()))
+
+
+# ---- grants come from the process argument only ---------------------------------------------------------------------------------------------
+
+def test_a_request_body_cannot_add_grants_or_turn_the_fence_down(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import http.client
+    import json
+    import threading
+    import urllib.request
+
+    from fence_world import build_world
+
+    from chatstore import shell_routes
+    from chatstore.chatdirs import ChatDirs
+    from chatstore.db import Store
+    from chatstore.fence_run import ShellResult
+    from chatstore.server import make_server
+
+    world = build_world(tmp_path)
+    dirs = ChatDirs.at(world.data)
+    dirs.bind_workspaces(lambda conv: "w")
+    seen: list[FenceScope] = []
+
+    def recorder(command: str, scope_: FenceScope, **_: object) -> ShellResult:
+        seen.append(scope_)
+        return ShellResult(0, "fake", False, False, 0.0, 0, False)
+
+    monkeypatch.setattr(shell_routes, "run_fenced", recorder)
+    monkeypatch.setattr(shell_routes, "fence_available", lambda: True)
+    server = make_server(Store(":memory:"), 0, {"http://app.local"}, chat_dirs=dirs, data_root=world.data, home=world.home, headless_shell=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_port
+    token = json.load(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/ui-token", headers={"Origin": "http://app.local", "Sec-Fetch-Site": "same-origin"})))["token"]
+    try:
+        body = {"command": "echo hi", "grants": ["all"], "grant": "all", "shell_grants": {"everything": True}, "network": True, "home_read": True, "own_mac": True,
+                "headless": False, "headless_shell": False, "once": []}
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        conn.request("POST", "/api/shell/run", json.dumps(body), {"content-type": "application/json", "x-conversation-id": "a", "x-margin-ui": token})
+        assert conn.getresponse().status == 200
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert len(seen) == 1 and seen[0].headless is not None
+    assert seen[0].headless.grants == NO_GRANTS and not seen[0].headless.grants.any, "the body must not add a grant"
+    assert seen[0].own_mac.shell_local is False

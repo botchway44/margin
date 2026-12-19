@@ -34,7 +34,7 @@ def git_rules(git: Path, q: Callable[[Path], str]) -> list[str]:
     """Everything under `<folder>/.git` is write-refused, then only what git writes in everyday use is allowed back, then the files git TRUSTS to name code to run are refused again, LAST
     (`config*`, `commondir`, `hooks`, `info`, `objects/info`, `modules`): a model that writes any of them plants code the owner's next plain `git status` would run outside every fence
     (`commondir` points git at another folder's config, `info/attributes` names filters, `objects/info/alternates` names another object store). A repo CREATED during a command is
-    not covered until the next command (git init must work): harvest results with `git diff` or `git format-patch`."""
+    not covered until the next command (git init must work): harvest results with `git format-patch` or `git -c core.fsmonitor=false -c submodule.recurse=false diff --ignore-submodules=all`, never a plain `git status` or `git diff` in that folder."""
     root = _re(git, q)
     return [
         f"(deny file-write* (subpath {q(git)}))",
@@ -48,3 +48,11 @@ def git_rules(git: Path, q: Callable[[Path], str]) -> list[str]:
     ]
 
 
+
+
+def nested_rules(folder: Path, q: Callable[[Path], str]) -> list[str]:
+    """No write to a `.git` or `.gitmodules` BELOW a working folder (the top `.git` is `git_rules`' business): a repository made inside the folder during a command would be descended into
+    by the owner's own `git status` and `git diff` (a submodule's `core.fsmonitor` runs there). `git init` at the top still works; `git init sub`, `git clone x sub` and `git submodule add` do not.
+    fence_nested.py reports what gets past this (a gitlink written with `update-index`)."""
+    root = _re(folder, q)
+    return [f'(deny file-write* (regex #"^{root}/.+/\\.git(/|$)"))', f'(deny file-write* (regex #"^{root}/(.+/)?\\.gitmodules$"))']

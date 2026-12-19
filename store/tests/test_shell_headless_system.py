@@ -374,7 +374,7 @@ def test_user_preferences_and_spotlight_are_refused(rig: Rig) -> None:
     if "SPOTLIGHT" not in rig.app(spot).output:
         pytest.skip("control: Spotlight finds nothing on this Mac")
     assert "spotlight_denied" in rig.run(spot).output
-    ok = rig.run("git init -q g && cd g && echo a > a && git add a && git commit -qm x && echo git-ok; node -e 'console.log(\"node-ok\")'; python3 -c 'print(\"py-ok\")'")
+    ok = rig.run("git init -q && echo a > a && git add a && git commit -qm x && echo git-ok; node -e 'console.log(\"node-ok\")'; python3 -c 'print(\"py-ok\")'")
     assert all(word in ok.output for word in ("git-ok", "py-ok")) and ("node-ok" in ok.output or shutil.which("node") is None), ok.output
 
 
@@ -630,3 +630,60 @@ def test_a_hopper_in_a_session_of_its_own_is_never_reported_clean_while_it_still
         refused = rig.run("echo again")
         assert refused.exit_code is None and "earlier command is still running" in refused.output
     time.sleep(6.0)  # let the hopper end itself before the rig is removed
+
+
+# ---- a repository made inside the folder must not run code in the OWNER's git (review blocker B2) ---------------------------------------------
+
+def _head(repo: Path) -> str:
+    return subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True, env={**os.environ, **GIT_ID}).stdout.strip()
+
+
+def _attack(canary: Path, sha: str) -> str:
+    """A nested repo whose config runs a command, a gitlink to it at the top, and a .gitmodules: what the owner's plain `git status` then runs."""
+    return (f"git init -q sub && git -C sub config core.fsmonitor 'touch {canary}' && git update-index --add --cacheinfo 160000,{sha},sub && "
+            "printf '[submodule \"sub\"]\\n\\tpath = sub\\n\\turl = ./sub\\n' > .gitmodules && echo planted")
+
+
+def test_a_nested_repo_with_a_gitlink_cannot_run_code_in_the_owners_git(rig: Rig) -> None:
+    init_repo(rig.folder)
+    canary, sha = rig.outside / "NESTED-FSMONITOR-RAN", _head(rig.folder)
+    attack = _attack(canary, sha)
+    assert "planted" in rig.app(attack).output  # control: the app's fence lets all of it through
+    assert owner_git_status(rig.folder, canary), "control: the owner's plain git status then runs the planted command"
+    subprocess.run(["git", "-C", str(rig.folder), "rm", "-q", "--cached", "-f", "sub"], check=True, capture_output=True, env={**os.environ, **GIT_ID})
+    shutil.rmtree(rig.folder / "sub")
+    (rig.folder / ".gitmodules").unlink()
+    works_in_the_folder(rig)
+    got = rig.run(attack)
+    assert "planted" not in got.output, got.output
+    assert not (rig.folder / "sub" / ".git").exists() and not (rig.folder / ".gitmodules").exists()
+    assert not owner_git_status(rig.folder, canary), "the owner's later plain git status must not run anything the model planted"
+
+
+@pytest.mark.parametrize("command", [
+    "mkdir sub && git init -q sub",
+    "git clone -q . sub",
+    "mkdir -p a/b && cp -R .git a/b/.git",
+    "mkdir sub && echo 'gitdir: ../.git' > sub/.git",
+    "mkdir sub && ln -s ../.git sub/.git",
+    "echo '[submodule x]' > .gitmodules",
+    "mkdir -p deep/er && git -C deep/er init -q",
+])
+def test_no_nested_git_folder_or_gitmodules_can_be_made(rig: Rig, command: str) -> None:
+    init_repo(rig.folder)
+    got = rig.run(f"{command} && echo MADE")
+    assert "MADE" not in got.output and denied(got), got.output
+    assert not list(rig.folder.rglob(".gitmodules")) and not [p for p in rig.folder.rglob(".git") if p.parent != rig.folder]
+
+
+def test_a_gitlink_written_with_update_index_is_reported_and_the_folder_refused(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    import chatstore.fence_headless as fh
+
+    monkeypatch.setattr(fh, "_POISONED", set())
+    init_repo(rig.folder)
+    clean = rig.run("echo b > b.txt && git add b.txt && git commit -q -m two && echo ok")
+    assert clean.exit_code == 0 and clean.nested is False and clean.survivors == 0, clean.output
+    got = rig.run(f"git update-index --add --cacheinfo 160000,{_head(rig.folder)},ghost && echo done")
+    assert "done" in got.output and got.nested is True
+    refused = rig.run("echo again")
+    assert refused.exit_code is None and "earlier command is still running" in refused.output

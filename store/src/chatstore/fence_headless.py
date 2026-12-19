@@ -48,6 +48,7 @@ from .fence_grants import (
     parse_grants,
 )
 from .fence_headless_rules import git_rules as _git_rules
+from .fence_headless_rules import nested_rules as _nested_rules
 from .fence_headless_rules import secret_rules as _secret_rules
 from .fence_scope import _real as real_path
 
@@ -182,6 +183,9 @@ def headless_rules(h: HeadlessFence, scratch: Path, quote: Callable[[str], str])
     # NOT `(target same-sandbox)`: that is true of ANY sandboxed process (a differently sandboxed victim died from it), so it would reach llama-server and the owner's other sandboxed apps
     for folder in h.git_dirs:
         out += _git_rules(folder / ".git", q)
+    for folder in h.writable:
+        if folder not in g.write_paths:
+            out += _nested_rules(folder, q)
     return out
 
 

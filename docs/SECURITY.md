@@ -194,6 +194,49 @@ Limits we accept:
 - In an older chat whose own folder differs from the opened folder, a command starts in the opened folder and can write there with no card (C-269, [planned](plans/c269-chat-folder.md)).
 - A daemon that double-forked (its parent already exited) cannot be found and keeps running. If the store is killed with SIGKILL (or crashes), nothing can stop its commands, and the next start does not look for them, so they run on until they end.
 
+### The headless shell (margin-cli)
+
+`chatstore --headless-shell` (started by `margin-cli stack`, never by the app) runs the same fenced shell for a caller nobody is watching. It adds, after every other rule (the last matching rule wins), a stricter fence. Everything here is in `store/src/chatstore/fence_headless.py`, `fence_grants.py`, `fence_headless_rules.py`, `fence_run.py`, `fence_liveness.py` and `fence_nested.py`, and is tested on a real Mac in `store/tests/test_shell_headless_system.py` and `test_shell_headless_grants_system.py` (the tests use a fake home and a guard that keeps the cleanup of leftover processes to processes the tests started).
+
+**The default (no grant).** The working folder only.
+
+- No network at all: ip, local sockets and the name-lookup socket are each refused by name. Listening is refused too.
+- No reads of the real home (from the passwd entry, never `$HOME`) or of the temp folder, except the working folders, this chat's folders and the entry of each `PATH` directory under the home. A `PATH` entry opens **only itself and its `lib`, `libexec`, `share`, `include` and `versions` folders**, never its install prefix (`~/.cargo` holds `credentials.toml`, `~/.docker` `config.json`). `.ssh`, `.aws`, `.gnupg`, `.config`, `.docker`, `.kube`, `Library/Keychains` and files named `credentials*`, `config.json`, `.npmrc`, `.netrc`, `.pypirc`, `.git-credentials` stay refused after every allow-back.
+- The environment is an allowlist (`PATH`, `USER`, `LOGNAME`, `LANG`, `LC_*`, a few fixed variables, an empty scratch `HOME`). The real Xcode `git` and `python3` come first on `PATH`, so Apple's shims never write their cache into the owner's temp folder.
+- No Keychain, clipboard, window server, user preferences or Spotlight. No `sudo`, `su`, `login`, `osascript`. File size is capped at 2 GB per file (an accident guard: a program may lower but not raise it).
+- A command may signal itself, its process group and its own children, and nothing else. (`(target same-sandbox)` was tried and rejected: it is true of **any** sandboxed process, so it would reach llama-server and the owner's other sandboxed apps.)
+- The store's data folder is closed to commands except this chat's own folders.
+- Git: everything under `<folder>/.git` is write-refused, then only what everyday git writes is allowed back (objects, refs, logs, `index`, `HEAD`, lock files and so on), then `config*`, `commondir`, `hooks`, `info`, `objects/info` and `modules` are refused again, last. A `.git` that is a link or a file is refused. No write to any `.git` or `.gitmodules` **below** the top of a working folder (`git init sub`, `git clone x sub`, `git submodule add` fail). A gitlink written with `git update-index --cacheinfo 160000,...` cannot be stopped by a profile, so the store compares the folder before and after every command and reports `nested: true` in the answer; the folder is then refused (409) like one with a survivor. A repository the command creates at the top of an empty folder (`git init`) is protected only from the next command.
+- **Harvesting a result for the owner:** use `git format-patch`, or `git -c core.fsmonitor=false -c submodule.recurse=false diff --ignore-submodules=all`. A plain `git status` or `git diff` in a folder a model has worked in runs whatever configuration is there.
+
+**After every command** the store ends everything the command left behind: it kills the original process group in a tight loop, sweeps by sandbox profile (a process is killed only if it refuses the command's probe file, may read its ok file, and is the same user's), and waits on a pipe that every descendant inherits (end-of-file means none is left). `survivors` in the answer is what could not be ended (0 when clean); more than 0 refuses the folder (409 "a process from an earlier command is still running") until the store restarts, for shell runs and for the file-tool guard. A program that closes every file descriptor *and* starts a new session *and* forks with no pause at all can still escape the pipe and the group; the sandbox scan then catches it only by luck, so treat `survivors` as the evidence and stop the run when it is above 0.
+
+**Grants.** The owner opens the fence on purpose with the store's process argument `--shell-grant LIST` (comma separated, repeatable). Nothing a command or a request can send adds a grant (a test pins that the body is ignored). An unknown name or a folder that is not allowed (the root, the home itself, live Margin data or a folder holding it, a missing folder) stops the store from starting (exit 2). `GET /api/shell/mode` returns the grants in force.
+
+| grant | what opens | what stays closed |
+|---|---|---|
+| `network` | outbound ip (loopback too) and name lookups | Margin's live ports (8123, 8124, 6026, 8888, the store's own port and the agent port) on every address, listening, local sockets |
+| `home-read` | reads of the real home, **including `~/.ssh`, `~/.aws` and every other secret folder in it** | live Margin data, `Library/Keychains`, every write |
+| `own-mac` | the app's shell switches: loopback, every local unix socket (ssh-agent, docker), opening apps, Apple Events (`osascript`) | the internet, live ports, keychain, clipboard, `sudo` |
+| `path:DIR` | reads of that folder | writes |
+| `path-write:DIR` | reads and writes of that folder; if it is the repository, its `.git` hardening is lifted | everything else |
+| `all` | `network` + `home-read` + `own-mac` + writes anywhere the account may write | the always-denied set |
+
+**`own-mac` and `all` amount to NO FENCE.** With `own-mac` a command can open apps and send Apple Events (so drive any app the Mac lets it), reach ssh-agent and docker. With `all` it can also write the home: shell startup files (`~/.zshrc`), LaunchAgents, the owner's projects. Do not give them to anything you would not give a terminal. `home-read` plus `network` is enough to send your SSH keys out. `all` is spelled exactly and is never implied by other grants.
+
+**Always denied, whatever the grants** (the last rules of the profile): the live Margin data (`~/.margin`, `~/.llama-ui-lab`, the `Library/Application Support` folders of Margin, llama-chat-desktop, Llama Chat and llama-ui-lab, and where they really are) and Margin's live ports; the Keychain, clipboard and other macOS-protected services (TCC and SIP decisions stand; nothing tries to bypass them); signalling a process outside the command; the store's own data folder except this chat's folders; `sudo`, `su`, `login`; the `.git` control files unless a `path-write:` names that exact repository.
+
+Under `network` the localhost services of the Mac stay reachable (a model server, a database) unless their port is one of the four live ports above, the store's own or the agent's: say so before you grant it. A custom `MARGIN_DATA_DIR` outside the names above is not known to the fence.
+
+Known residual risks of the headless shell (each tried; none has a rule that leaves zsh, git, node and python working):
+
+- A command can read the environment of any other same-user process whose program is not Apple's (sysctl `KERN_PROCARGS2`). Start the store with an allowlisted environment (margin-cli stack does) and keep secrets out of the environment of the tools you run beside it. A strict xfail test records it.
+- A fork bomb uses the shared process limit until the timeout; there is no memory cap.
+- Code a command plants in the working folder (package scripts, build and test configuration, hooks of a repository it creates) runs if someone later uses that folder outside the fence.
+- `/Users/Shared` and the system files stay readable.
+- `self-signalling` (`kill $$`, `abort()`'s own kill) is not restricted; a command can stop itself.
+- A stack whose CLI was killed with SIGKILL keeps its folder open (the store allows one open folder per headless run). Clear it with `POST /api/workspace {"path": null}` (page token; a clear is always accepted), or stop that stack's store by its PID and delete its temporary data folder. Never touch the app's own store.
+
 ### A shell that llama-server serves itself
 
 - A llama-server serving its own host shell (an old `run.sh`, or a custom `TOOLS` list that names it) is not behind the fence. Margin asks before every command, at every level, with no "always".
