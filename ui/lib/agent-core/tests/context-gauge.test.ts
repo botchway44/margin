@@ -89,3 +89,26 @@ describe("finalizeRequest", () => {
     expect(String(last.content)).toContain("[context ");
   });
 });
+
+describe("a removed tool result says what it was (C-469 W3)", () => {
+  it("names the call that made it, so the model knows what to ask for again", async () => {
+    const { fitToContext, resetTrimMemory } = await import("../src/context-fit.js");
+
+    resetTrimMemory();
+
+    const messages: ApiChatMessageData[] = [
+      { content: "sys", role: MessageRole.SYSTEM },
+      { content: "go", role: MessageRole.USER },
+      ...[0, 1, 2, 3, 4, 5].flatMap((i): ApiChatMessageData[] => [
+        { content: "", role: MessageRole.ASSISTANT, tool_calls: [{ function: { arguments: JSON.stringify({ path: `/repo/f${i}.ts` }), name: "read_file" }, id: `c${i}`, type: "function" }] },
+        { content: "x".repeat(20_000), role: MessageRole.TOOL, tool_call_id: `c${i}` },
+      ]),
+    ];
+    const out = fitToContext(messages, 8_000);
+    const stubbed = out.filter((m) => m.role === MessageRole.TOOL && String(m.content).startsWith("[This tool result was removed"));
+
+    expect(stubbed.length).toBeGreaterThan(0);
+    expect(String(stubbed[0].content)).toContain('read_file {"path":"/repo/f0.ts"}');
+    expect(String(stubbed[0].content)).toContain("20000 characters");
+  });
+});

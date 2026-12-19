@@ -28,10 +28,29 @@ const MIN_STUBBABLE_CHARS = 300;
 const KEEP_NEWEST_TOOL_RESULTS = 2;
 const MIN_KEPT_CHARS = 1500;
 
-export const REMOVED_NOTE = (chars: number) =>
-	`[This tool result was removed to fit the context window (it had ${chars} characters). Call the tool again if you still need it.]`;
+export const REMOVED_NOTE = (chars: number, what?: string) =>
+	`[This tool result was removed to fit the context window (${what ? `${what}, ` : ''}it had ${chars} characters). Call the tool again if you still need it.]`;
 export const CUT_NOTE = (kept: number, total: number) =>
 	`\n[Cut to fit the context window: first ${kept} of ${total} characters shown. Ask for a smaller part (a line range or a search).]`;
+
+/** What a removed tool result was, so the model knows what to ask for again: the call that made it, `read_file {"path":"a.ts"}` (arguments cut at 80 characters). */
+function callLabel(messages: ApiChatMessageData[], toolCallId: string | undefined): string | undefined {
+	if (!toolCallId) return undefined;
+
+	for (const message of messages) {
+		const call = message.tool_calls?.find((c) => c.id === toolCallId);
+
+		if (!call?.function?.name) continue;
+
+		const args = (call.function.arguments ?? '').replace(/\s+/g, ' ').trim();
+
+		return args && args !== '{}'
+			? `${call.function.name} ${args.length > 80 ? `${args.slice(0, 80)}...` : args}`
+			: call.function.name;
+	}
+
+	return undefined;
+}
 
 /** Rough token size of one request message (3.5 characters per token, a fixed size per picture). */
 export function estimateApiMessageTokens(message: ApiChatMessageData): number {
@@ -120,7 +139,7 @@ export function fitToContext(
 			stubbedBefore.add(memoryKey(out[i], text));
 		}
 
-		replace(i, REMOVED_NOTE(text.length));
+		replace(i, REMOVED_NOTE(text.length, callLabel(out, out[i].tool_call_id)));
 	};
 	let changed = false;
 
@@ -129,7 +148,7 @@ export function fitToContext(
 		const text = out[i].content as string;
 
 		if (out[i].tool_call_id && stubbedBefore.has(memoryKey(out[i], text))) {
-			replace(i, REMOVED_NOTE(text.length));
+			replace(i, REMOVED_NOTE(text.length, callLabel(out, out[i].tool_call_id)));
 			changed = true;
 		}
 	}
