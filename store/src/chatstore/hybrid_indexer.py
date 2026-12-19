@@ -47,14 +47,17 @@ class HybridIndexer:
         pages: FileIndex | None,
         prefs: Callable[[], tuple[Mapping[str, str], str]],
         make_embedder: Callable[[], IndexEmbedder | None],
-        stamp: IndexStamp,
+        stamp: IndexStamp | Callable[[], IndexStamp],
         idle: Callable[[], bool] | None = None,
         env: Mapping[str, str] | None = None,
         log: Callable[[str], None] = stderr_log,
         poll: float = POLL,
         model_file: Callable[[], bool] | None = None,
+        reason: Callable[[], str] | None = None,
     ) -> None:
-        self.prefs, self.make_embedder, self.stamp, self.idle, self.env, self.log, self.poll = prefs, make_embedder, stamp, idle, env, log, poll
+        self.prefs, self.make_embedder, self.idle, self.env, self.log, self.poll = prefs, make_embedder, idle, env, log, poll
+        self.stamp: Callable[[], IndexStamp] = (lambda: stamp) if isinstance(stamp, IndexStamp) else stamp  # a callable: the stamp of a model that was verified after the start (hybrid_args.py)
+        self.reason = reason  # why a model file is refused, in a few words (status)
         self.model_file = model_file  # is the downloaded model file on disk now (the status route says so; the store reads it at start)
         conn, lock = store.vectors_access()
         self.messages = MessageSource(conn, lock, VectorIndex(conn, lock, MESSAGES), self.is_private)
@@ -196,8 +199,9 @@ class HybridIndexer:
         embedder = self.make_embedder()
         if embedder is None:
             return
+        stamp = self.stamp()  # after make_embedder: it may have just verified a file that was downloaded after the start
         for source in self.sources:
-            source.apply_stamp(self.stamp)
+            source.apply_stamp(stamp)
         self._embedder, self._stop = embedder, threading.Event()
         stop = self._stop
         worker = IndexWorker(self.sources, embedder, self.is_private, self.idle, self.log, stopping=stop.is_set, hold=self._holding)
@@ -264,7 +268,10 @@ class HybridIndexer:
             return True
 
     def status(self) -> dict[str, object]:
-        """Counts and words only, never any text."""
+        """Counts and words only, never any text. When hybrid search is on, no worker runs and the model file is there now (a download that finished after the start), the worker is started
+        here: the file is checked first (hybrid_args.py), so a person who switched the search on before the download sees it start without a restart."""
+        if self._thread is None and self.enabled() and self.model_file is not None and self.model_file():
+            self.refresh()
         queued_m, embedded_m = self.messages.counts()
         queued_p, embedded_p = self.pages.counts() if self.pages is not None else (0, 0)
         embedder = self._embedder
@@ -274,7 +281,20 @@ class HybridIndexer:
             "queued_messages": queued_m, "queued_pages": queued_p, "embedded_messages": embedded_m, "embedded_pages": embedded_p,
             "waiting": "private-list-unknown" if self.enabled() and not self._known else None,  # the worker is held: which chats are private is not known (damaged settings at start)
             "model_file": model_file_word(self.model_file),
+            "reason": self.why(),
         }
+
+    def why(self) -> str:
+        """A few words for a model that cannot be used: the file is not the expected one, or (with the search on) it is not downloaded. Empty when a model runs or nothing is wrong."""
+        if self._embedder is not None:
+            return ""
+        refused = self.reason() if self.reason is not None else ""
+        if refused:
+            return refused
+        return NOT_DOWNLOADED if self.enabled() and model_file_word(self.model_file) == "missing" else ""
+
+
+NOT_DOWNLOADED = "model not downloaded"
 
 
 def model_file_word(check: Callable[[], bool] | None) -> str:
@@ -284,5 +304,5 @@ def model_file_word(check: Callable[[], bool] | None) -> str:
 def hybrid_status(indexer: HybridIndexer | None) -> dict[str, object]:
     """The body of GET /api/search/hybrid/status. No indexer (not built here): off, nothing queued or embedded."""
     if indexer is None:
-        return {"mode": "off", "model": "missing", "queued_messages": 0, "queued_pages": 0, "embedded_messages": 0, "embedded_pages": 0, "waiting": None, "model_file": "missing"}
+        return {"mode": "off", "model": "missing", "queued_messages": 0, "queued_pages": 0, "embedded_messages": 0, "embedded_pages": 0, "waiting": None, "model_file": "missing", "reason": ""}
     return indexer.status()

@@ -49,7 +49,7 @@ def test_an_embedding_url_is_registered_and_the_environment_turns_the_search_on(
     indexer, access = run_main(monkeypatch, tmp_path, ["--embedding-url", "http://127.0.0.1:53997"], "hybrid")
     try:
         assert 53997 in access.ports()  # the shell and the browsers are refused it, like the summary model's port
-        assert indexer.status()["mode"] == "on" and indexer.stamp.model_key == "url"
+        assert indexer.status()["mode"] == "on" and indexer.stamp().model_key == "url"
     finally:
         indexer.close()
 
@@ -84,7 +84,7 @@ def test_the_stamp_holds_the_files_real_sha256(monkeypatch: pytest.MonkeyPatch, 
     monkeypatch.setattr(hybrid_args, "EXPECTED_SHA256", hashlib.sha256(b"a small fixed file").hexdigest())
     indexer, _ = run_main(monkeypatch, tmp_path, ["--embedding-model", str(model)], "hybrid")
     try:
-        assert indexer.stamp.model_key == model.name and indexer.stamp.model_sha256 == hashlib.sha256(b"a small fixed file").hexdigest()
+        assert indexer.stamp().model_key == model.name and indexer.stamp().model_sha256 == hashlib.sha256(b"a small fixed file").hexdigest()
         assert indexer.status()["mode"] == "on"
     finally:
         indexer.close()

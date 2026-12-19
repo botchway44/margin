@@ -19,16 +19,25 @@ ON_WORDS = "Turn off search by meaning first."
 BUSY_WORDS = "A download is running. Try again when it is done."
 
 
-def model_file_check(server_env: Path, folder: Path) -> Callable[[], bool]:
-    """True when the meaning-search model is on disk now: the file `EMBEDDING_FILE` names, else the catalog's own file name, inside models-embedding/."""
+def model_file_path(server_env: Path, folder: Path) -> Callable[[], Path | None]:
+    """The meaning-search model file on disk now: the file `EMBEDDING_FILE` names, else the catalog's own file name, inside models-embedding/. A plain file only (never a link). None when it is not there."""
 
-    def present() -> bool:
+    def found() -> Path | None:
         named = model_env.read_keys(server_env, ("EMBEDDING_FILE",)).get("EMBEDDING_FILE")
         row = model_catalog.entry("embedding")
-        names = [n for n in (named, row.file if row is not None else None) if n]
-        return any((folder / n).is_file() for n in names)
+        for name in (n for n in (named, row.file if row is not None else None) if n):
+            path = folder / name
+            if path.is_file() and not path.is_symlink():
+                return path
+        return None
 
-    return present
+    return found
+
+
+def model_file_check(server_env: Path, folder: Path) -> Callable[[], bool]:
+    """True when the meaning-search model is on disk now (see `model_file_path`)."""
+    found = model_file_path(server_env, folder)
+    return lambda: found() is not None
 
 
 def remove(indexer: HybridIndexer | None, downloading: Callable[[], bool], raw: bytes) -> tuple[int, dict[str, object]]:

@@ -10,7 +10,7 @@ from wire_fakes import TopicEmbedder, rig
 from chatstore.downloads_api import DownloadManager
 
 CHAT = [("user", "my car needs new tires"), ("assistant", "ok, I will book it"), ("user", "tell me about lodging")]
-STATUS_KEYS = {"mode", "model", "queued_messages", "queued_pages", "embedded_messages", "embedded_pages", "waiting", "model_file"}
+STATUS_KEYS = {"mode", "model", "queued_messages", "queued_pages", "embedded_messages", "embedded_pages", "waiting", "model_file", "reason"}
 REMOVE = "/api/search/hybrid/remove"
 
 

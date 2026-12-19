@@ -1888,10 +1888,12 @@ def main() -> None:
     waits = ModelWaits(Path(args.log_dir) / "llama-server.log", path=Path(args.log_dir) / "model-waits.log", first=FirstWords(path=Path(args.log_dir) / "model-first-word.log"))
     waits.start()
     notebook = Notebook(dirs, prefs_book, keep_private=lambda: prefs_book.all().get(KEEP_MAIL_PREF) != "0", known=chat_store.knows)
-    embedding = embedding_setup(args.embedding_model, args.embedding_url, args.embedding_idle, args.llama_server, Path(args.log_dir), Path(args.db).parent, on_port=lambda port: access.add_port(port))
+    embedding_folder = (Path(args.db).parent / "server.env", Path(args.db).parent / "models-embedding")  # the same file and folder the DownloadManager uses (data_root below)
+    embedding = embedding_setup(args.embedding_model, args.embedding_url, args.embedding_idle, args.llama_server, Path(args.log_dir), Path(args.db).parent, on_port=lambda port: access.add_port(port),
+                                locate=hybrid_manage.model_file_path(*embedding_folder))
     indexer = HybridIndexer(  # the model file is checked against its sha256 first: a file that is not the expected one turns hybrid search off for this run (hybrid_args.py)
-        chat_store, notebook.index_file, prefs_book.snapshot, embedding.make_embedder, embedding.stamp, gate.is_free, env=embedding.env(os.environ),
-        model_file=hybrid_manage.model_file_check(Path(args.db).parent / "server.env", Path(args.db).parent / "models-embedding")  # the same folder and file the DownloadManager uses (data_root below),
+        chat_store, notebook.index_file, prefs_book.snapshot, embedding.make_embedder, embedding.current_stamp, gate.is_free, env=embedding.env(os.environ),
+        model_file=hybrid_manage.model_file_check(*embedding_folder), reason=lambda: embedding.reason,
     )
     indexer.start()  # does nothing unless hybrid search is switched on (MARGIN_SEARCH, or the Margin.hybridSearch setting)
     server = make_server(
