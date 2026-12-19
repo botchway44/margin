@@ -93,6 +93,16 @@ export function refuseInside(folder: string, what: string, folders: readonly str
   if (folders.some((live) => inside(folder, live))) throw new LiveRefusal(`${what} ${folder} is a live folder`);
 }
 
+/**
+ * The trace WRITER's check for a trace file. Like every path it is refused inside a live folder, with ONE exception: the CLI's own trace folder
+ * (`traces`, <data folder>/traces) and anything below it. The model's tools never get this exception: they judge against `live` alone.
+ */
+export function refuseTracePath(file: string, what: string, live: readonly string[], traces: string): void {
+  if (inside(file, traces)) return;
+
+  refuseInside(dirname(file), what, live);
+}
+
 /** Throws when `folder` is, or lies inside, a live folder of `home`. */
 export function refuseLiveFolder(folder: string, what: string, home: string = homedir()): void {
   refuseInside(folder, what, liveFolders(home));
