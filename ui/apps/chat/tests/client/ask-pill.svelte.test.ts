@@ -3,7 +3,7 @@
 import '../../src/app.css';
 import AskPillHarness from './components/AskPillHarness.svelte';
 import { ASK_INK } from '#lib/constants/ask.constants.ts';
-import type { Mark } from '#lib/utils/annotate/model.ts';
+import type { Mark } from '#lib/utils/ask/marks.ts';
 import { AskInk, type InkTool } from '#lib/utils/ask/ink.svelte.ts';
 import { tick } from 'svelte';
 import { toast } from 'svelte-sonner';

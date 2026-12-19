@@ -5,7 +5,7 @@
  */
 import { ASK_INK } from '#lib/constants/ask.constants.ts';
 import { toast } from 'svelte-sonner';
-import { addMark, commit, deleteMark, type History, type Mark, MAX_MARKS, newHistory, redo, undo } from '#lib/utils/annotate/model.ts';
+import { addMark, commit, deleteMark, type History, type Mark, MAX_MARKS, newHistory, redo, undo } from '#lib/utils/ask/marks.ts';
 
 /** a shape that takes a drag */
 export type ShapeTool = 'arrow' | 'box' | 'ellipse' | 'line';

@@ -27,7 +27,7 @@ async function until(check: () => boolean, ms = 30_000): Promise<void> {
 
 describe('a page with more text runs than the cap', () => {
 	it('builds no text layer, and says there is too much text to select', async () => {
-		render(PdfViewer, { ask, bytes: async () => flood(ASK_PDF.MAX_TEXT_ITEMS + 200), markKey: 'k' });
+		render(PdfViewer, { ask, bytes: async () => flood(ASK_PDF.MAX_TEXT_ITEMS + 200) });
 
 		await until(() => document.querySelector('[data-testid=ask-pdf-no-text]') !== null);
 
@@ -42,7 +42,7 @@ describe('a flooded page is counted once per document (C-355)', () => {
 		const spy = vi.spyOn(Object.getPrototypeOf(await probe.getPage(1)), 'getTextContent');
 
 		try {
-			render(PdfViewer, { ask, bytes: async () => flood(ASK_PDF.MAX_TEXT_ITEMS + 200), markKey: 'k2' });
+			render(PdfViewer, { ask, bytes: async () => flood(ASK_PDF.MAX_TEXT_ITEMS + 200) });
 
 			await until(() => document.querySelector('[data-testid=ask-pdf-no-text]') !== null);
 
@@ -69,7 +69,7 @@ describe('a drawing is never dropped while the page is drawn again (C-355)', () 
 		const cards = () => askStore.count('__new_chat__');
 		const before = cards();
 
-		render(PdfViewer, { ask, bytes: async () => flood(5), markKey: 'k3' });
+		render(PdfViewer, { ask, bytes: async () => flood(5) });
 		// no chat is open here: New chat would navigate
 		const nav = vi.spyOn(conversationsStore, 'openNewChat').mockResolvedValue(undefined);
 
@@ -123,7 +123,7 @@ describe('a PDF attached in a chat, in the viewer', () => {
 	it('marks its text layer as an attachment, and a card made on it shows here as a marker', async () => {
 		const key = 'attachment:m9:0:100';
 
-		render(PdfViewer, { ask: { dpi: 150, from: 'attachment', name: 'report.pdf', path: key }, bytes: async () => flood(3), markKey: key });
+		render(PdfViewer, { ask: { dpi: 150, from: 'attachment', name: 'report.pdf', path: key }, bytes: async () => flood(3) });
 		await until(() => document.querySelector('[data-testid=pdf-text]')?.getAttribute('data-ask-page') !== null);
 
 		const layer = document.querySelector('[data-testid=pdf-text]');

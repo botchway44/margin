@@ -3,13 +3,13 @@
  * picture, so a mark survives zoom, resize and a phone width. Nothing here touches the page.
  */
 import {
-	ANNOTATE_MAX_MARKS,
-	ANNOTATE_MAX_NOTE,
-	ANNOTATE_MAX_PEN_POINTS
-} from '#lib/constants/annotate.constants.ts';
+	MARK_MAX_MARKS,
+	MARK_MAX_NOTE,
+	MARK_MAX_PEN_POINTS
+} from '#lib/constants/ask-marks.constants.ts';
 
-export const MAX_MARKS = ANNOTATE_MAX_MARKS;
-export const MAX_NOTE = ANNOTATE_MAX_NOTE;
+export const MAX_MARKS = MARK_MAX_MARKS;
+export const MAX_NOTE = MARK_MAX_NOTE;
 
 export interface Point {
 	x: number;
@@ -200,7 +200,7 @@ export function numbered(marks: Mark[]): { mark: Mark; n: number | null }[] {
 }
 
 /** A stroke cut to at most `max` points by even sampling; both ends are kept. */
-export function simplifyPen(points: Point[], max = ANNOTATE_MAX_PEN_POINTS): Point[] {
+export function simplifyPen(points: Point[], max = MARK_MAX_PEN_POINTS): Point[] {
 	if (points.length <= max) return points;
 
 	const out: Point[] = [];

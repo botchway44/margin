@@ -34,9 +34,9 @@
 
 	{#if doc.kind === 'pdf'}
 		<div class="min-h-0 flex-1">
-			<!-- the file is closed with the viewer (its slot), and an attachment never has marks from the Mark up layer -->
+			<!-- the file is closed with the viewer (its slot) -->
 			{#key doc.key}
-				<PdfViewer ask={{ dpi: clampPdfDpi(settingsStore.config.pdfDpi), from: 'attachment', name: doc.name, path: doc.key, size: doc.size }} bytes={doc.bytes} markKey={doc.key} />
+				<PdfViewer ask={{ dpi: clampPdfDpi(settingsStore.config.pdfDpi), from: 'attachment', name: doc.name, path: doc.key, size: doc.size }} bytes={doc.bytes} />
 			{/key}
 		</div>
 	{:else}

@@ -6,7 +6,7 @@
 import { ASK_LIMITS } from '#lib/constants/ask.constants.ts';
 import type { AskBox, AskItem } from '#lib/types/index.ts';
 import { LABELS } from '#lib/utils/ask/place.ts';
-import type { BrowserSize } from '#lib/utils/annotate/browser-surface.ts';
+import type { BrowserSize } from '#lib/utils/ask/browser-surface.ts';
 import { cpLength, cpSlice, sanitizePinText } from '#lib/utils/pins-block.ts';
 
 export type WebRefusal = 'empty' | 'address' | 'failed' | 'changed';

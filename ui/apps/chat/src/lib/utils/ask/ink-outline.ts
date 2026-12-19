@@ -3,8 +3,8 @@
  * drawing was (AskMarks) and the card's box can be worked out (drawingBox). The picture sent is NOT made from these: the marks themselves are burned in
  * (utils/picture/cut.ts), with the true shapes, colours and numbers. A step and a label have no line to follow, so they give a small ring or box at their place.
  */
-import type { Mark } from '#lib/utils/annotate/model.ts';
-import { clamp01 } from '#lib/utils/annotate/model.ts';
+import type { Mark } from '#lib/utils/ask/marks.ts';
+import { clamp01 } from '#lib/utils/ask/marks.ts';
 import type { AskPoint, AskStroke } from '#lib/types/index.ts';
 import { unit } from '#lib/utils/picture/geometry.ts';
 

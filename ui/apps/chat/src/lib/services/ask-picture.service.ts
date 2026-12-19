@@ -5,7 +5,7 @@
  */
 import { proposeAskItem } from '#lib/services/ask.service.ts';
 import type { AskBox, AskItem, AskStroke } from '#lib/types/index.ts';
-import type { Mark } from '#lib/utils/annotate/model.ts';
+import type { Mark } from '#lib/utils/ask/marks.ts';
 import { askAnchor } from '#lib/utils/ask/float-anchor.ts';
 import { outlineStrokes } from '#lib/utils/ask/ink-outline.ts';
 import { withWordsUnder } from '#lib/utils/ask/panel-item.ts';

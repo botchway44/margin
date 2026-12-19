@@ -5,7 +5,7 @@
  */
 import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
 import type { AskBox, AskPicture, AskStroke } from '#lib/types/index.ts';
-import type { Mark } from '#lib/utils/annotate/model.ts';
+import type { Mark } from '#lib/utils/ask/marks.ts';
 import { marksInBox, pixelRect, strokesInBox } from '#lib/utils/picture/crop.ts';
 import { draw } from '#lib/utils/picture/flatten.ts';
 import { fitSize } from '#lib/utils/picture/flatten-size.ts';

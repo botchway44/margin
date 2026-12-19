@@ -5,7 +5,7 @@
  */
 import { ASK_PDF_REFUSAL } from '#lib/constants/ask-pdf.constants.ts';
 import type { AskBox, AskPicture, AskStroke } from '#lib/types/index.ts';
-import type { Mark } from '#lib/utils/annotate/model.ts';
+import type { Mark } from '#lib/utils/ask/marks.ts';
 import { type PageSize, cropPlan } from '#lib/utils/ask/pdf.ts';
 import { marksInBox, strokesInBox } from '#lib/utils/picture/crop.ts';
 import { draw } from '#lib/utils/picture/flatten.ts';

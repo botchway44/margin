@@ -1,7 +1,7 @@
 <script lang="ts">
-	/** Page and zoom for a file with pages: Previous, "Page 2 of 3 (2 marks)", Next, and the zoom. Marks are fractions of the page, so zoom never moves them. */
+	/** Page and zoom for a file with pages: Previous, "Page 2 of 3", Next, and the zoom. What is selected is kept in fractions of the page, so zoom never moves it. */
 	import { Button } from '@ggml-org/llama-ui/ui/button';
-	import { ANNOTATE_ZOOM_STEPS } from '#lib/constants/annotate.constants.ts';
+	import { MARK_ZOOM_STEPS } from '#lib/constants/ask-marks.constants.ts';
 	import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon';
 	import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
 	import MagnifyingGlassMinusIcon from 'phosphor-svelte/lib/MagnifyingGlassMinusIcon';
@@ -10,15 +10,13 @@
 	interface Props {
 		page: number;
 		count: number;
-		/** marks on this page */
-		here: number;
 		zoom: number;
 		onpage: (page: number) => void;
 		onzoom: (zoom: number) => void;
 	}
 
-	let { count, here, onpage, onzoom, page, zoom }: Props = $props();
-	const at = $derived(Math.max(0, ANNOTATE_ZOOM_STEPS.findIndex((z) => z === zoom)));
+	let { count, onpage, onzoom, page, zoom }: Props = $props();
+	const at = $derived(Math.max(0, MARK_ZOOM_STEPS.findIndex((z) => z === zoom)));
 </script>
 
 <div
@@ -36,7 +34,7 @@
 	>
 
 	<span class="shrink-0 px-1 text-body-sm" data-testid="markup-page-label">
-		Page {page} of {count}{here > 0 ? ` (${here} ${here === 1 ? 'mark' : 'marks'})` : ''}
+		Page {page} of {count}
 	</span>
 
 	<Button
@@ -56,7 +54,7 @@
 		class="min-h-11 min-w-11 shrink-0"
 		data-testid="markup-zoom-out"
 		disabled={at <= 0}
-		onclick={() => onzoom(ANNOTATE_ZOOM_STEPS[at - 1])}
+		onclick={() => onzoom(MARK_ZOOM_STEPS[at - 1])}
 		size="sm"
 		variant="ghost"><MagnifyingGlassMinusIcon size={18} /></Button
 	>
@@ -69,8 +67,8 @@
 		aria-label="Zoom in"
 		class="min-h-11 min-w-11 shrink-0"
 		data-testid="markup-zoom-in"
-		disabled={at >= ANNOTATE_ZOOM_STEPS.length - 1}
-		onclick={() => onzoom(ANNOTATE_ZOOM_STEPS[at + 1])}
+		disabled={at >= MARK_ZOOM_STEPS.length - 1}
+		onclick={() => onzoom(MARK_ZOOM_STEPS[at + 1])}
 		size="sm"
 		variant="ghost"><MagnifyingGlassPlusIcon size={18} /></Button
 	>

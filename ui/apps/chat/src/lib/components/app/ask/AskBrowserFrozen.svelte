@@ -7,7 +7,7 @@
 	 */
 	import AskPictureView from '#lib/components/app/ask/AskPictureView.svelte';
 	import { wordsUnderBox } from '#lib/services/ask-browser.service.ts';
-	import type { BrowserBridge, CapturedPage } from '#lib/utils/annotate/browser-surface.ts';
+	import type { BrowserBridge, CapturedPage } from '#lib/utils/ask/browser-surface.ts';
 	import type { AskInk, InkTool } from '#lib/utils/ask/ink.svelte.ts';
 	import { onDestroy, onMount } from 'svelte';
 

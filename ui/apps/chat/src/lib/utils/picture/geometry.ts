@@ -2,7 +2,7 @@
  * ONE drawing description for a mark, used by the on-screen SVG (MarkShape.svelte) and by the flatten that burns the marks into the picture,
  * so what the person sees is what is sent (docs/plans/annotate.md 3.5). Everything is in picture pixels of the size asked for.
  */
-import { type Mark, type Point } from '#lib/utils/annotate/model.ts';
+import { type Mark, type Point } from '#lib/utils/ask/marks.ts';
 
 /** `colour` is the ink a mark was drawn in (the Ask pill); without it the accent of Mark up is used. */
 export type Primitive =

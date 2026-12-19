@@ -8,7 +8,7 @@ import type { AskBox, AskItem, AskStroke } from '#lib/types/index.ts';
 import { askAnchor } from '#lib/utils/ask/float-anchor.ts';
 import { type PdfSource, pdfPictureItem } from '#lib/utils/ask/pdf.ts';
 import { cropPage, pageSizeOf, wordsOfPage } from '#lib/utils/ask/pdf-render.ts';
-import type { Mark } from '#lib/utils/annotate/model.ts';
+import type { Mark } from '#lib/utils/ask/marks.ts';
 import { outlineStrokes } from '#lib/utils/ask/ink-outline.ts';
 import { drawingBox, strokesBox } from '#lib/utils/picture/crop.ts';
 import { pageWords, wordsInBox } from '#lib/utils/ask/pdf-words.ts';
