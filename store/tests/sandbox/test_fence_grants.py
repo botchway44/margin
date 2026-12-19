@@ -72,6 +72,12 @@ def test_all_is_spelled_exactly_and_is_never_implied(tmp_path: Path) -> None:
             parse_grants([bad], live=[], homes=[home])
 
 
+def test_the_unknown_name_message_lists_every_grant_name_including_git() -> None:
+    with pytest.raises(GrantError) as raised:
+        parse_grants(["bogus"], live=[], homes=[HOME])
+    assert "network, home-read, own-mac, git, all, path:DIR and path-write:DIR" in str(raised.value)
+
+
 @pytest.mark.parametrize("bad", ["bogus", "network2", "path", "path:", "path-write:", "net work", "home_read"])
 def test_an_unknown_name_is_refused(bad: str) -> None:
     with pytest.raises(GrantError):

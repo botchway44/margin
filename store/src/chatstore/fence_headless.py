@@ -263,6 +263,12 @@ def _pids() -> list[int]:
     return [pid for pid in _listpids() if pid > 0 and pid not in (os.getpid(), os.getppid())]
 
 
+def _under_profile(asker: Callable[..., int], pid: int, probe_b: ctypes.c_char_p, ok_b: ctypes.c_char_p) -> bool:
+    """Does this pid run under THIS command's profile: it may read the ok file, refuses the probe file, and may read the ok file again? A pid that does not exist yet answers 'refused' to
+    every question, so a process born in it between two questions would read as a hit with only two: the first and the last answer must both be 'allowed'."""
+    return asker(pid, b"file-read-data", 1, ok_b) == 0 and asker(pid, b"file-read-data", 1, probe_b) == 1 and asker(pid, b"file-read-data", 1, ok_b) == 0
+
+
 def newest_pid_probe(probe: Path | None, *, check: Callable[..., int] | None = None, listpids: Callable[[], list[int]] | None = None,
                      seconds: float = NEWEST_SECONDS, clock: Callable[[], float] = time.monotonic) -> bool:
     """Is a process of this command being born right now? A hopper that forks with no pause, starts a session and closes every descriptor has no process that lives long enough for
@@ -281,7 +287,7 @@ def newest_pid_probe(probe: Path | None, *, check: Callable[..., int] | None = N
         top = listed[0]
         for offset in range(-NEWEST_WINDOW, NEWEST_WINDOW + 1):
             pid = (top + offset - 1) % PID_WRAP + 1  # wraps around near the top of the id space
-            if asker(pid, b"file-read-data", 1, probe_b) == 1 and asker(pid, b"file-read-data", 1, ok_b) == 0:
+            if _under_profile(asker, pid, probe_b, ok_b):
                 return True
     return False
 
@@ -306,8 +312,8 @@ def sweep(marker: str, probe: Path | None = None, *, check: Callable[..., int] |
           kill: Callable[[int, int], None] = os.kill) -> int:
     """SIGKILL what one command left behind, whatever process group or session it moved to; the number killed.
     Two nets, both unique to the command. (1) Two files in the command's own scratch folder: `probe` (the profile refuses reading it) and `.fence-ok` (it may read it). A process
-    is killed only when it refuses the probe AND may read the ok file: that is exactly "runs under THIS command's profile". The owner's sandboxed apps and another headless
-    command's processes refuse both (their profiles do not allow this scratch folder), and an unsandboxed process refuses neither, so they all survive; same user only.
+    is killed only when it may read the ok file, refuses the probe AND may read the ok file again: that is exactly "runs under THIS command's profile". The owner's sandboxed apps and another headless
+    command's processes refuse both (their profiles do not allow this scratch folder), and an unsandboxed process refuses neither, so they all survive; the kernel's own permission check on `kill` is what limits it to this user's processes.
     (2) Processes whose environment holds `MARGIN_FENCE_RUN=<marker>`, a fresh uuid per command. 0 when the marker is too short to be unique.
     `check`, `pids` and `kill` are replaced by tests."""
     if len(marker) < MIN_MARKER or not re.fullmatch(r"[A-Za-z0-9_-]+", marker):
@@ -317,7 +323,7 @@ def sweep(marker: str, probe: Path | None = None, *, check: Callable[..., int] |
     if asker is not None and probe is not None and probe.exists() and (ok := probe.with_name(OK_NAME)).exists():
         probe_b, ok_b = ctypes.c_char_p(os.fsencode(probe)), ctypes.c_char_p(os.fsencode(ok))
         victims.update(pid for pid in (pids or _pids)()
-                       if asker(pid, b"file-read-data", 1, probe_b) == 1 and asker(pid, b"file-read-data", 1, ok_b) == 0)
+                       if _under_profile(asker, pid, probe_b, ok_b))
     killed = 0
     for pid in victims:
         try:
@@ -336,7 +342,7 @@ def _scan(probe: Path | None, ok: Path | None, marker: str, asker: Callable[...,
     found = set(_marked_by_env(marker))
     if asker is not None and probe is not None and probe.exists() and ok is not None and ok.exists():
         probe_b, ok_b = ctypes.c_char_p(os.fsencode(probe)), ctypes.c_char_p(os.fsencode(ok))
-        found.update(pid for pid in (pids or _pids)() if asker(pid, b"file-read-data", 1, probe_b) == 1 and asker(pid, b"file-read-data", 1, ok_b) == 0)
+        found.update(pid for pid in (pids or _pids)() if _under_profile(asker, pid, probe_b, ok_b))
     return found
 
 

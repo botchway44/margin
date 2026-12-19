@@ -2,7 +2,7 @@
 // store's opened folder (set, read back, compared) and the cleanup. They live here, called by runAsk, so no caller of runAsk can skip them.
 import { UsageError } from "./args.js";
 import { LiveRefusal, real } from "./guard.js";
-import { refuseSharedRepository } from "./shell-folder.js";
+import { hasTopGit, refuseSharedRepository } from "./shell-folder.js";
 import { type ShellMode, type StoreClient, StoreError } from "./store-client.js";
 
 /** What one shell run keeps: whether this run opened the store's folder (only then is it this run's to close), and why the run was stopped as unsafe. */
@@ -11,11 +11,14 @@ export interface ShellRunState {
   unsafe: string | null;
   /** the stop is about a nested repository or a refused folder: the owner must not run plain git there (NESTED_WARNING) */
   gitDanger: boolean;
+  /** the folder the run opened and whether it had a top-level `.git` BEFORE the run (null until opened) */
+  startFolder: string | null;
+  gitBefore: boolean | null;
   abort: AbortController;
 }
 
 export function newShellRunState(): ShellRunState {
-  return { abort: new AbortController(), gitDanger: false, opened: false, unsafe: null };
+  return { abort: new AbortController(), gitBefore: null, gitDanger: false, opened: false, startFolder: null, unsafe: null };
 }
 
 /** True when the store says its fence is usable, in headless mode, and that it reports the processes a command left behind. */
@@ -48,6 +51,7 @@ export async function openShellFolder(store: StoreClient, folder: string | null,
   const same = (a: string | null, b: string | null): boolean => (a === null || b === null ? a === b : real(a) === real(b));
   const busy = (open: string): LiveRefusal => new LiveRefusal(`the store already has a folder open for a shell (${open}): one shell run per stack. Start another stack, or wait for that run to end`);
   const before = await store.openedFolder();
+  const gitBefore = wanted === null ? null : hasTopGit(wanted);
 
   if (before !== null) throw busy(before);
 
@@ -62,6 +66,8 @@ export async function openShellFolder(store: StoreClient, folder: string | null,
   }
 
   state.opened = true;
+  state.startFolder = wanted;
+  state.gitBefore = gitBefore;
 
   const seen = await store.openedFolder();
 
