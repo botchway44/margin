@@ -6,6 +6,15 @@ every "This is my own Mac" switch is on. A store started with `--headless-shell`
 no network at all; no keychain, clipboard or window server; no `sudo`; the `.git` control files of each working folder write-protected. The run itself (fence_run.py) also
 cuts the environment to an allowlist, caps file size, and kills what a command left behind (`sweep`).
 
+RESIDUAL RISKS (the plan's SECURITY section carries them; each was tried and has no SBPL rule that leaves zsh, git, node and python working):
+- A command can read the full ENVIRONMENT of any other process of the same user whose program is not an Apple-protected one (a uv python, anything started from a terminal) through
+  sysctl KERN_PROCARGS2. Tried and still leaking: sysctl-read by name, sysctl* by name, process-info-pidinfo, process-info* and process-info-codesignature with `(target others)`, sysctl-name-regex
+  `^kern.proc`. So the STORE must be started with an allowlisted environment (margin-cli stack), and the owner's other tools should not hold secrets in their environment.
+  test_another_process_environment_is_unreadable (xfail, strict) records it: when a rule is found the test turns green and must be un-xfailed.
+- A fork bomb uses the shared process limit until the timeout; there is no memory cap.
+- Code a command plants in the working folder (package scripts, build configs, hooks of a repo it creates) runs if someone later uses that folder outside the fence.
+- /Users/Shared and system files stay readable.
+
 Pure apart from `pwd`, `realpath`, `ps` and `kill`. Paths go into the text only through the `quote` the caller passes (`fence_profile.sbpl_quote`, which refuses a name that could
 open a rule), so this module has no second quoting routine to get wrong.
 """

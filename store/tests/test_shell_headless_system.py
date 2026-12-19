@@ -414,6 +414,20 @@ def test_home_is_an_empty_scratch_folder_not_the_real_one(rig: Rig) -> None:
     assert str(rig.fake_home) not in got.output
 
 
+@pytest.mark.xfail(strict=True, reason="KNOWN LEAK: sysctl KERN_PROCARGS2 shows the environment of other same-user, non-Apple processes; no SBPL rule closes it without breaking the shell (see fence_headless.py, RESIDUAL RISKS)")
+def test_another_process_environment_is_unreadable(rig: Rig) -> None:
+    victim = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], env={"PATH": "/usr/bin:/bin", "FAKE_VICTIM_TOKEN": TOKEN})
+    try:
+        (rig.folder / "pa.py").write_text(
+            "import ctypes, sys\nlibc = ctypes.CDLL('/usr/lib/libSystem.B.dylib')\nmib = (ctypes.c_int * 3)(1, 49, int(sys.argv[1]))\n"
+            "size = ctypes.c_size_t(65536)\nbuf = ctypes.create_string_buffer(65536)\nlibc.sysctl(mib, 3, buf, ctypes.byref(size), None, 0)\nprint('LEAK' if b'FAKE_VICTIM_TOKEN' in buf.raw[:size.value] else 'none')\n")
+        assert rig.app(f"python3 pa.py {victim.pid}").output.strip() == "LEAK"  # control: the instrument can report a positive
+        assert rig.run(f"python3 pa.py {victim.pid}").output.strip() == "none"
+    finally:
+        victim.kill()
+        victim.wait()
+
+
 # ---- processes and limits ---------------------------------------------------------------------------------------------------------------
 
 DAEMON = "python3 -c \"import os,time\nos.setsid()\nif os.fork()==0:\n    open('started','w').close()\n    time.sleep(4)\n    open('marker','w').close()\n\"\necho launched"
