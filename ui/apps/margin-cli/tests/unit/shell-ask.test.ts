@@ -10,7 +10,7 @@ import { collector, type CliEvent } from "../../src/events.js";
 import { LiveRefusal } from "../../src/guard.js";
 import { StoreClient } from "../../src/store-client.js";
 import { assertShellReady } from "../../src/shell-run.js";
-import { HARDENED_DIFF, NESTED_WARNING } from "../../src/shell-folder.js";
+import { HARDENED_DIFF, MODEL_MADE_GIT, NESTED_WARNING } from "../../src/shell-folder.js";
 import { askStore, type AskStore, DONE_LINE } from "../helpers/ask-store.js";
 import { builderDouble } from "../helpers/builder-double.js";
 import { type Step, startScriptedModel, type ScriptedModel } from "../helpers/scripted-model.js";
@@ -202,21 +202,56 @@ describe("a folder with no .git just works: margin-cli never makes one", () => {
     expect(existsSync(join(dir, ".git"))).toBe(false);
   });
 
-  it("the stop text for a nested repository says not to run plain git, and names the hardened inspection", async () => {
+  it("the stop text for a nested repository says not to run git at all, names the three ways a model-made repository runs code, and limits the hardened diff to a .git that existed before", async () => {
     const nested = `${JSON.stringify({ done: { exit_code: 0, nested: true, output: "x", survivors: 0 } })}\n`;
     const { run } = await ask([shell("git init sub"), { text: "done" }], { "POST /api/shell/stream": { body: null, raw: nested } });
 
     await expect(run()).rejects.toThrow(NESTED_WARNING);
     expect(NESTED_WARNING).toContain(HARDENED_DIFF);
+    expect(NESTED_WARNING).toContain("Do NOT run git in this folder at all");
+    expect(NESTED_WARNING).toContain("Delete the model-made .git first");
+    expect(NESTED_WARNING).toContain("--separate-git-dir");
+    expect(NESTED_WARNING).toContain("existed BEFORE the run");
+    expect(NESTED_WARNING).not.toContain("Inspect it only with");
     expect(HARDENED_DIFF).toContain("--no-ext-diff --no-textconv");
     expect(HARDENED_DIFF).toContain("core.pager=cat");
+  });
+
+  it("a model-made top-level .git in a folder that had none: a stderr notice and modelMadeGit on the result (cli.ts puts it in run_end)", async () => {
+    const fresh = join(work, "fresh-no-git");
+
+    mkdirSync(fresh);
+
+    const { run, warnings } = await ask([shell("git init"), { text: "done" }], { "POST /api/shell/stream": () => (mkdirSync(join(fresh, ".git")), { body: null, raw: DONE_LINE }) }, { folder: { cwd: work, flag: fresh, noCwd: false } });
+    const result = await run();
+
+    expect(result.modelMadeGit).toBe(true);
+    expect(warnings.join("")).toContain(MODEL_MADE_GIT);
+    expect(MODEL_MADE_GIT).toBe("the model created a git repository here: do not run git in this folder; delete .git first");
+  });
+
+  it("no notice when the folder already had a .git, or when the run made none", async () => {
+    const had = join(work, "had-git");
+    const none = join(work, "never-git");
+
+    mkdirSync(join(had, ".git", "objects"), { recursive: true });
+    mkdirSync(none);
+
+    for (const flag of [had, none]) {
+      const { run, warnings } = await ask([shell("echo ok"), { text: "done" }], {}, { folder: { cwd: work, flag, noCwd: false } });
+      const result = await run();
+
+      expect(result.modelMadeGit).toBeUndefined();
+      expect(warnings.join("")).not.toContain(MODEL_MADE_GIT);
+      await current?.store.close();
+    }
   });
 
   it("a survivor stop does not carry the git warning (it is about a different danger)", async () => {
     const survivor = `${JSON.stringify({ done: { exit_code: 0, nested: false, output: "x", survivors: 1 } })}\n`;
     const { run } = await ask([shell("echo ok"), { text: "done" }], { "POST /api/shell/stream": { body: null, raw: survivor } });
 
-    await expect(run()).rejects.not.toThrow(/plain git/);
+    await expect(run()).rejects.not.toThrow(/run git in this folder/);
   });
 
   it("with the git grant reported by the store: the warning is printed and in run_start, the grant is in the approval request, and a nested answer does not stop the run", async () => {

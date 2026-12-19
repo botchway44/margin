@@ -155,7 +155,7 @@ async function askWith(flags: Flags, deps: CliDeps, sink: EventSink, groups: { w
     window,
   });
 
-  sink.emit({ compactionFailed: result.compactionFailed, event: "run_end", exit: result.exit, ...(result.shellApprovals ? { shellApprovals: { approvedAll: result.shellApprovals.approvedAll, asked: result.shellApprovals.asked, mode: result.shellApprovals.mode, remembered: result.shellApprovals.remembered } } : {}), toolCalls: result.toolCalls, turns: result.turns });
+  sink.emit({ compactionFailed: result.compactionFailed, event: "run_end", exit: result.exit, ...(result.modelMadeGit ? { modelMadeGit: true } : {}), ...(result.shellApprovals ? { shellApprovals: { approvedAll: result.shellApprovals.approvedAll, asked: result.shellApprovals.asked, mode: result.shellApprovals.mode, remembered: result.shellApprovals.remembered } } : {}), toolCalls: result.toolCalls, turns: result.turns });
 
   if (result.exit !== "complete") return EXIT.failed;
 
