@@ -4,7 +4,7 @@ A change is generic ("a connector prepared this; the person approves it"): it na
 before and the value after, and nothing here knows which service it belongs to. The record never changes once made. What the person
 approves is its DIGEST, a hash of everything that matters (the account, the file, the tab, every cell's before and after, the expiry),
 so a signature over the digest cannot be reused for any other change. The desktop app computes the same digest from the record it
-fetches itself (desktop/schedule/change-approval.js); shared test vectors are in store/tests/change-digest-vectors.json.
+fetches itself (desktop/schedule/change-approval.js); shared test vectors are in store/tests/vectors/change-digest-vectors.json.
 
 Values are text, whole numbers, decimals in a range both programs write the same way, or true/false. In the digest each value is written as
 a tagged text (`s:...`, `n:...`, `b:true`) so a number and a text that looks like it never hash alike, and no decimal ever depends on how a

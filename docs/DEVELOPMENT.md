@@ -26,7 +26,7 @@ Your chats are saved in `~/.margin/chats.db`. They survive browser changes and r
 
 The pictures in [Architecture](ARCHITECTURE.md) and the other docs are made in OpenPencil. The editable source is the `.fig` files in `docs/diagrams/`; the PNG and SVG in `docs/images/` are exports of them. To change a picture: open its `.fig`, edit the box, text, colour or arrow, then export the page's top frame as PNG (about 2400 px wide) and SVG with the same name into `docs/images/`. Commit the `.fig` and both exports. Open the PNG at full size and read it before you commit: look for clipped text and arrows that miss a box. Never edit an SVG by hand. How to script the app, and which file holds which picture, is in [docs/diagrams/README.md](diagrams/README.md).
 
-`store/tests/test_diagrams.py` checks that every image a doc links exists and is not empty, and that every `.fig` is listed in that README.
+`store/tests/repo/test_diagrams.py` checks that every image a doc links exists and is not empty, and that every `.fig` is listed in that README.
 
 ## Import chats exported from the UI
 
@@ -78,7 +78,7 @@ Turn the hook on once with `scripts/install-hooks.sh` (it sets `core.hooksPath` 
 
 ruff is the version pinned in the store's dev group (`ruff==0.17.7` in `store/pyproject.toml` and `store/uv.lock`), so everyone formats and lints the same way. The hook looks for it in this order: the `MARGIN_RUFF` override (tests), `uv run --project store ruff` (after `cd store && uv sync`, or on the first run), then a `ruff` on `PATH` (`brew install ruff`). To move to a newer ruff, change the pin, run `uv lock` in `store/`, and re-check the lint folders and the format of the scripts under it.
 
-Only step 1 cannot run in CI (CI does not know whose home to look for). The repo has no ruff settings file. The format check uses ruff's defaults, and most existing store files do not pass them (about 400 of 476), which is why old files are skipped. The lint check names its rules itself (`E4,E7,E9,F`, the long-standing default set, with `--isolated`) because newer ruff releases widened the defaults: with ruff 0.17.7 the plain defaults report 845 errors in the store and no folder is clean, with the named rules 215 (before the first folders were cleaned; `LINT_FOLDERS` lists the folders that are clean now). To lint one more folder: make it report 0 errors, add it to `LINT_FOLDERS` in its own PR. `store/tests/test_precommit_lint.py` runs the real ruff over every listed folder and fails when one is not clean. A settings file comes in a later step.
+Only step 1 cannot run in CI (CI does not know whose home to look for). The repo has no ruff settings file. The format check uses ruff's defaults, and most existing store files do not pass them (about 400 of 476), which is why old files are skipped. The lint check names its rules itself (`E4,E7,E9,F`, the long-standing default set, with `--isolated`) because newer ruff releases widened the defaults: with ruff 0.17.7 the plain defaults report 845 errors in the store and no folder is clean, with the named rules 215 (before the first folders were cleaned; `LINT_FOLDERS` lists the folders that are clean now). To lint one more folder: make it report 0 errors, add it to `LINT_FOLDERS` in its own PR. `store/tests/repo/test_precommit_lint.py` runs the real ruff over every listed folder and fails when one is not clean. A settings file comes in a later step.
 
 ## Type checks
 

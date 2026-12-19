@@ -2,7 +2,7 @@
 // Tool hashes and fingerprint v2 (store/src/chatstore/toolsources/jobtools.py), recomputed HERE from the job record.
 // The rule: everything the approval dialog shows is inside the fingerprint, and this app checks every tool's hash itself, so a
 // hand-edited jobs.json can never show a harmless description while the person signs a harmful tool's hash.
-// Shared vectors: store/tests/tool-hash-vectors.json and store/tests/fingerprint-v2.json (both sides are tested against them).
+// Shared vectors: store/tests/vectors/tool-hash-vectors.json and store/tests/vectors/fingerprint-v2.json (both sides are tested against them).
 const crypto = require('node:crypto');
 
 const MAX_SAFE = Number.MAX_SAFE_INTEGER;

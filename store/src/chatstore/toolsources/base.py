@@ -8,7 +8,7 @@ A TOOL has an id `<source id>/<tool name>`, a text the person can read (name, ti
   "claimed"  an outside server SAYS it only reads (Margin cannot check this);
   "no"       it can change things. Anything we do not know is "no".
 What is signed per tool is its HASH: sha256 of the canonical JSON of its `basis`. The desktop app computes the same bytes
-(desktop/schedule/toolsigning.js), and the shared vectors in tests/tool-hash-vectors.json keep the two identical.
+(desktop/schedule/toolsigning.js), and the shared vectors in tests/vectors/tool-hash-vectors.json keep the two identical.
 """
 
 from __future__ import annotations

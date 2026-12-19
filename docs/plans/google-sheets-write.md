@@ -96,7 +96,7 @@ State (mutable, under a lock): waiting | written | denied | stale | expired | fa
 
 ### 5.2 Digest
 
-`digest = sha256(canonical_json({"v":1,"id","connector","account","spreadsheet_id","sheet_id","tab_title","kind","mode","expires","cells":[[a1, before, after], ...]}))` as hex. `canonical_json` is the existing one (`toolsources/base.py:98`); the desktop uses `canonicalJson` (`desktop/schedule/toolsigning.js:49`). Shared vectors in a new `store/tests/change-digest-vectors.json`, tested from both sides (as `tool-hash-vectors.json` is). Values that cannot be canonical (a float that is not exact in JavaScript) are refused at prepare time with a plain message.
+`digest = sha256(canonical_json({"v":1,"id","connector","account","spreadsheet_id","sheet_id","tab_title","kind","mode","expires","cells":[[a1, before, after], ...]}))` as hex. `canonical_json` is the existing one (`toolsources/base.py:98`); the desktop uses `canonicalJson` (`desktop/schedule/toolsigning.js:49`). Shared vectors in a new `store/tests/vectors/change-digest-vectors.json`, tested from both sides (as `tool-hash-vectors.json` is). Values that cannot be canonical (a float that is not exact in JavaScript) are refused at prepare time with a plain message.
 
 ### 5.3 Approve
 

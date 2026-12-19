@@ -290,7 +290,7 @@ def test_upgrading_from_main_never_makes_any_tool_more_permissive_for_chats_or_j
 
 
 def test_the_upgrade_gives_the_page_and_chats_the_same_answer_the_vectors_record(tmp_path):
-    """store/tests/signed-in-upgrade-vectors.json is also read by the chat's own unit test (ui/apps/chat/tests/unit/signed-in-upgrade.test.ts)."""
+    """store/tests/vectors/signed-in-upgrade-vectors.json is also read by the chat's own unit test (ui/apps/chat/tests/unit/signed-in-upgrade.test.ts)."""
     out = {}
     for name, (groups, tools) in VARIANTS.items():
         path = tmp_path / f"{len(out)}.json"

@@ -1,6 +1,6 @@
 'use strict';
 // Tool hashes and fingerprint v2, recomputed here from the job record: the app never signs a hash the store merely claims.
-// The vectors are shared with the store's tests (store/tests/tool-hash-vectors.json, fingerprint-v2.json).
+// The vectors are shared with the store's tests (store/tests/vectors/tool-hash-vectors.json, fingerprint-v2.json).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -9,7 +9,7 @@ const { canonicalJson, toolHash, verifyRecord, fingerprintV2, isV2 } = require('
 const { approvalDialog } = require('../schedule/approval-text');
 const { fingerprintOf } = require('../schedule/controller');
 
-const read = (name) => JSON.parse(fs.readFileSync(path.resolve(__dirname, `../../store/tests/${name}`), 'utf8'));
+const read = (name) => JSON.parse(fs.readFileSync(path.resolve(__dirname, `../../store/tests/vectors/${name}`), 'utf8'));
 const HASH = read('tool-hash-vectors.json');
 const FP2 = read('fingerprint-v2.json');
 const clone = (x) => JSON.parse(JSON.stringify(x));
