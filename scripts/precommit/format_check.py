@@ -4,7 +4,7 @@
 Only `ruff format --check` runs (no lint: the store still has many lint errors). The repo has no ruff settings
 file, so ruff's own defaults apply. Most existing store files are not formatted that way, so a staged file is
 checked only when it is NEW, or when the version at HEAD was already formatted (then the commit must keep it so).
-An old file that was unformatted at HEAD is left alone, so a one-line fix never drags in a whole-file reformat.
+An old file that was unformatted at HEAD is left alone (a pure `git mv` rename too), so a one-line fix never drags in a whole-file reformat.
 
 ruff is found in this order: the MARGIN_RUFF override, then `uv run --project store ruff` (the version pinned in
 store/pyproject.toml and uv.lock, so everyone formats the same way), then a `ruff` on PATH. When none is found the check
@@ -79,20 +79,34 @@ def format_state(ruff: list[str], name: str, content: bytes) -> str:
     return "format"
 
 
-def staged_names() -> list[str]:
+def staged_files() -> list[tuple[str, str]]:
+    """(name, old name) of each staged in-scope file to check; a new file has no old name (""), a pure rename (content unchanged) is left out, a rename with an edit is checked like a modified file of its old name."""
     raw = (
-        git_bytes(
-            "diff", "--cached", "--name-only", "--no-renames", "--diff-filter=AM", "-z"
-        )
+        git_bytes("diff", "--cached", "--name-status", "-M", "--diff-filter=AMR", "-z")
         or b""
-    )
-    return [name for name in raw.decode().split("\0") if in_scope(name)]
+    ).decode()
+    fields = raw.split("\0")
+    found: list[tuple[str, str]] = []
+    i = 0
+    while i + 1 < len(fields):
+        status = fields[i]
+        if status.startswith("R") and i + 2 < len(fields):
+            old, name = fields[i + 1], fields[i + 2]
+            i += 3
+            if status != "R100" and in_scope(name):
+                found.append((name, old))
+        else:
+            name = fields[i + 1]
+            i += 2
+            if in_scope(name):
+                found.append((name, name if status == "M" else ""))
+    return found
 
 
-def problems(ruff: list[str], names: list[str]) -> list[str]:
-    """One message per staged file that must be fixed: it does not parse, or it is not formatted and was new or formatted at HEAD."""
+def problems(ruff: list[str], files: list[tuple[str, str]]) -> list[str]:
+    """One message per staged file that must be fixed: it does not parse, or it is not formatted and was new or formatted at HEAD (under its old name, for a rename)."""
     found: list[str] = []
-    for name in names:
+    for name, old_name in files:
         staged = git_bytes("show", f":{name}")
         if staged is None:
             continue
@@ -100,15 +114,15 @@ def problems(ruff: list[str], names: list[str]) -> list[str]:
         if state == "syntax":
             found.append(f"{name}: syntax error (ruff cannot parse it); fix the file")
         elif state == "format":
-            old = git_bytes("show", f"HEAD:{name}")
+            old = git_bytes("show", f"HEAD:{old_name}") if old_name else None
             if old is None or format_state(ruff, name, old) == "ok":
                 found.append(f"{name}: not ruff-formatted; run: ruff format {name}")
     return found
 
 
 def main() -> int:
-    names = staged_names()
-    if not names:
+    files = staged_files()
+    if not files:
         return 0
     ruff = find_ruff(os.environ.get("MARGIN_RUFF"), os.environ.get("PATH"))
     if ruff is None:
@@ -117,7 +131,7 @@ def main() -> int:
             file=sys.stderr,
         )
         return 0
-    found = problems(ruff, names)
+    found = problems(ruff, files)
     for line in found:
         print(line, file=sys.stderr)
     return 1 if found else 0
