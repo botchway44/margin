@@ -254,7 +254,7 @@ async function command(parsed: { command: string; flags: Flags }, deps: CliDeps,
       return await runChat({
         deps,
         flags,
-        runTurn: (argv, out, lineReader) => runCli(argv, { ...deps, lineReader, out }),
+        runTurn: (argv, out, lineReader, err) => runCli(argv, { ...deps, err, lineReader, out }),
         storeUrl: stack.url,
         write: deps.err,
       });

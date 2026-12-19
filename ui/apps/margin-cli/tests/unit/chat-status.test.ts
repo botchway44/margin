@@ -215,6 +215,39 @@ describe("chat draws the status line", () => {
     await done;
   });
 
+  it("an error written during the turn erases the status first, and no second erase comes before the summary", async () => {
+    const stdin = new PassThrough();
+    const events: string[] = [];
+    const deps: CliDeps = { err: (text) => events.push(text), out: () => undefined, stdin, stdinIsTTY: true, stdoutIsTTY: true, untilStopped: async () => undefined };
+    const done = runChat({
+      deps,
+      every: () => () => undefined,
+      flags: new Flags(new Map()),
+      now: () => 0,
+      runTurn: async (_argv, _out, _lineReader, err) => {
+        await settle(); // the status line is drawn by now
+        err?.("boom\n");
+        stdin.write("/quit\n"); // the turn ends after this
+
+        return 0;
+      },
+      storeUrl: "http://127.0.0.1:1",
+      write: (text) => events.push(text),
+    });
+
+    stdin.write("hello\n");
+    await done;
+
+    const boomAt = events.indexOf("boom\n");
+
+    expect(boomAt).toBeGreaterThan(0);
+    expect(events[boomAt - 1]).toBe(ERASE_STATUS);
+    const summaryAt = events.findIndex((x, i) => i > boomAt && x.startsWith("  ("));
+
+    expect(summaryAt).toBeGreaterThan(boomAt);
+    expect(events.slice(boomAt + 1, summaryAt).filter((x) => x === ERASE_STATUS)).toEqual([]);
+  });
+
   it("the interval is cleared when the turn ends, and also when runTurn throws", async () => {
     const ok = chatWith({ lines: [], tty: true });
 

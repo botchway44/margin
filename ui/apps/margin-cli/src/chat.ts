@@ -17,7 +17,7 @@ export interface ChatDeps {
   /** the store's url (the stack was started by the caller) */
   storeUrl: string;
   /** runs one `ask` command line and returns its exit code; its JSON lines go to `out` */
-  runTurn(argv: string[], out: (text: string) => void, lineReader: LineReader): Promise<number>;
+  runTurn(argv: string[], out: (text: string) => void, lineReader: LineReader, err: (text: string) => void): Promise<number>;
   write(text: string): void;
   /** the clock of the status line (tests give a fake one) */
   now?: () => number;
@@ -167,6 +167,11 @@ export async function runChat(chat: ChatDeps): Promise<number> {
       }
     };
 
+    const say = (text: string): void => {
+      erase();
+      deps.err(text);
+    };
+
     turnCount += 1;
     status.reset();
     draw();
@@ -175,7 +180,7 @@ export async function runChat(chat: ChatDeps): Promise<number> {
     let code: number;
 
     try {
-      code = await chat.runTurn(["ask", ...base, "--conv", conv, "--question", text], emit, reader);
+      code = await chat.runTurn(["ask", ...base, "--conv", conv, "--question", text], emit, reader, say);
     } finally {
       stopTicking();
       erase();
