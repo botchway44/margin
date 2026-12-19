@@ -34,12 +34,14 @@ export function callKey(toolName: string, argsJson: string): string {
 	return `${toolName}\u0000${args}`;
 }
 
-function sortKeys(value: unknown): unknown {
+type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+
+function sortKeys(value: JsonValue): JsonValue {
 	if (Array.isArray(value)) return value.map(sortKeys);
 
 	if (value && typeof value === 'object') {
 		return Object.fromEntries(
-			Object.entries(value as Record<string, unknown>)
+			Object.entries(value)
 				.sort(([a], [b]) => a.localeCompare(b))
 				.map(([k, v]) => [k, sortKeys(v)])
 		);

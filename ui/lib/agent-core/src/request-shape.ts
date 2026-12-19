@@ -42,13 +42,18 @@ export function repairTrailingAssistants(messages: ApiChatMessageData[]): ApiCha
 		changed = true;
 	}
 
-	while (out.length > 1 && plainAssistant(out[out.length - 1]) && plainAssistant(out[out.length - 2])) {
-		const last = out.pop() as ApiChatMessageData;
-		const before = out[out.length - 1];
+	while (out.length > 1) {
+		const last = out[out.length - 1];
+		const before = out[out.length - 2];
+
+		if (!plainAssistant(last) || !plainAssistant(before)) break;
+		if (typeof before.content !== 'string' || typeof last.content !== 'string') break;
+
+		out.pop();
 
 		out[out.length - 1] = {
 			...before,
-			content: `${before.content as string}\n\n${last.content as string}`.trim(),
+			content: `${before.content}\n\n${last.content}`.trim(),
 			reasoning_content: [before.reasoning_content, last.reasoning_content].filter(Boolean).join('\n\n') || undefined
 		};
 		changed = true;
