@@ -36,5 +36,5 @@ jobs:
           cache-dependency-glob: store/uv.lock
       - name: Run pytest
         working-directory: store
-        run: uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py
+        run: uv run pytest -q --deselect tests/browser/test_browser_real.py --deselect tests/sandbox/test_sandbox_real.py
 

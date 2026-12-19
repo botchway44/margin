@@ -72,4 +72,7 @@ def test_a_link_never_carries_text_that_is_not_plain():
 def test_only_the_notifier_and_the_approval_dialog_may_run_osascript():
     src = SRC / "chatstore"
     users = sorted(p.name for p in src.glob("*.py") if "osascript" in p.read_text(encoding="utf-8").replace("MARGIN", ""))
-    assert users == ["approval_confirm.py", "notify_send.py"], users
+    # fence_headless.py only NAMES the program, in DENIED_PROGRAMS, to refuse it inside the headless fence; it never runs it
+    assert users == ["approval_confirm.py", "fence_headless.py", "notify_send.py"], users
+    headless = (src / "fence_headless.py").read_text(encoding="utf-8")
+    assert [ln for ln in headless.splitlines() if "osascript" in ln.replace("MARGIN", "") and "DENIED_PROGRAMS" not in ln and "shell_apple_events" not in ln] == []

@@ -46,6 +46,7 @@ class Gated:
 ROUTES: list[Gated] = [
     Gated("_do_PUT", "PUT", "/api/connectors/google/permissions"),
     Gated("_shell_jobs", "GET", "/api/shell/jobs"),
+    Gated("_do_GET", "GET", "/api/shell/mode"),  # is the headless fence usable here; checks the token inline in the GET dispatcher
     Gated("_shell_jobs", "DELETE", "/api/shell/jobs"),
     Gated("_shell_jobs", "POST", "/api/shell/jobs/detach"),
     Gated("_shell", "POST", "/api/shell/run"),

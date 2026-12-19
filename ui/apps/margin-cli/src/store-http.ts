@@ -19,7 +19,7 @@ export class StoreError extends Error {
 
 /** `GET /api/memory?conv=`: the notes that go in the system message, and the folders this chat may touch. */
 interface Call {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "DELETE";
   body?: JsonValue;
   /** the read channel: the store refuses every write on the request (store/src/chatstore/read_channel.py) */
   read?: boolean;

@@ -12,8 +12,10 @@ import { createRealBuilder } from "../../src/real-builder.js";
 import type { ChatContext } from "../../src/request-builder.js";
 import { DEFAULT_SETTINGS } from "../../src/run-options.js";
 import { findRepoRoot } from "../../src/stack.js";
-import { firstDifference, withoutJobsPart } from "../helpers/golden.js";
+import { v1Definitions } from "../../src/tools/index.js";
+import { firstDifference, shellTools, withoutJobsPart } from "../helpers/golden.js";
 
+const DESKTOP_GOLDENS = join(findRepoRoot(), "desktop", "test", "golden", "requests");
 const GOLDENS = join(findRepoRoot(), "ui", "apps", "chat", "tests", "unit", "request-golden", "golden");
 const ME_NOTES = "ME/rules.md: the person likes worked examples first.\nME/progress.md: finished fractions last week.";
 const T0 = 1_760_000_000_000;
@@ -184,5 +186,24 @@ describe("margin-cli's request equals the app's, for the stored chats of the app
     c.user("So which one is it?");
 
     expect(same(sent("over-window-trim", conv, c.list(), { settings: { top_k: 40 }, windowTokens: 6000 }), recorded("over-window-trim"))).toBeNull();
+  });
+
+  it("T1 with the shell: v1Definitions({write, shell, searchChats}) is the app's tool list cut to SHELL_TOOLS, same order, same bytes", async () => {
+    const file = parseJson(readFileSync(join(DESKTOP_GOLDENS, "tool-round.json"), "utf8"));
+    const requests = isRecord(file) && Array.isArray(file.requests) ? file.requests : [];
+    const app = isRecord(requests[0]) && isRecord(requests[0].body) && Array.isArray(requests[0].body.tools) ? requests[0].body.tools : [];
+    const expected = shellTools(app);
+    // llama-server serves the five file tools and the two write tools; the shell is not served (the app runs it through the store's fence)
+    const served = expected.filter((t) => isRecord(t) && isRecord(t.function) && ["edit_file", "file_glob_search", "grep_search", "read_file", "write_file"].includes(String(t.function.name))).map((definition) => ({ definition }));
+    const fake: typeof fetch = async () => new Response(JSON.stringify(served), { status: 200 });
+    const offered = await v1Definitions("http://127.0.0.1:41001", { searchChats: true, shell: true, write: true }, fake);
+    const normal = (t: JsonValue): string => (isRecord(t) && isRecord(t.function) ? JSON.stringify({ function: { description: String(t.function.description), name: String(t.function.name), parameters: isRecord(t.function.parameters) ? t.function.parameters : {} }, type: "function" }) : "");
+
+    expect(offered.map((d) => d.function.name)).toEqual(expected.map((t) => (isRecord(t) && isRecord(t.function) ? t.function.name : "")));
+    expect(offered.map((d) => normal(JSON.parse(JSON.stringify(d))))).toEqual(expected.map(normal));
+  });
+
+  it("the shell needs the write group", async () => {
+    await expect(v1Definitions("http://127.0.0.1:41001", { searchChats: true, shell: true, write: false }, async () => new Response("[]"))).rejects.toThrow("needs the write group");
   });
 });

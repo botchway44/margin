@@ -8,6 +8,14 @@ from chatstore import digest, downloads_api, models_catalog_routes
 
 
 @pytest.fixture(autouse=True)
+def _sweep_only_what_a_test_started(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The headless sweep may only ever see processes this test run started (safe_sweep.py): never the owner's sandboxed apps."""
+    from safe_sweep import restrict_sweep
+
+    restrict_sweep(monkeypatch)
+
+
+@pytest.fixture(autouse=True)
 def _own_outputs_folder(tmp_path_factory: pytest.TempPathFactory):
     root = tmp_path_factory.mktemp("outputs")
     digest.configure(digest.OutputStore(root))

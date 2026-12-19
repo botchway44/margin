@@ -1,5 +1,5 @@
 {
- "about": "Folder guard vectors (docs/plans/workspaces.md 6.1, W2). Each case is one tool call from one chat; `expect` is the store's verdict. Placeholders in {braces} are filled by test_folderguard_vectors.py from the throwaway world it builds (alpha = a project with the folder {proj} attached at 'always' and {docs} at 'ask'; beta = another project; alphabet = a workspace whose name starts with alpha's; chats a1 a2 a10 a3 in alpha, b1 in beta, ab1 in alphabet, solo in an implicit workspace). `setup` runs before the case: [symlink, link, target] [hardlink, link, target] [write, path, text] [mkdir, path].",
+ "about": "Folder guard vectors (docs/plans/workspaces.md 6.1, W2). Each case is one tool call from one chat; `expect` is the store's verdict. Placeholders in {braces} are filled by sandbox/test_folderguard_vectors.py from the throwaway world it builds (alpha = a project with the folder {proj} attached at 'always' and {docs} at 'ask'; beta = another project; alphabet = a workspace whose name starts with alpha's; chats a1 a2 a10 a3 in alpha, b1 in beta, ab1 in alphabet, solo in an implicit workspace). `setup` runs before the case: [symlink, link, target] [hardlink, link, target] [write, path, text] [mkdir, path].",
  "cases": [
   {
    "id": "me-read",

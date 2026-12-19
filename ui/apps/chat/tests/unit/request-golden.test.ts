@@ -1,4 +1,4 @@
-// Request goldens (C-436 S0, docs/plans/agent-core-cli.md): what the page sends the model, for seven scripted chats, pinned byte for byte.
+// Request goldens (C-436 S0, the agent-core-cli plan (not in this repo)): what the page sends the model, for seven scripted chats, pinned byte for byte.
 // Each scenario drives the real request code (normalizeMessagesForApi, requestFor, sendMessage, and the agentic flow for chats with tools) against a
 // fake store and a scripted model, and compares what came out with the golden in request-golden/golden/. A golden is never rewritten by a normal run:
 // a mismatch fails and names the first differing path. To change one on purpose: `npm run goldens:record`, read the diff, commit it with the change.

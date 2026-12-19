@@ -15,7 +15,8 @@ export interface FakeStore {
   close(): Promise<void>;
 }
 
-export type Answer = { status?: number; body: JsonValue };
+/** `raw` is sent as it is (an NDJSON stream); otherwise `body` is sent as JSON */
+export type Answer = { status?: number; body: JsonValue; raw?: string };
 
 function read(request: IncomingMessage): Promise<string> {
   return new Promise((done) => {
@@ -27,7 +28,7 @@ function read(request: IncomingMessage): Promise<string> {
 }
 
 /** `routes` is keyed by "METHOD /path" (no query string); a function answers per request. */
-export async function fakeStore(routes: Record<string, Answer | ((seen: Seen) => Answer)>): Promise<FakeStore> {
+export async function fakeStore(routes: Record<string, Answer | ((seen: Seen) => Answer)>, fallback?: (seen: Seen) => Answer): Promise<FakeStore> {
   const seen: Seen[] = [];
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", "http://x");
@@ -42,9 +43,11 @@ export async function fakeStore(routes: Record<string, Answer | ((seen: Seen) =>
     seen.push(entry);
 
     const route = routes[`${entry.method} ${url.pathname}`];
-    const answer = typeof route === "function" ? route(entry) : route;
+    const answer = typeof route === "function" ? route(entry) : (route ?? fallback?.(entry));
 
     if (!answer) return void response.writeHead(404, { "content-type": "application/json" }).end('{"error":"no such route"}');
+
+    if (answer.raw !== undefined) return void response.writeHead(answer.status ?? 200, { "content-type": "application/x-ndjson" }).end(answer.raw);
 
     response.writeHead(answer.status ?? 200, { "content-type": "application/json" }).end(JSON.stringify(answer.body));
   });

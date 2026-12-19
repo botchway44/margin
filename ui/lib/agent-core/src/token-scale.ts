@@ -9,7 +9,7 @@
  */
 const MAX_SCALE = 8;
 
-/** One scale. The app shares a single instance (below). Holding one per session is a step toward the CLI having its own: it only becomes true once the estimators take a scale instead of reading the page-wide `tokenScale()` (plan S3 and S4, docs/plans/agent-core-cli.md). */
+/** One scale. The app shares a single instance (below). Holding one per session is a step toward the CLI having its own: it only becomes true once the estimators take a scale instead of reading the page-wide `tokenScale()` (plan S3 and S4, the agent-core-cli plan (not in this repo)). */
 export class TokenScale {
 	private scale = 1;
 

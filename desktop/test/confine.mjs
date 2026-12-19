@@ -103,7 +103,7 @@ try {
 	check('4b: and the model read it', (await lastReply(t)).includes(inside));
 	await settle();
 
-	// (5, the folder's own working notes inside the data folder, is gone: the opened folder no longer has an app-wide NOTES.md; a project's notes are the folder guard's own-workspace case, test_folderguard.py)
+	// (5, the folder's own working notes inside the data folder, is gone: the opened folder no longer has an app-wide NOTES.md; a project's notes are the folder guard's own-workspace case, sandbox/test_folderguard.py)
 } finally {
 	await app.close();
 	for (const c of (await get('/api/conversations')).filter((c) => !existing.has(c.id))) {

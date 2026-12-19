@@ -1,5 +1,5 @@
 {
- "about": "Shell-command path words (C-444 S3). `tokens` is what the scan must return for `command`, in order. Read by store/tests/test_shell_scan_vectors.py (folderguard.shell_paths) AND ui/lib/agent-core/tests/shell-scan-vectors.test.ts (folder-scope.ts shellPaths), so the two scans cannot drift. The scan is a warning for the ask card; the fence is the kernel rule the command runs under.",
+ "about": "Shell-command path words (C-444 S3). `tokens` is what the scan must return for `command`, in order. Read by store/tests/sandbox/test_shell_scan_vectors.py (folderguard.shell_paths) AND ui/lib/agent-core/tests/shell-scan-vectors.test.ts (folder-scope.ts shellPaths), so the two scans cannot drift. The scan is a warning for the ask card; the fence is the kernel rule the command runs under.",
  "cases": [
   {
    "id": "plain-tilde",
