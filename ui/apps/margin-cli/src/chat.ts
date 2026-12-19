@@ -8,7 +8,7 @@ import { LineReader } from "./line-reader.js";
 const MODEL_DEFAULT = "http://127.0.0.1:8123";
 
 /** flags `chat` passes to every turn unchanged */
-const PASS_STRING = ["folder", "tools", "window", "settings", "threshold", "max-turns", "model-name"] as const;
+const PASS_STRING = ["folder", "tools", "window", "settings", "threshold", "max-turns", "model-name", "effort"] as const;
 
 export interface ChatDeps {
   deps: CliDeps;
