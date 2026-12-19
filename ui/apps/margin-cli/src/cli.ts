@@ -9,6 +9,7 @@ import { approvalSetup } from "./approval-setup.js";
 import { parseGrants } from "./grants.js";
 import { ConsolidationRefused, runConsolidate } from "./consolidate.js";
 import { jsonLines, PARITY_NOT_COVERED, type EventSink, type RunStartEvent } from "./events.js";
+import { runChat } from "./chat.js";
 import { liveFolders, LiveRefusal, refuseInside, refuseLiveModelUrl, refuseLiveUrl, refuseWorkingFolder } from "./guard.js";
 import { readTurns, runIngest } from "./ingest.js";
 import { createRealBuilder } from "./real-builder.js";
@@ -26,6 +27,7 @@ import { versions } from "./versions.js";
 export const EXIT: Record<"ok" | "failed" | "usage" | "refused" | "compactionFailed", number> = { compactionFailed: 5, failed: 1, ok: 0, refused: 4, usage: 2 };
 
 const SPECS: Record<string, FlagSpec> = {
+  chat: { "conv": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "settings": "string", "shell-approval": "string", "shell-grant": "list", "threshold": "number", "tools": "string", "window": "number" },
   ask: { "conv": "string", "date": "string", "dump-requests": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "approval-channel": "string", "approval-timeout": "number", "question": "string", "settings": "string", "shell-approval": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
   consolidate: { approved: "boolean", store: "string", "wait-seconds": "number" },
   ingest: { conv: "string", file: "string", name: "string", "preserve-steps": "number", "preserve-tokens": "number", settings: "string", start: "number", store: "string", threshold: "number", window: "number", workspace: "string" },
@@ -218,6 +220,23 @@ async function command(parsed: { command: string; flags: Flags }, deps: CliDeps,
     await stack.stop();
 
     return EXIT.ok;
+  }
+
+  if (parsed.command === "chat") {
+    const grants = parseGrants(flags.list("shell-grant"));
+    const stack = await startStack({ backgroundJobs: true, shellGrants: grants });
+
+    try {
+      return await runChat({
+        deps,
+        flags,
+        runTurn: (argv, out) => runCli(argv, { ...deps, out }),
+        storeUrl: stack.url,
+        write: deps.err,
+      });
+    } finally {
+      await stack.stop();
+    }
   }
 
   if (parsed.command === "snapshot") {
