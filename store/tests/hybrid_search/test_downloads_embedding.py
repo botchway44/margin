@@ -11,8 +11,8 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from test_downloads_queue import MIB, World, until
-from test_downloads_queue import entry as make_entry
+from downloads_fakes import MIB, World, until
+from downloads_fakes import entry as make_entry
 
 from chatstore import model_catalog, models_catalog_routes
 from chatstore.downloads_api import DownloadBusy
