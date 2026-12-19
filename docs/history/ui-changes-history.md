@@ -169,7 +169,7 @@ Code: `blockedPrivatePaths` in `utils/folder-scope.ts`, and `blockedPrivate` in 
 
 ### Tests
 
-Tested against real containers (`store/tests/test_sandbox_real.py`, 15 tests):
+Tested against real containers (`store/tests/sandbox/test_sandbox_real.py`, 15 tests):
 
 - Escape attempts by number, name and through the proxy are refused. There is a positive control: a normal container does reach the store.
 - pip, apt, git, gcc and node work.

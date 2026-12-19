@@ -22,7 +22,7 @@ Read on `origin/main` at 3ecd00da (2026-12-11). Total 6,530 lines in 35 files. "
 
 ## Tests and names that must keep working
 
-- `store/tests/test_diagrams.py`: every image linked from `docs/*.md` or the root README exists; every `.fig` and every `docs/images/*.png` of the named families is listed in `docs/diagrams/README.md`. It reads `docs/*.md` only (not `plans/`, not subfolders).
+- `store/tests/repo/test_diagrams.py`: every image linked from `docs/*.md` or the root README exists; every `.fig` and every `docs/images/*.png` of the named families is listed in `docs/diagrams/README.md`. It reads `docs/*.md` only (not `plans/`, not subfolders).
 - `desktop/test/readme-images.test.js`: root README and every `docs/*.md` point at pictures that exist. Same glob.
 - So: moving a plan into `docs/history/` is safe for both tests; moving a top-level doc that links a picture is safe only if its picture links are kept in a doc under `docs/*.md` (the first test needs at least one link and 27 diagrams to remain listed). `.github/workflows/ci.yml` lists `docs/**` as a path filter only.
 - Many store tests name `docs/plans/<file>.md` in a docstring or comment (shell-fence, memory-v2, workspaces, pins). No test opens a plan. If a plan moves, grep its name first and fix the comments in the same PR.

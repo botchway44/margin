@@ -11,10 +11,12 @@ import { ConsolidationRefused, runConsolidate } from "./consolidate.js";
 import { jsonLines, PARITY_NOT_COVERED, type EventSink, type RunStartEvent } from "./events.js";
 import { runChat } from "./chat.js";
 import type { LineReader } from "./line-reader.js";
-import { liveFolders, LiveRefusal, refuseInside, refuseLiveModelUrl, refuseLiveUrl, refuseWorkingFolder } from "./guard.js";
+import { liveFolders, LiveRefusal, refuseInside, refuseTracePath, refuseLiveModelUrl, refuseLiveUrl, refuseWorkingFolder } from "./guard.js";
 import { readTurns, runIngest } from "./ingest.js";
 import { createRealBuilder } from "./real-builder.js";
 import type { RequestBuilder } from "./request-builder.js";
+import { dataDir } from "./datadir.js";
+import { defaultTraceFile, prepareDefaultTrace, tracesFolder } from "./trace.js";
 import { clockFor, ignoredSettings, loadSettings, readWindow } from "./run-options.js";
 import { readSeedFile, seedChats } from "./seed.js";
 import { assertShellReady } from "./shell-run.js";
@@ -29,7 +31,7 @@ export const EXIT: Record<"ok" | "failed" | "usage" | "refused" | "compactionFai
 
 const SPECS: Record<string, FlagSpec> = {
   chat: { "conv": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "settings": "string", "shell-approval": "string", "shell-grant": "list", "threshold": "number", "tools": "string", "window": "number" },
-  ask: { "conv": "string", "date": "string", "dump-requests": "string", "trace": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "approval-channel": "string", "approval-timeout": "number", "question": "string", "settings": "string", "shell-approval": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
+  ask: { "conv": "string", "date": "string", "dump-requests": "string", "trace": "string", "no-trace": "boolean", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "approval-channel": "string", "approval-timeout": "number", "question": "string", "settings": "string", "shell-approval": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
   consolidate: { approved: "boolean", store: "string", "wait-seconds": "number" },
   ingest: { conv: "string", file: "string", name: "string", "preserve-steps": "number", "preserve-tokens": "number", settings: "string", start: "number", store: "string", threshold: "number", window: "number", workspace: "string" },
   seed: { file: "string", store: "string" },
@@ -57,6 +59,10 @@ export interface CliDeps {
   stdoutIsTTY?: boolean;
   /** one reader shared with `chat` (its prompt and the approvals); `ask` uses it instead of reading stdin itself */
   lineReader?: LineReader;
+  /** the bin turns this on: `ask` then writes a trace of every run into <data folder>/traces/margin-cli (tests leave it off so no test writes into a home) */
+  defaultTraces?: boolean;
+  /** the environment the data folder is found from (MARGIN_DATA_DIR); the bin passes the process's own */
+  env?: Record<string, string | undefined>;
 }
 
 function runStart(command: string, flags: Flags, extra: Partial<RunStartEvent> = {}): RunStartEvent {
@@ -115,9 +121,19 @@ async function askWith(flags: Flags, deps: CliDeps, sink: EventSink, groups: { w
 
   if (dump) refuseInside(dump, "--dump-requests", live);
 
-  const tracePath = flags.string("trace");
+  const traces = tracesFolder(dataDir(deps.home ?? homedir(), deps.env ?? {}));
+  let tracePath = flags.string("trace");
 
-  if (tracePath) refuseInside(dirname(tracePath), "--trace", live);
+  if (tracePath && flags.boolean("no-trace")) throw new UsageError("--trace names a trace file and --no-trace turns the trace off: give one");
+
+  if (tracePath) refuseTracePath(tracePath, "--trace", live, traces);
+  else if (deps.defaultTraces && !flags.boolean("no-trace")) {
+    const made = prepareDefaultTrace(traces, defaultTraceFile(traces, flags.require("conv"), new Date()));
+
+    if (made.warning) deps.err(`margin-cli: ${made.warning}\n`);
+
+    tracePath = made.path ?? undefined;
+  }
 
   const folderFlag = flags.string("folder");
 
