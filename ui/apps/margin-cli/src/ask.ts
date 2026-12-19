@@ -164,7 +164,7 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   if (!existing) {
     const system = deps.settings.systemMessage;
 
-    await writer.start({ home: deps.home, name: chatName, systemPrompt: typeof system === "string" ? system : undefined, timestamp: now(), workspaceId: deps.workspace ? await ensureProject(store, deps.workspace) : undefined });
+    await writer.start({ home: deps.home, name: chatName, noteFolder: flagged ? real(flagged) : undefined, systemPrompt: typeof system === "string" ? system : undefined, timestamp: now(), workspaceId: deps.workspace ? await ensureProject(store, deps.workspace) : undefined });
   }
 
   const folder = stored ?? (await store.chatFolder(deps.conversationId));
