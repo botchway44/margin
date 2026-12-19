@@ -1,9 +1,12 @@
 // Compaction in the middle of a run (stores/agentic/index.svelte.ts: MidRunCompactor, wired at :267-294 and applied before every model call): when a tool
 // loop's results fill the window, the older part of the RUN is summarized in that request only, and the summary stands for it in every later call of the
 // run. Nothing stored changes. The core's `MidRunCompactor` decides; this wires it to the store's summary endpoint and to margin-cli's events.
+// When the older part is bigger than the summary window, agent-core's `reduceForSummary` summarizes it in chunks first and the one summary call then
+// merges the chunk summaries, so a history of any size fits; a history that fits is sent exactly as before.
 import { autoCompactFraction, COMPACTION, fitForSummary, MidRunCompactor, reduceForSummary, tokenScale } from "@margin/agent-core";
 import type { CompactionFailedEvent, EventSink } from "./events.js";
 import { asNumber, asString, isRecord, parseJson } from "./json.js";
+import type { JsonValue } from "./json.js";
 import type { MemoryNotes, StoreClient } from "./store-client.js";
 import { StoreError } from "./store-http.js";
 
@@ -68,14 +71,14 @@ export function createMidRun(options: MidRunOptions): MidRunCompactor {
 }
 
 
-function toJsonList(messages: object[]): unknown[] {
+function toJsonList(messages: object[]): JsonValue[] {
   const body = parseJson(JSON.stringify(messages));
 
   return Array.isArray(body) ? body : [];
 }
 
 /** One summary call: the store's summary model, or the chat model when the store leaves it to that (a 503). */
-async function writeSummary(options: MidRunOptions, list: unknown[]): Promise<string> {
+async function writeSummary(options: MidRunOptions, list: JsonValue[]): Promise<string> {
   try {
     return (await options.store.summarize(list, COMPACTION.MIDRUN_PROMPT, options.signal)).summary;
   } catch (error) {
