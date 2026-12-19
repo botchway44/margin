@@ -128,3 +128,14 @@ describe("createOpenAIClient", () => {
     await expect(collect(stream)).rejects.toThrow("HTTP 400: no model");
   });
 });
+
+describe("finish reason (C-468 G)", () => {
+  it("is reported once, when the server names it", async () => {
+    const { fetch } = fakeFetch(sse({ choices: [{ delta: { content: "a" }, finish_reason: null, index: 0 }] }, { choices: [{ delta: {}, finish_reason: "length", index: 0 }] }));
+    const events: InferenceEvent[] = [];
+
+    for await (const event of createOpenAIClient({ baseUrl: "http://x", fetch }).stream({ messages: [] })) events.push(event);
+
+    expect(events.filter((e) => e.type === "finish")).toEqual([{ reason: "length", type: "finish" }]);
+  });
+});

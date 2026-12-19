@@ -5,7 +5,6 @@
    Nothing here reads a store or the page: every choice is an argument. */
 
 import { withGauge } from '../context-gauge.js';
-import { autoCompactFraction } from '../compaction-setting.js';
 import { COMPACTION } from '../constants/compaction.js';
 import { fitToContext } from '../context-fit.js';
 import { MessageRole } from '../enums.js';
@@ -25,9 +24,9 @@ export interface AutoCompactSettings {
 	readonly compactionAutoAt?: SettingValue;
 }
 
-/** What the model's window allows: its size in tokens (null when unknown: nothing is trimmed) and the settings that say whether the request is held to it. */
+/** What the model's window allows: its size in tokens (null when unknown: nothing is trimmed). The request is held to it whatever the auto-compact setting says. */
 export interface WindowLimit {
-	/** The auto-compact keys of the saved settings; the whole saved object fits (nothing else of it is read). */
+	/** The saved settings; the whole object fits. Not read by the fit any more (it runs with auto-compact Off too); kept so the callers need no change. */
 	settings: AutoCompactSettings;
 	windowTokens: number | null;
 }
@@ -85,11 +84,13 @@ export function normalizeRequest(input: NormalizeRequestInput): ApiChatMessageDa
 	return finishRequestMessages(folded.map(storedTextToApi), input.notes);
 }
 
-/** The request shrunk to the window: the last line of defence, as a tool loop can outgrow the window between two compactions. Untouched when it fits, when the window is unknown or when auto-compact is Off. */
+/**
+ * The request shrunk to the window: the last line of defence, as a tool loop can outgrow the window between two compactions. Untouched when it fits or
+ * when the window is unknown. It runs with auto-compact Off too (C-468): it only cuts the biggest tool results in this request (nothing stored changes,
+ * no summary is written), so a person who turned automatic summaries off is still not sent a request the window cannot hold.
+ */
 export function fitRequest(messages: ApiChatMessageData[], limit: WindowLimit): ApiChatMessageData[] {
-	const { compactionAuto, compactionAutoAt } = limit.settings;
-
-	if (autoCompactFraction({ compactionAuto, compactionAutoAt }) === null || !limit.windowTokens) return messages;
+	if (!limit.windowTokens) return messages;
 
 	return fitToContext(messages, Math.floor(limit.windowTokens * COMPACTION.REQUEST_LIMIT));
 }

@@ -79,6 +79,7 @@ async function* run(
   const {
     interrupted = () => false,
     maxTurns = Infinity,
+    onCutReply,
     onTurnLimit,
     toolTimeoutMs = () => DEFAULT_TOOL_TIMEOUT_MS,
   } = options;
@@ -96,6 +97,8 @@ async function* run(
 
   let lastTimings: LlmTimings | undefined;
   let turn = 0;
+  // one automatic continuation of a reply the window cut, per run
+  let cutContinued = false;
 
   const runTimings = (): Timings | undefined => {
     if (totals.toolCallsCount === 0) return lastTimings;
@@ -142,6 +145,7 @@ async function* run(
     let reasoning = "";
     let partialCalls: PartialToolCall[] = [];
     let turnTimings: LlmTimings | undefined;
+    let finishReason: string | undefined;
 
     const stats: TurnStats = { llm: emptyTotals(), toolCalls: [], toolsMs: 0, turn: turn + 1 };
     // the turn's message when the run ends after it: what streamed so far, with the run's timings
@@ -168,6 +172,8 @@ async function* run(
         } else if (event.type === "reasoning") {
           reasoning += event.delta;
           yield event;
+        } else if (event.type === "finish") {
+          finishReason = event.reason;
         } else if (event.type === "tool_calls") {
           partialCalls = event.toolCalls;
           yield { toolCalls: partialCalls, type: "tool_call_delta" };
@@ -217,6 +223,32 @@ async function* run(
       yield done("interrupted");
 
       return;
+    }
+
+    if (partialCalls.length === 0 && finishReason === "length" && onCutReply && !cutContinued) {
+      const note = await onCutReply({ timings: turnTimings });
+
+      if (note !== null && !signal?.aborted) {
+        cutContinued = true;
+        totals.perTurn.push(stats);
+
+        // the cut reply stays in the history, and in the saved chat, exactly as written; the note is only in this run's calls
+        yield {
+          content,
+          final: false,
+          reasoning: reasoning || undefined,
+          timings: turnTimings,
+          type: "message",
+        };
+        yield { note, type: "cut_continued" };
+
+        history.push({ content, reasoning_content: reasoning || undefined, role: "assistant" });
+        history.push({ content: note, role: "user" });
+
+        turn++;
+
+        continue;
+      }
     }
 
     if (partialCalls.length === 0) {

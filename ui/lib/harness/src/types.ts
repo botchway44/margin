@@ -147,7 +147,9 @@ export type InferenceEvent =
   | { type: "tool_calls"; toolCalls: PartialToolCall[] }
   | { type: "timings"; timings?: LlmTimings; progress?: PromptProgress }
   | { type: "model"; model: string }
-  | { type: "completion_id"; id: string };
+  | { type: "completion_id"; id: string }
+  /** Why the server ended the reply (`stop`, `tool_calls`, `length`, ...), when it said. */
+  | { type: "finish"; reason: string };
 
 /**
  * One streamed chat completion. The loop needs nothing else from llama-server.
@@ -176,6 +178,8 @@ export type HarnessEvent =
   | { type: "timings"; timings?: LlmTimings; progress?: PromptProgress; llm?: LlmTotals }
   | { type: "model"; model: string }
   | { type: "completion_id"; id: string }
+  /** A reply cut by the window was kept as written and the run goes on with one more call (`RunOptions.onCutReply`); `note` is what the model is told. */
+  | { type: "cut_continued"; note: string }
   /** The assistant message of a turn. `final` is true when the run ends after it and none of its tool calls runs. */
   | {
       type: "message";
@@ -208,6 +212,12 @@ export interface RunOptions {
    * Default: 120 000 ms. A tool that ignores the signal cannot hold the run any longer than this, or past an abort.
    */
   toolTimeoutMs?: (call: ToolCall) => number;
+  /**
+   * Asked when a reply ended with `finish_reason: "length"` and called no tool. Return the note to tell the model (the run keeps the cut reply as
+   * written, adds the note as a user message and calls the model once more), or null to end the run as it ends today. Asked at most once per run:
+   * a second cut ends the run. Not asked for a cut tool call (its arguments are incomplete).
+   */
+  onCutReply?: (cut: { timings?: LlmTimings }) => Promise<string | null> | string | null;
 }
 
 /**

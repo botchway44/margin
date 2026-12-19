@@ -307,7 +307,7 @@ describe("fitting the window", () => {
     expect(fitRequest(over, { settings: saved, windowTokens: 1000 })[1].content?.length).toBeLessThan(2990);
   });
 
-  it("a request that fits is returned as it is; so is one with an unknown window or auto-compact Off", () => {
+  it("a request that fits is returned as it is; so is one with an unknown window", () => {
     const short = [user("q"), tool("small", "1")];
 
     expect(fitRequest(short, { settings: on, windowTokens: 1000 })).toBe(short);
@@ -315,7 +315,15 @@ describe("fitting the window", () => {
     const messages = long();
 
     expect(fitRequest(messages, { settings: on, windowTokens: null })).toBe(messages);
-    expect(fitRequest(messages, { settings: { compactionAuto: false }, windowTokens: 1000 })).toBe(messages);
+  });
+
+  it("with auto-compact Off a too-big request is still cut at send time (nothing is summarized: fitRequest only cuts tool results)", () => {
+    const messages = long();
+    const out = fitRequest(messages, { settings: { compactionAuto: false }, windowTokens: 1000 });
+
+    expect(out).not.toBe(messages);
+    expect(estimateRequestTokens(out)).toBeLessThanOrEqual(850);
+    expect(fitRequest([user("q"), tool("small", "1")], { settings: { compactionAuto: false }, windowTokens: 1000 })[1].content).toBe("small");
   });
 
   it("finalizeRequest fits, drops pictures for a model that cannot see, and writes the body", () => {

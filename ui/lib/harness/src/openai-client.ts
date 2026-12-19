@@ -130,6 +130,10 @@ export function createOpenAIClient(options: OpenAIClientOptions): InferenceClien
               yield { toolCalls: toolCalls.map((call) => ({ ...call })), type: "tool_calls" };
             }
 
+            const finish = chunk.choices?.[0]?.finish_reason;
+
+            if (typeof finish === "string" && finish) yield { reason: finish, type: "finish" };
+
             if (chunk.timings || chunk.prompt_progress) {
               yield { progress: chunk.prompt_progress, timings: chunk.timings, type: "timings" };
             }

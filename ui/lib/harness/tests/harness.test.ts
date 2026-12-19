@@ -643,3 +643,64 @@ describe("createHarness", () => {
     expect(last(events)).toEqual({ reason: "complete", timings: { predicted_n: 3 }, type: "done" });
   });
 });
+
+// C-468 G: a reply the window cut gets one more call (the caller compacts and says what to tell the model)
+describe("onCutReply", () => {
+  const cut = (text: string): InferenceEvent[] => [{ delta: text, type: "text" }, { reason: "length", type: "finish" }];
+  const stop = (text: string): InferenceEvent[] => [{ delta: text, type: "text" }, { reason: "stop", type: "finish" }];
+
+  it("keeps the cut reply as written, adds the note, calls once more and ends with the continuation", async () => {
+    const { client, requests } = scriptedClient([cut("The answer starts and"), stop(" ends here.")]);
+    const asked: unknown[] = [];
+    const events = await collect(client, [], { onCutReply: (info) => (asked.push(info), "NOTE") });
+
+    expect(requests).toHaveLength(2);
+    expect(asked).toHaveLength(1);
+    expect(requests[1].messages.slice(1)).toEqual([
+      { content: "The answer starts and", reasoning_content: undefined, role: "assistant" },
+      { content: "NOTE", role: "user" },
+    ]);
+
+    const messages = events.filter((e) => e.type === "message");
+
+    expect(messages.map((m) => [m.content, m.final])).toEqual([["The answer starts and", false], [" ends here.", true]]);
+    expect(events.filter((e) => e.type === "cut_continued")).toEqual([{ note: "NOTE", type: "cut_continued" }]);
+    expect(last(events)).toMatchObject({ reason: "complete", type: "done" });
+  });
+
+  it("never continues twice: a second cut ends the run with that reply", async () => {
+    const { client, requests } = scriptedClient([cut("one"), cut("two"), stop("never reached")]);
+    const events = await collect(client, [], { onCutReply: () => "NOTE" });
+
+    expect(requests).toHaveLength(2);
+    expect(events.filter((e) => e.type === "cut_continued")).toHaveLength(1);
+    expect(events.filter((e) => e.type === "message").map((m) => [m.content, m.final])).toEqual([["one", false], ["two", true]]);
+    expect(last(events)).toMatchObject({ reason: "complete", type: "done" });
+  });
+
+  it("ends as it does today when the hook declines (null), when none is given, and for a normal stop", async () => {
+    for (const options of [{ onCutReply: () => null }, {}]) {
+      const { client, requests } = scriptedClient([cut("cut"), stop("unused")]);
+      const events = await collect(client, [], options);
+
+      expect(requests).toHaveLength(1);
+      expect(types(events)).not.toContain("cut_continued");
+      expect(last(events)).toMatchObject({ reason: "complete", type: "done" });
+    }
+
+    let asked = 0;
+    const { client } = scriptedClient([stop("fine")]);
+
+    await collect(client, [], { onCutReply: () => (asked++, "NOTE") });
+    expect(asked).toBe(0);
+  });
+
+  it("is not asked for a cut tool call", async () => {
+    let asked = 0;
+    const { client, requests } = scriptedClient([[callEvent("t"), { reason: "length", type: "finish" }], stop("done")]);
+
+    await collect(client, [tool("t")], { onCutReply: () => (asked++, "NOTE") });
+    expect(asked).toBe(0);
+    expect(requests).toHaveLength(2);
+  });
+});
