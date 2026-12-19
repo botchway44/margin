@@ -6,6 +6,8 @@
  * checked: past the auto-compact point (70% unless changed) of the window, the older part of the RUN is replaced, in that request only, by a summary.
  * Nothing stored changes: the chat keeps every message, and the ordinary compaction still works from the full
  * text at the user's next message.
+ * The size it checks is the server's real prompt size of the last reply plus an estimate of what was added since (real-size.ts); the estimate alone
+ * decides when no valid real size exists (first request, after a compaction, after an overflow retry).
  *
  * Rules that keep the request valid:
  *   - the cut falls between steps, never inside one: the kept part never starts with a tool result, so a tool
