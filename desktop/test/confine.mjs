@@ -94,13 +94,26 @@ try {
 	check('3c: after Allow once the file was written', fs.existsSync(target));
 	await settle();
 
-	// 4. a path inside the folder uses the normal prompt, not the outside card
+	// 4. a path inside the folder: at the default level ("Inside the opened folder", a new install) it runs with no card at all
+	// (neither the outside card nor the usual prompt); at "Ask" it shows the usual prompt, not the outside card
 	t = await send(`Read the file ${path.join(proj, 'README.md')} and tell me the inside word.`);
-	card = await waitCard();
-	check('4a: reading inside the folder shows the normal prompt', card === 'normal');
-	if (card === 'normal') await page.getByRole('button', { name: 'Allow once' }).click();
 	for (let i = 0; i < 45 && !(await lastReply(t)).includes(inside); i++) await page.waitForTimeout(2000);
+	check('4a: at the default level reading inside the folder runs with no card', (await lastReply(t)).includes(inside) && !(await page.getByText(OUTSIDE).count()) && !(await page.getByRole('button', { name: 'Allow once' }).count()));
 	check('4b: and the model read it', (await lastReply(t)).includes(inside));
+	await settle();
+
+	// 4c. the setting "Ask": the same read now shows the usual prompt, and still not the outside card
+	await post('/api/prefs', { key: 'Margin.config', value: JSON.stringify({ toolApproval: 'ask' }) });
+	await page.evaluate(() => { location.hash = '#/'; location.reload(); });
+	await page.waitForTimeout(4000);
+	const inside2 = `INSIDE-${rand()}`;
+	fs.writeFileSync(path.join(proj, 'README2.md'), `The second inside word is ${inside2}.\n`);
+	t = await send(`Read the file ${path.join(proj, 'README2.md')} and tell me the second inside word.`);
+	card = await waitCard();
+	check('4c: at "Ask" reading inside the folder shows the normal prompt', card === 'normal');
+	if (card === 'normal') await page.getByRole('button', { name: 'Allow once' }).click();
+	for (let i = 0; i < 45 && !(await lastReply(t)).includes(inside2); i++) await page.waitForTimeout(2000);
+	check('4d: and the model read it', (await lastReply(t)).includes(inside2));
 	await settle();
 
 	// (5, the folder's own working notes inside the data folder, is gone: the opened folder no longer has an app-wide NOTES.md; a project's notes are the folder guard's own-workspace case, sandbox/test_folderguard.py)
