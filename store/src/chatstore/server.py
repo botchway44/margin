@@ -32,6 +32,7 @@
     POST /api/model/waits {kind, newTokens, firstWordMs, totalMs, written, reasoningMs?}   the chat page's timing of one request (model_first_word.py)
     GET  /api/model/waits?window=&end=   the wait before each answer started (typical, slowest, by prompt size) and the reading speed, from llama-server's timing lines (model_waits.py)
     GET  /api/search/messages?q=&conv=&from=&to=&limit=&cursor=&group=chat&hl=1   ranked word search over every chat, a page of hits with snippets (fts.py); group=chat: one row per chat (the search dialog, fts_chats.py)
+    GET  /api/search/hybrid/status   {mode: on|off, model: ready|missing|starting, queued_messages, queued_pages, embedded_messages, embedded_pages}: counts only, never text; not on the read channel (hybrid_indexer.py)
     GET  /api/notebook?conv=&what=index|page|search|resume | POST /api/notebook/sync {conv, messages} | POST /api/notebook/rebuild {conv} (a short or lost log is rebuilt from chats.db; sync and every read do it too) | POST /api/notebook/summarize {conv}   the chat's notebook (notebook.py)
     GET  /api/prefs | POST /api/prefs {key, value|null} | /api/prefs/import {items}   the app's settings file (prefs.py)
     GET  /api/ui-token   the per-start page token (only to an allowed UI origin); disconnect|tool|client|client/remove need it as x-margin-ui
@@ -154,6 +155,11 @@ from .workspaces import ConversationRules, Workspaces
 from .workspace_notes import ensure as ensure_notes, legacy_allowed
 from .folderguard import WRITE_TOOLS, FolderAccess, GuardRoots, check as guard_check
 from . import prefs_routes
+from .chat_forget import delete_and_forget, delete_where_and_forget
+from .hybrid_config import EmbeddingConfig
+from .hybrid_indexer import HybridIndexer, hybrid_status
+from .hybrid_server import build_embedder
+from .hybrid_stamp import IndexStamp
 from .local_access import LocalAccess
 from .guardscope import aliases as data_aliases, allowed_private, attached_always
 from .folderstate import status as folder_status
@@ -215,6 +221,7 @@ def make_server(
     small_lane: SmallLane | None = None,
     changes: ChangeBook | None = None,
     local_access: LocalAccess | None = None,
+    indexer: HybridIndexer | None = None,
     background_jobs: bool = True,
 ) -> StoreHTTPServer:
     """allowed_origins: browser origins that may call this API. None means any local page.
@@ -587,6 +594,8 @@ def make_server(
                 return self._send(200, search_config_routes.config(prefs, keychain))
             if parts == ["api", "search", "messages"]:
                 return self._search_messages(parse_qs(url.query))
+            if parts == ["api", "search", "hybrid", "status"]:
+                return self._send(200, hybrid_status(indexer))  # counts and words only, no text (hybrid_status.py)
             if parts == ["api", "google", "accounts"]:
                 if google is None:
                     return self._send(404, {"error": "Google accounts are not enabled"})
@@ -813,7 +822,7 @@ def make_server(
                     return self._send(200, {"ok": True})
                 if action == "delete":
                     recorded = record_intent(scheduler.book.folders.dirs, [c for c in body["ids"] if isinstance(c, str)]) if table == "conversations" and scheduler is not None and scheduler.book.folders is not None else None
-                    store.delete(table, body["ids"])
+                    delete_and_forget(store, table, body["ids"], notebook, chat_dirs, indexer)  # a deleted chat also leaves the notebook, episode and vector files (chat_forget.py)
                     if table == "conversations" and scheduler is not None:
                         scheduler.detach_chats(body["ids"], ops.keeps_jobs if ops is not None else None)  # a deleted chat keeps its scheduled jobs: they move to its project's jobs/, else me/jobs/ (jobmoves.py)
                         if recorded is not None and scheduler.book.folders is not None and not any(j.get("parent") in body["ids"] for j in scheduler.book.list()):
@@ -824,7 +833,7 @@ def make_server(
                         200, store.query(table, body["field"], body["op"], body["value"], body.get("sort"))
                     )
                 if action == "delete-where":
-                    n = store.delete_where(table, body["field"], body["op"], body["value"])
+                    n = delete_where_and_forget(store, table, body["field"], body["op"], body["value"], notebook, chat_dirs, indexer)
                     if table == "conversations" and scheduler is not None:
                         scheduler.detach_missing_chats(store, ops.keeps_jobs if ops is not None else None)
                     return self._send(200, {"deleted": n})
@@ -1118,9 +1127,14 @@ def make_server(
             self._send(*search_config_routes.update(prefs, keychain, lambda: self.rfile.read(int(self.headers.get("content-length", 0)))))
 
         def _prefs_post(self, importing: bool) -> None:
+            def after_prefs() -> None:
+                access.write_mirror()
+                if indexer is not None:
+                    indexer.refresh()  # the private chat list and the hybrid switch (hybrid_indexer.py)
+
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return self._send(415, {"error": "content-type must be application/json"})
-            self._send(*prefs_routes.change(prefs, lambda: self.rfile.read(int(self.headers.get("content-length", 0))), importing, access.write_mirror))
+            self._send(*prefs_routes.change(prefs, lambda: self.rfile.read(int(self.headers.get("content-length", 0))), importing, after_prefs))
 
         def _tasks_post(self, action: str) -> None:
             if self.headers.get("content-type", "").split(";")[0].strip() != "application/json":
@@ -1864,6 +1878,13 @@ def main() -> None:
     activity.start()
     waits = ModelWaits(Path(args.log_dir) / "llama-server.log", path=Path(args.log_dir) / "model-waits.log", first=FirstWords(path=Path(args.log_dir) / "model-first-word.log"))
     waits.start()
+    notebook = Notebook(dirs, prefs_book, keep_private=lambda: prefs_book.all().get(KEEP_MAIL_PREF) != "0", known=chat_store.knows)
+    embedding = EmbeddingConfig()  # slice S4 adds --embedding-model/--embedding-url; until then a store that is switched on finds no model: it reports "missing" and waits (queues intact)
+    indexer = HybridIndexer(
+        chat_store, notebook.index_file, prefs_book.snapshot, lambda: build_embedder(True, embedding, lambda port: access.add_port(port)),
+        IndexStamp(embedding.model_path.name if embedding.model_path else "none", embedding.model_sha256), gate.is_free,
+    )
+    indexer.start()  # does nothing unless hybrid search is switched on (MARGIN_SEARCH, or the Margin.hybridSearch setting)
     server = make_server(
         chat_store, args.port, set(args.allow_origin), dirs, args.summary_url, on_demand,
         Path(args.workspace_file),
@@ -1875,7 +1896,7 @@ def main() -> None:
         headless,
         scheduler,
         prefs_book,
-        Notebook(dirs, prefs_book, keep_private=lambda: prefs_book.all().get(KEEP_MAIL_PREF) != "0"),
+        notebook,
         activity,
         waits,
         bridge,
@@ -1893,6 +1914,7 @@ def main() -> None:
         small_lane=lane,
         changes=changes,
         local_access=access,
+        indexer=indexer,
         background_jobs=not args.no_background_jobs,
     )
     if started["reason"] == "restarted-after-crash" and scheduler is not None and scheduler.updates is not None and server_watcher.status().installed:
@@ -1906,6 +1928,7 @@ def main() -> None:
         instance.mark_clean_exit()  # the next start reads this as a clean restart, not a crash
         if scheduler:
             scheduler.close()
+        indexer.close()  # joins the meaning-index thread and stops the embedding model, if they were started
         if on_demand:
             on_demand.close()  # never leave the summary model running after the store stops
         # the sandbox, its proxy and the hidden browser are stopped too (not removed: files in /work stay)

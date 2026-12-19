@@ -127,8 +127,8 @@ def test_the_episode_search_reads_only_the_first_60000_characters(tmp_path: Path
     late = "needlelate"
     body = early + "f" * (limits.EPISODE_INDEX_CHARS - len(early) - 200) + " " + "g" * 400 + " " + late
     save_episode(dirs, CONV, 1, [{"role": "user", "content": body}], "plain summary")
-    assert search_episodes(dirs, CONV, "needleearly")
-    assert not search_episodes(dirs, CONV, "needlelate")
+    assert search_episodes(dirs, CONV, "needleearly", known=lambda _conv: True)
+    assert not search_episodes(dirs, CONV, "needlelate", known=lambda _conv: True)
     _index_for(dirs)  # the index exists and was built from the capped text
 
 
