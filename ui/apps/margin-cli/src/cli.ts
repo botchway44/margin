@@ -13,6 +13,7 @@ import { runChat } from "./chat.js";
 import type { LineReader } from "./line-reader.js";
 import { liveFolders, LiveRefusal, refuseInside, refuseTracePath, refuseLiveModelUrl, refuseLiveUrl, refuseWorkingFolder } from "./guard.js";
 import { readTurns, runIngest } from "./ingest.js";
+import { parseEffort } from "./effort.js";
 import { createRealBuilder } from "./real-builder.js";
 import type { RequestBuilder } from "./request-builder.js";
 import { dataDir } from "./datadir.js";
@@ -30,8 +31,8 @@ import { versions } from "./versions.js";
 export const EXIT: Record<"ok" | "failed" | "usage" | "refused" | "compactionFailed", number> = { compactionFailed: 5, failed: 1, ok: 0, refused: 4, usage: 2 };
 
 const SPECS: Record<string, FlagSpec> = {
-  chat: { "conv": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "settings": "string", "shell-approval": "string", "shell-grant": "list", "threshold": "number", "tools": "string", "window": "number" },
-  ask: { "conv": "string", "date": "string", "dump-requests": "string", "trace": "string", "no-trace": "boolean", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "approval-channel": "string", "approval-timeout": "number", "question": "string", "settings": "string", "shell-approval": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
+  chat: { "conv": "string", "effort": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "settings": "string", "shell-approval": "string", "shell-grant": "list", "threshold": "number", "tools": "string", "window": "number" },
+  ask: { "conv": "string", "effort": "string", "date": "string", "dump-requests": "string", "trace": "string", "no-trace": "boolean", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "approval-channel": "string", "approval-timeout": "number", "question": "string", "settings": "string", "shell-approval": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
   consolidate: { approved: "boolean", store: "string", "wait-seconds": "number" },
   ingest: { conv: "string", file: "string", name: "string", "preserve-steps": "number", "preserve-tokens": "number", settings: "string", start: "number", store: "string", threshold: "number", window: "number", workspace: "string" },
   seed: { file: "string", store: "string" },
@@ -69,8 +70,8 @@ function runStart(command: string, flags: Flags, extra: Partial<RunStartEvent> =
   return { cli: "margin-cli", command, event: "run_start", flags: flags.entries(), notCovered: PARITY_NOT_COVERED, versions: versions(), ...extra };
 }
 
-async function builderFor(store: StoreClient, deps: CliDeps): Promise<RequestBuilder> {
-  return deps.builder ?? createRealBuilder({ principles: await store.defaultPrinciples() });
+async function builderFor(store: StoreClient, deps: CliDeps, effort?: string): Promise<RequestBuilder> {
+  return deps.builder ?? createRealBuilder({ effort, principles: await store.defaultPrinciples() });
 }
 
 /** `--threshold` is a share of the window. */
@@ -153,7 +154,7 @@ async function askWith(flags: Flags, deps: CliDeps, sink: EventSink, groups: { w
   if (!window) throw new Error(`could not read the model's window from ${modelUrl}/props: pass --window N`);
 
   const settings = await loadSettings(store, flags.string("settings"));
-  const builder = await builderFor(store, deps);
+  const builder = await builderFor(store, deps, parseEffort(flags.string("effort")));
   const result = await runAsk({
     builder,
     clock: clockFor(flags.string("date")),
@@ -203,7 +204,7 @@ async function ingest(flags: Flags, deps: CliDeps, sink: EventSink): Promise<num
 
   if (!compaction) throw new UsageError("compaction is switched off in the saved settings (compactionAuto): pass --threshold to replay with it");
 
-  const builder = await builderFor(store, deps);
+  const builder = await builderFor(store, deps, parseEffort(flags.string("effort")));
   const conv = flags.require("conv");
 
   for (const ignored of ignoredSettings(settings)) sink.emit(ignored);

@@ -7,7 +7,7 @@ import type { LineReader } from "../../src/line-reader.js";
 
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
 
-function setup(turn: (argv: string[], reader: LineReader, n: number) => Promise<void>) {
+function setup(turn: (argv: string[], reader: LineReader, n: number) => Promise<void>, flags: Flags = new Flags(new Map())) {
   const stdin = new PassThrough();
   const shown: string[] = [];
   const argvs: string[][] = [];
@@ -15,7 +15,7 @@ function setup(turn: (argv: string[], reader: LineReader, n: number) => Promise<
   const deps: CliDeps = { err: () => undefined, out: () => undefined, stdin, stdinIsTTY: true, stdoutIsTTY: true, untilStopped: async () => undefined };
   const done = runChat({
     deps,
-    flags: new Flags(new Map()),
+    flags,
     runTurn: async (argv, _out, reader) => {
       argvs.push(argv);
       readers.push(reader);
@@ -143,5 +143,23 @@ describe("chat slash commands that only show something", () => {
 
     expect(t.argvs.length).toBe(0);
     expect(t.shown.join("")).toContain("\x1b[2J");
+  });
+});
+
+describe("chat passes flags through to every turn", () => {
+  it("--effort low is sent with every turn", async () => {
+    const flags = new Flags(new Map<string, string | number | boolean | string[]>([["effort", "low"]]));
+    const t = setup(async () => undefined, flags);
+
+    t.stdin.write("hi\n");
+    await tick();
+    t.stdin.write("/quit\n");
+    await t.done;
+
+    expect(t.argvs.length).toBe(1);
+    const argv = t.argvs[0] ?? [];
+
+    expect(argv.includes("--effort")).toBe(true);
+    expect(argv[argv.indexOf("--effort") + 1]).toBe("low");
   });
 });
