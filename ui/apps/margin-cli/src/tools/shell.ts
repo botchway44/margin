@@ -86,7 +86,14 @@ export function createShellRunner(env: ShellEnv, loopGuard: LoopGuard, budget: M
 
     const answer = await env.store.folderGuard(env.conversationId, SHELL_TOOL, { command }, env.startFolder, call.id);
 
-    if (answer === null) return refuse(`Not run: ${unansweredReason(SHELL_TOOL)}`, "guard-unanswered");
+    if (answer === null) {
+      // 409: the store refuses this folder (a process or a nested repository from an earlier command): the run cannot go on
+      const refused = env.store.folderRefusal();
+
+      if (refused !== null) env.onUnsafe(`the store refuses this folder: ${refused}`);
+
+      return refuse(`Not run: ${unansweredReason(SHELL_TOOL)}`, "guard-unanswered");
+    }
 
     if (answer.verdict === "blocked") return refuse(answer.reason ? `Not run: ${answer.reason}` : `Blocked: ${answer.blocked.join(", ")} is private to the chat app (it holds other chats).`, "guard-blocked");
 

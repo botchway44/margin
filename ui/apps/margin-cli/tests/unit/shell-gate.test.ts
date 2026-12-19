@@ -248,6 +248,12 @@ describe("the gate, in order, with the exact sentences", () => {
     expect(refused.unsafeReasons[0]).toContain("refuses this folder");
     await store?.close();
 
+    const guard409 = await gate({ "POST /api/folderguard/check": { body: { error: "a process from an earlier command is still running" }, status: 409 } }, { command: "ls" });
+
+    expect(guard409.unsafeReasons[0]).toContain("the store refuses this folder");
+    expect(guard409.events[0]).toMatchObject({ ran: false, refusal: "guard-unanswered" });
+    await store?.close();
+
     store = await fakeStore({ "GET /api/ui-token": { body: { token: "t" } }, "POST /api/folderguard/check": { body: { error: "a process from an earlier command is still running" }, status: 409 } });
 
     const reasons: string[] = [];

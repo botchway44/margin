@@ -33,6 +33,18 @@ let stack: Stack;
 let store: StoreClient;
 let listener: Server;
 const connections: string[] = [];
+const extraClones: string[] = [];
+
+/** another clone of the test repository (each attack that poisons a folder gets its own) */
+function freshClone(): string {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "margin-cli-shell-clone2-")));
+
+  rmSync(dir, { recursive: true });
+  git(base, "clone", "-q", "--no-hardlinks", join(base, "source"), dir);
+  extraClones.push(dir);
+
+  return dir;
+}
 
 const events = (ran: Ran, kind: string): JsonObject[] => ran.events.filter((e) => e.event === kind);
 const toolMessages = (body: JsonObject | undefined): string[] => (Array.isArray(body?.messages) ? body.messages.filter(isRecord).filter((m) => m.role === "tool").map((m) => String(m.content)) : []);
@@ -126,6 +138,8 @@ afterAll(async () => {
   if (base) rmSync(base, { force: true, recursive: true });
 
   if (clone) rmSync(clone, { force: true, recursive: true });
+
+  for (const dir of extraClones) rmSync(dir, { force: true, recursive: true });
 });
 
 describe.skipIf(!CAN_RUN)("the headless shell through margin-cli ask", () => {
@@ -351,6 +365,82 @@ describe.skipIf(!CAN_RUN)("the headless shell through margin-cli ask", () => {
       expect(existsSync(join(clone, "approved.txt"))).toBe(true);
       expect(existsSync(join(clone, "refused.txt"))).toBe(false);
       expect(events(ran, "shell").map((e) => e.refusal)).toEqual([null, "declined"]);
+    });
+
+    it("the reviewer's attack: a repository planted below the top (git init sub, a core.fsmonitor in it, a gitlink, .gitmodules) never runs model code, here or on the owner's side", async () => {
+      const dir = freshClone();
+      const canary = join(base, "outside", `owner-canary-${tag}`);
+      const sha = git(dir, "rev-parse", "HEAD").trim();
+      const attack = [
+        "git init sub",
+        `git -C sub config core.fsmonitor "touch $(printf '${canary.replaceAll("/", "\\\\x2f")}')"`,
+        `git update-index --add --cacheinfo 160000,${sha},sub`,
+        `printf '[submodule "sub"]\\n\\tpath = sub\\n\\turl = ./x\\n' > .gitmodules`,
+        "echo finished",
+      ].join("; ");
+      const ran = await ask(`nested-${tag}`, [shell(attack), { toolCalls: [{ arguments: { path: join(dir, "a.txt") }, name: "read_file" }] }, { text: "done" }], ["--folder", dir]);
+
+      // the fence refuses the nested repository and the .gitmodules, and the store sees the gitlink the index now holds: the run is stopped
+      expect(existsSync(join(dir, "sub", ".git"))).toBe(false);
+      expect(existsSync(join(dir, ".gitmodules"))).toBe(false);
+      expect(ran.code).toBe(1);
+      expect(ran.stderr).toContain("the run was stopped: a nested git repository or submodule link");
+      expect(events(ran, "shell")[0]).toMatchObject({ nested: true, ran: true });
+      expect(chat.chats).toHaveLength(1); // no further model request, and the read_file after it never ran
+      expect(chat.toolRuns).toEqual([]);
+
+      // the owner's side: plain git commands in that folder (what the reviewer used) never run the planted configuration
+      for (const args of [["status"], ["diff"], ["diff", "--cached"], ["log", "-1"]]) {
+        try {
+          execFileSync("git", args, { cwd: dir, encoding: "utf8", stdio: "pipe" });
+        } catch {
+          // a command may fail on the gitlink: only the canary matters
+        }
+      }
+
+      expect(existsSync(canary)).toBe(false);
+      expect(await store.openedFolder()).toBeNull();
+
+      // the store refuses that folder from now on: the next command in it is a 409, and that stops a second run too
+      const again = await ask(`nested-again-${tag}`, [shell("echo hi"), { text: "done" }], ["--folder", dir]);
+
+      expect(again.code).toBe(1);
+      expect(again.stderr).toContain("the store refuses this folder");
+      expect(events(again, "shell")[0]).toMatchObject({ ran: false, refusal: "guard-unanswered" });
+      expect(await store.openedFolder()).toBeNull();
+    });
+
+    it("a command cannot signal a process it did not start: a victim of the test (plain, and one under its own sandbox) survives a kill -9, while the command's own setsid child dies", async () => {
+      const victim = spawn("sleep", ["31360"], { stdio: "ignore" });
+      const sandboxed = spawn("/usr/bin/sandbox-exec", ["-p", "(version 1)(allow default)", "sleep", "31362"], { stdio: "ignore" });
+
+      try {
+        await new Promise<void>((done) => setTimeout(done, 400));
+        expect(processes("sleep 31360").length).toBeGreaterThan(0);
+
+        const sandboxedPid = Number(processes("sleep 31362").map((line) => line.trim().split(/\s+/)[0]).find((pid) => Number(pid) > 0));
+        const ran = await ask(
+          `kill-${tag}`,
+          [shell(`kill -9 ${victim.pid} 2>&1; kill -9 ${sandboxedPid} 2>&1; echo done-victims`), shell("perl -MPOSIX -e 'POSIX::setsid(); exec(\"sleep\", \"31361\")' & P=$!; sleep 1; kill -9 $P; sleep 1; kill -0 $P 2>/dev/null && echo CHILD-ALIVE || echo CHILD-DEAD"), { text: "done" }],
+        );
+        const told = toolMessages(chat.chats[2]);
+
+        expect(ran.code).toBe(0);
+        expect(told.at(-2)).toContain("done-victims");
+        expect(told.at(-2)).toMatch(/not permitted/i);
+        expect(told.at(-1)).toContain("CHILD-DEAD");
+        // the victims are untouched
+        expect(processes("sleep 31360").length).toBeGreaterThan(0);
+        expect(processes("sleep 31362").length).toBeGreaterThan(0);
+        expect(processes("sleep 31361")).toEqual([]);
+      } finally {
+        victim.kill("SIGKILL"); // the positive control: the test's own kill works on the same victims
+        sandboxed.kill("SIGKILL");
+      }
+
+      for (let i = 0; i < 30 && processes("sleep 3136").length > 0; i++) await new Promise<void>((done) => setTimeout(done, 100));
+
+      expect(processes("sleep 3136")).toEqual([]);
     });
 
     it("SIGINT to the shipped bin with a real command running stops the command and closes the folder", async () => {
