@@ -77,6 +77,7 @@ class DownloadManager:
         self._state = state or FirstRun(models_dir.parent)
         self.server_env = self._state.server_env  # the file MODEL_FILE is written to (models_state.py reads the same one)
         self._lock = threading.Lock()
+        self.on_embedding_ready: Callable[[], None] | None = None  # server.py: the meaning-search model just finished (checked, named in server.env): the search worker starts now, Settings open or not
         self.switching: Callable[[], bool] = lambda: False  # true while a model switch is pending (server.py): no download starts or links a file then, so none can rewrite server.env mid-switch
         self._thread: threading.Thread | None = None
         self._running = False
@@ -138,6 +139,15 @@ class DownloadManager:
             self._state.save(body)
         except OSError:
             sourcelog.write("downloads", "state.failed")
+
+    def _embedding_ready(self) -> None:
+        hook = self.on_embedding_ready
+        if hook is None:
+            return
+        try:
+            hook()
+        except Exception:  # noqa: BLE001  the download is done whatever the search does next; the status route starts the worker as a fallback
+            sourcelog.write("downloads", "embedding.hook.failed")
 
     def _name_the_file(self, item: Item) -> bool:
         """A finished item is recorded. First-run mode names it in server.env too, where run.sh finds it (if that cannot be written run.sh still finds a chat model by its
@@ -392,6 +402,7 @@ class DownloadManager:
             outcome, words = "failed", "The file could not be saved. Check that there is room on this computer."
         except Exception:  # a worker thread must never die silently with the page still showing "downloading"
             outcome, words = "failed", "Something went wrong with the download. Please try again."
+        recorded = False
         if outcome == "done":
             with self._lock:
                 if stop is not item.stop or stop.is_set():
@@ -409,6 +420,8 @@ class DownloadManager:
                 item.done = item.total
             sourcelog.write("downloads", f"item.{outcome}", role=item.role, id=item.entry.id, seconds=self._clock() - began)
             self._persist()
+        if outcome == "done" and recorded and item.role == "embedding":
+            self._embedding_ready()  # outside the manager's lock: the hook takes the indexer's own
 
     # ---- the person's controls -----------------------------------------------------------------------------------------------------
 

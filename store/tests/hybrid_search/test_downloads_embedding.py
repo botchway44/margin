@@ -162,3 +162,51 @@ def test_the_small_download_is_allowed_when_the_memory_cannot_be_read(emb_world:
     assert emb_world.env() == "EMBEDDING_FILE=embed.gguf\n"
     with pytest.raises(ValueError, match="memory"):
         m.start_summary("helper")  # the unreadable memory still refuses the other models
+
+
+def test_a_finished_download_starts_the_search_worker_with_nobody_asking_for_the_status(emb_world: World) -> None:
+    """The hook, not the status poll: Settings is closed, the person switched the search on before the model was there."""
+    import hashlib
+
+    from hybrid_index_fakes import Prefs as PrefBook
+
+    from chatstore.db import Store
+    from chatstore.hybrid_args import embedding_setup
+    from chatstore.hybrid_indexer import HybridIndexer
+    from chatstore.hybrid_manage import model_file_path
+
+    data = emb_world.tmp / "data"
+    blob = emb_world.hf.files["embed.gguf"]
+    got = embedding_setup(
+        None, None, 600.0, "llama-server", data / "logs", data, expected_sha=hashlib.sha256(blob).hexdigest(), log=lambda line: None,
+        locate=model_file_path(data / "server.env", data / "models-embedding"),
+    )
+    made: list[object] = []
+
+    def make() -> object:
+        embedder = got.make_embedder()
+        made.append(embedder)
+        return embedder
+
+    indexer = HybridIndexer(Store(str(emb_world.tmp / "c.db")), None, PrefBook({"Margin.hybridSearch": "1"}).snapshot, make, got.current_stamp, env=got.env({}))
+    m = emb_world.manager()
+    m.on_embedding_ready = indexer.refresh
+    try:
+        indexer.start()
+        assert made == [None] and indexer._thread is None  # on, but no model yet
+        m.start_embedding("embed")
+        m.wait(30)
+        until(lambda: indexer._thread is not None, 10)
+        assert made[-1] is not None and got.stamp.model_key == "embed.gguf"
+    finally:
+        indexer.close()
+
+
+def test_the_hook_is_not_called_for_a_failed_download(emb_world: World) -> None:
+    emb_world.hf.corrupt.add("embed.gguf")
+    called: list[int] = []
+    m = emb_world.manager()
+    m.on_embedding_ready = lambda: called.append(1)
+    m.start_embedding("embed")
+    m.wait(30)
+    assert called == []

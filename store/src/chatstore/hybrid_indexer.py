@@ -191,6 +191,17 @@ class HybridIndexer:
     def start(self) -> None:
         self.refresh()
 
+    def catch_up(self) -> None:
+        """Fallback for a download that finished while no hook was wired: start the worker if it is not running. Only under the control lock and only after looking again (never waits on a halt),
+        and it never marks a restart as pending."""
+        if not self._ctl.acquire(blocking=False):
+            return
+        try:
+            if self._thread is None and self.enabled():
+                self._start()
+        finally:
+            self._ctl.release()
+
     def _start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
             self._pending = True  # the old worker is still inside a request: it hands over to a new one when it ends
@@ -271,7 +282,7 @@ class HybridIndexer:
         """Counts and words only, never any text. When hybrid search is on, no worker runs and the model file is there now (a download that finished after the start), the worker is started
         here: the file is checked first (hybrid_args.py), so a person who switched the search on before the download sees it start without a restart."""
         if self._thread is None and self.enabled() and self.model_file is not None and self.model_file():
-            self.refresh()
+            self.catch_up()
         queued_m, embedded_m = self.messages.counts()
         queued_p, embedded_p = self.pages.counts() if self.pages is not None else (0, 0)
         embedder = self._embedder
