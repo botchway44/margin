@@ -1,7 +1,7 @@
 // Confirms the limits we claim, with the real model:
 //  A. tools are NOT confined to the opened folder (read and write outside it, behind the UI's prompt)
 //  B. a real compaction (Claude as the summary writer, on made-up text) saves the episode files and the compaction node records who wrote it
-//     (the copy of a project's notes.md into history/ is store/tests/test_workspace_notes.py)
+//     (the copy of a project's notes.md into history/ is store/tests/workspace/test_workspace_notes.py)
 import { electron } from './helpers/launch.mjs';
 import { DATA, STORE, UI, UI_RE } from './helpers/stack.mjs';
 import crypto from 'node:crypto';

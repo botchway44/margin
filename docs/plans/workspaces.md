@@ -384,7 +384,7 @@ Order was W1, W2, then W3 and W4, then W5 and W6, W7 last. Test data is shaped l
 
 ## 14. Slice W1: data model, paths, migration
 
-Tests: `store/tests/test_workspaces.py`, `test_workspaces_migrate.py`, `test_paths_one_place.py` (fixture `ws_fixture.py`).
+Tests: `store/tests/workspace/test_workspaces.py`, `test_workspaces_migrate.py`, `test_paths_one_place.py` (fixture `ws_fixture.py`).
 
 - `ChatDirs` names every path; `workspaces.py` holds the records, the slug rules and `ConversationRules`; `workspaceId` is an indexed field; `workspaces_plan.py` and `workspaces_migrate.py` are the migration. `desktop.log` and `summary-model.log` go to `logs/`.
 - Differences from the plan: a `cwd` inside the data folder is dropped on write, not refused. `--apply` needs `--confirm <plan id>`. The migration does not call the 3c job migration (the store runs it at start). A conversation saved before this keeps no `workspaceId` until the migration places it.
@@ -401,7 +401,7 @@ Tests: `store/tests/test_folderguard_vectors.py` with `vectors/folderguard.json`
 
 ## 16. Slice W3: loader and prompt
 
-Tests: `store/tests/test_workspace_isolation.py` (byte checks over `GET /api/memory?conv=` with planted markers), `test_memory_golden.py` (golden file captured before the loader change), `test_memory_eval_workspaces.py` (arm W, offline).
+Tests: `store/tests/workspace/test_workspace_isolation.py` (byte checks over `GET /api/memory?conv=` with planted markers), `test_memory_golden.py` (golden file captured before the loader change), `test_memory_eval_workspaces.py` (arm W, offline).
 
 - `memory.py` and `memory_scopes.py` read three scopes. `memory_folders.py` describes the attached folders under one cap. `limits.py` holds the split and caps.
 - A workspace file is read only if it is a plain file inside the workspace folder. A folder label is a safe name.
@@ -410,7 +410,7 @@ Tests: `store/tests/test_workspace_isolation.py` (byte checks over `GET /api/mem
 
 ## 17. Slice W4: projects UI
 
-Tests: `store/tests/test_workspace_ops.py`, `test_workspace_routes.py`, UI `projects-w4.test.ts`, real app `desktop/test/projects.mjs`. See [UI-CHANGES](../UI-CHANGES.md) "Projects".
+Tests: `store/tests/workspace/test_workspace_ops.py`, `test_workspace_routes.py`, UI `projects-w4.test.ts`, real app `desktop/test/projects.mjs`. See [UI-CHANGES](../UI-CHANGES.md) "Projects".
 
 - W4a added the store side (`workspace_ops.py`, `workspace_reads.py`, `workspace_folders.py`, `workspace_routes.py`), because W1 to W3 had no routes to make, move, delete or detach. `GET /api/workspaces` lists only visible projects.
 - W4b: attach by hand, level change, remove, the permission card's "Always allow for this project", File > "Open a Folder as a Project…".
