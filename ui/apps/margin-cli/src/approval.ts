@@ -44,19 +44,46 @@ export function approvalChannel(flag: string | undefined): ApprovalChannel {
   throw new UsageError(`--approval-channel must be tty or stdin-json, got "${flag}"`);
 }
 
-/** The command as the person reads it: every control character (an escape sequence could redraw the terminal) is written out, newlines and tabs kept. */
-export function safeForTerminal(text: string): string {
-  return text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, "0")}`);
+/**
+ * Text on one line, safe to print: every control character (a newline, a carriage return, an escape sequence), every Unicode format character (bidi
+ * controls such as U+202E, zero-width characters), the line and paragraph separators, private-use and unassigned code points are written out as `\n`, `\r`,
+ * `\t`, `\xNN` or `\uNNNN`, so nothing in a command can redraw the screen, reorder the text or start a line of its own.
+ */
+export function escapeText(text: string): string {
+  return text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}]/gu, (c) => {
+    if (c === "\n") return "\\n";
+
+    if (c === "\r") return "\\r";
+
+    if (c === "\t") return "\\t";
+
+    const code = c.codePointAt(0) ?? 0;
+
+    return code <= 0xff ? `\\x${code.toString(16).padStart(2, "0")}` : code <= 0xffff ? `\\u${code.toString(16).padStart(4, "0")}` : `\\u{${code.toString(16)}}`;
+  });
+}
+
+/** Kept under its old name for the folder and grants lines. */
+export const safeForTerminal = escapeText;
+
+/** The whole command, every line behind a visible marker and a number, so no line of it can pass for a line of the prompt (`  command: ls` becomes `  |  7| command: ls`). */
+export function commandBlock(command: string): string[] {
+  const lines = command.split(/\r\n|\n|\r/);
+  const width = String(lines.length).length;
+
+  return lines.map((line, i) => `  |${String(i + 1).padStart(width, " ")}| ${escapeText(line)}`);
 }
 
 export function promptText(request: ApprovalRequest): string {
+  const lines = request.command.split(/\r\n|\n|\r/).length;
+
   return [
     "",
-    "margin-cli wants to run this shell command:",
-    `  command: ${safeForTerminal(request.command)}`,
-    `  folder:  ${safeForTerminal(request.folder)}`,
+    `margin-cli wants to run this shell command (${lines} line${lines === 1 ? "" : "s"}, ${[...request.command].length} characters, shown in full; every line starts with | and a number):`,
+    ...commandBlock(request.command),
+    `  folder:  ${escapeText(request.folder)}`,
     `  timeout: ${request.timeoutSec} s`,
-    `  grants in force: ${request.grants.length ? request.grants.map(safeForTerminal).join(", ") : "none"}`,
+    `  grants in force: ${request.grants.length ? request.grants.map(escapeText).join(", ") : "none"}`,
     "Your answer only lets it run. The fence and your grants still apply underneath: it still cannot reach the live Margin data or ports, macOS protections or the fence's own files, whatever you answer.",
     "  [y] run it once   [a] approve ALL commands for the rest of this run   [r] run it and remember this exact command   [n] refuse",
     "answer: ",
@@ -70,16 +97,18 @@ const MAX_TRIES = 3;
 export function ttyResponder(reader: LineReader, write: (text: string) => void, timeoutMs: number | null): Responder {
   return {
     async answer(request, signal) {
+      // an answer typed (or still buffered) before THIS question was shown answers an earlier one: it is thrown away, never applied to this command
+      reader.drain();
       write(`${promptText(request)}`);
 
       for (let tries = 0; tries < MAX_TRIES; tries++) {
         const line = await reader.next(timeoutMs, signal);
 
-        if (line.kind === "timeout") return { decision: "refuse", source: "timeout" };
+        if (line.kind === "timeout") return reader.drain(), { decision: "refuse", source: "timeout" };
 
         if (line.kind === "eof") return { decision: "refuse", source: "eof" };
 
-        if (line.kind === "aborted") return { decision: "refuse", source: "aborted" };
+        if (line.kind === "aborted") return reader.drain(), { decision: "refuse", source: "aborted" };
 
         const decision = TTY_WORDS[line.text.trim().toLowerCase()];
 

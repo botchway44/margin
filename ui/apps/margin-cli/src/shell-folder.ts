@@ -47,8 +47,8 @@ function sharesObjects(dir: string): boolean {
   return false;
 }
 
-/** The first path below `dir` named `.git` (a folder, a file or a link), or null. Links are not followed. Null is only answered when the whole tree was looked at; a tree past the limit, or one that cannot be read, is answered with its top. */
-function nestedGit(dir: string): string | null {
+/** The first path below `dir` named `.git`, or the first file with more than one hard link (a folder, a file or a link), or null. Links are not followed. Null is only answered when the whole tree was looked at; a tree past the limit, or one that cannot be read, is answered with its top. */
+function scanTree(dir: string): { nested: string | null; linked: string | null } {
   const pending = [dir];
   let seen = 0;
 
@@ -59,21 +59,26 @@ function nestedGit(dir: string): string | null {
     try {
       entries = readdirSync(here, { withFileTypes: true });
     } catch {
-      return here; // unreadable: it cannot be shown clean
+      return { linked: null, nested: here }; // unreadable: it cannot be shown clean
     }
 
     for (const entry of entries) {
-      if (++seen > TREE_LIMIT) return dir;
+      if (++seen > TREE_LIMIT) return { linked: null, nested: dir };
 
       const path = join(here, entry.name);
 
-      if (entry.name === ".git" && here !== dir) return path;
+      if (entry.name === ".git" && here !== dir) return { linked: null, nested: path };
 
-      if (entry.isDirectory() && !(entry.name === ".git")) pending.push(path);
+      if (entry.isDirectory()) {
+        if (entry.name !== ".git") pending.push(path);
+      } else if (entry.isFile() && lstatSync(path).nlink > 1) {
+        // a write through this name changes the same file under another name, which may lie outside the folder
+        return { linked: path, nested: null };
+      }
     }
   }
 
-  return null;
+  return { linked: null, nested: null };
 }
 
 /**
@@ -95,7 +100,9 @@ export function refuseSharedRepository(folder: string, what: string): void {
   }
 
   // a repository BELOW the top is not covered by the fence's .git protection (only the top .git is): refused, and so is a tree too big to look through
-  const nested = nestedGit(path);
+  const { linked, nested } = scanTree(path);
+
+  if (linked !== null) throw new LiveRefusal(`${what} ${folder} holds a file with more than one hard link (${linked}): writing it would change it under its other names, which may be outside the folder. Copy the folder (git clone --no-hardlinks, cp -R) instead`);
 
   if (nested !== null) throw new LiveRefusal(`${what} ${folder} holds a git repository below its top (${nested}), which the fence does not protect (or its tree is too big to check): use a folder with one repository at its top and nothing nested`);
 

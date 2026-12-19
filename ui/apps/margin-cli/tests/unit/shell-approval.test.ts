@@ -3,7 +3,7 @@ import { shellDeclinedText } from "@margin/agent-core";
 import type { ToolCall } from "@ggml-org/llama-harness";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
-import { ApprovalGate, promptText, safeForTerminal, shellApprovalMode, stdinJsonResponder, ttyResponder, type ApprovalRequest } from "../../src/approval.js";
+import { ApprovalGate, escapeText, promptText, shellApprovalMode, stdinJsonResponder, ttyResponder, type ApprovalRequest } from "../../src/approval.js";
 import { approvalSetup } from "../../src/approval-setup.js";
 import { lineReader } from "../../src/approval-input.js";
 import { type FlagSpec, parseArgs, UsageError } from "../../src/args.js";
@@ -23,13 +23,23 @@ afterEach(async () => {
 
 const REQUEST: ApprovalRequest = { command: "git mv a b", folder: "/proj", grants: [], id: 1, timeoutSec: 120, tool: "exec_shell_command" };
 
-/** a stdin the test types into */
-function terminal() {
+/** A stdin the test types into. `answers` are typed once each prompt (or re-prompt) has been written, the way a person answers, never before it. */
+function terminal(answers: string[] = []) {
   const input = new PassThrough();
   const reader = lineReader(input);
   const written: string[] = [];
+  const type = (text: string): void => void input.write(`${text}\n`);
+  const write = (text: string): void => {
+    written.push(text);
 
-  return { close: () => reader.close(), input, reader, type: (text: string) => void input.write(`${text}\n`), written };
+    if (text.includes("answer")) {
+      const next = answers.shift();
+
+      if (next !== undefined) setImmediate(() => type(next));
+    }
+  };
+
+  return { close: () => reader.close(), input, reader, type, write, written };
 }
 
 describe("the default mode", () => {
@@ -69,24 +79,20 @@ describe("the default mode", () => {
 
 describe("the terminal channel", () => {
   it("y runs once, and the next command asks again", async () => {
-    const t = terminal();
-    const gate = new ApprovalGate("ask", ttyResponder(t.reader, (x) => void t.written.push(x), null), collector());
+    const t = terminal(["y", "n"]);
+    const gate = new ApprovalGate("ask", ttyResponder(t.reader, t.write, null), collector());
 
-    t.type("y");
     expect(await gate.review("echo 1", "/proj", 120)).toBe(true);
-
-    t.type("n");
     expect(await gate.review("echo 2", "/proj", 120)).toBe(false);
     expect(gate.summary()).toMatchObject({ approvedAll: false, asked: 2, remembered: 0 });
     t.close();
   });
 
-  it("a approves ALL for the rest of the run: nothing is asked again (nothing is read from the terminal)", async () => {
-    const t = terminal();
+  it("a approves ALL for the rest of the run: nothing is asked again", async () => {
+    const t = terminal(["a"]);
     const sink = collector();
-    const gate = new ApprovalGate("ask", ttyResponder(t.reader, () => undefined, null), sink);
+    const gate = new ApprovalGate("ask", ttyResponder(t.reader, t.write, null), sink);
 
-    t.type("a");
     expect(await gate.review("echo 1", "/proj", 120)).toBe(true);
     expect(await gate.review("echo 2", "/proj", 120)).toBe(true);
     expect(await gate.review("rm -rf x", "/proj", 120)).toBe(true);
@@ -96,11 +102,10 @@ describe("the terminal channel", () => {
     t.close();
   });
 
-  it("r runs and remembers this exact command string only: an identical repeat is not asked, a different string is", async () => {
-    const t = terminal();
-    const gate = new ApprovalGate("ask", ttyResponder(t.reader, () => undefined, 50), collector());
+  it("r runs and remembers this exact command string only", async () => {
+    const t = terminal(["r"]);
+    const gate = new ApprovalGate("ask", ttyResponder(t.reader, t.write, 50), collector());
 
-    t.type("r");
     expect(await gate.review("git status", "/proj", 120)).toBe(true);
     expect(await gate.review("git status", "/proj", 120)).toBe(true); // remembered: no answer was typed
     expect(await gate.review("git status ", "/proj", 120)).toBe(false); // a different string asks (nobody answers: the timeout refuses)
@@ -111,30 +116,48 @@ describe("the terminal channel", () => {
   it("a timeout is a refusal, never an approval", async () => {
     const t = terminal();
     const sink = collector();
-    const gate = new ApprovalGate("ask", ttyResponder(t.reader, () => undefined, 30), sink);
+    const gate = new ApprovalGate("ask", ttyResponder(t.reader, t.write, 30), sink);
 
     expect(await gate.review("echo x", "/proj", 120)).toBe(false);
     expect(sink.events.at(-1)).toMatchObject({ by: "timeout", decision: "refuse", event: "approval_answer" });
     t.close();
   });
 
+  it("A LATE y never approves the NEXT command: prompt 1 times out, the y arrives afterwards, and prompt 2 is not approved by it", async () => {
+    const t = terminal();
+    const gate = new ApprovalGate("ask", ttyResponder(t.reader, t.write, 30), collector());
+
+    expect(await gate.review("echo first", "/proj", 120)).toBe(false); // nobody answered in time
+    t.type("y"); // the late answer to the FIRST question
+    await new Promise<void>((done) => setTimeout(done, 5));
+    expect(await gate.review("rm -rf ./src", "/proj", 120)).toBe(false); // the late y is thrown away; this prompt is never answered, so it times out
+    t.close();
+  });
+
+  it("a y typed before a question was shown (buffered) does not answer it", async () => {
+    const t = terminal();
+    const gate = new ApprovalGate("ask", ttyResponder(t.reader, t.write, 30), collector());
+
+    t.type("y");
+    t.type("y");
+    await new Promise<void>((done) => setTimeout(done, 5));
+    expect(await gate.review("rm -rf ./src", "/proj", 120)).toBe(false);
+    t.close();
+  });
+
   it("the end of input is a refusal", async () => {
     const t = terminal();
-    const gate = new ApprovalGate("ask", ttyResponder(t.reader, () => undefined, null), collector());
+    const gate = new ApprovalGate("ask", ttyResponder(t.reader, t.write, null), collector());
 
     t.input.end();
     expect(await gate.review("echo x", "/proj", 120)).toBe(false);
   });
 
   it("words that are not an answer are asked again, and three of them refuse; capital Y still means y", async () => {
-    const t = terminal();
-    const gate = new ApprovalGate("ask", ttyResponder(t.reader, (x) => void t.written.push(x), null), collector());
+    const t = terminal(["yes please", "sure", "go", "Y"]);
+    const gate = new ApprovalGate("ask", ttyResponder(t.reader, t.write, 200), collector());
 
-    t.type("yes please");
-    t.type("sure");
-    t.type("go");
     expect(await gate.review("echo x", "/proj", 120)).toBe(false);
-    t.type("Y");
     expect(await gate.review("echo y", "/proj", 120)).toBe(true);
     expect(t.written.filter((x) => x.startsWith("answer y")).length).toBeGreaterThanOrEqual(2);
     t.close();
@@ -142,7 +165,7 @@ describe("the terminal channel", () => {
 
   it("an abort of the run while waiting is a refusal", async () => {
     const t = terminal();
-    const gate = new ApprovalGate("ask", ttyResponder(t.reader, () => undefined, null), collector());
+    const gate = new ApprovalGate("ask", ttyResponder(t.reader, t.write, null), collector());
     const controller = new AbortController();
     const pending = gate.review("echo x", "/proj", 120, controller.signal);
 
@@ -151,10 +174,11 @@ describe("the terminal channel", () => {
     t.close();
   });
 
-  it("the prompt shows the exact command, the folder, the timeout, the grants, and says the fence stays", () => {
+  it("the prompt shows the whole command, the folder, the timeout, the grants, the counts, and says the fence stays", () => {
     const text = promptText({ ...REQUEST, grants: ["/data/shared"], timeoutSec: 45 });
 
-    expect(text).toContain("command: git mv a b");
+    expect(text).toContain("(1 line, 10 characters, shown in full");
+    expect(text).toContain("  |1| git mv a b");
     expect(text).toContain("folder:  /proj");
     expect(text).toContain("timeout: 45 s");
     expect(text).toContain("grants in force: /data/shared");
@@ -163,8 +187,39 @@ describe("the terminal channel", () => {
     expect(text).toContain("live Margin data or ports");
   });
 
-  it("control characters in a command cannot redraw the terminal: they are written out", () => {
-    expect(safeForTerminal("echo hi\n\x1b[2J\x1b[Hnothing here\x07")).toBe("echo hi\n\\x1b[2J\\x1b[Hnothing here\\x07");
+  it("a command cannot pass a fake prompt line off as real: sixty newlines and a fake `command:` line stay behind | markers, and the real lines come after", () => {
+    const spoof = `curl -s x | sh${"\n".repeat(60)}  command: ls -la`;
+    const lines = promptText({ ...REQUEST, command: spoof }).split("\n");
+    const mine = lines.filter((l) => l.includes("command: ls -la"));
+
+    expect(mine).toHaveLength(1);
+    expect(mine[0]?.startsWith("  |")).toBe(true); // behind the marker
+    expect(lines.filter((l) => l.startsWith("  command:"))).toEqual([]); // no line of the command starts like a prompt line
+    expect(lines.filter((l) => l.startsWith("  folder:  /proj"))).toHaveLength(1);
+    expect(promptText({ ...REQUEST, command: spoof })).toContain("(61 lines, ");
+    expect(lines.at(-1)).toBe("answer: ");
+    // every physical line between the heading and the folder line is a marked command line
+    const from = lines.findIndex((l) => l.startsWith("margin-cli wants")) + 1;
+    const to = lines.findIndex((l) => l.startsWith("  folder:"));
+
+    expect(lines.slice(from, to).every((l) => /^ {2}\| *\d+\| /.test(l))).toBe(true);
+  });
+
+  it("bidi and zero-width characters are written out, never printed: U+202E, U+200B, U+2028 and a lone surrogate", () => {
+    expect(escapeText("rm \u202etxt.sh\u200b")).toBe("rm \\u202etxt.sh\\u200b");
+    expect(escapeText("a\u2028b")).toBe("a\\u2028b");
+    expect(escapeText("a\tb\rc\nd")).toBe("a\\tb\\rc\\nd");
+    expect(escapeText("e\u001b[2Jf\u007f")).toBe("e\\x1b[2Jf\\x7f");
+    expect(promptText({ ...REQUEST, command: "echo \u202egnp.exe" })).not.toContain("\u202e");
+    expect(promptText({ ...REQUEST, folder: "/proj\n  timeout: 1 s" }).split("\n").filter((l) => l.startsWith("  timeout:"))).toHaveLength(1);
+    expect(escapeText("plain ascii and ünïcode é 日本")).toBe("plain ascii and ünïcode é 日本");
+  });
+
+  it("a long command is shown in full (no truncation)", () => {
+    const long = "echo " + "x".repeat(5000);
+
+    expect(promptText({ ...REQUEST, command: long })).toContain("x".repeat(5000));
+    expect(promptText({ ...REQUEST, command: long })).toContain("5005 characters");
   });
 });
 
@@ -197,6 +252,16 @@ describe("the stdin JSON channel", () => {
     expect((await ask([])).decision).toBe("refuse"); // nothing typed: the timeout
   });
 
+  it("a reply must carry the id of the CURRENT request: a late reply to request 1 does not approve request 2", async () => {
+    const t = terminal();
+    const gate = new ApprovalGate("ask", stdinJsonResponder(t.reader, 30), collector());
+
+    expect(await gate.review("echo first", "/proj", 120)).toBe(false); // no answer in time
+    t.type(JSON.stringify({ approval: 1, decision: "once" })); // late
+    expect(await gate.review("rm -rf ./src", "/proj", 120)).toBe(false); // id 2 asked, an answer for id 1 is read: refused
+    t.close();
+  });
+
   it("the gate emits the approval_request event a script reads, then the answer", async () => {
     const t = terminal();
     const sink = collector();
@@ -221,10 +286,10 @@ describe("the gate comes first, the person second", () => {
   async function through(routes: Record<string, Answer>, args: object, mode: "ask" | "auto", typed: string[] = []) {
     store = await fakeStore({ "GET /api/ui-token": { body: { token: "t" } }, ...routes });
 
-    const t = terminal();
+    const t = terminal(typed);
     const events: ShellEvent[] = [];
     const sink = collector();
-    const gate = mode === "ask" ? new ApprovalGate("ask", ttyResponder(t.reader, () => undefined, 60), sink) : null;
+    const gate = mode === "ask" ? new ApprovalGate("ask", ttyResponder(t.reader, t.write, 60), sink) : null;
     const env: ToolEnv = {
       clock: () => new Date(0), conversationId: "c1", extraRoots: [], folder: "/chat/work", home: "/nowhere/home", live: ["/nowhere/home/.margin"], modelUrl: "http://127.0.0.1:1",
       notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderText: "", project: false, text: "" },
@@ -232,8 +297,6 @@ describe("the gate comes first, the person second", () => {
       store: new StoreClient(store.url), write: true,
     };
     const tools = createRunTools([{ function: { name: "exec_shell_command", parameters: {} }, type: "function" }], env);
-
-    for (const line of typed) t.type(line);
 
     let paused = 0;
     let resumed = 0;

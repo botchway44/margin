@@ -27,11 +27,11 @@ export function grantWarnings(grants: readonly string[]): string[] {
   const has = (name: string): boolean => grants.includes(name);
   const lines: string[] = [];
 
-  if (has("all")) lines.push("shell access: ALL (owner granted at launch): network, home-read, own-mac and writes anywhere the account may write; the live Margin data and ports, macOS protections and sudo stay refused");
+  if (has("all")) lines.push("shell access: ALL (owner granted at launch): treat this as NO FENCE. Commands can start code outside the fence (open apps, Apple Events) and, with writes anywhere the account may write, plant shell startup files or LaunchAgents that run later, outside it. Only the live Margin data and ports, macOS protections and sudo stay refused");
 
   if (has("home-read") || has("all")) lines.push("shell access: home-read (owner granted at launch): ~/.ssh, ~/.aws and ~/.config become readable, and a model with network access could send them out");
 
-  if (has("own-mac") || has("all")) lines.push("shell access: own-mac (owner granted at launch): local sockets, launching apps and Apple Events are open to commands");
+  if (has("own-mac") || has("all")) lines.push("shell access: own-mac (owner granted at launch): treat this as NO FENCE. Commands can start code outside the fence: they can open apps and send Apple Events (an app they open can run anything as you), and reach local sockets");
 
   return lines;
 }

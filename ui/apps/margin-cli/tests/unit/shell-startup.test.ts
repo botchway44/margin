@@ -115,6 +115,19 @@ describe("the folder rules (exit 4, before the model or any command is reached)"
     expect(ran.stderr).toContain("hard link");
   });
 
+  it("a file anywhere in the working tree with more than one hard link is refused (not only under .git/objects)", async () => {
+    const dir = folder("tree-hardlink");
+
+    mkdirSync(join(dir, "src", "deep"), { recursive: true });
+    writeFileSync(join(work, "owner-file"), "x");
+    linkSync(join(work, "owner-file"), join(dir, "src", "deep", "shared.txt"));
+
+    const { ran } = await ask(["--tools", "shell", "--folder", dir]);
+
+    expect(ran.code).toBe(4);
+    expect(ran.stderr).toContain("more than one hard link");
+  });
+
   it("a folder that is, holds or lies in a live folder is refused (a FAKE live list)", async () => {
     const live = join(work, "fake-home", ".margin");
 

@@ -7,6 +7,8 @@ export type Line = { kind: "line"; text: string } | { kind: "eof" } | { kind: "t
 export interface LineReader {
   /** The next line, or why there is none. `timeoutMs` null waits without limit. A line that arrives after a timeout stays for the next call. */
   next(timeoutMs: number | null, signal?: AbortSignal): Promise<Line>;
+  /** Throws away every line already read and not yet taken; the number thrown away. A late answer to an earlier question must not answer the next one. */
+  drain(): number;
   close(): void;
 }
 
@@ -35,6 +37,7 @@ export function lineReader(input: NodeJS.ReadableStream): LineReader {
 
   return {
     close: () => rl.close(),
+    drain: () => queue.splice(0).length,
     next: (timeoutMs, signal) =>
       new Promise<Line>((done) => {
         const queued = queue.shift();
