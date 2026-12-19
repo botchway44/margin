@@ -36,6 +36,17 @@ Left is what you do and the single text the store builds. Right is what goes int
 
 Where in the code: `desktop/main.js` (`chooseFolder`, the File menu), `store/src/chatstore/workspace.py` (`SKIP_DIRS`, `GUIDE_FILES`, `MAX_TOTAL_CHARS`, `_looks_secret`), `store/src/chatstore/folderguard.py`.
 
+## Work beside the chat: Files, Board and the browser
+
+The side panel (the button at the top right of a chat) holds one row of tabs. The **+** opens a **Browser tab**, the **Board** and **File...** (code: `ui/apps/chat/src/lib/utils/panel-menu-rows.ts`). Each chat keeps its own tabs. A phone has no side panel.
+
+- **Files.** The Files tab lists the chat's own folder like a small Finder: a **Folders | Recent** switch (Folders is the default), folders first, then files. Picking a folder goes into it, and picking a file opens it as a tab. The path bar shows where you are, and a folder that was deleted is replaced by the nearest one above it. Package noise such as `node_modules` and `__pycache__` is hidden, with a **Show hidden** switch. The store lists one folder at a time and at most 500 rows (`GET /api/artifacts/dir`, `store/src/chatstore/files_page.py`).
+- **Show in Finder.** Every file and folder row has a folder icon, the path bar has one for the folder you are in, and an open file has one in its header. It selects the item in Finder and does nothing else: it never opens or runs a file. It exists only in the desktop app (the page asks the app through `desktop:reveal`, `desktop/reveal.js`), and it never sends a machine path, only the chat and a path inside the chat's folder. How it is checked is in [Security](SECURITY.md#show-in-finder-the-files-tab).
+- **Board.** One whiteboard per chat, opened from the **+**, with Option+Cmd+B, or by typing `/board`. It saves about a second after you stop drawing and comes back as you left it. The model can read it and add to it; what it does to your shapes is asked first. Templates and the model's tools: [WHITEBOARD-TEMPLATES](WHITEBOARD-TEMPLATES.md).
+- **Browser.** The model's browser is hidden by default. The one in the side panel is yours, and the floating **Ask** toolbar over it lets you pick a block, draw an area or add words from the page to the chat ([ASK](ASK.md)). See [BROWSER-AND-COMPUTER](BROWSER-AND-COMPUTER.md).
+
+Pictures of each are in [SCREENSHOTS](SCREENSHOTS.md).
+
 ## Keep the store running
 
 Scheduled runs need the store running. Turn on the **Background watcher** on the Systems page and macOS starts the store at login and again if it stops. See [WATCHER.md](WATCHER.md).

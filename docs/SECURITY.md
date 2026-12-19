@@ -202,7 +202,7 @@ Limits we accept:
 
 The store's side, the fence itself, is described next (it is the store's own account of `--headless-shell` and `--shell-grant`); margin-cli's part follows it.
 
-`chatstore --headless-shell` (started by `margin-cli stack`, never by the app) runs the same fenced shell for a caller nobody is watching. It adds, after every other rule (the last matching rule wins), a stricter fence. Everything here is in `store/src/chatstore/fence_headless.py`, `fence_grants.py`, `fence_headless_rules.py`, `fence_run.py`, `fence_liveness.py` and `fence_nested.py`, and is tested on a real Mac in `store/tests/test_shell_headless_system.py` and `test_shell_headless_grants_system.py` (the tests use a fake home and a guard that keeps the cleanup of leftover processes to processes the tests started).
+`chatstore --headless-shell` (started by `margin-cli stack`, never by the app) runs the same fenced shell for a caller nobody is watching. It adds, after every other rule (the last matching rule wins), a stricter fence. Everything here is in `store/src/chatstore/fence_headless.py`, `fence_grants.py`, `fence_headless_rules.py`, `fence_run.py`, `fence_liveness.py` and `fence_nested.py`, and is tested on a real Mac in `store/tests/sandbox/test_shell_headless_system.py` and `test_shell_headless_grants_system.py` (the tests use a fake home and a guard that keeps the cleanup of leftover processes to processes the tests started).
 
 **The default (no grant).** The working folder only.
 
@@ -260,7 +260,7 @@ Known residual risks of the headless shell (each tried; none has a rule that lea
 - **Code planted for a later run outside the fence.** The model can write `package.json` scripts, `vitest.config.ts`, a `Makefile` or `node_modules/.bin` in the folder. Harvest as the item above says, and run checks in a fresh fenced run or in a sandbox; never run `npm test` on the raw folder outside a fence.
 - **Everything is judged by the kernel, not by text.** margin-cli's scan of the paths in a command is a courtesy that refuses first; a command can build a path while it runs, and then only the fence decides.
 - An app store, an older store or a store without the fence cannot be used: margin-cli refuses it (exit 4) rather than running with the app's weaker fence.
-- Real-sandbox tests: `store/tests/test_shell_headless_system.py` (the fence) and `ui/apps/margin-cli/tests/e2e/shell.e2e.test.ts` (the same list through `ask`, with a fake home and a fake live folder).
+- Real-sandbox tests: `store/tests/sandbox/test_shell_headless_system.py` (the fence) and `ui/apps/margin-cli/tests/e2e/shell.e2e.test.ts` (the same list through `ask`, with a fake home and a fake live folder).
 
 
 
@@ -287,6 +287,8 @@ Known residual risks of the headless shell (each tried; none has a rule that lea
 ## This is my own Mac
 
 Settings > Tools > This is my own Mac has seven switches: six on by default, and "Let third-party frames load in local pages", which is OFF by default (its own constant, `THIRD_PARTY_FRAMES_DEFAULT` in the store and `OWN_MAC_THIRD_PARTY_DEFAULT` in the page, pinned by tests; a missing or non-boolean value is OFF, and so is every lost-settings case). They are **on by default in this build** (the default is ONE value kept in TWO places, `OWN_MAC_DEFAULT` in `store/src/chatstore/local_access.py` and in `ui/apps/chat/src/lib/constants/own-mac.constants.ts`; a test fails when they differ, and a public release flips both). Only a store with NO settings file at all (and none ever set aside as broken) takes the default for every switch. A settings file that cannot be read, a broken one that was set aside, a file with no `Margin.config`, and a value that is not `true` or `false` all count as **off**; a config that merely lacks a switch (an install from before it existed) takes the default for that switch. Each switch is read on every command, so a change works at once with no restart. llama-server's own profile reads them when it starts, so it picks a change up at its next restart.
+
+In plain words: the first switch lets the browsers open `localhost` and your local network, for an address you or the model open. The next five loosen the shell: local ports, local sockets, starting apps, controlling other apps, longer and parallel commands. The last one lets outside frames load inside a local page. Sockets, starting apps and controlling apps let a command run outside the sandbox, so with any of them on the shell's file limits are best-effort; local ports and longer runs leave the file limits alone. Margin's own ports stay closed to both the browsers and the shell whatever the switches say, the browsers never open cloud-metadata addresses, and scheduled jobs get none of it.
 
 | Switch | What it lifts |
 |---|---|

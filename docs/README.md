@@ -12,16 +12,16 @@ This is the list of all the guides. Back to the [main README](../README.md).
 
 ## Features
 
-- [BROWSER-AND-COMPUTER](BROWSER-AND-COMPUTER.md): the hidden browser, the visible browser, and computer control, with two diagrams.
+- [BROWSER-AND-COMPUTER](BROWSER-AND-COMPUTER.md): the hidden browser, the visible browser, when each is used, the local-address switch, and computer control, with two diagrams.
 - [SCHEDULED-JOBS](SCHEDULED-JOBS.md): tasks that run on a timer, and how you approve them (with the job diagram).
 - [WATCHER](WATCHER.md): the background login item that keeps the store running, and how to remove it by hand, with a restart diagram.
 - [HOME-AND-TASKS](HOME-AND-TASKS.md): the Home page, the task list, files made for you, and the control panel, with a diagram of what lands on Home.
 - [MEMORY](MEMORY.md): the full write-up of how Margin remembers: pins, summaries, the notebook and the daily learning job.
-- [SCREENSHOTS](SCREENSHOTS.md): every screenshot of Margin, in dark and light.
+- [SCREENSHOTS](SCREENSHOTS.md): every screenshot of Margin, in dark and light, including the whiteboard, Files, the Ask toolbar, "This is my own Mac" and the signed-in browser card.
 - [NOTEBOOK](NOTEBOOK.md): how each chat is saved as a notebook the model can search, with a write-and-read diagram.
 - [google-connector](google-connector.md): connect Google, read, and change Sheet cells after you approve, with a connect-and-use diagram.
-- [WHITEBOARD-TEMPLATES](WHITEBOARD-TEMPLATES.md): the templates a chat's whiteboard can start from (`/interview`, `/board`), and how to add your own.
-- [DESKTOP](DESKTOP.md): the Electron app and working in a folder, with a diagram of what the model is told.
+- [WHITEBOARD-TEMPLATES](WHITEBOARD-TEMPLATES.md): the Board tab of a chat, the templates it can start from (`/interview`, `/board`), and how to add your own.
+- [DESKTOP](DESKTOP.md): the Electron app, working in a folder, and the side panel's Files, Board and browser tabs (with Show in Finder), with a diagram of what the model is told.
 
 ## More
 
