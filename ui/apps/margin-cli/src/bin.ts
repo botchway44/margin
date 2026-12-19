@@ -14,6 +14,8 @@ if (refusal !== null) {
 const { signal, stopped } = abortOnSignals(process);
 
 process.exitCode = await runCli(process.argv.slice(2), {
+  defaultTraces: true,
+  env: process.env,
   err: (text) => void process.stderr.write(text),
   out: (text) => void process.stdout.write(text),
   signal,
