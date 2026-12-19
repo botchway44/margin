@@ -208,6 +208,8 @@ export interface DatabaseMessage {
 	extra?: DatabaseMessageExtra[];
 	timings?: ChatMessageTimings;
 	model?: string;
+	/** The exact model string the server reported for this reply (the full path, with the quantization file name), saved next to the short `model`. */
+	modelPath?: string;
 }
 
 export type ExportedConversation = {

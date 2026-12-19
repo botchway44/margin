@@ -49,6 +49,7 @@ export function createTrace(file: string | undefined, now: () => number): Trace 
 
   const fd = openSync(file, "a", 0o600);
   let turn = 0;
+  let model: string | null = null;
   const line = (row: object) => writeSync(fd, `${JSON.stringify({ ...row, t: now() })}\n`);
 
   return {
@@ -57,8 +58,11 @@ export function createTrace(file: string | undefined, now: () => number): Trace 
       if (event.type === "turn_start") {
         turn = event.turn;
         line({ event: "turn_start", turn });
+      } else if (event.type === "model") {
+        model = event.model;
       } else if (event.type === "message") {
         line({
+          model,
           content: event.content,
           event: "message",
           final: event.final,

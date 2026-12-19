@@ -17,6 +17,7 @@ import {
   type CoreMessage,
 } from "@margin/agent-core";
 import type { ChatWriter } from "./chat-writer.js";
+import { modelFields } from "./store-docs.js";
 import { toApiMessages } from "./convert.js";
 import type { CompactionEvent, EventSink } from "./events.js";
 import { parseJson, type JsonObject } from "./json.js";
@@ -175,6 +176,7 @@ export async function compactBranch(deps: CompactionDeps, branch: CoreMessage[])
     // the node sits just after the last message, so a chat's dates stay the dates of its messages
     timestamp: last.timestamp + 1,
     type: MessageType.COMPACTION,
+    ...modelFields(result.model),
   });
   const episode = episodesBefore(branch) + 1;
   const saved = await store.saveEpisode(writer.convId, deps.chatName, episode, toSummarize.filter(isEpisodeMessage).map(toEpisode), result.summary);

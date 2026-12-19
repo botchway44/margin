@@ -18,7 +18,8 @@ export interface MemoryNotes {
 
 export interface Summary {
   summary: string;
-  model: string;
+  /** who wrote it, when the store says (never guessed) */
+  model?: string;
 }
 
 export interface EpisodeMessage {
@@ -186,7 +187,9 @@ export class StoreClient extends StoreHttp {
 
     if (!summary?.trim()) throw new StoreError(200, "the summary model returned nothing");
 
-    return { model: asString(row.model) ?? "summary", summary };
+    const model = asString(row.model);
+
+    return { summary, ...(model ? { model } : {}) };
   }
 
   /** `POST /api/episodes` (services/episodes.ts): best effort, never throws for a failed save. */
