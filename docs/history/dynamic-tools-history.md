@@ -68,7 +68,7 @@ We want a **live tool catalog**:
 - The run loop builds tools from the active connectors and finds who owns a tool name (`store/src/chatstore/agent_run.py:83-107`, call routing `:146-169`).
 - The desktop app recomputes the same fingerprint from the job record and `/api/connectors` (`desktop/schedule/controller.js:19-56`), shows a native dialog built from that record (`desktop/schedule/approval-text.js:12-98`), and signs `llama-ui-lab approve v1:<id>:<fingerprint>` (`controller.js:175-200`, `store/src/chatstore/approval.py:51`).
 - The store runs a job only if `approvedFingerprint == fingerprint(job)` and the signature checks (`store/src/chatstore/schedule.py:205-208`, `:293-308`).
-- Shared test vectors: `store/tests/fingerprint-compat.json`, `fingerprint-grants.json`, `fingerprint-vectors.json`, used by `store/tests/test_connectors.py` and `desktop/test/bridge.test.js`.
+- Shared test vectors: `store/tests/fingerprint-compat.json`, `fingerprint-grants.json`, `fingerprint-vectors.json`, used by `store/tests/connectors/test_connectors.py` and `desktop/test/bridge.test.js`.
 - The UI Access tab draws one section per connector (`ui/apps/chat/src/lib/components/app/scheduled/AccessTab.svelte`). The real-Electron test with a made-up connector is `desktop/test/connectors-access.mjs`.
 
 ### Old 2.4 Static bits that break the "no names" rule today

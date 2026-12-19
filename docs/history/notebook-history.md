@@ -38,7 +38,7 @@ The check is `desktop/test/notebook-model.mjs` (6/6).
 
 ## The recall harness (memory v2, slice 2)
 
-`store/tests/memory_eval.py` (with `store/tests/memeval/`) measures what the model recovers after 1 to 4 compactions. It is not part of the normal tests; its scoring is checked offline by `store/tests/test_memory_eval_offline.py` (a scripted server, no model).
+`store/tests/memory_eval.py` (with `store/tests/memeval/`) measures what the model recovers after 1 to 4 compactions. It is not part of the normal tests; its scoring is checked offline by `store/tests/memory/test_memory_eval_offline.py` (a scripted server, no model).
 
 - **The chat.** Fixed seeds, 5 stretches of 16 turns, ten planted items in the first stretch: 4 things the user said, 3 facts only a tool result holds (`sandbox_run`), 2 facts that were corrected later (the old value is a wrong answer) and 1 preference ("call me Kofi, three bullets").
 - **What the model has after a compaction (the arms).** A0 is today: the framed summary (notes appended, as the app does), the episodes hint (A0 and A1; A2 and A3 have the ledger, A3 the manifest), the last steps kept as written, and the file, notebook and `search_chats` tools. A1 adds pins for the planted facts (the upper bound for pins). A2 adds the actions ledger (slice 1). A3 adds the summary tree (slice 4): a node per compaction, the manifest in place of the hint, and the budget of 2 notes and 1 exact-words lookup per question; stage 1 also has the small model write the nodes (`--arms A0,A1,A2,A3`). The A3 row is below (one seed, one repeat); the long chat and 3 seeds are still to run.

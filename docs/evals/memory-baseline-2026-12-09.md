@@ -6,7 +6,7 @@ The numbers behind the "Baseline" section of the [notebook history](../history/n
 
 | | |
 |---|---|
-| Harness | `store/tests/evals/memory_eval.py` with `store/tests/evals/memeval/` (scoring checked offline by `store/tests/test_memory_eval_offline.py`) |
+| Harness | `store/tests/evals/memory_eval.py` with `store/tests/evals/memeval/` (scoring checked offline by `store/tests/memory/test_memory_eval_offline.py`) |
 | Summary model (stage 1) | gemma-4-E4B-it Q3_K_S, `-c 8192`, default sampling, one summary per folded stretch (append mode), `max_tokens` 4096 |
 | Chat model (stage 2) | Qwen3.5-9B Q4_K_M, `-c 16384`, one slot, thinking off, up to 700 answer tokens, 6 tool rounds |
 | Chat | 5 stretches of 16 turns; 10 planted items in the first stretch (4 user facts, 3 tool facts through the public `sandbox_run`, 2 corrected facts, 1 preference); N compactions fold the first N stretches |

@@ -68,7 +68,7 @@ Two things to know:
 - The **order** of the list and each connector's `tag` are part of the approval signature. Only add to the end, and never rename a tag, or older approvals stop matching. A task with only what older tasks had (the web, the sandbox, signed-in browser, Google accounts) has the same fingerprint as before; `store/tests/fingerprint-compat.json` was made by the code before connectors existed and a test pins it.
 - `GET /api/connectors` is what the app reads. Older apps may still send `signedIn` and `googleAccounts` when they create or change a task; the store maps them to access for now.
 
-`store/tests/test_connectors.py` has a made-up "notes" connector that goes from creating a task, through approval, to a run with its tools and instructions, with no change to the generic code. `desktop/test/connectors-access.mjs` shows the same connector in the real app.
+`store/tests/connectors/test_connectors.py` has a made-up "notes" connector that goes from creating a task, through approval, to a run with its tools and instructions, with no change to the generic code. `desktop/test/connectors-access.mjs` shows the same connector in the real app.
 
 Limits:
 
@@ -80,12 +80,12 @@ Limits:
 
 ## What is tested
 
-- `store/tests/test_schedule.py`: cron text, the scheduler's rules, signatures, the inbox, and the agent loop with a fake model.
-- `store/tests/test_jobfolders.py`: job folders, the rebuild (same ids, parents and approval; an edited or forged `job.json` never counts; an existing entry is never overwritten; a damaged one is skipped and named), what a run reads (the job's and its chat's rules and progress, none of the chat's notes or notebook), the notebook of earlier runs, keeping the jobs of a deleted chat, and the move of the old layout with hashes checked.
-- `store/tests/test_connectors.py`: the connector list, the approval signature staying the same for older tasks, a made-up second connector, memory between runs (a task that runs twice and is shown its last report and notes).
+- `store/tests/jobs/test_schedule.py`: cron text, the scheduler's rules, signatures, the inbox, and the agent loop with a fake model.
+- `store/tests/jobs/test_jobfolders.py`: job folders, the rebuild (same ids, parents and approval; an edited or forged `job.json` never counts; an existing entry is never overwritten; a damaged one is skipped and named), what a run reads (the job's and its chat's rules and progress, none of the chat's notes or notebook), the notebook of earlier runs, keeping the jobs of a deleted chat, and the move of the old layout with hashes checked.
+- `store/tests/connectors/test_connectors.py`: the connector list, the approval signature staying the same for older tasks, a made-up second connector, memory between runs (a task that runs twice and is shown its last report and notes).
 - `desktop/test/job-chat-link.mjs`: real Electron, throwaway store: the job's link to its chat, the job's folder in the chat, the folder moving to `me/jobs` when the chat is deleted, and the Restore offer after `jobs.json` is deleted, at 1440, 1024, 768 and 390.
 - `desktop/test/connectors-access.mjs`: real Electron, a throwaway store with a made-up connector: the Access tab, the approval dialog and signature, at 1440 and 390 wide.
-- `store/tests/test_browser_real.py`: private contexts and a restarted daemon, in a real container.
+- `store/tests/browser/test_browser_real.py`: private contexts and a restarted daemon, in a real container.
 - `desktop/test/schedule.mjs`: real Electron. It covers the key, the native dialog, forged and raced approvals being refused, a real native notification and the Dock badge, against a fake model.
 - `desktop/test/schedule-model.mjs`: the real Qwen model creates a job and a watch job in the real app. The real Settings panel approves, runs and reports. The watch run really sees a page and calls `notify_me`. The pill, the update and a native notification appear.
 - A real run from the real clock was also checked.
