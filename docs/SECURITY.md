@@ -377,6 +377,7 @@ A chat's board is Excalidraw (MIT) in the side panel. What is true, and what is 
 1. Build the chat page once: `cd ui/apps/chat && npm run build`. The desktop test folder needs its own `node_modules` (`cd desktop && npm ci`).
 2. Put one small chat model (a `.gguf`) in a folder of its own, say `~/margin-test-models/`.
 3. From `desktop/`: `MARGIN_STACK_MODELS_DIR=$HOME/margin-test-models node test/confine.mjs`. Run it through the heavy-step runner if you use one (`/tmp/margin-slot.sh 900 ...`).
-4. Every line must print `ok`; the run ends with exit code 0. A `FAIL` line is a real result: do not edit the spec to pass it.
+4. Every line must print `ok`; the run ends with exit code 0. A `FAIL` line is a real result: do not edit the spec to pass it. A small model can fail a line by not making the tool call (the outside and write checks wait on it); run again before calling it a bug.
+5. What the spec checks: outside the folder the "reach outside" card always shows (1a to 3c); inside the folder a new install ("Inside the opened folder", the default) runs with no card (4a, 4b), and at "Ask" it shows the usual prompt, never the outside card (4c, 4d).
 
 `MARGIN_STACK_MODELS_DIR` is read by `desktop/test/helpers/stack.mjs`. Whether the router loads that model on the first message of the spec has not been tried here (no model was available), so if the spec waits forever for a reply, load the model in the router first and run again.
