@@ -19,7 +19,7 @@ lines = sys.argv[5:]
 pid, fd = pty.fork()
 if pid == 0:
     os.chdir(cwd)
-    os.execv(node, [node, bin_, "chat", "--model", model, "--no-cwd"])
+    os.execv(node, [node, bin_, "chat", "--model", model, "--no-cwd", "--window", "32768"])
 buf = b""
 def wait_prompt(count, timeout):
     global buf
