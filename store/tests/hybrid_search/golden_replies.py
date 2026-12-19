@@ -1,7 +1,7 @@
 """The replies the word search gives today, from one fixed set of chats (C-445 S3: OFF must leave every reply byte for byte as it was).
 
 `python golden_replies.py <out.json>` writes them; the golden file in fixtures/ was written by the code BEFORE slice S3 (the branch's parent commit), and
-`test_index_lifecycle.py` compares the current code's replies to it, with hybrid search off and with it on and fully indexed (the routes are not wired to it until S4).
+`test_index_lifecycle.py` compares the current code's replies to it, with hybrid search off and with it on and fully indexed (the function-level replies; test_wire_off.py compares the HTTP routes with fixtures/golden_http_off.json).
 """
 
 from __future__ import annotations

@@ -89,7 +89,7 @@ class _Base:
         return self.vectors.put(unit.key, unit.conv, unit.ts, pieces, self._same(unit), self._finish(unit))
 
     def settle(self, unit: Unit) -> bool:
-        """The text is unchanged: keep the vectors, but bring their chat and time (page number) up to date with the row, in the same guarded transaction. S4's filters read them."""
+        """The text is unchanged: keep the vectors, but bring their chat and time (page number) up to date with the row, in the same guarded transaction. The search routes' filters read them (hybrid_routes.py)."""
         done = self._finish(unit)
 
         def refresh(db: sqlite3.Connection) -> None:
