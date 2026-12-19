@@ -45,7 +45,7 @@ The **release** workflow (`.github/workflows/release.yml`) runs the same script 
 
     cd ui/apps/chat && npm ci && npm run build && cd ../../..
     cd desktop && npm ci && node --test test/*.test.js
-    cd ../store && uv run pytest -q --deselect tests/test_browser_real.py --deselect tests/test_sandbox_real.py
+    cd ../store && uv run pytest -q --deselect tests/browser/test_browser_real.py --deselect tests/sandbox/test_sandbox_real.py
     cd ../desktop && npm run dist          # output in desktop/release/
 
 `npm run dist` runs `scripts/stage-release.sh` (which stages the runtime and ad-hoc signs it; a signing failure stops it) and then `electron-builder --mac zip dmg --arm64 --publish never`. It does not run the scans or the smoke test.

@@ -392,7 +392,7 @@ Tests: `store/tests/test_workspaces.py`, `test_workspaces_migrate.py`, `test_pat
 
 ## 15. Slice W2: folder guard
 
-Tests: `store/tests/test_folderguard_vectors.py` with `vectors/folderguard.json`, `test_folderguard_workspaces.py`; page tests `no-data-folder-paths`, `folder-scope`, `folder-guard`.
+Tests: `store/tests/sandbox/test_folderguard_vectors.py` with `vectors/folderguard.json`, `test_folderguard_workspaces.py`; page tests `no-data-folder-paths`, `folder-scope`, `folder-guard`.
 
 - `ChatDirs.workspace_of` and `allowed_for`; `guardscope.py` makes the allowed list and keeps a path only if it is straight (no link on the way). `jobguard.py` judges its rules in both layouts. Before W2 it did not judge a chat folder inside a workspace, so a write to `episodes/node-NN.md` or `pins.jsonl` of a moved chat was not refused.
 - `folderguard.py` refuses the old names by their text before any link is followed. `POST /api/folderguard/allow {convId}` attaches the folder at *always* to the chat's workspace.

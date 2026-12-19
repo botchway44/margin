@@ -6,7 +6,7 @@
 //            a flip OFF through the store's own settings route (POST /api/prefs) refuses at once with the Settings text, and ON again opens (no restart).
 //   Settings, at 1440 / 1024 / 768 / 390: the "This is my own Mac" group is on Settings > Tools with its warning line, six switches, no horizontal overflow, the right nav,
 //            and 44px rows on touch widths; a switch changed there reaches the store's mirror.
-// Not here (covered by test/local-access.test.js and store/tests/test_egress_local.py, because a PUBLIC page cannot be served without a real site): a public page's local fetch,
+// Not here (covered by test/local-access.test.js and store/tests/sandbox/test_egress_local.py, because a PUBLIC page cannot be served without a real site): a public page's local fetch,
 // image, frame, link and redirect, and a request with no tab.
 // Built page first:  (cd ui/apps/chat && npm run build)   Run: node test/local-access.mjs   (one spec at a time)
 import { navKind, navOk } from './helpers/nav.mjs';
