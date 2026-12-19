@@ -95,6 +95,14 @@ class Prefilter:
 
 
 @dataclass(frozen=True)
+class Restrict:
+    """One more condition on the vectors' own columns, written by the caller (never by a request): `sql` with `?` marks and its `params`. S4: the chats of one workspace."""
+
+    sql: str
+    params: tuple[object, ...] = ()
+
+
+@dataclass(frozen=True)
 class Hit:
     key: Key
     score: float
@@ -148,17 +156,20 @@ class VectorIndex:
             rows = self._conn().execute(f"SELECT textsha FROM {self.table.name} WHERE {self.table.key}=? ORDER BY piece", (key,)).fetchall()
         return [r[0] for r in rows]
 
-    def count(self, convs: Sequence[str] | None = None, since: float | None = None, until: float | None = None) -> int:
+    def count(self, convs: Sequence[str] | None = None, since: float | None = None, until: float | None = None, restrict: Restrict | None = None) -> int:
         with self._lock:
-            return self._count(convs, since, until)
+            return self._count(convs, since, until, restrict)
 
-    def _count(self, convs: Sequence[str] | None, since: float | None, until: float | None) -> int:
-        where, params = self._where(convs, since, until)
+    def _count(self, convs: Sequence[str] | None, since: float | None, until: float | None, restrict: Restrict | None = None) -> int:
+        where, params = self._where(convs, since, until, restrict)
         return int(self._conn().execute(f"SELECT COUNT(*) FROM {self.table.name} {where}", params).fetchone()[0])
 
-    def _where(self, convs: Sequence[str] | None, since: float | None, until: float | None) -> tuple[str, list[object]]:
+    def _where(self, convs: Sequence[str] | None, since: float | None, until: float | None, restrict: Restrict | None = None) -> tuple[str, list[object]]:
         parts: list[str] = []
         params: list[object] = []
+        if restrict is not None:
+            parts.append(restrict.sql)
+            params.extend(restrict.params)
         if convs is not None:
             parts.append(f"conv IN ({','.join('?' * len(convs))})")
             params.extend(convs)
@@ -170,16 +181,18 @@ class VectorIndex:
             params.append(until)
         return ("WHERE " + " AND ".join(parts)) if parts else "", params
 
-    def search(self, query: Sequence[float], convs: Sequence[str] | None = None, since: float | None = None, until: float | None = None, limit: int = 50) -> list[Hit]:
-        """Documents in scope, best piece's cosine first (a tie: the smaller key). `convs` empty list means an empty scope."""
+    def search(
+        self, query: Sequence[float], convs: Sequence[str] | None = None, since: float | None = None, until: float | None = None, limit: int = 50, restrict: Restrict | None = None,
+    ) -> list[Hit]:
+        """Documents in scope, best piece's cosine first (a tie: the smaller key). `convs` empty list means an empty scope. `restrict`: one more condition of the caller's own."""
         if convs is not None and not convs:
             return []
         q = normalise(query)  # ValueError for a non-finite number
-        where, params = self._where(convs, since, until)
+        where, params = self._where(convs, since, until, restrict)
         t = self.table
         with self._lock:  # read under the lock, score outside it: at 20,000 vectors scoring takes about 150 ms and must not block the writers
             db = self._conn()
-            if self.prefilter is not None and self._count(convs, since, until) > self.prefilter.threshold:
+            if self.prefilter is not None and self._count(convs, since, until, restrict) > self.prefilter.threshold:
                 rows = self._rescore_rows(db, q, where, params, self.prefilter.keep)
             else:
                 rows = db.execute(f"SELECT {t.key}, vec, conv, ts FROM {t.name} {where}", params).fetchall()

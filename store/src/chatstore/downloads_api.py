@@ -1,13 +1,13 @@
 """The first-run download queue, in one background thread (docs/plans/zero-setup-first-run.md sections 3 and 9, C-90).
 
-DownloadManager downloads up to two catalog items, the chat model and then the summary helper, each of one or more files (the Qwen4 shards),
+DownloadManager downloads up to three catalog items, the chat model, then the summary helper, then the meaning-search model, each of one or more files (the Qwen4 shards),
 through downloads.fetch, and reports a JSON-ready status the first-run page and Settings poll. The chat model goes to `models/`, the summary helper to
-`models-summary/` (so run.sh can never pick it as the chat model). Every file is checked against its sha256 BEFORE it gets its final name.
+`models-summary/` and the meaning-search model (role `embedding`, C-445) to `models-embedding/` (so run.sh can never pick either as the chat model). Every file is checked against its sha256 BEFORE it gets its final name.
 Item states (downloads_items.py): queued, downloading, paused, checking, done, failed, cancelled, skipped.
 - The summary starts only after the chat model is `done`; a summary that fails, is skipped or is cancelled leaves the chat model `done` and chatting working.
 - Pause, resume and cancel work per item (`role`), skip is for the summary. Pause keeps the .part; cancel can delete it.
 - `firstrun.json` (firstrun_state.py) is saved at every change, so a store that was killed comes back "paused" with the bytes it had and `resume` continues, shard by shard.
-- MODEL_FILE (with MTP_FILE and MMPROJ_FILE, which a model without them has removed) and models.json are written when the chat item is `done`; SUMMARY_FILE when the summary is. A download started from Models (`use: false`, docs/plans/change-model.md S5) lists the model in models.json and never names it in server.env. Before it starts, a model Margin found by itself (no MODEL_FILE) is pinned by name (downloads_pin.py) and an older install's files are recorded (models_migrate.py): those are the only server.env writes, and they keep the running model. It never replaces a file the running or next model, or a pending switch, uses.
+- MODEL_FILE (with MTP_FILE and MMPROJ_FILE, which a model without them has removed) and models.json are written when the chat item is `done`; SUMMARY_FILE when the summary is, EMBEDDING_FILE when the meaning-search model is. A download started from Models (`use: false`, docs/plans/change-model.md S5) lists the model in models.json and never names it in server.env. Before it starts, a model Margin found by itself (no MODEL_FILE) is pinned by name (downloads_pin.py) and an older install's files are recorded (models_migrate.py): those are the only server.env writes, and they keep the running model. It never replaces a file the running or next model, or a pending switch, uses.
 - A restored `done` item whose files are gone comes back `failed` ("The model file is gone"); choose_again() empties the queue so the person can choose again.
 - Before each item starts the store checks the room again (what is left plus 2 GB); low disk anywhere pauses and keeps the part.
 The fetch function, the clock and the free-space reading are injected so tests need no network and no sleeping.
@@ -45,6 +45,9 @@ class FetchFn(Protocol):
     ) -> Path: ...
 
 
+UNREADABLE_RAM_OK = 16 * 1024**3  # what the meaning-search model's check assumes when the machine's memory cannot be read (the file is 37 MB)
+
+
 class DownloadBusy(Exception):
     """A download is already running or paused, or there is nothing to act on; the message is plain words."""
 
@@ -64,14 +67,17 @@ class DownloadManager:
 
     def __init__(self, models_dir: Path, fetch: FetchFn = downloads.fetch, clock: Callable[[], float] = time.monotonic,
                  free_bytes: Callable[[], int] | None = None, state: FirstRun | None = None, summary_dir: Path | None = None,
+                 embedding_dir: Path | None = None,
                  ram_bytes: Callable[[], int | None] = models_fit.ram_bytes) -> None:
         self.models_dir = models_dir
         self.summary_dir = summary_dir or models_dir.parent / "models-summary"
+        self.embedding_dir = embedding_dir or models_dir.parent / "models-embedding"
         self._fetch, self._clock, self._ram = fetch, clock, ram_bytes
         self._free = free_bytes or (lambda: _free_space(self.models_dir))
         self._state = state or FirstRun(models_dir.parent)
         self.server_env = self._state.server_env  # the file MODEL_FILE is written to (models_state.py reads the same one)
         self._lock = threading.Lock()
+        self.on_embedding_ready: Callable[[], None] | None = None  # server.py: the meaning-search model just finished (checked, named in server.env): the search worker starts now, Settings open or not
         self.switching: Callable[[], bool] = lambda: False  # true while a model switch is pending (server.py): no download starts or links a file then, so none can rewrite server.env mid-switch
         self._thread: threading.Thread | None = None
         self._running = False
@@ -112,30 +118,43 @@ class DownloadManager:
             self._items[role] = item
 
     def _folder(self, role: str) -> Path:
-        return self.models_dir if role == "chat" else self.summary_dir
+        return {"chat": self.models_dir, "summary": self.summary_dir}.get(role, self.embedding_dir)
 
     def _persist(self) -> None:
         """Save firstrun.json. Caller holds the lock. A failed save is logged, never fatal: the download itself goes on."""
-        chat, summary = self._items.get("chat"), self._items.get("summary")
-        if chat is None and summary is not None:  # the summary model fetched alone from Models
-            overall = "done" if summary.state in TERMINAL else "downloading"
-            body = {"state": overall, "chat": None, "summary": summary.saved()}
-            try:
-                self._state.save(body)
-            except OSError:
-                sourcelog.write("downloads", "state.failed")
-            return
-        if chat is None or chat.state == "cancelled":
+        chat, summary, embedding = self._items.get("chat"), self._items.get("summary"), self._items.get("embedding")
+        later = [i for i in (summary, embedding) if i is not None]
+        if chat is None and later:  # the summary or meaning-search model fetched alone from Models
+            overall = "done" if all(i.state in TERMINAL for i in later) else "downloading"
+        elif chat is None or chat.state == "cancelled":
             overall = "choosing"
-        elif chat.state == "done" and (summary is None or summary.state in TERMINAL):
+        elif chat.state == "done" and all(i.state in TERMINAL for i in later):
             overall = "done"
         else:
             overall = "downloading"
-        body = {"state": overall, "chat": chat.saved() if overall != "choosing" and chat else None, "summary": summary.saved() if overall != "choosing" and summary else None}
+        show = overall != "choosing"
+        body = {"state": overall, "chat": chat.saved() if show and chat else None, "summary": summary.saved() if show and summary else None,
+                **({"embedding": embedding.saved()} if show and embedding else {})}
         try:
             self._state.save(body)
         except OSError:
             sourcelog.write("downloads", "state.failed")
+
+    @staticmethod
+    def _whole_embedding(row: model_catalog.CatalogEntry, path: Path) -> bool:
+        try:
+            return path.is_file() and path.stat().st_size == row.files[0].bytes
+        except OSError:
+            return False
+
+    def _embedding_ready(self) -> None:
+        hook = self.on_embedding_ready
+        if hook is None:
+            return
+        try:
+            hook()
+        except Exception:  # noqa: BLE001  the download is done whatever the search does next; the status route starts the worker as a fallback
+            sourcelog.write("downloads", "embedding.hook.failed")
 
     def _name_the_file(self, item: Item) -> bool:
         """A finished item is recorded. First-run mode names it in server.env too, where run.sh finds it (if that cannot be written run.sh still finds a chat model by its
@@ -149,7 +168,7 @@ class DownloadManager:
                 if not models_migrate.record_catalog(self._state.data_dir, item.entry, self._state.server_env, bind=item.use, verified=set(item.verified)):
                     return False  # a file of the model is gone (deleted meanwhile): nothing was recorded
             else:
-                self._state.set_server_env(ENV_KEYS[1], name)
+                self._state.set_server_env(ENV_KEYS[ROLES.index(item.role)], name)
         except (OSError, ValueError):
             sourcelog.write("downloads", "env.failed", role=item.role)
             return False
@@ -165,7 +184,7 @@ class DownloadManager:
         if chat is None:
             raise ValueError("That model is not one of the choices.")
         if chat.role != "chat":
-            raise ValueError("That is the summary helper, not a chat model.")
+            raise ValueError("That is the summary helper or the meaning-search model, not a chat model.")
         helper = None
         if summary_id:
             helper = model_catalog.entry(summary_id)
@@ -248,8 +267,42 @@ class DownloadManager:
             if problem is not None:
                 sourcelog.write("downloads", "start.refused", id=summary_id, use=1)
                 raise ValueError(problem)
-            kept = self._items.get("chat")
-            self._items = {"chat": kept, "summary": item} if kept is not None and kept.state == "done" else {"summary": item}
+            chat, embedding = self._items.get("chat"), self._items.get("embedding")  # a finished chat model and a finished meaning-search model stay in the record (status and firstrun.json)
+            self._items = {
+                **({"chat": chat} if chat is not None and chat.state == "done" else {}), "summary": item,
+                **({"embedding": embedding} if embedding is not None and embedding.state == "done" else {}),
+            }
+            self._persist()
+            if not self._running and self._begin(item):
+                self._launch(item)
+
+    def start_embedding(self, embedding_id: str) -> None:
+        """Fetch the meaning-search model on its own, into models-embedding/ (C-445 S5). The chat and summary records that are `done` are kept as they are. It is the same
+        fetch, sha256 check and recording as the summary model; nothing here starts the model or turns the search on."""
+        row = model_catalog.entry(embedding_id)
+        if row is None or row.role != "embedding":
+            raise ValueError("That is not the meaning-search model.")
+        self._refuse_during_switch()
+        ram = self._ram()  # before any lock: the reading can take seconds
+        if ram is None:
+            ram = UNREADABLE_RAM_OK  # 37 MB: a memory reading that failed must not refuse a download that fits any Mac
+        self._record_what_is_there()
+        with self._lock:
+            if self._switch_busy():
+                raise DownloadBusy(SWITCH_WORDS)
+            if self._busy():
+                raise DownloadBusy("A download is already in progress. Pause or cancel it first.")
+            current = model_env.read_keys(self.server_env, ("EMBEDDING_FILE",)).get("EMBEDDING_FILE")
+            if current and self._whole_embedding(row, self.embedding_dir / current):
+                raise ValueError("The meaning-search model is already set up.")  # a file of the wrong size is not: the person can fetch it again (Settings, Search)
+            item = Item("embedding", row, self._folder("embedding"), use=True)
+            item.done = item.have()
+            problem, _ = downloads_guard.refusal(self._state.data_dir, self.server_env, item, ram, self._free())
+            if problem is not None:
+                sourcelog.write("downloads", "start.refused", id=embedding_id, use=1)
+                raise ValueError(problem)
+            kept = {r: i for r, i in self._items.items() if r != "embedding" and i.state == "done"}
+            self._items = {**kept, "embedding": item}
             self._persist()
             if not self._running and self._begin(item):
                 self._launch(item)
@@ -280,12 +333,14 @@ class DownloadManager:
         self._thread.start()
 
     def _next(self) -> Item | None:
-        """The next queued item: the chat model first; the summary only once the chat model is done."""
-        chat = self._items.get("chat")
+        """The next queued item: the chat model first, the summary once the chat model is done, the meaning-search model once those two are done or over."""
+        chat, summary = self._items.get("chat"), self._items.get("summary")
         for role in ROLES:
             item = self._items.get(role)
             if item is not None and item.state == "queued":
-                return None if role == "summary" and chat is not None and chat.state != "done" else item
+                if role != "chat" and chat is not None and chat.state != "done":
+                    return None
+                return None if role == "embedding" and summary is not None and summary.state not in TERMINAL else item
         return None
 
     def _work(self, first: Item | None) -> None:
@@ -354,6 +409,7 @@ class DownloadManager:
             outcome, words = "failed", "The file could not be saved. Check that there is room on this computer."
         except Exception:  # a worker thread must never die silently with the page still showing "downloading"
             outcome, words = "failed", "Something went wrong with the download. Please try again."
+        recorded = False
         if outcome == "done":
             with self._lock:
                 if stop is not item.stop or stop.is_set():
@@ -371,13 +427,15 @@ class DownloadManager:
                 item.done = item.total
             sourcelog.write("downloads", f"item.{outcome}", role=item.role, id=item.entry.id, seconds=self._clock() - began)
             self._persist()
+        if outcome == "done" and recorded and item.role == "embedding":
+            self._embedding_ready()  # outside the manager's lock: the hook takes the indexer's own
 
     # ---- the person's controls -----------------------------------------------------------------------------------------------------
 
     def _pick(self, role: str | None, states: tuple[str, ...], active_first: bool = True) -> Item | None:
         if role is not None:
             if role not in ROLES:
-                raise ValueError("Say whether it is the chat model or the summary helper.")
+                raise ValueError("Say whether it is the chat model, the summary helper or the meaning-search model.")
             item = self._items.get(role)
             return item if item is not None and item.state in states else None
         found = [self._items[r] for r in ROLES if r in self._items and self._items[r].state in states]
@@ -402,7 +460,7 @@ class DownloadManager:
         with self._lock:
             if self._switch_busy():
                 raise DownloadBusy(SWITCH_WORDS)
-            item = self._pick(role, ("paused", "skipped", "failed") if role == "summary" else ("paused",), active_first=False)
+            item = self._pick(role, ("paused", "skipped", "failed") if role in ("summary", "embedding") else ("paused",), active_first=False)
             if item is None:
                 raise DownloadBusy("There is no paused download to continue.")
             item.state, item.message = "queued", ""
@@ -499,6 +557,8 @@ class DownloadManager:
             else:
                 body = {"state": "idle", "id": "", "doneBytes": 0, "totalBytes": 0, "bytesPerSecond": 0, "secondsLeft": None, "message": "", "path": None}
             body["summary"] = summary.status(now) if summary is not None else None
+            if "embedding" in self._items:  # the key is absent unless the meaning-search model was asked for, so every older reply stays byte for byte
+                body["embedding"] = self._items["embedding"].status(now)
             running = next((i.role for i in self._items.values() if i.state in RUNNING), "")
             body["active"] = running
             return body

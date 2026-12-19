@@ -1,4 +1,4 @@
-"""One hybrid search: the word search's list fused with the meaning list (C-445). The two routes (slice S4) call `hybrid_search`; this module wires nothing itself.
+"""One hybrid search: the word search's list fused with the meaning list (C-445). The two routes call `hybrid_search` through hybrid_routes.py (slice S4); this module wires nothing itself.
 
 `None` means "answer with the word search alone": the feature is off, the model is unavailable, or a query was slow. A search never fails because of the dense side.
 """
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from .hybrid_embedder import Embedder, EmbeddingUnavailable
 from .hybrid_fuse import FUSE_DEPTH, fuse
-from .hybrid_vectors import Key, VectorIndex
+from .hybrid_vectors import Key, Restrict, VectorIndex
 
 LOG_EVERY = 60.0  # seconds between two identical log lines
 
@@ -40,6 +40,7 @@ class Scope:
     convs: Sequence[str] | None = None  # None: everything the index holds
     since: float | None = None
     until: float | None = None
+    restrict: Restrict | None = None
 
 
 def hybrid_search(
@@ -49,16 +50,16 @@ def hybrid_search(
     index: VectorIndex,
     scope: Scope,
     tie: Callable[[list[str], list[str]], list[str]],
-    key_of: Callable[[Key], str],
+    key_of: Callable[[Key], str | None],
     log: OnceLog,
 ) -> list[tuple[str, float]] | None:
-    """(key, fused score) best first, or None to keep the word search's own reply. `fts` are the word search's keys in its order; `key_of` names a dense hit the same way."""
+    """(key, fused score) best first, or None to keep the word search's own reply. `fts` are the word search's keys in its order; `key_of` names a dense hit the same way (None skips it)."""
     if embedder is None:
         return None
     try:
         asked = embedder.embed_query(query)
-        hits = index.search(asked, scope.convs, scope.since, scope.until, FUSE_DEPTH)
-        dense = [key_of(h.key) for h in hits]
+        hits = index.search(asked, scope.convs, scope.since, scope.until, FUSE_DEPTH, scope.restrict)
+        dense = [name for h in hits if (name := key_of(h.key)) is not None]  # None: a vector whose row is gone meanwhile
         return fuse(fts, dense, tie(fts, dense))
     except EmbeddingUnavailable as error:
         log.off_for_this_query(str(error))  # these messages are written by this package and never hold the person's words

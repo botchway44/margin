@@ -29,3 +29,12 @@ def pieces(text: str, size: int = PIECE_CHARS) -> list[str]:
 def text_sha(text: str) -> str:
     """Stamp of one piece's text: a vector is replaced only when this changes."""
     return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+SNIPPET_CHARS = 160
+
+
+def one_line(text: str, limit: int = SNIPPET_CHARS) -> str:
+    """The snippet of a hit the word search did not find: its text on one line, cut at `limit` characters (the proxy's `one_line`)."""
+    line = " ".join(text.split())
+    return line if len(line) <= limit else line[: limit - 1] + "…"

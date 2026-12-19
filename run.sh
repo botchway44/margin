@@ -71,7 +71,7 @@ if [ -f "$SERVER_ENV" ]; then
         [ -n "${!key:-}" ] || export "$key=$value" ;;
       # The file names the chat store writes after a download or a model change (store/src/chatstore/firstrun_state.py, model_env.py): a plain name only, never a path.
       # MTP_FILE and MMPROJ_FILE are the drafter and vision files BOUND to MODEL_FILE (docs/plans/change-model.md 3.3).
-      MODEL_FILE|SUMMARY_FILE|MTP_FILE|MMPROJ_FILE)
+      MODEL_FILE|SUMMARY_FILE|EMBEDDING_FILE|MTP_FILE|MMPROJ_FILE)
         if ! file_name_ok "$value"; then [ "$key" != MODEL_FILE ] || [ -n "$REFUSED_NAME" ] || REFUSED_NAME="$value"; continue; fi
         [ -n "${!key:-}" ] || export "$key=$value" ;;
     esac
@@ -158,6 +158,12 @@ if [ -z "${SUMMARY_MODEL:-}" ] && [ -n "${SUMMARY_FILE:-}" ] && file_name_ok "$S
 fi
 SUMMARY_MODEL="${SUMMARY_MODEL:-$HOME/.lmstudio/models/unsloth/gemma-4-E4B-it-GGUF/gemma-4-E4B-it-Q3_K_S.gguf}"
 SUMMARY_IDLE="${SUMMARY_IDLE:-120}"
+# The small model that searches by meaning too (C-445, hybrid search; the Settings switch and the download are a later slice). The chat store starts it only when hybrid search is on and a
+# search or the indexer needs it (CPU only), and stops it EMBEDDING_IDLE seconds later. EMBEDDING_MODEL names a file; EMBEDDING_FILE a plain name inside $DATA_DIR/models-embedding. No file: no argument.
+if [ -z "${EMBEDDING_MODEL:-}" ] && [ -n "${EMBEDDING_FILE:-}" ] && file_name_ok "$EMBEDDING_FILE" && [ -f "$DATA_DIR/models-embedding/$EMBEDDING_FILE" ] && [ ! -L "$DATA_DIR/models-embedding/$EMBEDDING_FILE" ]; then
+  EMBEDDING_MODEL="$DATA_DIR/models-embedding/$EMBEDDING_FILE"
+fi
+EMBEDDING_IDLE="${EMBEDDING_IDLE:-600}"
 SUMMARIZER="${SUMMARIZER:-1}"
 # The chat model's window in tokens. Qwen4 was trained for 1,048,576. Only 10 of its 40 layers keep a growing
 # cache (about 11-21 KB per token at q8_0), so the cache itself is cheap: 65,536 is about 0.7-1.3 GB,
@@ -245,6 +251,11 @@ summary_args=()
 if [ "$SUMMARIZER" = "1" ]; then
   summary_args=(--summary-model "$SUMMARY_MODEL" --llama-server "$LLAMA_SERVER" --summary-idle "$SUMMARY_IDLE")
 fi
+embedding_args=()
+if [ -n "${EMBEDDING_MODEL:-}" ] && [ -f "$EMBEDDING_MODEL" ]; then
+  embedding_args=(--embedding-model "$EMBEDDING_MODEL" --embedding-idle "$EMBEDDING_IDLE")
+  [ "$SUMMARIZER" = "1" ] || embedding_args+=(--llama-server "$LLAMA_SERVER")  # the summary arguments already carry it
+fi
 
 # Inside the packaged app the folder is not ours to write in (it is signed, and may be read-only):
 # the store's Python environment goes to ~/.margin/venv instead.
@@ -258,7 +269,7 @@ if [ -n "$BUNDLED_PY" ]; then
 else
   store_cmd=("${UV_RUN[@]}" chatstore)
 fi
-(cd "$HERE/store" && exec "${store_cmd[@]}" --port "$STORE_PORT" ${summary_args[@]+"${summary_args[@]}"} \
+(cd "$HERE/store" && exec "${store_cmd[@]}" --port "$STORE_PORT" ${summary_args[@]+"${summary_args[@]}"} ${embedding_args[@]+"${embedding_args[@]}"} \
   --allow-origin "http://127.0.0.1:$PORT" --allow-origin "http://localhost:$PORT" ${STORE_EXTRA_ARGS:-}) > >(tee -a "$LOGDIR/store.log") 2>&1 &
 pids+=($!)
 fi

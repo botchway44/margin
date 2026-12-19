@@ -16,15 +16,16 @@ import Code from '@lucide/svelte/icons/code';
 import Database from '@lucide/svelte/icons/database';
 import FoldVertical from '@lucide/svelte/icons/fold-vertical';
 import FolderCheck from '@lucide/svelte/icons/folder-check';
-import Keyboard from '@lucide/svelte/icons/keyboard';
 import Funnel from '@lucide/svelte/icons/funnel';
+import Keyboard from '@lucide/svelte/icons/keyboard';
 import ListRestart from '@lucide/svelte/icons/list-restart';
 import Mic from '@lucide/svelte/icons/mic';
 import Monitor from '@lucide/svelte/icons/monitor';
-import Percent from '@lucide/svelte/icons/percent';
 import Moon from '@lucide/svelte/icons/moon';
 import PencilRuler from '@lucide/svelte/icons/pencil-ruler';
+import Percent from '@lucide/svelte/icons/percent';
 import Plug from '@lucide/svelte/icons/plug';
+import Search from '@lucide/svelte/icons/search';
 import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import ShieldQuestion from '@lucide/svelte/icons/shield-question';
 import SlidersVertical from '@lucide/svelte/icons/sliders-vertical';
@@ -50,6 +51,7 @@ export const SETTINGS_SECTIONS = {
 	GENERAL: { slug: 'general', title: 'General' },
 	IMPORT_EXPORT: { slug: 'import-export', title: 'Import/Export' },
 	KEYBOARD: { slug: 'keyboard', title: 'Keyboard shortcuts' },
+	MEMORY: { slug: 'memory', title: 'Search' }, // the slug stays: it is the routing identity; the sidebar's Memory page is another thing
 	SAMPLING_PENALTIES: { slug: 'sampling-penalties', title: 'Sampling & Penalties' },
 	SANDBOX: { slug: 'sandbox', title: 'Sandbox' },
 	SUMMARIES: { slug: 'summaries', title: 'Summaries' },
@@ -65,6 +67,7 @@ export const SETTINGS_SECTION_SLUGS = {
 	GENERAL: SETTINGS_SECTIONS.GENERAL.slug,
 	IMPORT_EXPORT: SETTINGS_SECTIONS.IMPORT_EXPORT.slug,
 	KEYBOARD: SETTINGS_SECTIONS.KEYBOARD.slug,
+	MEMORY: SETTINGS_SECTIONS.MEMORY.slug,
 	SAMPLING_PENALTIES: SETTINGS_SECTIONS.SAMPLING_PENALTIES.slug,
 	SANDBOX: SETTINGS_SECTIONS.SANDBOX.slug,
 	SUMMARIES: SETTINGS_SECTIONS.SUMMARIES.slug,
@@ -80,6 +83,7 @@ export const SETTINGS_SECTION_TITLES = {
 	GENERAL: SETTINGS_SECTIONS.GENERAL.title,
 	IMPORT_EXPORT: SETTINGS_SECTIONS.IMPORT_EXPORT.title,
 	KEYBOARD: SETTINGS_SECTIONS.KEYBOARD.title,
+	MEMORY: SETTINGS_SECTIONS.MEMORY.title,
 	SAMPLING_PENALTIES: SETTINGS_SECTIONS.SAMPLING_PENALTIES.title,
 	SANDBOX: SETTINGS_SECTIONS.SANDBOX.title,
 	SUMMARIES: SETTINGS_SECTIONS.SUMMARIES.title,
@@ -241,8 +245,8 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 				type: SettingsFieldType.CHECKBOX
 			},
 			{
-				dependsOn: SETTINGS_KEYS.COMPACTION_AUTO,
 				defaultValue: String(Math.round(COMPACTION.AUTO_THRESHOLD * 100)),
+				dependsOn: SETTINGS_KEYS.COMPACTION_AUTO,
 				help: 'How full the context window is when the conversation compacts by itself. The Context tab in the side panel shows and changes the same setting.',
 				key: SETTINGS_KEYS.COMPACTION_AUTO_AT,
 				label: 'Compact when the context is this full',
@@ -755,6 +759,21 @@ export const SETTINGS_REGISTRY: SettingsSectionEntry[] = [
 		settings: [],
 		slug: SETTINGS_SECTION_SLUGS.SUMMARIES,
 		title: SETTINGS_SECTION_TITLES.SUMMARIES
+	},
+	// Search (slug memory): search by meaning too (one switch, its status and the action that removes the index; a custom tab)
+	{
+		icon: Search,
+		settings: [
+			{
+				defaultValue: false,
+				help: 'Finds chats by what they mean, not only by the words you type. Needs a 37 MB download, once. A small model then runs on this Mac, on the CPU. Nothing leaves it.',
+				key: SETTINGS_KEYS.HYBRID_SEARCH,
+				label: 'Search by meaning too (small local model, CPU)',
+				type: SettingsFieldType.CHECKBOX
+			}
+		],
+		slug: SETTINGS_SECTION_SLUGS.MEMORY,
+		title: SETTINGS_SECTION_TITLES.MEMORY
 	},
 	// Sampling
 	{

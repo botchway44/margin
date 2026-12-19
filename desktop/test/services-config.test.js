@@ -146,12 +146,13 @@ test('server tuning keys have defaults, reject bad values, and run.sh uses every
 test('config-set keeps the two model file names the chat store wrote (MODEL_FILE, SUMMARY_FILE) and never writes an unsafe one', async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-'));
 	const configFile = path.join(dir, 'server.env');
-	fs.writeFileSync(configFile, 'CONTEXT=8192\nMODEL_FILE=gemma-4-12B-it-Q4_0.gguf\nSUMMARY_FILE=helper.gguf\nMODEL_FILE=older.gguf\n');
+	fs.writeFileSync(configFile, 'CONTEXT=8192\nMODEL_FILE=gemma-4-12B-it-Q4_0.gguf\nSUMMARY_FILE=helper.gguf\nEMBEDDING_FILE=bge-small.gguf\nMODEL_FILE=older.gguf\n');
 	const c = createServicesController({ runSh: '/nonexistent', logDir: dir, uiUrl: 'http://127.0.0.1:1', storeUrl: 'http://127.0.0.1:1', configFile });
 	assert.equal((await c.run('config-set', { config: { CONTEXT: '32768' } })).ok, true);
 	const text = fs.readFileSync(configFile, 'utf8');
 	assert.match(text, /^MODEL_FILE=gemma-4-12B-it-Q4_0\.gguf$/m); // the first line of a key is the one run.sh reads
 	assert.match(text, /^SUMMARY_FILE=helper\.gguf$/m);
+	assert.match(text, /^EMBEDDING_FILE=bge-small\.gguf$/m); // the meaning-search model's name survives a save of the dialog
 	assert.equal((text.match(/^MODEL_FILE=/gm) || []).length, 1);
 	assert.match(text, /^CONTEXT=32768$/m);
 	// the dialog cannot set them, and a hand-edited unsafe name is dropped on the next save
@@ -161,7 +162,7 @@ test('config-set keeps the two model file names the chat store wrote (MODEL_FILE
 	assert.doesNotMatch(fs.readFileSync(configFile, 'utf8'), /FILE=/);
 });
 
-test('config-set keeps the drafter and vision names bound to the model (MTP_FILE, MMPROJ_FILE), and run.sh reads the same four file keys', async () => {
+test('config-set keeps the drafter and vision names bound to the model (MTP_FILE, MMPROJ_FILE), and run.sh reads the same five file keys', async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-'));
 	const configFile = path.join(dir, 'server.env');
 	fs.writeFileSync(configFile, 'MODEL_FILE=m.gguf\nMTP_FILE=mtp-m.gguf\nMMPROJ_FILE=mmproj-m.gguf\nCONTEXT=8192\nMTP_FILE=mtp-older.gguf\n');
@@ -176,7 +177,7 @@ test('config-set keeps the drafter and vision names bound to the model (MTP_FILE
 	assert.equal((await c.run('config-set', { config: { CONTEXT: '8192' } })).ok, true);
 	assert.doesNotMatch(fs.readFileSync(configFile, 'utf8'), /FILE=/);
 	const run = fs.readFileSync(path.join(__dirname, '..', '..', 'run.sh'), 'utf8');
-	assert.ok(run.includes('MODEL_FILE|SUMMARY_FILE|MTP_FILE|MMPROJ_FILE)'), 'run.sh allows the same four names');
+	assert.ok(run.includes('MODEL_FILE|SUMMARY_FILE|EMBEDDING_FILE|MTP_FILE|MMPROJ_FILE)'), 'run.sh allows the same five names');
 });
 
 test('config-set keeps a file name that ends in .GGUF in capitals, as run.sh and the store accept it', async () => {

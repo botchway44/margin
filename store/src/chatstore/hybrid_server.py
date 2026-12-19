@@ -81,7 +81,7 @@ class ManagedServer:
         self.config = config
         self.clock = clock
         self._retry_at = 0.0
-        self._verified: tuple[int, int] | None = None
+        self._verified: tuple[int, int, int, int] | None = None
         self._warming = False
         self._up = False
         self._failure = ""
@@ -101,10 +101,17 @@ class ManagedServer:
         path = self.config.model_path
         if path is None or not path.is_file():
             raise EmbeddingUnavailable("the embedding model file is missing")
-        stat = path.stat()
-        state = (stat.st_size, stat.st_mtime_ns)
+        try:
+            stat = path.stat()
+        except OSError as error:
+            raise EmbeddingUnavailable("the embedding model file cannot be read") from error
+        state = (stat.st_size, stat.st_mtime_ns, stat.st_ino, stat.st_ctime_ns)  # a file replaced in place (same size and time) is still seen
         if self._verified != state:
-            if self.config.model_sha256 and file_sha256(path) != self.config.model_sha256:
+            try:
+                changed = bool(self.config.model_sha256) and file_sha256(path) != self.config.model_sha256
+            except OSError as error:
+                raise EmbeddingUnavailable("the embedding model file cannot be read") from error
+            if changed:
                 raise EmbeddingUnavailable("the embedding model file does not match its checksum")
             self._verified = state
         with self._lock:

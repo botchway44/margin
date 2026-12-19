@@ -70,7 +70,7 @@
 			</HomeRow>
 		{/each}
 
-		{#if store.problem}<p class="py-2 text-body-sm text-destructive" data-testid="download-problem" role="alert">{store.problem}</p>{/if}
+		{#if store.problem && (role === undefined || store.problemRole === role)}<p class="py-2 text-body-sm text-destructive" data-testid="download-problem" role="alert">{store.problem}</p>{/if}
 	</div>
 
 	<DialogConfirmation

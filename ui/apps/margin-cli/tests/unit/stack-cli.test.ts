@@ -44,6 +44,14 @@ describe("stack --background-jobs", () => {
   });
 });
 
+describe("stack --embedding-url", () => {
+  it("reaches startStack as embeddingUrl", async () => {
+    await run(["stack", "--embedding-url", "http://127.0.0.1:41130"]);
+
+    expect(seen[0]).toMatchObject({ embeddingUrl: "http://127.0.0.1:41130" });
+  });
+});
+
 describe("the README row for --background-jobs", () => {
   const row = readFileSync(new URL("../../README.md", import.meta.url), "utf8")
     .split("\n")

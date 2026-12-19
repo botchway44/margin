@@ -19,6 +19,7 @@ from .db import Store
 from .fts_files import FileIndex
 from .hybrid_config import PREF_KEY, search_enabled
 from .hybrid_embedder import Embedder
+from .hybrid_status import model_file_word, unusable_reason
 from .hybrid_sources import MessageSource, PageSource, Source
 from .hybrid_stamp import IndexStamp
 from .hybrid_vectors import MESSAGES, PAGES, VectorIndex
@@ -47,13 +48,18 @@ class HybridIndexer:
         pages: FileIndex | None,
         prefs: Callable[[], tuple[Mapping[str, str], str]],
         make_embedder: Callable[[], IndexEmbedder | None],
-        stamp: IndexStamp,
+        stamp: IndexStamp | Callable[[], IndexStamp],
         idle: Callable[[], bool] | None = None,
         env: Mapping[str, str] | None = None,
         log: Callable[[str], None] = stderr_log,
         poll: float = POLL,
+        model_file: Callable[[], bool] | None = None,
+        reason: Callable[[], str] | None = None,
     ) -> None:
-        self.prefs, self.make_embedder, self.stamp, self.idle, self.env, self.log, self.poll = prefs, make_embedder, stamp, idle, env, log, poll
+        self.prefs, self.make_embedder, self.idle, self.env, self.log, self.poll = prefs, make_embedder, idle, env, log, poll
+        self.stamp: Callable[[], IndexStamp] = (lambda: stamp) if isinstance(stamp, IndexStamp) else stamp  # a callable: the stamp of a model that was verified after the start (hybrid_args.py)
+        self.reason = reason  # why a model file is refused, in a few words (status)
+        self.model_file = model_file  # is the downloaded model file on disk now (the status route says so; the store reads it at start)
         conn, lock = store.vectors_access()
         self.messages = MessageSource(conn, lock, VectorIndex(conn, lock, MESSAGES), self.is_private)
         self.sources: list[Source] = [self.messages]
@@ -186,6 +192,17 @@ class HybridIndexer:
     def start(self) -> None:
         self.refresh()
 
+    def catch_up(self) -> None:
+        """Fallback for a download that finished while no hook was wired: start the worker if it is not running. Only under the control lock and only after looking again (never waits on a halt),
+        and it never marks a restart as pending."""
+        if not self._ctl.acquire(blocking=False):
+            return
+        try:
+            if self._thread is None and self.enabled():
+                self._start()
+        finally:
+            self._ctl.release()
+
     def _start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
             self._pending = True  # the old worker is still inside a request: it hands over to a new one when it ends
@@ -194,8 +211,9 @@ class HybridIndexer:
         embedder = self.make_embedder()
         if embedder is None:
             return
+        stamp = self.stamp()  # after make_embedder: it may have just verified a file that was downloaded after the start
         for source in self.sources:
-            source.apply_stamp(self.stamp)
+            source.apply_stamp(stamp)
         self._embedder, self._stop = embedder, threading.Event()
         stop = self._stop
         worker = IndexWorker(self.sources, embedder, self.is_private, self.idle, self.log, stopping=stop.is_set, hold=self._holding)
@@ -240,14 +258,32 @@ class HybridIndexer:
         with self._ctl:
             self._halt()
 
+    def query_embedder(self) -> IndexEmbedder | None:
+        """The embedder a search question uses: the one the worker runs with while hybrid search is on, None when it is off, was not started or has no model (the route answers words alone)."""
+        return self._embedder
+
     # --- forget and status ---------------------------------------------------------------------------
 
     def forget_conv(self, conv: str) -> None:
         """A chat was deleted: its message vectors and queue rows go (the page vectors go with `FileIndex.forget`)."""
         self.messages.purge_conv(conv)
 
+    def remove_index(self) -> bool:
+        """"Remove the meaning index" (Settings): every vector, queue row and the stamp go; words, chats and the model file stay. False, and nothing is touched, while hybrid search is on
+        (the worker would only make them again). Under the control lock, so a switch-on cannot start a worker half way through."""
+        with self._ctl:
+            if self.enabled():
+                return False
+            self._halt()
+            for source in self.sources:
+                source.clear()
+            return True
+
     def status(self) -> dict[str, object]:
-        """Counts and words only, never any text."""
+        """Counts and words only, never any text. When hybrid search is on, no worker runs and the model file is there now (a download that finished after the start), the worker is started
+        here: the file is checked first (hybrid_args.py), so a person who switched the search on before the download sees it start without a restart."""
+        if self._thread is None and self.enabled() and self.model_file is not None and self.model_file():
+            self.catch_up()
         queued_m, embedded_m = self.messages.counts()
         queued_p, embedded_p = self.pages.counts() if self.pages is not None else (0, 0)
         embedder = self._embedder
@@ -256,11 +292,6 @@ class HybridIndexer:
             "model": embedder.state() if embedder is not None else "missing",
             "queued_messages": queued_m, "queued_pages": queued_p, "embedded_messages": embedded_m, "embedded_pages": embedded_p,
             "waiting": "private-list-unknown" if self.enabled() and not self._known else None,  # the worker is held: which chats are private is not known (damaged settings at start)
+            "model_file": model_file_word(self.model_file),
+            "reason": unusable_reason(self._embedder is not None, self.reason() if self.reason is not None else "", self.enabled(), self.prefs()[0].get(PREF_KEY) == "1", self.model_file),
         }
-
-
-def hybrid_status(indexer: HybridIndexer | None) -> dict[str, object]:
-    """The body of GET /api/search/hybrid/status. No indexer (not built here): off, nothing queued or embedded."""
-    if indexer is None:
-        return {"mode": "off", "model": "missing", "queued_messages": 0, "queued_pages": 0, "embedded_messages": 0, "embedded_pages": 0, "waiting": None}
-    return indexer.status()

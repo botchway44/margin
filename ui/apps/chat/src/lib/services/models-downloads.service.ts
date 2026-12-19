@@ -6,7 +6,7 @@ import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
 
 const uiToken = createUiToken(STORE_URL);
 
-export type DownloadAction = 'cancel' | 'pause' | 'resume' | 'start' | 'start-summary';
+export type DownloadAction = 'cancel' | 'pause' | 'resume' | 'start' | 'start-embedding' | 'start-summary';
 
 export async function getDownloads(signal?: AbortSignal): Promise<DownloadItem[]> {
 	const response = await storeFetch(`${STORE_URL}/api/downloads/status`, { signal });

@@ -36,8 +36,8 @@ class CatalogFile:
 class CatalogEntry:
     id: str
     label: str
-    role: str  # "chat" or "summary"
-    tier: str  # small / medium / large / xl (the default ladder), alt (the full list only), summary
+    role: str  # "chat", "summary" or "embedding" (the meaning-search model: never a chat model, never in the ladder)
+    tier: str  # small / medium / large / xl (the default ladder), alt (the full list only), summary, embedding
     repo: str
     license: str
     context: int
