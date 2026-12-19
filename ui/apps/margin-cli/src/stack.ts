@@ -1,7 +1,7 @@
 // `margin-cli stack`: a throwaway chat store on a free port, with its own data folder and its own HOME (as desktop/test/helpers/stack.mjs does).
 // The model server is started by the caller and passed on as --model / --summary-url. Refuses the live ports and folders (guard.ts).
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, mkdtempSync, openSync, readdirSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -36,6 +36,8 @@ export interface Stack {
   dataDir: string;
   home: string;
   pid: number;
+  /** false when the checkout's store predates --headless-shell: it runs, but `ask --tools shell` will not use it */
+  headlessShell: boolean;
   stop(): Promise<void>;
 }
 
@@ -91,8 +93,17 @@ export function refuseMainClone(repoRoot: string): void {
   if (existsSync(join(repoRoot, ".git", "HEAD"))) throw new LiveRefusal(`--repo ${repoRoot} is a main clone (its .git is a folder): the owner's own Margin may run from it. Use a git worktree of it`);
 }
 
+/** True when the checkout's store knows `--headless-shell`. An older checkout (the benchmark passes `--repo`) starts as it always did, and `ask --tools shell` refuses it. */
+export function storeSupportsHeadlessShell(repoRoot: string): boolean {
+  try {
+    return readFileSync(join(repoRoot, "store", "src", "chatstore", "server.py"), "utf8").includes('"--headless-shell"');
+  } catch {
+    return false;
+  }
+}
+
 /** The `uv run chatstore ...` arguments for a stack: the guards above have already run. */
-export function stackArgs(options: StackOptions, port: number): string[] {
+export function stackArgs(options: StackOptions, port: number, headlessShell = true): string[] {
   return [
     "run",
     "-q",
@@ -100,8 +111,9 @@ export function stackArgs(options: StackOptions, port: number): string[] {
     "--port",
     String(port),
     "--no-sandbox",
-    // the shell of a stack store is always the headless one (no network, no reads of the real home, an environment allowlist): margin-cli refuses a store without it
-    "--headless-shell",
+    // the shell of a stack store is the headless one (no network, no reads of the real home, an environment allowlist) whenever the store has it: margin-cli
+    // refuses to offer the shell on a store without it. A checkout from before the flag is started as it always was (the flag would make it exit)
+    ...(headlessShell ? ["--headless-shell"] : []),
     "--traces-url",
     "",
     "--allow-origin",
@@ -162,7 +174,8 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
 
   const log = openSync(join(dataDir, "logs", "store.log"), "a");
   const url = `http://127.0.0.1:${port}`;
-  const args = stackArgs(options, port);
+  const headlessShell = storeSupportsHeadlessShell(repoRoot);
+  const args = stackArgs(options, port, headlessShell);
   const child: ChildProcess = spawn("uv", args, {
     cwd: join(repoRoot, "store"),
     env: stackEnv(process.env, { HOME: home, MARGIN_DATA_DIR: dataDir, UV_CACHE_DIR: uvCache }, options.testExtraHome),
@@ -203,5 +216,5 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
     await new Promise<void>((done) => setTimeout(done, 250));
   }
 
-  return { dataDir, home, pid: child.pid ?? 0, port, stop, url };
+  return { dataDir, headlessShell, home, pid: child.pid ?? 0, port, stop, url };
 }

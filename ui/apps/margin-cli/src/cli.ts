@@ -211,7 +211,7 @@ async function command(parsed: { command: string; flags: Flags }, deps: CliDeps,
 
     const stack = await startStack({ backgroundJobs: jobs === "on", dataDir: flags.string("data-dir"), keep: flags.boolean("keep"), modelUrl: flags.string("model"), port: flags.number("port"), repoRoot: flags.string("repo"), summaryUrl: flags.string("summary-url") });
 
-    sink.emit({ command: "stack", data: { backgroundJobs: jobs, dataDir: stack.dataDir, home: stack.home, pid: stack.pid, url: stack.url }, event: "info" });
+    sink.emit({ command: "stack", data: { backgroundJobs: jobs, dataDir: stack.dataDir, headlessShell: stack.headlessShell, home: stack.home, pid: stack.pid, url: stack.url }, event: "info" });
     await deps.untilStopped();
     await stack.stop();
 

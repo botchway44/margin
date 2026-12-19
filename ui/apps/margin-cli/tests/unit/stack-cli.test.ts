@@ -14,7 +14,7 @@ beforeEach(() => {
     (options: StackOptions = {}): Promise<Stack> => {
       seen.push(options);
 
-      return Promise.resolve({ dataDir: "data", home: "home", pid: 1, port: 2, stop: () => Promise.resolve(), url: "http://127.0.0.1:2" });
+      return Promise.resolve({ dataDir: "data", headlessShell: true, home: "home", pid: 1, port: 2, stop: () => Promise.resolve(), url: "http://127.0.0.1:2" });
     },
   );
 });
