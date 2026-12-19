@@ -91,6 +91,7 @@ def prepare(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Pat
     """All the checks of a run, in order, ending with the scope. An `Answer` is a refusal: nothing was run or made.
     `headless` (the store was started with --headless-shell): the "own Mac" switches are ignored (all off, so the standard limits) and the scope gets the strict headless fence."""
     own_mac = OFF if headless else own_mac
+    approved = headless and body.get("approved") is True  # a person said yes to this command (margin-cli only, or approve-all mode); ignored when the store is not headless
     limits = own_mac.limits()
     command, timeout = body.get("command"), body.get("timeout", limits.default_timeout)
     if not isinstance(command, str) or not command.strip() or "\x00" in command:
@@ -109,7 +110,7 @@ def prepare(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Pat
         return _no(404, "That conversation is not known here.")
     always = attached_always(dirs, conv, data_dir, home)
     verdict = _asked(command, opened or dirs.work(conv), conv=conv, dirs=dirs, data_dir=data_dir, home=home, always=always)
-    if verdict["verdict"] == "blocked":
+    if verdict["verdict"] == "blocked" and not approved:
         return _no(403, "That command reaches Margin's private data, so it was not run.")
     asked = verdict.get("paths")
     folders = {os.path.realpath(item["dir"]) for item in asked if isinstance(item, dict) and isinstance(item.get("dir"), str)} if isinstance(asked, list) else set()
@@ -125,7 +126,7 @@ def prepare(body: dict[str, object], *, conv: str, dirs: ChatDirs, data_dir: Pat
     if headless and is_poisoned(scope.cwd):
         return _no(409, EARLIER)
     if headless:
-        scope = replace(scope, headless=headless_for(scope, os.environ.get("PATH", ""), extra_home=os.environ.get(EXTRA_HOME_VAR), grants=grants))
+        scope = replace(scope, headless=headless_for(scope, os.environ.get("PATH", ""), extra_home=os.environ.get(EXTRA_HOME_VAR), grants=replace(grants, approved=approved)))
     return Prepared(command, scope, timeout)
 
 

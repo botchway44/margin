@@ -102,3 +102,23 @@ describe("the live-folder exception for the trace writer", () => {
     expect(blocked.length).toBeGreaterThan(0);
   });
 });
+
+describe("createTrace records the model", () => {
+  it("a message record carries the raw model string the server reported, or null before one", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "trace-")), "run.jsonl");
+    const trace = createTrace(file, () => 1);
+    const reply = { content: "a", final: false, type: "message" as const };
+
+    trace.write({ turn: 1, type: "turn_start" });
+    trace.write(reply);
+    trace.write({ type: "model", model: "/m/x/Q4.gguf" });
+    trace.write({ turn: 2, type: "turn_start" });
+    trace.write(reply);
+    trace.close();
+
+    const rows = readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+
+    expect(rows[1].model).toBeNull();
+    expect(rows[3]).toMatchObject({ event: "message", model: "/m/x/Q4.gguf" });
+  });
+});

@@ -93,7 +93,8 @@ import {
 	generateConversationTitle,
 	getConversationModel,
 	isAbortError,
-	normalizeModelName,
+	modelRecord,
+	nextModelRecord,
 	observeRealTokens,
 	preserveWithinBudget,
 	sliceAtLastCompaction,
@@ -229,7 +230,10 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		return message;
 	}
 	/** Adds the chat's system message (or finds it) and returns its id. `edit: false`: the message does not open for editing (a caller that writes its words itself). */
-	async addSystemPrompt(draft?: { message: string; files: ChatUploadedFile[] }, { edit = true }: { edit?: boolean } = {}): Promise<string | null> {
+	async addSystemPrompt(
+		draft?: { message: string; files: ChatUploadedFile[] },
+		{ edit = true }: { edit?: boolean } = {}
+	): Promise<string | null> {
 		let activeConv = conversationsStore.activeConversation;
 
 		if (!activeConv) {
@@ -1134,6 +1138,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		let streamedContent = '';
 		let streamedReasoningContent = '';
 		let resolvedModel: string | null = null;
+		let resolvedModelPath: string | null = null;
 		let modelPersisted = false;
 
 		const convId = assistantMessage.convId;
@@ -1149,22 +1154,25 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		this.setChatStreaming(convId, streamedContent, currentMessageId, effectiveModel);
 
 		const recordModel = (modelName: string | null | undefined, persistImmediately = true): void => {
-			if (!modelName) return;
+			const record = nextModelRecord(modelName, {
+				model: resolvedModel,
+				modelPath: resolvedModelPath
+			});
 
-			const n = normalizeModelName(modelName);
+			if (!record) return;
 
-			if (!n || n === resolvedModel) return;
-
-			resolvedModel = n;
+			resolvedModel = record.model;
+			resolvedModelPath = record.modelPath;
 			const idx = conversationsStore.findMessageIndex(currentMessageId);
 
-			conversationsStore.updateMessageAtIndex(idx, { model: n });
+			conversationsStore.updateMessageAtIndex(idx, record);
 
 			if (persistImmediately && !modelPersisted) {
 				modelPersisted = true;
-				DatabaseService.updateMessage(currentMessageId, { model: n }).catch(() => {
+				DatabaseService.updateMessage(currentMessageId, record).catch(() => {
 					modelPersisted = false;
 					resolvedModel = null;
+					resolvedModelPath = null;
 				});
 			}
 		};
@@ -1207,6 +1215,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 						content: '',
 						convId,
 						model: resolvedModel,
+						modelPath: resolvedModelPath ?? undefined,
 						role: MessageRole.ASSISTANT,
 						timestamp: Date.now(),
 						toolCalls: '',
@@ -1273,7 +1282,10 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 					toolCalls: toolCalls ? JSON.stringify(toolCalls) : ''
 				};
 
-				if (resolvedModel && !modelPersisted) updateData.model = resolvedModel;
+				if (resolvedModel && !modelPersisted) {
+					updateData.model = resolvedModel;
+					updateData.modelPath = resolvedModelPath;
+				}
 
 				await DatabaseService.updateMessage(currentMessageId, updateData);
 				const idx = conversationsStore.findMessageIndex(currentMessageId);
@@ -1285,7 +1297,10 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 				if (timings) uiUpdate.timings = timings;
 
-				if (resolvedModel) uiUpdate.model = resolvedModel;
+				if (resolvedModel) {
+					uiUpdate.model = resolvedModel;
+					if (resolvedModelPath) uiUpdate.modelPath = resolvedModelPath;
+				}
 
 				// touch the active ui array and node pointer only when this conversation
 				// is displayed; otherwise persist the node move straight to the db so a
@@ -1478,7 +1493,10 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 						toolCalls: toolCalls || ''
 					};
 
-					if (resolvedModel && !modelPersisted) updateData.model = resolvedModel;
+					if (resolvedModel && !modelPersisted) {
+						updateData.model = resolvedModel;
+						updateData.modelPath = resolvedModelPath;
+					}
 
 					await DatabaseService.updateMessage(currentMessageId, updateData);
 					const idx = conversationsStore.findMessageIndex(currentMessageId);
@@ -1490,7 +1508,10 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 
 					if (timings) uiUpdate.timings = timings;
 
-					if (resolvedModel) uiUpdate.model = resolvedModel;
+					if (resolvedModel) {
+						uiUpdate.model = resolvedModel;
+						if (resolvedModelPath) uiUpdate.modelPath = resolvedModelPath;
+					}
 
 					conversationsStore.updateMessageAtIndex(idx, uiUpdate);
 					await conversationsStore.updateCurrentNode(currentMessageId);
@@ -2013,6 +2034,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		// a summary the output limit cut is no summary
 		let truncated = false;
 		let summaryModel = node.model;
+		let summaryModelPath = node.modelPath;
 		let summaryTimings: ChatMessageCompactionTimings | undefined;
 
 		const writeNode = (updates: Partial<DatabaseMessage>) => {
@@ -2099,8 +2121,11 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 					);
 
 					summary = result.summary;
-					summaryModel = result.model;
-					writeNode({ content: summary, model: result.model });
+					const record = modelRecord(result.model);
+
+					summaryModel = record?.model ?? result.model;
+					summaryModelPath = record?.modelPath ?? summaryModelPath;
+					writeNode({ content: summary, ...(record ?? { model: result.model }) });
 					viaSummaryModel = true;
 				} catch (error) {
 					if (isAbortError(error)) throw error;
@@ -2133,8 +2158,11 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 							truncated = finishReason === COMPACTION.FINISH_CUT;
 						},
 						onModel: (modelName: string) => {
-							summaryModel = modelName;
-							writeNode({ model: modelName });
+							const record = modelRecord(modelName);
+
+							summaryModel = record?.model ?? modelName;
+							summaryModelPath = record?.modelPath ?? summaryModelPath;
+							writeNode(record ?? { model: modelName });
 						},
 						// The summary streams through the same pipe as a chat turn, which
 						// enables prompt progress on the wire; feeding it to the shared
@@ -2182,6 +2210,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			this.compactionBeforeApproximate.set(node.id, sizeBefore.contextApproximate);
 
 			if (summaryModel) stored.model = summaryModel;
+			if (summaryModelPath) stored.modelPath = summaryModelPath;
 
 			writeNode(stored);
 			await DatabaseService.updateMessage(node.id, stored);

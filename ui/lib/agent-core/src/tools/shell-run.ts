@@ -3,7 +3,7 @@
  * A headless client (margin-cli) calls this; the fetch lives here so the client's tool code makes no network call of its own.
  * The words of every failure are the app's (`shell.service.ts`): the store's 503, 429, 413, 403 and other refusals come back as a tool error the
  * model can read, a stream that ends without its `done` line is an error and never a success, and only an abort is thrown.
- * `once` is always empty: a headless client never approves a folder.
+ * `approved` is true only when the caller passes exactly true (margin-cli: after a person's yes, or in approve-all mode): the store then opens the machine for that one command.
  */
 import { asNumber, asString, isRecord, tryParseJson } from '../json.js';
 import type { JsonObject } from '../json.js';
@@ -123,7 +123,7 @@ async function reasonOf(response: Response): Promise<string> {
 
 export async function runFencedShell(
 	http: StorePorts,
-	args: { command: string; timeout?: number },
+	args: { command: string; timeout?: number; approved?: boolean },
 	conversationId: string,
 	signal?: AbortSignal
 ): Promise<FencedShellRun> {
@@ -131,7 +131,7 @@ export async function runFencedShell(
 
 	try {
 		response = await http.fetch(`${http.storeUrl}${SHELL_STREAM_PATH}`, {
-			body: JSON.stringify({ command: args.command, once: [], timeout: wholeSeconds(args.timeout) }),
+			body: JSON.stringify({ approved: args.approved === true, command: args.command, timeout: wholeSeconds(args.timeout) }),
 			headers: {
 				'content-type': 'application/json',
 				[SHELL_TOKEN_HEADER]: await http.pageToken(signal),

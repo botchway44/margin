@@ -23,6 +23,9 @@ export interface NewMessage {
   /** the pin note a user message carries (pins.ts takeDelta) */
   pinDelta?: string;
   pinSeen?: string;
+  /** the model that wrote an assistant message: its short name and the exact path the server reported (modelNames in ask.ts) */
+  model?: string;
+  modelPath?: string;
 }
 
 export class ChatWriter {
@@ -93,6 +96,8 @@ export class ChatWriter {
       synthetic: message.synthetic,
       pinDelta: message.pinDelta,
       pinSeen: message.pinSeen,
+      model: message.model,
+      modelPath: message.modelPath,
       toolCallId: message.toolCallId,
       toolCalls: message.toolCalls,
       type: message.type ?? MessageType.TEXT,

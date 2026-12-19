@@ -1,5 +1,5 @@
 // C-440: the run's messages already hold the notes (the request is built once, with them), so the size the mid-run compaction measures is the messages
-// plus the tool definitions' overhead (1,500 tokens) and nothing else. This runs the real agentic flow at the exact window where the limit falls
+// plus the tool definitions' own weight (measured from the tools the run offers, not a fixed 1,500 since C-480) and nothing else. This runs the real agentic flow at the exact window where the limit falls
 // on that sum, and one token short of it: the summary is written in the second case only. Counting the notes a second time (about 600 tokens in this
 // fixture) would write it in the first case too.
 import { inScenario } from './request-golden/record';
@@ -7,12 +7,10 @@ import { SCENARIOS } from './request-golden/scenarios';
 import { autoCompactFraction, estimateRequestTokens } from '@margin/agent-core';
 import { describe, expect, it, vi } from 'vitest';
 
-const TOOL_OVERHEAD_TOKENS = 1500;
-
 /** The long chat with tools on, in a window of `window` tokens: what the run measured, and how many summaries it wrote. */
 async function run(
 	window: number
-): Promise<{ measured: number; summaries: number; fraction: number }> {
+): Promise<{ measured: number; summaries: number; fraction: number; toolTokens: number }> {
 	const base = SCENARIOS.find((s) => s.name === 'over-window-midrun');
 
 	if (!base) throw new Error('over-window-midrun scenario missing');
@@ -37,16 +35,21 @@ async function run(
 			return {
 				fraction: autoCompactFraction(settingsStore.config) ?? 0,
 				measured: estimateRequestTokens(first),
-				summaries: store.summaries.length
+				summaries: store.summaries.length,
+				// what the run measured the tool definitions at (prepare's fourth argument)
+				toolTokens: prepare.mock.calls[0][3] ?? 0
 			};
 		}
 	);
 }
 
 describe('mid-run compaction fires at the right size (C-440)', () => {
-	it('does not fire when messages + 1,500 fit the limit exactly, and fires one token over', async () => {
-		const { fraction, measured } = await run(1_000_000);
-		const size = measured + TOOL_OVERHEAD_TOKENS;
+	it('does not fire when messages + the measured tool weight fit the limit exactly, and fires one token over', async () => {
+		const { fraction, measured, toolTokens } = await run(1_000_000);
+		// the overhead is what the tools really weigh (recomputed from them), so the exact-fit window is found from that sum
+		const size = measured + toolTokens;
+
+		expect(toolTokens).toBeGreaterThan(0);
 		const limitOf = (window: number) => Math.floor(window * fraction);
 
 		let fits = Math.ceil(size / fraction);

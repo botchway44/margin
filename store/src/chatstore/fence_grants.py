@@ -12,6 +12,9 @@ the model can use to add one. An unknown name, or a folder that is not allowed, 
 | path:DIR      | reads of DIR                                                                                        | writes                                                      |
 | path-write:DIR| reads and writes of DIR (and the `.git` hardening of DIR itself if DIR holds the repo)              | everything else                                             |
 | all           | network + home-read + own-mac + writes anywhere the account may write                              | the ALWAYS-DENIED set below                                  |
+| approved      | the whole machine as macOS allows, the Margin-made part of the ALWAYS-DENIED set lifted             | macOS' own decisions; network stays its own grant           |
+
+`approved` is per command, never from the command line: margin-cli sends it only for a command a person approved or in approve-all mode. A run with nobody present never gets it.
 
 ALWAYS DENIED, whatever the grants (the last rules of the profile): the live Margin data folders (and where they really are) and Margin's live ports; the keychain, clipboard and
 other macOS-protected services (never bypassed: macOS' own TCC and SIP decisions stand); signalling any process outside the command's own process group and children (the store, llama-server,
@@ -47,6 +50,7 @@ class Grants:
     git: bool = False  # the grant spelled exactly `git`: the working folder's git hardening and nested-repository checks are lifted
     read_paths: tuple[Path, ...] = ()
     write_paths: tuple[Path, ...] = ()
+    approved: bool = False  # a person said yes to this command (margin-cli only, or approve-all mode): the whole machine as macOS allows, the Margin-made always-denied set lifted
 
     @property
     def reads_home(self) -> bool:
@@ -135,6 +139,8 @@ def grant_allows(g: Grants, q: Callable[[Path], str]) -> list[str]:
     out += [f"(allow file-write* (subpath {q(p)}))" for p in g.write_paths]
     if g.everything:
         out.append('(allow file-write* (subpath "/"))')
+    if g.approved:  # a person said yes to this command (or the run is approve-all): the whole machine as macOS allows it; macOS' own decisions still stand
+        out += ['(allow file-read* (subpath "/"))', '(allow file-write* (subpath "/"))']
     return out
 
 

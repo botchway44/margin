@@ -2,6 +2,7 @@
 import type { CliDeps } from "./cli.js";
 import { EXIT } from "./cli.js";
 import type { Flags } from "./args.js";
+import { showCommand } from "./chat-commands.js";
 import { LineReader } from "./line-reader.js";
 import { ERASE_STATUS, StatusLine, drawStatus, redrawStatus } from "./chat-status.js";
 
@@ -108,8 +109,11 @@ export async function runChat(chat: ChatDeps): Promise<number> {
     if (text === "") continue;
     if (text === "/quit" || text === "/exit") break;
 
-    if (text === "/help") {
-      chat.write("/quit stop · /new start a new chat (same store) · /folder show the working folder · /help this list\nany other line is sent to the model; the chat keeps its history\n");
+    const folderText = flags.string("folder") ?? (flags.boolean("no-cwd") ? "(none: the chat's own folder)" : "(the folder margin-cli was started in)");
+    const reply = showCommand(text, { approval, conv, folder: folderText, model, tools: flags.string("tools") ?? "v1", turns: turnCount });
+
+    if (reply !== null) {
+      chat.write(reply);
       continue;
     }
 
@@ -121,7 +125,7 @@ export async function runChat(chat: ChatDeps): Promise<number> {
     }
 
     if (text === "/folder") {
-      chat.write(`folder: ${flags.string("folder") ?? (flags.boolean("no-cwd") ? "(none: the chat's own folder)" : "(the folder margin-cli was started in)")} · tools: ${flags.string("tools") ?? "v1"} · approvals: ${approval}\n`);
+      chat.write(`folder: ${folderText} · tools: ${flags.string("tools") ?? "v1"} · approvals: ${approval}\n`);
       continue;
     }
 

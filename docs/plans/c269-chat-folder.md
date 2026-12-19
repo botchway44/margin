@@ -1,6 +1,6 @@
-# C-269: the fenced shell starts in the chat's own folder (plan, nothing built)
+# C-269: the fenced shell starts in the chat's own folder (built: `store/src/chatstore/shell_start.py`)
 
-Status: plan only, written for the maintainer to decide the two questions at the end. It belongs to the shell fence ([shell-fence.md](shell-fence.md), S7 follow-up from the Opus review of #481).
+Status: built. The two questions below were built as proposed (a workspace chat with no folder of its own whose attached folders exclude the open folder starts in `work/`; a stored folder that is gone starts in `work/`, never in the open folder). It belongs to the shell fence ([shell-fence.md](shell-fence.md), S7 follow-up from the Opus review of #481).
 
 ## The problem
 

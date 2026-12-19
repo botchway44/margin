@@ -8,10 +8,13 @@
  */
 import { estimateApiMessageTokens } from "./context-fit.js";
 import { MessageRole } from "./enums.js";
+import { lastRatio, type SizeNow, sizeNow, typicalSummaryMs } from "./server-size.js";
 import type { ApiChatMessageData } from "./types.js";
 
 /** The gauge shows from this share of the window. */
 export const GAUGE_FROM = 0.5;
+/** With no window known, the gauge still reports the size from this many tokens (it cannot judge a share of an unknown window). */
+const UNKNOWN_WINDOW_FROM = 8000;
 
 export interface RequestBreakdown {
 	/** The leading system messages: instructions, notes, pins. */
@@ -55,25 +58,86 @@ export function breakdownRequest(
 	};
 }
 
-const thousands = (tokens: number) =>
+export const thousands = (tokens: number) =>
 	(tokens >= 1000
 		? `${Math.round(tokens / 100) / 10}k`
 		: String(tokens)
 	).replace(/\.0k$/, "k");
 
-/** The one-line gauge, or null while the request is under half the window or the window is unknown. */
+/** What the gauge says besides the request's own breakdown. */
+export interface GaugeContext {
+	/** The share of the window where the chat compacts by itself (0.6 to 0.8), or null when that is Off. Undefined: not told. */
+	autoFraction?: number | null;
+	/** The size with its source; the breakdown's estimate when not given. */
+	size?: SizeNow;
+	/** The chat the request belongs to: its own server count is the only one used. */
+	convId?: string;
+}
+
+/** How far the estimate was from the server's count at the last step, in words (computed from that reply, never a fixed margin). */
+function estimateError(convId: string): string {
+	const ratio = lastRatio(convId);
+
+	if (ratio === null) return "not checked against the server yet";
+
+	const percent = Math.round(Math.abs(ratio - 1) * 100);
+
+	if (percent < 2) return "it matched the server's count at the last step";
+
+	return `the estimate ran ${percent}% ${ratio > 1 ? "low" : "high"} at the last step`;
+}
+
+/** How the size was found, in a few words (C-480): the server's count, or our estimate and how far it was off the last time it was checked. */
+export function sizeSource(size: SizeNow, convId: string = ''): string {
+	return size.fromServer ? "the server's count at the last step plus what came after" : `estimated; ${estimateError(convId)}`;
+}
+
+/** What a compaction costs, from the latest measured ones; "not measured yet" before the first. */
+export function compactionCost(): string {
+	const ms = typicalSummaryMs();
+
+	return ms === null ? "its time is not measured yet" : `lately about ${Math.max(1, Math.round(ms / 1000))} s`;
+}
+
+/** The sentence about automatic compaction: where it fires, or that it is off. Empty when the setting was not given. Past the point, it says that it is next. */
+export function autoCompactSentence(windowTokens: number, autoFraction: number | null | undefined, usedTokens: number = 0): string {
+	if (autoFraction === undefined) return "";
+
+	if (autoFraction === null) return " Automatic compaction is off: only compact_context frees space.";
+
+	const point = Math.floor(windowTokens * autoFraction);
+
+	if (usedTokens >= point) return ` Past the automatic point (${thousands(point)}): Margin compacts at the next step.`;
+
+	return ` Margin compacts by itself at ${thousands(point)}, so you do not need to.`;
+}
+
+/** The gauge line. Null while the request is under half the window; with an unknown window it says so (once the request is big) and never guesses one. */
 export function gaugeNote(
 	breakdown: RequestBreakdown,
 	windowTokens: number | null,
+	context: GaugeContext = {},
 ): string | null {
-	if (!windowTokens || breakdown.total < windowTokens * GAUGE_FROM) return null;
+	const size = context.size ?? { fromServer: false, tokens: breakdown.total };
+	const parts =
+		`instructions ${thousands(breakdown.instructions)}, chat ${thousands(breakdown.chat)}, tool results ${thousands(breakdown.toolResults)}`;
+	const advice = "ask tools for a small part (a line range or a search), not a whole file.";
 
-	const percent = Math.round((breakdown.total / windowTokens) * 100);
+	if (!windowTokens) {
+		if (size.tokens < UNKNOWN_WINDOW_FROM) return null;
+
+		return `[context: about ${thousands(size.tokens)} tokens (${sizeSource(size, context.convId ?? '')}); the window size is not known. ${parts}. Do not assume a window: ${advice}]`;
+	}
+
+	if (size.tokens < windowTokens * GAUGE_FROM) return null;
+
+	const percent = Math.round((size.tokens / windowTokens) * 100);
 
 	return (
-		`[context ${percent}% (${thousands(breakdown.total)} of ${thousands(windowTokens)} tokens): ` +
-		`instructions ${thousands(breakdown.instructions)}, chat ${thousands(breakdown.chat)}, tool results ${thousands(breakdown.toolResults)}. ` +
-		`The window is limited: ask tools for a small part (a line range or a search), not a whole file; above about 60% call compact_context.]`
+		`[context ${percent}% (${thousands(size.tokens)} of ${thousands(windowTokens)} tokens; ${sizeSource(size, context.convId ?? '')}): ${parts}.` +
+		`${autoCompactSentence(windowTokens, context.autoFraction, size.tokens)} ` +
+		`The window is limited: ${advice} ` +
+		`compact_context is a last resort: it is slow (${compactionCost()}), so prefer small tool requests.]`
 	);
 }
 
@@ -82,6 +146,8 @@ export function withGauge(
 	messages: ApiChatMessageData[],
 	windowTokens: number | null,
 	extraTokens: number,
+	autoFraction?: number | null,
+	convId: string = "",
 ): ApiChatMessageData[] {
 	const last = messages[messages.length - 1];
 
@@ -92,7 +158,8 @@ export function withGauge(
 	)
 		return messages;
 
-	const note = gaugeNote(breakdownRequest(messages, extraTokens), windowTokens);
+	const breakdown = breakdownRequest(messages, extraTokens);
+	const note = gaugeNote(breakdown, windowTokens, { autoFraction, convId, size: sizeNow(breakdown.total, convId) });
 
 	if (!note) return messages;
 

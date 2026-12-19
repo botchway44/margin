@@ -48,6 +48,34 @@ export function normalizeModelName(modelName: string): string {
 }
 
 /**
+ * What a message records about the model that wrote it: the short name, and the exact string the server reported (its full path), so a chat that
+ * switched models says which one wrote each reply. Null when the server named none.
+ */
+export function modelRecord(
+	reported: string | null | undefined
+): { model: string; modelPath: string } | null {
+	const modelPath = reported?.trim();
+	const model = modelPath ? normalizeModelName(modelPath) : '';
+
+	return modelPath && model ? { model, modelPath } : null;
+}
+
+/**
+ * The record to persist for a newly reported model, or null when nothing needs writing: the server named none,
+ * or both the short name and the exact reported string match what is already recorded.
+ */
+export function nextModelRecord(
+	reported: string | null | undefined,
+	current: { model: string | null | undefined; modelPath: string | null | undefined }
+): { model: string; modelPath: string } | null {
+	const record = modelRecord(reported);
+
+	if (!record) return null;
+
+	return record.model === current.model && record.modelPath === current.modelPath ? null : record;
+}
+
+/**
  * Validates if a model name is valid (non-empty after normalization).
  *
  * @param modelName - The model name to validate

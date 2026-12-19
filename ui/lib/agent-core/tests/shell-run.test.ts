@@ -25,14 +25,27 @@ const lines = (...rows: object[]): Response => new Response(rows.map((r) => `${J
 const json = (status: number, body: object): Response => new Response(JSON.stringify(body), { status });
 
 describe('runFencedShell', () => {
-	it('posts to the stream route with the token and the conversation, once always empty, background never sent', async () => {
+	it('posts to the stream route with the token and the conversation, approved false unless the caller says true, background never sent', async () => {
 		const sent: Sent[] = [];
 
 		await runFencedShell(ports(() => lines({ job: 1 }, { done: { exit_code: 0, output: 'x' } }), sent), { command: 'ls', timeout: 30.4 }, 'c1');
 
 		expect(sent[0]?.url).toBe('http://store/api/shell/stream');
-		expect(JSON.parse(sent[0]?.body ?? '{}')).toEqual({ command: 'ls', once: [], timeout: 30 });
+		expect(JSON.parse(sent[0]?.body ?? '{}')).toEqual({ approved: false, command: 'ls', timeout: 30 });
 		expect(sent[0]?.headers).toMatchObject({ 'x-conversation-id': 'c1', 'x-margin-ui': 'tok' });
+	});
+
+	it('sends approved: true only when the caller passes exactly true', async () => {
+		const flags: boolean[] = [];
+
+		for (const approved of [true, false, undefined]) {
+			const sent: Sent[] = [];
+
+			await runFencedShell(ports(() => lines({ done: { exit_code: 0, output: 'x' } }), sent), { approved, command: 'ls' }, 'c1');
+			flags.push(JSON.parse(sent[0]?.body ?? '{}').approved);
+		}
+
+		expect(flags).toEqual([true, false, false]);
 	});
 
 	it('the result is the app\'s shellResultText of the done line, with text and gap lines ignored', async () => {

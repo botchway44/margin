@@ -1,4 +1,4 @@
-// The per-call gate of the shell tool, in the app's order, with the exact sentences; `once` is always empty; the timeout is cut to 280 s; the result is agent-core's.
+// The per-call gate of the shell tool, in the app's order, with the exact sentences; `approved` is false without a person; the timeout is cut to 280 s; the result is agent-core's.
 import { refusalText, shellResultText, unansweredReason } from "@margin/agent-core";
 import type { ToolCall } from "@ggml-org/llama-harness";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -130,14 +130,14 @@ describe("the gate, in order, with the exact sentences", () => {
     }
   });
 
-  it("allow: the guard is asked with the command and the start folder, then it runs; once is always [] and the result is agent-core's text", async () => {
+  it("allow: the guard is asked with the command and the start folder, then it runs; approved is false with no person and the result is agent-core's text", async () => {
     const { result, sent, events } = await gate({ "POST /api/folderguard/check": verdict("allow"), "POST /api/shell/stream": stream({ job: 3 }, { text: "hello\n" }, DONE) }, { background: false, command: "echo hello", timeout: 30 });
     const asked = sent("/api/folderguard/check")[0]?.body;
     const ran = sent("/api/shell/stream")[0]?.body;
 
     expect(isRecord(asked) && asked.folder).toBe(join(work, "proj"));
     expect(isRecord(asked) && asked.args).toEqual({ command: "echo hello" });
-    expect(ran).toEqual({ command: "echo hello", once: [], timeout: 30 });
+    expect(ran).toEqual({ command: "echo hello", approved: false, timeout: 30 });
     expect(result.content).toBe(shellResultText(DONE.done).content);
     expect(result.content).toContain("[exit code 0]");
     expect(events[0]).toMatchObject({ exitCode: 0, fenceRefused: false, ran: true, refusal: null, timedOut: false, outputChars: 6 });
