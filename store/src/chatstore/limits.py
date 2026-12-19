@@ -1,5 +1,5 @@
 """Every size limit of the memory system, in ONE place (docs/plans/memory-v2.md section 7.1). A later measurement changes
-one number here; tests/test_limits.py has a boundary test for each. The UI side keeps its own in
+one number here; tests/memory/test_limits.py has a boundary test for each. The UI side keeps its own in
 ui/lib/agent-core/src/constants/memory-limits.ts (pinned facts: the same three numbers as PIN_* below; the UI builds the pins block from its copy, tests/pins/test_pins.py checks they agree) and compaction.constants.ts."""
 
 CHARS_PER_TOKEN = 3.5  # same estimate as COMPACTION.CHARS_PER_TOKEN in the UI

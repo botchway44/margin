@@ -90,7 +90,7 @@ Paths: `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`.
   - Add the `dir` route next to `:488`, and add `hidden` to the sandbox branch (`:490-493`).
   - Update the route table in the module's docstring (`:41`).
   - `server.py` is 1888 lines already; that count must not grow by more than the route lines (G20). The handler logic lives in `chat_dir.answer`.
-- **Tests: `store/tests/test_chat_dir.py`**, real routes over throwaway folders, in the style of `test_chat_artifacts.py`.
+- **Tests: `store/tests/workspace/test_chat_dir.py`**, real routes over throwaway folders, in the style of `test_chat_artifacts.py`.
   - The root, a subfolder, and folders-first order.
   - These are refused with a 400 or 404 and never a 500: `..`, `a/../b`, `/etc`, `%00`, `work/./x`, an 1100-character path, 33 pieces, a 256-byte piece, `.versions`, `.history` and `HISTORY` in mixed case, `Rules.MD`, `CHAT.md` and a decomposed NFD `notebook` at the top, `pins.x`, `jobs`, `episodes`.
   - A symlinked folder inside `work/`, a symlink to `/` at the top, a symlinked `work` itself, and a symlinked chat folder are each refused or skipped.

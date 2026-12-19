@@ -110,7 +110,7 @@ Old (2024) [HIDDEN] row 41 (cell A41): Job ID: JR28715 | Title: Data engineer | 
 ### Common treatment (same as every Google tool)
 
 - Each reply starts with `UNTRUSTED` (`google.py:52`). The marker text names "file" content already; add "spreadsheet" to it.
-- Private: the tools come from the Google connector, which keeps `private_data = True` (`connectors/google_access.py:18-19`; `privacy.py` treats every tool not declared public as private). Nothing to add, but slice 1 adds the three names to the privacy tests (`store/tests/connectors/test_google_more.py:163-172` and `:204`, `store/tests/test_privacy.py:157`).
+- Private: the tools come from the Google connector, which keeps `private_data = True` (`connectors/google_access.py:18-19`; `privacy.py` treats every tool not declared public as private). Nothing to add, but slice 1 adds the three names to the privacy tests (`store/tests/connectors/test_google_more.py:163-172` and `:204`, `store/tests/server/test_privacy.py:157`).
 - `sourcelog`: one line per call with tool name, account, cell count, hit count, seconds, outcome. Never the id's cell text, the query or the range (AGENTS.md section 6).
 - Tokens: requests go only through `_request` (`google.py:385`) to `*.googleapis.com` with no redirects (`google.py:304-311`). The new endpoint is `Endpoints.sheets = "https://sheets.googleapis.com/v4"`. No token is ever in a reply, a log line or an error text.
 
