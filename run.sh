@@ -71,7 +71,7 @@ if [ -f "$SERVER_ENV" ]; then
         [ -n "${!key:-}" ] || export "$key=$value" ;;
       # The file names the chat store writes after a download or a model change (store/src/chatstore/firstrun_state.py, model_env.py): a plain name only, never a path.
       # MTP_FILE and MMPROJ_FILE are the drafter and vision files BOUND to MODEL_FILE (docs/plans/change-model.md 3.3).
-      MODEL_FILE|SUMMARY_FILE|MTP_FILE|MMPROJ_FILE)
+      MODEL_FILE|SUMMARY_FILE|EMBEDDING_FILE|MTP_FILE|MMPROJ_FILE)
         if ! file_name_ok "$value"; then [ "$key" != MODEL_FILE ] || [ -n "$REFUSED_NAME" ] || REFUSED_NAME="$value"; continue; fi
         [ -n "${!key:-}" ] || export "$key=$value" ;;
     esac

@@ -262,6 +262,14 @@ def test_embedding_file_feeds_the_stores_embedding_model_from_models_embedding(t
     assert store.splitlines().count("--llama-server") == 1  # once, whether or not the summary model is there
 
 
+def test_embedding_file_in_server_env_is_read_like_summary_file(tmp_path: Path) -> None:
+    """C-445 S5: the download writes EMBEDDING_FILE to server.env, so run.sh must read it from there (not only from the process environment)."""
+    data = tmp_path / "data"
+    gguf(data / "models-embedding" / "bge-small.gguf")
+    _, err, store = run(tmp_path, "EMBEDDING_FILE=bge-small.gguf\n")
+    assert embedding_arg(store) == str(data / "models-embedding" / "bge-small.gguf"), err
+
+
 def test_without_an_embedding_file_the_store_gets_no_embedding_argument(tmp_path: Path) -> None:
     gguf(tmp_path / "data" / "models-embedding" / "bge-small.gguf")
     _, _, store = run(tmp_path, "")

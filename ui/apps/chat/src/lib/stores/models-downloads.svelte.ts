@@ -2,7 +2,7 @@
  * The downloads on the Models screen: what the store says about them, kept fresh while the screen is open, and the person's clicks (pause, resume, cancel, try again, get the summary
  * model). The store is the only source. A download that finishes makes the list of models reload, so the new model appears in it without the person leaving the page.
  */
-import { getCatalogSummary, getDownloads, sendDownload } from '#lib/services/models-downloads.service.ts';
+import { type DownloadAction, getCatalogSummary, getDownloads, sendDownload } from '#lib/services/models-downloads.service.ts';
 import { describeError } from '#lib/services/store-error.ts';
 import { modelsInstalled } from '#lib/stores/models-installed.svelte.ts';
 import { type CatalogSummary, type DownloadItem, type DownloadRole, visibleDownloads } from '#lib/utils/models-downloads.ts';
@@ -76,7 +76,7 @@ class ModelsDownloadsStore {
 		}
 	}
 
-	private async send(action: 'cancel' | 'pause' | 'resume' | 'start' | 'start-summary', body: object): Promise<boolean> {
+	private async send(action: DownloadAction, body: object): Promise<boolean> {
 		this.busy = true;
 		this.problem = '';
 
@@ -110,11 +110,18 @@ class ModelsDownloadsStore {
 
 	/** Try a failed download again: the store carries on from what it kept. */
 	retry(item: DownloadItem): Promise<boolean> {
+		if (item.role === 'embedding') return this.send('start-embedding', { id: item.id });
+
 		return item.role === 'summary' ? this.send('start-summary', { id: item.id }) : this.send('start', { id: item.id, use: false });
 	}
 
 	getSummary(id: string): Promise<boolean> {
 		return this.send('start-summary', { id });
+	}
+
+	/** Settings, Memory: fetch the small model that searches by meaning (the store's `embedding` catalog row). */
+	getEmbedding(id: string): Promise<boolean> {
+		return this.send('start-embedding', { id });
 	}
 }
 

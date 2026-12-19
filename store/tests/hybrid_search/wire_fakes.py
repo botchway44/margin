@@ -18,6 +18,7 @@ from hybrid_index_fakes import Prefs, message
 
 from chatstore.chatdirs import ChatDirs
 from chatstore.db import Store
+from chatstore.downloads_api import DownloadManager
 from chatstore.hybrid_config import DIMENSION
 from chatstore.hybrid_embedder import EmbeddingUnavailable
 from chatstore.hybrid_indexer import HybridIndexer, IndexEmbedder
@@ -101,6 +102,21 @@ class Rig:
         assert isinstance(loaded, dict)
         return loaded
 
+    def token(self) -> str:
+        request = urllib.request.Request(self.base + "/api/ui-token", headers={"Origin": "http://app.local", "Sec-Fetch-Site": "same-origin"})
+        with urllib.request.urlopen(request) as response:
+            return str(json.load(response)["token"])
+
+    def post(self, path: str, body: dict | None = None, token: str | None = None) -> tuple[int, dict]:
+        """A POST as the app's own page sends it (the page token header and JSON); `token` overrides the real one."""
+        headers = {"content-type": "application/json", "x-margin-ui": self.token() if token is None else token}
+        request = urllib.request.Request(self.base + path, data=json.dumps(body or {}).encode(), headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(request) as response:
+                return response.status, json.load(response)
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read())
+
     def put_chat(self, conv: str, turns: list[tuple[str, str]], first_ts: int = 1000, workspace: str | None = None) -> None:
         self.store.put("messages", [message(f"{conv}-{n}", conv, text, first_ts + n, role=role) for n, (role, text) in enumerate(turns)])
         self.store.put("conversations", [{"id": conv, "name": f"chat {conv}", "lastModified": 1, **({"workspaceId": workspace} if workspace else {})}])
@@ -126,6 +142,8 @@ def rig(
     indexer: bool = True,
     env: dict[str, str] | None = None,
     make: Callable[[], IndexEmbedder | None] | None = None,
+    model_file: Callable[[], bool] | None = None,
+    downloads: DownloadManager | None = None,
 ) -> Iterator[Rig]:
     tmp_path.mkdir(parents=True, exist_ok=True)
     store = Store(str(tmp_path / "chats.db"))
@@ -135,9 +153,9 @@ def rig(
     topic = embedder if embedder is not None else TopicEmbedder()
     built = HybridIndexer(
         store, notebook.index_file, Prefs(prefs).snapshot, make or (lambda: topic), IndexStamp("bge-small", "sha-a"),
-        idle=lambda: True, env={} if env is None else env, log=log.append, poll=0.01,
+        idle=lambda: True, env={} if env is None else env, log=log.append, poll=0.01, model_file=model_file,
     ) if indexer else None
-    server = make_server(store, 0, notebook=notebook, chat_dirs=ChatDirs.at(tmp_path / "data"), indexer=built)
+    server = make_server(store, 0, notebook=notebook, chat_dirs=ChatDirs.at(tmp_path / "data"), indexer=built, downloads=downloads, allowed_origins={"http://app.local"})
     threading.Thread(target=server.serve_forever, daemon=True).start()
     if built is not None:
         built.start()
