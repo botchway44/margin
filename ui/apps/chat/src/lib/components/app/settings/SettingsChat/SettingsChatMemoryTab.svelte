@@ -129,15 +129,14 @@
 
 {#snippet heading()}
 	<div data-testid="hybrid-heading">
-		<h3 class="text-heading">
-			Search your chats
-			<span
-				class="ml-2 rounded-full border border-border px-2 py-0.5 align-middle text-caption text-muted-foreground"
-				data-testid="hybrid-experimental">Experimental</span
-			>
-		</h3>
+		<h3 class="text-heading">Search your chats</h3>
 
-		<p class="text-body-sm text-muted-foreground">How Margin finds what you said before.</p>
+		<p class="text-body-sm text-muted-foreground">
+			<span
+				class="mr-2 inline-block rounded-full border border-border px-2 py-0.5 align-middle text-caption"
+				data-testid="hybrid-experimental">Experimental</span
+			>How Margin finds what you said before.
+		</p>
 	</div>
 {/snippet}
 
