@@ -324,8 +324,20 @@ Known residual risks of the headless shell (each tried; none has a rule that lea
 - **Relative file-tool paths and the shell start in different folders.** `write_file` and `edit_file` resolve a relative path against the chat's own work folder and are confined to the working folders; the shell starts in `--folder`. Use absolute paths inside `--folder` with the file tools. (The model's system note about the working directory is the app's and is not changed here.)
 - **Code planted for a later run outside the fence.** The model can write `package.json` scripts, `vitest.config.ts`, a `Makefile` or `node_modules/.bin` in the folder. Harvest as the item above says, and run checks in a fresh fenced run or in a sandbox; never run `npm test` on the raw folder outside a fence.
 - **Everything is judged by the kernel, not by text.** margin-cli's scan of the paths in a command is a courtesy that refuses first; a command can build a path while it runs, and then only the fence decides.
-- An app store, an older store or a store without the fence cannot be used: margin-cli refuses it (exit 4) rather than running with the app's weaker fence.
+- `ask`, `stack` and the other commands never use the app's store or one without the fence: margin-cli refuses it (exit 4) rather than running with the app's weaker fence. Only `margin chat` and `margin chats` can use the app's own store (next section), and their shell runs in a store of its own.
 - Real-sandbox tests: `store/tests/sandbox/test_shell_headless_system.py` (the fence) and `ui/apps/margin-cli/tests/e2e/shell.e2e.test.ts` (the same list through `ask`, with a fake home and a fake live folder).
+
+### margin and the real store
+
+`margin` (and `margin chats`) connect by default to the store of your running app (`127.0.0.1:8124`), so a terminal chat is the same chat as the one in the window. `--own-store [DIR]`, `--data-dir DIR` or `--store URL` use a separate store instead (benchmarks, tests).
+
+- **Only `chat` and `chats` may do this.** The permission is an object made inside the process by `chat` alone, naming one exact URL. No flag, environment variable or file can give it, and `ask`, `stack`, `seed`, `ingest` and `consolidate` still refuse the app's ports (exit 4).
+- **It checks who answers first.** Before sending anything secret it asks the port for `GET /health` without any header and requires the store's real answer. The app's model port (8123) and the other live ports are refused. No request follows a redirect, so the token cannot be forwarded elsewhere.
+- **The page token.** The app writes its per-start token to `<data folder>/ui-token` (owner-only, mode 0600). margin reads it only if it is a plain file of yours with that mode, and sends it only to the few routes that need it: pins, reading an output file, creating a project, and the identity check. Chat and message reads and writes need no token. Restarting Margin makes a new token and revokes the old one.
+- **The chat's folder.** The file tools can reach the folder you start in (`--folder`, default the current one) and the chat's own folder inside the data folder, never anything else in it. Starting from your home folder, `/`, or the data folder is refused.
+- **The shell runs elsewhere.** With `--tools shell` margin starts a throwaway store of its own (the headless shell above) next to the chat and stops it when the chat ends. The app's store is never asked to run a command or open a folder. It needs `--folder DIR`, and `--shell-grant` goes only to that helper (`network`, `own-mac` and `all` are refused unless the app's store is on the usual port).
+- **Approving every command.** `--shell-approval all` in the app's store runs every command without asking, and the fence still applies, except that the app's data can then be read and written. It needs `--i-understand-live-shell`; margin prints a warning once and shows `shell: approve ALL (live)` on the status line. `auto` keeps the live-data blocks on. By default each command asks you first (`y`).
+- **Limits.** Any program running as you can read `ui-token` and `chats.db`: this keeps other people's programs and web pages out, not your own account's. A terminal that is closed or sent `SIGTERM` stops the helper; `SIGKILL` can leave it running (stop it by its process id).
 
 ### A shell that llama-server serves itself
 
