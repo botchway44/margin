@@ -61,7 +61,7 @@ function tableAnswer(tables: Tables, seen: Seen): Answer {
 
   if (seen.method === "GET" && /^\/api\/(pins|conversations)$/.test(path)) return { body: [] };
 
-  if (path === "/health") return { body: { build: "test" } };
+  if (path === "/health") return { body: { build: "test", ok: true, started: 1 } };
 
   return { body: {} };
 }
