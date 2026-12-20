@@ -210,4 +210,20 @@ describe("redirects and odd addresses", () => {
       expect(words.length).toBeGreaterThan(0);
     }
   });
+
+  it("an address with an account says so, in its own words", () => {
+    const words = (() => {
+      try {
+        refuseNonLoopback("http://u:pass@127.0.0.1:5555");
+
+        return "";
+      } catch (e) {
+        return e instanceof Error ? e.message : "";
+      }
+    })();
+
+    expect(words).toContain("with an account");
+    expect(words).not.toContain("not a local one");
+    expect(words).not.toMatch(/pass|u:/);
+  });
 });

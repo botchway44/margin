@@ -95,7 +95,9 @@ export function refuseNonLoopback(url: string): void {
     throw new LiveRefusal("the store address is not a web address");
   }
 
-  if (parsed.protocol !== "http:" || !LOOPBACK_HOSTS.includes(parsed.hostname) || parsed.username !== "" || parsed.password !== "") {
+  if (parsed.protocol === "http:" && LOOPBACK_HOSTS.includes(parsed.hostname) && (parsed.username !== "" || parsed.password !== "")) throw new LiveRefusal("a store address with an account in it is not read: give just the host and port");
+
+  if (parsed.protocol !== "http:" || !LOOPBACK_HOSTS.includes(parsed.hostname)) {
     throw new LiveRefusal(`the store address (host ${JSON.stringify(parsed.host)}) is not a local one: chats only reads http://127.0.0.1, http://localhost or http://[::1]`);
   }
 

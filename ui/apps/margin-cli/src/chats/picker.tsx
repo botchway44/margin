@@ -1,9 +1,9 @@
 // The picker screen. Keys are read in ONE place (`useInput` below) and turned into calls on the controller; nothing here asks the store for anything itself.
 // Layout: a header line, the table (windowed: only the rows that fit around the cursor are drawn), the preview (right of the table from 110 columns, below it
 // from 60, hidden under that where `p` shows it full-screen), and one hint line. The frame is one row shorter than the window so Ink never has to clear the screen.
-import { Box, Text, useApp, useInput, useWindowSize, type Key } from "ink";
+import { Box, Text, useApp, useInput, usePaste, useWindowSize, type Key } from "ink";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
-import { applyKey, emptyEdit, type LineEdit } from "../tui/edit.js";
+import { applyKey, emptyEdit, type KeyFlags, type LineEdit } from "../tui/edit.js";
 import { NARROW } from "../tui/layout.js";
 import { fit, headerLine, planColumns, rowLine } from "./columns.js";
 import type { PickerController, PickerState } from "./controller.js";
@@ -14,6 +14,8 @@ import { Pairs, Rows } from "./views.js";
 const SIDE = 110;
 const SIDE_WIDTH = 44;
 const BELOW_ROWS = 10;
+/** one movement key repeated: what a held key looks like when it arrives in one piece */
+const REPEAT = /^([jkgG])\1*$/;
 
 function hostOf(url: string): string {
   return url.replace(/^https?:\/\//, "");
@@ -89,6 +91,15 @@ export function ChatsApp({ controller }: { controller: PickerController }): Reac
     if (open !== null && !open.loading && open.nextCursor !== null && trows.length <= view) controller.loadOlder();
   }, [open, trows.length, view]);
 
+  const typeInto = (input: string, key: KeyFlags): void => {
+    const before = editRef.current;
+    const next = applyKey(before, input, key).edit;
+
+    setEdit(next);
+
+    if (next.text !== before.text) controller.setFilter(next.text);
+  };
+
   const onKey = (input: string, key: Key): void => {
     if (key.ctrl && input === "c") return controller.quit();
 
@@ -131,14 +142,7 @@ export function ChatsApp({ controller }: { controller: PickerController }): Reac
       if (key.pageUp) return controller.move(-metrics.current.page);
       if (key.pageDown) return controller.move(metrics.current.page);
 
-      const before = editRef.current;
-      const next = applyKey(before, input, key).edit;
-
-      setEdit(next);
-
-      if (next.text !== before.text) controller.setFilter(next.text);
-
-      return;
+      return typeInto(input, key);
     }
 
     if (key.escape) {
@@ -167,22 +171,21 @@ export function ChatsApp({ controller }: { controller: PickerController }): Reac
     if (key.return) controller.openTranscript();
   };
 
+  // pasted text (bracketed paste, which `usePaste` turns on) never reaches `useInput`: it types into the filter while that is open and is ignored otherwise
+  usePaste((text) => {
+    if (!state.filtering || open !== null || state.help || tooSmall) return;
+
+    typeInto(text.replace(/[\r\n]+/g, ""), {});
+  });
+
   useInput((input, key) => {
     const chars = [...input];
-    // text that arrives in one piece and is long, or has a space or a line break in it, is a paste: it types into the filter and does nothing anywhere else
-    const paste = chars.length > 3 || (chars.length > 1 && /\s/.test(input));
 
     if (key.ctrl || key.meta || key.escape || key.return || chars.length <= 1) return onKey(input, key);
 
-    if (paste) {
-      if (state.filtering && open === null && !state.help) onKey(input.replace(/[\r\n]+/g, ""), key);
-
-      return;
-    }
-
-    // two or three keys that arrived together (a held key): outside the filter each character is its own key
-    if (state.filtering) onKey(input, key);
-    else for (const char of chars) onKey(char, key);
+    // a terminal can hand a held key over as one chunk ("jjjj"): that is key repeat. Any other chunk of several characters is a paste that was not marked as one.
+    if (REPEAT.test(input) && !state.filtering) for (const char of chars) onKey(char, key);
+    else if (state.filtering) onKey(input.replace(/[\r\n]+/g, ""), key);
   });
 
   if (tooSmall) return <Text>terminal too small, q quits</Text>;

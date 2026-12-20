@@ -124,9 +124,9 @@ describe("keys", () => {
     const t = mount({ chats: manyChats(60), messages: {} }, 80);
 
     await tick(60);
-    t.view.stdin.write("jjj");
+    t.view.stdin.write("jjjj");
     await tick();
-    expect(t.frame().split("\n").find((l) => l.includes("▸"))).toContain("chat 4");
+    expect(t.frame().split("\n").find((l) => l.includes("▸"))).toContain("chat 5");
   });
 
   it("draws only the rows that fit around the cursor", async () => {
@@ -321,13 +321,47 @@ describe("a paste is not a row of hot keys", () => {
     expect([state.quit, state.filtering, state.filter, state.cursor, state.help]).toEqual([false, false, "", 0, false]);
   });
 
-  it("a long chunk with no space in it is a paste too", async () => {
+  it("a held movement key that arrives as one chunk is key repeat, however long", async () => {
+    const t = mount({ chats: manyChats(60), messages: {} }, 80);
+
+    await tick(60);
+    t.view.stdin.write("jjjjjj");
+    await tick(100);
+    expect(t.controller.getState().cursor).toBe(6);
+  });
+
+  it("any other multi-character chunk is a paste: q?p and /gq do nothing", async () => {
     const t = mount({ chats: manyChats(30), messages: {} }, 80);
 
     await tick(60);
-    t.view.stdin.write("jjjjjjq");
+    for (const chunk of ["q?p", "/gq", "jk", "jjjjq"]) {
+      t.view.stdin.write(chunk);
+      await tick(60);
+    }
+
+    const state = t.controller.getState();
+
+    expect([state.quit, state.filtering, state.filter, state.cursor, state.help]).toEqual([false, false, "", 0, false]);
+  });
+
+  it("a bracketed paste of q does nothing outside the filter and types q inside it; a lone q still quits", async () => {
+    const t = mount({ chats: manyChats(30), messages: {} }, 80);
+
+    await tick(60);
+    t.view.stdin.write("\x1b[200~q\x1b[201~");
     await tick(100);
-    expect([t.controller.getState().cursor, t.controller.getState().quit]).toEqual([0, false]);
+    expect(t.controller.getState().quit).toBe(false);
+    t.view.stdin.write("/");
+    await tick();
+    t.view.stdin.write("\x1b[200~q\x1b[201~");
+    await tick(100);
+    expect(t.controller.getState().quit).toBe(false);
+    expect(t.controller.getState().filter).toBe("q");
+    t.view.stdin.write("\x1b");
+    await tick(350);
+    t.view.stdin.write("q");
+    await tick();
+    expect(t.controller.getState().quit).toBe(true);
   });
 
   it("inside the filter it only types, newlines dropped and escape sequences cleaned", async () => {
