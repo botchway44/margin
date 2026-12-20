@@ -21,11 +21,11 @@ export class CleanView {
 }
 
 /**
- * A command in full as inert text, one entry per REAL line (a newline is the break between entries, never a character inside one): control characters are
+ * A command in full as inert text, one entry per REAL line (`\n` or `\r\n`; a lone carriage return is an ordinary character to sh, so it is written out as `\r`) (a newline is the break between entries, never a character inside one): control characters are
  * written out as `\xNN`, and a literal backslash as `\\`, so a typed backslash-n and a real newline can never look alike.
  */
 export function safeCommandLines(command: string): string[] {
-  return command.split(/\r\n|\n|\r/).map((line) => cleanText(escapeText(line.replace(/\\/g, "\\\\"))));
+  return command.split(/\r?\n/).map((line) => cleanText(escapeText(line.replace(/\\/g, "\\\\"))));
 }
 
 /** the same, the real lines joined by a newline */

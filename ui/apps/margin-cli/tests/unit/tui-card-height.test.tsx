@@ -1,4 +1,6 @@
+import { Text } from "ink";
 import { cleanup, render } from "ink-testing-library";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../src/tui/app.js";
 import { ChatController } from "../../src/tui/controller.js";
@@ -15,7 +17,7 @@ interface Mounted {
 }
 
 /** A turn that asks to run `command`; the screen is `rows` x `columns`; the line "go" was sent, so the card is up. */
-async function mount(command: string, opts: { flagged?: string | null; folder?: string; rows?: number; columns?: number; before?: (api: TurnApi) => void } = {}): Promise<Mounted> {
+async function mount(command: string, opts: { flagged?: string | null; folder?: string; rows?: number; columns?: number; before?: (api: TurnApi) => void; extra?: ReactNode } = {}): Promise<Mounted> {
   const decisions: boolean[] = [];
   const fake = fakeChat(async (api) => {
     api.emit({ arguments: JSON.stringify({ command: "x" }), event: "tool_call", id: "c1", name: "exec_shell_command" });
@@ -25,7 +27,7 @@ async function mount(command: string, opts: { flagged?: string | null; folder?: 
     return 0;
   });
   const c = new ChatController(fake.chat, FAST);
-  const view = render(<App controller={c} />);
+  const view = render(<App controller={c} extraLive={opts.extra} />);
   const rows = opts.rows ?? 24;
 
   Object.defineProperty(view.stdout, "rows", { configurable: true, value: rows });
@@ -150,10 +152,8 @@ describe("the card never grows taller than the window", () => {
     expect(tiny.decisions).toEqual([false]);
   });
 
-  it("the measured height is a safety net: a live area the arithmetic could not know about blocks the keys, and n works", async () => {
-    const m = await mount(Array.from({ length: 40 }, (_, i) => `step-${i}`).join("\n"), {
-      before: (api) => api.emit({ event: "error", message: "boom ".repeat(150) }),
-    });
+  it("the measured height is a safety net: rows the arithmetic could not know about block the keys, and n works", async () => {
+    const m = await mount(Array.from({ length: 40 }, (_, i) => `step-${i}`).join("\n"), { extra: <Text>{Array.from({ length: 12 }, (_, i) => `extra ${i}`).join("\n")}</Text> });
 
     for (let i = 0; i < 30 && m.c.getState().approval !== null; i++) await press(m, " ");
     await tick(QUIET + SEEN + 200);
@@ -164,6 +164,18 @@ describe("the card never grows taller than the window", () => {
     await press(m, "n");
     await m.c.idle();
     expect(m.decisions).toEqual([false]);
+  });
+
+  it("a 4000-character live line above the card is cut to one row, so a legitimate command can still be approved", async () => {
+    const m = await mount("npm test", { before: (api) => api.emit({ event: "error", message: "boom ".repeat(800) }) });
+
+    expect(live(m.view).length).toBeLessThanOrEqual(m.rows - 1);
+    await tick(QUIET + SEEN + 200);
+    expect(m.c.getState().approval?.blocked).toBe(false);
+    expect(m.c.getState().approval?.armed).toBe(true);
+    await press(m, "y");
+    await m.c.idle();
+    expect(m.decisions).toEqual([true]);
   });
 });
 
@@ -201,6 +213,10 @@ describe("the command is shown so that two different commands never look the sam
   it("a real newline and a typed backslash-n render differently", () => {
     expect(safeCommand("echo hi\nrm -rf ~")).not.toBe(safeCommand("echo hi\\nrm -rf ~"));
     expect(safeCommand("a\\x1bb")).not.toBe(safeCommand("a\x1bb"));
+    // sh treats a lone carriage return as an ordinary character, not as a line break
+    expect(safeCommand("a\rb")).not.toBe(safeCommand("a\nb"));
+    expect(safeCommand("a\rb")).toBe("a\\rb");
+    expect(safeCommand("a\r\nb")).toBe("a\nb");
   });
 
   it("each real line is its own numbered row, and a backslash is doubled", async () => {

@@ -166,7 +166,7 @@ describe("approvalKeyOf: exactly one real key", () => {
   it("accepts y, a, n in either case and Esc", () => {
     expect(approvalKeyOf("y", {})).toBe("y");
     expect(approvalKeyOf("a", {})).toBe("a");
-    expect(approvalKeyOf("A", {})).toBe("A");
+    expect(approvalKeyOf("A", {})).toBeNull();
     expect(approvalKeyOf("n", {})).toBe("n");
     expect(approvalKeyOf("", { escape: true })).toBe("esc");
   });

@@ -61,7 +61,16 @@ export function ToolCardLine({ card, now, columns, waiting }: { card: ToolCard; 
   );
 }
 
-export function ItemView({ item, now, columns }: { item: Item; now: number; columns: number }): ReactElement {
+/** `oneRow`: while a shell question waits, a live item above it is one cut row (a long one would push the card off the screen) */
+export function ItemView({ item, now, columns, oneRow = false }: { item: Item; now: number; columns: number; oneRow?: boolean }): ReactElement {
+  if (oneRow && (item.kind === "answer" || item.kind === "notice" || item.kind === "you")) {
+    return (
+      <Box paddingLeft={2} width={columns}>
+        <Text dimColor wrap="truncate-end">{item.text.replace(/\s+/g, " ")}</Text>
+      </Box>
+    );
+  }
+
   switch (item.kind) {
     case "you":
       return (

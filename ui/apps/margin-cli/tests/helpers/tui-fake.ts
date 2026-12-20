@@ -20,7 +20,7 @@ export interface TurnApi {
   err(text: string): void;
 }
 
-/** the quiet period the tests give the controller (the real one is 400 ms) */
+/** the quiet period the tests give the controller (the real one is 1000 ms) */
 export const QUIET = 40;
 /** how long a page must stay drawn before it counts as seen (the real one is 300 ms) */
 export const SEEN = 20;

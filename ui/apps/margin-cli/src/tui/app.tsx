@@ -2,7 +2,7 @@
 // the part that changes: the running tool cards, the thinking line, the shell question, the status line and the input.
 // Keys are read in ONE place, the `useInput` below, for real keypresses on the process's own stdin.
 import { Box, Static, Text, measureElement, useInput, usePaste, useStdout, useWindowSize, type DOMElement } from "ink";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { ApprovalCard, type CardLayout } from "./approval-card.js";
 import { cardRows, fitCard } from "./paging.js";
 import type { ApprovalKey, ChatController } from "./controller.js";
@@ -14,12 +14,13 @@ import type { Item } from "./state.js";
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const CLEAR_SCREEN = "\x1b[2J\x1b[3J\x1b[H";
 
-/** y, a, n (either case; `A` is its own key: the confirmed `a`) answer a shell question; one character exactly, so a paste or an escape-coded sequence is never an answer */
+/** y, a, n (either case; an `a` must be pressed twice) answer a shell question; one character exactly, so a paste or an escape-coded sequence is never an answer */
 export function approvalKeyOf(input: string, key: { escape?: boolean; ctrl?: boolean; meta?: boolean }): ApprovalKey | null {
   if (key.escape) return "esc";
   if (key.ctrl || key.meta || input.length !== 1) return null;
 
-  if (input === "A") return "A";
+  // only a lowercase `a`, pressed twice, remembers a command: a capital A is no answer at all
+  if (input === "A") return null;
 
   const letter = input.toLowerCase();
 
@@ -56,7 +57,7 @@ function Input({ edit, mode, columns }: { edit: LineEdit; mode: "ready" | "worki
   );
 }
 
-export function App({ controller }: { controller: ChatController }): ReactElement {
+export function App({ controller, extraLive }: { controller: ChatController; extraLive?: ReactNode }): ReactElement {
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
   const { columns, rows } = useWindowSize();
   const { stdout } = useStdout();
@@ -153,7 +154,8 @@ export function App({ controller }: { controller: ChatController }): ReactElemen
         }
       </Static>
       <Box flexDirection="column" ref={liveBox} width={columns}>
-        {live.map((item, i) => (item.kind === "tool" ? <ToolCardLine key={i} card={item} columns={columns} now={now} waiting={i === waitingCard} /> : <ItemView key={i} columns={columns} item={item} now={now} />))}
+        {live.map((item, i) => (item.kind === "tool" ? <ToolCardLine key={i} card={item} columns={columns} now={now} waiting={i === waitingCard} /> : <ItemView key={i} columns={columns} item={item} now={now} oneRow={state.approval !== null} />))}
+        {extraLive}
         {thinking ? <Text dimColor>{`  ${spin} thinking… (${seconds(Math.max(0, now - (state.turnStartedAt ?? now)))})`}</Text> : null}
         {state.approval === null ? null : <ApprovalCard approval={state.approval} columns={columns} layout={layout} onDrawn={(id, page) => controller.pageDrawn(id, page)} onLayout={(id, pages, fits, signature) => controller.layoutApproval(id, pages, fits, signature)} />}
         <Text dimColor wrap="truncate-end">{`${"─".repeat(2)} ${fields.join(" · ")} `}</Text>

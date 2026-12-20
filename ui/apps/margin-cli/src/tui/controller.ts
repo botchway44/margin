@@ -15,8 +15,10 @@ import { runSlash } from "./slash.js";
 import { applyView, endTurn, initialState, type ChatState, type Item } from "./state.js";
 
 /** the keys that answer a shell question; `a` is "always this command" (the grant the typed `r` gives today), `esc` is no */
-export type ApprovalKey = "y" | "a" | "A" | "n" | "esc";
-const KEY_LINE: Record<ApprovalKey, string> = { A: "r", a: "r", esc: "n", n: "n", y: "y" };
+export type ApprovalKey = "y" | "a" | "n" | "esc";
+const KEY_LINE: Record<ApprovalKey, string> = { a: "r", esc: "n", n: "n", y: "y" };
+/** how long a half-pressed `a` waits for its second press */
+const CONFIRM_MS = 3000;
 const QUIT_WINDOW_MS = 2000;
 /** how long no key may be pressed, after the whole command is on screen, before a key can answer */
 const QUIET_MS = 1000;
@@ -31,6 +33,8 @@ export interface ControllerOptions {
   quietMs?: number;
   /** how long a page stays drawn before it counts as seen (tests shorten it) */
   seenMs?: number;
+  /** how long a first `a` waits for the second (tests shorten it) */
+  confirmMs?: number;
 }
 
 export class ChatController {
@@ -54,6 +58,7 @@ export class ChatController {
   private lastKeyAt = -Infinity;
   private fitsStatic = true;
   private overflow = false;
+  private confirmAt = -Infinity;
   private expected: number | null = null;
   private turnDone: Promise<void> = Promise.resolve();
   private readonly now: () => number;
@@ -121,13 +126,17 @@ export class ChatController {
     if (key === "n" || key === "esc") return this.keys.press("n", approval.id);
     if (!approval.armed) return false;
 
-    if (key === "a" && !approval.confirm) {
-      this.setApproval({ confirm: true });
+    if (key === "a") {
+      const at = this.now();
+      const fresh = approval.confirm && at - this.confirmAt <= (this.options.confirmMs ?? CONFIRM_MS);
 
-      return false;
-    }
+      if (!fresh) {
+        this.confirmAt = at;
+        this.setApproval({ confirm: true });
 
-    if (key !== "a" && key !== "A" && approval.confirm) this.setApproval({ confirm: false });
+        return false;
+      }
+    } else if (approval.confirm) this.setApproval({ confirm: false });
 
     return this.keys.press(KEY_LINE[key], approval.id);
   }
@@ -239,8 +248,13 @@ export class ChatController {
 
     if (approval === null) return;
 
+    const page = Math.min(approval.pages - 1, Math.max(0, approval.page + delta));
+
+    // a page key that changes nothing (space on the last page) must not stop the timer that is about to mark this page seen
+    if (page === approval.page) return this.cancelConfirm();
+
     this.stopSeen();
-    this.setApproval({ confirm: false, page: Math.min(approval.pages - 1, Math.max(0, approval.page + delta)) });
+    this.setApproval({ confirm: false, page });
   }
 
   /** Any key at all, whatever the screen was doing with it: the quiet period starts over (so does a held key's every repeat). */

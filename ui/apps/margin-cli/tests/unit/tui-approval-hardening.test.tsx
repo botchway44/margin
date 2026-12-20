@@ -2,7 +2,7 @@ import { PassThrough } from "node:stream";
 import { cleanup, render } from "ink-testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 import { KeyReader } from "../../src/tui/key-reader.js";
-import { App } from "../../src/tui/app.js";
+import { App, approvalKeyOf } from "../../src/tui/app.js";
 import { ChatController } from "../../src/tui/controller.js";
 import stringWidth from "string-width";
 import { cardRows, fitCard, wrapText } from "../../src/tui/paging.js";
@@ -338,5 +338,92 @@ describe("what counts as a key and as a seen page", () => {
     expect(c.pressApprovalKey("esc")).toBe(true);
     await c.idle();
     expect(decisions).toEqual([false]);
+  });
+});
+
+describe("page keys that do not change the page cannot lock the card", () => {
+  async function card(pages: number) {
+    const c = new ChatController(asking("x", []).chat, { quietMs: 20, seenMs: 40 });
+
+    c.submit("go");
+    await tick();
+
+    const id = c.getState().approval?.id ?? -1;
+
+    c.layoutApproval(id, pages, true, "t");
+    c.pageDrawn(id, 0);
+
+    return { c, id };
+  }
+
+  it("a one-page card: space before the page was seen", async () => {
+    const { c } = await card(1);
+
+    await tick(10);
+    c.noteKey();
+    c.turnPage(1);
+    await tick(120);
+    expect(c.getState().approval).toMatchObject({ armed: true, seen: [0] });
+    c.interrupt();
+    await c.idle();
+  });
+
+  it("the last page and space; the first page and left", async () => {
+    const { c, id } = await card(2);
+
+    await tick(10);
+    c.turnPage(-1);
+    await tick(60);
+    expect(c.getState().approval?.seen).toEqual([0]);
+    c.turnPage(1);
+    c.pageDrawn(id, 1);
+    await tick(10);
+    c.turnPage(1);
+    await tick(80);
+    expect(c.getState().approval).toMatchObject({ armed: true, seen: [0, 1] });
+    c.interrupt();
+    await c.idle();
+  });
+});
+
+describe("a needs two presses, lowercase only", () => {
+  async function armed(confirmMs = 3000) {
+    const c = new ChatController(asking("x", []).chat, { confirmMs, quietMs: 10, seenMs: 10 });
+
+    c.submit("go");
+    await tick();
+    await armCard(c);
+
+    return c;
+  }
+
+  it("one a, and a single capital A, never approve", async () => {
+    const c = await armed();
+
+    expect(c.pressApprovalKey("a")).toBe(false);
+    expect(approvalKeyOf("A", {})).toBeNull();
+    expect(c.getState().approval?.armed).toBe(true);
+    c.interrupt();
+    await c.idle();
+  });
+
+  it("a, another key, a does not confirm; a, a does", async () => {
+    const c = await armed();
+
+    expect(c.pressApprovalKey("a")).toBe(false);
+    c.cancelConfirm();
+    expect(c.pressApprovalKey("a")).toBe(false);
+    expect(c.pressApprovalKey("a")).toBe(true);
+    await c.idle();
+  });
+
+  it("a, a pause of more than the window, a does not confirm", async () => {
+    const c = await armed(80);
+
+    expect(c.pressApprovalKey("a")).toBe(false);
+    await tick(140);
+    expect(c.pressApprovalKey("a")).toBe(false);
+    expect(c.pressApprovalKey("a")).toBe(true);
+    await c.idle();
   });
 });
