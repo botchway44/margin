@@ -1,12 +1,19 @@
 // The chat store over HTTP, the part every endpoint shares: one request, the tables, the page token.
 import type { StorePorts } from "@margin/agent-core";
-import { refuseLiveUrl } from "./guard.js";
+import { LiveRefusal, LiveStoreGrant, refuseLiveUrl } from "./guard.js";
 import { asString, isRecord, tryParseJson, type JsonObject, type JsonValue } from "./json.js";
 import { applyPatch, expectMet, type PatchOp } from "./row-patch.js";
 
 export const CLI_ORIGIN = "http://margin-cli.localhost";
 const TOKEN_HEADER = "x-margin-ui";
 const READ_HEADER = "x-margin-access";
+
+/**
+ * The routes of the LIVE store that get the page token, and no others (plan C-467 1.2): the pin observer, the output reader and the project maker. The shell
+ * routes and `/api/workspace` never get it, and the tables, notes, chat folder and search need none. The one other route is `identify` (a read that proves
+ * the token file belongs to this store).
+ */
+const LIVE_TOKEN_ROUTES: ReadonlySet<string> = new Set(["/api/pins/observe", "/api/outputs/read", "/api/workspaces/create"]);
 
 export class StoreError extends Error {
   constructor(
@@ -26,20 +33,40 @@ interface Call {
   read?: boolean;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /** the live store only: send the token on this route although it is not one of `LIVE_TOKEN_ROUTES` (the identify read) */
+  allowToken?: boolean;
+}
+
+/** The body of the real store's `GET /health` (server.py; held by store/tests/server/test_health_shape.py): the signature a Margin store is proved by. */
+function isStoreHealth(body: JsonValue): boolean {
+  return isRecord(body) && body.ok === true && typeof body.build === "string" && body.build !== "" && typeof body.started === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(body.started);
 }
 
 export class StoreHttp {
+  /** how long the proof waits for /health (a local service that accepts and never answers must not hang the chat); tests shorten it */
+  static proveTimeoutMs = 3000;
+
   /** Set once a store answered "unknown action: patch" (it was started before the row patch): every later patch is a get + put. */
   private patchUnsupported = false;
   /** Told once when a store has no patch action (the command can print it); set by the command, silent by default. */
   notice: (text: string) => void = () => {};
   private token: Promise<string> | null = null;
   readonly url: string;
+  /** Set only when the grant names exactly this URL: the store is the owner's live one and the token comes from the grant, not from the store. */
+  private readonly grant: LiveStoreGrant | null;
+  /** Set once the address answered the unauthenticated `/health` with a Margin store's own signature: before that the token is never attached to anything. */
+  private proven = false;
 
-  constructor(url: string) {
+  constructor(url: string, grant?: LiveStoreGrant | null) {
     this.url = url.replace(/\/+$/, "");
+    this.grant = grant !== undefined && grant !== null && LiveStoreGrant.is(grant) && grant.opens(this.url) ? grant : null;
 
-    refuseLiveUrl(this.url, "the store");
+    if (this.grant === null) refuseLiveUrl(this.url, "the store");
+  }
+
+  /** True for the owner's live store (reached with a grant): the CLI then writes only what the app itself would, with the token on a few routes only. */
+  get isLive(): boolean {
+    return this.grant !== null;
   }
 
   /**
@@ -47,12 +74,46 @@ export class StoreHttp {
    * else, so a live store on another port (a tunnel, a forward) is never written to by mistake.
    */
   async identify(): Promise<void> {
-    await this.pageToken();
+    if (this.grant === null) {
+      await this.pageToken();
+
+      return;
+    }
+
+    // the live store: FIRST, with no token, ask the address who it is (a store-only route answers with the store's own shape); only a Margin store is ever given the
+    // token. Then the read that proves the token file belongs to THIS store (403: the app was restarted since).
+    await this.prove();
+
+    try {
+      await this.call("/api/shell/mode", { allowToken: true });
+    } catch (error) {
+      if (error instanceof StoreError && error.status === 403) throw new LiveRefusal("the ui-token file is stale: restart Margin, then start this again");
+
+      throw error;
+    }
+  }
+
+  private async prove(): Promise<void> {
+    if (this.proven) return;
+
+    const body = await this.call("/health", { signal: AbortSignal.timeout(StoreHttp.proveTimeoutMs) }).catch((error) => {
+      if (error instanceof StoreError && error.status === 0) throw new LiveRefusal(`that address did not answer (${this.url} gave no answer to /health within ${StoreHttp.proveTimeoutMs / 1000} s; is Margin running?)`);
+
+      if (error instanceof StoreError) throw new LiveRefusal(`that address is not a Margin store (${this.url} did not answer as one)`);
+
+      throw error;
+    });
+
+    if (!isStoreHealth(body)) throw new LiveRefusal(`that address is not a Margin store (${this.url} did not answer as one)`);
+
+    this.proven = true;
   }
 
   /** One request. Returns the parsed body; a non-2xx answer throws a StoreError with the store's own words. */
   async call(path: string, options: Call = {}): Promise<JsonValue> {
     const headers: Record<string, string> = { ...options.headers };
+
+    if (this.grant !== null) this.liveHeaders(path, headers, options.allowToken === true);
 
     if (options.body !== undefined) headers["content-type"] = "application/json";
 
@@ -65,12 +126,14 @@ export class StoreHttp {
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
         headers,
         method: options.method ?? (options.body === undefined ? "GET" : "POST"),
+        redirect: "error",
         signal: options.signal,
       });
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") throw error;
 
-      throw new StoreError(0, `the chat store at ${this.url} did not answer: ${(error instanceof Error ? error.message : String(error))}`);
+      // the live store: the words of a network error are never passed on (an invalid header's error repeats its value)
+      throw new StoreError(0, `the chat store at ${this.url} did not answer${this.grant === null ? `: ${error instanceof Error ? error.message : String(error)}` : ""}`);
     }
 
     const text = await response.text();
@@ -83,6 +146,13 @@ export class StoreHttp {
     }
 
     return body ?? text;
+  }
+
+  /** In the live store the token is attached here and nowhere else: only to the routes that need it, whatever the caller put in the headers. */
+  private liveHeaders(path: string, headers: Record<string, string>, allowed: boolean): void {
+    delete headers[TOKEN_HEADER];
+
+    if (this.proven && (allowed || LIVE_TOKEN_ROUTES.has(path.split("?")[0] ?? ""))) headers[TOKEN_HEADER] = this.grant?.token() ?? "";
   }
 
   health(): Promise<JsonValue> {
@@ -136,6 +206,9 @@ export class StoreHttp {
       } catch (error) {
         if (!(error instanceof Error) || !isUnknownPatch(error)) throw error;
 
+        // the live store is written by the app at the same moment: a read-change-write of whole rows could overwrite what the app saves
+        if (this.grant !== null) throw new LiveRefusal("your Margin app is older than margin: update and restart the app");
+
         this.patchUnsupported = true;
         this.notice("this chat store is older than margin-cli and has no row patch: chats are saved the slower way (read, change, write the whole row), which can overwrite what the app saves at the same moment");
       }
@@ -181,7 +254,10 @@ export class StoreHttp {
   // ---- the page token: the app's own page fetches it from its origin; the store gives it to an origin it was told to allow
 
   private pageToken(): Promise<string> {
-    this.token ??= fetch(`${this.url}/api/ui-token`, { headers: { Origin: CLI_ORIGIN, "Sec-Fetch-Site": "same-origin" } })
+    // the live store never hands its token out: it was read from the data folder by the chat command
+    if (this.grant !== null) return this.proven ? Promise.resolve(this.grant.token()) : Promise.reject(new LiveRefusal("the live store was not proved to be a Margin store yet: the token is not given out"));
+
+    this.token ??= fetch(`${this.url}/api/ui-token`, { headers: { Origin: CLI_ORIGIN, "Sec-Fetch-Site": "same-origin" }, redirect: "error" })
       .catch((error) => {
         throw new StoreError(0, `the chat store at ${this.url} did not answer: ${error instanceof Error ? error.message : String(error)}`);
       })
@@ -204,13 +280,23 @@ export class StoreHttp {
   /** The store's side of the shared tool code's network ports (@margin/agent-core `StorePorts`): this store's address and page token. */
   storePorts(): StorePorts {
     return {
-      fetch,
+      fetch: this.grant === null ? fetch : (input, init) => this.liveFetch(input, init),
       pageToken: () => this.pageToken(),
       resetToken: () => {
         this.token = null;
       },
       storeUrl: this.url,
     };
+  }
+
+  /** The shared tools' own fetch in the live store: the token stays on the routes that need it, and never goes to another host. */
+  private liveFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+    const target = new URL(input instanceof Request ? input.url : String(input));
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+
+    if (!this.proven || target.origin !== new URL(this.url).origin || !LIVE_TOKEN_ROUTES.has(target.pathname)) headers.delete(TOKEN_HEADER);
+
+    return fetch(input, { ...init, headers, redirect: "error" });
   }
 
   async uiHeaders(): Promise<Record<string, string>> {

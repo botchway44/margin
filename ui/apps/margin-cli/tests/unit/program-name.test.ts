@@ -1,8 +1,10 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runCli, type CliDeps } from "../../src/cli.js";
 import { programName, type Program } from "../../src/program.js";
+import { installLiveFetch } from "../helpers/live-fetch.js";
 
 const chat = vi.hoisted(() => ({ runChat: vi.fn(async () => 0) }));
 const stack = vi.hoisted(() => ({ startStack: vi.fn(async () => ({ stop: async () => undefined, url: "http://127.0.0.1:41999" })) }));
@@ -30,8 +32,31 @@ describe("the program name", () => {
 });
 
 describe("a bare command", () => {
-  it("bare margin in a terminal starts the chat", async () => {
-    const ran = await run([], { program: "margin", stdinIsTTY: true, stdoutIsTTY: true });
+  it("bare margin in a terminal starts the chat, in the live store (no store of its own is started)", async () => {
+    const root = mkdtempSync(join(tmpdir(), "margin-bare-"));
+    const home = join(root, "home");
+
+    mkdirSync(join(home, ".margin"), { recursive: true });
+    writeFileSync(join(home, ".margin", "ui-token"), "tok-abc-123-456789\n", { mode: 0o600 });
+
+    const live = await installLiveFetch(join(root, "chat"));
+
+    try {
+      const ran = await run([], { env: {}, home, program: "margin", stdinIsTTY: true, stdoutIsTTY: true });
+
+      expect(ran.code).toBe(0);
+      expect(stack.startStack).not.toHaveBeenCalled();
+      expect(chat.runChat).toHaveBeenCalledTimes(1);
+      expect(live.attempts.every((a) => a.port === "8124")).toBe(true);
+    } finally {
+      live.restore();
+      await live.fake.store.close();
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  it("bare margin --own-store starts a store of its own", async () => {
+    const ran = await run(["chat", "--own-store"], { program: "margin", stdinIsTTY: true, stdoutIsTTY: true });
 
     expect(ran.code).toBe(0);
     expect(stack.startStack).toHaveBeenCalledTimes(1);

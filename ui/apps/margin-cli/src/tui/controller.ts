@@ -6,6 +6,7 @@
 import { EXIT } from "../cli.js";
 import type { ChatDeps } from "../chat.js";
 import { MODEL_DEFAULT, askBase } from "../chat-base.js";
+import { WAITING_MS } from "../chat-status.js";
 import { parseEventLine, type EventView } from "../event-view.js";
 import { cleanText } from "./clean-text.js";
 import { cleanView } from "./clean-view.js";
@@ -58,6 +59,8 @@ export class ChatController {
   private lastKeyAt = -Infinity;
   private fitsStatic = true;
   private overflow = false;
+  /** when the last model request went out with no first token since (live store: the status names the wait after 3 s) */
+  private requestAt: number | null = null;
   private confirmAt = -Infinity;
   private expected: number | null = null;
   private turnDone: Promise<void> = Promise.resolve();
@@ -367,7 +370,15 @@ export class ChatController {
     }
   }
 
+  /** True in the live store when a request went out more than 3 s ago and the model has said nothing: the app may be using the one model slot. */
+  waitingForModel(): boolean {
+    return this.chat.live === true && this.requestAt !== null && this.now() - this.requestAt >= WAITING_MS;
+  }
+
   private apply(view: EventView): void {
+    if (view.kind === "request") this.requestAt = this.now();
+    else if (view.kind === "first_token" || view.kind === "answer") this.requestAt = null;
+
     this.set(applyView(this.state, cleanView(view), this.now()));
 
     const approval = this.state.approval;
@@ -426,6 +437,7 @@ export class ChatController {
     this.stopQuiet();
     this.stopSeen();
     this.expected = null;
+    this.requestAt = null;
     this.set(endTurn(this.state, ended));
 
     if (this.stopping) this.notice("stopped");

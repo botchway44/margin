@@ -10,9 +10,10 @@ import { approvalSetup } from "./approval-setup.js";
 import { parseGrants } from "./grants.js";
 import { ConsolidationRefused, runConsolidate } from "./consolidate.js";
 import { jsonLines, PARITY_NOT_COVERED, type EventSink, type RunStartEvent } from "./events.js";
-import { runChat, type ChatDeps } from "./chat.js";
+import type { ChatDeps } from "./chat.js";
 import type { LineReader } from "./approval-input.js";
-import { liveFolders, LiveRefusal, refuseInside, refuseTracePath, refuseLiveModelUrl, refuseLiveUrl, refuseWorkingFolder } from "./guard.js";
+import { runChatCommand } from "./chat-command.js";
+import { liveFolders, LiveRefusal, type LiveStoreGrant, refuseInside, refuseTracePath, refuseLiveModelUrl, refuseLiveUrl, refuseWorkingFolder } from "./guard.js";
 import { readTurns, runIngest } from "./ingest.js";
 import { parseEffort } from "./effort.js";
 import { createRealBuilder } from "./real-builder.js";
@@ -32,7 +33,7 @@ import { versions } from "./versions.js";
 export const EXIT: Record<"ok" | "failed" | "usage" | "refused" | "compactionFailed", number> = { compactionFailed: 5, failed: 1, ok: 0, refused: 4, usage: 2 };
 
 const SPECS: Record<string, FlagSpec> = {
-  chat: { "plain": "boolean", "conv": "string", "effort": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "settings": "string", "shell-approval": "string", "shell-grant": "list", "threshold": "number", "tools": "string", "window": "number" },
+  chat: { "plain": "boolean", "conv": "string", "data-dir": "string", "effort": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "own-store": "optional", "settings": "string", "shell-approval": "string", "shell-grant": "list", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
   ask: { "conv": "string", "effort": "string", "date": "string", "dump-requests": "string", "trace": "string", "no-trace": "boolean", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "approval-channel": "string", "approval-timeout": "number", "question": "string", "settings": "string", "shell-approval": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
   consolidate: { approved: "boolean", store: "string", "wait-seconds": "number" },
   ingest: { conv: "string", file: "string", name: "string", "preserve-steps": "number", "preserve-tokens": "number", settings: "string", start: "number", store: "string", threshold: "number", window: "number", workspace: "string" },
@@ -68,8 +69,10 @@ export interface CliDeps {
   lineReader?: LineReader;
   /** the bin turns this on: `ask` then writes a trace of every run into <data folder>/traces/margin-cli (tests leave it off so no test writes into a home) */
   defaultTraces?: boolean;
-  /** the environment the data folder is found from (MARGIN_DATA_DIR); the bin passes the process's own */
+  /** the environment the data folder is found from (MARGIN_DATA_DIR) and the live store's address (MARGIN_STORE_URL); the bin passes the process's own */
   env?: Record<string, string | undefined>;
+  /** set in-process by the chat command alone (guard.ts): lets the `ask` turns it runs reach the live store at the one address it names. No flag or variable makes one. */
+  liveStoreGrant?: LiveStoreGrant;
 }
 
 function runStart(command: string, flags: Flags, extra: Partial<RunStartEvent> = {}): RunStartEvent {
@@ -118,7 +121,8 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
 }
 
 async function askWith(flags: Flags, deps: CliDeps, sink: EventSink, groups: { write: boolean; shell: boolean }, approval: ReturnType<typeof approvalSetup>): Promise<number> {
-  const store = new StoreClient(flags.require("store"));
+  // only the chat command carries a grant (in-process): typed on a command line, `ask` never reaches the live store
+  const store = new StoreClient(flags.require("store"), deps.liveStoreGrant);
   const modelUrl = flags.require("model");
 
   refuseLiveModelUrl(modelUrl);
@@ -253,16 +257,7 @@ async function command(parsed: { command: string; flags: Flags }, deps: CliDeps,
     return EXIT.ok;
   }
 
-  if (parsed.command === "chat") {
-    const grants = parseGrants(flags.list("shell-grant"));
-    const stack = await startStack({ backgroundJobs: true, shellGrants: grants });
-
-    try {
-      return await runChat(chatOptions(deps, flags, stack.url));
-    } finally {
-      await stack.stop();
-    }
-  }
+  if (parsed.command === "chat") return runChatCommand(flags, deps);
 
   if (parsed.command === "chats") {
     // loaded only here: no other command reads the chat list code
@@ -307,6 +302,7 @@ async function command(parsed: { command: string; flags: Flags }, deps: CliDeps,
 export function chatOptions(deps: CliDeps, flags: Flags, storeUrl: string): ChatDeps {
   return {
     deps,
+    live: deps.liveStoreGrant !== undefined,
     flags,
     plain: deps.env?.TERM === "dumb",
     runTurn: (argv, out, lineReader, err) => runCli(argv, { ...deps, err, lineReader, out }),

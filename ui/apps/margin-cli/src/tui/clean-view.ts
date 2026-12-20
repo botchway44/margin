@@ -51,6 +51,9 @@ function cleanedCopy(view: EventView): EventView {
       return { kind: "error", message: cleanText(view.message) };
     case "approval_request":
       return { ...view, command: safeCommand(view.command), flagged: view.flagged === null ? null : cleanText(escapeText(view.flagged)), folder: cleanText(escapeText(view.folder)) };
+    case "request":
+    case "first_token":
+      return view;
     case "approval_answer":
       return { ...view, by: cleanText(view.by), decision: cleanText(view.decision) };
   }

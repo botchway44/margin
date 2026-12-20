@@ -26,6 +26,8 @@ export interface ToolEnv {
   clock: () => Date;
   /** the owner's live Margin folders (guard.ts liveFolders): no file tool reaches them */
   live: readonly string[];
+  /** the live store only: the chat's own folder inside a live folder, open to the file tools (see `LiveScope.allowed`) */
+  allowedLiveRoot?: string | null;
   /** the model asked for its context to be compacted (compact_context): the run's compactor answers, and summarizes before the next call only when there is little room left */
   compact?: (plannedTokens: number) => { reply: string };
   /** `--tools files-write`: write_file and edit_file run (inside the chat's work folder only) */
@@ -112,7 +114,7 @@ function editFileCall(args: JsonObject): { path: string; edits: FileEdit[] } | n
 }
 
 function writeEnvOf(env: ToolEnv): FileWriteEnv {
-  return { folder: env.folder, extraRoots: env.extraRoots, home: env.home, live: env.live };
+  return { allowedLiveRoot: env.allowedLiveRoot ?? null, folder: env.folder, extraRoots: env.extraRoots, home: env.home, live: env.live };
 }
 
 /** One run's tools. The guards are per run, as the app makes fresh ones in runAgenticFlow. */
@@ -175,7 +177,7 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
 
     // the owner's own live data is never reachable, whether or not a folder is open and whatever the path is
     if (isFile && args) {
-      const live = blockedLivePaths(name, { path: typeof args.path === "string" ? args.path : undefined }, { folder: env.folder, home: env.home, live: env.live }, fsPaths);
+      const live = blockedLivePaths(name, { path: typeof args.path === "string" ? args.path : undefined }, { allowed: env.allowedLiveRoot ?? null, folder: env.folder, home: env.home, live: env.live }, fsPaths);
 
       if (live.length) return blocked(`Blocked: ${live.join(", ")} is the owner's live Margin data, which margin-cli never reads or writes. Do not try another way around this.`);
     }

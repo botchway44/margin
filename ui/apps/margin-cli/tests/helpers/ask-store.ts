@@ -2,6 +2,7 @@
 // guard and the shell stream. A route the test does not name answers an empty list or object, like a store with nothing in it.
 import { realpathSync } from "node:fs";
 import { fakeStore, type Answer, type FakeStore, type Seen } from "./fake-store.js";
+import { HEALTH_BODY } from "./health.js";
 import { Tables } from "./table-store.js";
 
 export interface AskStore {
@@ -10,6 +11,8 @@ export interface AskStore {
   opened(): string | null;
   /** the ids of commands "running" for the chat; the test adds some, DELETE removes them */
   jobs: number[];
+  /** the chat tables the store keeps */
+  tables: Tables;
 }
 
 export const ALLOW = { blocked: [], canRemember: false, folder: "", folderStatus: "ok", paths: [], reason: "", verdict: "allow" };
@@ -47,7 +50,7 @@ export async function askStore(chatFolder: string, overrides: Record<string, Ans
     (seen) => tableAnswer(tables, seen),
   );
 
-  return { jobs, opened: () => open, store };
+  return { jobs, opened: () => open, store, tables };
 }
 
 /** The chat tables as the real store keeps them (helpers/table-store.ts). Any other route answers an empty object (a list route, an empty list). */
@@ -59,7 +62,7 @@ function tableAnswer(tables: Tables, seen: Seen): Answer {
 
   if (seen.method === "GET" && /^\/api\/(pins|conversations)$/.test(path)) return { body: [] };
 
-  if (path === "/health") return { body: { build: "test" } };
+  if (path === "/health") return { body: HEALTH_BODY };
 
   return { body: {} };
 }

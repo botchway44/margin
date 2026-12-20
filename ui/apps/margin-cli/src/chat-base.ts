@@ -4,7 +4,7 @@ import type { Flags } from "./args.js";
 export const MODEL_DEFAULT = "http://127.0.0.1:8123";
 
 /** flags `chat` passes to every turn unchanged */
-const PASS_STRING = ["folder", "tools", "window", "settings", "threshold", "max-turns", "model-name", "effort"] as const;
+const PASS_STRING = ["folder", "tools", "window", "settings", "threshold", "max-turns", "model-name", "effort", "workspace"] as const;
 
 /** The `ask` arguments every turn starts with (the turn adds `--conv` and `--question`). */
 export function askBase(flags: Flags, storeUrl: string, model: string, approval: string): string[] {

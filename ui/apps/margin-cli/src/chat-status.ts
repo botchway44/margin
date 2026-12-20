@@ -2,6 +2,8 @@
 // Pure state: the clock is injected, so tests need no real time. Only events that exist are used: tool_call, tool_result, approval_request, approval_answer, answer, run_end.
 // (There is no event for "a compaction has started", only for one that is done, so there is no "summarizing" state.)
 
+import { isRecord, type JsonValue } from "./json.js";
+
 const FRAMES = ["|", "/", "-", "\\"];
 /**
  * The status owns its own line and the cursor rests on the line BELOW it, so what the person types is echoed there and is never wiped.
@@ -23,6 +25,10 @@ export function cleanToolName(name: string): string {
 export const drawStatus = (text: string): string => `${text}\n`;
 export const redrawStatus = (text: string): string => `\x1b7${ERASE_STATUS}${text}\x1b8`;
 
+/** What the status says when the model has not started to answer 3 s after a request went out, in the live store (the app shares the one model slot). */
+export const WAITING_TEXT = "waiting for the model (the app may be using it)";
+export const WAITING_MS = 3000;
+
 export type Phase = { kind: "thinking" } | { kind: "tool"; name: string } | { kind: "approval" };
 
 export function formatElapsed(ms: number): string {
@@ -40,7 +46,14 @@ export class StatusLine {
   private promptTokens: number | undefined;
   private generatedTokens: number | undefined;
 
-  constructor(private readonly now: () => number) {
+  /** when the last model request went out and no first token has come since (null: none pending) */
+  private requestAt: number | null = null;
+
+  constructor(
+    private readonly now: () => number,
+    /** the live store: the wait for the model is named after 3 s */
+    private readonly live = false,
+  ) {
     this.startedAt = now();
   }
 
@@ -52,6 +65,7 @@ export class StatusLine {
     this.toolCalls = 0;
     this.promptTokens = undefined;
     this.generatedTokens = undefined;
+    this.requestAt = null;
   }
 
   onEvent(line: string): void {
@@ -69,6 +83,10 @@ export class StatusLine {
 
     const event = new Map(Object.entries(parsed));
     const kind = event.get("event");
+
+    if (kind === "request") this.requestAt = this.now();
+    else if (kind === "info" && isFirstToken(event.get("data"))) this.requestAt = null;
+    else if (kind === "answer") this.requestAt = null;
 
     if (kind === "tool_call") {
       this.toolCalls += 1;
@@ -96,7 +114,8 @@ export class StatusLine {
   render(nowMs: number = this.now()): string | null {
     if (this.hidden) return null;
 
-    const doing = this.phase.kind === "tool" ? `running ${cleanToolName(this.phase.name)}` : "thinking";
+    const waiting = this.live && this.phase.kind === "thinking" && this.requestAt !== null && nowMs - this.requestAt >= WAITING_MS;
+    const doing = this.phase.kind === "tool" ? `running ${cleanToolName(this.phase.name)}` : waiting ? WAITING_TEXT : "thinking";
     const frame = FRAMES[Math.floor((nowMs - this.startedAt) / 1000) % FRAMES.length] ?? "|";
     const calls = this.toolCalls === 0 ? "" : ` · ${this.toolCalls} tool call${this.toolCalls === 1 ? "" : "s"}`;
 
@@ -114,4 +133,9 @@ export class StatusLine {
 
     return `  (${parts.join(" · ")})`;
   }
+}
+
+/** The `info` event `ask` emits (live store only) when the first piece of a reply arrives: `data.firstToken`. */
+function isFirstToken(data: JsonValue | undefined): boolean {
+  return data !== undefined && isRecord(data) && data.firstToken === true;
 }

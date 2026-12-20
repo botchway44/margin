@@ -3,12 +3,12 @@
 // folder and stops it on every way out. In a terminal the picker is drawn (run.tsx); with `--plain`, `--json` or no terminal, one JSON line per chat of the first page.
 import { UsageError, type Flags } from "../args.js";
 import type { CliDeps } from "../cli.js";
+import { LIVE_STORE } from "../live-store.js";
 import { startStack } from "../stack.js";
 import { wantsTui } from "../tui-gate.js";
 import { ChatsReader } from "./reader.js";
 
-/** the chat store of the owner's running app */
-export const LIVE_STORE = "http://127.0.0.1:8124";
+export { LIVE_STORE };
 
 async function printFirstPage(reader: ChatsReader, deps: CliDeps): Promise<void> {
   const { rows } = await reader.page({});
