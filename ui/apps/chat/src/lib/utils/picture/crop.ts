@@ -4,7 +4,7 @@
  */
 import { ASK_PICTURE } from '#lib/constants/ask.constants.ts';
 import type { AskBox, AskPoint, AskStroke } from '#lib/types/index.ts';
-import { mapMark, type Mark, pointsOf } from '#lib/utils/annotate/model.ts';
+import { mapMark, type Mark, pointsOf } from '#lib/utils/ask/marks.ts';
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 

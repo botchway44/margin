@@ -1,6 +1,6 @@
-import { ANNOTATE_MAX_MP, ANNOTATE_MAX_SIDE } from '#lib/constants/annotate.constants.ts';
+import { MARK_MAX_MP, MARK_MAX_SIDE } from '#lib/constants/ask-marks.constants.ts';
 import { flattenMarks } from '#lib/utils/picture/flatten.ts';
-import type { Mark } from '#lib/utils/annotate/model.ts';
+import type { Mark } from '#lib/utils/ask/marks.ts';
 import { describe, expect, it } from 'vitest';
 
 /** A solid white picture of the given size, as the PNG blob a surface would hand in. */
@@ -112,8 +112,8 @@ describe('flatten: marks burned into the picture at known fractions', () => {
 		const out = await flattenMarks(await whitePicture(3000, 2000), [box]);
 		const p = await pixels(out.png);
 
-		expect(Math.max(out.width, out.height)).toBeLessThanOrEqual(ANNOTATE_MAX_SIDE);
-		expect(out.width * out.height).toBeLessThanOrEqual(ANNOTATE_MAX_MP * 1_000_000);
+		expect(Math.max(out.width, out.height)).toBeLessThanOrEqual(MARK_MAX_SIDE);
+		expect(out.width * out.height).toBeLessThanOrEqual(MARK_MAX_MP * 1_000_000);
 		expect(p.width).toBe(out.width);
 		expect(isWhite(p.at(0.25, 0.5))).toBe(false);
 		expect(out.png.type).toBe('image/png');

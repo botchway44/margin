@@ -1,9 +1,9 @@
 // The fixture PDF the ask tests read is checked in; it must be exactly what its generator writes (so nobody edits the bytes by hand), tiny, and hold no real
 // document: three pages, attacker words only where the tests plant them.
+import { HOSTILE_LINES, makePdf } from '../stories/fixtures/make-ask-pdf.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { HOSTILE_LINES, makePdf } from '../stories/fixtures/make-ask-pdf.ts';
 
 const file = path.resolve(import.meta.dirname, '../stories/fixtures/assets/ask-report.pdf');
 

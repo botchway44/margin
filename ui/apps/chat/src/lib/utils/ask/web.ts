@@ -5,8 +5,8 @@
  */
 import { ASK_LIMITS } from '#lib/constants/ask.constants.ts';
 import type { AskBox, AskItem } from '#lib/types/index.ts';
+import type { BrowserSize } from '#lib/utils/ask/browser-surface.ts';
 import { LABELS } from '#lib/utils/ask/place.ts';
-import type { BrowserSize } from '#lib/utils/annotate/browser-surface.ts';
 import { cpLength, cpSlice, sanitizePinText } from '#lib/utils/pins-block.ts';
 
 export type WebRefusal = 'empty' | 'address' | 'failed' | 'changed';
@@ -22,8 +22,8 @@ export type WebWordsReply = { ok: true; words: WebWords } | { ok: false; reason:
 /** One plain line for each reason nothing was taken from the page. */
 export const WEB_REFUSAL_TEXT: Record<WebRefusal, string> = {
 	address: 'Margin can only ask about a web page it opened, not this address.',
-	empty: 'Select some words on the page first.',
 	changed: 'The page changed after the picture was taken, so nothing was taken from it. Ask again.',
+	empty: 'Select some words on the page first.',
 	failed: 'The page did not answer. Try again.'
 };
 

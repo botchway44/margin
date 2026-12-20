@@ -68,6 +68,7 @@ describe('the list of selected things', () => {
 
 	it('refuses a 7th picture', () => {
 		const picture = { height: 10, url: 'data:image/png;base64,AAAA', width: 10 };
+
 		let list: AskItem[] = [];
 
 		for (let i = 0; i < ASK_LIMITS.MAX_PICTURES; i++) list = added(list, item(`p${i}`, { kind: 'area', picture, quote: undefined }));

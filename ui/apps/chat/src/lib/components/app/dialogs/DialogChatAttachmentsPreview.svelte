@@ -28,7 +28,7 @@
 	$effect(() => {
 		if (!open) return;
 
-		// the Mark up button closes the viewer before it takes the window
+		// Open in side panel closes the viewer before the panel takes over
 		const closeNow = () => (open = false);
 
 		document.addEventListener('chat-attachments-close', closeNow);

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import MarkUpButton from '#lib/components/app/annotate/MarkUpButton.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { deviceStore } from '#lib/stores/device.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
@@ -38,12 +37,6 @@
 					<SidebarSimpleIcon aria-hidden="true" size={16} />Open in side panel
 				</Button>
 			{/if}
-
-			<!-- the viewer closes first: the Mark up layer takes the whole window -->
-			<MarkUpButton
-				image={{ kindLabel: 'an image in this chat', name: currentItem?.name || 'picture', url: displayPreview }}
-				onbefore={() => document.dispatchEvent(new CustomEvent('chat-attachments-close'))}
-			/>
 		</div>
 	</div>
 {/if}

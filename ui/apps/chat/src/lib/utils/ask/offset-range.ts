@@ -8,6 +8,7 @@ export function rangeAtOffsets(root: Node, start: number, end: number, doc: Docu
 
 	const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
 	const range = doc.createRange();
+
 	let at = 0;
 	let started = false;
 

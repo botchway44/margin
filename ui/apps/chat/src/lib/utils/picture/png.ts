@@ -11,7 +11,6 @@ export class PictureCutError extends Error {}
 export const READ_FAILED = 'Margin could not read this picture to cut it.';
 const SHRINK = 0.75;
 const SHRINKS = 4;
-
 const toPng = (canvas: HTMLCanvasElement) => new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new PictureCutError(READ_FAILED))), 'image/png'));
 const toDataUrl = (blob: Blob) =>
 	new Promise<string>((resolve, reject) => {

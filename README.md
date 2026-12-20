@@ -12,7 +12,7 @@ Margin is a local-first agent harness for your Mac: chat, tools, a sandboxed she
 - **See what needs you.** Home shows urgent updates, a catch-up, and your work waiting for review.
 - **Schedule jobs.** "Every weekday at 9, summarise this page." A job does not run until you approve its exact text in a native Mac dialog.
 - **Group work in Projects.** A project holds chats and folders. Deleting it keeps its chats.
-- **Ask about a selection** in a file, with a comment on each: [docs/ASK.md](docs/ASK.md). **Mark up** images, pages, PDFs and text, then send them to the model.
+- **Ask about a selection.** Select words, or draw an area or shapes on an image, a web page or a PDF, add a comment, and send it to the model with Add to chat: [docs/ASK.md](docs/ASK.md).
 - **Draw on a whiteboard** that you and the assistant both edit: [docs/WHITEBOARD-TEMPLATES.md](docs/WHITEBOARD-TEMPLATES.md).
 - **Browse a chat's files** in a small Finder, with Show in Finder (desktop app): [docs/DESKTOP.md](docs/DESKTOP.md).
 - **Use a browser beside the chat.** The model's own browser is hidden and signed out. Your signed-in browser opens only after Margin asks. If it is not there, the hidden one does the job and says so; the floating Ask toolbar asks about a selection. Computer control of Mac apps is off by default: [docs/BROWSER-AND-COMPUTER.md](docs/BROWSER-AND-COMPUTER.md).

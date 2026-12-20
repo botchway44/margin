@@ -1,9 +1,9 @@
 // Select and ask, slice S4 (docs/plans/select-and-ask.md 3.7, 3.8): the live browser's words, area and page as selected things. Pure rules: the payload the desktop
 // app sends is checked again here, a web card, the words under an area asked of the page in CSS pixels, and the hostile cases (a page is a stranger).
 import { ASK_LIMITS } from '#lib/constants/ask.constants.ts';
-import { readCapture } from '#lib/utils/annotate/browser-surface.ts';
 import { buildAskParts, extraOfItem } from '#lib/services/ask-parts.ts';
 import type { AskItem } from '#lib/types/index.ts';
+import { readCapture } from '#lib/utils/ask/browser-surface.ts';
 import { itemFromArea, itemFromDrawing, itemFromWhole } from '#lib/utils/ask/picture-item.ts';
 import { boxWordsRequest, itemFromWebWords, readBoxWords, readWebWords, WEB_REFUSAL_TEXT } from '#lib/utils/ask/web.ts';
 import { describe, expect, it } from 'vitest';
@@ -80,7 +80,7 @@ describe('the words under an area, asked of the page in CSS pixels', () => {
 		expect(readBoxWords({ marks: [{ id: 'ask', text: 'Total 1,240.00' }], ok: true })).toEqual({ cut: false, ok: true, text: 'Total 1,240.00' });
 		expect(readBoxWords({ marks: [{ id: 'ask', text: 'x'.repeat(4000) }], ok: true })).toMatchObject({ cut: true, ok: true });
 		expect(readBoxWords({ marks: [], ok: true })).toEqual({ cut: false, ok: true, text: '' });
-		expect(readBoxWords({ ok: false, error: 'boom' })).toEqual({ ok: false, reason: 'failed' });
+		expect(readBoxWords({ error: 'boom', ok: false })).toEqual({ ok: false, reason: 'failed' });
 		expect(readBoxWords({ marks: [{ id: 'other', text: 'nope' }], ok: true })).toEqual({ cut: false, ok: true, text: '' });
 	});
 });
@@ -150,7 +150,7 @@ describe('what the model gets from a page (a page is a stranger)', () => {
 describe('review of #740: a page that changed, and an address the capture cannot name', () => {
 	it('"changed" is a reason with its own sentence, for words and for a box', () => {
 		expect(readWebWords({ ok: false, reason: 'changed' })).toEqual({ ok: false, reason: 'changed' });
-		expect(readBoxWords({ ok: false, reason: 'changed', error: 'x' })).toEqual({ ok: false, reason: 'changed' });
+		expect(readBoxWords({ error: 'x', ok: false, reason: 'changed' })).toEqual({ ok: false, reason: 'changed' });
 		expect(WEB_REFUSAL_TEXT.changed).toMatch(/changed/);
 	});
 

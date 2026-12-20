@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 describe('the same refusal within a moment is said once', () => {
 	it('lets the first through and holds the second, then lets one through after the moment', () => {
 		let t = 1000;
+
 		const once = createOnce(400, () => t);
 
 		expect(once('seam')).toBe(true);

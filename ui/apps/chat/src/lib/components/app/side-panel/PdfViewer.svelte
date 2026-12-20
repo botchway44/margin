@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * A PDF read one page at a time (docs/plans/annotate.md 5.2): the page on a canvas at the zoom you chose, pdf.js's text layer over it so words can be
-	 * selected and copied, Previous / Next, zoom, and the marks already made on it (read-only here; the Mark up button in the header opens the layer).
+	 * selected and copied, Previous / Next and zoom.
 	 * Only the page on screen is drawn, so a 200-page file costs nothing until you move.
 	 *
 	 * Select and ask (docs/plans/select-and-ask.md 3.7): when `ask` is given the page is a surface. Words selected in the text layer (one page at a time: the
@@ -9,9 +9,8 @@
 	 * Ask about this page takes the whole page. Each becomes a card with its own comment, and keeps its number on its page in FRACTIONS of the page, so zoom
 	 * and page changes never move it. The file is opened with nothing it asks for (utils/ask/pdf-open.ts): no PDF script, no links, no fetch.
 	 */
-	import MarkShape from '#lib/components/app/annotate/MarkShape.svelte';
-	import MarkUpPages from '#lib/components/app/annotate/MarkUpPages.svelte';
 	import type { AskMark } from '#lib/components/app/ask/AskMarks.svelte';
+	import AskPdfPages from '#lib/components/app/ask/AskPdfPages.svelte';
 	import AskPill from '#lib/components/app/ask/AskPill.svelte';
 	import AskStage, { type StageMarker } from '#lib/components/app/ask/AskStage.svelte';
 	import AskWordMarks from '#lib/components/app/ask/AskWordMarks.svelte';
@@ -19,13 +18,11 @@
 	import SkeletonBlock from '#lib/components/app/misc/SkeletonBlock.svelte';
 	import { ASK_PDF } from '#lib/constants/ask-pdf.constants.ts';
 	import { askAboutPdfArea, askAboutPdfMarks, askAboutPdfPage } from '#lib/services/ask-pdf.service.ts';
-	import { annotateStore } from '#lib/stores/annotate.svelte.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { openAskEditor } from '#lib/stores/ask-float.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import type { AskItem } from '#lib/types/index.ts';
 	import { AskInk, type InkTool } from '#lib/utils/ask/ink.svelte.ts';
-	import { numbered } from '#lib/utils/annotate/model.ts';
 	import { rangeAtOffsets } from '#lib/utils/ask/offset-range.ts';
 	import { textLayerAllowed, viewScale } from '#lib/utils/ask/pdf.ts';
 	import { createRealPdfSlot, overByteCap, PdfClosed, PdfTooBig } from '#lib/utils/ask/pdf-open.ts';
@@ -41,15 +38,13 @@
 	interface Props {
 		/** the file's bytes (read again on Retry) */
 		bytes: () => Promise<ArrayBuffer>;
-		/** the Mark up surface's key, so the marks made in the layer show here */
-		markKey: string;
-		/** the page on screen: the parent reads it so Mark up opens on the same page */
+		/** the page on screen: the parent reads it to keep it for the chat */
 		page?: number;
 		/** the file as a surface for Ask about this: its name, path, `${modified}:${size}` and the picture dpi. Without it the viewer only reads. */
 		ask?: { name: string; path: string; version?: string; dpi: number; size?: number; from?: 'pdf' | 'attachment' };
 	}
 
-	let { ask, bytes, markKey, page = $bindable(1) }: Props = $props();
+	let { ask, bytes, page = $bindable(1) }: Props = $props();
 
 	let doc = $state.raw<PDFDocumentProxy | null>(null);
 	let failed = $state(false);
@@ -107,15 +102,6 @@
 
 		return (item.cut ? now.startsWith(item.quote) : now === item.quote) ? rangeAtOffsets(textLayer, start, end) : null;
 	}
-
-	// the marks come from the layer's store; they are read again whenever the layer closes
-	const marks = $derived.by(() => {
-		void annotateStore.surface;
-
-		return annotateStore.history(markKey).marks;
-	});
-	const rows = $derived(numbered(marks));
-	const here = $derived(marks.filter((m) => m.page === page).length);
 
 	function open() {
 		failed = false;
@@ -330,9 +316,8 @@
 	{:else if !doc}
 		<div class="p-3"><SkeletonBlock class="h-64 w-full" /></div>
 	{:else}
-		<MarkUpPages
+		<AskPdfPages
 			count={doc.numPages}
-			{here}
 			onpage={(n) => void goPage(n)}
 			onzoom={(z) => (zoom = z)}
 			{page}
@@ -366,19 +351,6 @@
 				data-ask-where={ask ? ask.path : undefined}
 				data-testid="pdf-text"
 			></div>
-
-			<svg
-				aria-hidden="true"
-				class="pointer-events-none absolute inset-0 size-full"
-				data-testid="pdf-marks"
-				viewBox="0 0 {drawn.w || 1} {drawn.h || 1}"
-			>
-				{#each rows as { mark, n } (mark.id)}
-					{#if mark.page === page}
-						<MarkShape height={drawn.h} {mark} {n} width={drawn.w} />
-					{/if}
-				{/each}
-			</svg>
 
 			{#if ask}
 				<AskWordMarks bind:marks={wordMarks} drawn={rendered} frame={pageBox} items={wordItems} rangeFor={wordsRange} show={false} />

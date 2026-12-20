@@ -1,8 +1,8 @@
-/** Burn the marks into the picture (docs/plans/annotate.md 3.5): a PNG at the capped size, drawn with the same geometry as the screen. */
-import { ANNOTATE_COLOUR, ANNOTATE_OUTLINE } from '#lib/constants/annotate.constants.ts';
+/** Burn the marks into the picture (docs/history/annotate-history.md): a PNG at the capped size, drawn with the same geometry as the screen. */
+import { MARK_COLOUR, MARK_OUTLINE } from '#lib/constants/ask-marks.constants.ts';
+import { type Mark, numbered } from '#lib/utils/ask/marks.ts';
 import { fitSize } from '#lib/utils/picture/flatten-size.ts';
 import { type Primitive, primitives, unit } from '#lib/utils/picture/geometry.ts';
-import { type Mark, numbered } from '#lib/utils/annotate/model.ts';
 
 export interface Flattened {
 	png: Blob;
@@ -13,7 +13,7 @@ export interface Flattened {
 }
 
 export function draw(ctx: CanvasRenderingContext2D, p: Primitive, u: number): void {
-	const ink = p.colour ?? ANNOTATE_COLOUR;
+	const ink = p.colour ?? MARK_COLOUR;
 
 	ctx.lineJoin = 'round';
 	ctx.lineCap = 'round';
@@ -28,7 +28,7 @@ export function draw(ctx: CanvasRenderingContext2D, p: Primitive, u: number): vo
 			}
 
 			if (p.width > 0) {
-				ctx.strokeStyle = ANNOTATE_OUTLINE;
+				ctx.strokeStyle = MARK_OUTLINE;
 				ctx.lineWidth = p.width + u;
 				ctx.strokeRect(p.x, p.y, p.w, p.h);
 				ctx.strokeStyle = ink;
@@ -39,7 +39,7 @@ export function draw(ctx: CanvasRenderingContext2D, p: Primitive, u: number): vo
 			break;
 		case 'ellipse':
 			for (const [colour, width] of [
-				[ANNOTATE_OUTLINE, p.width + u],
+				[MARK_OUTLINE, p.width + u],
 				[ink, p.width]
 			] as const) {
 				ctx.strokeStyle = colour;
@@ -52,7 +52,7 @@ export function draw(ctx: CanvasRenderingContext2D, p: Primitive, u: number): vo
 			break;
 		case 'poly':
 			for (const [colour, width] of [
-				[ANNOTATE_OUTLINE, p.width + u],
+				[MARK_OUTLINE, p.width + u],
 				[ink, p.width]
 			] as const) {
 				ctx.strokeStyle = colour;
@@ -69,7 +69,7 @@ export function draw(ctx: CanvasRenderingContext2D, p: Primitive, u: number): vo
 			ctx.fillStyle = ink;
 			ctx.fill();
 			ctx.lineWidth = Math.max(1, u / 2);
-			ctx.strokeStyle = ANNOTATE_OUTLINE;
+			ctx.strokeStyle = MARK_OUTLINE;
 			ctx.stroke();
 			ctx.fillStyle = '#ffffff';
 			ctx.font = `700 ${Math.round(p.r * 1.2)}px sans-serif`;

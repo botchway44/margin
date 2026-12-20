@@ -2,7 +2,6 @@
 	import * as Alert from '@ggml-org/llama-ui/ui/alert';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Eye, FileText, Info } from '@lucide/svelte';
-	import MarkUpButton from '#lib/components/app/annotate/MarkUpButton.svelte';
 	import { SyntaxHighlightedCode } from '#lib/components/app/index.ts';
 	import { ICON_CLASS_DEFAULT, PDF_AS_IMAGES_LEGACY_CONTENT_REGEX } from '#lib/constants/index.ts';
 	import { AttachmentType, MimeTypeApplication, PdfViewMode } from '#lib/enums/index.ts';
@@ -10,11 +9,10 @@
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import type { ChatAttachmentDisplayItem } from '#lib/types/index.ts';
-	import { pdfSurface } from '#lib/utils/annotate/pdf-surface.ts';
+	import { attachmentPdfBytes, attachmentPdfKey, attachmentPdfSize, type AttachmentPdfSource, hasAttachmentPdf } from '#lib/utils/ask/attachment-pdf.ts';
+	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { convertPDFToImage, convertPDFToText } from '#lib/utils/browser-only.ts';
 	import { getLanguageFromFilename } from '#lib/utils/index.ts';
-	import { type AttachmentPdfSource, attachmentPdfBytes, attachmentPdfKey, attachmentPdfSize, hasAttachmentPdf } from '#lib/utils/ask/attachment-pdf.ts';
-	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { clampPdfDpi, pdfPagesCappedSentence } from '#lib/utils/pdf-dpi.ts';
 	import { page } from '$app/state';
 	import SidebarSimpleIcon from 'phosphor-svelte/lib/SidebarSimpleIcon';
@@ -64,22 +62,12 @@
 		size: currentItem?.size
 	});
 
-	const canMarkUp = $derived(hasAttachmentPdf(pdfSource));
+	const canOpenInPanel = $derived(hasAttachmentPdf(pdfSource));
 
 	async function getPdfFile(): Promise<File> {
 		if (!hasAttachmentPdf(pdfSource)) throw new Error('No PDF file available');
 
 		return pdfSource.file ?? new File([await attachmentPdfBytes(pdfSource)], displayName, { type: MimeTypeApplication.PDF });
-	}
-
-	function pdfToMark() {
-		return pdfSurface({
-			bytes: () => attachmentPdfBytes(pdfSource),
-			dpi: clampPdfDpi(settingsStore.config.pdfDpi),
-			key: `chat:${displayName}:${attachmentPdfSize(pdfSource) ?? 0}`,
-			kindLabel: 'a PDF in this chat',
-			name: displayName || 'document.pdf'
-		});
 	}
 
 	// the panel (and so words, Area and Draw) exists from 768 px; a phone has no panel to open it in
@@ -174,19 +162,11 @@
 </script>
 
 <div class="mb-4 flex flex-wrap items-center justify-end gap-2">
-	{#if canMarkUp && !deviceStore.isMobile}
+	{#if canOpenInPanel && !deviceStore.isMobile}
 		<!-- words, Area and Draw: the PDF opens in the side panel, where a part of it can be asked about in the chat -->
 		<Button class="min-h-11 shrink-0 gap-1.5" data-testid="open-in-side-panel" onclick={openInPanel} size="sm" variant="secondary">
 			<SidebarSimpleIcon aria-hidden="true" size={16} />Open in side panel
 		</Button>
-	{/if}
-
-	{#if canMarkUp}
-		<!-- the viewer closes first: the Mark up layer takes the whole window -->
-		<MarkUpButton
-			onbefore={() => document.dispatchEvent(new CustomEvent('chat-attachments-close'))}
-			surface={pdfToMark}
-		/>
 	{/if}
 
 	<Button

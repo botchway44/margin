@@ -2,13 +2,13 @@
  * A PDF page as selected things (docs/plans/select-and-ask.md 3.6, 3.7). Pure: where a box is (fractions 0..1 of the PAGE, so zoom, resize and a
  * re-render never move it), how big its picture may be, and the selected thing built from it. Nothing here touches the page or pdf.js.
  */
+import { ASK_LIMITS } from '#lib/constants/ask.constants.ts';
 import { ASK_PDF } from '#lib/constants/ask-pdf.constants.ts';
 import type { AskBox, AskItem, AskStroke } from '#lib/types/index.ts';
 import { LABELS } from '#lib/utils/ask/place.ts';
 import { limitStrokes } from '#lib/utils/picture/crop.ts';
 import { fitSize } from '#lib/utils/picture/flatten-size.ts';
 import { cpSlice, sanitizePinText } from '#lib/utils/pins-block.ts';
-import { ASK_LIMITS } from '#lib/constants/ask.constants.ts';
 
 /** A page's size in PDF points (72 to the inch). */
 export interface PageSize {

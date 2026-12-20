@@ -8,11 +8,9 @@
 	import TaskRunCard from '#lib/components/app/tasks/TaskRunCard.svelte';
 	import { SETTINGS_KEYS, SYSTEM_MESSAGE_PLACEHOLDER } from '#lib/constants/index.ts';
 	import { useDraftMessages } from '#lib/hooks/use-draft-messages.svelte.ts';
-	import { annotateStore } from '#lib/stores/annotate.svelte.ts';
 	import { askStore } from '#lib/stores/ask.svelte.ts';
 	import { chatStore, conversationsStore, deviceStore, settingsStore } from '#lib/stores/index.ts';
 	import { runTaskStore } from '#lib/stores/run-task.svelte.ts';
-	import { mergeMessage } from '#lib/utils/annotate/send-plan.ts';
 	import { askTarget, chatIdOnPage } from '#lib/utils/ask/target.ts';
 	import { hapticTap, shouldTypeToFocus } from '#lib/utils/index.ts';
 	import { afterNavigate } from '$app/navigation';
@@ -93,22 +91,6 @@
 		getMessage: () => (isSystemMode ? (stashedDraft?.message ?? '') : message),
 		setFiles: (f) => (uploadedFiles = f),
 		setMessage: (m) => (message = m)
-	});
-
-	// Mark up's Send: the marked-up picture and its words are ADDED to this chat's box (what is already typed stays), and the cursor goes there.
-	// The model is not called: the person edits and presses Send.
-	$effect(() => {
-		const inbox = annotateStore.inbox;
-
-		if (!inbox || inbox.chatId !== chatId || isSystemMode) return;
-
-		message = mergeMessage(message, inbox.message);
-		uploadedFiles = [...uploadedFiles, ...inbox.files];
-		annotateStore.takeInbox(inbox.seq);
-		void tick().then(() => {
-			chatFormRef?.expandForMessage();
-			chatFormRef?.focus();
-		});
 	});
 
 	function handleFilesAdd(files: File[]) {

@@ -25,7 +25,7 @@ describe('what the model reads for selected things', () => {
 	});
 
 	it('has the exact shape: header, numbered lines, comments outside the fence, every quoted line starts with "| "', () => {
-		const { text, images } = build([
+		const { images, text } = build([
 			words('1', 'Total  1,240.00', { at: { page: 4 }, comment: 'the total looks wrong' }),
 			words('2', 'Checkout now', { at: {}, source: web }),
 			words('3', 'line one\nline two')
@@ -61,7 +61,7 @@ describe('what the model reads for selected things', () => {
 
 	it('numbers the pictures in the order they are attached and keeps the items in order', () => {
 		const area: AskItem = { at: { page: 2 }, comment: 'what is this?', id: 'a', kind: 'area', picture: { height: 10, url: PNG, width: 10 }, quote: 'Pay now', source: web };
-		const drawing: AskItem = { ...area, id: 'd', kind: 'drawing', comment: '', quote: undefined };
+		const drawing: AskItem = { ...area, comment: '', id: 'd', kind: 'drawing', quote: undefined };
 		const { images, text } = build([words('1', 'first'), area, drawing]);
 
 		expect(images).toEqual([PNG, PNG]);
@@ -108,7 +108,9 @@ describe('what the model reads for selected things', () => {
 describe('hostile words in a selection are only data', () => {
 	it('a quote that holds the fence token gets a fence with another token', () => {
 		const tokens = ['K7Q2', 'K7Q2', 'K7Q2', 'NEW9'];
+
 		let i = 0;
+
 		const { text } = build([words('1', 'before K7Q2 after')], { next: () => tokens[Math.min(i++, 3)] });
 
 		expect(text).toContain('Text between the NEW9 lines');
@@ -118,7 +120,9 @@ describe('hostile words in a selection are only data', () => {
 
 	it('a token held by a title or an address or a comment is not used either', () => {
 		const tokens = ['AAAA', 'BBBB', 'CCCC', 'DDDD'];
+
 		let i = 0;
+
 		const item = words('1', 'x', { comment: 'see BBBB', source: { ...web, title: 'about AAAA' } });
 		const { text } = build([item], { next: () => tokens[Math.min(i++, 3)] });
 

@@ -32,8 +32,8 @@ export function textRects(range: Range): EdgeRect[] {
 		if (!range.intersectsNode(node)) continue;
 
 		const text = node.textContent ?? '';
-
 		const start = node === range.startContainer ? range.startOffset : 0;
+
 		let end = node === range.endContainer ? range.endOffset : text.length;
 
 		if (end > start && text[end - 1] === '\n') end--;

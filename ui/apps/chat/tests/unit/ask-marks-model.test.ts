@@ -12,7 +12,7 @@ import {
 	setNote,
 	simplifyPen,
 	undo
-} from '#lib/utils/annotate/model.ts';
+} from '#lib/utils/ask/marks.ts';
 import { describe, expect, it } from 'vitest';
 
 const note = (id: string, x = 0.5, y = 0.5): Mark => ({

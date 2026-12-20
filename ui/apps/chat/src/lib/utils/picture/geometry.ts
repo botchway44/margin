@@ -1,10 +1,10 @@
 /**
- * ONE drawing description for a mark, used by the on-screen SVG (MarkShape.svelte) and by the flatten that burns the marks into the picture,
- * so what the person sees is what is sent (docs/plans/annotate.md 3.5). Everything is in picture pixels of the size asked for.
+ * ONE drawing description for a mark, used by the on-screen SVG (AskMarkShape.svelte) and by the flatten that burns the marks into the picture,
+ * so what the person sees is what is sent (docs/history/annotate-history.md). Everything is in picture pixels of the size asked for.
  */
-import { type Mark, type Point } from '#lib/utils/annotate/model.ts';
+import { type Mark, type Point } from '#lib/utils/ask/marks.ts';
 
-/** `colour` is the ink a mark was drawn in (the Ask pill); without it the accent of Mark up is used. */
+/** `colour` is the ink a mark was drawn in (the Ask pill); without it the accent is used. */
 export type Primitive =
 	| { t: 'badge'; x: number; y: number; r: number; n: number; colour?: string }
 	| { t: 'label'; x: number; y: number; size: number; text: string; colour?: string }
@@ -21,7 +21,7 @@ export type Primitive =
 			colour?: string;
 	  };
 
-/** thin, medium (what Mark up always used) and thick, as a share of the unit */
+/** thin, medium (the default) and thick, as a share of the unit */
 const THICK = { 1: 0.7, 2: 1, 3: 1.8 } as const;
 
 /** Line width and badge size grow with the picture so they read at any size. */
@@ -48,6 +48,7 @@ function pieces(mark: Mark, n: number | null, w: number, h: number, line: number
 		case 'highlight': {
 			const [x1, y1] = px(mark.a, w, h);
 			const [x2, y2] = px(mark.b, w, h);
+
 			if (mark.kind === 'ellipse') {
 				return [{ cx: (x1 + x2) / 2, cy: (y1 + y2) / 2, rx: Math.abs(x2 - x1) / 2, ry: Math.abs(y2 - y1) / 2, t: 'ellipse', width: line }];
 			}
