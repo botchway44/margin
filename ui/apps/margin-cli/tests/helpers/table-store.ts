@@ -10,6 +10,8 @@ export class Tables {
   beforePatch: ((table: string, ops: JsonObject[]) => void) | null = null;
   /** answers instead of the table for a request the test wants to fail (a 500 on one table's patch, say) */
   fail: ((table: string, action: string) => Answer | null) | null = null;
+  /** like `fail`, but the request is carried out first: the store committed and then answered badly (a dropped connection, an error after the commit) */
+  failAfter: ((table: string, action: string) => Answer | null) | null = null;
 
   table(name: string): Map<string, JsonObject> {
     const found = this.rows.get(name) ?? new Map<string, JsonObject>();
@@ -29,6 +31,14 @@ export class Tables {
 
   /** Answers a table request, or null when the request is not one. */
   answer(seen: Seen): Answer | null {
+    const done = this.carryOut(seen);
+    const [path = ""] = seen.path.split("?");
+    const match = /^\/api\/([a-zA-Z]+)\/([a-z-]+)$/.exec(path);
+
+    return done && match ? (this.failAfter?.(match[1] ?? "", match[2] ?? "") ?? done) : done;
+  }
+
+  private carryOut(seen: Seen): Answer | null {
     const [path = ""] = seen.path.split("?");
     const match = /^\/api\/([a-zA-Z]+)\/(put|get|add|delete|query|patch)$/.exec(path);
     const body = seen.body !== null && isRecord(seen.body) ? seen.body : null;

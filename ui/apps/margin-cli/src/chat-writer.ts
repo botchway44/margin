@@ -41,7 +41,7 @@ export class ChatWriter {
   private head: string | null = null;
   /** The reply was kept as a side branch: `currNode` is no longer moved, and the person was told once. */
   private side = false;
-  /** The chat's lastModified as this writer knows it: it only ever goes forward (ingest writes historical timestamps into a newer chat). */
+  /** The chat's lastModified as this writer knows it (per writer: another writer's newer value is not seen, which is accepted): it only ever goes forward (ingest writes historical timestamps into a newer chat). */
   private lastModified = 0;
 
   constructor(
@@ -146,16 +146,36 @@ export class ChatWriter {
 
     await this.store.addRows("messages", [doc]);
 
-    try {
-      const [linked] = await this.store.patchRows("messages", [{ append: { children: [id] }, id: parentId }]);
+    let linked = false;
 
-      if (linked !== 1) throw new ChatGone();
+    try {
+      const [patched] = await this.store.patchRows("messages", [{ append: { children: [id] }, id: parentId }]);
+
+      if (patched !== 1) throw new ChatGone("the message this reply continues was deleted in the app");
+
+      linked = true;
 
       if (!this.side) await this.moveTo(id, parentId, message.timestamp);
     } catch (error) {
-      await this.takeBack(id, parentId);
+      if (error instanceof ChatGone) {
+        await this.takeBack(id, parentId);
 
-      throw error instanceof ChatGone ? new Error("this chat was deleted in the app") : error;
+        throw new Error(error.message);
+      }
+
+      if (!linked) {
+        await this.takeBack(id, parentId);
+
+        throw error;
+      }
+
+      // linked under its parent, then the move failed: the store may have committed the move and failed to answer. Find out; take the message back only
+      // when the chat is known NOT to point at it, and never delete when unsure.
+      const current = await this.pointsAt(id);
+
+      if (current === false) await this.takeBack(id, parentId);
+
+      if (current !== true) throw error;
     }
 
     this.head = id;
@@ -194,9 +214,18 @@ export class ChatWriter {
       return;
     }
 
-    if (patched !== 1) throw new ChatGone();
+    if (patched !== 1) throw new ChatGone("this chat was deleted in the app");
 
     if (forward) this.lastModified = timestamp;
+  }
+
+  /** Whether the chat's current node is `id`, read again; null when the read fails (unsure). */
+  private async pointsAt(id: string): Promise<boolean | null> {
+    try {
+      return (await this.conversation())?.currNode === id;
+    } catch {
+      return null;
+    }
   }
 
   /** The message just added is taken back out, and its id out of the parent's children (best effort: this runs while another failure is being reported). */
@@ -206,5 +235,5 @@ export class ChatWriter {
   }
 }
 
-/** The chat or the parent message is not there any more (the app deleted it). */
+/** The chat, or the message the reply continues, is not there any more (the app deleted it). The text says which. */
 class ChatGone extends Error {}

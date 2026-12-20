@@ -65,7 +65,7 @@ describe("append", () => {
   it("when the parent was deleted in the app, removes the message it just added and says so", async () => {
     tables.table("messages").delete("root");
 
-    await expect(writer().append(userSays("hello"))).rejects.toThrow(/this chat was deleted in the app/);
+    await expect(writer().append(userSays("hello"))).rejects.toThrow(/the message this reply continues was deleted in the app/);
 
     expect([...tables.table("messages").keys()]).toEqual([]);
     expect(conv().currNode).toBe("root");
@@ -201,6 +201,66 @@ describe("a failure between the writes leaves no orphan", () => {
   });
 });
 
+describe("a failure after the chat moved", () => {
+  const status500 = { body: { error: "boom" }, status: 500 };
+
+  it("a 500 AFTER the move committed leaves the message, which the chat now points at", async () => {
+    tables.failAfter = (table, action) => (table === "conversations" && action === "patch" ? status500 : null);
+
+    const written = await writer().append(userSays("hello"));
+
+    tables.failAfter = null;
+    expect(conv().currNode).toBe(written.id);
+    expect(tables.row("messages", written.id)).toBeDefined();
+    expect(children("root")).toEqual([written.id]);
+  });
+
+  it("a 500 BEFORE the move (nothing applied) takes the message back out", async () => {
+    tables.fail = (table, action) => (table === "conversations" && action === "patch" ? status500 : null);
+
+    await expect(writer().append(userSays("hello"))).rejects.toThrow(/boom/);
+
+    tables.fail = null;
+    expect([...tables.table("messages").keys()]).toEqual(["root"]);
+    expect(conv().currNode).toBe("root");
+  });
+
+  it("when the chat cannot be read again to find out, the message stays", async () => {
+    let reads = 0;
+
+    tables.fail = (table, action) => (table === "conversations" && action === "patch" ? status500 : table === "conversations" && action === "get" && ++reads > 1 ? status500 : null);
+
+    await expect(writer().append(userSays("hello"))).rejects.toThrow(/boom/);
+
+    tables.fail = null;
+    expect(tables.row("messages", "root")?.children).toHaveLength(1);
+    expect([...tables.table("messages").keys()]).toHaveLength(2);
+  });
+});
+
+describe("what was deleted", () => {
+  it("the chat: 'this chat was deleted in the app'", async () => {
+    const w = writer();
+
+    // the chat is read first (it is there), then deleted before the move
+    tables.beforePatch = (table) => {
+      if (table === "conversations") tables.table("conversations").delete("c1");
+    };
+
+    await expect(w.append(userSays("hello"))).rejects.toThrow(/^this chat was deleted in the app$/);
+  });
+
+  it("only the message the reply continues: it says so and not that the chat is gone", async () => {
+    const w = writer();
+    const first = await w.append(userSays("one"));
+
+    tables.table("messages").delete(first.id);
+
+    await expect(w.append(userSays("two"))).rejects.toThrow(/^the message this reply continues was deleted in the app$/);
+    expect(conv().name).toBe("chat");
+  });
+});
+
 describe("update", () => {
   it("is one patch that sets the fields, with no read", async () => {
     await writer().update("root", { ledger: "L", manifest: "M" });
@@ -243,10 +303,10 @@ describe("a store without the patch action", () => {
     expect(tables.row("messages", "root")?.ledger).toBe("L");
   });
 
-  it("a parent that is missing is still reported as a deleted chat", async () => {
+  it("a parent that is missing is still reported (as the deleted message it is)", async () => {
     tables.table("messages").delete("root");
 
-    await expect(writer().append(userSays("hello"))).rejects.toThrow(/this chat was deleted in the app/);
+    await expect(writer().append(userSays("hello"))).rejects.toThrow(/the message this reply continues was deleted in the app/);
     expect([...tables.table("messages").keys()]).toEqual([]);
   });
 
