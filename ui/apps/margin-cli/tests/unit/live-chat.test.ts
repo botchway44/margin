@@ -153,7 +153,7 @@ describe("--workspace in the live store", () => {
     const creates = c.live.seen().filter((s) => s.path === "/api/workspaces/create");
 
     expect(creates).toHaveLength(1);
-    expect(hasToken(creates[0] as Seen)).toBe(true);
+    expect(creates[0] !== undefined && hasToken(creates[0])).toBe(true);
     expect(creates[0]?.body).toEqual({ name: "Plans" });
   });
 
@@ -190,16 +190,15 @@ describe("working folders", () => {
     expect(existsSync(join(c.proj, "second.txt"))).toBe(false);
   });
 
-  it("starting from a folder inside the data folder is refused (the turn ends with exit 4), not opened, even when it is not on the list of live folders", async () => {
+  it("starting from a folder inside the data folder is refused (exit 4), not opened, even when it is not on the list of live folders", async () => {
     const c = await start();
     const inside = join(c.data, "elsewhere");
 
     mkdirSync(inside, { recursive: true });
     seedOld(c);
 
-    await c.chat(["--conv", "old"], ["q"], { cwd: inside, liveFolders: [] });
+    expect(await c.chat(["--conv", "old"], ["q"], { cwd: inside, liveFolders: [] })).toBe(4);
     expect(c.err.join("")).toMatch(/refused: the current folder .* data folder/);
-    expect(c.err.join("")).toContain("turn ended with exit 4");
     expect(c.live.fake.tables.table("messages").size).toBe(3);
   });
 

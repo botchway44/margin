@@ -1,5 +1,5 @@
-import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
-import type { Stats } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, statSync } from "node:fs";
+import { TOKEN_SHAPE } from "./guard.js";
 import { join } from "node:path";
 
 const NAME = ".margin";
@@ -24,21 +24,32 @@ export function dataDir(home: string, env: Record<string, string | undefined>): 
 }
 
 /**
- * The store's start token at <dataDir>/ui-token, trimmed. null when the file is missing, empty, a symlink,
- * or its mode has any group/other bit: a token file anyone else could read is not trusted. Never logs the token.
+ * The store's start token at <dataDir>/ui-token. null unless the file is, as opened (no link followed), a regular file of this user with no group/other
+ * bits, at most 256 bytes, holding only a urlsafe token of 16 to 128 characters. The token is never logged and never put in an error.
  */
 export function readUiToken(dataDir: string): string | null {
-  const file = join(dataDir, "ui-token");
+  let fd: number;
 
-  let stats: Stats;
   try {
-    stats = lstatSync(file);
+    fd = openSync(join(dataDir, "ui-token"), constants.O_RDONLY | constants.O_NOFOLLOW);
   } catch {
     return null;
   }
-  if (stats.isSymbolicLink() || !stats.isFile()) return null;
-  if ((stats.mode & 0o077) !== 0) return null;
 
-  const text = readFileSync(file, "utf8").trim();
-  return text.length === 0 ? null : text;
+  try {
+    const stats = fstatSync(fd);
+
+    if (!stats.isFile() || (stats.mode & 0o077) !== 0 || stats.size > MAX_TOKEN_FILE) return null;
+    if (typeof process.getuid === "function" && stats.uid !== process.getuid()) return null;
+
+    const text = readFileSync(fd, "utf8").trim();
+
+    return TOKEN_SHAPE.test(text) ? text : null;
+  } catch {
+    return null;
+  } finally {
+    closeSync(fd);
+  }
 }
+
+const MAX_TOKEN_FILE = 256;

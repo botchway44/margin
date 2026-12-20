@@ -37,7 +37,7 @@ describe("a bare command", () => {
     const home = join(root, "home");
 
     mkdirSync(join(home, ".margin"), { recursive: true });
-    writeFileSync(join(home, ".margin", "ui-token"), "t\n", { mode: 0o600 });
+    writeFileSync(join(home, ".margin", "ui-token"), "tok-abc-123-456789\n", { mode: 0o600 });
 
     const live = await installLiveFetch(join(root, "chat"));
 

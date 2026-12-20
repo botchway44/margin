@@ -2,6 +2,8 @@
 // Pure state: the clock is injected, so tests need no real time. Only events that exist are used: tool_call, tool_result, approval_request, approval_answer, answer, run_end.
 // (There is no event for "a compaction has started", only for one that is done, so there is no "summarizing" state.)
 
+import { isRecord, type JsonValue } from "./json.js";
+
 const FRAMES = ["|", "/", "-", "\\"];
 /**
  * The status owns its own line and the cursor rests on the line BELOW it, so what the person types is echoed there and is never wiped.
@@ -134,6 +136,6 @@ export class StatusLine {
 }
 
 /** The `info` event `ask` emits (live store only) when the first piece of a reply arrives: `data.firstToken`. */
-function isFirstToken(data: unknown): boolean {
-  return data !== null && typeof data === "object" && new Map(Object.entries(data)).get("firstToken") === true;
+function isFirstToken(data: JsonValue | undefined): boolean {
+  return data !== undefined && isRecord(data) && data.firstToken === true;
 }

@@ -7,6 +7,7 @@ import { issueLiveStoreGrant, LiveRefusal, LiveStoreGrant } from "../../src/guar
 import { StoreClient } from "../../src/store-client.js";
 import { run } from "../helpers/run.js";
 import { installLiveFetch, LIVE, type LiveFake } from "../helpers/live-fetch.js";
+import { TOKEN } from "../helpers/live-chat.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 
@@ -57,13 +58,13 @@ describe("argv can never open the live store", () => {
 
 describe("the grant", () => {
   it("cannot be made by calling the class: its constructor wants a key only guard.ts holds", () => {
-    expect(() => new LiveStoreGrant(Symbol("guess"), LIVE, "t")).toThrow(LiveRefusal);
+    expect(() => new LiveStoreGrant(Symbol("guess"), LIVE, TOKEN)).toThrow(LiveRefusal);
   });
 
   it("is made only for a loopback address and a non-empty token", () => {
-    expect(() => issueLiveStoreGrant("http://example.com:8124", "t")).toThrow(LiveRefusal);
+    expect(() => issueLiveStoreGrant("http://example.com:8124", TOKEN)).toThrow(LiveRefusal);
     expect(() => issueLiveStoreGrant(LIVE, "")).toThrow(LiveRefusal);
-    expect(issueLiveStoreGrant(LIVE, "t").url).toBe(LIVE);
+    expect(issueLiveStoreGrant(LIVE, TOKEN).url).toBe(LIVE);
   });
 
   it("never shows its token when printed or turned into JSON", () => {
@@ -74,7 +75,7 @@ describe("the grant", () => {
   });
 
   it("opens the store for its own URL only", () => {
-    const grant = issueLiveStoreGrant(LIVE, "t");
+    const grant = issueLiveStoreGrant(LIVE, TOKEN);
 
     expect(() => new StoreClient(LIVE, grant)).not.toThrow();
     expect(new StoreClient(LIVE, grant).isLive).toBe(true);
@@ -86,14 +87,14 @@ describe("the grant", () => {
     expect(() => new StoreClient(LIVE)).toThrow(LiveRefusal);
     expect(() => new StoreClient(LIVE, undefined)).toThrow(LiveRefusal);
 
-    const other = new StoreClient("http://127.0.0.1:41000", issueLiveStoreGrant(LIVE, "t"));
+    const other = new StoreClient("http://127.0.0.1:41000", issueLiveStoreGrant(LIVE, TOKEN));
 
     expect(other.isLive).toBe(false);
   });
 
   it("runCli given a grant for :8124 still refuses `--store` pointing at another live port, and every benchmark command", async () => {
     const fake = await recorder();
-    const grant = issueLiveStoreGrant(LIVE, "t");
+    const grant = issueLiveStoreGrant(LIVE, TOKEN);
     const model = ["--model", "http://127.0.0.1:1"];
 
     expect((await run(["ask", "--store", "http://127.0.0.1:6026", ...model, "--conv", "c", "--question", "q"], { liveStoreGrant: grant })).code).toBe(4);

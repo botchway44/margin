@@ -84,7 +84,7 @@ export function findRepoRoot(from: string = import.meta.dirname): string {
 
 async function healthy(url: string): Promise<boolean> {
   try {
-    return (await fetch(`${url}/health`, { signal: AbortSignal.timeout(1500) })).ok;
+    return (await fetch(`${url}/health`, { redirect: "error", signal: AbortSignal.timeout(1500) })).ok;
   } catch {
     return false;
   }

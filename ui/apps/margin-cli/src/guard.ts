@@ -104,6 +104,10 @@ export function refuseNonLoopback(url: string): void {
   if ((parsed.pathname !== "/" && parsed.pathname !== "") || parsed.search !== "" || parsed.hash !== "") throw new LiveRefusal(`the store address (host ${JSON.stringify(parsed.host)}) must be just the host and port: no path, query or fragment`);
 }
 
+const LIVE_STORE_PORT = 8124;
+/** What a page token looks like (urlsafe text): nothing else is ever put in a header, so no error from a header can carry odd text. */
+export const TOKEN_SHAPE = /^[A-Za-z0-9_-]{16,128}$/;
+
 /** The key only `issueLiveStoreGrant` holds: a grant cannot be made without it, so the class cannot be built from anywhere else. */
 const GRANT_KEY = Symbol("chat-only key");
 
@@ -122,6 +126,11 @@ export class LiveStoreGrant {
 
     this.url = url;
     this.#token = token;
+  }
+
+  /** True for a real grant (made by `issueLiveStoreGrant`), not an object that only has the same methods or a copy of the prototype: the private field is the brand. */
+  static is(grant: LiveStoreGrant): boolean {
+    return #token in grant;
   }
 
   /** True for the exact address this grant names (the same text, no trailing slash): another spelling or another port is not opened. */
@@ -144,7 +153,12 @@ export class LiveStoreGrant {
 export function issueLiveStoreGrant(url: string, token: string): LiveStoreGrant {
   refuseNonLoopback(url);
 
-  if (token === "") throw new LiveRefusal("a live-store grant needs the page token");
+  // the store's own port only: the model (8123), the trace viewer (6026) and the local browser (8888) are never given the token
+  const port = portOf(url);
+
+  if (port !== null && port !== LIVE_STORE_PORT && LIVE_PORTS.includes(port)) throw new LiveRefusal(`${url} is another live service (port ${port}), not the chat store: it is never given the page token`);
+
+  if (!TOKEN_SHAPE.test(token)) throw new LiveRefusal("a live-store grant needs the page token (letters, digits, - and _, 16 to 128 characters)");
 
   return new LiveStoreGrant(GRANT_KEY, url.replace(/\/+$/, ""), token);
 }

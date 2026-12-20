@@ -1,7 +1,7 @@
 // C-467 S2b review fixes: no redirect carries the token away, the token only goes to a service that proved to be a Margin store, a grant cannot be forged,
 // a live store without the row patch is refused, and a start folder that can never work is refused once, at the start.
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -213,5 +213,3 @@ describe("the start folder is checked once, at the start", () => {
     expect(b.code).toBe(0);
   });
 });
-
-void rmSync;

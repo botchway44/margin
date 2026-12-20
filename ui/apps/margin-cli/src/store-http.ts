@@ -1,6 +1,6 @@
 // The chat store over HTTP, the part every endpoint shares: one request, the tables, the page token.
 import type { StorePorts } from "@margin/agent-core";
-import { LiveRefusal, refuseLiveUrl, type LiveStoreGrant } from "./guard.js";
+import { LiveRefusal, LiveStoreGrant, refuseLiveUrl } from "./guard.js";
 import { asString, isRecord, tryParseJson, type JsonObject, type JsonValue } from "./json.js";
 import { applyPatch, expectMet, type PatchOp } from "./row-patch.js";
 
@@ -46,10 +46,12 @@ export class StoreHttp {
   readonly url: string;
   /** Set only when the grant names exactly this URL: the store is the owner's live one and the token comes from the grant, not from the store. */
   private readonly grant: LiveStoreGrant | null;
+  /** Set once the address answered the unauthenticated `/health` with a Margin store's own signature: before that the token is never attached to anything. */
+  private proven = false;
 
   constructor(url: string, grant?: LiveStoreGrant | null) {
     this.url = url.replace(/\/+$/, "");
-    this.grant = grant !== undefined && grant !== null && grant.opens(this.url) ? grant : null;
+    this.grant = grant !== undefined && grant !== null && LiveStoreGrant.is(grant) && grant.opens(this.url) ? grant : null;
 
     if (this.grant === null) refuseLiveUrl(this.url, "the store");
   }
@@ -70,7 +72,10 @@ export class StoreHttp {
       return;
     }
 
-    // the live store: the token came from its data folder, and this read proves it is the one THIS store holds (403: the app was restarted since)
+    // the live store: FIRST, with no token, ask the address who it is (a store-only route answers with the store's own shape); only a Margin store is ever given the
+    // token. Then the read that proves the token file belongs to THIS store (403: the app was restarted since).
+    await this.prove();
+
     try {
       await this.call("/api/shell/mode", { allowToken: true });
     } catch (error) {
@@ -78,6 +83,20 @@ export class StoreHttp {
 
       throw error;
     }
+  }
+
+  private async prove(): Promise<void> {
+    if (this.proven) return;
+
+    const body = await this.call("/health").catch((error) => {
+      if (error instanceof StoreError && error.status !== 0) throw new LiveRefusal(`that address is not a Margin store (${this.url} did not answer as one)`);
+
+      throw error;
+    });
+
+    if (!isRecord(body) || body.ok !== true || typeof body.build !== "string" || typeof body.started !== "number") throw new LiveRefusal(`that address is not a Margin store (${this.url} did not answer as one)`);
+
+    this.proven = true;
   }
 
   /** One request. Returns the parsed body; a non-2xx answer throws a StoreError with the store's own words. */
@@ -97,12 +116,14 @@ export class StoreHttp {
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
         headers,
         method: options.method ?? (options.body === undefined ? "GET" : "POST"),
+        redirect: "error",
         signal: options.signal,
       });
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") throw error;
 
-      throw new StoreError(0, `the chat store at ${this.url} did not answer: ${(error instanceof Error ? error.message : String(error))}`);
+      // the live store: the words of a network error are never passed on (an invalid header's error repeats its value)
+      throw new StoreError(0, `the chat store at ${this.url} did not answer${this.grant === null ? `: ${error instanceof Error ? error.message : String(error)}` : ""}`);
     }
 
     const text = await response.text();
@@ -121,7 +142,7 @@ export class StoreHttp {
   private liveHeaders(path: string, headers: Record<string, string>, allowed: boolean): void {
     delete headers[TOKEN_HEADER];
 
-    if (allowed || LIVE_TOKEN_ROUTES.has(path.split("?")[0] ?? "")) headers[TOKEN_HEADER] = this.grant?.token() ?? "";
+    if (this.proven && (allowed || LIVE_TOKEN_ROUTES.has(path.split("?")[0] ?? ""))) headers[TOKEN_HEADER] = this.grant?.token() ?? "";
   }
 
   health(): Promise<JsonValue> {
@@ -175,6 +196,9 @@ export class StoreHttp {
       } catch (error) {
         if (!(error instanceof Error) || !isUnknownPatch(error)) throw error;
 
+        // the live store is written by the app at the same moment: a read-change-write of whole rows could overwrite what the app saves
+        if (this.grant !== null) throw new LiveRefusal("your Margin app is older than margin: update and restart the app");
+
         this.patchUnsupported = true;
         this.notice("this chat store is older than margin-cli and has no row patch: chats are saved the slower way (read, change, write the whole row), which can overwrite what the app saves at the same moment");
       }
@@ -223,7 +247,7 @@ export class StoreHttp {
     // the live store never hands its token out: it was read from the data folder by the chat command
     if (this.grant !== null) return Promise.resolve(this.grant.token());
 
-    this.token ??= fetch(`${this.url}/api/ui-token`, { headers: { Origin: CLI_ORIGIN, "Sec-Fetch-Site": "same-origin" } })
+    this.token ??= fetch(`${this.url}/api/ui-token`, { headers: { Origin: CLI_ORIGIN, "Sec-Fetch-Site": "same-origin" }, redirect: "error" })
       .catch((error) => {
         throw new StoreError(0, `the chat store at ${this.url} did not answer: ${error instanceof Error ? error.message : String(error)}`);
       })
@@ -262,7 +286,7 @@ export class StoreHttp {
 
     if (target.origin !== new URL(this.url).origin || !LIVE_TOKEN_ROUTES.has(target.pathname)) headers.delete(TOKEN_HEADER);
 
-    return fetch(input, { ...init, headers });
+    return fetch(input, { ...init, headers, redirect: "error" });
   }
 
   async uiHeaders(): Promise<Record<string, string>> {
