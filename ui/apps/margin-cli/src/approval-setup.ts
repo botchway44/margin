@@ -12,6 +12,8 @@ export interface ApprovalDeps {
   stdinIsTTY?: boolean;
   stdoutIsTTY?: boolean;
   err(text: string): void;
+  /** told when the person's `a` turns on "approve all" for the rest of the run (a live chat says so) */
+  onApproveAll?: () => void;
 }
 
 export interface ApprovalSetup {
@@ -61,5 +63,5 @@ export function approvalSetup(flags: Flags, deps: ApprovalDeps, sink: EventSink,
   const timeoutMs = seconds === undefined ? null : seconds * 1000;
   const responder = channel === "tty" ? ttyResponder(reader, deps.err, timeoutMs) : stdinJsonResponder(reader, timeoutMs);
 
-  return { close: () => own?.close(), gate: new ApprovalGate("ask", responder, sink), mode };
+  return { close: () => own?.close(), gate: new ApprovalGate("ask", responder, sink, [], deps.onApproveAll), mode };
 }

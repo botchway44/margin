@@ -166,16 +166,6 @@ describe("--workspace in the live store", () => {
   });
 });
 
-describe("the shell stays out of the live store until S3", () => {
-  it("--tools shell exits 4 and sends nothing", async () => {
-    const c = await start();
-
-    expect(await c.chat(["--tools", "shell", "--folder", c.proj], ["hi"])).toBe(4);
-    expect(c.err.join("")).toMatch(/shell/);
-    expect(c.live.attempts).toEqual([]);
-  });
-});
-
 describe("working folders", () => {
   it("the folder margin was started in is still the second working folder of an existing chat; --no-cwd takes it away", async () => {
     const c = await start();

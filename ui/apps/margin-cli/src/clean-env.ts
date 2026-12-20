@@ -7,16 +7,19 @@ import { STACK_ENV_ALLOWLIST } from "./stack.js";
 /** Set on the restarted process: it says "I was started clean". A second restart would be a loop, so a marked process that still holds other names refuses instead. */
 const MARKER = "MARGIN_CLI_CLEAN_ENV";
 
-/** What margin-cli itself reads or passes on: the store's names, its own HOME and the uv cache folder (stack.ts). Nothing else crosses. */
-export const CLI_ENV_ALLOWLIST: readonly string[] = [...STACK_ENV_ALLOWLIST, "HOME", "UV_CACHE_DIR", "__CF_USER_TEXT_ENCODING", MARKER];
+/** What `chat` itself reads and a command can learn nothing secret from: where the live store is (address, data folder) and the terminal's own switches. */
+const CHAT_ENV = ["MARGIN_STORE_URL", "MARGIN_DATA_DIR", "TERM", "NO_COLOR", "COLORTERM"];
 
-/** True for the command lines whose process a command in the fence could be next to: every `stack`, and an `ask` that offers the shell (`--tools` holding `shell`). */
+/** What margin-cli itself reads or passes on: the store's names, its own HOME and the uv cache folder (stack.ts). Nothing else crosses. */
+export const CLI_ENV_ALLOWLIST: readonly string[] = [...STACK_ENV_ALLOWLIST, "HOME", "UV_CACHE_DIR", "__CF_USER_TEXT_ENCODING", MARKER, ...CHAT_ENV];
+
+/** True for the command lines whose process a command in the fence could be next to: every `stack`, and an `ask` or a `chat` that offers the shell (`--tools` holding `shell`). */
 export function needsCleanEnv(args: readonly string[]): boolean {
   const [command = ""] = args;
 
   if (command === "stack") return true;
 
-  if (command !== "ask") return false;
+  if (command !== "ask" && command !== "chat") return false;
 
   for (let i = 1; i < args.length; i++) {
     const token = args[i] ?? "";

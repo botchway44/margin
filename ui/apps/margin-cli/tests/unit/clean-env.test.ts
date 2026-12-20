@@ -13,6 +13,9 @@ describe("which command lines need a clean environment", () => {
     expect(needsCleanEnv(["stack", "--port", "1234"])).toBe(true);
     expect(needsCleanEnv(["ask", "--tools", "shell", "--no-cwd"])).toBe(true);
     expect(needsCleanEnv(["ask", "--tools=v1,files-write,shell"])).toBe(true);
+    expect(needsCleanEnv(["chat", "--tools", "shell", "--folder", "/x"])).toBe(true);
+    expect(needsCleanEnv(["chat", "--tools", "v1"])).toBe(false);
+    expect(needsCleanEnv(["chat"])).toBe(false);
     expect(needsCleanEnv(["ask", "--tools", "v1"])).toBe(false);
     expect(needsCleanEnv(["ask", "--tools", "files-write"])).toBe(false);
     expect(needsCleanEnv(["ask", "--question", "shell"])).toBe(false);
@@ -65,5 +68,13 @@ describe("the clean environment", () => {
   it("refuses (a sentence for exit 2) when it needs a clean environment and this Node cannot restart itself", () => {
     expect(ensureCleanEnv(proc(DIRTY, undefined), ["stack"])).toContain("process.execve");
     expect(ensureCleanEnv(proc(DIRTY, undefined), ["ask", "--tools", "v1"])).toBeNull();
+  });
+});
+
+describe("chat with the shell keeps what the live chat itself reads", () => {
+  it("the live store's address and data folder and the terminal's switches stay; a secret does not", () => {
+    const clean = cleanedEnv({ AWS_SECRET_ACCESS_KEY: "x", MARGIN_DATA_DIR: "/d", MARGIN_STORE_URL: "http://127.0.0.1:8124", NO_COLOR: "1", PATH: "/bin", TERM: "xterm" });
+
+    expect(Object.keys(clean).sort()).toEqual(["MARGIN_CLI_CLEAN_ENV", "MARGIN_DATA_DIR", "MARGIN_STORE_URL", "NO_COLOR", "PATH", "TERM"]);
   });
 });

@@ -7,10 +7,13 @@ import type { Flags } from "./args.js";
 import { UsageError } from "./args.js";
 import { chatOptions, type CliDeps } from "./cli.js";
 import { dataDir, readUiToken } from "./datadir.js";
-import { isInsideFolder, issueLiveStoreGrant, liveFolders, LiveRefusal, refuseLiveUrl, refuseNonLoopback, refuseWorkingFolder } from "./guard.js";
+import { isInsideFolder, issueLiveStoreGrant, liveFolders, LiveRefusal, real, refuseLiveUrl, refuseNonLoopback, refuseWorkingFolder } from "./guard.js";
 import { parseGrants } from "./grants.js";
+import { checkLiveShell, checkLiveStorePort, LIVE_ALL_WARNING } from "./live-shell-rules.js";
+import { refuseSharedRepository } from "./shell-folder.js";
 import { runChat } from "./chat.js";
 import { liveStoreUrl } from "./live-store.js";
+import { withShellSidecar } from "./shell-sidecar.js";
 import { startStack } from "./stack.js";
 import { StoreClient } from "./store-client.js";
 import { toolGroups } from "./tools/refusal.js";
@@ -23,8 +26,11 @@ export async function runChatCommand(flags: Flags, deps: CliDeps): Promise<numbe
 
   const folder = flags.string("own-store") ?? flags.string("data-dir");
 
+  // the flag exists only for a live chat's shell: another store has no live data to read
+  if (flags.boolean("i-understand-live-shell") && (flags.has("own-store") || flags.string("data-dir") !== undefined || flags.string("store") !== undefined)) throw new UsageError("--i-understand-live-shell goes only with a live chat (not --own-store, --data-dir or --store)");
+
   if (flags.has("own-store") || flags.string("data-dir") !== undefined) {
-    const stack = await startStack({ backgroundJobs: true, shellGrants: parseGrants(flags.list("shell-grant")), ...(folder === undefined ? {} : { dataDir: folder, keep: true }) });
+    const stack = await (deps.startStack ?? startStack)({ backgroundJobs: true, shellGrants: parseGrants(flags.list("shell-grant")), ...(folder === undefined ? {} : { dataDir: folder, keep: true }) });
 
     try {
       return await runChat(chatOptions(deps, flags, stack.url));
@@ -50,18 +56,31 @@ async function runLiveChat(flags: Flags, deps: CliDeps): Promise<number> {
 
   refuseNonLoopback(url);
 
-  // until S3 the shell does not run in the live store (and its grants have nothing to open)
   const groups = toolGroups(flags.string("tools") ?? "v1");
 
   if ("refusal" in groups) throw new UsageError(groups.refusal);
 
-  if (groups.shell) throw new LiveRefusal("--tools shell does not run in the live store yet: use --own-store for coding with the shell");
+  // grants open things for the sidecar's shell: with no shell they have nothing to open
+  const grants = parseGrants(flags.list("shell-grant"));
 
-  if (flags.list("shell-grant").length > 0) throw new UsageError("--shell-grant opens things for a store of its own: use it with --own-store");
+  if (!groups.shell && grants.length > 0) throw new UsageError("--shell-grant opens things for the shell: use it with --tools shell (or --own-store)");
+
+  const understood = flags.boolean("i-understand-live-shell");
+
+  if (understood && !groups.shell) throw new UsageError("--i-understand-live-shell goes only with --tools shell and --shell-approval all in a live chat");
+
+  // commands run in a store of their own, in a folder that is named, never with unattended approval
+  if (groups.shell) {
+    checkLiveShell({ approval: flags.string("shell-approval"), folder: flags.string("folder"), noCwd: flags.boolean("no-cwd"), understood });
+    checkLiveStorePort(url, grants);
+  }
 
   const folder = dataDir(deps.home ?? homedir(), deps.env ?? {});
 
   refuseStartFolder(flags, deps, folder);
+
+  // the folder's layout (a linked worktree, a clone sharing objects...) is judged once, here, not on every turn after a sidecar has started
+  if (groups.shell) refuseSharedRepository(real(resolve(flags.string("folder") ?? "")), "--folder");
 
   const token = readUiToken(folder);
 
@@ -77,6 +96,10 @@ async function runLiveChat(flags: Flags, deps: CliDeps): Promise<number> {
 
   // an id that is not in Margin is not made here: a typo would otherwise start a chat under it
   if (conv !== undefined && (await store.conversation(conv)) === null) throw new LiveRefusal(`no chat ${conv} in Margin; use /new`);
+
+  if (understood) deps.err(`margin-cli: ${LIVE_ALL_WARNING}\n`);
+
+  if (groups.shell) return withShellSidecar({ grants, liveUrl: url, start: deps.startStack ?? startStack, warn: deps.err }, (sidecar) => runChat(chatOptions({ ...deps, liveShellUnderstood: understood, liveStoreGrant: grant, shellSidecarUrl: sidecar }, flags, url)));
 
   return runChat(chatOptions({ ...deps, liveStoreGrant: grant }, flags, url));
 }

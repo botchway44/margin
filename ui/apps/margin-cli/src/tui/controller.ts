@@ -102,6 +102,11 @@ export class ChatController {
     this.push({ kind: "notice", level, text: cleanText(text) });
   }
 
+  /** a live chat that approves every command (`--shell-approval all --i-understand-live-shell`) */
+  get liveApproveAll(): boolean {
+    return this.chat.deps.liveShellUnderstood === true;
+  }
+
   get chatId(): string {
     return this.conv;
   }
