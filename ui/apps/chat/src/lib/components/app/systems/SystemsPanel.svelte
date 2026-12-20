@@ -9,9 +9,11 @@
 	import type { HomeSnapshot } from '#lib/services/home.service.ts';
 	import { getServerConfig, type PartAction, type PartName, type ServerConfig, setServerConfig, systemsAct, type SystemsState } from '#lib/services/systems.service.ts';
 	import { modelActivity } from '#lib/stores/model-activity.svelte.ts';
+	import { modelsInstalled } from '#lib/stores/models-installed.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { runningHint } from '#lib/utils/home-summary.ts';
 	import { FAILING_REASON, modelHealthOf, modelStatus } from '#lib/utils/model-health.ts';
+	import { modelSubtitle, runningModelName } from '#lib/utils/models-installed.ts';
 	import { goto } from '#lib/utils/navigation.ts';
 	import { resolve } from '$app/paths';
 	import ArrowsOutSimpleIcon from 'phosphor-svelte/lib/ArrowsOutSimpleIcon';
@@ -39,6 +41,10 @@
 	let working = $state<string | null>(null);
 	let serverConfig = $state<ServerConfig | null>(null);
 	let configOpen = $state(false);
+
+	$effect(() => {
+		if (!modelsInstalled.loaded) void modelsInstalled.refresh();
+	});
 
 	$effect(() => {
 		if (systems?.desktop && !serverConfig) void getServerConfig().then((c) => (serverConfig = c));
@@ -99,7 +105,7 @@
 			{/snippet}
 
 			<div class="flex min-w-0 flex-col">
-				<HomeRow icon={CpuIcon} status={!systems ? { text: 'Not reachable', tone: 'quiet' } : modelStatus(systems.model, modelActivity.busy, runningHint(systems.model.since))} subtitle={systems && modelHealthOf(systems.model) === 'failing' ? FAILING_REASON : serverConfig ? `Qwen · ${Number(serverConfig.config.CONTEXT) / 1024}K context · KV ${serverConfig.config.CACHE_TYPE} · :8123` : 'Qwen on llama-server :8123. It also serves this page.'} testid="model-row" title="Chat model" wrap={systems ? modelHealthOf(systems.model) === 'failing' : false}>
+				<HomeRow icon={CpuIcon} status={!systems ? { text: 'Not reachable', tone: 'quiet' } : modelStatus(systems.model, modelActivity.busy, runningHint(systems.model.since))} subtitle={systems && modelHealthOf(systems.model) === 'failing' ? FAILING_REASON : serverConfig ? modelSubtitle(runningModelName(modelsInstalled.data), Number(serverConfig.config.CONTEXT), serverConfig.config.CACHE_TYPE) : `${runningModelName(modelsInstalled.data)} on llama-server :8123. It also serves this page.`} testid="model-row" title="Chat model" wrap={systems ? modelHealthOf(systems.model) === 'failing' : false}>
 					{#snippet actions()}
 						{@render partButtons('model', systems?.model.actions ?? [])}
 
