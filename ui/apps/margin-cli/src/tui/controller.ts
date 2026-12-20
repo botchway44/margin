@@ -111,7 +111,7 @@ export class ChatController {
   banner(): string {
     const shared = this.modelUrl.includes(":8123") ? " (the shared live model: a turn holds its slot)" : "";
 
-    return `margin-cli chat · ${this.modelName ?? this.modelUrl}${shared} · chat ${this.conv} · /help for commands`;
+    return `${this.chat.deps.program ?? "margin-cli"} chat · ${this.modelName ?? this.modelUrl}${shared} · chat ${this.conv} · /help for commands`;
   }
 
   // --- keys ---

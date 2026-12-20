@@ -49,15 +49,20 @@ export class Flags {
   }
 }
 
+/** the one usage line, under the name the person typed */
+export function usageLine(specs: Record<string, FlagSpec>, program: string): string {
+  return `usage: ${program} <${Object.keys(specs).join("|")}> [flags]`;
+}
+
 export interface Parsed {
   command: string;
   flags: Flags;
 }
 
-export function parseArgs(argv: readonly string[], specs: Record<string, FlagSpec>): Parsed {
+export function parseArgs(argv: readonly string[], specs: Record<string, FlagSpec>, program: string = "margin-cli"): Parsed {
   const [command, ...rest] = argv;
 
-  if (!command || command.startsWith("-")) throw new UsageError(`usage: margin-cli <${Object.keys(specs).join("|")}> [flags]`);
+  if (!command || command.startsWith("-")) throw new UsageError(usageLine(specs, program));
 
   const spec = specs[command];
 

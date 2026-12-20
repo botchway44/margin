@@ -253,6 +253,8 @@ Limits we accept:
 
 ### The headless shell (margin-cli)
 
+(The command is `margin`; `margin-cli` is the same program under its older name.)
+
 `margin-cli ask --tools shell` runs `exec_shell_command` through the same store route as the app (`POST /api/shell/stream`). The app's fence was built for a person at the screen, so a store started with `--headless-shell` adds a stricter layer, appended last to the profile (the last match wins). `margin-cli stack` always passes the flag; `GET /api/shell/mode` says `{"available": true, "headless": true, "survivorReport": true}`, and margin-cli exits 4 on anything else. A command the guard would put the outside-the-folder card in front of is refused, never asked; background commands are refused; `once` is always empty. On top of that gate the person approves commands (below). The benchmark must never pass `--tools shell`, in any approval mode.
 
 **Approval (`--shell-approval ask|all|auto`, `--approval-timeout`, `--approval-channel tty|stdin-json`).**

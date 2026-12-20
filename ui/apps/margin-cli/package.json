@@ -5,6 +5,7 @@
   "description": "Margin's chat agent from the command line: the same loop, tools and compaction as the app, against a real chat store, for the memory benchmark and regression tests.",
   "type": "module",
   "bin": {
+    "margin": "./dist/bin.js",
     "margin-cli": "./dist/bin.js"
   },
   "scripts": {
