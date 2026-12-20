@@ -50,7 +50,7 @@ export async function runChat(chat: ChatDeps): Promise<number> {
   const approval = flags.string("shell-approval") ?? "ask";
 
   if (deps.stdinIsTTY !== true || deps.stdoutIsTTY !== true || deps.stdin === undefined) {
-    chat.write("margin-cli chat needs a terminal (stdin and stdout); use `ask` in scripts\n");
+    chat.write(`${deps.program ?? "margin-cli"} chat needs a terminal (stdin and stdout); use \`ask\` in scripts\n`);
 
     return EXIT.usage;
   }
@@ -64,7 +64,7 @@ export async function runChat(chat: ChatDeps): Promise<number> {
 
   const base = askBase(flags, chat.storeUrl, model, approval);
 
-  chat.write(`margin-cli chat · model ${model}${model.includes(":8123") ? " (the shared live model: a turn holds its slot)" : ""} · chat ${conv}\ntype your message; /quit to stop, /help for commands\n`);
+  chat.write(`${deps.program ?? "margin-cli"} chat · model ${model}${model.includes(":8123") ? " (the shared live model: a turn holds its slot)" : ""} · chat ${conv}\ntype your message; /quit to stop, /help for commands\n`);
 
   // ONE reader owns the terminal: the you> prompt and every approval prompt read through it
   const reader = new LineReader(deps.stdin, chat.write);

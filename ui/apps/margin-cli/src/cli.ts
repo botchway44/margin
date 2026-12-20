@@ -2,7 +2,8 @@
 // builder, the way to wait for a stop signal) comes in through `CliDeps`, so a test runs the same code without a terminal.
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
-import { Flags, parseArgs, UsageError, type FlagSpec } from "./args.js";
+import { Flags, parseArgs, UsageError, usageLine, type FlagSpec } from "./args.js";
+import type { Program } from "./program.js";
 import { runAsk } from "./ask.js";
 import { type CompactionFlags, compactionFor } from "./compaction.js";
 import { approvalSetup } from "./approval-setup.js";
@@ -51,6 +52,8 @@ export interface CliDeps {
   signal?: AbortSignal;
   /** the owner's live folders; tests give a fake list so the real ones are never touched */
   liveFolders?: string[];
+  /** the name the bin was started as (program.ts); left out means margin-cli */
+  program?: Program;
   /** the folder margin-cli was started in (the working folder when none is named) and the home folder; tests give their own */
   cwd?: string;
   home?: string;
@@ -316,28 +319,57 @@ export function chatOptions(deps: CliDeps, flags: Flags, storeUrl: string): Chat
 /** Runs one command line. Returns the exit code: 0 done, 1 failed, 2 usage, 4 refused. */
 export async function runCli(argv: readonly string[], deps: CliDeps): Promise<number> {
   const sink = jsonLines(deps.out);
+  const program = deps.program ?? "margin-cli";
 
   try {
-    return await command(parseArgs(argv, SPECS), deps, sink);
+    if (argv.length === 1 && (argv[0] === "--help" || argv[0] === "-h")) return help(program, deps);
+
+    if (argv.length === 1 && argv[0] === "--version") {
+      deps.out(`${program} ${versions().cli}\n`);
+
+      return EXIT.ok;
+    }
+
+    // bare `margin` in a terminal is the chat; bare `margin-cli` and a script keep the usage
+    const bareChat = argv.length === 0 && program === "margin" && deps.stdinIsTTY === true && deps.stdoutIsTTY === true;
+
+    return await command(parseArgs(bareChat ? ["chat"] : argv, SPECS, program), deps, sink);
   } catch (error) {
     if (error instanceof UsageError) {
-      deps.err(`margin-cli: ${error.message}\n`);
+      deps.err(`${program}: ${error.message}\n`);
 
       return EXIT.usage;
     }
 
     if (error instanceof LiveRefusal || error instanceof ConsolidationRefused) {
-      deps.err(`margin-cli: refused: ${error.message}\n`);
+      deps.err(`${program}: refused: ${error.message}\n`);
 
       return EXIT.refused;
     }
 
     if (error instanceof StoreError || error instanceof Error) {
-      deps.err(`margin-cli: ${error.message}\n`);
+      deps.err(`${program}: ${error.message}\n`);
 
       return EXIT.failed;
     }
 
     throw error;
   }
+}
+
+function help(program: Program, deps: CliDeps): number {
+  const lines = [
+    usageLine(SPECS, program),
+    ...(program === "margin" ? ["", "  margin                 chat in the terminal (the same as margin chat)"] : [""]),
+    `  ${program} chat            chat with Margin in the terminal`,
+    `  ${program} chats           look at the chats of a store`,
+    `  ${program} ask             one question, one answer as JSON lines`,
+    `  ${program} stack           start a throwaway store`,
+    `  ${program} seed | ingest | snapshot | consolidate   benchmark and test tools`,
+    "",
+  ];
+
+  deps.out(lines.join("\n"));
+
+  return EXIT.ok;
 }

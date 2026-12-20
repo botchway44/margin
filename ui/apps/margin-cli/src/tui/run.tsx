@@ -7,9 +7,10 @@ import { App } from "./app.js";
 
 export async function runTuiChat(chat: ChatDeps): Promise<number> {
   const { stdin, stdout, signal } = chat.deps;
+  const deps = chat.deps;
 
   if (stdin === undefined || stdout === undefined) {
-    chat.write("margin-cli chat needs a terminal (stdin and stdout); use `ask` in scripts\n");
+    chat.write(`${deps.program ?? "margin-cli"} chat needs a terminal (stdin and stdout); use \`ask\` in scripts\n`);
 
     return EXIT.usage;
   }
