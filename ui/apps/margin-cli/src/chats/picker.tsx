@@ -168,7 +168,8 @@ export function ChatsApp({ controller }: { controller: PickerController }): Reac
       return controller.beginFilter();
     }
 
-    if (key.return) controller.openTranscript();
+    if (input === "o") return controller.openTranscript();
+    if (key.return) controller.choose();
   };
 
   // pasted text (bracketed paste, which `usePaste` turns on) never reaches `useInput`: it types into the filter while that is open and is ignored otherwise
@@ -218,7 +219,7 @@ export function ChatsApp({ controller }: { controller: PickerController }): Reac
   const size = height - 3 - (below ? BELOW_ROWS + 1 : 0);
   const plan = planColumns(listWidth);
   const table = listRowsFor(state, plan, size, now);
-  const hint = state.moreError !== null ? `could not load more: ${state.moreError} (trying again in a few seconds)` : state.filtering ? "type to filter · ↑↓ move · Enter keep · Esc clear" : columns >= NARROW ? "↑↓ move · / filter · Enter read · p preview · h help · q quit" : "/ filter · Enter read · q quit";
+  const hint = state.refused !== null ? state.refused : state.moreError !== null ? `could not load more: ${state.moreError} (trying again in a few seconds)` : state.filtering ? "type to filter · ↑↓ move · Enter keep · Esc clear" : columns >= NARROW ? "↑↓ move · / filter · Enter continue · o read · p preview · h help · q quit" : "/ filter · Enter continue · o read · q quit";
 
   metrics.current.page = Math.max(1, size - 1);
 

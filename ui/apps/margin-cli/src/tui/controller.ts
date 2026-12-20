@@ -6,6 +6,7 @@
 import { EXIT } from "../cli.js";
 import type { ChatDeps } from "../chat.js";
 import { MODEL_DEFAULT, askBase } from "../chat-base.js";
+import type { HistoryLine } from "../chat-history.js";
 import { WAITING_MS } from "../chat-status.js";
 import { parseEventLine, type EventView } from "../event-view.js";
 import { cleanText } from "./clean-text.js";
@@ -77,6 +78,11 @@ export class ChatController {
     this.conv = cleanText(flags.string("conv") ?? `chat-${Date.now().toString(36)}`);
     this.tools = cleanText(flags.string("tools") ?? "v1");
     this.folder = cleanText(flags.string("folder") ?? (flags.boolean("no-cwd") ? "(none: the chat's own folder)" : "(the folder margin-cli was started in)"));
+
+    // a continued chat starts with its last messages above the prompt (cleaned again here: nothing reaches the screen unchecked)
+    const earlier = chat.history ?? [];
+
+    if (earlier.length > 0) this.state = { ...this.state, items: [{ kind: "notice", level: "info", text: `earlier in this chat (last ${earlier.length} message${earlier.length === 1 ? "" : "s"})` }, ...earlier.map(historyItem)] };
   }
 
   // --- state for the screen (a React external store) ---
@@ -452,4 +458,10 @@ export class ChatController {
     this.abort = null;
     this.stopping = false;
   }
+}
+
+function historyItem(line: HistoryLine): Item {
+  const text = cleanText(line.text);
+
+  return line.role === "you" ? { kind: "you", text } : line.role === "assistant" ? { kind: "answer", text } : { kind: "notice", level: "info", text };
 }

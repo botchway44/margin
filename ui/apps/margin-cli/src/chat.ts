@@ -8,6 +8,7 @@ import type { LineReader as ReaderCore } from "./approval-input.js";
 import { parseEventLine, plainLine } from "./event-view.js";
 import { MODEL_DEFAULT, askBase } from "./chat-base.js";
 import { wantsTui } from "./tui-gate.js";
+import { plainHistory, type HistoryLine } from "./chat-history.js";
 import { ERASE_STATUS, StatusLine, drawStatus, redrawStatus } from "./chat-status.js";
 
 export interface ChatDeps {
@@ -24,6 +25,8 @@ export interface ChatDeps {
   live?: boolean;
   /** true on a dumb terminal (TERM=dumb): the status line never draws or erases, so no escape codes are written */
   plain?: boolean;
+  /** the last messages of a chat that is continued (`margin chats`, Enter), already cleaned: shown once before the first prompt */
+  history?: HistoryLine[];
   /** the clock of the status line (tests give a fake one) */
   now?: () => number;
   /** calls `fn` every `ms` until the returned function is called (default: setInterval) */
@@ -66,7 +69,7 @@ export async function runChat(chat: ChatDeps): Promise<number> {
 
   const base = askBase(flags, chat.storeUrl, model, approval);
 
-  chat.write(`${deps.program ?? "margin-cli"} chat · model ${model}${model.includes(":8123") ? " (the shared live model: a turn holds its slot)" : ""} · chat ${conv}\ntype your message; /quit to stop, /help for commands\n`);
+  chat.write(`${deps.program ?? "margin-cli"} chat · model ${model}${model.includes(":8123") ? " (the shared live model: a turn holds its slot)" : ""} · chat ${conv}\ntype your message; /quit to stop, /help for commands\n${plainHistory(chat.history ?? [])}`);
 
   // ONE reader owns the terminal: the you> prompt and every approval prompt read through it
   const reader = new LineReader(deps.stdin, chat.write);

@@ -9,22 +9,25 @@ import { chatOptions, type CliDeps } from "./cli.js";
 import { dataDir, readUiToken } from "./datadir.js";
 import { isInsideFolder, issueLiveStoreGrant, liveFolders, LiveRefusal, real, refuseLiveUrl, refuseNonLoopback, refuseWorkingFolder } from "./guard.js";
 import { parseGrants } from "./grants.js";
+import type { HistoryLine } from "./chat-history.js";
 import { checkLiveShell, checkLiveStorePort, LIVE_ALL_WARNING } from "./live-shell-rules.js";
 import { refuseSharedRepository } from "./shell-folder.js";
 import { runChat } from "./chat.js";
 import { liveStoreUrl } from "./live-store.js";
 import { withShellSidecar } from "./shell-sidecar.js";
 import { startStack } from "./stack.js";
+import { storeFolder } from "./store-folder.js";
 import { StoreClient } from "./store-client.js";
 import { toolGroups } from "./tools/refusal.js";
 
-export async function runChatCommand(flags: Flags, deps: CliDeps): Promise<number> {
+/** `context` (only `margin chats` continuing a chat passes it): the earlier messages to show, read once the chat is known to exist */
+export async function runChatCommand(flags: Flags, deps: CliDeps, context?: () => Promise<HistoryLine[]>): Promise<number> {
   const named = deps.env?.["MARGIN_STORE_URL"];
   const ways = [flags.has("own-store"), flags.string("store") !== undefined, flags.string("data-dir") !== undefined, named !== undefined && named !== ""];
 
   if (ways.filter(Boolean).length > 1) throw new UsageError("--own-store, --store, --data-dir and MARGIN_STORE_URL each name a store: give one");
 
-  const folder = flags.string("own-store") ?? flags.string("data-dir");
+  const folder = storeFolder(flags);
 
   // the flag exists only for a live chat's shell: another store has no live data to read
   if (flags.boolean("i-understand-live-shell") && (flags.has("own-store") || flags.string("data-dir") !== undefined || flags.string("store") !== undefined)) throw new UsageError("--i-understand-live-shell goes only with a live chat (not --own-store, --data-dir or --store)");
@@ -47,11 +50,11 @@ export async function runChatCommand(flags: Flags, deps: CliDeps): Promise<numbe
     return runChat(chatOptions(deps, flags, store));
   }
 
-  return runLiveChat(flags, deps);
+  return runLiveChat(flags, deps, context);
 }
 
 /** The owner's live store: judged as a loopback address, the token read from the data folder's file, the grant issued here and carried on the deps of every turn. */
-async function runLiveChat(flags: Flags, deps: CliDeps): Promise<number> {
+async function runLiveChat(flags: Flags, deps: CliDeps, context?: () => Promise<HistoryLine[]>): Promise<number> {
   const url = liveStoreUrl(deps.env ?? {});
 
   refuseNonLoopback(url);
@@ -95,13 +98,17 @@ async function runLiveChat(flags: Flags, deps: CliDeps): Promise<number> {
   const conv = flags.string("conv");
 
   // an id that is not in Margin is not made here: a typo would otherwise start a chat under it
-  if (conv !== undefined && (await store.conversation(conv)) === null) throw new LiveRefusal(`no chat ${conv} in Margin; use /new`);
+  if (conv !== undefined && (await store.conversation(conv)) === null) throw new LiveRefusal(`no chat ${conv.replace(/[^\w.:-]/g, "?").slice(0, 128)} in Margin; use /new`);
+
+  // the earlier messages of a continued chat (`margin chats`, Enter), read once: both ways of starting the chat below show them
+  const history = context === undefined ? undefined : await context();
+  const earlier = history === undefined ? {} : { history };
 
   if (understood) deps.err(`margin-cli: ${LIVE_ALL_WARNING}\n`);
 
-  if (groups.shell) return withShellSidecar({ grants, liveUrl: url, start: deps.startStack ?? startStack, warn: deps.err }, (sidecar) => runChat(chatOptions({ ...deps, liveShellUnderstood: understood, liveStoreGrant: grant, shellSidecarUrl: sidecar }, flags, url)));
+  if (groups.shell) return withShellSidecar({ grants, liveUrl: url, start: deps.startStack ?? startStack, warn: deps.err }, (sidecar) => runChat({ ...chatOptions({ ...deps, liveShellUnderstood: understood, liveStoreGrant: grant, shellSidecarUrl: sidecar }, flags, url), ...earlier }));
 
-  return runChat(chatOptions({ ...deps, liveStoreGrant: grant }, flags, url));
+  return runChat({ ...chatOptions({ ...deps, liveStoreGrant: grant }, flags, url), ...earlier });
 }
 
 /**

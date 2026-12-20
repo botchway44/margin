@@ -47,6 +47,12 @@ export interface MessageOptions {
   signal?: AbortSignal;
 }
 
+/** An id becomes ONE path segment: `.`, `..` and anything that is a separator (or could be made one) is never asked for. Null when the id is usable. */
+export function chatIdRefusal(id: string): string | null {
+  // the store's ids are uuids and short names (chat-…, task-…, c1, old-2-…): letters, digits, `_`, `.`, `:` and `-`, never a control, format or separator character
+  return id === "." || id === ".." || !/^[\w.:-]{1,128}$/.test(id) ? "that chat has an id the picker will not put in a request" : null;
+}
+
 export class ChatsReader {
   readonly url: string;
   private meta: Promise<Meta> | null = null;
@@ -96,8 +102,7 @@ export class ChatsReader {
 
     const id = row.wireId();
 
-    // an id becomes ONE path segment: `.`, `..` and anything that is a separator (or could be made one) is never asked for
-    if (id === "" || id === "." || id === ".." || /[/?#%\\]/.test(id)) throw new ChatsError(0, "that chat has an id the picker will not put in a request");
+    if (chatIdRefusal(id) !== null) throw new ChatsError(0, "that chat has an id the picker will not put in a request");
 
     const body = await this.get(`/api/conversations/${encodeURIComponent(id)}/messages?${params.toString()}`, { signal: options.signal });
 
