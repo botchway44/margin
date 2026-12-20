@@ -1,81 +1,112 @@
 # Approve-all for the signed-in browser's "run code" (board: browser-approve-all, owner request 2026-12-12)
 
-Risk: HIGH. It changes what the model may do as the person on their signed-in sites. Opus security review before merge.
+Risk: HIGH. It changes what the model may do as the person on their signed-in sites. An Opus security review is needed before merge.
 
-## What exists today
+## What exists today (read from the code, not from memory)
 
-- The card (`ChatMessageActionCardPermissionRequest.svelte`) text comes from `signedInLine()` in `utils/signed-in-access.ts`. For `kind: 'code'` there is no Always allow.
-- `decideSignedIn(setting, kind)` forces `ask` for code whatever the setting. Called from ONE place: `executeTool` in `stores/agentic/index.svelte.ts`, after unreadable arguments and "rejected" are refused.
-- Levels live in the store (`connectors/permissions.py`, `connector-permissions.json`, source `signed_in_browser`, groups `reads` and `changes` plus per-tool entries), set by `PUT /api/connectors/signed_in_browser/permissions` (needs `x-margin-ui`), shown in `SignedInAccess.svelte`.
-- Jobs ask the store only `is_blocked(...)`. A setting is a ceiling, never a grant; a job gets the signed-in browser only through its own Access tab.
-- The desktop binds the call to the site (`expectHost`/`approvedHost`): it refuses if the tab is on another site, the page moved or an open redirected.
-- `logEvent('tool.signed_in_once' | '_always' | '_rejected' | '_refused', ...)` with `{host, kind, tool}`, never code text.
+- The card: `ui/apps/chat/src/lib/components/app/chat/ChatMessages/ChatMessageActions/ChatMessageActionCard/ChatMessageActionCardPermissionRequest.svelte`. Its text comes from `signedInLine()` in `ui/apps/chat/src/lib/utils/signed-in-access.ts` ("Run code on <site> as you; ..."). For `kind: 'code'`, `alwaysLabel()` and `alwaysChange()` return null, so there is no Always allow.
+- The decision: `decideSignedIn(setting, kind)` in the same file. Today it forces `ask` for code whatever the setting says. It is called from ONE place on the call path: `executeTool` in `ui/apps/chat/src/lib/stores/agentic/index.svelte.ts` (about line 1081), after `argsOfCall` (unreadable arguments are refused first) and after the "rejected" check.
+- The levels live in the store: `store/src/chatstore/connectors/permissions.py`, file `connector-permissions.json`, source id `signed_in_browser`, two groups (`reads`, `changes`) plus per-tool entries. Set through `PUT /api/connectors/signed_in_browser/permissions` (needs `x-margin-ui`). Shown by `SignedInAccess.svelte` ("Assistant access").
+- Jobs: `agent_run.py` and `toolsources/*` ask the store only `is_blocked(...)`. A setting is a ceiling, never a grant. A job gets the signed-in browser only through its own Access tab.
+- The desktop browser binds the call to the site: the page sends `expectHost` (`approvedHost`) and the desktop refuses when the tab is on another site, a read finds the page moved, or an open was redirected (`desktop/test/signedin-approval.mjs` drives it).
+- Logging: `logEvent('tool.signed_in_once' | '_always' | '_rejected' | '_refused', conv, { host, kind, tool })`. No code text is logged. A call that runs by setting logs nothing today.
 
 ## Design
 
 ### Data shape: the third level
 
-The level is a per-tool entry of `browser_eval` in the SAME file and PUT (values `blocked` | `ask` | `allow`, validated by `_check_tools`). Not a group, because `browser_eval` is in `changes` and a group value would also move click, type, open. Rules (store `effective`, page `effectiveSetting`):
-1. Blocked on Acting as you (`changes`) blocks code too.
-2. Otherwise the tool's own entry.
-3. Otherwise **Needs approval**, even if Acting as you is Always allow (existing users keep asking).
+The level is a per-tool entry of `browser_eval` in the SAME file and the SAME PUT (no new endpoint, no new file version):
 
-The connector declares `permission_own = ("browser_eval",)`. In `permissions.py`: changing the Acting group no longer erases the code level, and `group_setting` ignores the own tool (Acting never shows "Mixed").
+    {"connectors": {"signed_in_browser": {"groups": {...}, "tools": {"browser_eval": "allow"}}}}
+
+The three values are the existing ones (`blocked` | `ask` | `allow`), validated by the existing `_check_tools` (the tool must be one the connector lists). It is a tool entry and not a group because `browser_eval` is in the `changes` group, and a group value would also move click, type and open.
+
+Rules for this "own level" tool, in the store (`permissions.effective`) and mirrored in the page (`effectiveSetting`):
+
+1. Blocked on Acting as you (the `changes` group) blocks code too. Code can never be looser than the Acting ceiling for Blocked.
+2. Otherwise the tool's own entry, if there is one.
+3. Otherwise **Needs approval**, even when Acting as you is Always allow. Existing users keep asking: today's Acting level never covered code, so it still does not.
+
+The tool is declared by the connector (`permission_own = ("browser_eval",)`, passed to `ConnectorPermissions.declare`). Two knock-on rules, both in `permissions.py`:
+
+- Changing the Acting group no longer erases the code level (group changes drop the group's per-tool entries; the own tool is left alone). Without this the level would quietly reset to Needs approval.
+- `group_setting` ignores the own tool, so the Acting row never shows "Mixed" because code differs.
 
 ### The grants and where each is checked
 
-| grant | kept where | covers |
-|---|---|---|
-| Allow once | nowhere | this call |
-| Allow for this chat | page memory `signedInChatGrants: Map<conversationId, Set<host>>`; gone on reload, restart or chat delete | run code on THAT site in THAT chat (not reading) |
-| Always allow running code on all sites | store `tools.browser_eval = "allow"` | any site, in chats |
+| grant | kept where | covers | checked |
+|---|---|---|---|
+| Allow once | nowhere | this one call | the card answer |
+| Allow for this chat | memory of the page: `AgenticStore.signedInChatGrants: Map<conversationId, Set<host>>`; gone on reload, restart, or when the chat is deleted | run code on THAT site, in THAT chat (not reading) | `decideSignedIn` |
+| Always allow running code on all sites | the store: `tools.browser_eval = "allow"` | run code on any site, in chats | `decideSignedIn` (and the store's ceiling for jobs) |
 
-**The single check** is the pure `decideSignedIn(setting, use, chatGrants)`, setting read fresh at call time. Order (pinned by a test): 1. `blocked` refuses (a grant never beats it). 2. `allow` runs. 3. A chat grant runs it only if the grant set has the exact host (leading `www.` ignored), host non-empty, kind is `code` or `read`. 4. Else ask. `executeTool` has no other path to a run. Chats are enforced in the page like every connector level; the store cannot see a chat's tool call (a store-side chat check would be decoration). The model's `js` goes only through the existing `browser_eval` path.
+**The single check** is `decideSignedIn(setting, use, chatGrants)` in `signed-in-access.ts`. It is a pure function that takes the setting (read fresh from the store at call time), the call (`kind` and `host`) and the chat's own grants. Its order, which a test pins:
+
+1. `blocked` refuses (a chat grant never beats Blocked).
+2. `allow` runs.
+3. A chat grant runs the call only when ALL hold: the grant set contains the call's host exactly (a leading `www.` ignored), the host is not empty, and the kind is `code` or `read`.
+4. Everything else asks.
+
+`executeTool` calls it for every browser call and has no other path to a run; the "rejected" refusal and the unreadable-arguments refusal come before it. Chats are enforced in the page, as every level of every connector is today; the store cannot see a chat's tool call. The store enforces the jobs side (it is the one that owns the file and the job runner). I did not add a store-side chat check because chats do not pass through the store for tools (the page calls the desktop bridge), so such a check would be decoration.
+
+The model-written `js` is passed on only through the existing `browser_eval` path (`toRequest` then the desktop `eval`); this change adds no new evaluation.
 
 ### Jobs
 
-A job never goes through the page, so a chat grant cannot reach it. In the store `allow` for `browser_eval` reads only as "not blocked": it grants a job nothing. Blocked (direct or via Acting) refuses in jobs. Tests pin all three.
+A job never goes through the page, so a chat grant cannot reach it. In the store `allow` for `browser_eval` is only ever read as "not blocked" (`is_blocked`), so it grants a job nothing: a job still needs the signed-in browser in its own Access tab. Blocked (directly, or through Acting as you) refuses in jobs. Tests pin all three.
 
 ### The card
 
-For `kind: 'code'` only: `Allow once` + the "More allow options" menu (`ButtonGroup` + `DropdownMenu`) + `Reject`, with two items: "Allow for this chat: run code on <site>" (only when the site is known) and "Always allow running code on all sites" (opens a confirmation first; decision sent only after "Turn on"). Read, open, act cards unchanged. `SignedInCodeConfirm.svelte` is shared by the card and the Assistant access row; Cancel changes nothing.
+For `kind: 'code'` only: `Allow once` + the existing "More allow options" menu pattern (`ButtonGroup` plus `DropdownMenu`, aria-label "More allow options") + `Reject`. Two menu items, each one plain-words line:
+
+- "Allow for this chat: run code on <site>" (shown only when the site is known)
+- "Always allow running code on all sites"; it opens the confirmation first, and the decision is sent only after "Turn on".
+
+Read, open and act cards are unchanged (the same three buttons). The confirmation is one small component (`SignedInCodeConfirm.svelte`) shared by the card and the Assistant access row. Cancel changes nothing.
 
 ### Assistant access
 
-A third row "Running code as you" with the same `SettingMenu`; Always allow opens the confirmation, other values save at once.
+A third row "Running code as you" with the same `SettingMenu` (Blocked / Needs approval / Always allow). Choosing Always allow opens the confirmation; nothing is saved until "Turn on". Other values save at once.
 
 ### Logging
 
-New `tool.signed_in_chat`, `tool.signed_in_chat_used`, `tool.signed_in_setting`, same fields, never the code. The result's first line says `allowed once`, `allowed for this chat`, `always allowed (now saved)` or `always allowed in your settings`.
+`logEvent` gets `tool.signed_in_chat` (a card answered "for this chat"), `tool.signed_in_chat_used` (a later call ran on the grant) and `tool.signed_in_setting` (a call ran by the saved level). Fields are the same `{ host, kind, tool }`; never the code. The line at the start of the tool result says `allowed once`, `allowed for this chat`, `always allowed (now saved)` or `always allowed in your settings`.
 
 ## Threat list
 
-| threat | answer |
-|---|---|
-| Prompt-injected page calls `browser_eval` | Default asks. A chat grant runs only on the chosen site (desktop refuses other hosts). Always allow is what the person accepted after plain-words confirmation. |
-| Chat grant leaks to another chat | Map keyed by conversation id |
-| Grant for site A used on B | Exact host compare; empty host never matches |
-| Grant covers acting | kind must be `code` or `read` |
-| Level survives Blocked | Blocked read fresh each call, refuses before the grant; Blocked on Acting blocks code |
-| Card open, then Blocked set, then answered | The answer is for the already-gated call (same as every card today); the new grant is checked against Blocked on the next call |
-| Two calls in one turn | One pending card per chat, sequential |
-| Jobs | `allow` is only "not blocked"; Blocked refuses; Access tab still required |
-| "Always" saved without confirmation | Sent only after "Turn on" |
-| Wrong value saved | Store validates |
-| Old per-tool `browser_eval` entry | Nothing in the UI wrote one; the API could; now read as the level; no migration |
+| threat | answer | test |
+|---|---|---|
+| A prompt-injected page makes the model call `browser_eval` | With the default the person is asked. With a chat grant the call can run only on the site the person chose, and the desktop refuses if the tab is on another site (`expectHost`). With Always allow the person accepted exactly this, after the plain-words confirmation. | unit: grant is host scoped; e2e: another site still asks |
+| A chat grant leaks into another chat | Map keyed by conversation id; the check receives only that chat's set | unit + e2e: new chat asks |
+| A grant for site A used for site B | exact host compare in the one function; empty host never matches | unit |
+| A grant covers acting (click/type/open) | kind must be `code` or `read` | unit |
+| Level survives after being set to Blocked | Blocked is read fresh at every call and refuses before the grant is looked at; Blocked on Acting blocks code too | unit + e2e + store |
+| Race: card open, then the person sets Blocked, then answers the card | The answer is for the call already gated. The desktop still binds the site. (The same property as every card today; documented.) The grant added by that answer is checked against Blocked on the next call. | unit (Blocked after grant) |
+| Race: two calls in one turn | One pending card per chat; calls run one after another | existing |
+| Jobs | store treats `allow` as not blocked only; Blocked refuses; Access tab still required | store tests |
+| The "always" answer saved without a confirmation | the decision is sent only after "Turn on"; Cancel closes with no decision and no save | unit (client) + e2e |
+| A level saved with a wrong value | store validates | store test |
+| The unreadable-arguments call | refused before the gate (unchanged) | existing |
+| Old per-tool `browser_eval` entry in the file | Nothing in the UI wrote one before; the API could. It would now be read as the level. Documented here; no migration | n/a |
 
 ## Files
 
-Store: `connectors/base.py`, `signed_in.py`, `permissions.py`, `server.py` (one `declare` argument); no `desktop/main.js` change. Page: `signed-in-access.ts`, `connector-permissions.ts`, `tools.enums.ts` (`ALLOW_CHAT`), `gates.svelte.ts`, `index.svelte.ts`, the card, `SignedInAccess.svelte`, new `SignedInCodeConfirm.svelte`. Docs: `UI-CHANGES.md` "Signed-in browser", `SECURITY.md`, `plans/connectors.md` and any line saying run code has no Always allow.
+- store: `connectors/base.py` (attribute), `connectors/signed_in.py`, `connectors/permissions.py`, `server.py` (one argument at the `declare` call). No `desktop/main.js` change.
+- page: `utils/signed-in-access.ts`, `utils/connector-permissions.ts`, `enums/tools.enums.ts` (`ALLOW_CHAT`), `stores/agentic/gates.svelte.ts`, `stores/agentic/index.svelte.ts`, the card, `SignedInAccess.svelte`, new `SignedInCodeConfirm.svelte`.
+- docs: `docs/UI-CHANGES.md` "Signed-in browser", `docs/SECURITY.md`, `docs/plans/connectors.md` and any other sentence that says run code has no Always allow.
 
-## Tests (red then green)
+## Tests (written first, red then green)
 
-Store `test_signed_in_permission.py` (default asks for code even when Acting is Always allow; PUT validates; persists; Blocked on Acting blocks code; own level survives an Acting change; no "Mixed"; job cases). Unit `signed-in-access.test.ts`, `signed-in-flow.test.ts` (decision order, host and kind scope, per-chat grant, Blocked beats grant, Always saves `tools.browser_eval`, no code in logs). Client `signedin-code-card.svelte.test.ts`. E2E `desktop/test/signedin-code.mjs` (approach of `signedin-approval.mjs`) at 1440/1024/768/390. Mutation: remove host scope, the other-site unit and e2e go red.
+- store `store/tests/connectors/test_signed_in_permission.py`: default Needs approval for code even when Acting is Always allow; PUT validates the value; it persists; Blocked on Acting blocks code; own level survives an Acting change; Acting row is not "Mixed"; a job: Blocked refused, Always allow for code is not a grant (job without the Access tab never reaches the desktop).
+- unit `ui/apps/chat/tests/unit/signed-in-access.test.ts` and `signed-in-flow.test.ts`: the decision order, host scope, kind scope, grant per chat, Blocked beats a grant, Always answer saves `tools.browser_eval`, no code text in log events.
+- client `ui/apps/chat/tests/client/signedin-code-card.svelte.test.ts`: the card shows Allow once + "More allow options" + Reject with the two items; the confirm dialog; Cancel emits nothing; Turn on emits ALWAYS; the Assistant access row.
+- e2e `desktop/test/signedin-code.mjs` (copy of the approach of `signedin-approval.mjs`: real Electron, throwaway store, mock model, a refusing local address, `--use-mock-keychain`, temp HOME), widths 1440/1024/768/390.
+- mutation by file backup: remove the host scope in the grant check; the other-site unit test and the e2e step must go red.
 
 ## After the security review (same PR)
 
-- Blocked on Reading OR Acting blocks running code.
-- "Allow for this chat" covers running code only, not reading; it ends when the run-code level changes (`connectorPermissions.codeEpoch`).
-- The level is stored as `levels.browser_eval`, not `tools`: an older per-tool Allow or Needs approval is ignored (asks; never loosens), an older Blocked still blocks.
+- Blocked on Reading OR Acting blocks running code (store `effective`, page `effectiveSetting`).
+- "Allow for this chat" covers running code only, not reading. It also ends when the run-code level changes (`connectorPermissions.codeEpoch`).
+- The level is stored as `levels.browser_eval`, not in `tools`: an older file's per-tool Allow or Needs approval is ignored (asks; the upgrade never loosens), an older per-tool Blocked still blocks.
 - The desktop refuses `eval` while the tab is loading.
-- Follow-ups (not in this PR): rate limit on run-code calls; ports in the e2e rigs; the stale `arch-03-tool-approval` diagram.
+- Follow-ups (not in this PR): rate limit on run-code calls; ports in the e2e rigs; the stale `arch-03-tool-approval` diagram (`.fig` and exports).

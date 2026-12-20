@@ -4,60 +4,99 @@ Owner, 2026-12-15: "where the browser tab is, you can let it open a board, or a 
 
 ## Decisions (owner, 2026-12-15)
 1. **Views:** a view chosen from the views button opens as a closable tab in the strip.
-2. **The views button** holds the system views (Files, Tasks, Context, Logs, Runs). Press opens the menu, picking opens that view as a tab, pressing again or Esc closes it. The strip shows by default only what the person works with: browser pages, boards, opened files.
-3. **The + menu** is a simple dropdown: rows of icon, label and right-aligned shortcut, thin separator above the last row. Lists only what exists: Browser tab, Board, File.... No sub-menus or pickers.
-4. **Hidden browser** lives in the browser's three-dots menu, not the views menu.
-5. **All the panel's dropdowns FLOAT over the page and push nothing** (owner, on the first build: "why is a dropdown menu pulling the content down, doesn't make sense"). Covers +, views button, narrow tab list, browser three-dots menu. The native page covers anything the chat page draws, so while a menu is open over a browser tab the page shows as a STILL picture (`freezeFrame`, `utils/menu-still.ts`) and the menu is page content above it (section 2). Replaces the first plan's in-flow menus.
-6. Agent-opened browser tabs go at the end. Drag to reorder and a recent-files list in + are later lines.
+2. **The views button** holds the system views (Files, Tasks, Context, Logs, Runs) and does one job. Pressing it opens the menu, picking a view opens that view as a tab, and pressing it again or Esc closes the menu. The strip shows by default only what the person works with: browser pages, boards, and files they opened.
+3. **The + menu** is a simple dropdown, as in the owner's reference: rows of an icon, a label and a right-aligned shortcut, with a thin separator above the last row. It lists only what exists: Browser tab, Board, then File.... There are no sub-menus and no pickers in it.
+4. **Hidden browser** lives in the browser's three-dots menu, not in the views menu.
+5. **All the panel's dropdowns FLOAT over the page and push nothing** (owner, 2026-12-15, on the first build: "why is a dropdown menu pulling the content down, doesn't make sense"; a dark rounded dropdown with icon, label, right-aligned shortcut and a thin line, floating over the content). This covers the +, the views button, the narrow tab list and the browser's three-dots menu. The native page covers anything the chat page draws, so while one is open over a browser tab the page is shown as a STILL picture (the divider drag's `freezeFrame`, `utils/menu-still.ts`) and the menu is plain page content above it (section 2). This replaces the first plan's in-flow menus.
+6. Agent-opened browser tabs go at the end of the strip. Drag to reorder and a recent-files list in + are later lines.
 
 ## Today (`main`, 81612695)
-- Panel header (`SidePanel.svelte`) has fixed tabs Files, Browser, Tasks, Context, Logs, plus Runs on a run's chat; "Hidden browser" (Browser only), maximize, close; Option+Cmd+1-6.
-- The Browser tab has its own bar (`LiveBrowser.svelte`): row 1 page tabs and + (`BrowserTabsRow.svelte`), row 2 address row (`BrowserBar.svelte`); below 1024 px one 44 px row with a tab-count button.
-- Per chat (`panel-by-chat.ts`, `Margin.panelByChat`): open, tab, file, PDF page, scroll. Attachment pictures/PDFs are memory-only. Browser tabs are owned by the desktop (`chat-tabs.js`, `chat-views.js`, `browser-tabs.json`).
-- `Margin.sidePanelTab` is already gone (since #791); the migration reads the per-chat record.
+- The panel header (`UI/components/app/side-panel/SidePanel.svelte:104-124`) has fixed tabs: Files, Browser, Tasks, Context, Logs, plus Runs on a run's chat. It also has "Hidden browser" (on Browser only), maximize and close. Option+Cmd+1-6 open them.
+- The Browser tab has its own bar (`LiveBrowser.svelte:570`): row 1 holds the page tabs and a + (`browser/BrowserTabsRow.svelte`), row 2 is the address row (`browser/BrowserBar.svelte`). Below 1024 px they share one 44 px row with a tab-count button.
+- Per chat (`UI/stores/panel-by-chat.ts`, `Margin.panelByChat`): open, tab, file, PDF page and scroll. A picture or PDF from an attachment is memory-only. Browser tabs are owned by the desktop (`desktop/browser/chat-tabs.js`, `chat-views.js`, `browser-tabs.json`).
+- Note: `Margin.sidePanelTab` is already gone (removed at start since #791). The migration below is from the per-chat record, not from that key.
 
 ## 1. The model
-- The top row is ONE strip: open tabs, **+**, then maximize, close and the **views button** (last).
-- A tab is `{ kind, id }`. Kinds: `browser` (id = desktop tab id), `board` (one per chat, chat-whiteboard.md), `file` (path in the chat folder with page/scroll), `doc` (attachment picture or PDF, memory-only), and system views `files`, `tasks`, `context`, `logs`, `runs`.
-- **Two menus:** **+** opens something NEW (Browser tab, Board, File...); the **views button** opens a system view (Files, Tasks, Context, Logs, Runs on a run's chat only).
-- A view tab is single-instance (picking again selects it), closes with its x, shows icon plus name.
-- The views button never toggles the panel (Cmd+J and close do); it exists only while the panel is open. With the panel closed, Option+Cmd+1-6 still open it onto that view; Option+Cmd+2 becomes "Browser" (last browser tab, or a new one).
-- **Hidden browser** becomes a row in `BrowserMoreMenu.svelte`; today's header button goes, and BrowserPeek shows in the browser tab's place until the person goes back.
-- **The browser's own row 1 goes away.** `BrowserTabsRow.svelte` becomes the generic `PanelTabsRow.svelte` (roving tabindex, Delete to close, active tab in view, + pinned). Row 2 (address row) shows only while the active tab is a browser page. Board and file tabs bring their own toolbar; views have none.
-- **Empty state:** no tabs shows the + choices as rows and one line: "Files, Tasks and Context are under [views icon]". Never blank; closing the last tab leaves the panel open on this.
+- The panel's top row is ONE strip, left to right: the open tabs, a **+**, then maximize, close and the **views button** (the circled icon, last).
+- A tab is `{ kind, id }`. Kinds: `browser` (a live page; the id is the desktop's tab id), `board` (one per chat, per chat-whiteboard.md), `file` (a path in the chat's folder, with its page/scroll), `doc` (an attachment picture or PDF, memory-only), and the system views `files`, `tasks`, `context`, `logs` and `runs`.
+- **Two menus, kept distinct:**
+  - **+** opens something NEW: Browser tab, Board, File....
+  - The **views button** opens a system view: Files, Tasks, Context, Logs, and Runs (on a run's chat only).
+- A view tab is single-instance: picking it again selects it. It closes with its x like any tab, and its tab is an icon plus a name.
+- The views button never toggles the panel: Cmd+J and close do that. It sits in the panel's row, so it exists only while the panel is open. With the panel closed, Option+Cmd+1-6 still open the panel straight onto that view, and Option+Cmd+2 becomes "Browser": the last browser tab, or a new one.
+- **Hidden browser** (the one scheduled jobs use) becomes a row in the browser's three-dots menu (`BrowserMoreMenu.svelte`). Today's header button (`SidePanel.svelte:115-117`) goes, and its picture view (BrowserPeek) shows in the browser tab's place until the person goes back.
+- **The browser's own row 1 goes away.** Its pages are browser tabs in the panel strip. `BrowserTabsRow.svelte` becomes the generic `PanelTabsRow.svelte` (it keeps the roving tabindex, Delete to close, active tab in view, + pinned). Row 2 (the address row, `BrowserBar`) shows only while the active tab is a browser page. Board and file tabs bring their own toolbar (the board's is Excalidraw's; a file keeps FileViewer's), and the views have none.
+- **Empty state.** When a chat has no tabs (a first-time person, or the last tab was closed), the panel shows the + choices as rows (Browser tab, Board once it exists, File...) and one line: "Files, Tasks and Context are under [views icon]". The panel is never blank. Closing the last tab leaves the panel open on this state.
 
 ## 2. The menus
-- **+ rows:** Browser tab (new `about:blank` tab, focus in address box; Option+Cmd+T); Board (opens or selects the chat's one board; Option+Cmd+B); separator; File... (opens or selects the Files view tab; picking a row opens that file as its own tab; Option+Cmd+1). Board is built (whiteboard slice 1, C-399); it is not listed on the new-chat page (no chat folder yet); no row is ever a stub.
-- **Built as:** `BOARD_READY` in `stores/panel-tabs.ts` is true; views menu is Option+Cmd+0; the desktop `tabs` reply also says which chat the list is for (`chat`), so a list read while the chat was changing is never taken for the new chat's.
-- **Shortcuts:** Shift+Cmd+B is taken by "Show Agent Browser" and Shift+Cmd+F by "Focus the message box", so both stay in the Option+Cmd family. Option+Cmd+T, B, 0 are free. Cmd+T stays the desktop menu's New Tab for the Agent browser window, unchanged.
-- **Keyboard:** both menus `role="menu"` with roving focus as `BrowserMoreMenu`; Enter, Space or Down opens, arrows walk, Esc or the button again closes and returns focus. One menu open at a time.
-- **Where they open:** an absolutely positioned dark popover under the strip; nothing moves. Over a BROWSER tab, `menu-still.ts` asks the desktop for a picture (`freezeFrame`, BEFORE the page steps aside), the page steps aside (`undock` with `keepPick`), and the picture shows under the menu. On close the page is placed again at the same rectangle, then the picture goes. A failed capture leaves the area blank with "The page is hidden while this menu is open." Esc, outside press, a choice, chat switch and panel close all close the menu. A frozen Ask picture is already a still. Other tabs have no native page; the popover just floats. The toolbar's own menus are the next part (`docs/plans/browser-top-bar.md` slice 2).
-  - Works because the live area is `flex-1` in a fixed-height column (ResizeObserver, as for More today).
-  - The one overlap state, between menu appearing and next `dock`: the store bumps a `chromeRev` counter on open/close and LiveBrowser calls `place(true)` after `tick()`. The e2e asserts page bounds never intersect the menu box.
-  - Menus cap at 240 px tall and scroll.
-- **Narrow:** tabs 72-160 px, then the strip scrolls with the active tab in view; +, maximize, close, views stay pinned. Below 1024 px tabs collapse into a count button ("4 tabs") opening a floating list. Targets 44 px under 1024.
+- **The + menu rows:**
+
+  | Row | What it does | Shortcut |
+  |---|---|---|
+  | Browser tab | a new tab on `about:blank`, focus in the address box | Option+Cmd+T |
+  | Board | opens or selects the chat's one board | Option+Cmd+B |
+  | separator | | |
+  | File... | opens (or selects) the Files view tab; picking a row there opens that file as its own tab | Option+Cmd+1 |
+
+  The Board row is built (whiteboard slice 1, C-399). It is not listed on the new-chat page, which has no chat folder yet; no row is ever a stub.
+- **Built as:** the + menu is Browser tab, Board and File... (`BOARD_READY` in `stores/panel-tabs.ts` is now true); the views menu is Option+Cmd+0; the desktop app's `tabs` reply now also says which chat the list is for (`chat`), so a list read while the chat was changing is never taken for the new chat's. Option+Cmd+B opens the board (`panel-board`).
+- **Shortcuts, checked against `UI/constants/shortcut-registry.ts` and `desktop/main.js`:**
+  - The suggested Shift+Cmd+B is taken by "Show Agent Browser" (`main.js:201`), and Shift+Cmd+F by "Focus the message box". So both stay in the side panel's Option+Cmd family.
+  - Option+Cmd+T, Option+Cmd+B and Option+Cmd+0 (the views menu) are free in both places. Option+Cmd+1 is the existing Files key.
+  - Cmd+T stays the desktop menu's New Tab for the Agent browser window, and its behaviour is not changed here.
+- **Keyboard:** both menus are `role="menu"` with the roving focus `BrowserMoreMenu` uses. Enter, Space or Down opens a menu, the arrows walk it, and Esc or the button again closes it and returns focus to the button. Only one menu is open at a time.
+- **Where they open, and how the page stays honest.** Each menu is an absolutely positioned dark popover under the strip (own shadow, nothing moves: the strip, the page area and `place()`'s inputs keep their size). Over a BROWSER tab the live page is a native view above the whole chat page, so on open `utils/menu-still.ts` asks the desktop app for a picture of the page (`freezeFrame`, asked BEFORE the page steps aside), the page steps aside at once (`undock` with `keepPick`, so Pick stays), and the picture is shown in the page area under the menu the moment it arrives. On close the page is placed again at the same rectangle and only then does the picture go. A failed or refused capture (a loading page, a dialog) leaves the area blank and says "The page is hidden while this menu is open." for as long as the menu is open. Esc, an outside press, a choice, a chat switch and the panel closing all close the menu. A frozen Ask picture is already a still, so nothing is captured then. One menu at a time, the three-dots menu included. Other tabs (file, view, empty state) have no native page: the popover simply floats. The toolbar's own menus are the next part (the floating toolbar, `docs/plans/browser-top-bar.md` slice 2) and are unchanged here.
+  - It works because the live area is `flex-1` in a column of fixed height. A menu above it shrinks its height, so the ResizeObserver fires as it does for More today (`LiveBrowser.svelte:347`).
+  - The one state that could still overlap: the frame between the menu appearing and the next `dock`. The panel's menus live in SidePanel, not in LiveBrowser. Fix: the store bumps a `chromeRev` counter when a menu opens or closes, and LiveBrowser calls `place(true)` on it after `tick()`. The e2e asserts the page's bounds never intersect the menu's box.
+  - Menus are capped at 240 px tall and scroll, so a short panel keeps some page.
+- **Overflow and narrow widths:** tabs are 72-160 px, then the strip scrolls with the active tab in view, and +, maximize, close and the views button stay pinned. Below 1024 px the tabs collapse into a count button ("4 tabs") that opens a floating list, as the top bar does today. Every target is 44 px under 1024.
+- New tabs, including agent-opened browser tabs, go at the end.
 
 ## 3. Per chat and restore
-- Record grows from `{open, tab, file, page, scroll}` to `{open, active, tabs: [{kind, id?, path?, page?, scroll?}]}`.
-- Browser tabs stay owned by the desktop; the record keeps only order placeholders `{kind: 'browser'}`. After a restart the k-th placeholder matches the k-th tab in the desktop's saved list; extra desktop tabs go at the end; leftover placeholders are dropped.
-- `doc` tabs are memory-only.
-- **Migration** (read once, written back; damaged records start clean): `tab: 'browser'` becomes active = first browser tab; `file` becomes a file tab; files/tasks/context/logs become that view's tab; a clean record stays clean.
-- Closing a tab never deletes anything (board keeps `board.excalidraw`, file stays).
+- The per-chat record grows from `{open, tab, file, page, scroll}` to `{open, active, tabs: [{kind, id?, path?, page?, scroll?}]}`. Board, file and view tabs live here.
+- Browser tabs stay owned by the desktop (chat-tabs.js is the source of truth for which exist). The record keeps only their place in the order: `{kind: 'browser'}` placeholders. Tab ids are not kept across a restart, so after one, the k-th placeholder is matched to the k-th tab in the desktop's saved list. Extra desktop tabs go at the end; placeholders left with no tab are dropped.
+- `doc` tabs are memory-only, as today (forgotten on restart).
+- **Migration** (read once, written back in the new shape; damaged records start clean as today):
+  - `tab: 'browser'` becomes active = the first browser tab.
+  - `file` becomes a file tab with its page/scroll.
+  - files/tasks/context/logs become that view's tab.
+  - A record that was clean stays clean (no tabs, the empty state).
+- Closing a tab never deletes anything: closing the board tab keeps `board.excalidraw`, and closing a file tab keeps the file.
 
 ## 4. The agent's tools
-`browser_tabs` lists browser tabs only (names `app-N` unchanged); `browser_show` unchanged. An agent tab of a chat not on screen is parked and joins the strip when the chat shows. Board tools work whether or not the tab is open.
+- `browser_tabs` lists browser tabs only, with unchanged names (`app-N`). `browser_show` is unchanged.
+- An agent tab of a chat not on screen is parked, as today. It joins that chat's strip when the chat is shown.
+- Board tools work on the chat's board whether or not its tab is open. Nothing else the model sees changes.
 
 ## 5. Native page placement
-Only a browser tab shows a native view. Leaving it for another kind unmounts LiveBrowser and undocks (parks the page as today); browser-to-browser uses `showTab`. `live-area`, `place()`, heartbeat, divider freeze and the `dock` chat check do not change. The live chrome loses row 1 (28 px): about 37 px at 1024+ and 53 px below, so `browser-top-bar.mjs`'s height budget changes on purpose; the panel row above keeps a fixed height.
+- Only a browser tab shows a native view. Leaving a browser tab for any other kind unmounts LiveBrowser and undocks, which parks the page as it does today when you leave the Browser tab. Browser-to-browser uses `showTab`, as today.
+- `live-area`, `place()`, the heartbeat, the divider freeze and the `dock` chat check do not change.
+- The live chrome loses row 1 (28 px): about 37 px at 1024 and up, and 53 px below. `browser-top-bar.mjs`'s height budget changes on purpose. The panel row above the chrome keeps a fixed height, so the page never jumps when a tab opens.
 
 ## 6. Risks, traps and tests
-- **Traps:** a menu opening without immediate `place(true)`; a late `tabs` answer from the chat just left (check the chat key); two writers of browser order (the page only orders, never creates or closes without the desktop's answer); SidePanel and the store near 300 lines (split into `PanelTabsRow`, `PanelViewsMenu`, `PanelNewMenu`, pure `UI/stores/panel-tabs.ts`).
-- **Unit:** `panel-tabs.ts` (open, select, close, single-instance views, empty state, placeholder matching, every migration case, damaged input).
-- **ONE real-Electron e2e** `desktop/test/panel-tabs.mjs` at 1440/1024/768/390 (390 has no panel; stated skip with no-overflow check), asserting STATE: tabs from + and views; native bounds never intersect an open menu; Hidden browser in the three-dots menu; bounds equal `live-area` x zoom within 1.5 px; closing to empty; another chat clean and the strip restored on return and after relaunch; no overflow; 44 px at 768.
-- **Specs to keep green or update on purpose:** `per-chat-panel*.mjs`, `runs-tab.mjs`, `sidepanel.mjs`, `context-panel.mjs` (test ids change), `browser-top-bar.mjs`, `livebrowser.mjs`, `ask-*`; unchanged: `browser-bounds*.mjs`, `browser-divider-freeze.mjs`.
+- **Traps:**
+  - A menu opening without an immediate `place(true)` (section 2).
+  - A late `tabs` answer from the chat just left adding its tabs to the new chat's strip: check the chat key.
+  - Two writers of browser order: the page only orders and never creates or closes without the desktop's answer.
+  - SidePanel.svelte and the store near 300 lines: split into `PanelTabsRow`, `PanelViewsMenu`, `PanelNewMenu`, and a pure `UI/stores/panel-tabs.ts`.
+- **Unit:** `panel-tabs.ts` (open, select, close, single-instance views, empty state, placeholder matching after restart, every migration case, damaged input).
+- **ONE real-Electron e2e**, `desktop/test/panel-tabs.mjs`, at 1440/1024/768/390 (390 has no panel; a stated skip with a no-overflow check). It asserts STATE:
+  - from +: a browser tab, a file and a board (or a stub kind until the board exists);
+  - from the views button: Context;
+  - with a browser tab active, each menu open: the native bounds never intersect the menu's box, and Hidden browser is in the three-dots menu;
+  - switching: which view is a child of the window, and the bounds equal `live-area` × zoom within 1.5 px;
+  - closing down to the empty state;
+  - another chat is clean, and coming back restores the strip;
+  - after a relaunch the strip comes back;
+  - no horizontal overflow, and 44 px targets at 768.
+- **Specs to keep green or update on purpose:**
+  - `per-chat-panel.mjs`, `per-chat-panel-desktop.mjs`, `runs-tab.mjs`, `sidepanel.mjs` and `context-panel.mjs` (tab test ids change);
+  - `browser-top-bar.mjs` (row 1 moves, height budget);
+  - `livebrowser.mjs`, `ask-panel-area.mjs` and the `ask-*` panel specs;
+  - unchanged: `browser-bounds.mjs`, `browser-bounds-sequences.mjs` and `browser-divider-freeze.mjs`.
 
 ## 7. Risk, slices, order
-- **Risk:** MEDIUM (native placement and per-chat records, no auth). Opus looks at the bounds e2e and the migration.
-- **Slice 1 (one Sonnet builder, built):** tab model, strip, both menus, empty state, view/browser/file/doc kinds, migration, chrome change, docs (`docs/UI-CHANGES.md`, `docs/ASK.md`) and the e2e. About 2-3 builder days, estimate uncertain.
-- **Slice 2:** the `board` kind, built inside whiteboard slice 1.
-- **Order:** merge this plan and slice 1 BEFORE the whiteboard builders start, so the Board is born as a strip kind. chat-whiteboard.md (PR #821) gets one line: "The Board tab is the `board` kind of docs/plans/panel-tabs.md."
+- **Risk:** MEDIUM. It touches native placement and per-chat records, but no auth or permissions. Opus looks at the bounds e2e and the migration.
+- **Slice 1 (one Sonnet builder):** the tab model, the strip, both menus, the empty state, view, browser, file and doc kinds, the migration, the chrome change, docs (`docs/UI-CHANGES.md`, `docs/ASK.md` where it says "Files tab") and the e2e. This is the bigger half, about 2-3 builder days of work, and the estimate is uncertain.
+- **Slice 2:** the `board` kind, built as part of whiteboard slice 1, not as a separate builder.
+- **Order:** merge this plan and slice 1 BEFORE the whiteboard builders start, so the Board is born as a strip kind and not as a fifth fixed tab. chat-whiteboard.md (PR #821) gets one line: "The Board tab is the `board` kind of docs/plans/panel-tabs.md."
