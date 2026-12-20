@@ -23,7 +23,7 @@ export function cleanText(s: string): string {
     .replace(CSI, "")
     .replace(SHORT_ESCAPE, "")
     .replace(/\r\n/g, "\n")
-    .replace(/\u202[89]/g, "\n")
+    .replace(/[\u2028-\u2029]/g, "\n")
     .replace(CONTROL, "")
     .replace(FORMAT, "");
 }
