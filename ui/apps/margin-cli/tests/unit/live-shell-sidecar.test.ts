@@ -109,7 +109,7 @@ describe("which store gets which call", () => {
 
 describe("the rules for a shell in the live store", () => {
   const ALL = (c: LiveChat): string[] => ["--tools", "shell", "--shell-approval", "all", "--folder", c.proj];
-  const WARNING = "shell approvals: ALL in a LIVE chat: commands can read your live Margin data";
+  const WARNING = "shell approvals: ALL in a LIVE chat: commands can read and change your live Margin data (and, with a network grant, call your live store)";
 
   it("--shell-approval all without --i-understand-live-shell exits 2: no sidecar, nothing sent", async () => {
     const c = await start();
@@ -170,12 +170,19 @@ describe("the rules for a shell in the live store", () => {
     expect(c.stops).toBe(0);
   });
 
-  it("--shell-grant network is refused when the live store is not on port 8124 (the fence does not know that port)", async () => {
+  it.each(["network", "own-mac", "all"])("--shell-grant %s is refused (exit 2, named) when the live store is not on port 8124: the fence does not know that port", async (grant) => {
     const c = await start();
 
-    expect(await c.chat([...SHELL_ARGS(c), "--shell-grant", "network"], ["hi"], { env: { MARGIN_STORE_URL: "http://127.0.0.1:9124", TERM: "dumb" } })).toBe(2);
-    expect(c.err.join("")).toMatch(/not on port 8124/);
+    expect(await c.chat([...SHELL_ARGS(c), "--shell-grant", grant], ["hi"], { env: { MARGIN_STORE_URL: "http://127.0.0.1:9124", TERM: "dumb" } })).toBe(2);
+    expect(c.err.join("")).toContain(`--shell-grant ${grant}`);
     expect(c.starts).toEqual([]);
+  });
+
+  it.each(["home-read", "git"])("--shell-grant %s is not refused for that reason on another port", async (grant) => {
+    const c = await start();
+
+    await c.chat([...SHELL_ARGS(c), "--shell-grant", grant], ["hi"], { env: { MARGIN_STORE_URL: "http://127.0.0.1:9124", TERM: "dumb" } });
+    expect(c.err.join("")).not.toMatch(/not on port 8124/);
   });
 
   it("a sidecar that died fails the turn closed: nothing is sent to the live store to run, and the chat says the helper stopped", async () => {

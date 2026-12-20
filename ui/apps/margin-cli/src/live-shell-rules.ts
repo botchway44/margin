@@ -9,7 +9,7 @@ import { StoreError } from "./store-client.js";
 const DEFAULT_LIVE_STORE_PORT = "8124";
 
 /** What is said, once at the start and when `a` is pressed, in a live chat whose commands are all approved. */
-export const LIVE_ALL_WARNING = "shell approvals: ALL in a LIVE chat: commands can read your live Margin data";
+export const LIVE_ALL_WARNING = "shell approvals: ALL in a LIVE chat: commands can read and change your live Margin data (and, with a network grant, call your live store)";
 /** The persistent line of the interactive screen. */
 export const LIVE_ALL_BANNER = "shell: approve ALL (live)";
 
@@ -22,11 +22,15 @@ export function checkLiveShell(options: { noCwd: boolean; folder: string | undef
   if (options.understood && options.approval !== "all") throw new UsageError("--i-understand-live-shell goes only with --shell-approval all in a live chat");
 }
 
-/** A live store on another port is not in the sidecar's denied ports: a grant that opens the network could reach it without anyone asking. */
+/** The grants that open the network or loopback (store fence_grants.py: `network`, `own-mac` adds loopback, `all` holds both). The other grants open no connection. */
+const OPENS_LOOPBACK = ["network", "own-mac", "all"];
+
+/** A live store on another port is not in the sidecar's denied ports: a grant that opens the network or loopback could reach it without anyone asking. */
 export function checkLiveStorePort(liveUrl: string, grants: readonly string[]): void {
   const port = new URL(liveUrl).port;
+  const opens = grants.find((grant) => OPENS_LOOPBACK.includes(grant));
 
-  if (port !== DEFAULT_LIVE_STORE_PORT && (grants.includes("network") || grants.includes("all"))) throw new UsageError(`--shell-grant network (or all) is not allowed when the live store is not on port ${DEFAULT_LIVE_STORE_PORT} (it is on ${port || "the default web port"}): the shell's fence does not know that port, so a command could reach your store`);
+  if (port !== DEFAULT_LIVE_STORE_PORT && opens !== undefined) throw new UsageError(`--shell-grant ${opens} is not allowed when the live store is not on port ${DEFAULT_LIVE_STORE_PORT} (it is on ${port || "the default web port"}): the shell's fence does not know that port, so a command could reach your store`);
 }
 
 /** The sidecar answers or the turn does not run: its death between turns fails closed, and is said so. */
