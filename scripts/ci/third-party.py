@@ -20,6 +20,7 @@ NOTICES = ROOT / "THIRD_PARTY_NOTICES.md"
 PROJECTS = [
     ("ui/apps/chat/package.json", "ui/apps/chat/package-lock.json"),
     ("desktop/package.json", "desktop/package-lock.json"),
+    ("ui/apps/margin-cli/package.json", "ui/apps/margin-cli/package-lock.json"),
 ]
 # Rows in these sections carry a Version column we manage. (a) and (c) are hand-written.
 MANAGED = ("### Desktop shell", "### Chat UI", "### Build-time tools", "## (d) Development tools")

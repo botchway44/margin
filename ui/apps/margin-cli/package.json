@@ -5,6 +5,7 @@
   "description": "Margin's chat agent from the command line: the same loop, tools and compaction as the app, against a real chat store, for the memory benchmark and regression tests.",
   "type": "module",
   "bin": {
+    "margin": "./dist/bin.js",
     "margin-cli": "./dist/bin.js"
   },
   "scripts": {
@@ -17,10 +18,15 @@
   },
   "dependencies": {
     "@ggml-org/llama-harness": "file:../../lib/harness",
-    "@margin/agent-core": "file:../../lib/agent-core"
+    "@margin/agent-core": "file:../../lib/agent-core",
+    "ink": "^8.0.0",
+    "react": "^19.3.1",
+    "string-width": "^8.3.0"
   },
   "devDependencies": {
     "@types/node": "^24",
+    "@types/react": "^19.3.4",
+    "ink-testing-library": "^4.0.0",
     "typescript": "^6.0.3",
     "vitest": "5.0.5"
   },

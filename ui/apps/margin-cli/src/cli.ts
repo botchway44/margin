@@ -2,17 +2,19 @@
 // builder, the way to wait for a stop signal) comes in through `CliDeps`, so a test runs the same code without a terminal.
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
-import { Flags, parseArgs, UsageError, type FlagSpec } from "./args.js";
+import { Flags, parseArgs, UsageError, usageLine, type FlagSpec } from "./args.js";
+import type { Program } from "./program.js";
 import { runAsk } from "./ask.js";
 import { type CompactionFlags, compactionFor } from "./compaction.js";
 import { approvalSetup } from "./approval-setup.js";
 import { parseGrants } from "./grants.js";
 import { ConsolidationRefused, runConsolidate } from "./consolidate.js";
 import { jsonLines, PARITY_NOT_COVERED, type EventSink, type RunStartEvent } from "./events.js";
-import { runChat } from "./chat.js";
-import type { LineReader } from "./line-reader.js";
+import { runChat, type ChatDeps } from "./chat.js";
+import type { LineReader } from "./approval-input.js";
 import { liveFolders, LiveRefusal, refuseInside, refuseTracePath, refuseLiveModelUrl, refuseLiveUrl, refuseWorkingFolder } from "./guard.js";
 import { readTurns, runIngest } from "./ingest.js";
+import { parseEffort } from "./effort.js";
 import { createRealBuilder } from "./real-builder.js";
 import type { RequestBuilder } from "./request-builder.js";
 import { dataDir } from "./datadir.js";
@@ -30,10 +32,11 @@ import { versions } from "./versions.js";
 export const EXIT: Record<"ok" | "failed" | "usage" | "refused" | "compactionFailed", number> = { compactionFailed: 5, failed: 1, ok: 0, refused: 4, usage: 2 };
 
 const SPECS: Record<string, FlagSpec> = {
-  chat: { "conv": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "settings": "string", "shell-approval": "string", "shell-grant": "list", "threshold": "number", "tools": "string", "window": "number" },
-  ask: { "conv": "string", "date": "string", "dump-requests": "string", "trace": "string", "no-trace": "boolean", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "approval-channel": "string", "approval-timeout": "number", "question": "string", "settings": "string", "shell-approval": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
+  chat: { "plain": "boolean", "conv": "string", "effort": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "settings": "string", "shell-approval": "string", "shell-grant": "list", "threshold": "number", "tools": "string", "window": "number" },
+  ask: { "conv": "string", "effort": "string", "date": "string", "dump-requests": "string", "trace": "string", "no-trace": "boolean", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "approval-channel": "string", "approval-timeout": "number", "question": "string", "settings": "string", "shell-approval": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
   consolidate: { approved: "boolean", store: "string", "wait-seconds": "number" },
   ingest: { conv: "string", file: "string", name: "string", "preserve-steps": "number", "preserve-tokens": "number", settings: "string", start: "number", store: "string", threshold: "number", window: "number", workspace: "string" },
+  chats: { "data-dir": "string", json: "boolean", plain: "boolean", store: "string" },
   seed: { file: "string", store: "string" },
   snapshot: { "data-dir": "string", to: "string" },
   stack: { "background-jobs": "string", "data-dir": "string", "embedding-url": "string", keep: "boolean", model: "string", port: "number", repo: "string", "shell-grant": "list", "summary-url": "string" },
@@ -49,6 +52,8 @@ export interface CliDeps {
   signal?: AbortSignal;
   /** the owner's live folders; tests give a fake list so the real ones are never touched */
   liveFolders?: string[];
+  /** the name the bin was started as (program.ts); left out means margin-cli */
+  program?: Program;
   /** the folder margin-cli was started in (the working folder when none is named) and the home folder; tests give their own */
   cwd?: string;
   home?: string;
@@ -57,6 +62,8 @@ export interface CliDeps {
   stdin?: NodeJS.ReadableStream;
   stdinIsTTY?: boolean;
   stdoutIsTTY?: boolean;
+  /** the terminal stream the interactive chat draws on (the bin passes process.stdout) */
+  stdout?: NodeJS.WriteStream;
   /** one reader shared with `chat` (its prompt and the approvals); `ask` uses it instead of reading stdin itself */
   lineReader?: LineReader;
   /** the bin turns this on: `ask` then writes a trace of every run into <data folder>/traces/margin-cli (tests leave it off so no test writes into a home) */
@@ -69,8 +76,8 @@ function runStart(command: string, flags: Flags, extra: Partial<RunStartEvent> =
   return { cli: "margin-cli", command, event: "run_start", flags: flags.entries(), notCovered: PARITY_NOT_COVERED, versions: versions(), ...extra };
 }
 
-async function builderFor(store: StoreClient, deps: CliDeps): Promise<RequestBuilder> {
-  return deps.builder ?? createRealBuilder({ principles: await store.defaultPrinciples() });
+export async function builderFor(store: StoreClient, deps: CliDeps, effort?: string): Promise<RequestBuilder> {
+  return deps.builder ?? createRealBuilder({ effort, principles: await store.defaultPrinciples() });
 }
 
 /** `--threshold` is a share of the window. */
@@ -153,7 +160,7 @@ async function askWith(flags: Flags, deps: CliDeps, sink: EventSink, groups: { w
   if (!window) throw new Error(`could not read the model's window from ${modelUrl}/props: pass --window N`);
 
   const settings = await loadSettings(store, flags.string("settings"));
-  const builder = await builderFor(store, deps);
+  const builder = await builderFor(store, deps, parseEffort(flags.string("effort")));
   const result = await runAsk({
     builder,
     clock: clockFor(flags.string("date")),
@@ -203,7 +210,7 @@ async function ingest(flags: Flags, deps: CliDeps, sink: EventSink): Promise<num
 
   if (!compaction) throw new UsageError("compaction is switched off in the saved settings (compactionAuto): pass --threshold to replay with it");
 
-  const builder = await builderFor(store, deps);
+  const builder = await builderFor(store, deps, parseEffort(flags.string("effort")));
   const conv = flags.require("conv");
 
   for (const ignored of ignoredSettings(settings)) sink.emit(ignored);
@@ -251,16 +258,17 @@ async function command(parsed: { command: string; flags: Flags }, deps: CliDeps,
     const stack = await startStack({ backgroundJobs: true, shellGrants: grants });
 
     try {
-      return await runChat({
-        deps,
-        flags,
-        runTurn: (argv, out, lineReader) => runCli(argv, { ...deps, lineReader, out }),
-        storeUrl: stack.url,
-        write: deps.err,
-      });
+      return await runChat(chatOptions(deps, flags, stack.url));
     } finally {
       await stack.stop();
     }
+  }
+
+  if (parsed.command === "chats") {
+    // loaded only here: no other command reads the chat list code
+    const { runChats } = await import("./chats/command.js");
+
+    return runChats(flags, deps);
   }
 
   if (parsed.command === "snapshot") {
@@ -295,31 +303,73 @@ async function command(parsed: { command: string; flags: Flags }, deps: CliDeps,
   return parsed.command === "ask" ? ask(flags, deps, sink) : ingest(flags, deps, sink);
 }
 
+/** The options `chat` hands to `runChat`: `plain` comes from the environment (TERM=dumb), so a dumb terminal never sees the status line drawn or erased. */
+export function chatOptions(deps: CliDeps, flags: Flags, storeUrl: string): ChatDeps {
+  return {
+    deps,
+    flags,
+    plain: deps.env?.TERM === "dumb",
+    runTurn: (argv, out, lineReader, err) => runCli(argv, { ...deps, err, lineReader, out }),
+    runTurnWith: (argv, out, lineReader, err, signal) => runCli(argv, { ...deps, err, lineReader, out, signal: deps.signal === undefined ? signal : AbortSignal.any([signal, deps.signal]) }),
+    storeUrl,
+    write: deps.err,
+  };
+}
+
 /** Runs one command line. Returns the exit code: 0 done, 1 failed, 2 usage, 4 refused. */
 export async function runCli(argv: readonly string[], deps: CliDeps): Promise<number> {
   const sink = jsonLines(deps.out);
+  const program = deps.program ?? "margin-cli";
 
   try {
-    return await command(parseArgs(argv, SPECS), deps, sink);
+    if (argv.length === 1 && (argv[0] === "--help" || argv[0] === "-h")) return help(program, deps);
+
+    if (argv.length === 1 && argv[0] === "--version") {
+      deps.out(`${program} ${versions().cli}\n`);
+
+      return EXIT.ok;
+    }
+
+    // bare `margin` in a terminal is the chat; bare `margin-cli` and a script keep the usage
+    const bareChat = argv.length === 0 && program === "margin" && deps.stdinIsTTY === true && deps.stdoutIsTTY === true;
+
+    return await command(parseArgs(bareChat ? ["chat"] : argv, SPECS, program), deps, sink);
   } catch (error) {
     if (error instanceof UsageError) {
-      deps.err(`margin-cli: ${error.message}\n`);
+      deps.err(`${program}: ${error.message}\n`);
 
       return EXIT.usage;
     }
 
     if (error instanceof LiveRefusal || error instanceof ConsolidationRefused) {
-      deps.err(`margin-cli: refused: ${error.message}\n`);
+      deps.err(`${program}: refused: ${error.message}\n`);
 
       return EXIT.refused;
     }
 
     if (error instanceof StoreError || error instanceof Error) {
-      deps.err(`margin-cli: ${error.message}\n`);
+      deps.err(`${program}: ${error.message}\n`);
 
       return EXIT.failed;
     }
 
     throw error;
   }
+}
+
+function help(program: Program, deps: CliDeps): number {
+  const lines = [
+    usageLine(SPECS, program),
+    ...(program === "margin" ? ["", "  margin                 chat in the terminal (the same as margin chat)"] : [""]),
+    `  ${program} chat            chat with Margin in the terminal`,
+    `  ${program} chats           look at the chats of a store`,
+    `  ${program} ask             one question, one answer as JSON lines`,
+    `  ${program} stack           start a throwaway store`,
+    `  ${program} seed | ingest | snapshot | consolidate   benchmark and test tools`,
+    "",
+  ];
+
+  deps.out(lines.join("\n"));
+
+  return EXIT.ok;
 }

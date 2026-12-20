@@ -7,7 +7,7 @@ import type { LineReader } from "../../src/line-reader.js";
 
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
 
-function setup(turn: (argv: string[], reader: LineReader, n: number) => Promise<void>) {
+function setup(turn: (argv: string[], reader: LineReader, n: number) => Promise<void>, flags: Flags = new Flags(new Map())) {
   const stdin = new PassThrough();
   const shown: string[] = [];
   const argvs: string[][] = [];
@@ -15,7 +15,7 @@ function setup(turn: (argv: string[], reader: LineReader, n: number) => Promise<
   const deps: CliDeps = { err: () => undefined, out: () => undefined, stdin, stdinIsTTY: true, stdoutIsTTY: true, untilStopped: async () => undefined };
   const done = runChat({
     deps,
-    flags: new Flags(new Map()),
+    flags,
     runTurn: async (argv, _out, reader) => {
       argvs.push(argv);
       readers.push(reader);
@@ -89,5 +89,113 @@ describe("chat shares one line reader", () => {
 
     expect(t.argvs.length).toBe(2);
     expect(conv(t.argvs[0] ?? [])).not.toBe(conv(t.argvs[1] ?? []));
+  });
+});
+
+describe("chat slash commands that only show something", () => {
+  async function typed(lines: string[]) {
+    const t = setup(async () => undefined);
+
+    for (const line of lines) {
+      t.stdin.write(`${line}\n`);
+      await tick();
+    }
+
+    t.stdin.write("/quit\n");
+    await t.done;
+
+    return t;
+  }
+
+  it("/status, /model and /chat print and never reach the model", async () => {
+    const t = await typed(["/status", "/model", "/chat"]);
+    const text = t.shown.join("");
+
+    expect(t.argvs.length).toBe(0);
+    expect(text).toMatch(/model http:\/\/127\.0\.0\.1:8123 · chat chat-[a-z0-9]+ · folder .* · tools v1 · approvals ask · 0 turns/);
+    expect(text).toContain("model: http://127.0.0.1:8123");
+    expect(text).toMatch(/chat: chat-[a-z0-9]+/);
+  });
+
+  it("an unknown one-word command is answered, not sent to the model", async () => {
+    const t = await typed(["/hlep"]);
+
+    expect(t.argvs.length).toBe(0);
+    expect(t.shown.join("")).toContain("unknown command /hlep");
+  });
+
+  it("a path or a sentence that starts with a slash is still a message to the model", async () => {
+    const t = await typed(["/etc/hosts what is in this file", "/tmp is full", "/Users/x/notes.md"]);
+
+    expect(t.argvs.length).toBe(3);
+  });
+
+  it("/status counts the turns and follows /new", async () => {
+    const t = await typed(["hello", "/new", "/status"]);
+    const text = t.shown.join("");
+
+    expect(text).toMatch(/1 turn\n/);
+    expect(text).toMatch(/chat chat-2-[a-z0-9]+ · folder/);
+  });
+
+  it("/clear prints the clear-screen code only", async () => {
+    const t = await typed(["/clear"]);
+
+    expect(t.argvs.length).toBe(0);
+    expect(t.shown.join("")).toContain("\x1b[2J");
+  });
+});
+
+describe("chat on a dumb terminal (plain)", () => {
+  it("never draws or erases the status line, yet the normal lines and the summary still print", async () => {
+    const stdin = new PassThrough();
+    const shown: string[] = [];
+    const deps: CliDeps = { err: () => undefined, out: () => undefined, stdin, stdinIsTTY: true, stdoutIsTTY: true, untilStopped: async () => undefined };
+    const done = runChat({
+      deps,
+      every: () => () => undefined,
+      flags: new Flags(new Map()),
+      now: () => 0,
+      plain: true,
+      runTurn: async (_argv, out) => {
+        out(`${JSON.stringify({ event: "tool_call", name: "read_file" })}\n`);
+        out(`${JSON.stringify({ event: "answer", text: "done" })}\n`);
+
+        return 0;
+      },
+      storeUrl: "http://127.0.0.1:1",
+      write: (text) => shown.push(text),
+    });
+
+    stdin.write("hello\n");
+    await tick();
+    stdin.write("/quit\n");
+    await done;
+
+    const text = shown.join("");
+
+    expect(text).not.toContain("\x1b");
+    expect(text).not.toContain("thinking");
+    expect(text).toContain("· read_file");
+    expect(text).toContain("done");
+    expect(text).toContain("(0s · 1 tool call)");
+  });
+});
+
+describe("chat passes flags through to every turn", () => {
+  it("--effort low is sent with every turn", async () => {
+    const flags = new Flags(new Map<string, string | number | boolean | string[]>([["effort", "low"]]));
+    const t = setup(async () => undefined, flags);
+
+    t.stdin.write("hi\n");
+    await tick();
+    t.stdin.write("/quit\n");
+    await t.done;
+
+    expect(t.argvs.length).toBe(1);
+    const argv = t.argvs[0] ?? [];
+
+    expect(argv.includes("--effort")).toBe(true);
+    expect(argv[argv.indexOf("--effort") + 1]).toBe("low");
   });
 });

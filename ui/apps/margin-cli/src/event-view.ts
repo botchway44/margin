@@ -1,0 +1,97 @@
+// One event line (the JSON `ask` prints) as a typed view item. The plain chat (`chat.ts`) and the interactive one (`tui/`) both read events through this
+// function, so they show the same facts. Pure: no terminal, no clock. The strings are RAW (whatever the model or a tool wrote); the plain loop prints them as
+// it always did, and the interactive screen cleans every one (`tui/clean-text.ts`) before it draws.
+import { asNumber, isRecord, tryParseJson, type JsonObject, type JsonValue } from "./json.js";
+
+export type EventView =
+  | { kind: "text"; text: string }
+  | { kind: "answer"; text: string; promptN: number | null; predictedN: number | null; ms: number | null }
+  | { kind: "tool_call"; id: string; name: string; detail: string; shell: boolean }
+  | { kind: "tool_result"; id: string; name: string; isError: boolean; refused: boolean }
+  | { kind: "shell"; id: string; refusal: string | null; exitCode: string }
+  | { kind: "run_start"; warnings: string[]; windowTokens: number | null; modelUrl: string | null }
+  | { kind: "error"; message: string }
+  | { kind: "approval_request"; id: number; command: string; folder: string; flagged: string | null; timeoutSec: number }
+  | { kind: "approval_answer"; id: number; decision: string; by: string };
+
+const str = (value: JsonValue | undefined, fallback: string): string => String(value ?? fallback);
+const orNull = (value: number | undefined): number | null => value ?? null;
+
+function toolCall(event: JsonObject): EventView {
+  const name = str(event.name, "tool");
+  const parsed = tryParseJson(str(event.arguments, "{}"));
+  const args: JsonObject = parsed !== null && isRecord(parsed) ? parsed : {};
+  const shell = name === "exec_shell_command";
+  const detail = shell ? str(args.command, "") : str(args.path ?? args.query ?? args.pattern, "");
+
+  return { detail, id: str(event.id, ""), kind: "tool_call", name, shell };
+}
+
+function runStart(event: JsonObject): EventView {
+  const window = event.window;
+  const model = event.model;
+
+  return {
+    kind: "run_start",
+    modelUrl: isRecord(model) && typeof model.url === "string" ? model.url : null,
+    warnings: Array.isArray(event.warnings) ? event.warnings.map((w) => String(w)) : [],
+    windowTokens: isRecord(window) ? orNull(asNumber(window.tokens)) : null,
+  };
+}
+
+/** The view of one line of `ask`'s output, or null when the line is not worth showing (a request, a compaction, a final `run_end` ...). A line that is not JSON is text. */
+export function parseEventLine(line: string): EventView | null {
+  const event = tryParseJson(line);
+
+  if (event === null) return line.trim() === "" ? null : { kind: "text", text: line };
+  if (!isRecord(event)) return null;
+
+  switch (event.event) {
+    case "answer":
+      return { kind: "answer", ms: orNull(asNumber(event.ms)), predictedN: orNull(asNumber(event.predictedN)), promptN: orNull(asNumber(event.promptN)), text: str(event.text, "") };
+    case "tool_call":
+      return toolCall(event);
+    case "tool_result":
+      return { id: str(event.id, ""), isError: event.isError === true, kind: "tool_result", name: str(event.name, "tool"), refused: event.refused === true };
+    case "shell":
+      return { exitCode: String(event.exitCode), id: str(event.id, ""), kind: "shell", refusal: event.refusal ? String(event.refusal) : null };
+    case "run_start":
+      return runStart(event);
+    case "error":
+      return { kind: "error", message: str(event.message, JSON.stringify(event)) };
+    case "approval_request":
+      return {
+        command: str(event.command, ""),
+        flagged: typeof event.flagged === "string" ? event.flagged : null,
+        folder: str(event.folder, ""),
+        id: asNumber(event.id) ?? 0,
+        kind: "approval_request",
+        timeoutSec: asNumber(event.timeoutSec) ?? 0,
+      };
+    case "approval_answer":
+      return { by: str(event.by, ""), decision: str(event.decision, ""), id: asNumber(event.id) ?? 0, kind: "approval_answer" };
+    default:
+      return null;
+  }
+}
+
+/** What the plain chat prints for a view item: the same lines it has always printed. */
+export function plainLine(view: EventView): string | null {
+  switch (view.kind) {
+    case "text":
+      return view.text;
+    case "answer":
+      return `\n${view.text.trim()}\n`;
+    case "tool_call":
+      return `  · ${view.shell ? "$" : view.name} ${view.detail.replace(/\s+/g, " ").slice(0, 160)}`;
+    case "shell":
+      return view.refusal !== null ? `    refused: ${view.refusal}` : `    exit ${view.exitCode}`;
+    case "run_start":
+      return view.warnings.length > 0 ? `  ! ${view.warnings.join("\n  ! ")}` : null;
+    case "error":
+      return `  error: ${view.message}`;
+    default:
+      return null;
+  }
+}
+

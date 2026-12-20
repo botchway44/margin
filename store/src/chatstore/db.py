@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from typing import Protocol
 
 from . import fts, fts_chats
+from .db_patch import ExpectFailed, Op, matches, merge
 from .pager import MAX_PAGE, clamp_limit, decode_cursor, encode_cursor
 
 TABLES = {"conversations", "messages", "groups"}
@@ -71,6 +72,7 @@ class Store:
         # fails with 'bad parameter or other API misuse'.
         self._lock = threading.Lock()
         self._rules: ConversationRules | None = None
+        self._ran = threading.local()  # per thread: did `prepare` run in this step (only then is there anything to take back)
         self._writer = threading.Lock()  # not reentrant, and not the connection's lock: read, prepare and write of a conversation are one step
 
     @property
@@ -86,6 +88,7 @@ class Store:
             return docs
         ids = [self._doc_id(d) for d in docs]
         stored = {d["id"]: d for d in self.get_many("conversations", ids) if d}
+        self._ran.prepared = True  # from here a failed write must take back what `prepare` makes
         return self._rules.prepare(docs, stored)
 
     @contextmanager
@@ -96,10 +99,12 @@ class Store:
             yield
             return
         with self._writer:
+            self._ran.prepared = False
             try:
                 yield
             except BaseException:
-                self._rules.discard()
+                if self._ran.prepared:  # a patch, or an add refused before `prepare`, made nothing: it must not take back another write's workspace
+                    self._rules.discard()
                 raise
 
     def _changed(self, table: str, ids: list[str] | None) -> None:
@@ -295,6 +300,27 @@ class Store:
                     except sqlite3.IntegrityError as error:
                         raise Conflict(self._doc_id(d)) from error
         self._changed(table, [self._doc_id(d) for d in docs])
+
+    def patch(self, table: str, ops: list[Op]) -> list[dict | None]:
+        """Change named fields of existing rows (db_patch.py), in order, in ONE transaction: a missing row is skipped (None), an `expect` that
+        differs raises ExpectFailed and nothing of the batch stays. Returns each row after its merge. Conversations take `_writer` then `_lock`,
+        the order `put` uses, so the two cannot deadlock. The workspace rules do not run: a patch never changes `workspaceId` or `cwd`."""
+        self._check(table)
+        done: list[dict | None] = []
+        with self._step(table), self._lock, self._db:  # `with self._db` rolls the batch back when an ExpectFailed or ValueError leaves it
+            for index, op in enumerate(ops):
+                row = self._db.execute("SELECT data FROM docs WHERE tbl = ? AND id = ?", (table, op.id)).fetchone()
+                if row is None:
+                    done.append(None)
+                    continue
+                doc = json.loads(row[0])
+                if not matches(doc, op):
+                    raise ExpectFailed(index, {name: doc.get(name) for name in op.expect})
+                doc = merge(doc, op)
+                self._db.execute("UPDATE docs SET data = ? WHERE tbl = ? AND id = ?", (json.dumps(doc), table, op.id))
+                done.append(doc)
+        self._changed(table, [op.id for op, doc in zip(ops, done) if doc is not None])
+        return done
 
     def delete(self, table: str, ids: list[str]) -> None:
         self._check(table)

@@ -231,6 +231,9 @@ is a trademark of Google; Margin names it only to identify the model.
 | vitest-browser-svelte | 2.1.1 | MIT | Vitest Community (package author) | https://github.com/vitest-community/vitest-browser-svelte#readme | Dev only | yes |
 | parse5 | 8.1.1 | MIT | (add copyright holder) | https://www.npmjs.com/package/parse5 | Dev only | yes |
 | esbuild | 0.28.2 | MIT | (add copyright holder) | https://www.npmjs.com/package/esbuild | Dev only | yes |
+| ink | 8.0.0 | MIT | Vadym Demedes and Sindre Sorhus | https://github.com/vadimdemedes/ink | margin-cli's interactive chat screen (the CLI is not shipped in the app) | yes |
+| ink-testing-library | 4.0.0 | MIT | Vadym Demedes | https://github.com/vadimdemedes/ink-testing-library | Dev only | yes |
+| string-width | 8.3.0 | MIT | Sindre Sorhus | https://github.com/sindresorhus/string-width | margin-cli's interactive chat screen (measures text the way Ink does; the CLI is not shipped in the app) | yes |
 
 Store tests use pytest (MIT, https://github.com/pytest-dev/pytest, Copyright (c) 2004 Holger Krekel and others).
 Desktop tests use `playwright-core` (Apache-2.0, listed above).

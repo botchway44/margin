@@ -25,6 +25,11 @@ export class LineReader implements ReaderCore {
     return this.core.drain();
   }
 
+  /** Lines typed ahead and not yet taken. */
+  buffered(): number {
+    return this.core.buffered();
+  }
+
   next(timeoutMs: number | null, signal?: AbortSignal): Promise<Line> {
     return this.core.next(timeoutMs, signal);
   }

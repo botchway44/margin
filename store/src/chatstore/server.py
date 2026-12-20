@@ -63,6 +63,8 @@
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
     POST /api/<table>/put     {"docs": [...]}                    insert or replace
     POST /api/<table>/add     {"docs": [...]}                    insert only; 409 if an id exists
+    POST /api/<table>/patch   {"patches": [{"id", "set"?, "unset"?, "append"?, "remove"?, "expect"?}, ...]}   change named fields under the store lock (db_patch.py)
+                                                       -> {"patched": [1|0, ...], "docs": [doc|null, ...]}; 409 {error, index, current} when an expect differs (nothing stays)
     POST /api/<table>/delete  {"ids": [...]}
     POST /api/<table>/query   {"field","op":"eq|in|gte|lt|between","value","sort"?}  -> [doc, ...]
     POST /api/<table>/delete-where {"field","op","value"}        -> {"deleted": n}
@@ -106,6 +108,7 @@ from .prefs import Prefs, PrefsError
 from . import chat_artifacts, chat_dir, chat_reveal, file_noise
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
+from .db_patch import ExpectFailed, validate as validate_patch
 from .fence_jobs import JOBS, Job
 from .fts import MARKS, Scope
 from .memory import load_memory_parts, write_indexes
@@ -124,7 +127,7 @@ from . import changes_routes
 from .changes import ChangeBook
 from .google import CHANGE_TOOLS, MAX_CLIENT_FILE, GoogleAccounts, GoogleError
 from .keychain import Keychain, KeychainError, default_keychain
-from . import board_routes, board_template_routes, browser_files_routes, browser_upload, catchup_routes, downloads_routes, model_switch_routes, models_delete, models_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, tasks_routes, tree_routes, updates_routes, workspace_routes
+from . import board_routes, board_template_routes, browser_files_routes, browser_upload, catchup_routes, downloads_routes, model_switch_routes, models_delete, models_routes, groups_to_projects, me_consolidate_routes, memory_page_routes, notebook_routes, pins_routes, search_config_routes, shell_jobs_routes, shell_routes, shell_start, tasks_routes, tree_routes, updates_routes, workspace_routes
 from .node_writer import NodeWriter, local_of, make_writer
 from .tree_upgrade import Upgrader
 from .jobfolders import JobFolders, migrate
@@ -838,6 +841,9 @@ def make_server(
                 if action == "add":
                     store.add(table, body["docs"])
                     return self._send(200, {"ok": True})
+                if action == "patch":
+                    docs = store.patch(table, validate_patch(table, body))
+                    return self._send(200, {"patched": [0 if d is None else 1 for d in docs], "docs": docs})
                 if action == "delete":
                     recorded = record_intent(scheduler.book.folders.dirs, [c for c in body["ids"] if isinstance(c, str)]) if table == "conversations" and scheduler is not None and scheduler.book.folders is not None else None
                     delete_and_forget(store, table, body["ids"], notebook, chat_dirs, indexer)  # a deleted chat also leaves the notebook, episode and vector files (chat_forget.py)
@@ -866,6 +872,8 @@ def make_server(
                 return self._send(404, {"error": f"unknown action: {action}"})
             except Conflict as error:
                 self._send(409, {"error": f"id already exists: {error}"})
+            except ExpectFailed as error:
+                self._send(409, {"error": "expected value differs", "index": error.index, "current": error.current})
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})
 
@@ -930,9 +938,12 @@ def make_server(
             body = self._json_body()
             if body is None:
                 return
-            folder = workspace.current() if workspace else None
-            args = {"conv": self.headers.get("x-conversation-id") or "", "dirs": chat_dirs or ChatDirs.at(data_root), "data_dir": data_root, "home": guard_home,
-                    "opened": Path(folder) if folder else None, "own_mac": access.own_mac(), "margin_ports": access.ports(), "headless": headless_shell, "grants": shell_grants}
+            conv_here = self.headers.get("x-conversation-id") or ""
+            dirs_here = chat_dirs or ChatDirs.at(data_root)
+            # the start folder is the store's own record of this chat's folder (shell_start.py): never a value from the body or a header (C-269)
+            start = shell_start.start_folder(conv=conv_here, store=store, dirs=dirs_here, data_dir=data_root, home=guard_home, current=workspace.current() if workspace else None)
+            args = {"conv": conv_here, "dirs": dirs_here, "data_dir": data_root, "home": guard_home,
+                    "opened": start, "own_mac": access.own_mac(), "margin_ports": access.ports(), "headless": headless_shell, "grants": shell_grants}
             if not stream:
                 return self._send(*shell_routes.handle(body, **args))
             ready = shell_routes.handle_stream(body, **args)

@@ -2,14 +2,13 @@
 import { UsageError, type Flags } from "./args.js";
 import { type ApprovalChannel, ApprovalGate, approvalChannel, shellApprovalMode, type ShellApprovalMode, stdinJsonResponder, ttyResponder } from "./approval.js";
 import { lineReader, type LineReader as ReaderCore } from "./approval-input.js";
-import type { LineReader } from "./line-reader.js";
 import type { EventSink } from "./events.js";
 
 export interface ApprovalDeps {
   /** where the person's answers are read from (the process's stdin; tests give their own) */
   stdin?: NodeJS.ReadableStream;
   /** one reader shared with the chat REPL; when given it is used instead of making one on `stdin` (and `close()` leaves it open: the owner closes it) */
-  lineReader?: LineReader;
+  lineReader?: ReaderCore;
   stdinIsTTY?: boolean;
   stdoutIsTTY?: boolean;
   err(text: string): void;
@@ -44,7 +43,7 @@ export function approvalSetup(flags: Flags, deps: ApprovalDeps, sink: EventSink,
   if (mode === "auto") return { close: () => undefined, gate: null, mode };
 
   if (mode === "all") {
-    deps.err("margin-cli: shell approvals: ALL. Every command that stays inside the working folder runs without asking. The fence and the guard still apply.\n");
+    deps.err("margin-cli: shell approvals: ALL. Every command runs without asking and can read and write anywhere on this Mac that macOS allows, Margin's own data included. The network, sudo and signalling other processes stay closed.\n");
 
     return { close: () => undefined, gate: new ApprovalGate("all", null, sink), mode };
   }

@@ -44,7 +44,7 @@ Where in the code: `desktop/main.js` (`UI_URL` :8123, `STORE_URL` :8124, `startS
 
 Follow the terracotta boxes from Send to the saved answer. The small loop on the right is a tool call: the model asks, the check runs, the tool runs, and the result goes back to the model.
 
-Where in the code: `ui/apps/chat/src/lib/stores/chat/index.svelte.ts` (`shouldAutoCompact`, `sendMessage`), `services/chat.service.ts` (request building), `stores/agentic/index.svelte.ts` (`executeAgenticLoop`, `executeTool`, `dispatchTool`), `services/remote-db.ts` and `services/notebook.service.ts` (saving). Detail in [ARCHITECTURE-MEMORY](ARCHITECTURE-MEMORY.md).
+Where in the code: `ui/apps/chat/src/lib/stores/chat/index.svelte.ts` (`shouldAutoCompact`, `sendMessage`), `services/chat.service.ts` (request building), `stores/agentic/index.svelte.ts` (`executeAgenticLoop`, `executeTool`, `dispatchTool`), `services/remote-db.ts` and `services/notebook.service.ts` (saving). Detail in ARCHITECTURE-MEMORY.
 
 ### 3. Tool approval
 
@@ -52,13 +52,13 @@ Where in the code: `ui/apps/chat/src/lib/stores/chat/index.svelte.ts` (`shouldAu
 
 Read it from the top. The first gate that answers wins. The last step splits by kind of tool, and the cards at the bottom are the same three answers for every kind.
 
-Where in the code: `stores/agentic/index.svelte.ts` (`blockedPrivate`, loop guard, `guardCall`, `executeTool`), `utils/tool-approval.ts` (Ask, Inside the opened folder, Everything), `utils/signed-in-access.ts`, `store/src/chatstore/folderguard.py`, `store/src/chatstore/connectors/permissions.py`. User-facing detail: [UI changes](UI-CHANGES.md), "Approve tool calls" and the signed-in browser section, and [Security](SECURITY.md).
+Where in the code: `stores/agentic/index.svelte.ts` (`blockedPrivate`, loop guard, `guardCall`, `executeTool`), `utils/tool-approval.ts` (Ask, Inside the opened folder, Everything), `utils/signed-in-access.ts`, `store/src/chatstore/folderguard.py`, `store/src/chatstore/connectors/permissions.py`. User-facing detail: UI changes, "Approve tool calls" and the signed-in browser section, and [Security](SECURITY.md).
 
 ### 4. Memory and compaction
 
 [![Memory and compaction](images/arch-04-memory-compaction.png)](images/arch-04-memory-compaction.svg)
 
-A long chat is folded into three things (a summary, episode files and a ledger) before it fills the window. This is the short version. The full table with code names is [ARCHITECTURE-MEMORY](ARCHITECTURE-MEMORY.md), with the folder layout.
+A long chat is folded into three things (a summary, episode files and a ledger) before it fills the window. This is the short version. The full table with code names is ARCHITECTURE-MEMORY, with the folder layout.
 
 Where in the code: `ui/lib/agent-core/src/compaction.ts`, `ui/lib/agent-core/src/constants/compaction.ts`, `store/src/chatstore/{summarize,providers,episodes,ledger,notebook}.py`.
 
@@ -110,8 +110,8 @@ The live browser (slice 4): the page is a native view the chat page cannot read,
 
 ## More
 
-- [Memory and compaction map](ARCHITECTURE-MEMORY.md): what Margin remembers, when, with which model, where it is stored, with code references.
+- Memory and compaction map: what Margin remembers, when, with which model, where it is stored, with code references.
 
-- [What we changed in the UI](UI-CHANGES.md)
+- What we changed in the UI
 - [Security and privacy](SECURITY.md)
 - [Development](DEVELOPMENT.md)

@@ -13,7 +13,7 @@ Read this file first. Where a rule has a reason, the reason is one line.
 ## 2. How we ship
 - Every change goes through a GitHub pull request from a `feature/…` or `fix/…` branch to `main`, with the checks you ran and their numbers in the description. No direct pushes to `main`.
 - **CI is the last gate, not the test bench.** Test on your own machine first (store pytest, vitest, desktop node tests, real Electron). Push fewer, bigger commits to an open PR, and do not re-run CI to "see if it passes". Only `store-tests.yml` is macOS and runs only when `store/` changes. No scheduled workflows. A new workflow must say what it costs in minutes.
-- Do not tag or publish a release until the maintainer says so (see [docs/RELEASE.md](docs/RELEASE.md)).
+- Do not tag or publish a release until the maintainer says so (see docs/RELEASE.md).
 
 ## 3. Testing — "tested" means the real thing
 - Write the failing test first (RED) and show it, then make it pass.

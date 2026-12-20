@@ -94,6 +94,7 @@ import {
 	getConversationModel,
 	isAbortError,
 	modelRecord,
+	nextModelRecord,
 	observeRealTokens,
 	preserveWithinBudget,
 	sliceAtLastCompaction,
@@ -1153,10 +1154,12 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		this.setChatStreaming(convId, streamedContent, currentMessageId, effectiveModel);
 
 		const recordModel = (modelName: string | null | undefined, persistImmediately = true): void => {
-			const record = modelRecord(modelName);
+			const record = nextModelRecord(modelName, {
+				model: resolvedModel,
+				modelPath: resolvedModelPath
+			});
 
-			if (!record || (record.model === resolvedModel && record.modelPath === resolvedModelPath))
-				return;
+			if (!record) return;
 
 			resolvedModel = record.model;
 			resolvedModelPath = record.modelPath;
@@ -2031,6 +2034,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 		// a summary the output limit cut is no summary
 		let truncated = false;
 		let summaryModel = node.model;
+		let summaryModelPath = node.modelPath;
 		let summaryTimings: ChatMessageCompactionTimings | undefined;
 
 		const writeNode = (updates: Partial<DatabaseMessage>) => {
@@ -2117,8 +2121,11 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 					);
 
 					summary = result.summary;
-					summaryModel = result.model;
-					writeNode({ content: summary, model: result.model });
+					const record = modelRecord(result.model);
+
+					summaryModel = record?.model ?? result.model;
+					summaryModelPath = record?.modelPath ?? summaryModelPath;
+					writeNode({ content: summary, ...(record ?? { model: result.model }) });
 					viaSummaryModel = true;
 				} catch (error) {
 					if (isAbortError(error)) throw error;
@@ -2151,8 +2158,11 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 							truncated = finishReason === COMPACTION.FINISH_CUT;
 						},
 						onModel: (modelName: string) => {
-							summaryModel = modelName;
-							writeNode({ model: modelName });
+							const record = modelRecord(modelName);
+
+							summaryModel = record?.model ?? modelName;
+							summaryModelPath = record?.modelPath ?? summaryModelPath;
+							writeNode(record ?? { model: modelName });
 						},
 						// The summary streams through the same pipe as a chat turn, which
 						// enables prompt progress on the wire; feeding it to the shared
@@ -2200,6 +2210,7 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			this.compactionBeforeApproximate.set(node.id, sizeBefore.contextApproximate);
 
 			if (summaryModel) stored.model = summaryModel;
+			if (summaryModelPath) stored.modelPath = summaryModelPath;
 
 			writeNode(stored);
 			await DatabaseService.updateMessage(node.id, stored);

@@ -1,7 +1,7 @@
-// Human approval for the shell (`--shell-approval ask|all|auto`). The approval is ONLY the decision to run a command. The store's guard has already said the
-// command stays inside the working folder (a call the gate refuses is never offered), and the fence and the grants stay underneath whatever is answered:
-// the live Margin data and ports, the macOS protections and the fence's own files cannot be approved into reach. The answer comes from the terminal or
-// from the stdin JSON channel of the process owner, never from the model, and every doubt (no answer, a timeout, bad JSON, an unknown word) is a refusal.
+// Human approval for the shell (`--shell-approval ask|all|auto`). A yes (or `all`) lets that one command read and write anywhere on the Mac that macOS allows,
+// outside the working folder and Margin's own data included (C-474); the network, sudo and signalling other processes stay closed. `auto` has no person and
+// never gets this. The answer comes from the terminal or from the stdin JSON channel of the process owner, never from the model, and every doubt
+// (no answer, a timeout, bad JSON, an unknown word) is a refusal.
 import { UsageError } from "./args.js";
 import type { ApprovalAnswerEvent, ApprovalRequestEvent, EventSink } from "./events.js";
 import { type LineReader } from "./approval-input.js";
@@ -21,6 +21,8 @@ export interface ApprovalRequest {
   timeoutSec: number;
   /** the owner's grants in force for this run (none exist yet in this build: said as an empty list) */
   grants: string[];
+  /** what the guard flagged, in plain words (paths outside the working folder, live Margin folders, private data), or null when it flagged nothing */
+  flagged: string | null;
 }
 
 export interface Responder {
@@ -46,11 +48,12 @@ export function approvalChannel(flag: string | undefined): ApprovalChannel {
 
 /**
  * Text on one line, safe to print: every control character (a newline, a carriage return, an escape sequence), every Unicode format character (bidi
- * controls such as U+202E, zero-width characters), the line and paragraph separators, private-use and unassigned code points are written out as `\n`, `\r`,
+ * controls such as U+202E, zero-width characters), the line and paragraph separators, every space that is not a plain space (U+00A0, U+3000 ...), the Hangul
+ * fillers, private-use and unassigned code points are written out as `\n`, `\r`,
  * `\t`, `\xNN` or `\uNNNN`, so nothing in a command can redraw the screen, reorder the text or start a line of its own.
  */
 export function escapeText(text: string): string {
-  return text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}]/gu, (c) => {
+  return text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}\u3164\u115f\u1160\uffa0]|(?! )\p{Zs}/gu, (c) => {
     if (c === "\n") return "\\n";
 
     if (c === "\r") return "\\r";
@@ -83,9 +86,10 @@ export function promptText(request: ApprovalRequest): string {
     ...commandBlock(request.command),
     `  folder:  ${escapeText(request.folder)}`,
     `  timeout: ${request.timeoutSec} s`,
+    ...(request.flagged === null ? [] : [`  flagged:  ${escapeText(request.flagged)}`]),
     `  grants in force: ${request.grants.length ? request.grants.map(escapeText).join(", ") : "none"}`,
-    "Your answer only lets it run. The fence and your grants still apply underneath: it still cannot reach the live Margin data or ports, macOS protections or the fence's own files, whatever you answer.",
-    "  [y] run it once   [a] approve ALL commands for the rest of this run   [r] run it and remember this exact command   [n] refuse",
+    "A yes lets this command read and write anywhere on this Mac that macOS allows, outside the working folder and Margin's own data too. The network, sudo and signalling other processes stay closed unless you granted them.",
+    "  [y] run it once   [a] approve ALL commands for the rest of this run (outside the folder too)   [r] run it and remember this exact command   [n] refuse",
     "answer: ",
   ].join("\n");
 }
@@ -177,7 +181,7 @@ export class ApprovalGate {
   }
 
   /** True when the command may run. Anything but a clear yes from the responder is false. */
-  async review(command: string, folder: string, timeoutSec: number, signal?: AbortSignal): Promise<boolean> {
+  async review(command: string, folder: string, timeoutSec: number, signal?: AbortSignal, flagged: string | null = null): Promise<boolean> {
     const id = this.nextId++;
     const answered = (decision: ApprovalDecision, by: AnswerSource | "remembered" | "approve-all"): void => {
       const event: ApprovalAnswerEvent = { by, decision, event: "approval_answer", id };
@@ -191,7 +195,7 @@ export class ApprovalGate {
 
     if (this.responder === null) return answered("refuse", "eof"), false;
 
-    const request: ApprovalRequest = { command, folder, grants: this.grants, id, timeoutSec, tool: "exec_shell_command" };
+    const request: ApprovalRequest = { command, flagged, folder, grants: this.grants, id, timeoutSec, tool: "exec_shell_command" };
     const event: ApprovalRequestEvent = { ...request, event: "approval_request" };
 
     this.asked++;

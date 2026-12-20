@@ -166,23 +166,24 @@ def headless_rules(h: HeadlessFence, scratch: Path, quote: Callable[[str], str])
     if h.git_bad:
         raise HeadlessRefused(f"a `.git` that is a link or a file ({h.git_bad[0]}/.git) points at a git folder outside the fence's control. Use a clone made with `git clone --no-hardlinks`.")
     g = h.grants
-    roots = [*([] if g.reads_home else h.homes), *([h.tmp_root] if len(h.tmp_root.parts) > 2 and not g.everything else [])]  # never a root like `/` or `/tmp`'s parent
+    roots = [*([] if (g.reads_home or g.approved) else h.homes), *([h.tmp_root] if len(h.tmp_root.parts) > 2 and not g.everything and not g.approved else [])]  # never a root like `/` or `/tmp`'s parent
     allowed = [*h.read_allow, scratch, *g.read_paths, *g.write_paths]
     out = [f"(deny file-read* (subpath {q(r)}))" for r in roots]
     out += [f"(allow file-read* (subpath {q(a)}))" for a in allowed]
     out += [f"(allow file-read-metadata (literal {q(p)}))" for p in _ancestors(allowed, roots)]
     out += grant_allows(g, q)
     # ---- the final block: nothing above (no grant either) can lift what follows, because SBPL takes the LAST match ----
-    for live in h.live or tuple(home / name for home in h.homes for name in LIVE_NAMES):  # a working folder inside a live folder is still refused
+    for live in (() if g.approved else h.live or tuple(home / name for home in h.homes for name in LIVE_NAMES)):  # a working folder inside a live folder is still refused
         out += [f"(deny file-read* (subpath {q(live)}))", f"(deny file-write* (subpath {q(live)}))"]
     out.append(f"(deny file-read-data (literal {q(scratch / PROBE_NAME)}))")
-    out += _secret_rules(h.homes, q, keychains_only=g.reads_home)
-    if g.any:  # an allow above may cover the store's own data folder (a granted home, `all`): refuse it again, then allow back only this chat's own folders
+    if not g.approved:
+        out += _secret_rules(h.homes, q, keychains_only=g.reads_home)
+    if g.any and not g.approved:  # an allow above may cover the store's own data folder (a granted home, `all`): refuse it again, then allow back only this chat's own folders
         out += [f"(deny {op} (subpath {q(d)}))" for d in h.data_names for op in ("file-read*", "file-write*")]
         out += [f"(allow file-read* (subpath {q(p)}))" for p in h.read_allow if any(_under(p, d) for d in h.data_names)]
         out += [f"(allow file-write* (subpath {q(p)}))" for p in h.writable if any(_under(p, d) for d in h.data_names)]
     out += network_rules_for(g)
-    if g.any:
+    if g.any and not g.approved:
         out += live_port_rules(h.live_ports)
     out.append("(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in DENIED_SERVICES) + ")")
     out += ["(deny user-preference-read)", "(deny user-preference-write)",  # `defaults read -g` goes through cfprefsd; Spotlight (`mdfind`) searches the real home
