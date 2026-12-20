@@ -17,8 +17,8 @@ export default defineConfig({
   resolve: { alias },
   test: {
     projects: [
-      { resolve: { alias }, test: { name: "unit", include: ["tests/unit/**/*.test.{ts,tsx}"] } },
-      { resolve: { alias }, test: { name: "e2e", include: ["tests/e2e/**/*.test.ts"], testTimeout: 120000, hookTimeout: 120000 } },
+      { resolve: { alias }, test: { name: "unit", setupFiles: ["tests/setup-no-live-ports.ts"], include: ["tests/unit/**/*.test.{ts,tsx}"] } },
+      { resolve: { alias }, test: { name: "e2e", setupFiles: ["tests/setup-no-live-ports.ts"], include: ["tests/e2e/**/*.test.ts"], testTimeout: 120000, hookTimeout: 120000 } },
     ],
   },
 });

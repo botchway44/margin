@@ -12,6 +12,8 @@ export interface FileWriteEnv {
   extraRoots: readonly string[];
   home: string | null;
   live: readonly string[];
+  /** the live store only: the chat's own folder inside a live folder stays open */
+  allowedLiveRoot?: string | null;
 }
 
 export interface FileEdit {
@@ -87,7 +89,7 @@ function gate(raw: string, tool: string, env: FileWriteEnv): { target: string } 
   if (segments.includes("..")) return { refusal: refuse(`${tool}: refusing a path with a .. segment: ${raw}`) };
   if (segments.includes(".git")) return { refusal: refuse(`${tool}: refusing a .git path: ${raw}`) };
 
-  const live = blockedLivePaths(tool, { path: raw }, { folder: env.folder, home: env.home, live: env.live }, fsPaths);
+  const live = blockedLivePaths(tool, { path: raw }, { allowed: env.allowedLiveRoot ?? null, folder: env.folder, home: env.home, live: env.live }, fsPaths);
 
   if (live.length) return { refusal: refuse(`Blocked: ${live.join(", ")} is the owner's live Margin data, which margin-cli never reads or writes.`) };
 

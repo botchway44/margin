@@ -10,6 +10,7 @@ import { builderDouble } from "./builder-double.js";
 import { installLiveFetch, type LiveFake } from "./live-fetch.js";
 import { startScriptedModel, type ScriptedModel, type Step } from "./scripted-model.js";
 import type { Answer, Seen } from "./fake-store.js";
+import type { JsonObject } from "../../src/json.js";
 
 export const TOKEN = "LIVE-TOKEN-0123456789abcdef";
 
@@ -46,7 +47,9 @@ export async function startLiveChat(options: { token?: string | null; mode?: num
   }
 
   const live = await installLiveFetch(chatFolder, { "GET /api/memory": { body: { allowed: [chatFolder], dataDir: data } }, ...options.overrides });
-  const model = await startScriptedModel(options.steps ?? [{ text: "hello from the model" }]);
+  const names = ["read_file", "grep_search", "file_glob_search", "write_file", "edit_file"];
+  const definitions = names.map((name): JsonObject => ({ function: { description: name, name, parameters: { properties: {}, type: "object" } }, type: "function" }));
+  const model = await startScriptedModel(options.steps ?? [{ text: "hello from the model" }], { definitions });
   const out: string[] = [];
   const err: string[] = [];
 

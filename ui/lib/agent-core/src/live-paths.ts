@@ -40,6 +40,12 @@ export interface LiveScope {
 	home: string | null;
 	/** The owner's live folders. */
 	live: readonly string[];
+	/**
+	 * One folder inside a live folder that stays open: the chat's own folder in the live store (it lives inside `~/.margin`). A path counts as open only when
+	 * its typed form AND where the disk leads it both lie inside it; a link out of it into the rest of the live folder is still a hit. A root that is a live
+	 * folder or holds one is ignored (it would open the whole of it).
+	 */
+	allowed?: string | null;
 }
 
 /**
@@ -60,8 +66,19 @@ export function blockedLivePaths(toolName: string, args: { path?: string }, scop
 	const roots = scope.live.flatMap((root) => [root, resolver.real(root)]);
 	const hit = (p: string) => roots.some((root) => isInside(p, root) || (search && isInside(root, p)));
 
-	if (hit(typed) || hit(led)) return [led];
+	if (hit(typed) || hit(led)) {
+		const open = scope.allowed ? openRoot(scope.allowed, roots, resolver) : null;
+
+		if (open === null || !isInside(typed, open.typed) || !isInside(led, open.real)) return [led];
+	}
 
 	// a search follows links: a harmless folder can hold a link into a live one
 	return search && resolver.treeLeadsInto(led, scope.live) ? [led] : [];
+}
+
+/** The allowed root in both spellings (as given, really), or null when it is a live folder or holds one. */
+function openRoot(allowed: string, roots: readonly string[], resolver: PathResolver): { typed: string; real: string } | null {
+	const real = resolver.real(allowed);
+
+	return roots.some((root) => isInside(root, allowed) || isInside(root, real)) ? null : { real, typed: allowed };
 }

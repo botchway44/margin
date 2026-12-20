@@ -36,10 +36,10 @@ describe("the chat's own folder in the live data folder, on a real disk", () => 
     expect(blocked("grep_search", join(d.live, "chats"), d.scope)).toBe(true);
   });
 
-  it("a link inside the folder to the live data is blocked, a link to an ordinary folder is not a live hit", () => {
+  it("a link inside the folder is blocked when it leads out, to the live data or anywhere else", () => {
     const d = disk();
 
     expect(blocked("read_file", join(d.own, "to-db"), d.scope)).toBe(true);
-    expect(blocked("read_file", join(d.own, "to-elsewhere", "x"), d.scope)).toBe(false);
+    expect(blocked("read_file", join(d.own, "to-elsewhere", "x"), d.scope)).toBe(true);
   });
 });

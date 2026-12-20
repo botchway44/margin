@@ -116,6 +116,6 @@ describe("no code path makes a grant from argv or the environment", () => {
   });
 
   it("no flag or variable is named for a grant", () => {
-    for (const file of files(src)) expect(readFileSync(file, "utf8"), file).not.toMatch(/live-?store-?grant["'`]|["'`]--?(grant|live)["'`]|MARGIN_LIVE/i);
+    for (const file of files(src)) expect(readFileSync(file, "utf8"), file).not.toMatch(/live[-_]store[-_]grant|["'`]--?(grant|live)["'`]|MARGIN_LIVE/i);
   });
 });

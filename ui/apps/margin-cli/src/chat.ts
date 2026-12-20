@@ -20,6 +20,8 @@ export interface ChatDeps {
   /** the interactive screen's turn: the same command line, answers read from `reader` (single keys), and a signal that stops this turn */
   runTurnWith?(argv: string[], out: (text: string) => void, reader: ReaderCore, err: (text: string) => void, signal: AbortSignal): Promise<number>;
   write(text: string): void;
+  /** the chat is in the owner's live store: the status line says when the model is awaited (the app may be using it) */
+  live?: boolean;
   /** true on a dumb terminal (TERM=dumb): the status line never draws or erases, so no escape codes are written */
   plain?: boolean;
   /** the clock of the status line (tests give a fake one) */
@@ -102,7 +104,7 @@ export async function runChat(chat: ChatDeps): Promise<number> {
 
     let pending = "";
     // the live status line: one terminal line, erased before any normal line and when the turn ends
-    const status = new StatusLine(chat.now ?? Date.now);
+    const status = new StatusLine(chat.now ?? Date.now, chat.live === true);
     // the status sits on its own line and the cursor on the line below it; once the person has typed a whole line ahead the cursor is further down, so the status is left alone (no redraw, no erase)
     let drawn = false;
     let frozen = false;

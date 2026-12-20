@@ -1,6 +1,7 @@
 // The chat store over HTTP, the endpoints the app's own services call (ui/apps/chat/src/lib/services). Every answer is narrowed, never cast.
 import type { BlockPin, CoreConversation, CoreMessage } from "@margin/agent-core";
 import { asNumber, asString, asStrings, isRecord, type JsonObject, type JsonValue } from "./json.js";
+import { LiveRefusal } from "./guard.js";
 import { StoreError, StoreHttp } from "./store-http.js";
 import { toBlockPins, toCoreConversation, toCoreMessage } from "./store-docs.js";
 
@@ -304,6 +305,8 @@ export class StoreClient extends StoreHttp {
 
   /** `GET /api/shell/mode`: is the fence usable on this Mac, and was the store started with --headless-shell? Null for any answer that is not exactly that: a store that cannot say is not trusted. */
   async shellMode(): Promise<ShellMode | null> {
+    this.refuseInLiveStore("the shell fence");
+
     try {
       const body = await this.call("/api/shell/mode", { headers: await this.uiHeaders() });
 
@@ -317,6 +320,8 @@ export class StoreClient extends StoreHttp {
 
   /** `POST /api/workspace {path}`: the folder the shell starts in and may write (null clears it). Returns the real path the store keeps, or null when cleared. */
   async setOpenedFolder(path: string | null): Promise<string | null> {
+    this.refuseInLiveStore("the opened folder");
+
     const body = await this.call("/api/workspace", { body: { path }, headers: await this.uiHeaders() });
 
     return isRecord(body) ? (asString(body.path) ?? null) : null;
@@ -324,9 +329,16 @@ export class StoreClient extends StoreHttp {
 
   /** `GET /api/workspace/remembered`: the folder the store has open now (read from its file each time; null when none or when it is gone). */
   async openedFolder(): Promise<string | null> {
+    this.refuseInLiveStore("the opened folder");
+
     const body = await this.call("/api/workspace/remembered");
 
     return isRecord(body) ? (asString(body.path) ?? null) : null;
+  }
+
+  /** The page's opened folder and the shell's routes are ONE global shared with the app: the CLI never calls them on the owner's live store (S3 runs commands in a store of its own). */
+  private refuseInLiveStore(what: string): void {
+    if (this.isLive) throw new LiveRefusal(`${what} is not used in the live store: margin never changes the folder the app has open, and the shell runs in a store of its own (start with --own-store)`);
   }
 
   private async shellHeaders(conv: string): Promise<Record<string, string>> {
@@ -335,6 +347,8 @@ export class StoreClient extends StoreHttp {
 
   /** `GET /api/shell/jobs`: the ids of this chat's commands that are still running. */
   async shellJobs(conv: string): Promise<number[]> {
+    this.refuseInLiveStore("the shell's jobs");
+
     const body = await this.call("/api/shell/jobs", { headers: await this.shellHeaders(conv) });
     const jobs = isRecord(body) && Array.isArray(body.jobs) ? body.jobs : [];
 
@@ -343,6 +357,8 @@ export class StoreClient extends StoreHttp {
 
   /** `DELETE /api/shell/jobs?id=`: stop one running command (its process group is killed). */
   async stopShellJob(conv: string, id: number): Promise<void> {
+    this.refuseInLiveStore("the shell's jobs");
+
     await this.call(`/api/shell/jobs?id=${id}`, { headers: await this.shellHeaders(conv), method: "DELETE" });
   }
 

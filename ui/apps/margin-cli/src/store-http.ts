@@ -1,12 +1,19 @@
 // The chat store over HTTP, the part every endpoint shares: one request, the tables, the page token.
 import type { StorePorts } from "@margin/agent-core";
-import { refuseLiveUrl } from "./guard.js";
+import { LiveRefusal, refuseLiveUrl, type LiveStoreGrant } from "./guard.js";
 import { asString, isRecord, tryParseJson, type JsonObject, type JsonValue } from "./json.js";
 import { applyPatch, expectMet, type PatchOp } from "./row-patch.js";
 
 export const CLI_ORIGIN = "http://margin-cli.localhost";
 const TOKEN_HEADER = "x-margin-ui";
 const READ_HEADER = "x-margin-access";
+
+/**
+ * The routes of the LIVE store that get the page token, and no others (plan C-467 1.2): the pin observer, the output reader and the project maker. The shell
+ * routes and `/api/workspace` never get it, and the tables, notes, chat folder and search need none. The one other route is `identify` (a read that proves
+ * the token file belongs to this store).
+ */
+const LIVE_TOKEN_ROUTES: ReadonlySet<string> = new Set(["/api/pins/observe", "/api/outputs/read", "/api/workspaces/create"]);
 
 export class StoreError extends Error {
   constructor(
@@ -26,6 +33,8 @@ interface Call {
   read?: boolean;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /** the live store only: send the token on this route although it is not one of `LIVE_TOKEN_ROUTES` (the identify read) */
+  allowToken?: boolean;
 }
 
 export class StoreHttp {
@@ -35,11 +44,19 @@ export class StoreHttp {
   notice: (text: string) => void = () => {};
   private token: Promise<string> | null = null;
   readonly url: string;
+  /** Set only when the grant names exactly this URL: the store is the owner's live one and the token comes from the grant, not from the store. */
+  private readonly grant: LiveStoreGrant | null;
 
-  constructor(url: string) {
+  constructor(url: string, grant?: LiveStoreGrant | null) {
     this.url = url.replace(/\/+$/, "");
+    this.grant = grant !== undefined && grant !== null && grant.opens(this.url) ? grant : null;
 
-    refuseLiveUrl(this.url, "the store");
+    if (this.grant === null) refuseLiveUrl(this.url, "the store");
+  }
+
+  /** True for the owner's live store (reached with a grant): the CLI then writes only what the app itself would, with the token on a few routes only. */
+  get isLive(): boolean {
+    return this.grant !== null;
   }
 
   /**
@@ -47,12 +64,27 @@ export class StoreHttp {
    * else, so a live store on another port (a tunnel, a forward) is never written to by mistake.
    */
   async identify(): Promise<void> {
-    await this.pageToken();
+    if (this.grant === null) {
+      await this.pageToken();
+
+      return;
+    }
+
+    // the live store: the token came from its data folder, and this read proves it is the one THIS store holds (403: the app was restarted since)
+    try {
+      await this.call("/api/shell/mode", { allowToken: true });
+    } catch (error) {
+      if (error instanceof StoreError && error.status === 403) throw new LiveRefusal("the ui-token file is stale: restart Margin, then start this again");
+
+      throw error;
+    }
   }
 
   /** One request. Returns the parsed body; a non-2xx answer throws a StoreError with the store's own words. */
   async call(path: string, options: Call = {}): Promise<JsonValue> {
     const headers: Record<string, string> = { ...options.headers };
+
+    if (this.grant !== null) this.liveHeaders(path, headers, options.allowToken === true);
 
     if (options.body !== undefined) headers["content-type"] = "application/json";
 
@@ -83,6 +115,13 @@ export class StoreHttp {
     }
 
     return body ?? text;
+  }
+
+  /** In the live store the token is attached here and nowhere else: only to the routes that need it, whatever the caller put in the headers. */
+  private liveHeaders(path: string, headers: Record<string, string>, allowed: boolean): void {
+    delete headers[TOKEN_HEADER];
+
+    if (allowed || LIVE_TOKEN_ROUTES.has(path.split("?")[0] ?? "")) headers[TOKEN_HEADER] = this.grant?.token() ?? "";
   }
 
   health(): Promise<JsonValue> {
@@ -181,6 +220,9 @@ export class StoreHttp {
   // ---- the page token: the app's own page fetches it from its origin; the store gives it to an origin it was told to allow
 
   private pageToken(): Promise<string> {
+    // the live store never hands its token out: it was read from the data folder by the chat command
+    if (this.grant !== null) return Promise.resolve(this.grant.token());
+
     this.token ??= fetch(`${this.url}/api/ui-token`, { headers: { Origin: CLI_ORIGIN, "Sec-Fetch-Site": "same-origin" } })
       .catch((error) => {
         throw new StoreError(0, `the chat store at ${this.url} did not answer: ${error instanceof Error ? error.message : String(error)}`);
@@ -204,13 +246,23 @@ export class StoreHttp {
   /** The store's side of the shared tool code's network ports (@margin/agent-core `StorePorts`): this store's address and page token. */
   storePorts(): StorePorts {
     return {
-      fetch,
+      fetch: this.grant === null ? fetch : (input, init) => this.liveFetch(input, init),
       pageToken: () => this.pageToken(),
       resetToken: () => {
         this.token = null;
       },
       storeUrl: this.url,
     };
+  }
+
+  /** The shared tools' own fetch in the live store: the token stays on the routes that need it, and never goes to another host. */
+  private liveFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+    const target = new URL(input instanceof Request ? input.url : String(input));
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+
+    if (target.origin !== new URL(this.url).origin || !LIVE_TOKEN_ROUTES.has(target.pathname)) headers.delete(TOKEN_HEADER);
+
+    return fetch(input, { ...init, headers });
   }
 
   async uiHeaders(): Promise<Record<string, string>> {

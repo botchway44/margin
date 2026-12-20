@@ -7,7 +7,8 @@ export class UsageError extends Error {
   }
 }
 
-export type FlagKind = "string" | "number" | "boolean" | "list";
+/** `optional`: `--flag` alone turns it on; `--flag VALUE` or `--flag=VALUE` also gives it a value (a next word that starts with `--` is not a value). */
+export type FlagKind = "string" | "number" | "boolean" | "list" | "optional";
 export type FlagSpec = Record<string, FlagKind>;
 
 export class Flags {
@@ -31,6 +32,11 @@ export class Flags {
     const value = this.values.get(name);
 
     return typeof value === "number" ? value : undefined;
+  }
+
+  /** True when the flag was given in any form (an `optional` one with or without a value). */
+  has(name: string): boolean {
+    return this.values.has(name);
   }
 
   boolean(name: string): boolean {
@@ -82,6 +88,15 @@ export function parseArgs(argv: readonly string[], specs: Record<string, FlagSpe
 
     if (kind === "boolean") {
       values.set(rawName, inline === undefined ? true : inline !== "false");
+
+      continue;
+    }
+
+    if (kind === "optional") {
+      const next = rest[i + 1];
+      const value = inline ?? (next !== undefined && !next.startsWith("--") ? rest[++i] : undefined);
+
+      values.set(rawName, value === undefined || value === "" ? true : value);
 
       continue;
     }

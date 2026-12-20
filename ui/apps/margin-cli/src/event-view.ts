@@ -12,7 +12,9 @@ export type EventView =
   | { kind: "run_start"; warnings: string[]; windowTokens: number | null; modelUrl: string | null }
   | { kind: "error"; message: string }
   | { kind: "approval_request"; id: number; command: string; folder: string; flagged: string | null; timeoutSec: number }
-  | { kind: "approval_answer"; id: number; decision: string; by: string };
+  | { kind: "approval_answer"; id: number; decision: string; by: string }
+  | { kind: "request" }
+  | { kind: "first_token" };
 
 const str = (value: JsonValue | undefined, fallback: string): string => String(value ?? fallback);
 const orNull = (value: number | undefined): number | null => value ?? null;
@@ -37,6 +39,16 @@ function runStart(event: JsonObject): EventView {
     warnings: Array.isArray(event.warnings) ? event.warnings.map((w) => String(w)) : [],
     windowTokens: isRecord(window) ? orNull(asNumber(window.tokens)) : null,
   };
+}
+
+/** An `info` event: a notice the person should read (the app moved the chat on) is text; the first-token mark is for the status; every other info stays silent. */
+function infoView(event: JsonObject): EventView | null {
+  const data = event.data;
+
+  if (!isRecord(data)) return null;
+  if (data.firstToken === true) return { kind: "first_token" };
+
+  return typeof data.notice === "string" ? { kind: "text", text: data.notice } : null;
 }
 
 /** The view of one line of `ask`'s output, or null when the line is not worth showing (a request, a compaction, a final `run_end` ...). A line that is not JSON is text. */
@@ -68,6 +80,10 @@ export function parseEventLine(line: string): EventView | null {
         kind: "approval_request",
         timeoutSec: asNumber(event.timeoutSec) ?? 0,
       };
+    case "request":
+      return { kind: "request" };
+    case "info":
+      return infoView(event);
     case "approval_answer":
       return { by: str(event.by, ""), decision: str(event.decision, ""), id: asNumber(event.id) ?? 0, kind: "approval_answer" };
     default:

@@ -3,6 +3,7 @@
 // Keys are read in ONE place, the `useInput` below, for real keypresses on the process's own stdin.
 import { Box, Static, Text, measureElement, useInput, usePaste, useStdout, useWindowSize, type DOMElement } from "ink";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import { WAITING_TEXT } from "../chat-status.js";
 import { ApprovalCard, type CardLayout } from "./approval-card.js";
 import { cardRows, fitCard } from "./paging.js";
 import type { ApprovalKey, ChatController } from "./controller.js";
@@ -156,7 +157,7 @@ export function App({ controller, extraLive }: { controller: ChatController; ext
       <Box flexDirection="column" ref={liveBox} width={columns}>
         {live.map((item, i) => (item.kind === "tool" ? <ToolCardLine key={i} card={item} columns={columns} now={now} waiting={i === waitingCard} /> : <ItemView key={i} columns={columns} item={item} now={now} oneRow={state.approval !== null} />))}
         {extraLive}
-        {thinking ? <Text dimColor>{`  ${spin} thinking… (${seconds(Math.max(0, now - (state.turnStartedAt ?? now)))})`}</Text> : null}
+        {thinking ? <Text dimColor>{`  ${spin} ${controller.waitingForModel() ? WAITING_TEXT : "thinking…"} (${seconds(Math.max(0, now - (state.turnStartedAt ?? now)))})`}</Text> : null}
         {state.approval === null ? null : <ApprovalCard approval={state.approval} columns={columns} layout={layout} onDrawn={(id, page) => controller.pageDrawn(id, page)} onLayout={(id, pages, fits, signature) => controller.layoutApproval(id, pages, fits, signature)} />}
         <Text dimColor wrap="truncate-end">{`${"─".repeat(2)} ${fields.join(" · ")} `}</Text>
         <Input columns={columns} edit={edit} mode={state.approval !== null ? "question" : state.running ? "working" : "ready"} />

@@ -85,6 +85,8 @@ describe("a turn in the live store", () => {
     await c.chat([], ["hello"]);
 
     expect(c.out.join("") + c.err.join("")).not.toContain(TOKEN);
+    // and in nothing sent to the store either (it is a header, never a body or a path)
+    expect(JSON.stringify(c.live.seen().map((s) => [s.path, s.body]))).not.toContain(TOKEN);
 
     const traces = join(c.data, "traces");
     const files = existsSync(traces) ? readdirSync(traces, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()) : [];
@@ -108,7 +110,7 @@ describe("a turn in the live store", () => {
     const rows = [...c.live.fake.tables.table("messages").values()];
 
     expect(rows.filter((r) => r.type === "root")).toHaveLength(1);
-    expect(rows.filter((r) => r.synthetic === true)).toHaveLength(1);
+    expect(rows.filter((r) => r.isSynthetic === true)).toHaveLength(1);
   });
 });
 
@@ -126,7 +128,7 @@ describe("--conv attaches to an existing chat", () => {
 
     expect(c.live.fake.tables.table("messages").size).toBe(before + 2);
     expect(rows.filter((r) => r.type === "root")).toHaveLength(1);
-    expect(rows.filter((r) => r.synthetic === true)).toEqual([]);
+    expect(rows.filter((r) => r.isSynthetic === true)).toEqual([]);
     expect(rows.filter((r) => r.role === "system" && r.type !== "root")).toEqual([]);
     expect(c.live.fake.tables.table("conversations").size).toBe(1);
     expect(c.live.fake.tables.row("conversations", "old")?.cwd).toBe(c.chatFolder);
@@ -175,26 +177,29 @@ describe("the shell stays out of the live store until S3", () => {
 });
 
 describe("working folders", () => {
-  it("the folder margin was started in is still the second working folder of an existing chat", async () => {
+  it("the folder margin was started in is still the second working folder of an existing chat; --no-cwd takes it away", async () => {
     const c = await start();
 
     seedOld(c);
-    await c.chat(["--conv", "old"], ["q"]);
+    c.model.script([{ toolCalls: [{ arguments: { content: "in", path: join(c.proj, "from-start.txt") }, name: "write_file" }] }, { text: "ok" }]);
+    await c.chat(["--conv", "old", "--tools", "files-write"], ["q"]);
+    expect(existsSync(join(c.proj, "from-start.txt"))).toBe(true);
 
-    const start1 = c.out.join("").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { event: string; folders?: { current?: { path: string } } }).find((e) => e.event === "run_start");
-
-    expect(start1?.folders?.current?.path).toBe(c.proj);
+    c.model.script([{ toolCalls: [{ arguments: { content: "in", path: join(c.proj, "second.txt") }, name: "write_file" }] }, { text: "ok" }]);
+    await c.chat(["--conv", "old", "--tools", "files-write", "--no-cwd"], ["q"]);
+    expect(existsSync(join(c.proj, "second.txt"))).toBe(false);
   });
 
-  it("starting from a folder inside the data folder is refused (exit 4), not opened, even when it is not on the list of live folders", async () => {
+  it("starting from a folder inside the data folder is refused (the turn ends with exit 4), not opened, even when it is not on the list of live folders", async () => {
     const c = await start();
     const inside = join(c.data, "elsewhere");
 
     mkdirSync(inside, { recursive: true });
     seedOld(c);
 
-    expect(await c.chat(["--conv", "old"], ["q"], { cwd: inside, liveFolders: [] })).toBe(4);
-    expect(c.err.join("")).toMatch(/data folder/);
+    await c.chat(["--conv", "old"], ["q"], { cwd: inside, liveFolders: [] });
+    expect(c.err.join("")).toMatch(/refused: the current folder .* data folder/);
+    expect(c.err.join("")).toContain("turn ended with exit 4");
     expect(c.live.fake.tables.table("messages").size).toBe(3);
   });
 

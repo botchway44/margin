@@ -104,6 +104,51 @@ export function refuseNonLoopback(url: string): void {
   if ((parsed.pathname !== "/" && parsed.pathname !== "") || parsed.search !== "" || parsed.hash !== "") throw new LiveRefusal(`the store address (host ${JSON.stringify(parsed.host)}) must be just the host and port: no path, query or fragment`);
 }
 
+/** The key only `issueLiveStoreGrant` holds: a grant cannot be made without it, so the class cannot be built from anywhere else. */
+const GRANT_KEY = Symbol("chat-only key");
+
+/**
+ * Permission, carried in this process only, to talk to the owner's live chat store at ONE exact address with the page token read from its data folder. It is
+ * issued by the `chat` command alone (`issueLiveStoreGrant`), travels on `CliDeps` to the turns `chat` runs, and is honoured by `StoreHttp` for the URL it
+ * names and no other. No flag, variable or argument makes one: `ask`, `stack`, `seed`, `ingest` and `consolidate` typed on a command line never have one, so
+ * the benchmark and test paths cannot reach the live store.
+ */
+export class LiveStoreGrant {
+  readonly url: string;
+  readonly #token: string;
+
+  constructor(key: symbol, url: string, token: string) {
+    if (key !== GRANT_KEY) throw new LiveRefusal("a live-store grant is only issued by the chat command");
+
+    this.url = url;
+    this.#token = token;
+  }
+
+  /** True for the exact address this grant names (the same text, no trailing slash): another spelling or another port is not opened. */
+  opens(url: string): boolean {
+    return url.replace(/\/+$/, "") === this.url;
+  }
+
+  /** The page token. Only the store client reads it, to put it in the one header of the routes that need it. */
+  token(): string {
+    return this.#token;
+  }
+
+  /** Never the token: a grant that is printed or serialised shows only where it points. */
+  toJSON(): { url: string } {
+    return { url: this.url };
+  }
+}
+
+/** The one way to make a grant. Only `chat-command.ts` calls it. A remote or odd address, or an empty token, is refused. */
+export function issueLiveStoreGrant(url: string, token: string): LiveStoreGrant {
+  refuseNonLoopback(url);
+
+  if (token === "") throw new LiveRefusal("a live-store grant needs the page token");
+
+  return new LiveStoreGrant(GRANT_KEY, url.replace(/\/+$/, ""), token);
+}
+
 export function refuseLivePort(port: number): void {
   if (LIVE_PORTS.includes(port)) throw new LiveRefusal(`port ${port} is a live port (${LIVE_PORTS.join(" and ")})`);
 }

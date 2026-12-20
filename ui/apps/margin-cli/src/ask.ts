@@ -107,6 +107,9 @@ async function sharesStoreData(store: StoreClient, conv: string, folder: string)
  * run ended, threw or was aborted: the folder decides where a command may write, and nothing may keep it open for the next caller of this store.
  */
 export async function runAsk(deps: AskDeps): Promise<AskResult> {
+  // the live store's opened folder and shell routes are ONE global shared with the app: no command runs there (S3 runs them in a store of its own)
+  if (deps.store.isLive && deps.toolOptions.shell) throw new LiveRefusal("--tools shell does not run in the live store: use --own-store for coding with the shell");
+
   if (!deps.toolOptions.shell) return runAskInner(deps, null);
 
   const state = newShellRunState();
@@ -172,7 +175,8 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
     await writer.start({ home: deps.home, name: chatName, noteFolder: flagged ? real(flagged) : undefined, systemPrompt: typeof system === "string" ? system : undefined, timestamp: now(), workspaceId: deps.workspace ? await ensureProject(store, deps.workspace) : undefined });
   }
 
-  const folder = stored ?? (await store.chatFolder(deps.conversationId));
+  const ownFolder = await store.chatFolder(deps.conversationId);
+  const folder = stored ?? ownFolder;
 
   const window = deps.window.tokens;
   const held = new HeldPins(store, now);
@@ -219,9 +223,9 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   });
 
   const midRun = createMidRun({ failures, fetchImpl: deps.fetchImpl, modelName: deps.modelName, modelUrl: deps.modelUrl, notes: () => notes, signal, sink, settings: deps.settings, store, threshold: deps.compaction?.threshold ?? null, windowTokens: window });
-  const tools: Tool[] = createRunTools(definitions, { clock: deps.clock, compact: (planned) => midRun.requestCompaction(deps.conversationId, planned), live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, extraRoots: current ? [current] : [], home: deps.home, modelUrl: deps.modelUrl, notes, shell: startFolder === null || shellState === null ? null : { approval: deps.shellApproval?.gate ?? null, conversationId: deps.conversationId, emit: (event) => sink.emit(event), home: deps.home, live: deps.live, grants, onUnsafe: (reason, gitDanger) => unsafe(shellState, reason, gitDanger === true), recheckMode: async () => modeIsSafe(await store.shellMode()), startFolder, store, unsafe: () => shellState.unsafe }, store });
+  const tools: Tool[] = createRunTools(definitions, { allowedLiveRoot: store.isLive ? ownFolder : null, clock: deps.clock, compact: (planned) => midRun.requestCompaction(deps.conversationId, planned), live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, extraRoots: current ? [current] : [], home: deps.home, modelUrl: deps.modelUrl, notes, shell: startFolder === null || shellState === null ? null : { approval: deps.shellApproval?.gate ?? null, conversationId: deps.conversationId, emit: (event) => sink.emit(event), home: deps.home, live: deps.live, grants, onUnsafe: (reason, gitDanger) => unsafe(shellState, reason, gitDanger === true), recheckMode: async () => modeIsSafe(await store.shellMode()), startFolder, store, unsafe: () => shellState.unsafe }, store });
   const recorder = createRecorder(sink, deps.dumpDir);
-  const inference = createCliInference({ builder: deps.builder, context, fetchImpl: deps.fetchImpl, midRun, modelUrl: deps.modelUrl, model: deps.modelName, recorder });
+  const inference = createCliInference({ builder: deps.builder, context, fetchImpl: deps.fetchImpl, midRun, modelUrl: deps.modelUrl, model: deps.modelName, onFirstToken: store.isLive ? () => sink.emit({ command: "ask", data: { firstToken: true }, event: "info" }) : undefined, recorder });
   const messages = deps.builder.normalize({ ...context, branch: sliceAtLastCompaction(branch) });
   let answer = "";
   let exit = "error";

@@ -33,6 +33,8 @@ export interface CliInferenceOptions {
   recorder: RequestRecorder;
   /** before each model call a run that has filled the window gets its older part summarized, in that request only (midrun.ts) */
   midRun?: MidRunCompactor;
+  /** told when the first piece of each reply arrives (the live store's status: "waiting for the model" ends) */
+  onFirstToken?: () => void;
   /** only tests replace it */
   fetchImpl?: typeof fetch;
 }
@@ -75,6 +77,8 @@ export function createCliInference(options: CliInferenceOptions): InferenceClien
 
         try {
           for await (const event of inner.stream(request)) {
+            if (!started) options.onFirstToken?.();
+
             started = true;
 
             // every reply teaches the token scale what the server really counted (C-468), so the next check of this run is not blind
