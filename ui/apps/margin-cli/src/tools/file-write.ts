@@ -63,9 +63,24 @@ function realTarget(raw: string): string | null {
   return join(realpathSync(parent), ...kept);
 }
 
+/** Why a path was not absolute, and what to send instead: "~" is never expanded here, and a relative path is not judged against any folder. */
+function absoluteHint(raw: string, env: FileWriteEnv): string {
+  const tilde = raw === "~" || raw.startsWith("~/") ? "A leading ~ is not expanded by this tool. " : "";
+  const suggestion = env.folder === null ? "" : ` For example: ${join(env.folder, tilde ? raw.replace(/^~\/?/, "") : raw)}`;
+
+  return `${tilde}Use an absolute path inside the work folder.${suggestion}`;
+}
+
+/** The system's own reason for a failed file operation (its code and text), so the model is told why and not only that. */
+function reasonOf(error: Error): string {
+  const code = "code" in error && typeof error.code === "string" ? `${error.code}: ` : "";
+
+  return `${code}${error.message}`;
+}
+
 /** The gate every path passes, in order; null when the path is allowed and the target is where it really leads. */
 function gate(raw: string, tool: string, env: FileWriteEnv): { target: string } | { refusal: ToolOutput } {
-  if (!isAbsolute(raw)) return { refusal: refuse(`${tool}: ${raw} is not an absolute path. Use an absolute path inside the work folder.`) };
+  if (!isAbsolute(raw)) return { refusal: refuse(`${tool}: ${raw} is not an absolute path. ${absoluteHint(raw, env)}`) };
 
   const segments = raw.split("/");
 
@@ -102,8 +117,12 @@ export function runWriteFile(args: { path: string; content: string }, env: FileW
 
   if ("refusal" in gated) return gated.refusal;
 
-  mkdirSync(dirname(gated.target), { recursive: true });
-  writeFileSync(gated.target, args.content);
+  try {
+    mkdirSync(dirname(gated.target), { recursive: true });
+    writeFileSync(gated.target, args.content);
+  } catch (error) {
+    return refuse(`write_file: could not write ${args.path} (the path as given; the real target is ${gated.target}): ${error instanceof Error ? reasonOf(error) : String(error)}. Nothing was written.`);
+  }
 
   return ok(`file written successfully: ${args.path} (${Buffer.byteLength(args.content, "utf8")} bytes)`);
 }
@@ -137,8 +156,8 @@ export function runEditFile(args: { path: string; edits: FileEdit[] }, env: File
 
   try {
     text = readFileSync(gated.target, "utf8");
-  } catch {
-    return refuse(`edit_file: cannot read ${args.path}`);
+  } catch (error) {
+    return refuse(`edit_file: cannot read ${args.path} (the path as given; the real target is ${gated.target}): ${error instanceof Error ? reasonOf(error) : String(error)}. Nothing was changed.`);
   }
 
   const ranges: Range[] = [];
@@ -164,7 +183,11 @@ export function runEditFile(args: { path: string; edits: FileEdit[] }, env: File
 
   for (const range of [...ranges].sort((a, b) => b.start - a.start)) out = out.slice(0, range.start) + range.newText + out.slice(range.end);
 
-  writeFileSync(gated.target, out);
+  try {
+    writeFileSync(gated.target, out);
+  } catch (error) {
+    return refuse(`edit_file: could not write ${args.path} (the path as given; the real target is ${gated.target}): ${error instanceof Error ? reasonOf(error) : String(error)}. Nothing was changed.`);
+  }
 
   return ok(`file edited: ${args.path} (${args.edits.length} edits)`);
 }
