@@ -140,7 +140,7 @@ You need Node 24, uv and llama.cpp:
     cd ../../.. && ./run.sh        # then open http://127.0.0.1:8123
     ./desktop.sh                   # or the desktop app
 
-More in [DEVELOPMENT.md](DEVELOPMENT.md); building a release: [RELEASE.md](RELEASE.md).
+More in [DEVELOPMENT.md](DEVELOPMENT.md); building a release: RELEASE.md.
 
 ## Trouble
 

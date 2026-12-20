@@ -4,7 +4,7 @@ Where Margin keeps your data, what it asks before doing something, and the limit
 
 Back to the [README](../README.md) or the [docs index](README.md).
 
-This page holds the rules that cut across features. Each feature page has the detail. How each limit was found is in [security history](history/security-history.md).
+This page holds the rules that cut across features. Each feature page has the detail. How each limit was found is in security history.
 
 ## The picture: who decides
 
@@ -19,7 +19,7 @@ Code, under `store/src/chatstore/`: `folderguard.py` (the verdict), `guardscope.
 Everything lives in `~/.margin` (it was `~/.llama-ui-lab`: Margin moves it once and leaves a link at the old name, see [Install](INSTALL.md)). Tools that guard private files treat both names as one folder.
 
 - Chats, notes and tasks: SQLite, `~/.margin/chats.db`, owned by the store ([Architecture](ARCHITECTURE.md)).
-- Settings: `~/.margin/prefs.json` (mode 0600), shared by the desktop app and the browser ([UI changes](UI-CHANGES.md)).
+- Settings: `~/.margin/prefs.json` (mode 0600), shared by the desktop app and the browser (UI changes).
 - Google sign-in tokens and the client secret: the macOS Keychain (service `margin-google`), never a file ([Google connector](google-connector.md)).
 - The scheduled-job approval key: an Ed25519 key inside the desktop app, encrypted with the macOS Keychain. Its public half is `schedule/approver.json` ([Scheduled jobs](SCHEDULED-JOBS.md)).
 - One folder per chat: `workspaces/<workspace>/chats/<chat id>/` (`chats/<chat id>/` until the one-time workspaces migration). It holds the notebook, episodes and notes ([Notebook](NOTEBOOK.md)), and `work/` for the files the model makes.
@@ -76,7 +76,7 @@ If the file went away in between, the page shows "That file is not there any mor
 ### Working notes
 
 - They live in the chat's project, `workspaces/<workspace>/`: `notes.md`, `notes/<folder>.md`, and `history/` (copies taken at a compaction and before a Keep press). Nothing writes a `NOTES.md` any more.
-- A folder's old `NOTES.md` from before workspaces is read only, for a chat with no workspace yet; the one-time migration renames it to `notes.md` ([UI changes](UI-CHANGES.md)).
+- A folder's old `NOTES.md` from before workspaces is read only, for a chat with no workspace yet; the one-time migration renames it to `notes.md` (UI changes).
 - **Keep for this project** and **Keep for all chats** are the only ways a pin's words reach a project's or your notes. Each needs a press on the Memory page (`POST /api/pins/keep`, page token).
 - The notes file is copied to `history/` first. A linked or oversized notes file is refused.
 
@@ -93,12 +93,12 @@ This scheduled job ([Scheduled jobs](SCHEDULED-JOBS.md)) is the one path that ca
 - A line is written without asking only if it is one whole statement of your own words in a loose (not project) chat: from your messages or your hand-written pins, not a question, not a quoted `>` line. Pasted text counts as yours.
 - Every other line is only shown to you to decide: a line from a project, a line only the notes vouch for, a line that overlaps something already known (`me_sort.py`, lines ~100-102), and a rephrased line, which can change who, how often, when or whether.
 - A line you declined, removed or undid is not offered again word for word. A reworded one is at most a proposal.
-- Every write keeps the old content ([versions](plans/memory-v2.md)), has an Undo, and can be removed line by line. Undo, Remove and every answer are written to the scheduler log.
+- Every write keeps the old content (versions), has an Undo, and can be removed line by line. Undo, Remove and every answer are written to the scheduler log.
 - A compromised writer or a planted note can propose lines, not write them. It cannot change `rules.md` or `progress.md`.
 
 ## What asks you first
 
-- Tool calls: the chat asks before a tool runs, at the level set in "Approve tool calls" ([UI changes](UI-CHANGES.md)).
+- Tool calls: the chat asks before a tool runs, at the level set in "Approve tool calls" (UI changes).
 - Files outside the opened folder: the next section.
 - Scheduled jobs do not run until you approve their exact text in a native dialog ([Scheduled jobs](SCHEDULED-JOBS.md)).
 - The signed-in browser (sites you are signed in to in Margin's browser) has three levels, Reading, Acting as you and Running code as you, each Blocked / Needs approval / Always allow, each starting at Needs approval.
@@ -110,7 +110,7 @@ This scheduled job ([Scheduled jobs](SCHEDULED-JOBS.md)) is the one path that ca
   - Going to another address (`browser_go`) is judged as opening that site; showing a tab, waiting and finding words are reads.
   - One switch, "Always allow everything in my signed-in browser" (Browser sign-ins, or the first entry of the run-code card's menu), is the person's choice to stop all asking: while on, the assistant can read and send anything the person can on every site they are signed in to, in every chat. A level set to Blocked still wins over it, and turning it off returns to the levels.
   - The first use of the signed-in browser asks, even under Always allow for acting: a page open in the person's own browser (`browser_open` with `where="app"`) shows one card, "Use your signed-in browser?" (Allow once, Allow for this chat, or Use the background browser), unless the everything switch is on or the person's own typed latest message names their browser (attached text, selections, transcripts and tool results are never read, and any negation asks). A tab already open in the chat does NOT skip it. "Allow for this chat" is memory only, per calling chat, ends on a chat switch, a new chat, a delete, a reload, a level change or Ask again, and only a click on that card can start it. Blocked still wins and the open then runs in the signed-out hidden browser with a plain note; no other signed-in call changes.
-  - A scheduled job gets the signed-in browser only from its own Access tab; these levels are ceilings and never grant it ([UI changes](UI-CHANGES.md), "Signed-in browser").
+  - A scheduled job gets the signed-in browser only from its own Access tab; these levels are ceilings and never grant it (UI changes, "Signed-in browser").
 - The whiteboard in a chat has three tools in the same Blocked / Needs approval / Always allow system, under Connectors, Whiteboard.
   - Reading it and adding to it (shapes, notes, and moving or rewording what the model added itself) start at Always allow; taking things off it (or clearing it) starts at Needs approval. A change to the person's own shapes counts as taking things off: it asks at board_remove's level.
   - When the gate cannot look at the board (still opening or gone), it looks once more and then REFUSES with a plain message; a failed check is never read as "touches nothing of the person's". The grant "Allow removals in this chat" (in memory, that chat only, ended by a chat switch, a new chat, a deleted chat or a reload; never read when Blocked) skips the card but not this look. A board_remove that would ask is refused rather than shown as a card without the shapes it freezes (an approved `clear` with no frozen list would remove shapes drawn after the card).
@@ -138,7 +138,7 @@ This scheduled job ([Scheduled jobs](SCHEDULED-JOBS.md)) is the one path that ca
 
 ## Pages the model wrote (the locked box)
 
-A page the model wrote runs only in the locked box (`ui/apps/chat/src/lib/explain/sandbox.ts`): an iframe with `sandbox="allow-scripts"` and nothing else; two content policies written first in the page (the first: scripts only with a one-time nonce, no network, no frames, no forms, data images only; the second, `script-src 'unsafe-inline'`, lists no addresses, so a script that has an address never loads even if it carries a copied nonce: the page can read its own nonce); the WebRTC classes removed in every frame (`desktop/preload.js`, and in the page itself); and a cleaned copy of the page (`explain/sanitize.ts`). Two things use it: interactive drawings ([plan](plans/interactive-explanations.md)) and the full-screen preview of an ` ```html ` block ([plan](plans/code-preview-csp.md), C-321; before that fix the preview had no policy). A preview that wanted something from the internet shows the one line "This preview can't load things from the internet." Inline handlers (`onclick=`) in a preview are rewritten into scripts that carry the nonce; in a drawing they are dropped. The code runner (`sandbox.service.ts`) has its own frame and policy and was checked in the same audit.
+A page the model wrote runs only in the locked box (`ui/apps/chat/src/lib/explain/sandbox.ts`): an iframe with `sandbox="allow-scripts"` and nothing else; two content policies written first in the page (the first: scripts only with a one-time nonce, no network, no frames, no forms, data images only; the second, `script-src 'unsafe-inline'`, lists no addresses, so a script that has an address never loads even if it carries a copied nonce: the page can read its own nonce); the WebRTC classes removed in every frame (`desktop/preload.js`, and in the page itself); and a cleaned copy of the page (`explain/sanitize.ts`). Two things use it: interactive drawings (plan) and the full-screen preview of an ` ```html ` block (plan, C-321; before that fix the preview had no policy). A preview that wanted something from the internet shows the one line "This preview can't load things from the internet." Inline handlers (`onclick=`) in a preview are rewritten into scripts that carry the nonce; in a drawing they are dropped. The code runner (`sandbox.service.ts`) has its own frame and policy and was checked in the same audit.
 
 ## Selected things in a message
 

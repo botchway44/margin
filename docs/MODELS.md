@@ -1,6 +1,6 @@
 # Models: getting, switching and deleting
 
-Margin runs one chat model at a time. Design: [plans/change-model.md](plans/change-model.md).
+Margin runs one chat model at a time. Design: plans/change-model.md.
 
 ## Get another model
 

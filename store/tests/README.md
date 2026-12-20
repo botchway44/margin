@@ -1,6 +1,6 @@
 # store/tests
 
-The plan and the reasons are in [docs/plans/store-tests-tidy.md](../../docs/plans/store-tests-tidy.md) (C-435).
+The plan and the reasons are in docs/plans/store-tests-tidy.md (C-435).
 
 ## Rules
 
