@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -151,5 +152,18 @@ describe("readUiToken, hardened", () => {
 
     symlinkSync(real, link);
     expect(readUiToken(link)).toBe("tok-abc-123-456789");
+  });
+});
+
+describe("readUiToken and a FIFO", () => {
+  it("a named pipe in place of the file is rejected at once, not waited on", () => {
+    const dir = tempHome();
+
+    execFileSync("mkfifo", [join(dir, "ui-token")]);
+
+    const started = Date.now();
+
+    expect(readUiToken(dir)).toBeNull();
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 });

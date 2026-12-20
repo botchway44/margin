@@ -2,6 +2,7 @@
 // guard and the shell stream. A route the test does not name answers an empty list or object, like a store with nothing in it.
 import { realpathSync } from "node:fs";
 import { fakeStore, type Answer, type FakeStore, type Seen } from "./fake-store.js";
+import { HEALTH_BODY } from "./health.js";
 import { Tables } from "./table-store.js";
 
 export interface AskStore {
@@ -61,7 +62,7 @@ function tableAnswer(tables: Tables, seen: Seen): Answer {
 
   if (seen.method === "GET" && /^\/api\/(pins|conversations)$/.test(path)) return { body: [] };
 
-  if (path === "/health") return { body: { build: "test", ok: true, started: 1 } };
+  if (path === "/health") return { body: HEALTH_BODY };
 
   return { body: {} };
 }

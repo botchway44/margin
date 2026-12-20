@@ -7,11 +7,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { issueLiveStoreGrant, LiveRefusal, LiveStoreGrant } from "../../src/guard.js";
 import { StoreClient } from "../../src/store-client.js";
-import { StoreError } from "../../src/store-http.js";
+import { StoreError, StoreHttp } from "../../src/store-http.js";
 import { installLiveFetch, LIVE } from "../helpers/live-fetch.js";
+import { HEALTH_BODY } from "../helpers/health.js";
 import { startLiveChat, TOKEN, type LiveChat } from "../helpers/live-chat.js";
 
-const STORE_SIGNATURE = { build: "b", ok: true, started: 1 };
+const STORE_SIGNATURE = HEALTH_BODY;
 const closers: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
@@ -78,6 +79,8 @@ describe("the token goes only to a service that proved to be a Margin store", ()
   it.each([
     ["answers 200 with other JSON", () => ({ body: { status: "ok" }, status: 200 })],
     ["answers 404", () => ({ body: { error: "no" }, status: 404 })],
+    ["answers with started as a number (an old fake's shape)", () => ({ body: { build: "b", ok: true, started: 1 }, status: 200 })],
+    ["answers with an empty build or a started that is not an ISO time", () => ({ body: { build: "", ok: true, started: "now" }, status: 200 })],
     ["has the right words but not the right kind of value", () => ({ body: { build: 1, ok: "yes", started: "now" }, status: 200 })],
   ])("a loopback service that %s is refused (exit 4) and never receives the token", async (_name, answer) => {
     const other = await service(answer);
@@ -211,5 +214,49 @@ describe("the start folder is checked once, at the start", () => {
 
     expect(a.code).toBe(0);
     expect(b.code).toBe(0);
+  });
+});
+
+describe("the proof of a store, further", () => {
+  it("a service that accepts and never answers is given up on, with no token sent", async () => {
+    const sockets: import("node:net").Socket[] = [];
+    const silent = createServer(() => undefined);
+
+    silent.on("connection", (socket) => sockets.push(socket));
+    await new Promise<void>((done) => silent.listen(0, "127.0.0.1", done));
+    closers.push(async () => {
+      for (const socket of sockets) socket.destroy();
+      await new Promise<void>((done) => void silent.close(() => done()));
+    });
+
+    const address = silent.address();
+    const url = `http://127.0.0.1:${address !== null && typeof address === "object" ? address.port : 0}`;
+    const real = globalThis.fetch;
+
+    vi.stubGlobal("fetch", (input: string | URL | Request, init?: RequestInit) => real(String(input).replace(LIVE, url), init));
+    StoreHttp.proveTimeoutMs = 150;
+
+    try {
+      const client = new StoreClient(LIVE, issueLiveStoreGrant(LIVE, TOKEN));
+
+      await expect(client.identify()).rejects.toThrow(/did not answer/);
+    } finally {
+      StoreHttp.proveTimeoutMs = 3000;
+    }
+  });
+
+  it("no route sends the token before the address was proved: pins/observe, the shared fetch and its page token", async () => {
+    const store = await service(() => ({ body: {}, status: 200 }));
+
+    aim(store);
+
+    const client = new StoreClient(LIVE, issueLiveStoreGrant(LIVE, TOKEN));
+    const ports = client.storePorts();
+
+    await client.call("/api/pins/observe", { body: {} }).catch(() => undefined);
+    await ports.fetch(`${LIVE}/api/outputs/read`, { headers: { "x-margin-ui": TOKEN }, method: "POST" }).catch(() => undefined);
+    await expect(ports.pageToken()).rejects.toThrow(/not a Margin store|identify/);
+    expect(store.seen.length).toBeGreaterThan(0);
+    expect(tokenSeen(store)).toBe(false);
   });
 });
