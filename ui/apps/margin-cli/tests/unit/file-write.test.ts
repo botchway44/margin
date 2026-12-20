@@ -228,3 +228,46 @@ describe("dispatch wiring", () => {
     expect(readFileSync(target, "utf8")).toBe("alpha BETA");
   });
 });
+
+describe("C-481: a failed file tool says why", () => {
+  it("write_file onto a folder reports the system's reason and the path form, instead of throwing", () => {
+    const root = tempRoot();
+    const target = join(root, "dir");
+    mkdirSync(target);
+    const out = runWriteFile({ path: target, content: "x" }, envFor(root));
+    expect(out.isError).toBe(true);
+    expect(out.content).toMatch(/^write_file: could not write /);
+    expect(out.content).toContain(target);
+    expect(out.content).toMatch(/EISDIR/);
+  });
+
+  it("write_file under a parent that is a file reports the code (EEXIST or ENOTDIR)", () => {
+    const root = tempRoot();
+    writeFileSync(join(root, "plain"), "x");
+    const out = runWriteFile({ path: join(root, "plain", "child.txt"), content: "x" }, envFor(root));
+    expect(out.isError).toBe(true);
+    expect(out.content).toMatch(/EEXIST|ENOTDIR/);
+  });
+
+  it("edit_file on a folder reports why it could not read", () => {
+    const root = tempRoot();
+    const target = join(root, "dir");
+    mkdirSync(target);
+    const out = runEditFile({ path: target, edits: [{ old_text: "a", new_text: "b" }] }, envFor(root));
+    expect(out.isError).toBe(true);
+    expect(out.content).toMatch(/EISDIR/);
+  });
+
+  it("a ~ path is refused with the reason: ~ is not expanded", () => {
+    const out = runWriteFile({ path: "~/notes.txt", content: "x" }, envFor(tempRoot()));
+    expect(out.isError).toBe(true);
+    expect(out.content).toMatch(/~ is not expanded/);
+  });
+
+  it("a relative path is refused with the work folder named as the place to start", () => {
+    const root = tempRoot();
+    const out = runWriteFile({ path: "a/b.txt", content: "x" }, envFor(root));
+    expect(out.isError).toBe(true);
+    expect(out.content).toContain(join(root, "a/b.txt"));
+  });
+});
