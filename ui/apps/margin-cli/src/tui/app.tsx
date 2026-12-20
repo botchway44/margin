@@ -128,7 +128,7 @@ export function App({ controller, extraLive }: { controller: ChatController; ext
   const settled: Item[] = firstLive < 0 ? state.items : state.items.slice(0, firstLive);
   const entries: Array<Item | { kind: "banner" }> = [{ kind: "banner" }, ...settled];
   const live: Item[] = firstLive < 0 ? [] : state.items.slice(firstLive);
-  const fields = statusFields({ facts: state.facts, folder: controller.folder, modelName: controller.modelName, modelUrl: controller.modelUrl, tools: controller.tools }, columns);
+  const fields = statusFields({ facts: state.facts, folder: controller.folder, modelName: controller.modelName, modelUrl: controller.modelUrl, tools: controller.tools, liveAll: controller.liveApproveAll }, columns);
   const waitingCard = state.approval === null ? -1 : live.findLastIndex((item) => item.kind === "tool" && item.shell && item.status === "running");
   // the card must fit the window: the status line and the input line, one row so the frame stays shorter than the window, the live rows above it and the card's own border, title, page header and keys line are
   // taken off; what is left is the body. (`reportHeight` below measures the real thing: the arithmetic cannot know what a live notice wraps to.)

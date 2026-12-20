@@ -4,7 +4,7 @@ import { createTrace } from "./trace.js";
 import { createHarness, DEFAULT_TOOL_TIMEOUT_MS, type HarnessEvent, type Tool } from "@ggml-org/llama-harness";
 import { MessageRole, MessageType, sliceAtLastCompaction } from "@margin/agent-core";
 import { resolve } from "node:path";
-import { UsageError } from "./args.js";
+import { checkLiveShell, LIVE_ALL_WARNING } from "./live-shell-rules.js";
 import { ChatWriter } from "./chat-writer.js";
 import { modelFields } from "./store-docs.js";
 import { compactBranch, shouldCompact, type CompactionSettings } from "./compaction.js";
@@ -61,6 +61,8 @@ export interface AskDeps {
   clock: () => Date;
   /** the owner's live folders (guard.ts liveFolders) */
   live: readonly string[];
+  /** a live chat that was started with `--shell-approval all --i-understand-live-shell` (set in process by `chat`) */
+  liveShellUnderstood?: boolean;
   /** the second working folder: `--folder DIR`, else the folder margin-cli was started in; `--no-cwd` takes it away (only the chat's own folder is reachable) */
   folder: { flag: string | null; noCwd: boolean; cwd: string };
   /** where a warning goes (a cleanup that failed while the run was already failing) */
@@ -120,7 +122,7 @@ export async function runAsk(deps: AskDeps): Promise<AskResult> {
 
     if (deps.executor === deps.store || deps.executor.isLive || deps.executor.url === deps.store.url) throw new LiveRefusal("the shell's executor is the live store itself: commands run only in a store of their own");
 
-    if (deps.folder.noCwd || !deps.folder.flag) throw new UsageError("--tools shell in the live store needs --folder DIR (the chat's own folder is inside Margin's data folder and is never a shell start folder); --no-cwd is not allowed");
+    checkLiveShell({ approval: deps.shellApproval?.mode, folder: deps.folder.flag ?? undefined, noCwd: deps.folder.noCwd, understood: deps.liveShellUnderstood === true });
   }
 
   if (!deps.toolOptions.shell) return runAskInner(deps, null);
@@ -234,7 +236,7 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   sink.emit({
     ...deps.runStart,
     ...(shellFolder === null ? {} : { notCovered: [...deps.runStart.notCovered, ...SHELL_NOT_COVERED],
-      warnings: [...(deps.shellApproval?.mode === "all" ? ["shell approvals: ALL (every command runs without asking and can read and write anywhere on this Mac that macOS allows, Margin's own data included; the network, sudo and signalling other processes stay closed)"] : []), ...grantWarnings(grants)], shell: shellStart(deps.shellApproval?.mode ?? "auto", startFolder ?? folder, grants) }),
+      warnings: [...(deps.shellApproval?.mode === "all" && deps.liveShellUnderstood ? [LIVE_ALL_WARNING] : []), ...(deps.shellApproval?.mode === "all" ? ["shell approvals: ALL (every command runs without asking and can read and write anywhere on this Mac that macOS allows, Margin's own data included; the network, sudo and signalling other processes stay closed)"] : []), ...grantWarnings(grants)], shell: shellStart(deps.shellApproval?.mode ?? "auto", startFolder ?? folder, grants) }),
     folders: { chat: { path: folder, source: "chat-folder" }, current: { path: current, source: currentSource } },
     tools: { groups: [...(deps.toolOptions.write ? ["v1", "files-write"] : ["v1"]), ...(deps.toolOptions.shell ? ["shell"] : [])], offered: definitions.map((d) => d.function.name), searchChats: deps.toolOptions.searchChats },
     window: { source: deps.window.source, tokens: window },

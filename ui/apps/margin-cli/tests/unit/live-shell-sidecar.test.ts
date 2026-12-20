@@ -1,9 +1,11 @@
 // C-467 S3: `margin chat --tools shell` in the owner's live store runs commands in a SIDECAR (a store of its own, here a second in-process fake), never in the live
 // one. Two fake stores and two recorders say, by route, which calls go where. Nothing here reaches a real port: the live address is answered in process and
 // `startStack` is a fake that records its starts and stops.
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
-import { runAsk } from "../../src/ask.js";
+import { runAsk, type AskResult } from "../../src/ask.js";
 import { LiveRefusal, issueLiveStoreGrant } from "../../src/guard.js";
 import { collector } from "../../src/events.js";
 import { StoreClient } from "../../src/store-client.js";
@@ -31,7 +33,7 @@ const shell = (command: string): Step => ({ toolCalls: [{ arguments: { command }
 const route = (seen: Seen): string => `${seen.method} ${seen.path.split("?")[0]}`;
 const liveRoutes = (c: LiveChat): string[] => c.live.seen().map(route);
 const sideRoutes = (c: LiveChat): string[] => c.side.store.seen.map(route);
-const SHELL_ARGS = (c: LiveChat): string[] => ["--tools", "shell", "--shell-approval", "all", "--folder", c.proj];
+const SHELL_ARGS = (c: LiveChat): string[] => ["--tools", "shell", "--shell-approval", "auto", "--folder", c.proj];
 const hasHeaderValue = (seen: Seen[], value: string): boolean => seen.some((s) => Object.values(s.headers).includes(value));
 
 describe("which store gets which call", () => {
@@ -106,6 +108,88 @@ describe("which store gets which call", () => {
 });
 
 describe("the rules for a shell in the live store", () => {
+  const ALL = (c: LiveChat): string[] => ["--tools", "shell", "--shell-approval", "all", "--folder", c.proj];
+  const WARNING = "shell approvals: ALL in a LIVE chat: commands can read your live Margin data";
+
+  it("--shell-approval all without --i-understand-live-shell exits 2: no sidecar, nothing sent", async () => {
+    const c = await start();
+
+    expect(await c.chat(ALL(c), ["hi"])).toBe(2);
+    expect(c.err.join("")).toMatch(/runs every command without asking.*add --i-understand-live-shell/);
+    expect(c.starts).toEqual([]);
+    expect(c.live.attempts).toEqual([]);
+    expect(c.side.store.seen).toEqual([]);
+  });
+
+  it("with both flags it runs: the warning is said once, run_start has it, and the command is sent approved:true", async () => {
+    const c = await start({ steps: [shell("echo hi"), { text: "done" }] });
+
+    expect(await c.chat([...ALL(c), "--i-understand-live-shell"], ["run it"])).toBe(0);
+    // said once at the start; run_start.warnings carries it too (the screen shows that line as "! ...")
+    expect(c.err.filter((t) => t.startsWith("margin-cli: ") && t.includes(WARNING))).toHaveLength(1);
+    expect(c.err.join("")).toContain(`! ${WARNING}`);
+    expect(c.starts).toHaveLength(1);
+    expect(JSON.stringify(c.side.store.seen.find((s) => s.path === "/api/shell/stream")?.body)).toMatch(/"approved":true/);
+    expect(c.stops).toBe(1);
+  });
+
+  it("--i-understand-live-shell without all, without the shell, or with another store exits 2", async () => {
+    const c = await start();
+
+    expect(await c.chat(["--tools", "shell", "--shell-approval", "auto", "--folder", c.proj, "--i-understand-live-shell"], ["hi"])).toBe(2);
+    expect(await c.chat(["--i-understand-live-shell"], ["hi"])).toBe(2);
+    expect(await c.chat(["--own-store", ...ALL(c), "--i-understand-live-shell"], ["hi"])).toBe(2);
+    expect(c.starts).toEqual([]);
+  });
+
+  it("ask, stack, seed, ingest and consolidate do not take the flag (usage error)", async () => {
+    const base = { err: () => undefined, out: () => undefined, untilStopped: () => Promise.resolve() };
+
+    for (const argv of [["ask", "--i-understand-live-shell"], ["stack", "--i-understand-live-shell"], ["seed", "--i-understand-live-shell"], ["ingest", "--i-understand-live-shell"], ["consolidate", "--i-understand-live-shell"]]) expect(await runCli(argv, base), argv[0]).toBe(2);
+  });
+
+  it("an auto-approved command is sent to the sidecar without approved:true, and a flagged one is refused, not approved", async () => {
+    const c = await start({ steps: [shell("echo hi"), { text: "done" }] });
+
+    expect(await c.chat(SHELL_ARGS(c), ["run it"])).toBe(0);
+
+    const streams = c.side.store.seen.filter((s) => s.path === "/api/shell/stream");
+
+    expect(streams).toHaveLength(1);
+    expect(streams[0]?.body).toMatchObject({ command: "echo hi" });
+    expect(JSON.stringify(streams[0]?.body)).not.toMatch(/"approved":true/);
+  });
+
+  it("a layout the shell refuses (a linked worktree) starts zero sidecars", async () => {
+    const c = await start();
+
+    writeFileSync(join(c.proj, ".git"), "gitdir: /elsewhere/.git/worktrees/x\n");
+
+    expect(await c.chat(SHELL_ARGS(c), ["hi", "again"])).toBe(4);
+    expect(c.starts).toEqual([]);
+    expect(c.stops).toBe(0);
+  });
+
+  it("--shell-grant network is refused when the live store is not on port 8124 (the fence does not know that port)", async () => {
+    const c = await start();
+
+    expect(await c.chat([...SHELL_ARGS(c), "--shell-grant", "network"], ["hi"], { env: { MARGIN_STORE_URL: "http://127.0.0.1:9124", TERM: "dumb" } })).toBe(2);
+    expect(c.err.join("")).toMatch(/not on port 8124/);
+    expect(c.starts).toEqual([]);
+  });
+
+  it("a sidecar that died fails the turn closed: nothing is sent to the live store to run, and the chat says the helper stopped", async () => {
+    const c = await start({ steps: [shell("echo hi"), { text: "done" }] });
+
+    await c.side.store.close();
+
+    expect(await c.chat(SHELL_ARGS(c), ["run it"])).toBe(0);
+    expect(c.err.join("") + c.out.join("")).toMatch(/shell helper stopped/);
+    expect(liveRoutes(c).filter((r) => /\/api\/shell\/(stream|jobs|run)|\/api\/workspace$/.test(r))).toEqual([]);
+    expect(c.model.chats).toEqual([]);
+    expect(c.stops).toBe(1);
+  });
+
   it("without --folder it exits 2 before anything starts or is sent", async () => {
     const c = await start();
 
@@ -251,7 +335,7 @@ describe("one store in the other modes", () => {
   it("--own-store starts ONE store, with background jobs, and no sidecar; the live address is never contacted", async () => {
     const c = await start({ steps: [shell("echo hi"), { text: "done" }] });
 
-    expect(await c.chat(["--own-store", "--tools", "shell", "--shell-approval", "all", "--folder", c.proj], ["run it"])).toBe(0);
+    expect(await c.chat(["--own-store", "--tools", "shell", "--shell-approval", "auto", "--folder", c.proj], ["run it"])).toBe(0);
     expect(c.starts).toEqual([{ backgroundJobs: true, shellGrants: [] }]);
     expect(c.stops).toBe(1);
     expect(c.live.attempts).toEqual([]);
@@ -280,7 +364,7 @@ describe("the live store cannot be reached by ask, stack, seed, ingest or consol
 });
 
 describe("runAsk keeps the executor away from the live store", () => {
-  const run = (store: StoreClient, executor: StoreClient | undefined, folder: { flag: string | null; noCwd: boolean }): Promise<unknown> =>
+  const run = (store: StoreClient, executor: StoreClient | undefined, folder: { flag: string | null; noCwd: boolean }): Promise<AskResult> =>
     runAsk({
       builder: builderDouble(), clock: () => new Date(0), compaction: null, conversationId: "c", executor, folder: { ...folder, cwd: "/Users/p" }, home: null, live: [], maxTurns: 2, modelUrl: "http://127.0.0.1:1",
       question: "q", runStart: { cli: "margin-cli", command: "ask", event: "run_start", flags: {}, notCovered: [], versions: { agentCore: "x", cli: "x", node: "x" } }, settings: {}, sink: collector(),

@@ -23,6 +23,7 @@ import { defaultTraceFile, prepareDefaultTrace, tracesFolder } from "./trace.js"
 import { clockFor, ignoredSettings, loadSettings, readWindow } from "./run-options.js";
 import { readSeedFile, seedChats } from "./seed.js";
 import { assertShellReady } from "./shell-run.js";
+import { checkLiveShell, identifyExecutor, LIVE_ALL_WARNING } from "./live-shell-rules.js";
 import { snapshotFolder } from "./snapshot.js";
 import { startStack, type Stack, type StackOptions } from "./stack.js";
 import { StoreClient, StoreError } from "./store-client.js";
@@ -33,7 +34,7 @@ import { versions } from "./versions.js";
 export const EXIT: Record<"ok" | "failed" | "usage" | "refused" | "compactionFailed", number> = { compactionFailed: 5, failed: 1, ok: 0, refused: 4, usage: 2 };
 
 const SPECS: Record<string, FlagSpec> = {
-  chat: { "plain": "boolean", "conv": "string", "data-dir": "string", "effort": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "own-store": "optional", "settings": "string", "shell-approval": "string", "shell-grant": "list", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
+  chat: { "plain": "boolean", "conv": "string", "data-dir": "string", "effort": "string", "folder": "string", "i-understand-live-shell": "boolean", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "own-store": "optional", "settings": "string", "shell-approval": "string", "shell-grant": "list", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
   ask: { "conv": "string", "effort": "string", "date": "string", "dump-requests": "string", "trace": "string", "no-trace": "boolean", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "approval-channel": "string", "approval-timeout": "number", "question": "string", "settings": "string", "shell-approval": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
   consolidate: { approved: "boolean", store: "string", "wait-seconds": "number" },
   ingest: { conv: "string", file: "string", name: "string", "preserve-steps": "number", "preserve-tokens": "number", settings: "string", start: "number", store: "string", threshold: "number", window: "number", workspace: "string" },
@@ -78,6 +79,8 @@ export interface CliDeps {
    * commands. Used only when the turn's store is the live one; no flag or variable sets it.
    */
   shellSidecarUrl?: string;
+  /** set with the sidecar by `chat --shell-approval all --i-understand-live-shell` alone: the turns may approve every command in the live chat (no flag of `ask` sets it) */
+  liveShellUnderstood?: boolean;
   /** tests only: starts the stack (the sidecar, the own store) in place of the real one, so no process is spawned */
   startStack?: (options: StackOptions) => Promise<Stack>;
 }
@@ -118,7 +121,7 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
   if (groups.shell && !flags.string("folder") && !flags.boolean("no-cwd")) throw new UsageError("--tools shell needs --folder DIR (a git clone --no-hardlinks, or a temp folder) or --no-cwd: it never runs in the folder margin-cli was started in");
 
   // how commands are approved: judged before anything is sent (a mode that cannot be answered is a usage error)
-  const approval = approvalSetup(flags, { err: (text) => deps.err(text), stdin: deps.stdin, stdinIsTTY: deps.stdinIsTTY, stdoutIsTTY: deps.stdoutIsTTY, lineReader: deps.lineReader }, sink, groups.shell);
+  const approval = approvalSetup(flags, { err: (text) => deps.err(text), stdin: deps.stdin, stdinIsTTY: deps.stdinIsTTY, stdoutIsTTY: deps.stdoutIsTTY, lineReader: deps.lineReader, onApproveAll: deps.liveStoreGrant ? () => deps.err(`${deps.program ?? "margin-cli"}: ${LIVE_ALL_WARNING}\n`) : undefined }, sink, groups.shell);
 
   try {
     return await askWith(flags, deps, sink, groups, approval);
@@ -164,11 +167,11 @@ async function askWith(flags: Flags, deps: CliDeps, sink: EventSink, groups: { w
 
   // only a store this tool started hands out its page token: a live store (or a tunnel to it) is never written to
   await store.identify();
-  await executor?.identify();
+  await identifyExecutor(executor);
 
   // the shell's checks run here, before the settings and the model are read, and again inside runAsk (so a caller of runAsk cannot skip them)
   if (groups.shell) {
-    if (executor && (flags.boolean("no-cwd") || !folderFlag)) throw new UsageError("--tools shell in the live store needs --folder DIR (the chat's own folder is inside Margin's data folder and is never a shell start folder); --no-cwd is not allowed");
+    if (executor) checkLiveShell({ approval: flags.string("shell-approval"), folder: folderFlag, noCwd: flags.boolean("no-cwd"), understood: deps.liveShellUnderstood === true });
 
     await assertShellReady(executor ?? store, { flag: folderFlag ?? null, noCwd: flags.boolean("no-cwd") }, folderFlag ? resolve(folderFlag) : null);
   }
@@ -186,6 +189,7 @@ async function askWith(flags: Flags, deps: CliDeps, sink: EventSink, groups: { w
     conversationId: flags.require("conv"),
     dumpDir: dump,
     executor,
+    liveShellUnderstood: deps.liveShellUnderstood,
     tracePath,
     fetchImpl: deps.fetchImpl,
     folder: { noCwd: flags.boolean("no-cwd"), cwd: deps.cwd ?? process.cwd(), flag: flags.string("folder") ?? null },
