@@ -215,3 +215,23 @@ export function hasNoDrafter(data: InstalledModels | null): boolean {
 
 	return entry !== undefined && entry.source !== 'found' && !entry.hasDrafter;
 }
+
+/** The name of the model that is running now, for a person to read: the manifest label, else the file name without folder, shard suffix and `.gguf`. */
+export function runningModelName(data: InstalledModels | null): string {
+	const active = data?.active;
+
+	if (!data || !active) return 'Chat model';
+
+	const entry = active.id === null ? undefined : data.installed.find((m) => m.id === active.id);
+
+	if (entry) return entry.label;
+
+	const stem = active.model.split('/').pop()?.replace(/\.gguf$/i, '').replace(/-\d{5}-of-\d{5}$/, '') ?? '';
+
+	return stem === '' ? 'Chat model' : stem;
+}
+
+/** The Systems "Chat model" row's second line: name, context size, cache type and port. */
+export function modelSubtitle(name: string, contextTokens: number, cacheType: string): string {
+	return `${name} · ${contextTokens / 1024}K context · KV ${cacheType} · :8123`;
+}
