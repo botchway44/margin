@@ -28,5 +28,7 @@ desktop/dist/
 desktop/out/
 *.sqlite
 chats/
+# the CLI's chat picker source is code, not app data
+!ui/apps/margin-cli/src/chats/
 episodes/
 notebooks/
