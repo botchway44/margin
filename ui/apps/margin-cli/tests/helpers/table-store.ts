@@ -8,6 +8,8 @@ export class Tables {
   old = false;
   /** called with the table and ops just before a patch is applied: lets a test play "the app moved the chat on" or "the chat was deleted" */
   beforePatch: ((table: string, ops: JsonObject[]) => void) | null = null;
+  /** answers instead of the table for a request the test wants to fail (a 500 on one table's patch, say) */
+  fail: ((table: string, action: string) => Answer | null) | null = null;
 
   table(name: string): Map<string, JsonObject> {
     const found = this.rows.get(name) ?? new Map<string, JsonObject>();
@@ -34,6 +36,10 @@ export class Tables {
     if (seen.method !== "POST" || !match || body === null) return null;
 
     const [, name = "", action = ""] = match;
+    const failed = this.fail?.(name, action);
+
+    if (failed) return failed;
+
     const rows = this.table(name);
     const docs = (Array.isArray(body.docs) ? body.docs : []).filter(isRecord);
     const ids = (Array.isArray(body.ids) ? body.ids : []).filter((id): id is string => typeof id === "string");
@@ -74,6 +80,12 @@ export class Tables {
     const ops = (Array.isArray(body.patches) ? body.patches : []).filter(isRecord);
     const rows = this.table(name);
 
+    for (const op of ops) {
+      const refused = refusedField(name, op);
+
+      if (refused) return { body: { error: `${refused} cannot be patched` }, status: 400 };
+    }
+
     this.beforePatch?.(name, ops);
 
     const next = new Map<string, JsonObject>();
@@ -88,7 +100,7 @@ export class Tables {
       }
 
       for (const [field, value] of Object.entries(isRecord(op.expect) ? op.expect : {})) {
-        if ((row[field] ?? null) !== value) return { body: { current: { [field]: row[field] ?? null }, error: "expected value differs", index }, status: 409 };
+        if (stable(row[field] ?? null) !== stable(value)) return { body: { current: { [field]: row[field] ?? null }, error: "expected value differs", index }, status: 409 };
       }
 
       Object.assign(row, isRecord(op.set) ? op.set : {});
@@ -102,7 +114,8 @@ export class Tables {
       }
 
       for (const [field, list] of Object.entries(isRecord(op.remove) ? op.remove : {})) {
-        row[field] = (Array.isArray(row[field]) ? row[field].map(String) : []).filter((id) => !(Array.isArray(list) ? list.map(String) : []).includes(id));
+        // like the real store: remove on a field that is absent or null leaves it as it is
+        if (Array.isArray(row[field])) row[field] = row[field].map(String).filter((id) => !(Array.isArray(list) ? list.map(String) : []).includes(id));
       }
 
       next.set(String(op.id), row);
@@ -113,4 +126,21 @@ export class Tables {
 
     return { body: { docs: [], patched } };
   }
+}
+
+/** The fields the real store refuses in a patch: `id`, and what only a whole-row put may change (workspaceId and cwd of a chat, convId of a message). */
+function refusedField(table: string, op: JsonObject): string | null {
+  const named = [...Object.keys(isRecord(op.set) ? op.set : {}), ...(Array.isArray(op.unset) ? op.unset.map(String) : [])];
+  const locked = table === "conversations" ? ["id", "workspaceId", "cwd"] : table === "messages" ? ["id", "convId"] : ["id"];
+
+  return named.find((field) => locked.includes(field)) ?? null;
+}
+
+/** JSON with sorted keys: two values are equal when this is. */
+export function stable(value: JsonValue): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+
+  if (isRecord(value)) return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stable(value[key] ?? null)}`).join(",")}}`;
+
+  return JSON.stringify(value);
 }

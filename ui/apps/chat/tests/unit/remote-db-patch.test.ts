@@ -11,7 +11,9 @@ type Patch = { id: string; set?: Record<string, string | number | boolean>; unse
 
 let calls: Call[];
 let rows: { conversations: Map<string, Doc>; messages: Map<string, Doc> };
-let mode: 'new' | 'old' | 'offline' | 'conflict' | 'broken';
+let mode: 'new' | 'old' | 'offline' | 'conflict' | 'broken' | 'noroute';
+
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 function answer(body: object, status = 200): Response {
 	return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' }, status });
@@ -22,6 +24,7 @@ function isCall(value: object): value is Call['body'] {
 }
 
 beforeEach(() => {
+	vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 	calls = [];
 	mode = 'new';
 	resetPatchSupport();
@@ -42,9 +45,13 @@ beforeEach(() => {
 		}
 		if (action !== 'patch') return answer({});
 		if (mode === 'old') return answer({ error: 'unknown action: patch' }, 404);
+		if (mode === 'noroute') return answer({ error: 'no such route' }, 404);
 		if (mode === 'offline') throw new TypeError('fetch failed');
 		if (mode === 'conflict') return answer({ error: 'expected value differs' }, 409);
 		if (mode === 'broken') return answer({ error: 'boom' }, 500);
+
+		// the first of two quick changes is slow to arrive: only the order the app sends them in keeps the later one last
+		if (body.patches?.[0]?.set?.name === 'first') await wait(40);
 
 		const patched: number[] = [];
 
@@ -62,7 +69,7 @@ beforeEach(() => {
 
 				row[field] = [...list, ...ids.filter((id) => !list.includes(id))];
 			}
-			for (const [field, ids] of Object.entries(op.remove ?? {})) row[field] = (Array.isArray(row[field]) ? row[field] : []).filter((id) => !ids.includes(id));
+			for (const [field, ids] of Object.entries(op.remove ?? {})) if (Array.isArray(row[field])) row[field] = row[field].filter((id) => !ids.includes(id));
 			patched.push(1);
 		}
 
@@ -262,5 +269,69 @@ describe('failures are not mistaken for an old store', () => {
 
 		await expect(conversations().update('c1', { name: 'x' })).rejects.toThrow();
 		expect(actions()).toEqual(['conversations/patch']);
+	});
+});
+
+describe('changes to one row arrive in the order they were made', () => {
+	it('two quick updates of one field: the later one wins even when the earlier is slower', async () => {
+		rows.conversations.set('c1', { id: 'c1', name: 'start' });
+
+		const first = conversations().update('c1', { name: 'first' });
+		const second = conversations().update('c1', { name: 'second' });
+
+		await Promise.all([first, second]);
+		expect(rows.conversations.get('c1')?.name).toBe('second');
+	});
+
+	it('a bulkPatch naming the same row waits for the earlier patch of it, and rows apart do not wait', async () => {
+		rows.conversations.set('c1', { id: 'c1', name: 'start' });
+		rows.conversations.set('c2', { id: 'c2', name: 'start' });
+
+		const first = conversations().patch('c1', { set: { name: 'first' } });
+		const batch = conversations().bulkPatch([{ id: 'c1', set: { name: 'second' } }, { id: 'c2', set: { name: 'other' } }]);
+
+		await Promise.all([first, batch]);
+		expect(rows.conversations.get('c1')?.name).toBe('second');
+		expect(rows.conversations.get('c2')?.name).toBe('other');
+	});
+});
+
+describe('the old-store fallback', () => {
+	it('warns once, and tries patch again after a few minutes', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		mode = 'old';
+		rows.conversations.set('c1', { id: 'c1' });
+
+		await conversations().update('c1', { name: 'a' });
+		await conversations().update('c1', { name: 'b' });
+		expect(console.warn).toHaveBeenCalledTimes(1);
+		expect(actions().filter((a) => a.endsWith('/patch'))).toHaveLength(1);
+
+		vi.setSystemTime(Date.now() + 6 * 60_000);
+		mode = 'new';
+		await conversations().update('c1', { name: 'c' });
+		expect(actions().filter((a) => a.endsWith('/patch'))).toHaveLength(2);
+		expect(rows.conversations.get('c1')?.name).toBe('c');
+		vi.useRealTimers();
+	});
+
+	it('a 404 that is not "unknown action: patch" is an error and does not turn the fallback on', async () => {
+		mode = 'noroute';
+		rows.conversations.set('c1', { id: 'c1' });
+
+		await expect(conversations().update('c1', { name: 'x' })).rejects.toThrow();
+		mode = 'new';
+		await conversations().update('c1', { name: 'y' });
+		expect(actions().filter((a) => a.endsWith('/put'))).toEqual([]);
+		expect(console.warn).not.toHaveBeenCalled();
+	});
+
+	it('remove on a field the row does not have leaves the row as it is', async () => {
+		mode = 'old';
+		rows.messages.set('m', { id: 'm', content: 'x' });
+
+		await new Table<Doc>('messages').patch('m', { remove: { children: ['a'] } });
+
+		expect(rows.messages.get('m')).toEqual({ id: 'm', content: 'x' });
 	});
 });

@@ -40,27 +40,32 @@ export function applyPatch(row: Record<string, Json | undefined>, patch: RowPatc
 		row[field] = [...have, ...ids.filter((id) => !have.includes(id))];
 	}
 
-	for (const [field, ids] of Object.entries(patch.remove ?? {})) row[field] = idsOf(row[field]).filter((id) => !ids.includes(id));
+	// like the store: remove on a field that is absent or null leaves it as it is
+	for (const [field, ids] of Object.entries(patch.remove ?? {})) if (Array.isArray(row[field])) row[field] = idsOf(row[field]).filter((id) => !ids.includes(id));
 }
 
 function idsOf(value: Json | undefined): string[] {
 	return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 }
 
-let unsupported = false;
+/** When a store last said it has no patch action (0: never). After RETRY_AFTER_MS the app asks again, so a store that was restarted newer is used. */
+let unsupportedAt = 0;
+const RETRY_AFTER_MS = 5 * 60_000;
 
-/** False once a store has answered "unknown action: patch": every later change uses get + put. */
+/** False for a few minutes after a store answered "unknown action: patch": changes use get + put meanwhile. */
 export function patchSupported(): boolean {
-	return !unsupported;
+	return unsupportedAt === 0 || Date.now() - unsupportedAt > RETRY_AFTER_MS;
 }
 
 export function markPatchUnsupported(): void {
-	unsupported = true;
+	if (patchSupported()) console.warn('The chat store has no row patch (it is older than the app): changes are saved the slower way, which can overwrite what another window saves at the same moment.');
+
+	unsupportedAt = Date.now();
 }
 
 /** For tests: forget what was learned about the store. */
 export function resetPatchSupport(): void {
-	unsupported = false;
+	unsupportedAt = 0;
 }
 
 /** The reply of a store that has no patch action (it was started before this feature). */

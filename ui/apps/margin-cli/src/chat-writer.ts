@@ -34,8 +34,15 @@ export interface NewMessage {
 export const SIDE_BRANCH_NOTICE = "the app moved this chat on; your reply was kept as a side branch";
 
 export class ChatWriter {
-  /** Set once a reply had to be kept as a side branch: the messages that follow hang under it, and the chat's current node stays where the app put it. */
-  private sideHead: string | null = null;
+  /**
+   * Where this writer is in the chat: the last message IT wrote (set from the chat's current node once, at the first read or write). Every new message
+   * hangs under it and `currNode` moves only if it is still there, so an app that moved the chat on while the model was working is noticed.
+   */
+  private head: string | null = null;
+  /** The reply was kept as a side branch: `currNode` is no longer moved, and the person was told once. */
+  private side = false;
+  /** The chat's lastModified as this writer knows it: it only ever goes forward (ingest writes historical timestamps into a newer chat). */
+  private lastModified = 0;
 
   constructor(
     private readonly store: StoreClient,
@@ -52,6 +59,10 @@ export class ChatWriter {
     const [stored] = await this.store.getRows("conversations", [this.convId]);
 
     await this.store.putRows("conversations", [{ ...stored, ...(cwd ? { cwd } : {}), currNode: rootId, id: this.convId, lastModified: timestamp, name, ...(workspaceId ? { workspaceId } : {}) }]);
+
+    this.head = rootId;
+    this.side = false;
+    this.lastModified = timestamp;
 
     return rootId;
   }
@@ -81,25 +92,39 @@ export class ChatWriter {
 
   /** The chat's current branch, root left out (what the app reads as the active path; after a side branch, the side branch this writer is on). */
   async branch(): Promise<CoreMessage[]> {
-    const conversation = await this.conversation();
+    const head = await this.place();
     const all = await this.store.messagesOf([this.convId]);
 
-    if (!conversation?.currNode) return [];
+    if (!head) return [];
 
-    return [...filterByLeafNodeId(all, this.sideHead ?? conversation.currNode, false)];
+    return [...filterByLeafNodeId(all, head, false)];
+  }
+
+  /** The writer's place: read from the chat once, then only what this writer writes. Null when the chat has no current node. */
+  private async place(): Promise<string | null> {
+    if (this.head !== null) return this.head;
+
+    const conversation = await this.conversation();
+
+    if (!conversation?.currNode) return null;
+
+    this.head = conversation.currNode;
+    this.lastModified = Number(conversation.lastModified) || 0;
+
+    return this.head;
   }
 
   /**
-   * Adds a message under the current node (or under the side branch this run is on) and moves the chat to it. Three small writes, none of which
-   * replaces a whole row: the message is inserted, its id is appended to the parent's `children`, and `currNode` moves ONLY IF the chat is still where
-   * it was read. If the app moved the chat on meanwhile, the reply stays as a side branch (`currNode` is left alone) and `onNotice` says so.
+   * Adds a message under this writer's place in the chat and moves the chat to it. Three small writes, none of which replaces a whole row: the message
+   * is inserted, its id is appended to the parent's `children`, and `currNode` moves ONLY IF the chat is still where this writer left it. If the app
+   * moved the chat on meanwhile, the reply stays as a side branch (`currNode` is left alone, the messages that follow chain under it) and `onNotice`
+   * says so once. A failure between the writes takes the message back out.
    */
   async append(message: NewMessage): Promise<CoreMessage> {
-    const conversation = await this.conversation();
+    const parentId = await this.place();
 
-    if (!conversation?.currNode) throw new Error(`chat ${this.convId} does not exist or has no current node`);
+    if (!parentId) throw new Error(`chat ${this.convId} does not exist or has no current node`);
 
-    const parentId = this.sideHead ?? conversation.currNode;
     const doc = messageDoc({
       content: message.content,
       convId: this.convId,
@@ -121,12 +146,19 @@ export class ChatWriter {
 
     await this.store.addRows("messages", [doc]);
 
-    const [linked] = await this.store.patchRows("messages", [{ append: { children: [id] }, id: parentId }]);
+    try {
+      const [linked] = await this.store.patchRows("messages", [{ append: { children: [id] }, id: parentId }]);
 
-    if (linked !== 1) await this.gone(id, parentId);
+      if (linked !== 1) throw new ChatGone();
 
-    if (this.sideHead !== null) this.sideHead = id;
-    else await this.moveTo(id, parentId, message.timestamp);
+      if (!this.side) await this.moveTo(id, parentId, message.timestamp);
+    } catch (error) {
+      await this.takeBack(id, parentId);
+
+      throw error instanceof ChatGone ? new Error("this chat was deleted in the app") : error;
+    }
+
+    this.head = id;
 
     const written = toCoreMessage(doc);
 
@@ -149,26 +181,30 @@ export class ChatWriter {
   /** Moves the chat to `nodeId` if it is still at `from`; if the app moved it on, the new node stays a side branch. */
   private async moveTo(nodeId: string, from: string, timestamp: number): Promise<void> {
     let patched: number | undefined;
+    const forward = timestamp > this.lastModified;
 
     try {
-      [patched] = await this.store.patchRows("conversations", [{ expect: { currNode: from }, id: this.convId, set: { currNode: nodeId, lastModified: timestamp } }]);
+      [patched] = await this.store.patchRows("conversations", [{ expect: { currNode: from }, id: this.convId, set: { currNode: nodeId, ...(forward ? { lastModified: timestamp } : {}) } }]);
     } catch (error) {
       if (!(error instanceof StoreError) || error.status !== 409) throw error;
 
-      this.sideHead = nodeId;
+      this.side = true;
       this.onNotice(SIDE_BRANCH_NOTICE);
 
       return;
     }
 
-    if (patched !== 1) await this.gone(nodeId, from);
+    if (patched !== 1) throw new ChatGone();
+
+    if (forward) this.lastModified = timestamp;
   }
 
-  /** The chat or the message's parent is not there any more: the message just added is taken back out, and the person is told. */
-  private async gone(addedId: string, parentId: string): Promise<never> {
-    await this.store.patchRows("messages", [{ id: parentId, remove: { children: [addedId] } }]);
-    await this.store.deleteRows("messages", [addedId]);
-
-    throw new Error("this chat was deleted in the app");
+  /** The message just added is taken back out, and its id out of the parent's children (best effort: this runs while another failure is being reported). */
+  private async takeBack(addedId: string, parentId: string): Promise<void> {
+    await this.store.patchRows("messages", [{ id: parentId, remove: { children: [addedId] } }]).catch(() => []);
+    await this.store.deleteRows("messages", [addedId]).catch(() => undefined);
   }
 }
+
+/** The chat or the parent message is not there any more (the app deleted it). */
+class ChatGone extends Error {}

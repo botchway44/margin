@@ -138,6 +138,7 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   const signal = shellState ? (deps.signal ? AbortSignal.any([deps.signal, shellState.abort.signal]) : shellState.abort.signal) : deps.signal;
   const { store, sink } = deps;
   const now = deps.now ?? Date.now;
+  store.notice = (notice) => sink.emit({ command: "ask", data: { notice }, event: "info" });
   const writer = new ChatWriter(store, deps.conversationId, (notice) => sink.emit({ command: "ask", data: { notice }, event: "info" }));
   const tasks: HookTasks = { pending: [] };
   const failures = { count: 0 };

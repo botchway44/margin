@@ -10,7 +10,7 @@
  * changes, add a server-side batch endpoint.
  */
 import type { Page } from '#lib/utils/infinite-list.svelte.ts';
-import { enqueueRowUpdate } from './row-chain';
+import { enqueueRowUpdate, enqueueRowUpdates } from './row-chain';
 import { applyPatch, isUnknownPatch, markPatchUnsupported, patchSupported, touchesLockedField, type Json, type RowPatch, type RowPatchOp } from './row-patch';
 import { storeFailure } from './store-error';
 import { sendAs, type StoreAccess } from './store-read';
@@ -274,11 +274,20 @@ export class Table<T extends Doc> {
 		return (await this.bulkPatch([{ id, ...patch }]))[0] ?? 0;
 	}
 
-	/** Patch many rows in one request (the store applies them in one transaction). Returns 1 or 0 for each, in order. */
+	/**
+	 * Patch many rows in one request (the store applies them in one transaction). Returns 1 or 0 for each, in order. Like `update`, it waits for
+	 * earlier changes to the same rows made by this tab (row-chain.ts), so two quick changes of one field arrive in the order they were made.
+	 */
 	async bulkPatch(ops: RowPatchOp[]): Promise<number[]> {
 		this.assertWritable();
 		if (ops.length === 0) return [];
 
+		const keys = [...new Set(ops.map((op) => `${this.name}\u0000${op.id}`))].sort();
+
+		return enqueueRowUpdates(keys, () => this.sendPatches(ops));
+	}
+
+	private async sendPatches(ops: RowPatchOp[]): Promise<number[]> {
 		if (patchSupported() && !ops.some(touchesLockedField)) {
 			try {
 				const reply = await post<{ patched: number[] }>(this.name, 'patch', { patches: ops }, this.access);
@@ -292,7 +301,11 @@ export class Table<T extends Doc> {
 		}
 
 		// a store without the action, or a field only a whole-row put may change: read, merge, write, one row at a time
-		return Promise.all(ops.map((op) => enqueueRowUpdate(`${this.name}\u0000${op.id}`, () => this.patchByPut(op))));
+		const patched: number[] = [];
+
+		for (const op of ops) patched.push(await this.patchByPut(op));
+
+		return patched;
 	}
 
 	private async patchByPut({ id, ...patch }: RowPatchOp): Promise<number> {

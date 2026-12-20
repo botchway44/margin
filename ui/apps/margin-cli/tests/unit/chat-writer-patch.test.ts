@@ -1,8 +1,8 @@
 // C-447 (S4): ChatWriter saves through the store's row patch, so a chat the app has open is never overwritten with a stale copy.
 import { MessageRole, MessageType } from "@margin/agent-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ChatWriter } from "../../src/chat-writer.js";
-import { isRecord, type JsonObject } from "../../src/json.js";
+import { ChatWriter, SIDE_BRANCH_NOTICE } from "../../src/chat-writer.js";
+import { asArray, isRecord, type JsonObject } from "../../src/json.js";
 import { StoreClient } from "../../src/store-client.js";
 import { fakeStore, type FakeStore } from "../helpers/fake-store.js";
 import { Tables } from "../helpers/table-store.js";
@@ -111,6 +111,93 @@ describe("append", () => {
     expect(conv().currNode).toBe("app-node");
     expect(notices).toHaveLength(1);
     expect((await w.branch()).map((m) => m.id)).toEqual([first.id, second.id]);
+  });
+});
+
+/** the app answers in the chat while the model is still working: its own message under `parent`, and the chat moved to it */
+function appSpeaksUnder(parent: string): void {
+  tables.put("messages", { children: [], content: "app", convId: "c1", id: "appmsg", parent, role: "user", timestamp: 5, toolCalls: "", type: "text" });
+  const row = tables.row("messages", parent);
+
+  if (row) row.children = [...asArray(row.children).map(String), "appmsg"];
+  conv().currNode = "appmsg";
+}
+
+describe("the writer keeps its own place in the chat", () => {
+  it("a reply written after the app moved on does not hang under the app's message, does not move the chat, and says so once", async () => {
+    const w = writer();
+    const question = await w.append(userSays("cli question"));
+
+    appSpeaksUnder(question.id);
+
+    const reply = await w.append({ content: "cli reply", role: MessageRole.ASSISTANT, timestamp: 11, type: MessageType.TEXT });
+
+    expect(tables.row("messages", reply.id)?.parent).toBe(question.id);
+    expect(children(question.id)).toEqual(["appmsg", reply.id]);
+    expect(conv().currNode).toBe("appmsg");
+    expect(notices).toEqual([SIDE_BRANCH_NOTICE]);
+  });
+
+  it("tool results after a side branch hang under the side branch, and later appends do not repeat the notice", async () => {
+    const w = writer();
+    const question = await w.append(userSays("q"));
+
+    appSpeaksUnder(question.id);
+
+    const step = await w.append({ content: "calls", role: MessageRole.ASSISTANT, timestamp: 11, type: MessageType.TEXT });
+    const tool = await w.append({ content: "result", role: MessageRole.TOOL, timestamp: 12, toolCallId: "t1", type: MessageType.TEXT });
+    const answer = await w.append({ content: "done", role: MessageRole.ASSISTANT, timestamp: 13, type: MessageType.TEXT });
+
+    expect([step, tool, answer].map((m) => tables.row("messages", m.id)?.parent)).toEqual([question.id, step.id, tool.id]);
+    expect(conv().currNode).toBe("appmsg");
+    expect(notices).toHaveLength(1);
+    expect((await w.branch()).map((m) => m.id)).toEqual([question.id, step.id, tool.id, answer.id]);
+  });
+
+  it("without the app moving, every message hangs under the one before and the chat follows", async () => {
+    const w = writer();
+    const a = await w.append(userSays("a"));
+    const b = await w.append({ content: "b", role: MessageRole.ASSISTANT, timestamp: 11, type: MessageType.TEXT });
+
+    expect(tables.row("messages", b.id)?.parent).toBe(a.id);
+    expect(conv().currNode).toBe(b.id);
+    expect(notices).toEqual([]);
+  });
+
+  it("a historical timestamp never moves the chat's lastModified back", async () => {
+    conv().lastModified = 5000;
+
+    const w = writer();
+
+    await w.append(userSays("old", 100));
+    expect(conv().lastModified).toBe(5000);
+    await w.append(userSays("new", 9000));
+    expect(conv().lastModified).toBe(9000);
+    await w.append(userSays("older again", 200));
+    expect(conv().lastModified).toBe(9000);
+  });
+});
+
+describe("a failure between the writes leaves no orphan", () => {
+  it("a 500 on the parent patch takes the added message back out and rethrows", async () => {
+    tables.fail = (table, action) => (table === "messages" && action === "patch" ? { body: { error: "boom" }, status: 500 } : null);
+
+    await expect(writer().append(userSays("hello"))).rejects.toThrow(/boom/);
+
+    tables.fail = null;
+    expect([...tables.table("messages").keys()]).toEqual(["root"]);
+    expect(children("root")).toEqual([]);
+  });
+
+  it("a 500 on the chat patch removes the message and its link from the parent", async () => {
+    tables.fail = (table, action) => (table === "conversations" && action === "patch" ? { body: { error: "boom" }, status: 500 } : null);
+
+    await expect(writer().append(userSays("hello"))).rejects.toThrow(/boom/);
+
+    tables.fail = null;
+    expect([...tables.table("messages").keys()]).toEqual(["root"]);
+    expect(children("root")).toEqual([]);
+    expect(conv().currNode).toBe("root");
   });
 });
 

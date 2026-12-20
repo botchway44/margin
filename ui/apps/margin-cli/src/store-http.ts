@@ -31,6 +31,8 @@ interface Call {
 export class StoreHttp {
   /** Set once a store answered "unknown action: patch" (it was started before the row patch): every later patch is a get + put. */
   private patchUnsupported = false;
+  /** Told once when a store has no patch action (the command can print it); set by the command, silent by default. */
+  notice: (text: string) => void = () => {};
   private token: Promise<string> | null = null;
   readonly url: string;
 
@@ -135,12 +137,14 @@ export class StoreHttp {
         if (!(error instanceof Error) || !isUnknownPatch(error)) throw error;
 
         this.patchUnsupported = true;
+        this.notice("this chat store is older than margin-cli and has no row patch: chats are saved the slower way (read, change, write the whole row), which can overwrite what the app saves at the same moment");
       }
     }
 
     return this.patchByPut(table, ops);
   }
 
+  /** Note: the `expect` check here is a read followed by a write, NOT atomic like the store's own; it narrows the race, it cannot close it. */
   private async patchByPut(table: string, ops: PatchOp[]): Promise<number[]> {
     const rows = new Map<string, JsonObject | null>();
     const found = await this.getRows(table, [...new Set(ops.map((op) => op.id))]);
