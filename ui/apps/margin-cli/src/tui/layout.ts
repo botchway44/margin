@@ -49,7 +49,7 @@ export function statusFields(input: StatusInput, columns: number): string[] {
   return fields;
 }
 
-export const ICON: Record<ToolCard["status"], string> = { failed: "✗", ok: "✓", refused: "⊘", running: "…" };
+export const ICON: Record<ToolCard["status"], string> = { failed: "✗", ok: "✓", refused: "⊘", running: "◦" };
 
 /** the left part of a tool card: icon, name (a shell command is `$`), and the argument */
 export function cardLabel(card: ToolCard): string {

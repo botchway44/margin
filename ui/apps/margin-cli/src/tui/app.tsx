@@ -109,16 +109,18 @@ export function App({ controller }: { controller: ChatController }): ReactElemen
 
   return (
     <>
-      <Static items={[controller.banner()]} key={`banner-${state.epoch}`}>
-        {(line, i) => (
-          <Box key={i} flexDirection="column">
-            <Text bold>{line}</Text>
-            <Text dimColor>{"─".repeat(Math.max(10, columns - 1))}</Text>
-          </Box>
-        )}
-      </Static>
-      <Static items={settled} key={`items-${state.epoch}`}>
-        {(item, i) => <ItemView key={i} columns={columns} item={item} now={now} />}
+      {/* Ink keeps ONE <Static>: the banner is its first entry */}
+      <Static items={[{ kind: "banner" as const }, ...settled]} key={`items-${state.epoch}`}>
+        {(item, i) =>
+          item.kind === "banner" ? (
+            <Box key={i} flexDirection="column">
+              <Text bold>{controller.banner()}</Text>
+              <Text dimColor>{"─".repeat(Math.max(10, columns - 1))}</Text>
+            </Box>
+          ) : (
+            <ItemView key={i} columns={columns} item={item} now={now} />
+          )
+        }
       </Static>
       <Box flexDirection="column" width={columns}>
         {live.map((item, i) => (item.kind === "tool" ? <ToolCardLine key={i} card={item} columns={columns} now={now} waiting={i === waitingCard} /> : <ItemView key={i} columns={columns} item={item} now={now} />))}
