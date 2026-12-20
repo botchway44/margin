@@ -22,13 +22,19 @@ export interface TurnApi {
 
 /** the quiet period the tests give the controller (the real one is 400 ms) */
 export const QUIET = 40;
+/** how long a page must stay drawn before it counts as seen (the real one is 300 ms) */
+export const SEEN = 20;
+
+/** the controller options the tests use */
+export const FAST = { quietMs: QUIET, seenMs: SEEN };
 
 /** Shows the waiting card as the screen would (one page) and waits out the quiet period, so keys count. */
 export async function armCard(c: ChatController): Promise<void> {
   const id = c.getState().approval?.id ?? -1;
 
-  c.layoutApproval(id, 1);
-  await tick(QUIET + 60);
+  c.layoutApproval(id, 1, true, "t");
+  c.pageDrawn(id, 0);
+  await tick(SEEN + QUIET + 80);
 }
 
 export const tick = (ms = 15): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

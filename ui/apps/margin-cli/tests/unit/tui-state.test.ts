@@ -64,7 +64,7 @@ describe("event -> screen state", () => {
   it("an approval request shows a card (not yet armed); the answer event clears it", () => {
     const asked = play([[{ command: "npm test", event: "approval_request", flagged: null, folder: "/w", grants: [], id: 3, timeoutSec: 60, tool: "exec_shell_command" }, 0]]);
 
-    expect(asked.approval).toEqual({ armed: false, furthest: 0, page: 0, pages: 1, command: "npm test", flagged: null, folder: "/w", id: 3, timeoutSec: 60 });
+    expect(asked.approval).toEqual({ armed: false, blocked: false, confirm: false, page: 0, pages: 1, seen: [], command: "npm test", flagged: null, folder: "/w", id: 3, timeoutSec: 60 });
     expect(applyView(asked, cleanView({ by: "person", decision: "once", id: 3, kind: "approval_answer" }), 1).approval).toBeNull();
   });
 
@@ -104,7 +104,7 @@ describe("hostile event text reaches the state only cleaned", () => {
   });
 
   it("a shell command is shown in full with newlines and control characters made visible", () => {
-    expect(safeCommand("echo a\nrm -rf /\x1b[2J\x00b")).toBe("echo a\\nrm -rf /\\x1b[2J\\x00b");
+    expect(safeCommand("echo a\nrm -rf /\x1b[2J\x00b")).toBe("echo a\nrm -rf /\\x1b[2J\\x00b");
     expect(safeCommand("x".repeat(500))).toHaveLength(500);
   });
 });

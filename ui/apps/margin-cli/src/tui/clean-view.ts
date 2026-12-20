@@ -20,9 +20,17 @@ export class CleanView {
   }
 }
 
-/** a command, in full, as one inert string: control characters written out as `\n` and `\xNN`, then cleaned again */
+/**
+ * A command in full as inert text, one entry per REAL line (a newline is the break between entries, never a character inside one): control characters are
+ * written out as `\xNN`, and a literal backslash as `\\`, so a typed backslash-n and a real newline can never look alike.
+ */
+export function safeCommandLines(command: string): string[] {
+  return command.split(/\r\n|\n|\r/).map((line) => cleanText(escapeText(line.replace(/\\/g, "\\\\"))));
+}
+
+/** the same, the real lines joined by a newline */
 export function safeCommand(command: string): string {
-  return cleanText(escapeText(command));
+  return safeCommandLines(command).join("\n");
 }
 
 function cleanedCopy(view: EventView): EventView {
@@ -32,7 +40,7 @@ function cleanedCopy(view: EventView): EventView {
     case "answer":
       return { ...view, text: cleanText(view.text) };
     case "tool_call":
-      return { ...view, detail: view.shell ? safeCommand(view.detail) : cleanText(view.detail).replace(/\s+/g, " ").trim(), id: cleanText(view.id), name: cleanText(view.name) };
+      return { ...view, detail: view.shell ? safeCommandLines(view.detail).join(" ⏎ ") : cleanText(view.detail).replace(/\s+/g, " ").trim(), id: cleanText(view.id), name: cleanText(view.name) };
     case "tool_result":
       return { ...view, id: cleanText(view.id), name: cleanText(view.name) };
     case "shell":
@@ -42,7 +50,7 @@ function cleanedCopy(view: EventView): EventView {
     case "error":
       return { kind: "error", message: cleanText(view.message) };
     case "approval_request":
-      return { ...view, command: safeCommand(view.command), flagged: view.flagged === null ? null : cleanText(view.flagged), folder: cleanText(escapeText(view.folder)) };
+      return { ...view, command: safeCommand(view.command), flagged: view.flagged === null ? null : cleanText(escapeText(view.flagged)), folder: cleanText(escapeText(view.folder)) };
     case "approval_answer":
       return { ...view, by: cleanText(view.by), decision: cleanText(view.decision) };
   }

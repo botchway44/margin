@@ -33,10 +33,15 @@ export interface Approval {
   flagged: string | null;
   timeoutSec: number;
   armed: boolean;
-  /** the card is cut into this many pages on this terminal; `page` is the one shown, `furthest` the last one seen */
+  /** the card is cut into this many pages on this terminal; `page` is the one shown */
   pages: number;
   page: number;
-  furthest: number;
+  /** the pages that stayed drawn long enough to be read; the keys wait for all of them */
+  seen: number[];
+  /** the terminal is too small to draw the card (or it was measured taller than the window): no key but n and Esc counts */
+  blocked: boolean;
+  /** `a` was pressed once: a second press confirms "this command, for the rest of the turn" */
+  confirm: boolean;
 }
 
 export interface Facts {
@@ -112,7 +117,7 @@ export function applyView(state: ChatState, clean: CleanView, now: number): Chat
     case "error":
       return { ...state, items: [...state.items, { kind: "notice", level: "error", text: view.message }] };
     case "approval_request":
-      return { ...state, approval: { armed: false, command: view.command, furthest: 0, page: 0, pages: 1, flagged: view.flagged, folder: view.folder, id: view.id, timeoutSec: view.timeoutSec } };
+      return { ...state, approval: { armed: false, command: view.command, blocked: false, confirm: false, page: 0, pages: 1, seen: [], flagged: view.flagged, folder: view.folder, id: view.id, timeoutSec: view.timeoutSec } };
     case "approval_answer":
       return { ...state, approval: null };
     default:

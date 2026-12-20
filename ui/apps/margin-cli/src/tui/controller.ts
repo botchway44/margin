@@ -15,11 +15,13 @@ import { runSlash } from "./slash.js";
 import { applyView, endTurn, initialState, type ChatState, type Item } from "./state.js";
 
 /** the keys that answer a shell question; `a` is "always this command" (the grant the typed `r` gives today), `esc` is no */
-export type ApprovalKey = "y" | "a" | "n" | "esc";
-const KEY_LINE: Record<ApprovalKey, string> = { a: "r", esc: "n", n: "n", y: "y" };
+export type ApprovalKey = "y" | "a" | "A" | "n" | "esc";
+const KEY_LINE: Record<ApprovalKey, string> = { A: "r", a: "r", esc: "n", n: "n", y: "y" };
 const QUIT_WINDOW_MS = 2000;
 /** how long no key may be pressed, after the whole command is on screen, before a key can answer */
-const QUIET_MS = 400;
+const QUIET_MS = 1000;
+/** how long a page must stay drawn before it counts as seen */
+const SEEN_MS = 300;
 
 export interface ControllerOptions {
   now?: () => number;
@@ -27,6 +29,8 @@ export interface ControllerOptions {
   onQuit?: () => void;
   /** the quiet period before keys count (tests shorten it) */
   quietMs?: number;
+  /** how long a page stays drawn before it counts as seen (tests shorten it) */
+  seenMs?: number;
 }
 
 export class ChatController {
@@ -45,6 +49,11 @@ export class ChatController {
   private pending = "";
   private quietTimer: NodeJS.Timeout | null = null;
   private laidOut: number | null = null;
+  private laidSig = "";
+  private seenTimer: NodeJS.Timeout | null = null;
+  private lastKeyAt = -Infinity;
+  private fitsStatic = true;
+  private overflow = false;
   private expected: number | null = null;
   private turnDone: Promise<void> = Promise.resolve();
   private readonly now: () => number;
@@ -101,13 +110,31 @@ export class ChatController {
   }
 
   // --- keys ---
-  /** Called by the keyboard handler for a real keypress. False when no question is waiting or it is not armed yet (the key is dropped). */
+  /**
+   * Called by the keyboard handler for a real keypress. `n` and Esc refuse at any time while a card exists. The other keys count only when armed (every page
+   * seen, a quiet period passed, the card fits the window); a key that does not count is dropped. `a` needs a second press (or `A`).
+   */
   pressApprovalKey(key: ApprovalKey): boolean {
     const approval = this.state.approval;
 
-    if (approval === null || !approval.armed) return false;
+    if (approval === null) return false;
+    if (key === "n" || key === "esc") return this.keys.press("n", approval.id);
+    if (!approval.armed) return false;
+
+    if (key === "a" && !approval.confirm) {
+      this.setApproval({ confirm: true });
+
+      return false;
+    }
+
+    if (key !== "a" && key !== "A" && approval.confirm) this.setApproval({ confirm: false });
 
     return this.keys.press(KEY_LINE[key], approval.id);
+  }
+
+  /** A key that is not an answer: it also takes back a half-pressed `a`. */
+  cancelConfirm(): void {
+    if (this.state.approval?.confirm === true) this.setApproval({ confirm: false });
   }
 
   private setApproval(patch: Partial<NonNullable<ChatState["approval"]>>): void {
@@ -122,50 +149,105 @@ export class ChatController {
     this.quietTimer = null;
   }
 
-  /** (Re)starts the quiet wait, when the whole command has been shown and the keys are not yet armed. */
-  private startQuiet(): void {
+  private stopSeen(): void {
+    if (this.seenTimer !== null) clearTimeout(this.seenTimer);
+
+    this.seenTimer = null;
+  }
+
+  /** Arms the keys when everything is in place: every page seen, the card fits, and no key was pressed for the quiet period; otherwise waits for what is left. */
+  private evaluateArm(): void {
     const approval = this.state.approval;
 
     this.stopQuiet();
 
-    if (approval === null || approval.armed || approval.furthest < approval.pages - 1) return;
+    if (approval === null || approval.armed || approval.blocked || approval.seen.length < approval.pages) return;
+
+    const wait = (this.options.quietMs ?? QUIET_MS) - (this.now() - this.lastKeyAt);
+
+    if (wait <= 0) return this.setApproval({ armed: true });
 
     const id = approval.id;
 
     this.quietTimer = setTimeout(() => {
       this.quietTimer = null;
 
-      if (this.state.approval?.id === id) this.setApproval({ armed: true });
-    }, this.options.quietMs ?? QUIET_MS);
+      if (this.state.approval?.id === id) this.evaluateArm();
+    }, wait);
   }
 
-  /** The card of question `id` is on screen, cut into `pages` pages on this terminal (one page when it fits). */
-  layoutApproval(id: number, pages: number): void {
+  private setBlocked(): void {
+    const blocked = !this.fitsStatic || this.overflow;
+
+    this.setApproval(blocked ? { armed: false, blocked } : { blocked });
+    this.evaluateArm();
+  }
+
+  /**
+   * The card of question `id` is on screen, cut into `pages` pages. `fits` is false when the terminal is too small to draw it; `signature` changes with the
+   * window size and what else is on screen, so a resize starts the card over (back to page one, disarmed).
+   */
+  layoutApproval(id: number, pages: number, fits = true, signature = ""): void {
     const approval = this.state.approval;
 
-    if (approval === null || approval.id !== id || (this.laidOut === id && approval.pages === pages)) return;
+    if (approval === null || approval.id !== id || (this.laidOut === id && approval.pages === pages && this.laidSig === signature && !fits === !this.fitsStatic)) return;
 
     this.laidOut = id;
+    this.laidSig = signature;
+    this.fitsStatic = fits;
+    this.overflow = false;
     this.stopQuiet();
-    this.setApproval({ armed: false, furthest: 0, page: 0, pages });
-    this.startQuiet();
+    this.stopSeen();
+    this.lastKeyAt = Math.max(this.lastKeyAt, this.now());
+    this.setApproval({ armed: false, blocked: !fits, confirm: false, page: 0, pages, seen: [] });
   }
 
-  /** Shows the next (+1) or earlier (-1) page of the command. */
+  /** The screen measured its live part: when it is taller than the window the card is not what the arithmetic said, and no key but n answers. */
+  reportHeight(id: number, height: number, limit: number): void {
+    const approval = this.state.approval;
+
+    if (approval === null || approval.id !== id || height <= limit || this.overflow) return;
+
+    this.overflow = true;
+    this.setBlocked();
+  }
+
+  /** The frame showing `page` of question `id` was drawn: it counts as seen once it has stayed. */
+  pageDrawn(id: number, page: number): void {
+    const approval = this.state.approval;
+
+    this.stopSeen();
+
+    if (approval === null || approval.id !== id || approval.page !== page) return;
+
+    this.seenTimer = setTimeout(() => {
+      this.seenTimer = null;
+
+      const now = this.state.approval;
+
+      if (now === null || now.id !== id || now.page !== page) return;
+
+      if (!now.seen.includes(page)) this.setApproval({ seen: [...now.seen, page].sort((x, y) => x - y) });
+
+      this.evaluateArm();
+    }, this.options.seenMs ?? SEEN_MS);
+  }
+
+  /** Shows the next (+1) or earlier (-1) page of the command. It counts as seen only once its frame stays (`pageDrawn`). */
   turnPage(delta: number): void {
     const approval = this.state.approval;
 
     if (approval === null) return;
 
-    const page = Math.min(approval.pages - 1, Math.max(0, approval.page + delta));
-
-    this.setApproval({ furthest: Math.max(approval.furthest, page), page });
-    this.startQuiet();
+    this.stopSeen();
+    this.setApproval({ confirm: false, page: Math.min(approval.pages - 1, Math.max(0, approval.page + delta)) });
   }
 
-  /** Any key pressed while a question waits: until the keys are armed it only restarts the quiet wait (and is dropped). */
+  /** Any key at all, whatever the screen was doing with it: the quiet period starts over (so does a held key's every repeat). */
   noteKey(): void {
-    if (this.quietTimer !== null) this.startQuiet();
+    this.lastKeyAt = this.now();
+
+    if (this.quietTimer !== null) this.evaluateArm();
   }
 
   /** The input stream ended or closed: a waiting question is refused and the screen quits (nobody is left to answer). */
@@ -278,12 +360,16 @@ export class ChatController {
 
     if (approval === null) {
       this.stopQuiet();
+      this.stopSeen();
       this.expected = null;
     } else if (approval.id !== this.expected) {
       // a new question: its keys are bound to it
       this.expected = approval.id;
       this.laidOut = null;
+      this.fitsStatic = true;
+      this.overflow = false;
       this.stopQuiet();
+      this.stopSeen();
       this.keys.expect(approval.id);
     }
   }
@@ -324,6 +410,7 @@ export class ChatController {
     const calls = this.state.items.slice(firstItem).filter((item) => item.kind === "tool").length;
 
     this.stopQuiet();
+    this.stopSeen();
     this.expected = null;
     this.set(endTurn(this.state, ended));
 

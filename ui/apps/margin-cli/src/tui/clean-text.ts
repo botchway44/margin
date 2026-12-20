@@ -17,6 +17,8 @@ const CONTROL = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
 /** every Unicode format character (bidi controls, zero-width characters, the byte order mark, the soft hyphen, the tag block U+E0000), the Hangul and halfwidth fillers that draw as blanks, and lone surrogates */
 const FORMAT = /[\p{Cf}\u3164\u115f\u1160\uffa0\p{Cs}]/gu;
 
+// Stripping every \p{Cf} also removes the zero-width joiner and the tag characters, so a family emoji or a subdivision flag (England, Scotland) is drawn as its
+// separate parts: an accepted trade-off, because those same characters can hide text.
 export function cleanText(s: string): string {
   return s
     .replace(STRING_SEQUENCE, "")

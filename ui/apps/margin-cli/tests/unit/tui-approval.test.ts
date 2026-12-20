@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ChatController } from "../../src/tui/controller.js";
 import { approvalKeyOf } from "../../src/tui/app.js";
-import { QUIET, armCard, fakeChat, tick, type TurnApi } from "../helpers/tui-fake.js";
+import { FAST, QUIET, armCard, fakeChat, tick, type TurnApi } from "../helpers/tui-fake.js";
 
 const shellCall = { arguments: JSON.stringify({ command: "npm test" }), event: "tool_call", id: "c1", name: "exec_shell_command" };
 
@@ -23,7 +23,7 @@ function asking(commands: string[], decisions: boolean[], between?: (api: TurnAp
 
 async function waitingController(commands = ["npm test"], decisions: boolean[] = [], between?: (api: TurnApi) => void) {
   const { chat } = asking(commands, decisions, between);
-  const controller = new ChatController(chat, { quietMs: QUIET });
+  const controller = new ChatController(chat, FAST);
 
   controller.submit("run the tests");
   await tick();
@@ -70,7 +70,7 @@ describe("shell approval: only the person's own keys answer", () => {
 
       return 0;
     });
-    const c = new ChatController(chat, { quietMs: QUIET });
+    const c = new ChatController(chat, FAST);
 
     c.submit("go");
     await tick(60);
@@ -101,6 +101,7 @@ describe("shell approval: only the person's own keys answer", () => {
 
     await armCard(c);
     c.pressApprovalKey("a");
+    c.pressApprovalKey("a");
     await tick(40);
     // the second `npm test` was remembered (no card), the third command asks
     expect(decisions.slice(0, 2)).toEqual([true, true]);
@@ -114,7 +115,7 @@ describe("shell approval: only the person's own keys answer", () => {
   it("a key pressed when no question is waiting is dropped, and does not answer the next one", async () => {
     const decisions: boolean[] = [];
     const { chat } = asking(["one"], decisions);
-    const c = new ChatController(chat, { quietMs: QUIET });
+    const c = new ChatController(chat, FAST);
 
     expect(c.pressApprovalKey("y")).toBe(false);
     expect(c.keys.press("y", 1)).toBe(false);
@@ -150,7 +151,7 @@ describe("shell approval: only the person's own keys answer", () => {
 
       return 0;
     });
-    const c = new ChatController(chat, { quietMs: QUIET });
+    const c = new ChatController(chat, FAST);
 
     c.submit("go");
     await tick();
@@ -164,7 +165,8 @@ describe("shell approval: only the person's own keys answer", () => {
 describe("approvalKeyOf: exactly one real key", () => {
   it("accepts y, a, n in either case and Esc", () => {
     expect(approvalKeyOf("y", {})).toBe("y");
-    expect(approvalKeyOf("A", {})).toBe("a");
+    expect(approvalKeyOf("a", {})).toBe("a");
+    expect(approvalKeyOf("A", {})).toBe("A");
     expect(approvalKeyOf("n", {})).toBe("n");
     expect(approvalKeyOf("", { escape: true })).toBe("esc");
   });

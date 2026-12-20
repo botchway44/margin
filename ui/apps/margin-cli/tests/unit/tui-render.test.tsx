@@ -2,7 +2,7 @@ import { render, cleanup } from "ink-testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../src/tui/app.js";
 import { ChatController } from "../../src/tui/controller.js";
-import { QUIET, fakeChat, flagsOf, tick, type TurnApi } from "../helpers/tui-fake.js";
+import { FAST, QUIET, fakeChat, flagsOf, tick, type TurnApi } from "../helpers/tui-fake.js";
 
 afterEach(cleanup);
 
@@ -10,7 +10,7 @@ const stripAnsi = (text: string): string => text.replace(/\x1b\[[0-9;?]*[A-Za-z]
 
 function mount(script: (api: TurnApi) => Promise<number>, flags = flagsOf({ "model-name": "Test 30B", tools: "v1,shell" })) {
   const fake = fakeChat(script, flags);
-  const controller = new ChatController(fake.chat, { quietMs: QUIET });
+  const controller = new ChatController(fake.chat, FAST);
   const view = render(<App controller={controller} />);
   const frame = (): string => stripAnsi(view.lastFrame() ?? "");
 
@@ -120,9 +120,15 @@ describe("the chat screen", () => {
     await type(t.view, "run it\r");
     await tick(200);
 
-    const joined = t.frame().split("\n").map((l) => l.replace(/^[\s│]+|[\s│]+$/g, "")).join("");
+    const lines = t.frame().split("\n");
+    const title = lines.findIndex((l) => l.includes("run this command?"));
+    const rows = lines.slice(title + 1, lines.findIndex((l) => l.includes("folder:")));
+    const text = rows.map((l) => l.replace(/^[│\s]*\d*\s*\|\s?/, "").replace(/[\s│]+$/, ""));
 
-    expect(joined).toContain(`echo ${"abcdefghij".repeat(25)}\\nrm -rf /tmp/x\\x1b[2J`);
+    // each real line is its own numbered row; the long first line continues on rows with a blank number
+    expect(rows[0]).toMatch(/1 \| echo abcdefghij/);
+    expect(rows[rows.length - 1]).toMatch(/2 \| rm -rf \/tmp\/x\\x1b\[2J/);
+    expect(text.slice(0, -1).join("")).toBe(`echo ${"abcdefghij".repeat(25)}`);
     // the card box (between its borders) holds the command whole: nothing in it is cut
     expect(t.frame().split("╭")[1]).not.toContain("…");
     expect(t.frame()).toContain("run this command?");

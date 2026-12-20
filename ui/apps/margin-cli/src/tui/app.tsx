@@ -1,10 +1,10 @@
 // The chat screen. Layout: a banner and the finished items go to the terminal's own scrollback (Ink's <Static>, written once and never redrawn); below them
 // the part that changes: the running tool cards, the thinking line, the shell question, the status line and the input.
 // Keys are read in ONE place, the `useInput` below, for real keypresses on the process's own stdin.
-import { Box, Static, Text, useInput, usePaste, useStdout, useWindowSize } from "ink";
-import { useEffect, useState, useSyncExternalStore, type ReactElement } from "react";
+import { Box, Static, Text, measureElement, useInput, usePaste, useStdout, useWindowSize, type DOMElement } from "ink";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
 import { ApprovalCard, type CardLayout } from "./approval-card.js";
-import { pageCount, wrapCommand } from "./paging.js";
+import { cardRows, fitCard } from "./paging.js";
 import type { ApprovalKey, ChatController } from "./controller.js";
 import { applyKey, emptyEdit, oneLine, type LineEdit } from "./edit.js";
 import { ItemView, ToolCardLine } from "./items.js";
@@ -14,10 +14,12 @@ import type { Item } from "./state.js";
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const CLEAR_SCREEN = "\x1b[2J\x1b[3J\x1b[H";
 
-/** a, y, n (either case) answer a shell question; one character exactly, so a paste or an escape-coded sequence is never an answer */
+/** y, a, n (either case; `A` is its own key: the confirmed `a`) answer a shell question; one character exactly, so a paste or an escape-coded sequence is never an answer */
 export function approvalKeyOf(input: string, key: { escape?: boolean; ctrl?: boolean; meta?: boolean }): ApprovalKey | null {
   if (key.escape) return "esc";
   if (key.ctrl || key.meta || input.length !== 1) return null;
+
+  if (input === "A") return "A";
 
   const letter = input.toLowerCase();
 
@@ -60,6 +62,7 @@ export function App({ controller }: { controller: ChatController }): ReactElemen
   const { stdout } = useStdout();
   const [edit, setEdit] = useState<LineEdit>(emptyEdit());
   const [now, setNow] = useState(Date.now());
+  const liveBox = useRef<DOMElement>(null);
 
   // the clock of the timers: only while a turn runs
   // (not while a question waits: a redraw of a card taller than the terminal clears the screen, and the command must stay where it is)
@@ -73,30 +76,39 @@ export function App({ controller }: { controller: ChatController }): ReactElemen
     return () => clearInterval(timer);
   }, [state.running, asking]);
 
+  // the safety net: after every frame, while a question waits, the live part of the screen is measured; one that is not shorter than the window makes Ink clear
+  // the whole screen on each redraw (the command's head scrolls away), so the keys stay off and only n answers
+  useEffect(() => {
+    if (state.approval !== null && liveBox.current !== null) controller.reportHeight(state.approval.id, measureElement(liveBox.current).height, rows - 1);
+  });
+
   // /clear and Ctrl-L: start the screen again
   useEffect(() => {
     if (state.epoch > 0) stdout.write(CLEAR_SCREEN);
   }, [state.epoch]);
 
   usePaste((text) => {
-    if (state.approval !== null) controller.noteKey();
-    else if (!state.running) setEdit((e) => applyKey(e, oneLine(text), {}).edit);
+    controller.noteKey();
+
+    if (state.approval === null && !state.running) setEdit((e) => applyKey(e, oneLine(text), {}).edit);
   });
 
   useInput((input, key) => {
+    // every key counts toward the quiet period of a shell question, also one typed while the turn ran or the screen did something else with it
+    controller.noteKey();
+
     if (key.ctrl && input === "c") return void controller.interrupt();
     if (key.ctrl && input === "l") return controller.redraw();
 
     if (state.approval !== null) {
-      // until the keys are armed a key only restarts the quiet wait; paging keys turn the pages of a long command
-      controller.noteKey();
-
+      // paging keys turn the pages of a long command
       if (input === " " || key.rightArrow || key.downArrow) return controller.turnPage(1);
       if (key.leftArrow || key.upArrow) return controller.turnPage(-1);
 
       const answer = approvalKeyOf(input, key);
 
       if (answer !== null) controller.pressApprovalKey(answer);
+      else controller.cancelConfirm();
 
       return;
     }
@@ -116,10 +128,12 @@ export function App({ controller }: { controller: ChatController }): ReactElemen
   const live: Item[] = firstLive < 0 ? [] : state.items.slice(firstLive);
   const fields = statusFields({ facts: state.facts, folder: controller.folder, modelName: controller.modelName, modelUrl: controller.modelUrl, tools: controller.tools }, columns);
   const waitingCard = state.approval === null ? -1 : live.findLastIndex((item) => item.kind === "tool" && item.shell && item.status === "running");
-  // the card must fit the window: status line, input line, the live cards and the card's own border, title, folder and key lines are kept free
-  const cardRows = Math.max(3, rows - 11 - live.length);
-  const cardLines = state.approval === null ? [] : wrapCommand(state.approval.command, columns - 6);
-  const layout: CardLayout = { lines: cardLines, pages: pageCount(cardLines.length, cardRows), rows: cardRows };
+  // the card must fit the window: the status line and the input line, one row so the frame stays shorter than the window, the live rows above it and the card's own border, title, page header and keys line are
+  // taken off; what is left is the body. (`reportHeight` below measures the real thing: the arithmetic cannot know what a live notice wraps to.)
+  const inner = columns - 4;
+  const body = state.approval === null ? [] : cardRows(state.approval.command.split("\n"), state.approval.folder, state.approval.flagged, inner);
+  const fit = fitCard(body.length, rows - 3 - live.length);
+  const layout: CardLayout = { fits: fit.fits && inner >= 12, pageRows: fit.pageRows, pages: fit.pages, rows: body, signature: `${columns}x${rows}:${live.length}` };
   const thinking = state.running && state.approval === null && live.length === 0;
   const spin = SPINNER[Math.floor(now / 120) % SPINNER.length] ?? "·";
 
@@ -138,10 +152,10 @@ export function App({ controller }: { controller: ChatController }): ReactElemen
           )
         }
       </Static>
-      <Box flexDirection="column" width={columns}>
+      <Box flexDirection="column" ref={liveBox} width={columns}>
         {live.map((item, i) => (item.kind === "tool" ? <ToolCardLine key={i} card={item} columns={columns} now={now} waiting={i === waitingCard} /> : <ItemView key={i} columns={columns} item={item} now={now} />))}
         {thinking ? <Text dimColor>{`  ${spin} thinking… (${seconds(Math.max(0, now - (state.turnStartedAt ?? now)))})`}</Text> : null}
-        {state.approval === null ? null : <ApprovalCard approval={state.approval} columns={columns} layout={layout} onLayout={(id, pages) => controller.layoutApproval(id, pages)} />}
+        {state.approval === null ? null : <ApprovalCard approval={state.approval} columns={columns} layout={layout} onDrawn={(id, page) => controller.pageDrawn(id, page)} onLayout={(id, pages, fits, signature) => controller.layoutApproval(id, pages, fits, signature)} />}
         <Text dimColor wrap="truncate-end">{`${"─".repeat(2)} ${fields.join(" · ")} `}</Text>
         <Input columns={columns} edit={edit} mode={state.approval !== null ? "question" : state.running ? "working" : "ready"} />
       </Box>
