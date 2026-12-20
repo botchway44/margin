@@ -5,7 +5,7 @@ import { UsageError } from "./args.js";
 
 /** the folder, or undefined when none was named; throws a usage error for a name that looks like a flag. `needed`: `--own-store` alone is not enough here. */
 export function storeFolder(flags: Flags, needed = false): string | undefined {
-  const folders = [["--data-dir", flags.string("data-dir")], ["--own-store", flags.string("own-store")]] as const;
+  const folders: Array<[string, string | undefined]> = [["--data-dir", flags.string("data-dir")], ["--own-store", flags.string("own-store")]];
 
   for (const [name, value] of folders) {
     if (value !== undefined && value.startsWith("--")) throw new UsageError(`${name} needs a folder DIR, and "${value.slice(0, 40).replace(/[^\w.:/ -]/g, "?")}" looks like a flag`);
