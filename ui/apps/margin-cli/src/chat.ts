@@ -4,6 +4,7 @@ import { EXIT } from "./cli.js";
 import type { Flags } from "./args.js";
 import { showCommand } from "./chat-commands.js";
 import { LineReader } from "./line-reader.js";
+import { parseEventLine, plainLine } from "./event-view.js";
 import { ERASE_STATUS, StatusLine, drawStatus, redrawStatus } from "./chat-status.js";
 
 const MODEL_DEFAULT = "http://127.0.0.1:8123";
@@ -34,40 +35,11 @@ const realEvery = (fn: () => void, ms: number): (() => void) => {
   return () => clearInterval(timer);
 };
 
-/** One JSON event line as a short human line, or null when it is not worth showing. */
+/** One JSON event line as a short human line, or null when it is not worth showing (the facts come from `parseEventLine`, shared with the interactive screen). */
 export function renderEvent(line: string): string | null {
-  let event: Record<string, unknown>;
+  const view = parseEventLine(line);
 
-  try {
-    event = JSON.parse(line) as Record<string, unknown>;
-  } catch {
-    return line.trim() === "" ? null : line;
-  }
-
-  const kind = event.event;
-
-  if (kind === "answer") return `\n${String(event.text ?? "").trim()}\n`;
-
-  if (kind === "tool_call") {
-    const name = String(event.name ?? "tool");
-    let args: Record<string, unknown> = {};
-
-    try {
-      args = JSON.parse(String(event.arguments ?? "{}")) as Record<string, unknown>;
-    } catch {
-      args = {};
-    }
-
-    const detail = name === "exec_shell_command" ? String(args.command ?? "") : String(args.path ?? args.query ?? args.pattern ?? "");
-
-    return `  · ${name === "exec_shell_command" ? "$" : name} ${detail.replace(/\s+/g, " ").slice(0, 160)}`;
-  }
-
-  if (kind === "shell") return event.refusal ? `    refused: ${String(event.refusal)}` : `    exit ${String(event.exitCode)}`;
-  if (kind === "run_start") return Array.isArray(event.warnings) && event.warnings.length > 0 ? `  ! ${(event.warnings as string[]).join("\n  ! ")}` : null;
-  if (kind === "error") return `  error: ${String(event.message ?? JSON.stringify(event))}`;
-
-  return null;
+  return view === null ? null : plainLine(view);
 }
 
 export async function runChat(chat: ChatDeps): Promise<number> {
