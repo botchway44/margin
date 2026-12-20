@@ -37,7 +37,15 @@ interface Call {
   allowToken?: boolean;
 }
 
+/** The body of the real store's `GET /health` (server.py; held by store/tests/server/test_health_shape.py): the signature a Margin store is proved by. */
+function isStoreHealth(body: JsonValue): boolean {
+  return isRecord(body) && body.ok === true && typeof body.build === "string" && body.build !== "" && typeof body.started === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(body.started);
+}
+
 export class StoreHttp {
+  /** how long the proof waits for /health (a local service that accepts and never answers must not hang the chat); tests shorten it */
+  static proveTimeoutMs = 3000;
+
   /** Set once a store answered "unknown action: patch" (it was started before the row patch): every later patch is a get + put. */
   private patchUnsupported = false;
   /** Told once when a store has no patch action (the command can print it); set by the command, silent by default. */
@@ -88,13 +96,15 @@ export class StoreHttp {
   private async prove(): Promise<void> {
     if (this.proven) return;
 
-    const body = await this.call("/health").catch((error) => {
-      if (error instanceof StoreError && error.status !== 0) throw new LiveRefusal(`that address is not a Margin store (${this.url} did not answer as one)`);
+    const body = await this.call("/health", { signal: AbortSignal.timeout(StoreHttp.proveTimeoutMs) }).catch((error) => {
+      if (error instanceof StoreError && error.status === 0) throw new LiveRefusal(`that address did not answer (${this.url} gave no answer to /health within ${StoreHttp.proveTimeoutMs / 1000} s; is Margin running?)`);
+
+      if (error instanceof StoreError) throw new LiveRefusal(`that address is not a Margin store (${this.url} did not answer as one)`);
 
       throw error;
     });
 
-    if (!isRecord(body) || body.ok !== true || typeof body.build !== "string" || typeof body.started !== "number") throw new LiveRefusal(`that address is not a Margin store (${this.url} did not answer as one)`);
+    if (!isStoreHealth(body)) throw new LiveRefusal(`that address is not a Margin store (${this.url} did not answer as one)`);
 
     this.proven = true;
   }
@@ -245,7 +255,7 @@ export class StoreHttp {
 
   private pageToken(): Promise<string> {
     // the live store never hands its token out: it was read from the data folder by the chat command
-    if (this.grant !== null) return Promise.resolve(this.grant.token());
+    if (this.grant !== null) return this.proven ? Promise.resolve(this.grant.token()) : Promise.reject(new LiveRefusal("the live store was not proved to be a Margin store yet: the token is not given out"));
 
     this.token ??= fetch(`${this.url}/api/ui-token`, { headers: { Origin: CLI_ORIGIN, "Sec-Fetch-Site": "same-origin" }, redirect: "error" })
       .catch((error) => {
@@ -284,7 +294,7 @@ export class StoreHttp {
     const target = new URL(input instanceof Request ? input.url : String(input));
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
 
-    if (target.origin !== new URL(this.url).origin || !LIVE_TOKEN_ROUTES.has(target.pathname)) headers.delete(TOKEN_HEADER);
+    if (!this.proven || target.origin !== new URL(this.url).origin || !LIVE_TOKEN_ROUTES.has(target.pathname)) headers.delete(TOKEN_HEADER);
 
     return fetch(input, { ...init, headers, redirect: "error" });
   }

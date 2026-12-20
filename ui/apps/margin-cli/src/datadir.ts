@@ -31,7 +31,7 @@ export function readUiToken(dataDir: string): string | null {
   let fd: number;
 
   try {
-    fd = openSync(join(dataDir, "ui-token"), constants.O_RDONLY | constants.O_NOFOLLOW);
+    fd = openSync(join(dataDir, "ui-token"), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   } catch {
     return null;
   }

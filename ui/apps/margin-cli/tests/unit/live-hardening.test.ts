@@ -255,7 +255,7 @@ describe("the proof of a store, further", () => {
 
     await client.call("/api/pins/observe", { body: {} }).catch(() => undefined);
     await ports.fetch(`${LIVE}/api/outputs/read`, { headers: { "x-margin-ui": TOKEN }, method: "POST" }).catch(() => undefined);
-    await expect(ports.pageToken()).rejects.toThrow(/not a Margin store|identify/);
+    await expect(ports.pageToken()).rejects.toThrow(/not proved to be a Margin store/);
     expect(store.seen.length).toBeGreaterThan(0);
     expect(tokenSeen(store)).toBe(false);
   });
