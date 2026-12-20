@@ -115,21 +115,40 @@ A quiet line under the answer that caused a pin, with Undo (never in the model's
 - The pins Keep button must take the same lock (`memory_notes._lock`) and write through `Changes.commit`.
 
 ## 7. What enters the prompt, and what it costs
-3.5 characters per token (`COMPACTION.CHARS_PER_TOKEN`). Manifest 320 tokens typical (cap 1.2k); ledger tail 800; notes 12% of the window; pins block cap about 1.7k (6,000 characters); frame total after a compaction about 1.3k (4% of 32k), cap 2.5k (`MEMORY_FRAME_MAX_TOKENS`), oldest ledger lines dropped first. The cached prefix is tools then system message; the first changed token is the notes block. **Re-read after a compaction:** about 3k to 6k tokens, 3 to 6 s at 940 tokens/s; `triggerCompactionPreEncode` tries early but skips when slots are busy (`stampEstimatedSize`), so the next send pays.
+
+Sizes use 3.5 characters per token (`COMPACTION.CHARS_PER_TOKEN`). The tool list is untouched by option A.
+
+| Item | Where | Typical | Cap | Changes when |
+|---|---|---|---|---|
+| Manifest | the frame after a compaction | 320 tokens (4 nodes) | 1.2k (24 lines) | each compaction |
+| Ledger tail | same | 800 tokens (20 lines) | 800 | each compaction |
+| Notes (`me/`, workspace, chat) | system message | up to the share below | 12% of the window | new chat, compaction |
+| Pins block | system message | varies | about 1.7k (6,000 characters) | new chat, compaction |
+| Pin change | tail of the next user message | 0 | one short block | a pin changes |
+| Frame total after a compaction | | about 1.3k tokens (4% of 32k) | 2.5k (`COMPACTION.MEMORY_FRAME_MAX_TOKENS`), oldest ledger lines dropped first | |
+
+The cached prefix is the tool list, then the system message. The first changed token is the notes block, so only what follows it is re-read, which a compaction re-encodes anyway.
+
+**Re-read after a compaction.** The server must encode the frame, the kept steps and the new message: roughly 3k to 6k tokens, about 3 to 6 s at 940 tokens per second. The code tries to do this early (`triggerCompactionPreEncode`) but skips it when the slots are busy and stamps an estimate (`stampEstimatedSize`), so the next send pays.
 
 ### 7.1 Limits and why
-Constants: `STORE/limits.py`, `UI/constants/memory-limits.constants.ts`, `compaction.constants.ts`. "Measured" = from a test or log, "chosen" = picked.
-- Notes: 12% of window (about 3.8k at 32k); chat: 1/3 `me/`, 2/3 chat; project: 1/4, 1/4, 1/2 (chosen). Over share: cut with "Tidy it now", full copy saved.
-- Summary output 4,096 (measured: 1,500 truncated 11 of 54; real 730 to 930).
-- `notebook_resume`: last answer 1,500 characters, whole 6,000 (chosen).
-- Pins: 30, 500 characters each, 6,000 total (chosen).
-- One message on disk 100,000 characters; episode file 5 MB; index reads 60,000 (chosen, disk only).
-- Saved tool output 30 days, 500 MB; ledger copies 1 MB each, 100 MB per chat (chosen).
-- Notes appended before re-summarizing 5,000 tokens (fading starts there).
-- Kept steps at compaction: 5 steps, 3,000 tokens (measured: about 2,200 tokens instead of 14,800).
-- Auto-compact at 70% of window; trim a request over 85% (`REQUEST_LIMIT`) to 70% of that (`TRIM_TARGET`) (chosen, not measured).
-- Summary input 24,000 local, 150,000 Claude, 100,000 Codex (from the writer's window).
-- Long tool result in chat 6,000 characters head and tail. Versions 50 per file then archived; file over 50 MB not replaced.
+
+All limits are constants in one place per side: `STORE/limits.py` and `UI/constants/memory-limits.constants.ts`, plus `compaction.constants.ts`. A later measurement changes one number. "Measured" means a number from a test or a log; "chosen" means somebody picked it.
+
+| Limit | Value | Basis | Why |
+|---|---|---|---|
+| Notes | 12% of the window (about 3.8k tokens at 32k). An ordinary chat: one third `me/`, two thirds the chat. A project: a quarter, a quarter, a half. | chosen | a share scales with the model and leaves the frame (4%) and the kept steps. A file over its share is cut with "Tidy it now" and a full copy is saved. |
+| Summary output | 4,096 tokens | measured: 1,500 truncated 11 of 54 summaries; real ones were 730 to 930 | the lever for facts is the ledger and tree |
+| `notebook_resume` | last answer 1,500 characters, whole 6,000 | chosen | read only when called; a 600-character answer cut mid-sentence is a poor "where we were" |
+| Pins | 30, 500 characters each, 6,000 in all | chosen | a total cap protects the window |
+| One message on disk | 100,000 characters; episode file 5 MB; the search index reads 60,000 | chosen | disk only, never the prompt |
+| Saved tool output | 30 days and 500 MB; copies a ledger points at: 1 MB each, 100 MB per chat | chosen | disk is the only cost; a pointer must outlive the next session |
+| Notes appended before re-summarizing | 5,000 tokens | chosen | fact fading starts there |
+| Kept steps at compaction | 5 steps, 3,000 tokens | measured: leaves about 2,200 tokens instead of 14,800 | |
+| Auto-compact point and trim | compact at 70% of the window; trim a request over 85% (`REQUEST_LIMIT`) down to 70% of that limit (`TRIM_TARGET`) | chosen, not measured | no evidence either way |
+| Summary input | 24,000 tokens local, 150,000 Claude, 100,000 Codex | derived from the writer's window | not a free choice |
+| Long tool result in chat | 6,000 characters, head and tail | chosen | the rest is one `output_read` away |
+| Versions | 50 per file in place, then archived; a file over 50 MB is not replaced | chosen | nothing is ever lost (section 8.4) |
 
 ## 8. Files, routes, migration
 ### 8.1 Layout
@@ -183,12 +202,12 @@ Qwen3.5-9B ignores the manifest: harness counts hops, budget counter, option B. 
 
 ## 15. What the maintainer decided (2026-12-09)
 1. Node facts: the small model with the quote check; code only when it is down.
-2. `claude`/`codex` writers get the ledger and features as opt-in; default local; narrowed by C-252 (consolidation local only).
+2. `claude`/`codex` writers get the ledger and features as opt-in; default local; `allowExternal` and the "this leaves your computer" label stay; narrowed by C-252 (consolidation local only).
 3. An approved global note goes in `me/`, same shape as a chat folder; old `memory/` files migrated.
 4. The model opens an old node with the existing `read_file` (5.5).
 5. A new chat starts from `me/` only; two ways up into `me/`: the chip (not built) and the consolidation job.
 6. Per-chat notes apply at once with the visible line and Undo; global only on **Keep for all chats**. 6b: generated files in old chats are versioned (8.4).
-- jobs: inside their chat, several per chat; chat-less in `me/jobs/<job>/`; each keeps `job.json`; rebuild restores approvals as stored.
+- jobs: inside their chat, several per chat; chat-less in `me/jobs/<job>/`; each keeps `job.json`; rebuild restores approvals as stored ("it was approved so they want it approved").
 - job link: yes, slice 0 first ("I can ask questions about a job it runs").
 - ledger, limits, eval: yes (slice 1, 7.1, section 12).
 

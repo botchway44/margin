@@ -26,10 +26,36 @@ Tests use data shaped like this (invented contents): `chats/<id>/` folders, 28 o
 
 Canonical = the one place a fact lives; view = code-made file the model reads, never read back; cache = deletable under `index/` or `cache/`; legacy = removed by W7 (9.6). Evidence: [history](../history/workspaces-history.md). Built unless noted.
 
-- **D1, D2** notebooks/episodes -> `workspaces/<ws>/chats/<chat>/` (W1). **D3** `memory/` vs `me/` -> `me/` (Q1; `memory/` removed by W7, not run). **D4** folder notes -> workspace `notes.md` plus `notes/<folder>.md` (`worknotes.py` retired W5). **D5** two `work/` -> the chat's; non-empty old to `notes/old-work/`. **D6** empty chat folders: listed by the migration, W7 removes; a deleted chat's folder is NOT yet moved to `trash/`. **D7** data-folder `cwd`: store drops it; empty means own `work/`.
-- **D8** `CHAT.md`, `ME.md`, `WORKSPACE.md`, `JOB.md`: views from `write_indexes`; a file without the made-by-code marker is never overwritten. **D9** chat notes -> `pins.jsonl` ([pins](pins.md), store only writer). **D10** episode summary -> the compaction node in `chats.db`. **D11** notebook log vs `chats.db` -> `chats.db` (a lost log is rebuilt, W5). **D12** `outputs/` is cache in `cache/outputs/`.
-- **D13** job runs -> job folder's `runs/` (links removed by W7). **D14** `jobs.json` is the live list (store only, `JobBook.save`); `job.json` a recovery mirror. **D15** job memory -> job folder's `notes.md`. **D16** `schedule-backups/` -> W7. **D17** workspace records -> each `folders.json`; global `workspace.json` stays (desktop menu). **D18** grants in `prefs.json` -> `folders.json` (W2, Q5). **D19** `claude-run/` -> `cache/claude-run/`. **D20** `MIGRATED`, the `~/.llama-ui-lab` link, UI alias list -> `~/.margin`; the link stays until the maintainer says.
-- **D21** three search indexes kept, all derived. **D22** limits/rules on both sides -> store; partly open (page keeps `CHARS_PER_TOKEN`). **D23** `LlamaUi.*` vs `Margin.*` -> `Margin.*` (W7 removes a key only when the twin is equal). **D24** groups -> projects at start (W4c). **D25** `history/` everywhere (W5). **D26** run chat vs run record: kept, not duplicate truth. **D27** logs -> `logs/`. **D28** `sandbox/work/` one disk: open (Q4 decided, not built).
+| # | Same fact in | One place | Status |
+|---|---|---|---|
+| D1, D2 | `notebooks/<chat>/`, `episodes/<chat>/`, and the chat folder | `workspaces/<ws>/chats/<chat>/` | the migration moves them (W1) |
+| D3 | `memory/rules.md`, `progress.md` and `me/` | `me/` (maintainer Q1) | `memory/` is removed by W7 (not run) |
+| D4 | folder notes `workspaces/<f>-<hash>/NOTES.md` and chat and `me/` notes | the workspace's `notes.md`, plus `notes/<folder>.md` | built (W1 moves, W3 loads inside the budget, W5 retires `worknotes.py`) |
+| D5 | `chats/<chat>/work/` and `workspaces/<f>/work/` | the chat's `work/` | a non-empty old one goes to `notes/old-work/` |
+| D6 | chat folders with no conversation | none | the migration lists them, W7 removes the empty ones. A deleted chat's folder is NOT yet moved to `trash/` |
+| D7 | data-folder paths in `cwd` | empty `cwd` means the chat's own `work/` | built: the store drops such a `cwd` |
+| D8 | `CHAT.md`, `ME.md`, `WORKSPACE.md`, `JOB.md` | the notes files | views, rebuilt by `write_indexes`; a file without the made-by-code marker is never overwritten |
+| D9 | chat `notes.md` and `notes.jsonl` | `pins.jsonl` ([pins](pins.md)) | built. The store is its only writer |
+| D10 | `episode-NN.summary.md` and the compaction node | the node in `chats.db` | written in one call |
+| D11 | notebook log and transcripts, and `chats.db` messages | `chats.db` | built (W5): a short or lost log is rebuilt from it |
+| D12 | `outputs/<id>.txt` and the chat's copy | the copy, for outputs a ledger line points at | the pool is cache, moved to `cache/outputs/` |
+| D13 | `schedule/runs/<job>/` and `jobs/<job>/runs/` | the job folder's `runs/` | built (3c); links removed by W7 |
+| D14 | `jobs.json`, `job.json`, `approver.json.bak-pre-margin-key` | `schedule/jobs.json` (store only); `job.json` is a recovery mirror | one writer (`JobBook.save`); the backup goes with W7 |
+| D15 | job memory in `schedule/notes/<job>.txt` and the job folder's `notes.md` | the job folder's `notes.md` | built: the connector writes the new place and removes the old file |
+| D16 | `schedule-backups/` | none | W7 |
+| D17 | `workspace.json` and `folders.json` | each workspace's `folders.json` | built. The global `workspace.json` stays: the desktop menu still reads it |
+| D18 | "always allow" grants in `prefs.json` and attached folders | `folders.json` | built (W2, Q5) |
+| D19 | `claude-run/` | `cache/claude-run/` | moved by the migration |
+| D20 | `MIGRATED`, the `~/.llama-ui-lab` link, the UI alias list | `~/.margin` | W1 clears the `cwd` values; the link stays until the maintainer says |
+| D21 | three search indexes | each over its own text | kept; all derived |
+| D22 | limits and rules defined on both sides | the store | partly open: the page keeps its own `CHARS_PER_TOKEN`; the guard list now comes from the store |
+| D23 | `LlamaUi.*` and `Margin.*` settings | `Margin.*` | W7 removes a `LlamaUi.*` key only when its twin has the same value |
+| D24 | sidebar groups and workspaces | workspaces | built (W4c): groups become projects at start |
+| D25 | `history/` and `notes/history/` | `history/` everywhere | built (W5) |
+| D26 | a run chat and its run record | the record (what ran); the chat (what was said after) | kept, not a duplicate of truth |
+| D27 | logs at the top and in `logs/` | `logs/` | built for `desktop.log`, `summary-model.log`, `store.log` |
+| D28 | `sandbox/work/`, one disk for every chat | none yet | open: Q4 is decided, not built |
+
 
 Not memory, left alone: `phoenix/`, `watcher/`, `Margin.app/`, `connector-permissions.json`, `chats.db-wal`/`-shm`.
 

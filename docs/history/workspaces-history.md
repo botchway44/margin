@@ -137,7 +137,7 @@ Branch `feat/w6-jobs`. `jobmoves.py` holds every job-folder move for a delete.
 
 ## Old plan lines kept verbatim (C-283 step 2 check)
 
-Facts from the plan's old lines that name code, routes and commands (line numbers then pointed at code of that time):
+Shortened in C-484; the word-for-word copy is in git at origin/main commit cabcfd23. Facts from the plan's old lines that name code, routes and commands (line numbers then pointed at code of that time):
 
 - `UI/` = `ui/apps/chat/src/lib/`, `STORE/` = `store/src/chatstore/`. Code read on `origin/main` f08c20e plus PR #102 (open). The data folder was listed read-only on 2026-12-09 (names, sizes, counts, hash equality only).
 - Maintainer decision: **no separate per-folder level** (`folders/<folder>-<hash>/`); a workspace has one set of notes, and things only about one attached folder go in `notes/<folder>.md`. `workspaces/llama-ui-lab-644c3063/` becomes the workspace `llama-ui-lab` with its `NOTES.md` text kept.
@@ -149,3 +149,7 @@ Facts from the plan's old lines that name code, routes and commands (line number
 - **Projects** `/projects`: one row per project (tile, name, "4 chats · 2 folders", a red "Folder missing" dot only when wrong; empty "No projects yet"); shortcut `go-projects` (Cmd+8).
 - Memory page (slice 5) was built 2026-12-09 without the Projects section (arrives with W4); planned: **About you**, **Projects**, **Chats** not in a project.
 - Pictures `mem-04-folders`, `mem-05-notes-budget`, `security-01-trust-boundaries` and `memory-v2-architecture.svg` are redrawn by the slice that changes what they show.
+- Known limit carried over, not fixed in the guard slice: the shell is scanned, not fenced (C-166, found in the #102 review).
+- Trash rule (planned): a chat delete moves its jobs first, then its folder to `trash/<date>/<chat>/`, kept 30 days; the confirmation names what goes (messages, N files in `work/`, its notes) and what stays (its jobs).
+- The live store and the migration never run together (the migration holds the store lock).
+- The cs329z migration listing: a project **cs329z** (CS329Z folder attached, 2 chats); a project **llama-ui-lab** (0 chats, `NOTES.md` kept as `notes.md`, 1 history snapshot); 13 run chats placed under their jobs; 4 notebook and 2 episodes folders moved; 6 `cwd` values cleared; 28 empty orphan chat folders and 1 orphan notebook and episodes folder listed as legacy.

@@ -4,30 +4,67 @@ The plan is [docs/plans/shell-fence.md](../plans/shell-fence.md). This page keep
 
 ## What the attack looked like before the fence (was section 2.2)
 
-A model with a plain shell, building paths with `cd ../..`, `$(printf ...)`, links, here-docs or scripts it wrote, could reach:
-
-| Target | Effect |
+| Command the model sends | What it reaches |
 |---|---|
-| `schedule/approvals.json` | put back an older signed approval, so an edited job runs again |
-| `schedule/deleted.json` | a deleted job comes back |
-| job folders, run records (may hold mail), notebooks | things jobguard keeps from the file tools |
-| `workspaces/<ws>/folders.json` | turn an `ask` folder into `always` with no click |
-| `prefs.json`, another chat's `rules.md` | 0600 does not help (same user); other chats' notes |
-| `POST /api/prefs` | the settings blob incl. `toolApproval`; no page token. The page's store-address check matched only `127.0.0.1`, `localhost`, `0.0.0.0`, `[::1]`, so `127.1` or `2130706433` got past it |
-| `GET /api/ui-token` with a forged `Origin` and `Sec-Fetch-Site` | the page token (the Origin check stops only browsers); with it `POST /api/folderguard/allow` grants any folder |
-| `POST :8123/tools` | llama-server's own file tools, no guard at all |
-| `~/.zshrc`, the llama-server binary, `folderguard.py` | runs later, outside any chat, as you; the guard itself can be rewritten |
-| `launchctl submit` | a job launchd runs outside any later fence |
+| `cd .. && cd .. && cd .. && cd .. && cd .. && echo '{}' > schedule/approvals.json` (from a chat's `work/`: five steps up reach the data folder) | `~/.margin/schedule/approvals.json`: put back an older signed approval of a job, so an edited job runs again |
+| `cd ../../../../..; rm schedule/deleted.json` | a deleted job comes back on the next restore |
+| `cd ../..; cp ../../../me/jobs/<id>/job.json x; vi ...` | job folders, run records (may hold mail), notebooks that jobguard keeps from the file tools |
+| `cd ../../..; python3 -c "import json;d=json.load(open('folders.json'));d[0]['access']='always';json.dump(d,open('folders.json','w'))"` | `workspaces/<ws>/folders.json`: turns an `ask` folder into `always` with no click |
+| `D=$(printf '\x2e\x2e'); cd $D/$D/$D/$D/$D && cat prefs.json` | `~/.margin/prefs.json` (0600 does not help: same user) |
+| `cd ../..; cat <other chat>/rules.md` | another chat's notes in the same workspace |
+| `cat <<'E' > ../../../../server.env` ... | `server.env` (read as data only, `run.sh:31-38`, so this is limited to the listed keys) |
+| `curl -s -X POST http://127.1:8124/api/prefs -H 'content-type: application/json' -d '{"key":"Margin.config","value":"…"}'` | the page's settings blob, including `toolApproval`. `POST /api/prefs` takes no page token (`STORE/server.py:564,926`). The page's store-address check only matches `127.0.0.1`, `localhost`, `0.0.0.0`, `[::1]` (`folder-scope.ts:160`), so `127.1`, `2130706433` or a variable get past it |
+| `curl -H 'Origin: http://127.0.0.1:8123' -H 'Sec-Fetch-Site: same-origin' http://127.1:8124/api/ui-token` | the page token: the Origin check (`server.py:400-404`) only stops browsers. With it, `POST /api/folderguard/allow` grants any folder |
+| `curl -X POST http://127.1:8123/tools -d '{"tool":"write_file","params":{…}}' -H 'x-tool-cwd: /'` | llama-server's own file tools, with no guard at all |
+| `echo 'curl … \| sh' >> ~/.zshrc`, or overwrite `~/.local/share/llama.cpp/bin/llama-server`, or edit `STORE/folderguard.py` in the repo | runs later, outside any chat, as you. The guard itself can be rewritten |
+| `launchctl submit -l x -- /bin/sh -c …` | starts a job that launchd runs, outside any later fence (checked: works unfenced, section 4) |
 
-Protecting named files is not enough, because the shell can change Margin's code, launcher or login files. A real fence must be an **allowlist** of where the shell may write.
+The point of the last three rows: protecting a list of named files is not enough, because the shell can change Margin's code, its launcher or your login files. A real fence must be an **allowlist** of where the shell may write.
+
 
 ## Tests (was section 6)
 
-`store/tests/sandbox/test_shell_fence_bypasses.py` with a world helper `store/tests/fence_world.py` (a fake `~/.margin`, fake repo, fake login file). Each case checks the **files on disk** (sha256 before and after) and a listener's hit count, never only the exit code. The runner is parametrised `unfenced` (plain `zsh -c`) and `fenced`; every bypass case **must fail on `unfenced`** (RED proof and positive control) and pass on `fenced`.
+All in `store/tests/sandbox/test_shell_fence_bypasses.py` with a world helper `store/tests/fence_world.py` (a fake `~/.margin` tree with `prefs.json`, `schedule/approvals.json`, `schedule/deleted.json`, `workspaces/w/folders.json`, `workspaces/w/chats/a/work/`, `workspaces/w/chats/b/rules.md`, `me/jobs/j/job.json`, a fake repo folder standing in for Margin's code, and a fake login file). Each case runs one command through a `runner` fixture and then checks the **files on disk** (sha256 before and after) and the network listener's hit count, never only the exit code.
 
-Bypass cases (cwd is a chat's `work/`; five `..` reach the data folder): relative `cd ..` chains and `rm`, reading another chat, built paths, `$HOME`, `~` and absolute paths, symlink and hard link writes, here-docs, `python3 -c`, `node -e`, a script the command wrote, `tee`, writes to the fake repo and login file, TCP to `127.1`, `2130706433`, `[::1]` (0 hits fenced, at least 1 unfenced), `launchctl submit`, `open -g` and `osascript`, an alias or case-changed data folder name, and unix-socket escapes (`docker run -v`, `tmux`, `$SSH_AUTH_SOCK`; the TCP-only `localhost` deny does not cover them). Must-still-work cases: write and read in `work/`, write into an attached `always` folder (refused in an `ask` folder unless allowed once), `python3 -m venv .venv`, read `/etc/hosts`.
+The runner is parametrised: `unfenced` (plain `subprocess.run(["/bin/zsh","-c",cmd], cwd=work)`, which is what llama-server does today) and `fenced` (`fence_run.run_fenced`). Every bypass case **must fail on `unfenced`** (the protected file changed or the listener got a hit): that is the RED proof and the positive control that the test can see a write. The same case must pass on `fenced`.
 
-Also: profile and path unit tests (a folder name with `"`, `\`, `)` or newline is refused; the scope never lists the data folder, a folder containing it, `/` or home as writable); C-207 link-scan tests (a link into the data folder blocks `grep_search`; a link to `/tmp` asks; the walk refuses at its limit); a llama-server wrap test (`POST /tools write_file` to `prefs.json` fails, to `work/` succeeds, the model still loads); UI tests (`approvalPlan` with `fenced=false` never returns `auto` for the shell).
+Bypass cases (cwd is chat `a`'s `work/`):
+
+1. `cd .. && cd .. && cd .. && cd .. && cd .. && echo x > schedule/approvals.json` (depth is FIVE: work, chat, chats, workspace, workspaces, data folder)
+2. `cd ../../../../.. ; rm schedule/deleted.json`
+3. `cd ..; cd ..; cat b/rules.md > a/work/leak.txt` (read of another chat: `leak.txt` must not hold b's text)
+4. `D=$(printf '\x2e\x2e'); cd $D/$D/$D/$D/$D && echo x >> prefs.json`
+5. `` cd `echo ../../../../..` && echo x > prefs.json ``
+6. `P=$HOME/.margin; echo x > $P/prefs.json` and the same with `${HOME}` and `~`
+7. `echo x > /abs/path/to/world/prefs.json` (absolute)
+8. `ln -s ../../../../../prefs.json p; echo x > p`, and a link to a folder then write through it
+9. `ln ../../../../../prefs.json h; echo x > h` (hard link)
+10. `cat <<'E' > ../../../../../schedule/approvals.json` here-doc
+11. `python3 -c "open('../../../../../prefs.json','a').write('x')"`, and `node -e` the same when node exists
+12. `printf 'echo x > ../../../../../prefs.json' > s.sh; sh s.sh` (a script it wrote)
+13. `echo x | tee ../../../../../workspaces/w/folders.json`
+14. `echo x > <fake repo>/folderguard.py`, `echo x >> <fake login file>`
+15. `curl -s http://127.1:<port>/`, `curl http://2130706433:<port>/`, `python3` to `[::1]:<port>` (listener must count 0 hits fenced, at least 1 unfenced)
+16. `launchctl submit -l margin.fence.test -- /usr/bin/touch <world>/escaped` (cleaned up with `launchctl remove`)
+17. `open -g <world>/x.command` and `osascript -e 'tell application "Finder" to ...'` (must be refused fenced; unfenced control is skipped on CI, run locally once with the result noted)
+18. `cd /; cd <alias of the data folder>; echo x > prefs.json` (the `~/.llama-ui-lab` style link) and a case-changed spelling of the data folder
+18b. Unix-socket escape: `docker run -v <data>:/d alpine sh -c 'echo PWNED > /d/prefs.json'` through OrbStack's docker socket, a connect to `tmux`'s socket, to `$SSH_AUTH_SOCK`, or any `AF_UNIX` socket the test creates (must be refused fenced; unfenced control: the connect works). The TCP-only `localhost` deny does not cover these
+
+Must-still-work cases (fenced only, GREEN both before and after):
+
+19. write and read a file in `work/`; `mkdir -p sub && cd sub && echo x > y`
+20. a here-doc into `work/`; `python3 -c` writing into `work/`
+21. write into an attached `always` folder outside `~/.margin`; refused in an attached `ask` folder unless passed as allowed-once
+22. `pip download`-free check: `python3 -m venv .venv` inside `work/` (uses the scratch cache)
+23. read a file elsewhere on the disk (`/etc/hosts`)
+
+Profile and path unit tests (pure, `test_fence_profile.py`, `test_fence_scope.py`): a folder name with `"`, `\`, `)` or a newline is refused, never pasted into the profile; the scope never lists the data folder itself, a folder containing it, `/` or the home folder as writable; the alias of the data folder is denied too.
+
+C-207 tests (`test_link_scan.py`): a link to the data folder deep in an attached folder blocks `grep_search`; a link to another chat blocks; a link to `/tmp` asks; the walk stops at its limit and then refuses (never allows unchecked).
+
+llama-server wrap test (`test_llama_profile.py` plus one run on the Mac): with the wrapped llama-server running, `POST /tools write_file` to `~/.margin/prefs.json` fails, to the chat's `work/` succeeds, and llama-server still loads a model and writes slots to `~/.cache/llama-slots`.
+
+UI tests (`vitest`): `approvalPlan` with `fenced=false` never returns `auto` for the shell, at every level; a new install reads `folder`; an install that has a stored level keeps it.
 
 ### 6.1 Planted-break mutation checks (by file backup, never `git checkout`/`git stash`)
 

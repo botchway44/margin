@@ -56,7 +56,7 @@ Address (`https` required, `http` only for `localhost`), sign-in kind (none, OAu
 
 ### Old 4.2 Local MCP server (stdio)
 
-Needs the desktop app. Steps: command and arguments; a **warning screen** of its own showing the exact command ("I trust it, run it", Cancel the default focus); optional keys to the Keychain; test and Turn on. Processes are started by the desktop app, never a page, with no inherited environment except declared keys, a 30 s startup limit, killed on quit. Config holds the command, never secrets.
+Gate: needs the desktop app, and it runs in the sandbox machine only if `sandbox` is available, otherwise on this Mac with a clear warning. Steps: command and arguments; a **warning screen** of its own showing the exact command ("I trust it, run it", Cancel the default focus); optional keys to the Keychain; test and Turn on. Processes are started by the desktop app, never a page, with no inherited environment except declared keys, a 30 s startup limit, killed on quit. Config holds the command, never secrets.
 
 ### Old 4.3 Google account
 

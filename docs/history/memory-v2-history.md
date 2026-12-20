@@ -161,7 +161,9 @@ Every slice updates the stale text it makes untrue in the same PR. Known: the `l
 
 ## Old plan lines kept for their quotes and names (copied from the plan before C-283)
 
-Only maintainer quotes and decisions the rewrite dropped:
+Shortened in C-484; the unchanged copy is in git at origin/main commit cabcfd23.
+
+Maintainer quotes and decisions the rewrite dropped, in short form:
 
 - **Load by chat, never by page.** The maintainer: "I can't load a file that has the saved complexity info for chats I don't need". Superseded by [workspaces](../plans/workspaces.md) section 5: the prompt gets `me/`, this chat's workspace notes and this chat.
 - **The job-link bug.** The maintainer: jobs are supposed to be linked to chats, "especially because I can ask questions about a job it runs".
