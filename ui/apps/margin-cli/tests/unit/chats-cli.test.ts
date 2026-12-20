@@ -19,7 +19,7 @@ beforeEach(() => {
   });
 });
 
-const HOSTILE = "\x1b]52;c;aGVsbG8=\x07\x1b[2Jevil‮";
+const HOSTILE = "\x1b]52;c;aGVsbG8=\x07\x1b[2Jevil\u202e";
 
 describe("chats: plain output", () => {
   it("prints one JSON line per chat of the first page, names cleaned, private marked", async () => {
@@ -31,7 +31,7 @@ describe("chats: plain output", () => {
       { id: "a", lastModified: 9, name: "evil", private: false, workspace: "P" },
       { id: "b", lastModified: 8, name: "beta", private: true, workspace: "" },
     ]);
-    expect(ran.stdout).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f‮]/);
+    expect(ran.stdout).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202e]/);
     expect(fake.calls.every((c) => c.method === "GET")).toBe(true);
   });
 

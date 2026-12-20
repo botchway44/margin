@@ -73,4 +73,15 @@ describe("ask, stack and every script never load the interactive screen", () => 
     expect([...packages].filter((p) => p === "ink" || p === "react" || p.startsWith("react/") || p.startsWith("ink-"))).toEqual([]);
     expect([...files].filter((f) => f.endsWith(".tsx"))).toEqual([]);
   });
+
+  it("the picker screen is one dynamic import in command.ts, behind the terminal check, and it does load ink and react (positive control)", () => {
+    const text = readFileSync(join(src, "chats", "command.ts"), "utf8");
+    const dynamic = [...text.matchAll(/import\("([^"]+)"\)/g)].map((m) => m[1]);
+    const { packages } = closure(join(src, "chats", "run.tsx"));
+
+    expect(dynamic).toEqual(["./run.js"]);
+    expect(text.indexOf("wantsTui(")).toBeLessThan(text.indexOf('import("./run.js")'));
+    expect(packages.has("ink")).toBe(true);
+    expect(packages.has("react")).toBe(true);
+  });
 });

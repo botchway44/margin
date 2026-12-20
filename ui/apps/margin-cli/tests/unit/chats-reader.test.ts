@@ -6,7 +6,7 @@ import { fakeChatsFetch, manyChats, msg } from "../helpers/chats-fake.js";
 
 const URL_OK = "http://127.0.0.1:41999";
 const words = (error: object | undefined): string => (error instanceof Error ? error.message : "");
-const HOSTILE = "\x1b]52;c;aGVsbG8=\x07\x1b[2Jevil\r‮liar";
+const HOSTILE = "\x1b]52;c;aGVsbG8=\x07\x1b[2Jevil\r\u202eliar";
 
 describe("ChatsReader reads", () => {
   it("lists a page with its next cursor, workspace names and the private mark", async () => {
@@ -109,7 +109,7 @@ describe("ChatsReader cleans everything from the store", () => {
     const all = [row.name, row.workspace, ...page.lines.flatMap((l) => [l.text, l.flat])].join("");
 
     expect(all).toContain("evil");
-    expect(all).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f‮]/);
+    expect(all).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202e]/);
     expect(all).not.toContain("]52");
   });
 
@@ -118,7 +118,7 @@ describe("ChatsReader cleans everything from the store", () => {
     const error = await bad.page({}).catch((e: Error) => e);
 
     expect(error).toBeInstanceOf(ChatsError);
-    expect(words(error)).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f‮]/);
+    expect(words(error)).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202e]/);
   });
 
   it("an unreachable store is status 0 and says which store", async () => {
