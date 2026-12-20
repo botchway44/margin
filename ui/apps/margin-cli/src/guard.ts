@@ -79,6 +79,24 @@ export function refuseLiveModelUrl(url: string): void {
   refuseLiveUrl(url, "the model");
 }
 
+/** The hosts a chat store answers on (the store itself only answers these Host names): a loopback address over plain http. Nothing else is read, and there is no override. */
+const LOOPBACK_HOSTS: readonly string[] = ["127.0.0.1", "localhost", "[::1]"];
+
+/** Throws when `url` is not `http://127.0.0.1|localhost|[::1][:port]` (no account in it, not https): a remote address is never a chat store. */
+export function refuseNonLoopback(url: string): void {
+  let parsed: URL;
+
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new LiveRefusal(`the store address ${JSON.stringify(url)} is not a web address`);
+  }
+
+  if (parsed.protocol !== "http:" || !LOOPBACK_HOSTS.includes(parsed.hostname) || parsed.username !== "" || parsed.password !== "") {
+    throw new LiveRefusal(`the store address ${JSON.stringify(url)} is not a local one: chats only reads http://127.0.0.1, http://localhost or http://[::1]`);
+  }
+}
+
 export function refuseLivePort(port: number): void {
   if (LIVE_PORTS.includes(port)) throw new LiveRefusal(`port ${port} is a live port (${LIVE_PORTS.join(" and ")})`);
 }
