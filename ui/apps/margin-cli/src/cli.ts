@@ -10,7 +10,7 @@ import { parseGrants } from "./grants.js";
 import { ConsolidationRefused, runConsolidate } from "./consolidate.js";
 import { jsonLines, PARITY_NOT_COVERED, type EventSink, type RunStartEvent } from "./events.js";
 import { runChat, type ChatDeps } from "./chat.js";
-import type { LineReader } from "./line-reader.js";
+import type { LineReader } from "./approval-input.js";
 import { liveFolders, LiveRefusal, refuseInside, refuseTracePath, refuseLiveModelUrl, refuseLiveUrl, refuseWorkingFolder } from "./guard.js";
 import { readTurns, runIngest } from "./ingest.js";
 import { parseEffort } from "./effort.js";
@@ -31,7 +31,7 @@ import { versions } from "./versions.js";
 export const EXIT: Record<"ok" | "failed" | "usage" | "refused" | "compactionFailed", number> = { compactionFailed: 5, failed: 1, ok: 0, refused: 4, usage: 2 };
 
 const SPECS: Record<string, FlagSpec> = {
-  chat: { "conv": "string", "effort": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "settings": "string", "shell-approval": "string", "shell-grant": "list", "threshold": "number", "tools": "string", "window": "number" },
+  chat: { "plain": "boolean", "conv": "string", "effort": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "settings": "string", "shell-approval": "string", "shell-grant": "list", "threshold": "number", "tools": "string", "window": "number" },
   ask: { "conv": "string", "effort": "string", "date": "string", "dump-requests": "string", "trace": "string", "no-trace": "boolean", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "approval-channel": "string", "approval-timeout": "number", "question": "string", "settings": "string", "shell-approval": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
   consolidate: { approved: "boolean", store: "string", "wait-seconds": "number" },
   ingest: { conv: "string", file: "string", name: "string", "preserve-steps": "number", "preserve-tokens": "number", settings: "string", start: "number", store: "string", threshold: "number", window: "number", workspace: "string" },
@@ -58,6 +58,8 @@ export interface CliDeps {
   stdin?: NodeJS.ReadableStream;
   stdinIsTTY?: boolean;
   stdoutIsTTY?: boolean;
+  /** the terminal stream the interactive chat draws on (the bin passes process.stdout) */
+  stdout?: NodeJS.WriteStream;
   /** one reader shared with `chat` (its prompt and the approvals); `ask` uses it instead of reading stdin itself */
   lineReader?: LineReader;
   /** the bin turns this on: `ask` then writes a trace of every run into <data folder>/traces/margin-cli (tests leave it off so no test writes into a home) */
@@ -297,6 +299,7 @@ export function chatOptions(deps: CliDeps, flags: Flags, storeUrl: string): Chat
     flags,
     plain: deps.env?.TERM === "dumb",
     runTurn: (argv, out, lineReader, err) => runCli(argv, { ...deps, err, lineReader, out }),
+    runTurnWith: (argv, out, lineReader, err, signal) => runCli(argv, { ...deps, err, lineReader, out, signal: deps.signal === undefined ? signal : AbortSignal.any([signal, deps.signal]) }),
     storeUrl,
     write: deps.err,
   };

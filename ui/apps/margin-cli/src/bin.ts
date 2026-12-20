@@ -21,6 +21,7 @@ process.exitCode = await runCli(process.argv.slice(2), {
   signal,
   stdin: process.stdin,
   stdinIsTTY: process.stdin.isTTY === true,
+  stdout: process.stdout,
   stdoutIsTTY: process.stdout.isTTY === true,
   untilStopped: () => stopped,
 });

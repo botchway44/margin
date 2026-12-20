@@ -17,7 +17,7 @@ export default defineConfig({
   resolve: { alias },
   test: {
     projects: [
-      { resolve: { alias }, test: { name: "unit", include: ["tests/unit/**/*.test.ts"] } },
+      { resolve: { alias }, test: { name: "unit", include: ["tests/unit/**/*.test.{ts,tsx}"] } },
       { resolve: { alias }, test: { name: "e2e", include: ["tests/e2e/**/*.test.ts"], testTimeout: 120000, hookTimeout: 120000 } },
     ],
   },

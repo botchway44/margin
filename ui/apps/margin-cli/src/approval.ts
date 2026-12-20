@@ -48,11 +48,12 @@ export function approvalChannel(flag: string | undefined): ApprovalChannel {
 
 /**
  * Text on one line, safe to print: every control character (a newline, a carriage return, an escape sequence), every Unicode format character (bidi
- * controls such as U+202E, zero-width characters), the line and paragraph separators, private-use and unassigned code points are written out as `\n`, `\r`,
+ * controls such as U+202E, zero-width characters), the line and paragraph separators, every space that is not a plain space (U+00A0, U+3000 ...), the Hangul
+ * fillers, private-use and unassigned code points are written out as `\n`, `\r`,
  * `\t`, `\xNN` or `\uNNNN`, so nothing in a command can redraw the screen, reorder the text or start a line of its own.
  */
 export function escapeText(text: string): string {
-  return text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}]/gu, (c) => {
+  return text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{Cs}\u3164\u115f\u1160\uffa0]|(?! )\p{Zs}/gu, (c) => {
     if (c === "\n") return "\\n";
 
     if (c === "\r") return "\\r";

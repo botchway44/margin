@@ -2,14 +2,13 @@
 import { UsageError, type Flags } from "./args.js";
 import { type ApprovalChannel, ApprovalGate, approvalChannel, shellApprovalMode, type ShellApprovalMode, stdinJsonResponder, ttyResponder } from "./approval.js";
 import { lineReader, type LineReader as ReaderCore } from "./approval-input.js";
-import type { LineReader } from "./line-reader.js";
 import type { EventSink } from "./events.js";
 
 export interface ApprovalDeps {
   /** where the person's answers are read from (the process's stdin; tests give their own) */
   stdin?: NodeJS.ReadableStream;
   /** one reader shared with the chat REPL; when given it is used instead of making one on `stdin` (and `close()` leaves it open: the owner closes it) */
-  lineReader?: LineReader;
+  lineReader?: ReaderCore;
   stdinIsTTY?: boolean;
   stdoutIsTTY?: boolean;
   err(text: string): void;

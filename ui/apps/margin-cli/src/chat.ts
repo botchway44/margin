@@ -4,12 +4,11 @@ import { EXIT } from "./cli.js";
 import type { Flags } from "./args.js";
 import { showCommand } from "./chat-commands.js";
 import { LineReader } from "./line-reader.js";
+import type { LineReader as ReaderCore } from "./approval-input.js";
+import { parseEventLine, plainLine } from "./event-view.js";
+import { MODEL_DEFAULT, askBase } from "./chat-base.js";
+import { wantsTui } from "./tui-gate.js";
 import { ERASE_STATUS, StatusLine, drawStatus, redrawStatus } from "./chat-status.js";
-
-const MODEL_DEFAULT = "http://127.0.0.1:8123";
-
-/** flags `chat` passes to every turn unchanged */
-const PASS_STRING = ["folder", "tools", "window", "settings", "threshold", "max-turns", "model-name", "effort"] as const;
 
 export interface ChatDeps {
   deps: CliDeps;
@@ -18,6 +17,8 @@ export interface ChatDeps {
   storeUrl: string;
   /** runs one `ask` command line and returns its exit code; its JSON lines go to `out` */
   runTurn(argv: string[], out: (text: string) => void, lineReader: LineReader, err: (text: string) => void): Promise<number>;
+  /** the interactive screen's turn: the same command line, answers read from `reader` (single keys), and a signal that stops this turn */
+  runTurnWith?(argv: string[], out: (text: string) => void, reader: ReaderCore, err: (text: string) => void, signal: AbortSignal): Promise<number>;
   write(text: string): void;
   /** true on a dumb terminal (TERM=dumb): the status line never draws or erases, so no escape codes are written */
   plain?: boolean;
@@ -34,40 +35,11 @@ const realEvery = (fn: () => void, ms: number): (() => void) => {
   return () => clearInterval(timer);
 };
 
-/** One JSON event line as a short human line, or null when it is not worth showing. */
+/** One JSON event line as a short human line, or null when it is not worth showing (the facts come from `parseEventLine`, shared with the interactive screen). */
 export function renderEvent(line: string): string | null {
-  let event: Record<string, unknown>;
+  const view = parseEventLine(line);
 
-  try {
-    event = JSON.parse(line) as Record<string, unknown>;
-  } catch {
-    return line.trim() === "" ? null : line;
-  }
-
-  const kind = event.event;
-
-  if (kind === "answer") return `\n${String(event.text ?? "").trim()}\n`;
-
-  if (kind === "tool_call") {
-    const name = String(event.name ?? "tool");
-    let args: Record<string, unknown> = {};
-
-    try {
-      args = JSON.parse(String(event.arguments ?? "{}")) as Record<string, unknown>;
-    } catch {
-      args = {};
-    }
-
-    const detail = name === "exec_shell_command" ? String(args.command ?? "") : String(args.path ?? args.query ?? args.pattern ?? "");
-
-    return `  · ${name === "exec_shell_command" ? "$" : name} ${detail.replace(/\s+/g, " ").slice(0, 160)}`;
-  }
-
-  if (kind === "shell") return event.refusal ? `    refused: ${String(event.refusal)}` : `    exit ${String(event.exitCode)}`;
-  if (kind === "run_start") return Array.isArray(event.warnings) && event.warnings.length > 0 ? `  ! ${(event.warnings as string[]).join("\n  ! ")}` : null;
-  if (kind === "error") return `  error: ${String(event.message ?? JSON.stringify(event))}`;
-
-  return null;
+  return view === null ? null : plainLine(view);
 }
 
 export async function runChat(chat: ChatDeps): Promise<number> {
@@ -83,17 +55,14 @@ export async function runChat(chat: ChatDeps): Promise<number> {
     return EXIT.usage;
   }
 
-  const base: string[] = ["--store", chat.storeUrl, "--model", model];
+  if (deps.stdout !== undefined && wantsTui({ env: deps.env ?? {}, flags, stdinIsTTY: true, stdoutIsTTY: true })) {
+    // loaded only here: `ask` and the plain loop never import ink or react
+    const { runTuiChat } = await import("./tui/run.js");
 
-  for (const name of PASS_STRING) {
-    const value = flags.string(name) ?? (flags.number(name) === undefined ? undefined : String(flags.number(name)));
-
-    if (value !== undefined) base.push(`--${name}`, value);
+    return runTuiChat(chat);
   }
 
-  if (flags.boolean("no-cwd")) base.push("--no-cwd");
-  if (flags.boolean("no-search-chats")) base.push("--no-search-chats");
-  if (flags.string("tools")?.includes("shell")) base.push("--shell-approval", approval);
+  const base = askBase(flags, chat.storeUrl, model, approval);
 
   chat.write(`margin-cli chat · model ${model}${model.includes(":8123") ? " (the shared live model: a turn holds its slot)" : ""} · chat ${conv}\ntype your message; /quit to stop, /help for commands\n`);
 
