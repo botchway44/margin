@@ -18,4 +18,4 @@ Margin's memory works like a good student's notebook: notes while class runs, a 
 - **Limits.** 30 pins per chat, 500 characters each, 6,000 in all. Summaries use a small local model by default; if you choose Claude or Codex, the text being summarized leaves your Mac.
 - **Not done yet.** Summaries are written when you hit the limit, so a long chat can pause; writing early in the background is planned (only its rules exist). Search has been measured only on small made-up chats ([NOTEBOOK.md](NOTEBOOK.md)).
 
-More: [ARCHITECTURE-MEMORY.md](ARCHITECTURE-MEMORY.md), [NOTEBOOK.md](NOTEBOOK.md), [plans/pins.md](plans/pins.md), [plans/memory-v2.md](plans/memory-v2.md).
+More: ARCHITECTURE-MEMORY.md, [NOTEBOOK.md](NOTEBOOK.md), plans/pins.md, plans/memory-v2.md.

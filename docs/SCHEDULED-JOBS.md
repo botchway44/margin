@@ -1,6 +1,6 @@
 # Scheduled tasks (crons the model sets up for you)
 
-Status: built. Not done: a signed app with Electron's debug fuses off. Not verifiable here: the macOS banner (end of page). Tools from a live catalog instead of `access` are partly built: [dynamic tools](plans/dynamic-tools.md). Review text, connector guide and full test list: [history](history/scheduled-jobs-history.md).
+Status: built. Not done: a signed app with Electron's debug fuses off. Not verifiable here: the macOS banner (end of page). Tools from a live catalog instead of `access` are partly built: dynamic tools. Review text, connector guide and full test list: history.
 
 Back to the [README](../README.md) or the [docs index](README.md).
 
@@ -23,7 +23,7 @@ A built-in job next to "Catch me up": once a day when the model is idle (no chat
 - **Writer:** only the small model on this computer (maintainer, 2026-12-10: chat text never goes to Claude or Codex). With Claude or Codex chosen it does not run and the last-run line says so; that is a normal result, the job is not paused.
 - **Undo:** the job's page shows **What changed** with **Undo**, restoring the file byte for byte while nobody has edited it since.
 
-See [memory v2](plans/memory-v2.md) and [how it was built](history/memory-v2-history.md#slice-7c-the-consolidation-into-me-as-built-was-after-section-16).
+See memory v2 and how it was built.
 
 ### A job's folder
 
@@ -73,7 +73,7 @@ No schedule may fire more often than every 5 minutes.
 
 ### What this protects against, and what it does not
 
-It stops the model's tools, a forged request, a hand-edited `jobs.json` that keeps the old key, a job edited while you read it, and a web page steering the model (Opus review, [history](history/scheduled-jobs-history.md)).
+It stops the model's tools, a forged request, a hand-edited `jobs.json` that keeps the old key, a job edited while you read it, and a web page steering the model (Opus review, history).
 
 It does **not** stop a model with a shell on your Mac from everything. The shell runs in a macOS sandbox that writes only in the chat's folders, but it reads what your user reads, and the sandbox leaves the Keychain open on purpose (board C-259, accepted), so it could ask for the key. The write fence is the strong layer only while "This is my own Mac" keeps local sockets, starting apps and Apple Events off; with any on, a command can start a process outside the sandbox and the fence is best-effort ([SECURITY](SECURITY.md#this-is-my-own-mac)). A text check on commands is a hint. A scheduled job never uses the fenced shell.
 
@@ -115,6 +115,6 @@ Each job has a report mode: *always* (a message after every run), *when_noticed*
 
 ## What is tested
 
-Store: `test_schedule.py`, `test_jobfolders.py` and siblings, `test_connectors.py`, `test_me_consolidate*.py`, `test_browser_real.py`. Real Electron: `desktop/test/schedule.mjs`, `schedule-model.mjs` (real Qwen model), `job-chat-link.mjs`, `connectors-access.mjs`. A real run from the real clock was also checked ([history](history/scheduled-jobs-history.md)).
+Store: `test_schedule.py`, `test_jobfolders.py` and siblings, `test_connectors.py`, `test_me_consolidate*.py`, `test_browser_real.py`. Real Electron: `desktop/test/schedule.mjs`, `schedule-model.mjs` (real Qwen model), `job-chat-link.mjs`, `connectors-access.mjs`. A real run from the real clock was also checked (history).
 
 **Not verified:** whether you can *see* the macOS notification banner. The OS accepted it, but Focus modes or System Settings > Notifications can still hide it.

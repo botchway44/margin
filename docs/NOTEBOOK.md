@@ -1,6 +1,6 @@
 # The notebook (context as a notebook)
 
-Every chat is written down as a notebook the model can search. Built. Eval tables: [history](history/notebook-history.md).
+Every chat is written down as a notebook the model can search. Built. Eval tables: history.
 
 Back to the [README](../README.md) or the [docs index](README.md).
 
@@ -8,7 +8,7 @@ Back to the [README](../README.md) or the [docs index](README.md).
 
 Code: `store/src/chatstore/notebook.py`, `ui/apps/chat/src/lib/services/notebook.service.ts`. Tools: `notebook_index`, `notebook_search`, `notebook_read`, `notebook_resume`. Setting: "Keep a notebook of each chat".
 
-- Each chat has `~/.margin/workspaces/<workspace>/chats/<chat id>/notebook/` (a chat not yet moved by the [workspaces](plans/workspaces.md) migration is still at `~/.margin/chats/<chat id>/notebook/`; older chats were at `~/.margin/notebooks/<chat id>/` and move by rename when first opened, with a link left behind).
+- Each chat has `~/.margin/workspaces/<workspace>/chats/<chat id>/notebook/` (a chat not yet moved by the workspaces migration is still at `~/.margin/chats/<chat id>/notebook/`; older chats were at `~/.margin/notebooks/<chat id>/` and move by rename when first opened, with a link left behind).
 - `log.jsonl` only grows: every message once (your words, the model's thinking, answers, tool calls and results). One page per turn (`pages/0001.md`); `index.md` has one line per page (time, what was asked, tools used).
 - After each answer the app sends the chat's messages and the store writes only the new ones.
 - When something has left the context window, the model reads the index, searches, and opens only the pages it needs.
@@ -43,4 +43,4 @@ Offline (`store/tests/evals/notebook_eval.py`, not in the normal run): a made-up
 - **A3** ran once (1 seed, 1 repeat): no gain, no harm. The long-chat run for A3 is not done; thinking models and the 32k window are not measured.
 - **Re-read after a compaction:** skipping the pre-encode makes the next send re-encode 516 to 913 tokens instead of about 140 on the small chat.
 
-Tables and setup: [history](history/notebook-history.md). Summaries: [memory-baseline-2026-12-09](evals/memory-baseline-2026-12-09.md) and [the long-chat one](evals/memory-baseline-2026-12-09-long.md).
+Tables and setup: history. Summaries: memory-baseline-2026-12-09 and the long-chat one.

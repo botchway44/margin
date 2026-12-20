@@ -19,7 +19,7 @@ Your chats are saved in `~/.margin/chats.db`. They survive browser changes and r
 ## Tools and approval
 
 - By default the model can write files and run shell commands on this machine (`write_file`, `edit_file` from llama-server; `exec_shell_command` through the chat store's fence, which can write in the chat folder, the opened folder, the folders you set to always allow and the folders you approved for that one command). llama-server no longer serves `exec_shell_command` or `background_task`, except when `TOOLS_RUNTIME` is set (then it serves its own shell, which runs inside the container).
-- How much the chat UI asks is the setting "Approve tool calls": Ask, Inside the opened folder, or Everything; a new install starts at "Inside the opened folder". At Ask it asks before each tool until you choose "always allow". See [UI changes](UI-CHANGES.md) and the tool approval picture in [Architecture](ARCHITECTURE.md).
+- How much the chat UI asks is the setting "Approve tool calls": Ask, Inside the opened folder, or Everything; a new install starts at "Inside the opened folder". At Ask it asks before each tool until you choose "always allow". See UI changes and the tool approval picture in [Architecture](ARCHITECTURE.md).
 - The settings, including the allow-list, are kept by the store in `~/.margin/prefs.json`, not in the browser.
 
 ## Architecture diagrams
@@ -47,7 +47,7 @@ Chats that already exist are skipped. They are never overwritten. (You can also 
 
 ## Changing the chat model
 
-The plan is [plans/change-model.md](plans/change-model.md) (3.6). The store decides and remembers, the desktop app restarts the model:
+The plan is plans/change-model.md (3.6). The store decides and remembers, the desktop app restarts the model:
 
 - `store/src/chatstore/model_switch.py` (routes in `model_switch_routes.py`): `POST /api/models/switch {id}` refuses before touching anything (unknown, not verified, already in use, a switch, download or scheduled task running, too big for the memory, no disk room, no way back), saves `switch.json` with the OLD and the NEW values of `MODEL_FILE`, `MTP_FILE` and `MMPROJ_FILE`, then writes the new values in one locked write (`model_env.restore`; a key the new model has no file for is removed). `/switch/commit` runs only after the new model answered; `/switch/rollback {reason}` puts the old values back; `/switch/ack` closes the Home notice. The first three need the page token AND the app's pairing token (`x-bridge-token`): a web page alone cannot start a change. `POST /api/model/health/check` (pairing token) forces a fresh health probe.
 - `desktop/services/model-switch.js` (called by the control panel as the `switch-model` action, and `recover-switch` at start): holds the watchdog for the whole change (`panelBusy`), restarts the model, waits for the NEW model to answer (the store's health check, the model that answers is the one asked for, and the process the app started is still alive). `loading` is never a failure (a 33 GB model takes minutes); `down` for longer than a minute, `failing` twice, an exited process or the 15 minute limit are. Then it commits, or rolls back, restarts the old model and waits for it.
@@ -104,4 +104,4 @@ Only step 1 cannot run in CI (CI does not know whose home to look for). The repo
 ## See also
 
 - Repo layout: [Architecture](ARCHITECTURE.md).
-- Releases: [RELEASE.md](RELEASE.md).
+- Releases: RELEASE.md.
