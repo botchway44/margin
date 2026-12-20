@@ -11,6 +11,7 @@ import { isInsideFolder, issueLiveStoreGrant, liveFolders, LiveRefusal, refuseLi
 import { parseGrants } from "./grants.js";
 import { runChat } from "./chat.js";
 import { liveStoreUrl } from "./live-store.js";
+import { withShellSidecar } from "./shell-sidecar.js";
 import { startStack } from "./stack.js";
 import { StoreClient } from "./store-client.js";
 import { toolGroups } from "./tools/refusal.js";
@@ -24,7 +25,7 @@ export async function runChatCommand(flags: Flags, deps: CliDeps): Promise<numbe
   const folder = flags.string("own-store") ?? flags.string("data-dir");
 
   if (flags.has("own-store") || flags.string("data-dir") !== undefined) {
-    const stack = await startStack({ backgroundJobs: true, shellGrants: parseGrants(flags.list("shell-grant")), ...(folder === undefined ? {} : { dataDir: folder, keep: true }) });
+    const stack = await (deps.startStack ?? startStack)({ backgroundJobs: true, shellGrants: parseGrants(flags.list("shell-grant")), ...(folder === undefined ? {} : { dataDir: folder, keep: true }) });
 
     try {
       return await runChat(chatOptions(deps, flags, stack.url));
@@ -50,14 +51,17 @@ async function runLiveChat(flags: Flags, deps: CliDeps): Promise<number> {
 
   refuseNonLoopback(url);
 
-  // until S3 the shell does not run in the live store (and its grants have nothing to open)
   const groups = toolGroups(flags.string("tools") ?? "v1");
 
   if ("refusal" in groups) throw new UsageError(groups.refusal);
 
-  if (groups.shell) throw new LiveRefusal("--tools shell does not run in the live store yet: use --own-store for coding with the shell");
+  // grants open things for the sidecar's shell: with no shell they have nothing to open
+  const grants = parseGrants(flags.list("shell-grant"));
 
-  if (flags.list("shell-grant").length > 0) throw new UsageError("--shell-grant opens things for a store of its own: use it with --own-store");
+  if (!groups.shell && grants.length > 0) throw new UsageError("--shell-grant opens things for the shell: use it with --tools shell (or --own-store)");
+
+  // commands run in a store of their own, in a folder that is named: the chat's own folder is inside the data folder and is never where a command starts
+  if (groups.shell && (flags.boolean("no-cwd") || !flags.string("folder"))) throw new UsageError("--tools shell in the live store needs --folder DIR (a git clone --no-hardlinks, or a temp folder); --no-cwd is not allowed: the chat's own folder is inside Margin's data folder and is never a shell start folder");
 
   const folder = dataDir(deps.home ?? homedir(), deps.env ?? {});
 
@@ -78,7 +82,9 @@ async function runLiveChat(flags: Flags, deps: CliDeps): Promise<number> {
   // an id that is not in Margin is not made here: a typo would otherwise start a chat under it
   if (conv !== undefined && (await store.conversation(conv)) === null) throw new LiveRefusal(`no chat ${conv} in Margin; use /new`);
 
-  return runChat(chatOptions({ ...deps, liveStoreGrant: grant }, flags, url));
+  if (!groups.shell) return runChat(chatOptions({ ...deps, liveStoreGrant: grant }, flags, url));
+
+  return withShellSidecar({ grants, liveUrl: url, start: deps.startStack ?? startStack, warn: deps.err }, (sidecar) => runChat(chatOptions({ ...deps, liveStoreGrant: grant, shellSidecarUrl: sidecar }, flags, url)));
 }
 
 /**

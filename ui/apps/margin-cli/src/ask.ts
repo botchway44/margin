@@ -4,6 +4,7 @@ import { createTrace } from "./trace.js";
 import { createHarness, DEFAULT_TOOL_TIMEOUT_MS, type HarnessEvent, type Tool } from "@ggml-org/llama-harness";
 import { MessageRole, MessageType, sliceAtLastCompaction } from "@margin/agent-core";
 import { resolve } from "node:path";
+import { UsageError } from "./args.js";
 import { ChatWriter } from "./chat-writer.js";
 import { modelFields } from "./store-docs.js";
 import { compactBranch, shouldCompact, type CompactionSettings } from "./compaction.js";
@@ -44,7 +45,13 @@ function shellStart(approval: "ask" | "all" | "auto", startFolder: string, grant
 }
 
 export interface AskDeps {
+  /** the memory role: messages, pins, notebook, memory, prefs, outputs and the file tools' folder guard (the live store in a live chat) */
   store: StoreClient;
+  /**
+   * the executor role: the shell's mode, folder guard, stream, jobs and opened folder. Left out, it is `store` (own-store and stack modes: one store, byte for byte as
+   * before). A live chat with `--tools shell` gives the sidecar's client here: the live store is never asked to run or open anything.
+   */
+  executor?: StoreClient;
   modelUrl: string;
   modelName?: string;
   builder: RequestBuilder;
@@ -107,24 +114,31 @@ async function sharesStoreData(store: StoreClient, conv: string, folder: string)
  * run ended, threw or was aborted: the folder decides where a command may write, and nothing may keep it open for the next caller of this store.
  */
 export async function runAsk(deps: AskDeps): Promise<AskResult> {
-  // the live store's opened folder and shell routes are ONE global shared with the app: no command runs there (S3 runs them in a store of its own)
-  if (deps.store.isLive && deps.toolOptions.shell) throw new LiveRefusal("--tools shell does not run in the live store: use --own-store for coding with the shell");
+  // the live store's opened folder and shell routes are ONE global shared with the app: no command runs there, only in a store of its own (the sidecar)
+  if (deps.store.isLive && deps.toolOptions.shell) {
+    if (deps.executor === undefined) throw new LiveRefusal("--tools shell does not run in the live store: use --own-store for coding with the shell");
+
+    if (deps.executor === deps.store || deps.executor.isLive || deps.executor.url === deps.store.url) throw new LiveRefusal("the shell's executor is the live store itself: commands run only in a store of their own");
+
+    if (deps.folder.noCwd || !deps.folder.flag) throw new UsageError("--tools shell in the live store needs --folder DIR (the chat's own folder is inside Margin's data folder and is never a shell start folder); --no-cwd is not allowed");
+  }
 
   if (!deps.toolOptions.shell) return runAskInner(deps, null);
 
   const state = newShellRunState();
+  const executor = deps.executor ?? deps.store;
   let result: AskResult;
 
   try {
     result = { ...(await runAskInner(deps, state)), ...(deps.shellApproval?.gate ? { shellApprovals: deps.shellApproval.gate.summary() } : {}) };
   } catch (error) {
     // only a folder THIS run opened is this run's to close: another run's folder (the store refused to open ours) is left alone
-    if (state.opened) await cleanupShell(deps.store, deps.conversationId).catch((failed: Error) => deps.warn?.(`margin-cli: ${failed.message}\n`)); // the run's own error is the one thrown
+    if (state.opened) await cleanupShell(executor, deps.conversationId).catch((failed: Error) => deps.warn?.(`margin-cli: ${failed.message}\n`)); // the run's own error is the one thrown
 
     throw error;
   }
 
-  await cleanupShell(deps.store, deps.conversationId);
+  await cleanupShell(executor, deps.conversationId);
 
   const madeGit = state.startFolder !== null && state.gitBefore === false && hasTopGit(state.startFolder);
 
@@ -161,7 +175,11 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   if (current && (await sharesStoreData(store, deps.conversationId, current))) throw new LiveRefusal(`the current folder ${current} is, holds or lies in the store's own data folder: name a project folder, or pass --no-cwd`);
 
   // the shell's own checks, before anything is written to the store: the folder rule, the folder's layout on its real path, the store's mode
-  const mode = shellState ? await assertShellReady(store, deps.folder, current) : null;
+  const executor = deps.executor ?? store;
+  const mode = shellState ? await assertShellReady(executor, deps.folder, current) : null;
+
+  // a sidecar has never seen this chat (it lives in the live store only): it needs the chat's folder to run a command for it, and no chat rows
+  if (shellState && executor !== store) await executor.chatFolder(deps.conversationId);
   const grants = mode?.grants ?? [];
 
   deps.shellApproval?.gate?.setGrants(grants);
@@ -200,7 +218,7 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   branch = [...branch, await writer.append({ content: deps.question, role: MessageRole.USER, timestamp: now(), type: MessageType.TEXT, ...note })];
 
   // the shell: the store opens the folder commands start in and may write; it is set, and read back, before the model is asked anything
-  const shellFolder = shellState ? await openShellFolder(store, current, shellState) : null;
+  const shellFolder = shellState ? await openShellFolder(executor, current, shellState) : null;
   const definitions = await v1Definitions(deps.modelUrl, deps.toolOptions, deps.fetchImpl);
 
   for (const ignored of ignoredSettings(deps.settings)) sink.emit(ignored);
@@ -223,7 +241,7 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   });
 
   const midRun = createMidRun({ failures, fetchImpl: deps.fetchImpl, modelName: deps.modelName, modelUrl: deps.modelUrl, notes: () => notes, signal, sink, settings: deps.settings, store, threshold: deps.compaction?.threshold ?? null, windowTokens: window });
-  const tools: Tool[] = createRunTools(definitions, { allowedLiveRoot: store.isLive ? ownFolder : null, clock: deps.clock, compact: (planned) => midRun.requestCompaction(deps.conversationId, planned), live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, extraRoots: current ? [current] : [], home: deps.home, modelUrl: deps.modelUrl, notes, shell: startFolder === null || shellState === null ? null : { approval: deps.shellApproval?.gate ?? null, conversationId: deps.conversationId, emit: (event) => sink.emit(event), home: deps.home, live: deps.live, grants, onUnsafe: (reason, gitDanger) => unsafe(shellState, reason, gitDanger === true), recheckMode: async () => modeIsSafe(await store.shellMode()), startFolder, store, unsafe: () => shellState.unsafe }, store });
+  const tools: Tool[] = createRunTools(definitions, { allowedLiveRoot: store.isLive ? ownFolder : null, clock: deps.clock, compact: (planned) => midRun.requestCompaction(deps.conversationId, planned), live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, extraRoots: current ? [current] : [], home: deps.home, modelUrl: deps.modelUrl, notes, shell: startFolder === null || shellState === null ? null : { approval: deps.shellApproval?.gate ?? null, conversationId: deps.conversationId, emit: (event) => sink.emit(event), home: deps.home, live: deps.live, grants, onUnsafe: (reason, gitDanger) => unsafe(shellState, reason, gitDanger === true), recheckMode: async () => modeIsSafe(await executor.shellMode()), startFolder, store: executor, unsafe: () => shellState.unsafe }, store });
   const recorder = createRecorder(sink, deps.dumpDir);
   const inference = createCliInference({ builder: deps.builder, context, fetchImpl: deps.fetchImpl, midRun, modelUrl: deps.modelUrl, model: deps.modelName, onFirstToken: store.isLive ? () => sink.emit({ command: "ask", data: { firstToken: true }, event: "info" }) : undefined, recorder });
   const messages = deps.builder.normalize({ ...context, branch: sliceAtLastCompaction(branch) });

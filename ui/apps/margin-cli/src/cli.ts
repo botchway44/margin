@@ -24,7 +24,7 @@ import { clockFor, ignoredSettings, loadSettings, readWindow } from "./run-optio
 import { readSeedFile, seedChats } from "./seed.js";
 import { assertShellReady } from "./shell-run.js";
 import { snapshotFolder } from "./snapshot.js";
-import { startStack } from "./stack.js";
+import { startStack, type Stack, type StackOptions } from "./stack.js";
 import { StoreClient, StoreError } from "./store-client.js";
 import { toolGroups } from "./tools/refusal.js";
 import { versions } from "./versions.js";
@@ -73,6 +73,13 @@ export interface CliDeps {
   env?: Record<string, string | undefined>;
   /** set in-process by the chat command alone (guard.ts): lets the `ask` turns it runs reach the live store at the one address it names. No flag or variable makes one. */
   liveStoreGrant?: LiveStoreGrant;
+  /**
+   * set in-process by the chat command alone, in a live chat with `--tools shell`: the address of the sidecar (a store of its own, started by `chat`) that runs the
+   * commands. Used only when the turn's store is the live one; no flag or variable sets it.
+   */
+  shellSidecarUrl?: string;
+  /** tests only: starts the stack (the sidecar, the own store) in place of the real one, so no process is spawned */
+  startStack?: (options: StackOptions) => Promise<Stack>;
 }
 
 function runStart(command: string, flags: Flags, extra: Partial<RunStartEvent> = {}): RunStartEvent {
@@ -123,6 +130,8 @@ async function ask(flags: Flags, deps: CliDeps, sink: EventSink): Promise<number
 async function askWith(flags: Flags, deps: CliDeps, sink: EventSink, groups: { write: boolean; shell: boolean }, approval: ReturnType<typeof approvalSetup>): Promise<number> {
   // only the chat command carries a grant (in-process): typed on a command line, `ask` never reaches the live store
   const store = new StoreClient(flags.require("store"), deps.liveStoreGrant);
+  // the executor role (the shell's mode, folder guard, stream, jobs, opened folder) is the sidecar when a live chat has one; the sidecar is a store of its own, never a live port
+  const executor = groups.shell && store.isLive && deps.shellSidecarUrl !== undefined ? new StoreClient(deps.shellSidecarUrl) : undefined;
   const modelUrl = flags.require("model");
 
   refuseLiveModelUrl(modelUrl);
@@ -155,9 +164,14 @@ async function askWith(flags: Flags, deps: CliDeps, sink: EventSink, groups: { w
 
   // only a store this tool started hands out its page token: a live store (or a tunnel to it) is never written to
   await store.identify();
+  await executor?.identify();
 
   // the shell's checks run here, before the settings and the model are read, and again inside runAsk (so a caller of runAsk cannot skip them)
-  if (groups.shell) await assertShellReady(store, { flag: folderFlag ?? null, noCwd: flags.boolean("no-cwd") }, folderFlag ? resolve(folderFlag) : null);
+  if (groups.shell) {
+    if (executor && (flags.boolean("no-cwd") || !folderFlag)) throw new UsageError("--tools shell in the live store needs --folder DIR (the chat's own folder is inside Margin's data folder and is never a shell start folder); --no-cwd is not allowed");
+
+    await assertShellReady(executor ?? store, { flag: folderFlag ?? null, noCwd: flags.boolean("no-cwd") }, folderFlag ? resolve(folderFlag) : null);
+  }
 
   const window = await readWindow(flags.number("window"), modelUrl, deps.fetchImpl);
 
@@ -171,6 +185,7 @@ async function askWith(flags: Flags, deps: CliDeps, sink: EventSink, groups: { w
     compaction: compactionFor(settings, window.tokens, asked),
     conversationId: flags.require("conv"),
     dumpDir: dump,
+    executor,
     tracePath,
     fetchImpl: deps.fetchImpl,
     folder: { noCwd: flags.boolean("no-cwd"), cwd: deps.cwd ?? process.cwd(), flag: flags.string("folder") ?? null },
