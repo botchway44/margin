@@ -3,6 +3,8 @@ each other with a whole row they read earlier. This file checks the request and 
 
 from __future__ import annotations
 
+import json
+import math
 from dataclasses import dataclass, field
 
 MAX_OPS = 500
@@ -64,6 +66,7 @@ def validate(table: str, body: object) -> list[Op]:
         if not isinstance(unset, list) or not all(isinstance(k, str) for k in unset):
             raise ValueError("unset must be a list of field names")
         parsed = Op(item["id"], _fields(item, "set"), tuple(unset), _lists(item, "append"), _lists(item, "remove"), _fields(item, "expect"))
+        _finite([parsed.set, parsed.expect])
         touched = [*parsed.set, *parsed.unset, *parsed.append, *parsed.remove]
         for name in touched:
             if name in refused:
@@ -74,7 +77,7 @@ def validate(table: str, body: object) -> list[Op]:
     return ops
 
 
-def merge(doc: dict, op: Op) -> dict:
+def merge(doc: dict[str, object], op: Op) -> dict[str, object]:
     """The row after `op`: set, then unset, then append (each id not already there, in order), then remove. `doc` is not changed."""
     out = dict(doc)
     out.update(op.set)
@@ -84,13 +87,13 @@ def merge(doc: dict, op: Op) -> dict:
         have = _list(out, name)
         out[name] = have + [i for i in dict.fromkeys(ids) if i not in have]
     for name, ids in op.remove.items():
-        if name in out:
+        if out.get(name) is not None:  # a null or absent field stays as it is
             drop = set(ids)
             out[name] = [i for i in _list(out, name) if i not in drop]
     return out
 
 
-def _list(doc: dict, name: str) -> list:
+def _list(doc: dict[str, object], name: str) -> list[object]:
     value = doc.get(name)
     if value is None:
         return []
@@ -99,5 +102,21 @@ def _list(doc: dict, name: str) -> list:
     return list(value)
 
 
-def matches(doc: dict, op: Op) -> bool:
-    return all(doc.get(name) == want for name, want in op.expect.items())  # an absent field equals null
+def _same(a: object, b: object) -> bool:
+    """Equal AND the same JSON type: True is not 1, 1 is not 1.0, key order does not matter."""
+    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+
+def matches(doc: dict[str, object], op: Op) -> bool:
+    return all(_same(doc.get(name), want) for name, want in op.expect.items())  # an absent field equals null
+
+
+def _finite(value: object) -> None:
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError("NaN and Infinity are not allowed")
+    if isinstance(value, list):
+        for item in value:
+            _finite(item)
+    elif isinstance(value, dict):
+        for item in value.values():
+            _finite(item)

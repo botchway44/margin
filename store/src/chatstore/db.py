@@ -72,6 +72,7 @@ class Store:
         # fails with 'bad parameter or other API misuse'.
         self._lock = threading.Lock()
         self._rules: ConversationRules | None = None
+        self._ran = threading.local()  # per thread: did `prepare` run in this step (only then is there anything to take back)
         self._writer = threading.Lock()  # not reentrant, and not the connection's lock: read, prepare and write of a conversation are one step
 
     @property
@@ -87,6 +88,7 @@ class Store:
             return docs
         ids = [self._doc_id(d) for d in docs]
         stored = {d["id"]: d for d in self.get_many("conversations", ids) if d}
+        self._ran.prepared = True  # from here a failed write must take back what `prepare` makes
         return self._rules.prepare(docs, stored)
 
     @contextmanager
@@ -97,10 +99,12 @@ class Store:
             yield
             return
         with self._writer:
+            self._ran.prepared = False
             try:
                 yield
             except BaseException:
-                self._rules.discard()
+                if self._ran.prepared:  # a patch, or an add refused before `prepare`, made nothing: it must not take back another write's workspace
+                    self._rules.discard()
                 raise
 
     def _changed(self, table: str, ids: list[str] | None) -> None:

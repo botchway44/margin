@@ -109,3 +109,16 @@ def test_a_deleted_row_stays_deleted_when_a_patch_arrives_late():
         status, out = call(f"{base}/messages/patch", {"patches": [{"id": "P", "append": {"children": ["k"]}}]})
         assert status == 200 and out["patched"] == [0]
         assert call(f"{base}/messages/get", {"ids": ["P"]})[1] == [None]
+
+
+def test_nan_and_infinity_in_a_patch_body_are_400():
+    with serving() as base:
+        call(f"{base}/messages/put", {"docs": [parent_row()]})
+        for text in ('{"patches":[{"id":"P","set":{"x":NaN}}]}', '{"patches":[{"id":"P","expect":{"x":Infinity}}]}'):
+            request = urllib.request.Request(f"{base}/messages/patch", text.encode(), {"content-type": "application/json"})
+            try:
+                urllib.request.urlopen(request)
+                raise AssertionError("accepted")
+            except urllib.error.HTTPError as e:
+                assert e.code == 400
+        assert "x" not in call(f"{base}/messages/get", {"ids": ["P"]})[1][0]
