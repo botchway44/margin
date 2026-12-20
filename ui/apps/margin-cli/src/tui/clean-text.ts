@@ -3,7 +3,7 @@
 // clearing the screen), so text that carries them can lie about what is on screen or write to the person's machine.
 //
 // Removed: ANSI/CSI/OSC/DCS/APC/PM/SOS sequences (a sequence cut off by the end of the text is removed to the end), every control character except
-// newline and tab (so a bare carriage return, NUL, BEL, DEL and the C1 range 0x80-0x9F go), and the Unicode characters that reorder or hide text.
+// newline and tab (so a bare carriage return, NUL, BEL, DEL and the C1 range 0x80-0x9F go), and the Unicode characters that reorder or hide text (all of category Cf, the blank-drawing fillers, lone surrogates).
 // Kept: `\n` and `\t`. The line and paragraph separators become `\n`.
 
 /** OSC, DCS, SOS, PM and APC run to a terminator (BEL, ESC \, or the 8-bit ST); with none, to the end of the text */
@@ -14,8 +14,8 @@ const CSI = /(?:\x1b\[|\u009b)[\x30-\x3f]*[\x20-\x2f]*(?:[\x40-\x7e]|$)/g;
 const SHORT_ESCAPE = /\x1b[\x20-\x2f]*[\x30-\x7e]?/g;
 /** C0 except tab (0x09) and newline (0x0A), DEL, and C1 */
 const CONTROL = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
-/** bidi embedding, override and isolate controls, zero-width characters and marks, the byte order mark, and the invisible operators */
-const FORMAT = /[؜᠎​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
+/** every Unicode format character (bidi controls, zero-width characters, the byte order mark, the soft hyphen, the tag block U+E0000), the Hangul and halfwidth fillers that draw as blanks, and lone surrogates */
+const FORMAT = /[\p{Cf}\u3164\u115f\u1160\uffa0\p{Cs}]/gu;
 
 export function cleanText(s: string): string {
   return s

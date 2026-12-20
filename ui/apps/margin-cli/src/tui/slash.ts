@@ -14,7 +14,7 @@ export type SlashResult =
 export const HELP_TEXT = [
   "/help this list   /new a new chat   /folder the working folder   /model the running model (read only)",
   "/clear clear the screen   /copy copy the last answer   /status   /chat   /quit stop",
-  "keys: Ctrl-C stops the running turn (twice quits)   Ctrl-L redraws   up arrow recalls a line   y a n answer a shell question",
+  "keys: Ctrl-C stops the running turn (twice quits)   Ctrl-L redraws   up arrow recalls a line   y a n answer a shell question once it is fully shown",
 ].join("\n");
 
 export function runSlash(text: string, info: ChatInfo, modelName: string | null): SlashResult {

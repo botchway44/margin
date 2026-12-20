@@ -3,7 +3,8 @@
 // Keys are read in ONE place, the `useInput` below, for real keypresses on the process's own stdin.
 import { Box, Static, Text, useInput, usePaste, useStdout, useWindowSize } from "ink";
 import { useEffect, useState, useSyncExternalStore, type ReactElement } from "react";
-import { ApprovalCard } from "./approval-card.js";
+import { ApprovalCard, type CardLayout } from "./approval-card.js";
+import { pageCount, wrapCommand } from "./paging.js";
 import type { ApprovalKey, ChatController } from "./controller.js";
 import { applyKey, emptyEdit, oneLine, type LineEdit } from "./edit.js";
 import { ItemView, ToolCardLine } from "./items.js";
@@ -55,19 +56,22 @@ function Input({ edit, mode, columns }: { edit: LineEdit; mode: "ready" | "worki
 
 export function App({ controller }: { controller: ChatController }): ReactElement {
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
-  const { columns } = useWindowSize();
+  const { columns, rows } = useWindowSize();
   const { stdout } = useStdout();
   const [edit, setEdit] = useState<LineEdit>(emptyEdit());
   const [now, setNow] = useState(Date.now());
 
   // the clock of the timers: only while a turn runs
+  // (not while a question waits: a redraw of a card taller than the terminal clears the screen, and the command must stay where it is)
+  const asking = state.approval !== null;
+
   useEffect(() => {
-    if (!state.running) return;
+    if (!state.running || asking) return;
 
     const timer = setInterval(() => setNow(Date.now()), 120);
 
     return () => clearInterval(timer);
-  }, [state.running]);
+  }, [state.running, asking]);
 
   // /clear and Ctrl-L: start the screen again
   useEffect(() => {
@@ -75,7 +79,8 @@ export function App({ controller }: { controller: ChatController }): ReactElemen
   }, [state.epoch]);
 
   usePaste((text) => {
-    if (!state.running && state.approval === null) setEdit((e) => applyKey(e, oneLine(text), {}).edit);
+    if (state.approval !== null) controller.noteKey();
+    else if (!state.running) setEdit((e) => applyKey(e, oneLine(text), {}).edit);
   });
 
   useInput((input, key) => {
@@ -83,6 +88,12 @@ export function App({ controller }: { controller: ChatController }): ReactElemen
     if (key.ctrl && input === "l") return controller.redraw();
 
     if (state.approval !== null) {
+      // until the keys are armed a key only restarts the quiet wait; paging keys turn the pages of a long command
+      controller.noteKey();
+
+      if (input === " " || key.rightArrow || key.downArrow) return controller.turnPage(1);
+      if (key.leftArrow || key.upArrow) return controller.turnPage(-1);
+
       const answer = approvalKeyOf(input, key);
 
       if (answer !== null) controller.pressApprovalKey(answer);
@@ -105,6 +116,10 @@ export function App({ controller }: { controller: ChatController }): ReactElemen
   const live: Item[] = firstLive < 0 ? [] : state.items.slice(firstLive);
   const fields = statusFields({ facts: state.facts, folder: controller.folder, modelName: controller.modelName, modelUrl: controller.modelUrl, tools: controller.tools }, columns);
   const waitingCard = state.approval === null ? -1 : live.findLastIndex((item) => item.kind === "tool" && item.shell && item.status === "running");
+  // the card must fit the window: status line, input line, the live cards and the card's own border, title, folder and key lines are kept free
+  const cardRows = Math.max(3, rows - 11 - live.length);
+  const cardLines = state.approval === null ? [] : wrapCommand(state.approval.command, columns - 6);
+  const layout: CardLayout = { lines: cardLines, pages: pageCount(cardLines.length, cardRows), rows: cardRows };
   const thinking = state.running && state.approval === null && live.length === 0;
   const spin = SPINNER[Math.floor(now / 120) % SPINNER.length] ?? "·";
 
@@ -126,7 +141,7 @@ export function App({ controller }: { controller: ChatController }): ReactElemen
       <Box flexDirection="column" width={columns}>
         {live.map((item, i) => (item.kind === "tool" ? <ToolCardLine key={i} card={item} columns={columns} now={now} waiting={i === waitingCard} /> : <ItemView key={i} columns={columns} item={item} now={now} />))}
         {thinking ? <Text dimColor>{`  ${spin} thinking… (${seconds(Math.max(0, now - (state.turnStartedAt ?? now)))})`}</Text> : null}
-        {state.approval === null ? null : <ApprovalCard approval={state.approval} columns={columns} onShown={(id) => controller.arm(id)} />}
+        {state.approval === null ? null : <ApprovalCard approval={state.approval} columns={columns} layout={layout} onLayout={(id, pages) => controller.layoutApproval(id, pages)} />}
         <Text dimColor wrap="truncate-end">{`${"─".repeat(2)} ${fields.join(" · ")} `}</Text>
         <Input columns={columns} edit={edit} mode={state.approval !== null ? "question" : state.running ? "working" : "ready"} />
       </Box>

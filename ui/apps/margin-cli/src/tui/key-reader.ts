@@ -5,17 +5,34 @@
 import type { Line, LineReader } from "../approval-input.js";
 
 interface Waiter {
+  /** the question this waiter answers, as the screen told the reader when the request came (null: it was not told) */
+  id: number | null;
   settle(line: Line): void;
 }
 
 export class KeyReader implements LineReader {
   private waiter: Waiter | null = null;
+  private expected: number | null = null;
 
-  /** Gives `text` to the question that is waiting; false (and the key is lost) when none is. */
-  press(text: string): boolean {
+  /** The screen saw the request for question `id`: the next waiter belongs to it. */
+  expect(id: number): void {
+    this.expected = id;
+  }
+
+  /**
+   * Gives `text` to the question that is waiting, when it is question `id`, the one the key was armed for. A key for another question refuses the one that
+   * waits (an answer is never carried over to a different command); false when nothing was delivered.
+   */
+  press(text: string, id: number): boolean {
     const waiter = this.waiter;
 
     if (waiter === null) return false;
+
+    if (waiter.id !== id) {
+      waiter.settle({ kind: "line", text: "n" });
+
+      return false;
+    }
 
     waiter.settle({ kind: "line", text });
 
@@ -33,6 +50,7 @@ export class KeyReader implements LineReader {
       let timer: NodeJS.Timeout | undefined;
       const onAbort = (): void => waiter.settle({ kind: "aborted" });
       const waiter: Waiter = {
+        id: this.expected,
         settle: (line) => {
           clearTimeout(timer);
           signal?.removeEventListener("abort", onAbort);

@@ -25,7 +25,7 @@ export type Item =
   | { kind: "notice"; text: string; level: "info" | "warn" | "error" }
   | ToolCard;
 
-/** A shell command waiting for the person. `armed` turns true only once the card is on screen: a key before that is dropped. */
+/** A shell command waiting for the person. `armed` turns true only after every page was shown and a quiet period passed with no key: a key before that is dropped. */
 export interface Approval {
   id: number;
   command: string;
@@ -33,6 +33,10 @@ export interface Approval {
   flagged: string | null;
   timeoutSec: number;
   armed: boolean;
+  /** the card is cut into this many pages on this terminal; `page` is the one shown, `furthest` the last one seen */
+  pages: number;
+  page: number;
+  furthest: number;
 }
 
 export interface Facts {
@@ -108,7 +112,7 @@ export function applyView(state: ChatState, clean: CleanView, now: number): Chat
     case "error":
       return { ...state, items: [...state.items, { kind: "notice", level: "error", text: view.message }] };
     case "approval_request":
-      return { ...state, approval: { armed: false, command: view.command, flagged: view.flagged, folder: view.folder, id: view.id, timeoutSec: view.timeoutSec } };
+      return { ...state, approval: { armed: false, command: view.command, furthest: 0, page: 0, pages: 1, flagged: view.flagged, folder: view.folder, id: view.id, timeoutSec: view.timeoutSec } };
     case "approval_answer":
       return { ...state, approval: null };
     default:
@@ -121,9 +125,4 @@ export function endTurn(state: ChatState, now: number): ChatState {
   const items = state.items.map((item): Item => (item.kind === "tool" && item.status === "running" ? { ...item, durationMs: now - item.startedAt, status: "failed" } : item));
 
   return { ...state, approval: null, items, running: false, turnStartedAt: null };
-}
-
-/** Marks the waiting approval as on screen. Only the card's own effect calls this; a key pressed before it is dropped. */
-export function armApproval(state: ChatState, id: number): ChatState {
-  return state.approval !== null && state.approval.id === id && !state.approval.armed ? { ...state, approval: { ...state.approval, armed: true } } : state;
 }

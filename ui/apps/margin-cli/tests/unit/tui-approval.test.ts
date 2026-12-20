@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ChatController } from "../../src/tui/controller.js";
 import { approvalKeyOf } from "../../src/tui/app.js";
-import { fakeChat, tick, type TurnApi } from "../helpers/tui-fake.js";
+import { QUIET, armCard, fakeChat, tick, type TurnApi } from "../helpers/tui-fake.js";
 
 const shellCall = { arguments: JSON.stringify({ command: "npm test" }), event: "tool_call", id: "c1", name: "exec_shell_command" };
 
@@ -23,7 +23,7 @@ function asking(commands: string[], decisions: boolean[], between?: (api: TurnAp
 
 async function waitingController(commands = ["npm test"], decisions: boolean[] = [], between?: (api: TurnApi) => void) {
   const { chat } = asking(commands, decisions, between);
-  const controller = new ChatController(chat);
+  const controller = new ChatController(chat, { quietMs: QUIET });
 
   controller.submit("run the tests");
   await tick();
@@ -43,7 +43,7 @@ describe("shell approval: only the person's own keys answer", () => {
     expect(decisions).toEqual([]);
     expect(c.keys.waiting()).toBe(true);
 
-    c.arm(c.getState().approval?.id ?? -1);
+    await armCard(c);
     expect(c.pressApprovalKey("y")).toBe(true);
     await c.idle();
     expect(decisions).toEqual([true]);
@@ -70,13 +70,13 @@ describe("shell approval: only the person's own keys answer", () => {
 
       return 0;
     });
-    const c = new ChatController(chat);
+    const c = new ChatController(chat, { quietMs: QUIET });
 
     c.submit("go");
     await tick(60);
     expect(decisions).toEqual([]);
     expect(c.keys.waiting()).toBe(true);
-    c.arm(c.getState().approval?.id ?? 1);
+    await armCard(c);
     c.pressApprovalKey("n");
     await c.idle();
     expect(decisions).toEqual([false]);
@@ -87,7 +87,7 @@ describe("shell approval: only the person's own keys answer", () => {
       const decisions: boolean[] = [];
       const c = await waitingController(["rm -rf x"], decisions);
 
-      c.arm(c.getState().approval?.id ?? -1);
+      await armCard(c);
       c.pressApprovalKey(key);
       await c.idle();
       expect(decisions).toEqual([false]);
@@ -99,13 +99,13 @@ describe("shell approval: only the person's own keys answer", () => {
     const answers: string[] = [];
     const c = await waitingController(["npm test", "npm test", "ls"], decisions, () => answers.push("next"));
 
-    c.arm(1);
+    await armCard(c);
     c.pressApprovalKey("a");
     await tick(40);
     // the second `npm test` was remembered (no card), the third command asks
     expect(decisions.slice(0, 2)).toEqual([true, true]);
     expect(c.getState().approval?.command).toBe("ls");
-    c.arm(c.getState().approval?.id ?? -1);
+    await armCard(c);
     c.pressApprovalKey("y");
     await c.idle();
     expect(decisions).toEqual([true, true, true]);
@@ -114,14 +114,14 @@ describe("shell approval: only the person's own keys answer", () => {
   it("a key pressed when no question is waiting is dropped, and does not answer the next one", async () => {
     const decisions: boolean[] = [];
     const { chat } = asking(["one"], decisions);
-    const c = new ChatController(chat);
+    const c = new ChatController(chat, { quietMs: QUIET });
 
     expect(c.pressApprovalKey("y")).toBe(false);
-    expect(c.keys.press("y")).toBe(false);
+    expect(c.keys.press("y", 1)).toBe(false);
     c.submit("go");
     await tick();
     expect(decisions).toEqual([]);
-    c.arm(c.getState().approval?.id ?? -1);
+    await armCard(c);
     c.pressApprovalKey("n");
     await c.idle();
     expect(decisions).toEqual([false]);
@@ -150,7 +150,7 @@ describe("shell approval: only the person's own keys answer", () => {
 
       return 0;
     });
-    const c = new ChatController(chat);
+    const c = new ChatController(chat, { quietMs: QUIET });
 
     c.submit("go");
     await tick();

@@ -60,11 +60,21 @@ describe("when the interactive screen is used", () => {
     expect(wantsTui({ ...base, stdoutIsTTY: false })).toBe(false);
   });
 
-  it("--plain, --json, NO_COLOR and TERM=dumb keep the plain loop; an empty NO_COLOR does not", () => {
+  it("--plain, NO_COLOR and TERM=dumb keep the plain loop; an empty NO_COLOR does not", () => {
     expect(wantsTui({ ...base, flags: flagsOf({ plain: true }) })).toBe(false);
-    expect(wantsTui({ ...base, flags: flagsOf({ json: true }) })).toBe(false);
     expect(wantsTui({ ...base, env: { NO_COLOR: "1", TERM: "xterm" } })).toBe(false);
     expect(wantsTui({ ...base, env: { NO_COLOR: "", TERM: "xterm" } })).toBe(true);
     expect(wantsTui({ ...base, env: { TERM: "dumb" } })).toBe(false);
+  });
+});
+
+describe("chat --json", () => {
+  it("is not a flag (it never produced JSON): a usage error", async () => {
+    const { runCli } = await import("../../src/cli.js");
+    const errs: string[] = [];
+    const code = await runCli(["chat", "--json"], { err: (t) => void errs.push(t), out: () => undefined, untilStopped: async () => undefined });
+
+    expect(code).toBe(2);
+    expect(errs.join("")).toMatch(/json/);
   });
 });

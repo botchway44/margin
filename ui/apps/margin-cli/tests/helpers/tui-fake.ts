@@ -1,5 +1,6 @@
 // A fake `chat` for the interactive screen: the turn is a script that writes event lines and may ask for a shell approval through the REAL gate and the REAL
 // tty responder, reading its answer from whatever reader the screen gives it (the screen's key reader).
+import type { ChatController } from "../../src/tui/controller.js";
 import type { ChatDeps } from "../../src/chat.js";
 import type { LineReader } from "../../src/approval-input.js";
 import { ApprovalGate, ttyResponder } from "../../src/approval.js";
@@ -17,6 +18,17 @@ export interface TurnApi {
   reader: LineReader;
   signal: AbortSignal;
   err(text: string): void;
+}
+
+/** the quiet period the tests give the controller (the real one is 400 ms) */
+export const QUIET = 40;
+
+/** Shows the waiting card as the screen would (one page) and waits out the quiet period, so keys count. */
+export async function armCard(c: ChatController): Promise<void> {
+  const id = c.getState().approval?.id ?? -1;
+
+  c.layoutApproval(id, 1);
+  await tick(QUIET + 60);
 }
 
 export const tick = (ms = 15): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

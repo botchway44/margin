@@ -9,10 +9,10 @@ export interface TuiGateInput {
   env: Record<string, string | undefined>;
 }
 
-/** The interactive screen needs a terminal on stdin AND stdout; `--plain`, `--json`, `NO_COLOR` and `TERM=dumb` all keep the plain loop. */
+/** The interactive screen needs a terminal on stdin AND stdout; `--plain`, `NO_COLOR` and `TERM=dumb` all keep the plain loop. */
 export function wantsTui(input: TuiGateInput): boolean {
   if (!input.stdinIsTTY || !input.stdoutIsTTY) return false;
-  if (input.flags.boolean("plain") || input.flags.boolean("json")) return false;
+  if (input.flags.boolean("plain")) return false;
   // NO_COLOR is "present and not empty" (no-color.org)
   if ((input.env.NO_COLOR ?? "") !== "") return false;
 

@@ -2,7 +2,7 @@ import { render, cleanup } from "ink-testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../src/tui/app.js";
 import { ChatController } from "../../src/tui/controller.js";
-import { fakeChat, flagsOf, tick, type TurnApi } from "../helpers/tui-fake.js";
+import { QUIET, fakeChat, flagsOf, tick, type TurnApi } from "../helpers/tui-fake.js";
 
 afterEach(cleanup);
 
@@ -10,7 +10,7 @@ const stripAnsi = (text: string): string => text.replace(/\x1b\[[0-9;?]*[A-Za-z]
 
 function mount(script: (api: TurnApi) => Promise<number>, flags = flagsOf({ "model-name": "Test 30B", tools: "v1,shell" })) {
   const fake = fakeChat(script, flags);
-  const controller = new ChatController(fake.chat);
+  const controller = new ChatController(fake.chat, { quietMs: QUIET });
   const view = render(<App controller={controller} />);
   const frame = (): string => stripAnsi(view.lastFrame() ?? "");
 
@@ -118,7 +118,7 @@ describe("the chat screen", () => {
     });
 
     await type(t.view, "run it\r");
-    await tick(80);
+    await tick(200);
 
     const joined = t.frame().split("\n").map((l) => l.replace(/^[\s│]+|[\s│]+$/g, "")).join("");
 
@@ -143,10 +143,11 @@ describe("the chat screen", () => {
     });
 
     await type(t.view, "go\r");
-    await tick(80);
+    await tick(200);
     await type(t.view, "yes please");
     await type(t.view, "\x1b[200~y\x1b[201~");
     expect(decisions).toEqual([]);
+    await tick(QUIET + 100);
     await type(t.view, "n");
     await t.controller.idle();
     expect(decisions).toEqual([false]);

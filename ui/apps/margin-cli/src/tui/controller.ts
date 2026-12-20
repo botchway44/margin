@@ -6,23 +6,27 @@
 import { EXIT } from "../cli.js";
 import type { ChatDeps } from "../chat.js";
 import { MODEL_DEFAULT, askBase } from "../chat-base.js";
-import { parseEventLine } from "../event-view.js";
+import { parseEventLine, type EventView } from "../event-view.js";
 import { cleanText } from "./clean-text.js";
 import { cleanView } from "./clean-view.js";
 import { copyToClipboard, type CopyResult } from "./clipboard.js";
 import { KeyReader } from "./key-reader.js";
 import { runSlash } from "./slash.js";
-import { applyView, armApproval, endTurn, initialState, type ChatState, type Item } from "./state.js";
+import { applyView, endTurn, initialState, type ChatState, type Item } from "./state.js";
 
 /** the keys that answer a shell question; `a` is "always this command" (the grant the typed `r` gives today), `esc` is no */
 export type ApprovalKey = "y" | "a" | "n" | "esc";
 const KEY_LINE: Record<ApprovalKey, string> = { a: "r", esc: "n", n: "n", y: "y" };
 const QUIT_WINDOW_MS = 2000;
+/** how long no key may be pressed, after the whole command is on screen, before a key can answer */
+const QUIET_MS = 400;
 
 export interface ControllerOptions {
   now?: () => number;
   copy?: (text: string) => CopyResult;
   onQuit?: () => void;
+  /** the quiet period before keys count (tests shorten it) */
+  quietMs?: number;
 }
 
 export class ChatController {
@@ -39,6 +43,9 @@ export class ChatController {
   private stopping = false;
   private lastInterrupt = -Infinity;
   private pending = "";
+  private quietTimer: NodeJS.Timeout | null = null;
+  private laidOut: number | null = null;
+  private expected: number | null = null;
   private turnDone: Promise<void> = Promise.resolve();
   private readonly now: () => number;
   private readonly copy: (text: string) => CopyResult;
@@ -94,18 +101,82 @@ export class ChatController {
   }
 
   // --- keys ---
-  /** Called by the keyboard handler for a real keypress. False when no question is waiting, or its card is not on screen yet (the key is dropped). */
+  /** Called by the keyboard handler for a real keypress. False when no question is waiting or it is not armed yet (the key is dropped). */
   pressApprovalKey(key: ApprovalKey): boolean {
     const approval = this.state.approval;
 
     if (approval === null || !approval.armed) return false;
 
-    return this.keys.press(KEY_LINE[key]);
+    return this.keys.press(KEY_LINE[key], approval.id);
   }
 
-  /** The card of approval `id` is on screen: keys count from now on. */
-  arm(id: number): void {
-    this.set(armApproval(this.state, id));
+  private setApproval(patch: Partial<NonNullable<ChatState["approval"]>>): void {
+    const approval = this.state.approval;
+
+    if (approval !== null) this.set({ ...this.state, approval: { ...approval, ...patch } });
+  }
+
+  private stopQuiet(): void {
+    if (this.quietTimer !== null) clearTimeout(this.quietTimer);
+
+    this.quietTimer = null;
+  }
+
+  /** (Re)starts the quiet wait, when the whole command has been shown and the keys are not yet armed. */
+  private startQuiet(): void {
+    const approval = this.state.approval;
+
+    this.stopQuiet();
+
+    if (approval === null || approval.armed || approval.furthest < approval.pages - 1) return;
+
+    const id = approval.id;
+
+    this.quietTimer = setTimeout(() => {
+      this.quietTimer = null;
+
+      if (this.state.approval?.id === id) this.setApproval({ armed: true });
+    }, this.options.quietMs ?? QUIET_MS);
+  }
+
+  /** The card of question `id` is on screen, cut into `pages` pages on this terminal (one page when it fits). */
+  layoutApproval(id: number, pages: number): void {
+    const approval = this.state.approval;
+
+    if (approval === null || approval.id !== id || (this.laidOut === id && approval.pages === pages)) return;
+
+    this.laidOut = id;
+    this.stopQuiet();
+    this.setApproval({ armed: false, furthest: 0, page: 0, pages });
+    this.startQuiet();
+  }
+
+  /** Shows the next (+1) or earlier (-1) page of the command. */
+  turnPage(delta: number): void {
+    const approval = this.state.approval;
+
+    if (approval === null) return;
+
+    const page = Math.min(approval.pages - 1, Math.max(0, approval.page + delta));
+
+    this.setApproval({ furthest: Math.max(approval.furthest, page), page });
+    this.startQuiet();
+  }
+
+  /** Any key pressed while a question waits: until the keys are armed it only restarts the quiet wait (and is dropped). */
+  noteKey(): void {
+    if (this.quietTimer !== null) this.startQuiet();
+  }
+
+  /** The input stream ended or closed: a waiting question is refused and the screen quits (nobody is left to answer). */
+  watchInput(stream: NodeJS.ReadableStream): void {
+    const closed = (): void => {
+      this.keys.close();
+      this.quit();
+    };
+
+    stream.once("end", closed);
+    stream.once("close", closed);
   }
 
   /** Ctrl-C: the first press stops a running turn, a second (within two seconds, or while it is still stopping) quits. */
@@ -196,7 +267,24 @@ export class ChatController {
       this.pending = this.pending.slice(at + 1);
       at = this.pending.indexOf("\n");
 
-      if (view !== null) this.set(applyView(this.state, cleanView(view), this.now()));
+      if (view !== null) this.apply(view);
+    }
+  }
+
+  private apply(view: EventView): void {
+    this.set(applyView(this.state, cleanView(view), this.now()));
+
+    const approval = this.state.approval;
+
+    if (approval === null) {
+      this.stopQuiet();
+      this.expected = null;
+    } else if (approval.id !== this.expected) {
+      // a new question: its keys are bound to it
+      this.expected = approval.id;
+      this.laidOut = null;
+      this.stopQuiet();
+      this.keys.expect(approval.id);
     }
   }
 
@@ -235,6 +323,8 @@ export class ChatController {
     const ended = this.now();
     const calls = this.state.items.slice(firstItem).filter((item) => item.kind === "tool").length;
 
+    this.stopQuiet();
+    this.expected = null;
     this.set(endTurn(this.state, ended));
 
     if (this.stopping) this.notice("stopped");

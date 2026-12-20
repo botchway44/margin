@@ -19,6 +19,7 @@ export async function runTuiChat(chat: ChatDeps): Promise<number> {
   const instance = render(<App controller={controller} />, { exitOnCtrlC: false, stdin, stdout });
 
   holder.unmount = () => instance.unmount();
+  controller.watchInput(stdin);
   signal?.addEventListener("abort", () => controller.quit(), { once: true });
 
   await instance.waitUntilExit();
