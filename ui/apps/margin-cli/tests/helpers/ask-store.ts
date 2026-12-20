@@ -10,6 +10,8 @@ export interface AskStore {
   opened(): string | null;
   /** the ids of commands "running" for the chat; the test adds some, DELETE removes them */
   jobs: number[];
+  /** the chat tables the store keeps */
+  tables: Tables;
 }
 
 export const ALLOW = { blocked: [], canRemember: false, folder: "", folderStatus: "ok", paths: [], reason: "", verdict: "allow" };
@@ -47,7 +49,7 @@ export async function askStore(chatFolder: string, overrides: Record<string, Ans
     (seen) => tableAnswer(tables, seen),
   );
 
-  return { jobs, opened: () => open, store };
+  return { jobs, opened: () => open, store, tables };
 }
 
 /** The chat tables as the real store keeps them (helpers/table-store.ts). Any other route answers an empty object (a list route, an empty list). */

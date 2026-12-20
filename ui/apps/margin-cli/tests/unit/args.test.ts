@@ -27,3 +27,25 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["go"], specs).flags.require("a")).toThrow("--a is required");
   });
 });
+
+describe("an optional value (--own-store [DIR])", () => {
+  const optional: Record<string, FlagSpec> = { go: { own: "optional", flag: "boolean", a: "string" } };
+
+  it("with no value after it, or another flag after it, the flag is on and has no folder", () => {
+    for (const argv of [["go", "--own"], ["go", "--own", "--flag"], ["go", "--own=", "--flag"]]) {
+      const { flags } = parseArgs(argv, optional);
+
+      expect(flags.has("own")).toBe(true);
+      expect(flags.string("own")).toBeUndefined();
+    }
+  });
+
+  it("with a value (a space or =), the flag is on and names the folder", () => {
+    expect(parseArgs(["go", "--own", "/tmp/x"], optional).flags.string("own")).toBe("/tmp/x");
+    expect(parseArgs(["go", "--own=/tmp/y", "--flag"], optional).flags.string("own")).toBe("/tmp/y");
+  });
+
+  it("is off when it is not given", () => {
+    expect(parseArgs(["go", "--flag"], optional).flags.has("own")).toBe(false);
+  });
+});
