@@ -108,4 +108,14 @@ describe("the command line", () => {
 
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it("chat passes plain:true when TERM=dumb and plain:false otherwise", async () => {
+    const { buildChatOptions } = await import("../../src/cli.js");
+    const depsDumb = { env: { TERM: "dumb" }, out: () => {}, err: () => {}, untilStopped: async () => {} };
+    const depsXterm = { env: { TERM: "xterm" }, out: () => {}, err: () => {}, untilStopped: async () => {} };
+    const depsNone = { out: () => {}, err: () => {}, untilStopped: async () => {} };
+    expect(buildChatOptions(depsDumb)).toEqual({ plain: true });
+    expect(buildChatOptions(depsXterm)).toEqual({ plain: false });
+    expect(buildChatOptions(depsNone)).toEqual({ plain: false });
+  });
 });

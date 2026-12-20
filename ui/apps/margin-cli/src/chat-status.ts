@@ -19,6 +19,15 @@ export function formatElapsed(ms: number): string {
   return total < 60 ? `${total}s` : `${Math.floor(total / 60)}m${String(total % 60).padStart(2, "0")}s`;
 }
 
+export function cleanToolName(name: string): string {
+  let cleaned = name.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");
+  cleaned = cleaned.replace(/[\x00-\x1f\x7f]/g, "");
+  cleaned = cleaned.replace(/\s+/g, " ").trim();
+  if (cleaned.length === 0) cleaned = "tool";
+  if (cleaned.length > 40) cleaned = cleaned.slice(0, 39) + "…";
+  return cleaned;
+}
+
 export class StatusLine {
   private phase: Phase = { kind: "thinking" };
   /** the tool that was running when an approval prompt opened (the prompt is about it) */
@@ -84,7 +93,8 @@ export class StatusLine {
   render(nowMs: number = this.now()): string | null {
     if (this.hidden) return null;
 
-    const doing = this.phase.kind === "tool" ? `running ${this.phase.name}` : "thinking";
+    const name = this.phase.kind === "tool" ? cleanToolName(this.phase.name) : null;
+    const doing = name ? `running ${name}` : "thinking";
     const frame = FRAMES[Math.floor((nowMs - this.startedAt) / 1000) % FRAMES.length] ?? "|";
     const calls = this.toolCalls === 0 ? "" : ` · ${this.toolCalls} tool call${this.toolCalls === 1 ? "" : "s"}`;
 

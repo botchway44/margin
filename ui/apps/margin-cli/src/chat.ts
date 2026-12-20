@@ -23,6 +23,8 @@ export interface ChatDeps {
   now?: () => number;
   /** calls `fn` every `ms` until the returned function is called (default: setInterval) */
   every?: (fn: () => void, ms: number) => () => void;
+  /** when true, draw and erase write nothing (dumb terminal) */
+  plain?: boolean;
 }
 
 const STATUS_MS = 1000;
@@ -131,18 +133,19 @@ export async function runChat(chat: ChatDeps): Promise<number> {
 
     let pending = "";
     // the live status line: one terminal line, erased before any normal line and when the turn ends
+    const plain = !!chat.plain;
     const status = new StatusLine(chat.now ?? Date.now);
     // the status sits on its own line and the cursor on the line below it; once the person has typed a whole line ahead the cursor is further down, so the status is left alone (no redraw, no erase)
     let drawn = false;
     let frozen = false;
     const erase = (): void => {
       if (reader.buffered() > 0) frozen = true;
-      if (drawn && !frozen) chat.write(ERASE_STATUS);
+      if (drawn && !frozen && !plain) chat.write(ERASE_STATUS);
       drawn = false;
     };
     const draw = (): void => {
       if (reader.buffered() > 0) frozen = true;
-      if (frozen) return;
+      if (frozen || plain) return;
 
       const text = status.render();
 

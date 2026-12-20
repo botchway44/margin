@@ -145,3 +145,38 @@ describe("chat slash commands that only show something", () => {
     expect(t.shown.join("")).toContain("\x1b[2J");
   });
 });
+
+describe("chat plain mode", () => {
+  it("with plain:true a turn writes no ERASE_STATUS or draw sequence but summary is printed", async () => {
+    const stdin = new PassThrough();
+    const shown: string[] = [];
+    const deps: CliDeps = { err: () => undefined, out: () => undefined, stdin, stdinIsTTY: true, stdoutIsTTY: true, untilStopped: async () => undefined };
+    const ev = (v: object) => JSON.stringify(v);
+    let t = 0;
+    const done = runChat({
+      deps,
+      flags: new Flags(new Map()),
+      plain: true,
+      now: () => t,
+      runTurn: async (_argv, out) => {
+        t += 2000;
+        out(`${ev({ event: "tool_call", name: "x" })}\n`);
+        out(`${ev({ event: "answer", text: "ok" })}\n`);
+        return 0;
+      },
+      storeUrl: "http://127.0.0.1:1",
+      write: (text) => shown.push(text),
+    });
+
+    stdin.write("hello\n");
+    await tick();
+    stdin.write("/quit\n");
+    await done;
+
+    const output = shown.join("");
+    expect(output).toContain("(2s · 1 tool call)");
+    expect(shown.some((s) => s.includes("\x1b[1A"))).toBe(false);
+    expect(shown.some((s) => s.includes("\x1b7"))).toBe(false);
+    expect(shown.some((s) => s.includes("running x"))).toBe(false);
+  });
+});

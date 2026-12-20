@@ -1,6 +1,6 @@
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { ERASE_STATUS, StatusLine, drawStatus, formatElapsed, redrawStatus } from "../../src/chat-status.js";
+import { ERASE_STATUS, StatusLine, cleanToolName, drawStatus, formatElapsed, redrawStatus } from "../../src/chat-status.js";
 import { runChat } from "../../src/chat.js";
 import { Flags } from "../../src/args.js";
 import type { CliDeps } from "../../src/cli.js";
@@ -62,6 +62,33 @@ describe("StatusLine", () => {
     expect(status.summary(12_000)).toBe("  (12s · 1 tool call)");
     status.onEvent(ev({ event: "answer", predictedN: 40, promptN: 900, text: "hi" }));
     expect(status.summary(12_000)).toBe("  (12s · 1 tool call · last step: 900 prompt + 40 generated tokens)");
+  });
+
+  it("cleanToolName removes escape sequences and control characters", () => {
+    const name = "\x1b[2J\x07bad\x1f name";
+    const cleaned = cleanToolName(name);
+    expect(cleaned).toBe("bad name");
+    const status = new StatusLine(() => 0);
+    status.onEvent(ev({ event: "tool_call", name }));
+    expect(status.render(0)).toContain("running bad name");
+  });
+
+  it("cleanToolName truncates long names to 40 characters with ellipsis", () => {
+    const long = "a".repeat(100);
+    const cleaned = cleanToolName(long);
+    expect(cleaned.length).toBe(40);
+    expect(cleaned.endsWith("…")).toBe(true);
+    const status = new StatusLine(() => 0);
+    status.onEvent(ev({ event: "tool_call", name: long }));
+    expect(status.render(0)).toContain("running " + cleaned);
+  });
+
+  it("cleanToolName leaves short names unchanged", () => {
+    const short = "read_file";
+    expect(cleanToolName(short)).toBe(short);
+    const status = new StatusLine(() => 0);
+    status.onEvent(ev({ event: "tool_call", name: short }));
+    expect(status.render(0)).toContain("running read_file");
   });
 });
 

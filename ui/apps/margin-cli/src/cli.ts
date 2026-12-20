@@ -29,6 +29,10 @@ import { versions } from "./versions.js";
 /** 5: the run finished, but a compaction failed and it went on without it (a benchmark must not take that for a clean run) */
 export const EXIT: Record<"ok" | "failed" | "usage" | "refused" | "compactionFailed", number> = { compactionFailed: 5, failed: 1, ok: 0, refused: 4, usage: 2 };
 
+export function buildChatOptions(deps: CliDeps) {
+  return { plain: deps.env?.TERM === "dumb" };
+}
+
 const SPECS: Record<string, FlagSpec> = {
   chat: { "conv": "string", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "settings": "string", "shell-approval": "string", "shell-grant": "list", "threshold": "number", "tools": "string", "window": "number" },
   ask: { "conv": "string", "date": "string", "dump-requests": "string", "trace": "string", "no-trace": "boolean", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "approval-channel": "string", "approval-timeout": "number", "question": "string", "settings": "string", "shell-approval": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
@@ -257,6 +261,7 @@ async function command(parsed: { command: string; flags: Flags }, deps: CliDeps,
         runTurn: (argv, out, lineReader, err) => runCli(argv, { ...deps, err, lineReader, out }),
         storeUrl: stack.url,
         write: deps.err,
+        ...buildChatOptions(deps),
       });
     } finally {
       await stack.stop();
