@@ -159,7 +159,7 @@ describe("keys", () => {
     expect(t.frame()).toContain("chat 3 ");
   });
 
-  it("h opens the help, which lists the keys and offers no continue key; any close key returns", async () => {
+  it("h opens the help, which lists the keys; any close key returns", async () => {
     const t = mount({ chats: manyChats(3), messages: {} }, 80);
 
     await tick(60);
@@ -167,23 +167,16 @@ describe("keys", () => {
     await tick();
     expect(t.frame()).toContain("Enter");
     expect(t.frame()).toContain("filter");
-    expect(t.frame().toLowerCase()).not.toContain("continue");
     t.view.stdin.write("h");
     await tick();
     expect(t.frame()).toContain("chat 1");
     expect(t.frame()).not.toContain("keys");
   });
 
-  it("the footer never offers a continue key", async () => {
-    const t = mount({ chats: manyChats(3), messages: {} }, 140);
-
-    await tick(60);
-    expect(t.frame().toLowerCase()).not.toContain("continue");
-  });
 });
 
 describe("the transcript", () => {
-  it("Enter opens the chat read-only, with the roles, wrapped text; Esc goes back to the list", async () => {
+  it("o opens the chat read-only, with the roles, wrapped text; Esc goes back to the list", async () => {
     const t = mount({ chats: NAMES, messages: MESSAGES }, 60);
 
     await tick(60);
@@ -191,7 +184,7 @@ describe("the transcript", () => {
     await tick();
     t.view.stdin.write("j");
     await tick();
-    t.view.stdin.write("\r");
+    t.view.stdin.write("o");
     await tick(200);
     expect(t.frame()).toContain("plain chat");
     expect(t.frame()).toContain("first");
@@ -210,7 +203,7 @@ describe("the transcript", () => {
     const t = mount({ chats: manyChats(1), messages: { c1: all } }, 80, 12, false);
 
     await tick(60);
-    t.view.stdin.write("\r");
+    t.view.stdin.write("o");
     await tick(200);
     expect(t.frame()).toContain("line number 119");
     for (let i = 0; i < 12; i++) t.view.stdin.write(KEY.pgup);
@@ -280,7 +273,7 @@ describe("nothing from the store reaches the screen as an escape sequence", () =
 
     expect(state.rows.every((r) => inert.test(r.name) && inert.test(r.workspace))).toBe(true);
     expect(state.preview.kind === "ready" && state.preview.lines.every((l) => inert.test(l.text) && inert.test(l.flat))).toBe(true);
-    t.view.stdin.write("\r");
+    t.view.stdin.write("o");
     await tick(200);
     expect(raw()).toContain("evil");
     expect(raw()).not.toContain("\x1b]");
@@ -295,7 +288,7 @@ describe("the whole screen is a read", () => {
     const t = mount({ chats: manyChats(150), messages: { c1: [msg("user", "a")], c2: [msg("user", "b")] }, prefs: [], workspaces: [] }, 140);
 
     await tick(300);
-    for (const key of ["j", "j", "G", "g", "p", "p", "/", "c", "\r", "\x1b", "h", "h", "\r", "j", KEY.pgdn, "\x1b", "q"]) {
+    for (const key of ["j", "j", "G", "g", "p", "p", "/", "c", "\r", "\x1b", "h", "h", "o", "j", KEY.pgdn, "\x1b", "q"]) {
       t.view.stdin.write(key);
       await tick(40);
     }
@@ -396,7 +389,7 @@ describe("a frame is never taller than the window", () => {
     expect(tall()).toBeLessThanOrEqual(rows - 1);
     t.view.stdin.write("h");
     await tick();
-    t.view.stdin.write("\r");
+    t.view.stdin.write("o");
     await tick(150);
     expect(tall()).toBeLessThanOrEqual(rows - 1);
   });

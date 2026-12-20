@@ -3,7 +3,7 @@
 // of the end, a typed filter is sent 200 ms after the last key and an answer to an older query is dropped, a preview is asked for 150 ms after the cursor stops,
 // cached by chat and last-modified time, and a request made stale by a newer selection is aborted.
 import type { ChatsReader } from "./reader.js";
-import { ChatsError } from "./reader.js";
+import { ChatsError, chatIdRefusal } from "./reader.js";
 import type { CleanLine, CleanRow } from "./clean.js";
 
 export type PickerReader = Pick<ChatsReader, "page" | "messages">;
@@ -44,6 +44,10 @@ export interface PickerState {
   preview: PreviewState;
   transcript: TranscriptState | null;
   help: boolean;
+  /** Enter on a chat: its id, handed back to the command layer, which continues the chat (the picker quits at once) */
+  chosen: string | null;
+  /** why Enter did not open the chat under the cursor (an id the reader will not put in a request); cleared by the next key that moves */
+  refused: string | null;
   quit: boolean;
 }
 
@@ -81,7 +85,7 @@ export class PickerController {
     private readonly reader: PickerReader,
     readonly options: PickerOptions,
   ) {
-    this.state = { cursor: 0, error: null, moreError: null, filter: "", filtering: false, hasMore: false, help: false, list: "loading", preview: { kind: "none" }, previewOn: options.previewOn ?? true, quit: false, rows: [], transcript: null };
+    this.state = { cursor: 0, error: null, moreError: null, filter: "", filtering: false, hasMore: false, chosen: null, help: false, list: "loading", preview: { kind: "none" }, previewOn: options.previewOn ?? true, quit: false, refused: null, rows: [], transcript: null };
   }
 
   getState = (): PickerState => this.state;
@@ -174,7 +178,7 @@ export class PickerController {
 
     if (cursor === this.state.cursor) return;
 
-    this.set({ cursor });
+    this.set({ cursor, refused: null });
     this.after();
   }
 
@@ -290,6 +294,23 @@ export class PickerController {
 
       this.set({ preview: { kind: "failed", message: wordsOf(error) } });
     }
+  }
+
+  // ---- continuing a chat
+
+  /** Enter: the chat under the cursor is the one to continue. Nothing happens with no list yet (loading, empty, an error); an id the reader refuses is told, not opened. */
+  choose(): void {
+    const row = this.selected();
+
+    if (row === null || this.state.list === "loading") return;
+
+    const id = row.wireId();
+
+    if (chatIdRefusal(id) !== null) return this.set({ refused: "this chat has an id that cannot be opened from here" });
+
+    // the picker is done: the command layer continues the chat (this file never asks for a token or a write)
+    this.quit();
+    this.set({ chosen: id });
   }
 
   // ---- the transcript

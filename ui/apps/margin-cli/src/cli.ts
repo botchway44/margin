@@ -37,7 +37,7 @@ const SPECS: Record<string, FlagSpec> = {
   ask: { "conv": "string", "effort": "string", "date": "string", "dump-requests": "string", "trace": "string", "no-trace": "boolean", "folder": "string", "max-turns": "number", "model": "string", "model-name": "string", "no-cwd": "boolean", "no-search-chats": "boolean", "approval-channel": "string", "approval-timeout": "number", "question": "string", "settings": "string", "shell-approval": "string", "store": "string", "threshold": "number", "tools": "string", "window": "number", "workspace": "string" },
   consolidate: { approved: "boolean", store: "string", "wait-seconds": "number" },
   ingest: { conv: "string", file: "string", name: "string", "preserve-steps": "number", "preserve-tokens": "number", settings: "string", start: "number", store: "string", threshold: "number", window: "number", workspace: "string" },
-  chats: { "data-dir": "string", json: "boolean", plain: "boolean", store: "string" },
+  chats: { "data-dir": "string", json: "boolean", "own-store": "string", plain: "boolean", store: "string" },
   seed: { file: "string", store: "string" },
   snapshot: { "data-dir": "string", to: "string" },
   stack: { "background-jobs": "string", "data-dir": "string", "embedding-url": "string", keep: "boolean", model: "string", port: "number", repo: "string", "shell-grant": "list", "summary-url": "string" },

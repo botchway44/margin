@@ -15,13 +15,24 @@ export type Drawn = Pick<Instance, "unmount" | "waitUntilExit">;
 
 export type Draw = (tree: ReactElement, options: RenderOptions) => Drawn;
 
+/** how the picker ended: its exit code, and the id of the chat Enter chose (null when the person quit or there was an error) */
+export interface Picked {
+  exit: number;
+  chosen: string | null;
+}
+
 export async function runChatsScreen(reader: ChatsReader, deps: CliDeps, draw: Draw = render): Promise<number> {
+  return (await pickChat(reader, deps, draw)).exit;
+}
+
+/** Draws the picker and, when it ends, hands back the chat Enter chose. The screen is already taken down when this returns, so the caller may start a chat on the same terminal. */
+export async function pickChat(reader: ChatsReader, deps: CliDeps, draw: Draw = render): Promise<Picked> {
   const { stdin, stdout, signal } = deps;
 
   if (stdin === undefined || stdout === undefined) {
     deps.err("margin chats needs a terminal (stdin and stdout); use --plain for JSON lines\n");
 
-    return EXIT.usage;
+    return { chosen: null, exit: EXIT.usage };
   }
 
   const controller = new PickerController(reader, { previewOn: (stdout.columns ?? 80) >= NARROW, url: flatText(reader.url) });
@@ -38,7 +49,10 @@ export async function runChatsScreen(reader: ChatsReader, deps: CliDeps, draw: D
   } finally {
     controller.quit();
     instance.unmount();
+    stdin.off("end", closed);
+    stdin.off("close", closed);
+    signal?.removeEventListener("abort", closed);
   }
 
-  return EXIT.ok;
+  return { chosen: controller.getState().chosen, exit: EXIT.ok };
 }

@@ -9,13 +9,15 @@ import { chatOptions, type CliDeps } from "./cli.js";
 import { dataDir, readUiToken } from "./datadir.js";
 import { isInsideFolder, issueLiveStoreGrant, liveFolders, LiveRefusal, refuseLiveUrl, refuseNonLoopback, refuseWorkingFolder } from "./guard.js";
 import { parseGrants } from "./grants.js";
+import type { HistoryLine } from "./chat-history.js";
 import { runChat } from "./chat.js";
 import { liveStoreUrl } from "./live-store.js";
 import { startStack } from "./stack.js";
 import { StoreClient } from "./store-client.js";
 import { toolGroups } from "./tools/refusal.js";
 
-export async function runChatCommand(flags: Flags, deps: CliDeps): Promise<number> {
+/** `context` (only `margin chats` continuing a chat passes it): the earlier messages to show, read once the chat is known to exist */
+export async function runChatCommand(flags: Flags, deps: CliDeps, context?: () => Promise<HistoryLine[]>): Promise<number> {
   const named = deps.env?.["MARGIN_STORE_URL"];
   const ways = [flags.has("own-store"), flags.string("store") !== undefined, flags.string("data-dir") !== undefined, named !== undefined && named !== ""];
 
@@ -41,11 +43,11 @@ export async function runChatCommand(flags: Flags, deps: CliDeps): Promise<numbe
     return runChat(chatOptions(deps, flags, store));
   }
 
-  return runLiveChat(flags, deps);
+  return runLiveChat(flags, deps, context);
 }
 
 /** The owner's live store: judged as a loopback address, the token read from the data folder's file, the grant issued here and carried on the deps of every turn. */
-async function runLiveChat(flags: Flags, deps: CliDeps): Promise<number> {
+async function runLiveChat(flags: Flags, deps: CliDeps, context?: () => Promise<HistoryLine[]>): Promise<number> {
   const url = liveStoreUrl(deps.env ?? {});
 
   refuseNonLoopback(url);
@@ -78,7 +80,9 @@ async function runLiveChat(flags: Flags, deps: CliDeps): Promise<number> {
   // an id that is not in Margin is not made here: a typo would otherwise start a chat under it
   if (conv !== undefined && (await store.conversation(conv)) === null) throw new LiveRefusal(`no chat ${conv} in Margin; use /new`);
 
-  return runChat(chatOptions({ ...deps, liveStoreGrant: grant }, flags, url));
+  const history = context === undefined ? undefined : await context();
+
+  return runChat({ ...chatOptions({ ...deps, liveStoreGrant: grant }, flags, url), ...(history === undefined ? {} : { history }) });
 }
 
 /**
