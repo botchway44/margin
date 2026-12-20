@@ -1,8 +1,8 @@
 // A fake chat store that is enough for a whole `runAsk`: a new chat, an opened folder that behaves like the real one (set, read back, cleared), jobs, the
 // guard and the shell stream. A route the test does not name answers an empty list or object, like a store with nothing in it.
 import { realpathSync } from "node:fs";
-import { isRecord, type JsonObject, type JsonValue } from "../../src/json.js";
 import { fakeStore, type Answer, type FakeStore, type Seen } from "./fake-store.js";
+import { Tables } from "./table-store.js";
 
 export interface AskStore {
   store: FakeStore;
@@ -17,7 +17,7 @@ export const DONE_LINE = `${JSON.stringify({ done: { exit_code: 0, output: "ok\n
 
 export async function askStore(chatFolder: string, overrides: Record<string, Answer | ((seen: Seen) => Answer)> = {}, startOpen: string | null = null): Promise<AskStore> {
   let open: string | null = startOpen;
-  const tables = new Map<string, Map<string, JsonObject>>();
+  const tables = new Tables();
   const jobs: number[] = [];
   const store = await fakeStore(
     {
@@ -50,30 +50,12 @@ export async function askStore(chatFolder: string, overrides: Record<string, Ans
   return { jobs, opened: () => open, store };
 }
 
-/** The chat tables as the real store keeps them: put stores a doc by id, get returns it (or null), query filters on one field. Any other route answers an empty object (a list route, an empty list). */
-function tableAnswer(tables: Map<string, Map<string, JsonObject>>, seen: Seen): Answer {
+/** The chat tables as the real store keeps them (helpers/table-store.ts). Any other route answers an empty object (a list route, an empty list). */
+function tableAnswer(tables: Tables, seen: Seen): Answer {
   const [path = ""] = seen.path.split("?");
-  const match = /^\/api\/([a-zA-Z]+)\/(put|get|query)$/.exec(path);
-  const body = seen.body !== null && isRecord(seen.body) ? seen.body : null;
+  const answered = tables.answer(seen);
 
-  if (seen.method === "POST" && match && body !== null) {
-    const rows = tables.get(match[1] ?? "") ?? new Map<string, JsonObject>();
-
-    tables.set(match[1] ?? "", rows);
-
-    if (match[2] === "put") {
-      for (const doc of Array.isArray(body.docs) ? body.docs : []) if (isRecord(doc) && typeof doc.id === "string") rows.set(doc.id, doc);
-
-      return { body: {} };
-    }
-
-    if (match[2] === "get") return { body: (Array.isArray(body.ids) ? body.ids : []).map((id): JsonValue => (typeof id === "string" ? (rows.get(id) ?? null) : null)) };
-
-    const wanted = body.value;
-    const field = typeof body.field === "string" ? body.field : "";
-
-    return { body: [...rows.values()].filter((row) => (body.op === "in" && Array.isArray(wanted) ? wanted.includes(row[field] ?? null) : row[field] === wanted)) };
-  }
+  if (answered) return answered;
 
   if (seen.method === "GET" && /^\/api\/(pins|conversations)$/.test(path)) return { body: [] };
 

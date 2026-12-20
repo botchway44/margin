@@ -19,3 +19,14 @@ export function enqueueRowUpdate<R>(key: string, run: () => Promise<R>): Promise
 	});
 	return result;
 }
+
+/**
+ * Waits for the earlier work on EVERY key, then runs. Keys are taken in sorted order, so two batches that share rows cannot wait on each other.
+ */
+export function enqueueRowUpdates<R>(keys: string[], run: () => Promise<R>): Promise<R> {
+	const [first, ...rest] = [...keys].sort();
+
+	if (first === undefined) return run();
+
+	return enqueueRowUpdate(first, () => enqueueRowUpdates(rest, run));
+}

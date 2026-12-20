@@ -272,7 +272,7 @@ describe("a folder with no .git just works: margin-cli never makes one", () => {
 });
 
 describe("the working-directory note of a new chat (C-463)", () => {
-  const note = () => JSON.stringify(current?.store.seen.filter((s) => s.path === "/api/messages/put").map((s) => s.body) ?? []);
+  const note = () => JSON.stringify(current?.store.seen.filter((s) => /^\/api\/messages\/(add|put)$/.test(s.path)).map((s) => s.body) ?? []);
 
   it("with --folder the note names that folder, not the chat's own folder", async () => {
     const { run } = await ask([{ text: "x" }], {}, { toolOptions: { searchChats: false, shell: false, write: false } });

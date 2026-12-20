@@ -2,6 +2,7 @@
 import type { StorePorts } from "@margin/agent-core";
 import { refuseLiveUrl } from "./guard.js";
 import { asString, isRecord, tryParseJson, type JsonObject, type JsonValue } from "./json.js";
+import { applyPatch, expectMet, type PatchOp } from "./row-patch.js";
 
 export const CLI_ORIGIN = "http://margin-cli.localhost";
 const TOKEN_HEADER = "x-margin-ui";
@@ -28,6 +29,10 @@ interface Call {
 }
 
 export class StoreHttp {
+  /** Set once a store answered "unknown action: patch" (it was started before the row patch): every later patch is a get + put. */
+  private patchUnsupported = false;
+  /** Told once when a store has no patch action (the command can print it); set by the command, silent by default. */
+  notice: (text: string) => void = () => {};
   private token: Promise<string> | null = null;
   readonly url: string;
 
@@ -103,6 +108,70 @@ export class StoreHttp {
     if (docs.length) await this.call(`/api/${table}/put`, { body: { docs } });
   }
 
+  /** Inserts new rows; the store refuses (409) an id it already has. */
+  async addRows(table: string, docs: JsonObject[]): Promise<void> {
+    if (docs.length) await this.call(`/api/${table}/add`, { body: { docs } });
+  }
+
+  async deleteRows(table: string, ids: string[]): Promise<void> {
+    if (ids.length) await this.call(`/api/${table}/delete`, { body: { ids } });
+  }
+
+  /**
+   * Changes fields of rows with ONE request the store applies under its own lock (`POST /api/<table>/patch`): nothing is read here, so a row
+   * the app saved in between is never overwritten with a stale copy. Answers 1 or 0 for each op (0: the row is not there). An `expect` that
+   * does not hold throws StoreError 409 and nothing is written. A store without the action gets get + merge + put instead (as before).
+   */
+  async patchRows(table: string, ops: PatchOp[]): Promise<number[]> {
+    if (ops.length === 0) return [];
+
+    if (!this.patchUnsupported) {
+      try {
+        const reply = await this.call(`/api/${table}/patch`, { body: { patches: ops } });
+        const patched = isRecord(reply) && Array.isArray(reply.patched) ? reply.patched.map(Number) : null;
+
+        if (patched === null || patched.length !== ops.length) throw new StoreError(200, "the store's answer to a patch was not one result per row");
+
+        return patched;
+      } catch (error) {
+        if (!(error instanceof Error) || !isUnknownPatch(error)) throw error;
+
+        this.patchUnsupported = true;
+        this.notice("this chat store is older than margin-cli and has no row patch: chats are saved the slower way (read, change, write the whole row), which can overwrite what the app saves at the same moment");
+      }
+    }
+
+    return this.patchByPut(table, ops);
+  }
+
+  /** Note: the `expect` check here is a read followed by a write, NOT atomic like the store's own; it narrows the race, it cannot close it. */
+  private async patchByPut(table: string, ops: PatchOp[]): Promise<number[]> {
+    const rows = new Map<string, JsonObject | null>();
+    const found = await this.getRows(table, [...new Set(ops.map((op) => op.id))]);
+
+    for (const [index, id] of [...new Set(ops.map((op) => op.id))].entries()) rows.set(id, found[index] ?? null);
+
+    const patched: number[] = [];
+
+    for (const [index, op] of ops.entries()) {
+      const row = rows.get(op.id);
+
+      if (!row) {
+        patched.push(0);
+        continue;
+      }
+
+      if (!expectMet(row, op.expect)) throw new StoreError(409, `expected value differs (patch ${index})`);
+
+      applyPatch(row, op);
+      patched.push(1);
+    }
+
+    await this.putRows(table, [...rows.values()].filter((row): row is JsonObject => row !== null && ops.some((op) => op.id === row.id)));
+
+    return patched;
+  }
+
   async queryRows(table: string, field: string, op: "eq" | "in" | "gte" | "lt" | "between", value: JsonValue, read = false): Promise<JsonObject[]> {
     const rows = await this.call(`/api/${table}/query`, { body: { field, op, value }, read });
 
@@ -148,6 +217,11 @@ export class StoreHttp {
     return { [TOKEN_HEADER]: await this.pageToken() };
   }
 
+}
+
+/** A store started before the row patch answers its table route with 404 "unknown action: patch". */
+function isUnknownPatch(error: Error): boolean {
+  return error instanceof StoreError && error.status === 404 && /unknown action/i.test(error.message);
 }
 
 function bodyField(body: JsonValue | null, field: string): string | undefined {
