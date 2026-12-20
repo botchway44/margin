@@ -717,148 +717,525 @@ components:
 
 ## In short
 
-The rules most changes need. The sections below hold the reasons and win where this list is too short. Use what is here before adding a token, size or component; if something is missing, add it here first.
+The rules most changes need. The sections below hold the detail and the reasons, and they
+win where this list is too short. Before adding a token, a size or a component, use what is
+here; if something really is missing, add it here first.
 
-- **Components:** take base components from Llama UI (`@ggml-org/llama-ui/ui/<name>`); build a new one only if none fits. Style through variants (`variant="outline"`, `size="sm"`), not class overrides.
-- **Colour:** greys build the UI; colour is for meaning only (status, destructive actions, focus). Neutrals use shadcn names (`bg-background`, `bg-muted`, `bg-card`, `text-foreground`, `text-muted-foreground`, `border-border`). Status uses `bg-surface-*`, `bg-fill-*`, `text-fg-*` and `border-line-*-soft` of `success`, `warning`, `danger`, `info`. Any other semantic token: `bg-(--surface-lifted)`. In CSS, `var(--surface-page)`. No Tailwind palette classes, no hex.
-- **Type:** Llama Sans, and Llama Mono for code, through roles: `text-body` (16px) for chat messages and input, `text-body-sm` (14px) for most text, `text-label` (14px, medium) for buttons and labels, `text-label-sm` and `text-caption` (12px) for badges and hints, `text-caption-sm` (10px) for tags and counts, `text-title` (18px), `text-heading` (24px), `text-display` (30px). Never `text-sm`, `text-xs` or a size in brackets.
-- **Shape:** one corner scale, `rounded-sm` to `rounded-4xl`: `rounded-md` (8px) controls, fields, badges; `rounded-lg` (10px) menus, dialogs; `rounded-xl` (14px) cards; `rounded-2xl` (16px) and `rounded-3xl` (24px) larger surfaces; `rounded-full` pills, avatars, lamps.
-- **Sizes:** Tailwind's 4px scale. Icons are Lucide, `size-icon-md` (16px), or `size-icon-sm` (14px) in compact controls. Controls are `h-control-sm|md|lg` (32, 36, 40px).
-- **Sharing:** anything that shares out of the app uses one icon, Lucide's `Share` (`SHARE_ICON`). Never `Share2`.
-- **Surfaces:** one surface utility per element (`card-surface`, `matte-float`, `matte-key`, `matte-well`), never raw `shadow-*`, `border-*` and `backdrop-blur-*` combinations.
-- **Tokens:** read a semantic token directly. A component token is only for a value the component decides itself. A value that follows from another token is mixed from it.
-- **No arbitrary values** (`text-[11px]`, `p-[7px]`, `z-[20]`): pick the nearest scale value (`z-20`, `max-w-4/5`). Brackets only for what no scale holds: a `calc()`, a grid template, a transition list.
-- **Motion:** `ease-out-quint` for what enters or answers a press, `ease-sheet` for a sheet or page that slides.
+- **Components:** take base components from Llama UI (`@ggml-org/llama-ui/ui/<name>`); do not
+  build a new one when an existing one fits. Style them through their variants
+  (`variant="outline"`, `size="sm"`), not by overriding classes.
+- **Colour:** greys build the UI; colour is for meaning only (status, destructive actions,
+  focus). Neutral colours go by shadcn's utility names (`bg-background`, `bg-muted`, `bg-card`,
+  `text-foreground`, `text-muted-foreground`, `border-border`), status by `bg-surface-*`,
+  `bg-fill-*`, `text-fg-*` and `border-line-*-soft` of `success`, `warning`, `danger` and
+  `info`, and any other semantic token as `bg-(--surface-lifted)`. In CSS, read the semantic
+  token (`var(--surface-page)`). No Tailwind palette classes, no hex.
+- **Type:** Llama Sans, and Llama Mono for code, through roles: `text-body` (16px) for chat
+  messages and the chat input, `text-body-sm` (14px) for most text, `text-label` (14px, medium)
+  for buttons and labels, `text-label-sm` and `text-caption` (12px) for badges and hints,
+  `text-caption-sm` (10px) for tags and counts, `text-title` (18px) and `text-heading` (24px)
+  for the rare heading, `text-display` (30px) for the biggest headline. Never Tailwind's own sizes (`text-sm`, `text-xs`) or a size in
+  brackets.
+- **Shape:** one corner scale, `rounded-sm` to `rounded-4xl`: `rounded-md` (8px) for controls,
+  fields and badges, `rounded-lg` (10px) for menus and dialogs, `rounded-xl` (14px) for cards,
+  `rounded-2xl` (16px) and `rounded-3xl` (24px) for the larger surfaces, `rounded-full` for
+  pills, avatars and lamps.
+- **Sizes:** Tailwind's 4px spacing scale. Icons are Lucide, `size-icon-md` (16px), or
+  `size-icon-sm` (14px) in compact controls. Controls are `h-control-sm`, `h-control-md` or
+  `h-control-lg` (32, 36, 40px).
+- **Sharing:** anything that shares out of the app (an action, a button, a dialog title) uses
+  one icon, Lucide's `Share`: a box with an arrow leaving it (`SHARE_ICON`). Never `Share2`,
+  the three joined dots.
+- **Surfaces:** one surface utility per element (`card-surface`, `matte-float`, `matte-key`,
+  `matte-well`), never raw `shadow-*`, `border-*` and `backdrop-blur-*` combinations.
+- **Tokens:** read a semantic token directly. A component token is only for a value the
+  component decides itself. A value that follows from another token is mixed from it, not
+  picked again.
+- **No arbitrary values** (`text-[11px]`, `rounded-[1.125rem]`, `p-[7px]`, `z-[20]`): pick the
+  nearest from the scale (`z-20`, `max-w-4/5`, `min-w-32`). Brackets are for what no scale can
+  hold: a `calc()`, a grid template, a list of transition properties.
+- **Motion:** `ease-out-quint` for what enters or answers a press, `ease-sheet` for a sheet
+  or a page that slides.
 - **Phones:** every dialog is full screen; only alerts stay small and centred.
 - **The conversation is the loudest thing on screen;** everything around it stays quiet.
 
 ## Overview
 
-**Llama UI** is the design system and component library this file describes. **Llama Chat**, built from it, is the local, private chat client that llama-server bundles; the native Llama apps open it in their own window. It should feel calm and tool-like: neutral greys, space, and surfaces like frosted matte glass. Depth comes from a faint hairline edge and soft shadows, never strong gradients. **A surface that floats over text (dialog, popover, menu, card, toast, sticky bar, header) is always solid**: a translucent fill or blur lets the text beneath bleed through (`tests/unit/floating-surface-guard.test.ts` fails when one comes back). Colour is reserved for meaning: status, destructive actions, and the content itself.
+**Llama UI** is the design system and component library this file describes. **Llama Chat**,
+built from it, is the local, private chat client that llama-server bundles, and the native
+Llama apps (Llama for Mac, Llama for Windows) open it in their own window. It should feel calm
+and tool-like: neutral greys, plenty of space, and surfaces that read as frosted matte glass
+rather than shiny plastic. Depth comes from a faint hairline edge and soft shadows,
+never from strong gradients. **A surface that floats over text (dialog, popover, menu, card, toast, sticky bar or
+header) is always solid**: a translucent fill or a blur instead of a fill lets the text beneath bleed through
+and nobody can read either (`tests/unit/floating-surface-guard.test.ts` fails when one comes back). Colour is reserved for meaning: the status colours (success,
+warning, error and info), destructive actions, and the content itself.
 
-Three layers sit between a person and a model: the **model** (a GGUF file), the **service** (llama.cpp and llama-server) and the **application** (harness, UI, UX). The harness is its own headless package, Llama Harness (`@ggml-org/llama-harness`), next to Llama UI (`@ggml-org/llama-ui`). Running all three locally is the point: people choose their model and keep their conversations and traces, so the UI never assumes a cloud account or hides which model runs. A server can be shared by a family, team or community, so the UI makes clear which server a model runs on.
+There are three layers between a person and a model: the **model** (the weights, a GGUF
+file), the **service** (the server that runs inference: llama.cpp and llama-server) and the
+**application** (the harness, the UI and UX). The harness, the agentic loop, is its own headless
+package, Llama Harness (`@ggml-org/llama-harness`), next to Llama UI (`@ggml-org/llama-ui`). Llama UI and Llama Chat are the application
+layer. Running all three locally is the point: people choose their model and keep their
+conversations and traces, so the UI never assumes a cloud account or hides which model runs.
+The service need not be on the same machine: a server can be run by one person and shared by
+many (a family, a team, a community), so the UI should make clear which server a model runs on.
 
-Principles, as rules:
+This file is the how, written for agents first. Its principles, as rules to apply here:
 
-- **Function first.** Every element takes its measurements from a shared role (control height, corner, icon size, type role); never give one component its own.
-- **Simple by default, deep on request.** The first screen offers a suggested model and sensible defaults; advanced settings (sampling, penalties, system prompts, recipes) sit behind a disclosure. Prefer plain words to GGUF, quantization or speculative decoding, and explain a term where it must appear.
-- **The content is the loudest thing.**
-- **Colour has one job.** Status colours show status only; art colours and cinder are for artwork and the odd brand detail, never controls.
-- **Recognisable, easy to change.** Keep the character in the icon, type and one accent, so an app built on Llama UI can restyle it through semantic and component tokens alone.
-- **Design lives in code.** The CSS is the source of truth; prefer generated or derived values to hand-tuned ones, and record the reason next to the value. Content pages are Markdown with Svelte components, as `.svx` (see `AGENTS.md`).
-- **Reuse before adding.** An existing role before a new token, an existing component before a new one.
+- **Function first.** Every element has a job and takes its measurements from a shared role
+  (control heights, corners, icon sizes, type roles); never give one component its own.
+- **Simple by default, deep on request.** The first screen offers a suggested model and
+  sensible defaults; advanced settings (sampling, penalties, system prompts, recipes) sit one
+  step away behind a disclosure, never on the default path. Prefer plain words to terms like
+  GGUF, quantization or speculative decoding, and explain a term where it must appear.
+- **The content is the loudest thing.** The conversation carries the weight and the colour;
+  the interface around it stays neutral and quiet.
+- **Colour has one job.** Greys build everything; status colours show status and nothing else;
+  art colours and cinder are for artwork and the odd brand detail, never for the UI's controls.
+- **Recognisable, easy to change.** Keep the character in the icon, the type and one
+  accent, so an app built on Llama UI can restyle it through semantic and component tokens alone.
+- **Design lives in code.** The CSS is the source of truth; prefer what is generated or
+  derived over hand-tuned values, and record the reason next to the value. Content pages are
+  Markdown with Svelte components in them, as `.svx` (see `AGENTS.md`).
+- **Reuse before adding.** An existing role before a new token, an existing component before
+  a new one.
 
-Tokens come in three tiers, each in its own file under `ui/lib/ui/src/lib/styles/tokens/`:
+Design tokens come in three tiers, each in its own file under `ui/lib/ui/src/lib/styles/tokens/`:
 
-1. **Primitives** (`primitives.css`): raw colours named by what they are (`neutral-900`, `red-550`, `white-a30`). Only semantic tokens point at them. Sizes are not primitives: a role holds its own value, and spacing is Tailwind's 4px grid.
-2. **Semantic tokens** (`semantic.css`): named by purpose (`surface-glass`, `fg-muted`, `line-field`, `edge-focus`, `action-primary`, `fill-warning`), and the only tier that changes between light and dark. Each is a pick (names a primitive per theme) or a derivation (mixed from another semantic token by a fixed rule, so it follows it through every theme):
-   - soft text is the text colour at 70% (`fg-soft`); a hover fill is the fill at 90%;
-   - a status surface is its fill mixed into the page, and a status line its fill mixed into the default line (11% and 34% in light, 16% and 38% in dark);
-   - a dark shadow is the light one, `elevation-strength` (1 in light, 5 in dark) times as dense;
-   - the middle of a matte edge is its side at two thirds; a lamp's rim and glyph are its fill mixed 30% towards white and towards black (`surfaces.css`).
+1. **Primitives** (`primitives.css`): raw colours named by what they are, such as
+   `neutral-900`, `cool-gray-200`, `red-550` or `white-a30`. Only semantic tokens point at
+   them. Sizes are not primitives: a role holds its own value, and spacing is Tailwind's 4px
+   grid.
+2. **Semantic tokens** (`semantic.css`): named by purpose, such as `surface-glass`,
+   `fg-muted`, `line-field`, `edge-focus`, `action-primary` or `fill-warning`, and the only
+   tier that changes between light and dark. Each is either a pick, which names a primitive
+   per theme, or a derivation, which is mixed from another semantic token by a fixed rule and
+   so follows it through every theme with a single declaration:
+   - soft text is the text colour at 70% (`fg-soft`);
+   - a hover fill is the fill at 90% (`action-primary-hover`);
+   - a status surface is its fill mixed into the page, and a status line its fill mixed into
+     the default line, by a share the theme sets (11% and 34% in light, 16% and 38% in dark);
+   - a dark shadow is the light one, `elevation-strength` (1 in light, 5 in dark) times as
+     dense;
+   - the middle of a matte edge is its side at two thirds, and a lamp's rim and glyph are
+     its fill mixed 30% towards white and towards black (both in `surfaces.css`).
 
-   Type, icon size and control height roles live here too, as Tailwind utilities. Corners are Tailwind's `rounded-sm` to `rounded-4xl`, computed from `--radius` in `theme.css`. shadcn colour names exist as Tailwind utilities only, each mapped to a semantic token in `theme.css`.
-3. **Component tokens** (`components.css`): only what a component decides itself, named `[component]-[variant]-[property]-[state]` (`button-secondary-background-hover`). A component that takes a semantic token as is reads it directly and gets no alias.
+   The type, icon size and control height roles live here too and are Tailwind utilities:
+   `text-label`, `size-icon-md`, `h-control-md`. Corners are Tailwind's own `rounded-sm` to
+   `rounded-4xl`, computed from `--radius` in `theme.css`. shadcn's
+   colour names (`background`, `muted-foreground`, `border` ...) exist as Tailwind utilities
+   only, each mapped to a semantic token in `theme.css`.
 
-The front matter's `colors`, `typography` and `rounded` are generated by `npm run design:tokens` in `ui/apps/chat`, and CI fails when they are stale (`npm run check:design`): change the CSS and run it, never edit them here. `spacing`, `components` and the prose are written by hand; when they disagree with the CSS, the CSS wins. Storybook shows every tier under **Llama UI › Foundations › Colors**.
+3. **Component tokens** (`components.css`): only what a component decides itself, named
+   `[component]-[variant]-[property]-[state]`, such as `button-secondary-background-hover` or
+   `float-panel-background-modal`: a value no semantic token has, or one that only this
+   component changes between themes. A component that takes a semantic token as it is reads
+   the semantic token, as `bg-(--action-primary)` and similar, and gets no alias here.
 
-Light mode is the base. A semantic token that differs in dark mode has a `-dark` twin here; components list a `-dark` entry where their colours change. Translucent component fills are given as they render over the page, so contrast checks see the real colour.
+The front matter's `colors`, `typography` and `rounded` are generated from the primitives, the
+semantic tokens and the font stacks by `npm run design:tokens` in `ui/apps/chat`, and CI fails
+when they are out of date (`npm run check:design`): change the CSS and run it, never edit them
+here. The `spacing` and `components` sections and the prose are written by hand; when they
+disagree with the CSS, the CSS wins and this file is updated to match. Storybook shows every
+tier under **Llama UI › Foundations › Colors**.
+
+Light mode is the base. A semantic token that resolves differently in dark mode has a
+`-dark` twin here; components list a `-dark` entry wherever their colours change. Translucent component
+fills are given as they render over the page, so contrast checks see the real colour.
 
 ## Colors
 
-The palette is achromatic. Hue appears only in the hairline edges (cool grey, hue 250) and in status colours: green success, amber warning, red error, blue info. Each status has one root colour, its fill (`fill-*`), and everything in that status derives from it (soft surface and line, invalid-field border, lamp). There is one red: the danger button and solid danger badge are the fill itself (`action-danger`), solid in light and frosted translucent glass in dark (58% of the fill). Never style a danger control with its own red (`bg-destructive`, `bg-red-500`): use the `destructive` variant (`AlertDialog.Action` takes it too) or status tokens. Cinder (`art-cinder`, `oklch(0.68 0.18 46)`, #ee6c1e) is the brand's one accent orange, for the logotype, brand pages and artwork, never the UI. Sand (`sand-50` to `sand-900`) is the warm neutral for communications; the UI stays on greys.
+The palette is achromatic. Hue appears only in the hairline edges (a cool grey at hue 250,
+kept almost neutral) and in the status colours, which serve function only: green for success,
+amber for warning, red for errors and blue for information, saturated enough to read at a
+glance and tuned to text contrast in both modes. Each status has one root colour, its fill (`fill-*`),
+and everything in that status derives from it: the soft surface and line of alerts and badges,
+the border of an invalid field, the lamp. Red keeps to the same rule, so there is one red: the
+danger button and the solid danger badge are the fill itself (`action-danger`), solid in light
+mode and frosted, translucent matte glass in dark (58% of the fill over the page). Never style a
+danger control with its own red (`bg-destructive`, `bg-red-500` …): use the `destructive`
+variant, which `AlertDialog.Action` takes too, or the status tokens. Cinder (`art-cinder`, `oklch(0.68 0.18 46)`, #ee6c1e) is the brand's one accent orange: the .cpp of the llama.cpp
+logotype, the mark on a detail in the brand pages and the warm pop in artwork. It is not part of the UI palette. Sand (`sand-50` to `sand-900`) is the warm neutral for communications
+(posters, boards, the site); the UI itself stays on the greys.
 
-Backgrounds stay neutral everywhere: colour only where it serves a purpose, functional (status, selection, focus) or creative (a shape, a numeral, an illustration). Artwork takes colours from greys, sand and the `art-*` primitives (day sky, night sky, cinder), never from status colours, never red. Light mode sets white panels, fields and keys on a faint grey page (`neutral-25`); dark mode shares the palette, buttons, fields, badges and shadows.
+Backgrounds stay neutral as a rule, in the UI and in communications alike: greys and sand
+behind, colour only where it serves a purpose, functional (status, a selection, focus) or
+creative (a shape, a numeral, an illustration). Artwork takes its colours from the greys, sand and
+the `art-*` primitives: the day sky and the night sky (llama.app's light and dark hero grounds) and
+cinder, the accent orange; never from the status colours, and never red.
 
-- **Surfaces:** `surface-page`, `-muted` (quiet panels), `-emphasis` and `-selected` (hover or selected rows), `-raised` (menus, dialogs), `-lifted` (selection raised on a recessed track), `-pressed`, `-glass` (translucent matte fill), `-code`, `-overlay` (behind dialogs).
-- **Foreground:** `fg-default`, `fg-muted`, `fg-soft` (70%, for an unpicked option), `fg-on-action`, `fg-on-danger`, `fg-code`, `fg-danger`, `fg-success` (e.g. a copied check), `fg-warning`, `fg-info`.
-- **Lines:** `line-default` dividers, `line-control` outlined controls, `line-field` inputs, `line-focus`, `line-danger`.
-- **Edges:** hairlines of matte surfaces, darker at the sides: `edge-rest`, `edge-focus`, `edge-ambient` (large quiet containers and the user bubble), `edge-raised` (floating panels).
-- **Actions:** `action-primary` (near black in light, near white in dark), `action-danger`, each with hover; `action-ghost-hover`.
-- **Status fills and surfaces:** `fill-*` is each status at its brightest, for dots, lamps and small solid marks. `surface-*` and `line-*-soft` are soft tints for alerts and soft badges (pills with a dot in the status fill), mixed in oklab. Text uses `fg-*` (4.5:1 on the soft surfaces).
-- **Ask marks:** `ask-mark`, `ask-mark-fill`, `ask-mark-hot-fill` draw the dashed outline and pale fill, and `ask-bubble` (blue-650: white digits reach 5:1, only 3:1 on blue-450) fills the numbered bubble of a thing selected to ask about. The one blue outside status (maintainer, 2026-12-14, "use this"); not `fill-info`, used nowhere else.
-- **Lamps:** a lamp adds a lighter rim and darker glyph mixed from its fill. Known gap: the glyph on the red lamp reaches about 2:1 and on the green about 3.2:1, below WCAG AA, so the lamp colour is never the only signal; pair it with a label or tooltip.
+Light mode sets white panels, fields and keys on a faint grey page (`neutral-25`). Dark mode shares the
+palette, buttons, fields, badges and shadows.
+
+- **Surfaces:** `surface-page` for the page, `surface-muted` for quiet panels,
+  `surface-emphasis` and `surface-selected` for stronger fills and hover or selected rows,
+  `surface-raised` for menus and dialogs, `surface-lifted` for a selection raised on a
+  recessed track, `surface-pressed` for a key pressed in, `surface-glass` for the translucent matte fill, `surface-code` for code and
+  `surface-overlay` behind dialogs.
+- **Foreground:** `fg-default` and `fg-muted` for text and icons, `fg-soft` (the text colour
+  at 70%) for the label of an option that is not the picked one, `fg-on-action` and
+  `fg-on-danger` on filled buttons, `fg-code` for code, `fg-danger` for errors,
+  `fg-success` for confirmations such as a copied check, `fg-warning` for cautions and
+  `fg-info` for neutral notices.
+- **Lines:** `line-default` for dividers, `line-control` for outlined controls (soft in dark
+  mode), `line-field` for inputs, `line-focus` for focus and `line-danger` for invalid fields.
+- **Edges:** the hairlines of matte surfaces, darker at the sides than in the middle (the
+  token is the side; the surface fades it to two thirds in the middle). `edge-rest` at rest,
+  `edge-focus` when focus is inside, `edge-ambient` for large quiet containers whose edge
+  never changes and, kept even all round, for the user bubble, and `edge-raised` for floating
+  panels.
+- **Actions:** `action-primary` (near black in light mode, near white in dark mode) and its
+  hover, `action-danger` and its hover, and `action-ghost-hover`.
+- **Status fills:** `fill-success`, `fill-warning`, `fill-danger` and `fill-info` are each
+  status colour at its brightest, for dots, lamps and other small solid marks. They are
+  brighter than the matching `fg-*` text colour, which keeps to a readable lightness (4.5:1 on
+  the soft surfaces), and are a little lighter again in dark mode.
+- **Status surfaces:** `surface-success`, `surface-warning`, `surface-danger` and
+  `surface-info` are soft tints of each status fill for alerts and soft badges, with
+  `line-*-soft` hairlines to match. They are mixed in oklab so the hue holds over the page.
+  Soft status badges are pills with a small dot in the status fill before the label.
+- **Ask marks:** `ask-mark` (blue-550, blue-450 in dark mode), `ask-mark-fill` and
+  `ask-mark-hot-fill` (see-through tints of it) draw the dashed outline and pale fill, and
+  `ask-bubble` (blue-650 in both modes: white digits reach 5:1 on it, but only 3:1 on blue-450)
+  fills the numbered bubble of a thing selected to ask about. It is the one blue outside status: maintainer,
+  2026-12-14, "use this". It is not `fill-info`, and nothing else uses it.
+- **Status:** `fill-danger`, `fill-warning`, `fill-success` and `fill-info` are the
+  lamp fills for error or stopped, loading or warning, ready or connected, and informational. A lamp adds
+  a lighter rim and a darker glyph, both mixed from its fill. Known gap: the glyph on the red lamp
+  reaches only about 2:1 and on the green lamp about 3.2:1, below WCAG AA, so the lamp colour
+  must never be the only signal; pair it with a label or tooltip.
 
 ## Typography
 
-Llama Sans for all text, headings included (system sans-serif fallback), and Llama Mono for code (system monospace fallback). Llama Sans is one variable font with an optical size axis set by the browser from the font-size (16px gets UI spacing, 36px and up the tighter Display setting, under 16px a looser Small one); nothing needs choosing per element, and you pin a point only to show it (`font-variation-settings: 'opsz' 16`). Its line box is 1.25 at every size; large headings set `line-height: 1.15` themselves. Llama Mono keeps every character, ligatures included, in one cell. Roles fix size and line height together, and weight for labels and headings:
+The UI uses Llama Sans for all text, headings included (with the system sans-serif stack as its
+fallback), and Llama Mono for code (with the system monospace stack as its fallback). Llama Sans
+is one variable font with an optical size axis: the browser sets it from the font-size, so text at
+16px gets the UI spacing and kerning, 36px and up the tighter Display setting and text under 16px a
+looser Small one, with a blend in between. Nothing needs choosing per element; pin a point only to
+show it, with `font-variation-settings: 'opsz' 16` or `36`. Its line box is 1.25 at every size, centred on the
+cap height; large headings set `line-height: 1.15` themselves. Llama Mono keeps every character,
+its coding ligatures included, in one cell, so code and numbers line up in columns. Type is set through roles that fix size and line height together, and for labels and headings the weight too:
 
-- `body` (16/24): chat messages and input. `body-sm` (14/20): most text, fields, lists.
-- `label` (14/20, 500): buttons and field labels. `label-sm` (12/16, 500): badges, compact labels.
-- `caption` (12/16): tooltips, hints, metadata. `caption-sm` (10/14): tags, compact badges, counts.
-- `title` (18/28, 600) and `heading` (24/32, 600): rare headings. `display` (30/36, 600): the biggest headline, such as the new-chat greeting.
+- `body` (16/24): chat messages and the chat input.
+- `body-sm` (14/20): most text, fields and lists.
+- `label` (14/20, 500): buttons and field labels.
+- `label-sm` (12/16, 500): badges and compact labels.
+- `caption` (12/16): tooltips, hints and metadata.
+- `caption-sm` (10/14): the smallest text, for tags, compact badges and counts.
+- `title` (18/28, 600) and `heading` (24/32, 600): rare headings.
+- `display` (30/36, 600): the biggest headline, such as the greeting on a new chat.
 
-Body and caption take the weight around them; add a weight class otherwise (`text-body-sm font-semibold`). The roles are the whole scale. On a phone a row that needs larger text takes the next role up (`text-body-sm max-md:text-body`). When a component lets callers override the size, keep an explicit weight beside the role (`text-label font-medium`). Chat form placeholders are engraved (the `engraved` utility): a 1px highlight below in light mode, a 1px shadow above in dark.
+Body and caption text takes the weight around it, regular unless a parent says otherwise; add
+a weight class for anything else (`text-body-sm font-semibold`). The roles are the whole
+scale: no `text-sm` or `text-xs`, and no size in brackets. On a phone a row that needs larger
+text takes the next role up (`text-body-sm max-md:text-body`).
+
+When a component lets callers override the size, keep an explicit weight class next to the
+role (`text-label font-medium`) so a size override does not drop the weight. Placeholders
+in the chat form are engraved: muted text with a 1px highlight below it in light mode and a
+1px shadow above it in dark mode (the `engraved` utility).
 
 ## Layout
 
-A 4px grid. Gaps of 4 to 12px inside controls and lists, 16 to 32px between sections. Controls are 32, 36 or 40px tall; icons 12, 14, 16 or 20px (`size-icon-xs` to `size-icon-lg`), 16px in buttons, toggles and menu items. Square boxes use `size-N`, never `h-N w-N`. The chat column has a generous bottom offset so the floating chat form never covers the last message. The desktop sidebar is 18rem, resizable, collapsing to a 3rem strip.
+Spacing follows a 4px grid. Gaps of 4 to 12px (`xs` to `md`) dominate inside controls and
+lists; 16 to 32px (`lg` to `2xl`) separate sections. Controls are 32, 36 or 40px tall
+(`h-control-sm`, `h-control-md`, `h-control-lg`) and icons are 12, 14, 16 or 20px
+(`size-icon-xs` to `size-icon-lg`). Square boxes use `size-N`, never a matching `h-N w-N`
+pair, and icons use the `size-icon-*` roles. Inside buttons, toggles and menu items an icon is
+16px (`size-icon-md`) unless a smaller control calls for less. The chat column is centred with
+a generous bottom offset so the floating chat form never covers the last message. The desktop
+sidebar is 18rem wide by default, can be resized, and collapses to a 3rem strip.
 
 ### Safe areas
 
-The page runs under the status bar and over the home indicator (`viewport-fit=cover`). Insets are `--safe-area-top` and `--safe-area-bottom` (0 where none). Anything pinned to a screen edge clears them with the utilities in `src/lib/styles/safe-area.css` (`pt-safe`, `pb-safe`, `pt-safe-N`, `pb-safe-N`, `top-safe-N`, `bottom-safe-N`), never a hand-written `calc()`. `pt-(--page-top)` starts a titled page below the phone's corner controls; `top-(--corner-control-top)`, `bottom-(--corner-control-bottom)` and `right-(--corner-control-side)` place the corner controls.
+The page runs under the status bar and over the home indicator (`viewport-fit=cover`), which
+an installed iPhone app always shows and a browser tab mostly does not. The insets are
+`--safe-area-top` and `--safe-area-bottom` (0 where there is none). Anything pinned to a screen
+edge keeps clear of them with the safe-area utilities from `src/lib/styles/safe-area.css`,
+never a hand-written `calc()`:
 
-**Corners in the installed app.** The status bar and home indicator already set the screen's top and bottom apart, so a corner control adds no usual gap on top of them. At the top it sits just below the status bar (inset plus 0.25rem). At the bottom the indicator is a short middle bar and the corners beside it are free, so a bottom corner action ignores the inset; its gaps from bottom and side are always equal, 1.75rem (`--corner-control-bottom` is defined from `--corner-control-side`), keeping a 56px key about concentric with an iPhone's screen corner. Only what spans the bottom middle, like a sheet's last row, clears the inset. In a browser tab the top keeps 1rem and the bottom 1.75rem beyond the insets.
+- `pt-safe`, `pb-safe`: padding of just the inset, e.g. a sheet that fills the screen.
+- `pt-safe-N`, `pb-safe-N`: a spacing step plus the inset, e.g. `pt-safe-12` for the chat,
+  whose messages start 3rem below the top on a phone.
+- `pt-(--page-top)`: where a page with a title, like Models, Projects or Library, starts on a
+  phone: a row below the corner controls, so the title clears both the menu key and the fade
+  under the status bar.
+- `top-safe-N`, `bottom-safe-N`: the same for absolutely or fixedly placed controls, e.g.
+  `top-safe-2.5` for the expanded chat form's collapse button.
+- `top-(--corner-control-top)`, `bottom-(--corner-control-bottom)`,
+  `right-(--corner-control-side)`: the phone's corner controls, like the menu key and a page's
+  floating key. They follow the insets differently
+  in the installed app (see Corners below).
 
-A control inside a padded box needs its own `top-safe-N`: absolute positions ignore padding. Every phone route has the root layout's `status-bar-fade`; what covers the whole screen (the expanded chat form) hides it. Check pinned content with the insets simulated (Storybook's Safe areas page), since they are 0 in a desktop browser.
+**Corners in the installed app.** The status bar and the home indicator set the screen's top
+and bottom apart on their own, so a corner control does not add its usual gap on top of their
+insets there. At the top it sits just below the status bar (`--corner-control-top`, the inset
+plus 0.25rem). At the bottom the home indicator is a short bar in the middle and the corners
+beside it are free, so a bottom corner action ignores its inset instead of stacking above the
+indicator. Its gaps from the bottom and the side are always equal, 1.75rem
+(`--corner-control-bottom` is defined from `--corner-control-side`), which keeps a 56px key
+about concentric with an iPhone's rounded screen corner. Only what spans the bottom edge's
+middle, like a sheet's last row, clears the inset with `pb-safe` or `bottom-safe-N`. In a
+browser tab the top keeps 1rem and the bottom its 1.75rem beyond the insets.
+
+A control placed inside a padded box still needs its own `top-safe-N`: absolute positions
+ignore the padding. Dialogs keep clear of the insets on their own (see Dialogs on phones under
+Components). At the top, every route on a phone has the `status-bar-fade` from the root
+layout: solid behind the status bar and the row of corner controls under it, fading out down to
+`--page-top`, like the fade under the desktop tab bar, so content scrolls away under them
+instead of colliding with the clock or the chat's header. A route needs no fade of its own;
+what covers the whole screen, like the expanded chat form, hides it, and it fades out as the
+page slides aside for the sidebar. Check
+pinned content with the insets simulated (the Safe areas page in
+Storybook does this), since they are 0 in a desktop browser.
 
 ## Elevation & Depth
 
-Depth comes from the matte utilities in `ui/lib/ui/src/lib/styles/surfaces.css`. Pick the one matching the surface's role; do not combine raw shadows.
+Depth is built from the matte utilities in `ui/lib/ui/src/lib/styles/surfaces.css`. Pick the one that
+matches the role of the surface instead of combining raw shadows.
 
-- **`matte-glass`:** large resting surfaces: translucent fill with backdrop blur, inner highlight, soft shadow and a 1px hairline darker at the sides (a masked `::before`, so it never tints the fill). `chat-form-surface`, `card-surface`, `sidebar-surface` and `inset-group-surface` point its slot variables at one component's tokens.
-- **`matte-float`** and **`matte-float-modal`:** menus, popovers, select lists, hover cards, drawers, dialogs. A SOLID panel (no transparency, no blur), faint edge, rim and deeper shadow. The edge is a hairline ring baked into the shadow (`edge-raised`); the 1px border is the rim, with the inner highlight right inside the ring (an inset-shadow rim would draw a double edge). Dialogs are solid white in light (translucent white turns grey over the dimmed page) and the page colour in dark.
-- **`matte-key`:** buttons, selects, toggles, tabs: a light blur, a fill barely lighter at the top (`--key-sheen`) and a small drop shadow. It never changes the button colour and draws no rim, since every such control has a border.
-- **`matte-key-solid`:** primary and danger buttons: fainter sheen, an even 1px hairline in a shade of the fill drawn inside (`--key-edge`). The danger key stays matte glass (`--button-danger-sheen`), a frosted translucent red in dark with a soft red edge, never a lighter rim.
-- **`elevated-control|surface|raised`:** cards, floating bars, thumbnails: an elevation token with a hairline ring (`--elevation-ring`) as its last layer. They replace a border plus a shadow; never add a border.
-- **`matte-well`:** inputs, textareas, checkboxes: a shallow inset shade. **`matte-sheen`** and **`matte-sheen-solid`:** the user bubble and badges. **`status-lamp`** and **`matte-orb`** (`orb-danger|warning|success`): status dots and the recording button; near-flat, even hairline, no glow.
+- **`matte-glass`:** large resting surfaces. A translucent fill with a backdrop blur, an
+  inner highlight, a soft drop shadow and a 1px hairline whose sides are slightly darker than
+  its middle. The hairline is drawn on a masked `::before` so it never tints the fill. Focus
+  inside swaps the hairline to the focus edge; the shadow stays the same. Its colours come
+  from slot variables, and `chat-form-surface`, `card-surface`, `sidebar-surface` and
+  `inset-group-surface` point those slots at one component's tokens, so each component needs
+  a single class.
+- **`matte-float`** and **`matte-float-modal`:** menus, popovers, select lists, hover cards
+  and drawers, and dialogs over the page colour. A SOLID panel (no transparency, no blur: text under
+  a see-through panel bleeds through and cannot be read), a faint edge, a rim and a deeper shadow. The edge is a hairline ring baked into the shadow as its last
+  layer (`edge-raised`). The panel's 1px border is its rim, the inner highlight
+  (`highlight-inner`) right inside the ring; an inset shadow for the rim would sit inside
+  the border instead, and the 1px between the two would draw a double edge. Dialogs
+  are solid white in light mode (over the dimmed page a translucent white turns grey) and the page colour in dark.
+- **`matte-key`:** buttons, selects, toggles and tabs. The matte finish: on top of the
+  button's own fill it adds a light blur, a fill barely lighter at the top (`--key-sheen`, 12% white in light mode, 2% in dark)
+  and a small drop shadow. It never changes the button colour and draws no rim of its own: every
+  `matte-key` control has a border, and a rim inside it would double the edge. Nothing marks
+  the top edge alone, so the edge looks the same all round, with no gloss.
+- **`matte-key-solid`:** primary and danger buttons. The same sheen, fainter
+  (`--key-sheen-solid`), the same blur, and an even 1px hairline in a shade of the fill drawn
+  inside the button (`--key-edge`), so the width does not change. The danger key stays matte
+  glass rather than metal: its sheen is almost none (`--button-danger-sheen`), and in dark mode
+  it is a frosted, translucent red (`fill-danger` at 58%) whose edge is a soft tint of the red, never
+  a lighter rim.
+- **`elevated-control`**, **`elevated-surface`** and **`elevated-raised`:** cards, floating
+  bars and thumbnails. An elevation token with a hairline ring baked in as its last layer, so
+  the edge melts into the shadow and the shadow deepens in dark mode. The ring is
+  `--elevation-ring` (black 5%, white 18% in dark), 1px wide. They
+  replace a border plus a shadow; never add a border to them.
+- **`matte-well`:** inputs, textareas and checkboxes. A shallow inset shade so
+  fields read as recessed.
+- **`matte-sheen`** and **`matte-sheen-solid`:** the user message bubble and badges. An
+  almost invisible top-to-bottom sheen, fainter on solid fills.
+- **`status-lamp`** and **`matte-orb`** with `orb-danger`, `orb-warning` or `orb-success`:
+  small status dots and the recording button. A near-flat fill barely lighter at the top and
+  an even hairline, with no glow.
 
-Elevation tokens: `elevation-surface` (about 20px reach, also tooltips), `-raised` (about 38px), `-control` (tight, 4px at most, so controls sit close to the page), `-inset`, `-pressed`, `-soft` (chat form), `-faint` (user bubble), `-key` (the chat form's keys: a 0.5px hairline and a 1px drop, since the control elevation blends into the white form). Shadows are smooth stacks (each layer about twice the offset and blur and fainter, far ones pulled in with negative spread) so they fade instead of ending in an edge. They are the only shadows: Tailwind's `shadow-xs` to `shadow-2xl` are built the same way in `tokens/semantic.css`. Dark deepens the same stacks. Every button carries `elevation-control`; a ghost button only while hovered. Overlays behind dialogs are `surface-overlay` with a 2px blur.
+The elevation tokens are `elevation-surface`, `elevation-control`, `elevation-raised`,
+`elevation-inset` and `elevation-pressed`; a tooltip takes `elevation-surface`. The drop shadows are smooth stacks: a few soft
+layers instead of one hard one, the closest the darkest and smallest, each further layer about
+twice the offset and blur and fainter, the far ones pulled in with a negative spread, so the
+shadow fades out instead of ending in a visible edge. They are the only shadows: Tailwind's
+own `shadow-sm` to `shadow-2xl` do not follow the theme and are not used. `elevation-surface`
+reaches about 20px, `elevation-raised` about 38px, and `elevation-control` is three tight
+layers reaching no further than 4px, so buttons and other controls sit close to the page. Two softer steps sit below them: `elevation-soft` for the chat form,
+which floats only a little, and `elevation-faint` for the user message bubble, which barely
+lifts. The keys inside the chat form, the add key and the model selector, take `elevation-key`:
+a 0.5px hairline all round and a 1px drop, since the control elevation's soft
+spread blends into the white form; in dark it is the control elevation. Dark mode deepens the same stacks. Tailwind's own `shadow-xs` to `shadow-2xl` are
+built the same way (`tokens/semantic.css`), each reaching about as far as Tailwind's default for
+it. Every
+button carries `elevation-control` (`--button-shadow`); a ghost button only while hovered. Overlays behind dialogs are `surface-overlay`
+with a 2px blur.
 
 ## Shapes
 
-One corner scale computed from a single base radius (`--radius`, 10px, in `theme.css`), so changing the base moves every corner: `sm` (6px) small marks and chips, `md` (8px) buttons, fields, badges, `lg` (10px) menus and dialogs, `xl` (14px) cards, `2xl` (16px) sidebar and message bubbles, `3xl` (24px) the chat form, `4xl` (32px) the chat form on small screens. Status lamps, avatars and the round icon buttons in the chat form are fully round.
+Corners are soft and consistent, on one scale that is computed from a single base radius
+(`--radius`, 10px, in `theme.css`), so changing the base moves every corner with it: `sm`
+(6px) for small marks and chips, `md` (8px) for buttons, fields and badges, `lg` (10px) for
+menus and dialogs, `xl` (14px) for cards, `2xl` (16px) for the sidebar and message bubbles,
+and `3xl` (24px) for the chat form, rising to `4xl` (32px) for the chat form on small
+screens. Status lamps, avatars and the round icon buttons in the chat form are fully round.
 
 ## Brand
 
-- **Logo:** the llama.cpp mark, one inline SVG (`Logo`) in the current text colour, so it follows the theme; `--size` 1rem by default. Colour it with a text token, never a raw colour.
-- **App icons:** the mark in `#111111` on white, or `#fafafa` on `#111111` in dark (`FAVICON_COLORS`, `THEME_COLORS`); favicon margin 4% (`FAVICON_PADDING`); maskable and Apple touch icons white squares with the logo at 67% (inside the 80% maskable safe zone); PWA icons white circles at 57% (`make-icons-circular.js`). **Splash screens:** white or `#111111`, logo at 24% of the shorter side (`SPLASH_PADDING`).
-- Icons and splash screens in `static/` are output of `npm run build-pwa-assets` from `logo.svg`; change the source or constants, never the generated files.
+- **Logo:** the llama.cpp mark, one inline SVG (`Logo`) filled with the current text colour,
+  so it follows the theme with no light and dark copies. It is sized by `--size`, 1rem by
+  default: 14px in model rows, 16px in the sidebar. Colour it with a text token such as
+  `fg-default` or `fg-muted`, never a raw colour.
+- **App icons:** the mark in `#111111` on white, or `#fafafa` on `#111111` in dark mode
+  (`FAVICON_COLORS`, `THEME_COLORS`). The favicon keeps a 4% margin (`FAVICON_PADDING`), so
+  the logo spans 96% of it. The maskable and Apple touch icons are white squares with the
+  logo at 67% (the generator's 30% padding); its farthest point reaches 73%, inside the 80%
+  maskable safe zone. The PWA icons are white circles with the logo at 57%
+  (`make-icons-circular.js`, 85% of the square icon).
+- **Splash screens:** white, or `#111111` in dark mode, with the logo centred at 24% of the
+  screen's shorter side (`SPLASH_PADDING`).
+- The icons and splash screens in `static/` are build output of `npm run build-pwa-assets`,
+  drawn from `logo.svg`; change the source or the constants, never the generated files.
 
 ## Components
 
-- **Buttons:** `default` (solid primary, also chat submit), `secondary` (matte glass, also Stop and Skip reasoning), `tertiary` (faint tint, quieter than secondary), `outline` (input fill, `line-control` border, secondary actions in dialogs and forms), `ghost` (no fill until hovered), `destructive` (red, irreversible). All but ghost carry `matte-key`. Sizes sm 32, default 36, lg 40px, plus square icon sizes.
-- **Badges:** `default`, `secondary`, `outline`, `destructive`, plus soft status badges `success`, `warning`, `danger`, `info`. **Toggles** match buttons' corners, type, heights and icon size (plus `icon-sm|icon|icon-lg`); pressed takes `surface-selected`. **Button groups** share one shadow, drawn by the group, and one border per seam.
-- **Selection on a track:** a choice that moves along a track is a recessed track (`surface-muted`, `elevation-inset`) with a raised chip (`surface-lifted`, `elevation-control`) and `fg-soft` unselected options; never a row of outlined buttons. Tabs (and a `line` variant) and the switch use the same track. The chip slides in 300ms on a plain ease-out, stretching at most 5%; with reduced motion it jumps.
-- **Toggle groups:** a row of keys, not a track: a secondary button with `line-control` seams. A pressed key turns white (`surface-pressed`) and sinks under `elevation-pressed`; the others grey out and mute their labels.
-- **Chat form:** one `chat-form-surface` (muted grey at 60% light, 75% dark). **User bubble:** primary at 5% with `matte-sheen` and `edge-ambient`, no visible border. **Sidebar:** `sidebar-surface`, muted fill at 60% on the page colour, solid with no backdrop blur (it flickers over scrolling), plain `shadow-md` on small screens.
-- **Inset groups:** `inset-group-surface` gathers rows inside a glass panel (sidebar footer) instead of rules: `surface-raised` at 85% in light, a 3% text tint in dark, ambient edge, a faint wide shade only. No tight contact shadow or solid border (they make a button), no inset shade (makes a field), no blur (a second blur visibly lightens the group).
-- **Inset lists and sheets:** a phone's sheets list options the native way: `inset-list`, `inset-list-row` (3rem, tappable as a whole), `inset-list-row-body` (its top border is the divider), `inset-list-title` and `-caption`; in a drawer groups take `--sheet-group-radius` (1.25rem); the close or back key is `sheet-key`. Build with `InsetList`, `InsetListRow`, `InsetListSplitRow`, `SheetHeader`, `SheetPages` (`@ggml-org/llama-ui/app/sheets`).
-- **Selected rows:** `selected-row-surface` marks the row a sidebar list is on: a 5% text tint under hover's 10%.
-- **Fields:** `matte-well`, a 1px `line-field` outline and the 3px focus ring. **Floating panels:** menus, popovers, select lists, hover cards, drawers use `matte-float`; dialogs `matte-float-modal`. **Tooltips:** the inverse of the page.
-- **Chat header on phones:** the title and, under it, the working directory (tap to open the picker, a drawer) between the menu key and context gauge; a new chat has no header yet and offers "Set working directory" in the + menu.
-- **Dialogs on phones:** below `md` every dialog is full screen; the shared `Dialog.Content` does it, so a dialog sets only its desktop size, and its transparent top and bottom borders take the inset heights. A dialog drawing its own full-screen content uses `pt-safe`, `pb-safe`, `top-safe-N`. Alerts (`AlertDialog`) stay small and centred. A place the sidebar opens (Settings, MCP Servers, Servers) is a page at its own route on a phone (`#/settings`, `#/mcp-servers`, `#/servers`) and a dialog on desktop and tablet.
-- **Glass keys:** a round key floating over the page (phone corner keys, the key back to a chat's bottom) is a `GlassKey` (`GLASS_KEY_CLASS`): `surface-glass`, `line-default` hairline, `matte-key`'s blur and shadow; 40px at corners, 36px over the page. Don't rebuild one from a ghost `Button` (its own blur overrides `matte-key`'s).
-- **A page's main action on phones:** below `md` the adding action (New project, New prompt) leaves the header for a `FloatingActionButton`: a round 56px primary `+` key, bottom-right 1.75rem from both edges, portalled to the body, sliding with the page when the sidebar opens (`--sidebar-reveal-x`) and inert while it is aside. Leave room under the last row (`max-md:pb-safe-24`). One per page; from `md` up it stays a header button.
-- **Voice clips:** a round primary play key, a waveform (muted bars at 40%, played part primary) and the time in `caption`; the live waveform is 24px tall and still with reduced motion; the transcript opens on hover, focus or tap and stays in the DOM for screen readers.
-- **Copy feedback:** the icon becomes a `fg-success` check for 1.5s (`COPY_FEEDBACK_RESET_MS`), only when the copy succeeded; 150ms fade and scale, skipped on first render and with reduced motion.
-- **Status:** server, model and MCP states use status lamps, never coloured text alone.
+- **Buttons:** six variants.
+  - `default`: the solid primary button, including the chat submit button.
+  - `secondary`: the matte glass button, the same fill as the chat form with a faint border,
+    also used for the chat form's Stop and Skip reasoning buttons.
+  - `tertiary`: a faint grey tint with a soft muted border, quieter than secondary and
+    still a visible button; kept for low-emphasis actions that need more presence than
+    ghost.
+  - `outline`: the input fill with a `line-control` border, for secondary actions in dialogs
+    and forms.
+  - `ghost`: no fill until hovered, for icon buttons and quiet actions.
+  - `destructive`: red, for deleting and other irreversible actions.
+
+  All except ghost carry `matte-key`. Sizes are sm (32px), default (36px) and lg (40px), plus
+  square icon sizes.
+
+- **Badges:** four variants with the same names: `default`, `secondary` (a light foreground
+  tint), `outline` and `destructive`, plus the soft status badges `success`, `warning`, `danger` and
+  `info`. Badges are a fill or a border with the faint matte sheen and no inner rim.
+- **Toggles:** the same corners, type, heights, padding and icon size as buttons, with
+  square `icon-sm`, `icon` and `icon-lg` sizes for icon-only toggles. `default` has no fill
+  until hovered; `outline` borrows the outline button. Pressed toggles take
+  `surface-selected`.
+- **Button groups:** joined buttons share one shadow, drawn by the group, and one border at
+  each seam. A group separator replaces the seam border. Filled buttons draw a seam in their
+  own text colour at 25% instead.
+- **Selection on a track:** a choice that moves along a track is a recessed track with the
+  selection raised on it, never a row of outlined buttons. The track is `surface-muted` with
+  the inset shade (`elevation-inset`); the selection is a `surface-lifted` chip with
+  `elevation-control`, and unselected options are softened text (`fg-soft`) with no fill. Tabs use the
+  same track for their list, with the active tab raised; a `line` variant
+  underlines the active tab instead. The chip or underline slides between tabs in 300ms on a
+  plain ease-out, with a stretch of at most 5% along the move that is gone by the time it
+  lands; with reduced motion it jumps instead. The switch is the same track with a raised
+  thumb; switched on, the track takes the primary colour. The message statistics view switcher
+  uses the tabs tokens.
+- **Toggle groups:** a row of keys, like an old stereo's, not a track. At rest the group is
+  a secondary button, the same glass fill, border and shadow as a select trigger, with a
+  `line-control` seam between keys. A pressed key turns white (`surface-pressed`, the lightest
+  fill in dark mode) and sinks in under a subtle inner shadow (`elevation-pressed`), its label
+  a pixel lower. While any key is pressed, the others turn grey in light mode
+  (`surface-muted`) and mute their labels, so the pressed one stands out. A group is as tall
+  as a control of its size.
+- **Chat form:** one `chat-form-surface` holding the input, attachments and actions. Its fill
+  is the muted grey at 60% in light mode and 75% in dark mode.
+- **User message bubble:** the primary colour at 5% with `matte-sheen` and the very faint
+  `edge-ambient` hairline, so it separates from the page without a visible border.
+- **Sidebar:** `sidebar-surface`, the muted fill at 60% laid on the page colour (solid, no
+  backdrop blur, so it cannot flicker over a scrolling page), with no inner highlight and the
+  ambient edge. On small screens it keeps a plain `shadow-md` instead.
+- **Inset groups:** `inset-group-surface` gathers rows inside a glass panel, like the
+  sidebar footer's Models, MCP and Settings, instead of a rule between them and the rows
+  above. In light mode it is a soft white (`surface-raised` at 85%) on the grey glass; in dark
+  mode a raised fill would be darker than the glass, so it is a 3% tint of the text colour. It
+  takes the sidebar's ambient edge, no inner highlight and only a faint, wide shade under it
+  (`0 2px 8px -4px`, 8% black in light, 40% in dark), with the card radius. It reads as part of
+  the panel: no tight contact shadow and no solid border, which make a button, and no inset
+  shade, which makes a field. Unlike the other `matte-glass` surfaces it does not blur: it
+  already sits on glass, and a second backdrop blur re-paints the panel's fill behind it and
+  turns the group visibly lighter, whatever its own fill.
+- **Inset lists:** a phone's sheets (settings, add to chat, the model picker) list their
+  options the native way. `inset-list` is an inset group of rows, `inset-list-row` a row a
+  finger tall (3rem) that is tappable as a whole, and `inset-list-row-body` its label and value,
+  whose top border is the divider: it starts at the label, past the row's icon, and the first
+  row has none. `inset-list-title` sits above a group and `inset-list-caption` below it. Inside
+  a drawer the groups take `--sheet-group-radius` (1.25rem, the chat form's single-row radius) in place of the card radius, to sit
+  with the sheet's own 2.5rem corners. A sheet's close or back key is `sheet-key`, a round key
+  1rem from the top and from the side, with the title centered on its middle. Build them with Llama UI's
+  `InsetList`, `InsetListRow`, `InsetListSplitRow`, `SheetHeader` and `SheetPages`
+  (`@ggml-org/llama-ui/app/sheets`) rather than with the utilities by hand.
+- **Selected rows:** `selected-row-surface` marks the row a sidebar list is on: a
+  conversation, a project or a top action, on desktop and on a phone. It is a 5% tint of the
+  text colour, under hover's 10%, with the inset group's edge and shade, so the selected row
+  reads as picked out rather than hovered, in both modes. It keeps the row's own radius, and
+  hover and press fills still paint over it.
+- **Fields:** `matte-well` with a 1px `line-field` outline and the standard 3px focus ring.
+- **Floating panels:** every menu, popover, select list, hover card and drawer uses
+  `matte-float`; dialogs use `matte-float-modal`.
+- **Chat header on phones:** a chat shows its title and, under it, its working directory
+  centred between the menu key and the context gauge, on the top fade. The directory is the
+  folder's name (the full path is its title) and tapping it opens the directory picker, which
+  on a phone is a drawer. A new chat has no header yet: it offers "Set working directory" in
+  the + menu instead, and no chip sits under the form on a phone. The header steps aside with
+  the corner keys while the expanded chat form covers the screen.
+- **Dialogs on phones:** below `md` every dialog is full screen, whatever size it takes on a
+  desktop. The shared `Dialog.Content` does this, so a dialog sets only its desktop size and
+  never its own phone size. Its top and bottom borders take the height of the status bar and
+  the home indicator, transparent, so the content keeps clear of both with no change to its
+  padding (see Safe areas). A dialog that draws its own full-screen content instead, like the
+  attachment preview, keeps clear with `pt-safe`, `pb-safe` and `top-safe-N` itself. Alerts
+  (`AlertDialog`: confirmations, renames, errors) are the exception: a short question with a
+  button or two, they stay small and centred on a phone too. A place the sidebar opens, like
+  Settings, MCP Servers or Servers, is no dialog on a phone at all but a page at its own route
+  (`#/settings`, `#/mcp-servers`, `#/servers`), with the menu key and a title like any phone page; a
+  desktop or tablet keeps it a dialog over the page it was opened from.
+- **Glass keys:** a round key that floats over the page and lets it show through, like the
+  menu and context gauge keys at a phone's top corners and the key back to a chat's bottom, is
+  a `GlassKey` (`GLASS_KEY_CLASS`): white glass (`surface-glass`), a faint `line-default`
+  hairline, and `matte-key`'s blur and saturation with its small shadow, so what scrolls under
+  it softens instead of showing sharp behind the icon. 40px at the corners, 36px over the
+  page; its icon is a 2px-stroke glyph in `fg-default` on the 24px icon grid, the context
+  gauge's dial drawn the same way. Don't rebuild one from a ghost `Button` plus classes: the
+  button's own blur overrides `matte-key`'s.
+- **A page's main action on phones:** below `md` the action that adds to a page, like New
+  project or New prompt, leaves the page's header for a `FloatingActionButton`: a round 56px
+  `default` (primary) key with a large shadow and only a `+` icon, pinned in the bottom-right
+  corner 1.75rem from both edges (`--corner-control-side`, `--corner-control-bottom`; in the
+  installed app beside the home indicator rather than above it, see Safe areas), where the
+  thumb rests. It is portalled to the body, so its place on screen never depends on the page's
+  box, and slides with the page when the sidebar opens, by the same offset and ease
+  (`--sidebar-reveal-x`), taking no taps while the page is aside. The page keeps room under its
+  last row (`max-md:pb-safe-24`) so the key never covers it. One per page, only for its main
+  action; from `md` up the action stays a button in the header.
+- **Voice clips:** a recorded clip is a round primary play key, its waveform and the time in
+  `caption`: bars in the muted foreground at 40%, the played part in the primary colour, so
+  the clip stays neutral in both modes. The live waveform while recording is as tall as the
+  input's line (24px), the newest level on the right, and holds still with reduced motion. A
+  voice message's transcript opens under the clip on hover, keyboard focus or a tap, and
+  stays in the DOM for screen readers while closed.
+- **Copy feedback:** a copy action turns its icon into a `fg-success` check for 1.5s
+  (`COPY_FEEDBACK_RESET_MS`), only when the copy succeeded, then back. The icon pops in with a
+  150ms fade and scale, skipped on first render and with reduced motion.
+- **Tooltips:** the inverse of the page, the primary colour with a faint inner rim.
+- **Status:** server, model and MCP connection states use the status lamps, never coloured
+  text alone.
 
 ## Do's and Don'ts
 
-- Do keep fills flat; a visible gradient looks like a 2000s interface.
-- Do keep edges faint: blended at rest, noticeable but never strong on focus.
-- Do keep the shadow the same on focus. Focus shows in the edge and focus ring, not by lifting.
-- Do use status colours only for status. The submit button stays black in light mode and white in dark.
-- Do read a semantic token directly where a component takes it as is; a component token only for a value the component decides itself.
-- Do add a new colour as a primitive first, then a semantic name, before any component uses it.
-- Do give motion a job: show where something went or what changed. A stretch or a settle past the target of at most about 5% and 300ms can feel physical; drop it with reduced motion. Never let a bounce carry something past its container's edge (a tab indicator past its track). If you notice the effect rather than the change, it is too much.
-- Do use the surface utility matching the component, not raw `shadow-*`, `border-*`, `backdrop-blur-*`.
-- Don't use Tailwind palette classes (`text-amber-500`, `bg-green-500/10`) for meaning in new code. Some older components still do and are being moved over.
+- Do keep fills flat. Gradients, if any, must be barely perceptible; a visible gradient
+  makes the UI look like a 2000s interface.
+- Do keep edges faint. At rest a hairline should blend in; on focus it should be noticeable
+  but never strong.
+- Do keep the shadow the same on focus. Focus is shown by the edge and the focus ring, not by
+  lifting the surface.
+- Do use the status colours only for status. Buttons keep their neutral colours, and the
+  submit button stays black in light mode and white in dark mode.
+- Do read a semantic token directly wherever a component takes it as it is. Add a component
+  token only for a value the component decides itself, never as an alias of a semantic token.
+- Do add a new colour as a primitive first, then give it a semantic name before any
+  component uses it.
+- Do give motion a job: show where something went or what changed, like a selection sliding
+  to its new place. A barely visible stretch along a move, or a settle past the target by a
+  pixel or two, can make that feel physical; keep it under about 5% and 300ms, and drop it
+  entirely with reduced motion. Never let a bounce carry something past the edge of its
+  container, such as a tab indicator past its track; there, slide without one. If you notice
+  the effect itself rather than the change it shows, it is too much.
+- Do reach for the surface utility that matches the component instead of adding raw
+  `shadow-*`, `border-*` and `backdrop-blur-*` combinations.
+- Don't use Tailwind's palette classes (`text-amber-500`, `bg-green-500/10`) for meaning in
+  new code; use the semantic tokens. Some older components still do and are being moved over.
 - Don't introduce new accent hues (such as a blue submit button) without a design decision.
 - Don't put white rims or highlights on large ambient containers such as the sidebar.
-- Don't animate for decoration: no motion on unchanged things, no bounces on entrances, nothing that delays the user.
-- Don't stack two blurred glass surfaces.
-- Don't give a dialog its own phone size; only alerts stay small.
-- Don't put more than one floating key on a phone page, or use one for anything but its main action.
-- Don't lift a bottom corner action above the home indicator's inset in the installed app, or give it a different gap from the bottom than from the side.
+- Don't animate for decoration: no motion on things that did not change, no bounces on
+  entrances, and nothing that delays the user.
+- Don't stack two glass surfaces with blur directly on top of each other.
+- Don't give a dialog its own size on a phone: every dialog is full screen there. Only alerts
+  stay small and centred.
+- Don't put more than one floating key on a phone page, or use one for anything but the
+  page's main action.
+- Don't lift a bottom corner action above the home indicator's inset in the installed app,
+  or give it a different gap from the bottom than from the side: the corners beside the
+  indicator are free, and `--corner-control-bottom` and `--corner-control-side` keep the two
+  gaps equal.

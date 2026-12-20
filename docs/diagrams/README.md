@@ -1,14 +1,14 @@
 # Diagram sources
 
-The pictures in `docs/images/` (`arch-*`, `mem-*`, `browser-*`, `watcher-*`, `notifications-*`, `desktop-*`, `home-*`, `notebook-*`, `context-*`, `install-*`, `release-*`, `google-*`, `security-*`, `memory-v2-architecture`) are made in [OpenPencil](https://github.com/open-pencil/open-pencil). The `.fig` files here are the editable source; the PNG and SVG in `docs/images/` are exports. Every box is a rounded frame with one title and one body text, every arrow is a connector attached to its boxes (a plain line where it bends around other boxes or is dashed), and colours are variables in each document (`Margin palette`, `Memory v2 palette`).
+The pictures in `docs/images/` (`arch-*`, `mem-*`, `browser-*`, `watcher-*`, `notifications-*`, `desktop-*`, `home-*`, `notebook-*`, `context-*`, `install-*`, `release-*`, `google-*`, `security-*`, `memory-v2-architecture`) are made in [OpenPencil](https://github.com/open-pencil/open-pencil). The `.fig` files here are the editable source. The PNG and SVG in `docs/images/` are exports of them. Every box is a rounded frame with one title and one body text, every arrow is a connector attached to its boxes (or, where an arrow bends around other boxes or is dashed, a plain line), and the colours are variables in each document (`Margin palette`, `Memory v2 palette`).
 
 ## How to edit a picture
 
 1. Open the `.fig` file in OpenPencil. Each picture is one page, named like its image file.
-2. Edit a box's text or colour; connectors follow a moved box. Change a colour by editing the variable, not each box.
-3. Export the top frame twice, named like the page: PNG about 2400 px wide to `docs/images/<name>.png`, SVG to `docs/images/<name>.svg`.
-4. Read the PNG at full size for clipped text and arrows that miss a box.
-5. Before saving, open every page once (the app saves only pages it has loaded; a save after touching two pages once emptied six). Then run `cd store && uv run pytest -q tests/repo/test_diagram_sources.py`: it compares each page's text with its SVG and names the page that lost text.
+2. Click a box to change its text or colour. Move a box and the connectors attached to it follow. Change a colour by editing the variable, not each box.
+3. Export the picture's top frame twice, with the same name as the page: PNG about 2400 px wide to `docs/images/<name>.png`, and SVG to `docs/images/<name>.svg`.
+4. Open the PNG at full size and read it: look for clipped text and arrows that miss a box.
+5. Before you save, open every page of the file once (the app saves only the pages it has loaded; a save after touching two pages once emptied six). After the save run `cd store && uv run pytest -q tests/repo/test_diagram_sources.py`: it compares the text of each page in the `.fig` with its SVG and names the page that lost text.
 6. Commit the `.fig` and both exports together. Never edit an exported SVG by hand.
 
 ## Files and pages
@@ -25,10 +25,11 @@ The pictures in `docs/images/` (`arch-*`, `mem-*`, `browser-*`, `watcher-*`, `no
 
 ## Scripting
 
-`src/pencil_client.py` is a standard-library client for the OpenPencil desktop app's local MCP server. Turn the server on in the app (default `http://127.0.0.1:7600/mcp`), then:
+`src/pencil_client.py` is a small client (standard library only) for the OpenPencil desktop app's local MCP server. Turn the server on in the app (default `http://127.0.0.1:7600/mcp`), then:
 
     python3 -I -c "import sys; sys.path.insert(0, 'docs/diagrams/src'); import pencil_client as p; print(p.call('list_documents'))"
 
-- The server allows only a few sessions at once. The client closes its session when the script ends; end every script normally, or restart the app's server.
+Notes from using it:
+- The server allows only a few sessions at once. The client closes its own session when the script ends; end every script normally, or a restart of the app's server is needed.
 - The app saves only `.fig` files (not `.pen`), inside the folder it is allowed to use.
 - A dashed line is a stroke dash on a frame or vector (`strokeDash={[7,6]}` in render JSX); a connector cannot be dashed, so dashed arrows are plain lines.

@@ -1,6 +1,9 @@
 # @ggml-org/llama-voice
 
-Llama Voice, the voice input of Llama Chat, as a package: it records the microphone, shows its level, and turns speech into text through llama-server, live while the user speaks and again over the whole recording when they stop. It also writes dictated text into a text field around what the user types. No UI and no dependencies; Llama UI (`@ggml-org/llama-ui/voice`) draws the voice parts. It lives at `ui/lib/voice`.
+Llama Voice, the voice input of Llama Chat, as a package: it records the microphone, shows its level as it goes, and
+turns speech into text through llama-server, live while the user speaks and once more over the whole recording when
+they stop. It also writes dictated text into a text field around what the user types. It has no UI and no
+dependencies; Llama UI (`@ggml-org/llama-ui/voice`) draws the voice parts. It lives in llama.cpp at `ui/lib/voice`.
 
 ## Use
 
@@ -34,19 +37,28 @@ textarea.oninput = dictation.edited;
 await dictation.finish(await session.stop());
 ```
 
-In a Svelte app, `VoiceRecorder` from `@ggml-org/llama-voice/svelte` holds the same session as runes: `levels`, `liveText`, `quiet`, `status`.
+In a Svelte app, `VoiceRecorder` from `@ggml-org/llama-voice/svelte` holds the same session as runes: `levels`,
+`liveText`, `quiet` and `status` for a component to show.
 
 ## What is in it
 
-- **Capture:** the microphone (`VoiceCapture`, `listMicrophones`, `pickMicrophone`), live levels, 16 kHz PCM chunks, and a WAV clip with its peaks when it stops.
-- **Signal:** a `SpeechDetector`, the pause detector built on it, and a gain that raises quiet speech for transcription and says when it stays too quiet.
-- **Transcription:** llama-server's realtime socket (`/v1/realtime`), with `/v1/audio/transcriptions` piece by piece when the socket is not there, and `transcribeClip` for a finished recording.
+- **Capture:** the microphone (`VoiceCapture`, `listMicrophones`, `pickMicrophone`), live levels, 16 kHz PCM chunks,
+  and a WAV clip with its peaks when it stops.
+- **Signal:** a `SpeechDetector` that tells speech from the room, the pause detector built on it, and a gain that
+  raises quiet speech for transcription and says when it stays too quiet.
+- **Transcription:** llama-server's realtime socket (`/v1/realtime`), with `/v1/audio/transcriptions` piece by piece
+  when the socket is not there, and `transcribeClip` for a finished recording.
 - **Dictation:** `createDictation` and the `DictationSpan` under it.
-- **Support:** whether the browser can record, and why not, in words for the user (`VOICE_MICROPHONE_MESSAGE`, English).
+- **Support:** whether the browser can record, and why not, in words for the user (`VOICE_MICROPHONE_MESSAGE`, in
+  English).
 
 ## What the app keeps
 
-Llama Chat (`ui/apps/chat`) is the first app on it. It keeps `VoiceService` (turns its Voice settings and active server into the session's options), `resolveVoiceMode` (which model transcribes, from the server's models), and its features: the chat form's dictation and voice messages, and voice mode.
+Llama Chat (`ui/apps/chat`) is the first app on it. It keeps:
+
+- **The server and settings:** `VoiceService` turns its Voice settings and active server into the session's options.
+- **Which model transcribes:** `resolveVoiceMode`, from the models the server has.
+- **Its features:** the chat form's dictation and voice messages, and voice mode.
 
 ## Develop
 
@@ -57,4 +69,6 @@ npm test          # unit tests
 npm run prepack   # build dist/ and lint the package
 ```
 
-Llama Chat does not need a build of this package: it compiles `src/` directly, through the `@ggml-org/llama-voice` aliases in its `vite.config.ts` and paths in its `tsconfig.json`. Its client tests cover what needs a browser (recording, the recorder in a component).
+Llama Chat does not need a build of this package: it compiles `src/` directly, through the `@ggml-org/llama-voice`
+aliases in its `vite.config.ts` and paths in its `tsconfig.json`. Its client tests cover what needs a browser
+(recording, the recorder in a component).
