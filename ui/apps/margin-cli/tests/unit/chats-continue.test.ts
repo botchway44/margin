@@ -6,6 +6,8 @@ import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // cli.js first: it loads the chat command, which must see the mocked chat.js (the other order loads chat.js while cli.js is half made)
 import { runCli, type CliDeps } from "../../src/cli.js";
+import { Flags } from "../../src/args.js";
+import { runChatCommand } from "../../src/chat-command.js";
 import type { ChatDeps } from "../../src/chat.js";
 import { runChat } from "../../src/chat.js";
 import { pickChat } from "../../src/chats/run.js";
@@ -428,5 +430,33 @@ describe("the hand-off", () => {
     });
     expect(await runCli(["chats", "--store", store.store.url], terminal({ signal: abort.signal }))).toBe(0);
     expect(seen()).toEqual([]);
+  });
+});
+
+describe("with the live shell sidecar (--tools shell)", () => {
+  it("`margin chats` has no --tools flag: it is a usage error, so a picked chat never starts a shell", async () => {
+    expect(await runCli(["chats", "--tools", "shell"], terminal())).toBe(2);
+    expect(pickChat).not.toHaveBeenCalled();
+  });
+
+  it("a continued chat started with the shell still shows its earlier messages (the runChat inside the sidecar, and the plain one)", async () => {
+    current = await startLiveChat();
+    putChat(current.live.fake.tables, "old");
+
+    const history = [{ role: "you", text: "earlier question" }] as const;
+    const context = async () => [...history];
+    const stack: Stack = { dataDir: "d", headlessShell: true, home: "h", pid: 1, port: 1, stop: async () => undefined, url: current.side.store.url };
+    const base = { cwd: current.proj, home: current.home, liveFolders: [current.data], startStack: async () => stack };
+
+    const shellFlags = new Flags(new Map<string, string | boolean>([["conv", "old"], ["tools", "shell"], ["shell-approval", "auto"], ["folder", current.proj]]));
+    const errs: string[] = [];
+
+    expect(await runChatCommand(shellFlags, terminal({ ...base, err: (t) => void errs.push(t) }), context), errs.join("")).toBe(0);
+    expect(seen()).toHaveLength(1);
+    expect(seen()[0]?.deps.shellSidecarUrl).toBe(current.side.store.url);
+    expect(seen()[0]?.history).toEqual(history);
+    expect(await runChatCommand(new Flags(new Map([["conv", "old"]])), terminal(base), context)).toBe(0);
+    expect(seen()[1]?.deps.shellSidecarUrl).toBeUndefined();
+    expect(seen()[1]?.history).toEqual(history);
   });
 });

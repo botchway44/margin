@@ -167,6 +167,7 @@ export class ApprovalGate {
     private readonly responder: Responder | null,
     private readonly sink: EventSink,
     private grants: string[] = [],
+    private readonly onApproveAll?: () => void,
   ) {
     this.approvedAll = mode === "all";
   }
@@ -207,7 +208,10 @@ export class ApprovalGate {
 
     if (decision === "refuse") return false;
 
-    if (decision === "all") this.approvedAll = true;
+    if (decision === "all") {
+      this.approvedAll = true;
+      this.onApproveAll?.();
+    }
 
     if (decision === "remember") this.remembered.add(command);
 
