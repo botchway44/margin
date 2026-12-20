@@ -2,7 +2,9 @@
 // conversation's `currNode` and `lastModified`. Used by `seed` and `ingest`; nothing here asks a model.
 import { filterByLeafNodeId, MessageRole, MessageType, type CoreConversation, type CoreMessage } from "@margin/agent-core";
 import { randomUUID } from "node:crypto";
-import { asArray, isRecord, type JsonObject } from "./json.js";
+import { LOCKED_FIELDS } from "./row-patch.js";
+import { StoreError } from "./store-http.js";
+import type { JsonObject } from "./json.js";
 import { formatCwdMessage } from "./cwd-note.js";
 import type { StoreClient } from "./store-client.js";
 import { messageDoc, toCoreMessage } from "./store-docs.js";
@@ -28,10 +30,18 @@ export interface NewMessage {
   modelPath?: string;
 }
 
+/** What the person is told when the app moved the chat on while a reply was being saved (the reply is kept, as a side branch). */
+export const SIDE_BRANCH_NOTICE = "the app moved this chat on; your reply was kept as a side branch";
+
 export class ChatWriter {
+  /** Set once a reply had to be kept as a side branch: the messages that follow hang under it, and the chat's current node stays where the app put it. */
+  private sideHead: string | null = null;
+
   constructor(
     private readonly store: StoreClient,
     readonly convId: string,
+    /** told once per side branch, so the chat can print it */
+    private readonly onNotice: (text: string) => void = () => {},
   ) {}
 
   /** A new chat: the conversation row and its root message. Returns the root's id. */
@@ -69,28 +79,33 @@ export class ChatWriter {
     return this.store.conversation(this.convId);
   }
 
-  /** The chat's current branch, root left out (what the app reads as the active path). */
+  /** The chat's current branch, root left out (what the app reads as the active path; after a side branch, the side branch this writer is on). */
   async branch(): Promise<CoreMessage[]> {
     const conversation = await this.conversation();
     const all = await this.store.messagesOf([this.convId]);
 
     if (!conversation?.currNode) return [];
 
-    return [...filterByLeafNodeId(all, conversation.currNode, false)];
+    return [...filterByLeafNodeId(all, this.sideHead ?? conversation.currNode, false)];
   }
 
-  /** Adds a message under the current node and moves the chat to it. */
+  /**
+   * Adds a message under the current node (or under the side branch this run is on) and moves the chat to it. Three small writes, none of which
+   * replaces a whole row: the message is inserted, its id is appended to the parent's `children`, and `currNode` moves ONLY IF the chat is still where
+   * it was read. If the app moved the chat on meanwhile, the reply stays as a side branch (`currNode` is left alone) and `onNotice` says so.
+   */
   async append(message: NewMessage): Promise<CoreMessage> {
     const conversation = await this.conversation();
 
     if (!conversation?.currNode) throw new Error(`chat ${this.convId} does not exist or has no current node`);
 
+    const parentId = this.sideHead ?? conversation.currNode;
     const doc = messageDoc({
       content: message.content,
       convId: this.convId,
       id: message.id ?? randomUUID(),
       kept: message.kept,
-      parent: conversation.currNode,
+      parent: parentId,
       role: message.role,
       timestamp: message.timestamp,
       synthetic: message.synthetic,
@@ -102,14 +117,16 @@ export class ChatWriter {
       toolCalls: message.toolCalls,
       type: message.type ?? MessageType.TEXT,
     });
-    const [parentRow] = await this.store.getRows("messages", [conversation.currNode]);
+    const id = String(doc.id);
 
-    if (!parentRow) throw new Error(`message ${conversation.currNode} is missing`);
+    await this.store.addRows("messages", [doc]);
 
-    const children = [...asArray(parentRow.children), String(doc.id)];
+    const [linked] = await this.store.patchRows("messages", [{ append: { children: [id] }, id: parentId }]);
 
-    await this.store.putRows("messages", [doc, { ...parentRow, children }]);
-    await this.setCurrent(String(doc.id), message.timestamp);
+    if (linked !== 1) await this.gone(id, parentId);
+
+    if (this.sideHead !== null) this.sideHead = id;
+    else await this.moveTo(id, parentId, message.timestamp);
 
     const written = toCoreMessage(doc);
 
@@ -120,16 +137,38 @@ export class ChatWriter {
 
   /** Changes fields of a stored message (a compaction node gets its ledger and manifest this way). */
   async update(id: string, fields: JsonObject): Promise<void> {
-    const [row] = await this.store.getRows("messages", [id]);
+    const locked = Object.keys(fields).find((field) => LOCKED_FIELDS.includes(field));
 
-    if (!row || !isRecord(row)) throw new Error(`message ${id} is missing`);
+    if (locked) throw new Error(`${locked} of message ${id} cannot be changed`);
 
-    await this.store.putRows("messages", [{ ...row, ...fields }]);
+    const [patched] = await this.store.patchRows("messages", [{ id, set: fields }]);
+
+    if (patched !== 1) throw new Error(`message ${id} is missing`);
   }
 
-  private async setCurrent(nodeId: string, timestamp: number): Promise<void> {
-    const [row] = await this.store.getRows("conversations", [this.convId]);
+  /** Moves the chat to `nodeId` if it is still at `from`; if the app moved it on, the new node stays a side branch. */
+  private async moveTo(nodeId: string, from: string, timestamp: number): Promise<void> {
+    let patched: number | undefined;
 
-    if (row) await this.store.putRows("conversations", [{ ...row, currNode: nodeId, lastModified: Math.max(timestamp, Number(row.lastModified) || 0) }]);
+    try {
+      [patched] = await this.store.patchRows("conversations", [{ expect: { currNode: from }, id: this.convId, set: { currNode: nodeId, lastModified: timestamp } }]);
+    } catch (error) {
+      if (!(error instanceof StoreError) || error.status !== 409) throw error;
+
+      this.sideHead = nodeId;
+      this.onNotice(SIDE_BRANCH_NOTICE);
+
+      return;
+    }
+
+    if (patched !== 1) await this.gone(nodeId, from);
+  }
+
+  /** The chat or the message's parent is not there any more: the message just added is taken back out, and the person is told. */
+  private async gone(addedId: string, parentId: string): Promise<never> {
+    await this.store.patchRows("messages", [{ id: parentId, remove: { children: [addedId] } }]);
+    await this.store.deleteRows("messages", [addedId]);
+
+    throw new Error("this chat was deleted in the app");
   }
 }

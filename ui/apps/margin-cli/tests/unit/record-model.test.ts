@@ -46,9 +46,9 @@ async function ask(steps: Step[]): Promise<JsonObject[]> {
 
   await runAsk(deps);
 
-  const puts = current.store.seen.filter((s) => s.method === "POST" && s.path === "/api/messages/put");
+  const puts = current.store.seen.filter((s) => s.method === "POST" && /^\/api\/messages\/(add|put)$/.test(s.path));
 
-  // a message row is put again when its child is added: the last put of each id is the row as stored
+  // a message row is inserted with add (its parent gets the child by patch): the last write of each id is the row as stored
   const byId = new Map<unknown, JsonObject>();
 
   for (const doc of puts.flatMap((s) => (isRecord(s.body) && Array.isArray(s.body.docs) ? s.body.docs.filter(isRecord) : []))) byId.set(doc.id, doc);

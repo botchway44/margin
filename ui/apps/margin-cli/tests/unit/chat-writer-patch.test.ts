@@ -1,0 +1,200 @@
+// C-447 (S4): ChatWriter saves through the store's row patch, so a chat the app has open is never overwritten with a stale copy.
+import { MessageRole, MessageType } from "@margin/agent-core";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ChatWriter } from "../../src/chat-writer.js";
+import { isRecord, type JsonObject } from "../../src/json.js";
+import { StoreClient } from "../../src/store-client.js";
+import { fakeStore, type FakeStore } from "../helpers/fake-store.js";
+import { Tables } from "../helpers/table-store.js";
+
+let store: FakeStore;
+let tables: Tables;
+let notices: string[];
+
+beforeEach(async () => {
+  tables = new Tables();
+  notices = [];
+  tables.put("messages", { children: [], content: "", convId: "c1", id: "root", parent: null, role: "system", timestamp: 1, toolCalls: "", type: "root" });
+  tables.put("conversations", { currNode: "root", id: "c1", lastModified: 1, name: "chat", workspaceId: "w1", cwd: "/work" });
+  store = await fakeStore({ "GET /api/ui-token": { body: { token: "t" } } }, (seen) => tables.answer(seen) ?? { body: {} });
+});
+
+afterEach(() => store.close());
+
+const writer = () => new ChatWriter(new StoreClient(store.url), "c1", (text) => notices.push(text));
+const userSays = (content: string, timestamp = 10) => ({ content, role: MessageRole.USER, timestamp, type: MessageType.TEXT });
+const calls = (suffix: string) => store.seen.filter((s) => s.path.endsWith(suffix));
+const conv = (): JsonObject => tables.row("conversations", "c1") ?? {};
+const children = (id: string): unknown => tables.row("messages", id)?.children;
+
+describe("append", () => {
+  it("adds the message, links it under its parent with a patch, then moves the chat with a patch that expects the old node", async () => {
+    const written = await writer().append(userSays("hello", 42));
+
+    expect(store.seen.filter((s) => s.method === "POST" && s.path.startsWith("/api/")).map((s) => s.path)).toEqual([
+      "/api/conversations/get",
+      "/api/messages/add",
+      "/api/messages/patch",
+      "/api/conversations/patch",
+    ]);
+    expect(calls("/api/messages/patch")[0]?.body).toEqual({ patches: [{ append: { children: [written.id] }, id: "root" }] });
+    expect(calls("/api/conversations/patch")[0]?.body).toEqual({ patches: [{ expect: { currNode: "root" }, id: "c1", set: { currNode: written.id, lastModified: 42 } }] });
+    expect(children("root")).toEqual([written.id]);
+    expect(conv().currNode).toBe(written.id);
+    expect(calls("/put")).toEqual([]);
+    expect(notices).toEqual([]);
+  });
+
+  it("never sends a field the store keeps to its own rules in a patch", async () => {
+    await writer().append(userSays("hello"));
+    await writer().update("root", { ledger: "L" });
+
+    for (const seen of calls("/patch")) {
+      const patches = isRecord(seen.body) && Array.isArray(seen.body.patches) ? seen.body.patches.filter(isRecord) : [];
+
+      for (const op of patches) {
+        const named = [...Object.keys(isRecord(op.set) ? op.set : {}), ...(Array.isArray(op.unset) ? op.unset.map(String) : [])];
+
+        expect(named.filter((field) => ["id", "convId", "workspaceId", "cwd"].includes(field))).toEqual([]);
+      }
+    }
+    expect(conv().workspaceId).toBe("w1");
+    expect(conv().cwd).toBe("/work");
+  });
+
+  it("when the parent was deleted in the app, removes the message it just added and says so", async () => {
+    tables.table("messages").delete("root");
+
+    await expect(writer().append(userSays("hello"))).rejects.toThrow(/this chat was deleted in the app/);
+
+    expect([...tables.table("messages").keys()]).toEqual([]);
+    expect(conv().currNode).toBe("root");
+  });
+
+  it("when the chat itself was deleted, removes the message and the parent link is not left dangling", async () => {
+    tables.beforePatch = (table) => {
+      if (table === "conversations") tables.table("conversations").delete("c1");
+    };
+
+    await expect(writer().append(userSays("hello"))).rejects.toThrow(/this chat was deleted in the app/);
+
+    expect([...tables.table("messages").keys()]).toEqual(["root"]);
+    expect(children("root")).toEqual([]);
+  });
+
+  it("when the app moved the chat on, keeps the reply as a side branch, leaves currNode alone and tells the person", async () => {
+    tables.put("messages", { children: [], content: "app", convId: "c1", id: "app-node", parent: "root", role: "user", timestamp: 5, toolCalls: "", type: "text" });
+    tables.beforePatch = (table) => {
+      if (table === "conversations") conv().currNode = "app-node";
+    };
+
+    const written = await writer().append(userSays("from the CLI"));
+
+    expect(conv().currNode).toBe("app-node");
+    expect(tables.row("messages", written.id)?.parent).toBe("root");
+    expect(children("root")).toEqual([written.id]);
+    expect(notices).toEqual(["the app moved this chat on; your reply was kept as a side branch"]);
+  });
+
+  it("after a side branch, the next messages of the same run hang under it and still do not move currNode", async () => {
+    tables.put("messages", { children: [], content: "app", convId: "c1", id: "app-node", parent: "root", role: "user", timestamp: 5, toolCalls: "", type: "text" });
+    tables.beforePatch = (table, ops) => {
+      if (table === "conversations" && ops.length === 1 && conv().currNode === "root") conv().currNode = "app-node";
+    };
+
+    const w = writer();
+    const first = await w.append(userSays("one"));
+    const second = await w.append({ content: "two", role: MessageRole.ASSISTANT, timestamp: 11, type: MessageType.TEXT });
+
+    expect(tables.row("messages", second.id)?.parent).toBe(first.id);
+    expect(children(first.id)).toEqual([second.id]);
+    expect(conv().currNode).toBe("app-node");
+    expect(notices).toHaveLength(1);
+    expect((await w.branch()).map((m) => m.id)).toEqual([first.id, second.id]);
+  });
+});
+
+describe("update", () => {
+  it("is one patch that sets the fields, with no read", async () => {
+    await writer().update("root", { ledger: "L", manifest: "M" });
+
+    expect(store.seen.map((s) => s.path)).toEqual(["/api/messages/patch"]);
+    expect(calls("/patch")[0]?.body).toEqual({ patches: [{ id: "root", set: { ledger: "L", manifest: "M" } }] });
+    expect(tables.row("messages", "root")?.ledger).toBe("L");
+  });
+
+  it("says a message that is not there is missing", async () => {
+    await expect(writer().update("nope", { ledger: "L" })).rejects.toThrow(/message nope is missing/);
+  });
+
+  it("refuses a field a patch may not carry", async () => {
+    await expect(writer().update("root", { convId: "other" })).rejects.toThrow(/convId/);
+    expect(calls("/patch")).toEqual([]);
+  });
+});
+
+describe("a store without the patch action", () => {
+  beforeEach(() => {
+    tables.old = true;
+  });
+
+  it("appends the way it did before (get, merge, put) and asks for patch only once", async () => {
+    const w = writer();
+    const a = await w.append(userSays("one"));
+    const b = await w.append({ content: "two", role: MessageRole.ASSISTANT, timestamp: 11, type: MessageType.TEXT });
+
+    expect(calls("/patch")).toHaveLength(1);
+    expect(children("root")).toEqual([a.id]);
+    expect(children(a.id)).toEqual([b.id]);
+    expect(conv().currNode).toBe(b.id);
+    expect(conv().workspaceId).toBe("w1");
+  });
+
+  it("update works through the fallback", async () => {
+    await writer().update("root", { ledger: "L" });
+
+    expect(tables.row("messages", "root")?.ledger).toBe("L");
+  });
+
+  it("a parent that is missing is still reported as a deleted chat", async () => {
+    tables.table("messages").delete("root");
+
+    await expect(writer().append(userSays("hello"))).rejects.toThrow(/this chat was deleted in the app/);
+    expect([...tables.table("messages").keys()]).toEqual([]);
+  });
+
+  it("when the app moved the chat on, the fallback keeps a side branch too", async () => {
+    tables.put("messages", { children: [], content: "app", convId: "c1", id: "app-node", parent: "root", role: "user", timestamp: 5, toolCalls: "", type: "text" });
+    conv().currNode = "app-node";
+
+    const w = writer();
+    // the writer reads the chat at its own pace: move the app on again between that read and the write
+    const original = w.conversation.bind(w);
+    let first = true;
+
+    w.conversation = async () => {
+      const read = await original();
+
+      if (first) {
+        first = false;
+        conv().currNode = "newer";
+      }
+
+      return read;
+    };
+
+    const written = await w.append(userSays("late"));
+
+    expect(conv().currNode).toBe("newer");
+    expect(tables.row("messages", written.id)?.parent).toBe("app-node");
+    expect(notices).toHaveLength(1);
+  });
+});
+
+describe("the store is down", () => {
+  it("throws the store's own error and writes nothing", async () => {
+    const down = new ChatWriter(new StoreClient("http://127.0.0.1:9"), "c1");
+
+    await expect(down.append(userSays("hello"))).rejects.toThrow(/did not answer/);
+  });
+});
