@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Table } from '#lib/services/remote-db.ts';
+import { resetPatchSupport } from '#lib/services/row-patch.ts';
 
 type Row = { id: string; content: string; model?: string; completionId?: string; toolCalls?: string };
 
-type StoreBody = { ids?: string[]; docs?: Row[] };
+type Op = { id: string; set?: Partial<Row>; unset?: string[] };
+type StoreBody = { ids?: string[]; docs?: Row[]; patches?: Op[] };
+
+/** 'new': a store with the patch action (it merges at once). 'old': one without it (the app reads, merges and puts). */
+let storeKind: 'new' | 'old' = 'new';
 
 function isStoreBody(value: object): value is StoreBody {
 	return (!('ids' in value) || Array.isArray(value.ids)) && (!('docs' in value) || Array.isArray(value.docs));
@@ -23,6 +28,7 @@ function answer(body: object, status = 200): Response {
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 beforeEach(() => {
+	resetPatchSupport();
 	vi.useFakeTimers();
 	rows = new Map();
 	putDelay = () => 0;
@@ -33,6 +39,27 @@ beforeEach(() => {
 		const url = new URL(input instanceof Request ? input.url : input.toString());
 		const parsed: object = JSON.parse(typeof init?.body === 'string' ? init.body : '{}');
 		const body: StoreBody = isStoreBody(parsed) ? parsed : {};
+
+		if (url.pathname.endsWith('/patch')) {
+			if (storeKind === 'old') return answer({ error: 'unknown action: patch' }, 404);
+			const op = structuredClone(body.patches?.[0]);
+
+			if (!op) return answer({}, 400);
+			const carried: Row = { id: op.id, content: '', ...op.set };
+
+			writing += 1;
+			peak = Math.max(peak, writing);
+			await wait(putDelay(carried));
+			writing -= 1;
+			if (failPut(carried)) return answer({ error: 'boom' }, 500);
+			const row = rows.get(op.id);
+
+			if (!row) return answer({ patched: [0], docs: [null] });
+			// the store merges the change into the row as it is when the request is handled: no read in the app, no lost field
+			rows.set(op.id, { ...row, ...op.set });
+
+			return answer({ patched: [1], docs: [] });
+		}
 
 		if (url.pathname.endsWith('/put')) {
 			const sent = structuredClone(body.docs?.[0]);
@@ -64,7 +91,12 @@ const settled = (p: Promise<number>) =>
 		(error: Error) => error.message
 	);
 
-describe('Table.update on one row', () => {
+describe.each(['new', 'old'] as const)('Table.update on one row (%s store)', (kind) => {
+	beforeEach(() => {
+		storeKind = kind;
+	});
+
+
 	it('keeps every field when a slow early write meets a fast later one', async () => {
 		rows.set('m1', { id: 'm1', content: '' });
 		// the write that carries the model name (the earlier one) is slow; the one with the reply is fast
@@ -172,7 +204,12 @@ describe('Table.update on one row', () => {
 	});
 });
 
-describe('Table.update on different rows', () => {
+describe.each(['new', 'old'] as const)('Table.update on different rows (%s store)', (kind) => {
+	beforeEach(() => {
+		storeKind = kind;
+	});
+
+
 	it('runs in parallel: no global lock', async () => {
 		rows.set('p1', { id: 'p1', content: '' });
 		rows.set('p2', { id: 'p2', content: '' });

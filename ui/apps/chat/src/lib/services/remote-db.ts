@@ -11,6 +11,7 @@
  */
 import type { Page } from '#lib/utils/infinite-list.svelte.ts';
 import { enqueueRowUpdate } from './row-chain';
+import { applyPatch, isUnknownPatch, markPatchUnsupported, patchSupported, touchesLockedField, type Json, type RowPatch, type RowPatchOp } from './row-patch';
 import { storeFailure } from './store-error';
 import { sendAs, type StoreAccess } from './store-read';
 
@@ -26,7 +27,8 @@ async function post<R>(table: string, action: string, body: object, access: Stor
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify(body)
 	});
-	if (response.status === 409) throw new Error('ConstraintError: id already exists');
+	// a patch's 409 is "the row is not what was expected", not a duplicate id
+	if (response.status === 409 && action !== 'patch') throw new Error('ConstraintError: id already exists');
 	if (!response.ok) {
 		throw await storeFailure(response);
 	}
@@ -231,30 +233,75 @@ export class Table<T extends Doc> {
 	}
 
 	/**
-	 * Merge fields into an existing row (an object), or fields worked out from the row as it is when this update's turn comes
-	 * (a function: use it when the new value depends on the old one, like appending to a list). A value of undefined removes
-	 * the field, like Dexie. Returns 1 if the row existed.
+	 * Change fields of an existing row: ONE `patch` request the store applies under its own lock, so nothing is read first and a
+	 * row another window deleted stays deleted. A value of undefined removes the field, like Dexie. Returns 1 if the row existed.
 	 *
-	 * Updates to the SAME row (table + id) run one after another (row-chain.ts), so a slow earlier write cannot land after
-	 * a later one and undo it; different rows stay parallel. A failed update rejects for its own caller only.
+	 * The function form works out the change from the row as it is on its turn (get, merge, put). It runs one after another per
+	 * row (row-chain.ts) and is the way to change a row with a store that has no patch action. Prefer `patch` for a list.
 	 *
-	 * NOT covered (a server-side `patch` action is the follow-up): a `delete` landing between an update's read and write is
-	 * undone (the write is INSERT OR REPLACE); whole-row put/bulkPut bypass the chain; two windows are not ordered.
+	 * NOT covered: whole-row put/bulkPut bypass the store's merge, and a field the store keeps to its own rules (id, convId,
+	 * workspaceId, cwd) is saved with get + put.
 	 */
 	async update(id: string, changes: Partial<T> | ((row: T) => Partial<T>)): Promise<number> {
 		this.assertWritable();
-		return enqueueRowUpdate(`${this.name}\u0000${id}`, () => this.updateNow(id, changes));
+		if (typeof changes === 'function') return enqueueRowUpdate(`${this.name}\u0000${id}`, () => this.updateNow(id, changes));
+
+		const set: Record<string, Json> = {};
+		const unset: string[] = [];
+
+		for (const [key, value] of Object.entries(changes)) {
+			if (value === undefined) unset.push(key);
+			else set[key] = value;
+		}
+
+		return this.patch(id, { set, ...(unset.length ? { unset } : {}) });
 	}
 
-	private async updateNow(id: string, changes: Partial<T> | ((row: T) => Partial<T>)): Promise<number> {
+	private async updateNow(id: string, changes: (row: T) => Partial<T>): Promise<number> {
 		const row = await this.get(id);
 		if (!row) return 0;
-		const patch = typeof changes === 'function' ? changes(row) : changes;
-		for (const [key, value] of Object.entries(patch)) {
+		const change = changes(row);
+		for (const [key, value] of Object.entries(change)) {
 			if (value === undefined) delete (row as Record<string, unknown>)[key];
 			else (row as Record<string, unknown>)[key] = value;
 		}
 		await this.put(row);
+		return 1;
+	}
+
+	/** Patch one row (set, unset, append, remove). Returns 1 if the row existed, 0 if not. */
+	async patch(id: string, patch: RowPatch): Promise<number> {
+		return (await this.bulkPatch([{ id, ...patch }]))[0] ?? 0;
+	}
+
+	/** Patch many rows in one request (the store applies them in one transaction). Returns 1 or 0 for each, in order. */
+	async bulkPatch(ops: RowPatchOp[]): Promise<number[]> {
+		this.assertWritable();
+		if (ops.length === 0) return [];
+
+		if (patchSupported() && !ops.some(touchesLockedField)) {
+			try {
+				const reply = await post<{ patched: number[] }>(this.name, 'patch', { patches: ops }, this.access);
+
+				return reply.patched;
+			} catch (error) {
+				if (!(error instanceof Error) || !isUnknownPatch(error)) throw error;
+
+				markPatchUnsupported();
+			}
+		}
+
+		// a store without the action, or a field only a whole-row put may change: read, merge, write, one row at a time
+		return Promise.all(ops.map((op) => enqueueRowUpdate(`${this.name}\u0000${op.id}`, () => this.patchByPut(op))));
+	}
+
+	private async patchByPut({ id, ...patch }: RowPatchOp): Promise<number> {
+		const [row] = await post<(Record<string, Json | undefined> | null)[]>(this.name, 'get', { ids: [id] }, this.access);
+
+		if (!row) return 0;
+		applyPatch(row, patch);
+		await post(this.name, 'put', { docs: [row] }, this.access);
+
 		return 1;
 	}
 

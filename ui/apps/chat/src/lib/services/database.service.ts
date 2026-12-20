@@ -14,6 +14,7 @@ import type { ExportedConversation } from '#lib/types/database.js';
 import { filterByLeafNodeId, findDescendantMessages, uuid } from '#lib/utils/index.ts';
 import type { Page } from '#lib/utils/infinite-list.svelte.ts';
 import { type PageOptions, RemoteDatabase } from './remote-db.ts';
+import type { RowPatchOp } from './row-patch.ts';
 
 type Tables = {
 	[IDXDB_TABLES.conversations]: DatabaseConversation;
@@ -103,14 +104,8 @@ export class DatabaseService {
 		if (cleanIds.length === 0) return;
 
 		await db.transaction('rw', db[IDXDB_TABLES.conversations], async () => {
-			const convs = await db[IDXDB_TABLES.conversations].bulkGet(cleanIds);
-			const updates = convs
-				.filter((conv): conv is DatabaseConversation => !!conv)
-				.map((conv) => ({ ...conv, archived }));
-
-			if (updates.length === 0) return;
-
-			await db[IDXDB_TABLES.conversations].bulkPut(updates);
+			// one patch: only `archived` is written, so a chat another window just moved on keeps its currNode; a chat gone stays gone
+			await db[IDXDB_TABLES.conversations].bulkPatch(cleanIds.map((id) => ({ id, set: { archived } })));
 		});
 	}
 
@@ -132,7 +127,7 @@ export class DatabaseService {
 
 		await db.transaction('rw', db[IDXDB_TABLES.conversations], async () => {
 			const convs = await db[IDXDB_TABLES.conversations].bulkGet(cleanIds);
-			const updates: DatabaseConversation[] = [];
+			const updates: RowPatchOp[] = [];
 
 			for (let i = 0; i < cleanIds.length; i++) {
 				const conv = convs[i];
@@ -140,20 +135,14 @@ export class DatabaseService {
 				if (!conv) continue;
 
 				const newPinned = !conv.pinned;
-				const updated: DatabaseConversation = newPinned
-					? { ...conv, pinned: true, pinnedAt: now }
-					: { ...conv, pinned: false };
-
 				// a pinned chat shows under Pinned, which files no archived chat away
-				if (newPinned) delete updated.archived;
-
-				updates.push(updated);
+				updates.push(newPinned ? { id: conv.id, set: { pinned: true, pinnedAt: now }, unset: ['archived'] } : { id: conv.id, set: { pinned: false } });
 				result.set(cleanIds[i], newPinned);
 			}
 
 			if (updates.length === 0) return;
 
-			await db[IDXDB_TABLES.conversations].bulkPut(updates);
+			await db[IDXDB_TABLES.conversations].bulkPatch(updates);
 		});
 
 		return result;
@@ -730,10 +719,8 @@ export class DatabaseService {
 	 * Appends a child id to a parent message's children array.
 	 */
 	private static async addChildToParent(parentId: string, childId: string): Promise<void> {
-		// the list is read inside the row's update turn, so two branches made at once both stay in it
-		await db[IDXDB_TABLES.messages].update(parentId, (parent: DatabaseMessage) => ({
-			children: [...parent.children, childId]
-		}));
+		// the store adds the id under its lock (and skips one already there), so two branches made at once both stay in the list
+		await db[IDXDB_TABLES.messages].patch(parentId, { append: { children: [childId] } });
 	}
 
 	/**
@@ -744,9 +731,7 @@ export class DatabaseService {
 
 		if (!message?.parent) return;
 
-		await db[IDXDB_TABLES.messages].update(message.parent, (parent: DatabaseMessage) => ({
-			children: parent.children.filter((childId: string) => childId !== messageId)
-		}));
+		await db[IDXDB_TABLES.messages].patch(message.parent, { remove: { children: [messageId] } });
 	}
 
 	/**
@@ -795,16 +780,16 @@ export class DatabaseService {
 		const directChildren = await db[IDXDB_TABLES.conversations]
 			.filter((c) => c.forkedFromConversationId === parentId)
 			.toArray();
-		const updates: DatabaseConversation[] = [];
+		const updates: RowPatchOp[] = [];
 
 		for (const child of directChildren) {
 			if (excludeIds.has(child.id)) continue;
 
-			updates.push({ ...child, forkedFromConversationId: newParent });
+			updates.push(newParent === undefined ? { id: child.id, unset: ['forkedFromConversationId'] } : { id: child.id, set: { forkedFromConversationId: newParent } });
 		}
 
 		if (updates.length === 0) return;
 
-		await db[IDXDB_TABLES.conversations].bulkPut(updates);
+		await db[IDXDB_TABLES.conversations].bulkPatch(updates);
 	}
 }
