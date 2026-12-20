@@ -49,7 +49,7 @@ export interface CliDeps {
   err(text: string): void;
   /** Tests pass a builder here; the bin leaves it out and gets the app's own (real-builder.ts). */
   builder?: RequestBuilder;
-  /** `stack` waits here until it is told to stop (SIGTERM, SIGINT). */
+  /** `stack` waits here until it is told to stop (SIGTERM, SIGINT, SIGHUP). */
   untilStopped(): Promise<void>;
   signal?: AbortSignal;
   /** the owner's live folders; tests give a fake list so the real ones are never touched */
