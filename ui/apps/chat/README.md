@@ -29,6 +29,7 @@ npx llama-chat build                                     # write the static app 
 | `--port <n>` | `3000` | Fixed, so the origin (and the chats the browser stores under it) stays the same between runs |
 | `--host <addr>` | `127.0.0.1` | `0.0.0.0` opens it to the LAN |
 | `--open` / `--no-open` | open | Opens the default browser once it listens |
+| `-v`, `--version`, `-h`, `--help` | | As usual |
 
 `start` is accepted as an alias for the bare command. `build` takes `--out <dir>` (default `./llama-chat`) and `--force` (write into a non-empty folder).
 

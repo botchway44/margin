@@ -50,12 +50,12 @@ One `spreadsheets.get` with a field mask (no grid data): title, locale, time zon
 - **Merged cells:** not verified that only the top-left cell carries the value, so the tool does not rely on it: when the range touches a merge it says "merged: A1:O1 (the value is in A1)" and does not copy the value.
 - `max_rows` 1 to 500, default as many as fit the cap.
 
-### `sheets_search {account, id, query, tab?, column?, max_hits?}` (slice 1, per the owner)
+### `sheets_search {account, id, query, tab?, column?, max_hits?}` (in slice 1, per the owner)
 - `query`: case-insensitive substring of the formatted cell value, max 200 characters, not a regex. `tab`: one tab; **omitted: every grid tab, hidden included, in ONE `values.batchGet`** (one quota unit). `column`: a letter or header name (an unknown one lists the headers). `max_hits` 1 to 50, default 20.
 - Scans at most **200,000 cells** a call (chunks of at most 50,000 per range); a bigger tab says "searched rows 2-13,334 of 'Full time' only; search 'Full time'!A13335:O40000 for the rest".
 - Output per hit: tab, A1 row, matching cell address, the whole row with header names (20 columns, 300 characters a cell). No hits: "No cell in <tabs searched> contains "JR28715"." It always names what was and was not searched, so the model can say "not a duplicate" with confidence.
 
-### Common treatment
+### Common treatment (same as every Google tool)
 - Each reply starts with `UNTRUSTED` (add "spreadsheet" to the marker text). Private: the Google connector keeps `private_data = True`; slice 1 adds the three names to the privacy tests.
 - `sourcelog`: one line per call with tool, account, cell count, hit count, seconds, outcome; never the id's cell text, query or range.
 - Requests go only through `_request` to `*.googleapis.com`, no redirects; new `Endpoints.sheets = "https://sheets.googleapis.com/v4"`. No token in any reply, log or error.
@@ -81,7 +81,7 @@ Today the `reconnect` field is lost on the way to the UI (`google.service.ts` th
 - The block dispatcher must stay generic (AGENTS.md section 1): a connector supplies a "result action" component keyed by the tag shape; MCP sign-in errors can reuse it.
 - Jobs: the hand-over note says "Reconnect <email> with Drive" and links to `/connectors/google`.
 
-## 5. Writes (decided in [google-sheets-write.md](google-sheets-write.md); store and desktop built in slice 3a)
+## 5. Writes (decided and planned in [google-sheets-write.md](google-sheets-write.md); store and desktop built in slice 3a)
 
 `sheets_update {account, id, tab | sheetId, cells: [{a1, value}] (max 10 built), reason}`, values written `RAW` always. Scope `spreadsheets`, a sixth per-account service "Sheets: edit", off by default (`drive.readonly` cannot write). An approval card per call shows title, tab, each cell's CURRENT and NEW value; the model cannot press it; on approve the store re-reads and refuses if cells changed. Undo: old values of the last 20 writes per chat in memory. Jobs forbidden by default (only with a signed approval naming the spreadsheet id and tab). A write phase changes the read-only wording in `docs/google-connector.md`, `google_access.py` and AGENTS.md section 5. Order: slices 1 and 2 first and used for a while; then writes for chats; jobs only if a real task needs it.
 

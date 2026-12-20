@@ -45,8 +45,8 @@ The store keeps the old content of a work file just BEFORE the folder guard allo
 
 ### Known limits, second bullet (links and the page check)
 
-- A chat stored before workspaces differs between page and store (the page asks without an opened folder, the store adds the old notes of the opened folder): the store's answer counts.
-- A symbolic link is followed by the file tools (judged where it leads). A hard link has no path of its own: a file with two hard links is refused a WRITE but a READ is not.
+- A chat stored before workspaces differs between page and store (the page asks without an opened folder, the store adds the old notes of the opened folder): the store may allow what the page refuses; the store's answer counts.
+- A symbolic link is followed by the file tools (judged where it leads). A hard link has no path of its own: a file with two hard links is refused a WRITE but a READ is not, and a search tool that walks a folder holding a hard link reads through it.
 - **Search tools follow links, so the store looks first (C-207).** Before `grep_search` or `file_glob_search` runs, the store walks the folder without following links and refuses it if a link leads into `~/.margin` (any spelling, any case) or to a folder holding it, or a hard link points directly at a file in `~/.margin` (database, settings, `server.env`, `approver.json`). A link elsewhere asks first. A folder it cannot fully check ("too many files to check; pick a smaller folder", or unreadable) is refused.
 - Limits: a hard link to a file deeper in `~/.margin` is not found; a link made after the check is not stopped (the macOS sandbox is the backstop); `exec_shell_command` is not covered (the write fence stops writes, not reads); `background_task` is no longer offered. A folder holding Margin's data folder, or your whole home folder, cannot be attached or allowed.
 

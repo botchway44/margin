@@ -1,6 +1,6 @@
 # Plan: a Context tab that shows what is in the prompt (C-175)
 
-**Status: built, except five detail screens.** C1 to C5 are merged, plus the Pins row (C-205) and the auto-compact picker. See [UI-CHANGES](../UI-CHANGES.md#the-context-tab). **Not built:** screens for Messages, Tools, System prompt, Folder description and Summary of earlier (3.2); their rows show a size and do not open. Old wireframe, risks and stale-copy list: [context panel history](../history/context-panel-history.md). Written 2026-12-09.
+**Status: built, except five detail screens.** C1 to C5 are merged, plus the Pins row (C-205) and the auto-compact picker. See [UI-CHANGES](../UI-CHANGES.md#the-context-tab-a-view-of-the-side-panels-tab-strip). **Not built:** screens for Messages, Tools, System prompt, Folder description and Summary of earlier (3.2); their rows show a size and do not open. Old wireframe, risks and stale-copy list: [context panel history](../history/context-panel-history.md). Written 2026-12-09.
 
 Maintainer request (2026-12-09): "can we build something that can let me see whats in the context like this [Claude desktop's Context panel] ... i know llama has one already but i want us to extend and add more of the details. like what is using from the memory tree or memory everything you think useful i can get".
 

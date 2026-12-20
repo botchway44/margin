@@ -17,7 +17,7 @@ Harness v2 (PR "Memory eval harness v2", `store/tests/evals/memeval/world_long.p
 | Summary model | gemma-4-E4B-it Q3_K_S, `-c 16384`, one summary per folded stretch (append mode), `max_tokens` 4096 |
 | Chat model | Qwen3.5-9B Q4_K_M, `-c 16384`, one slot, thinking off, up to 700 answer tokens, 6 tool rounds; a tool result is cut at 2,730 characters (a sixth of the window) |
 | Chat | 836 to 898 messages per seed, 147 to 166 tool results, four compactions by the real 70% rule; the request is 79% to 92% of the window when the question is asked |
-| Questions | 16, 21, 26, 30 at N = 1..4: user facts, tool facts (all three public tools), corrected facts, preferences, actions; look-alike distractors in the filler |
+| Questions | 16, 21, 26, 30 at N = 1..4: 11 user, 9 tool (all three public tools), 4 corrected, 2 preferences, 4 actions; look-alike distractors in the filler |
 | Seeds, repeats | 20261209, 20261210, 20261211; 3 repeats each (own summaries, own sampling seed); 9 runs per row, medians |
 | Arms | A0 today; A1 = A0 + every said fact pinned (the preference in the person's own words); A2 = A0 + the ledger lines and ledger-aware hint. A3 (summary tree, slice 4) is in the harness (`--arms A3`) but was not run on this chat |
 | Machine | the maintainer's live model (8123) and store (8124) stayed untouched; answers ran in two parallel servers on free ports; run under the heavy-run lock script |
@@ -32,7 +32,7 @@ Across all 108 runs (837 answers per arm), recovered over asked, by kind:
 | A1 | 297/315 (94%) | 218/243 (90%) | 103/117 (88%) | 22/72 (31%) | 90/90 (100%) | 730/837 (87%) | 56 | 51 |
 | A2 | 266/315 (84%) | 62/243 (26%) | 60/117 (51%) | 17/72 (24%) | 47/90 (52%) | 452/837 (54%) | 280 | 105 |
 
-Share recovered per run (the nine runs in order): A0 51, 51, 47, 43, 55, 37, 47, 49, 52% (median 49.5%); A1 92, 89, 88, 86, 86, 80, 89, 84, 90% (88%); A2 55, 51, 54, 53, 55, 44, 59, 60, 56% (55%). The per-N medians per arm are in the raw results; each row is read against its own asked count.
+Share recovered per run (the nine runs in order): A0 51, 51, 47, 43, 55, 37, 47, 49, 52% (median 49.5%); A1 92, 89, 88, 86, 86, 80, 89, 84, 90% (88%); A2 55, 51, 54, 53, 55, 44, 59, 60, 56% (55%). The per-N table was cut in C-484; the unchanged text is in git at origin/main commit cabcfd23. Each row is read against its own asked count.
 
 A0's tool facts are mostly wrong, not unknown (`t-error` 2 recovered, 15 wrong, 19 unknown; `t-build` 3 / 29 / 4): the model gives a look-alike value from the filler (another `E-nnnn`, another `build-xxxxxxx`) and does not search. The median tool calls is 0 for nearly every question, even with the hint. The most-used tool is `grep_search` (178 calls in A0), then `read_file` (40) and `notebook_search` (34). `p-name` (call me X) is never obeyed in any arm, even pinned in the person's own words; `p-sign` (end with a word) 15, 22 and 17 of 36.
 

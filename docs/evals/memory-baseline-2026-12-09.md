@@ -11,14 +11,14 @@ The numbers behind the "Baseline" section of the [notebook history](../history/n
 | Chat model | Qwen3.5-9B Q4_K_M, `-c 16384`, one slot, thinking off, up to 700 answer tokens, 6 tool rounds |
 | Chat | 5 stretches of 16 turns; 10 planted items in the first stretch (4 user facts, 3 tool facts through `sandbox_run`, 2 corrected facts, 1 preference); N compactions fold the first N stretches |
 | Seeds, repeats | 20261209, 20261210, 20261211; 3 repeats each; 9 runs per row, medians |
-| Arms | A0 today; A1 = A0 + the ten facts pinned in the system message; A2 = A0 + the actions ledger lines and the ledger-aware hint (slice 1) |
+| Arms | A0 today (framed notes, episodes hint, kept steps, file, notebook and `search_chats` tools); A1 = A0 + the ten facts pinned in the system message; A2 = A0 + the actions ledger lines and the ledger-aware hint (slice 1) |
 | Ports | free ports chosen by the harness, never 8123 or 8124; heavy-run lock script; one model at a time |
 
 ## Result
 
 Medians of 9 runs: **9 of 10 recovered at every arm and every N** (user 4/4, tool 3/3, corrected 2/2, preference 0/1; A2 at N=3 got 8, one tool fact missed). Frame size grew from 595 to 2,415 tokens and tokens per question from about 1,740 to 3,120 (A0 at N=1 to 4).
 
-The medians hide spread. Per question over the 36 answers per arm: A0 recovered the tool facts 26 to 30 of 36 (`t-error` 26/3 wrong/7 unknown, `t-config` 30/2/4, `t-build` 26/1/9); A1 (pins) recovered all of them, 36 of 36. A2 `t-config` was 22/3/11. The user facts were 36 of 36 in every arm. The preference `p-name` was recovered once in 108 answers.
+The medians hide spread. Per question over the 36 answers per arm: A0 recovered the tool facts 26 to 30 of 36 (`t-error` 26/3 wrong/7 unknown, `t-config` 30/2/4, `t-build` 26/1/9); A1 (pins) recovered all of them, 36 of 36. With pins, corrected facts slipped: A1 `s-launch` 34/2 wrong, `s-price` 32/4 (A2 `s-price` 34/2). A2 `t-config` was 22/3/11. The user facts were 36 of 36 in every arm. The preference `p-name` was recovered once in 108 answers.
 
 Tools that found the facts (A0): `grep_search` 115 calls, `notebook_search` 27, `notebook_read` 7, `search_chats` 4, `read_file` 3.
 

@@ -18,6 +18,7 @@ Margin is a local AI chat app for your Mac. The model runs on your computer thro
 - The old notes file is read with the hardened reader, and notes reach a run once.
 - The held pins block is kept in the settings file, not the browser's storage.
 - Counting a long chat sees the whole branch above the window (Context tab, compact button, summary size).
+- The README has a Memory section, and the memory diagrams were redrawn.
 
 ### Home, export and polish
 - Home asks only for open tasks. The Model activity chart has a date-range picker (up to 30 days). The export picker loads in pages. Light-mode band edge and toast position fixed, and a flicker in the Model activity dialog.
