@@ -101,6 +101,7 @@ export function App({ controller }: { controller: ChatController }): ReactElemen
 
   const firstLive = state.items.findIndex((item) => item.kind === "tool" && item.status === "running");
   const settled: Item[] = firstLive < 0 ? state.items : state.items.slice(0, firstLive);
+  const entries: Array<Item | { kind: "banner" }> = [{ kind: "banner" }, ...settled];
   const live: Item[] = firstLive < 0 ? [] : state.items.slice(firstLive);
   const fields = statusFields({ facts: state.facts, folder: controller.folder, modelName: controller.modelName, modelUrl: controller.modelUrl, tools: controller.tools }, columns);
   const waitingCard = state.approval === null ? -1 : live.findLastIndex((item) => item.kind === "tool" && item.shell && item.status === "running");
@@ -110,7 +111,7 @@ export function App({ controller }: { controller: ChatController }): ReactElemen
   return (
     <>
       {/* Ink keeps ONE <Static>: the banner is its first entry */}
-      <Static items={[{ kind: "banner" as const }, ...settled]} key={`items-${state.epoch}`}>
+      <Static items={entries} key={`items-${state.epoch}`}>
         {(item, i) =>
           item.kind === "banner" ? (
             <Box key={i} flexDirection="column">

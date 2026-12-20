@@ -12,7 +12,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-NPM_LOCKS = ["ui/apps/chat/package-lock.json", "desktop/package-lock.json"]
+NPM_LOCKS = ["ui/apps/chat/package-lock.json", "desktop/package-lock.json", "ui/apps/margin-cli/package-lock.json"]
 UV_LOCK = "store/uv.lock"
 
 
@@ -55,7 +55,8 @@ def main(argv: list[str]) -> int:
     for rel in NPM_LOCKS:
         lock = json.loads((root / rel).read_text())
         for path, pkg in lock["packages"].items():
-            if not path or pkg.get("link"):
+            # a linked first-party package (`file:../../lib/...`) is this repository's own code, not a dependency
+            if not path or pkg.get("link") or "node_modules/" not in path:
                 continue
             total += 1
             name = name_of(path)
