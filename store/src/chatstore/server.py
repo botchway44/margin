@@ -63,6 +63,8 @@
     POST /api/<table>/get     {"ids": [...]}                     -> [doc|null, ...] in the same order
     POST /api/<table>/put     {"docs": [...]}                    insert or replace
     POST /api/<table>/add     {"docs": [...]}                    insert only; 409 if an id exists
+    POST /api/<table>/patch   {"patches": [{"id", "set"?, "unset"?, "append"?, "remove"?, "expect"?}, ...]}   change named fields under the store lock (db_patch.py)
+                                                       -> {"patched": [1|0, ...], "docs": [doc|null, ...]}; 409 {error, index, current} when an expect differs (nothing stays)
     POST /api/<table>/delete  {"ids": [...]}
     POST /api/<table>/query   {"field","op":"eq|in|gte|lt|between","value","sort"?}  -> [doc, ...]
     POST /api/<table>/delete-where {"field","op","value"}        -> {"deleted": n}
@@ -106,6 +108,7 @@ from .prefs import Prefs, PrefsError
 from . import chat_artifacts, chat_dir, chat_reveal, file_noise
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
+from .db_patch import ExpectFailed, validate as validate_patch
 from .fence_jobs import JOBS, Job
 from .fts import MARKS, Scope
 from .memory import load_memory_parts, write_indexes
@@ -838,6 +841,9 @@ def make_server(
                 if action == "add":
                     store.add(table, body["docs"])
                     return self._send(200, {"ok": True})
+                if action == "patch":
+                    docs = store.patch(table, validate_patch(table, body))
+                    return self._send(200, {"patched": [0 if d is None else 1 for d in docs], "docs": docs})
                 if action == "delete":
                     recorded = record_intent(scheduler.book.folders.dirs, [c for c in body["ids"] if isinstance(c, str)]) if table == "conversations" and scheduler is not None and scheduler.book.folders is not None else None
                     delete_and_forget(store, table, body["ids"], notebook, chat_dirs, indexer)  # a deleted chat also leaves the notebook, episode and vector files (chat_forget.py)
@@ -866,6 +872,8 @@ def make_server(
                 return self._send(404, {"error": f"unknown action: {action}"})
             except Conflict as error:
                 self._send(409, {"error": f"id already exists: {error}"})
+            except ExpectFailed as error:
+                self._send(409, {"error": "expected value differs", "index": error.index, "current": error.current})
             except (ValueError, KeyError, json.JSONDecodeError) as error:
                 self._send(400, {"error": f"bad request: {error}"})
 
