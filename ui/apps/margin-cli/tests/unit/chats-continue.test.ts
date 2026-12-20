@@ -299,3 +299,134 @@ describe("the picker never has a grant", () => {
     expect(mentions("liveStoreGrant")).not.toContain("chats/continue.ts");
   });
 });
+
+describe("the start folder, the model and the picker's flags", () => {
+  it("from the home folder the live Enter is refused and the words name the flags `chats` takes", async () => {
+    current = await startLiveChat();
+    choose("old");
+
+    const errors: string[] = [];
+
+    expect(await runCli(["chats"], terminal({ cwd: current.home, err: (t) => void errors.push(t), home: current.home, liveFolders: [current.data] }))).toBe(4);
+    expect(errors.join("")).toContain("margin chats --no-cwd");
+    expect(errors.join("")).toContain("margin chats --folder DIR");
+    expect(seen()).toEqual([]);
+  });
+
+  it("--no-cwd, --folder DIR and --model URL reach the continued chat", async () => {
+    current = await startLiveChat({ overrides: route("old", many(1)) });
+    putChat(current.live.fake.tables, "old");
+    choose("old");
+
+    const base = { cwd: current.home, home: current.home, liveFolders: [current.data] };
+
+    expect(await runCli(["chats", "--no-cwd", "--model", "http://127.0.0.1:41000"], terminal(base))).toBe(0);
+    expect(seen()[0]?.flags.boolean("no-cwd")).toBe(true);
+    expect(seen()[0]?.flags.string("model")).toBe("http://127.0.0.1:41000");
+    expect(seen()[0]?.flags.string("conv")).toBe("old");
+    expect(await runCli(["chats", "--folder", current.proj], terminal(base))).toBe(0);
+    expect(seen()[1]?.flags.string("folder")).toBe(current.proj);
+    expect(seen()[1]?.flags.boolean("no-cwd")).toBe(false);
+  });
+
+  it("the flags are passed on unchanged to a chat on a running stack", async () => {
+    store = await askStore("/x", route("old", many(1)));
+    putChat(store.tables, "old");
+    choose("old");
+    expect(await runCli(["chats", "--store", store.store.url, "--no-cwd", "--model", "http://127.0.0.1:41000"], terminal())).toBe(0);
+    expect(seen()[0]?.flags.boolean("no-cwd")).toBe(true);
+    expect(seen()[0]?.flags.string("model")).toBe("http://127.0.0.1:41000");
+  });
+});
+
+describe("a folder name is never taken from the next flag", () => {
+  it.each([
+    [["chats", "--own-store", "--plain"]],
+    [["chats", "--data-dir", "--plain"]],
+    [["chats", "--own-store=--plain"]],
+    [["chat", "--data-dir", "--plain"]],
+    [["chat", "--own-store=--plain"]],
+  ])("%j is a usage error and no stack (so no folder) is made", async (argv) => {
+    const errors: string[] = [];
+
+    expect(await runCli(argv, terminal({ err: (t) => void errors.push(t) }))).toBe(2);
+    expect(startStack).not.toHaveBeenCalled();
+    expect(errors.join("")).toMatch(/DIR|folder/);
+  });
+
+  it("chats --own-store with no folder at all is a usage error (chat's own-store alone means a temporary folder, chats has nothing to read there)", async () => {
+    expect(await runCli(["chats", "--own-store"], terminal())).toBe(2);
+    expect(startStack).not.toHaveBeenCalled();
+  });
+
+  it("MARGIN_STORE_URL together with --store or --data-dir is a usage error, as on chat", async () => {
+    const env = { MARGIN_STORE_URL: "http://127.0.0.1:41999" };
+
+    expect(await runCli(["chats", "--store", "http://127.0.0.1:41998"], terminal({ env }))).toBe(2);
+    expect(await runCli(["chats", "--data-dir", "d"], terminal({ env }))).toBe(2);
+    expect(startStack).not.toHaveBeenCalled();
+  });
+});
+
+describe("hostile ids", () => {
+  const HOSTILE_IDS = ["x\x1b]0;pwned\x07", "a\u202eb", "a b", "a\nb", "..", ".", "", "x".repeat(129), "a/b", "a%2fb"];
+
+  it.each(HOSTILE_IDS)("%j is refused before anything is asked, and nothing printed carries a control character", async (id) => {
+    current = await startLiveChat();
+    choose(id);
+
+    const errors: string[] = [];
+
+    expect(await runCli(["chats"], terminal({ cwd: current.proj, err: (t) => void errors.push(t), home: current.home, liveFolders: [current.data] }))).not.toBe(0);
+    expect(errors.join("")).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202e]/);
+    expect(seen()).toEqual([]);
+    expect(issueLiveStoreGrant).not.toHaveBeenCalled();
+  });
+
+  it("the typed `margin chat --conv` with a hostile id prints it without control characters", async () => {
+    current = await startLiveChat();
+
+    const errors: string[] = [];
+
+    await runCli(["chat", "--conv", "x\x1b]0;pwned\x07\u202e"], terminal({ cwd: current.proj, err: (t) => void errors.push(t), home: current.home, liveFolders: [current.data] }));
+    expect(errors.join("")).toContain("no chat");
+    expect(errors.join("")).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202e]/);
+  });
+
+  it.each(["0b9c7c1e-2f3a-4d8e-9a10-5c6d7e8f9a0b", "chat-lx3k9", "old-2-lx3k9", "c1", "task-42", "a.b_c-d"])("the usual id %s is accepted", async (id) => {
+    const { chatIdRefusal } = await import("../../src/chats/reader.js");
+
+    expect(chatIdRefusal(id)).toBeNull();
+  });
+});
+
+describe("the hand-off", () => {
+  it("a failure while reading the earlier messages (the body fails) is a warning, and the chat still opens", async () => {
+    store = await askStore("/x", route("old", many(2)));
+    putChat(store.tables, "old");
+    choose("old");
+
+    const errors: string[] = [];
+    const broken = async (): Promise<Response> => ({ ok: true, status: 200, text: () => Promise.reject(new TypeError("body broke")) }) as Response;
+
+    expect(await runCli(["chats", "--store", store.store.url], terminal({ err: (t) => void errors.push(t), fetchImpl: broken }))).toBe(0);
+    expect(seen()).toHaveLength(1);
+    expect(seen()[0]?.history).toEqual([]);
+    expect(errors.join("")).toContain("could not read the earlier messages");
+  });
+
+  it("a stop signal raised during the hand-off means the chat is never opened", async () => {
+    store = await askStore("/x", route("old", many(2)));
+    putChat(store.tables, "old");
+
+    const abort = new AbortController();
+
+    vi.mocked(pickChat).mockImplementation(async () => {
+      abort.abort();
+
+      return { chosen: "old", exit: 0 };
+    });
+    expect(await runCli(["chats", "--store", store.store.url], terminal({ signal: abort.signal }))).toBe(0);
+    expect(seen()).toEqual([]);
+  });
+});

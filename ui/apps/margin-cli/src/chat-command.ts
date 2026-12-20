@@ -13,6 +13,7 @@ import type { HistoryLine } from "./chat-history.js";
 import { runChat } from "./chat.js";
 import { liveStoreUrl } from "./live-store.js";
 import { startStack } from "./stack.js";
+import { storeFolder } from "./store-folder.js";
 import { StoreClient } from "./store-client.js";
 import { toolGroups } from "./tools/refusal.js";
 
@@ -23,7 +24,7 @@ export async function runChatCommand(flags: Flags, deps: CliDeps, context?: () =
 
   if (ways.filter(Boolean).length > 1) throw new UsageError("--own-store, --store, --data-dir and MARGIN_STORE_URL each name a store: give one");
 
-  const folder = flags.string("own-store") ?? flags.string("data-dir");
+  const folder = storeFolder(flags);
 
   if (flags.has("own-store") || flags.string("data-dir") !== undefined) {
     const stack = await startStack({ backgroundJobs: true, shellGrants: parseGrants(flags.list("shell-grant")), ...(folder === undefined ? {} : { dataDir: folder, keep: true }) });
@@ -78,7 +79,7 @@ async function runLiveChat(flags: Flags, deps: CliDeps, context?: () => Promise<
   const conv = flags.string("conv");
 
   // an id that is not in Margin is not made here: a typo would otherwise start a chat under it
-  if (conv !== undefined && (await store.conversation(conv)) === null) throw new LiveRefusal(`no chat ${conv} in Margin; use /new`);
+  if (conv !== undefined && (await store.conversation(conv)) === null) throw new LiveRefusal(`no chat ${conv.replace(/[^\w.:-]/g, "?").slice(0, 128)} in Margin; use /new`);
 
   const history = context === undefined ? undefined : await context();
 

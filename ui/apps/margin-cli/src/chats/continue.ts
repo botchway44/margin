@@ -5,14 +5,16 @@
 //   --data-dir   the kept stack the picker already holds (`command.ts` stops it after the chat ends); a second stack is never started on the folder
 // The earlier messages are read with the picker's own read-only reader (GET only, no token).
 import { Flags } from "../args.js";
+import { EXIT } from "../cli.js";
 import { runChatCommand } from "../chat-command.js";
 import { HISTORY_MAX, type HistoryLine } from "../chat-history.js";
 import { runChat } from "../chat.js";
 import { chatOptions, type CliDeps } from "../cli.js";
-import { refuseLiveUrl } from "../guard.js";
+import { LiveRefusal, refuseLiveUrl } from "../guard.js";
 import { liveStoreUrl } from "../live-store.js";
 import { StoreClient } from "../store-client.js";
 import { CleanRow } from "./clean.js";
+import { cleanText } from "../tui/clean-text.js";
 import { toHistory } from "./history.js";
 import { ChatsError, ChatsReader, chatIdRefusal } from "./reader.js";
 
@@ -28,20 +30,46 @@ async function earlier(url: string, id: string, deps: CliDeps): Promise<HistoryL
 
     return toHistory(page.lines.map((line) => ({ role: line.role, text: line.text })));
   } catch (error) {
-    if (!(error instanceof ChatsError)) throw error;
-
-    deps.err(`margin: could not read the earlier messages of this chat (${error.message})\n`);
+    // any failure to read them (a refusal, a dropped connection, a broken body) is a warning: the chat itself does not depend on them
+    deps.err(`margin: could not read the earlier messages of this chat (${error instanceof ChatsError ? error.message : "the store's answer could not be read"})\n`);
 
     return [];
   }
 }
 
-export async function continueChat(id: string, attach: Attach, deps: CliDeps): Promise<number> {
+/** the flags of `chats` that mean the same on the chat it continues */
+function chatFlags(id: string, from: Flags): Flags {
+  const values = new Map<string, string | boolean>([["conv", id]]);
+  const folder = from.string("folder");
+  const model = from.string("model");
+
+  if (folder !== undefined) values.set("folder", folder);
+  if (model !== undefined) values.set("model", model);
+  if (from.boolean("no-cwd")) values.set("no-cwd", true);
+
+  return new Flags(values);
+}
+
+export async function continueChat(id: string, attach: Attach, from: Flags, deps: CliDeps): Promise<number> {
   if (chatIdRefusal(id) !== null) throw new Error("that chat has an id that cannot be opened from here");
 
-  const flags = new Flags(new Map([["conv", id]]));
+  const stopped = (): boolean => deps.signal?.aborted === true;
 
-  if (attach.kind === "live") return runChatCommand(flags, deps, () => earlier(liveStoreUrl(deps.env ?? {}), id, deps));
+  // a Ctrl-C during the hand-off ends here: the chat is never opened
+  if (stopped()) return EXIT.ok;
+
+  const flags = chatFlags(id, from);
+
+  if (attach.kind === "live") {
+    try {
+      return await runChatCommand(flags, deps, () => earlier(liveStoreUrl(deps.env ?? {}), id, deps));
+    } catch (error) {
+      // the person is in the picker flow: name the flags `margin chats` takes
+      if (error instanceof LiveRefusal && error.message.includes("--no-cwd")) throw new LiveRefusal(`${error.message} (with the picker: margin chats --folder DIR or margin chats --no-cwd)`);
+
+      throw error;
+    }
+  }
 
   if (attach.kind === "store") refuseLiveUrl(attach.url, "--store");
 
@@ -50,9 +78,11 @@ export async function continueChat(id: string, attach: Attach, deps: CliDeps): P
   await store.identify();
 
   // an id that is not here is not made: a chat deleted since the list was read would otherwise start a new one under its name
-  if ((await store.conversation(id)) === null) throw new Error(`no chat ${id} in Margin`);
+  if ((await store.conversation(id)) === null) throw new Error(`no chat ${cleanText(id)} in Margin`);
 
   const history = await earlier(attach.url, id, deps);
+
+  if (stopped()) return EXIT.ok;
 
   return runChat({ ...chatOptions(deps, flags, attach.url), history });
 }

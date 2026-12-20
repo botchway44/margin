@@ -6,6 +6,7 @@ import { UsageError, type Flags } from "../args.js";
 import type { CliDeps } from "../cli.js";
 import { LIVE_STORE, liveStoreUrl } from "../live-store.js";
 import { startStack } from "../stack.js";
+import { storeFolder } from "../store-folder.js";
 import { wantsTui } from "../tui-gate.js";
 import type { Attach } from "./continue.js";
 import { ChatsReader } from "./reader.js";
@@ -21,11 +22,12 @@ async function printFirstPage(reader: ChatsReader, deps: CliDeps): Promise<void>
 export async function runChats(flags: Flags, deps: CliDeps): Promise<number> {
   const store = flags.string("store");
   const folders = [flags.string("data-dir"), flags.string("own-store")].filter((name) => name !== undefined);
+  const named = deps.env?.["MARGIN_STORE_URL"] ?? "";
 
-  if (folders.length > 1 || (store !== undefined && folders.length > 0)) throw new UsageError("--store, --data-dir and --own-store name a store each: give one");
+  if (folders.length > 1 || (store !== undefined && (folders.length > 0 || flags.has("own-store"))) || (named !== "" && (store !== undefined || folders.length > 0 || flags.has("own-store")))) throw new UsageError("--store, --data-dir, --own-store and MARGIN_STORE_URL name a store each: give one");
 
   const fetchImpl = deps.fetchImpl ?? fetch;
-  const [folder] = folders;
+  const folder = storeFolder(flags, true);
 
   if (folder === undefined) {
     // the address is judged here, before anything is requested; the chat Enter continues is on this same store
@@ -53,7 +55,7 @@ async function show(reader: ChatsReader, flags: Flags, deps: CliDeps, attach: At
 
     const { continueChat } = await import("./continue.js");
 
-    return continueChat(picked.chosen, attach, deps);
+    return continueChat(picked.chosen, attach, flags, deps);
   }
 
   await printFirstPage(reader, deps);

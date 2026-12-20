@@ -49,7 +49,8 @@ export interface MessageOptions {
 
 /** An id becomes ONE path segment: `.`, `..` and anything that is a separator (or could be made one) is never asked for. Null when the id is usable. */
 export function chatIdRefusal(id: string): string | null {
-  return id === "" || id === "." || id === ".." || /[/?#%\\]/.test(id) ? "that chat has an id the picker will not put in a request" : null;
+  // the store's ids are uuids and short names (chat-…, task-…, c1, old-2-…): letters, digits, `_`, `.`, `:` and `-`, never a control, format or separator character
+  return id === "." || id === ".." || !/^[\w.:-]{1,128}$/.test(id) ? "that chat has an id the picker will not put in a request" : null;
 }
 
 export class ChatsReader {
