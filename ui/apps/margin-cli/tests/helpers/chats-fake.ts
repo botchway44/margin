@@ -14,6 +14,7 @@ export interface Call {
   method: string;
   path: string;
   headers: Record<string, string>;
+  redirect: string;
 }
 
 export interface FakeOptions {
@@ -25,6 +26,8 @@ export interface FakeOptions {
   messages?: Record<string, JsonObject[]>;
   /** when set, every list answer is this status */
   listStatus?: number;
+  /** when set, the n-th list request after the first (counting from 1) fails with this status */
+  failMoreWith?: number;
 }
 
 export interface Fake {
@@ -43,7 +46,7 @@ export function fakeChatsFetch(options: FakeOptions): Fake {
     const headers: Record<string, string> = {};
 
     new Headers(init?.headers).forEach((value, key) => void (headers[key] = value));
-    calls.push({ headers, method: init?.method ?? "GET", path: `${url.pathname}${url.search}` });
+    calls.push({ headers, method: init?.method ?? "GET", path: `${url.pathname}${url.search}`, redirect: String(init?.redirect) });
 
     if (init?.signal?.aborted) return Promise.reject(new DOMException("aborted", "AbortError"));
 
@@ -51,6 +54,8 @@ export function fakeChatsFetch(options: FakeOptions): Fake {
 
     if (url.pathname === "/api/conversations") {
       if (options.listStatus !== undefined) return Promise.resolve(json(options.listStatus, { error: "store said no" }));
+
+      if (options.failMoreWith !== undefined && q.get("cursor") !== null) return Promise.resolve(json(options.failMoreWith, { error: "more broke" }));
 
       const text = (q.get("q") ?? "").toLowerCase();
       const matching = options.chats.filter((c) => text === "" || c.name.toLowerCase().includes(text) || (options.messages?.[c.id] ?? []).some((m) => String(m.content).toLowerCase().includes(text)));

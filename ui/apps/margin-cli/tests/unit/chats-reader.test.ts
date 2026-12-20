@@ -1,5 +1,6 @@
 // The chats reader: read-only by construction (GET only, a short list of routes, no token), every store string cleaned, loopback only.
 import { describe, expect, it } from "vitest";
+import { CleanRow } from "../../src/chats/clean.js";
 import { LiveRefusal, refuseNonLoopback } from "../../src/guard.js";
 import { ChatsError, ChatsReader } from "../../src/chats/reader.js";
 import { fakeChatsFetch, manyChats, msg } from "../helpers/chats-fake.js";
@@ -140,5 +141,73 @@ describe("refuseNonLoopback", () => {
   it.each(["http://10.0.0.5:9000", "https://127.0.0.1:8124", "http://example.com", "http://127.0.0.1.evil.test", "http://user:pw@127.0.0.1:9", "not a url"])("refuses %s", (url) => {
     expect(() => refuseNonLoopback(url)).toThrow(LiveRefusal);
     expect(() => new ChatsReader(url, fakeChatsFetch({ chats: [] }).fetch)).toThrow(LiveRefusal);
+  });
+});
+
+describe("redirects and odd addresses", () => {
+  it("every request says redirect: error, and a store that answers a redirect is a failure, not a follow", async () => {
+    const fake = fakeChatsFetch({ chats: manyChats(2), messages: { c1: [] } });
+    const reader = new ChatsReader(URL_OK, fake.fetch);
+    const [row] = (await reader.page({})).rows;
+
+    if (!row) throw new Error("no row");
+
+    await reader.messages(row, { limit: 8 });
+    expect(fake.calls.length).toBeGreaterThan(2);
+    expect(fake.calls.every((c) => c.redirect === "error")).toBe(true);
+
+    // a fetch that behaves like the real one: with redirect "error" a 307 throws
+    const redirecting = new ChatsReader(URL_OK, (async (_input: string | URL | Request, init?: RequestInit) => {
+      if (init?.redirect === "error") throw new TypeError("unexpected redirect");
+
+      return new Response("", { headers: { location: "http://evil.test/" }, status: 307 });
+    }) satisfies typeof fetch);
+    const error = await redirecting.page({}).catch((e: Error) => e);
+
+    expect(error).toBeInstanceOf(ChatsError);
+    expect(error).toMatchObject({ status: 0 });
+  });
+
+  it.each(["..", ".", "a/b", "x?y", "x#y", "a\\b", "%2f", "a%2Fb"])("a chat id %j is never put in a path: nothing is requested", async (id) => {
+    const fake = fakeChatsFetch({ chats: [] });
+    const reader = new ChatsReader(URL_OK, fake.fetch);
+    const row = CleanRow.of({ id, lastModified: 1, name: "n", pinned: false, priv: false, workspace: "" });
+    const error = await reader.messages(row, { limit: 8 }).catch((e: Error) => e);
+
+    expect(error).toBeInstanceOf(ChatsError);
+    expect(fake.calls).toEqual([]);
+  });
+
+  it("an ordinary id with a dot or dash is fine", async () => {
+    const fake = fakeChatsFetch({ chats: [], messages: { "a.b-c_1": [] } });
+    const row = CleanRow.of({ id: "a.b-c_1", lastModified: 1, name: "n", pinned: false, priv: false, workspace: "" });
+
+    await new ChatsReader(URL_OK, fake.fetch).messages(row, { limit: 8 });
+    expect(fake.calls.length).toBe(1);
+  });
+
+  it.each(["http://127.0.0.1:5555/api/x?y=", "http://127.0.0.1:5555\\@evil.com", "http://127.0.0.1:5555#@x", "http://127.0.0.1:5555/sub", "http://127.0.0.1:5555/?a=1"])("--store %s (a path, query or hash) is refused", (url) => {
+    expect(() => new ChatsReader(url, fakeChatsFetch({ chats: [] }).fetch)).toThrow(LiveRefusal);
+  });
+
+  it("a trailing slash is the bare address", () => {
+    expect(new ChatsReader("http://127.0.0.1:5555/", fakeChatsFetch({ chats: [] }).fetch).url).toBe("http://127.0.0.1:5555");
+  });
+
+  it("the refusal never echoes an account in the address", () => {
+    for (const url of ["http://u:pass@127.0.0.1:5555", "http://user:secret@example.com/x"]) {
+      const words = (() => {
+        try {
+          refuseNonLoopback(url);
+
+          return "";
+        } catch (e) {
+          return e instanceof Error ? e.message : "";
+        }
+      })();
+
+      expect(words).not.toMatch(/pass|secret|user/);
+      expect(words.length).toBeGreaterThan(0);
+    }
   });
 });

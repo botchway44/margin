@@ -124,9 +124,9 @@ describe("keys", () => {
     const t = mount({ chats: manyChats(60), messages: {} }, 80);
 
     await tick(60);
-    t.view.stdin.write("jjjj");
+    t.view.stdin.write("jjj");
     await tick();
-    expect(t.frame().split("\n").find((l) => l.includes("▸"))).toContain("chat 5");
+    expect(t.frame().split("\n").find((l) => l.includes("▸"))).toContain("chat 4");
   });
 
   it("draws only the rows that fit around the cursor", async () => {
@@ -305,5 +305,88 @@ describe("the whole screen is a read", () => {
     expect(t.calls.every((c) => c.method === "GET")).toBe(true);
     expect(t.calls.every((c) => /^\/api\/(conversations|workspaces|prefs)(\/|\?|$)/.test(c.path))).toBe(true);
     expect(t.calls.some((c) => c.path.includes("ui-token") || c.headers["x-margin-ui"] !== undefined)).toBe(false);
+  });
+});
+
+describe("a paste is not a row of hot keys", () => {
+  it("outside the filter it does nothing at all", async () => {
+    const t = mount({ chats: manyChats(30), messages: {} }, 80);
+
+    await tick(60);
+    t.view.stdin.write("quit? /abc\nq");
+    await tick(100);
+
+    const state = t.controller.getState();
+
+    expect([state.quit, state.filtering, state.filter, state.cursor, state.help]).toEqual([false, false, "", 0, false]);
+  });
+
+  it("a long chunk with no space in it is a paste too", async () => {
+    const t = mount({ chats: manyChats(30), messages: {} }, 80);
+
+    await tick(60);
+    t.view.stdin.write("jjjjjjq");
+    await tick(100);
+    expect([t.controller.getState().cursor, t.controller.getState().quit]).toEqual([0, false]);
+  });
+
+  it("inside the filter it only types, newlines dropped and escape sequences cleaned", async () => {
+    const t = mount({ chats: manyChats(30), messages: {} }, 80);
+
+    await tick(60);
+    t.view.stdin.write("/");
+    await tick();
+    t.view.stdin.write("quit? /abc\nq\x1b]0;x\x07z");
+    await tick(100);
+
+    const state = t.controller.getState();
+
+    expect(state.quit).toBe(false);
+    expect(state.filter).not.toMatch(/[\x00-\x1f]/);
+    expect(state.filter).toContain("quit? /abc");
+    expect(t.frame()).not.toContain("\x1b]");
+  });
+});
+
+describe("a frame is never taller than the window", () => {
+  it.each([5, 6, 8, 12, 24])("the list, the help and a transcript at %i rows", async (rows) => {
+    const t = mount({ chats: manyChats(40), messages: { c1: Array.from({ length: 30 }, (_, i) => msg("user", `message ${i}`, { id: `x${i}` })) } }, 60, rows, true);
+
+    await tick(150);
+
+    const tall = (): number => (t.view.lastFrame() ?? "").split("\n").length;
+
+    expect(tall()).toBeLessThanOrEqual(rows - 1);
+    t.view.stdin.write("h");
+    await tick();
+    expect(tall()).toBeLessThanOrEqual(rows - 1);
+    t.view.stdin.write("h");
+    await tick();
+    t.view.stdin.write("\r");
+    await tick(150);
+    expect(tall()).toBeLessThanOrEqual(rows - 1);
+  });
+
+  it.each([2, 3, 4])("at %i rows it says the terminal is too small, and q still quits", async (rows) => {
+    const t = mount({ chats: manyChats(5), messages: {} }, 60, rows);
+
+    await tick(100);
+    expect(t.frame()).toContain("too small");
+    expect((t.view.lastFrame() ?? "").split("\n").length).toBeLessThanOrEqual(Math.max(1, rows - 1));
+    t.view.stdin.write("q");
+    await tick();
+    expect(t.controller.getState().quit).toBe(true);
+  });
+});
+
+describe("a failed next page shows in the footer", () => {
+  it("says so and keeps the list", async () => {
+    const t = mount({ chats: manyChats(250), failMoreWith: 500, messages: {} }, 80, 40, false);
+
+    await tick(100);
+    t.view.stdin.write("G");
+    await tick(100);
+    expect(t.frame()).toContain("more broke");
+    expect(t.frame()).toContain("chat 1");
   });
 });

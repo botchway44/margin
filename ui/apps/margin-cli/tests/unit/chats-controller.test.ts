@@ -93,6 +93,30 @@ describe("paging", () => {
   });
 });
 
+describe("a failed next page", () => {
+  it("is shown (moreError), is not retried on every move, and is retried after the pause", async () => {
+    const { controller, calls } = realOver({ chats: manyChats(250), failMoreWith: 500 });
+
+    controller.start();
+    await settle();
+    controller.move(85);
+    await settle();
+
+    const more = () => calls.filter((c) => c.path.includes("cursor=")).length;
+
+    expect(more()).toBe(1);
+    expect(controller.getState().moreError).toContain("more broke");
+    controller.move(1);
+    controller.move(1);
+    await settle();
+    expect(more()).toBe(1);
+    await vi.advanceTimersByTimeAsync(5100);
+    controller.move(1);
+    await settle();
+    expect(more()).toBe(2);
+  });
+});
+
 describe("filter", () => {
   it("shows what is typed at once, asks the store once after 200 ms, and the cursor goes to the top", async () => {
     const { controller, calls } = realOver({ chats: manyChats(60) });

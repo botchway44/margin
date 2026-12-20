@@ -14,6 +14,8 @@ export const PREVIEW_MS = 150;
 export const PREVIEW_LINES = 8;
 export const TRANSCRIPT_PAGE = 50;
 const CACHE_SIZE = 40;
+/** after a failed next page, how long before moving the cursor asks again */
+export const MORE_BACKOFF_MS = 5000;
 
 export type ListState = "loading" | "ready" | "empty" | "nomatch" | "error";
 export type PreviewState = { kind: "none" } | { kind: "loading" } | { kind: "ready"; lines: CleanLine[] } | { kind: "failed"; message: string };
@@ -31,6 +33,8 @@ export interface TranscriptState {
 export interface PickerState {
   list: ListState;
   error: string | null;
+  /** the words of a failed next page (the list keeps what it has); null when the last one worked */
+  moreError: string | null;
   rows: CleanRow[];
   cursor: number;
   filter: string;
@@ -69,6 +73,7 @@ export class PickerController {
   private filterTimer: NodeJS.Timeout | null = null;
   private previewTimer: NodeJS.Timeout | null = null;
   private loadingMore = false;
+  private moreBlockedUntil = 0;
   private nextCursor: string | null = null;
   private readonly cache = new Map<string, CleanLine[]>();
 
@@ -76,7 +81,7 @@ export class PickerController {
     private readonly reader: PickerReader,
     readonly options: PickerOptions,
   ) {
-    this.state = { cursor: 0, error: null, filter: "", filtering: false, hasMore: false, help: false, list: "loading", preview: { kind: "none" }, previewOn: options.previewOn ?? true, quit: false, rows: [], transcript: null };
+    this.state = { cursor: 0, error: null, moreError: null, filter: "", filtering: false, hasMore: false, help: false, list: "loading", preview: { kind: "none" }, previewOn: options.previewOn ?? true, quit: false, rows: [], transcript: null };
   }
 
   getState = (): PickerState => this.state;
@@ -108,7 +113,8 @@ export class PickerController {
     const abort = new AbortController();
 
     this.listAbort = abort;
-    this.set({ error: null, list: "loading" });
+    this.moreBlockedUntil = 0;
+    this.set({ error: null, list: "loading", moreError: null });
 
     try {
       const page = await this.reader.page({ query: query === "" ? undefined : query, signal: abort.signal });
@@ -126,7 +132,7 @@ export class PickerController {
   }
 
   private async loadMore(): Promise<void> {
-    if (this.loadingMore || this.nextCursor === null) return;
+    if (this.loadingMore || this.nextCursor === null || Date.now() < this.moreBlockedUntil) return;
 
     const gen = this.generation;
     const abort = new AbortController();
@@ -141,13 +147,14 @@ export class PickerController {
 
       this.nextCursor = page.nextCursor;
       this.loadingMore = false;
-      this.set({ hasMore: page.nextCursor !== null, rows: [...this.state.rows, ...page.rows] });
+      this.set({ hasMore: page.nextCursor !== null, moreError: null, rows: [...this.state.rows, ...page.rows] });
       this.after();
     } catch (error) {
       if (gen !== this.generation || isAbort(error)) return;
 
       this.loadingMore = false;
-      this.set({ error: wordsOf(error) });
+      this.moreBlockedUntil = Date.now() + MORE_BACKOFF_MS;
+      this.set({ moreError: wordsOf(error) });
     }
   }
 

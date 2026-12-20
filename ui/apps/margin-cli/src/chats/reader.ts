@@ -55,8 +55,9 @@ export class ChatsReader {
     url: string,
     private readonly fetchImpl: typeof fetch,
   ) {
-    this.url = url.replace(/\/+$/, "");
-    refuseNonLoopback(this.url);
+    refuseNonLoopback(url);
+    // judged first, then reduced to the origin: only the scheme, host and port are kept
+    this.url = new URL(url).origin;
   }
 
   /** One page of the chat list, newest first. `query` matches names and the words in the chats (the store decides). */
@@ -93,7 +94,12 @@ export class ChatsReader {
 
     if (options.cursor) params.set("cursor", options.cursor);
 
-    const body = await this.get(`/api/conversations/${encodeURIComponent(row.wireId())}/messages?${params.toString()}`, { signal: options.signal });
+    const id = row.wireId();
+
+    // an id becomes ONE path segment: `.`, `..` and anything that is a separator (or could be made one) is never asked for
+    if (id === "" || id === "." || id === ".." || /[/?#%\\]/.test(id)) throw new ChatsError(0, "that chat has an id the picker will not put in a request");
+
+    const body = await this.get(`/api/conversations/${encodeURIComponent(id)}/messages?${params.toString()}`, { signal: options.signal });
 
     if (!isRecord(body)) throw new ChatsError(0, "the store answered something that is not a message page");
 
@@ -131,14 +137,16 @@ export class ChatsReader {
     return new Set(asArray(list ?? undefined).flatMap((id) => (typeof id === "string" ? [id] : [])));
   }
 
-  /** The ONE request this reader makes: GET, no body, no token. */
+  /** The ONE request this reader makes: GET, no body, no token, no redirect followed. The route is judged on the URL as it will be sent (its parsed path), not on the text it was built from. */
   private async get(path: string, options: Get): Promise<JsonValue> {
-    if (!ALLOWED_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}?`) || path.startsWith(`${prefix}/`))) throw new ChatsError(0, `the picker never asks the store for ${path}`);
+    const full = new URL(`${this.url}${path}`);
+
+    if (full.origin !== this.url || !ALLOWED_PREFIXES.some((prefix) => full.pathname === prefix || full.pathname.startsWith(`${prefix}/`))) throw new ChatsError(0, `the picker never asks the store for ${full.pathname}`);
 
     let response: Response;
 
     try {
-      response = await this.fetchImpl(`${this.url}${path}`, { headers: options.read ? { [READ_HEADER]: "read" } : {}, method: "GET", signal: options.signal });
+      response = await this.fetchImpl(full.href, { headers: options.read ? { [READ_HEADER]: "read" } : {}, method: "GET", redirect: "error", signal: options.signal });
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") throw error;
 

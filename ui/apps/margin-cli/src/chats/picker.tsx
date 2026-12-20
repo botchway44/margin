@@ -59,10 +59,18 @@ export function ChatsApp({ controller }: { controller: PickerController }): Reac
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
   const { columns, rows } = useWindowSize();
   const { exit } = useApp();
-  const [edit, setEdit] = useState<LineEdit>(emptyEdit());
+  const [edit, setEditState] = useState<LineEdit>(emptyEdit());
+  // the edit is also kept in a ref: pieces of one paste arrive as separate key events before a redraw, and each must start from what the one before left
+  const editRef = useRef(edit);
+  const setEdit = (next: LineEdit): void => {
+    editRef.current = next;
+    setEditState(next);
+  };
   const [fromBottom, setFromBottom] = useState(0);
   const metrics = useRef({ at: 0, page: 10, scrollMax: 0 });
-  const height = Math.max(4, rows - 1);
+  // one row shorter than the window, so Ink never has to clear the screen; under 5 rows there is no room for a table
+  const height = rows - 1;
+  const tooSmall = height < 5;
   const open = state.transcript;
   const trows = useMemo(() => (open === null ? [] : transcriptRows(open.lines, columns)), [open?.lines, columns]);
   const view = Math.max(1, height - 2);
@@ -83,6 +91,8 @@ export function ChatsApp({ controller }: { controller: PickerController }): Reac
 
   const onKey = (input: string, key: Key): void => {
     if (key.ctrl && input === "c") return controller.quit();
+
+    if (tooSmall) return input === "q" ? controller.quit() : undefined;
 
     if (state.help) return controller.toggleHelp();
 
@@ -121,11 +131,12 @@ export function ChatsApp({ controller }: { controller: PickerController }): Reac
       if (key.pageUp) return controller.move(-metrics.current.page);
       if (key.pageDown) return controller.move(metrics.current.page);
 
-      const next = applyKey(edit, input, key).edit;
+      const before = editRef.current;
+      const next = applyKey(before, input, key).edit;
 
       setEdit(next);
 
-      if (next.text !== edit.text) controller.setFilter(next.text);
+      if (next.text !== before.text) controller.setFilter(next.text);
 
       return;
     }
@@ -157,12 +168,26 @@ export function ChatsApp({ controller }: { controller: PickerController }): Reac
   };
 
   useInput((input, key) => {
-    // a terminal hands over keys that arrive together (a held key, fast typing) as one text: outside the filter each character is its own key
-    if (input.length > 1 && !state.filtering && !key.ctrl && !key.meta && !key.escape && !key.return) for (const char of input) onKey(char, { ...key, escape: false });
-    else onKey(input, key);
+    const chars = [...input];
+    // text that arrives in one piece and is long, or has a space or a line break in it, is a paste: it types into the filter and does nothing anywhere else
+    const paste = chars.length > 3 || (chars.length > 1 && /\s/.test(input));
+
+    if (key.ctrl || key.meta || key.escape || key.return || chars.length <= 1) return onKey(input, key);
+
+    if (paste) {
+      if (state.filtering && open === null && !state.help) onKey(input.replace(/[\r\n]+/g, ""), key);
+
+      return;
+    }
+
+    // two or three keys that arrived together (a held key): outside the filter each character is its own key
+    if (state.filtering) onKey(input, key);
+    else for (const char of chars) onKey(char, key);
   });
 
-  if (state.help) return <Frame hint="" rows={helpRows(columns)} title="" />;
+  if (tooSmall) return <Text>terminal too small, q quits</Text>;
+
+  if (state.help) return <Frame hint="" rows={helpRows(columns).slice(0, height)} title="" />;
 
   if (open !== null) {
     const end = trows.length - Math.min(fromBottom, metrics.current.scrollMax);
@@ -190,7 +215,7 @@ export function ChatsApp({ controller }: { controller: PickerController }): Reac
   const size = height - 3 - (below ? BELOW_ROWS + 1 : 0);
   const plan = planColumns(listWidth);
   const table = listRowsFor(state, plan, size, now);
-  const hint = state.filtering ? "type to filter · ↑↓ move · Enter keep · Esc clear" : columns >= NARROW ? "↑↓ move · / filter · Enter read · p preview · h help · q quit" : "/ filter · Enter read · q quit";
+  const hint = state.moreError !== null ? `could not load more: ${state.moreError} (trying again in a few seconds)` : state.filtering ? "type to filter · ↑↓ move · Enter keep · Esc clear" : columns >= NARROW ? "↑↓ move · / filter · Enter read · p preview · h help · q quit" : "/ filter · Enter read · q quit";
 
   metrics.current.page = Math.max(1, size - 1);
 
