@@ -38,18 +38,25 @@ def _size(extra: dict) -> int:
     return len(text.encode()) if isinstance(text, str) else 0
 
 
-def _attached(store: Store, chat: dict) -> list[dict[str, object]]:
-    rows: list[dict[str, object]] = []
-    for message in store.query("messages", "convId", "eq", chat["id"]):
+def attachments_of(store: Store, conv: str) -> list[tuple[dict, dict]]:
+    """Every file attached to a message of ONE chat, as (message, extra) pairs in message order: a connector's prompts and resources and picked words are left out."""
+    found: list[tuple[dict, dict]] = []
+    for message in store.query("messages", "convId", "eq", conv):
         extras = message.get("extra")
         for extra in extras if isinstance(extras, list) else []:
             name = extra.get("name") if isinstance(extra, dict) else None
             kind = extra.get("type") if isinstance(extra, dict) else None
-            if not isinstance(extra, dict) or not isinstance(name, str) or not name or not isinstance(kind, str) or kind in SKIPPED:
-                continue
-            stamp = message.get("timestamp")
-            rows.append({"kind": "attached", "name": name, "type": kind, "size": _size(extra), "when": stamp if isinstance(stamp, int) else 0,
-                         "chatId": chat["id"], "chatName": str(chat.get("name") or ""), "messageId": str(message.get("id") or "")})
+            if isinstance(extra, dict) and isinstance(name, str) and name and isinstance(kind, str) and kind not in SKIPPED:
+                found.append((message, extra))
+    return found
+
+
+def _attached(store: Store, chat: dict) -> list[dict[str, object]]:
+    rows: list[dict[str, object]] = []
+    for message, extra in attachments_of(store, chat["id"]):
+        stamp = message.get("timestamp")
+        rows.append({"kind": "attached", "name": extra["name"], "type": extra["type"], "size": _size(extra), "when": stamp if isinstance(stamp, int) else 0,
+                     "chatId": chat["id"], "chatName": str(chat.get("name") or ""), "messageId": str(message.get("id") or "")})
     return rows
 
 
