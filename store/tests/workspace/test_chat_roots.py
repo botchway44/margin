@@ -220,7 +220,7 @@ def test_a_folder_swapped_for_a_link_between_list_and_open_is_404(app: App, fold
     shutil.rmtree(folder / "notes")
     (folder / "notes").symlink_to(outside)
     assert ls(app, key, "notes")[0] == 404
-    status, _body, _ = raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path="notes/a.md"))
+    status, body, _ = raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path="notes/a.md"))
     assert status == 404 and b"LEAK" not in body
 
 
