@@ -1,6 +1,7 @@
 <script lang="ts">
 	/**
-	 * The Files view of the chat on screen, in two views of one tab: Folders (the default: this chat's own folder, one level at a time, like Finder) and Recent (what this chat made or
+	 * The Files view of the chat on screen, in two views of one tab: Folders (the default: "This chat", the list of every folder the chat works in, each entered one level at a time, like Finder; a chat with
+	 * no folder besides its own opens on its own) and Recent ("Made in this chat": what this chat made or
 	 * downloaded, newest first, and, when the chat is in a project, what the project's other chats made). Package-install noise is left out of both.
 	 * "All files" shows the whole sandbox folder instead (off for every chat that comes on screen). Picking a file opens it as a tab of its own (docs/plans/panel-tabs.md).
 	 */
@@ -10,6 +11,7 @@
 	import Loadable from '#lib/components/app/misc/Loadable.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import type { FilesView } from '#lib/utils/files-browser.svelte.ts';
+	import { emptyOwnWords } from '#lib/utils/files-path.ts';
 	import type { PanelHome } from '#lib/utils/panel-home.svelte.ts';
 	import { revealNotice } from '#lib/utils/reveal-notice.svelte.ts';
 	import { untrack } from 'svelte';
@@ -67,9 +69,9 @@
 
 				{#each sandbox as f (f.path)}<FilesRow file={f} />{/each}
 			{:else}
-				<h3 class="px-2 pt-1 pb-1 text-caption font-medium text-muted-foreground" data-testid="side-files-heading">This chat</h3>
+				<h3 class="px-2 pt-1 pb-1 text-caption font-medium text-muted-foreground" data-testid="side-files-heading">Made in this chat</h3>
 
-				{#if mine.length === 0}<p class="p-2 text-body-sm text-muted-foreground" data-testid="side-files-empty">No files in this chat yet. What I make or download here shows up here.</p>{/if}
+				{#if mine.length === 0}<p class="p-2 text-body-sm text-muted-foreground" data-testid="side-files-empty">{emptyOwnWords(home.browser.hasHome)}</p>{/if}
 
 				{#each mine as f (f.path)}<FilesRow file={f} />{/each}
 

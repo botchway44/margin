@@ -4,7 +4,7 @@ import '../../src/app.css';
 import FilesDirRow from '#lib/components/app/side-panel/FilesDirRow.svelte';
 import FilesPathBar from '#lib/components/app/side-panel/FilesPathBar.svelte';
 import FilesRow from '#lib/components/app/side-panel/FilesRow.svelte';
-import { revealLabel } from '#lib/utils/files-path.ts';
+import { crumbs, revealLabel } from '#lib/utils/files-path.ts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-svelte';
@@ -35,13 +35,13 @@ describe('Show in Finder names', () => {
 		render(FilesDirRow, { name: 'docs', onopen: () => {}, open: `@chat/${CHAT}/work/docs`, rel: 'work/docs' });
 		await expect.element(page.getByRole('button', { name: 'Show folder docs in Finder' })).toBeVisible();
 		cleanup();
-		render(FilesPathBar, { ongo: () => {}, onup: () => {}, open: `@chat/${CHAT}/work/docs`, path: 'work/docs' });
+		render(FilesPathBar, { canUp: true, ongo: () => {}, onup: () => {}, open: `@chat/${CHAT}/work/docs`, openLabel: revealLabel('docs', 'folder'), pieces: crumbs('work/docs') });
 		await expect.element(page.getByRole('button', { name: 'Show folder docs in Finder' })).toBeVisible();
 	});
 
 	it("the path bar at the chat's top folder says so", async () => {
 		withDesktop(true);
-		render(FilesPathBar, { ongo: () => {}, onup: () => {}, open: `@chat/${CHAT}/work`, path: 'work' });
+		render(FilesPathBar, { canUp: false, ongo: () => {}, onup: () => {}, open: `@chat/${CHAT}/work`, openLabel: "Show this chat's folder in Finder", pieces: crumbs('work') });
 		await expect.element(page.getByRole('button', { name: "Show this chat's folder in Finder" })).toBeVisible();
 	});
 

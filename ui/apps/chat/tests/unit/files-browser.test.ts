@@ -44,6 +44,11 @@ async function make(): Promise<Browser> {
 	return new FilesBrowser();
 }
 
+/** a few turns of the event loop: every answer that was released has been handled (and a wrongly shown one is on screen) */
+const settle = async (): Promise<void> => {
+	for (let n = 0; n < 5; n++) await new Promise<void>((resolve) => setTimeout(resolve, 5));
+};
+
 beforeEach(() => {
 	held = [];
 	calls = [];
@@ -314,5 +319,259 @@ describe('the folder browser state', () => {
 		await b.load();
 		expect(calls).toEqual([]);
 		expect(b.restored).toBe(true);
+	});
+});
+
+describe('the browser inside the folders of a chat (C-497)', () => {
+	const KEY = 'a1b2c3d4e5f60718';
+	const GONE = '0123456789abcdef';
+
+	let rootCalls: string[] = [];
+	let tree: Record<string, string[]> = {};
+
+	function stubRoots(): void {
+		rootCalls = [];
+		vi.stubGlobal('fetch', (input: string) => {
+			const url = new URL(input);
+
+			if (url.pathname === '/api/ui-token') return Promise.resolve(new Response(JSON.stringify({ token: 't' })));
+
+			if (url.pathname === '/api/prefs') return Promise.resolve(new Response(JSON.stringify({ items: {} })));
+
+			const root = url.searchParams.get('root') ?? '';
+			const path = url.searchParams.get('path') ?? '';
+
+			rootCalls.push(`${url.pathname.split('/').pop()}|${root}|${path}`);
+
+			if (url.pathname === '/api/artifacts/roots') return Promise.resolve(new Response(JSON.stringify({ leftOut: { count: 0, reasons: [] }, roots: [{ key: 'chat', label: 'Made in this chat', own: true }, { key: KEY, label: 'Papers', path: '~/Papers' }] })));
+
+			if (url.pathname !== '/api/artifacts/rootdir') return Promise.resolve(dirBody('c1', path, ['a.md']));
+
+			const names = root === KEY ? tree[path] : undefined;
+
+			return Promise.resolve(names === undefined ? new Response('{}', { status: 404 }) : dirBody('c1', path, names));
+		});
+	}
+
+	async function ready(saved: string | null = null): Promise<{ b: Browser; moves: string[] }> {
+		stubRoots();
+
+		const b = await make();
+		const moves: string[] = [];
+
+		b.onmove = (_c, p) => moves.push(p);
+		b.setChat('c1');
+		b.restore(saved);
+		await vi.waitFor(() => expect(b.dir !== null || b.roots !== null || b.detached).toBe(true));
+
+		return { b, moves };
+	}
+
+	it('lists the folders on the home screen, and goes into one at its top, one level at a time', async () => {
+		tree = { '': ['docs/', 'a.md'], docs: ['b.md'] };
+
+		const { b, moves } = await ready();
+
+		b.goHome();
+		await vi.waitFor(() => expect(b.roots?.roots.map((r) => r.key)).toEqual(['chat', KEY]));
+		b.enterRoot(KEY);
+		await vi.waitFor(() => expect(b.dir?.entries.map((e) => e.name)).toEqual(['docs', 'a.md']));
+		expect(b.root).toBe(KEY);
+		b.go('docs');
+		await vi.waitFor(() => expect(b.dir?.entries.map((e) => e.name)).toEqual(['b.md']));
+		expect(moves).toEqual(['@home', `@root/${KEY}`, `@root/${KEY}/docs`]);
+		expect(rootCalls.at(-1)).toBe(`rootdir|${KEY}|docs`);
+		b.up();
+		await vi.waitFor(() => expect(b.dir?.entries).toHaveLength(2));
+		b.up(); // from the top of the folder, back to the list
+		await vi.waitFor(() => expect(b.root).toBe('home'));
+		await vi.waitFor(() => expect(b.roots).not.toBeNull());
+	});
+
+	it('goes into a dot folder (.git, .github) and reads it, and takes back a place inside one', async () => {
+		tree = { '': ['.git/', '.env'], '.git': ['HEAD'], '.github': ['ci.yml'], 'docs/.github': ['x.md'] };
+
+		const { b, moves } = await ready();
+
+		b.enterRoot(KEY);
+		await vi.waitFor(() => expect(b.dir?.entries.map((e) => e.name)).toEqual(['.git', '.env']));
+		b.go('.git');
+		await vi.waitFor(() => expect(b.dir?.entries.map((e) => e.name)).toEqual(['HEAD']));
+		expect(b.path).toBe('.git');
+		expect(rootCalls.at(-1)).toBe(`rootdir|${KEY}|.git`);
+		b.go('docs/.github');
+		await vi.waitFor(() => expect(b.dir?.entries.map((e) => e.name)).toEqual(['x.md']));
+		expect(moves.at(-1)).toBe(`@root/${KEY}/docs/.github`);
+
+		const again = await ready(`@root/${KEY}/.github`);
+
+		await vi.waitFor(() => expect(again.b.dir?.entries.map((e) => e.name)).toEqual(['ci.yml']));
+		expect(again.b.path).toBe('.github');
+		b.go('.versions'); // the store's own history folder is still refused
+		expect(b.path).toBe('docs/.github');
+	});
+
+	it('takes back an attached folder the chat was left in, and reads exactly it', async () => {
+		tree = { docs: ['b.md'] };
+
+		const { b } = await ready(`@root/${KEY}/docs`);
+
+		expect(b.root).toBe(KEY);
+		expect(b.dir?.entries.map((e) => e.name)).toEqual(['b.md']);
+		expect(rootCalls).toEqual([`rootdir|${KEY}|docs`]);
+	});
+
+	it('never sends a path or key the store would refuse: a hostile record goes to "Made in this chat" with the gone line', async () => {
+		tree = {};
+
+		const { b } = await ready(`@root/${KEY}/../x`);
+
+		expect(b.root).toBe('chat');
+		expect(b.gone).toBe(true);
+		expect(rootCalls.some((c) => c.includes('..'))).toBe(false);
+	});
+
+	it('a chat folder whose top piece starts with @ is kept and read back as a chat folder, never as home or a root', async () => {
+		tree = {};
+
+		const { b, moves } = await ready();
+
+		b.go('@home');
+		b.go(`@root/${KEY}`);
+		expect(moves).toEqual(['@here/@home', `@here/@root/${KEY}`]);
+
+		const again = await ready(moves[1]);
+
+		expect(again.b.root).toBe('chat');
+		expect(again.b.path).toBe(`@root/${KEY}`);
+	});
+
+	it('a folder deeper in an attached folder that is gone falls back to the nearest one above, with the line', async () => {
+		tree = { '': ['a.md'], docs: ['b.md'] };
+
+		const { b } = await ready(`@root/${KEY}/docs/gone/deeper`);
+
+		await vi.waitFor(() => expect(b.dir?.path).toBe('docs'));
+		expect(b.gone).toBe(true);
+		expect(b.detached).toBe(false);
+	});
+
+	it('a folder taken off the project (a stale key, 404 at its top) shows "detached", never a crash and never an error', async () => {
+		tree = {};
+
+		stubRoots();
+
+		const b = await make();
+
+		b.setChat('c1');
+		b.restore(`@root/${GONE}/docs`);
+		await vi.waitFor(() => expect(b.detached).toBe(true));
+		expect(b.dir).toBeNull();
+		expect(b.failed).toBe(false);
+		expect(b.path).toBe('');
+		b.goHome();
+		await vi.waitFor(() => expect(b.detached).toBe(false)); // the way out works
+		await vi.waitFor(() => expect(b.roots).not.toBeNull());
+	});
+
+	it('an answer for the folder before is dropped when the person went home meanwhile', async () => {
+		tree = { '': ['a.md'] };
+
+		const { b } = await ready();
+		const held: ((r: Response) => void)[] = [];
+
+		vi.stubGlobal('fetch', (input: string) => {
+			const url = new URL(input);
+
+			if (url.pathname === '/api/ui-token') return Promise.resolve(new Response(JSON.stringify({ token: 't' })));
+
+			if (url.pathname === '/api/artifacts/roots') return Promise.resolve(new Response(JSON.stringify({ roots: [{ key: 'chat', label: 'Made in this chat' }] })));
+
+			return new Promise<Response>((resolve) => held.push(resolve));
+		});
+		b.enterRoot(KEY);
+		b.goHome();
+		await vi.waitFor(() => expect(b.roots).not.toBeNull());
+		held[0](dirBody('c1', '', ['late.md']));
+		await settle();
+		expect(b.dir).toBeNull();
+		expect(b.root).toBe('home');
+	});
+
+	/** a fetch that answers the list of folders at once and holds every other answer until released */
+	function holdRoots(): ((r: Response) => void)[] {
+		const waiting: ((r: Response) => void)[] = [];
+
+		vi.stubGlobal('fetch', (input: string) => {
+			const url = new URL(input);
+
+			if (url.pathname === '/api/ui-token') return Promise.resolve(new Response(JSON.stringify({ token: 't' })));
+
+			if (url.pathname === '/api/prefs') return Promise.resolve(new Response(JSON.stringify({ items: {} })));
+
+			return new Promise<Response>((resolve) => waiting.push(resolve));
+		});
+
+		return waiting;
+	}
+
+	const rootsBody = () => new Response(JSON.stringify({ roots: [{ key: 'chat', label: 'Made in this chat' }, { key: KEY, label: 'Papers' }] }));
+
+	it('the list of folders that comes after another chat came on screen is dropped', async () => {
+		const waiting = holdRoots();
+		const b = await make();
+
+		b.setChat('c1');
+		b.restore(`@home`);
+		await vi.waitFor(() => expect(waiting).toHaveLength(1));
+		b.setChat('c2');
+		waiting[0](rootsBody());
+		await settle();
+		expect(b.chat).toBe('c2');
+		expect(b.roots).toBeNull();
+	});
+
+	it('the list of folders of the chat before is dropped even when the chat now on screen is also on its list (only the chat check can tell)', async () => {
+		const waiting = holdRoots();
+		const b = await make();
+
+		b.setChat('c1');
+		b.restore(null, true);
+		await vi.waitFor(() => expect(waiting).toHaveLength(1));
+		b.setChat('c2');
+		b.restore(null, true);
+		await vi.waitFor(() => expect(waiting).toHaveLength(2));
+		expect(b.root).toBe('home');
+		waiting[0](rootsBody()); // c1's answer comes while c2 is on the same screen
+		await settle();
+		expect(b.chat).toBe('c2');
+		expect(b.roots).toBeNull();
+		waiting[1](rootsBody());
+		await vi.waitFor(() => expect(b.roots).not.toBeNull());
+	});
+
+	it('the list of folders that comes after the person went into a folder is dropped (the home branch is not on screen any more)', async () => {
+		const waiting = holdRoots();
+		const b = await make();
+
+		b.setChat('c1');
+		b.restore('@home');
+		await vi.waitFor(() => expect(waiting).toHaveLength(1));
+		b.enterRoot(KEY);
+		waiting[0](rootsBody());
+		await settle();
+		expect(b.root).toBe(KEY);
+		expect(b.roots).toBeNull();
+	});
+
+	it('another chat starts at its own work folder, with no root of the chat before', async () => {
+		tree = { '': ['a.md'] };
+
+		const { b } = await ready(`@root/${KEY}`);
+
+		b.setChat('c2');
+		expect(b.root).toBe('chat');
+		expect(b.roots).toBeNull();
+		expect(b.detached).toBe(false);
 	});
 });

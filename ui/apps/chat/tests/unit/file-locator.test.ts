@@ -68,3 +68,53 @@ describe('FileLocator', () => {
 		expect(loc.path).toBeNull();
 	});
 });
+
+describe('FileLocator, a file of an attached folder', () => {
+	const KEY = 'a1b2c3d4e5f60718';
+	const answer = (names: string[]) => new Response(JSON.stringify({ entries: names.map((n) => ({ kind: 'file', modified: 1, name: n, open: `@root/c1/${KEY}/${n}`, rel: n, size: 1, type: 'document' })) }));
+
+	function stub(onDir: (path: string) => Response) {
+		vi.stubGlobal('fetch', async (input: string) => {
+			const url = new URL(input);
+
+			return url.pathname === '/api/ui-token' ? new Response(JSON.stringify({ token: 't' })) : onDir(url.searchParams.get('path') ?? '');
+		});
+	}
+
+	it('finds the row through the roots route', async () => {
+		stub(() => answer(['a.md']));
+
+		const loc = new FileLocator();
+
+		await loc.find(`@root/c1/${KEY}/a.md`);
+		expect(loc.row?.name).toBe('a.md');
+		expect(loc.detached).toBe(false);
+	});
+
+	it('says "detached" (not "the file is gone") for a folder that is not attached any more, and clears it for the next tab', async () => {
+		stub(() => new Response('{}', { status: 404 }));
+
+		const loc = new FileLocator();
+
+		await loc.find(`@root/c1/${KEY}/a.md`);
+		expect(loc.row).toBeNull();
+		expect(loc.detached).toBe(true);
+		expect(loc.failed).toBe(false);
+		stub(() => answer(['b.md']));
+		await loc.find(`@root/c1/${KEY}/b.md`);
+		expect(loc.detached).toBe(false);
+		expect(loc.row?.name).toBe('b.md');
+		loc.forget();
+		expect(loc.detached).toBe(false);
+	});
+
+	it('a store that does not answer is failed (Retry), not detached', async () => {
+		stub(() => new Response('{}', { status: 500 }));
+
+		const loc = new FileLocator();
+
+		await loc.find(`@root/c1/${KEY}/a.md`);
+		expect(loc.failed).toBe(true);
+		expect(loc.detached).toBe(false);
+	});
+});

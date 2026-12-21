@@ -9,6 +9,8 @@
 //   - another chat shows ITS root, and a slow answer for the chat left never lands on the chat on screen; coming back restores charts;
 //   - after a relaunch the folder is still charts (the record is in the store); deleting charts on disk shows "That folder is gone" and the root on the next read;
 //   - at 768 the targets are at least 44px; at every width scrollWidth <= clientWidth.
+//   - C-497 (after the widths): a chat with a folder attached to its project plus a working folder outside it opens on "This chat": Made in this chat (no machine path), Attached folders (~/ path),
+//     Working folder; the attached folder is entered one level at a time (dotfiles and .git listed like any row, no Show hidden), a file opens as the tab @root/<chat>/<key>/<file>, and "This chat" goes back.
 import { electron } from './helpers/launch.mjs';
 import { activeTab, openTabs, openView } from './helpers/panel.mjs';
 import { fetchPageToken } from './helpers/page-token.mjs';
@@ -245,6 +247,58 @@ try {
 		check(`${L}: the next read says "That folder is gone" and shows the root`, (await until(async () => (await page.getByTestId('files-gone').count()) === 1, 25000)) && (await isRows(['work/report.md'])));
 		check(`${L}: the kept folder is the root again`, await until(async () => (await folderKept(x)) === null));
 		check(`${L}: no horizontal overflow at the end`, (await overflow()) <= 0);
+	}
+
+	// ---- C-497: the list of the chat's folders, an attached folder entered, a file opened, and back
+	{
+		const conv = await seed('roots');
+		const attached = fs.mkdtempSync(path.join(os.tmpdir(), 'files-attached-'));
+		const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'files-cwd-'));
+
+		fs.mkdirSync(path.join(attached, 'docs'));
+		fs.writeFileSync(path.join(attached, 'docs', 'deep.md'), '# deep\n');
+		fs.writeFileSync(path.join(attached, 'readme.md'), '# attached readme\n');
+		fs.writeFileSync(path.join(attached, '.env'), 'A=1\n');
+		fs.mkdirSync(path.join(attached, '.git'));
+		fs.writeFileSync(path.join(attached, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+
+		const [got] = await post('/api/conversations/get', { ids: [conv] });
+		const attach = await post('/api/workspaces/attach', { id: got.workspaceId, path: attached, access: 'ask' });
+
+		await post('/api/conversations/put', { docs: [{ ...got, cwd: outside }] });
+		check('C-497: the folder is attached to the chat\'s project', typeof attach.path === 'string');
+
+		await setViewport(app, page, 1440, 900, 600);
+		await go(`#/chat/${conv}`, true);
+		await openFiles();
+		check('C-497: the panel opens on the list "This chat" with the three sections', await until(async () => (await page.getByTestId('files-home').count()) === 1 && (await page.getByTestId('files-section-own').count()) === 1 && (await page.getByTestId('files-section-attached').count()) === 1 && (await page.getByTestId('files-section-working').count()) === 1));
+		const lines = await page.getByTestId('files-root-line').allTextContents();
+
+		check(`C-497: Made in this chat shows no machine path, the attached folder shows a path and its access (${lines.join(' | ')})`, !lines[0].includes('/') && lines.some((l) => l.includes('Asks each time')));
+		await page.locator('[data-testid=files-root]', { hasText: path.basename(attached) }).click();
+		check('C-497: entering the attached folder lists docs, .git, .env and readme.md like any rows (nothing filtered)', await until(async () => { const r = await rows(); return ['docs', '.git', '.env', 'readme.md'].every((n) => r.includes(n)); }));
+		check('C-497: there is no Show hidden in an attached folder', (await page.getByTestId('files-hidden-switch').count()) === 0);
+		check('C-497: the path bar reads This chat / <folder>', (await bar(1440)).length === 2 && (await bar(1440))[0] === 'This chat');
+		await page.locator('[data-testid=side-dir]', { hasText: '.git' }).first().click();
+		check('C-497: a dot folder (.git) can be entered and lists its files', await until(async () => (await rows()).includes('.git/HEAD')));
+		check('C-497: the path bar names the dot folder', (await bar(1440)).includes('.git'));
+		await page.getByTestId('files-crumb').filter({ hasText: path.basename(attached) }).click();
+		check('C-497: the folder crumb goes back up from .git', await until(async () => (await rows()).includes('readme.md')));
+		await page.locator('[data-testid=side-file][data-rel=".env"]').click();
+		await page.getByTestId('artifact-viewer').waitFor({ timeout: 10000 });
+		check('C-497: a dotfile (.env) opens in the viewer and shows its content', await until(async () => (await page.getByTestId('artifact-viewer').textContent()).includes('A=1')));
+		await page.getByRole('button', { name: 'Back to the files' }).click();
+		await page.locator('[data-testid=side-file][data-rel="readme.md"]').waitFor({ timeout: 10000 });
+		await page.locator('[data-testid=side-file][data-rel="readme.md"]').click();
+		await page.getByTestId('artifact-viewer').waitFor({ timeout: 10000 });
+		check('C-497: the file opens in the same viewer, as the tab @root/<chat>/<key>/readme.md', (await until(async () => (await page.getByTestId('artifact-viewer').textContent()).includes('attached readme'))) && (await until(async () => (await records())[conv]?.tabs?.some((t) => t.kind === 'file' && t.path.startsWith(`@root/${conv}/`) && t.path.endsWith('/readme.md')))));
+		await go(`#/chat/${conv}`);
+		await openFiles();
+		await page.getByTestId('files-crumb').filter({ hasText: 'This chat' }).click({ timeout: 10000 });
+		check('C-497: "This chat" goes back to the list', await until(async () => (await page.getByTestId('files-home').count()) === 1));
+		check('C-497: no horizontal overflow on the list', (await overflow()) <= 0);
+		fs.rmSync(attached, { recursive: true, force: true });
+		fs.rmSync(outside, { recursive: true, force: true });
 	}
 
 	const phone = await seed('phone390');

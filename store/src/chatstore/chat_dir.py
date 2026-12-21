@@ -17,11 +17,9 @@ names are never rows (opening refuses them, so a row would be a stub). Every dis
 from __future__ import annotations
 
 import os
-import re
-import stat
 from urllib.parse import parse_qs
 
-from . import artifacts, file_noise
+from . import artifacts, dir_walk, file_noise
 from .artifacts import ArtifactError
 from .chat_artifacts import checked_parts, encode, folder, top_ok
 from .chatdirs import ChatDirs, check_id
@@ -29,72 +27,26 @@ from .files_page import SOURCES_FILE
 from .jobguard import _fold
 from .versions import HISTORY
 
-MAX_ENTRIES = 500
-MAX_SEEN = 10_000
-_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+MAX_ENTRIES = dir_walk.MAX_ENTRIES
+MAX_SEEN = dir_walk.MAX_SEEN
 
 
 def _clean(name: str) -> bool:
     """A name that can be shown and opened later: not hidden, not the app's own bookkeeping, no control character, no lone surrogate."""
-    if name.startswith(".") or _fold(name) == HISTORY or name == SOURCES_FILE:
-        return False
-    if any(ord(c) < 32 or ord(c) == 127 for c in name):
-        return False
-    try:
-        name.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
+    return dir_walk.plain_name(name) and _fold(name) != HISTORY and name != SOURCES_FILE
 
 
 clean_name = _clean  # the name check chat_reveal.py runs on every piece (tests plant faults on `_clean` itself)
 
-_DIGITS = re.compile(r"(\d+)")
-
-
-def _natural(folded: str) -> list[str | int]:
-    """A sort key where digit runs count by value; the pieces alternate text, number, text ... so two keys always compare."""
-    return [int(piece) if i % 2 else piece for i, piece in enumerate(_DIGITS.split(folded))]
-
 
 def _entries(fd: int, at_top: bool) -> tuple[list[dict[str, object]], int]:
-    """(plain entries, how many were seen) of the open folder; one `stat` each, without following links."""
-    found: list[dict[str, object]] = []
-    seen = 0
-    with os.scandir(fd) as scan:
-        for entry in scan:
-            seen += 1
-            if seen > MAX_SEEN:
-                break
-            name = entry.name
-            if not _clean(name) or (at_top and (name == "work" or not top_ok(name))):
-                continue
-            try:
-                info = entry.stat(follow_symlinks=False)
-            except OSError:
-                continue
-            if stat.S_ISDIR(info.st_mode):
-                is_dir = True
-            elif stat.S_ISREG(info.st_mode) and info.st_nlink <= 1:
-                is_dir = False
-            else:
-                continue  # a link, a hard-linked file, a FIFO, a socket, a device
-            found.append({"name": name, "dir": is_dir, "size": 0 if is_dir else info.st_size, "modified": info.st_mtime})
-    return found, seen
+    """(plain entries, how many were seen) of the open folder; one `stat` each, without following links (dir_walk.entries)."""
+    return dir_walk.entries(fd, lambda name: _clean(name) and not (at_top and (name == "work" or not top_ok(name))), MAX_SEEN)
 
 
-def _open_folder(root: os.PathLike[str] | str, parts: list[str]) -> list[int]:
-    """The open folders from the chat's folder down to `parts`; the caller closes them all. A link on the way is ELOOP or ENOTDIR."""
-    opened: list[int] = []
-    try:
-        opened.append(os.open(root, _FLAGS))
-        for part in parts:
-            opened.append(os.open(part, _FLAGS, dir_fd=opened[-1]))
-    except OSError:
-        for fd in opened:
-            os.close(fd)
-        raise
-    return opened
+_open_folder = dir_walk.open_folder  # the open folders from the chat's folder down to `parts`; the caller closes them all
+
+_natural = dir_walk.natural
 
 
 def _has_older(root: os.PathLike[str] | str, hidden: bool) -> bool:

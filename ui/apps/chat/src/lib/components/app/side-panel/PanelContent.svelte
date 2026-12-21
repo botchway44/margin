@@ -17,6 +17,7 @@
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonRows from '#lib/components/app/misc/SkeletonRows.svelte';
 	import RunsTab from '#lib/components/app/scheduled/RunsTab.svelte';
+	import { isRootId } from '#lib/services/chat-roots.service.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { FileLocator } from '#lib/utils/file-locator.svelte.ts';
 	import type { PanelHome } from '#lib/utils/panel-home.svelte.ts';
@@ -30,14 +31,16 @@
 	// a file tab holds `@chat/<chat>/<path>` (this chat's or its project's file) or a plain path (the whole sandbox)
 	const known = $derived(now?.kind === 'file' ? [...(home.mine?.files ?? []), ...(home.mine?.project?.files ?? []), ...(home.snap?.artifacts ?? [])] : []);
 	const ofChat = $derived(now?.kind === 'file' && now.path.startsWith('@chat/'));
+	// a file of an attached folder (`@root/<chat>/<key>/<path>`) is never in the lists: it is always looked up in its own folder, and it needs no chat list to do so
+	const ofRoot = $derived(now?.kind === 'file' && isRootId(now.path));
 	// a file opened from a folder of the Folders view can be one the Recent list does not hold: it is looked up in its own folder, once when its tab comes on screen
 	const locator = new FileLocator();
 	const inKnown = $derived(now?.kind === 'file' ? known.find((f) => f.path === now.path) : undefined);
 	const here = $derived(now?.kind === 'file' && locator.path === now.path);
 	const opened = $derived(inKnown ?? (here ? (locator.row ?? undefined) : undefined));
-	const searched = $derived(!ofChat || inKnown !== undefined || (here && locator.row !== undefined));
-	const lookup = $derived(now?.kind === 'file' && ofChat && home.mine !== null && inKnown === undefined ? now.path : null);
-	const lists = $derived(ofChat ? home.mine !== null : Boolean(home.snap?.artifacts));
+	const searched = $derived(!(ofChat || ofRoot) || inKnown !== undefined || (here && locator.row !== undefined));
+	const lookup = $derived(now?.kind === 'file' && ((ofChat && home.mine !== null) || ofRoot) && inKnown === undefined ? now.path : null);
+	const lists = $derived(ofRoot || (ofChat ? home.mine !== null : Boolean(home.snap?.artifacts)));
 
 	$effect(() => {
 		const path = lookup;
@@ -77,12 +80,12 @@
 		{/key}
 	{:else if lists && searched}
 		<div class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center" data-testid="side-file-missing">
-			<p class="text-body-sm text-muted-foreground">That file is not in the folder any more.</p>
+			<p class="text-body-sm text-muted-foreground">{here && locator.detached ? 'This folder is not attached any more.' : 'That file is not in the folder any more.'}</p>
 
 			<Button class="max-lg:min-h-11" onclick={() => sidePanel.closeTab(now.id)} variant="outline">Close this tab</Button>
 		</div>
-	{:else if ofChat && (home.mineFailed || (here && locator.failed))}
-		<LoadError back={false} onretry={() => (home.mineFailed ? home.loadMine() : locator.find(now.path))} testid="side-file" what="the file" />
+	{:else if (ofChat && home.mineFailed) || ((ofChat || ofRoot) && here && locator.failed)}
+		<LoadError back={false} onretry={() => (ofChat && home.mineFailed ? home.loadMine() : locator.find(now.path))} testid="side-file" what="the file" />
 	{:else}
 		<div class="p-2"><SkeletonRows count={3} rowClass="h-[3.25rem] rounded-lg" /></div>
 	{/if}

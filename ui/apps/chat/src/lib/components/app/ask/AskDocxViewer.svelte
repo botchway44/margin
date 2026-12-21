@@ -10,7 +10,7 @@
 	import LoadError from '#lib/components/app/misc/LoadError.svelte';
 	import SkeletonText from '#lib/components/app/misc/SkeletonText.svelte';
 	import { ASK_DOCX } from '#lib/constants/ask-docx.constants.ts';
-	import { artifactUrl } from '#lib/services/home.service.ts';
+	import { fetchArtifact } from '#lib/services/home.service.ts';
 	import { readDocxBytes } from '#lib/utils/docx/load.ts';
 	import { type DocxDoc, parseDocx } from '#lib/utils/docx/parse.ts';
 	import { LOAD_TIMEOUT_MS } from '#lib/utils/store-timeout.ts';
@@ -51,7 +51,7 @@
 			return;
 		}
 
-		void fetch(artifactUrl(path), { signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) })
+		void fetchArtifact(path, AbortSignal.timeout(LOAD_TIMEOUT_MS))
 			.then(readDocxBytes)
 			.then((bytes) => {
 				if (file.path !== path) return;

@@ -20,6 +20,8 @@ const MAX_DEPTH = 32;
 const MAX_PIECE_BYTES = 255;
 /** the same folding the store compares private names with (jobguard._fold: NFD, then case-folded) */
 const fold = (name: string): string => name.normalize('NFD').toLowerCase();
+/** the store's own history folder (versions.HISTORY): the one dot name an attached folder refuses */
+const HISTORY_NAME = '.versions';
 /**
  * The app's own names at the top of a chat's folder, folded (chatdirs.OWN_NAMES without `work`, which is the chat's own). The store refuses to list or open them,
  * and so does a temp or set-aside copy of the ones that are files (`rules.md.tmp`) and any `pins.*`. Kept in step with store/src/chatstore/files_page.py `_top_ok`.
@@ -40,6 +42,14 @@ function topOk(name: string): boolean {
  * names. `""` is allowed (Earlier files). A path this refuses is never sent or remembered; the store has the last word (its 400 is "go to the top").
  */
 export function pathOk(path: string): boolean {
+	return shapeOk(path, false) && (path === '' || topOk(path.split('/')[0]));
+}
+
+/**
+ * The shape every store path must have (no empty or control piece; length, depth and piece caps). In a chat's own folder (`dots` false) a piece may not start with a dot; inside an attached folder
+ * (`dots` true) dot names such as `.git` and `.env` are ordinary, only `.`, `..` and the history folder are refused (store versions.parts_of). `""` is allowed.
+ */
+function shapeOk(path: string, dots: boolean): boolean {
 	if (path.length > MAX_PATH) return false;
 
 	if (path === '') return true;
@@ -52,9 +62,59 @@ export function pathOk(path: string): boolean {
 
 	if (pieces.length > MAX_DEPTH) return false;
 
-	if (!pieces.every((piece) => piece !== '' && !piece.startsWith('.') && encoder.encode(piece).length <= MAX_PIECE_BYTES)) return false;
+	return pieces.every((piece) => piece !== '' && (dots ? piece !== '.' && piece !== '..' && fold(piece) !== HISTORY_NAME : !piece.startsWith('.')) && encoder.encode(piece).length <= MAX_PIECE_BYTES);
+}
 
-	return topOk(pieces[0]);
+/** A path inside an attached folder (store chat_roots.checked_rel): the same shape as a chat's, but the app's own names are ordinary names there. `""` is the folder's top. */
+export function rootPathOk(path: string): boolean {
+	return shapeOk(path, true);
+}
+
+/** Which folder the Files browser is looking at: the home screen (every folder of the chat), the chat's own work folder (`chat`), or an attached folder by its key. */
+export const HOME = 'home';
+export const OWN_ROOT = 'chat';
+const KEY_SHAPE = /^[0-9a-f]{16}$/;
+
+export function keyOk(key: string): boolean {
+	return KEY_SHAPE.test(key);
+}
+
+/** The folder above inside an attached folder; `""` (its top) has none. */
+export function rootParentOf(path: string): string {
+	const at = path.lastIndexOf('/');
+
+	return at === -1 ? '' : path.slice(0, at);
+}
+
+export interface Spot {
+	root: string;
+	path: string;
+}
+
+/** The place the browser was left, as the one string the side panel keeps per chat: a chat folder as its plain path (as before; `@here/<path>` when its top piece starts with `@`), `@root/<key>[/<path>]`, or `@home`. */
+export function spotText(root: string, path: string): string {
+	if (root === HOME) return '@home';
+
+	// a chat folder whose top piece starts with `@` (it could read back as `@home` or `@root/...`) is kept as `@here/<path>`
+	return root === OWN_ROOT ? (path.startsWith('@') ? `@here/${path}` : path) : path === '' ? `@root/${root}` : `@root/${root}/${path}`;
+}
+
+/** The place a kept string names, or null when it is damaged or hostile (a path the store would refuse, a key that is not 16 hex characters). */
+export function spotOf(text: string): Spot | null {
+	if (text === '@home') return { path: '', root: HOME };
+
+	if (text.startsWith('@here/')) {
+		const inner = text.slice('@here/'.length);
+
+		return inner.startsWith('@') && pathOk(inner) ? { path: inner, root: OWN_ROOT } : null;
+	}
+
+	if (!text.startsWith('@root/')) return pathOk(text) ? { path: text, root: OWN_ROOT } : null;
+
+	const [key = '', ...rest] = text.slice('@root/'.length).split('/');
+	const path = rest.join('/');
+
+	return keyOk(key) && rootPathOk(path) ? { path, root: key } : null;
 }
 
 /** Characters with no width or that change the direction of the text around them: shown as `<U+200B>` so two names never look alike, and a name cannot reverse what follows it. */
@@ -115,4 +175,35 @@ export function crumbs(path: string): Crumb[] {
 /** The name of the folder on screen (the Up button's neighbour below 1024 px). */
 export function folderName(path: string): string {
 	return crumbs(path).at(-1)?.label ?? 'This chat';
+}
+
+/** The crumb that goes back to the list of every folder of the chat ("This chat"); never a path the store would take, so it cannot be mistaken for one. */
+export const HOME_CRUMB = '@home';
+
+/**
+ * The path bar's pieces for the folder on screen. Once the chat has attached folders the bar starts at "This chat" (the list of them), then the folder's own name ("Made in this chat", or the attached
+ * folder's label), then the folders below it. A chat with no attached folder keeps the bar it always had.
+ */
+export function barPieces(root: string, path: string, rootLabel: string, hasHome: boolean): Crumb[] {
+	if (root === HOME) return [{ label: 'This chat', path: HOME_CRUMB }];
+
+	if (root === OWN_ROOT) {
+		const own = crumbs(path);
+
+		return hasHome ? [{ label: 'This chat', path: HOME_CRUMB }, { label: 'Made in this chat', path: ROOT }, ...own.slice(1)] : own;
+	}
+
+	const pieces = path === '' ? [] : path.split('/');
+
+	return [{ label: 'This chat', path: HOME_CRUMB }, { label: rootLabel, path: '' }, ...pieces.map((piece, n) => ({ label: piece, path: pieces.slice(0, n + 1).join('/') }))];
+}
+
+/** What an empty "Made in this chat" says: true whether or not attached folders hold files (it is only about what the chat itself made). */
+export function emptyOwnWords(hasHome: boolean): string {
+	return hasHome ? 'Nothing made in this chat yet. What I make or download here shows up here.' : 'Nothing in this chat yet. What I make or download here shows up here.';
+}
+
+/** Why an attached folder has no way in, in plain words (the store says `missing`, `notfolder` or `unreadable`). */
+export function folderProblem(status: string): string {
+	return status === 'notfolder' ? 'This is not a folder any more.' : status === 'unreadable' ? 'This folder cannot be read.' : 'This folder is not there any more.';
 }
