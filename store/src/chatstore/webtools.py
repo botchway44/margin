@@ -10,8 +10,8 @@ REUSES its address check (egress_proxy.is_public / PORTS):
     certificate against the name);
   - at most 3 redirects, each one checked again; 10 s for the whole request; 2 MB read at most;
   - only text/html, text/plain, JSON and XML/RSS/Atom come back.
-The checks are injectable (Fetcher(public=..., ports=...)) so a test can reach a fake server on 127.0.0.1; the
-module-level fetch() and search() always use the strict production Fetcher.
+The checks are injectable (Fetcher(public=..., ports=...)) so a test can reach a fake server on 127.0.0.1; search() and a
+fetch() with no switch always use the strict production Fetcher (the store's fetch route passes the local-addresses switch, below).
 The one exception is a search engine the person set up themselves (pref Margin.searchUrl, e.g. a SearXNG on
 their own machine): that URL alone is allowed to be private, because they chose it.
 
@@ -226,14 +226,24 @@ class Fetcher:
         self, scheme: str, host: str, port: int, address: str, path: str, accept: str, timeout: float, extra: dict[str, str] | None = None
     ) -> tuple[http.client.HTTPResponse, http.client.HTTPConnection]:
         pinned = address
+        # `localhost` is checked as 127.0.0.1, but a dev server may listen on ::1 only: the other loopback address is tried when the first refuses
+        spare = "::1" if pinned == "127.0.0.1" and not self._is_literal(host) else ""
+
+        def open_socket(port_: int, timeout_: float | None) -> socket.socket:
+            try:
+                return socket.create_connection((pinned, port_), timeout_)
+            except ConnectionRefusedError:
+                if not spare:
+                    raise
+                return socket.create_connection((spare, port_), timeout_)
 
         class Pinned(http.client.HTTPConnection):
             def connect(self) -> None:
-                self.sock = socket.create_connection((pinned, self.port), self.timeout)
+                self.sock = open_socket(self.port, self.timeout)
 
         class PinnedTLS(http.client.HTTPSConnection):
             def connect(self) -> None:
-                raw = socket.create_connection((pinned, self.port), self.timeout)
+                raw = open_socket(self.port, self.timeout)
                 self.sock = tls_context().wrap_socket(raw, server_hostname=host)
 
         connection: http.client.HTTPConnection = (PinnedTLS if scheme == "https" else Pinned)(host, port, timeout=timeout)

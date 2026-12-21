@@ -1,5 +1,6 @@
 """C-496: the model's fetch may read local addresses (any port) while "Let the browsers open local addresses" is on; with it off nothing changes."""
 
+import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -117,3 +118,19 @@ def test_a_public_page_may_not_redirect_into_a_local_address(monkeypatch: pytest
     monkeypatch.setattr(f, "_request", fake)
     out = fetch("https://public.example/", fetcher=f)
     assert "may not lead to one" in out and calls == ["public.example"]  # the local hop was never requested
+
+
+class Site6(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+
+def test_localhost_reaches_a_server_that_listens_on_ipv6_only() -> None:
+    try:
+        server = Site6(("::1", 0), Site)
+    except OSError:
+        pytest.skip("no IPv6 loopback here")
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        assert "local words" in on().get(f"http://localhost:{server.server_address[1]}/text").text
+    finally:
+        server.shutdown()
