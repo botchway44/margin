@@ -298,7 +298,11 @@ describe.skipIf(!CAN_RUN)("the headless shell through margin-cli ask", () => {
       const ran = await ask(`ask-${tag}`, [shell(`ls /etc`), { text: "done" }]);
 
       expect(events(ran, "shell")[0]).toMatchObject({ ran: false, refusal: "guard-ask" });
-      expect(toolMessages(chat.chats[1]).at(-1)).toBe(refusalText("exec_shell_command outside the working folder", "approvals"));
+      // the refusal names the paths the store flagged (C-473) and says nobody is here to approve them
+      const refusal = toolMessages(chat.chats[1]).at(-1) ?? "";
+
+      expect(refusal).toContain("Not run: the command names path(s) outside your working folder: /private/etc.");
+      expect(refusal).toContain("Nobody is here to approve them.");
     });
 
     it("an aborted run stops its command and closes the folder, even though the run did not finish", async () => {
