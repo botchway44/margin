@@ -6,9 +6,9 @@
 import { type CatchupState, getCatchup } from './catchup.service';
 import { fetchRootFile, isRootId, parseRootId, rootFileUrl } from './chat-roots.service';
 import { STORE_URL } from './remote-db';
-import { scheduleText } from '#lib/utils/schedule-label.ts';
-import type { Page } from '#lib/utils/infinite-list.svelte.ts';
 import { listNeeds, type NeedsListing, type UpdatesListing } from './updates.service';
+import type { Page } from '#lib/utils/infinite-list.svelte.ts';
+import { scheduleText } from '#lib/utils/schedule-label.ts';
 import type { JobRow, RunRow } from '#lib/utils/schedule-tool.ts';
 import type { TaskRow } from '#lib/utils/task-tool.ts';
 
@@ -47,26 +47,35 @@ export function artifactFetcher(path: string): (url: string, init: { signal: Abo
 	return (_url, init) => fetchArtifact(path, init.signal);
 }
 
-/** Types a new window may show as they are; anything else (a page, a script, an SVG) is shown as plain text, so an attached folder's file can never run with this page's rights. */
-const SAFE_TYPE = /^(image\/(png|jpeg|gif|webp|avif)|application\/pdf)$/;
+/** Opens one chat or sandbox file in a new window (by its address). A file of an attached folder has no address a window can use (the call needs the page token): use `saveArtifactCopy`. */
+export function openArtifactWindow(path: string): void {
+	window.open(artifactUrl(path), '_blank', 'noopener');
+}
 
-/** Opens one artifact in a new window. A file of an attached folder cannot be opened by address (no way to send the token), so it is read and shown from an object address, as an image or PDF or as plain text. */
-export async function openArtifactWindow(path: string): Promise<void> {
-	if (!isRootId(path)) {
-		window.open(artifactUrl(path), '_blank', 'noopener');
-
-		return;
-	}
-
+/**
+ * Saves a copy of any artifact through a download link on the bytes read with the page token (a click handler, no popup, so the desktop app's lock-down of new windows does not matter:
+ * Electron's chat window has no download handler of its own, so it asks where to save). Throws when the file cannot be read; the object address is always given back.
+ */
+export async function saveArtifactCopy(path: string, name: string): Promise<void> {
 	const response = await fetchArtifact(path, AbortSignal.timeout(30_000));
 
 	if (!response.ok) throw new Error('the file could not be read');
 
-	const blob = await response.blob();
-	const type = blob.type.split(';')[0].trim().toLowerCase();
-	const safe = new Blob([blob], { type: SAFE_TYPE.test(type) ? type : 'text/plain;charset=utf-8' });
+	const address = URL.createObjectURL(await response.blob());
 
-	window.open(URL.createObjectURL(safe), '_blank', 'noopener');
+	try {
+		const link = document.createElement('a');
+
+		link.href = address;
+		link.download = name;
+		link.rel = 'noopener';
+		document.body.append(link);
+		link.click();
+		link.remove();
+	} finally {
+		// the save has started by the time the click returns; the address is not kept
+		setTimeout(() => URL.revokeObjectURL(address), 1000);
+	}
 }
 
 export interface HomeSnapshot {
@@ -140,9 +149,9 @@ export async function loadHome(): Promise<HomeSnapshot> {
 		chats: chats ? chats.items : null,
 		chatTimes: chats ? chats.items.map((c) => c.lastModified) : [],
 		jobs: jobs?.jobs ?? null,
-		pinned: pinned ? [...pinned.items].sort((a, b) => (b.pinnedAt ?? b.lastModified) - (a.pinnedAt ?? a.lastModified)) : null,
 		model: Array.isArray(slots) ? { busy: slots.some((s) => s.is_processing) } : null,
 		needs,
+		pinned: pinned ? [...pinned.items].sort((a, b) => (b.pinnedAt ?? b.lastModified) - (a.pinnedAt ?? a.lastModified)) : null,
 		sandbox,
 		store: health?.ok === true,
 		tasks: tasks?.tasks ?? null,
@@ -175,11 +184,11 @@ export function activity(snap: HomeSnapshot): ActivityItem[] {
 
 	for (const task of snap.tasks ?? []) {
 		if (task.status === 'input')
-			items.push({ task, excerpt: task.note, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'input', label: `Needs your input${from(task.source)}`, needsYou: true, time: task.updated, title: task.title });
+			items.push({ excerpt: task.note, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'input', label: `Needs your input${from(task.source)}`, needsYou: true, task, time: task.updated, title: task.title });
 		else if (task.status === 'review')
-			items.push({ task, excerpt: task.note, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'review', label: `For you to review${from(task.source)}`, needsYou: true, time: task.updated, title: task.title });
+			items.push({ excerpt: task.note, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'review', label: `For you to review${from(task.source)}`, needsYou: true, task, time: task.updated, title: task.title });
 		else if (task.status === 'todo' || task.status === 'doing')
-			items.push({ task, excerpt: task.details, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'working', label: `${task.status === 'doing' ? 'Working on it' : 'On my list'}${from(task.source)}`, needsYou: false, time: task.updated, title: task.title });
+			items.push({ excerpt: task.details, href: `#/tasks/${task.id}`, id: `task-${task.id}`, kind: 'working', label: `${task.status === 'doing' ? 'Working on it' : 'On my list'}${from(task.source)}`, needsYou: false, task, time: task.updated, title: task.title });
 	}
 
 	for (const job of snap.jobs ?? [])

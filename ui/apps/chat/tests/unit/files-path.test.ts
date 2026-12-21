@@ -112,6 +112,15 @@ describe('the folders attached to a chat', () => {
 		expect(spotOf('@home')).toEqual({ path: '', root: HOME });
 	});
 
+	it('a chat folder whose top piece starts with @ is kept as @here/<path> and is never read as home or a root', () => {
+		expect(spotText('chat', '@home')).toBe('@here/@home');
+		expect(spotText('chat', `@root/${KEY}/x`)).toBe(`@here/@root/${KEY}/x`);
+		expect(spotOf('@here/@home')).toEqual({ path: '@home', root: 'chat' });
+		expect(spotOf(`@here/@root/${KEY}/x`)).toEqual({ path: `@root/${KEY}/x`, root: 'chat' });
+		expect(spotOf('@here/plain')).toBeNull(); // only a path that needed the prefix has it
+		expect(spotOf('@here/@home/../x')).toBeNull();
+	});
+
 	it('refuses a damaged or hostile place', () => {
 		expect(spotOf('@root/chat/a')).toBeNull();
 		expect(spotOf('@root/nothex/a')).toBeNull();
