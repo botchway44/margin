@@ -164,3 +164,34 @@ export function crumbs(path: string): Crumb[] {
 export function folderName(path: string): string {
 	return crumbs(path).at(-1)?.label ?? 'This chat';
 }
+
+/** The crumb that goes back to the list of every folder of the chat ("This chat"); never a path the store would take, so it cannot be mistaken for one. */
+export const HOME_CRUMB = '@home';
+
+/**
+ * The path bar's pieces for the folder on screen. Once the chat has attached folders the bar starts at "This chat" (the list of them), then the folder's own name ("Made in this chat", or the attached
+ * folder's label), then the folders below it. A chat with no attached folder keeps the bar it always had.
+ */
+export function barPieces(root: string, path: string, rootLabel: string, hasHome: boolean): Crumb[] {
+	if (root === HOME) return [{ label: 'This chat', path: HOME_CRUMB }];
+
+	if (root === OWN_ROOT) {
+		const own = crumbs(path);
+
+		return hasHome ? [{ label: 'This chat', path: HOME_CRUMB }, { label: 'Made in this chat', path: ROOT }, ...own.slice(1)] : own;
+	}
+
+	const pieces = path === '' ? [] : path.split('/');
+
+	return [{ label: 'This chat', path: HOME_CRUMB }, { label: rootLabel, path: '' }, ...pieces.map((piece, n) => ({ label: piece, path: pieces.slice(0, n + 1).join('/') }))];
+}
+
+/** What an empty "Made in this chat" says: true whether or not attached folders hold files (it is only about what the chat itself made). */
+export function emptyOwnWords(hasHome: boolean): string {
+	return hasHome ? 'Nothing made in this chat yet. What I make or download here shows up here.' : 'Nothing in this chat yet. What I make or download here shows up here.';
+}
+
+/** Why an attached folder has no way in, in plain words (the store says `missing`, `notfolder` or `unreadable`). */
+export function folderProblem(status: string): string {
+	return status === 'notfolder' ? 'This is not a folder any more.' : status === 'unreadable' ? 'This folder cannot be read.' : 'This folder is not there any more.';
+}

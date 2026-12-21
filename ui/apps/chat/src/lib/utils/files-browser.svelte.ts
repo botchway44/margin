@@ -58,6 +58,16 @@ export class FilesBrowser {
 
 	private reads = 0;
 
+	/** the chat has folders besides its own (attached ones, or a working folder outside it): "This chat" is a list of them, and the path bar starts there. Known once the list was read. */
+	get hasHome(): boolean {
+		return this.roots?.roots.some((r) => !r.own) ?? false;
+	}
+
+	/** The label of the attached folder on screen (its key), for the path bar. */
+	get rootLabel(): string {
+		return this.roots?.roots.find((r) => r.key === this.root)?.label ?? 'Folder';
+	}
+
 	/** Into a folder of the list (`chat`, or an attached folder's key), at its top. */
 	enterRoot(root: string): void {
 		this.enter(root, root === OWN_ROOT ? ROOT : '', null);
@@ -80,6 +90,17 @@ export class FilesBrowser {
 	/** To the list of every folder the chat works in; `focus` is the folder just left (its row takes the focus). */
 	goHome(focus: string | null = null): void {
 		this.enter(HOME, '', focus);
+	}
+
+	/** Reads the list of folders quietly while a folder is on screen, so the path bar knows whether "This chat" is a list (the panel asks once per folder it shows). */
+	async learnRoots(): Promise<void> {
+		const chat = this.chat;
+
+		if (chat === null) return;
+
+		const listed = await loadChatRoots(chat);
+
+		if (listed !== null && this.chat === chat) this.roots = listed;
 	}
 
 	/** Reads the folder on screen; `quiet` (the 15 s poll, the switch) keeps the rows that are shown while it reads. 'dropped': the answer was for something no longer on screen. */
@@ -158,11 +179,20 @@ export class FilesBrowser {
 		return 'failed';
 	}
 
-	/** Takes back the place this chat was left in (null: "Made in this chat", at its top): a chat folder's path, `@root/<key>[/<path>]` or `@home`. A place the store would refuse is dropped, with the same line as for a folder that is gone, and the top is shown. */
-	restore(saved: string | null): void {
+	/** Takes back the place this chat was left in (null: "Made in this chat" at its top, or, with `listFirst`, the list of folders when the chat has any besides its own): a chat folder's path, `@root/<key>[/<path>]` or `@home`. A place the store would refuse is dropped, with the same line as for a folder that is gone, and the top is shown. */
+	restore(saved: string | null, listFirst = false): void {
 		if (this.restored) return;
 
 		this.restored = true;
+
+		// `listFirst` (the panel): nothing was left, so a chat with folders attached opens on the list of them, any other on its own folder. The list is read first, so the wrong one never flashes.
+		if (saved === null && listFirst) {
+			this.root = HOME;
+			this.path = '';
+			void this.openDefault();
+
+			return;
+		}
 
 		const spot = saved === null ? null : spotOf(saved);
 
@@ -222,6 +252,7 @@ export class FilesBrowser {
 
 		if (this.root === OWN_ROOT) {
 			if (!isRoot(this.path)) this.go(parentOf(this.path), this.path);
+			else if (this.hasHome) this.goHome(OWN_ROOT);
 
 			return;
 		}
@@ -250,6 +281,30 @@ export class FilesBrowser {
 
 	private moved(): void {
 		if (this.chat !== null) this.onmove?.(this.chat, spotText(this.root, this.path));
+	}
+
+	/** The first look at a chat with nothing remembered: the list of folders when there are any besides its own, else its own folder (also when the store cannot say). */
+	private async openDefault(): Promise<void> {
+		const chat = this.chat;
+
+		if (chat === null) return;
+
+		const listed = await loadChatRoots(chat);
+
+		// (not tied to the read count: the 15 s poll may read the same list meanwhile; what matters is that the person has not gone anywhere)
+		if (this.chat !== chat || this.root !== HOME) return;
+
+		if (listed !== null) this.roots = listed;
+
+		if (listed !== null && listed.roots.some((r) => !r.own)) {
+			this.failed = false;
+
+			return;
+		}
+
+		this.root = OWN_ROOT;
+		this.path = ROOT;
+		void this.load();
 	}
 
 	/** a path the store would take inside the folder on screen */

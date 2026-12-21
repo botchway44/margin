@@ -74,6 +74,7 @@ function show(chat: string): { home: PanelHome; screen: ReturnType<typeof render
 	const screen = render(FilesList, { home });
 
 	home.setChat(chat);
+	if (sidePanel.folder === null) home.browser.restore(null); // the chat's own folder, as before C-497 (the list of folders has its own tests: files-home.svelte.test.ts)
 
 	return { home, screen };
 }
@@ -189,7 +190,7 @@ describe('the Folders view', () => {
 
 		const { home, screen } = show('c1');
 
-		await expect.element(page.getByTestId('side-files-empty')).toHaveTextContent('No files in this chat yet.');
+		await expect.element(page.getByTestId('side-files-empty')).toHaveTextContent('Nothing in this chat yet.');
 		home.browser.go('work/empty');
 		await expect.element(page.getByTestId('side-files-empty')).toHaveTextContent('This folder is empty.');
 		home.browser.go('work/noisy');
@@ -200,7 +201,7 @@ describe('the Folders view', () => {
 	it('shows a skeleton while the first answer is out, never "empty" before it came', async () => {
 		let release: (r: Response) => void = () => undefined;
 
-		vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => (release = resolve))));
+		vi.stubGlobal('fetch', vi.fn((input: string) => (new URL(input).pathname === '/api/artifacts/dir' ? new Promise<Response>((resolve) => (release = resolve)) : Promise.resolve(new Response('{}', { status: 404 })))));
 
 		const { screen } = show('c1');
 
@@ -322,7 +323,7 @@ describe('the Folders view', () => {
 		await expect.element(page.getByTestId('files-view-folders')).toHaveAttribute('aria-pressed', 'true');
 		await page.getByTestId('files-view-recent').click();
 		await expect.element(page.getByTestId('files-view-recent')).toHaveAttribute('aria-pressed', 'true');
-		await expect.poll(() => screen.container.querySelector('[data-testid=side-files-heading]')?.textContent).toBe('This chat');
+		await expect.poll(() => screen.container.querySelector('[data-testid=side-files-heading]')?.textContent).toBe('Made in this chat');
 		expect(screen.container.querySelector('[data-testid=files-browser]')).toBeNull();
 		await page.getByTestId('files-view-folders').click();
 		await expect.poll(() => rowNames(screen.container)).toEqual(['charts']);
@@ -348,7 +349,7 @@ describe('the Folders view', () => {
 
 		const screen = render(FilesList, { home });
 
-		await expect.element(page.getByTestId('side-files-empty')).toHaveTextContent('No files in this chat yet.');
+		await expect.element(page.getByTestId('side-files-empty')).toHaveTextContent('Nothing in this chat yet.');
 		expect(screen.container.querySelectorAll('[data-testid=side-file], [data-testid=side-dir]')).toHaveLength(0);
 		expect(asked).toEqual([]); // nothing was asked of the store
 	});
