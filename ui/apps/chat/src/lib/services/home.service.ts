@@ -4,6 +4,7 @@
  * be reached comes back as null: the page says so for that part and shows the rest.
  */
 import { type CatchupState, getCatchup } from './catchup.service';
+import { fetchRootFile, isRootId, parseRootId, rootFileUrl } from './chat-roots.service';
 import { STORE_URL } from './remote-db';
 import { scheduleText } from '#lib/utils/schedule-label.ts';
 import type { Page } from '#lib/utils/infinite-list.svelte.ts';
@@ -29,9 +30,43 @@ export interface ArtifactRow {
 	preview: string;
 }
 
-/** The address of one artifact's bytes (served so that nothing in it can run). */
+/** The address of one artifact's bytes (served so that nothing in it can run). A file of an attached folder (`@root/...`) has an address too, but it answers only a call that carries the page token: read it with `fetchArtifact`. */
 export function artifactUrl(path: string): string {
-	return `${STORE_URL}/api/artifacts/file?path=${encodeURIComponent(path)}`;
+	const ref = parseRootId(path);
+
+	return ref === null ? `${STORE_URL}/api/artifacts/file?path=${encodeURIComponent(path)}` : rootFileUrl(ref);
+}
+
+/** The bytes of one artifact, whichever folder it is in: a chat's or the sandbox's file by its address, a file of an attached folder with the page token. */
+export function fetchArtifact(path: string, signal: AbortSignal): Promise<Response> {
+	return isRootId(path) ? fetchRootFile(path, signal) : fetch(artifactUrl(path), { signal });
+}
+
+/** Fetches for `url` (an `artifactUrl`), with what it needs: the page token for an attached folder's file. For viewers that fetch an address themselves. */
+export function artifactFetcher(path: string): (url: string, init: { signal: AbortSignal }) => Promise<Response> {
+	return (_url, init) => fetchArtifact(path, init.signal);
+}
+
+/** Types a new window may show as they are; anything else (a page, a script, an SVG) is shown as plain text, so an attached folder's file can never run with this page's rights. */
+const SAFE_TYPE = /^(image\/(png|jpeg|gif|webp|avif)|application\/pdf)$/;
+
+/** Opens one artifact in a new window. A file of an attached folder cannot be opened by address (no way to send the token), so it is read and shown from an object address, as an image or PDF or as plain text. */
+export async function openArtifactWindow(path: string): Promise<void> {
+	if (!isRootId(path)) {
+		window.open(artifactUrl(path), '_blank', 'noopener');
+
+		return;
+	}
+
+	const response = await fetchArtifact(path, AbortSignal.timeout(30_000));
+
+	if (!response.ok) throw new Error('the file could not be read');
+
+	const blob = await response.blob();
+	const type = blob.type.split(';')[0].trim().toLowerCase();
+	const safe = new Blob([blob], { type: SAFE_TYPE.test(type) ? type : 'text/plain;charset=utf-8' });
+
+	window.open(URL.createObjectURL(safe), '_blank', 'noopener');
 }
 
 export interface HomeSnapshot {

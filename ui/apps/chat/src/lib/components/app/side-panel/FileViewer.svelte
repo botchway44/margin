@@ -11,11 +11,12 @@
 	import PdfViewer from '#lib/components/app/side-panel/PdfViewer.svelte';
 	import RevealButton from '#lib/components/app/side-panel/RevealButton.svelte';
 	import RevealNotice from '#lib/components/app/side-panel/RevealNotice.svelte';
-	import { type ArtifactRow, artifactUrl } from '#lib/services/home.service.ts';
+	import { type ArtifactRow, artifactFetcher, artifactUrl, fetchArtifact, openArtifactWindow } from '#lib/services/home.service.ts';
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
-	import { bytesFromUrl } from '#lib/utils/ask/pdf-bytes.ts';
+	import { bytesOfResponse } from '#lib/utils/ask/pdf-bytes.ts';
 	import { revealLabel } from '#lib/utils/files-path.ts';
+	import { viewerOf } from '#lib/utils/file-viewer-kind.ts';
 	import { clampPdfDpi } from '#lib/utils/pdf-dpi.ts';
 	import { LOAD_TIMEOUT_MS } from '#lib/utils/store-timeout.ts';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
@@ -37,16 +38,20 @@
 	// (it starts where the chat left it: the panel keeps it per chat)
 	let pdfPage = $state(untrack(() => sidePanel.page ?? 1));
 	let scroller = $state<HTMLDivElement>();
-	const isPdf = $derived(file.name.toLowerCase().endsWith('.pdf'));
+	const viewer = $derived(viewerOf(file));
+	const isPdf = $derived(viewer === 'pdf');
 	// a Word file is read by its own viewer (bytes, not text: read as text it is a zip's junk)
-	const isDocx = $derived(file.name.toLowerCase().endsWith('.docx'));
+	const isDocx = $derived(viewer === 'docx');
+
+	/** a PDF's bytes: a file of an attached folder is read with the page token, any other by its address */
+	const bytesOf = async (path: string) => bytesOfResponse(await fetchArtifact(path, AbortSignal.timeout(30_000)));
 
 	function read(path: string) {
 		text = null;
 		failed = false;
 		loading = true;
 
-		void fetch(artifactUrl(path), { signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) })
+		void fetchArtifact(path, AbortSignal.timeout(LOAD_TIMEOUT_MS))
 			.then((r) => (r.ok ? r.text() : null))
 			.then((t) => {
 				if (file.path === path) text = t;
@@ -69,7 +74,7 @@
 		failed = false;
 		loading = true;
 
-		if (file.kind === 'image' || file.size > 1024 * 1024 || isPdf || isDocx) {
+		if (viewer === 'image' || file.size > 1024 * 1024 || isPdf || isDocx) {
 			loading = false;
 
 			return;
@@ -111,12 +116,12 @@
 
 		<RevealButton label={revealLabel(file.name, 'file')} open={file.path} placement="bar" />
 
-		<Button aria-label="Open the file in a new window" onclick={() => window.open(artifactUrl(file.path), '_blank', 'noopener')} size="sm" variant="ghost"><ArrowSquareOutIcon size={16} /></Button>
+		<Button aria-label="Open the file in a new window" onclick={() => void openArtifactWindow(file.path).catch(() => undefined)} size="sm" variant="ghost"><ArrowSquareOutIcon size={16} /></Button>
 	</div>
 
 	<RevealNotice />
 
-	{#if text !== null && !isPdf && !isDocx && file.kind !== 'image'}
+	{#if text !== null && !isPdf && !isDocx && viewer !== 'image'}
 		<div class="flex items-center border-b border-border px-3 py-1">
 			<AskFileButton name={file.name} path={file.path} {text} version={`${file.modified}:${file.size}`} />
 		</div>
@@ -129,15 +134,15 @@
 				<PdfViewer
 					bind:page={pdfPage}
 					ask={{ dpi: clampPdfDpi(settingsStore.config.pdfDpi), name: file.name, path: file.path, size: file.size, version: `${file.modified}:${file.size}` }}
-					bytes={() => bytesFromUrl(artifactUrl(file.path))}
+					bytes={() => bytesOf(file.path)}
 				/>
 			{/key}
 		{:else if isDocx}
 			{#key file.path}
 				<AskDocxViewer {file} />
 			{/key}
-		{:else if file.kind === 'image'}
-			<AskPictureView alt={file.name} surface={{ from: 'image', title: file.name, version: `${file.modified}:${file.size}`, where: file.path }} url={artifactUrl(file.path)} />
+		{:else if viewer === 'image'}
+			<AskPictureView alt={file.name} surface={{ from: 'image', title: file.name, version: `${file.modified}:${file.size}`, where: file.path }} fetcher={artifactFetcher(file.path)} url={artifactUrl(file.path)} />
 		{:else if loading}
 			<SkeletonText class="p-3" lineClass="h-[1.1rem]" lines={8} />
 		{:else if failed}

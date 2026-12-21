@@ -1,5 +1,5 @@
 // The Files browser's folder paths (utils/files-path.ts): the path bar's pieces, the folder above, and the check of a path before it is remembered or sent.
-import { crumbs, displayName, EARLIER, folderName, isRoot, MAX_PATH, parentOf, pathOk, ROOT } from '#lib/utils/files-path.ts';
+import { crumbs, displayName, EARLIER, folderName, HOME, isRoot, MAX_PATH, parentOf, pathOk, ROOT, rootParentOf, rootPathOk, spotOf, spotText } from '#lib/utils/files-path.ts';
 import { describe, expect, it } from 'vitest';
 
 describe('the path bar', () => {
@@ -76,5 +76,48 @@ describe('names shown to a person', () => {
 		expect(displayName('x\u202Egpj.exe')).toBe('x<U+202E>gpj.exe');
 		expect(displayName('a\u2066b\ufeff')).toBe('a<U+2066>b<U+FEFF>');
 		expect(displayName('a\u200bb')).not.toBe(displayName('ab'));
+	});
+});
+
+describe('the folders attached to a chat', () => {
+	const KEY = 'a1b2c3d4e5f60718';
+
+	it('allows the names the app keeps for itself inside an attached folder, and the same shape rules as anywhere', () => {
+		expect(rootPathOk('')).toBe(true);
+		expect(rootPathOk('notes.md')).toBe(true); // an own name of a chat's folder is an ordinary name in a user's folder
+		expect(rootPathOk('rules.md/x')).toBe(true);
+		expect(pathOk('rules.md')).toBe(false);
+		expect(rootPathOk('.git')).toBe(false);
+		expect(rootPathOk('a/../b')).toBe(false);
+		expect(rootPathOk('a//b')).toBe(false);
+		expect(rootPathOk('a\u0000b')).toBe(false);
+		expect(rootPathOk('a/'.repeat(40))).toBe(false);
+		expect(rootPathOk('x'.repeat(MAX_PATH + 1))).toBe(false);
+	});
+
+	it('goes one level up inside the folder and stops at its top', () => {
+		expect(rootParentOf('a/b/c')).toBe('a/b');
+		expect(rootParentOf('a')).toBe('');
+		expect(rootParentOf('')).toBe('');
+	});
+
+	it('keeps the place as one string and reads it back, whichever folder it is in', () => {
+		expect(spotText('chat', 'work/charts')).toBe('work/charts'); // a chat folder is kept as before
+		expect(spotText(KEY, '')).toBe(`@root/${KEY}`);
+		expect(spotText(KEY, 'a/b')).toBe(`@root/${KEY}/a/b`);
+		expect(spotText(HOME, '')).toBe('@home');
+		expect(spotOf('work/charts')).toEqual({ path: 'work/charts', root: 'chat' });
+		expect(spotOf(`@root/${KEY}`)).toEqual({ path: '', root: KEY });
+		expect(spotOf(`@root/${KEY}/a/b`)).toEqual({ path: 'a/b', root: KEY });
+		expect(spotOf('@home')).toEqual({ path: '', root: HOME });
+	});
+
+	it('refuses a damaged or hostile place', () => {
+		expect(spotOf('@root/chat/a')).toBeNull();
+		expect(spotOf('@root/nothex/a')).toBeNull();
+		expect(spotOf(`@root/${KEY}/../x`)).toBeNull();
+		expect(spotOf(`@root/${KEY}/.env`)).toBeNull();
+		expect(spotOf('../x')).toBeNull();
+		expect(spotOf('rules.md')).toBeNull();
 	});
 });

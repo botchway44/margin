@@ -40,6 +40,11 @@ function topOk(name: string): boolean {
  * names. `""` is allowed (Earlier files). A path this refuses is never sent or remembered; the store has the last word (its 400 is "go to the top").
  */
 export function pathOk(path: string): boolean {
+	return shapeOk(path) && (path === '' || topOk(path.split('/')[0]));
+}
+
+/** The shape every store path must have, whichever folder it is inside (no empty, `.`, dot or control piece; length, depth and piece caps). `""` is allowed. */
+function shapeOk(path: string): boolean {
 	if (path.length > MAX_PATH) return false;
 
 	if (path === '') return true;
@@ -52,9 +57,52 @@ export function pathOk(path: string): boolean {
 
 	if (pieces.length > MAX_DEPTH) return false;
 
-	if (!pieces.every((piece) => piece !== '' && !piece.startsWith('.') && encoder.encode(piece).length <= MAX_PIECE_BYTES)) return false;
+	return pieces.every((piece) => piece !== '' && !piece.startsWith('.') && encoder.encode(piece).length <= MAX_PIECE_BYTES);
+}
 
-	return topOk(pieces[0]);
+/** A path inside an attached folder (store chat_roots.checked_rel): the same shape as a chat's, but the app's own names are ordinary names there. `""` is the folder's top. */
+export function rootPathOk(path: string): boolean {
+	return shapeOk(path);
+}
+
+/** Which folder the Files browser is looking at: the home screen (every folder of the chat), the chat's own work folder (`chat`), or an attached folder by its key. */
+export const HOME = 'home';
+export const OWN_ROOT = 'chat';
+const KEY_SHAPE = /^[0-9a-f]{16}$/;
+
+export function keyOk(key: string): boolean {
+	return KEY_SHAPE.test(key);
+}
+
+/** The folder above inside an attached folder; `""` (its top) has none. */
+export function rootParentOf(path: string): string {
+	const at = path.lastIndexOf('/');
+
+	return at === -1 ? '' : path.slice(0, at);
+}
+
+export interface Spot {
+	root: string;
+	path: string;
+}
+
+/** The place the browser was left, as the one string the side panel keeps per chat: a chat folder as its plain path (as before), `@root/<key>[/<path>]`, or `@home`. */
+export function spotText(root: string, path: string): string {
+	if (root === HOME) return '@home';
+
+	return root === OWN_ROOT ? path : path === '' ? `@root/${root}` : `@root/${root}/${path}`;
+}
+
+/** The place a kept string names, or null when it is damaged or hostile (a path the store would refuse, a key that is not 16 hex characters). */
+export function spotOf(text: string): Spot | null {
+	if (text === '@home') return { path: '', root: HOME };
+
+	if (!text.startsWith('@root/')) return pathOk(text) ? { path: text, root: OWN_ROOT } : null;
+
+	const [key = '', ...rest] = text.slice('@root/'.length).split('/');
+	const path = rest.join('/');
+
+	return keyOk(key) && rootPathOk(path) ? { path, root: key } : null;
 }
 
 /** Characters with no width or that change the direction of the text around them: shown as `<U+200B>` so two names never look alike, and a name cannot reverse what follows it. */

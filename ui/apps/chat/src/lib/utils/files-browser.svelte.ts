@@ -3,12 +3,17 @@
  * the last answer for that folder. The chat is captured once per read, with a sequence number, exactly as panel-home does: an answer for another
  * chat, another folder, another switch setting or an older read is dropped, never shown (a slow answer must not put the last chat's folder on screen).
  *
+ * C-497: the browser looks at one folder of the chat at a time: `root` is `home` (the list of every folder the chat works in), `chat` ("Made in this chat", the default) or the key
+ * of an attached folder, whose levels are read one at a time with paths inside it (`""` is its top). A key the store no longer knows (taken off the project) shows `detached`
+ * ("this folder is not attached any more"), never a crash.
+ *
  * The current folder is kept per chat by the side panel (`folder` in the chat's panel record): `onmove` tells it, `restore` takes it back, and nothing is
  * read before it was taken back (so a remembered folder never flashes the top first). "Show hidden" is off for every chat that comes on screen.
  */
-import { isRoot, parentOf, pathOk, ROOT } from './files-path.ts';
+import { HOME, isRoot, OWN_ROOT, parentOf, pathOk, ROOT, rootParentOf, rootPathOk, spotOf, spotText } from './files-path.ts';
 import { appStorage } from '#lib/services/app-storage.ts';
 import { type ChatDir, loadChatDir } from '#lib/services/chat-dir.service.ts';
+import { type ChatRoots, loadChatRoots, loadRootDir } from '#lib/services/chat-roots.service.ts';
 
 export type FilesView = 'folders' | 'recent';
 
@@ -26,6 +31,8 @@ function savedView(): FilesView {
 
 export class FilesBrowser {
 	chat = $state<string | null>(null);
+	/** the attached folder on screen is not attached to this chat any more (or is not there): say so, and offer the way out */
+	detached = $state(false);
 	/** the last answer for `path`; null until it comes (the skeleton shows) */
 	dir = $state<ChatDir | null>(null);
 	failed = $state(false);
@@ -41,23 +48,38 @@ export class FilesBrowser {
 	refocus = $state<FocusTarget | null>(null);
 	/** the remembered folder was taken back, so reading may begin */
 	restored = $state(false);
+	/** the folder the person is in: `home`, `chat` or an attached folder's key */
+	root = $state<string>(OWN_ROOT);
+	/** the answer for `home`; null until it comes */
+	roots = $state<ChatRoots | null>(null);
 	/** the last "Show hidden" change could not be read: the switch stays as it was, and says so */
 	switchFailed = $state(false);
 	view = $state<FilesView>(savedView());
 
 	private reads = 0;
 
+	/** Into a folder of the list (`chat`, or an attached folder's key), at its top. */
+	enterRoot(root: string): void {
+		this.enter(root, root === OWN_ROOT ? ROOT : '', null);
+	}
+
 	/** Goes into a folder (or back to one). */
 	go(path: string, focus: string | null = null): void {
-		if (this.chat === null || !pathOk(path)) return;
+		if (this.chat === null || this.root === HOME || !this.pathFine(path)) return;
 
 		this.path = path;
 		this.dir = null;
 		this.failed = false;
 		this.gone = false;
+		this.detached = false;
 		this.refocus = { rel: focus };
 		this.moved();
 		void this.load();
+	}
+
+	/** To the list of every folder the chat works in; `focus` is the folder just left (its row takes the focus). */
+	goHome(focus: string | null = null): void {
+		this.enter(HOME, '', focus);
 	}
 
 	/** Reads the folder on screen; `quiet` (the 15 s poll, the switch) keeps the rows that are shown while it reads. 'dropped': the answer was for something no longer on screen. */
@@ -72,13 +94,41 @@ export class FilesBrowser {
 
 		if (!quiet) this.failed = false;
 
-		const next = await loadChatDir(chat, path, hidden);
+		const root = this.root;
+
+		if (root === HOME) {
+			const listed = await loadChatRoots(chat);
+
+			if (this.chat !== chat || this.root !== HOME || read !== this.reads) return 'dropped';
+
+			if (listed === null) {
+				this.failed = this.roots === null;
+
+				return 'failed';
+			}
+
+			this.roots = listed;
+			this.failed = false;
+
+			return 'shown';
+		}
+
+		const next = root === OWN_ROOT ? await loadChatDir(chat, path, hidden) : await loadRootDir(chat, root, path, hidden);
 
 		// the answer is for another chat, folder or setting, or an older read: not shown
-		if (this.chat !== chat || this.path !== path || this.hidden !== hidden || read !== this.reads) return 'dropped';
+		if (this.chat !== chat || this.root !== root || this.path !== path || this.hidden !== hidden || read !== this.reads) return 'dropped';
 
 		if (next === 'gone' || next === 'refused') {
-			if (isRoot(path)) {
+			// the top of an attached folder that answers "no such folder": the folder is not attached any more
+			if (root !== OWN_ROOT && path === '') {
+				this.detached = next === 'gone';
+				this.failed = next !== 'gone' && this.dir === null;
+				this.dir = null;
+
+				return next === 'gone' ? 'shown' : 'failed';
+			}
+
+			if (root === OWN_ROOT && isRoot(path)) {
 				this.failed = this.dir === null;
 
 				return 'failed';
@@ -86,7 +136,7 @@ export class FilesBrowser {
 
 			// the nearest folder above that exists, found by asking again one level up (a folder the store will not take at all goes straight to the top);
 			// the focus is not moved: a quiet read can find the folder gone while the person types elsewhere
-			this.path = next === 'refused' ? ROOT : parentOf(path);
+			this.path = root === OWN_ROOT ? (next === 'refused' ? ROOT : parentOf(path)) : next === 'refused' ? '' : rootParentOf(path);
 			this.dir = null;
 			this.gone = true;
 			this.moved();
@@ -108,18 +158,19 @@ export class FilesBrowser {
 		return 'failed';
 	}
 
-	/** Takes back the folder this chat was left in (null: the top). A path the store would refuse is dropped, with the same line as for a folder that is gone, and the top is shown. */
+	/** Takes back the place this chat was left in (null: "Made in this chat", at its top): a chat folder's path, `@root/<key>[/<path>]` or `@home`. A place the store would refuse is dropped, with the same line as for a folder that is gone, and the top is shown. */
 	restore(saved: string | null): void {
 		if (this.restored) return;
 
 		this.restored = true;
 
-		const fine = saved !== null && pathOk(saved);
+		const spot = saved === null ? null : spotOf(saved);
 
-		this.path = fine ? saved : ROOT;
+		this.root = spot?.root ?? OWN_ROOT;
+		this.path = spot?.path ?? ROOT;
 
-		// a remembered folder the store would never take (a damaged or hostile record) is forgotten
-		if (saved !== null && !fine) {
+		// a remembered place the store would never take (a damaged or hostile record) is forgotten
+		if (saved !== null && spot === null) {
 			this.gone = true;
 			this.moved();
 		}
@@ -132,6 +183,9 @@ export class FilesBrowser {
 		if (id === this.chat) return;
 
 		this.chat = id;
+		this.root = OWN_ROOT;
+		this.roots = null;
+		this.detached = false;
 		this.path = ROOT;
 		this.hidden = false;
 		this.dir = null;
@@ -164,12 +218,42 @@ export class FilesBrowser {
 
 	/** To the folder above; the one just left is the row that takes the focus. */
 	up(): void {
-		if (isRoot(this.path)) return;
+		if (this.root === HOME) return;
 
-		this.go(parentOf(this.path), this.path);
+		if (this.root === OWN_ROOT) {
+			if (!isRoot(this.path)) this.go(parentOf(this.path), this.path);
+
+			return;
+		}
+
+		// an attached folder: one level up, and from its top back to the list of folders
+		if (this.path === '') this.goHome(this.root);
+		else this.go(rootParentOf(this.path), this.path);
+	}
+
+	private enter(root: string, path: string, focus: string | null): void {
+		if (this.chat === null || this.restored === false) return;
+
+		this.root = root;
+		this.path = path;
+		this.dir = null;
+		this.failed = false;
+		this.gone = false;
+		this.detached = false;
+		this.hidden = false;
+		this.hiddenSeen = null;
+		this.switchFailed = false;
+		this.refocus = { rel: focus };
+		this.moved();
+		void this.load();
 	}
 
 	private moved(): void {
-		if (this.chat !== null) this.onmove?.(this.chat, this.path);
+		if (this.chat !== null) this.onmove?.(this.chat, spotText(this.root, this.path));
+	}
+
+	/** a path the store would take inside the folder on screen */
+	private pathFine(path: string): boolean {
+		return this.root === OWN_ROOT ? pathOk(path) : rootPathOk(path);
 	}
 }

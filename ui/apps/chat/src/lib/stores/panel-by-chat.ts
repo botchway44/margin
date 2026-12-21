@@ -9,7 +9,7 @@
  * Kept as one list, least recently used first, at most MAX_CHATS long.
  */
 import { NEW_CHAT_DRAFT_KEY } from '#lib/constants/chat-form.constants.ts';
-import { pathOk } from '#lib/utils/files-path.ts';
+import { spotOf } from '#lib/utils/files-path.ts';
 
 /** the system views a tab can show; 'runs' exists only on a scheduled run's own chat and is never saved */
 export type PanelView = 'files' | 'tasks' | 'context' | 'logs';
@@ -119,7 +119,7 @@ function readEntry(item: object | null): [string, ChatPanel] | null {
 	// the Files browser's folder: a path the store would refuse (`..`, a leading `/`, a dot piece, the app's own names, too deep or too long) is dropped, and the browser starts at the top
 	const folder = str(item, 'folder');
 
-	return [item.key, folder !== null && pathOk(folder) ? { ...panel, folder } : panel];
+	return [item.key, folder !== null && spotOf(folder) !== null ? { ...panel, folder } : panel];
 }
 
 /** the identity of a tab as the strip knows it (panel-tabs.ts ids): a view, a file path and the board are one tab each; browser places have none (they are counted instead) */
