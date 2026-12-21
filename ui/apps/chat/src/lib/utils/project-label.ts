@@ -57,15 +57,15 @@ export function folderLabelOf(path: string): string {
 }
 
 /** What attaching a folder says it does: it is a working folder of the project and gives no access by itself. */
-export function attachWords(also: string[]): string {
-	const base = 'Every chat in this project can work in this folder. Margin asks before it reads or changes anything in it; you can let it work without asking later, from this list.';
+export function attachWords(also: string[], project = true, later = 'from this list'): string {
+	const base = `${project ? 'Every chat in this project' : 'This chat'} can work in this folder. Margin asks before it reads or changes anything in it; you can let it work without asking later, ${later}.`;
 
 	return also.length ? `${base} It is also attached to ${also.join(', ')}.` : base;
 }
 
 /** What removing a folder says it does: the permission goes with it, the folder stays. */
-export function removeWords(): string {
-	return 'Chats in this project can no longer use this folder, and any permission you gave for it is removed. The folder and its files stay on your Mac.';
+export function removeWords(project = true): string {
+	return `${project ? 'Chats in this project' : 'This chat'} can no longer use this folder, and any permission you gave for it is removed. The folder and its files stay on your Mac.`;
 }
 
 /** What a person is told after a chat moved (the toast): where it is now, and, only when true, that its working folder was reset. */

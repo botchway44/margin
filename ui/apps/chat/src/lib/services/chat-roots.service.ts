@@ -19,6 +19,9 @@ import { createUiToken, UI_TOKEN_HEADER } from '#lib/utils/ui-token.ts';
 const uiToken = createUiToken(STORE_URL);
 const CALL_MS = 4000;
 
+/** the most the store serves of one file of an attached folder (store artifacts.MAX_SERVE: a larger file answers 404) */
+export const ROOT_FILE_MAX = 10 * 1024 * 1024;
+
 export interface RootRow {
 	/** the store's name for the folder; `chat` is "Made in this chat"; empty: the folder is gone and there is no way in */
 	key: string;

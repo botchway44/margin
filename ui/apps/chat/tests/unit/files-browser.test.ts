@@ -388,6 +388,29 @@ describe('the browser inside the folders of a chat (C-497)', () => {
 		await vi.waitFor(() => expect(b.roots).not.toBeNull());
 	});
 
+	it('goes into a dot folder (.git, .github) and reads it, and takes back a place inside one', async () => {
+		tree = { '': ['.git/', '.env'], '.git': ['HEAD'], '.github': ['ci.yml'], 'docs/.github': ['x.md'] };
+
+		const { b, moves } = await ready();
+
+		b.enterRoot(KEY);
+		await vi.waitFor(() => expect(b.dir?.entries.map((e) => e.name)).toEqual(['.git', '.env']));
+		b.go('.git');
+		await vi.waitFor(() => expect(b.dir?.entries.map((e) => e.name)).toEqual(['HEAD']));
+		expect(b.path).toBe('.git');
+		expect(rootCalls.at(-1)).toBe(`rootdir|${KEY}|.git`);
+		b.go('docs/.github');
+		await vi.waitFor(() => expect(b.dir?.entries.map((e) => e.name)).toEqual(['x.md']));
+		expect(moves.at(-1)).toBe(`@root/${KEY}/docs/.github`);
+
+		const again = await ready(`@root/${KEY}/.github`);
+
+		await vi.waitFor(() => expect(again.b.dir?.entries.map((e) => e.name)).toEqual(['ci.yml']));
+		expect(again.b.path).toBe('.github');
+		b.go('.versions'); // the store's own history folder is still refused
+		expect(b.path).toBe('docs/.github');
+	});
+
 	it('takes back an attached folder the chat was left in, and reads exactly it', async () => {
 		tree = { docs: ['b.md'] };
 
@@ -506,6 +529,25 @@ describe('the browser inside the folders of a chat (C-497)', () => {
 		await settle();
 		expect(b.chat).toBe('c2');
 		expect(b.roots).toBeNull();
+	});
+
+	it('the list of folders of the chat before is dropped even when the chat now on screen is also on its list (only the chat check can tell)', async () => {
+		const waiting = holdRoots();
+		const b = await make();
+
+		b.setChat('c1');
+		b.restore(null, true);
+		await vi.waitFor(() => expect(waiting).toHaveLength(1));
+		b.setChat('c2');
+		b.restore(null, true);
+		await vi.waitFor(() => expect(waiting).toHaveLength(2));
+		expect(b.root).toBe('home');
+		waiting[0](rootsBody()); // c1's answer comes while c2 is on the same screen
+		await settle();
+		expect(b.chat).toBe('c2');
+		expect(b.roots).toBeNull();
+		waiting[1](rootsBody());
+		await vi.waitFor(() => expect(b.roots).not.toBeNull());
 	});
 
 	it('the list of folders that comes after the person went into a folder is dropped (the home branch is not on screen any more)', async () => {

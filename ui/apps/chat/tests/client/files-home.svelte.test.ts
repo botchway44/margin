@@ -48,6 +48,8 @@ const ROOTS = [
 const NAMES = ['.git/', 'docs/', 'notes.md', 'pic.png', 'paper.pdf', 'run.py', 'blob.bin', '.env'];
 
 let roots: object[] = ROOTS;
+let inProject = ['c1', 'c2', 'c3'];
+let isProject = true;
 let leftOut = { count: 0, reasons: [] as string[] };
 let posts: string[] = [];
 let asked: string[] = [];
@@ -81,6 +83,8 @@ function entries(path: string) {
 
 beforeEach(() => {
 	roots = ROOTS;
+	inProject = ['c1', 'c2', 'c3'];
+	isProject = true;
 	leftOut = { count: 0, reasons: [] };
 	posts = [];
 	asked = [];
@@ -113,16 +117,12 @@ beforeEach(() => {
 			if (url.pathname === '/api/workspaces/one')
 				return new Response(
 					JSON.stringify({
-						chats: [
-							{ id: 'c1', lastModified: 1, name: 'a' },
-							{ id: 'c2', lastModified: 1, name: 'b' },
-							{ id: 'c3', lastModified: 1, name: 'c' }
-						],
+						chats: inProject.map((id) => ({ id, lastModified: 1, name: id })),
 						created: 1,
 						folders: [],
 						id: 'w1',
 						name: 'School',
-						project: true,
+						project: isProject,
 						visible: true
 					})
 				);
@@ -293,6 +293,32 @@ describe('what a row can do, in place', () => {
 			.toHaveTextContent("Papers is now this chat's working folder.");
 	});
 
+	it('after "Make this the working folder" the row says it works without asking and carries the badge; the own folder going back restores the old text', async () => {
+		vi.spyOn(conversationsStore.preferences, 'setCwd').mockResolvedValue(undefined);
+		vi.spyOn(chatStore, 'recordCwdChange').mockResolvedValue(undefined);
+
+		const { screen } = show();
+		const lines = () => [...screen.container.querySelectorAll('[data-testid=files-root-line]')].map((l) => l.textContent);
+
+		await expect.element(page.getByTestId('files-home')).toBeVisible();
+		expect(lines()[1]).toBe('~/Papers · Asks each time');
+		// what the store answers once the chat's folder is Papers
+		roots = [
+			{ ...ROOTS[0], isCwd: false },
+			{ ...ROOTS[1], isCwd: true }
+		];
+		await page.getByRole('button', { name: 'Actions for Papers' }).click();
+		await page.getByTestId('files-root-work').click();
+		await expect.poll(() => lines()[1]).toBe('~/Papers · Works without asking in this chat');
+		expect(screen.container.querySelectorAll('[data-testid=files-root-working]')).toHaveLength(1);
+		expect(screen.container.querySelectorAll('[data-testid=files-root-item]')[0].querySelector('[data-testid=files-root-working]')).toBeNull();
+		// the chat's own folder becomes the working one again
+		roots = ROOTS;
+		await page.getByRole('button', { name: 'Actions for Chat files' }).click();
+		await page.getByTestId('files-root-work').click();
+		await expect.poll(() => lines()[1]).toBe('~/Papers · Asks each time');
+	});
+
 	it('"Take off the project" asks ONE question naming how many chats it touches, then detaches the real path', async () => {
 		show();
 		await expect.element(page.getByTestId('files-home')).toBeVisible();
@@ -306,6 +332,40 @@ describe('what a row can do, in place', () => {
 		await expect
 			.poll(() => posts)
 			.toEqual(['/api/workspaces/detach|{"id":"w1","path":"/Users/me/Papers"}']);
+	});
+
+	it('Take off names only the truth: one chat in the project says so, not "all 1 chat"', async () => {
+		inProject = ['c1'];
+		show();
+		await expect.element(page.getByTestId('files-home')).toBeVisible();
+		await page.getByRole('button', { name: 'Actions for Papers' }).click();
+		await page.getByTestId('files-root-remove').click();
+
+		const words = page.getByTestId('files-root-words');
+
+		await expect.element(words).toHaveTextContent('This chat is the only one in it.');
+		expect(document.body.textContent).not.toContain('all 1 chat');
+	});
+
+	it('a chat with no project says "this chat" everywhere, never "project"', async () => {
+		isProject = false;
+		inProject = ['c1'];
+		show();
+		await expect.element(page.getByTestId('files-home')).toBeVisible();
+		await page.getByRole('button', { name: 'Actions for Papers' }).click();
+		await expect.element(page.getByTestId('files-root-remove')).toHaveTextContent('Take off this chat');
+		await page.getByTestId('files-root-remove').click();
+		await expect.element(page.getByTestId('files-root-words')).toHaveTextContent('It comes off this chat.');
+		expect(document.body.textContent).not.toContain('this project');
+	});
+
+	it('a folder that is gone still has its row menu in the tab order', async () => {
+		roots = [...ROOTS, GONE_ROW];
+		show();
+		await expect.element(page.getByTestId('files-root-missing')).toBeVisible();
+		await page.getByRole('button', { name: 'Actions for Old' }).click();
+		expect(document.querySelector('[data-testid=files-root-remove]')).not.toBeNull();
+		expect(document.querySelector('[aria-label="Actions for Old"]')?.getAttribute('tabindex')).toBe('0');
 	});
 
 	it('the own folder has no Take off, and a folder that is already the working folder has no Make', async () => {
@@ -352,7 +412,7 @@ describe('a chat with no folder besides its own', () => {
 
 		show();
 		await expect.element(page.getByTestId('files-home')).toBeVisible();
-		await page.getByTestId('files-root').filter({ hasText: 'Made in this chat' }).click();
+		await page.getByTestId('files-root').filter({ hasText: 'Chat files' }).click();
 		await expect
 			.element(page.getByTestId('side-files-empty'))
 			.toHaveTextContent('Nothing made in this chat yet.');

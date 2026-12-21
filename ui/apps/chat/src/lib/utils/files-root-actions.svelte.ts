@@ -20,6 +20,9 @@ import { toolsStore } from '#lib/stores/tools.svelte.ts';
 import { folderLabelOf } from '#lib/utils/project-label.ts';
 import { replyingWords } from '#lib/utils/replying-guard.ts';
 
+/** said when a `~/` folder cannot be turned back into a real path: the tools (which know the home folder) are off or did not answer */
+const HOME_UNKNOWN = 'Margin could not find your home folder (it needs the tools turned on to), so nothing was changed.';
+
 /** the person's `~/Documents/x` as the absolute path the store keeps; null when the home folder is not known */
 export function expandHome(shown: string, home: string | null): string | null {
 	if (!shown.startsWith('~')) return shown;
@@ -29,16 +32,22 @@ export function expandHome(shown: string, home: string | null): string | null {
 	return shown === '~' ? home : `${home.replace(/\/$/, '')}${shown.slice(1)}`;
 }
 
+/** what the person was looking at when the question was asked: the answer only acts on that same chat and project */
+interface Asked {
+	chat: string;
+	workspace: string;
+}
+
 export type PendingAction =
-	| {
+	| ({
 			kind: 'remove';
 			row: RootRow;
 			path: string;
 			chatIds: string[];
 			chats: number;
 			project: string | null;
-	  }
-	| { kind: 'attach'; path: string; also: string[] };
+	  } & Asked)
+	| ({ kind: 'attach'; path: string; also: string[] } & Asked);
 
 export class RootActions {
 	busy = $state(false);
@@ -49,12 +58,20 @@ export class RootActions {
 	/** the one question being asked (the confirm screen) */
 	pending = $state<PendingAction | null>(null);
 
+	/** the chat on screen is in a real project (set by the panel from the chat's project); otherwise the folder belongs to the chat alone and the words say "this chat" */
+	project = $state(false);
+
 	get canAdd(): boolean {
 		return (
-			this.workspace !== null &&
+			this.canTakeOff &&
 			typeof window !== 'undefined' &&
 			typeof window.desktop?.pickFolder === 'function'
 		);
+	}
+
+	/** the chat's workspace can hold attached folders: a chat with none, and the one every scheduled run shares (`me`), have no record to attach to or take off */
+	get canTakeOff(): boolean {
+		return this.workspace !== null && this.workspace !== 'me';
 	}
 
 	/** the project (workspace) of the chat on screen, and its name when it is a project */
@@ -70,26 +87,33 @@ export class RootActions {
 		this.error = '';
 
 		const workspace = this.workspace;
+		const chat = this.chat();
 		const path = await this.absolute(row);
 
-		if (workspace === null || path === null)
-			return this.say(
-				'That folder could not be taken off just now. Reload the page and try again.',
-				true
-			);
+		if (this.chat() !== chat) return;
+
+		if (workspace === null || chat === null || path === null)
+			return this.say(path === null ? HOME_UNKNOWN : 'That folder could not be taken off just now. Reload the page and try again.', true);
 
 		try {
 			const detail = await getProject(workspace);
 
+			// another chat came on screen while the count was being read: its panel must not show this chat's question
+			if (this.chat() !== chat) return;
+
 			this.pending = {
+				chat,
 				chatIds: detail.chats.map((c) => c.id),
 				chats: Math.max(1, detail.chats.length),
 				kind: 'remove',
 				path,
 				project: detail.project ? detail.name : null,
-				row
+				row,
+				workspace
 			};
 		} catch (error) {
+			if (this.chat() !== chat) return;
+
 			this.say(`Could not check which chats this touches: ${describeError(error)}`, true);
 		}
 	}
@@ -101,9 +125,18 @@ export class RootActions {
 
 	async confirm(): Promise<void> {
 		const current = this.pending;
-		const workspace = this.workspace;
 
-		if (current === null || workspace === null || this.busy) return;
+		if (current === null || this.busy) return;
+
+		// the question belongs to the chat and project it was asked in: a different chat (or a chat moved to another project) since means nothing is done
+		if (this.chat() !== current.chat || this.workspace !== current.workspace) {
+			this.reset();
+			this.say('The chat changed, so nothing was done. Ask again from the chat you meant.', true);
+
+			return;
+		}
+
+		const workspace = current.workspace;
 
 		if (current.kind === 'remove') {
 			const words = replyingWords(
@@ -154,10 +187,17 @@ export class RootActions {
 	async makeWorking(row: RootRow): Promise<void> {
 		this.note = null;
 
+		const chat = this.chat();
 		const target = row.own ? null : await this.absolute(row);
 
+		// the home folder was being looked up while another chat came on screen: the change would land on that chat
+		if (chat === null) return;
+
+		if (this.chat() !== chat)
+			return this.say('The chat changed, so the working folder was not changed.', true);
+
 		if (!row.own && target === null)
-			return this.say('Could not find your home folder, so that folder was not changed.', true);
+			return this.say(HOME_UNKNOWN, true);
 
 		try {
 			await conversationsStore.preferences.setCwd(target);
@@ -178,23 +218,31 @@ export class RootActions {
 		this.note = null;
 
 		const workspace = this.workspace;
+		const chat = this.chat();
 
 		try {
 			const chosen = await window.desktop?.pickFolder?.({
 				title: 'Choose a folder to add to this chat'
 			});
 
-			if (!chosen || workspace === null) return;
+			if (!chosen || workspace === null || chat === null || this.chat() !== chat) return;
+
+			const also = (await projectsWithFolder(chosen, workspace)).map((p) => p.name);
+
+			if (this.chat() !== chat) return;
 
 			this.error = '';
-			this.pending = {
-				also: (await projectsWithFolder(chosen, workspace)).map((p) => p.name),
-				kind: 'attach',
-				path: chosen
-			};
+			this.pending = { also, chat, kind: 'attach', path: chosen, workspace };
 		} catch (error) {
 			this.say(describeError(error), true);
 		}
+	}
+
+	/** Another chat came on screen: nothing asked or said for the one before stays. */
+	reset(): void {
+		this.pending = null;
+		this.error = '';
+		this.note = null;
 	}
 
 	private async absolute(row: RootRow): Promise<string | null> {

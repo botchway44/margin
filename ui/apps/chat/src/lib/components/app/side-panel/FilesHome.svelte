@@ -39,11 +39,17 @@
 	function words(): string {
 		if (pending === null) return '';
 
-		if (pending.kind === 'attach') return attachWords(pending.also);
+		if (pending.kind === 'attach') return attachWords(pending.also, actions.project, 'by making it the working folder');
 
-		const who = pending.project === null ? 'this chat' : `“${pending.project}”`;
+		// a chat that is not in a project, or the only chat of one, has just itself to say; only a project with several chats names how many
+		const touches =
+			pending.project === null
+				? 'It comes off this chat.'
+				: pending.chats === 1
+					? `It comes off “${pending.project}”. This chat is the only one in it.`
+					: `It comes off “${pending.project}” for all ${pending.chats} chats in it, not only this one.`;
 
-		return `It comes off ${who} for all ${pending.chats} chat${pending.chats === 1 ? '' : 's'} in it, not only this one. ${removeWords()}`;
+		return `${touches} ${removeWords(pending.project !== null)}`;
 	}
 </script>
 

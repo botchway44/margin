@@ -46,6 +46,16 @@
 		async () => void (await browser.load())
 	);
 
+	$effect(() => {
+		actions.project = home.mine?.project != null;
+	});
+
+	// another chat on screen: a question or a note made for the chat before is gone
+	$effect(() => {
+		void browser.chat;
+		untrack(() => actions.reset());
+	});
+
 	// inside a folder, the path bar needs to know whether "This chat" is a list of folders: read it once for each folder the person goes into
 	$effect(() => {
 		if (browser.restored && browser.chat !== null && browser.root !== HOME) void [browser.root, untrack(() => browser.learnRoots())];

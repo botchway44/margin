@@ -36,7 +36,10 @@ beforeEach(() => {
 	vi.resetModules();
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
 
 describe('the id of a file tab in an attached folder', () => {
 	it('is taken apart into chat, key and path, and put back together', async () => {
@@ -56,7 +59,9 @@ describe('the id of a file tab in an attached folder', () => {
 		expect(parseRootId('@root/c1/chat/x.md')).toBeNull(); // "chat" is the work folder: its files are `@chat/...`
 		expect(parseRootId('@root/c1/ZZZZ/x.md')).toBeNull();
 		expect(parseRootId(`@root/c1/${KEY}/../x`)).toBeNull();
-		expect(parseRootId(`@root/c1/${KEY}/.env`)).toBeNull();
+		expect(parseRootId(`@root/c1/${KEY}/.versions/x`)).toBeNull();
+		expect(parseRootId(`@root/c1/${KEY}/.env`)).toEqual({ chat: 'c1', key: KEY, rel: '.env' });
+		expect(parseRootId(`@root/c1/${KEY}/docs/.github/x`)).toEqual({ chat: 'c1', key: KEY, rel: 'docs/.github/x' });
 		expect(parseRootId(`@root/c1/${KEY}/a//b`)).toBeNull();
 		expect(parseRootId(`@root/c 1/${KEY}/a.md`)).toBeNull(); // a chat piece is a chat id: A-Z a-z 0-9 _ -
 		expect(parseRootId(`@root/${'c'.repeat(81)}/${KEY}/a.md`)).toBeNull();
@@ -186,7 +191,13 @@ describe('opening a file of an attached folder', () => {
 				return link;
 			}
 		});
-		vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x1', revokeObjectURL: (u: string) => revoked.push(u) }));
+		// a subclass, so the real URL class is never changed (unstubAllGlobals puts it back)
+		class StubUrl extends URL {
+			static createObjectURL = (): string => 'blob:x1';
+			static revokeObjectURL = (u: string): void => void revoked.push(u);
+		}
+
+		vi.stubGlobal('URL', StubUrl);
 		stub(() => new Response('bytes', { headers: { 'content-type': 'application/zip' } }));
 
 		await saveArtifactCopy(`@root/c1/${KEY}/big.zip`, 'big.zip');
@@ -195,7 +206,11 @@ describe('opening a file of an attached folder', () => {
 		expect(calls[0].token).toBe('tok');
 		await vi.advanceTimersByTimeAsync(1500);
 		expect(revoked).toEqual(['blob:x1']);
-		vi.useRealTimers();
+	});
+
+	it('does not leave the stub on the real URL class', () => {
+		expect(URL.createObjectURL).not.toBe(undefined); // jsdom-free node has its own; the stub's address is not it
+		expect(URL.createObjectURL(new Blob(['x']))).not.toBe('blob:x1');
 	});
 
 	it('a file that cannot be read is an error to show, never a silent nothing', async () => {

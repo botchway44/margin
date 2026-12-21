@@ -87,7 +87,16 @@ describe('the folders attached to a chat', () => {
 		expect(rootPathOk('notes.md')).toBe(true); // an own name of a chat's folder is an ordinary name in a user's folder
 		expect(rootPathOk('rules.md/x')).toBe(true);
 		expect(pathOk('rules.md')).toBe(false);
-		expect(rootPathOk('.git')).toBe(false);
+		expect(rootPathOk('.git')).toBe(true); // dot names are ordinary in an attached folder
+		expect(rootPathOk('.github')).toBe(true);
+		expect(rootPathOk('.env')).toBe(true);
+		expect(rootPathOk('docs/.github/x')).toBe(true);
+		expect(rootPathOk('.versions')).toBe(false); // the store's own history folder, any case
+		expect(rootPathOk('a/.VERSIONS/x')).toBe(false);
+		expect(rootPathOk('.')).toBe(false);
+		expect(rootPathOk('a/./b')).toBe(false);
+		expect(rootPathOk('..')).toBe(false);
+		expect(pathOk('.git')).toBe(false); // a chat's own folder still refuses dot pieces
 		expect(rootPathOk('a/../b')).toBe(false);
 		expect(rootPathOk('a//b')).toBe(false);
 		expect(rootPathOk('a\u0000b')).toBe(false);
@@ -125,7 +134,9 @@ describe('the folders attached to a chat', () => {
 		expect(spotOf('@root/chat/a')).toBeNull();
 		expect(spotOf('@root/nothex/a')).toBeNull();
 		expect(spotOf(`@root/${KEY}/../x`)).toBeNull();
-		expect(spotOf(`@root/${KEY}/.env`)).toBeNull();
+		expect(spotOf(`@root/${KEY}/.versions/x`)).toBeNull();
+		expect(spotOf(`@root/${KEY}/.env`)).toEqual({ path: '.env', root: KEY });
+		expect(spotOf(`@root/${KEY}/docs/.github/x`)).toEqual({ path: 'docs/.github/x', root: KEY });
 		expect(spotOf('../x')).toBeNull();
 		expect(spotOf('rules.md')).toBeNull();
 	});

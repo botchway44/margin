@@ -12,6 +12,7 @@
 	import RevealButton from '#lib/components/app/side-panel/RevealButton.svelte';
 	import RevealNotice from '#lib/components/app/side-panel/RevealNotice.svelte';
 	import { isRootId } from '#lib/services/chat-roots.service.ts';
+	import { ROOT_FILE_MAX } from '#lib/services/chat-roots.service.ts';
 	import { artifactFetcher, type ArtifactRow, artifactUrl, fetchArtifact, openArtifactWindow, saveArtifactCopy } from '#lib/services/home.service.ts';
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
@@ -104,6 +105,8 @@
 	});
 
 	const ofRoot = $derived(isRootId(file.path));
+	/** the store serves at most 10 MB of an attached folder's file (a 404 above): there is no copy to save, so no button promises one */
+	const tooBigToSave = $derived(ofRoot && file.size > ROOT_FILE_MAX);
 
 	/** a file of an attached folder is saved as a copy; any other opens in a new window */
 	async function takeOut(): Promise<void> {
@@ -134,9 +137,11 @@
 
 		<RevealButton label={revealLabel(file.name, 'file')} open={file.path} placement="bar" />
 
+		{#if !tooBigToSave}
 		<Button aria-label={ofRoot ? 'Save a copy of the file' : 'Open the file in a new window'} data-testid="file-take-out" onclick={() => void takeOut()} size="sm" variant="ghost">
 			{#if ofRoot}<DownloadSimpleIcon size={16} />{:else}<ArrowSquareOutIcon size={16} />{/if}
 		</Button>
+		{/if}
 	</div>
 
 	<RevealNotice />
@@ -176,7 +181,7 @@
 				<AskTextView name={file.name} path={file.path} {text} version={`${file.modified}:${file.size}`} />
 			</AskPanelPicture>
 		{:else}
-			<p class="p-3 text-body-sm text-muted-foreground">This file is too big or not text. {ofRoot ? 'Use the Save a copy button at the top right.' : 'Use the button at the top right to open it.'}</p>
+			<p class="p-3 text-body-sm text-muted-foreground">{#if tooBigToSave}This file is over 10 MB: open it from Finder.{:else}This file is too big or not text. {ofRoot ? 'Use the Save a copy button at the top right.' : 'Use the button at the top right to open it.'}{/if}</p>
 		{/if}
 	</div>
 </div>

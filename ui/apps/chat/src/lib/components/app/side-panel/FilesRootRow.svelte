@@ -22,18 +22,20 @@
 		tabindex = 0
 	}: { actions: RootActions; onopen: () => void; row: RootRow; tabindex?: number } = $props();
 
+	/** the section above is already called "Made in this chat": the row says what is in it */
+	const name = $derived(row.own ? 'Chat files' : row.label);
 	const open = $derived(row.key !== '' && row.status === 'ok');
 	const second = $derived(
 		row.own
 			? 'What I make or download in this chat'
 			: open
-				? [row.path, row.attached ? accessWords(row.access === 'always' ? 'always' : 'ask') : '']
+				? [row.path, row.isCwd ? 'Works without asking in this chat' : row.attached ? accessWords(row.access === 'always' ? 'always' : 'ask') : '']
 						.filter((part) => part)
 						.join(' · ')
 				: [row.path, folderProblem(row.status)].join(' · ')
 	);
 	const canWork = $derived(!row.isCwd && (row.own || open));
-	const canRemove = $derived(row.attached && actions.workspace !== null);
+	const canRemove = $derived(row.attached && actions.canTakeOff);
 	const hasMenu = $derived(canWork || canRemove);
 </script>
 
@@ -57,8 +59,8 @@
 				<span
 					class="block truncate text-body-sm [unicode-bidi:isolate]"
 					dir="auto"
-					title={row.label}
-					>{displayName(row.label)}{#if row.isCwd}<span
+					title={name}
+					>{displayName(name)}{#if row.isCwd}<span
 							class="ml-1.5 rounded bg-muted px-1.5 py-0.5 align-middle text-caption text-muted-foreground"
 							data-testid="files-root-working">Working folder</span
 						>{/if}</span
@@ -102,10 +104,10 @@
 	{#if hasMenu}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger
-				aria-label="Actions for {row.label}"
+				aria-label="Actions for {name}"
 				class="absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:size-8"
 				data-testid="files-root-menu"
-				{tabindex}
+				tabindex={open ? tabindex : 0}
 			>
 				<DotsThreeIcon size={18} weight="bold" />
 			</DropdownMenu.Trigger>
@@ -123,7 +125,8 @@
 					<DropdownMenu.Item
 						class="text-destructive"
 						data-testid="files-root-remove"
-						onclick={() => void actions.askRemove(row)}>Take off the project</DropdownMenu.Item
+						onclick={() => void actions.askRemove(row)}
+						>{actions.project ? 'Take off the project' : 'Take off this chat'}</DropdownMenu.Item
 					>
 				{/if}
 			</DropdownMenu.Content>

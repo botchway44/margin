@@ -260,6 +260,7 @@ try {
 		fs.writeFileSync(path.join(attached, 'readme.md'), '# attached readme\n');
 		fs.writeFileSync(path.join(attached, '.env'), 'A=1\n');
 		fs.mkdirSync(path.join(attached, '.git'));
+		fs.writeFileSync(path.join(attached, '.git', 'HEAD'), 'ref: refs/heads/main\n');
 
 		const [got] = await post('/api/conversations/get', { ids: [conv] });
 		const attach = await post('/api/workspaces/attach', { id: got.workspaceId, path: attached, access: 'ask' });
@@ -278,12 +279,22 @@ try {
 		check('C-497: entering the attached folder lists docs, .git, .env and readme.md like any rows (nothing filtered)', await until(async () => { const r = await rows(); return ['docs', '.git', '.env', 'readme.md'].every((n) => r.includes(n)); }));
 		check('C-497: there is no Show hidden in an attached folder', (await page.getByTestId('files-hidden-switch').count()) === 0);
 		check('C-497: the path bar reads This chat / <folder>', (await bar(1440)).length === 2 && (await bar(1440))[0] === 'This chat');
+		await page.locator('[data-testid=side-dir]', { hasText: '.git' }).first().click();
+		check('C-497: a dot folder (.git) can be entered and lists its files', await until(async () => (await rows()).includes('.git/HEAD')));
+		check('C-497: the path bar names the dot folder', (await bar(1440)).includes('.git'));
+		await page.getByTestId('files-crumb').filter({ hasText: path.basename(attached) }).click();
+		check('C-497: the folder crumb goes back up from .git', await until(async () => (await rows()).includes('readme.md')));
+		await page.locator('[data-testid=side-file][data-rel=".env"]').click();
+		await page.getByTestId('artifact-viewer').waitFor({ timeout: 10000 });
+		check('C-497: a dotfile (.env) opens in the viewer and shows its content', await until(async () => (await page.getByTestId('artifact-viewer').textContent()).includes('A=1')));
+		await page.getByRole('button', { name: 'Back to the files' }).click();
+		await page.locator('[data-testid=side-file][data-rel="readme.md"]').waitFor({ timeout: 10000 });
 		await page.locator('[data-testid=side-file][data-rel="readme.md"]').click();
 		await page.getByTestId('artifact-viewer').waitFor({ timeout: 10000 });
 		check('C-497: the file opens in the same viewer, as the tab @root/<chat>/<key>/readme.md', (await until(async () => (await page.getByTestId('artifact-viewer').textContent()).includes('attached readme'))) && (await until(async () => (await records())[conv]?.tabs?.some((t) => t.kind === 'file' && t.path.startsWith(`@root/${conv}/`) && t.path.endsWith('/readme.md')))));
 		await go(`#/chat/${conv}`);
 		await openFiles();
-		await page.getByTestId('files-crumb').filter({ hasText: 'This chat' }).click().catch(() => {});
+		await page.getByTestId('files-crumb').filter({ hasText: 'This chat' }).click({ timeout: 10000 });
 		check('C-497: "This chat" goes back to the list', await until(async () => (await page.getByTestId('files-home').count()) === 1));
 		check('C-497: no horizontal overflow on the list', (await overflow()) <= 0);
 		fs.rmSync(attached, { recursive: true, force: true });
