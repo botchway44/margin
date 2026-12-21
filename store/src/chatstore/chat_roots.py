@@ -2,7 +2,7 @@
 
     GET /api/artifacts/roots?chat=<id>
         {chat, roots: [{key, label, path, access, attached, isCwd, status, own}], leftOut: {count, reasons}}
-    GET /api/artifacts/rootdir?chat=<id>&root=<key>&path=<rel>&hidden=0|1
+    GET /api/artifacts/rootdir?chat=<id>&root=<key>&path=<rel>
         {chat, root, path, entries: [{name, kind, type, size, modified, rel, open}], more, moreAtLeast, hiddenCount}
     GET /api/artifacts/rootfile?chat=<id>&root=<key>&path=<rel>        the file's bytes, exactly as GET /api/artifacts/file answers for a chat's own file
 
@@ -13,11 +13,13 @@ data folder, a folder holding it or inside it) are not rows; `leftOut` counts th
 
 The page never sends a machine path. `root` is a key: 16 hex characters of sha256(chat id + the folder's real path). On EVERY request the roots are worked out
 again from the chat's current record and the key must match one of them, so a folder taken off the project, a changed `cwd`, another chat's key or a made-up
-key is a 404. `path` is checked like a file of a chat (versions.parts_of: no empty, `.` or `..` piece, no control character, capped length and depth; and no piece
-that starts with `.`) and is a 400 when it fails; the folder is then reached piece by piece from the root's open folder with O_NOFOLLOW (dir_walk.py), the root
-included, so a link as the root itself or in any folder below it is refused (a link in the path TO the root is resolved when the folders are worked out, and a root that changes there changes its key). Listing never opens or reads a file. Dotfiles (.git, .env), names that look like secrets, links, hard-linked files and
-pipes are never rows, and opening refuses the same names. One folder per request: 500 rows, 10,000 looked at, honest `more` and `moreAtLeast`. Noise (file_noise.py,
-workspace.SKIP_DIRS) is left out unless `hidden=1`. Nothing is logged here, so a private chat leaves no text. Viewing is the person reading their own folder: the
+key is a 404. `path` is checked like a file of a chat (versions.parts_of: no empty, `.` or `..` piece, no control character, capped length and depth) and is a 400
+when it fails; the folder is then reached piece by piece from the root's open folder with O_NOFOLLOW (dir_walk.py), the root included, so a link as the root itself
+or in any folder below it is refused (a link in the path TO the root is resolved when the folders are worked out, and a root that changes there changes its key).
+Listing never opens or reads a file. This is a FILE EXPLORER (owner, 2026-12-21: "I asked for file explorer not a filter"): everything is listed, dotfiles, `.git`,
+`.env`, key files and build folders included. What is never a row is what cannot be shown or opened safely: links, hard-linked files, pipes, sockets and names with
+control characters. One folder per request: 500 rows, 10,000 looked at, honest `more` and `moreAtLeast`. Nothing is logged here, so a private chat leaves no text.
+Viewing is the person reading their own folder: the
 model's access (`ask` or `always`) does not change.
 """
 
@@ -25,12 +27,11 @@ from __future__ import annotations
 
 import hashlib
 import os
-import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from . import artifacts, dir_walk, file_noise, folderstate
+from . import artifacts, dir_walk, folderstate
 from .artifacts import ArtifactError
 from .chatdirs import ChatDirs, check_id
 from .db import Store
@@ -38,14 +39,12 @@ from .folderguard import contained
 from .jobguard import _fold
 from .memory_folders import ChatFolder, chat_folders
 from .versions import VersionError, parts_of
-from .workspace import SKIP_DIRS, _looks_secret
 from .workspaces import Workspaces
 
 PREFIX = "@root/"
 OWN_KEY = "chat"
 OWN_LABEL = "Made in this chat"
 _NO = "no such folder"
-_SKIP = {_fold(name) for name in SKIP_DIRS}
 
 
 def key_of(conv: str, real: Path | str) -> str:
@@ -140,25 +139,8 @@ def roots(dirs: ChatDirs | None, store: Store, home: Path | None, query: str) ->
     return 200, {"chat": conv, "roots": [own, *rows], "leftOut": answer_left}
 
 
-# more secret-looking names than the model-facing list: the person may read their own files, but a key or a password store is not shown by accident
-_SECRET_NAME_PARTS = ("id_ecdsa", "id_dsa", "token.json", "service-account.json", "aws_credentials")
-_SECRET_NAME_ENDS = (".keychain-db", ".kdbx", ".ppk", ".jks", ".keystore")
-
-
-def _secret_looking(name: str) -> bool:
-    """The macOS disk ignores letter case with full Unicode case folding (`ſecret` opens `secret`), so the name is folded the same way before it is judged."""
-    folded = unicodedata.normalize("NFKC", name).casefold()
-    return (
-        _looks_secret(name)
-        or _looks_secret(folded)
-        or folded in _SECRET_NAME_PARTS
-        or folded.endswith(_SECRET_NAME_ENDS)
-        or (folded.startswith("id_") and not folded.endswith(".pub"))
-    )
-
-
 def _name_ok(name: str) -> bool:
-    return dir_walk.plain_name(name) and not _secret_looking(name)
+    return dir_walk.shown_name(name)
 
 
 def checked_rel(rel: str) -> list[str]:
@@ -208,7 +190,6 @@ def listing(dirs: ChatDirs | None, store: Store, home: Path | None, query: str) 
         conv, found, parts = _gate(dirs, store, home, query)
     except _Refused as refused:
         return refused.answer
-    hidden = file_noise.wants_hidden(query)
     key = key_of(conv, found.path)
 
     def accept(name: str) -> bool:
@@ -226,11 +207,7 @@ def listing(dirs: ChatDirs | None, store: Store, home: Path | None, query: str) 
         for fd in opened:
             os.close(fd)
 
-    def noisy(row: dict[str, object]) -> bool:
-        name, is_dir = str(row["name"]), row["dir"] is True
-        return file_noise.is_noise(name, is_dir) or (is_dir and _fold(name) in _SKIP)
-
-    shown = [row for row in rows_found if hidden or not noisy(row)]
+    shown = rows_found
     shown.sort(key=lambda row: (row["dir"] is not True, dir_walk.natural(_fold(str(row["name"]))), str(row["name"])))
     base = "/".join(parts)
     out: list[dict[str, object]] = []
@@ -241,7 +218,7 @@ def listing(dirs: ChatDirs | None, store: Store, home: Path | None, query: str) 
         out.append({"name": name, "kind": "dir" if is_dir else "file", "type": "folder" if is_dir else artifacts.kind_of(name), "size": row["size"],
                     "modified": row["modified"], "rel": rel, "open": f"{PREFIX}{conv}/{key}/{rel}"})
     return 200, {"chat": conv, "root": key, "path": base, "entries": out, "more": max(0, len(shown) - dir_walk.MAX_ENTRIES), "moreAtLeast": seen > dir_walk.MAX_SEEN,
-                 "hiddenCount": len(rows_found) - len(shown)}
+                 "hiddenCount": 0}
 
 
 def open_file(dirs: ChatDirs | None, store: Store, home: Path | None, query: str, serve: Callable[[bytes, str], None]) -> tuple[int, dict[str, object]] | None:

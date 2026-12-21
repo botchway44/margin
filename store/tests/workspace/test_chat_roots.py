@@ -170,7 +170,7 @@ def test_home_the_disk_and_the_data_folder_are_never_reachable(app: App):
         assert ls(app, chat_roots.key_of(A, path))[0] == 404
 
 
-@pytest.mark.parametrize("bad", ["..", "a/..", "/etc", "a\x00b", ".git", "notes/.hidden", ".env", "a//b", "x\ny"])
+@pytest.mark.parametrize("bad", ["..", "a/..", "/etc", "a\x00b", "a//b", "x\ny"])
 def test_a_bad_path_is_a_400(app: App, folder: Path, bad: str):
     key = key_of(app, "School")
     assert ls(app, key, bad)[0] == 400
@@ -209,19 +209,6 @@ def test_a_root_that_is_a_link_is_served_as_its_target_and_only_under_the_target
         dir_walk.open_folder(str(folder), [])
 
 
-def test_names_are_judged_the_way_the_mac_disk_folds_them(app: App, folder: Path):
-    (folder / "credentials.json").write_text("{}")
-    (folder / "id_ecdsa").write_text("k")
-    (folder / "vault.kdbx").write_text("v")
-    (folder / "note.txt").write_text("ok")
-    key = key_of(app, "School")
-    assert "note.txt" in names(ls(app, key)[1])
-    for bad in ("credentials.json", "id_ecdsa", "vault.kdbx", "credentialſ.json"):
-        assert raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path=bad))[0] in (400, 404), bad
-    for hidden in ("credentials.json", "id_ecdsa", "vault.kdbx"):
-        assert hidden not in names(ls(app, key)[1])
-
-
 def test_a_folder_swapped_for_a_link_between_list_and_open_is_404(app: App, folder: Path, tmp_path: Path):
     import shutil
 
@@ -233,7 +220,7 @@ def test_a_folder_swapped_for_a_link_between_list_and_open_is_404(app: App, fold
     shutil.rmtree(folder / "notes")
     (folder / "notes").symlink_to(outside)
     assert ls(app, key, "notes")[0] == 404
-    status, body, _ = raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path="notes/a.md"))
+    status, _body, _ = raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path="notes/a.md"))
     assert status == 404 and b"LEAK" not in body
 
 
@@ -254,25 +241,20 @@ def test_pipes_sockets_and_hard_links_are_skipped_and_nothing_hangs(app: App, fo
         sock.close()
 
 
-def test_git_env_and_secret_names_are_never_listed_or_opened_even_when_hidden_is_on(app: App, folder: Path):
+def test_it_is_a_file_explorer_everything_is_listed_and_opened(app: App, folder: Path):
     (folder / ".git").mkdir()
-    (folder / ".git" / "config").write_text("x")
-    for name in (".env", ".env.local", "id_rsa", "server.pem", "my_secret.txt", "credentials.json", "tls.key", ".npmrc"):
-        (folder / name).write_text("SECRET")
-    key = key_of(app, "School")
-    for hidden in (0, 1):
-        assert names(ls(app, key, hidden=hidden)[1]) == ["notes", "b.py"]
-    for name in (".env", "id_rsa", "server.pem", "my_secret.txt", ".git/config", "credentials.json"):
-        assert raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path=name))[0] in (400, 404)
-
-
-def test_noise_folders_are_hidden_until_hidden_is_asked_for(app: App, folder: Path):
+    (folder / ".git" / "config").write_text("cfg")
+    for name in (".env", ".env.local", "id_rsa", "server.pem", "my_secret.txt", "credentials.json", "tls.key", ".npmrc", "vault.kdbx"):
+        (folder / name).write_text("S")
     for name in ("node_modules", "build", "__pycache__", "dist", "target"):
         (folder / name).mkdir()
     key = key_of(app, "School")
-    body = ls(app, key)[1]
-    assert names(body) == ["notes", "b.py"] and body["hiddenCount"] == 5
-    assert set(names(ls(app, key, hidden=1)[1])) >= {"node_modules", "build", "__pycache__", "dist", "target"}
+    listed = set(names(ls(app, key)[1]))
+    assert listed >= {".git", ".env", ".env.local", "id_rsa", "server.pem", "my_secret.txt", "credentials.json", "tls.key", ".npmrc", "vault.kdbx", "node_modules", "build", "__pycache__", "dist", "target", "notes", "b.py"}
+    assert set(names(ls(app, key, ".git")[1])) == {"config"}
+    for name in (".env", "id_rsa", "credentials.json", ".git/config"):
+        status, _body, _ = raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path=name))
+        assert status == 200, name
 
 
 def test_twelve_thousand_entries_are_capped_with_an_honest_count(app: App, folder: Path):
