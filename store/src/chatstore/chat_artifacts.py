@@ -3,6 +3,7 @@
     GET /api/artifacts?chat=<id>[&hidden=1]  {files, project: {id, name, files} | null}      (without `chat`: the whole sandbox, artifacts.py: the "All files" switch)
     GET /api/artifacts/dir?chat=<id>&path=<rel>[&hidden=1]                                 one folder of the chat (chat_dir.py)
     GET /api/artifacts/file?path=@chat/<id>/<rel>                                          one such file's bytes
+    (the folders ATTACHED to a chat are chat_roots.py: /api/artifacts/roots, rootdir, rootfile, page token only)
 
 A chat's files are the ones in its own folder: `work/` (where the model works and the browser saves downloads) and any older file at the top of the
 folder. The app's own names there (rules.md, notebook, episodes, pins, jobs ...: chatdirs.OWN_NAMES, files_page._top_ok) are never files. Each row's
