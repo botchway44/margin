@@ -42,7 +42,10 @@ export function buildConversationTrace(
 			children: message.children.filter((id: string) => pathIds.has(id))
 		};
 
-		if (options.includeAttachments && extra?.length) traceMessage.extra = extra;
+		// the folder a dropped file came from (`origin`) stays on this device, like `toolCwd` and `cwd`: a shared trace can be public
+		if (options.includeAttachments && extra?.length) {
+			traceMessage.extra = extra.map(({ origin: _origin, ...rest }) => rest);
+		}
 
 		return traceMessage;
 	});
