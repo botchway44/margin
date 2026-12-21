@@ -217,19 +217,29 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
     cwd: join(repoRoot, "store"),
     env: stackEnv(process.env, { HOME: home, MARGIN_DATA_DIR: dataDir, UV_CACHE_DIR: uvCache }, options.testExtraHome),
     stdio: ["ignore", log, log],
+    // its own process group: the stop ends `uv` and the store it started together, and a Ctrl-C or a hangup meant for margin-cli is not also delivered to the store
+    detached: true,
   });
   const exited = new Promise<void>((done) => child.once("exit", () => done()));
 
   const keeps = options.keep === true || wasThere;
+  // the signal goes to the whole group (a store that outlives its `uv` would still hold the folder); a group already gone is no error
+  const killGroup = (signal: NodeJS.Signals): void => {
+    try {
+      process.kill(-(child.pid ?? 0), signal);
+    } catch {
+      child.kill(signal);
+    }
+  };
   const stop = async (): Promise<void> => {
     if (child.exitCode === null) {
-      child.kill("SIGTERM");
+      killGroup("SIGTERM");
       await Promise.race([exited, new Promise<void>((done) => setTimeout(done, 5000))]);
     }
 
     // a store that ignored SIGTERM would still hold the folder: end it, so a kept folder is never one a store is writing to
     if (child.exitCode === null && child.signalCode === null) {
-      child.kill("SIGKILL");
+      killGroup("SIGKILL");
       await exited;
     }
 
