@@ -50,11 +50,13 @@
 		ondone?: () => void;
 		/** the words of "ask about all of it" */
 		wholeLabel?: string;
+		/** how the picture is fetched, when a plain call is not enough (a file of an attached folder needs the page token) */
+		fetcher?: (url: string, init: { signal: AbortSignal }) => Promise<Response>;
 		/** the marks, when the holder keeps them across a closed view (the live browser's frozen page: Undo after Done brings them back) */
 		ink?: AskInk;
 	}
 
-	let { alt, class: className = 'p-3', fill = false, imgClass = '', imgTestid = 'ask-picture-img', ink: inkProp, initialTool = 'select', ondone, onpicture, donetestid = 'ask-done', rootClass = '', surface, url, wholeLabel, words }: Props = $props();
+	let { alt, class: className = 'p-3', fetcher, fill = false, imgClass = '', imgTestid = 'ask-picture-img', ink: inkProp, initialTool = 'select', ondone, onpicture, donetestid = 'ask-done', rootClass = '', surface, url, wholeLabel, words }: Props = $props();
 	let loaded = $state<LoadedPicture | null>(null);
 	let phase = $state<'loading' | 'ready' | 'refused'>('loading');
 	let refusal = $state('');
@@ -143,7 +145,7 @@
 		// a new picture of the same address, or the same address under a new name, loads again
 		void surfaceKey;
 
-		void loadPicture(wanted).then((result) => {
+		void loadPicture(wanted, fetcher ? { fetcher } : {}).then((result) => {
 			if (!live) {
 				if (result.ok) URL.revokeObjectURL(result.picture.url);
 

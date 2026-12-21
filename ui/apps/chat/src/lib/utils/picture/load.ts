@@ -18,8 +18,8 @@ export interface LoadedPicture {
 export type LoadResult = { ok: true; picture: LoadedPicture } | { ok: false; reason: PictureRefusal | 'failed' };
 
 export interface LoadOptions {
-	/** for tests */
-	fetcher?: typeof fetch;
+	/** how the address is fetched (tests; a file of an attached folder, which needs the page token) */
+	fetcher?: (url: string, init: { signal: AbortSignal }) => Promise<Response>;
 }
 
 // an SVG is read whole to find its size, so the head is as long as the biggest SVG allowed

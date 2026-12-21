@@ -37,3 +37,14 @@ condition = "AND"
 commits = ["426ea0472f7f812fc9b5e6c0bc706ec666c5886b"]
 paths = ['''store/tests/test_mask_sensitive\.py''']
 rules = ["generic-api-key"]
+
+# The Files-panel tests (C-497) name a made-up 16-character folder key (a constant called KEY holding sixteen hex digits) to prove the
+# page asks for a folder by key and never by path. It is not a credential: the real key is a hash of a chat id and a folder path.
+# Only these test files are covered, and only this rule.
+[[allowlists]]
+description = "made-up folder keys in the Files-panel tests"
+paths = [
+  '''ui/apps/chat/tests/unit/(panel-by-chat|files-home|file-locator|side-panel-folder|files-browser|chat-roots|files-path)\.test\.ts''',
+  '''ui/apps/chat/tests/client/(files-root-viewer|files-root-actions|files-home)\.svelte\.test\.ts''',
+]
+rules = ["generic-api-key"]

@@ -77,3 +77,35 @@ describe("the Files view's folder", () => {
 		expect(JSON.parse(appStorage.getItem('Margin.panelByChat') ?? '{}').chats[0].folder).toBeUndefined(); // the top is kept as nothing
 	});
 });
+
+describe("the Files view's attached folder", () => {
+	beforeEach(() => vi.stubGlobal('window', { addEventListener: () => undefined, innerWidth: 1440 }));
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('is kept for each chat, with its path, and after a restart; a damaged record is dropped', async () => {
+		const KEY = 'a1b2c3d4e5f60718';
+		const panel = await fresh();
+
+		panel.showingChat('A');
+		panel.show('files');
+		panel.setFolder(`@root/${KEY}/papers`);
+		panel.showingChat('B');
+		panel.show('files');
+		panel.setFolder('@home');
+		panel.showingChat('A');
+		expect(panel.folder).toBe(`@root/${KEY}/papers`);
+
+		const kept = appStorage.getItem('Margin.panelByChat') ?? '';
+		const again = await fresh({ 'Margin.panelByChat': kept });
+
+		again.showingChat('A');
+		expect(again.folder).toBe(`@root/${KEY}/papers`);
+		again.showingChat('B');
+		expect(again.folder).toBe('@home');
+
+		const hostile = await fresh({ 'Margin.panelByChat': kept.replace(KEY, 'ZZ') });
+
+		hostile.showingChat('A');
+		expect(hostile.folder).toBeNull();
+	});
+});

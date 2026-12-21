@@ -35,7 +35,7 @@ describe('the Files view', () => {
 	it("lists this chat's files with a path inside the chat folder and no machine path", async () => {
 		const screen = render(FilesList, { home: homeWith({ files: [file('report.md'), file('sales.csv')] }) });
 
-		await expect.element(page.getByText('This chat', { exact: true })).toBeVisible();
+		await expect.element(page.getByText('Made in this chat', { exact: true })).toBeVisible();
 
 		const rows = screen.container.querySelectorAll('[data-testid="side-file"]');
 
@@ -48,7 +48,7 @@ describe('the Files view', () => {
 	it('says plainly when this chat has no files yet', async () => {
 		render(FilesList, { home: homeWith({ files: [] }) });
 
-		await expect.element(page.getByText('No files in this chat yet. What I make or download here shows up here.')).toBeVisible();
+		await expect.element(page.getByText('Nothing in this chat yet. What I make or download here shows up here.')).toBeVisible();
 	});
 
 	it("adds the project's files as a second group, each naming its chat", async () => {
