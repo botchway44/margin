@@ -7,6 +7,7 @@ Margin is a local-first agent harness for your Mac: chat, tools, a sandboxed she
 ## What you can do
 
 - **Chat with a local model.** Chats, notes and tasks live in a database on your disk (`~/.margin/chats.db`), not in the browser.
+- **Chat from the terminal.** `margin` opens the same chats as the app, in your terminal (`margin chats` picks one to continue). Details and safety: [ui/apps/margin-cli](ui/apps/margin-cli/README.md) and [docs/SECURITY.md](docs/SECURITY.md#margin-and-the-real-store).
 - **Work in a folder you choose.** The model reads and edits files and runs shell commands. The shell is fenced by a macOS sandbox, and the app asks before acting outside the folder (see [Privacy and safety](#privacy-and-safety)).
 - **Keep a memory that lasts.** Pins, summaries and a searchable notebook of every chat (see [Memory](#memory-a-students-notebook)).
 - **See what needs you.** Home shows urgent updates, a catch-up, and your work waiting for review.
