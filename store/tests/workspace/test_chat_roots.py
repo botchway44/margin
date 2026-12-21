@@ -193,18 +193,33 @@ def test_links_on_the_way_and_at_the_end_are_refused_or_skipped(app: App, folder
     assert raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path="filelink"))[0] == 404
 
 
-def test_a_root_that_is_itself_a_link_is_refused(app: App, tmp_path: Path):
+def test_a_root_that_is_a_link_is_served_as_its_target_and_only_under_the_target_key(app: App, tmp_path: Path):
     real = tmp_path / "real"
     real.mkdir()
     (real / "x.txt").write_text("x")
     folder = app.home / "Linked"
     folder.symlink_to(real)
     project(app, folder)
-    key = chat_roots.key_of(A, os.path.realpath(folder))
-    assert ls(app, key)[0] in (200, 404)
-    # realpath makes the key name the target; the open of a link as the root itself must still fail
+    # the person attached it, so its target is the folder; the key names the target, never the link
+    status, body = ls(app, chat_roots.key_of(A, os.path.realpath(folder)))
+    assert status == 200 and "x.txt" in names(body)
+    assert ls(app, chat_roots.key_of(A, str(folder)))[0] == 404
+    # and the open of a link as the root itself still fails
     with pytest.raises(OSError):
         dir_walk.open_folder(str(folder), [])
+
+
+def test_names_are_judged_the_way_the_mac_disk_folds_them(app: App, folder: Path):
+    (folder / "credentials.json").write_text("{}")
+    (folder / "id_ecdsa").write_text("k")
+    (folder / "vault.kdbx").write_text("v")
+    (folder / "note.txt").write_text("ok")
+    key = key_of(app, "School")
+    assert "note.txt" in names(ls(app, key)[1])
+    for bad in ("credentials.json", "id_ecdsa", "vault.kdbx", "credentialſ.json"):
+        assert raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path=bad))[0] in (400, 404), bad
+    for hidden in ("credentials.json", "id_ecdsa", "vault.kdbx"):
+        assert hidden not in names(ls(app, key)[1])
 
 
 def test_a_folder_swapped_for_a_link_between_list_and_open_is_404(app: App, folder: Path, tmp_path: Path):
