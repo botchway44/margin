@@ -86,16 +86,23 @@ export interface Spot {
 	path: string;
 }
 
-/** The place the browser was left, as the one string the side panel keeps per chat: a chat folder as its plain path (as before), `@root/<key>[/<path>]`, or `@home`. */
+/** The place the browser was left, as the one string the side panel keeps per chat: a chat folder as its plain path (as before; `@here/<path>` when its top piece starts with `@`), `@root/<key>[/<path>]`, or `@home`. */
 export function spotText(root: string, path: string): string {
 	if (root === HOME) return '@home';
 
-	return root === OWN_ROOT ? path : path === '' ? `@root/${root}` : `@root/${root}/${path}`;
+	// a chat folder whose top piece starts with `@` (it could read back as `@home` or `@root/...`) is kept as `@here/<path>`
+	return root === OWN_ROOT ? (path.startsWith('@') ? `@here/${path}` : path) : path === '' ? `@root/${root}` : `@root/${root}/${path}`;
 }
 
 /** The place a kept string names, or null when it is damaged or hostile (a path the store would refuse, a key that is not 16 hex characters). */
 export function spotOf(text: string): Spot | null {
 	if (text === '@home') return { path: '', root: HOME };
+
+	if (text.startsWith('@here/')) {
+		const inner = text.slice('@here/'.length);
+
+		return inner.startsWith('@') && pathOk(inner) ? { path: inner, root: OWN_ROOT } : null;
+	}
 
 	if (!text.startsWith('@root/')) return pathOk(text) ? { path: text, root: OWN_ROOT } : null;
 

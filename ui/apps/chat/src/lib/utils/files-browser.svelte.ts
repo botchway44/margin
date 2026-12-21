@@ -134,7 +134,7 @@ export class FilesBrowser {
 			return 'shown';
 		}
 
-		const next = root === OWN_ROOT ? await loadChatDir(chat, path, hidden) : await loadRootDir(chat, root, path, hidden);
+		const next = root === OWN_ROOT ? await loadChatDir(chat, path, hidden) : await loadRootDir(chat, root, path);
 
 		// the answer is for another chat, folder or setting, or an older read: not shown
 		if (this.chat !== chat || this.root !== root || this.path !== path || this.hidden !== hidden || read !== this.reads) return 'dropped';
@@ -234,6 +234,9 @@ export class FilesBrowser {
 	}
 
 	async toggleHidden(): Promise<void> {
+		// an attached folder lists everything: there is nothing to switch
+		if (this.root !== OWN_ROOT) return;
+
 		const before = this.hidden;
 
 		this.hidden = !before;

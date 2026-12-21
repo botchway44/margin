@@ -58,6 +58,9 @@ describe('the id of a file tab in an attached folder', () => {
 		expect(parseRootId(`@root/c1/${KEY}/../x`)).toBeNull();
 		expect(parseRootId(`@root/c1/${KEY}/.env`)).toBeNull();
 		expect(parseRootId(`@root/c1/${KEY}/a//b`)).toBeNull();
+		expect(parseRootId(`@root/c 1/${KEY}/a.md`)).toBeNull(); // a chat piece is a chat id: A-Z a-z 0-9 _ -
+		expect(parseRootId(`@root/${'c'.repeat(81)}/${KEY}/a.md`)).toBeNull();
+		expect(parseRootId(`@root/c%2F1/${KEY}/a.md`)).toBeNull();
 		expect(parseRootId(`@chat/c1/${KEY}/x`)).toBeNull();
 		expect(parseRootId('')).toBeNull();
 	});
@@ -86,22 +89,22 @@ describe('the three routes', () => {
 
 		stub(() => new Response('{}', { status: 500 }));
 		expect(await loadChatRoots('c1')).toBeNull();
-		expect(await loadRootDir('c1', KEY, '', false)).toBeNull();
+		expect(await loadRootDir('c1', KEY, '')).toBeNull();
 		vi.stubGlobal('fetch', () => Promise.reject(new Error('down')));
 		expect(await loadChatRoots('c1')).toBeNull();
-		expect(await loadRootDir('c1', KEY, '', false)).toBeNull();
+		expect(await loadRootDir('c1', KEY, '')).toBeNull();
 	});
 
 	it('reads one level of an attached folder: the key, the path and the switch go as they are, with the token', async () => {
 		stub((url) => dirAnswer(url.searchParams.get('path') ?? '', [entry('sub', 'dir', 'other', 'sub'), entry('a.md', 'file', 'document', 'a.md')]));
 
 		const { loadRootDir } = await import('#lib/services/chat-roots.service.ts');
-		const got = await loadRootDir('c1', KEY, 'sub dir', true);
+		const got = await loadRootDir('c1', KEY, 'sub dir');
 
 		expect(calls[0].url.pathname).toBe('/api/artifacts/rootdir');
 		expect(calls[0].url.searchParams.get('root')).toBe(KEY);
 		expect(calls[0].url.searchParams.get('path')).toBe('sub dir');
-		expect(calls[0].url.searchParams.get('hidden')).toBe('1');
+		expect(calls[0].url.searchParams.has('hidden')).toBe(false);
 		expect(calls[0].token).toBe('tok');
 		expect(typeof got === 'object' && got !== null && got.entries.map((e) => [e.name, e.kind, e.open])).toEqual([
 			['sub', 'dir', `@root/c1/${KEY}/sub`],
@@ -113,16 +116,16 @@ describe('the three routes', () => {
 		const { loadRootDir } = await import('#lib/services/chat-roots.service.ts');
 
 		stub(() => new Response('{"error":"No such folder."}', { status: 404 }));
-		expect(await loadRootDir('c1', OTHER, '', false)).toBe('gone');
+		expect(await loadRootDir('c1', OTHER, '')).toBe('gone');
 		stub(() => new Response('{"error":"That is not a folder of this chat."}', { status: 400 }));
-		expect(await loadRootDir('c1', KEY, 'a//b', false)).toBe('refused');
+		expect(await loadRootDir('c1', KEY, 'a//b')).toBe('refused');
 	});
 
 	it('asks for the token again, once, when the store was restarted (403 to the old one)', async () => {
 		stub((url) => (calls.length === 1 ? new Response('{}', { status: 403 }) : dirAnswer(url.searchParams.get('path') ?? '', [])), ['old', 'new']);
 
 		const { loadRootDir } = await import('#lib/services/chat-roots.service.ts');
-		const got = await loadRootDir('c1', KEY, '', false);
+		const got = await loadRootDir('c1', KEY, '');
 
 		expect(calls.map((c) => c.token)).toEqual(['old', 'new']);
 		expect(typeof got).toBe('object');
@@ -167,22 +170,39 @@ describe('opening a file of an attached folder', () => {
 		expect(response.status).toBe(404);
 	});
 
-	it('is shown in a new window as an object address that cannot run: an image or a PDF as itself, a page or an SVG as plain text', async () => {
-		const { openArtifactWindow } = await import('#lib/services/home.service.ts');
-		const made: Blob[] = [];
+	it('is saved as a copy through a download link on the bytes (no popup), and the object address is given back', async () => {
+		const { saveArtifactCopy } = await import('#lib/services/home.service.ts');
+		const clicked: { download: string; href: string }[] = [];
+		const revoked: string[] = [];
 		const open = vi.fn();
 
+		vi.useFakeTimers();
 		vi.stubGlobal('window', { open });
-		vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (b: Blob) => (made.push(b), `blob:x${made.length}`) }));
+		vi.stubGlobal('document', {
+			body: { append: () => undefined },
+			createElement: () => {
+				const link = { click: () => clicked.push({ download: link.download, href: link.href }), download: '', href: '', rel: '', remove: () => undefined };
 
-		for (const [name, type] of [['a.png', 'image/png'], ['a.pdf', 'application/pdf'], ['a.html', 'text/html'], ['a.svg', 'image/svg+xml']]) {
-			stub(() => new Response('b', { headers: { 'content-type': type } }));
-			await openArtifactWindow(`@root/c1/${KEY}/${name}`);
-		}
+				return link;
+			}
+		});
+		vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x1', revokeObjectURL: (u: string) => revoked.push(u) }));
+		stub(() => new Response('bytes', { headers: { 'content-type': 'application/zip' } }));
 
-		expect(made.map((b) => b.type)).toEqual(['image/png', 'application/pdf', 'text/plain;charset=utf-8', 'text/plain;charset=utf-8']);
-		expect(open).toHaveBeenCalledTimes(4);
-		expect(open.mock.calls[0][2]).toBe('noopener');
+		await saveArtifactCopy(`@root/c1/${KEY}/big.zip`, 'big.zip');
+		expect(clicked).toEqual([{ download: 'big.zip', href: 'blob:x1' }]);
+		expect(open).not.toHaveBeenCalled();
+		expect(calls[0].token).toBe('tok');
+		await vi.advanceTimersByTimeAsync(1500);
+		expect(revoked).toEqual(['blob:x1']);
+		vi.useRealTimers();
+	});
+
+	it('a file that cannot be read is an error to show, never a silent nothing', async () => {
+		const { saveArtifactCopy } = await import('#lib/services/home.service.ts');
+
+		stub(() => new Response('{}', { status: 404 }));
+		await expect(saveArtifactCopy(`@root/c1/${KEY}/gone.zip`, 'gone.zip')).rejects.toThrow('could not be read');
 	});
 });
 
@@ -195,7 +215,7 @@ describe('finding the row of an open tab', () => {
 
 		expect(row).toMatchObject({ kind: 'document', name: 'a.md', path: `@root/c1/${KEY}/docs/a.md`, rel: 'docs/a.md' });
 		expect(calls[0].url.searchParams.get('path')).toBe('docs');
-		expect(calls[0].url.searchParams.get('hidden')).toBe('1');
+		expect(calls[0].url.searchParams.has('hidden')).toBe(false);
 	});
 
 	it('says null for a file that is gone while its folder is still attached', async () => {

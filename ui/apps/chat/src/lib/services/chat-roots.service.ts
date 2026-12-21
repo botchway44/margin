@@ -2,7 +2,7 @@
  * The folders a chat works in, for the Files panel (store: store/src/chatstore/chat_roots.py, C-497). Three routes, all the page's (the page token, `x-margin-ui`):
  *
  *   loadChatRoots(chat)                    GET /api/artifacts/roots     "Made in this chat" first, then the attached folders and the chat's own cwd
- *   loadRootDir(chat, key, path, hidden)   GET /api/artifacts/rootdir   one level of an attached folder
+ *   loadRootDir(chat, key, path)           GET /api/artifacts/rootdir   one level of an attached folder
  *   rootFileUrl / fetchRootFile            GET /api/artifacts/rootfile  the bytes of one file, exactly as a chat's own file is served
  *
  * A file of an attached folder is a tab with the id `@root/<chat>/<key>/<rel>` (`parseRootId`). The page never holds a machine path: `key` is the store's own name for the folder.
@@ -46,9 +46,9 @@ export interface RootRef {
 	rel: string;
 }
 
-/** `@root/<chat>/<key>/<rel>` taken apart, or null (not a root id, a key that is not 16 hex characters, a path the store would refuse). A folder id has no `rel`; a file id needs one. */
+/** `@root/<chat>/<key>/<rel>` taken apart, or null (not a root id, a chat piece that is not a chat id (A-Z a-z 0-9 _ -, at most 80), a key that is not 16 hex characters, a path the store would refuse). A folder id has no `rel`; a file id needs one. */
 export function parseRootId(id: string): RootRef | null {
-	const match = /^@root\/([^/]+)\/([^/]+)(?:\/(.*))?$/.exec(id);
+	const match = /^@root\/([A-Za-z0-9_-]{1,80})\/([^/]+)(?:\/(.*))?$/.exec(id);
 
 	if (!match) return null;
 
@@ -129,9 +129,9 @@ export async function loadChatRoots(chat: string): Promise<ChatRoots | null> {
 }
 
 /** Reads one level of an attached folder. `'gone'`: no such folder (a 404: the key is not attached to this chat now, or the folder is not there); `'refused'`: a path the store will not take (400); null: no answer. */
-export async function loadRootDir(chat: string, key: string, path: string, hidden: boolean): Promise<ChatDir | 'gone' | 'refused' | null> {
+export async function loadRootDir(chat: string, key: string, path: string): Promise<ChatDir | 'gone' | 'refused' | null> {
 	try {
-		const query = `chat=${encodeURIComponent(chat)}&root=${encodeURIComponent(key)}&path=${encodeURIComponent(path)}&hidden=${hidden ? 1 : 0}`;
+		const query = `chat=${encodeURIComponent(chat)}&root=${encodeURIComponent(key)}&path=${encodeURIComponent(path)}`;
 		const response = await tokenFetch(`${STORE_URL}/api/artifacts/rootdir?${query}`, AbortSignal.timeout(CALL_MS));
 
 		if (response.status === 404) return 'gone';
@@ -149,7 +149,7 @@ export async function loadRootDir(chat: string, key: string, path: string, hidde
 }
 
 /**
- * The row of an open file tab of an attached folder (found in its own folder, noise included). null: the file is gone; `'detached'`: the folder is not attached to this chat any more
+ * The row of an open file tab of an attached folder (found in its own folder; every entry is listed). null: the file is gone; `'detached'`: the folder is not attached to this chat any more
  * (no such key); undefined: the store did not answer.
  */
 export async function locateRootFile(id: string): Promise<ChatFile | null | 'detached' | undefined> {
@@ -158,7 +158,7 @@ export async function locateRootFile(id: string): Promise<ChatFile | null | 'det
 	if (ref === null || ref.rel === '') return null;
 
 	const at = ref.rel.lastIndexOf('/');
-	const read = await loadRootDir(ref.chat, ref.key, at === -1 ? '' : ref.rel.slice(0, at), true);
+	const read = await loadRootDir(ref.chat, ref.key, at === -1 ? '' : ref.rel.slice(0, at));
 
 	if (read === null) return undefined;
 
@@ -166,7 +166,7 @@ export async function locateRootFile(id: string): Promise<ChatFile | null | 'det
 
 	if (read === 'gone') {
 		// the folder of the file is missing: is the attached folder itself still there? the top level answers for that
-		const top = at === -1 ? 'gone' : await loadRootDir(ref.chat, ref.key, '', false);
+		const top = at === -1 ? 'gone' : await loadRootDir(ref.chat, ref.key, '');
 
 		return top === null ? undefined : top === 'gone' ? 'detached' : null;
 	}

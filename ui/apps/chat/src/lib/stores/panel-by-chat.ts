@@ -67,7 +67,12 @@ function str(v: object, key: string): string | null {
 	return typeof x === 'string' ? x : null;
 }
 
-function readTab(raw: object | null): SavedTab | null {
+/** A file of an attached folder (`@root/<chat>/...`) belongs to the chat it names: a remembered tab that names another chat is not this chat's and is dropped. */
+function ownRootTab(path: string, chat: string): boolean {
+	return !path.startsWith('@root/') || path.split('/')[1] === chat;
+}
+
+function readTab(raw: object | null, chat: string): SavedTab | null {
 	if (!raw || typeof raw !== 'object') return null;
 
 	const kind = str(raw, 'kind');
@@ -85,17 +90,18 @@ function readTab(raw: object | null): SavedTab | null {
 	if (kind === 'file') {
 		const path = str(raw, 'path');
 
-		return path ? { kind: 'file', page: num(raw, 'page', 1), path, scroll: num(raw, 'scroll', 0), view: null } : null;
+		return path && ownRootTab(path, chat) ? { kind: 'file', page: num(raw, 'page', 1), path, scroll: num(raw, 'scroll', 0), view: null } : null;
 	}
 
 	return null;
 }
 
 /** The record the panel kept before it had tabs ({open, tab, file, page, scroll}), as a tab list. A record that said nothing stays clean. */
-function migrateOld(item: object): ChatPanel {
+function migrateOld(item: object, chat: string): ChatPanel {
 	const open = 'open' in item && item.open === true;
 	const tab = str(item, 'tab') ?? 'files';
-	const file = str(item, 'file');
+	const kept = str(item, 'file');
+	const file = kept !== null && ownRootTab(kept, chat) ? kept : null;
 	const tabs: SavedTab[] = [];
 
 	let active: number | null = null;
@@ -115,7 +121,7 @@ function readEntry(item: object | null): [string, ChatPanel] | null {
 	if (!item || typeof item !== 'object' || !('key' in item) || typeof item.key !== 'string' || item.key === '' || item.key === NEW_CHAT_DRAFT_KEY) return null;
 
 	const open = 'open' in item && item.open === true;
-	const panel = 'tabs' in item ? readNew(item, open) : migrateOld(item);
+	const panel = 'tabs' in item ? readNew(item, open, item.key) : migrateOld(item, item.key);
 	// the Files browser's folder: a path the store would refuse (`..`, a leading `/`, a dot piece, the app's own names, too deep or too long) is dropped, and the browser starts at the top
 	const folder = str(item, 'folder');
 
@@ -127,7 +133,7 @@ function identity(t: SavedTab): string | null {
 	return t.kind === 'view' ? `view:${t.view}` : t.kind === 'file' ? `file:${t.path}` : t.kind === 'board' ? 'board' : null;
 }
 
-function readNew(item: object, open: boolean): ChatPanel {
+function readNew(item: object, open: boolean, chat: string): ChatPanel {
 	const list: unknown = 'tabs' in item ? item.tabs : null;
 	const tabs: SavedTab[] = [];
 	/** where each kept tab was in the file, so the saved `active` still points at the same tab */
@@ -140,7 +146,7 @@ function readNew(item: object, open: boolean): ChatPanel {
 		for (const [n, raw] of list.entries()) {
 			if (tabs.length >= MAX_TABS) break;
 
-			const tab = readTab(raw);
+			const tab = readTab(raw, chat);
 			const id = tab ? identity(tab) : null;
 
 			if (!tab || (id !== null && seen.has(id)) || (tab.kind === 'browser' && places >= MAX_BROWSER_PLACES)) continue;

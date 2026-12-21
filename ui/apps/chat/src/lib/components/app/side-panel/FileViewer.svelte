@@ -11,16 +11,18 @@
 	import PdfViewer from '#lib/components/app/side-panel/PdfViewer.svelte';
 	import RevealButton from '#lib/components/app/side-panel/RevealButton.svelte';
 	import RevealNotice from '#lib/components/app/side-panel/RevealNotice.svelte';
-	import { type ArtifactRow, artifactFetcher, artifactUrl, fetchArtifact, openArtifactWindow } from '#lib/services/home.service.ts';
+	import { isRootId } from '#lib/services/chat-roots.service.ts';
+	import { artifactFetcher, type ArtifactRow, artifactUrl, fetchArtifact, openArtifactWindow, saveArtifactCopy } from '#lib/services/home.service.ts';
 	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 	import { sidePanel } from '#lib/stores/side-panel.svelte.ts';
 	import { bytesOfResponse } from '#lib/utils/ask/pdf-bytes.ts';
-	import { revealLabel } from '#lib/utils/files-path.ts';
 	import { viewerOf } from '#lib/utils/file-viewer-kind.ts';
+	import { revealLabel } from '#lib/utils/files-path.ts';
 	import { clampPdfDpi } from '#lib/utils/pdf-dpi.ts';
 	import { LOAD_TIMEOUT_MS } from '#lib/utils/store-timeout.ts';
 	import ArrowLeftIcon from 'phosphor-svelte/lib/ArrowLeftIcon';
 	import ArrowSquareOutIcon from 'phosphor-svelte/lib/ArrowSquareOutIcon';
+	import DownloadSimpleIcon from 'phosphor-svelte/lib/DownloadSimpleIcon';
 	import { untrack } from 'svelte';
 
 	interface Props {
@@ -34,6 +36,8 @@
 	let loading = $state(true);
 	/** the store did not answer (or not in time): an error with Retry, not "too big or not text" */
 	let failed = $state(false);
+	/** the last Save a copy / Open in a new window could not be done: one line, never a silent failure */
+	let outFailed = $state(false);
 	// a PDF is read page by page (PdfViewer); this is the page on screen, kept for the chat
 	// (it starts where the chat left it: the panel keeps it per chat)
 	let pdfPage = $state(untrack(() => sidePanel.page ?? 1));
@@ -99,6 +103,20 @@
 		if (top !== null) scroller.scrollTop = top;
 	});
 
+	const ofRoot = $derived(isRootId(file.path));
+
+	/** a file of an attached folder is saved as a copy; any other opens in a new window */
+	async function takeOut(): Promise<void> {
+		outFailed = false;
+
+		try {
+			if (ofRoot) await saveArtifactCopy(file.path, file.name);
+			else openArtifactWindow(file.path);
+		} catch {
+			outFailed = true;
+		}
+	}
+
 	function size(bytes: number): string {
 		return bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
 	}
@@ -116,10 +134,16 @@
 
 		<RevealButton label={revealLabel(file.name, 'file')} open={file.path} placement="bar" />
 
-		<Button aria-label="Open the file in a new window" onclick={() => void openArtifactWindow(file.path).catch(() => undefined)} size="sm" variant="ghost"><ArrowSquareOutIcon size={16} /></Button>
+		<Button aria-label={ofRoot ? 'Save a copy of the file' : 'Open the file in a new window'} data-testid="file-take-out" onclick={() => void takeOut()} size="sm" variant="ghost">
+			{#if ofRoot}<DownloadSimpleIcon size={16} />{:else}<ArrowSquareOutIcon size={16} />{/if}
+		</Button>
 	</div>
 
 	<RevealNotice />
+
+	{#if outFailed}
+		<p class="border-b border-border px-3 py-1 text-caption text-destructive" data-testid="file-take-out-failed" role="alert">{ofRoot ? 'The copy could not be saved. Try again.' : 'The file could not be opened.'}</p>
+	{/if}
 
 	{#if text !== null && !isPdf && !isDocx && viewer !== 'image'}
 		<div class="flex items-center border-b border-border px-3 py-1">
@@ -142,7 +166,7 @@
 				<AskDocxViewer {file} />
 			{/key}
 		{:else if viewer === 'image'}
-			<AskPictureView alt={file.name} surface={{ from: 'image', title: file.name, version: `${file.modified}:${file.size}`, where: file.path }} fetcher={artifactFetcher(file.path)} url={artifactUrl(file.path)} />
+			<AskPictureView alt={file.name} fetcher={artifactFetcher(file.path)} surface={{ from: 'image', title: file.name, version: `${file.modified}:${file.size}`, where: file.path }} url={artifactUrl(file.path)} />
 		{:else if loading}
 			<SkeletonText class="p-3" lineClass="h-[1.1rem]" lines={8} />
 		{:else if failed}
@@ -152,7 +176,7 @@
 				<AskTextView name={file.name} path={file.path} {text} version={`${file.modified}:${file.size}`} />
 			</AskPanelPicture>
 		{:else}
-			<p class="p-3 text-body-sm text-muted-foreground">This file is too big or not text. Use the button at the top right to open it.</p>
+			<p class="p-3 text-body-sm text-muted-foreground">This file is too big or not text. {ofRoot ? 'Use the Save a copy button at the top right.' : 'Use the button at the top right to open it.'}</p>
 		{/if}
 	</div>
 </div>

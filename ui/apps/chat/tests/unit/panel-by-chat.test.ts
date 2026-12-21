@@ -24,6 +24,18 @@ describe('the panel records', () => {
 		expect([...parsePanels(serializePanels(map)).keys()]).toEqual(['a']);
 	});
 
+	it('drops a remembered file tab of an attached folder that names another chat, and keeps the active tab on the same tab', () => {
+		const KEY = 'a1b2c3d4e5f60718';
+		const mine = file(`@root/a/${KEY}/x.md`);
+		const other = file(`@root/b/${KEY}/y.md`);
+		const got = parse({ active: 2, key: 'a', open: true, tabs: [other, view('tasks'), mine] }).get('a');
+
+		expect(got?.tabs.map((t) => (t.kind === 'file' ? t.path : t.view))).toEqual(['tasks', `@root/a/${KEY}/x.md`]);
+		expect(got?.active).toBe(1);
+		// the old one-file record is held to the same rule
+		expect(parse({ file: `@root/b/${KEY}/y.md`, key: 'a', open: true, tab: 'files' }).get('a')?.tabs.some((t) => t.kind === 'file')).toBe(false);
+	});
+
 	it('drops the oldest past 200 chats and keeps the newest', () => {
 		const map = new Map<string, ChatPanel>();
 

@@ -170,7 +170,7 @@ def test_home_the_disk_and_the_data_folder_are_never_reachable(app: App):
         assert ls(app, chat_roots.key_of(A, path))[0] == 404
 
 
-@pytest.mark.parametrize("bad", ["..", "a/..", "/etc", "a\x00b", ".git", "notes/.hidden", ".env", "a//b", "x\ny"])
+@pytest.mark.parametrize("bad", ["..", "a/..", "/etc", "a\x00b", "a//b", "x\ny"])
 def test_a_bad_path_is_a_400(app: App, folder: Path, bad: str):
     key = key_of(app, "School")
     assert ls(app, key, bad)[0] == 400
@@ -193,16 +193,18 @@ def test_links_on_the_way_and_at_the_end_are_refused_or_skipped(app: App, folder
     assert raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path="filelink"))[0] == 404
 
 
-def test_a_root_that_is_itself_a_link_is_refused(app: App, tmp_path: Path):
+def test_a_root_that_is_a_link_is_served_as_its_target_and_only_under_the_target_key(app: App, tmp_path: Path):
     real = tmp_path / "real"
     real.mkdir()
     (real / "x.txt").write_text("x")
     folder = app.home / "Linked"
     folder.symlink_to(real)
     project(app, folder)
-    key = chat_roots.key_of(A, os.path.realpath(folder))
-    assert ls(app, key)[0] in (200, 404)
-    # realpath makes the key name the target; the open of a link as the root itself must still fail
+    # the person attached it, so its target is the folder; the key names the target, never the link
+    status, body = ls(app, chat_roots.key_of(A, os.path.realpath(folder)))
+    assert status == 200 and "x.txt" in names(body)
+    assert ls(app, chat_roots.key_of(A, str(folder)))[0] == 404
+    # and the open of a link as the root itself still fails
     with pytest.raises(OSError):
         dir_walk.open_folder(str(folder), [])
 
@@ -239,25 +241,20 @@ def test_pipes_sockets_and_hard_links_are_skipped_and_nothing_hangs(app: App, fo
         sock.close()
 
 
-def test_git_env_and_secret_names_are_never_listed_or_opened_even_when_hidden_is_on(app: App, folder: Path):
+def test_it_is_a_file_explorer_everything_is_listed_and_opened(app: App, folder: Path):
     (folder / ".git").mkdir()
-    (folder / ".git" / "config").write_text("x")
-    for name in (".env", ".env.local", "id_rsa", "server.pem", "my_secret.txt", "credentials.json", "tls.key", ".npmrc"):
-        (folder / name).write_text("SECRET")
-    key = key_of(app, "School")
-    for hidden in (0, 1):
-        assert names(ls(app, key, hidden=hidden)[1]) == ["notes", "b.py"]
-    for name in (".env", "id_rsa", "server.pem", "my_secret.txt", ".git/config", "credentials.json"):
-        assert raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path=name))[0] in (400, 404)
-
-
-def test_noise_folders_are_hidden_until_hidden_is_asked_for(app: App, folder: Path):
+    (folder / ".git" / "config").write_text("cfg")
+    for name in (".env", ".env.local", "id_rsa", "server.pem", "my_secret.txt", "credentials.json", "tls.key", ".npmrc", "vault.kdbx"):
+        (folder / name).write_text("S")
     for name in ("node_modules", "build", "__pycache__", "dist", "target"):
         (folder / name).mkdir()
     key = key_of(app, "School")
-    body = ls(app, key)[1]
-    assert names(body) == ["notes", "b.py"] and body["hiddenCount"] == 5
-    assert set(names(ls(app, key, hidden=1)[1])) >= {"node_modules", "build", "__pycache__", "dist", "target"}
+    listed = set(names(ls(app, key)[1]))
+    assert listed >= {".git", ".env", ".env.local", "id_rsa", "server.pem", "my_secret.txt", "credentials.json", "tls.key", ".npmrc", "vault.kdbx", "node_modules", "build", "__pycache__", "dist", "target", "notes", "b.py"}
+    assert set(names(ls(app, key, ".git")[1])) == {"config"}
+    for name in (".env", "id_rsa", "credentials.json", ".git/config"):
+        status, _body, _ = raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path=name))
+        assert status == 200, name
 
 
 def test_twelve_thousand_entries_are_capped_with_an_honest_count(app: App, folder: Path):

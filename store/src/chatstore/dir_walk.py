@@ -21,8 +21,11 @@ _DIGITS = re.compile(r"(\d+)")
 
 def plain_name(name: str) -> bool:
     """A name that can be shown and opened later: not hidden, no control character, no lone surrogate."""
-    if name.startswith("."):
-        return False
+    return not name.startswith(".") and shown_name(name)
+
+
+def shown_name(name: str) -> bool:
+    """A name a page can draw and ask for again: no control character, no lone surrogate. Dotfiles are fine (the file explorer of an attached folder lists everything)."""
     if any(ord(c) < 32 or ord(c) == 127 for c in name):
         return False
     try:
