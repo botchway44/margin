@@ -43,6 +43,7 @@
     GET  /api/changes/<id> | POST /api/changes/approve {id, digest, signature}|deny {id, convId}|undo {id, convId}   a prepared change waiting for approval (changes.py, changes_routes.py): approve needs the desktop app's pairing token AND its signature; the rest need x-margin-ui
     POST /api/artifacts/reveal {chat, path}   where a chat's file is on disk, for Show in Finder (the desktop app's pairing token only: chat_reveal.py)
     GET  /api/artifacts?chat= | /api/artifacts/dir?chat=&path= | /api/artifacts/file?path=   this chat's files and its project's (chat_artifacts.py); without `chat`, the files in the whole sandbox work folder (artifacts.py)
+    GET  /api/artifacts/roots?chat= | /api/artifacts/rootdir?chat=&root=&path= | /api/artifacts/rootfile?chat=&root=&path=   the folders attached to a chat (and its cwd), listed and opened for the Files panel: the page token only (chat_roots.py)
     POST /api/shell/run {command, timeout?, once?} with x-margin-ui and x-conversation-id -> {exit_code, output, timed_out, fence_refused, seconds}   one shell command inside the fence (shell_routes.py; 503 when the fence is not usable, never an unfenced run)
     POST /api/sandbox/run {command, timeout} | /reset | /stop | /start | /mode {mode}   the sandbox machine (sandbox.py); GET /api/sandbox is its status
     POST /api/summarize {messages, prompt, background?} -> {summary}    a small model writes the compaction summary (summarize_routes.py); background:true (a draft, needs x-margin-ui) is small-local-only and 409s when busy; the call stops when the page hangs up
@@ -105,7 +106,7 @@ from .digest import CHAT_CLIP, READ_DEFAULT, OutputStore, configure as configure
 from . import chat_path
 from .pager import clamp_limit
 from .prefs import Prefs, PrefsError
-from . import chat_artifacts, chat_dir, chat_reveal, file_noise
+from . import chat_artifacts, chat_dir, chat_reveal, chat_roots, file_noise
 from .artifacts import ArtifactError, listing as artifact_listing, open_file as artifact_open
 from .db import Conflict, Store
 from .db_patch import ExpectFailed, validate as validate_patch
@@ -529,6 +530,13 @@ def make_server(
                 return self._shell_jobs("GET", parts, url.query)
             if parts == ["api", "shell", "mode"]:
                 return None if self._token_refused() else self._send(*shell_routes.mode(headless_shell, shell_grants))
+            if parts == ["api", "artifacts", "roots"]:  # the folders a chat works in, for the Files panel: the page's token only (chat_roots.py)
+                return None if self._token_refused() else self._send(*chat_roots.roots(chat_dirs, store, guard_home, url.query))
+            if parts == ["api", "artifacts", "rootdir"]:
+                return None if self._token_refused() else self._send(*chat_roots.listing(chat_dirs, store, guard_home, url.query))
+            if parts == ["api", "artifacts", "rootfile"]:
+                refused = None if self._token_refused() else chat_roots.open_file(chat_dirs, store, guard_home, url.query, self._serve_artifact)
+                return None if refused is None else self._send(*refused)
             if parts == ["api", "artifacts", "dir"]:
                 return self._send(*chat_dir.answer(chat_dirs, url.query))
             if parts == ["api", "artifacts", "file"]:
