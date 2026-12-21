@@ -357,13 +357,15 @@ In plain words: the first switch lets the browsers open `localhost` and your loc
 
 | Switch | What it lifts |
 |---|---|
-| Let the browsers open local addresses | `localhost`, the local network and `.local` names, for the address the model or you OPEN (the browsers' side) |
+| Let the browsers open local addresses | `localhost`, the local network and `.local` names, for the address the model or you OPEN (the browsers' side), **and the model's plain web fetch tool** (see below) |
 | Let the shell reach local ports | the fence's `localhost` network block |
 | Let the shell use local sockets | the fence's unix-socket block (docker, tmux, ssh-agent) |
 | Let the shell start apps | `open` and LaunchServices |
 | Let the shell control other apps | Apple Events (`osascript`) |
 | Let commands run longer and in parallel | the time and count limits above |
 | Let third-party frames load in local pages (**off by default**, the only one that is) | hidden browser: a public iframe may load inside a tab the model opened on a local address. With it ON that frame runs in the context that holds the local-reach key and can read local servers (a redirect, a Worker's WebSocket), except Margin's own ports, which stay closed; the proxy's local/public redirect refusal, the fixed ports, the main context without a secret and the job contexts' refusal all stay |
+
+**The model's web fetch tool (C-496, owner decision 2026-12-20).** With the first switch ON, the plain `fetch` tool (`store/src/chatstore/webtools.py`; not web search, not the sandbox, not the browsers) can read local addresses on ANY port, **Margin's own included** (8123, 8124, 6026, 8888). That means a page or file the model reads that contains instructions can make it fetch `http://127.0.0.1:8124` and read your chats, and `:8123` (the page token) and send what it learned in the next request it makes. This was a deliberate choice; **turning the switch off closes it** (fetch then refuses every local address and port other than 80 and 443, with a message that names the switch). Still refused whatever the switch says: `user:password@` in the address, schemes other than http and https, cloud metadata and link-local (`169.254/16`, `fe80::/10`, `fd00:ec2::`), `0.0.0.0` and `::`, `100.64/10`, multicast and reserved ranges. The same local test as the browsers is used (how the address is WRITTEN): a public name that resolves to a local address stays refused, a `*.local` name must resolve only to local addresses, every redirect hop is checked again, and a public page can never redirect the fetch into a local address. What it reads still carries the UNTRUSTED marker.
 
 **Never lifted, whatever the switches say** (each one lets a page or a command get around approvals). These are rules of the macOS sandbox and of the proxies; they hold only for a process that is inside them (see the next list):
 

@@ -12,6 +12,7 @@ from chatstore import webtools
 from chatstore.db import Store
 from chatstore.digest import output_read, outputs
 from chatstore.egress_proxy import is_public
+from chatstore.local_access import CONFIG_KEY
 from chatstore.prefs import Prefs
 from chatstore.server import make_server
 from chatstore.webtools import DuckDuckGo, Fetcher, SearxJson, WebError, fetch, html_to_text, search
@@ -203,7 +204,6 @@ def test_a_configured_engine_url_may_be_private_but_nothing_else_is(site: int) -
 
 
 def test_routes(tmp_path: Path, site: int, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(webtools, "STRICT", local(site))
     monkeypatch.setattr(webtools, "local_up", lambda url=webtools.LOCAL_SEARCH_URL: False)  # the route has no probe parameter
     prefs = Prefs(tmp_path / "prefs.json")
     server = make_server(Store(str(tmp_path / "c.db")), 0, prefs=prefs)
@@ -220,8 +220,13 @@ def test_routes(tmp_path: Path, site: int, monkeypatch: pytest.MonkeyPatch) -> N
 
     try:
         code, reply = post("/api/web/fetch", {"url": f"http://127.0.0.1:{site}/text", "maxChars": 500})
-        assert code == 200 and "plain words" in reply["content"]
-        assert post("/api/web/fetch", {"url": "http://10.0.0.1/"})[1]["content"].startswith("Could not read")
+        assert code == 200 and "plain words" in reply["content"]  # C-496: the switch is on in a fresh store, so the route reads the local fixture
+        assert post("/api/web/fetch", {"url": "http://169.254.169.254/"})[1]["content"].startswith("Could not read")
+        prefs.set(CONFIG_KEY, json.dumps({"ownMacBrowserLocal": False}))  # the live switch, read per call
+        off = post("/api/web/fetch", {"url": f"http://127.0.0.1:{site}/text"})[1]["content"]
+        assert off.startswith("Could not read") and "This is my own Mac" in off and "plain words" not in off
+        prefs.set(CONFIG_KEY, json.dumps({"ownMacBrowserLocal": True}))
+        assert "plain words" in post("/api/web/fetch", {"url": f"http://127.0.0.1:{site}/text"})[1]["content"]
         assert post("/api/web/fetch", {}, "text/plain")[0] == 415
         prefs.set(webtools.SEARCH_URL_PREF, f"http://127.0.0.1:{site}")
         code, reply = post("/api/web/search", {"query": "accra", "count": 1})

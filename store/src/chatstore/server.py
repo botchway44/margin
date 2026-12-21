@@ -1112,7 +1112,7 @@ def make_server(
                 if not isinstance(body, dict):
                     raise ValueError("send an object")
                 if action == "fetch":
-                    return self._send(200, {"content": webtools.fetch(str(body.get("url", "")), int(body.get("maxChars") or CHAT_CLIP))})
+                    return self._send(200, {"content": webtools.fetch(str(body.get("url", "")), int(body.get("maxChars") or CHAT_CLIP), local=lambda: access.own_mac().browser_local)})
                 engine_url = prefs.all().get(webtools.SEARCH_URL_PREF, "") if prefs else ""
                 return self._send(200, {"content": webtools.search(str(body.get("query", "")), int(body.get("count") or 8), engine_url, brave_key=search_config_routes.brave_key(keychain) or "")})
             except (ValueError, TypeError) as error:

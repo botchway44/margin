@@ -14,6 +14,13 @@ The checks are injectable (Fetcher(public=..., ports=...)) so a test can reach a
 module-level fetch() and search() always use the strict production Fetcher.
 The one exception is a search engine the person set up themselves (pref Margin.searchUrl, e.g. a SearXNG on
 their own machine): that URL alone is allowed to be private, because they chose it.
+
+Local addresses (C-496, owner decision 2026-12-20): the model's fetch (only fetch, not search, not the sandbox, not the browsers) may read local
+addresses on ANY port, Margin's own included, while "Let the browsers open local addresses" is ON (Fetcher(local=...), the store passes the live switch).
+The classification is egress_local.classify (how the address is WRITTEN): a local literal, `localhost` or `*.localhost` is read as it is; a `*.local` name must
+resolve only to local addresses; a public name that resolves to a local address stays refused. Link-local and cloud metadata, 0.0.0.0, multicast and reserved
+ranges, user:password@ and non-http schemes stay refused whatever the switch says. A public address never redirects into a local one. With the switch off
+(or no switch given) the rules above are unchanged.
 """
 
 from __future__ import annotations
@@ -30,6 +37,15 @@ from urllib.parse import parse_qs, quote, urlencode, urljoin, urlparse
 
 from .connectors.web import UNTRUSTED
 from .digest import CHAT_CLIP, clip_with_ref, html_to_text
+from .egress_local import (
+    LOCAL,
+    LOCAL_NAME,
+    NEVER,
+    PUBLIC,
+    classify,
+    classify_ip,
+    local_addresses,
+)
 from .egress_proxy import PORTS, is_public
 
 USER_AGENT = "Margin/1.0 (+local assistant)"
@@ -97,13 +113,15 @@ class Fetcher:
         ports: frozenset[int] | set[int] | None = None,
         resolve: Resolver = system_resolve,
         trusted: bool = False,
+        local: Callable[[], bool] | None = None,
     ) -> None:
-        """trusted=True skips the address and port rules (only for the person's own search engine)."""
-        self.public, self.resolve, self.trusted = public, resolve, trusted
+        """trusted=True skips the address and port rules (only for the person's own search engine).
+        local: the live "Let the browsers open local addresses" switch; None means there is no such switch and the strict rules apply."""
+        self.public, self.resolve, self.trusted, self.local = public, resolve, trusted, local
         self.ports = frozenset(PORTS if ports is None else ports)
 
-    def check(self, url: str) -> tuple[str, str, int, str, str]:
-        """(scheme, host, port, address to connect to, path) or WebError."""
+    def check(self, url: str, allow_local: bool = True) -> tuple[str, str, int, str, str]:
+        """(scheme, host, port, address to connect to, path) or WebError. allow_local is False after a public hop (a public page may not lead to a local one)."""
         parts = urlparse(url)
         if parts.scheme not in ("http", "https"):
             raise WebError("only http and https addresses can be read")
@@ -116,6 +134,28 @@ class Fetcher:
             port = parts.port or (443 if parts.scheme == "https" else 80)
         except ValueError as error:
             raise WebError("that address has a bad port") from error
+        local = self.local
+        kind = PUBLIC if self.trusted or local is None else classify(host)
+        if kind == NEVER:
+            raise WebError(f"{host} is a cloud-metadata, link-local, wildcard or reserved address, which is never opened")
+        if kind in (LOCAL, LOCAL_NAME):
+            if not allow_local:
+                raise WebError(f"{host} is a local address and a public page may not lead to one")
+            if local is None or not local():
+                raise WebError(f"{host} is a local address and local addresses are off. The person can turn them on in Settings > Tools > This is my own Mac (Let the browsers open local addresses)")
+            if kind == LOCAL:
+                addresses = local_addresses(host) or []
+            else:
+                addresses = self.resolve(host, port)
+                for a in addresses:
+                    if not self._is_local_ip(a):
+                        raise WebError(f"{host} points at {a}, which is not a local address")
+            if not addresses:
+                raise WebError(f"{host} did not resolve")
+            path = parts.path or "/"
+            if parts.query:
+                path += "?" + parts.query
+            return parts.scheme, host, port, addresses[0], path
         if not self.trusted and port not in self.ports:
             raise WebError(f"port {port} is not allowed (only 80 and 443)")
         addresses = [host] if self._is_literal(host) else self.resolve(host, port)
@@ -131,6 +171,15 @@ class Fetcher:
         return parts.scheme, host, port, addresses[0], path
 
     @staticmethod
+    def _is_local_ip(address: str) -> bool:
+        import ipaddress
+
+        try:
+            return classify_ip(ipaddress.ip_address(address.split("%")[0])) == LOCAL
+        except ValueError:
+            return False
+
+    @staticmethod
     def _is_literal(host: str) -> bool:
         import ipaddress
 
@@ -144,8 +193,11 @@ class Fetcher:
         """headers (an API key, say) go only to the host the call started at, never to where a redirect leads."""
         deadline = time.monotonic() + TIMEOUT
         first_host = ""
+        allow_local = True
         for _hop in range(MAX_REDIRECTS + 1):
-            scheme, host, port, address, path = self.check(url)
+            scheme, host, port, address, path = self.check(url, allow_local)
+            if self.local is not None and not self.trusted and classify(host) == PUBLIC:
+                allow_local = False  # from here on a redirect may not lead to a local address
             first_host = first_host or host
             left = deadline - time.monotonic()
             if left <= 0:
@@ -199,12 +251,12 @@ class Fetcher:
 STRICT = Fetcher()
 
 
-def fetch(url: str, max_chars: int = CHAT_CLIP, fetcher: Fetcher | None = None) -> str:
+def fetch(url: str, max_chars: int = CHAT_CLIP, fetcher: Fetcher | None = None, local: Callable[[], bool] | None = None) -> str:
     """The page as readable text (with the UNTRUSTED marker), or a plain-words failure. A page longer than max_chars is saved whole:
     the model gets its head, its tail and the output_read id for the rest."""
     max_chars = max(500, min(int(max_chars), 60000))
     try:
-        page = (fetcher or STRICT).get(str(url).strip())
+        page = (fetcher or (Fetcher(local=local) if local is not None else STRICT)).get(str(url).strip())
     except WebError as error:
         return f"Could not read that page: {error}."
     if page.content_type == "text/html":
