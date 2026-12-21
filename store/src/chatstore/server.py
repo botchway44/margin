@@ -57,7 +57,7 @@
     GET  /api/memory/tree?conv= | GET /api/memory/node?conv=&id= | POST /api/memory/backfill {conv}   the summary tree: ids and titles, one page, a node for every old compaction (memory_tree.py)
     GET  /api/memory/learned | POST /api/memory/learned-undo {run} | learned-answer {run, proposal, answer} | learned-remove {line} (need x-margin-ui)   what the scheduled consolidation changed in me/notes.md, Undo, and the answer to a proposed line (me_consolidate_routes.py)
     GET  /api/memory/about | chats?cursor=&limit= | chat?conv= | text?scope=&conv=&key= | part?conv=&id= | words?conv=&id=&offset= | POST /api/memory/me-note {key, text, base} (needs x-margin-ui)   the Memory page (memory_page.py)
-    GET  /api/chats/<id>/attachments   the files attached in ONE chat with the folder each was taken from when the desktop app recorded it (chat_attachments.py); needs x-margin-ui, refused on the read channel
+    GET  /api/chats/<id>/attachments | /api/chats/<id>/attachments/<messageId>/<index>   the files attached in ONE chat with the folder each was taken from when the desktop app recorded it, and one attachment's bytes read from its message (chat_attachments.py); need x-margin-ui, refused on the read channel
     GET  /api/workspaces | one?id= | files?id=&limit= | of?conv= | with-folder?path= ; POST /api/workspaces/create|promote|move|leave|delete|attach|detach   the Projects pages (workspace_routes.py); the POSTs need x-margin-ui
     POST /api/memory/migrate {conv}                 move one chat's old notebook and episodes folders into its chat folder (the first open does it too)
     GET  /api/conversations/<id>/messages?limit=&cursor=&through=   a page of the chat's CURRENT branch, newest end first: {items, nextCursor, hasMore, leaf, siblings, system} (chat_path.py)
@@ -483,6 +483,9 @@ def make_server(
                 return self._send(*board_routes.get(boards, parts[2]))  # a chat's whiteboard (board.py)
             if len(parts) == 4 and parts[:2] == ["api", "chats"] and parts[3] == "attachments":
                 return None if self._token_refused() else self._send(*chat_attachments.get(store, parts[2], guard_home))  # the files dropped into ONE chat and where each came from (chat_attachments.py)
+            if len(parts) == 6 and parts[:2] == ["api", "chats"] and parts[3] == "attachments":
+                refused = None if self._token_refused() else chat_attachments.open_file(store, parts[2], parts[4], parts[5], self._serve_artifact)  # ONE attachment's bytes, read from the message (chat_attachments.py)
+                return None if refused is None else self._send(*refused)
             if len(parts) == 4 and parts[:2] == ["api", "chats"] and parts[3] == "browser-downloads":
                 return self._send(*browser_files_routes.get(chat_dirs, parts[2]))  # where each download of a chat came from (browser_files.py)
             if parts == ["api", "memory", "learned"]:
