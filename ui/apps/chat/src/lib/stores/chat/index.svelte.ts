@@ -1554,6 +1554,18 @@ class ChatStore implements ChatStreamHost, ChatFlowsHost {
 			convId,
 			abortController.signal
 		);
+
+		// A stopped stream returns without calling onComplete or onError (ChatService.sendMessage leaves quietly on an
+		// abort), so the abort branch of onError never runs here. "Send immediately" aborts the turn with a message queued:
+		// close the turn and send it. A plain Stop clears the queue first, so it finds nothing and leaves the state alone.
+		if (abortController.signal.aborted) {
+			const pending = this.consumePendingMessage(convId);
+
+			if (pending) {
+				cleanupStreamingState();
+				await this.sendQueuedMessage(convId, pending);
+			}
+		}
 	}
 
 	syncLoadingStateForChat(convId: string): void {
