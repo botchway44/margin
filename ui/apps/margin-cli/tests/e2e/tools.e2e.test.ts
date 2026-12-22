@@ -1,6 +1,6 @@
 // The tool groups and the working folder, end to end: a REAL llama-server serves the file tools (no model), a scripted model server in front of it answers the
 // chat and passes /tools on, and the store is a throwaway one. The owner's live folders are never touched (a FAKE live list where one is needed).
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -101,7 +101,7 @@ describe("the working folders", () => {
     expect((await ask("both", [], ["--folder", other, "--no-cwd"])).code).toBe(2);
   });
 
-  it("the chat's note names its own folder, and a path outside both folders is refused headless with the plan's sentence", async () => {
+  it("the chat's note names the folder margin-cli was started in (C-502; it named the chat's own folder before), and a path outside both folders is refused headless with the plan's sentence", async () => {
     const conv = `note-${Date.now()}`;
     const outside = join(work, "outside.txt");
 
@@ -110,8 +110,8 @@ describe("the working folders", () => {
 
     const note = (await store.messagesOf([conv])).find((m) => m.isSynthetic === true);
 
-    expect(note?.content).toContain("/workspaces/");
-    expect(note?.content).toContain("/work]");
+    expect(note?.content).toContain(realpathSync(project));
+    expect(note?.content).not.toContain("/workspaces/");
     expect(toolMessages(chat.chats[1]).at(-1)).toBe(refusalText("read_file outside the chat's folder", "approvals"));
   });
 

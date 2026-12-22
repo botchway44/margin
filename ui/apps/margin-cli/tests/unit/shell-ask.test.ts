@@ -283,7 +283,15 @@ describe("the working-directory note of a new chat (C-463)", () => {
     expect(note()).not.toContain(join(work, "chat"));
   });
 
-  it("without --folder the note still names the chat's own folder", async () => {
+  it("with no --folder the note names the folder margin-cli was started in (C-502), not the chat's own folder", async () => {
+    const { run } = await ask([{ text: "x" }], {}, { folder: { cwd: proj, flag: null, noCwd: false }, toolOptions: { searchChats: false, shell: false, write: false } });
+
+    await run();
+    expect(note()).toContain(realpathSync(proj));
+    expect(note()).not.toContain(join(work, "chat"));
+  });
+
+  it("with --no-cwd the note still names the chat's own folder", async () => {
     const { run } = await ask([{ text: "x" }], {}, { folder: { cwd: work, flag: null, noCwd: true }, toolOptions: { searchChats: false, shell: false, write: false } });
 
     await run();

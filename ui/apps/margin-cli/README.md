@@ -35,7 +35,7 @@ Every `ask` run writes a trace by default: `<data folder>/traces/margin-cli/<YYY
 
 Two folders are open to the file tools with NO prompt (reads, and writes with `--tools files-write`):
 
-1. **The chat's own folder** in the store's data folder (`<chat folder>/work`). Relative paths, `x-tool-cwd` and the working-directory note use it. For `ask` this is the throwaway store's folder, never `~/.margin`; for `chat` in the live store it is the app's own folder for that chat (inside `~/.margin`), the only part of `~/.margin` the file tools can reach.
+1. **The chat's own folder** in the store's data folder (`<chat folder>/work`). Relative paths and `x-tool-cwd` use it. The working-directory note (the first message of a new chat) names the current folder instead (below), so the model knows where it was started; with `--no-cwd` it names this one. For `ask` this is the throwaway store's folder, never `~/.margin`; for `chat` in the live store it is the app's own folder for that chat (inside `~/.margin`), the only part of `~/.margin` the file tools can reach.
 2. **The current folder**: where margin-cli was started, like opening a folder in the app. `--folder DIR` replaces it. **`--no-cwd` removes it**, so the model reaches only the chat's own folder (the benchmark passes it).
 
 `run_start` prints `folders: {chat: {path, source: "chat-folder"}, current: {path|null, source: "flag"|"cwd"|"none"}}`. A path outside both is refused (nobody is here to approve); the store's folder guard still judges every call. Refused as the current folder: the home folder, the filesystem root, a live folder (`~/.margin`, `~/.llama-ui-lab`, the app's support folders), a folder that holds one, and the throwaway store's data folder.
