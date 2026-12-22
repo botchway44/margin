@@ -204,14 +204,14 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
 
   await held.ensure(deps.conversationId);
 
-  let notes = await readNotes(store, deps.conversationId, window);
+  let notes = await readNotes(store, deps.conversationId, window, current ? real(current) : undefined);
   const context: ChatContext = { conversationId: deps.conversationId, notes, pinned: held.block(deps.conversationId), pinsBuiltAt: held.builtAt(deps.conversationId), settings: deps.settings, windowTokens: window };
   let branch = await writer.branch();
 
   // nearly full: compact first, so this message starts from a summary instead of failing with "exceeds the available context size"
   if (deps.compaction && shouldCompact(branch, notes.text.length + notes.folderText.length, deps.question.length, deps.compaction).fire) {
     branch = await compactBranch({ builder: deps.builder, chatName, context, failures, held, settings: deps.compaction, signal, sink, store, writer }, branch);
-    notes = await readNotes(store, deps.conversationId, window);
+    notes = await readNotes(store, deps.conversationId, window, current ? real(current) : undefined);
     Object.assign(context, { notes, pinned: held.block(deps.conversationId), pinsBuiltAt: held.builtAt(deps.conversationId) });
   }
 

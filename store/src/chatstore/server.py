@@ -152,7 +152,7 @@ from .updates import Updates
 from .small_lane import SmallLane
 from .pagetoken import HEADER as TOKEN_HEADER, MESSAGE as TOKEN_MESSAGE, matches as token_matches
 from .sandbox import Sandbox, SandboxError
-from .memory_folders import chat_folders, describe_folders, legacy_folder
+from .memory_folders import folders_for_chat, legacy_folder
 from .memory_scopes import placement
 from .workspace import WorkspaceFile
 from .jobmoves import record_done, record_intent
@@ -1475,7 +1475,7 @@ def make_server(
                 if conv is not None and chat_dirs.is_unplaced(conv):  # stored before workspaces: its own folder's description and old NOTES.md, as before (never the app-wide folder)
                     folder_text, folder_parts = legacy_folder(chat_dirs, own_cwd, notes_dir, guard_home)
                 else:
-                    folder_text, folder_parts = describe_folders(chat_folders(chat_dirs, conv, own_cwd, guard_home), private=chat_dirs.root)
+                    folder_text, folder_parts = folders_for_chat(chat_dirs, ops, conv, own_cwd, guard_home, query.get("start", [None])[0])
             except BadChatId:
                 return self._send(400, {"error": "bad conversation id"})
             used = [f"{p['scope']}/{p['file']}" for p in pieces if p["scope"] != "frame"]

@@ -88,6 +88,16 @@ describe("the store client narrows what the store says", () => {
     expect(store.seen[0]?.path).toBe("/api/memory?conv=c&window=8000");
   });
 
+  it("sends the folder margin was started in as start=, and nothing when there is none (the app sends none)", async () => {
+    store = await fakeStore({ "GET /api/memory": { body: { text: "T" } } });
+
+    await new StoreClient(store.url).memory("c", 8000, "/work/harbor tracker");
+    await new StoreClient(store.url).memory("c", 8000);
+
+    expect(store.seen[0]?.path).toBe("/api/memory?conv=c&window=8000&start=%2Fwork%2Fharbor%20tracker");
+    expect(store.seen[1]?.path).toBe("/api/memory?conv=c&window=8000");
+  });
+
   it("finds the chats of the asking chat's workspace, loose chats included", async () => {
     const row = (id: string, workspaceId?: string) => ({ currNode: "n", id, lastModified: 1, name: id, ...(workspaceId ? { workspaceId } : {}) });
 
