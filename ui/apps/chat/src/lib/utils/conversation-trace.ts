@@ -27,6 +27,15 @@ export interface ConversationTraceOptions {
  * Local details (working directories) stay on this device.
  * @returns The trace as an exported conversation, ready for the JSONL serializer
  */
+/** An attachment without `origin`, the folder a dropped file came from (display only, never shared). */
+function withoutOrigin(item: DatabaseMessageExtra): DatabaseMessageExtra {
+	if (!('origin' in item)) return item;
+
+	const { origin: _origin, ...rest } = item;
+
+	return rest;
+}
+
 export function buildConversationTrace(
 	data: ExportedConversation,
 	options: ConversationTraceOptions = {}
@@ -44,7 +53,7 @@ export function buildConversationTrace(
 
 		// the folder a dropped file came from (`origin`) stays on this device, like `toolCwd` and `cwd`: a shared trace can be public
 		if (options.includeAttachments && extra?.length) {
-			traceMessage.extra = extra.map(({ origin: _origin, ...rest }) => rest);
+			traceMessage.extra = extra.map(withoutOrigin);
 		}
 
 		return traceMessage;
