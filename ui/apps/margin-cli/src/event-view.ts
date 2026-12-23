@@ -11,7 +11,7 @@ export type EventView =
   | { kind: "shell"; id: string; refusal: string | null; exitCode: string }
   | { kind: "run_start"; warnings: string[]; windowTokens: number | null; modelUrl: string | null }
   | { kind: "error"; message: string }
-  | { kind: "approval_request"; id: number; command: string; folder: string; flagged: string | null; timeoutSec: number }
+  | { kind: "approval_request"; id: number; command: string; folder: string; flagged: string | null; timeoutSec: number; ofFolder?: boolean }
   | { kind: "approval_answer"; id: number; decision: string; by: string }
   | { kind: "request" }
   | { kind: "first_token" };
@@ -78,6 +78,7 @@ export function parseEventLine(line: string): EventView | null {
         folder: str(event.folder, ""),
         id: asNumber(event.id) ?? 0,
         kind: "approval_request",
+        ...(event.kind === "folder" ? { ofFolder: true } : {}),
         timeoutSec: asNumber(event.timeoutSec) ?? 0,
       };
     case "request":

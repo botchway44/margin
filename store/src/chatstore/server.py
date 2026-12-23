@@ -152,7 +152,7 @@ from .updates import Updates
 from .small_lane import SmallLane
 from .pagetoken import HEADER as TOKEN_HEADER, MESSAGE as TOKEN_MESSAGE, matches as token_matches
 from .sandbox import Sandbox, SandboxError
-from .memory_folders import folders_for_chat, legacy_folder
+from .memory_folders import folder_list as folder_list_of, folders_for_chat, legacy_folder
 from .memory_scopes import placement
 from .workspace import WorkspaceFile
 from .jobmoves import record_done, record_intent
@@ -1456,7 +1456,7 @@ def make_server(
             `window` is the model's window in tokens (32k when missing).
             A GET that WRITES: it moves that chat's old folders (first open), copies the old notes into me/ and refreshes ME.md/CHAT.md."""
             if chat_dirs is None:
-                return self._send(200, {"text": "", "files": [], "parts": [], "episodesDir": None, "memoryDir": None, "chatDir": None, "dataDir": None, "workspaceDir": None, "workspaceId": None, "project": False, "folderText": "", "folders": [], "allowed": [], "aliases": []})
+                return self._send(200, {"text": "", "files": [], "parts": [], "episodesDir": None, "memoryDir": None, "chatDir": None, "dataDir": None, "workspaceDir": None, "workspaceId": None, "project": False, "folderText": "", "folders": [], "folderList": [], "allowed": [], "aliases": []})
             query = parse_qs(query_string)
             conv = query.get("conv", [None])[0]
             window = query.get("window", [""])[0]  # the model's window in tokens: the notes may use NOTES_SHARE of it (limits.py)
@@ -1474,15 +1474,18 @@ def make_server(
                 own_cwd = cwd if isinstance(cwd, str) else None
                 if conv is not None and chat_dirs.is_unplaced(conv):  # stored before workspaces: its own folder's description and old NOTES.md, as before (never the app-wide folder)
                     folder_text, folder_parts = legacy_folder(chat_dirs, own_cwd, notes_dir, guard_home)
+                    folder_list: list[dict[str, object]] = []
                 else:
-                    folder_text, folder_parts = folders_for_chat(chat_dirs, ops, conv, own_cwd, guard_home, query.get("start", [None])[0])
+                    start = query.get("start", [None])[0]
+                    folder_text, folder_parts = folders_for_chat(chat_dirs, ops, conv, own_cwd, guard_home, start)
+                    folder_list = folder_list_of(chat_dirs, conv, own_cwd, guard_home, start)
             except BadChatId:
                 return self._send(400, {"error": "bad conversation id"})
             used = [f"{p['scope']}/{p['file']}" for p in pieces if p["scope"] != "frame"]
             self._send(200, {"text": text, "files": used, "parts": pieces, "episodesDir": episodes, "memoryDir": str(chat_dirs.me),
                              "chatDir": str(chat_folder) if chat_folder else None, "dataDir": str(chat_dirs.root),
                              "workspaceDir": str(place.directory) if place.directory else None, "workspaceId": place.ws, "project": place.project,
-                             "folderText": folder_text, "folders": folder_parts,
+                             "folderText": folder_text, "folders": folder_parts, "folderList": folder_list,
                              # what the page's pre-check of a tool call may let through inside the data folder: the list the guard uses (guardscope.py; for a chat with no workspace the guard adds the opened folder's old notes)
                              "allowed": [str(p) for p in private_allowed(conv, own_cwd)] if conv is not None and data_root is not None else [str(chat_dirs.me)],
                              "aliases": [str(p) for p in data_aliases(chat_dirs.root)]})

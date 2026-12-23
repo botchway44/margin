@@ -50,7 +50,7 @@ async function gate(routes: Record<string, Answer>, args: object | string, reche
     home: join(work, "fake-home"),
     live: [live],
     modelUrl: "http://127.0.0.1:1",
-    notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderText: "", project: false, text: "" },
+    notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderList: [], folderText: "", project: false, text: "" },
     shell: { conversationId: "c1", grants, emit: (e) => void events.push(e), onUnsafe: (reason) => void unsafeReasons.push(reason), recheckMode: async () => recheck, unsafe: () => unsafeReasons[0] ?? null, home: join(work, "fake-home"), live: [live], startFolder: join(work, "proj"), store: new StoreClient(store.url) },
     store: new StoreClient(store.url),
     write: true,
@@ -214,7 +214,7 @@ describe("the gate, in order, with the exact sentences", () => {
     const fetchImpl: typeof fetch = async (input) => (asked.push(String(input)), new Response("{}"));
     const env: ToolEnv = {
       clock: () => new Date(0), conversationId: "c1", extraRoots: [], fetchImpl, folder: "/chat/work", home: "/nowhere", live: [], modelUrl: "http://127.0.0.1:1",
-      notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderText: "", project: false, text: "" },
+      notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderList: [], folderText: "", project: false, text: "" },
       shell: { conversationId: "c1", emit: () => undefined, home: null, live: [], onUnsafe: () => undefined, recheckMode: async () => true, startFolder: "/proj", store: new StoreClient(store.url), unsafe: () => "1 process(es) still running after the command" },
       store: new StoreClient(store.url), write: true,
     };
@@ -268,7 +268,7 @@ describe("the gate, in order, with the exact sentences", () => {
     const reasons: string[] = [];
     const env: ToolEnv = {
       clock: () => new Date(0), conversationId: "c1", extraRoots: [], fetchImpl: async () => new Response("{}"), folder: "/chat/work", home: "/nowhere", live: [], modelUrl: "http://127.0.0.1:1",
-      notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderText: "", project: false, text: "" },
+      notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderList: [], folderText: "", project: false, text: "" },
       shell: { conversationId: "c1", emit: () => undefined, home: null, live: [], onUnsafe: (r) => void reasons.push(r), recheckMode: async () => true, startFolder: "/proj", store: new StoreClient(store.url), unsafe: () => reasons[0] ?? null },
       store: new StoreClient(store.url), write: true,
     };

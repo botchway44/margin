@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createRealBuilder } from "../../src/real-builder.js";
 import type { ChatContext } from "../../src/request-builder.js";
 
-const notes = { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderText: "FOLDER", project: false, text: "MEMORY" };
+const notes = { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderList: [], folderText: "FOLDER", project: false, text: "MEMORY" };
 const context: ChatContext = { conversationId: "c", notes, pinned: "PINS", settings: { backend_sampling: false }, windowTokens: null };
 
 function user(content: string, extra: Partial<CoreMessage> = {}): CoreMessage {

@@ -228,3 +228,15 @@ def test_memory_over_http_serves_the_list_and_takes_start(rig: Rig):
     assert app["folderText"].startswith("## Folders of this chat") and 'project "Harbor"' in app["folderText"]
     assert [f["folder"] for f in app["folders"]] == ["tide-api", "old-harbor"] and "Margin asks the person" in app["folderText"]
     assert f"Working folder (read and change files): {tide.resolve()}" in cli["folderText"] and "asked in the terminal" in cli["folderText"]
+
+
+def test_memory_serves_the_folders_as_data_for_a_client_with_its_own_tools(rig: Rig):
+    _, harbor, tide, old = harbor_project(rig)
+    server = make_server(rig.store, chat_dirs=rig.dirs, home=rig.home, tree_background=False)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/api/memory?conv={A}&start={harbor}") as r:
+            cli = json.load(r)
+    finally:
+        server.shutdown()
+    assert [(f["path"], f["access"], f["working"]) for f in cli["folderList"]] == [(str(harbor.resolve()), "always", True), (str(tide.resolve()), "always", False), (str(old.resolve()), "ask", False)]

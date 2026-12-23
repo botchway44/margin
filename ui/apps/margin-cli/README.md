@@ -33,12 +33,15 @@ Every `ask` run writes a trace by default: `<data folder>/traces/margin-cli/<YYY
 
 ## The working folders
 
-Two folders are open to the file tools with NO prompt (reads, and writes with `--tools files-write`):
+These folders are open to the file tools with NO prompt (reads, and writes with `--tools files-write`):
 
 1. **The chat's own folder** in the store's data folder (`<chat folder>/work`). Relative paths and `x-tool-cwd` use it. The working-directory note (the first message of a new chat) names the current folder instead (below), so the model knows where it was started; with `--no-cwd` it names this one. For `ask` this is the throwaway store's folder, never `~/.margin`; for `chat` in the live store it is the app's own folder for that chat (inside `~/.margin`), the only part of `~/.margin` the file tools can reach.
-2. **The current folder**: where margin-cli was started, like opening a folder in the app. `--folder DIR` replaces it. **`--no-cwd` removes it**, so the model reaches only the chat's own folder (the benchmark passes it).
+2. **The current folder**: where margin-cli was started, like opening a folder in the app. `--folder DIR` replaces it. **`--no-cwd` removes it**, so the project's folders and the chat's own folder are all the model reaches (the benchmark passes it).
+3. **Every folder attached to the chat's project at `always`** (a chat made with `--workspace NAME`, or a chat that is already in a project). The model is told about them in the "Folders of this chat" list at the top of its notes, and the file tools can read AND write them, the same as the app and the shell. The store gives the list as data (`folderList` of `GET /api/memory`, the same folders as the text), so what the model is told and what it can reach cannot drift apart.
 
-`run_start` prints `folders: {chat: {path, source: "chat-folder"}, current: {path|null, source: "flag"|"cwd"|"none"}}`. A path outside both is refused (nobody is here to approve); the store's folder guard still judges every call. Refused as the current folder: the home folder, the filesystem root, a live folder (`~/.margin`, `~/.llama-ui-lab`, the app's support folders), a folder that holds one, and the throwaway store's data folder.
+A project folder attached at `ask` is asked about, in the terminal, the first time the model uses it: the same question as a shell approval (the TUI card "use this folder?", the plain prompt, or `--approval-channel stdin-json`, where the `approval_request` event has `kind: "folder"`). A yes (`y`, or `a` for everything) opens that whole folder for the rest of that run, reads and writes; a no leaves it closed for the rest of the run (it is not asked again) and the model is told the person did not allow it. The question exists only where the shell's approval gate does (`--tools shell` with `--shell-approval ask`); with no gate (the default tools, `--shell-approval auto`, no terminal) an ask folder is refused and the model is told there is nobody to ask. Nothing else is added or refused: a path outside every folder is still refused (nobody is here to approve), the store's folder guard still judges every call, and the live app folders and Margin's own data stay out of reach as before.
+
+`run_start` prints `folders: {chat: {path, source: "chat-folder"}, current: {path|null, source: "flag"|"cwd"|"none"}, list: [{path, label, source: "chat-folder"|"flag"|"cwd"|"project", access: "open"|"ask"}]}`: every folder the file tools can reach or ask about. Refused as the current folder: the home folder, the filesystem root, a live folder (`~/.margin`, `~/.llama-ui-lab`, the app's support folders), a folder that holds one, and the throwaway store's data folder.
 
 ## Tools (52 in the app)
 

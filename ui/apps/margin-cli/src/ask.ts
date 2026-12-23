@@ -29,6 +29,7 @@ import { hasTopGit, MODEL_MADE_GIT, NESTED_WARNING } from "./shell-folder.js";
 import { assertShellReady, cleanupShell, modeIsSafe, newShellRunState, openShellFolder, type ShellRunState } from "./shell-run.js";
 import type { ApprovalGate, ApprovalSummary, ShellApprovalMode } from "./approval.js";
 import { ensureProject } from "./workspace.js";
+import { folderReach, runFolders } from "./folder-reach.js";
 
 /** The shell gets 15 minutes before the loop stops waiting, as the app gives it (utils/tool-timeout.ts); the store's own timeout (280 s at most) ends a command long before. */
 const SHELL_TOOL_TIMEOUT_MS = 15 * 60_000;
@@ -232,19 +233,21 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
     sink.emit({ event: "setting_ignored", setting: "toolApproval", value: approval, why: "margin-cli decides shell approvals with --shell-approval and runs the shell only inside the working folder; the saved level is not used" });
   }
 
+  // every folder the chat has: the start folder and the project's `always` folders are open to the file tools, the `ask` ones are asked about in the terminal
+  const reach = folderReach(notes.folderList, current);
   const startFolder = shellFolder === null ? null : (shellFolder.path ?? folder);
 
   sink.emit({
     ...deps.runStart,
     ...(shellFolder === null ? {} : { notCovered: [...deps.runStart.notCovered, ...SHELL_NOT_COVERED],
       warnings: [...(deps.shellApproval?.mode === "all" && deps.liveShellUnderstood ? [LIVE_ALL_WARNING] : []), ...(deps.shellApproval?.mode === "all" ? ["shell approvals: ALL (every command runs without asking and can read and write anywhere on this Mac that macOS allows, Margin's own data included; the network, sudo and signalling other processes stay closed)"] : []), ...grantWarnings(grants)], shell: shellStart(deps.shellApproval?.mode ?? "auto", startFolder ?? folder, grants) }),
-    folders: { chat: { path: folder, source: "chat-folder" }, current: { path: current, source: currentSource } },
+    folders: { chat: { path: folder, source: "chat-folder" }, current: { path: current, source: currentSource }, list: runFolders({ chat: folder, current: current ? real(current) : null, currentSource, entries: reach.entries }) },
     tools: { groups: [...(deps.toolOptions.write ? ["v1", "files-write"] : ["v1"]), ...(deps.toolOptions.shell ? ["shell"] : [])], offered: definitions.map((d) => d.function.name), searchChats: deps.toolOptions.searchChats },
     window: { source: deps.window.source, tokens: window },
   });
 
   const midRun = createMidRun({ failures, fetchImpl: deps.fetchImpl, modelName: deps.modelName, modelUrl: deps.modelUrl, notes: () => notes, signal, sink, settings: deps.settings, store, threshold: deps.compaction?.threshold ?? null, windowTokens: window });
-  const tools: Tool[] = createRunTools(definitions, { allowedLiveRoot: store.isLive ? ownFolder : null, clock: deps.clock, compact: (planned) => midRun.requestCompaction(deps.conversationId, planned), live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, extraRoots: current ? [current] : [], home: deps.home, modelUrl: deps.modelUrl, notes, shell: startFolder === null || shellState === null ? null : { approval: deps.shellApproval?.gate ?? null, conversationId: deps.conversationId, emit: (event) => sink.emit(event), home: deps.home, live: deps.live, grants, onUnsafe: (reason, gitDanger) => unsafe(shellState, reason, gitDanger === true), recheckMode: async () => modeIsSafe(await executor.shellMode()), startFolder, store: executor, unsafe: () => shellState.unsafe }, store });
+  const tools: Tool[] = createRunTools(definitions, { allowedLiveRoot: store.isLive ? ownFolder : null, clock: deps.clock, compact: (planned) => midRun.requestCompaction(deps.conversationId, planned), live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, extraRoots: reach.open, askFolders: reach.ask, askPerson: deps.shellApproval?.gate ? (tool, target, asked, askSignal) => deps.shellApproval?.gate?.reviewFolder(tool, target, `${asked.label}: ${asked.path}`, askSignal) ?? Promise.resolve(false) : null, home: deps.home, modelUrl: deps.modelUrl, notes, shell: startFolder === null || shellState === null ? null : { approval: deps.shellApproval?.gate ?? null, conversationId: deps.conversationId, emit: (event) => sink.emit(event), home: deps.home, live: deps.live, grants, onUnsafe: (reason, gitDanger) => unsafe(shellState, reason, gitDanger === true), recheckMode: async () => modeIsSafe(await executor.shellMode()), startFolder, store: executor, unsafe: () => shellState.unsafe }, store });
   const recorder = createRecorder(sink, deps.dumpDir);
   const inference = createCliInference({ builder: deps.builder, context, fetchImpl: deps.fetchImpl, midRun, modelUrl: deps.modelUrl, model: deps.modelName, onFirstToken: store.isLive ? () => sink.emit({ command: "ask", data: { firstToken: true }, event: "info" }) : undefined, recorder });
   const messages = deps.builder.normalize({ ...context, branch: sliceAtLastCompaction(branch) });

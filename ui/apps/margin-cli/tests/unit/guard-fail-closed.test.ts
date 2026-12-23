@@ -37,7 +37,7 @@ async function run(guard: { status?: number; body: object }, folder: string | nu
     home: "/home/u",
     live: [],
     modelUrl: "http://127.0.0.1:1",
-    notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderText: "", project: false, text: "" },
+    notes: { aliases: [], allowed: [], dataDir: null, episodesDir: null, folderList: [], folderText: "", project: false, text: "" },
     store: new StoreClient(store.url),
     write: false,
   };
