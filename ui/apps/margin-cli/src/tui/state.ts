@@ -42,6 +42,8 @@ export interface Approval {
   blocked: boolean;
   /** `a` was pressed once: a second press confirms "this command, for the rest of the turn" */
   confirm: boolean;
+  /** the question is about an ask-first attached folder (a file tool), not a shell command: the card says so */
+  ofFolder?: boolean;
 }
 
 export interface Facts {
@@ -117,7 +119,7 @@ export function applyView(state: ChatState, clean: CleanView, now: number): Chat
     case "error":
       return { ...state, items: [...state.items, { kind: "notice", level: "error", text: view.message }] };
     case "approval_request":
-      return { ...state, approval: { armed: false, command: view.command, blocked: false, confirm: false, page: 0, pages: 1, seen: [], flagged: view.flagged, folder: view.folder, id: view.id, timeoutSec: view.timeoutSec } };
+      return { ...state, approval: { armed: false, command: view.command, blocked: false, confirm: false, page: 0, pages: 1, seen: [], flagged: view.flagged, folder: view.folder, id: view.id, ...(view.ofFolder ? { ofFolder: true } : {}), timeoutSec: view.timeoutSec } };
     case "approval_answer":
       return { ...state, approval: null };
     default:

@@ -13,7 +13,7 @@ export interface RunStartEvent {
   /** `ask`: the tool groups on, whether search_chats is offered, and the names of the tools the model is offered */
   tools?: { groups: string[]; searchChats: boolean; offered: string[] };
   /** `ask`: the two folders the file tools reach with no prompt: the chat's own folder in the store, and the current folder (`flag`, `cwd`, or `none` with --no-cwd) */
-  folders?: { chat: { path: string; source: "chat-folder" }; current: { path: string | null; source: "flag" | "cwd" | "none" } };
+  folders?: { chat: { path: string; source: "chat-folder" }; current: { path: string | null; source: "flag" | "cwd" | "none" }; list: RunFolder[] };
   /** `ask --tools shell`: how the fenced shell runs (the store's headless fence, the folder the commands start in, the timeout cap in seconds, no network) */
   shell?: { fence: "headless"; startFolder: string; timeoutCap: number; network: false; approval: "ask" | "all" | "auto"; approvalAllowlist: number; grants: string[] };
   /** loud lines about the run (`shell approvals: ALL`) */
@@ -95,6 +95,14 @@ export interface ShellEvent {
   refusal: ShellRefusal | null;
 }
 
+/** One folder the file tools can reach in this run: where it came from, and whether it is open or asks the person first (in the terminal). */
+export interface RunFolder {
+  path: string;
+  label: string;
+  source: "chat-folder" | "flag" | "cwd" | "project";
+  access: "open" | "ask";
+}
+
 /** `--shell-approval ask`: a command is waiting for the person (also what a script reads on stdout in the stdin-json channel). */
 export interface ApprovalRequestEvent {
   event: "approval_request";
@@ -105,6 +113,8 @@ export interface ApprovalRequestEvent {
   timeoutSec: number;
   grants: string[];
   flagged: string | null;
+  /** `folder`: a file tool asks for an ask-first attached folder (`command` is "<tool> <path>", `folder` the attached folder) */
+  kind?: "folder";
 }
 
 export interface ApprovalAnswerEvent {

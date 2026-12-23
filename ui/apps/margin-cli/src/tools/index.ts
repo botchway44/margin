@@ -12,6 +12,12 @@ import { runEditFile, runWriteFile, type FileEdit, type FileWriteEnv } from "./f
 import { runSearchChats } from "./search-chats.js";
 import { createShellRunner, SHELL_TOOL, type ShellEnv } from "./shell.js";
 
+/** An attached folder that asks first. */
+export interface AskFolder {
+  path: string;
+  label: string;
+}
+
 export interface ToolEnv {
   store: StoreClient;
   modelUrl: string;
@@ -20,6 +26,10 @@ export interface ToolEnv {
   folder: string | null;
   /** more folders reachable with no prompt (the current folder): reads, and writes with the write group */
   extraRoots: readonly string[];
+  /** project folders attached at `ask`: a file tool that reaches into one asks the person first (`askPerson`), once per folder per run */
+  askFolders?: readonly AskFolder[];
+  /** asks the person (the shell's approval gate) whether a file tool may use an ask-first folder; absent or null: nobody can be asked, the call is refused and says so */
+  askPerson?: ((tool: string, target: string, folder: AskFolder, signal?: AbortSignal) => Promise<boolean>) | null;
   notes: MemoryNotes;
   home: string | null;
   /** the date `get_datetime` answers with: `--date`, else the clock (the app answers with its own clock) */
@@ -113,8 +123,8 @@ function editFileCall(args: JsonObject): { path: string; edits: FileEdit[] } | n
   return { path: args.path, edits };
 }
 
-function writeEnvOf(env: ToolEnv): FileWriteEnv {
-  return { allowedLiveRoot: env.allowedLiveRoot ?? null, folder: env.folder, extraRoots: env.extraRoots, home: env.home, live: env.live };
+function writeEnvOf(env: ToolEnv, opened: readonly string[]): FileWriteEnv {
+  return { allowedLiveRoot: env.allowedLiveRoot ?? null, folder: env.folder, extraRoots: [...env.extraRoots, ...opened], home: env.home, live: env.live };
 }
 
 /** One run's tools. The guards are per run, as the app makes fresh ones in runAgenticFlow. */
@@ -122,6 +132,9 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
   const loopGuard = new LoopGuard();
   const budget = new MemoryBudget();
 
+  // ask-first folders the person said yes to in this run (not kept after it)
+  const opened: string[] = [];
+  const refused = new Set<string>(); // ... and the ones it said no to: not asked again in this run
   const llama = llamaPorts(env.modelUrl, env.fetchImpl);
   const storePorts = env.store.storePorts();
 
@@ -144,7 +157,7 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
 
       if (!call) return { content: "write_file: the arguments must be { path, content }, both strings.", isError: true };
 
-      return runWriteFile(call, writeEnvOf(env));
+      return runWriteFile(call, writeEnvOf(env, opened));
     }
 
     if (env.write && name === "edit_file") {
@@ -152,7 +165,7 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
 
       if (!call) return { content: "edit_file: the arguments must be { path, edits: [{ old_text, new_text }] }.", isError: true };
 
-      return runEditFile(call, writeEnvOf(env));
+      return runEditFile(call, writeEnvOf(env, opened));
     }
 
     return runServerTool(llama, { conversationId: env.conversationId, cwd, params: args, signal, tool: name });
@@ -201,13 +214,32 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
 
     if (!args) return blocked(`Error: the arguments of ${name} are not a JSON object.`);
 
-    // a write stays inside the chat's work folder: outside it the app would ask the person, and a headless run has nobody to ask
+    // a path inside an ask-first attached folder: the person is asked in the terminal (the shell's approval gate); a yes opens that folder for the rest of the run
+    if (isFile && env.askFolders && env.askFolders.length > 0 && typeof args.path === "string") {
+      const where = realWalk(args.path, env.folder ?? "/", env.home);
+      const open = [env.folder, ...env.extraRoots, ...opened].some((root) => root !== null && isInside(where, real(root)));
+      const folder = open ? undefined : env.askFolders.find((candidate) => isInside(where, real(candidate.path)));
+
+      if (folder !== undefined) {
+        if (!env.askPerson) return blocked(`${writes ? "Not written" : "Not run"}: ${folder.path} (${folder.label}) is attached to this project as ask-first, and this run has nobody to ask (the person is asked only with --tools shell and --shell-approval ask, in a terminal or with --approval-channel stdin-json). Tell the person; do not try another way around this.`);
+
+        const no = `${writes ? "Not written" : "Not run"}: the person did not allow ${folder.path} (${folder.label}). Do not try another way around this, and do not ask again.`;
+
+        if (refused.has(folder.path)) return blocked(no);
+
+        if (!(await env.askPerson(name, where, folder, signal))) return refused.add(folder.path), blocked(no);
+
+        opened.push(folder.path);
+      }
+    }
+
+    // a write stays inside the chat's work folder and the folders open to it: outside them the app would ask the person, and a headless run has nobody to ask
     if (writes && isFile) {
       const path = typeof args.path === "string" ? args.path : "";
       // where the disk leads the path (links followed, real case), not what it looks like
       const target = env.folder ? realWalk(path, env.folder, env.home) : null;
 
-      if (!env.folder || target === null || ![env.folder, ...env.extraRoots].some((root) => isInside(target, real(root)))) return blocked(refusalText(`${name} outside the chat's work folder`, "approvals"));
+      if (!env.folder || target === null || ![env.folder, ...env.extraRoots, ...opened].some((root) => isInside(target, real(root)))) return blocked(refusalText(`${name} outside the chat's work folder`, "approvals"));
     }
 
     // the store looks where the call really leads (links, .., ~, case) and whether the folder is still there. It is asked for every file call, with a folder or
@@ -239,7 +271,7 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
       // "ask" for a path inside the current folder is no question: it is opened, like the app's opened folder
       // judged on where the path REALLY leads: a link that only looks inside the current folder does not override the store's answer
       const asked = typeof args.path === "string" ? realWalk(args.path, cwd, env.home) : null;
-      const inExtra = asked !== null && env.extraRoots.some((root) => isInside(asked, real(root)));
+      const inExtra = asked !== null && [...env.extraRoots, ...opened].some((root) => isInside(asked, real(root)));
 
       if (answer.verdict === "ask" && !inExtra) return blocked(refusalText(`${name} outside the chat's folder`, "approvals"));
     }

@@ -62,7 +62,7 @@ export function ApprovalCard({ approval, layout, onLayout, onDrawn, columns }: {
   return (
     <Box borderColor="yellow" borderStyle="round" flexDirection="column" paddingX={1} width={columns}>
       <Text bold color="yellow" wrap="truncate-end">
-        run this command?
+        {approval.ofFolder === true ? "use this folder?" : "run this command?"}
       </Text>
       {shown.map((row, i) => (
         <Text key={first + i} color={TONE[row.tone]} wrap="truncate-end">
