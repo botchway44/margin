@@ -187,7 +187,8 @@ def test_links_on_the_way_and_at_the_end_are_refused_or_skipped(app: App, folder
     (folder / "filelink").symlink_to(outside / "leak.txt")
     key = key_of(app, "School")
     body = ls(app, key)[1]
-    assert "dirlink" not in names(body) and "filelink" not in names(body)
+    rows = {e["name"]: e for e in body["entries"]}
+    assert rows["dirlink"]["kind"] == "link" and rows["filelink"]["kind"] == "link" and rows["dirlink"]["label"] == str(outside)  # listed, with where it points; never followed
     assert ls(app, key, "dirlink")[0] == 404
     assert raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path="dirlink/leak.txt"))[0] == 404
     assert raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path="filelink"))[0] == 404
@@ -233,7 +234,8 @@ def test_pipes_sockets_and_hard_links_are_skipped_and_nothing_hangs(app: App, fo
     os.link(folder / "b.py", folder / "twin.py")
     try:
         key = key_of(app, "School")
-        assert names(ls(app, key)[1]) == ["notes"]  # b.py now has two links, so it is skipped too
+        rows = {e["name"]: e["kind"] for e in ls(app, key)[1]["entries"]}
+        assert rows == {"notes": "dir", "b.py": "file", "pipe": "other", "sock": "other", "twin.py": "file"}  # everything is a row, nothing is opened
         assert raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path="pipe"))[0] == 404
         assert raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path="sock"))[0] == 404
         assert raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path="twin.py"))[0] == 404
@@ -316,3 +318,21 @@ def test_listing_writes_nothing_into_the_chat_or_the_data_folder(app: App, folde
 def test_a_chat_with_no_folders_has_only_its_own_root(app: App):
     assert roots(app, B)["roots"][0]["key"] == "chat" and len(roots(app, B)["roots"]) == 1
     assert app.get("/api/artifacts/roots?chat=x%2Fy", tok(app))[0] == 400
+
+
+def test_a_versions_folder_inside_an_attached_folder_opens(app: App, folder: Path):
+    (folder / ".versions").mkdir()
+    (folder / ".versions" / "old.txt").write_text("OLD")
+    key = key_of(app, "School")
+    assert ".versions" in names(ls(app, key)[1])
+    assert names(ls(app, key, ".versions")[1]) == ["old.txt"]
+    status, body, _ = raw(app, "/api/artifacts/rootfile?" + q(chat=A, root=key, path=".versions/old.txt"))
+    assert status == 200 and body == b"OLD"
+
+
+def test_the_chats_own_folder_keeps_the_strict_listing(app: App):
+    folder = app.dirs.chat(A) / "work"
+    os.mkfifo(folder / "pipe")
+    (folder / "link").symlink_to(folder / "f.txt")
+    status, body = app.get("/api/artifacts/dir?" + q(chat=A), tok(app))
+    assert status == 200 and "pipe" not in str(body) and "link" not in [e["name"] for e in body["entries"]]

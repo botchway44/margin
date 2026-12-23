@@ -36,15 +36,12 @@ from .artifacts import ArtifactError
 from .chatdirs import ChatDirs, check_id
 from .db import Store
 from .folderguard import contained
-from .jobguard import _fold
 from .memory_folders import ChatFolder, chat_folders
-from .versions import VersionError, parts_of
 from .workspaces import Workspaces
 
 PREFIX = "@root/"
 OWN_KEY = "chat"
 OWN_LABEL = "Made in this chat"
-_NO = "no such folder"
 
 
 def key_of(conv: str, real: Path | str) -> str:
@@ -69,7 +66,7 @@ def _cwd_of(store: Store, conv: str) -> str | None:
     return cwd if isinstance(cwd, str) and cwd else None
 
 
-def _refusal(path: str, dirs: ChatDirs, home: Path | None) -> str | None:
+def _refusal(path: str, dirs: ChatDirs | None, home: Path | None) -> str | None:
     """Why chat_folders leaves out a folder that IS a folder (None when it is not a folder at all, or is fine)."""
     if not path.startswith("/") or "\x00" in path:
         return None
@@ -80,7 +77,7 @@ def _refusal(path: str, dirs: ChatDirs, home: Path | None) -> str | None:
         return "the whole disk"
     if home is not None and os.path.realpath(home) == real:
         return "your home folder"
-    if contained(real, dirs.root) or contained(dirs.root, real):
+    if dirs is not None and (contained(real, dirs.root) or contained(dirs.root, real)):
         return "Margin's own data folder"
     return None
 
@@ -145,13 +142,7 @@ def _name_ok(name: str) -> bool:
 
 def checked_rel(rel: str) -> list[str]:
     """The pieces of a name inside an attached folder, or ArtifactError: the ONE fence listing (rootdir) and opening (rootfile) both run."""
-    try:
-        parts = parts_of(rel)
-    except VersionError as error:
-        raise ArtifactError(_NO) from error
-    if not all(_name_ok(part) for part in parts):
-        raise ArtifactError(_NO)
-    return parts
+    return dir_walk.mac_rel(rel)  # a piece named `.versions` is a plain name in a folder of the person's own
 
 
 def _args(query: str) -> tuple[str, str, str]:
@@ -192,32 +183,21 @@ def listing(dirs: ChatDirs | None, store: Store, home: Path | None, query: str) 
         return refused.answer
     key = key_of(conv, found.path)
 
-    def accept(name: str) -> bool:
-        return _name_ok(name)
-
     try:
         opened = dir_walk.open_folder(found.path, parts)
     except OSError:
         return 404, {"error": "No such folder."}
     try:
-        rows_found, seen = dir_walk.entries(opened[-1], accept)
+        rows_found, seen = dir_walk.entries(opened[-1], _name_ok, show_all=True)
     except OSError:
         return 404, {"error": "No such folder."}
     finally:
         for fd in opened:
             os.close(fd)
 
-    shown = rows_found
-    shown.sort(key=lambda row: (row["dir"] is not True, dir_walk.natural(_fold(str(row["name"]))), str(row["name"])))
     base = "/".join(parts)
-    out: list[dict[str, object]] = []
-    for row in shown[: dir_walk.MAX_ENTRIES]:
-        name = str(row["name"])
-        rel = f"{base}/{name}" if base else name
-        is_dir = row["dir"] is True
-        out.append({"name": name, "kind": "dir" if is_dir else "file", "type": "folder" if is_dir else artifacts.kind_of(name), "size": row["size"],
-                    "modified": row["modified"], "rel": rel, "open": f"{PREFIX}{conv}/{key}/{rel}"})
-    return 200, {"chat": conv, "root": key, "path": base, "entries": out, "more": max(0, len(shown) - dir_walk.MAX_ENTRIES), "moreAtLeast": seen > dir_walk.MAX_SEEN,
+    out, more = dir_walk.rows_of(rows_found, base, lambda rel: f"{PREFIX}{conv}/{key}/{rel}")
+    return 200, {"chat": conv, "root": key, "path": base, "entries": out, "more": more, "moreAtLeast": seen > dir_walk.MAX_SEEN,
                  "hiddenCount": 0}
 
 
