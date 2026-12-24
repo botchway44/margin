@@ -1,5 +1,6 @@
 // What the chat screen shows, and how one event changes it. Pure: the clock is a parameter. The only input is a `CleanView` (all strings already cleaned),
 // so the state never holds raw event text.
+import { answerText, stoppedNotice } from "../event-view.js";
 import type { CleanView } from "./clean-view.js";
 
 export type CardStatus = "running" | "ok" | "failed" | "refused";
@@ -83,8 +84,16 @@ export function applyView(state: ChatState, clean: CleanView, now: number): Chat
   switch (view.kind) {
     case "text":
       return { ...state, items: [...state.items, { kind: "notice", level: "info", text: view.text }] };
+    case "run_end": {
+      const note = stoppedNotice(view.exit, view.turns);
+
+      return note === null ? state : { ...state, items: [...state.items, { kind: "notice", level: "warn", text: note }] };
+    }
     case "answer": {
-      const text = view.text.trim();
+      const text = answerText(view);
+
+      if (text === null) return state;
+
       const tokens = (view.promptN ?? 0) + (view.predictedN ?? 0);
       const facts: Facts = { ...state.facts, lastStepTokens: tokens > 0 ? tokens : state.facts.lastStepTokens, lastTurnMs: view.ms ?? state.facts.lastTurnMs };
 

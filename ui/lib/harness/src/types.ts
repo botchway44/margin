@@ -203,6 +203,8 @@ export interface RunOptions {
    * not run yet get a result that says so. Use `signal` to stop at once.
    */
   interrupted?: () => boolean;
+  /** The result text of a call that did not run because `interrupted` returned true. Default: INTERRUPTED_TOOL_RESULT (a new user message). */
+  interruptedResult?: () => string;
   /**
    * How long a tool call may take before the loop stops waiting for it, answers the model with an error and goes on.
    * Default: 120 000 ms. A tool that ignores the signal cannot hold the run any longer than this, or past an abort.

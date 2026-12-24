@@ -78,6 +78,7 @@ async function* run(
 ): AsyncGenerator<HarnessEvent> {
   const {
     interrupted = () => false,
+    interruptedResult = () => INTERRUPTED_TOOL_RESULT,
     maxTurns = Infinity,
     onTurnLimit,
     toolTimeoutMs = () => DEFAULT_TOOL_TIMEOUT_MS,
@@ -280,16 +281,18 @@ async function* run(
       }
 
       if (interrupted()) {
+        const interruptedText = interruptedResult();
+
         for (const skippedCall of toolCalls.slice(i)) {
           yield {
-            result: { content: INTERRUPTED_TOOL_RESULT },
+            result: { content: interruptedText },
             skipped: true,
             toolCall: skippedCall,
             type: "tool_result",
           };
 
           history.push({
-            content: INTERRUPTED_TOOL_RESULT,
+            content: interruptedText,
             role: "tool",
             tool_call_id: skippedCall.id,
           });
