@@ -96,6 +96,24 @@ describe("seed", () => {
 });
 
 describe("ask", () => {
+  it("a question that needs 25 tool calls finishes under the default turn limit, and --max-turns still stops one early with exit 1 (C-507)", async () => {
+    const call = { toolCalls: [{ arguments: { query: "paris" }, name: "notebook_search" }] };
+
+    chat.script([...Array.from({ length: 25 }, () => call), { text: "Done after many searches." }]);
+
+    const long = await cli(["ask", "--store", stack.url, "--model", chat.url, "--conv", "hay-1", "--question", "What did I want to see?"]);
+
+    expect(long.code).toBe(0);
+    expect(event(long, "run_end")[0]).toMatchObject({ exit: "complete", toolCalls: 25, turns: 26 });
+
+    chat.script([call, call, call, { text: "never reached" }]);
+
+    const cut = await cli(["ask", "--store", stack.url, "--model", chat.url, "--conv", "hay-1", "--question", "What did I want to see?", "--max-turns", "2"]);
+
+    expect(cut.code).toBe(1);
+    expect(event(cut, "run_end")[0]).toMatchObject({ exit: "turn_limit", turns: 2 });
+  });
+
   it("runs the loop on the real store: a scripted notebook_search call, its result in the second request, then the scripted answer", async () => {
     chat.script([{ toolCalls: [{ arguments: { query: "paris" }, name: "notebook_search" }] }, { text: "You wanted to see the Eiffel tower." }]);
 
