@@ -96,10 +96,11 @@ describe("seed", () => {
 });
 
 describe("ask", () => {
-  it("a question that needs 25 tool calls finishes under the default turn limit, and --max-turns still stops one early with exit 1 (C-507)", async () => {
+  it("a question that needs 25 tool calls finishes under the default turn limit (200), and --max-turns still stops one early with exit 1 (C-507)", async () => {
     const call = { toolCalls: [{ arguments: { query: "paris" }, name: "notebook_search" }] };
 
-    chat.script([...Array.from({ length: 25 }, () => call), { text: "Done after many searches." }]);
+    // distinct queries: 25 identical calls with one result is a loop, which the repeat guard stops (C-508)
+    chat.script([...Array.from({ length: 25 }, (_, i) => ({ toolCalls: [{ arguments: { query: `paris ${i}` }, name: "notebook_search" }] })), { text: "Done after many searches." }]);
 
     const long = await cli(["ask", "--store", stack.url, "--model", chat.url, "--conv", "hay-1", "--question", "What did I want to see?"]);
 
@@ -112,6 +113,28 @@ describe("ask", () => {
 
     expect(cut.code).toBe(1);
     expect(event(cut, "run_end")[0]).toMatchObject({ exit: "turn_limit", turns: 2 });
+  });
+
+  it("120 DISTINCT tool calls then an answer finish under the default limit with exit complete (C-508: long tasks are not cut at 50)", async () => {
+    chat.script([...Array.from({ length: 120 }, (_, i) => ({ toolCalls: [{ arguments: { query: `topic ${i}` }, name: "notebook_search" }] })), { text: "Done after 120 distinct searches." }]);
+
+    const long = await cli(["ask", "--store", stack.url, "--model", chat.url, "--conv", "hay-1", "--question", "What did I want to see?"]);
+
+    expect(long.code).toBe(0);
+    expect(event(long, "run_end")[0]).toMatchObject({ exit: "complete", toolCalls: 120, turns: 121 });
+  }, 120_000);
+
+  it("the same call with the same result again and again ends the run with exit loop (status 1), not at the turn limit (C-508)", async () => {
+    // get_datetime with a fixed --date always answers the same; a notebook search would see the run's own saved tool messages and change
+    const call = { toolCalls: [{ arguments: {}, name: "get_datetime" }] };
+
+    chat.script([call, call, call, call, call, { text: "never reached" }]);
+
+    const looped = await cli(["ask", "--store", stack.url, "--model", chat.url, "--conv", "hay-1", "--question", "What time is it?", "--date", "2026-01-02T03:04:05Z"]);
+
+    expect(looped.code).toBe(1);
+    expect(event(looped, "run_end")[0]).toMatchObject({ exit: "loop", toolCalls: 5, turns: 5 });
+    expect(event(looped, "answer")).toHaveLength(1);
   });
 
   it("runs the loop on the real store: a scripted notebook_search call, its result in the second request, then the scripted answer", async () => {

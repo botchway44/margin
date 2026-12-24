@@ -30,8 +30,8 @@ import { StoreClient, StoreError } from "./store-client.js";
 import { toolGroups } from "./tools/refusal.js";
 import { versions } from "./versions.js";
 
-// Model turns one `ask` may take before it stops with exit "turn_limit" (a guard against a model that keeps calling tools). 20 stopped a multi-session question at 22 tool calls (C-507).
-export const DEFAULT_MAX_TURNS = 50;
+// Model turns one `ask` may take before it stops with exit "turn_limit" (a backstop only: long tasks can need 100 to 200+ turns, so the real stop for a stuck run is the repeat guard, exit "loop"). 20 stopped a multi-session question at 22 tool calls (C-507); 50 is too few for long tasks (C-508).
+export const DEFAULT_MAX_TURNS = 200;
 
 /** 5: the run finished, but a compaction failed and it went on without it (a benchmark must not take that for a clean run) */
 export const EXIT: Record<"ok" | "failed" | "usage" | "refused" | "compactionFailed", number> = { compactionFailed: 5, failed: 1, ok: 0, refused: 4, usage: 2 };

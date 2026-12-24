@@ -34,6 +34,8 @@ export interface ToolEnv {
   write: boolean;
   /** `--tools shell`: where and how exec_shell_command runs (tools/shell.ts); absent: the tool is not offered */
   shell?: ShellEnv | null;
+  /** the repeat guard said stop (the third blocked call in a row): the run ends after this step, as the app ends it (stores/agentic: loopStopped) */
+  onLoopStop?: () => void;
   fetchImpl?: typeof fetch;
 }
 
@@ -158,7 +160,7 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
     return runServerTool(llama, { conversationId: env.conversationId, cwd, params: args, signal, tool: name });
   };
 
-  const runShell = env.shell ? createShellRunner(env.shell, loopGuard, budget) : null;
+  const runShell = env.shell ? createShellRunner({ ...env.shell, onLoopStop: env.onLoopStop }, loopGuard, budget) : null;
 
   const execute = async (call: ToolCall, signal?: AbortSignal, pauseTimeout?: () => () => void): Promise<ToolResult> => {
     const name = call.function.name;
@@ -196,6 +198,8 @@ export function createRunTools(definitions: ToolDefinition[], env: ToolEnv): Too
     }
 
     const verdict = loopGuard.check(name, argsJson);
+
+    if (verdict.action === "stop") env.onLoopStop?.();
 
     if (verdict.action !== "run") return blocked(REPEAT_BLOCKED_MESSAGE(name, verdict.action === "block" ? verdict.times : 3));
 

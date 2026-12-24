@@ -243,13 +243,16 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   });
 
   const midRun = createMidRun({ failures, fetchImpl: deps.fetchImpl, modelName: deps.modelName, modelUrl: deps.modelUrl, notes: () => notes, signal, sink, settings: deps.settings, store, threshold: deps.compaction?.threshold ?? null, windowTokens: window });
-  const tools: Tool[] = createRunTools(definitions, { allowedLiveRoot: store.isLive ? ownFolder : null, clock: deps.clock, compact: (planned) => midRun.requestCompaction(deps.conversationId, planned), live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, extraRoots: current ? [current] : [], home: deps.home, modelUrl: deps.modelUrl, notes, shell: startFolder === null || shellState === null ? null : { approval: deps.shellApproval?.gate ?? null, conversationId: deps.conversationId, emit: (event) => sink.emit(event), home: deps.home, live: deps.live, grants, onUnsafe: (reason, gitDanger) => unsafe(shellState, reason, gitDanger === true), recheckMode: async () => modeIsSafe(await executor.shellMode()), startFolder, store: executor, unsafe: () => shellState.unsafe }, store });
+  const tools: Tool[] = createRunTools(definitions, { onLoopStop: () => { loopStopped = true; }, allowedLiveRoot: store.isLive ? ownFolder : null, clock: deps.clock, compact: (planned) => midRun.requestCompaction(deps.conversationId, planned), live: deps.live, write: deps.toolOptions.write, conversationId: deps.conversationId, fetchImpl: deps.fetchImpl, folder, extraRoots: current ? [current] : [], home: deps.home, modelUrl: deps.modelUrl, notes, shell: startFolder === null || shellState === null ? null : { approval: deps.shellApproval?.gate ?? null, conversationId: deps.conversationId, emit: (event) => sink.emit(event), home: deps.home, live: deps.live, grants, onUnsafe: (reason, gitDanger) => unsafe(shellState, reason, gitDanger === true), recheckMode: async () => modeIsSafe(await executor.shellMode()), startFolder, store: executor, unsafe: () => shellState.unsafe }, store });
   const recorder = createRecorder(sink, deps.dumpDir);
   const inference = createCliInference({ builder: deps.builder, context, fetchImpl: deps.fetchImpl, midRun, modelUrl: deps.modelUrl, model: deps.modelName, onFirstToken: store.isLive ? () => sink.emit({ command: "ask", data: { firstToken: true }, event: "info" }) : undefined, recorder });
   const messages = deps.builder.normalize({ ...context, branch: sliceAtLastCompaction(branch) });
   let answer = "";
   let exit = "error";
   let toolCalls = 0;
+  // the repeat guard's third block in a row: the run ends after this step with exit "loop" (the app: loopStopped, then `interrupted`)
+  let loopStopped = false;
+  let lastText = "";
   let turns = 0;
   let promptN = 0;
   let predictedN = 0;
@@ -259,7 +262,7 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   // the path the server reported for the reply being written (a `model` event comes with a reply's first chunk); a message with none records none
   let modelPath: string | undefined;
 
-  for await (const event of createHarness(inference).run(messages, tools, signal, { maxTurns: deps.maxTurns, ...(deps.toolOptions.shell ? { toolTimeoutMs: (call) => (call.function.name === SHELL_TOOL ? SHELL_TOOL_TIMEOUT_MS : DEFAULT_TOOL_TIMEOUT_MS) } : {}) })) {
+  for await (const event of createHarness(inference).run(messages, tools, signal, { interrupted: () => loopStopped, maxTurns: deps.maxTurns, ...(deps.toolOptions.shell ? { toolTimeoutMs: (call) => (call.function.name === SHELL_TOOL ? SHELL_TOOL_TIMEOUT_MS : DEFAULT_TOOL_TIMEOUT_MS) } : {}) })) {
     trace.write(event);
 
     if (event.type === "turn_start") turns = event.turn;
@@ -272,6 +275,8 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
     if (event.type === "message") {
       await writer.append({ content: event.content, role: MessageRole.ASSISTANT, timestamp: now(), type: MessageType.TEXT, ...modelFields(modelPath), ...(event.toolCalls ? { toolCalls: JSON.stringify(event.toolCalls) } : {}) });
 
+      if (event.content.trim()) lastText = event.content;
+
       if (event.final) {
         answer = event.content;
         promptN = event.timings?.prompt_n ?? 0;
@@ -281,7 +286,7 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
 
     if (event.type === "tool_result") await writer.append({ content: toolText(event), role: MessageRole.TOOL, timestamp: now(), toolCallId: event.toolCall.id, type: MessageType.TEXT });
 
-    if (event.type === "done") exit = event.reason;
+    if (event.type === "done") exit = event.reason === "interrupted" && loopStopped ? "loop" : event.reason;
 
     if (event.type === "error") exit = `error: ${event.error.message}`;
 
@@ -291,6 +296,9 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   }
 
   trace.close();
+
+  // a run the guard stopped has no final reply: what the model last wrote is the answer
+  if (exit === "loop" && !answer) answer = lastText;
 
   const final: AnswerEvent = { event: "answer", ms: now() - started, predictedN, promptN, text: answer };
 
