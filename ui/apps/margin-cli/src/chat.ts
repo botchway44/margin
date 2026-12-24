@@ -40,14 +40,14 @@ const realEvery = (fn: () => void, ms: number): (() => void) => {
   return () => clearInterval(timer);
 };
 
-/** One JSON event line as a short human line, or null when it is not worth showing (the facts come from `parseEventLine`, shared with the interactive screen). */
-/** The exit word of a `run_end` line, or "" for any other line. */
-function parsedExit(line: string): string {
+/** The exit word and turn count of a `run_end` line, or ["", 0] for any other line. */
+function parsedExit(line: string): [string, number] {
   const view = parseEventLine(line);
 
-  return view?.kind === "run_end" ? view.exit : "";
+  return view?.kind === "run_end" ? [view.exit, view.turns] : ["", 0];
 }
 
+/** One JSON event line as a short human line, or null when it is not worth showing (the facts come from `parseEventLine`, shared with the interactive screen). */
 export function renderEvent(line: string): string | null {
   const view = parseEventLine(line);
 
@@ -146,7 +146,7 @@ export async function runChat(chat: ChatDeps): Promise<number> {
         const shown = renderEvent(eventLine);
 
         status.onEvent(eventLine);
-        if (stoppedNotice(parsedExit(eventLine)) !== null) stoppedShown = true;
+        if (stoppedNotice(...parsedExit(eventLine)) !== null) stoppedShown = true;
         if (status.hidden || shown !== null) erase();
         if (shown !== null) chat.write(`${shown}\n`);
         pending = pending.slice(at + 1);

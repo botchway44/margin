@@ -389,7 +389,7 @@ export class ChatController {
   }
 
   private apply(view: EventView): void {
-    if (view.kind === "run_end" && stoppedNotice(view.exit) !== null) this.stoppedShown = true;
+    if (view.kind === "run_end" && stoppedNotice(view.exit, view.turns) !== null) this.stoppedShown = true;
 
     if (view.kind === "request") this.requestAt = this.now();
     else if (view.kind === "first_token" || view.kind === "answer") this.requestAt = null;

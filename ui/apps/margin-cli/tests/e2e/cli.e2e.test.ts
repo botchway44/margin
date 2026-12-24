@@ -130,7 +130,8 @@ describe("ask", () => {
     // get_datetime with a fixed --date always answers the same
     const call = { toolCalls: [{ arguments: {}, name: "get_datetime" }] };
 
-    chat.script([call, { ...call, text: "checking again" }, call, call, call, { text: "never reached" }]);
+    // the 5th step asks for two calls: the stop fires on the first, so the second is left unrun
+    chat.script([call, { ...call, text: "checking again" }, call, call, { toolCalls: [...call.toolCalls, ...call.toolCalls] }, { text: "never reached" }]);
 
     const looped = await cli(["ask", "--store", stack.url, "--model", chat.url, "--conv", "hay-1", "--question", "What time is it?", "--date", "2026-01-02T03:04:05Z"]);
 
@@ -138,7 +139,12 @@ describe("ask", () => {
     expect(event(looped, "run_end")[0]).toMatchObject({ exit: "loop", toolCalls: 5, turns: 5 });
     expect(event(looped, "answer")).toHaveLength(1);
     expect(event(looped, "answer")[0]).toMatchObject({ final: false, text: "checking again" });
-    expect(event(looped, "tool_result").filter((e) => e.event === "tool_result")).toHaveLength(5);
+    expect(event(looped, "tool_result")).toHaveLength(6);
+    expect(event(looped, "answer")[0]).toMatchObject({ exit: "loop" });
+
+    const saved = (await store.messagesOf(["hay-1"])).sort((x, y) => x.timestamp - y.timestamp).filter((m) => m.role === "tool");
+
+    expect(saved.at(-1)?.content).toContain("Not run: the run was stopped");
   });
 
   it("results the run has already seen 25 times in a row end it with exit stalled, even when each call's arguments differ (C-508)", async () => {

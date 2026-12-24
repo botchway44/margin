@@ -7,7 +7,7 @@ import type { LineReader } from "../../src/line-reader.js";
 
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
 
-function setup(turn: (argv: string[], reader: LineReader, n: number) => Promise<void>, flags: Flags = new Flags(new Map())) {
+function setup(turn: (argv: string[], reader: LineReader, n: number, out: (chunk: string) => void) => Promise<void>, flags: Flags = new Flags(new Map())) {
   const stdin = new PassThrough();
   const shown: string[] = [];
   const argvs: string[][] = [];
@@ -16,12 +16,12 @@ function setup(turn: (argv: string[], reader: LineReader, n: number) => Promise<
   const done = runChat({
     deps,
     flags,
-    runTurn: async (argv, _out, reader) => {
+    runTurn: async (argv, out, reader) => {
       argvs.push(argv);
       readers.push(reader);
-      await turn(argv, reader, argvs.length);
+      await turn(argv, reader, argvs.length, out);
 
-      return 0;
+      return 1;
     },
     storeUrl: "http://127.0.0.1:1",
     write: (text) => shown.push(text),
@@ -29,6 +29,37 @@ function setup(turn: (argv: string[], reader: LineReader, n: number) => Promise<
 
   return { argvs, done, readers, shown, stdin };
 }
+
+describe("chat and a run the guards stopped", () => {
+  it("prints the stop notice, hides the preamble and does not add (turn ended with exit 1)", async () => {
+    const t = setup(async (_argv, _reader, _n, out) => {
+      out(`${JSON.stringify({ event: "answer", exit: "loop", final: false, text: "Let me search again..." })}\n${JSON.stringify({ event: "run_end", exit: "loop", turns: 5 })}\n`);
+    });
+
+    t.stdin.write("go\n");
+    await tick();
+    await tick();
+    t.stdin.write("/quit\n");
+    await t.done;
+
+    const out = t.shown.join("");
+
+    expect(out).toContain("Stopped: the model kept repeating the same call. Send a message to steer it.");
+    expect(out).not.toContain("Let me search again");
+    expect(out).not.toContain("turn ended with exit");
+  });
+
+  it("an ordinary failed turn still says how it ended", async () => {
+    const t = setup(async () => undefined);
+
+    t.stdin.write("go\n");
+    await tick();
+    await tick();
+    t.stdin.write("/quit\n");
+    await t.done;
+    expect(t.shown.join("")).toContain("(turn ended with exit 1)");
+  });
+});
 
 describe("chat shares one line reader", () => {
   it("gives every turn the same reader, and an approval is answered through it", async () => {

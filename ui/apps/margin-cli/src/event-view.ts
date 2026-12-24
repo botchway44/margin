@@ -5,8 +5,8 @@ import { asNumber, isRecord, tryParseJson, type JsonObject, type JsonValue } fro
 
 export type EventView =
   | { kind: "text"; text: string }
-  | { kind: "run_end"; exit: string }
-  | { kind: "answer"; final: boolean; text: string; promptN: number | null; predictedN: number | null; ms: number | null }
+  | { kind: "run_end"; exit: string; turns: number }
+  | { kind: "answer"; exit: string; final: boolean; text: string; promptN: number | null; predictedN: number | null; ms: number | null }
   | { kind: "tool_call"; id: string; name: string; detail: string; shell: boolean }
   | { kind: "tool_result"; id: string; name: string; isError: boolean; refused: boolean }
   | { kind: "shell"; id: string; refusal: string | null; exitCode: string }
@@ -61,9 +61,9 @@ export function parseEventLine(line: string): EventView | null {
 
   switch (event.event) {
     case "answer":
-      return { final: event.final !== false, kind: "answer", ms: orNull(asNumber(event.ms)), predictedN: orNull(asNumber(event.predictedN)), promptN: orNull(asNumber(event.promptN)), text: str(event.text, "") };
+      return { exit: str(event.exit, "complete"), final: event.final !== false, kind: "answer", ms: orNull(asNumber(event.ms)), predictedN: orNull(asNumber(event.predictedN)), promptN: orNull(asNumber(event.promptN)), text: str(event.text, "") };
     case "run_end":
-      return { exit: str(event.exit, ""), kind: "run_end" };
+      return { exit: str(event.exit, ""), kind: "run_end", turns: asNumber(event.turns) ?? 0 };
     case "tool_call":
       return toolCall(event);
     case "tool_result":
@@ -94,8 +94,20 @@ export function parseEventLine(line: string): EventView | null {
   }
 }
 
+/** Exits whose non-final text is not an answer (a preamble before a guard's stop, or nothing): hidden. After an abort or error the partial text is shown, marked. */
+const GUARD_EXITS = new Set(["loop", "stalled", "turn_limit"]);
+
+/** The text an answer view shows, or null to show nothing. Non-final text after an abort or error is marked "(cut off)". */
+export function answerText(view: Extract<EventView, { kind: "answer" }>): string | null {
+  if (view.final) return view.text.trim();
+  if (GUARD_EXITS.has(view.exit) || view.text.trim() === "") return null;
+
+  return `${view.text.trim()} (cut off)`;
+}
+
 /** The words for a run the guards ended (the app's own for a repeated call), or null for any other exit. */
-export function stoppedNotice(exit: string): string | null {
+export function stoppedNotice(exit: string, turns = 0): string | null {
+  if (exit === "turn_limit") return `Stopped after ${turns} turns. Send a message to continue.`;
   if (exit === "loop") return "Stopped: the model kept repeating the same call. Send a message to steer it.";
   if (exit === "stalled") return "Stopped: the model kept getting results it had already seen. Send a message to steer it.";
 
@@ -107,10 +119,13 @@ export function plainLine(view: EventView): string | null {
   switch (view.kind) {
     case "text":
       return view.text;
-    case "answer":
-      return view.final ? `\n${view.text.trim()}\n` : null;
+    case "answer": {
+      const text = answerText(view);
+
+      return text === null ? null : `\n${text}\n`;
+    }
     case "run_end":
-      return stoppedNotice(view.exit);
+      return stoppedNotice(view.exit, view.turns);
     case "tool_call":
       return `  · ${view.shell ? "$" : view.name} ${view.detail.replace(/\s+/g, " ").slice(0, 160)}`;
     case "shell":

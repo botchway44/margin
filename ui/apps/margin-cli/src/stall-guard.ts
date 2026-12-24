@@ -14,12 +14,28 @@ function hash(text: string): string {
 
 export { STALL_LIMIT };
 
+/** Results that say nothing about progress by themselves: a write or edit reports only its path, and a silent command only its exit code. 26 edits in a row, or a run of mkdir / sed / git add, repeat them legitimately: they neither count nor reset. */
+const NEUTRAL_TOOLS = new Set(["write_file", "edit_file"]);
+const SILENT_SHELL_RESULT = "[exit code 0]";
+
+function neutral(toolName: string, result: string): boolean {
+  return NEUTRAL_TOOLS.has(toolName) || (toolName === "exec_shell_command" && result.trim() === SILENT_SHELL_RESULT);
+}
+
 export class StallGuard {
   private seen = new Set<string>();
   private inRow = 0;
 
+  /** Forget everything seen: the model lost its old results (a compaction), so reading them again is not a stall. */
+  reset(): void {
+    this.seen.clear();
+    this.inRow = 0;
+  }
+
   /** Tell it what a call gave back; true when the run should stop. */
-  record(result: string): boolean {
+  record(toolName: string, result: string): boolean {
+    if (neutral(toolName, result)) return false;
+
     const key = hash(result);
 
     if (this.seen.has(key)) this.inRow++;
