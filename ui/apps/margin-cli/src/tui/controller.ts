@@ -8,7 +8,7 @@ import type { ChatDeps } from "../chat.js";
 import { MODEL_DEFAULT, askBase } from "../chat-base.js";
 import type { HistoryLine } from "../chat-history.js";
 import { WAITING_MS } from "../chat-status.js";
-import { parseEventLine, type EventView } from "../event-view.js";
+import { parseEventLine, stoppedNotice, type EventView } from "../event-view.js";
 import { cleanText } from "./clean-text.js";
 import { cleanView } from "./clean-view.js";
 import { copyToClipboard, type CopyResult } from "./clipboard.js";
@@ -51,6 +51,8 @@ export class ChatController {
   private convCount = 0;
   private abort: AbortController | null = null;
   private stopping = false;
+  /** the turn ended with the loop or stall notice: it says why, so no "turn ended with exit 1" line follows */
+  private stoppedShown = false;
   private lastInterrupt = -Infinity;
   private pending = "";
   private quietTimer: NodeJS.Timeout | null = null;
@@ -387,6 +389,8 @@ export class ChatController {
   }
 
   private apply(view: EventView): void {
+    if (view.kind === "run_end" && stoppedNotice(view.exit) !== null) this.stoppedShown = true;
+
     if (view.kind === "request") this.requestAt = this.now();
     else if (view.kind === "first_token" || view.kind === "answer") this.requestAt = null;
 
@@ -452,11 +456,12 @@ export class ChatController {
     this.set(endTurn(this.state, ended));
 
     if (this.stopping) this.notice("stopped");
-    else if (code !== EXIT.ok && code !== EXIT.compactionFailed) this.notice(`turn ended with exit ${code}`, "warn");
+    else if (code !== EXIT.ok && code !== EXIT.compactionFailed && !this.stoppedShown) this.notice(`turn ended with exit ${code}`, "warn");
 
     this.notice(`(${Math.max(0, Math.round((ended - started) / 1000))}s · ${calls} tool call${calls === 1 ? "" : "s"})`);
     this.abort = null;
     this.stopping = false;
+    this.stoppedShown = false;
   }
 }
 

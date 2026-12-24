@@ -1,5 +1,6 @@
 // `margin-cli ask`: one user turn through the harness loop with the v1 tools, the way the app runs a send:
 // the auto-compaction check, the user message, the loop (model call, tool calls, repeat), the saved messages, the after-reply hooks.
+import { StallGuard } from "./stall-guard.js";
 import { createTrace } from "./trace.js";
 import { createHarness, DEFAULT_TOOL_TIMEOUT_MS, type HarnessEvent, type Tool } from "@ggml-org/llama-harness";
 import { MessageRole, MessageType, sliceAtLastCompaction } from "@margin/agent-core";
@@ -252,6 +253,9 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   let toolCalls = 0;
   // the repeat guard's third block in a row: the run ends after this step with exit "loop" (the app: loopStopped, then `interrupted`)
   let loopStopped = false;
+  // 25 results in a row that this run has already seen (stall-guard.ts): exit "stalled"
+  let stalled = false;
+  const stall = new StallGuard();
   let lastText = "";
   let turns = 0;
   let promptN = 0;
@@ -262,7 +266,7 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   // the path the server reported for the reply being written (a `model` event comes with a reply's first chunk); a message with none records none
   let modelPath: string | undefined;
 
-  for await (const event of createHarness(inference).run(messages, tools, signal, { interrupted: () => loopStopped, maxTurns: deps.maxTurns, ...(deps.toolOptions.shell ? { toolTimeoutMs: (call) => (call.function.name === SHELL_TOOL ? SHELL_TOOL_TIMEOUT_MS : DEFAULT_TOOL_TIMEOUT_MS) } : {}) })) {
+  for await (const event of createHarness(inference).run(messages, tools, signal, { interrupted: () => loopStopped || stalled, interruptedResult: () => (loopStopped ? "Not run: the run was stopped because the model kept repeating the same call." : "Not run: the run was stopped because the model kept getting results it had already seen."), maxTurns: deps.maxTurns, ...(deps.toolOptions.shell ? { toolTimeoutMs: (call) => (call.function.name === SHELL_TOOL ? SHELL_TOOL_TIMEOUT_MS : DEFAULT_TOOL_TIMEOUT_MS) } : {}) })) {
     trace.write(event);
 
     if (event.type === "turn_start") turns = event.turn;
@@ -284,9 +288,11 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
       }
     }
 
+    if (event.type === "tool_result" && event.skipped !== true && stall.record(event.result.content)) stalled = true;
+
     if (event.type === "tool_result") await writer.append({ content: toolText(event), role: MessageRole.TOOL, timestamp: now(), toolCallId: event.toolCall.id, type: MessageType.TEXT });
 
-    if (event.type === "done") exit = event.reason === "interrupted" && loopStopped ? "loop" : event.reason;
+    if (event.type === "done") exit = event.reason === "interrupted" ? (loopStopped ? "loop" : stalled ? "stalled" : event.reason) : event.reason;
 
     if (event.type === "error") exit = `error: ${event.error.message}`;
 
@@ -298,9 +304,9 @@ async function runAskInner(deps: AskDeps, shellState: ShellRunState | null): Pro
   trace.close();
 
   // a run the guard stopped has no final reply: what the model last wrote is the answer
-  if (exit === "loop" && !answer) answer = lastText;
+  if ((exit === "loop" || exit === "stalled") && !answer) answer = lastText;
 
-  const final: AnswerEvent = { event: "answer", ms: now() - started, predictedN, promptN, text: answer };
+  const final: AnswerEvent = { event: "answer", final: exit === "complete", ms: now() - started, predictedN, promptN, text: answer };
 
   sink.emit(final);
   await afterReply(store, deps.conversationId, await writer.branch(), sink, tasks);

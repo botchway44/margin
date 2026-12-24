@@ -5,7 +5,7 @@ import type { Flags } from "./args.js";
 import { showCommand } from "./chat-commands.js";
 import { LineReader } from "./line-reader.js";
 import type { LineReader as ReaderCore } from "./approval-input.js";
-import { parseEventLine, plainLine } from "./event-view.js";
+import { parseEventLine, plainLine, stoppedNotice } from "./event-view.js";
 import { MODEL_DEFAULT, askBase } from "./chat-base.js";
 import { wantsTui } from "./tui-gate.js";
 import { plainHistory, type HistoryLine } from "./chat-history.js";
@@ -41,6 +41,13 @@ const realEvery = (fn: () => void, ms: number): (() => void) => {
 };
 
 /** One JSON event line as a short human line, or null when it is not worth showing (the facts come from `parseEventLine`, shared with the interactive screen). */
+/** The exit word of a `run_end` line, or "" for any other line. */
+function parsedExit(line: string): string {
+  const view = parseEventLine(line);
+
+  return view?.kind === "run_end" ? view.exit : "";
+}
+
 export function renderEvent(line: string): string | null {
   const view = parseEventLine(line);
 
@@ -106,6 +113,7 @@ export async function runChat(chat: ChatDeps): Promise<number> {
     }
 
     let pending = "";
+    let stoppedShown = false;
     // the live status line: one terminal line, erased before any normal line and when the turn ends
     const status = new StatusLine(chat.now ?? Date.now, chat.live === true);
     // the status sits on its own line and the cursor on the line below it; once the person has typed a whole line ahead the cursor is further down, so the status is left alone (no redraw, no erase)
@@ -138,6 +146,7 @@ export async function runChat(chat: ChatDeps): Promise<number> {
         const shown = renderEvent(eventLine);
 
         status.onEvent(eventLine);
+        if (stoppedNotice(parsedExit(eventLine)) !== null) stoppedShown = true;
         if (status.hidden || shown !== null) erase();
         if (shown !== null) chat.write(`${shown}\n`);
         pending = pending.slice(at + 1);
@@ -166,7 +175,7 @@ export async function runChat(chat: ChatDeps): Promise<number> {
 
     chat.write(`${status.summary()}\n`);
 
-    if (code !== EXIT.ok && code !== EXIT.compactionFailed) chat.write(`  (turn ended with exit ${code})\n`);
+    if (code !== EXIT.ok && code !== EXIT.compactionFailed && !stoppedShown) chat.write(`  (turn ended with exit ${code})\n`);
     if (deps.signal?.aborted === true) break;
   }
 

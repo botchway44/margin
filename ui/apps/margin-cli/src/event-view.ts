@@ -5,7 +5,8 @@ import { asNumber, isRecord, tryParseJson, type JsonObject, type JsonValue } fro
 
 export type EventView =
   | { kind: "text"; text: string }
-  | { kind: "answer"; text: string; promptN: number | null; predictedN: number | null; ms: number | null }
+  | { kind: "run_end"; exit: string }
+  | { kind: "answer"; final: boolean; text: string; promptN: number | null; predictedN: number | null; ms: number | null }
   | { kind: "tool_call"; id: string; name: string; detail: string; shell: boolean }
   | { kind: "tool_result"; id: string; name: string; isError: boolean; refused: boolean }
   | { kind: "shell"; id: string; refusal: string | null; exitCode: string }
@@ -60,7 +61,9 @@ export function parseEventLine(line: string): EventView | null {
 
   switch (event.event) {
     case "answer":
-      return { kind: "answer", ms: orNull(asNumber(event.ms)), predictedN: orNull(asNumber(event.predictedN)), promptN: orNull(asNumber(event.promptN)), text: str(event.text, "") };
+      return { final: event.final !== false, kind: "answer", ms: orNull(asNumber(event.ms)), predictedN: orNull(asNumber(event.predictedN)), promptN: orNull(asNumber(event.promptN)), text: str(event.text, "") };
+    case "run_end":
+      return { exit: str(event.exit, ""), kind: "run_end" };
     case "tool_call":
       return toolCall(event);
     case "tool_result":
@@ -91,13 +94,23 @@ export function parseEventLine(line: string): EventView | null {
   }
 }
 
+/** The words for a run the guards ended (the app's own for a repeated call), or null for any other exit. */
+export function stoppedNotice(exit: string): string | null {
+  if (exit === "loop") return "Stopped: the model kept repeating the same call. Send a message to steer it.";
+  if (exit === "stalled") return "Stopped: the model kept getting results it had already seen. Send a message to steer it.";
+
+  return null;
+}
+
 /** What the plain chat prints for a view item: the same lines it has always printed. */
 export function plainLine(view: EventView): string | null {
   switch (view.kind) {
     case "text":
       return view.text;
     case "answer":
-      return `\n${view.text.trim()}\n`;
+      return view.final ? `\n${view.text.trim()}\n` : null;
+    case "run_end":
+      return stoppedNotice(view.exit);
     case "tool_call":
       return `  · ${view.shell ? "$" : view.name} ${view.detail.replace(/\s+/g, " ").slice(0, 160)}`;
     case "shell":

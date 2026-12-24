@@ -1,9 +1,10 @@
 // C-508: the repeat guard ends a run, as the app does (stores/agentic: loopStopped). The tools report the third block in a row through onLoopStop;
 // a call whose result changes, or a call with other arguments, is never a loop.
-import { buildGetDatetimeToolDefinition, BuiltInTool } from "@margin/agent-core";
+import { buildGetDatetimeToolDefinition, BuiltInTool, LoopGuard, MemoryBudget } from "@margin/agent-core";
 import { describe, expect, it } from "vitest";
 import { StoreClient } from "../../src/store-client.js";
 import { createRunTools } from "../../src/tools/index.js";
+import { createShellRunner, SHELL_TOOL, type ShellEnv } from "../../src/tools/shell.js";
 import type { ToolEnv } from "../../src/tools/index.js";
 
 function setup(clock: () => Date) {
@@ -47,5 +48,29 @@ describe("loop stop in margin-cli tools", () => {
     for (let i = 0; i < 12; i++) expect(await call(JSON.stringify({ n: i }))).not.toContain("Blocked");
 
     expect(stops).toHaveLength(0);
+  });
+});
+
+describe("loop stop through exec_shell_command", () => {
+  it("a command repeated with the same output is blocked twice and the next one asks to stop the run (the guard answers before the store is asked)", async () => {
+    const stops: number[] = [];
+    const events: string[] = [];
+    const guard = new LoopGuard();
+    const args = JSON.stringify({ command: "echo hi" });
+    const env: ShellEnv = { conversationId: "c", emit: (event) => events.push(JSON.stringify(event)), home: null, live: [], onLoopStop: () => stops.push(1), onUnsafe: () => undefined, recheckMode: async () => true, startFolder: "/work", store: new StoreClient("http://127.0.0.1:1"), unsafe: () => null };
+    const run = createShellRunner(env, guard, new MemoryBudget());
+    const call = { function: { arguments: args, name: SHELL_TOOL }, id: "1", type: "function" as const };
+
+    // two earlier runs of the command that gave the same output
+    guard.record(SHELL_TOOL, args, "hi\n");
+    guard.record(SHELL_TOOL, args, "hi\n");
+
+    expect((await run(call)).content).toContain("Blocked: you already called");
+    expect((await run(call)).content).toContain("Blocked: you already called");
+    expect(stops).toHaveLength(0);
+
+    await run(call);
+
+    expect(stops).toHaveLength(1);
   });
 });

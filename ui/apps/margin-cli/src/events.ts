@@ -148,6 +148,8 @@ export interface AnswerEvent {
   promptN: number;
   predictedN: number;
   ms: number;
+  /** true only when the run ended with exit `complete`: this text is the model's final reply. False: the run was cut (exit `loop`, `stalled`, `turn_limit`, aborted ...) and `text` is the last non-empty thing the model wrote before the stop (often a preamble such as "Let me search again"), or "" when it wrote nothing (`turn_limit`). */
+  final: boolean;
 }
 
 export interface RunEndEvent {
