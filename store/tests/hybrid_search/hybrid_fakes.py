@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import socketserver
 import stat
 import sys
+import threading
 import urllib.request
 from array import array
-from collections.abc import Mapping
-from http.server import ThreadingHTTPServer
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from chatstore.hybrid_embedder import EmbeddingUnavailable
@@ -86,3 +90,65 @@ def fake_llama_server(folder: Path, mode: str = "ok") -> str:
     script.write_text(SERVER.format(python=sys.executable, mode=mode))
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
     return str(script)
+
+
+class TokenCapServer:
+    """An in-process /v1/embeddings that behaves like llama-server with a 512-token slot: a token is a non-space character (the WordPiece upper bound) and two more for [CLS]/[SEP].
+    If ANY input of a request is over `cap`, the WHOLE request is refused with the status and body recorded from the real server (build 12774, `-c 8192` on a 512-token model).
+    `requests` holds the number of inputs of every request."""
+
+    def __init__(self, cap: int = 512, status: int = 400) -> None:
+        self.cap, self.status, self.requests = cap, status, []
+        self.inputs: list[str] = []
+        self._server = QuickThreadingHTTPServer(("127.0.0.1", 0), self._handler())
+        self.url = f"http://127.0.0.1:{self._server.server_port}"
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+
+    def _handler(self) -> type[BaseHTTPRequestHandler]:
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                texts = json.loads(self.rfile.read(int(self.headers["content-length"])))["input"]
+                outer.requests.append(len(texts))
+                over = [len("".join(t.split())) + 2 for t in texts if len("".join(t.split())) + 2 > outer.cap]
+                if outer.status != 400:
+                    code, body = outer.status, {"error": "boom"}
+                elif over:
+                    message = f"input ({over[0]} tokens) is larger than the max context size ({outer.cap} tokens). skipping"
+                    code, body = 400, {"error": {"code": 400, "message": message, "type": "exceed_context_size_error", "n_prompt_tokens": over[0], "n_ctx": outer.cap}}
+                else:
+                    outer.inputs.extend(texts)
+                    code, body = 200, {"data": [{"index": i, "embedding": digest_vector(t)} for i, t in enumerate(texts)]}
+                data = json.dumps(body).encode()
+                self.send_response(code)
+                self.send_header("content-length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        return Handler
+
+    @contextmanager
+    def use(self, start: bool = True) -> Iterator[str]:
+        yield self.url
+
+    def check(self) -> None:
+        pass
+
+    ready = True
+
+    def warm(self) -> None:
+        pass
+
+    def close(self) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+
+
+def digest_vector(text: str) -> list[float]:
+    """384 numbers made from the text: the same text always gives the same vector."""
+    seed = hashlib.sha256(text.encode()).digest()
+    return [seed[i % 32] / 255.0 + 0.01 for i in range(384)]

@@ -1,4 +1,5 @@
-"""Turning text into vectors through a small local embedding server (C-445). Every failure is `EmbeddingUnavailable`; the caller answers with the word search alone."""
+"""Turning text into vectors through a small local embedding server (C-445). Every failure is `EmbeddingUnavailable` (the caller answers with the word search alone), except an input the model
+refuses as too long: that is `InputTooLarge`, the input's fault, and the caller cuts the input (hybrid_fit.py, C-506)."""
 
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ from contextlib import AbstractContextManager
 from typing import Protocol
 
 from .hybrid_config import DIMENSION, QUERY_BUDGET, START_WAIT
-from .hybrid_text import QUERY_PREFIX
+from .hybrid_text import QUERY_CHARS, QUERY_PREFIX, pieces
 from .hybrid_vectors import normalise
 
 DOC_TIMEOUT = 120.0
@@ -30,7 +31,11 @@ class EmbeddingUnavailable(Exception):
 
 
 class RowRejected(ValueError):
-    """The server answered, but this one text came back unusable (not finite, too large, or the wrong size). The fault is the row's, not the model's: the worker retries rows alone."""
+    """The server answered, but this one text came back unusable (not finite, or the wrong size). The fault is the row's, not the model's: the worker retries rows alone. (Too long is `InputTooLarge`.)"""
+
+
+class InputTooLarge(RowRejected):
+    """The server refused the request because an input is longer than its context (512 tokens for bge-small). The input's fault, never shown: the caller cuts the input and asks again."""
 
 
 class LivePortRefused(ValueError):
@@ -79,11 +84,28 @@ _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 Post = Callable[[str, dict[str, object], float], object]
 
 
+def _too_large(error: urllib.error.HTTPError) -> bool:
+    """llama-server answers `{"error": {"type": "exceed_context_size_error", "message": "input (737 tokens) is larger than the max context size (512 tokens). skipping"}}`."""
+    try:
+        body: object = json.loads(error.read(4096))
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+    detail = body.get("error") if isinstance(body, dict) else None
+    if not isinstance(detail, dict):
+        return False
+    message = detail.get("message")
+    return detail.get("type") == "exceed_context_size_error" or (isinstance(message, str) and "larger than the max context size" in message)
+
+
 def post_json(url: str, body: dict[str, object], timeout: float) -> object:
     request = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     try:
         with _OPENER.open(request, timeout=timeout) as response:
             data: object = json.loads(response.read())
+    except urllib.error.HTTPError as error:  # before URLError, its parent: an answer, not a missing server
+        if _too_large(error):
+            raise InputTooLarge("the embedding model cannot take one input (too many tokens)") from error
+        raise EmbeddingUnavailable(f"embedding server: HTTP {error.code}") from error  # the body never goes into a message
     except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as error:  # URLError covers HTTP errors; ValueError a reply that is not JSON; timeouts are OSError; HTTPException a short body
         raise EmbeddingUnavailable(f"embedding server: {error}") from error
     return data
@@ -156,6 +178,17 @@ class LlamaEmbedder:
             self.sleep(POLL)
             self.server.check()  # a start that failed raises its own reason here
 
+    def _query_vector(self, url: str, text: str) -> array[float]:
+        """One request; a question the model refuses as too long is asked again from its first QUERY_CHARS characters (the 2 s budget covers both)."""
+        try:
+            return _vectors(self.post(f"{url}/v1/embeddings", {"input": [QUERY_PREFIX + text]}, self.query_budget), 1)[0]
+        except InputTooLarge:
+            pass
+        try:
+            return _vectors(self.post(f"{url}/v1/embeddings", {"input": [QUERY_PREFIX + pieces(text, QUERY_CHARS)[0]]}, self.query_budget), 1)[0]
+        except InputTooLarge as error:
+            raise EmbeddingUnavailable("the question is too long for the embedding model") from error
+
     def embed_query(self, text: str) -> array[float]:
         with self._cache_lock:
             if (cached := self._queries.get(text)) is not None:
@@ -165,7 +198,7 @@ class LlamaEmbedder:
         self._wait_for_start()
         with self.server.use(start=False) as url:
             started = self.clock()  # the 2 s budget is for the embedding only: not for the start, not for the lock
-            vector = _vectors(self.post(f"{url}/v1/embeddings", {"input": [QUERY_PREFIX + text]}, self.query_budget), 1)[0]
+            vector = self._query_vector(url, text)
         took = self.clock() - started
         if took > self.query_budget:
             raise EmbeddingUnavailable(f"the query took {took:.1f} s to embed (limit {self.query_budget:.0f} s)")
