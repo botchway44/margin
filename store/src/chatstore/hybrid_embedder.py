@@ -178,14 +178,15 @@ class LlamaEmbedder:
             self.sleep(POLL)
             self.server.check()  # a start that failed raises its own reason here
 
-    def _query_vector(self, url: str, text: str) -> array[float]:
-        """One request; a question the model refuses as too long is asked again from its first QUERY_CHARS characters (the 2 s budget covers both)."""
+    def _query_vector(self, url: str, text: str, started: float) -> array[float]:
+        """One request; a question the model refuses as too long is asked again from its first QUERY_CHARS characters. The 2 s budget covers both: the second post gets what is left."""
         try:
             return _vectors(self.post(f"{url}/v1/embeddings", {"input": [QUERY_PREFIX + text]}, self.query_budget), 1)[0]
         except InputTooLarge:
             pass
+        left = max(self.query_budget - (self.clock() - started), 0.001)
         try:
-            return _vectors(self.post(f"{url}/v1/embeddings", {"input": [QUERY_PREFIX + pieces(text, QUERY_CHARS)[0]]}, self.query_budget), 1)[0]
+            return _vectors(self.post(f"{url}/v1/embeddings", {"input": [QUERY_PREFIX + pieces(text, QUERY_CHARS)[0]]}, left), 1)[0]
         except InputTooLarge as error:
             raise EmbeddingUnavailable("the question is too long for the embedding model") from error
 
@@ -198,7 +199,7 @@ class LlamaEmbedder:
         self._wait_for_start()
         with self.server.use(start=False) as url:
             started = self.clock()  # the 2 s budget is for the embedding only: not for the start, not for the lock
-            vector = self._query_vector(url, text)
+            vector = self._query_vector(url, text, started)
         took = self.clock() - started
         if took > self.query_budget:
             raise EmbeddingUnavailable(f"the query took {took:.1f} s to embed (limit {self.query_budget:.0f} s)")

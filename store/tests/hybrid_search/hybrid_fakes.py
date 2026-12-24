@@ -97,8 +97,8 @@ class TokenCapServer:
     If ANY input of a request is over `cap`, the WHOLE request is refused with the status and body recorded from the real server (build 12774, `-c 8192` on a 512-token model).
     `requests` holds the number of inputs of every request."""
 
-    def __init__(self, cap: int = 512, status: int = 400) -> None:
-        self.cap, self.status, self.requests = cap, status, []
+    def __init__(self, cap: int = 512, status: int = 400, other_400: str = "") -> None:
+        self.cap, self.status, self.other_400, self.requests = cap, status, other_400, []  # other_400: "invalid" (a JSON 400 that is not about length) or "text" (a 400 whose body is not JSON)
         self.inputs: list[str] = []
         self._server = QuickThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self.url = f"http://127.0.0.1:{self._server.server_port}"
@@ -121,6 +121,10 @@ class TokenCapServer:
                     outer.inputs.extend(texts)
                     code, body = 200, {"data": [{"index": i, "embedding": digest_vector(t)} for i, t in enumerate(texts)]}
                 data = json.dumps(body).encode()
+                if outer.other_400 == "invalid":
+                    code, data = 400, json.dumps({"error": {"code": 400, "type": "invalid_request_error", "message": "the request is not valid"}}).encode()
+                elif outer.other_400 == "text":
+                    code, data = 400, b"Bad Request"
                 self.send_response(code)
                 self.send_header("content-length", str(len(data)))
                 self.end_headers()
