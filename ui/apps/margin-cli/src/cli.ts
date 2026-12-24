@@ -31,6 +31,9 @@ import { toolGroups } from "./tools/refusal.js";
 import { versions } from "./versions.js";
 
 /** 5: the run finished, but a compaction failed and it went on without it (a benchmark must not take that for a clean run) */
+// Model turns one `ask` may take before it stops with exit "turn_limit" (a guard against a model that keeps calling tools). 20 stopped a multi-session question at 22 tool calls (C-507).
+export const DEFAULT_MAX_TURNS = 50;
+
 export const EXIT: Record<"ok" | "failed" | "usage" | "refused" | "compactionFailed", number> = { compactionFailed: 5, failed: 1, ok: 0, refused: 4, usage: 2 };
 
 const SPECS: Record<string, FlagSpec> = {
@@ -195,7 +198,7 @@ async function askWith(flags: Flags, deps: CliDeps, sink: EventSink, groups: { w
     folder: { noCwd: flags.boolean("no-cwd"), cwd: deps.cwd ?? process.cwd(), flag: flags.string("folder") ?? null },
     home: deps.home ?? homedir(),
     live,
-    maxTurns: flags.number("max-turns") ?? 20,
+    maxTurns: flags.number("max-turns") ?? DEFAULT_MAX_TURNS,
     modelName: flags.string("model-name"),
     modelUrl,
     question: flags.require("question"),
